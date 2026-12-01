@@ -15,7 +15,7 @@ uses stock Minecraft item models and block displays, not upstream code or assets
 * Water-directed kit placement with loaded-cell checks and consumption only on
   successful native actor creation. Hull state persists on the actor.
 * Stock-client boarding, persistent helm UUID (never automatically promoted
-  from passenger order), jump edge or helm interaction to toggle sail,
+  from passenger order), companion sail action (R by default) to toggle sail,
   forward/back to adjust propulsion, left/right to steer. A guest can take a
   vacant helm by deliberately boarding again.
 * Temporary cannon installation using the held cannon while at the helm;
@@ -50,7 +50,7 @@ This is a starter slice, not a full port. Live scenarios must be run by the
 coordinator. Existing actor carriers cannot use the registered-mob custom seat
 offset API; it also supports only 16 offsets while some hulls have more seats.
 The projectile sweep only targets living entities, preventing native actor hull
-damage. There are no companion models or custom key bindings yet. Hull dimensions
+damage. There are no companion hull models yet. Hull dimensions
 and sampled collision are approximations, water-only placement omits vanilla
 land launch and full buoyancy; wind, biome speed penalties, automatic
 mob boarding, fixed seats, seat switching, individual gunner stations,
@@ -342,8 +342,22 @@ state changes (Sailable.java:126-128). Hull and sail impact audio is staged
 but still needs the corresponding combat and damage hooks. Launch and ammo
 scenarios retain their stock fallback assertions; verify original cannon and
 sail sound packets and audible playback with the authorized pack installed.
-Hull models, damage overlays, banners, animations, camera, HUD, key bindings
-and wind particles remain outstanding. Live execution is coordinator-owned.
+Hull models, damage overlays, banners, animations, camera, HUD, gunner and
+ground cannon controls and wind particles remain outstanding. Live execution
+is coordinator-owned.
+
+### Companion sail key
+
+ModGameOptions.java and KeyEvent.java bind sail toggling to R, independently
+of the jump/fire key. The companion catalog now advertises the rebindable
+`smallships:ship_sail` pressed action. The server resolves the rider's live
+vehicle and UUID, verifies the passenger list and saved helm ownership, and
+commits the state before playing audio. Holding R, releasing it, pressing it
+as a guest or while unmounted, and pressing Space no longer toggle canvas.
+The release's leash restriction requires the vessel-motion hook. Gunner and
+helm firing with Space require the seat and atomic ammunition transaction
+hooks; the temporary held-item cannon route remains until those are integrated.
+The launch scenario sends the companion action instead of a jump packet.
 
 ### Wind and server configuration
 

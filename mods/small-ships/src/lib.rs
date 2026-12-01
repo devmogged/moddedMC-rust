@@ -5,6 +5,7 @@ mod cargo;
 mod config;
 mod construction;
 mod dockyard;
+mod rider_actions;
 mod seats;
 mod ship;
 mod water_site;
@@ -14,8 +15,7 @@ use ammo::{Ammo, CannonData, Charge, broadside, next_velocity};
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
     abi::{
-        ENTITY_LIVING, EntityChange, PLAYER_INPUT_JUMP, PLAYER_INPUT_SNEAK, Pos, SET_YAW,
-        SOUND_BLOCKS, SOUND_NEUTRAL,
+        ENTITY_LIVING, EntityChange, PLAYER_INPUT_SNEAK, Pos, SET_YAW, SOUND_BLOCKS, SOUND_NEUTRAL,
     },
     block_displays::{self, BlockDisplay, BlockDisplays},
     content::{self, Content, ContentEvent, World, WorldExtension},
@@ -56,7 +56,6 @@ struct Live {
     wood: usize,
     health: f32,
     displays: [Option<i32>; 4],
-    jump_held: bool,
     cargo_fills: [f64; 4],
 }
 static LIVE: LazyLock<Mutex<HashMap<i32, Live>>> = LazyLock::new(Mutex::default);
@@ -97,6 +96,7 @@ impl Mod for SmallShips {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         config::load();
         audio::start()?;
+        rider_actions::start()?;
         wind::start()?;
         cargo::start()?;
         let content = content::require()?;
@@ -183,6 +183,7 @@ impl Mod for SmallShips {
         cargo::register(registry)?;
         dockyard::register(api.content, registry)?;
         wind::register(registry)?;
+        rider_actions::register(registry)?;
         api.interaction.on_use_block(registry, dockyard::used)?;
         api.interaction.on_item_use(registry, item_use)?;
         api.interaction.on_use_on_block(registry, use_on_block)?;
@@ -472,7 +473,6 @@ fn actor_event(event: Event<'_>) -> bool {
                     wood: ship.wood,
                     health: ship.health,
                     displays: [None; 4],
-                    jump_held: false,
                     cargo_fills,
                 },
             );
@@ -506,14 +506,7 @@ fn actor_event(event: Event<'_>) -> bool {
                             return false;
                         }
                         if driver == Some(rider.id()) {
-                            ship.toggle_sail();
-                            if let Ok(bytes) = serde_json::to_vec(&ship) {
-                                let saved = actor.set_data(&bytes);
-                                if saved {
-                                    audio::sail(api.effects, event.world, actor.entity, ship.sail);
-                                }
-                                return saved;
-                            }
+                            return true;
                         }
                         // The carrier has no clicked seat position. A guest can
                         // deliberately take the vacant helm by using the ship again.
@@ -552,13 +545,8 @@ fn actor_event(event: Event<'_>) -> bool {
                         .with_entity(event.world, rider, |p| api.mobs.player_input(p))
                         .flatten()
                 });
-            let jumping = input.is_some_and(|bits| bits & PLAYER_INPUT_JUMP != 0);
             let mut cargo_fill = 0.;
-            if let Some(live) = LIVE.lock().unwrap().get_mut(&id) {
-                if jumping && !live.jump_held {
-                    ship.toggle_sail();
-                }
-                live.jump_held = jumping;
+            if let Some(live) = LIVE.lock().unwrap().get(&id) {
                 cargo_fill = cargo::fill_fraction(ship.kind, live.cargo_fills);
             }
             let installed = cannons(actor.entity)
