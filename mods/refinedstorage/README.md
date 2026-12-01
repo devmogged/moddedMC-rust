@@ -82,7 +82,10 @@ is used. Clicking the result crafts one into the player's inventory
 item is refilled from the network, and recipe remainders go back into the
 cell or to the player. The chest crafts up to a stack of the result, standing
 in for the source's shift-click, and the barrier clears the matrix into the
-network. Each player's view is its own, so a change is accepted only while the
+network. A second chest in slot 35 clears to the player's inventory, comparing
+each real matrix cell and the destination player slots in one live transaction.
+Partial inventory capacity moves only what fits and leaves the rest in its
+matrix cell across restart. Each player's view is its own, so a change is accepted only while the
 saved matrix still matches that view, and every open view of the Grid shows
 the saved matrix again on the next tick.
 
@@ -261,7 +264,7 @@ are still unsupported. The preview is a flat list, not the source's tree view. T
 monitor shows up to 36 items of the current task and does not update while open;
 clicking a task refreshes it. Processing items do not name the machine.
 The Crafting Grid result is a button, so crafted items go to the inventory
-rather than the cursor, and there is no clear-to-inventory. The crafting
+rather than the cursor. The crafting
 fuzzy mode is missing.
 
 Source Refined Storage 2.x is a much larger system. In particular, the native
