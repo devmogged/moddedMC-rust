@@ -396,7 +396,10 @@ fn source_id(world: World<'_>, states: &StateIds, pos: Pos) -> Option<&'static s
 type SourceChoice = (&'static str, i32, &'static str);
 fn source_choices(source: &str) -> &'static [SourceChoice] {
     match source {
-        "create:redstone_power" => &[("create:redstone_power", 0, "Redstone Power")],
+        "create:redstone_power" => &[
+            ("create:redstone_power", 0, "Redstone Power"),
+            ("create:redstone_power", 1, "Redstone Power - Progress Bar"),
+        ],
         "create:nixie_tube" => &[("create:nixie_tube", 0, "Nixie Tube")],
         "create:item_names" => &[("create:item_names", 0, "Combine Item Names")],
         "create:fill_level" => &[
@@ -625,6 +628,83 @@ fn fill_text(level: f32, columns: usize, label: &str, mode: i32, scale: (usize, 
     )
 }
 
+fn label(source: &Compound) -> &str {
+    match source.get("Label") {
+        Some(Value::String(label)) => label,
+        _ => "",
+    }
+}
+
+fn allows_label(id: &str, nixie_target: bool) -> bool {
+    matches!(
+        id,
+        "create:redstone_power"
+            | "create:fill_level"
+            | "create:count_items"
+            | "create:count_fluids"
+            | "create:item_names"
+    ) || id == "create:nixie_tube" && !nixie_target
+}
+
+fn configured_label(fields: &Compound, primary: &str, nixie_target: bool) -> Option<String> {
+    let Value::Compound(source) = fields.get("Source")? else {
+        return None;
+    };
+    let Value::String(id) = source.get("Id")? else {
+        return None;
+    };
+    (allows_label(id, nixie_target) && source_choices(primary).iter().any(|choice| choice.0 == id))
+        .then(|| label(source).to_owned())
+}
+
+fn label_valid(value: &str) -> bool {
+    // The current standalone non-dialogue editor accepts these characters.
+    value.len() <= 32
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_. -".contains(&b))
+}
+
+fn prepend_label(raw: String, label: &str) -> Option<String> {
+    if label.is_empty() {
+        return Some(raw);
+    }
+    let component = serde_json::from_str::<serde_json::Value>(&raw).ok()?;
+    serde_json::to_string(&serde_json::json!({
+        "text": format!("{label} "),
+        "extra": [component]
+    }))
+    .ok()
+}
+
+fn progress_width(world: World<'_>, states: &StateIds, dest: Pos) -> (usize, (usize, usize)) {
+    if let Some(width) = crate::nixie_tube::target_width(world, states, dest) {
+        (width, (1, 1))
+    } else if let Some(width) = crate::display_board::target_width(world, states, dest) {
+        (width, (7, 9))
+    } else {
+        (15, (6, 9))
+    }
+}
+
+fn redstone_text(
+    power: u8,
+    columns: usize,
+    label: &str,
+    mode: i32,
+    scale: (usize, usize),
+) -> String {
+    let power = power.min(15);
+    if mode != 0 {
+        return fill_text(f32::from(power) / 15.0, columns, label, mode, scale);
+    }
+    if label.is_empty() {
+        power.to_string()
+    } else {
+        format!("{label} {power}")
+    }
+}
+
 fn source_text(
     world: World<'_>,
     states: &StateIds,
@@ -655,18 +735,26 @@ fn source_text(
                         .find_map(|p| p.strip_prefix("power=")?.parse::<u8>().ok())
                 })
                 .unwrap_or(0);
-            Some(
-                serde_json::to_string(
-                    &block_power
-                        .max(world.best_neighbor_signal(pos))
-                        .min(15)
-                        .to_string(),
-                )
-                .ok()?,
-            )
+            let power = block_power.max(world.best_neighbor_signal(pos)).min(15);
+            let mode = match source.get("Mode") {
+                Some(Value::Int(mode)) => *mode,
+                _ => 0,
+            };
+            let (columns, scale) = progress_width(world, states, dest);
+            serde_json::to_string(&redstone_text(power, columns, label(source), mode, scale)).ok()
         }
-        "create:nixie_tube" => crate::nixie_tube::source_text(world, pos),
-        "create:item_names" => transported_names(world, states, kinetics, pos, direction),
+        "create:nixie_tube" => prepend_label(
+            crate::nixie_tube::source_text(world, pos)?,
+            if states.nixies.contains_key(&read(world, dest)) {
+                ""
+            } else {
+                label(source)
+            },
+        ),
+        "create:item_names" => prepend_label(
+            transported_names(world, states, kinetics, pos, direction)?,
+            label(source),
+        ),
         "create:count_items" | "create:count_fluids" => {
             let state = *states.observers.get(&read(world, pos))?;
             let observer = kinetics.content_observers.get(&pos)?;
@@ -685,15 +773,7 @@ fn source_text(
         }
         "create:fill_level" => {
             let level = kinetics.threshold_switches.get(&pos)?.fill_level();
-            let (columns, scale) = if let Some(width) =
-                crate::nixie_tube::target_width(world, states, dest)
-            {
-                (width, (1, 1))
-            } else if let Some(width) = crate::display_board::target_width(world, states, dest) {
-                (width, (7, 9))
-            } else {
-                (15, (6, 9))
-            };
+            let (columns, scale) = progress_width(world, states, dest);
             let mode = match source.get("Mode") {
                 Some(Value::Int(mode)) => *mode,
                 _ => 0,
@@ -715,6 +795,7 @@ struct Session {
     source: &'static str,
     lines: i32,
     expires: u64,
+    label_edit: Option<Compound>,
 }
 static SESSIONS: LazyLock<Mutex<HashMap<String, Session>>> = LazyLock::new(Mutex::default);
 static NONCE: AtomicU64 = AtomicU64::new(1);
@@ -771,6 +852,7 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
             source,
             lines,
             expires: now.saturating_add(1200),
+            label_edit: None,
         },
     );
     drop(sessions);
@@ -792,34 +874,105 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
                         action: format!("{PREFIX}{nonce}/{line}/{choice}"),
                     })
             })
+            .chain(
+                configured_label(
+                    &fields,
+                    source,
+                    states.nixies.contains_key(&read(ctx.world, dest)),
+                )
+                .map(|_| MenuButton {
+                    label: "Edit Label".into(),
+                    tooltip: "Set the current source's text label".into(),
+                    action: format!("{PREFIX}{nonce}/edit"),
+                }),
+            )
             .collect(),
     });
     Some(BlockUseResult::Success)
 }
-pub(crate) fn click(player: &Player<'_>, action: &str) {
-    let Some((nonce, line, choice)) = action
+#[derive(Clone, Copy)]
+enum ConfigAction<'a> {
+    Select(i32, usize),
+    Edit,
+    Label(&'a str),
+}
+
+fn config_action(action: &str) -> Option<(u64, ConfigAction<'_>)> {
+    let (nonce, rest) = action
         .strip_prefix(PREFIX)
-        .and_then(|s| s.split_once('/'))
-        .and_then(|(nonce, rest)| {
-            let (line, choice) = rest.split_once('/')?;
-            Some((
-                nonce.parse::<u64>().ok()?,
-                line.parse::<i32>().ok()?,
-                choice.parse::<usize>().ok()?,
-            ))
-        })
-    else {
+        .and_then(|s| s.split_once('/'))?;
+    let action = if rest == "edit" {
+        ConfigAction::Edit
+    } else if rest == "clear" {
+        ConfigAction::Label("")
+    } else if let Some(label) = rest.strip_prefix("label/") {
+        if !label_valid(label) {
+            return None;
+        }
+        ConfigAction::Label(label)
+    } else {
+        let (line, choice) = rest.split_once('/')?;
+        ConfigAction::Select(line.parse().ok()?, choice.parse().ok()?)
+    };
+    Some((nonce.parse().ok()?, action))
+}
+
+fn show_label_editor(player: &Player<'_>, nonce: u64, current: &str) {
+    let set = format!("{PREFIX}{nonce}/label");
+    let clear = format!("{PREFIX}{nonce}/clear");
+    let state = serde_json::json!({
+        "title": "Display Link Label",
+        "current": format!("Current label: {current}"),
+        "set_label": set,
+        "clear_label": clear,
+        "rows": [
+            {"label": "Save typed label", "action": clear, "typed": set, "close": true},
+            {"label": "Clear label", "action": clear, "close": true}
+        ]
+    });
+    player.show_menu(&Menu {
+        title: "Display Link Label".into(),
+        body: format!("Current label: {current}. Enter a new label using the companion screen."),
+        buttons: vec![
+            MenuButton {
+                label: "Clear label".into(),
+                tooltip: String::new(),
+                action: clear.clone(),
+            },
+            MenuButton {
+                label: String::new(),
+                action: "moddedmc:pack_screen".into(),
+                tooltip: serde_json::json!({
+                    "id": "create:display_label",
+                    "state": state,
+                    "actions": HashMap::from([(set, true), (clear, false)])
+                })
+                .to_string(),
+            },
+        ],
+    });
+}
+
+pub(crate) fn click(player: &Player<'_>, action: &str) {
+    let Some((nonce, action)) = config_action(action) else {
         return;
     };
-    let session = {
+    let mut session = {
         let mut sessions = SESSIONS
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if !sessions.get(player.name()).is_some_and(|s| {
             s.nonce == nonce
-                && (0..s.lines).contains(&line)
-                && source_choices(s.source).get(choice).is_some()
                 && s.expires > moddedmc_api::tick_count()
+                && match action {
+                    ConfigAction::Select(line, choice) => {
+                        s.label_edit.is_none()
+                            && (0..s.lines).contains(&line)
+                            && source_choices(s.source).get(choice).is_some()
+                    }
+                    ConfigAction::Edit => s.label_edit.is_none(),
+                    ConfigAction::Label(_) => s.label_edit.is_some(),
+                }
         }) {
             return;
         }
@@ -858,13 +1011,51 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         let Some(dest) = offset(&fields).and_then(|o| target(session.pos, o)) else {
             return;
         };
-        if !target_lines(world, states, dest).is_some_and(|lines| (0..lines).contains(&line)) {
+        let Some(lines) = target_lines(world, states, dest) else {
             return;
-        }
+        };
+        let nixie_target = states.nixies.contains_key(&read(world, dest));
+        let (line, choice) = match action {
+            ConfigAction::Select(line, choice) if (0..lines).contains(&line) => (line, choice),
+            ConfigAction::Edit => {
+                let Some(current) = configured_label(&fields, session.source, nixie_target) else {
+                    return;
+                };
+                let nonce = NONCE.fetch_add(1, Ordering::Relaxed);
+                session.nonce = nonce;
+                session.label_edit = Some(fields);
+                SESSIONS
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .insert(player.name().into(), session);
+                show_label_editor(player, nonce, &current);
+                return;
+            }
+            ConfigAction::Label(value) => {
+                if session.label_edit.as_ref() != Some(&fields)
+                    || configured_label(&fields, session.source, nixie_target).is_none()
+                {
+                    return;
+                }
+                let Some(Value::Compound(source)) = fields.get_mut("Source") else {
+                    return;
+                };
+                source.insert("Label".into(), Value::String(value.into()));
+                if fastnbt::to_bytes(&fields)
+                    .is_ok_and(|bytes| world.compare_entity(session.pos, &before, &bytes))
+                {
+                    crate::with_world(world, |k| {
+                        k.display_links.dirty.insert(session.pos);
+                    });
+                }
+                return;
+            }
+            _ => return,
+        };
         fields.insert("TargetLine".into(), Value::Int(line));
         let &(id, mode, _) = &source_choices(session.source)[choice];
         let mut source = HashMap::from([("Id".into(), Value::String(id.into()))]);
-        if id == "create:fill_level" {
+        if matches!(id, "create:fill_level" | "create:redstone_power") {
             source.insert("Mode".into(), Value::Int(mode));
         }
         if is_list(id) {
@@ -1088,6 +1279,31 @@ mod tests {
         assert_eq!(fill_text(0.5, 15, "", 1, (6, 9)), "█████▒▒▒▒▒");
         assert_eq!(fill_text(0.5, 8, "A", 1, (7, 9)), "A ██▒▒");
         assert_eq!(fill_text(0.5, 1, "A", 1, (1, 1)), "");
+    }
+    #[test]
+    fn redstone_label_and_progress_modes() {
+        assert_eq!(redstone_text(7, 4, "", 0, (1, 1)), "7");
+        assert_eq!(redstone_text(15, 4, "P", 1, (1, 1)), "P ██");
+        assert_eq!(redstone_text(7, 4, "", 1, (1, 1)), "█▒▒▒");
+        assert_eq!(redstone_text(15, 4, "Power", 1, (1, 1)), "");
+        assert_eq!(redstone_text(7, 4, "P", 0, (1, 1)), "P 7");
+        assert!(!allows_label("create:nixie_tube", true));
+        assert!(allows_label("create:nixie_tube", false));
+        assert!(!allows_label("create:list_items", false));
+        assert!(label_valid("Tank A-1"));
+        assert!(!label_valid("invalid/label"));
+        assert!(!label_valid(&"A".repeat(33)));
+        assert!(matches!(
+            config_action("create:display_link/1/label/Tank A"),
+            Some((1, ConfigAction::Label("Tank A")))
+        ));
+        assert!(config_action("create:display_link/1/label/a/b").is_none());
+        let raw = r#"{"translate":"item.minecraft.iron_ingot"}"#;
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&prepend_label(raw.into(), "Ingot").unwrap())
+                .unwrap(),
+            serde_json::json!({"text":"Ingot ","extra":[{"translate":"item.minecraft.iron_ingot"}]})
+        );
     }
     #[test]
     fn belt_name_uses_last_item_strictly_within_quarter_block() {
