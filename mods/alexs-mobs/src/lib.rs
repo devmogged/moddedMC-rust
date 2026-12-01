@@ -19,6 +19,7 @@ mod pack3_capuchin_combat;
 mod pack3_defense;
 mod pack3_elephant;
 mod pack3_emu;
+mod pack3_peel;
 mod pack3_pouch;
 mod pack5;
 mod pack6_food;

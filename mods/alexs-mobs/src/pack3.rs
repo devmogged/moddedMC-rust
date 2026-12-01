@@ -686,7 +686,22 @@ fn tame_tag(kind: &str) -> Option<&'static str> {
     match kind {
         ELEPHANT => Some("alexsmobs:elephant_tameables"),
         GORILLA => Some("alexsmobs:gorilla_tameables"),
+        CAPUCHIN => Some("alexsmobs:capuchin_monkey_tameables"),
         _ => None,
+    }
+}
+
+fn dropped_food(kind: &str, item: &str, contains: impl Fn(&str, &str) -> bool) -> bool {
+    if kind == CAPUCHIN {
+        [
+            "alexsmobs:capuchin_monkey_foodstuffs",
+            "alexsmobs:capuchin_monkey_breedables",
+            "alexsmobs:capuchin_monkey_tameables",
+        ]
+        .iter()
+        .any(|tag| contains(tag, item))
+    } else {
+        food_tag(kind).is_some_and(|tag| contains(tag, item))
     }
 }
 
@@ -1020,6 +1035,41 @@ fn distance_squared(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
 }
 
+fn capuchin_eats(world: World<'_>, mob: Entity<'_>, item: &str, thrower: Option<[u8; 16]>) {
+    let (Ok(mobs), Ok(tags), Ok(stacks)) = (mobs::require(), tags::require(), stacks::require())
+    else {
+        return;
+    };
+    mobs.heal(mob, 5.);
+    if tags.contains("item", "alexsmobs:bananas", item)
+        && super::random(4) == 0
+        && let Some(view) = mob.view()
+    {
+        let peel = super::MobNbt::from([
+            ("id".into(), Value::String(super::pack3_peel::ID.into())),
+            ("count".into(), Value::Int(1)),
+        ]);
+        if let Ok(bytes) = fastnbt::to_bytes(&peel) {
+            stacks.spawn(world, view.position, [0.; 3], &bytes);
+        }
+    }
+    let mut taming = Taming::load(mob);
+    if taming.owner.is_none()
+        && tame_tag(CAPUCHIN).is_some_and(|tag| tags.contains("item", tag, item))
+        && let Some(thrower) = thrower
+    {
+        if super::random(5) == 0 {
+            taming.owner = Some(thrower);
+            if taming.save(mob) {
+                mobs.make_persistent(mob);
+                mobs.tame_effect(world, mob, true);
+            }
+        } else {
+            mobs.tame_effect(world, mob, false);
+        }
+    }
+}
+
 fn find_food(world: World<'_>, mob: Entity<'_>, kind: &str) -> Option<super::MobNbt> {
     let (entities, mobs, stacks, tags) = (
         entities::require().ok()?,
@@ -1028,7 +1078,6 @@ fn find_food(world: World<'_>, mob: Entity<'_>, kind: &str) -> Option<super::Mob
         tags::require().ok()?,
     );
     let origin = mob.view()?.position;
-    let tag = food_tag(kind)?;
     let (id, uuid, _) = entities
         .entities_in(
             world,
@@ -1041,7 +1090,7 @@ fn find_food(world: World<'_>, mob: Entity<'_>, kind: &str) -> Option<super::Mob
             entities
                 .with_entity(world, id, |entity| {
                     let item = stack_id(&stacks.entity_stack(entity)?)?;
-                    if !tags.contains("item", tag, &item) {
+                    if !dropped_food(kind, &item, |tag, item| tags.contains("item", tag, item)) {
                         return None;
                     }
                     Some((
@@ -1096,7 +1145,11 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         write_state(mob, FOOD_TARGET, &HashMap::new());
         return false;
     }
-    if meal(mob).is_some() || !mobs.passengers(mob).is_empty() {
+    if meal(mob).is_some()
+        || !mobs.passengers(mob).is_empty()
+        || mob.vehicle().is_some()
+        || (kind == CAPUCHIN && super::pack3_capuchin::sitting(mob))
+    {
         return false;
     }
     if phase == goal_phase::CAN_START {
@@ -1107,12 +1160,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(state) = read_state(mob, FOOD_TARGET) else {
         return false;
     };
-    let (Some(Value::Int(id)), Some(uuid), Some(view), Some(tag)) = (
-        state.get("Id"),
-        read_uuid(&state, "Uuid"),
-        mob.view(),
-        food_tag(kind),
-    ) else {
+    let (Some(Value::Int(id)), Some(uuid), Some(view)) =
+        (state.get("Id"), read_uuid(&state, "Uuid"), mob.view())
+    else {
         return false;
     };
     entities
@@ -1126,7 +1176,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             let Some(item) = stack_id(&bytes) else {
                 return false;
             };
-            if !tags.contains("item", tag, &item) {
+            if !dropped_food(kind, &item, |tag, item| tags.contains("item", tag, item)) {
                 return false;
             }
             if phase == goal_phase::TICK || phase == goal_phase::START {
@@ -1140,7 +1190,10 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 if distance_squared(view.position, target.position) < reach_squared {
                     let thrower = stacks.thrower(entity);
                     if let Some(single) = stacks.take_one(entity, &bytes) {
-                        if !begin_meal(mob, kind, item, thrower, now) {
+                        if kind == CAPUCHIN {
+                            capuchin_eats(world, mob, &item, thrower);
+                            write_state(mob, FOOD_TARGET, &HashMap::new());
+                        } else if !begin_meal(mob, kind, item, thrower, now) {
                             stacks.spawn(world, target.position, [0.; 3], &single);
                         }
                         ai.stop(mob);
@@ -1155,6 +1208,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    super::pack3_peel::require()?;
     super::pack3_pouch::require()?;
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::MobUse)?;
@@ -1484,6 +1538,7 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
 }
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    super::pack3_peel::register(reg)?;
     super::pack3_pouch::register(reg)?;
     let missing = |_| RegistrationError::InvalidDefinition;
     let mobs = mobs::require().map_err(missing)?;
@@ -1598,6 +1653,15 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: CAPUCHIN,
+            key: PICK_UP_FOOD,
+            priority: 1,
+            controls: goal_control::MOVE,
+        },
+    )?;
     for (kind, priority) in [
         ("alexsmobs:elephant", 3),
         ("alexsmobs:gorilla", 5),
@@ -1870,6 +1934,25 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn capuchin_dropped_food_accepts_all_three_source_tags() {
+        for tag in [
+            "alexsmobs:capuchin_monkey_foodstuffs",
+            "alexsmobs:capuchin_monkey_breedables",
+            "alexsmobs:capuchin_monkey_tameables",
+        ] {
+            assert!(dropped_food(CAPUCHIN, "example:food", |candidate, item| {
+                candidate == tag && item == "example:food"
+            }));
+            assert!(!dropped_food(
+                GORILLA,
+                "example:food",
+                |candidate, _| candidate == tag
+            ));
+        }
+        assert!(!dropped_food(CAPUCHIN, "minecraft:stone", |_, _| false));
+    }
 
     #[test]
     fn kangaroo_kick_and_punch_windows_and_knockback() {

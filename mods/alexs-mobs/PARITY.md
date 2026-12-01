@@ -116,6 +116,8 @@ Elephant riding checkpoint: adult owned elephants accept a player as a native pa
 
 Elephant chest checkpoint: owner equips a wooden chest, any nearby non-riding player can sneak-open its 54 persisted slots, owner shears remove the chest and contents, and death drops the inventory. The existing managed inventory transaction validates entity UUID, live state, range and exact slot preimage. Crash-atomic world drops and chest visuals remain pending.
 
+Capuchin dropped food and banana peel: the item-target goal consumes one eligible food stack atomically, heals five, has the release's one-in-five taming chance for a thrown tameable food and one-in-four peel drop for bananas. The peel block, self-drop and sopa de macaco recipe are registered. Rigid support is approximated by a full face; separate collision/outline, friction, offset, exact placement rejection, composting, wandering trader acquisition and client visuals require native support. The Java entityInside callback is empty. Runtime validation pending.
+
 ### am-pack-4 (5 primary creatures)
 
 - Creatures: `hummingbird`, `fly`, `crimson_mosquito`, `cockroach`, `leafcutter_ant`.
