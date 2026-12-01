@@ -8,6 +8,7 @@ use crate::{
     destructor::Destructor,
     detector::Detector,
     network::Role,
+    security_manager::Manager,
     settings::{Compound, Settings},
     stack::Stack,
     storage_policy::Policy,
@@ -40,6 +41,11 @@ fn capture(kind: &str, role: Role, root: &Compound) -> Option<Card> {
         Role::Detector => Detector::decode(root)?.encode(&mut config)?,
         Role::Destructor => Destructor::decode(root)?.encode(&mut config)?,
         Role::Wireless => Transmitter::decode(root)?.encode(&mut config)?,
+        Role::SecurityManager => {
+            let mut state = Manager::default();
+            state.redstone = Manager::decode(root)?.redstone;
+            state.encode(&mut config)?;
+        }
         Role::Autocrafter => {
             let state = Autocrafter::decode(root)?;
             Autocrafter {
@@ -102,6 +108,11 @@ fn apply(
             for item in desired {
                 pay(&item, &mut |stack| state.install(stack));
             }
+            state.encode(root)?;
+        }
+        Role::SecurityManager => {
+            let mut state = Manager::decode(root)?;
+            state.redstone = Manager::decode(config)?.redstone;
             state.encode(root)?;
         }
         Role::Autocrafter => {
@@ -201,6 +212,12 @@ pub fn use_on(ctx: &mut UseOnBlock<'_>) -> UseResult {
     let Some((definition, _)) = blocks::kind(api.content, snapshot.state) else {
         return UseResult::Consume;
     };
+    if !player.as_player().is_some_and(|player| {
+        crate::security_manager::can_open(api, ctx.world, ctx.position, definition.role, &player)
+    }) {
+        ctx.action_bar("No permission to configure this network device");
+        return UseResult::Consume;
+    }
     let Ok(mut root) = fastnbt::from_bytes::<Compound>(&snapshot.nbt) else {
         return UseResult::Consume;
     };

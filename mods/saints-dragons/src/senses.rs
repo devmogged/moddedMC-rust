@@ -130,6 +130,13 @@ fn forward(mob: Entity<'_>) -> Option<[f64; 3]> {
 
 type ProjectilePressure = (u64, Vec<([u8; 16], u64)>);
 
+#[derive(Clone, Copy)]
+struct GroundTarget {
+    id: i32,
+    priority: u8,
+    committed_until: u64,
+}
+
 #[derive(Default)]
 struct Memory {
     cursor: u64,
@@ -145,6 +152,7 @@ struct Memory {
     scent_next: u64,
     owner_hurt: Option<([u8; 16], i64, i32)>,
     owner_attack: Option<([u8; 16], i64, i32)>,
+    ground_target: Option<GroundTarget>,
     rescue: Option<[u8; 16]>,
     intercept: Option<([f64; 3], u64)>,
     familiarity: HashMap<[u8; 16], (u64, u8, u64)>,
@@ -161,6 +169,7 @@ struct Memory {
 
 impl Memory {
     fn clear_combat(&mut self) {
+        self.ground_target = None;
         self.last_sight = None;
         self.heard_target = None;
         self.track = None;
@@ -1189,6 +1198,142 @@ pub fn owner_target(
 
 pub fn owner_attack(world: World<'_>, mob: Entity<'_>, valid: impl Fn(i32) -> bool) -> Option<i32> {
     owner_target(world, mob, false, valid)
+}
+
+/// The source priority belongs to the retained target, not to the most recent event.
+pub(crate) fn ground_target_priority(mob: Entity<'_>) -> u8 {
+    let current = MOB_AI.get().and_then(|ai| ai.target(mob));
+    memory(mob.id(), |m| {
+        if m.ground_target
+            .is_some_and(|target| Some(target.id) != current)
+        {
+            m.ground_target = None;
+        }
+        m.ground_target.map_or(u8::MAX, |target| target.priority)
+    })
+}
+
+fn allows_ground_retarget(
+    previous: u8,
+    proposed: u8,
+    immediate: bool,
+    busy: bool,
+    committed: bool,
+    better: bool,
+) -> bool {
+    proposed <= previous
+        && (immediate || (!busy && (proposed < previous || (!committed && better))))
+}
+
+#[cfg(test)]
+#[test]
+fn ground_defense_retains_higher_priority_and_interrupts_on_fresh_threat() {
+    assert!(!allows_ground_retarget(0, 1, true, false, false, true));
+    assert!(allows_ground_retarget(1, 0, true, true, true, false));
+    assert!(allows_ground_retarget(1, 1, true, true, true, false));
+    assert!(!allows_ground_retarget(5, 4, false, true, false, true));
+    assert!(!allows_ground_retarget(5, 5, false, false, true, true));
+    assert!(allows_ground_retarget(5, 5, false, false, false, true));
+}
+
+/// Common released target lifecycle: retain a stronger source, allow fresh defense events
+/// to interrupt immediately, and otherwise require a meaningful improvement after 40 ticks.
+pub(crate) fn choose_ground_target(
+    world: World<'_>,
+    mob: Entity<'_>,
+    id: i32,
+    priority: u8,
+    immediate: bool,
+    busy: bool,
+) -> bool {
+    let (Some(ai), Some(entities), Some(view)) = (MOB_AI.get(), ENTITIES.get(), mob.view()) else {
+        return false;
+    };
+    let current = ai.target(mob);
+    let previous_priority = ground_target_priority(mob);
+    let previous = memory(mob.id(), |m| m.ground_target);
+    let now = tick_count();
+    if let Some(current) = current {
+        if current == id && priority >= previous_priority {
+            return true;
+        }
+        if current != id {
+            let distance = |target_id| {
+                entities
+                    .with_entity(world, target_id, |target| {
+                        let position = target.view()?.position;
+                        let delta = crate::flight::offset(position, view.position);
+                        Some((
+                            delta.iter().map(|n| n * n).sum::<f64>().sqrt(),
+                            recognizes(mob, target),
+                            visible(world, mob, target),
+                        ))
+                    })
+                    .flatten()
+            };
+            let better = if immediate || priority != previous_priority {
+                false
+            } else {
+                distance(current).zip(distance(id)).is_some_and(
+                    |((old, _, old_visible), (new, recognized, _))| {
+                        recognized && (!old_visible || (new <= old * 0.75 && old - new >= 4.0))
+                    },
+                )
+            };
+            if !allows_ground_retarget(
+                previous_priority,
+                priority,
+                immediate,
+                busy,
+                previous.is_some_and(|target| now < target.committed_until),
+                better,
+            ) {
+                return false;
+            }
+        }
+    }
+    if !ai.set_target(world, mob, Some(id)) {
+        return false;
+    }
+    let committed_until = if current == Some(id) {
+        previous.map_or(now + 40, |target| target.committed_until)
+    } else {
+        now + 40
+    };
+    memory(mob.id(), |m| {
+        m.ground_target = Some(GroundTarget {
+            id,
+            priority,
+            committed_until,
+        })
+    });
+    true
+}
+
+/// Recognized wild player targets are polled by the species, never selected through walls.
+pub(crate) fn recognized_player(
+    world: World<'_>,
+    mob: Entity<'_>,
+    valid: impl Fn(i32) -> bool,
+) -> Option<i32> {
+    let (entities, view) = (ENTITIES.get()?, mob.view()?);
+    entities
+        .players(world)
+        .into_iter()
+        .filter(|id| valid(*id))
+        .filter_map(|id| {
+            entities
+                .with_entity(world, id, |target| {
+                    if !recognizes(mob, target) {
+                        return None;
+                    }
+                    let delta = crate::flight::offset(target.view()?.position, view.position);
+                    Some((delta.iter().map(|n| n * n).sum::<f64>(), id))
+                })
+                .flatten()
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, id)| id)
 }
 
 pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {

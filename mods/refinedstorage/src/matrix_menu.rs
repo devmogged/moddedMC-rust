@@ -99,6 +99,22 @@ pub fn valid(validity: Validity<'_>) -> bool {
     };
     session.owner == validity.player.name()
         && moddedmc_api::tick_count().saturating_sub(session.created) <= SESSION_TTL
+        && RUNTIME.get().copied().is_some_and(|api| {
+            super::security_manager::can_open(
+                api,
+                validity.world,
+                session.site,
+                session.block,
+                &validity.player,
+            ) && (session.role != Role::Monitor
+                || super::security_manager::allowed(
+                    api,
+                    validity.world,
+                    session.site,
+                    &validity.player,
+                    super::security_manager::Permission::Autocrafting,
+                ))
+        })
         && if session.opened.wireless() {
             RUNTIME.get().copied().is_some_and(|api| {
                 wireless_access(api, validity.world, &validity.player, session.site)
@@ -159,6 +175,16 @@ pub fn changed(mut event: ManagedChange<'_>) {
     let Ok(_guard) = OPERATIONS.try_lock() else {
         return;
     };
+    let uuid = format!("{:032x}", u128::from_be_bytes(event.change.player_uuid));
+    if !super::security_manager::allowed_uuid(
+        api,
+        world,
+        session.site,
+        Some(&uuid),
+        super::security_manager::Permission::Open,
+    ) {
+        return;
+    }
     if graph(api, world, session.site).is_err() {
         return;
     }
@@ -284,7 +310,15 @@ fn give(api: Runtime, player: &Player<'_>, stack: &[u8]) {
 /// `CraftingGridResultSlot.onTake`, or `onQuickCraft` with `stack`: crafts
 /// from the matrix, refilling a cell's last item from the network.
 pub fn craft(api: Runtime, world: World<'_>, site: Pos, player: &Player<'_>, stack: bool) -> u32 {
-    let net = graph(api, world, site).ok();
+    let net = graph(api, world, site).ok().filter(|_| {
+        super::security_manager::allowed(
+            api,
+            world,
+            site,
+            player,
+            super::security_manager::Permission::Extract,
+        )
+    });
     let mut crafted = 0u32;
     let mut first: Option<Stack> = None;
     while let Some(before) = world.entity_snapshot(site) {
@@ -389,7 +423,15 @@ pub fn clear(api: Runtime, world: World<'_>, site: Pos, player: &Player<'_>) -> 
     if !world.compare_entity(site, &before, &bytes) {
         return false;
     }
-    let net = graph(api, world, site).ok();
+    let net = graph(api, world, site).ok().filter(|_| {
+        super::security_manager::allowed(
+            api,
+            world,
+            site,
+            player,
+            super::security_manager::Permission::Insert,
+        )
+    });
     for item in current.items.iter().flatten() {
         let stored = net
             .as_ref()

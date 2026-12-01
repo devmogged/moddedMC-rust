@@ -1,0 +1,12 @@
+{
+  "replace": false,
+  "values": [
+    {"id": "alexsmobs:moose", "required": false},
+    {"id": "alexsmobs:seal", "required": false},
+    "minecraft:polar_bear",
+    "minecraft:turtle",
+    "minecraft:drowned",
+    "minecraft:guardian",
+    "minecraft:elder_guardian"
+  ]
+}

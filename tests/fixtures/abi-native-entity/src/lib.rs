@@ -7,11 +7,13 @@ use moddedmc_api::{
     BlockDef, BlockEntityDef, Command, InterfaceUnavailable, Mod, RegistrationError, Registry,
     entities::{self, EntitiesExtension},
     interaction::{self, InteractionExtension, UseMob, UseResult},
+    mobs::{self, AttributeModifiers, AttributeOperation},
     native_entity::{self, Actor, ActorKind, Actors, Event, Model, Phase, SleepingVisual, Spawn},
 };
 use serde::{Deserialize, Serialize};
 
 static ACTORS: OnceLock<Actors> = OnceLock::new();
+static MODIFIERS: OnceLock<AttributeModifiers> = OnceLock::new();
 static KIND: OnceLock<ActorKind> = OnceLock::new();
 static TICK_REPORTED: AtomicBool = AtomicBool::new(false);
 const TOKEN: &str = "abi_native_entity:token";
@@ -138,6 +140,8 @@ struct Fixture;
 impl Mod for Fixture {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         entities::require()?.require_extension(EntitiesExtension::Player)?;
+        entities::require()?.require_extension(EntitiesExtension::CombatEffects)?;
+        let _ = MODIFIERS.set(mobs::require_attribute_modifiers()?);
         let actors = native_entity::require()?;
         actors.require_visual()?;
         let interaction = interaction::require()?;
@@ -171,11 +175,81 @@ impl Mod for Fixture {
             "Spawn a visual across a chunk edge",
             1,
         )?;
+        registry.add_command("abi_attribute_add", "Apply named movement modifiers", 2)?;
+        registry.add_command(
+            "abi_attribute_remove",
+            "Remove the named movement modifier",
+            3,
+        )?;
+        registry.add_command("abi_attribute_read", "Read effective movement speed", 4)?;
         moddedmc_api::info("abi_native_entity ready");
         Ok(())
     }
 
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {
+        if tag >= 2 {
+            let (Some(player), Some(&modifiers)) = (command.player, MODIFIERS.get()) else {
+                return 0;
+            };
+            let result = player.with_entity_context(|_, entity| {
+                let attribute = "minecraft:movement_speed";
+                let id = "abi_native_entity:boots";
+                let applied = match tag {
+                    2 => {
+                        modifiers.set(
+                            entity,
+                            attribute,
+                            id,
+                            0.1,
+                            AttributeOperation::AddValue,
+                            true,
+                        ) && modifiers.set(
+                            entity,
+                            attribute,
+                            id,
+                            0.1,
+                            AttributeOperation::AddValue,
+                            true,
+                        ) && modifiers.set(
+                            entity,
+                            attribute,
+                            "abi_native_entity:transient",
+                            0.05,
+                            AttributeOperation::AddValue,
+                            false,
+                        ) && !modifiers.set(
+                            entity,
+                            attribute,
+                            id,
+                            f64::NAN,
+                            AttributeOperation::AddValue,
+                            true,
+                        ) && modifiers.set(
+                            entity,
+                            "minecraft:attack_damage",
+                            id,
+                            2.0,
+                            AttributeOperation::AddValue,
+                            true,
+                        )
+                    }
+                    3 => {
+                        modifiers.remove(entity, attribute, id)
+                            && modifiers.remove(entity, attribute, id)
+                            && modifiers.remove(entity, "minecraft:attack_damage", id)
+                    }
+                    4 => true,
+                    _ => false,
+                };
+                if let Some(speed) = entity.attribute_value(attribute).filter(|_| applied) {
+                    moddedmc_api::info(&format!("abi_attribute stage={tag} speed={speed:.2}"));
+                    true
+                } else {
+                    false
+                }
+            });
+            return i32::from(result == Some(true));
+        }
         let (Some(player), Some(&actors), Some(&kind)) = (command.player, ACTORS.get(), KIND.get())
         else {
             return 0;
