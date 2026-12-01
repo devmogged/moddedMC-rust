@@ -544,23 +544,33 @@ impl Machine {
         if !self.validate() || self.health <= 0.0 || !origin.iter().all(|v| v.is_finite()) {
             return Vec::new();
         }
-        if let Some(trigger) = trigger {
+        if let Some(trigger) = trigger.filter(|_| shooter != [0; 16]) {
             self.triggering = trigger;
             self.unmanned_ticks = 0;
-            if shooter != [0; 16] {
-                self.last_operator = Some(shooter);
-            }
+            self.last_operator = Some(shooter);
         } else {
             self.unmanned_ticks = self.unmanned_ticks.saturating_add(1).min(20);
             if self.unmanned_ticks >= 20 {
                 self.triggering = false;
             }
         }
+        let shooter = self.last_operator;
+        if shooter.is_none() {
+            // Both source weapons require a current or remembered driver.
+            // Older saves can contain a latched trigger or a shooting arm
+            // without one. Preserve the loaded round for a real operator.
+            self.triggering = false;
+            if let Weapon::Catapult { phase, angle, .. } = &mut self.weapon
+                && *phase == CatapultPhase::Shooting
+            {
+                *phase = CatapultPhase::ProjectileLoaded;
+                *angle = -0.65;
+            }
+        }
         let trigger = self.triggering;
-        let shooter = if shooter != [0; 16] {
-            shooter
-        } else {
-            self.last_operator.unwrap_or(self.owner)
+        let Some(shooter) = shooter else {
+            self.cooldown = self.cooldown.saturating_sub(1);
+            return Vec::new();
         };
         self.cooldown = self.cooldown.saturating_sub(1);
         if self.cooldown > 0 {
@@ -1500,10 +1510,46 @@ mod tests {
         }
         assert!(machine.triggering);
         assert_eq!(machine.unmanned_ticks, 19);
-        machine.tick_with_input(None, [0.0; 3], [0; 16]);
+        // A trigger sample with a missing identity cannot renew the latch.
+        machine.tick_with_input(Some(true), [0.0; 3], [0; 16]);
         assert!(!machine.triggering);
         assert_eq!(machine.last_operator, Some(operator));
         assert!(machine.validate());
+    }
+
+    #[test]
+    fn missing_operator_cannot_fire_or_spend_a_loaded_round() {
+        for (kind, ammo) in [
+            (WeaponKind::Catapult, Ammunition::Cobble),
+            (WeaponKind::Ballista, Ammunition::BallistaBolt),
+        ] {
+            let mut machine = Machine::new(kind, OWNER, 0.0).unwrap();
+            assert!(machine.load_ammunition(ammo));
+            // Simulate invalid rider input and an older latched save.
+            machine.triggering = true;
+            assert!(machine.tick(true, [0.0; 3], [0; 16]).is_empty());
+            assert!(!machine.triggering);
+            assert_eq!(machine.last_operator, None);
+            if let Weapon::Catapult { phase, angle, .. } = &mut machine.weapon {
+                *phase = CatapultPhase::Shooting;
+                *angle = 0.3;
+            }
+            let mut machine: Machine =
+                serde_json::from_slice(&serde_json::to_vec(&machine).unwrap()).unwrap();
+            let revision = machine.revision;
+            assert!(machine.tick_with_input(None, [0.0; 3], [0; 16]).is_empty());
+            assert!(machine.validate());
+            assert!(machine.revision > revision);
+            let operator = [5; 16];
+            let mut shots = machine.tick(true, [0.0; 3], operator);
+            if kind == WeaponKind::Catapult {
+                shots.extend(machine.tick_with_input(None, [0.0; 3], [0; 16]));
+            }
+            assert_eq!(shots.len(), 1);
+            assert_eq!(shots[0].ammunition, ammo);
+            assert_eq!(shots[0].owner, operator);
+            assert_eq!(machine.last_operator, Some(operator));
+        }
     }
 
     #[test]

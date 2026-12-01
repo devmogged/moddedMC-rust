@@ -7,11 +7,7 @@ mod physics;
 
 use std::{
     collections::BTreeMap,
-    hash::{Hash, Hasher},
-    sync::{
-        Mutex, OnceLock,
-        atomic::{AtomicU64, Ordering},
-    },
+    sync::{Mutex, OnceLock},
 };
 
 use moddedmc_api::{
@@ -60,7 +56,6 @@ static APIS: OnceLock<Apis> = OnceLock::new();
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
 static MACHINE_CACHE: OnceLock<Mutex<BTreeMap<String, MachineRecord>>> = OnceLock::new();
 static VISUALS: OnceLock<Mutex<BTreeMap<[u8; 16], VisualSet>>> = OnceLock::new();
-static NEXT_ACTOR: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Clone, Copy)]
 struct Apis {
@@ -415,13 +410,15 @@ fn on_actor(event: Event<'_>) -> bool {
                                 .entities
                                 .with_entity(event.world, id, |rider| {
                                     let view = rider.view()?;
-                                    let flags = runtime.apis.mobs.player_input(rider).unwrap_or(0);
-                                    Some((
-                                        view.yaw,
-                                        view.pitch,
-                                        flags,
-                                        runtime.apis.mobs.uuid(rider).unwrap_or([0; 16]),
-                                    ))
+                                    if view.kind & ENTITY_PLAYER == 0
+                                        || rider.flags() & ENTITY_ALIVE == 0
+                                    {
+                                        return None;
+                                    }
+                                    let flags = runtime.apis.mobs.player_input(rider)?;
+                                    let shooter = runtime.apis.mobs.uuid(rider)?;
+                                    (shooter != [0; 16])
+                                        .then_some((view.yaw, view.pitch, flags, shooter))
                                 })
                                 .flatten()
                         });
@@ -501,13 +498,7 @@ fn on_actor(event: Event<'_>) -> bool {
                                 shots,
                                 index_saved && actor_saved,
                                 |shot| {
-                                    spawn_projectile(
-                                        runtime,
-                                        event.world,
-                                        shot,
-                                        event.actor.uuid,
-                                        u64::from(shot.pellet_index),
-                                    )
+                                    spawn_projectile(runtime, event.world, shot, event.actor.uuid)
                                 },
                             );
                             if accepted == 0 {
@@ -741,9 +732,7 @@ fn place_weapon(ctx: &mut UseOnBlock<'_>) -> UseResult {
     let Some(data) = encode_actor(&actor_data) else {
         return UseResult::Fail;
     };
-    let tick = ctx.world.game_time().unwrap_or_default() as u64;
-    let nonce = tick ^ NEXT_ACTOR.fetch_add(1, Ordering::Relaxed);
-    let uuid = actor_uuid(owner, position, nonce);
+    let uuid = new_actor_uuid();
     let key = uuid_key(&uuid);
     let mut records = cache_snapshot();
     if let ActorData::Machine(machine) = &actor_data {
@@ -2102,13 +2091,7 @@ fn segment_aabb_hit(
     Some(enter)
 }
 
-fn spawn_projectile(
-    runtime: Runtime,
-    world: World<'_>,
-    shot: Shot,
-    parent: [u8; 16],
-    index: u64,
-) -> bool {
+fn spawn_projectile(runtime: Runtime, world: World<'_>, shot: Shot, parent: [u8; 16]) -> bool {
     let Some(mut projectile) = Projectile::new(shot) else {
         return false;
     };
@@ -2116,12 +2099,7 @@ fn spawn_projectile(
     let Some(data) = encode_actor(&ActorData::Projectile(projectile)) else {
         return false;
     };
-    let tick = world.game_time().unwrap_or_default() as u64;
-    let uuid = actor_uuid(
-        parent,
-        shot.origin,
-        tick ^ index.wrapping_add(NEXT_ACTOR.fetch_add(1, Ordering::Relaxed)),
-    );
+    let uuid = new_actor_uuid();
     let spawn = Spawn {
         uuid,
         position: shot.origin,
@@ -2249,20 +2227,12 @@ fn uuid_key(uuid: &[u8; 16]) -> String {
     out
 }
 
-fn actor_uuid(owner: [u8; 16], position: [f64; 3], nonce: u64) -> [u8; 16] {
-    fn hash<T: Hash>(value: &T, salt: u64) -> u64 {
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        salt.hash(&mut hasher);
-        value.hash(&mut hasher);
-        hasher.finish()
-    }
-    let seed = (owner, position.map(f64::to_bits), nonce);
-    let mut uuid = [0u8; 16];
-    uuid[..8].copy_from_slice(&hash(&seed, 0x7369656765776561).to_le_bytes());
-    uuid[8..].copy_from_slice(&hash(&seed, 0x706f6e732d727573).to_le_bytes());
-    if uuid == [0; 16] {
-        uuid[0] = 1;
-    }
+fn new_actor_uuid() -> [u8; 16] {
+    // Independent random UUIDs avoid tick/counter aliases, repeated pellet
+    // indices and counter resets when the server restarts.
+    let mut uuid = rand::random::<[u8; 16]>();
+    uuid[6] = (uuid[6] & 0x0f) | 0x40;
+    uuid[8] = (uuid[8] & 0x3f) | 0x80;
     uuid
 }
 
@@ -2371,13 +2341,20 @@ mod tests {
     }
 
     #[test]
-    fn machine_registry_keys_are_stable_and_distinguish_placements() {
-        let owner = [9; 16];
-        let first = actor_uuid(owner, [1.5, 64.0, -2.5], 100);
-        assert_eq!(first, actor_uuid(owner, [1.5, 64.0, -2.5], 100));
-        assert_ne!(first, actor_uuid(owner, [2.5, 64.0, -2.5], 100));
-        assert_ne!(first, actor_uuid(owner, [1.5, 64.0, -2.5], 101));
-        assert_eq!(uuid_key(&first).len(), 32);
+    fn new_actor_ids_are_independent_and_registry_keys_round_trip() {
+        let mut ids = std::collections::BTreeSet::new();
+        // The same origin and pellet indices are reused for every cluster.
+        for _ in 0..256 {
+            for _ in 0..12 {
+                let uuid = new_actor_uuid();
+                assert_eq!(uuid[6] >> 4, 4);
+                assert_eq!(uuid[8] >> 6, 2);
+                assert!(ids.insert(uuid));
+                let key = uuid_key(&uuid);
+                assert_eq!(key.len(), 32);
+                assert_eq!(u128::from_str_radix(&key, 16).unwrap().to_be_bytes(), uuid);
+            }
+        }
     }
 
     #[test]
