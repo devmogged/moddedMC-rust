@@ -16,6 +16,7 @@ pub const ENDERGRADE: &str = "alexsmobs:endergrade";
 pub const SHARK: &str = "alexsmobs:hammerhead_shark";
 pub const LOBSTER: &str = "alexsmobs:lobster";
 pub const SUNBIRD_TICK: u64 = 11;
+pub const ENDERGRADE_TICK: u64 = 15;
 const BLESSING: &str = "alexsmobs:sunbird_blessing";
 const CURSE: &str = "alexsmobs:sunbird_curse";
 const MIGHT: &str = "alexsmobs:orcas_might";
@@ -218,6 +219,18 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     mob_ai::require()
         .map_err(missing)?
         .on_hurt(reg, LOBSTER, super::desert::damage_allowed)?;
+    mob_ai::require()
+        .map_err(missing)?
+        .on_hurt(reg, ENDERGRADE, super::desert::damage_allowed)?;
+    mob_ai::require().map_err(missing)?.add_goal(
+        reg,
+        &Goal {
+            kind: ENDERGRADE,
+            key: ENDERGRADE_TICK,
+            priority: 0,
+            controls: 0,
+        },
+    )?;
     mob_ai::require().map_err(missing)?.add_goal(
         reg,
         &Goal {
@@ -335,6 +348,18 @@ fn set_vertical(entity: Entity<'_>, mut motion: [f64; 3], vertical: f64) {
         motion,
         ..Default::default()
     });
+}
+
+// EntityEndergrade.isNoGravity and checkFallDamage are unconditional, even
+// when the animal is idle or being ridden.
+pub fn endergrade_tick(phase: u32, grade: Entity<'_>) -> bool {
+    if phase == goal_phase::TICK {
+        if let Ok(mobs) = mobs::require() {
+            mobs.set_no_gravity(grade, true);
+        }
+        grade.reset_fall_distance();
+    }
+    true
 }
 
 // EffectSunbird.applyEffectTick. The host exposes player elytra flight but

@@ -62,6 +62,8 @@ await 15 \[bot\] expect inventory ok slot 36
 await-cmd 5 following entity data: 5f$ && data get entity @e[tag=pack6a_lobster,limit=1] Health
 cmd damage @e[tag=pack6a_sunbird,limit=1] 10 minecraft:fall
 await-cmd 5 following entity data: 20f$ && data get entity @e[tag=pack6a_sunbird,limit=1] Health
+cmd damage @e[tag=pack6a_endergrade,limit=1] 10 minecraft:fall
+await-cmd 5 following entity data: 20f$ && data get entity @e[tag=pack6a_endergrade,limit=1] Health
 cmd damage @e[tag=pack6a_sunbird,limit=1] 10 minecraft:lava
 await-cmd 5 following entity data: 20f$ && data get entity @e[tag=pack6a_sunbird,limit=1] Health
 cmd damage @e[tag=pack6a_lobster,limit=1] 10 minecraft:dry_out
@@ -70,6 +72,7 @@ cmd damage @e[tag=pack6a_sunbird,limit=1] 1 minecraft:player_attack by tester
 await-cmd 5 following entity data: 19f$ && data get entity @e[tag=pack6a_sunbird,limit=1] Health
 await-cmd 5 ^Test passed && execute if entity @a[name=tester,nbt={active_effects:[{id:"alexsmobs:sunbird_curse",amplifier:0b}]}]
 cmd tick unfreeze
+await-cmd 10 following entity data: 1b$ && data get entity @e[tag=pack6a_endergrade,limit=1] NoGravity
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop

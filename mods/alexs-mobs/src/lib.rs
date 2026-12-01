@@ -265,6 +265,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if key == pack6a::SUNBIRD_TICK {
         return pack6a::sunbird_goal(phase, world, mob);
     }
+    if key == pack6a::ENDERGRADE_TICK {
+        return pack6a::endergrade_tick(phase, mob);
+    }
     if key == food::TEMPT {
         return food::goal(phase, world, mob);
     }
