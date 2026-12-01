@@ -6,6 +6,7 @@
 
 use std::sync::OnceLock;
 
+mod bamboo_mats;
 mod bookshelves;
 mod paper_decor;
 mod stone_palette;
@@ -311,6 +312,7 @@ impl Mod for Quark {
         let content = content::require()?;
         content.require_block_material()?;
         content.require_extension(content::WorldExtension::FluidId)?;
+        content.require_extension(content::WorldExtension::Destroy)?;
         let physics = block_physics::require()?;
         let items = items::require()?;
         let _ = CONTENT.set(content);
@@ -354,7 +356,8 @@ impl Mod for Quark {
         paper_decor::register(content, physics, registry)?;
         register_solid(content, physics, registry, &STONE_LAMP)?;
         register_solid(content, physics, registry, &STONE_BRICK_LAMP)?;
-        bookshelves::register(content, physics, registry)
+        bookshelves::register(content, physics, registry)?;
+        bamboo_mats::register(content, physics, registry)
     }
 }
 
@@ -474,6 +477,9 @@ fn configure_block(
 
 fn place_block(placement: Placement<'_>) -> Option<u32> {
     let content = *CONTENT.get()?;
+    if let Some(state) = bamboo_mats::place(&placement) {
+        return Some(state);
+    }
     if content.state("quark:mud_brick_lattice[waterlogged=false]") == Some(placement.state) {
         let wet = placement.world.fluid_id(placement.position)? == "minecraft:water";
         return content.state(&format!("quark:mud_brick_lattice[waterlogged={wet}]"));
