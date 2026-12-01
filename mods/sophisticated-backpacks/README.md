@@ -103,7 +103,7 @@ compacting/void, refill/restock/deposit, cooking and crafting tools, tank/pump,
 XP, battery, mob catcher, jukebox, everlasting, alchemy and infinity) are
 unimplemented. Crafting an upgrade does not imply its effect is available.
 Stack upgrades need a host capability that raises the native stack maximum;
-conversion application and dyeing are missing. Settings, linked storage,
+conversion application and dyeing are missing. Settings, full linked storage,
 deduplication across players, worn
 rendering, the dedicated companion screen, placed backpacks, entity backpack
 spawns and loot are also missing. No blocks are added.
@@ -115,6 +115,30 @@ failed slot comparison may leave an empty reservation; its ID is never reused.
 The allocation watermark includes identifiable legacy carriers in storage and
 upgrade slots, including references to missing records. Extracting such a
 carrier persists that watermark so it cannot later acquire unrelated contents.
+
+### Linked storage (partial)
+
+Craft an Ender Linker using the source recipe (five obsidian, two blaze rods,
+two ender pearls). For now, split off one linker, put it in the first slot of
+an opened, initialized backpack and click the Ender Linker control at slot 51
+(zero-based). A blank linker creates a group or binds to the existing group.
+Move that bound linker to slot 0 of a different, otherwise empty backpack
+with no installed upgrades; the same control consumes it and creates a
+secondary endpoint. Both backpacks then open the primary's inventory and
+upgrade capacities. Group ownership records the creator; access requires a
+live, unique endpoint carrier, not ownership of the original group.
+
+The grindstone control (50) clears a bound linker in slot 0; the shears (52)
+detach a secondary without copying any shared contents. The primary cannot
+be detached by that action. Group metadata, consumed/bound linker and
+canonical contents reside in the same saved-data record; no external stack
+is rewritten by these management controls. Concurrent page changes compare
+the exact host preimage and reject stale group membership; reopen to refresh.
+Lost-carrier proof, placed endpoints, release right-click/crafting interactions,
+secondary tier-upgrade admission and Inception inside linked storage still
+require the appropriate lifecycle/transaction integrations. The ordinary
+managed inventory transfers still inherit the existing host durability
+limitations; the durable journal must cover cross-file player/block changes.
 
 Release parity checklist (unit-checked; live scenarios remain pending):
 - [x] Tier capacities, identity-preserving tier recipes and storage pages.
