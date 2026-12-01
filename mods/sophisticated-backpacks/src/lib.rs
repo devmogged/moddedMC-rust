@@ -1,4 +1,5 @@
 //! Independent implementation of the observable backpack item behavior.
+mod jukebox;
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
@@ -30,6 +31,7 @@ const UPGRADES: u8 = 3;
 const SELECTOR: u8 = 4;
 const RETURN_PARENT: u64 = 8;
 const OPEN_CHILD: u64 = 16;
+const JUKEBOX_PAGE: u8 = 16;
 const TIER_RECIPES: &[&str] = &[
     "sophisticated-backpacks:copper_backpack",
     "sophisticated-backpacks:iron_backpack",
@@ -570,6 +572,9 @@ struct Context {
     parent: Option<Parent>,
 }
 impl Context {
+    fn jukebox_slot(self) -> Option<usize> {
+        jukebox_slot(self.page)
+    }
     fn owns_change(self, inventory: u64, player_uuid: [u8; 16]) -> bool {
         self.menu == inventory && self.owner.uuid == player_uuid
     }
@@ -582,6 +587,11 @@ impl Context {
             .contains(&self.page)
             .then(|| self.page - SELECTOR)
     }
+}
+fn jukebox_slot(page: u8) -> Option<usize> {
+    (JUKEBOX_PAGE..JUKEBOX_PAGE + 7)
+        .contains(&page)
+        .then(|| usize::from(page - JUKEBOX_PAGE))
 }
 struct Host {
     entities: Entities,
@@ -939,7 +949,9 @@ fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
     if ctx.selector_page().is_some() || usize::from(slot) >= ctx.slots {
         return false;
     }
-    if ctx.page == UPGRADES {
+    if ctx.jukebox_slot().is_some() {
+        jukebox::accepts_disc(stack)
+    } else if ctx.page == UPGRADES {
         single_item_id(stack)
             .is_some_and(|id| upgrade(&id) && (ctx.parent.is_none() || id != INCEPTION))
     } else {
@@ -991,6 +1003,44 @@ fn changed(mut event: ManagedChange<'_>) {
     let Some(mut store) = read(world) else {
         return;
     };
+    if let Some(index) = ctx.jukebox_slot() {
+        if !store.valid_context(ctx) {
+            return;
+        }
+        let Some(before) = event.change.before_slots() else {
+            return;
+        };
+        let before: Vec<_> = before
+            .take(ctx.slots)
+            .map(|raw| raw.map(<[u8]>::to_vec))
+            .collect();
+        let bag = &mut store.bags.get_mut(&ctx.bag).unwrap();
+        let Some(raw) = bag.upgrades.get_mut(index).and_then(Option::as_mut) else {
+            return;
+        };
+        let Some(mut state) = jukebox::Jukebox::load(raw) else {
+            return;
+        };
+        if before.len() != state.discs.len()
+            || !before
+                .iter()
+                .zip(&state.discs)
+                .all(|(a, b)| same_stack(a, b))
+            || !state.replace_discs(&slots)
+        {
+            return;
+        }
+        let Some(replacement) = state.save(raw) else {
+            return;
+        };
+        *raw = replacement;
+        if let Some(&key) = KEY.get()
+            && let Ok(bytes) = serde_json::to_vec(&store)
+        {
+            event.change.commit(key, &bytes);
+        }
+        return;
+    }
     if !store.valid_change(ctx, &slots) {
         return;
     }
@@ -1090,7 +1140,8 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
     }
     let selector = (SELECTOR..SELECTOR + UPGRADES).contains(&page);
     let storage_page = if selector { page - SELECTOR } else { page };
-    if page > UPGRADES && !selector {
+    let jukebox_index = jukebox_slot(page);
+    if page > UPGRADES && !selector && jukebox_index.is_none() {
         return false;
     }
     let Some(bag) = store.bags.get_mut(&bag_id) else {
@@ -1102,7 +1153,7 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
         player.action_bar("Nested backpack selector requires a parent with Inception.");
         return false;
     }
-    if !bag.grow(tier) || bag.count(storage_page) == 0 {
+    if !bag.grow(tier) || (jukebox_index.is_none() && bag.count(storage_page) == 0) {
         drop(store_lock);
         player.action_bar("Backpack storage page is no longer available. Reopen the backpack.");
         return false;
@@ -1113,8 +1164,18 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
         player.action_bar("Backpack storage could not be saved.");
         return false;
     }
-    let Some(contents) = bag.page(storage_page) else {
-        return false;
+    let jukebox_state = jukebox_index
+        .and_then(|index| jukebox::Jukebox::load(bag.upgrades.get(index)?.as_deref()?));
+    let contents = if jukebox_index.is_some() {
+        let Some(state) = &jukebox_state else {
+            return false;
+        };
+        state.discs.as_slice()
+    } else {
+        let Some(contents) = bag.page(storage_page) else {
+            return false;
+        };
+        contents
     };
     let ctx = Context {
         bag: bag_id,
@@ -1165,6 +1226,17 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
         control(45, u64::from(storage_page), "minecraft:arrow");
     } else if page == UPGRADES {
         control(45, 0, "minecraft:arrow");
+        for (index, raw) in bag.upgrades.iter().enumerate() {
+            if raw.as_deref().and_then(jukebox::capacity).is_some() {
+                control(
+                    36 + index as u8,
+                    u64::from(JUKEBOX_PAGE) + index as u64,
+                    "minecraft:jukebox",
+                );
+            }
+        }
+    } else if jukebox_index.is_some() {
+        control(45, u64::from(UPGRADES), "minecraft:arrow");
     } else {
         if page > 0 {
             control(45, u64::from(page - 1), "minecraft:arrow");
@@ -1187,6 +1259,8 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
             storage_page + 1,
             bag.items.len().div_ceil(PAGE_SIZE)
         )
+    } else if jukebox_index.is_some() {
+        format!("{prefix}{} - Jukebox", TIERS[usize::from(tier)].1)
     } else if page == UPGRADES {
         format!("{prefix}{} - Upgrades", TIERS[usize::from(tier)].1)
     } else {
@@ -1217,7 +1291,7 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
     }
     drop(store_lock);
     let mut limits = vec![0; SLOTS];
-    if page == UPGRADES {
+    if page == UPGRADES || jukebox_index.is_some() {
         limits[..ctx.slots].fill(1);
     }
     let result = host.menus.open_limited(
@@ -1283,7 +1357,12 @@ fn action(event: Action<'_>) {
         }
     } else if event.tag == RETURN_PARENT && ctx.parent.is_some() {
         Destination::Parent
-    } else if event.tag <= u64::from(UPGRADES)
+    } else if (ctx.page == UPGRADES
+        && u8::try_from(event.tag)
+            .ok()
+            .and_then(jukebox_slot)
+            .is_some())
+        || event.tag <= u64::from(UPGRADES)
         || (ctx.parent.is_none()
             && ctx.inception
             && ctx.page < UPGRADES
@@ -1512,6 +1591,7 @@ impl Mod for Backpacks {
         player_actions::require()?;
         let menus = inventory_menu::require_managed()?;
         menus.require_limits()?;
+        inventory_menu::require_before_slots()?;
         let _ = HOST.set(Host {
             entities,
             mobs,
