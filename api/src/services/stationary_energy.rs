@@ -26,6 +26,14 @@ pub struct Table {
     pub transfer: TransferCallback,
 }
 
+/// Additive suffix to the original v1 table. Old providers and consumers
+/// retain the leaf-only contract; composite providers explicitly opt in.
+#[repr(C)]
+pub struct RoutingTable {
+    pub base: Table,
+    pub declare_composite: unsafe extern "C" fn(abi::Str, AccessCallback, TransferCallback) -> bool,
+}
+
 pub type Access = fn(World<'_>, Pos, u8) -> u8;
 pub type Transfer = fn(World<'_>, Pos, u8, i64, bool, bool) -> i64;
 static PROVIDER: OnceLock<(Access, Transfer)> = OnceLock::new();
@@ -52,6 +60,25 @@ impl StationaryEnergy {
         }
         // SAFETY: the name is borrowed synchronously and both callbacks static.
         unsafe { (self.0.declare)(abi::Str::from(block), access_callback, transfer_callback) }
+    }
+
+    /// Opt in to bounded nested endpoint calls during transfer. Access must
+    /// remain a leaf query. Simulated transfers may only simulate nested
+    /// transfers. Release all owner locks before entering another endpoint.
+    /// The caller owns any path-budget reservation and simulation accounting.
+    pub fn declare_composite(self, block: &str, access: Access, transfer: Transfer) -> bool {
+        // SAFETY: the named service's additive suffix is checked for size.
+        let Ok(table) = (unsafe { services::require::<RoutingTable>(NAME, VERSION) }) else {
+            return false;
+        };
+        let prior = PROVIDER.get_or_init(|| (access, transfer));
+        if !std::ptr::fn_addr_eq(prior.0, access) || !std::ptr::fn_addr_eq(prior.1, transfer) {
+            return false;
+        }
+        // SAFETY: the name is borrowed synchronously and both callbacks static.
+        unsafe {
+            (table.declare_composite)(abi::Str::from(block), access_callback, transfer_callback)
+        }
     }
     pub fn access(self, world: World<'_>, pos: Pos, face: u8) -> u8 {
         if face >= 6 {
