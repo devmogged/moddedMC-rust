@@ -323,10 +323,27 @@ but not executed in this static-only wave.
 The launch, accepted ignition and three-ticks-before-ready reload cues now
 use the vanilla sounds from ShipItem.java:102-103 and Cannon.java:153-154,
 210-223. They follow successful placement or committed cannon state.
-The discharge uses the stock explosion as an approximation of the
-release's ARR cannon shot asset; the custom sail, hull and cannon audio
-requires an authorized source-asset loader. Launch and ammo scenarios
-assert the new sound packets; live execution is coordinator-owned.
+The optional local audio importer stages the six release sound events and all
+22 Ogg variants, preserving streaming definitions and available subtitles.
+No upstream asset is committed. Small Ships 2.0.2 is ARR; obtain permission
+to use and serve the original audio before building an asset-enabled pack.
+For the Fabric release JAR from Modrinth, from the repository root:
+
+```powershell
+python scripts/stage-small-ships-assets.py cache/smallships-2.0.2-fabric-1.20.1.jar target/small-ships-audio.zip --authorized
+scripts/pack-mod.ps1 -Crate small-ships -AssetPack target/small-ships-audio.zip -ServerAssetCopies @{'assets/smallships/sounds.json'='data/smallships/client_audio/sounds'}
+```
+
+The server-side copy is an installation manifest, read once after datapacks
+load. Keep it paired with the staged client assets; an ordinary pack retains
+the stock cannon explosion. A complete manifest enables the original cannon
+shot (volume 10, pitch 1) and the release sail move/pull cues on successful
+state changes (Sailable.java:126-128). Hull and sail impact audio is staged
+but still needs the corresponding combat and damage hooks. Launch and ammo
+scenarios retain their stock fallback assertions; verify original cannon and
+sail sound packets and audible playback with the authorized pack installed.
+Hull models, damage overlays, banners, animations, camera, HUD, key bindings
+and wind particles remain outstanding. Live execution is coordinator-owned.
 
 ### Wind and server configuration
 

@@ -1,5 +1,6 @@
 //! Independent server-side implementation of Small Ships 2.0.2.
 mod ammo;
+mod audio;
 mod cargo;
 mod config;
 mod construction;
@@ -95,6 +96,7 @@ struct SmallShips;
 impl Mod for SmallShips {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         config::load();
+        audio::start()?;
         wind::start()?;
         cargo::start()?;
         let content = content::require()?;
@@ -506,7 +508,11 @@ fn actor_event(event: Event<'_>) -> bool {
                         if driver == Some(rider.id()) {
                             ship.toggle_sail();
                             if let Ok(bytes) = serde_json::to_vec(&ship) {
-                                return actor.set_data(&bytes);
+                                let saved = actor.set_data(&bytes);
+                                if saved {
+                                    audio::sail(api.effects, event.world, actor.entity, ship.sail);
+                                }
+                                return saved;
                             }
                         }
                         // The carrier has no clicked seat position. A guest can
@@ -535,6 +541,7 @@ fn actor_event(event: Event<'_>) -> bool {
                 .unwrap_or(false);
         }
         Phase::Tick => {
+            let old_sail = ship.sail;
             let passengers = api.mobs.passengers(actor.entity);
             let driver = current_seats(api, event.world, actor.entity, &passengers)
                 .and_then(|(_, driver)| driver);
@@ -581,8 +588,11 @@ fn actor_event(event: Event<'_>) -> bool {
                     ship.yaw = view.yaw;
                 }
             }
-            if let Ok(bytes) = serde_json::to_vec(&ship) {
-                actor.set_data(&bytes);
+            if let Ok(bytes) = serde_json::to_vec(&ship)
+                && actor.set_data(&bytes)
+                && old_sail != ship.sail
+            {
+                audio::sail(api.effects, event.world, actor.entity, ship.sail);
             }
             discharge(api, event.world, actor.entity, &ship);
         }
@@ -913,12 +923,10 @@ fn discharge(api: &Interfaces, world: World<'_>, entity: Entity<'_>, ship: &Ship
                 },
             );
         }
-        // shortcut: the release's custom cannon shot audio is ARR. Use a
-        // stock explosion until an authorized original-asset loader exists.
         api.effects.play_sound(
             world,
             view.position,
-            "minecraft:entity.generic.explode",
+            audio::cannon_sound(),
             SOUND_NEUTRAL,
             10.,
             1.,
