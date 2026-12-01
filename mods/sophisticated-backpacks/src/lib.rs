@@ -1,4 +1,5 @@
 //! Independent implementation of the observable backpack item behavior.
+mod linked;
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
@@ -297,10 +298,15 @@ impl Bag {
 struct Store {
     next: u64,
     bags: BTreeMap<u64, Bag>,
+    #[serde(default)]
+    groups: BTreeMap<u64, linked::Group>,
 }
 impl Store {
     fn decode(bytes: &[u8]) -> Option<Self> {
         let mut store: Self = serde_json::from_slice(bytes).ok()?;
+        if !store.valid_groups() {
+            return None;
+        }
         // Persist the observed watermark with the next successful write, even
         // if that write extracts the last dangling carrier from storage.
         store.next = store.highest_observed_id();
@@ -308,10 +314,12 @@ impl Store {
     }
     fn highest_observed_id(&self) -> u64 {
         let last = self.bags.last_key_value().map_or(0, |(&id, _)| id);
-        self.bags
-            .values()
-            .flat_map(Bag::references)
-            .fold(self.next.max(last), u64::max)
+        self.bags.values().flat_map(Bag::references).fold(
+            self.next
+                .max(last)
+                .max(self.groups.last_key_value().map_or(0, |(&id, _)| id)),
+            u64::max,
+        )
     }
     fn next_id(&self) -> Option<u64> {
         self.highest_observed_id().checked_add(1)
@@ -397,9 +405,23 @@ impl Store {
         self.context_lockout(ctx).is_none()
     }
     fn context_lockout(&self, ctx: Context) -> Option<&'static str> {
-        let lockout = self.lockout(ctx.bag, ctx.tier, ctx.parent);
+        let (_, carrier_tier) = ctx.root();
+        let lockout = self.lockout(
+            ctx.bag,
+            if ctx.link.is_some() {
+                carrier_tier
+            } else {
+                ctx.tier
+            },
+            ctx.parent,
+        );
         lockout.or_else(|| {
-            (self.bags[&ctx.bag].tier != ctx.tier)
+            if self.group_view(ctx.bag, carrier_tier) != ctx.link
+                || (ctx.parent.is_some() && ctx.link.is_some())
+            {
+                return Some("Linked storage changed. Reopen the backpack.");
+            }
+            (self.bags[&self.canonical(ctx.bag)].tier != ctx.tier)
                 .then_some("Backpack storage tier changed. Reopen the backpack.")
         })
     }
@@ -459,7 +481,7 @@ impl Store {
         if ctx.selector_page().is_some() || !self.valid_context(ctx) {
             return false;
         }
-        let bag = &self.bags[&ctx.bag];
+        let bag = &self.bags[&self.canonical(ctx.bag)];
         let Some(previous) = bag.page(ctx.page) else {
             return false;
         };
@@ -510,6 +532,7 @@ impl Store {
             // distinct, backed by saved data, and not itself an Inception bag.
             if let Identity::Existing(child) = identity
                 && (child == ctx.bag
+                    || self.group_view(child, child_tier).is_some()
                     || proposed.items.iter().enumerate().any(|(other, raw)| {
                         other != index
                             && raw
@@ -568,12 +591,17 @@ struct Context {
     slots: usize,
     inception: bool,
     parent: Option<Parent>,
+    #[serde(default)]
+    link: Option<linked::View>,
 }
 impl Context {
     fn owns_change(self, inventory: u64, player_uuid: [u8; 16]) -> bool {
         self.menu == inventory && self.owner.uuid == player_uuid
     }
     fn root(self) -> (u64, u8) {
+        if let Some(link) = self.link {
+            return (self.bag, link.carrier_tier);
+        }
         self.parent
             .map_or((self.bag, self.tier), |p| (p.bag, p.tier))
     }
@@ -598,6 +626,7 @@ static NEXT_MENU: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::n
 struct ActiveView {
     context: Context,
     selector: Option<Vec<Stack>>,
+    first_slot: Stack,
 }
 impl ActiveView {
     fn displayed_child(&self, context: Context, slot: usize) -> Option<&Stack> {
@@ -614,6 +643,9 @@ enum Destination {
     Page(u8),
     Child(usize),
     Parent,
+    Link,
+    Unlink,
+    ClearLinker,
 }
 #[derive(Clone, Copy)]
 enum OpenRequest {
@@ -940,8 +972,9 @@ fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
         return false;
     }
     if ctx.page == UPGRADES {
-        single_item_id(stack)
-            .is_some_and(|id| upgrade(&id) && (ctx.parent.is_none() || id != INCEPTION))
+        single_item_id(stack).is_some_and(|id| {
+            upgrade(&id) && ((ctx.parent.is_none() && ctx.link.is_none()) || id != INCEPTION)
+        })
     } else {
         let Some(id) = item_id(stack) else {
             return false;
@@ -991,10 +1024,24 @@ fn changed(mut event: ManagedChange<'_>) {
     let Some(mut store) = read(world) else {
         return;
     };
+    if ctx.link.is_some() {
+        let Some(before) = event.change.before_slots() else {
+            return;
+        };
+        let before: Vec<_> = before
+            .take(ctx.slots)
+            .map(|slot| slot.map(<[u8]>::to_vec))
+            .collect();
+        if !store.matches_page(ctx, &before) {
+            queue_root(world, ctx.owner, ctx.root().0, ctx.root().1);
+            return;
+        }
+    }
     if !store.valid_change(ctx, &slots) {
         return;
     }
-    let Some(bag) = store.bags.get_mut(&ctx.bag) else {
+    let canonical = store.canonical(ctx.bag);
+    let Some(bag) = store.bags.get_mut(&canonical) else {
         return;
     };
     if !bag.valid() || bag.tier != ctx.tier || !bag.replace_page(ctx.page, &slots) {
@@ -1003,8 +1050,14 @@ fn changed(mut event: ManagedChange<'_>) {
     let Some(&key) = KEY.get() else {
         return;
     };
-    if let Ok(bytes) = serde_json::to_vec(&store) {
-        event.change.commit(key, &bytes);
+    if let Ok(bytes) = serde_json::to_vec(&store)
+        && event.change.commit(key, &bytes)
+        && ctx.page == 0
+        && let Ok(mut views) = ACTIVE.lock()
+        && let Some(view) = views.get_mut(&ctx.root().0)
+        && view.context == ctx
+    {
+        view.first_slot = slots[0].clone();
     }
 }
 fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest) -> bool {
@@ -1050,8 +1103,43 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
                 return Err(message);
             }
             match destination {
-                Destination::Page(page) => {
-                    Ok((context.bag, context.tier, page, context.parent, false))
+                Destination::Page(page) => Ok((
+                    context.bag,
+                    context.link.map_or(context.tier, |link| link.carrier_tier),
+                    page,
+                    context.parent,
+                    false,
+                )),
+                Destination::Link | Destination::Unlink | Destination::ClearLinker => {
+                    if context.parent.is_some() || context.page != 0 {
+                        return Err("Open the first backpack page to manage its link.");
+                    }
+                    let expected = ACTIVE
+                        .lock()
+                        .ok()
+                        .and_then(|views| {
+                            views
+                                .get(&root_id)
+                                .filter(|v| v.context == context)
+                                .map(|v| v.first_slot.clone())
+                        })
+                        .ok_or("Backpack menu is no longer active.")?;
+                    match destination {
+                        Destination::Link => store.link_slot(root_id, owner.uuid, &expected)?,
+                        Destination::Unlink => store.unlink_secondary(
+                            context.link.ok_or("Backpack is not linked.")?,
+                            root_id,
+                        )?,
+                        Destination::ClearLinker => store.clear_linker(root_id, &expected)?,
+                        _ => unreachable!(),
+                    }
+                    // Close admission to the old projection before publishing
+                    // the new canonical mapping; no physical carrier changes.
+                    ACTIVE
+                        .lock()
+                        .map_err(|_| "Backpack menu is unavailable.")?
+                        .remove(&root_id);
+                    Ok((root_id, root_tier, 0, None, true))
                 }
                 Destination::Parent => {
                     let Some(parent) = context.parent else {
@@ -1093,9 +1181,15 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
     if page > UPGRADES && !selector {
         return false;
     }
-    let Some(bag) = store.bags.get_mut(&bag_id) else {
+    let link = store.group_view(bag_id, tier);
+    if link.is_some() && parent.is_some() {
+        return false;
+    }
+    let canonical = store.canonical(bag_id);
+    let Some(bag) = store.bags.get_mut(&canonical) else {
         return false;
     };
+    let tier = if canonical != bag_id { bag.tier } else { tier };
     let grew = bag.tier != tier;
     if selector && (parent.is_some() || !bag.has_inception()) {
         drop(store_lock);
@@ -1125,6 +1219,7 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
         slots: contents.len(),
         inception: bag.has_inception(),
         parent,
+        link,
     };
     let Ok(context) = serde_json::to_vec(&ctx) else {
         return false;
@@ -1159,7 +1254,12 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
     }
     let mut control = |slot: u8, target: u64, icon: &str| {
         controls.push(Control { slot, tag: target });
-        stacks[usize::from(slot)] = marker(icon);
+        stacks[usize::from(slot)] = match target {
+            linked::LINK => linked::control_icon(icon, "Bind or link using slot 1"),
+            linked::CLEAR => linked::control_icon(icon, "Clear linker in slot 1"),
+            linked::UNLINK => linked::control_icon(icon, "Detach this secondary backpack"),
+            _ => marker(icon),
+        };
     };
     if selector {
         control(45, u64::from(storage_page), "minecraft:arrow");
@@ -1180,7 +1280,24 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
     if parent.is_some() {
         control(47, RETURN_PARENT, "minecraft:arrow");
     }
-    let prefix = if parent.is_some() { "Nested " } else { "" };
+    if parent.is_none() && page == 0 {
+        control(51, linked::LINK, linked::LINKER);
+        control(50, linked::CLEAR, "minecraft:grindstone");
+        if link.is_some_and(|view| view.canonical != bag_id) {
+            control(52, linked::UNLINK, "minecraft:shears");
+        }
+    }
+    let prefix = if parent.is_some() {
+        "Nested "
+    } else if let Some(view) = link {
+        if view.canonical == bag_id {
+            "Primary linked "
+        } else {
+            "Secondary linked "
+        }
+    } else {
+        ""
+    };
     let title = if selector {
         format!(
             "Choose nested backpack ({}/{})",
@@ -1202,6 +1319,7 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
             root_id,
             ActiveView {
                 context: ctx,
+                first_slot: if page == 0 { contents[0].clone() } else { None },
                 // Keep preimages only for displayed child markers.
                 selector: selector.then(|| {
                     contents
@@ -1283,6 +1401,16 @@ fn action(event: Action<'_>) {
         }
     } else if event.tag == RETURN_PARENT && ctx.parent.is_some() {
         Destination::Parent
+    } else if ctx.parent.is_none() && ctx.page == 0 && event.tag == linked::LINK {
+        Destination::Link
+    } else if ctx.parent.is_none() && ctx.page == 0 && event.tag == linked::CLEAR {
+        Destination::ClearLinker
+    } else if ctx.parent.is_none()
+        && ctx.page == 0
+        && event.tag == linked::UNLINK
+        && ctx.link.is_some()
+    {
+        Destination::Unlink
     } else if event.tag <= u64::from(UPGRADES)
         || (ctx.parent.is_none()
             && ctx.inception
@@ -1512,6 +1640,7 @@ impl Mod for Backpacks {
         player_actions::require()?;
         let menus = inventory_menu::require_managed()?;
         menus.require_limits()?;
+        inventory_menu::require_before_slots()?;
         let _ = HOST.set(Host {
             entities,
             mobs,
@@ -1532,6 +1661,17 @@ impl Mod for Backpacks {
         let bag_defaults = defaults("minecraft:paper", true, false)?;
         let netherite_defaults = defaults("minecraft:paper", true, true)?;
         let upgrade_defaults = defaults("minecraft:paper", false, false)?;
+        items::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .add_item(
+                reg,
+                &Item {
+                    id: linked::LINKER,
+                    display_name: "Ender Linker",
+                    carrier: "minecraft:paper",
+                    model: "minecraft:item/ender_eye",
+                },
+            )?;
         let base_defaults = fastnbt::to_bytes(&HashMap::from([
             ("id", Value::String("minecraft:paper".into())),
             (
@@ -1788,6 +1928,7 @@ mod tests {
             slots: 27,
             inception: false,
             parent: None,
+            link: None,
         };
         let decoded: Context = serde_json::from_slice(&serde_json::to_vec(&ctx).unwrap()).unwrap();
         assert!(decoded == ctx);
@@ -1866,6 +2007,7 @@ mod tests {
             slots: 27,
             inception: true,
             parent: None,
+            link: None,
         };
         let selector = Context {
             page: SELECTOR,
@@ -2007,6 +2149,7 @@ mod tests {
             slots: 27,
             inception: true,
             parent: None,
+            link: None,
         };
         let mut proposed = vec![None; 27];
         proposed[0] = Some(stacked.clone());
@@ -2068,6 +2211,7 @@ mod tests {
             slots: 36,
             inception: true,
             parent: None,
+            link: None,
         };
         assert!(select_current_child(&mut store, ctx, 0).is_err());
         // Remove both dangling carriers before allocating any identity.
@@ -2153,6 +2297,7 @@ mod tests {
             slots: 27,
             inception: true,
             parent: None,
+            link: None,
         };
         let mut store = Store::decode(&serde_json::to_vec(&store).unwrap()).unwrap();
         let before = serde_json::to_vec(&store).unwrap();
@@ -2231,6 +2376,7 @@ mod tests {
             slots: 27,
             inception: false,
             parent: None,
+            link: None,
         };
         let bag = marker("sophisticatedbackpacks:backpack").unwrap();
         let upgrade = marker("sophisticatedbackpacks:pickup_upgrade").unwrap();
@@ -2346,6 +2492,7 @@ mod tests {
             slots: 45,
             inception: true,
             parent: None,
+            link: None,
         };
         let mut slots = vec![None; 45];
         slots[0] = Some(identified("sophisticatedbackpacks:backpack", 2));
@@ -2383,10 +2530,12 @@ mod tests {
             slots: 27,
             inception: true,
             parent: None,
+            link: None,
         };
         let view = ActiveView {
             context: ctx,
             selector: Some(store.bags[&1].items.clone()),
+            first_slot: None,
         };
         assert_eq!(view.displayed_child(ctx, 0), Some(&child));
         assert!(
@@ -2501,6 +2650,7 @@ mod tests {
             slots: 36,
             inception: true,
             parent: None,
+            link: None,
         };
         assert!(!store.valid_change(selector, &vec![None; 36]));
         assert!(select_current_child(&mut store, selector, 0).is_err());
@@ -2520,6 +2670,7 @@ mod tests {
             slots: 45,
             inception: false,
             parent: Some(parent),
+            link: None,
         };
         let mut proposed = vec![None; 45];
         proposed[0] = marker("minecraft:diamond");
@@ -2605,6 +2756,7 @@ mod tests {
             slots: 27,
             inception: false,
             parent: None,
+            link: None,
         };
         assert!(!accepts_item(ctx, 2, shulker.as_deref().unwrap()));
         assert!(!accepts_item(ctx, 2, colored.as_deref().unwrap()));
@@ -2643,6 +2795,7 @@ mod tests {
             slots: 36,
             inception: true,
             parent: None,
+            link: None,
         };
         let mut proposed = vec![None; 36];
         proposed[0] = Some(child.clone());
@@ -2693,6 +2846,7 @@ mod tests {
             slots: 36,
             inception: true,
             parent: None,
+            link: None,
         };
         let mut page = store.bags[&1].page(1).unwrap().to_vec();
         // New duplicates still fail, even when the existing ones are invalid.
@@ -2764,6 +2918,7 @@ mod tests {
             slots: 3,
             inception: false,
             parent: None,
+            link: None,
         };
         let mut page = store.bags[&1].upgrades.clone();
         page[1] = malformed;
@@ -2817,6 +2972,7 @@ mod tests {
             slots: 27,
             inception: true,
             parent: None,
+            link: None,
         };
         let mut page = vec![None; 27];
         page[0] = Some(identified("sophisticatedbackpacks:backpack", 2));
