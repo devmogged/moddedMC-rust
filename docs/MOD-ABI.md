@@ -1191,6 +1191,38 @@ opaque bytes. The carrier saves this data with the entity. It stays nonliving
 and the host applies no gravity. Set `Spawn::physics` to enable collision for
 movement that the mod applies through `actor.entity`.
 
+`moddedmc:item_transfer_hooks` v1 (SDK `player_transactions::require_transfer_hooks`)
+registers synchronous pickup and block-pick handlers. Pickup is offered before
+native inventory insertion, including when the inventory is full, after the
+pickup delay and plugin cancellation checks. Returning true suppresses native
+insertion for that contact, including a partial transfer. A false result must
+leave the source unchanged. Survival block pick is offered only if vanilla
+cannot find the requested stack in the inventory. Handles and complete stack
+NBT are borrowed for the call. Registration is staged with the owning mod;
+the hooks do not themselves transfer or persist any items.
+
+`moddedmc:archive_item_transfer` v1 (SDK `player_transactions::require_archive_transfers`)
+provides an exact archive read, a coherent player snapshot (41 physical slots,
+cursor and selected hotbar slot), and a journaled compare-and-replace. Compare
+accepts a registered saved-data key, exact old and new archive bytes, optional
+slot/cursor/selection edits and an optional live dropped-item UUID and exact
+stack debit. Empty stack bytes mean absence; archive absence is separately
+represented. Unchanged slots may guard carrier identity. The host persists the
+decision before applying the live changes, rejects contention and stale
+preimages, and fails closed if a committed decision requires recovery.
+The mod remains responsible for accounting within its opaque archive.
+Version 2 (`player_transactions::require_archive_cell_transfers`) adds
+a complete loaded block cell transition alongside the archive and player.
+Compare the existing state, incarnation and full custom entity NBT (or
+zero incarnation and absent NBT for an entity-free cell), and supply
+the destination state and optional complete custom entity NBT. This
+version rejects a simultaneous dropped-item debit, vanilla block entities,
+unloaded cells and external plugin block data. State and entity images
+are persisted together, using stable state names and properties for
+startup recovery. The host emits block-change notifications after releasing
+the player and block fences; the caller owns item accounting and placement
+permissions.
+
 `moddedmc:actor_transaction` v1 is a separate named interface; require it
 with `native_entity::require_transactions()`. It compares the actor's full
 UUID (a borrowed 16-byte array in the C ABI), optional opaque payload, up to 32 distinct namespaced saved compounds
@@ -1212,8 +1244,15 @@ Version 2 (`native_entity::require_block_transactions()` and
 block entity, using the same position, state, incarnation and complete saved
 NBT guards as `player_item_transaction`. A stale block, actor or player
 preimage rejects the entire transaction. The v1 signature remains available.
-Neither version is a durable journal or unloaded-actor identity ledger. Do not
-use it alone for paid jobs, crash-safe item transfers or spawn-once guarantees.
+Actor, player and optional custom block participants flush exact preimages
+and journal the decision before publishing changes, including the
+player/cursor image of a managed-menu actor commit. The block journal
+identifies a cell by dimension and coordinates, and stores the stable block
+name/properties and complete entity NBT. Unavailable saves, ambiguous
+identities, unloaded block entities, external plugin block data and
+contended checkpoints reject the operation. A committed incomplete
+decision stops the host for startup recovery. Spawn-once and unloaded-actor
+ownership are not provided by this interface.
 
 `Actors::require_visual` checks the visual extension. `Actor::show_sleeping`
 attaches a stock mannequin or skeleton to an actor.

@@ -181,6 +181,8 @@ pub struct Staging<'a> {
     equipment: Vec<(String, equipment::Hook)>,
     item_destroyed: Option<abi::ItemDestroyedFn>,
     item_loss: Option<abi::ItemLossFn>,
+    item_pickup: Option<abi::ItemPickupFn>,
+    block_pick: Option<abi::BlockPickFn>,
     disabled_structure_sets: Vec<String>,
     loot_pools: Option<container_loot::PoolCallback>,
     loot_tables: Option<abi::LootAppendTablesFn>,
@@ -600,6 +602,8 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         equipment_hooks,
         item_destroyed,
         item_loss,
+        item_pickup,
+        block_pick,
         disabled_structure_sets,
         loot_pools,
         loot_tables,
@@ -632,6 +636,8 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             equipment: Vec::new(),
             item_destroyed: None,
             item_loss: None,
+            item_pickup: None,
+            block_pick: None,
             disabled_structure_sets: Vec::new(),
             loot_pools: None,
             loot_tables: None,
@@ -663,6 +669,8 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.equipment,
             staging.item_destroyed,
             staging.item_loss,
+            staging.item_pickup,
+            staging.block_pick,
             staging.disabled_structure_sets,
             staging.loot_pools,
             staging.loot_tables,
@@ -714,6 +722,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     equipment::register(equipment_hooks);
     entities::register_item_destroyed(item_destroyed);
     entities::register_item_loss(item_loss);
+    player_transactions::register_transfer_hooks(item_pickup, block_pick);
     for id in disabled_structure_sets {
         pumpkin_world::generation::generator::disable_structure_set(&id);
     }

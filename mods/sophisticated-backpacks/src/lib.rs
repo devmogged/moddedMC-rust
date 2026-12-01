@@ -8,6 +8,7 @@ pub mod player_upgrades;
 mod processing;
 mod settings;
 mod stack_effects;
+mod transfers;
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
@@ -910,6 +911,7 @@ struct Host {
     stacks: moddedmc_api::stacks::ItemStacks,
     tags: moddedmc_api::tags::Tags,
     saved: SavedData,
+    transfers: player_transactions::ArchiveTransfers,
 }
 static HOST: OnceLock<Host> = OnceLock::new();
 static KEY: OnceLock<Key> = OnceLock::new();
@@ -947,10 +949,13 @@ enum Destination {
     Process(processing::Operation),
     RecipeChoice(usize),
 }
-#[derive(Clone, Copy)]
 enum OpenRequest {
     Root {
         bag: u64,
+        tier: u8,
+    },
+    Fresh {
+        raw: Vec<u8>,
         tier: u8,
     },
     From {
@@ -1245,21 +1250,6 @@ fn write(world: World<'_>, store: &Store) -> bool {
             .commit(&world, key, &bytes)
             .unwrap_or_else(|| host.saved.write(&world, key, &bytes))
     })
-}
-fn allocate(world: World<'_>, tier: u8) -> Result<u64, &'static str> {
-    let _lock = STORE_LOCK
-        .lock()
-        .ok()
-        .ok_or("Backpack storage is unavailable.")?;
-    let mut store = read(world).ok_or("Backpack storage is unavailable.")?;
-    let id = store
-        .reserve(tier)
-        .ok_or("Backpack storage identity limit reached.")?;
-    // Persist the reservation before exposing its identity on a carrier.
-    // A failed carrier write can leave an empty reservation, never a reused ID.
-    write(world, &store)
-        .then_some(id)
-        .ok_or("Backpack storage could not be saved.")
 }
 fn has_bag(entity: Entity<'_>, id: u64, tier: u8) -> bool {
     unique_carrier(
@@ -1583,6 +1573,7 @@ fn open(
     let (root_id, root_tier) = match request {
         OpenRequest::Root { bag, tier } => (bag, tier),
         OpenRequest::From { context, .. } => context.root(),
+        OpenRequest::Fresh { .. } => return false,
     };
     if let OpenRequest::From { context, .. } = request
         && context.owner != owner
@@ -1604,6 +1595,7 @@ fn open(
     };
     let selected = (|| match request {
         OpenRequest::Root { bag, tier } => Ok((bag, tier, 0, None, false)),
+        OpenRequest::Fresh { .. } => Err("Backpack carrier is not initialized."),
         OpenRequest::From {
             context,
             destination,
@@ -2934,11 +2926,30 @@ fn tick(world: World<'_>, now: u64, _: &[content::ContentEvent]) {
     };
     if let Some(host) = HOST.get() {
         for (owner, request) in jobs {
-            host.entities
-                .with_entity(world, owner.entity, |e| open(world, e, owner, request, now));
+            host.entities.with_entity(world, owner.entity, |e| {
+                if !owner.matches(e) {
+                    return false;
+                }
+                let request = match request {
+                    OpenRequest::Fresh { raw, tier } => {
+                        let Some(bag) = transfers::initialize_held(world, e, &raw, tier) else {
+                            if let Some(player) = e.as_player() {
+                                player.action_bar("Backpack carrier changed or could not be initialized. Try again.");
+                            }
+                            return false;
+                        };
+                        OpenRequest::Root { bag, tier }
+                    }
+                    request => request,
+                };
+                open(world, e, owner, request, now)
+            });
         }
         if now.is_multiple_of(20) {
             carried_cooking(world, host);
+        }
+        if now.is_multiple_of(5) {
+            transfers::tick(world, host);
         }
     }
 }
@@ -2967,24 +2978,14 @@ fn use_item(event: &mut UseItem<'_>) -> UseResult {
         player.action_bar("Backpack carrier is malformed.");
         return UseResult::Fail;
     }
-    let id = match identity {
-        Identity::Existing(id) => id,
+    match identity {
+        Identity::Existing(id) => queue_root(event.world, owner, id, tier),
         Identity::Fresh => {
-            let id = match allocate(event.world, tier) {
-                Ok(id) => id,
-                Err(message) => {
-                    player.action_bar(message);
-                    return UseResult::Fail;
-                }
-            };
-            if !event.stack.set_data(&id.to_le_bytes()) {
-                player.action_bar("Backpack carrier could not be initialized.");
-                return UseResult::Fail;
-            }
-            id
+            // The native held-stack callback owns its slot lock. Defer the
+            // durable archive/player transaction until the staged use ends.
+            queue(event.world, owner, OpenRequest::Fresh { raw, tier });
         }
-    };
-    queue_root(event.world, owner, id, tier);
+    }
     UseResult::Success
 }
 fn first_openable_bag<T>(at: impl FnMut(u32) -> Option<T>) -> Option<T> {
@@ -3039,31 +3040,7 @@ fn key_action(world: World<'_>, player: Entity<'_>, _: &str, phase: u8) {
     let Some(requester) = player.as_player() else {
         return;
     };
-    let Ok(transactions) = player_transactions::require() else {
-        requester.action_bar("Backpack carrier initialization is unavailable.");
-        return;
-    };
-    let bag = match allocate(world, tier) {
-        Ok(bag) => bag,
-        Err(message) => {
-            requester.action_bar(message);
-            return;
-        }
-    };
-    let Some(replacement) = with_new_identity(&raw, bag) else {
-        requester.action_bar("Backpack carrier could not be initialized.");
-        return;
-    };
-    if transactions.compare_equipped(
-        world,
-        player,
-        &[SlotEdit {
-            slot,
-            expected: &raw,
-            replacement: &replacement,
-        }],
-        None,
-    ) {
+    if let Some(bag) = transfers::initialize_slot(world, player, slot, &raw, tier) {
         queue_root(world, owner, bag, tier);
     } else {
         requester.action_bar("Backpack carrier could not be updated. Try opening it again.");
@@ -3145,6 +3122,7 @@ impl Mod for Backpacks {
             stacks,
             tags,
             saved: saved_data::require()?,
+            transfers: player_transactions::require_archive_transfers()?,
         });
         Ok(())
     }
@@ -3154,6 +3132,10 @@ impl Mod for Backpacks {
             .register_tables(reg, loot::tables)?;
         let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
         let _ = KEY.set(host.saved.register(reg, "backpacks")?);
+        let hooks = player_transactions::require_transfer_hooks()
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        hooks.on_pickup(reg, transfers::pickup)?;
+        hooks.on_block_pick(reg, transfers::block_pick)?;
         host.entities.on_item_loss(reg, item_loss)?;
         let _ = KIND.set(
             host.menus
