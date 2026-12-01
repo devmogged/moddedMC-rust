@@ -305,6 +305,12 @@ a second Additions graph, and deduplicate two mounted accumulator aliases
 to exactly 1500 FE. No additional states. See the release ledger for hashes,
 baseline failure and the remaining New Age brush extraction dependency.
 
+W1 machine configuration: released general, motor/servo, pump, alternator
+and rolling mill settings now load at startup. A non-default fresh/restart
+fixture verifies signed RPM, storage, FE consumption, stress and rolled
+output, with 75 unit tests and full root gate passing. See release ledger.
+Remaining configuration categories and official client presentation stay open.
+
 ### M2 preparation: New Age generator coil (logic only)
 
 - Source: New Age `1.2.0+mc1.21.1` NeoForge release, public 1.21.1 source `GeneratorCoilBlockEntity`, `RelativeBlockPos` and `ServerConfig` at `57f66eb`. The generator `tick()` bytecode was cross-checked using `javap -c -p` directly on the released jar, including the float multiplication before applying the double `suToEnergy` conversion.

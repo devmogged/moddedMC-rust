@@ -709,3 +709,21 @@ Foreign active pull requires an owner settlement extractor; New Age carbon
 brushes currently push with their own reservation but do not register one
 (requested on #68). Real-client wire presentation and cross-save crash
 atomicity remain separate acceptance requirements.
+
+Machine common configuration: the native startup reads the release's
+general, electric_motor, electric_pump, alternator and rolling_mill keys from
+`config/createaddition/createaddition-common.toml`, seeds released defaults,
+and validates the original ranges. Servo storage and rate share motor
+settings. Fresh/restart `ws4-createaddition-machine-config.txt` uses a
+non-default fixture: 1200 FE motor capacity, 240 FE/t at -64 RPM, 2048 SU
+capacity and 256 SU mill load, four copper rods, 900 FE alternator capacity,
+and 320 FE pump capacity with 30/45 FE/t at 32/48 RPM. An attempted pump
+setting of 64 is rejected; the saved 48 RPM survives restart. V1 incorrectly
+expected full storage after consumption; corrected V2 and rebased V1 pass.
+Base 01ebfa1e, shared server 2cbfa99f1f73, seed 20261126, port 25610;
+log `run/ca-machine-config-rebased-v1/scenario.log`. Create SHA-256
+`8d35c079cd23ee92436a7548059255ed3a59cfeda72346947f6e5a9c8b0b2347`;
+Additions SHA-256 `488aee118c96462ce3fd3184738360ffbb5c558e4969867e96deb081d785328b`.
+75 Additions tests and the full rebased root gate passed. No added states.
+The remaining common/client configuration categories and graphical controls
+are separate work; this does not claim live hot reload.
