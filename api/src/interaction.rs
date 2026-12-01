@@ -234,6 +234,8 @@ pub enum InteractionExtension {
     PreBlockUse,
     /// `Interaction::on_player_destroyed`.
     PlayerDestroyed,
+    /// `Interaction::on_use_actor`.
+    ActorUse,
 }
 
 /// Vanilla Item.use, with the held stack and the look reported by this action.
@@ -362,7 +364,7 @@ unsafe extern "C" fn use_item(
     })
 }
 
-/// A player right-clicking a mod mob with one hand, valid only during the callback.
+/// A player right-clicking a mod mob or native actor, valid only during the callback.
 pub struct UseMob<'a> {
     pub world: World<'a>,
     pub player: Option<Entity<'a>>,
@@ -379,8 +381,30 @@ pub struct UseMob<'a> {
 /// Vanilla `Mob.mobInteract`; anything but `Pass` ends the click there.
 pub type UseMobCallback = fn(&mut UseMob<'_>) -> UseResult;
 static USE_MOB: OnceLock<UseMobCallback> = OnceLock::new();
+static USE_ACTOR: OnceLock<UseMobCallback> = OnceLock::new();
 
 unsafe extern "C" fn use_mob(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    stack: abi::StackRef,
+    mob: abi::EntityRef,
+    context: *const abi::UseMob,
+) -> i32 {
+    dispatch_entity_use(&USE_MOB, world, player, stack, mob, context)
+}
+
+unsafe extern "C" fn use_actor(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    stack: abi::StackRef,
+    actor: abi::EntityRef,
+    context: *const abi::UseMob,
+) -> i32 {
+    dispatch_entity_use(&USE_ACTOR, world, player, stack, actor, context)
+}
+
+fn dispatch_entity_use(
+    handler: &OnceLock<UseMobCallback>,
     world: abi::WorldRef,
     player: abi::EntityRef,
     stack: abi::StackRef,
@@ -390,7 +414,7 @@ unsafe extern "C" fn use_mob(
     guard("use_mob", abi::USE_PASS, || {
         // SAFETY: the host passes a context that is live for this call.
         let (Some(&api), Some(callback), Some(world), Some(context)) =
-            (TABLE.get(), USE_MOB.get(), World::borrowed(world), unsafe {
+            (TABLE.get(), handler.get(), World::borrowed(world), unsafe {
                 context.as_ref()
             })
         else {
@@ -926,6 +950,10 @@ impl Interaction {
                 std::mem::offset_of!(abi::InteractionV1, on_use_mob),
                 "moddedmc:interaction.mob_use",
             ),
+            InteractionExtension::ActorUse => (
+                std::mem::offset_of!(abi::InteractionV1, on_use_actor),
+                "moddedmc:interaction.actor_use",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -1028,6 +1056,24 @@ impl Interaction {
         // SAFETY: the extension was required; registration is live and the trampoline static.
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).on_use_mob).read())(reg.reg, crate::s(kind), use_mob)
+        })
+    }
+
+    /// Right-clicks on this mod's native actor; register its actor kind first.
+    /// The `UseMob::mob` handle is the actor. Pass leaves its legacy Used event intact.
+    pub fn on_use_actor(
+        self,
+        reg: &mut Registry<'_>,
+        callback: UseMobCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::ActorUse)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        USE_ACTOR
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: extension size was checked and registration is live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_use_actor).read())(reg.reg, use_actor)
         })
     }
 
@@ -1404,5 +1450,22 @@ mod tests {
             Err(RegistrationError::InvalidDefinition)
         );
         assert!(PLAYER_DESTROYED.get().is_none());
+    }
+
+    #[test]
+    fn previous_interaction_table_rejects_actor_use_registration() {
+        let interaction = Interaction(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::InteractionV1, on_use_actor),
+        });
+        let mut reg = Registry {
+            reg: std::ptr::null_mut(),
+            _call: PhantomData,
+        };
+        assert_eq!(
+            interaction.on_use_actor(&mut reg, |_| UseResult::Pass),
+            Err(RegistrationError::InvalidDefinition)
+        );
+        assert!(USE_ACTOR.get().is_none());
     }
 }

@@ -33,6 +33,13 @@ struct Kind {
     id: u64,
     owner: &'static str,
     callback: abi::NativeEntityCallback,
+    use_item: Option<abi::UseMobFn>,
+}
+
+pub struct Registration {
+    id: u64,
+    callback: abi::NativeEntityCallback,
+    use_item: Option<abi::UseMobFn>,
 }
 
 type KindMap = HashMap<&'static str, Kind>;
@@ -61,23 +68,56 @@ unsafe extern "C" fn stage(reg: Reg, callback: abi::NativeEntityCallback, out: *
         return code::DUPLICATE_ID;
     }
     let id = NEXT_KIND.fetch_add(1, Ordering::Relaxed);
-    staging.native_actor = Some((id, callback));
+    staging.native_actor = Some(Registration {
+        id,
+        callback,
+        use_item: None,
+    });
     // SAFETY: the registration borrows the output for this call.
     unsafe { out.write(id) };
     code::OK
 }
 
-pub fn register(owner: &'static str, binding: Option<(u64, abi::NativeEntityCallback)>) {
-    if let Some((id, callback)) = binding {
+pub fn register(owner: &'static str, binding: Option<Registration>) {
+    if let Some(Registration {
+        id,
+        callback,
+        use_item,
+    }) = binding
+    {
         lock(&KINDS).insert(
             owner,
             Kind {
                 id,
                 owner,
                 callback,
+                use_item,
             },
         );
     }
+}
+
+pub unsafe extern "C" fn on_use_actor(reg: Reg, callback: abi::UseMobFn) -> i32 {
+    // SAFETY: reg is the active registration.
+    let Some(actor) = (unsafe { native::staging(reg) }).native_actor.as_mut() else {
+        return code::INVALID_DEFINITION;
+    };
+    if actor.use_item.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    actor.use_item = Some(callback);
+    code::OK
+}
+
+pub fn use_callback(entity: &dyn EntityBase) -> Option<abi::UseMobFn> {
+    let carrier = entity.cast_any().downcast_ref::<InteractionEntity>()?;
+    if carrier.entity.is_removed() {
+        return None;
+    }
+    let NbtTag::String(owner) = carrier.entity.get_custom_data(DATA_NAMESPACE, OWNER_KEY)? else {
+        return None;
+    };
+    lock(&KINDS).get(owner.as_ref())?.use_item
 }
 
 pub fn attach(entity: &Arc<dyn EntityBase>) {
@@ -220,7 +260,10 @@ fn store_data(carrier: &Entity, data: &[u8]) {
 
 unsafe extern "C" fn data(raw: abi::EntityRef, out: abi::Sink) -> bool {
     // SAFETY: the entity is borrowed by the current callback.
-    let Some(carrier) = (unsafe { content::entity(raw) }).map(EntityBase::get_entity) else {
+    let Some(carrier) = (unsafe { content::entity(raw) })
+        .filter(|entity| entity.cast_any().is::<InteractionEntity>())
+        .map(EntityBase::get_entity)
+    else {
         return false;
     };
     let Some(NbtTag::ByteArray(data)) = carrier.get_custom_data(DATA_NAMESPACE, DATA_KEY) else {
@@ -238,8 +281,15 @@ unsafe extern "C" fn set_data(raw: abi::EntityRef, data: Str) -> bool {
     }
     // SAFETY: the entity is borrowed by the current callback.
     let Some(carrier) = (unsafe { content::entity(raw) })
+        .filter(|entity| entity.cast_any().is::<InteractionEntity>())
         .map(EntityBase::get_entity)
-        .filter(|entity| !entity.is_removed())
+        .filter(|entity| {
+            !entity.is_removed()
+                && matches!(
+                    entity.get_custom_data(DATA_NAMESPACE, OWNER_KEY),
+                    Some(NbtTag::String(_))
+                )
+        })
     else {
         return false;
     };
