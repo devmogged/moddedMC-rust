@@ -1283,6 +1283,15 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     );
     if controlled_flight {
         let (strafe, forward, yaw) = mounted_input(kind, true, body.input, view.yaw, look.yaw);
+        let altitude = if !view.on_ground
+            && (descend
+                || look.pitch > 30.0
+                || crate::rider_flight::visual_clip(mob.id(), tick_count()) == Some("landing"))
+        {
+            crate::multipart::landing_altitude(world, mob, view)
+        } else {
+            f64::INFINITY
+        };
         if let Some(motion) = crate::rider_flight::motion(
             kind,
             mob.id(),
@@ -1298,9 +1307,16 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
                 up: jump,
                 down: descend,
                 grounded: view.on_ground,
-                near_terrain: !view.on_ground
-                    && (descend || look.pitch > 30.0)
-                    && crate::multipart::near_landing_terrain(world, mob, view),
+                near_terrain: altitude <= 8.0,
+                terrain_altitude: altitude,
+                raw_forward: body.input[2],
+                raw_strafe: body.input[0],
+                wet: matches!(
+                    world
+                        .fluid_id(crate::flight::cell(view.position))
+                        .as_deref(),
+                    Some("minecraft:water" | "minecraft:flowing_water")
+                ),
                 launch_clear: jump
                     && mob.body().is_some_and(|body| {
                         crate::flight_route::motion_clear(

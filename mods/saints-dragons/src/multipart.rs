@@ -691,7 +691,12 @@ impl Rig {
             }
         }
         rotate("root", 1, -state.deviation, true);
-        rotate("body", 2, -state.bank.clamp(-90.0, 90.0), true);
+        rotate(
+            "body",
+            2,
+            -state.bank.clamp(-90.0, 90.0) + state.barrel_roll.to_degrees(),
+            true,
+        );
         rotate("root", 0, state.flight_pitch.clamp(-90.0, 90.0), true);
         if flying {
             rotate(
@@ -983,6 +988,7 @@ struct Steering {
     flight_yaw: f64,
     bank_yaw: f64,
     bank: f64,
+    barrel_roll: f64,
     flight_pitch: f64,
     rider_pitch: f64,
     vertical_pitch: bool,
@@ -1403,8 +1409,10 @@ pub(crate) fn fire_origin(world: World<'_>, mob: Entity<'_>) -> Option<Vec3> {
 
 // RideableFlyingDragon.getAltitudeAboveCollisionTerrain: inspect the footprint,
 // not the heightmap column (which may contain a roof above the dragon).
-pub(crate) fn near_landing_terrain(world: World<'_>, mob: Entity<'_>, view: EntityView) -> bool {
-    let Some(body) = mob.body() else { return false };
+pub(crate) fn landing_altitude(world: World<'_>, mob: Entity<'_>, view: EntityView) -> f64 {
+    let Some(body) = mob.body() else {
+        return f64::INFINITY;
+    };
     let mut altitude = f64::INFINITY;
     for x in [view.position[0], body.min[0] + 0.25, body.max[0] - 0.25] {
         for z in [view.position[2], body.min[2] + 0.25, body.max[2] - 0.25] {
@@ -1415,7 +1423,7 @@ pub(crate) fn near_landing_terrain(world: World<'_>, mob: Entity<'_>, view: Enti
                     .fluid_id(pos)
                     .is_some_and(|id| id != "minecraft:empty")
                 {
-                    return false;
+                    return f64::INFINITY;
                 }
                 if let Some(shapes) = world.collision_shape(pos)
                     && let Some(top) = shapes.iter().map(|b| b.max[1]).reduce(f64::max)
@@ -1426,7 +1434,11 @@ pub(crate) fn near_landing_terrain(world: World<'_>, mob: Entity<'_>, view: Enti
             }
         }
     }
-    altitude.max(0.0) <= 8.0
+    altitude.max(0.0)
+}
+
+pub(crate) fn near_landing_terrain(world: World<'_>, mob: Entity<'_>, view: EntityView) -> bool {
+    landing_altitude(world, mob, view) <= 8.0
 }
 
 pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static str, hurt: bool) {
@@ -1578,6 +1590,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
                 .unwrap_or(0.35),
         );
     }
+    entry.steering.barrel_roll = crate::rider_flight::roll(mob.id(), moddedmc_api::tick_count());
     let base = if entry.steering.blend_active {
         entry.steering.effort.clip(entry.steering.dive)
     } else {

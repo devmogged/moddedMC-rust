@@ -130,6 +130,51 @@ struct Session {
     airborne_ticks: u32,
     landing_blend_until: u64,
     idle: bool,
+    roll: Roll,
+}
+
+#[derive(Default)]
+struct Roll {
+    accumulated: f64,
+    smoothed: f64,
+}
+
+impl Roll {
+    fn tick(&mut self, kind: &str, input: &Input, landing: bool, enabled: bool) {
+        if input.grounded || (input.wet && kind != "saintsdragons:raevyx") {
+            *self = Self::default();
+            return;
+        }
+        if !enabled && kind == "saintsdragons:raevyx" {
+            *self = Self::default();
+            return;
+        }
+        let active = enabled && input.raw_forward > 0.1 && input.raw_strafe.abs() > 0.1;
+        if active {
+            let speed = if kind == "saintsdragons:ignivorus" {
+                0.235
+            } else {
+                0.275
+            };
+            self.accumulated += input.raw_strafe * speed;
+        } else if input.raw_strafe.abs() <= 0.05 {
+            let wrap = |v: f64| {
+                (v + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI
+            };
+            self.accumulated = wrap(self.accumulated);
+            self.smoothed = wrap(self.smoothed);
+            let blend = if landing && input.terrain_altitude.is_finite() {
+                1.0 - (input.terrain_altitude / 8.0).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            self.accumulated *= 0.88 + (0.30 - 0.88) * blend;
+            if self.accumulated.abs() < 0.005 {
+                self.accumulated = 0.0;
+            }
+        }
+        self.smoothed += (self.accumulated - self.smoothed) * 0.04;
+    }
 }
 
 static SESSIONS: Mutex<Option<HashMap<i32, Session>>> = Mutex::new(None);
@@ -165,6 +210,14 @@ pub(crate) fn visual_clip(id: i32, now: u64) -> Option<&'static str> {
     } else {
         None
     }
+}
+
+pub(crate) fn roll(id: i32, now: u64) -> f64 {
+    let lock = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
+    lock.as_ref()
+        .and_then(|sessions| sessions.get(&id))
+        .filter(|session| now.saturating_sub(session.tick) <= 1)
+        .map_or(0.0, |session| session.roll.smoothed)
 }
 
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -220,6 +273,10 @@ pub(crate) struct Input {
     pub grounded: bool,
     pub launch_clear: bool,
     pub near_terrain: bool,
+    pub terrain_altitude: f64,
+    pub raw_forward: f64,
+    pub raw_strafe: f64,
+    pub wet: bool,
 }
 
 pub(crate) fn motion(
@@ -246,6 +303,9 @@ pub(crate) fn motion(
         };
     }
     session.tick = now;
+    if input.grounded {
+        session.roll = Roll::default();
+    }
     let (duration, cooldown, initial, boost, minimum, requires_up) = match kind {
         "saintsdragons:raevyx" => (29, 5, 0.55, p.ascend, f64::NEG_INFINITY, false),
         "saintsdragons:ignivorus" => (27, 0, 0.25, p.ascend * 0.65, 0.20, true),
@@ -302,6 +362,12 @@ pub(crate) fn motion(
     }
     session.idle =
         input.forward.abs() <= 0.01 && input.strafe.abs() <= 0.01 && !input.up && !input.down;
+    session.roll.tick(
+        kind,
+        &input,
+        now < session.landing_blend_until,
+        crate::config::gameplay("barrelRollEnabled"),
+    );
     let takeoff =
         (now < session.takeoff_until && (!requires_up || input.up)).then_some((boost, minimum));
     Some(velocity(p, &mut session.throttle, current, input, takeoff))
@@ -384,6 +450,35 @@ fn biased_pitch(mouse: f64, forward: f64, up: bool, down: bool) -> f64 {
 mod tests {
     use super::*;
     #[test]
+    fn roll_accumulates_smooths_and_aligns_near_landing() {
+        let mut r = Roll::default();
+        let mut input = Input {
+            strafe: 0.0,
+            forward: 0.0,
+            yaw: 0.0,
+            pitch: 0.0,
+            sprint: false,
+            up: false,
+            down: false,
+            grounded: false,
+            launch_clear: false,
+            near_terrain: true,
+            terrain_altitude: 0.0,
+            raw_forward: 1.0,
+            raw_strafe: 1.0,
+            wet: false,
+        };
+        r.tick("saintsdragons:ignivorus", &input, false, true);
+        assert!((r.accumulated - 0.235).abs() < 1e-9);
+        assert!((r.smoothed - 0.0094).abs() < 1e-9);
+        input.raw_strafe = 0.0;
+        r.tick("saintsdragons:ignivorus", &input, true, true);
+        assert!((r.accumulated - 0.0705).abs() < 1e-9);
+        input.grounded = true;
+        r.tick("saintsdragons:ignivorus", &input, false, true);
+        assert_eq!(r.smoothed, 0.0);
+    }
+    #[test]
     fn takeoff_boost_survives_release_and_touchdown_locks_raevyx_for_thirty_ticks() {
         let kind = "saintsdragons:raevyx";
         let tick = |now, grounded, up, clear| {
@@ -404,6 +499,10 @@ mod tests {
                     grounded,
                     launch_clear: clear,
                     near_terrain: false,
+                    terrain_altitude: f64::INFINITY,
+                    raw_forward: 0.0,
+                    raw_strafe: 0.0,
+                    wet: false,
                 },
             )
         };
@@ -444,6 +543,10 @@ mod tests {
                         grounded: false,
                         launch_clear: false,
                         near_terrain,
+                        terrain_altitude: if near_terrain { 4.0 } else { f64::INFINITY },
+                        raw_forward: 0.0,
+                        raw_strafe: 0.0,
+                        wet: false,
                     },
                 );
                 visual_clip(id, now)
