@@ -9,6 +9,7 @@ use std::sync::OnceLock;
 mod bamboo_mats;
 mod bookshelves;
 mod framed_glass;
+mod glass_shards;
 mod map_washing;
 mod paper_decor;
 mod renewable_spore_blossoms;
@@ -364,6 +365,12 @@ impl Mod for Quark {
         bookshelves::register(content, physics, registry)?;
         bamboo_mats::register(content, physics, registry)?;
         framed_glass::register(content, physics, registry)?;
+        glass_shards::register(
+            content,
+            physics,
+            *ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?,
+            registry,
+        )?;
         map_washing::register(registry, vanilla_use_on_block)
     }
 }

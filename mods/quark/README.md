@@ -615,6 +615,43 @@ scenario `11325D7B47268C1EEED213FA7E162ADAB2E68D8B451CFEB81BD105A9427A4AF4`,
 log `92F734B84450FEEF39838C7A65ACD4D239E98AB645E469C72E234974B6EE4F30`.
 The subsequent rebase onto `462356b5` did not change the Quark, API, engine
 or scenario inputs.
+## Glass shards and dirty glass cube
+
+`GlassShardModule` registers all eighteen released shard items (clear, dirty,
+and sixteen dye colors) and the dirty glass full block. The latter uses the
+glass physical/material template with hardness and resistance 0.3, brown map
+color and glass sound. The display follows the framed-glass precedent; exact
+translucency and internal-face suppression depend on #400. The 18 uniform
+2x2 recipes, dirty glass loot table, shard tag and two silica tags match the
+release data. Ordinary dirty glass loot yields 2–4 shards, Fortune increases
+the count subject to the cap of four, and Silk Touch yields the intact cube.
+The mixed-shard exclusion recipe and additive vanilla glass shard loot
+modifiers are not enabled yet (#408); this slice does not provide the full
+survival acquisition loop. Dirty glass pane and its recipe need #354, and
+the brown beacon beam multiplier needs #409.
+
+`quark-glass-shards.txt` passed fresh/restart on base `5f30052b`, engine
+`ef6410af9d14ec0cbf1998b1d612147a59abdef0`: clear/red/dirty uniform recipes,
+four shards consumed per block, survival dirty glass placement, distinct
+display, ordinary (2), Fortune III (4), and Silk Touch (1 intact block) loot,
+shard stack counts and block/display persistence. Strict Quark Clippy and
+all four unit tests passed. Manual client checklist remains pending.
+
+SHA-256: DLL `60D0A8F3BE9A15EAB0DE22561B46363F440B3C06EB6422DE764C387C8CBA7441`,
+MMC `3BF71353A3EB2ABB2FF69AEA650843B10C956EE79B2F2E78988F0603E97DCF3C`,
+scenario `EAB50C17A6762E34667A798CE04C85434B68B63AAE4343A544748EFD16BC96FB`,
+log `1D4AEC3945F2D2D49A4F206F27611AD91A8491851D77677EF32FC5B7DEE9CCFF`.
+
+Fresh integrated reruns on base `95daeeb2`, engine tree
+`10ad761367cabb4c991d8315684ec4a5f2ebb461`, passed both the glass-shard
+scenario and framed-glass regression, including ingredient conservation,
+loot and restart. DLL SHA-256
+`43E83046A806636F14A80B1D86619B49D104C23E2D260F36F67717608F48A473`,
+MMC `0DD8D083DD35E074165368398883479377B739F89A99F55E8E85C1C9CF8572DE`,
+scenario `74FE1743A612DA6F5FCB323C658142516C02377AB9CEC4B38DB6E7FC340E8D12`,
+shard log `1EEF59D58977E269838088EA4083A19B008E3A71CF8634AA846C78754BB33C2B`,
+framed-glass log `6586A5B25B2D32AC76B3A486AC51404C65DF8D6EFE896A8822C394683A48752B`.
+Rebase to `706b89d4` did not change the Quark, API, engine or scenario inputs.
 
 ## Assets and license
 

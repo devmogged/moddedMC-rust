@@ -93,6 +93,9 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 ## Quark framed glass cubes (issue #270; pending manual execution)
 
 - Craft eight clear framed glass from four iron and four colorless glass, then dye eight clear blocks with each of the sixteen colors. Compare item and placed models with 4.1-489; place adjacent same and different colors and check cutout/translucent layers, internal faces, fluid overlays, skylight, collision, map color, mining speed, glass sounds and drops without Silk Touch. Reconnect and restart. Protocol tests cover clear/red crafting, conservation, placement, loot, vanilla tag membership and distinct persistent displays. Exact render semantics (#400), custom tag command resolution (#399), panes (#354) and official-client validation remain pending.
+## Quark glass shards and dirty glass (issue #270; pending manual execution)
+
+- Compare all 18 shard inventory models and stack behavior. Craft four identical shards into their corresponding glass, place dirty glass, compare color, translucency, internal faces, collision, sound and map appearance. Mine it normally, with Fortune and with Silk Touch, then restart and confirm shard inventory and placed glass persist. Bot verified representative uniform recipes, loot-table outputs and persistence; survival vanilla shard acquisition and mixed recipe need #408, panes #354, exact rendering #400, and the dirty glass beacon multiplier #409.
 
 ## Create logistics (issue #70; pending)
 
