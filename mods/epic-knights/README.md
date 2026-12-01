@@ -30,6 +30,8 @@ coordinator owns packaging and live scenario execution.
 - Vanilla carriers provide the baseline shield/armor/weapon behavior and
   visuals. Heavy shields refresh Slowness I in a player's held slots according
   to the source weight threshold; equipped jousting pieces refresh Slowness II.
+  Shield tooltips report release weight and block limit, including fractional
+  material bonuses. The block limit is informational until overflow is wired.
   Dyeable armor retains its release default color component. Standalone
   decorations have their original IDs and one-item stack limits, with standard
   crafting recipes imported when available. Attachment and rendering are pending.

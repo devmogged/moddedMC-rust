@@ -134,20 +134,38 @@ fn shield(
 ) -> Result<(), RegistrationError> {
     // Stock shield blocking is retained; source-specific overflow and durability-on-block
     // need host combat callbacks with the blocked damage and held stack.
-    let components = equipment_components(profile.durability(tier), 1, tier.repair, Vec::new());
+    let mut components = equipment_components(profile.durability(tier), 1, tier.repair, Vec::new());
+    components.insert("minecraft:lore".into(), shield_lore(profile, tier));
     register_equipment(reg, path, name, "shield", components)
 }
+fn shield_lore(profile: catalog::Shield, tier: catalog::Tier) -> Value {
+    let mut lines = vec![
+        text(format!("Weight: {} kg", profile.weight(tier))),
+        // The limit belongs to the release; the live overflow hook is pending.
+        text(format!(
+            "Release block limit: {}",
+            profile.max_block_damage(tier)
+        )),
+    ];
+    if profile.weight(tier) >= 10.0 {
+        lines.push(text("Reduces movement speed while held"));
+    }
+    Value::List(lines)
+}
+
+fn shield_profile(item: &str) -> Option<(catalog::Shield, catalog::Tier)> {
+    let path = item.strip_prefix("magistuarmory:")?;
+    if path == catalog::CORRUPTED.id {
+        return Some((catalog::CORRUPTED, catalog::TIERS[0]));
+    }
+    let (material, kind) = path.split_once('_')?;
+    let tier = catalog::TIERS.iter().find(|tier| tier.id == material)?;
+    let shield = catalog::SHIELDS.iter().find(|shield| shield.id == kind)?;
+    Some((*shield, *tier))
+}
+
 fn heavy_shield(item: &str) -> bool {
-    let Some(path) = item.strip_prefix("magistuarmory:") else {
-        return false;
-    };
-    let Some((tier, kind)) = path.split_once('_') else {
-        return false;
-    };
-    // Source weight = shield family weight + material attack bonus. Every pavise
-    // starts at 10, and the netherite rondache is the only other family reaching 10.
-    catalog::TIERS.iter().any(|t| t.id == tier)
-        && (kind == "pavese" || (tier == "netherite" && kind == "rondache"))
+    shield_profile(item).is_some_and(|(profile, tier)| profile.weight(tier) >= 10.0)
 }
 
 // Release 10.18 distinguishes the speed-only penalty (level 1) from
@@ -556,6 +574,32 @@ mod tests {
         assert!(!heavy_shield("magistuarmory:diamond_rondache"));
         assert!(!heavy_shield("magistuarmory:netherite_kiteshield"));
         assert!(!heavy_shield("other:wood_pavese"));
+    }
+
+    #[test]
+    fn shield_profiles_preserve_fractional_material_bonus_and_weight() {
+        let (shield, tier) = shield_profile("magistuarmory:steel_rondache").unwrap();
+        assert_eq!(shield.weight(tier), 8.5);
+        assert_eq!(shield.max_block_damage(tier), 15.5);
+        assert_eq!(
+            shield_lore(shield, tier),
+            Value::List(vec![
+                text("Weight: 8.5 kg"),
+                text("Release block limit: 15.5")
+            ])
+        );
+        let (shield, tier) = shield_profile("magistuarmory:netherite_pavese").unwrap();
+        assert_eq!(
+            (shield.weight(tier), shield.max_block_damage(tier)),
+            (14.0, 21.0)
+        );
+        assert!(heavy_shield("magistuarmory:netherite_pavese"));
+        let (shield, tier) = shield_profile("magistuarmory:corruptedroundshield").unwrap();
+        assert_eq!(
+            (shield.weight(tier), shield.max_block_damage(tier)),
+            (2.0, 4.0)
+        );
+        assert!(shield_profile("magistuarmory:fake_rondache").is_none());
     }
 
     #[test]
