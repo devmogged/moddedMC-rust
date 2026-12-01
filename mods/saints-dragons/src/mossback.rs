@@ -32,6 +32,7 @@ const TOXIN_RADIUS: f64 = 3.25;
 struct State {
     age: i32,
     love: i32,
+    love_cause: Option<[i32; 4]>,
     courtship: i32,
     thrown: bool,
     landed: i32,
@@ -47,10 +48,27 @@ impl State {
         self.age == 0 && self.love > 0 && !self.thrown
     }
 
+    fn clear_love(&mut self) {
+        self.love = 0;
+        self.love_cause = None;
+        self.courtship = 0;
+    }
+
+    fn cause(self) -> Option<[u8; 16]> {
+        let mut uuid = [0; 16];
+        for (chunk, word) in uuid.as_chunks_mut::<4>().0.iter_mut().zip(self.love_cause?) {
+            chunk.copy_from_slice(&word.to_be_bytes());
+        }
+        Some(uuid)
+    }
+
     fn tick(&mut self) -> bool {
         let baby = self.baby();
         self.age -= self.age.signum();
         self.love = (self.love - 1).max(0);
+        if self.love == 0 {
+            self.clear_love();
+        }
         self.landed = (self.landed - 1).max(0);
         self.panic = (self.panic - 1).max(0);
         baby && !self.baby()
@@ -175,6 +193,7 @@ pub fn damage_accepted(world: World<'_>, mob: Entity<'_>, damage_type: &str, amo
     }
     toxin(world, mob);
     if mob.flags() & ENTITY_ALIVE != 0 {
+        s.clear_love();
         s.panic = 100;
         save(mob, s);
         crate::audio::hurt(world, mob, KIND);
@@ -302,6 +321,12 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
         s.age += (-s.age / 20 / 10) * 20;
     } else if s.age == 0 && s.love == 0 {
         s.love = LOVE_TICKS;
+        s.love_cause = click.player.and_then(|player| {
+            let uuid = MOBS.get()?.uuid(player)?;
+            Some(std::array::from_fn(|i| {
+                i32::from_be_bytes(uuid.as_chunks::<4>().0[i])
+            }))
+        });
     } else {
         return UseResult::Fail;
     }
@@ -310,6 +335,11 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     }
     if !click.creative {
         click.stack.shrink(1);
+    }
+    if s.love == LOVE_TICKS
+        && let Some(mobs) = MOBS.get()
+    {
+        mobs.tame_effect(click.world, mob, true);
     }
     UseResult::Success
 }
@@ -385,7 +415,10 @@ fn mate(world: World<'_>, mob: Entity<'_>, at: [f64; 3]) -> Option<(i32, [f64; 3
         .filter_map(|id| {
             entities
                 .with_entity(world, id, |other| {
-                    if mobs.kind(other) != Some(KIND) || !state(other).ready() {
+                    if mobs.kind(other) != Some(KIND)
+                        || other.flags() & ENTITY_ALIVE == 0
+                        || !state(other).ready()
+                    {
                         return None;
                     }
                     Some((id, other.view()?.position))
@@ -463,19 +496,59 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                             }
                         }) == Some(true)
                     {
+                        let cause = s.cause();
                         s.age = COOLDOWN;
-                        s.love = 0;
-                        s.courtship = 0;
-                        entities.with_entity(world, id, |other| {
-                            let mut partner = state(other);
-                            partner.age = COOLDOWN;
-                            partner.love = 0;
-                            partner.courtship = 0;
-                            save(other, partner);
-                        });
+                        s.clear_love();
+                        save(mob, s);
+                        let partner_cause = entities
+                            .with_entity(world, id, |other| {
+                                let mut partner = state(other);
+                                let cause = partner.cause();
+                                partner.age = COOLDOWN;
+                                partner.clear_love();
+                                save(other, partner);
+                                cause
+                            })
+                            .flatten();
                         if let Some(mobs) = MOBS.get() {
                             mobs.tame_effect(world, mob, true);
+                            if mobs.boolean_gamerule(world, "minecraft:mob_drops") == Some(true) {
+                                mobs.award_experience(
+                                    world,
+                                    view.position,
+                                    (1 + ai::random(7)) as u32,
+                                );
+                            }
+                            for uuid in [cause, partner_cause].into_iter().flatten() {
+                                if let Some(player) = mobs.by_uuid(world, &uuid)
+                                    && entities.with_entity(world, player, |player| {
+                                        if player.view().is_none_or(|v| {
+                                            v.kind & moddedmc_api::entities::ENTITY_PLAYER == 0
+                                        }) {
+                                            return false;
+                                        }
+                                        mobs.award_stat(
+                                            player,
+                                            "minecraft:custom",
+                                            "minecraft:animals_bred",
+                                            1,
+                                        );
+                                        if let Some(content) = crate::CONTENT.get() {
+                                            content.trigger_bred_animals(
+                                                player,
+                                                KIND,
+                                                KIND,
+                                                Some(KIND),
+                                            );
+                                        }
+                                        true
+                                    }) == Some(true)
+                                {
+                                    break;
+                                }
+                            }
                         }
+                        return false;
                     } else if s.courtship >= 60 {
                         s.courtship = 0;
                     }
@@ -552,5 +625,26 @@ mod tests {
         s.love = 1;
         s.tick();
         assert!(!s.ready());
+    }
+
+    #[test]
+    fn feeding_cause_persists_and_love_reset_cancels_courtship() {
+        let mut s = State {
+            love: LOVE_TICKS,
+            love_cause: Some([0x1020304, -1, 0, 7]),
+            courtship: 45,
+            ..State::default()
+        };
+        let saved = fastnbt::to_bytes(&s).unwrap();
+        let loaded: State = fastnbt::from_bytes(&saved).unwrap();
+        assert_eq!(
+            loaded.cause(),
+            Some([1, 2, 3, 4, 255, 255, 255, 255, 0, 0, 0, 0, 0, 0, 0, 7])
+        );
+        assert!(loaded.ready());
+        s.clear_love();
+        assert!(!s.ready());
+        assert_eq!(s.courtship, 0);
+        assert_eq!(s.cause(), None);
     }
 }

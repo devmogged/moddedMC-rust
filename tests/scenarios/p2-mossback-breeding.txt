@@ -1,0 +1,52 @@
+# Mossback's inherited Animal breeding: feeder credit, accepted-hit cancellation, baby health and XP.
+mods target\mods\saints-dragons-roosts\saints-dragons.mmc
+start
+botstart tester
+wait 3
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_drops true
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+wait 3
+cmd fill 1013 104 1013 1037 104 1037 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1013 105 1013 1037 110 1037 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd saintsdragons spawn mossback 1024 105 1027
+await 10 saintsdragons:mossback: spawned
+cmd data merge entity @e[type=minecraft:wolf,nbt={data:{moddedmc:{mob:"saintsdragons:mossback"}}},sort=nearest,limit=1] {NoAI:1b,Tags:["mossback_parent_a"]}
+await 5 Modified entity data
+cmd tp @e[tag=mossback_parent_a,limit=1] 1024.5 105 1027.5
+await 5 Teleported Wolf
+cmd saintsdragons spawn mossback 1026 105 1027
+await 10 saintsdragons:mossback: spawned
+cmd data merge entity @e[type=minecraft:wolf,tag=!mossback_parent_a,nbt={data:{moddedmc:{mob:"saintsdragons:mossback"}}},sort=nearest,limit=1] {NoAI:1b,Tags:["mossback_parent_b"]}
+await 5 Modified entity data
+cmd tp @e[tag=mossback_parent_b,limit=1] 1026.5 105 1027.5
+await 5 Teleported Wolf
+cmd item replace entity tester weapon.mainhand with minecraft:pufferfish 8
+await 5 Replaced a slot on tester
+bot use-entity wolf 1024.5 105 1027.5 main
+await-cmd 10 has the following entity data: [1-6][0-9][0-9]$ && data get entity @e[tag=mossback_parent_a,limit=1] data."saintsdragons:mossback".love
+cmd damage @e[tag=mossback_parent_a,limit=1] 1 minecraft:generic
+await 5 Applied 1 damage to Wolf
+await-cmd 10 has the following entity data: 0$ && data get entity @e[tag=mossback_parent_a,limit=1] data."saintsdragons:mossback".love
+bot use-entity wolf 1024.5 105 1027.5 main
+await-cmd 10 has the following entity data: [1-6][0-9][0-9]$ && data get entity @e[tag=mossback_parent_a,limit=1] data."saintsdragons:mossback".love
+bot use-entity wolf 1026.5 105 1027.5 main
+await-cmd 10 has the following entity data: [1-6][0-9][0-9]$ && data get entity @e[tag=mossback_parent_b,limit=1] data."saintsdragons:mossback".love
+cmd gamemode spectator tester
+cmd data merge entity @e[tag=mossback_parent_a,limit=1] {NoAI:0b}
+await 5 Modified entity data
+cmd data merge entity @e[tag=mossback_parent_b,limit=1] {NoAI:0b}
+await 5 Modified entity data
+await-cmd 20 ^Test passed && execute if entity @e[type=minecraft:wolf,tag=!mossback_parent_a,tag=!mossback_parent_b,nbt={data:{moddedmc:{mob:"saintsdragons:mossback"}}},x=1025,y=105,z=1027,distance=..8]
+cmd data get entity @e[type=minecraft:wolf,tag=!mossback_parent_a,tag=!mossback_parent_b,nbt={data:{moddedmc:{mob:"saintsdragons:mossback"}}},x=1025,y=105,z=1027,distance=..8,limit=1] Health
+await 5 Wolf has the following entity data: 1(?:\.0)?f$
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:experience_orb,x=1025,y=105,z=1027,distance=..8]
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,advancements={minecraft:husbandry/breed_an_animal=true}]
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

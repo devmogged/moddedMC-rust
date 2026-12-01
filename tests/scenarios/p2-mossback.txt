@@ -69,7 +69,10 @@ wait 3
 expect-all \[bot\] sound: saintsdragons:mossback_die && Killed Wolf
 cmd item replace entity tester hotbar.0 with saintsdragons:mossback[minecraft:custom_data={BabyMossback:1b}]
 await 5 Replaced a slot on tester
+bot input sneak
+wait 0.5
 bot use-item main
+bot input none
 wait 5
 expect-all \[bot\] sound: saintsdragons:mossback_landed && \[bot\] sound: saintsdragons:mossback_die
 reject (?i)panic|panicked|\[bot\] error
