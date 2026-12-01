@@ -19,6 +19,7 @@ use moddedmc_api::{
 use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS, STACKS, TAGS, ai::random, appearance};
 
 pub(crate) mod cargo;
+mod ground_follow;
 
 pub const RIDE_OR_SIT: u64 = 5;
 pub const FOLLOW: u64 = 6;
@@ -1380,14 +1381,18 @@ pub fn follow(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(at) = mob.view().map(|view| view.position) else {
         return false;
     };
-    let Some(owner) = mobs
+    let Some(owner_id) = mobs
         .by_uuid(world, &state.owner)
         .filter(|_| state.order == Order::Follow)
-        .and_then(|id| {
-            entities
-                .with_entity(world, id, |e| e.view().map(|v| v.position))
-                .flatten()
-        })
+    else {
+        return false;
+    };
+    if ground_dragon {
+        return ground_follow::follow(phase, world, mob, owner_id);
+    }
+    let Some(owner) = entities
+        .with_entity(world, owner_id, |e| e.view().map(|v| v.position))
+        .flatten()
     else {
         return false;
     };
@@ -1396,12 +1401,7 @@ pub fn follow(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         .zip(owner)
         .map(|(a, b)| (a - b).powi(2))
         .sum::<f64>();
-    // DragonGroundFollowOwnerBehaviour uses the shared adult/baby tuning.
-    let (start, stop, speed) = if ground_dragon {
-        ground_follow_tuning(crate::eggs::is_juvenile(mob), distance)
-    } else {
-        (6.0, 3.0, 1.0)
-    };
+    let (start, stop, speed) = (6.0, 3.0, 1.0);
     match phase {
         goal_phase::CAN_START => distance > start * start,
         goal_phase::CONTINUE => distance > stop * stop,
