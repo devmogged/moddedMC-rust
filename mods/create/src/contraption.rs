@@ -806,6 +806,12 @@ impl Blocks {
                 block.nbt = Some(crate::item_vault::mounted::capture(
                     world, position, anchor,
                 )?);
+            } else if entry.name == crate::redstone_link::ID {
+                block.nbt = Some(crate::redstone_link::capture_mounted(
+                    world,
+                    position,
+                    &kinetics.redstone_links,
+                )?);
             } else if crate::addon_mounted_energy::registered(&entry.name) {
                 block.nbt = Some(crate::addon_mounted_energy::capture(
                     world,
@@ -1059,6 +1065,9 @@ impl Blocks {
                 if state.name == controls::ID {
                     state.properties.insert("open".into(), "false".into());
                 }
+                if state.name == crate::redstone_link::ID {
+                    state.properties.insert("powered".into(), "false".into());
+                }
                 if waterlog {
                     let wet = !air && world.fluid_id(position)? == "minecraft:water";
                     state
@@ -1080,7 +1089,13 @@ impl Blocks {
                     }
                 } else if matches!(
                     entry.name.as_str(),
-                    saw::ID | PIPE | GLASS_PIPE | ENCASED_PIPE | PUMP | smart_pipe::ID
+                    saw::ID
+                        | PIPE
+                        | GLASS_PIPE
+                        | ENCASED_PIPE
+                        | PUMP
+                        | smart_pipe::ID
+                        | crate::redstone_link::ID
                 ) {
                     flags |= content::UPDATE_MOVED;
                 }
@@ -1134,6 +1149,7 @@ impl Blocks {
                     BELT => crate::restore_moved_belt(world, update.position, &saved),
                     tank_runtime::ID => world.set_entity(update.position, &saved),
                     crate::item_vault::ID => world.set_entity(update.position, &saved),
+                    crate::redstone_link::ID => world.set_entity(update.position, &saved),
                     name if crate::addon_mounted_energy::registered(name) => {
                         world.set_entity(update.position, &saved)
                     }
@@ -1267,6 +1283,7 @@ pub struct ContraptionDisplays {
     saw_blades: Option<Vec<(usize, saw::SawBlock, ModelDisplay)>>,
     brackets: Option<Vec<([i32; 3], crate::bracket::Attachment, ModelDisplay)>>,
     pipe_filters: Option<Vec<smart_pipe::MountedFilter>>,
+    link_frequencies: Option<Vec<crate::redstone_link::MountedFrequencies>>,
     pipe_fittings: Option<Vec<fittings::Mounted>>,
     pump_cogs: Option<Vec<([i32; 3], u8, ModelDisplay)>>,
     encased_cogwheels: Option<
@@ -1625,6 +1642,11 @@ impl ContraptionDisplays {
                 filter.clear(world);
             }
         }
+        if let Some(links) = self.link_frequencies.take() {
+            for link in links {
+                link.clear(world);
+            }
+        }
         if let Some(fittings) = self.pipe_fittings.take() {
             for fitting in fittings {
                 fitting.clear(world);
@@ -1887,6 +1909,22 @@ impl ContraptionDisplays {
         for filter in filters {
             filter.show(world, transform, translation, interpolation);
         }
+        let links = self.link_frequencies.get_or_insert_with(|| {
+            blocks
+                .block_list
+                .iter()
+                .filter_map(|block| {
+                    crate::redstone_link::MountedFrequencies::capture(
+                        block.local_pos(),
+                        blocks.palette.get(block.palette_index())?,
+                        block.nbt.as_ref()?,
+                    )
+                })
+                .collect()
+        });
+        for link in links {
+            link.show(world, transform, translation, interpolation);
+        }
         for fitting in self
             .pipe_fittings
             .get_or_insert_with(|| runtime::mounted_fittings(blocks))
@@ -2042,6 +2080,9 @@ impl PaletteEntry {
     }
 
     fn brittle_attachment_face(&self) -> Option<u8> {
+        if self.name == crate::redstone_link::ID {
+            return self.facing();
+        }
         if self.name == smart_pipe::ID {
             return smart_pipe::support_face(self);
         }

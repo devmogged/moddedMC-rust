@@ -1,0 +1,74 @@
+# A link attaches to its support, leaves the world network while virtual,
+# and rejoins at the rotated destination with its original frequency pair.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 12 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2791.5 281 2792.5 180 0
+await-cmd 20 ^Test passed$ && execute if loaded 2787 279 2786 if loaded 2795 286 2795
+cmd fill 2787 280 2786 2795 286 2795 minecraft:air
+cmd fill 2787 280 2786 2795 280 2795 minecraft:stone
+cmd setblock 2790 279 2790 create:creative_motor[facing=up]
+await-cmd 8 Speed=16 && kinetics 2790 279 2790
+cmd kinetics 2790 279 2790 0
+await-cmd 8 Speed=0 && kinetics 2790 279 2790
+cmd setblock 2790 280 2790 create:mechanical_bearing[facing=up]
+cmd setblock 2790 281 2790 minecraft:stone
+cmd setblock 2791 281 2790 create:redstone_link[facing=east,receiver=false,powered=false]
+cmd setblock 2793 281 2793 create:redstone_link[facing=up,receiver=true,powered=false]
+cmd setblock 2794 281 2793 minecraft:redstone_lamp
+wait 1
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot
+bot hotbar 0
+bot use 2791 281 2790 east main 1 0.656 0.5
+bot use 2793 281 2793 up main 0.5 1 0.656
+await-cmd 8 minecraft:iron_ingot && data get block 2791 281 2790 FrequencyFirst.id
+await-cmd 8 minecraft:iron_ingot && data get block 2793 281 2793 FrequencyFirst.id
+cmd item replace entity tester hotbar.0 with minecraft:gold_ingot
+bot use 2791 281 2790 east main 1 0.344 0.5
+bot use 2793 281 2793 up main 0.5 1 0.344
+await-cmd 8 minecraft:gold_ingot && data get block 2791 281 2790 FrequencyLast.id
+await-cmd 8 minecraft:gold_ingot && data get block 2793 281 2793 FrequencyLast.id
+cmd setblock 2792 281 2790 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 2791 281 2790 create:redstone_link[powered=true] if block 2794 281 2793 minecraft:redstone_lamp[lit=true]
+cmd kinetics 2790 279 2790 1
+await-cmd 8 ^Test passed$ && execute if block 2791 281 2790 minecraft:air if block 2794 281 2793 minecraft:redstone_lamp[lit=false]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2790.5,y=281.5,z=2790.5,distance=..2,nbt={item:{id:"minecraft:iron_ingot"}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2790.5,y=281.5,z=2790.5,distance=..2,nbt={item:{id:"minecraft:gold_ingot"}}]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=2790.5,y=281.5,z=2790.5,distance=..4]
+cmd save-all flush
+await 10 Saved the game
+stop
+
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 8 ^Test passed$ && execute if block 2794 281 2793 minecraft:redstone_lamp[lit=false]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2790.5,y=281.5,z=2790.5,distance=..2,nbt={item:{id:"minecraft:iron_ingot"}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2790.5,y=281.5,z=2790.5,distance=..2,nbt={item:{id:"minecraft:gold_ingot"}}]
+cmd kinetics 2790 279 2790 5
+await-cmd 12 block data: [5-8][0-9](?:\.[0-9]+)?f$ && data get block 2790 280 2790 Bearing.Angle
+cmd kinetics 2790 279 2790 0
+await-cmd 8 ^Test passed$ && execute if block 2790 281 2789 create:redstone_link[facing=north,receiver=false,powered=false] if block 2794 281 2793 minecraft:redstone_lamp[lit=false]
+await-cmd 8 minecraft:iron_ingot && data get block 2790 281 2789 FrequencyFirst.id
+await-cmd 8 minecraft:gold_ingot && data get block 2790 281 2789 FrequencyLast.id
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2790.5,y=281.5,z=2790.5,distance=..2,nbt={item:{id:"minecraft:iron_ingot"}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2790.5,y=281.5,z=2790.5,distance=..2,nbt={item:{id:"minecraft:gold_ingot"}}]
+cmd setblock 2790 281 2788 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 2790 281 2789 create:redstone_link[powered=true] if block 2794 281 2793 minecraft:redstone_lamp[lit=true]
+cmd save-all flush
+await 10 Saved the game
+stop
+
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 8 ^Test passed$ && execute if block 2794 281 2793 minecraft:redstone_lamp[lit=true]
+await-cmd 8 minecraft:gold_ingot && data get block 2790 281 2789 FrequencyLast.id
+cmd setblock 2790 281 2788 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 2790 281 2789 create:redstone_link[powered=false] if block 2794 281 2793 minecraft:redstone_lamp[lit=false]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

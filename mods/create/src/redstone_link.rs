@@ -234,7 +234,7 @@ fn empty_stack() -> Value {
     Value::Compound(HashMap::new())
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
 struct Data {
     transmitter: bool,
@@ -258,6 +258,24 @@ impl Default for Data {
             last_known_position: 0,
         }
     }
+}
+
+/// Virtual contraptions do not join the wireless network. Preserve the live
+/// frequency pair and mode, but never transport an old world's signal.
+pub(crate) fn capture_mounted(
+    world: World<'_>,
+    pos: Pos,
+    links: &HashMap<Pos, Link>,
+) -> Option<HashMap<String, Value>> {
+    let mut data = if let Some(link) = links.get(&pos) {
+        link.data.clone()
+    } else {
+        fastnbt::from_bytes(&world.entity(pos)?).ok()?
+    };
+    data.receive = 0;
+    data.transmit = 0;
+    data.received_changed = false;
+    fastnbt::from_bytes(&fastnbt::to_bytes(&data).ok()?).ok()
 }
 
 /// `RedstoneLinkNetworkHandler.Frequency`: the item and its dye color.
@@ -480,6 +498,19 @@ pub(crate) fn event(
     let live = (event.reason != content::UNLOADED)
         .then(|| states.links.get(&read(world, pos)).copied())
         .flatten();
+    // A move can replace a link with another link at the same position before
+    // the queued events are processed. Re-read the restored entity, not the
+    // old in-memory frequency pair or received strength.
+    let moved = event.reason == content::MOVED_STATE_CHANGED
+        && (states.links.contains_key(&event.previous) || states.links.contains_key(&event.state));
+    if moved
+        && live.is_some()
+        && let Some(mut link) = links.remove(&pos)
+    {
+        link.remove_displays(world);
+        set_received(world, pos, None);
+        update_network(world, links, pos, &link.key);
+    }
     match live {
         Some(state) => {
             if let Entry::Vacant(entry) = links.entry(pos) {
@@ -494,8 +525,9 @@ pub(crate) fn event(
                 let key = link.key.clone();
                 // `LinkBehaviour.initialize` joins the network.
                 update_network(world, links, pos, &key);
-                if event.reason == content::STATE_CHANGED
-                    && !states.links.contains_key(&event.previous)
+                if moved
+                    || event.reason == content::STATE_CHANGED
+                        && !states.links.contains_key(&event.previous)
                 {
                     // `onPlace`.
                     update_transmitted(world, states, links, pos, state);
@@ -642,6 +674,21 @@ fn slot_hit(facing: u8, first: bool, hit: [f32; 3]) -> bool {
     distance.sqrt() < SLOT_RADIUS
 }
 
+fn frequency_pose(pos: [i32; 3], facing: u8, first: bool) -> moddedmc_api::stacks::ItemDisplay {
+    let offsets = slot_offset(facing, first).map(f64::from);
+    let position = std::array::from_fn(|axis| f64::from(pos[axis]) + offsets[axis]);
+    let mut shown = if facing >= 2 {
+        belt_inventory::item_display(position, filtering::preview_angle(facing), true)
+    } else {
+        belt_inventory::item_display(position, 0, false)
+    };
+    if facing == 0 {
+        shown.rotation = orientation(180, 0);
+    }
+    shown.scale = FREQUENCY_SCALE;
+    shown
+}
+
 fn render(world: World<'_>, pos: Pos, state: LinkState, link: &mut Link) {
     for (index, first) in [true, false].into_iter().enumerate() {
         let stack = if first {
@@ -650,22 +697,68 @@ fn render(world: World<'_>, pos: Pos, state: LinkState, link: &mut Link) {
             &link.data.frequency_last
         };
         let sample = item_id(stack).is_some().then_some(stack);
-        let [x, y, z] = slot_offset(state.facing, first).map(f64::from);
-        let position = [
-            f64::from(pos.x) + x,
-            f64::from(pos.y) + y,
-            f64::from(pos.z) + z,
-        ];
-        let mut shown = if state.facing >= 2 {
-            belt_inventory::item_display(position, filtering::preview_angle(state.facing), true)
-        } else {
-            belt_inventory::item_display(position, 0, false)
-        };
-        if state.facing == 0 {
-            shown.rotation = orientation(180, 0);
-        }
-        shown.scale = FREQUENCY_SCALE;
+        let shown = frequency_pose([pos.x, pos.y, pos.z], state.facing, first);
         filtering::render(world, sample, &mut link.displays[index], shown);
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct MountedFrequencies {
+    pos: [i32; 3],
+    facing: u8,
+    samples: [Option<TransportedItemStack>; 2],
+}
+
+impl MountedFrequencies {
+    pub(crate) fn capture(
+        pos: [i32; 3],
+        entry: &crate::contraption::PaletteEntry,
+        nbt: &filtering::Compound,
+    ) -> Option<Self> {
+        if entry.name != ID {
+            return None;
+        }
+        let facing = entry.facing()?;
+        let samples = ["FrequencyFirst", "FrequencyLast"].map(|key| {
+            let stack = nbt.get(key)?;
+            item_id(stack)?;
+            Some(TransportedItemStack::new(stack.clone()))
+        });
+        Some(Self {
+            pos,
+            facing,
+            samples,
+        })
+    }
+
+    pub(crate) fn show(
+        &mut self,
+        world: World<'_>,
+        transform: crate::contraption::StructureTransform,
+        translation: [f32; 3],
+        interpolation: i32,
+    ) {
+        let Some(&displays) = crate::DISPLAYS.get() else {
+            return;
+        };
+        for (i, sample) in self.samples.iter_mut().enumerate() {
+            if let Some(sample) = sample {
+                let mut pose = frequency_pose(self.pos, self.facing, i == 0);
+                pose.interpolation = interpolation;
+                belt_inventory::render_stack(
+                    world,
+                    displays,
+                    sample,
+                    transform.item_display(pose, translation),
+                );
+            }
+        }
+    }
+
+    pub(crate) fn clear(self, world: World<'_>) {
+        for sample in self.samples.into_iter().flatten() {
+            belt_inventory::remove_display(world, &sample);
+        }
     }
 }
 
