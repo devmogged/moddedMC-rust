@@ -442,6 +442,41 @@ impl Session {
                 });
         }
     }
+
+    fn note(&self, world: World<'_>) {
+        if let Some(host) = HOST.get() {
+            host.entities
+                .with_entity(world, self.context.owner.entity, |entity| {
+                    if !self.context.owner.matches(entity)
+                        || entity
+                            .player_inventory_stack(38)
+                            .as_deref()
+                            .and_then(super::single_bag)
+                            != Some(self.context.root())
+                    {
+                        return;
+                    }
+                    if let Some(view) = entity.view() {
+                        host.effects.particles(
+                            world,
+                            "minecraft:note",
+                            note_position(view.position, view.body_yaw),
+                            [0.12, 0.08, 0.12],
+                            0.0,
+                            1,
+                        );
+                    }
+                });
+        }
+    }
+}
+
+fn note_position(mut position: [f64; 3], yaw: f32) -> [f64; 3] {
+    let radians = f64::from(yaw).to_radians();
+    position[0] += radians.sin() * 0.3;
+    position[1] += 1.25;
+    position[2] -= radians.cos() * 0.3;
+    position
 }
 
 // The source ticks inventory backpacks (including the chest slot) by default.
@@ -662,6 +697,7 @@ pub(super) fn tick(world: World<'_>, now: u64) {
         let state = upgrade(&mut store, session.context).and_then(|raw| Jukebox::load(raw));
         let matches = state.as_ref().is_some_and(|state| session.matches(state));
         if valid && matches && now < session.until {
+            session.note(world);
             continue;
         }
         if valid
@@ -725,6 +761,16 @@ mod tests {
         state.discs[3] = marker("minecraft:music_disc_13");
         state.discs[9] = marker("minecraft:music_disc_5");
         (raw, state)
+    }
+
+    #[test]
+    fn worn_note_origin_follows_body_facing() {
+        let origin = [10.0, 64.0, 10.0];
+        let south = note_position(origin, 0.0);
+        let west = note_position(origin, 90.0);
+        assert_eq!(south, [10.0, 65.25, 9.7]);
+        assert!((west[0] - 10.3).abs() < 1e-9);
+        assert!((west[2] - 10.0).abs() < 1e-9);
     }
 
     #[test]
