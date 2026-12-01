@@ -8,6 +8,7 @@ pub const COMPACT: u64 = 90;
 pub const CRAFT: u64 = 91;
 pub const STONECUT: u64 = 92;
 pub const SMITH: u64 = 93;
+pub const VOID_FILTER: u64 = 94;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Operation {
@@ -15,6 +16,7 @@ pub enum Operation {
     Craft,
     Stonecut,
     Smith,
+    VoidFilter,
 }
 
 impl Operation {
@@ -24,6 +26,7 @@ impl Operation {
             CRAFT => Self::Craft,
             STONECUT => Self::Stonecut,
             SMITH => Self::Smith,
+            VOID_FILTER => Self::VoidFilter,
             _ => return None,
         })
     }
@@ -39,6 +42,10 @@ impl Operation {
                 ) | (Self::Craft, Some("crafting_upgrade"))
                     | (Self::Stonecut, Some("stonecutter_upgrade"))
                     | (Self::Smith, Some("smithing_upgrade"))
+                    | (
+                        Self::VoidFilter,
+                        Some("void_upgrade" | "advanced_void_upgrade")
+                    )
             )
         })
     }
@@ -50,6 +57,7 @@ pub fn enabled(bag: &Bag) -> bool {
         Operation::Craft,
         Operation::Stonecut,
         Operation::Smith,
+        Operation::VoidFilter,
     ]
     .into_iter()
     .any(|op| op.enabled(bag))
@@ -84,6 +92,13 @@ pub fn controls(bag: &Bag) -> impl Iterator<Item = (u8, u64, &'static str, &'sta
             SMITH,
             "minecraft:smithing_table",
             "Smith slots 1-3: template, base, addition",
+        ),
+        (
+            Operation::VoidFilter,
+            47,
+            VOID_FILTER,
+            "minecraft:lava_bucket",
+            "Set void filter from slot 1 (matching stacks deleted); empty clears",
         ),
     ]
     .into_iter()
@@ -160,6 +175,32 @@ fn same_item(a: &[u8], b: &[u8]) -> bool {
         }
         _ => false,
     }
+}
+
+pub fn has_void(bag: &Bag) -> bool {
+    Operation::VoidFilter.enabled(bag)
+}
+
+/// A missing filter is deliberately inert. Never void custom carrier identities
+/// or container stacks. Matching includes the complete native components.
+pub fn filtered_void(bag: &mut Bag) -> bool {
+    if !has_void(bag) {
+        return false;
+    }
+    let Some(filter) = bag.void_filter.as_deref().filter(|raw| safe_stack(raw)) else {
+        return false;
+    };
+    let mut changed = false;
+    for slot in &mut bag.items {
+        if slot
+            .as_deref()
+            .is_some_and(|raw| safe_stack(raw) && same_item(raw, filter))
+        {
+            *slot = None;
+            changed = true;
+        }
+    }
+    changed
 }
 
 fn debit(slot: &mut Stack, count: u32) -> Option<()> {
@@ -375,6 +416,14 @@ pub fn execute(
     }) {
         return Err("Processing slots changed. Reopen the backpack.");
     }
+    if op == Operation::VoidFilter {
+        bag.void_filter = match bag.items.first().and_then(Option::as_deref) {
+            None => None,
+            Some(raw) if safe_stack(raw) => with_amount(raw, 1),
+            Some(_) => return Err("This item cannot be used as a void filter."),
+        };
+        return Ok(());
+    }
     let craft = crafting::require().map_err(|_| "Native recipe service unavailable.")?;
     let stacks: ItemStacks = stacks::require().map_err(|_| "Native stack service unavailable.")?;
     let max = |raw: &[u8]| stacks.info(raw).map(|i| i.max_count);
@@ -428,6 +477,7 @@ pub fn execute(
                 outputs: vec![result],
             })
         })(),
+        Operation::VoidFilter => unreachable!(),
     }
     .ok_or("No supported recipe for these inputs (stonecutting needs one unambiguous result).")?;
     bag.items = plan

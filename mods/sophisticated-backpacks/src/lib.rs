@@ -219,6 +219,8 @@ struct Bag {
     tier: u8,
     items: Vec<Stack>,
     upgrades: Vec<Stack>,
+    #[serde(default)]
+    void_filter: Stack,
 }
 impl Bag {
     fn new(tier: u8) -> Self {
@@ -227,6 +229,7 @@ impl Bag {
             tier,
             items: vec![None; slots],
             upgrades: vec![None; upgrades],
+            void_filter: None,
         }
     }
     fn valid(&self) -> bool {
@@ -294,6 +297,9 @@ impl Bag {
         }
         if page == UPGRADES {
             self.upgrades.clone_from_slice(slots);
+            if !processing::has_void(self) {
+                self.void_filter = None;
+            }
         } else {
             let start = usize::from(page) * PAGE_SIZE;
             self.items[start..start + slots.len()].clone_from_slice(slots);
@@ -1092,7 +1098,9 @@ fn changed(mut event: ManagedChange<'_>) {
         return;
     };
     let mut trial = bag.clone();
-    let auto = ctx.page != UPGRADES && processing::automatic_compaction(world, &mut trial);
+    let auto = ctx.page != UPGRADES
+        && (processing::filtered_void(&mut trial)
+            | processing::automatic_compaction(world, &mut trial));
     if let Ok(bytes) = serde_json::to_vec(&store)
         && event.change.commit(key, &bytes)
     {
@@ -1253,7 +1261,9 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
         player.action_bar("Backpack storage page is no longer available. Reopen the backpack.");
         return false;
     }
-    let compacted = page != UPGRADES && !selector && processing::automatic_compaction(world, bag);
+    let compacted = page != UPGRADES
+        && !selector
+        && (processing::filtered_void(bag) | processing::automatic_compaction(world, bag));
     let bag = bag.clone();
     if (grew || initialized || compacted) && !write(world, &store) {
         drop(store_lock);
