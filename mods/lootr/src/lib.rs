@@ -87,9 +87,9 @@ impl Mod for Lootr {
         entities::require()?.require_extension(EntitiesExtension::Player)?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
-        // Never accept a menu mutation without its authoritative pre-click
-        // image. Older hosts cannot safely serve writable private claims.
-        inventory_menu::require_before_slots()?;
+        // Require the joint archive/player/cursor checkpoint, including the
+        // authoritative pre-click image. No archive-only fallback is safe.
+        inventory_menu::require_durable_checkpoint()?;
         let _ = API.set(Interfaces {
             conversion: container_conversion::require()?,
             content,
