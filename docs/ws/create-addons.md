@@ -226,6 +226,10 @@ plus sugar and cinder flour to 125 mB bioethanol. Native pipe transfer
 superheats the liquid burner and leaves 25 mB after restart. See release
 ledger for exact hashes and remaining world-fluid registration dependency.
 
+W1 processing variant fixture: all five common seed families and all eight
+heated biomass recipes pass, with the exact ingredient counts and remaining
+200 mB of 1000 mB seed oil after two restarts.
+
 W1 wire wrench: Create publishes the generic `create:wrench_pickup` v1
 preparation service, used by all four wire-node block identities. The source
 mode cycle keeps reciprocal links; sneak pickup exchanges an inventory empty
