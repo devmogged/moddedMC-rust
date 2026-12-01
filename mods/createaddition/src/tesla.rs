@@ -114,6 +114,7 @@ pub fn register(
     registry: &mut Registry<'_>,
     place: content::Place,
 ) -> Result<(), RegistrationError> {
+    crate::charging::register()?;
     let c = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
     let mut rows = Vec::new();
     // Released default state is north, unpowered.
