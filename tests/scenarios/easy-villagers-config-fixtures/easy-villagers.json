@@ -1,0 +1,7 @@
+{
+  "iron_farm_spawn_time": 600,
+  "auto_trader_restock_min_time": 800,
+  "auto_trader_restock_max_time": 800,
+  "auto_trader_cooldown": 200,
+  "universal_reputation": false
+}
