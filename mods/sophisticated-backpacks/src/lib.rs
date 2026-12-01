@@ -634,6 +634,7 @@ struct ActiveView {
     context: Context,
     selector: Option<Vec<Stack>>,
     processing_slots: Option<Vec<Stack>>,
+    choices: Option<Vec<processing::Choice>>,
 }
 impl ActiveView {
     fn displayed_child(&self, context: Context, slot: usize) -> Option<&Stack> {
@@ -651,6 +652,7 @@ enum Destination {
     Child(usize),
     Parent,
     Process(processing::Operation),
+    RecipeChoice(usize),
 }
 #[derive(Clone, Copy)]
 enum OpenRequest {
@@ -1044,6 +1046,7 @@ fn changed(mut event: ManagedChange<'_>) {
     if !ctx.owns_change(event.change.inventory, event.change.player_uuid)
         || !active(ctx)
         || ctx.slots > PAGE_SIZE
+        || processing::is_choice_page(ctx.page)
     {
         return;
     }
@@ -1169,6 +1172,33 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
                 Destination::Page(page) => {
                     Ok((context.bag, context.tier, page, context.parent, false))
                 }
+                Destination::RecipeChoice(index) => {
+                    if !processing::is_choice_page(context.page) || context.parent.is_some() {
+                        return Err("Recipe selection is no longer active.");
+                    }
+                    let (expected, choice) = ACTIVE
+                        .lock()
+                        .ok()
+                        .and_then(|views| {
+                            let view =
+                                views.get(&root_id).filter(|view| view.context == context)?;
+                            Some((
+                                view.processing_slots.clone()?,
+                                view.choices.as_ref()?.get(index)?.clone(),
+                            ))
+                        })
+                        .ok_or("Recipe selection is no longer active.")?;
+                    let bag = store
+                        .bags
+                        .get_mut(&context.bag)
+                        .ok_or("Backpack is missing.")?;
+                    processing::execute_choice(world, bag, context.page, &expected, &choice)?;
+                    ACTIVE
+                        .lock()
+                        .map_err(|_| "Backpack menu is unavailable.")?
+                        .remove(&root_id);
+                    Ok((context.bag, context.tier, processing::PAGE, None, true))
+                }
                 Destination::Process(op) => {
                     if context.page != processing::PAGE || context.parent.is_some() {
                         return Err("Open the processing page first.");
@@ -1243,21 +1273,23 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
         return false;
     }
     let selector = (SELECTOR..SELECTOR + UPGRADES).contains(&page);
+    let choice_page = processing::is_choice_page(page);
     let storage_page = if selector {
         page - SELECTOR
-    } else if page == processing::PAGE {
+    } else if page == processing::PAGE || choice_page {
         0
     } else {
         page
     };
-    if page > UPGRADES && !selector && page != processing::PAGE {
+    if page > UPGRADES && !selector && page != processing::PAGE && !choice_page {
         return false;
     }
     let Some(bag) = store.bags.get_mut(&bag_id) else {
         return false;
     };
     let grew = bag.tier != tier;
-    if page == processing::PAGE && (parent.is_some() || !processing::enabled(bag)) {
+    if (page == processing::PAGE || choice_page) && (parent.is_some() || !processing::enabled(bag))
+    {
         drop(store_lock);
         player.action_bar("Install a supported processing upgrade first.");
         return false;
@@ -1274,6 +1306,7 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
     }
     let compacted = page != UPGRADES
         && !selector
+        && !choice_page
         && (processing::filtered_void(bag) | processing::automatic_compaction(world, bag));
     let bag = bag.clone();
     if (grew || initialized || compacted) && !write(world, &store) {
@@ -1283,6 +1316,11 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
     }
     let Some(contents) = bag.page(storage_page) else {
         return false;
+    };
+    let choices = if choice_page {
+        Some(processing::choices(world, &bag, page).unwrap_or_default())
+    } else {
+        None
     };
     let ctx = Context {
         bag: bag_id,
@@ -1308,7 +1346,15 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
     ];
     let mut stacks = vec![None; SLOTS];
     let mut controls = Vec::new();
-    if selector {
+    if let Some(choices) = &choices {
+        for (slot, choice) in choices.iter().enumerate() {
+            stacks[slot] = Some(choice.result.clone());
+            controls.push(Control {
+                slot: slot as u8,
+                tag: processing::CHOICE_TAG + slot as u64,
+            });
+        }
+    } else if selector {
         for (slot, raw) in contents.iter().enumerate() {
             if let Some(id) = raw.as_deref().and_then(item_id)
                 && crate::tier(&id).is_some()
@@ -1331,7 +1377,9 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
         controls.push(Control { slot, tag: target });
         stacks[usize::from(slot)] = marker(icon);
     };
-    if selector {
+    if choice_page {
+        control(45, u64::from(processing::PAGE), "minecraft:arrow");
+    } else if selector {
         control(45, u64::from(storage_page), "minecraft:arrow");
     } else if page == processing::PAGE || page == UPGRADES {
         control(45, 0, "minecraft:arrow");
@@ -1360,7 +1408,16 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
         }
     }
     let prefix = if parent.is_some() { "Nested " } else { "" };
-    let title = if selector {
+    let title = if choice_page {
+        format!(
+            "Choose {} recipe",
+            if page == processing::CRAFT_CHOICES {
+                "crafting"
+            } else {
+                "stonecutting"
+            }
+        )
+    } else if selector {
         format!(
             "Choose nested backpack ({}/{})",
             storage_page + 1,
@@ -1383,7 +1440,9 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
             root_id,
             ActiveView {
                 context: ctx,
-                processing_slots: (page == processing::PAGE).then(|| contents.to_vec()),
+                processing_slots: (page == processing::PAGE || choice_page)
+                    .then(|| contents.to_vec()),
+                choices,
                 // Keep preimages only for displayed child markers.
                 selector: selector.then(|| {
                     contents
@@ -1472,7 +1531,19 @@ fn action(event: Action<'_>) {
     if !valid {
         return;
     }
-    let destination = if let Some(page) = ctx.selector_page() {
+    let destination = if processing::is_choice_page(ctx.page) {
+        if event.tag == u64::from(processing::PAGE) {
+            Destination::Page(processing::PAGE)
+        } else if let Some(index) = event
+            .tag
+            .checked_sub(processing::CHOICE_TAG)
+            .and_then(|i| usize::try_from(i).ok())
+        {
+            Destination::RecipeChoice(index)
+        } else {
+            return;
+        }
+    } else if let Some(page) = ctx.selector_page() {
         if event.tag == u64::from(page) {
             Destination::Page(page)
         } else if let Some(slot) = event
@@ -1490,7 +1561,11 @@ fn action(event: Action<'_>) {
     } else if ctx.page == processing::PAGE
         && let Some(op) = processing::Operation::from_tag(event.tag)
     {
-        Destination::Process(op)
+        match op {
+            processing::Operation::Craft => Destination::Page(processing::CRAFT_CHOICES),
+            processing::Operation::Stonecut => Destination::Page(processing::STONE_CHOICES),
+            _ => Destination::Process(op),
+        }
     } else if ctx.page == 0 && ctx.parent.is_none() && event.tag == u64::from(processing::PAGE) {
         Destination::Page(processing::PAGE)
     } else if event.tag <= u64::from(UPGRADES)
@@ -2616,6 +2691,7 @@ mod tests {
             context: ctx,
             selector: Some(store.bags[&1].items.clone()),
             processing_slots: None,
+            choices: None,
         };
         assert_eq!(view.displayed_child(ctx, 0), Some(&child));
         assert!(

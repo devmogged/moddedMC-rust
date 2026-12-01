@@ -4,6 +4,118 @@ use super::*;
 use moddedmc_api::stacks::{self, ItemStacks};
 
 pub const PAGE: u8 = 7;
+pub const CRAFT_CHOICES: u8 = 8;
+pub const STONE_CHOICES: u8 = 9;
+pub const CHOICE_TAG: u64 = 200;
+pub fn is_choice_page(page: u8) -> bool {
+    matches!(page, CRAFT_CHOICES | STONE_CHOICES)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Choice {
+    pub result: Vec<u8>,
+    id: Option<String>,
+    serializer: String,
+}
+
+pub fn choices(world: World<'_>, bag: &Bag, page: u8) -> Option<Vec<Choice>> {
+    let craft = crafting::require().ok()?;
+    if page == CRAFT_CHOICES && Operation::Craft.enabled(bag) {
+        let grid = bag
+            .items
+            .get(..9)?
+            .iter()
+            .map(|stack| match stack {
+                Some(raw) if safe_stack(raw) => with_amount(raw, 1),
+                None => Some(Vec::new()),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>()?;
+        let matches = craft.enumerate_recipes(world, 3, 3, &grid, 45)?.matches;
+        Some(
+            matches
+                .into_iter()
+                .filter(ordinary_recipe)
+                .map(|recipe| Choice {
+                    result: recipe.result,
+                    id: recipe.id,
+                    serializer: recipe.serializer,
+                })
+                .collect(),
+        )
+    } else if page == STONE_CHOICES && Operation::Stonecut.enabled(bag) {
+        let input = bag
+            .items
+            .first()?
+            .as_deref()
+            .filter(|raw| safe_stack(raw))?;
+        Some(
+            craft
+                .stonecutting_results(world, &with_amount(input, 1)?, 45)?
+                .into_iter()
+                .filter(|raw| safe_stack(raw))
+                .map(|result| Choice {
+                    result,
+                    id: None,
+                    serializer: "minecraft:stonecutting".into(),
+                })
+                .collect(),
+        )
+    } else {
+        None
+    }
+}
+
+pub fn execute_choice(
+    world: World<'_>,
+    bag: &mut Bag,
+    page: u8,
+    expected: &[Stack],
+    choice: &Choice,
+) -> Result<(), &'static str> {
+    let op = if page == CRAFT_CHOICES {
+        Operation::Craft
+    } else {
+        Operation::Stonecut
+    };
+    validate_operation(bag, op, expected)?;
+    let current = choices(world, bag, page).ok_or("Recipe choices unavailable.")?;
+    if !current.iter().any(|candidate| {
+        candidate.id == choice.id
+            && candidate.serializer == choice.serializer
+            && same_stack(
+                &Some(candidate.result.clone()),
+                &Some(choice.result.clone()),
+            )
+    }) {
+        return Err("Selected recipe changed. Open the recipe list again.");
+    }
+    let craft = crafting::require().map_err(|_| "Native recipe service unavailable.")?;
+    let stacks = stacks::require().map_err(|_| "Native stack service unavailable.")?;
+    let plan = if page == CRAFT_CHOICES {
+        craft_plan(
+            &bag.items,
+            |_| {
+                Some(crafting::RecipeMatch {
+                    id: choice.id.clone(),
+                    serializer: choice.serializer.clone(),
+                    result: choice.result.clone(),
+                })
+            },
+            |raw| craft.remainder(raw),
+        )
+    } else {
+        Some(Plan {
+            debits: vec![(0, 1)],
+            outputs: vec![choice.result.clone()],
+        })
+    }
+    .ok_or("Selected recipe is unavailable.")?;
+    bag.items = plan
+        .apply(&bag.items, |raw| stacks.info(raw).map(|i| i.max_count))
+        .ok_or("Processing output or remainder does not fit.")?;
+    Ok(())
+}
 pub const COMPACT: u64 = 90;
 pub const CRAFT: u64 = 91;
 pub const STONECUT: u64 = 92;
@@ -82,14 +194,14 @@ pub fn controls(bag: &Bag) -> impl Iterator<Item = (u8, u64, &'static str, &'sta
             48,
             CRAFT,
             "minecraft:crafting_table",
-            "Craft using slots 1-9 (3x3)",
+            "Choose crafting recipe using slots 1-9 (3x3)",
         ),
         (
             Operation::Stonecut,
             50,
             STONECUT,
             "minecraft:stonecutter",
-            "Stonecut slot 1 (single result only)",
+            "Choose stonecutting recipe for slot 1",
         ),
         (
             Operation::Smith,
