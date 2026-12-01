@@ -863,6 +863,17 @@ External block/entity storage and cancellable external spawn hooks require their
 own durable participant protocol. Checkpoints require persistent player data
 and the server's shared save root.
 
+The host's internal transfer journal extends the same save-global archive with
+checksummed, bounded exact before/after images of persistent player UUIDs,
+entity UUIDs, dimension/block positions, and archive keys. Archive edits and
+the commit decision share one atomic replacement. External storage adapters
+must hold mutation fences, durably establish preimages before commit, and
+acknowledge exact after-images before retirement. Recovery rejects conflicting
+images and skips already applied edits. Adapter callbacks must not reenter
+saved-data operations while the archive lock is held. This is a journal
+foundation, not an advertised crash-durable cross-file ABI: live player,
+block, and entity persistence adapters and startup replay are still required.
+
 `tests/scenarios/abi-inventory-menu.txt` exercises taking and quick moves,
 two viewers, rejected changes, and equipment restoration with overflow.
 `tests/scenarios/abi-inventory-actions.txt` exercises matching-slot restoration

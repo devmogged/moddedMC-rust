@@ -543,6 +543,7 @@ unsafe extern "C" fn lookup_mob(
     let Some(server) = (unsafe { world(raw) }).and_then(|world| world.server.upgrade()) else {
         return -1;
     };
+    // SAFETY: the caller supplies a readable UUID for this call.
     let id = Uuid::from_bytes(unsafe { *id });
     let Ok(_gate) = TRANSFER.try_lock() else {
         return -1;
