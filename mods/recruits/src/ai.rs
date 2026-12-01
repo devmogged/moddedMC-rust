@@ -401,7 +401,8 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
         return false;
     };
     match phase {
-        goal_phase::CAN_START | goal_phase::CONTINUE => state.owner.is_some(),
+        // Needs and natural healing also run before a recruit is hired.
+        goal_phase::CAN_START | goal_phase::CONTINUE => true,
         goal_phase::STOP => {
             let _ = ai.set_target(world, mob, None);
             false
@@ -421,13 +422,16 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     can_regenerate = next.can_regenerate();
                 }
             }
-            if tick_count().is_multiple_of(50)
-                && can_regenerate
+            if can_regenerate
                 && let Some(mobs) = MOBS.get()
+                && mobs
+                    .health(mob)
+                    .is_some_and(|(health, maximum)| health > 0.0 && health < maximum)
             {
-                let _ = mobs.heal(mob, 1.);
+                // AbstractRecruitEntity.tick heals 1/50 HP each loaded tick.
+                let _ = mobs.heal(mob, 1.0 / 50.0);
             }
-            if state.aggression == Aggression::Passive {
+            if state.owner.is_none() || state.aggression == Aggression::Passive {
                 if ai.target(mob).is_some() {
                     let _ = ai.set_target(world, mob, None);
                 }

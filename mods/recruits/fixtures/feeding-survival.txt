@@ -71,23 +71,21 @@ bot expect slot 36 minecraft:bread 2
 await 10 \[bot\] did: expect slot 36 minecraft:bread 2
 cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] Health
 await 10 following entity data: 11f$
-cmd tick unfreeze
-await 5 The game is running normally
-# Let the damage cooldown expire. The healthy hunger threshold is still
-# above 90, so feeding should heal without resetting the hunger fraction.
-wait 2
+# Forty ticks expire the damage cooldown and heal 0.8 HP, below the old
+# one-point burst. The game stays frozen after stepping.
+cmd tick step 40t
+await 5 Stepping 40 tick\(s\)
+await-cmd 10 following entity data: 11\.(?:79[89][0-9]*|80[01][0-9]*|8)f$ && data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] Health
 cmd item replace entity alice hotbar.0 with minecraft:cooked_beef 2
 wait 1
-cmd tick freeze
-await 5 The game is frozen
 cmd damage @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] 9 minecraft:generic
-await-cmd 10 following entity data: [2-6]f$ && data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] Health
+await-cmd 10 following entity data: 2\.(?:79[89][0-9]*|80[01][0-9]*|8)f$ && data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] Health
 bot use-entity villager 1025.5 101 1025.5 main
 await 15 Soldier fed and healed
 bot expect slot 36 minecraft:cooked_beef 1
 await 10 \[bot\] did: expect slot 36 minecraft:cooked_beef 1
 cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] Health
-await 10 following entity data: 1[4-8]\.8[0-9]*f$
+await 10 following entity data: 15\.(?:59[89][0-9]*|60[01][0-9]*|6)f$
 cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] data.moddedmc.state[2]
 await 10 following entity data: 4b$
 cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] data.moddedmc.state[74]

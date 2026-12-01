@@ -175,8 +175,12 @@ Do not report any tests run until their actual output is inspected.
   cooked beef (8, 12.8) values were checked in the existing host's
   `assets/items.json`. This is immediate hand feeding rather than the
   source inventory-driven animation; arbitrary FOOD overrides, autonomous
-  food pickup/upkeep, unowned needs ticking and status effects remain
-  gaps. Regeneration remains a batched one HP per 50 ticks. The more
+  food pickup/upkeep and status effects remain gaps. Needs also tick for
+  unowned recruits; only owned units acquire combat targets in the port.
+  Natural healing follows `AbstractRecruitEntity.tick` (232–234):
+  0.02 HP each loaded AI tick when hunger is at least 70 and health is
+  below maximum. Healing on entities with disabled AI still needs a host
+  lifecycle callback. The more
   frequent state writes require integrated performance validation. Model
   regressions cover fractional persistence, migration, thresholds, food
   effects and invalid tails; execution remains pending. Starvation

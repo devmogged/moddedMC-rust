@@ -1021,6 +1021,13 @@ mod tests {
         soldier.morale = 40 * NEED_SCALE;
         soldier.needs_tick(true, false);
         assert_eq!(soldier.morale, 40 * NEED_SCALE);
+        soldier.hunger = 70 * NEED_SCALE + 1;
+        soldier.order = Order::Wander;
+        soldier.needs_tick(true, true);
+        assert_eq!(soldier.hunger, 70 * NEED_SCALE - 1);
+        assert_eq!(soldier.morale, 42 * NEED_SCALE);
+        assert!(!soldier.can_regenerate());
+        assert_eq!(Recruit::decode(&soldier.encode()), Some(soldier));
     }
 
     #[test]
