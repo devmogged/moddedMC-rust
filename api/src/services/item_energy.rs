@@ -41,6 +41,34 @@ pub fn require(provider: &'static str) -> Result<ItemEnergy, InterfaceUnavailabl
     unsafe { services::require(provider, VERSION) }.map(ItemEnergy)
 }
 
+/// Resolve an optional item FE provider after mods have registered. The
+/// canonical item namespace selects the service; no other owner is probed.
+pub fn for_item(id: &str) -> Option<ItemEnergy> {
+    let name = provider_name(id)?;
+    // SAFETY: item_energy v1 uses Table for every canonical provider name.
+    // The host owns immutable process-lifetime tables, and lookup checks size.
+    let table =
+        unsafe { crate::InterfacePrefix::<Table>::lookup(&name, VERSION, size_of::<Table>())? };
+    Some(ItemEnergy(unsafe { &*table.ptr }))
+}
+
+fn provider_name(id: &str) -> Option<String> {
+    let (owner, path) = id.split_once(':')?;
+    if owner.is_empty()
+        || path.is_empty()
+        || owner == "minecraft"
+        || !owner.bytes().all(|b| {
+            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-' | b'.')
+        })
+        || !path.bytes().all(|b| {
+            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-' | b'.' | b'/')
+        })
+    {
+        return None;
+    }
+    Some(format!("{owner}:item_energy"))
+}
+
 #[derive(Default)]
 struct Output {
     stack: Option<Vec<u8>>,
@@ -124,6 +152,27 @@ impl ItemEnergy {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn optional_provider_is_derived_from_the_canonical_namespace() {
+        assert_eq!(
+            provider_name("refinedstorage:wireless_grid").as_deref(),
+            Some("refinedstorage:item_energy")
+        );
+        assert_eq!(
+            provider_name("another-mod:tools/battery").as_deref(),
+            Some("another-mod:item_energy")
+        );
+        for id in [
+            "minecraft:stick",
+            ":battery",
+            "MOD:battery",
+            "mod:",
+            "mod:a:b",
+        ] {
+            assert_eq!(provider_name(id), None);
+        }
+    }
 
     unsafe extern "C" fn inspect(stack: abi::Str, out: *mut Energy) -> bool {
         let [stored] = (unsafe { stack.bytes() }) else {
