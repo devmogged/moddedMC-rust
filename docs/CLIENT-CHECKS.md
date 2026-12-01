@@ -596,6 +596,13 @@ sound, survival empty-spool exchange versus four raw copper wires, and relay
 pickup with no creative refund. Check actual connector mode textures, wire
 removal visuals and pickup sounds in the companion client.
 
+Stationary wire displays: connect copper, gold, electrum and festive spools
+between differently oriented connectors and relay ports. Compare the sag,
+endpoint attachment, apparent thickness, colors and seven festive bulbs with
+the 1.7.2 renderer. Restart, then cut and remove links. Headless checks verify
+model IDs, stable counts and cleanup, not actual graphical appearance.
+Held-spool preview and unloaded-end rendering remain pending.
+
 Tesla audio: hear one loud zap per pulse with an exposed living target and
 occasional little zaps during sustained power; compare volume and the released
 audio assets. The bot verified both event packets and restart; audible playback

@@ -448,3 +448,20 @@ survived restart and produced the released output and count (two rods/wires,
 one straw), leaving its input empty. Log `run/additions-rolling-recipes-v1/scenario.log`,
 base 330044ef. Optional Immersive Engineering execution is not tested because
 that mod is absent. Roller rendering, audio and crash atomicity remain open.
+
+Stationary wire projection: released connector and relay offsets, parabolic
+vertical term, sinusoidal hang and four wire colors drive stock-client item
+displays. Only reciprocal links between loaded endpoints are projected, with
+no extra block states. The Java renderer's 24 sections are approximated by
+two segments per block (bounded to 2–64); the display API's uniform scale
+also approximates wire thickness. Festive wires include seven colored lights.
+The fresh/restart/removal scenario `ws4-createaddition-wire-visuals.txt`
+passed all four three-block links (six segments each), seven festive lights,
+stable counts, restart rebuild and removal without stale entities.
+The generated pack contains all seven item definitions, models and textures.
+Log `run/additions-wire-visuals-v1/scenario.log`, port 25610, seed 20261126,
+base a6afad25. Additions SHA-256
+`33553a8bc05a5829879ac78f59a54ea3536a5e265a16a42924e85f20b9b9dead`;
+Create SHA-256 `d94b64be3b9d67b48898f52044a1af7a043c8d72a521a996430a761fd28a494e`.
+Headless evidence does not establish graphical fidelity, full-bright festive
+lights, held-spool preview, one-unloaded-end fallback or moving wires.
