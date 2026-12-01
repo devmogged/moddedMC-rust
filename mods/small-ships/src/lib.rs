@@ -475,6 +475,7 @@ fn actor_event(event: Event<'_>) -> bool {
     let Some(pr) = profile(ship.kind) else {
         return false;
     };
+    let mut helm = None;
     match event.phase {
         Phase::Loaded => {
             let cargo_fills = cargo::page_fills(actor.entity, ship.kind);
@@ -552,6 +553,7 @@ fn actor_event(event: Event<'_>) -> bool {
             let passengers = api.mobs.passengers(actor.entity);
             let driver = current_seats(api, event.world, actor.entity, &passengers)
                 .and_then(|(_, driver)| driver);
+            helm = driver;
             let input = driver
                 .filter(|_| !dockyard::working(event.world, actor.entity))
                 .and_then(|rider| {
@@ -603,10 +605,17 @@ fn actor_event(event: Event<'_>) -> bool {
     if let Some(view) = actor.entity.view() {
         let mut live = LIVE.lock().unwrap();
         if let Some(live) = live.get_mut(&id) {
-            if live
-                .rig
-                .draw(event.world, id, &ship, view.position, live.cargo_fills)
-            {
+            if live.rig.draw(
+                event.world,
+                visuals::Mount {
+                    id,
+                    uuid: actor.uuid,
+                    helm,
+                },
+                &ship,
+                view.position,
+                live.cargo_fills,
+            ) {
                 for display in live.displays.iter_mut().filter_map(Option::take) {
                     api.displays.remove(event.world, display);
                 }

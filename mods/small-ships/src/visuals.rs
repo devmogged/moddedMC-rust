@@ -31,15 +31,24 @@ struct Appearance {
     wood: usize,
     sail: u8,
     cargo: u8,
+    mount: Mount,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Mount {
+    pub id: i32,
+    pub uuid: [u8; 16],
+    pub helm: Option<i32>,
 }
 
 impl Appearance {
-    fn new(ship: &Ship, fills: [f64; 4]) -> Self {
+    fn new(ship: &Ship, fills: [f64; 4], mount: Mount) -> Self {
         let fill = cargo::fill_fraction(ship.kind, fills);
         Self {
             kind: ship.kind,
             wood: ship.wood,
             sail: ship.sail,
+            mount,
             cargo: [0.15, 0.30, 0.60, 0.90]
                 .into_iter()
                 .filter(|limit| fill >= *limit)
@@ -47,7 +56,7 @@ impl Appearance {
         }
     }
 
-    fn stack(self, sail: bool, actor: i32) -> Vec<u8> {
+    fn stack(self, sail: bool) -> Vec<u8> {
         let (part, stage, texture) = if sail {
             ("sail", self.sail, "white")
         } else {
@@ -62,7 +71,21 @@ impl Appearance {
                 "moddedmc:rig_texture".to_owned(),
                 Value::String(texture.into()),
             ),
-            ("moddedmc:rig_mount".to_owned(), Value::Int(actor)),
+            ("moddedmc:rig_mount".to_owned(), Value::Int(self.mount.id)),
+            (
+                "smallships:mount_uuid".to_owned(),
+                Value::String(
+                    self.mount
+                        .uuid
+                        .iter()
+                        .map(|byte| format!("{byte:02x}"))
+                        .collect(),
+                ),
+            ),
+            (
+                "smallships:helm".to_owned(),
+                Value::Int(self.mount.helm.unwrap_or(-1)),
+            ),
         ]);
         fastnbt::to_bytes(&HashMap::from([
             (
@@ -142,7 +165,7 @@ impl LiveRig {
     pub fn draw(
         &mut self,
         world: World<'_>,
-        actor: i32,
+        mount: Mount,
         ship: &Ship,
         position: [f64; 3],
         fills: [f64; 4],
@@ -150,7 +173,7 @@ impl LiveRig {
         let Some(displays) = DISPLAYS.get().filter(|_| available()) else {
             return false;
         };
-        let appearance = Appearance::new(ship, fills);
+        let appearance = Appearance::new(ship, fills, mount);
         let yaw = -ship.yaw.to_radians() / 2.;
         let frame = ItemDisplay {
             position,
@@ -163,14 +186,13 @@ impl LiveRig {
             let is_sail = index == 1;
             if let Some(id) = self.ids[index].filter(|&id| displays.update(world, id, &frame)) {
                 if self.appearance != Some(appearance)
-                    && !displays.set_item(world, id, &appearance.stack(is_sail, actor))
+                    && !displays.set_item(world, id, &appearance.stack(is_sail))
                 {
                     self.remove(world);
                     return false;
                 }
             } else {
-                self.ids[index] =
-                    displays.spawn_item(world, &appearance.stack(is_sail, actor), &frame);
+                self.ids[index] = displays.spawn_item(world, &appearance.stack(is_sail), &frame);
                 if self.ids[index].is_none() {
                     self.remove(world);
                     return false;
@@ -190,10 +212,17 @@ mod tests {
     fn appearance_uses_release_stages_and_rig_identity() {
         let mut ship = Ship::new(1, 0, 0.).unwrap();
         ship.sail = 3;
-        let appearance = Appearance::new(&ship, [0.6, 0.6, 0., 0.]);
+        let appearance = Appearance::new(
+            &ship,
+            [0.6, 0.6, 0., 0.],
+            Mount {
+                id: 42,
+                uuid: [0x12; 16],
+                helm: Some(17),
+            },
+        );
         assert_eq!(appearance.cargo, 3);
-        let stack: HashMap<String, Value> =
-            fastnbt::from_bytes(&appearance.stack(true, 42)).unwrap();
+        let stack: HashMap<String, Value> = fastnbt::from_bytes(&appearance.stack(true)).unwrap();
         assert_eq!(stack["id"], Value::String("smallships:rig_cog_sail".into()));
         let Value::Compound(components) = &stack["components"] else {
             panic!("missing components")
@@ -206,6 +235,11 @@ mod tests {
             Value::String("animation.smallships.stage_3".into())
         );
         assert_eq!(data["moddedmc:rig_mount"], Value::Int(42));
+        assert_eq!(data["smallships:helm"], Value::Int(17));
+        assert_eq!(
+            data["smallships:mount_uuid"],
+            Value::String("12".repeat(16))
+        );
     }
 
     #[test]

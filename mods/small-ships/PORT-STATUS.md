@@ -50,7 +50,7 @@ This is a starter slice, not a full port. Live scenarios must be run by the
 coordinator. Existing actor carriers cannot use the registered-mob custom seat
 offset API; it also supports only 16 offsets while some hulls have more seats.
 The projectile sweep only targets living entities, preventing native actor hull
-damage. There are no companion hull models yet. Hull dimensions
+damage. Optional companion hull models are described below. Hull dimensions
 and sampled collision are approximations, water-only placement omits vanilla
 land launch and full buoyancy; wind, biome speed penalties, automatic
 mob boarding, fixed seats, seat switching, individual gunner stations,
@@ -342,7 +342,7 @@ state changes (Sailable.java:126-128). Hull and sail impact audio is staged
 but still needs the corresponding combat and damage hooks. Launch and ammo
 scenarios retain their stock fallback assertions; verify original cannon and
 sail sound packets and audible playback with the authorized pack installed.
-Hull models, damage overlays, banners, animations, camera, HUD, gunner and
+Damage overlays, banners, further animations, HUD, gunner and
 ground cannon controls and wind particles remain outstanding. Live execution
 is coordinator-owned.
 
@@ -380,7 +380,15 @@ the companion and GeckoLib for faithful rendering; without them the displays
 show their stock item models. The coordinator must inspect all hull families
 and stages in a real client, including UV orientation, hull alignment, stage
 switching, lifecycle and fallback. Rudder, cannon, paddle, wave and sinking
-animation, sail dye/damage state, heraldry and HUD/camera remain outstanding.
+animation, sail dye/damage state, heraldry and HUD remain outstanding.
+
+The rig metadata publishes the mounted actor UUID and actual helm entity ID.
+The companion validates both IDs before applying the release camera behavior:
+automatic third-person on taking the helm, restoration on leaving, centering
+the third-person pivot horizontally on the ship, and scroll zoom within the
+release's default 5–20 range. Collision clipping uses the adjusted zoom input.
+Client configuration and aim-camera behavior remain outstanding; live camera
+verification is coordinator-owned.
 
 ### Companion sail key
 
