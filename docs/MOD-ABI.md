@@ -469,12 +469,42 @@ apply, and the Java wire stack includes the default overrides so the client
 receives the same tool and durability values. Use `items::require_defaults()`
 at startup to require the interface.
 
+The appended `set_block(Reg, Str, Str) -> i32` operates on an already
+staged block owned by the caller. Pass a one-count `minecraft:paper`
+named-root stack with explicit persistent components, since native block items
+use the paper wire carrier. Its own registry ID, block placement mapping and
+model remain unchanged. Unknown/foreign blocks, duplicate registration,
+wrong carrier/count, invalid NBT, removals and item-model overrides fail.
+Require `items::require_block_defaults()` during startup to reject older hosts.
+Default components are inherited by unpatched stacks on the server and projected
+onto the Java wire stack.
+
 For a custom record, set `minecraft:jukebox_playable` to an inline song
 definition and ship the same definition in `data/<namespace>/jukebox_song/`.
 The song specifies `sound_event` (a compound containing `sound_id` and an optional
 `range`), `description`, `length_in_seconds`, and `comparator_output`. The
 matching datapack entry supplies the synced song ID for position-specific
 jukebox playback and ejection. Ship the referenced sound in the resource pack.
+
+## Native food and stuck movement
+
+- `moddedmc:player_food` v1: `eat(EntityRef, u8, f32, bool, Str) -> bool`.
+  SDK: `interaction::require_player_food()?.eat(player, nutrition,
+  saturation_modifier, always_edible, custom_stat)`. Requires a borrowed
+  live player entity. Uses native `can_eat` and `hunger_manager.eat`; the
+  modifier is multiplied by twice the nutrition to yield saturation points.
+  Food and saturation clamp to native limits and the health packet is sent.
+  Optional custom stat identifier must be known before the operation mutates
+  anything; a successful call requests one increment through the native stat path (including native plugin behavior).
+  False means no mutation. This does not remove inventory items, mutate
+  blocks or emit game events: those policies stay in the calling mod.
+- `moddedmc:stuck_movement` v1: `apply(EntityRef, u32, Vec3) -> bool`.
+  SDK: `entities::require_stuck_movement()?.apply(entity, state, multiplier)`.
+  Use the actual collision state in an entity-inside callback. Invalid state,
+  negative/nonfinite or all-zero vectors fail. The operation invokes the
+  native movement multiplier and native immunity checks; true means the
+  request was accepted, not that an immune entity was slowed. The native move
+  consumes the multiplier, rather than installing a persistent status effect.
 
 ## Compostability and wandering trader pools
 
