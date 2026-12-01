@@ -124,6 +124,8 @@ Juvenile riding: kangaroo and gorilla juveniles select the nearest unoccupied ad
 
 Kangaroo owner commands: ordinary non-food owner interaction cycles saved wander, follow and stay states; stay stops travel and combat targeting, follow uses the released priority 2, speed 1.2 and 5/2-block thresholds (EntityKangaroo.java:246–270,402). Sneaking still opens the adult pouch. Random sitting, non-meat food healing and native teleport following remain pending.
 
+Gorilla foraging: adults without a pending meal seek loaded tagged leaves/bamboo within the source 32-horizontal/3-vertical search, approach at speed 1, look at the target, spend 20 ticks there, break it only when mob griefing is enabled, drop the block item and have the source one-in-30 jungle-leaves banana chance (GorillaAIForageLeaves.java). The search cadence and path choice approximate vanilla MoveToBlockGoal; animated standing and native actor-aware griefing events are pending.
+
 ### am-pack-4 (5 primary creatures)
 
 - Creatures: `hummingbird`, `fly`, `crimson_mosquito`, `cockroach`, `leafcutter_ant`.

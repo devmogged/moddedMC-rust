@@ -19,6 +19,7 @@ mod pack3_capuchin_combat;
 mod pack3_defense;
 mod pack3_elephant;
 mod pack3_emu;
+mod pack3_forage;
 mod pack3_peel;
 mod pack3_pouch;
 mod pack5;
@@ -306,6 +307,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if key == pack3_emu::MELEE {
         return pack3_emu::goal(phase, world, mob);
+    }
+    if key == pack3_forage::FORAGE {
+        return pack3_forage::goal(phase, world, mob);
     }
     if matches!(
         key,
@@ -837,6 +841,7 @@ mod tests {
             pack3::RIDE_PARENT,
             pack3::KANGAROO_FOLLOW,
             pack3_emu::MELEE,
+            pack3_forage::FORAGE,
             pack3_capuchin::FOLLOW,
             pack3_capuchin_combat::MELEE,
             pack3_defense::DEFEND,

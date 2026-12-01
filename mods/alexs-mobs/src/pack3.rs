@@ -986,6 +986,10 @@ fn meal(mob: Entity<'_>) -> Option<super::MobNbt> {
     read_state(mob, MEAL_STATE).filter(|state| state.contains_key("Food"))
 }
 
+pub(super) fn has_meal(mob: Entity<'_>) -> bool {
+    meal(mob).is_some()
+}
+
 fn eat_delay(kind: &str) -> i64 {
     if kind == ELEPHANT { 17 } else { 101 }
 }
@@ -1397,6 +1401,8 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 pub fn require() -> Result<(), InterfaceUnavailable> {
     super::pack3_peel::require()?;
     super::pack3_pouch::require()?;
+    content::require()?.require_extension(content::WorldExtension::Survival)?;
+    content::require()?.require_extension(content::WorldExtension::DescribeState)?;
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::MobUse)?;
     interaction.require_extension(InteractionExtension::BlockUse)?;
@@ -1859,6 +1865,15 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: GORILLA,
+            key: super::pack3_forage::FORAGE,
+            priority: 5,
+            controls: goal_control::MOVE | goal_control::LOOK,
+        },
+    )?;
     for (kind, priority) in [(ELEPHANT, 4), (GORILLA, 1)] {
         ai.add_goal(
             reg,
