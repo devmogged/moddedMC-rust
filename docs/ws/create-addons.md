@@ -234,6 +234,11 @@ fresh/restart with exact input and output counts, including survival funnel
 insertion. Five conditional Immersive Engineering recipes remain packaged but
 untested without their dependency. No additional states.
 
+W1 stationary wires: reciprocal loaded endpoints project release-derived sag
+and connector/relay tip offsets with four colored display models and festive
+lights. Headless fresh/restart/removal checks passed with no duplicate or
+orphan displays. No added states; graphical fidelity and previews remain open.
+
 ### M2 preparation: New Age generator coil (logic only)
 
 - Source: New Age `1.2.0+mc1.21.1` NeoForge release, public 1.21.1 source `GeneratorCoilBlockEntity`, `RelativeBlockPos` and `ServerConfig` at `57f66eb`. The generator `tick()` bytecode was cross-checked using `javap -c -p` directly on the released jar, including the float multiplication before applying the double `suToEnergy` conversion.

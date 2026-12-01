@@ -306,6 +306,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     let _ = TRANSACTIONS.set(player_transactions::require()?);
     let _ = WRENCH.set(create_wrench::require()?);
     let _ = DATA.set(saved_data::require()?);
+    crate::wire_visuals::require()?;
     Ok(())
 }
 pub fn register(reg: &mut Registry<'_>, place: content::Place) -> Result<(), RegistrationError> {
@@ -1189,6 +1190,54 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             }
         }
         r.persist(world);
+        // The projection is not authoritative graph state. Reconcile at 2Hz
+        // and never force unloaded chunks or draw unverified one-sided links.
+        if tick.is_multiple_of(10) {
+            let mut edges = Vec::new();
+            for (&p, spec) in &r.loaded {
+                let Some(vertex) = r.graph.vertex(p) else {
+                    continue;
+                };
+                for (&slot, end) in &vertex.slots {
+                    let a = Port(p, slot);
+                    let b = Port(end.other, end.slot);
+                    if a >= b {
+                        continue;
+                    }
+                    let Some(remote) = r.loaded.get(&end.other) else {
+                        continue;
+                    };
+                    if !r
+                        .graph
+                        .vertex(end.other)
+                        .and_then(|v| v.slots.get(&end.slot))
+                        .is_some_and(|back| {
+                            back.other == p && back.slot == slot && back.wire == end.wire
+                        })
+                    {
+                        continue;
+                    }
+                    let tips = [
+                        crate::wire_visuals::endpoint(
+                            p,
+                            spec.block,
+                            spec.face,
+                            spec.vertical,
+                            slot,
+                        ),
+                        crate::wire_visuals::endpoint(
+                            end.other,
+                            remote.block,
+                            remote.face,
+                            remote.vertical,
+                            end.slot,
+                        ),
+                    ];
+                    edges.push(((a, b), end.wire, tips));
+                }
+            }
+            crate::wire_visuals::tick(world, edges);
+        }
     });
 }
 

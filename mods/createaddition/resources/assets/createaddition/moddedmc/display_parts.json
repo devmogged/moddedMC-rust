@@ -1,0 +1,9 @@
+{
+    "wire/gold":  "createaddition:block/wire/gold",
+    "wire/light_red":  "createaddition:block/wire/light_red",
+    "wire/light_green":  "createaddition:block/wire/light_green",
+    "wire/festive":  "createaddition:block/wire/festive",
+    "wire/electrum":  "createaddition:block/wire/electrum",
+    "wire/copper":  "createaddition:block/wire/copper",
+    "wire/light_blue":  "createaddition:block/wire/light_blue"
+}
