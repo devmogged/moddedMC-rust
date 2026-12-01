@@ -992,7 +992,8 @@ fn defended_owner(world: World<'_>, mob: Entity<'_>, at: Point) -> Option<(i32, 
     let (entities, mobs) = (ENTITIES.get()?, MOBS.get()?);
     let owner = mobs.by_uuid(world, &owner_uuid)?;
     let owner_at = entities.with_entity(world, owner, |e| {
-        (e.flags() & ENTITY_ALIVE != 0).then_some(e.view()?.position)
+        let view = e.view()?;
+        (e.flags() & ENTITY_ALIVE != 0 && view.kind & ENTITY_LIVING != 0).then_some(view.position)
     })??;
     (distance2(at, owner_at) <= 48.0 * 48.0).then_some((owner, owner_at))
 }
@@ -1081,6 +1082,17 @@ fn sense_projectile(world: World<'_>, mob: Entity<'_>, at: Point) {
 fn approaching_owner(delta: Point, motion: Point) -> bool {
     flight::length_squared(delta) <= 64.0
         && delta.iter().zip(motion).map(|(x, y)| x * y).sum::<f64>() > 0.0
+}
+
+// AABB.intersects requires positive overlap on every axis, including at
+// the boundary of the dragon's inflated projectile-eating volume.
+fn projectile_in_eat_reach(
+    own_min: Point,
+    own_max: Point,
+    bullet_min: Point,
+    bullet_max: Point,
+) -> bool {
+    (0..3).all(|i| own_min[i] - 1.25 < bullet_max[i] && own_max[i] + 1.25 > bullet_min[i])
 }
 
 fn sound(world: World<'_>, mob: Entity<'_>, original: &str, fallback: &str) {
@@ -1336,9 +1348,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 {
                     let center = scale(flight::add(body.min, body.max), 0.5);
                     if let Some(own) = mob.body()
-                        && (0..3).all(|i| {
-                            own.min[i] - 1.25 <= body.max[i] && own.max[i] + 1.25 >= body.min[i]
-                        })
+                        && projectile_in_eat_reach(own.min, own.max, body.min, body.max)
                     {
                         stop_flight(mob);
                         entities.with_entity(world, id, |e| e.discard());
@@ -1588,6 +1598,36 @@ mod tests {
         assert!(approaching_owner([8.0, 0.0, 0.0], [1.0, 0.0, 0.0]));
         assert!(!approaching_owner([8.1, 0.0, 0.0], [1.0, 0.0, 0.0]));
         assert!(!approaching_owner([1.0, 0.0, 0.0], [-1.0, 0.0, 0.0]));
+    }
+
+    #[test]
+    fn projectile_eat_requires_overlap_not_boundary_contact() {
+        let min = [0.0; 3];
+        let max = [1.0; 3];
+        assert!(projectile_in_eat_reach(
+            min,
+            max,
+            [2.24, 0.0, 0.0],
+            [2.5, 0.25, 0.25]
+        ));
+        assert!(!projectile_in_eat_reach(
+            min,
+            max,
+            [2.25, 0.0, 0.0],
+            [2.5, 0.25, 0.25]
+        ));
+        assert!(!projectile_in_eat_reach(
+            min,
+            max,
+            [-1.5, 0.0, 0.0],
+            [-1.25, 0.25, 0.25]
+        ));
+        assert!(!projectile_in_eat_reach(
+            min,
+            max,
+            [0.0, 2.25, 0.0],
+            [0.25, 2.5, 0.25]
+        ));
     }
 
     #[test]
