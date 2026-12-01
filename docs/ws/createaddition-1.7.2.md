@@ -465,3 +465,30 @@ base a6afad25. Additions SHA-256
 Create SHA-256 `d94b64be3b9d67b48898f52044a1af7a043c8d72a521a996430a761fd28a494e`.
 Headless evidence does not establish graphical fidelity, full-bright festive
 lights, held-spool preview, one-unloaded-end fallback or moving wires.
+
+Held spool preview: the release's selected filled spool and connector slot
+control a viewer-only dust curve with the original endpoint, hang and color
+math, including festive accents. Stock clients receive particles rather than
+the Java mesh; bounded to 32 blocks, 65 curve samples and seven optional
+lights per refresh (four refreshes per second). The preview never creates a
+graph edge or saved display and stops emitting when the player switches
+slots, removes the spool, unselects or loses the endpoint. Existing wire
+regression and `ws4-createaddition-wire-preview.txt` fresh/restart passed:
+selection persisted without consuming the spool, the graph remained empty
+until the second click, slot switching preserved the selection, linking
+exchanged exactly one festive spool and removal cleared the displays.
+Geometry and selection admission have unit tests. Logs
+`run/additions-preview-wire-regression-v1/scenario.log` and
+`run/additions-wire-preview-v1/scenario.log`, engine 50297f496df8,
+port 25610, seed 20261126, base 2b06d81e. Additions SHA-256
+`cc684029a7d72884e5b2f5859bcebd521ddd865059111c0b9e041defd7cc6f6f`;
+Create SHA-256 `d94b64be3b9d67b48898f52044a1af7a043c8d72a521a996430a761fd28a494e`.
+The bot does not decode particle packets; private delivery and appearance
+still need an official-client check. Particles can linger briefly.
+
+Cross-DLL capacitor acceptance: W2's #420 is merged as de15d523. Its integrated
+fresh/two-restart test with merged #391/#412 charged 1500/5000 FE, preserved
+the held stack and Marker 7, completed exactly with 1 FE remaining, and passed
+a full capacitor along a belt without consuming the energiser's 1000 FE.
+See the W2 evidence and hashes in create-addons.md. Generic block FE, forced
+crash atomicity and real-client checks remain open.

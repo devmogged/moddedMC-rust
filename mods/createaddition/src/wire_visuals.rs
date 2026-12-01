@@ -88,6 +88,49 @@ fn point(a: Point, b: Point, distance: f64, t: f64) -> Point {
     ]
 }
 
+/// Stock clients cannot run the original local wire renderer. Sample the same
+/// curve for a viewer-only particle preview, with a bounded packet budget.
+/// The source runs from player position + 0.5 to the selected connector tip.
+pub(crate) fn preview_points(
+    node: BlockPos,
+    tip: Point,
+    player: Point,
+    wire: WireType,
+) -> Vec<(Point, [u8; 3])> {
+    let origin = player.map(|v| v + 0.5);
+    let distance = length([
+        player[0] - f64::from(node.0),
+        player[1] - f64::from(node.1),
+        player[2] - f64::from(node.2),
+    ]);
+    // Bound the stock-client approximation even if a selected spool is carried
+    // far from its original connector. Do not force-load or change selection.
+    if !distance.is_finite() || distance > 32.0 {
+        return Vec::new();
+    }
+    let rgb = match wire {
+        WireType::Copper => [78, 37, 30],
+        WireType::Gold => [98, 83, 29],
+        WireType::Electrum => [88, 66, 37],
+        WireType::Festive => [26, 94, 12],
+    };
+    let count = ((distance * 8.0).ceil() as usize).clamp(2, 64);
+    let mut samples: Vec<_> = (0..=count)
+        .map(|i| (point(origin, tip, distance, i as f64 / count as f64), rgb))
+        .collect();
+    if wire == WireType::Festive {
+        let delta: Point = std::array::from_fn(|i| tip[i] - origin[i]);
+        let main = delta.iter().sum::<f64>() > 0.0;
+        for i in 1..8 {
+            let mut p = point(origin, tip, distance, i as f64 / 8.0);
+            p[1] -= 0.03;
+            let color = if main { 2 - i % 3 } else { i % 3 };
+            samples.push((p, [[255, 0, 0], [0, 255, 0], [0, 0, 255]][color]));
+        }
+    }
+    samples
+}
+
 fn segment(a: Point, b: Point) -> Option<ItemDisplay> {
     let delta: Point = std::array::from_fn(|i| b[i] - a[i]);
     let distance = length(delta);
@@ -295,5 +338,25 @@ mod tests {
                 .len(),
             15
         );
+    }
+
+    #[test]
+    fn preview_uses_release_anchors_colors_and_bounded_samples() {
+        let node = BlockPos(0, 0, 0);
+        let tip = endpoint(node, 0, 1, false, 0);
+        let player = [4.0, 0.0, 0.0];
+        let copper = preview_points(node, tip, player, WireType::Copper);
+        assert_eq!(copper.len(), 33);
+        assert_eq!(copper[0], ([4.5, 0.5, 0.5], [78, 37, 30]));
+        assert_eq!(copper.last().unwrap().0, tip);
+        let festive = preview_points(node, tip, player, WireType::Festive);
+        assert_eq!(festive.len(), copper.len() + 7);
+        assert_eq!(festive[33].1, [0, 255, 0]);
+        assert_eq!(
+            preview_points(node, tip, [32., 0., 0.], WireType::Gold).len(),
+            65
+        );
+        assert!(preview_points(node, tip, [33., 0., 0.], WireType::Gold).is_empty());
+        assert!(preview_points(node, tip, [f64::NAN, 0., 0.], WireType::Gold).is_empty());
     }
 }

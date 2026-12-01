@@ -8,8 +8,8 @@ use moddedmc_api::{
         self, Block, BlockUpdate, Content, ContentEvent, EntitySnapshot, Placement, ShapeBox,
         State, World,
     },
-    effects::{self, Effects, SOUND_BLOCKS},
-    entities::{self, EntitiesExtension, Entity},
+    effects::{self, Effects, ParticleOption, SOUND_BLOCKS},
+    entities::{self, Entities, EntitiesExtension, Entity},
     interaction::{
         self, BlockUseResult, Interaction, InteractionExtension, PlayerWillDestroy, UseBlock,
         UseOnBlock, UseResult,
@@ -54,6 +54,7 @@ static CONTENT: OnceLock<Content> = OnceLock::new();
 static INTERACTION: OnceLock<Interaction> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
+static ENTITIES: OnceLock<Entities> = OnceLock::new();
 static TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
 static WRENCH: OnceLock<Wrench> = OnceLock::new();
 static DATA: OnceLock<SavedData> = OnceLock::new();
@@ -301,8 +302,19 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     let _ = CONTENT.set(api);
     let _ = INTERACTION.set(interaction);
     let _ = STACKS.set(stacks::require()?);
-    let _ = EFFECTS.set(effects::require()?);
-    entities::require()?.require_extension(EntitiesExtension::PlayerInventory)?;
+    let effects = effects::require()?;
+    effects.require_particle_options()?;
+    let _ = EFFECTS.set(effects);
+    let entities = entities::require()?;
+    for extension in [
+        EntitiesExtension::PlayerInventory,
+        EntitiesExtension::PlayerFlight,
+        EntitiesExtension::Players,
+        EntitiesExtension::Movement,
+    ] {
+        entities.require_extension(extension)?;
+    }
+    let _ = ENTITIES.set(entities);
     let _ = TRANSACTIONS.set(player_transactions::require()?);
     let _ = WRENCH.set(create_wrench::require()?);
     let _ = DATA.set(saved_data::require()?);
@@ -635,6 +647,58 @@ fn selection(custom: &Compound) -> Option<(BlockPos, u8)> {
         BlockPos(integer("x")?, integer("y")?, integer("z")?),
         u8::try_from(integer("node")?).ok()?,
     ))
+}
+
+fn preview_selection(item: &str, raw: &[u8]) -> Option<(WireType, BlockPos, u8)> {
+    let wire = spool_type(item)??;
+    let saved = fastnbt::from_bytes::<Compound>(raw).ok()?;
+    let Value::Compound(components) = saved.get("components")? else {
+        return None;
+    };
+    let Value::Compound(custom) = components.get("minecraft:custom_data")? else {
+        return None;
+    };
+    let (pos, slot) = selection(custom)?;
+    Some((wire, pos, slot))
+}
+
+fn held_previews(world: World<'_>) {
+    let (Some(&entities), Some(&effects)) = (ENTITIES.get(), EFFECTS.get()) else {
+        return;
+    };
+    for player in entities.players(world) {
+        let Some(Some((wire, p, slot, location))) = entities.with_entity(world, player, |entity| {
+            let selected = entity.player_selected_slot()?;
+            let item = entity.player_inventory_item(selected)?;
+            // Avoid reading stack NBT for non-spool items.
+            spool_type(&item)??;
+            let raw = entity.player_inventory_stack(selected)?;
+            let (wire, p, slot) = preview_selection(&item, &raw)?;
+            Some((wire, p, slot, entity.view()?.position))
+        }) else {
+            continue;
+        };
+        let Some(ep) = endpoint(world, p) else {
+            continue;
+        };
+        if slot >= ep.spec.kind().count() {
+            continue;
+        }
+        let tip =
+            crate::wire_visuals::endpoint(p, ep.spec.block, ep.spec.face, ep.spec.vertical, slot);
+        for (position, rgb) in crate::wire_visuals::preview_points(p, tip, location, wire) {
+            effects.particles_with_options(
+                world,
+                "minecraft:dust",
+                position,
+                [0.0; 3],
+                0.0,
+                1,
+                ParticleOption::Dust { rgb, scale: 0.2 },
+                Some(player),
+            );
+        }
+    }
 }
 fn clear_selection(data: &mut Compound) {
     if let Some(Value::Compound(c)) = data.get_mut("components") {
@@ -1239,6 +1303,9 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             crate::wire_visuals::tick(world, edges);
         }
     });
+    if tick.is_multiple_of(5) {
+        held_previews(world);
+    }
 }
 
 pub(crate) fn inspect(world: World<'_>, p: Pos, command: &moddedmc_api::Command<'_>) -> i32 {
@@ -1288,5 +1355,28 @@ mod tests {
         assert_eq!(selection(custom), Some((BlockPos(-100, 64, 33), 7)));
         clear_selection(&mut data);
         assert_eq!(selection(custom_data(&mut data).unwrap()), None);
+    }
+
+    #[test]
+    fn held_preview_requires_a_filled_selected_spool_and_valid_metadata() {
+        let mut data = Compound::new();
+        for (k, v) in [("x", 11), ("y", 64), ("z", -3), ("node", 2)] {
+            custom_data(&mut data)
+                .unwrap()
+                .insert(k.into(), Value::Int(v));
+        }
+        let raw = fastnbt::to_bytes(&data).unwrap();
+        assert_eq!(
+            preview_selection(WireType::Gold.spool(), &raw),
+            Some((WireType::Gold, BlockPos(11, 64, -3), 2))
+        );
+        assert_eq!(preview_selection(SPOOL, &raw), None);
+        assert_eq!(preview_selection("minecraft:stick", &raw), None);
+        assert_eq!(preview_selection(WireType::Gold.spool(), &[0]), None);
+        clear_selection(&mut data);
+        assert_eq!(
+            preview_selection(WireType::Gold.spool(), &fastnbt::to_bytes(&data).unwrap()),
+            None
+        );
     }
 }
