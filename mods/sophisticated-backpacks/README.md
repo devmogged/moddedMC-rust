@@ -19,6 +19,12 @@ Inventory edits commit through the managed menu transaction. Contents
 are stored by backpack identity in world saved data. With Inception installed,
 one level of backpacks can be stored; children cannot themselves have Inception,
 and the upgrade cannot be removed until the children have been taken out.
+The bundle button on a parent storage page opens a read-only child selector.
+Click a child to open its storage and upgrade pages; the arrow in slot 47
+returns to the parent page. Child identity initialization and the parent slot
+update are saved together. All child writes revalidate that exact parent slot
+and the parent's Inception upgrade. This adapts the release's slot-selected
+navigation (BackpackOpenPayload.java:60–70) to stock inventory screens.
 Storage rejects vanilla shulker boxes by default. Upgrade slots accept registered
 upgrades and enforce the release's default stack, cooking and jukebox group limits
 and unique Inception, Everlasting, tool-swapper and mob-catcher families. Previously
@@ -33,8 +39,8 @@ External datapacks or commands that refer to the old five recipe IDs must
 use the new recipe namespace; existing backpack stacks and stored contents
 are unaffected.
 
-Limitations: Inception permits storage but does not expose nested inventories
-or run their upgrades. Other upgrade effects (pickup/filter/magnet, feeding,
+Limitations: Inception does not yet run nested upgrades. Other upgrade effects
+(pickup/filter/magnet, feeding,
 compacting/void, refill/restock/deposit, cooking and crafting tools, tank/pump,
 XP, battery, mob catcher, jukebox, everlasting, alchemy and infinity) are
 unimplemented. Stack upgrades need a host capability that raises the native
@@ -52,11 +58,16 @@ Release parity checklist (source and static checks only for the latest change):
 - [x] Tier capacities, identity-preserving tier recipes and storage pages.
 - [x] One-level Inception storage and upgrade installation constraints.
 - [x] First-open key initialization for main/offhand; armor CAS is pending.
-- [ ] Nested screen selection and nested upgrade execution.
-- [ ] Pickup/filter: pre-pickup interception and a transaction including the
-  item entity and saved storage (CommonEventHandler.java:310–338).
+- [x] Nested storage selection, return navigation, and child identity
+  initialization; Inception cannot be installed in a child
+  (InceptionUpgradeItem.java:33–42).
+- [ ] Nested upgrade execution.
+- [ ] Pickup: pre-pickup interception and a transaction including the item
+  entity and saved storage (CommonEventHandler.java:310–338).
+- [ ] Filter: SophisticatedCore filter semantics and persistent filter
+  controls (ModItems.java:172–179); core source is not in the pinned cache.
 - [ ] Refill: persistent filter slots, target selection and atomic transfer
   between player slots and saved storage (RefillUpgradeWrapper.java:105–149).
-- [ ] Runtime verification of the new key-initialization scenario.
+- [ ] Runtime verification of the new key-initialization and nested-view scenarios.
 
 Scenarios: `tests/scenarios/sophisticated-backpacks*.txt`.
