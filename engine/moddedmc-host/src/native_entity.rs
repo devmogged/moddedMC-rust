@@ -47,17 +47,83 @@ type KindMap = HashMap<&'static str, Kind>;
 static NEXT_KIND: AtomicU64 = AtomicU64::new(1);
 static KINDS: LazyLock<Mutex<KindMap>> = LazyLock::new(Mutex::default);
 
-pub static NATIVE_ENTITIES: abi::NativeEntitiesV1Visual = abi::NativeEntitiesV1Visual {
-    base: abi::NativeEntitiesV1 {
-        size: size_of::<abi::NativeEntitiesV1Visual>(),
-        register: stage,
-        spawn,
-        data,
-        set_data,
+pub static NATIVE_ENTITIES: abi::NativeEntitiesV1Seats = abi::NativeEntitiesV1Seats {
+    visual: abi::NativeEntitiesV1Visual {
+        base: abi::NativeEntitiesV1 {
+            size: size_of::<abi::NativeEntitiesV1Seats>(),
+            register: stage,
+            spawn,
+            data,
+            set_data,
+        },
+        player_profile: crate::actor_visual::player_profile,
+        show_sleeping: crate::actor_visual::show_sleeping,
     },
-    player_profile: crate::actor_visual::player_profile,
-    show_sleeping: crate::actor_visual::show_sleeping,
+    configure_seats,
 };
+
+unsafe extern "C" fn configure_seats(
+    raw: abi::EntityRef,
+    seats: *const abi::Vec3,
+    count: usize,
+    dismounts: *const abi::Vec3,
+    dismount_count: usize,
+) -> bool {
+    // SAFETY: the entity is borrowed during the callback.
+    let Some(carrier) = (unsafe { content::entity(raw) })
+        .and_then(|base| base.cast_any().downcast_ref::<InteractionEntity>())
+        .filter(|carrier| {
+            !carrier.entity.is_removed()
+                && matches!(
+                    carrier.entity.get_custom_data(DATA_NAMESPACE, OWNER_KEY),
+                    Some(NbtTag::String(_))
+                )
+        })
+    else {
+        return false;
+    };
+    if count == 0
+        || count > 512
+        || seats.is_null()
+        || dismount_count > 512
+        || (dismount_count != 0 && dismounts.is_null())
+    {
+        return false;
+    }
+    // SAFETY: the nonempty inputs are borrowed arrays for this call.
+    let seats = unsafe { std::slice::from_raw_parts(seats, count) };
+    let dismounts = if dismount_count == 0 {
+        &[]
+    } else {
+        // SAFETY: the nonempty array is borrowed for this call.
+        unsafe { std::slice::from_raw_parts(dismounts, dismount_count) }
+    };
+    if !seats
+        .iter()
+        .chain(dismounts)
+        .all(|v| v.0.iter().all(|n| n.is_finite() && n.abs() <= 64.0))
+    {
+        return false;
+    }
+    if carrier
+        .entity
+        .passengers
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .len()
+        > count
+    {
+        return false;
+    }
+    for (index, offset) in seats.iter().enumerate() {
+        carrier.entity.set_custom_seat(index, offset.0);
+    }
+    carrier
+        .entity
+        .set_custom_dismount(dismounts.iter().map(|v| v.0).collect());
+    carrier.set_passenger_limit(count);
+    true
+}
 
 unsafe extern "C" fn stage(reg: Reg, callback: abi::NativeEntityCallback, out: *mut u64) -> i32 {
     if out.is_null() {

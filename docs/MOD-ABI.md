@@ -897,6 +897,13 @@ including available signed skin properties, visible skin layers, and the
 main arm. The visual also accepts
 saved item stacks for both hands and the four armor slots.
 
+`Actors::require_seats` checks the appended native actor seating extension.
+`Actor::configure_seats` takes 1–512 yaw-relative seat offsets and up to 512
+ordered dismount candidates, all finite and within 64 blocks per axis.
+The seat count is a hard passenger limit, including forced mounts. Dismount
+candidates are checked against the world by Pumpkin before use. Reapply the
+configuration in `Loaded`; it is not part of the saved opaque actor payload.
+
 `tests/scenarios/abi-native-entity.txt` covers use, chunk unload and load,
 clean restart, the two stock models, and permanent removal.
 

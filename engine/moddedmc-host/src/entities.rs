@@ -1580,8 +1580,11 @@ pub unsafe extern "C" fn start_riding(raw: abi::EntityRef, vehicle: i32, force: 
         }
         below = next.get_entity().get_vehicle();
     }
-    // Entity.canRide is !isShiftKeyDown(); Entity.canAddPassenger is an empty passenger list.
-    if !force && (rider.sneaking.load(Ordering::Relaxed) || !riders(target).is_empty()) {
+    // Preserve vanilla single-rider admission unless the vehicle configures a capacity.
+    if !force
+        && (rider.sneaking.load(Ordering::Relaxed)
+            || (vehicle.forced_passenger_limit().is_none() && !riders(target).is_empty()))
+    {
         return false;
     }
     target.add_passenger_with_force(vehicle.clone(), rider_arc, force) && rides_target(rider)

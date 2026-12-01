@@ -3190,6 +3190,14 @@ pub struct NativeEntitiesV1Visual {
     pub show_sleeping: unsafe extern "C" fn(EntityRef, *const NativeEntityVisual) -> bool,
 }
 
+#[repr(C)]
+pub struct NativeEntitiesV1Seats {
+    pub visual: NativeEntitiesV1Visual,
+    /// Configure local passenger offsets and ordered safe dismount candidates.
+    pub configure_seats:
+        unsafe extern "C" fn(EntityRef, *const Vec3, usize, *const Vec3, usize) -> bool,
+}
+
 pub const INVENTORY_MENU: &str = "moddedmc:inventory_menu";
 pub const MENU_TAKE: u8 = 1;
 pub const MENU_INSERT: u8 = 2;

@@ -57,6 +57,24 @@ pub struct SleepingVisual<'a> {
 }
 
 impl Actor<'_> {
+    /// Configure one seat per offset and ordered dismount candidates, in local blocks.
+    /// Reapply on Loaded; the configuration is runtime state.
+    pub fn configure_seats(self, seats: &[[f64; 3]], dismounts: &[[f64; 3]]) -> bool {
+        let Some(table) = SEATS.get() else {
+            return false;
+        };
+        // SAFETY: Vec3 is transparent over [f64; 3]; both slices are borrowed for the call.
+        unsafe {
+            (table.configure_seats)(
+                self.raw,
+                seats.as_ptr().cast(),
+                seats.len(),
+                dismounts.as_ptr().cast(),
+                dismounts.len(),
+            )
+        }
+    }
+
     pub fn data(self) -> Option<Vec<u8>> {
         Actors(self.table).data(self.entity)
     }
@@ -98,6 +116,7 @@ pub type OnEvent = fn(Event<'_>) -> bool;
 static CALLBACK: OnceLock<OnEvent> = OnceLock::new();
 static TABLE: OnceLock<&'static abi::NativeEntitiesV1> = OnceLock::new();
 static VISUALS: OnceLock<&'static abi::NativeEntitiesV1Visual> = OnceLock::new();
+static SEATS: OnceLock<&'static abi::NativeEntitiesV1Seats> = OnceLock::new();
 
 pub fn require() -> Result<Actors, InterfaceUnavailable> {
     content::require()?;
@@ -110,6 +129,13 @@ pub fn require() -> Result<Actors, InterfaceUnavailable> {
 }
 
 impl Actors {
+    pub fn require_seats(self) -> Result<(), InterfaceUnavailable> {
+        // SAFETY: the published seats extension starts with the original visual table.
+        let table = unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;
+        let _ = SEATS.set(table);
+        Ok(())
+    }
+
     /// Read a native actor's saved payload from a borrowed entity, including in
     /// `Interaction::on_use_actor` callbacks.
     pub fn data(self, actor: Entity<'_>) -> Option<Vec<u8>> {
