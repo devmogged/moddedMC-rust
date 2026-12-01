@@ -5,6 +5,223 @@ use crate::{
     entities::Entity,
 };
 
+pub type Pickup = fn(World<'_>, Entity<'_>, Entity<'_>, &[u8]) -> bool;
+pub type BlockPick = fn(World<'_>, Entity<'_>, &[u8]) -> bool;
+static PICKUP: std::sync::OnceLock<Pickup> = std::sync::OnceLock::new();
+static BLOCK_PICK: std::sync::OnceLock<BlockPick> = std::sync::OnceLock::new();
+
+#[derive(Clone, Copy)]
+pub struct TransferHooks(&'static abi::ItemTransferHooksV1);
+
+pub fn require_transfer_hooks() -> Result<TransferHooks, InterfaceUnavailable> {
+    crate::content::require()?;
+    crate::entities::require()?;
+    // SAFETY: this is the complete published v1 table.
+    unsafe { crate::require_interface(abi::ITEM_TRANSFER_HOOKS, 1) }.map(TransferHooks)
+}
+
+#[derive(Clone, Copy)]
+pub struct ArchiveTransfers(&'static abi::ArchiveItemTransferV1);
+
+pub fn require_archive_transfers() -> Result<ArchiveTransfers, InterfaceUnavailable> {
+    // SAFETY: this is the complete published table.
+    unsafe { crate::require_interface(abi::ARCHIVE_ITEM_TRANSFER, 1) }.map(ArchiveTransfers)
+}
+
+pub struct StackEdit<'a> {
+    pub expected: &'a [u8],
+    pub replacement: &'a [u8],
+}
+
+impl StackEdit<'_> {
+    fn raw(&self) -> abi::StackCompare {
+        abi::StackCompare {
+            expected: abi::Str::new(self.expected),
+            replacement: abi::Str::new(self.replacement),
+        }
+    }
+}
+
+pub struct DroppedItemEdit<'a> {
+    pub entity: Entity<'a>,
+    pub uuid: [u8; 16],
+    pub stack: StackEdit<'a>,
+}
+
+pub struct ArchiveEdit<'a> {
+    pub key: crate::saved_data::Key,
+    pub expected: Option<&'a [u8]>,
+    pub replacement: &'a [u8],
+    pub slots: &'a [SlotEdit<'a>],
+    pub selected: Option<u8>,
+    pub selected_after: Option<u8>,
+    pub cursor: Option<StackEdit<'a>>,
+    pub item: Option<DroppedItemEdit<'a>>,
+}
+
+pub struct InventorySnapshot {
+    pub slots: Vec<Vec<u8>>,
+    pub selected: u8,
+    pub cursor: Vec<u8>,
+}
+
+unsafe extern "C" fn snapshot_field(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
+    // SAFETY: the host borrows the output array and field bytes for this call.
+    let fields = unsafe { &mut *ctx.cast::<[Option<Vec<u8>>; 43]>() };
+    if let Some(field) = usize::try_from(key).ok().and_then(|i| fields.get_mut(i)) {
+        *field = Some(unsafe { value.bytes() }.to_vec());
+    }
+}
+
+impl ArchiveTransfers {
+    /// Outer None is unavailable, inner None is an absent key.
+    pub fn read(self, world: World<'_>, key: crate::saved_data::Key) -> Option<Option<Vec<u8>>> {
+        let mut bytes = Vec::new();
+        // SAFETY: the output sink and world are borrowed.
+        match unsafe { (self.0.read_archive)(world.raw(), key.0, crate::content::sink(&mut bytes)) }
+        {
+            1 => Some(None),
+            2 => Some(Some(bytes)),
+            _ => None,
+        }
+    }
+
+    /// All slots (including empty slots), cursor and selection from one checked image.
+    pub fn snapshot(self, player: Entity<'_>) -> Option<InventorySnapshot> {
+        let mut fields: [Option<Vec<u8>>; 43] = std::array::from_fn(|_| None);
+        let sink = abi::Sink {
+            ctx: (&raw mut fields).cast(),
+            put: snapshot_field,
+        };
+        // SAFETY: the player and output sink are live for the call.
+        if !unsafe { (self.0.snapshot_player)(player.raw(), sink) } {
+            return None;
+        }
+        let selected = fields[42].take()?;
+        if selected.len() != 1 || selected[0] > 8 {
+            return None;
+        }
+        let cursor = fields[41].take()?;
+        let slots = fields.into_iter().take(41).collect::<Option<Vec<_>>>()?;
+        Some(InventorySnapshot {
+            slots,
+            selected: selected[0],
+            cursor,
+        })
+    }
+
+    /// Compare exact archive bytes, physical slots, optional cursor and
+    /// dropped item. Empty bytes denote an empty stack; absent archive is
+    /// distinct from present empty. Unchanged slots can guard carrier identity.
+    /// The mod is responsible for accounting inside opaque archive bytes.
+    pub fn compare(self, world: World<'_>, player: Entity<'_>, edit: ArchiveEdit<'_>) -> bool {
+        if edit.slots.len() > 41
+            || edit.selected.is_some_and(|slot| slot > 8)
+            || edit
+                .selected_after
+                .is_some_and(|slot| slot > 8 || edit.selected.is_none())
+        {
+            return false;
+        }
+        let slots: Vec<_> = edit
+            .slots
+            .iter()
+            .map(|slot| abi::PlayerSlotEdit {
+                slot: slot.slot,
+                expected: abi::Str::new(slot.expected),
+                replacement: abi::Str::new(slot.replacement),
+            })
+            .collect();
+        let cursor = edit.cursor.as_ref().map(StackEdit::raw);
+        let item = edit.item.as_ref().map(|item| abi::DroppedItemCompare {
+            entity: item.entity.raw(),
+            uuid: item.uuid,
+            stack: item.stack.raw(),
+        });
+        let raw = abi::ArchiveItemEdit {
+            key: edit.key.0,
+            expected_present: edit.expected.is_some(),
+            expected: abi::Str::new(edit.expected.unwrap_or_default()),
+            replacement: abi::Str::new(edit.replacement),
+            slots: slots.as_ptr(),
+            slot_count: slots.len(),
+            selected: edit.selected.map_or(-1, i32::from),
+            selected_after: edit.selected_after.map_or(-1, i32::from),
+            cursor: cursor.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+            item: item.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+        };
+        // SAFETY: the request and every borrowed descriptor are live for the call.
+        unsafe { (self.0.compare)(world.raw(), player.raw(), &raw) }
+    }
+}
+
+impl TransferHooks {
+    /// A handled pickup suppresses native insertion for this contact, even
+    /// when the handler moved only part of the dropped stack.
+    pub fn on_pickup(
+        self,
+        reg: &mut crate::Registry<'_>,
+        callback: Pickup,
+    ) -> Result<(), crate::RegistrationError> {
+        if !std::ptr::fn_addr_eq(*PICKUP.get_or_init(|| callback), callback) {
+            return Err(crate::RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: registration is live during this call.
+        crate::RegistrationError::from_code(unsafe { (self.0.on_pickup)(reg.reg, pickup) })
+    }
+
+    /// Called for a survival block pick only when vanilla found no slot.
+    pub fn on_block_pick(
+        self,
+        reg: &mut crate::Registry<'_>,
+        callback: BlockPick,
+    ) -> Result<(), crate::RegistrationError> {
+        if !std::ptr::fn_addr_eq(*BLOCK_PICK.get_or_init(|| callback), callback) {
+            return Err(crate::RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: registration is live during this call.
+        crate::RegistrationError::from_code(unsafe { (self.0.on_block_pick)(reg.reg, block_pick) })
+    }
+}
+
+unsafe extern "C" fn pickup(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    item: abi::EntityRef,
+    stack: abi::Str,
+) -> bool {
+    crate::guard("item pickup", false, || {
+        let (Some(world), Some(player), Some(item), Some(callback)) = (
+            World::borrowed(world),
+            Entity::borrowed(player),
+            Entity::borrowed(item),
+            PICKUP.get(),
+        ) else {
+            return false;
+        };
+        // SAFETY: stack bytes are borrowed for the callback.
+        callback(world, player, item, unsafe { stack.bytes() })
+    })
+}
+
+unsafe extern "C" fn block_pick(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    stack: abi::Str,
+) -> bool {
+    crate::guard("block pick", false, || {
+        let (Some(world), Some(player), Some(callback)) = (
+            World::borrowed(world),
+            Entity::borrowed(player),
+            BLOCK_PICK.get(),
+        ) else {
+            return false;
+        };
+        // SAFETY: stack bytes are borrowed for the callback.
+        callback(world, player, unsafe { stack.bytes() })
+    })
+}
+
 #[derive(Clone, Copy)]
 pub struct Transactions(InterfacePrefix<abi::PlayerItemTransactionV1>);
 

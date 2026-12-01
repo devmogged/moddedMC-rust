@@ -40,7 +40,7 @@ fn excluded(id: &str) -> bool {
         || tier(id).is_some()
 }
 
-fn limit(id: &str, native: u32, base: u32) -> u32 {
+pub(super) fn limit(id: &str, native: u32, base: u32) -> u32 {
     if excluded(id) {
         return native;
     }
