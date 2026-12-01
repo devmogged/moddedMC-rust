@@ -1,0 +1,87 @@
+# Non-op, unmodified Java-client spawn eggs for all five currently ported
+# Legendary Monsters. The original 2.2.4 IDs and Spike Bug epic rarity are
+# retained. No mob or item is consumed when the placement column is blocked.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1025.5 101 1023.5
+wait 3
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1020 101 1020 1038 105 1038 minecraft:air
+wait 0.5
+cmd fill 1020 100 1020 1038 100 1038 minecraft:stone
+wait 0.5
+cmd gamemode survival tester
+wait 0.5
+cmd effect give tester minecraft:resistance 120 4 true
+wait 0.5
+cmd item replace entity tester hotbar.0 with legendary_monsters:chorusling_spawn_egg 2
+wait 1
+bot hotbar 0
+bot expect slot 36 minecraft:wither_skeleton_spawn_egg 2
+await 3 \[bot\] expect inventory ok slot 36 wither_skeleton_spawn_egg 2
+# Three-block-high Chorusling cannot be placed in a two-block column.
+cmd setblock 1025 103 1025 minecraft:stone
+wait 0.5
+bot use 1025 100 1025 up
+wait 0.5
+bot expect slot 36 minecraft:wither_skeleton_spawn_egg 2
+await 3 \[bot\] expect inventory ok slot 36 wither_skeleton_spawn_egg 2
+await-cmd 8 Chorusling found 0: && legendary chorusling find 1025 101 1025
+cmd setblock 1025 103 1025 minecraft:air
+wait 0.5
+bot use 1025 100 1025 up
+wait 0.5
+bot expect slot 36 minecraft:wither_skeleton_spawn_egg 1
+await 3 \[bot\] expect inventory ok slot 36 wither_skeleton_spawn_egg 1
+await-cmd 8 Chorusling found 1: id=[0-9]+ health=70.0/70.0 && legendary chorusling find 1025 101 1025
+# Creative mode preserves the item but still creates a native entity.
+cmd gamemode creative tester
+cmd tp tester 1028.5 101 1023.5
+wait 0.5
+cmd item replace entity tester hotbar.0 with legendary_monsters:ambusher_spawn_egg 1
+wait 1
+bot use 1028 100 1025 up
+await-cmd 8 Ambusher found 1: id=[0-9]+ health=50.0/50.0 && legendary ambusher find 1028 101 1025
+cmd tp tester 1031.5 101 1023.5
+wait 0.5
+cmd item replace entity tester hotbar.0 with legendary_monsters:spike_bug_spawn_egg 1
+wait 1
+cmd data get entity tester Inventory[{Slot:0b}].components."minecraft:rarity"
+await 3 epic
+bot use 1031 100 1025 up
+await-cmd 8 Spiky Bug found 1: id=[0-9]+ health=7.0/7.0 && legendary spiky find 1031 101 1025
+cmd tp tester 1034.5 101 1023.5
+wait 0.5
+cmd item replace entity tester hotbar.0 with legendary_monsters:bomber_spawn_egg 1
+wait 1
+bot use 1034 100 1025 up
+await-cmd 8 Bomber found 1: id=[0-9]+ health=20.0/20.0 && legendary bomber find 1034 101 1025
+bot expect slot 36 minecraft:creeper_spawn_egg 1
+await 3 \[bot\] expect inventory ok slot 36 creeper_spawn_egg 1
+cmd tp tester 1037.5 101 1023.5
+wait 0.5
+cmd item replace entity tester hotbar.0 with legendary_monsters:wandering_eye_spawn_egg 1
+wait 1
+bot use 1037 100 1025 up
+await-cmd 8 Wandering Eye found 1: id=[0-9]+ health=30.0/30.0 && legendary eye find 1037 101 1025
+bot expect slot 36 minecraft:blaze_spawn_egg 1
+await 3 \[bot\] expect inventory ok slot 36 blaze_spawn_egg 1
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+wait 2
+await-cmd 8 Chorusling found 1: id=[0-9]+ health=70.0/70.0 && legendary chorusling find 1025 101 1025
+await-cmd 8 Ambusher found 1: id=[0-9]+ health=50.0/50.0 && legendary ambusher find 1028 101 1025
+await-cmd 8 Spiky Bug found 1: id=[0-9]+ health=7.0/7.0 && legendary spiky find 1031 101 1025
+await-cmd 8 Bomber found 1: id=[0-9]+ health=20.0/20.0 && legendary bomber find 1034 101 1025
+await-cmd 8 Wandering Eye found 1: id=[0-9]+ health=30.0/30.0 && legendary eye find 1037 101 1025
+reject (?i)panic|panicked|\[bot\] error:|Unknown item
+bot quit
+stop

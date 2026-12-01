@@ -1,0 +1,45 @@
+# Source 2.2.4 Haunted Knight: native melee, persistent mode/variant, exact loot.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1028.5 102 1023.5
+wait 3
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1020 101 1020 1039 108 1039 minecraft:air
+cmd fill 1020 100 1020 1039 100 1039 minecraft:stone
+cmd legendary knight spawn 1025 101 1025
+await 3 Haunted Knight spawned: id=[0-9]+, kind=legendary_monsters:haunted_knight
+cmd legendary knight find 1025 101 1025
+await 3 Haunted Knight found 1: id=[0-9]+ health=50.0/50.0
+cmd summon minecraft:iron_golem 1027.5 101 1025.5 {NoAI:1b,Health:100.0f,Tags:["knight_probe"]}
+wait 7
+cmd execute if entity @e[type=minecraft:iron_golem,tag=knight_probe] unless entity @e[type=minecraft:iron_golem,tag=knight_probe,nbt={Health:100.0f}] run say knight-melee-damaged
+await 3 knight-melee-damaged
+cmd legendary knight find 1025 101 1025
+await 3 Haunted Knight found 1: id=[0-9]+ health=50.0/50.0 target=.* state=Some\(\[76, 77, 72, 75, 2,
+cmd kill @e[type=minecraft:iron_golem,tag=knight_probe]
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1028.5 102 1023.5
+wait 5
+cmd legendary knight find 1025 101 1025
+await 3 Haunted Knight found 1: id=[0-9]+ health=50.0/50.0 target=.* state=Some\(\[76, 77, 72, 75, 2,
+cmd kill @e[type=minecraft:item]
+cmd damage @e[type=minecraft:wither_skeleton,x=1025.5,y=101,z=1025.5,distance=..8,sort=nearest,limit=1] 100 minecraft:generic
+wait 2
+cmd legendary knight find 1025 101 1025
+await 3 Haunted Knight found 0:
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"legendary_monsters:knights_sword_blade_half"}}] run say knight-source-blade-loot
+await 3 knight-source-blade-loot
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bone"}}] run say knight-no-carrier-bones
+await 3 knight-no-carrier-bones
+reject (?i)panic|panicked|\[bot\] error:|Unknown item
+bot quit
+stop

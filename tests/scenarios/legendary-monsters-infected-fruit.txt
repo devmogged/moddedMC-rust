@@ -1,0 +1,42 @@
+# Original Chorusling loot is edible food: 5 nutrition, 0.2 saturation
+# modifier, 1.6s consumption, no vanilla Chorus Fruit teleport. The original
+# ChorusInfection status effect awaits native effect registration support.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1025.5 101 1025.5
+wait 2
+cmd fill 1020 101 1020 1030 105 1030 minecraft:air
+cmd fill 1020 100 1020 1030 100 1030 minecraft:stone
+cmd gamemode survival tester
+# Force hunger below 20 so normal food item use is permitted.
+cmd effect give tester minecraft:hunger 5 255 true
+wait 3
+cmd effect clear tester minecraft:hunger
+cmd item replace entity tester hotbar.0 with legendary_monsters:infected_chorus_fruit 2
+wait 1
+bot hotbar 0
+bot expect slot 36 minecraft:paper 2
+await 3 \[bot\] expect inventory ok slot 36 paper 2
+bot use-item main
+wait 2
+bot expect slot 36 minecraft:paper 1
+await 3 \[bot\] expect inventory ok slot 36 paper 1
+# A paper carrier with food/consumable components must not teleport the eater.
+bot expect pos 1025.5 101 1025.5 within 1.0
+await 3 \[bot\] expect pos ok
+cmd data get entity tester foodLevel
+await 3 tester has the following entity data: (?:[1-9]|1[0-9]|20)
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd clear tester legendary_monsters:infected_chorus_fruit 0
+await 3 Found 1 matching item
+reject (?i)panic|panicked|\[bot\] error:|Unknown item
+bot quit
+stop

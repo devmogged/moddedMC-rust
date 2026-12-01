@@ -1,0 +1,51 @@
+# Survival stock-client placement of the original Dune Sentinel egg. Source
+# entity is four blocks tall; reject blocked columns without spending an egg.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1125.5 102 1123.5
+wait 2
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1120 101 1120 1138 108 1138 minecraft:air
+wait 0.5
+cmd fill 1120 100 1120 1138 100 1138 minecraft:stone
+wait 0.5
+cmd gamemode survival tester
+wait 0.5
+cmd effect give tester minecraft:resistance 120 4 true
+wait 0.5
+cmd item replace entity tester hotbar.0 with legendary_monsters:dune_sentinel_spawn_egg 2
+wait 1
+bot hotbar 0
+bot expect slot 36 minecraft:iron_golem_spawn_egg 2
+await 3 \[bot\] expect inventory ok slot 36 iron_golem_spawn_egg 2
+cmd setblock 1125 104 1125 minecraft:stone
+wait 0.5
+bot use 1125 100 1125 up
+wait 0.5
+bot expect slot 36 minecraft:iron_golem_spawn_egg 2
+await 3 \[bot\] expect inventory ok slot 36 iron_golem_spawn_egg 2
+await-cmd 8 Dune Sentinel found 0: && legendary dune find 1125 101 1125
+cmd setblock 1125 104 1125 minecraft:air
+wait 0.5
+bot use 1125 100 1125 up
+wait 0.5
+bot expect slot 36 minecraft:iron_golem_spawn_egg 1
+await 3 \[bot\] expect inventory ok slot 36 iron_golem_spawn_egg 1
+await-cmd 8 Dune Sentinel found 1: id=[0-9]+ health=170.0/170.0 && legendary dune find 1125 101 1125
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1125.5 102 1123.5
+wait 2
+await-cmd 8 Dune Sentinel found 1: id=[0-9]+ health=170.0/170.0 && legendary dune find 1125 101 1125
+cmd clear tester legendary_monsters:dune_sentinel_spawn_egg 0
+await 3 Found 1 matching item
+reject (?i)panic|panicked|\[bot\] error:|Unknown item
+bot quit
+stop

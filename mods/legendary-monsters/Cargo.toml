@@ -4,7 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 publish = false
 license-file = "LICENSE.md"
-description = "Server-side port of Legendary Monsters 2.2.4 (NeoForge, Minecraft 1.21.1, released 2026-10-23); initial passive materials. Original code reuse permitted by its custom license; art and names reserved."
+description = "Server-side Legendary Monsters 2.2.4 port with original materials, equipment, native encounters and spawn eggs; released 2026-10-23, original assets reserved."
 
 [lib]
 crate-type = ["cdylib"]

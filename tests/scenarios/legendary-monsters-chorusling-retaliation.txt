@@ -1,0 +1,41 @@
+# A non-golem living attacker is a valid HurtByTargetGoal target, but an
+# identical nearby passive mob is not a valid ordinary target. Use two tagged
+# persistent sheep to keep the production-path distinction measurable.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1022.5 102 1022.5
+wait 2
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1020 100 1020 1035 105 1035 minecraft:air
+cmd fill 1020 99 1020 1035 99 1035 minecraft:end_stone
+cmd summon minecraft:sheep 1027.5 100 1025.5 {NoAI:1b,PersistenceRequired:1b,Tags:["lm_attacker"]}
+cmd summon minecraft:sheep 1027.5 100 1027.5 {NoAI:1b,PersistenceRequired:1b,Tags:["lm_bystander"]}
+cmd legendary chorusling spawn 1025 100 1025
+await 3 Chorusling spawned: id=[0-9]+, kind=legendary_monsters:chorusling
+wait 0.7
+cmd execute if entity @e[type=minecraft:sheep,tag=lm_attacker,nbt={Health:8.0f},limit=1] if entity @e[type=minecraft:sheep,tag=lm_bystander,nbt={Health:8.0f},limit=1] run say lm-no-ambient-sheep-target
+await 3 lm-no-ambient-sheep-target
+cmd damage @e[type=minecraft:wither_skeleton,x=1025.5,y=100,z=1025.5,distance=..3,sort=nearest,limit=1] 1 minecraft:mob_attack by @e[type=minecraft:sheep,tag=lm_attacker,limit=1]
+wait 3
+cmd execute unless entity @e[type=minecraft:sheep,tag=lm_attacker,limit=1] run say lm-retaliation-killed-attacker
+await 3 lm-retaliation-killed-attacker
+cmd execute if entity @e[type=minecraft:sheep,tag=lm_bystander,nbt={Health:8.0f},limit=1] run say lm-bystander-unharmed
+await 3 lm-bystander-unharmed
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1022.5 102 1022.5
+wait 2
+cmd legendary chorusling find 1025 100 1025
+await 3 Chorusling found 1:
+cmd execute if entity @e[type=minecraft:sheep,tag=lm_bystander,nbt={Health:8.0f},limit=1] run say lm-bystander-unharmed-after-restart
+await 3 lm-bystander-unharmed-after-restart
+reject (?i)panic|panicked|\[bot\] error:
+bot quit
+stop

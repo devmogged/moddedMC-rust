@@ -1,0 +1,65 @@
+# Collapsed Kingdom's native Fractured Apostle, 2.2.4. Source melee runs a
+# 38-tick 14-damage cone, dash at frame10, hit13; spell telegraphs at frame8,
+# releases the target-seeking Phantom Dagger at frame18 (generic host
+# projectile impact still pending). Both original attacks are stochastic.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+expect registered content item legendary_monsters:fractured_apostle_spawn_egg
+botstart alice
+wait 2
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative alice
+cmd tp alice 1033.5 100 1025.5
+cmd fill 1020 100 1020 1034 108 1034 minecraft:air
+cmd fill 1020 99 1020 1034 99 1034 minecraft:stone
+cmd legendary apostle spawn 1025 100 1025
+await 3 Fractured Apostle spawned: id=[0-9]+, kind=legendary_monsters:fractured_apostle
+cmd legendary apostle find 1025 100 1025
+await 3 Fractured Apostle found 1: id=[0-9]+ health=50.0/50.0
+# IAnimatedMob refuses fall and inside-block damage on native kind.
+cmd damage @e[type=minecraft:wither_skeleton,x=1025,y=100,z=1025,distance=..3,limit=1] 8 minecraft:fall
+cmd damage @e[type=minecraft:wither_skeleton,x=1025,y=100,z=1025,distance=..3,limit=1] 8 minecraft:in_wall
+cmd legendary apostle find 1025 100 1025
+await 3 Fractured Apostle found 1: id=[0-9]+ health=50.0/50.0
+botstart bob
+wait 2
+cmd gamemode survival bob
+cmd difficulty normal
+cmd tp bob 1025.5 100 1027.0
+wait 3.0
+# The chosen attack type is random, but melee in this range must reduce HP
+# without a second damage event when resuming the saved frame.
+cmd execute unless entity @a[name=bob,nbt={Health:20.0f}] run say apostle-native-combat-reached
+await 3 apostle-native-combat-reached
+cmd legendary apostle find 1025 100 1025
+await 3 Fractured Apostle found 1: id=[0-9]+ health=50.0/50.0
+cmd tp bob 1040.5 100 1040.5
+botselect bob
+bot quit
+botselect alice
+bot quit
+stop
+start
+botstart alice
+wait 3
+cmd gamemode creative alice
+cmd tp alice 1033.5 100 1025.5
+cmd legendary apostle find 1025 100 1025
+await 3 Fractured Apostle found 1: id=[0-9]+ health=50.0/50.0
+# The actual pinned JAR HAS an Apostle loot table: 0–2 books and 0–4 paper.
+# It must NOT inherit vanilla Wither Skeleton coal, bones or skull drops.
+cmd kill @e[type=minecraft:item]
+cmd execute as @e[type=minecraft:wither_skeleton,x=1025,y=100,z=1025,distance=..3,limit=1] run damage @s 1000 minecraft:generic
+wait 2
+cmd legendary apostle find 1025 100 1025
+await 3 Fractured Apostle found 0:
+cmd execute unless entity @e[type=minecraft:item,x=1025,y=100,z=1025,distance=..4,nbt={Item:{id:"minecraft:bone"}},limit=1] run say apostle-no-carrier-bone
+await 3 apostle-no-carrier-bone
+cmd execute unless entity @e[type=minecraft:item,x=1025,y=100,z=1025,distance=..4,nbt={Item:{id:"minecraft:coal"}},limit=1] run say apostle-no-carrier-coal
+await 3 apostle-no-carrier-coal
+cmd execute unless entity @e[type=minecraft:item,x=1025,y=100,z=1025,distance=..4,nbt={Item:{id:"minecraft:wither_skeleton_skull"}},limit=1] run say apostle-no-carrier-skull
+await 3 apostle-no-carrier-skull
+reject (?i)panic|panicked|\[bot\] error:|Unknown item
+bot quit
+stop
