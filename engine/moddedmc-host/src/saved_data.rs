@@ -793,6 +793,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::unwrap_used,
+        reason = "unexpected recovery or fixture failure must fail the test"
+    )]
     fn shared_archive_is_fenced_until_exact_player_recovery_and_retirement() -> std::io::Result<()>
     {
         let root = std::env::temp_dir().join(format!("mmc-menu-recovery-{}", uuid::Uuid::new_v4()));

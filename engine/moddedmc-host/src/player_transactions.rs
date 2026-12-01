@@ -307,8 +307,8 @@ mod tests {
         {
             let mut main = inv.main_inventory.write().unwrap();
             main.fill(ItemStack::new(64, &Item::STONE));
-            main[0] = stack(63);
-        }
+            main[0] = stack(63)
+        };
         inv.set_stack_in_hand(pumpkin_util::Hand::Left, stack(63));
         assert!(give_inventory(&inv, &stack(3)).is_none());
         assert_eq!(inv.main_inventory.read().unwrap()[0].item_count, 63);
@@ -341,7 +341,7 @@ mod tests {
         let busy = inv.main_inventory.write().unwrap();
         assert!(give_inventory(&inv, &pearl(1)).is_none());
         drop(busy);
-        assert!(give_inventory(&inv, &ItemStack::EMPTY).is_none());
+        assert!(give_inventory(&inv, ItemStack::EMPTY).is_none());
     }
 
     #[test]
@@ -361,8 +361,8 @@ mod tests {
             let mut main = inv.main_inventory.write().unwrap();
             main.fill(ItemStack::new(64, &Item::STONE));
             main[0] = marked(63, 1);
-            main[1] = marked(63, 2);
-        }
+            main[1] = marked(63, 2)
+        };
         assert!(give_inventory(&inv, &marked(2, 1)).is_none());
         assert!(same(&inv.main_inventory.read().unwrap()[0], &marked(63, 1)));
         assert!(same(&inv.main_inventory.read().unwrap()[1], &marked(63, 2)));

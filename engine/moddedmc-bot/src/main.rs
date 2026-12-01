@@ -73,6 +73,7 @@ struct MenuState {
     reason = "the bot reports to the scenario runner on stdout"
 )]
 #[tokio::main]
+#[expect(clippy::too_many_lines, reason = "top-level scenario command dispatch")]
 async fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().collect();
     let [_, addr, name] = args.as_slice() else {
@@ -390,6 +391,7 @@ async fn screen_close(writer: &Writer, screen: Option<&serde_json::Value>) -> Re
     clippy::print_stdout,
     reason = "the bot reports to the scenario runner on stdout"
 )]
+#[expect(clippy::too_many_lines, reason = "single packet dispatch loop")]
 async fn pump(
     mut reader: pumpkin_protocol::java::packet_decoder::TCPNetworkDecoder<
         BufReader<pumpkin_core::net::java::JavaReadHalf>,
@@ -890,7 +892,21 @@ fn match_dialog_label(buttons: &[DialogButton], label: &str) -> Result<String, S
     )
 }
 
+/// Chat arrives as network NBT; the readable strings are enough for test assertions.
+fn printable_text(payload: &[u8]) -> String {
+    payload
+        .split(|b| !(b.is_ascii_graphic() || *b == b' '))
+        .filter(|run| run.len() >= 3)
+        .map(String::from_utf8_lossy)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 #[cfg(test)]
+#[expect(
+    clippy::unwrap_used,
+    reason = "unexpected dialog decoding failures must fail the test"
+)]
 mod dialog_tests {
     use super::*;
 
@@ -974,14 +990,4 @@ mod dialog_tests {
         );
         assert!(match_dialog_label(&buttons, "forest").is_err());
     }
-}
-
-/// Chat arrives as network NBT; the readable strings are enough for test assertions.
-fn printable_text(payload: &[u8]) -> String {
-    payload
-        .split(|b| !(b.is_ascii_graphic() || *b == b' '))
-        .filter(|run| run.len() >= 3)
-        .map(String::from_utf8_lossy)
-        .collect::<Vec<_>>()
-        .join(" ")
 }

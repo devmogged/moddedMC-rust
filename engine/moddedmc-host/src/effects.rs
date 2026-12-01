@@ -1469,8 +1469,11 @@ mod tests {
 
     #[test]
     fn particle_spread_must_fit_packet_floats() {
-        let spread = particle_spread(abi::Vec3([0.25, 1.0, -0.5])).unwrap();
-        assert_eq!((spread.x, spread.y, spread.z), (0.25, 1.0, -0.5));
+        assert_eq!(
+            particle_spread(abi::Vec3([0.25, 1.0, -0.5]))
+                .map(|spread| (spread.x, spread.y, spread.z)),
+            Some((0.25, 1.0, -0.5))
+        );
         assert!(particle_spread(abi::Vec3([f64::MAX, 0.0, 0.0])).is_none());
         assert!(particle_spread(abi::Vec3([0.0, f64::NAN, 0.0])).is_none());
         assert!(particle_spread(abi::Vec3([0.0, 0.0, f64::NEG_INFINITY])).is_none());
