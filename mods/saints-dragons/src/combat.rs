@@ -552,18 +552,22 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
             ai.look_at(mob, [at[0], at[1] + 1.0, at[2]]);
         }
         attacks.tick_attack(world, mob);
-        with_combat(mob, |c| {
+        let surface_active = with_combat(mob, |c| {
             if !attacks.busy() {
                 c.chase_commit = c.chase_commit.max(8);
                 c.air.attack_finished(moddedmc_api::tick_count());
             }
-            c.abilities = attacks;
+            c.air.surface_active()
         });
-        ai.stop(mob);
-        if with_combat(mob, |c| c.air.active()) {
-            air::hold(mob);
+        if !surface_active {
+            with_combat(mob, |c| c.abilities = attacks);
+            ai.stop(mob);
+            if with_combat(mob, |c| c.air.active()) {
+                air::hold(mob);
+            }
+            return;
         }
-        return;
+        // Surface passes keep their movement intent while the ability plays.
     }
     with_combat(mob, |c| c.abilities = attacks);
     let Some((target, (at, width))) = target else {
@@ -618,6 +622,10 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
         if handled {
             return;
         }
+    }
+    if with_combat(mob, |c| c.abilities.busy()) {
+        ai.stop(mob);
+        return;
     }
     let prey = bite_only_prey(world, mob, target);
     let target_speed = motion[0].hypot(motion[2]);

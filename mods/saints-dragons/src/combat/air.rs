@@ -641,6 +641,7 @@ pub(crate) fn route_motion(
     speed: f64,
     brake: bool,
     diving: bool,
+    arrival: Option<f64>,
 ) -> (Point, bool) {
     let Some(body) = mob.body() else {
         return ([0.0; 3], false);
@@ -650,7 +651,7 @@ pub(crate) fn route_motion(
         return ([0.0; 3], false);
     }
     let width = body.max[0] - body.min[0];
-    let tolerance = 1.5 * (width * 2.0).sqrt().max(1.0);
+    let tolerance = arrival.unwrap_or_else(|| 1.5 * (width * 2.0).sqrt().max(1.0));
     let final_leg = length(offset(waypoint, dest)) < 0.1;
     let delta = offset(waypoint, view.position);
     let clear = |motion| flight_route::motion_clear(world, mob, body, view.position, motion);
@@ -794,13 +795,31 @@ pub(crate) fn steer_flight(
     brake: bool,
     diving: bool,
 ) -> bool {
+    steer_flight_with_arrival(
+        world, mob, view, dest, aim, speed, turn, brake, diving, None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn steer_flight_with_arrival(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+    dest: Point,
+    aim: Option<Point>,
+    speed: f64,
+    turn: f32,
+    brake: bool,
+    diving: bool,
+    arrival: Option<f64>,
+) -> bool {
     if let Some(ai) = MOB_AI.get() {
         ai.stop(mob);
     }
     if let Some(mobs) = MOBS.get() {
         mobs.set_no_gravity(mob, true);
     }
-    let (motion, clear) = route_motion(world, mob, view, dest, speed, brake, diving);
+    let (motion, clear) = route_motion(world, mob, view, dest, speed, brake, diving, arrival);
     let heading = horizontal(
         aim.map_or(motion, |p| offset(p, view.position)),
         forward(view.body_yaw),

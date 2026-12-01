@@ -33,11 +33,16 @@ pub(super) struct Course {
     launch_until: Option<u64>,
     landing: bool,
     diving: bool,
+    surface: Option<SurfaceCourse>,
 }
 
 impl Course {
     pub(super) fn active(&self) -> bool {
         self.target.is_some()
+    }
+
+    pub(super) fn surface_active(&self) -> bool {
+        self.surface.is_some()
     }
 
     pub(super) fn phase(&self, now: u64) -> Option<FlightPhase> {
@@ -87,10 +92,10 @@ impl Course {
             .flatten();
         let anchor = target_view.map(|v| air::movement_view(world, id, v));
         let target_position = target_view.map_or(feet, |v| v.position);
-        let mut feet = anchor.map_or(feet, |a| a.position);
+        let feet = anchor.map_or(feet, |a| a.position);
         let velocity = anchor.map_or(velocity, |a| a.motion);
         let movement_anchor = crate::combat_volitans::water::anchor(world, id);
-        let surface = visible && movement_anchor.is_some_and(|a| a.wet);
+        let surface = movement_anchor.is_some_and(|a| a.wet);
         let center_y = movement_anchor
             .filter(|a| a.id != id)
             .and_then(|a| {
@@ -100,14 +105,6 @@ impl Course {
                     .flatten()
             })
             .map_or(center[1], |b| (b.min[1] + b.max[1]) * 0.5);
-        let surface_height = if surface {
-            air::surface_height(world, feet)
-        } else {
-            None
-        };
-        if surface {
-            feet[1] = surface_height.unwrap_or(view.position[1] - 6.0);
-        }
         let target_air = target_view.is_some_and(|v| air::target_airborne(world, id, v, 2.0));
         let takeoff = view.on_ground
             && (surface || anchor.is_some_and(|v| air::target_high(world, view, v)))
@@ -163,7 +160,35 @@ impl Course {
         }
         self.diving = false;
         let prey = super::bite_only_prey(world, mob, id);
-        if prey || surface {
+        if surface {
+            self.grounded_since = None;
+            abilities.update_ai_fire(now, gap, visible, wet, true);
+            let course = self.surface.get_or_insert_with(|| {
+                SurfaceCourse::new(now, if crate::ai::random(2) == 0 { 1.0 } else { -1.0 })
+            });
+            if visible {
+                course.tick(
+                    world,
+                    mob,
+                    view,
+                    id,
+                    feet,
+                    target_position,
+                    center,
+                    prey,
+                    now,
+                    &mut self.next_bomb,
+                    abilities,
+                );
+            }
+            return true;
+        }
+        if self.surface.take().is_some() {
+            crate::flight_route::forget(mob.id());
+            self.next_bomb = now + 160;
+            self.decision = now;
+        }
+        if prey {
             abilities.update_ai_fire(now, gap, visible, wet, true);
         } else if abilities.air_fire(now, gap, visible, wet) {
             crate::audio::fire_body_start(world, mob);
@@ -190,30 +215,10 @@ impl Course {
         } else {
             self.grounded_since = None;
         }
-        let delta = offset(target_position, view.position);
         let origin = mob.body().map_or(view.position, |body| {
             std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5)
         });
         let facing = aim_dot(view.head_yaw, view.pitch, offset(center, origin));
-        let bomb = surface && now >= self.next_bomb;
-        if bomb {
-            self.next_bomb = now + 100;
-        }
-        if visible
-            && !prey
-            && bomb
-            && (-18.0..=-4.0).contains(&delta[1])
-            && delta[0].hypot(delta[2]) <= 12.0
-            && facing >= 0.35
-            && abilities.air_attack(now, id, gap, true, false, true)
-        {
-            self.was_busy = true;
-            if let Some(attack) = abilities.active() {
-                crate::audio::attack(world, mob, attack);
-            }
-            air::hold(mob);
-            return true;
-        }
         if visible && now >= self.decision && now >= self.next_chase && abilities.ai_ready(now) {
             self.decision = now + 6;
             if abilities.air_attack(now, id, gap, facing >= 0.25, prey, false) {
@@ -226,12 +231,7 @@ impl Course {
             }
         }
         let diving = can_dive(view, feet, center_y, target_air, visible, surface, gap);
-        let (dest, speed) = if surface {
-            (
-                air::surface_lane(world, mob, view, feet, 12.0, 6.0, 1.0).unwrap_or(view.position),
-                0.7,
-            )
-        } else if visible && gap <= 5.75 {
+        let (dest, speed) = if visible && gap <= 5.75 {
             (air::melee(view, feet), 1.2 * 0.60)
         } else if diving {
             (
@@ -262,6 +262,279 @@ impl Course {
             diving,
         );
         true
+    }
+}
+
+const SURFACE_BITE_INTERVAL: u64 = 80;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SurfacePhase {
+    Reposition,
+    Approach,
+    Strike,
+    Egress,
+}
+
+#[derive(Clone, Copy)]
+struct SurfacePass {
+    entry: air::Point,
+    strike: air::Point,
+    exit: air::Point,
+    heading: air::Point,
+}
+
+impl SurfacePass {
+    fn plan(at: air::Point, focus: air::Point, fallback: air::Point) -> Self {
+        let heading = air::horizontal(offset(focus, at), fallback);
+        let strike = add(focus, [0.0, 0.75, 0.0]);
+        Self {
+            entry: add(add(strike, air::scale(heading, -12.0)), [0.0, 6.0, 0.0]),
+            strike,
+            exit: add(add(strike, air::scale(heading, 12.0)), [0.0, 6.0, 0.0]),
+            heading,
+        }
+    }
+}
+
+struct SurfaceCourse {
+    phase: SurfacePhase,
+    phase_since: u64,
+    next_bite: u64,
+    next_position: u64,
+    next_validation: u64,
+    side: f64,
+    destination: Option<air::Point>,
+    pass: Option<SurfacePass>,
+    bitten: bool,
+}
+
+impl SurfaceCourse {
+    fn new(now: u64, side: f64) -> Self {
+        Self {
+            phase: SurfacePhase::Reposition,
+            phase_since: now,
+            next_bite: now + 20,
+            next_position: 0,
+            next_validation: 0,
+            side,
+            destination: None,
+            pass: None,
+            bitten: false,
+        }
+    }
+
+    fn finish(&mut self, now: u64) {
+        self.phase = SurfacePhase::Reposition;
+        self.destination = None;
+        self.pass = None;
+        self.next_position = 0;
+        self.next_bite = now + SURFACE_BITE_INTERVAL;
+    }
+
+    fn begin(&mut self, now: u64, pass: SurfacePass) {
+        self.phase = SurfacePhase::Approach;
+        self.phase_since = now;
+        self.next_validation = now + 10;
+        self.destination = Some(pass.entry);
+        self.pass = Some(pass);
+        self.bitten = false;
+    }
+
+    fn expired(&self, now: u64, focus: air::Point) -> bool {
+        self.pass.is_some_and(|p| {
+            let moved = offset(focus, p.strike);
+            now.saturating_sub(self.phase_since) >= 120 || moved[0].hypot(moved[2]) > 8.0
+        })
+    }
+
+    fn advance(&mut self, now: u64, at: air::Point, mut bite: impl FnMut() -> bool) {
+        let Some(p) = self.pass else { return };
+        if self.phase == SurfacePhase::Approach && air::length(offset(at, p.entry)) < 3.0 {
+            self.phase = SurfacePhase::Strike;
+            self.phase_since = now;
+            self.destination = Some(p.strike);
+        }
+        if self.phase == SurfacePhase::Strike {
+            if !self.bitten {
+                self.bitten = bite();
+            }
+            if air::length(offset(at, p.strike)) < 2.0
+                || air::dot(offset(at, p.strike), p.heading) >= 0.0
+            {
+                self.phase = SurfacePhase::Egress;
+                self.phase_since = now;
+                self.destination = Some(p.exit);
+            }
+        }
+        if self.phase == SurfacePhase::Egress && air::length(offset(at, p.exit)) < 3.0 {
+            self.finish(now);
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn tick(
+        &mut self,
+        world: World<'_>,
+        mob: Entity<'_>,
+        view: EntityView,
+        id: i32,
+        anchor: air::Point,
+        target: air::Point,
+        center: air::Point,
+        prey: bool,
+        now: u64,
+        next_bomb: &mut u64,
+        abilities: &mut Abilities,
+    ) {
+        let Some(body) = mob.body() else {
+            air::hold(mob);
+            return;
+        };
+        let Some((eye_y, target_width)) = ENTITIES.get().and_then(|entities| {
+            entities
+                .with_entity(world, id, |e| {
+                    let b = e.body()?;
+                    Some((
+                        target[1] + e.eye_height().unwrap_or(center[1] - target[1]),
+                        b.max[0] - b.min[0],
+                    ))
+                })
+                .flatten()
+        }) else {
+            air::hold(mob);
+            return;
+        };
+        let radii = (body.max[0] - body.min[0] + target_width) * 0.5;
+        let gap = (air::length(offset(target, view.position)) - radii).max(0.0);
+        let surface = air::surface_height(world, anchor);
+        let focus = [
+            anchor[0],
+            surface.unwrap_or(view.position[1] - 6.0),
+            anchor[2],
+        ];
+        let near_surface = surface.is_some_and(|y| eye_y >= y - 1.0);
+        let corridor = |from, to| {
+            let shift = offset(from, view.position);
+            let shifted = moddedmc_api::entities::EntityBody {
+                min: add(body.min, shift),
+                max: add(body.max, shift),
+                ..body
+            };
+            crate::flight_route::motion_clear(world, mob, shifted, from, offset(to, from))
+        };
+        if self.pass.is_some() {
+            let blocked = if now >= self.next_validation {
+                self.next_validation = now + 10;
+                self.destination
+                    .is_none_or(|dest| !corridor(view.position, dest))
+            } else {
+                false
+            };
+            if self.expired(now, focus)
+                || !near_surface
+                || blocked
+                || self
+                    .destination
+                    .is_some_and(|d| crate::flight_route::exhausted(mob.id(), d))
+            {
+                self.finish(now);
+            }
+        }
+        let origin = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
+        let facing = aim_dot(view.head_yaw, view.pitch, offset(center, origin));
+        if self.phase == SurfacePhase::Reposition {
+            let delta = offset(target, view.position);
+            let mut ranged = abilities.active() == Some(crate::abilities::Attack::MagmaVolley);
+            if !ranged && now >= *next_bomb {
+                *next_bomb = now + 100;
+                ranged = !prey
+                    && (-18.0..=-4.0).contains(&delta[1])
+                    && delta[0].hypot(delta[2]) <= 12.0
+                    && facing >= 0.35
+                    && abilities.air_attack(now, id, gap, true, false, true);
+                if ranged {
+                    crate::audio::attack(world, mob, crate::abilities::Attack::MagmaVolley);
+                }
+            }
+            if !ranged && !abilities.busy() && now >= self.next_bite {
+                self.next_bite = now + SURFACE_BITE_INTERVAL;
+                let pass = SurfacePass::plan(view.position, focus, air::forward(view.yaw));
+                let reach = 3.0 + radii;
+                if near_surface
+                    && air::length(offset(pass.strike, target)) <= reach
+                    && [pass.entry, pass.strike, pass.exit].into_iter().all(|p| {
+                        crate::flight_route::box_clear(
+                            world,
+                            mob,
+                            body,
+                            view.position,
+                            offset(p, view.position),
+                        )
+                    })
+                    && corridor(view.position, pass.entry)
+                    && corridor(pass.entry, pass.strike)
+                    && corridor(pass.strike, pass.exit)
+                {
+                    self.begin(now, pass);
+                }
+            }
+            if self.phase == SurfacePhase::Reposition
+                && (now >= self.next_position
+                    || self
+                        .destination
+                        .is_some_and(|p| air::length(offset(p, view.position)) < 4.0))
+            {
+                self.next_position = now + 20;
+                self.destination = None;
+                for side in [self.side, -self.side] {
+                    let radial =
+                        air::horizontal(offset(view.position, focus), air::forward(view.yaw));
+                    let preferred = add(
+                        add(
+                            add(focus, air::scale(radial, 8.4)),
+                            air::scale(air::side(radial), side * 8.4),
+                        ),
+                        [0.0, 6.0, 0.0],
+                    );
+                    if let Some(p) = air::fit(world, mob, view, preferred)
+                        .filter(|p| p[1] >= focus[1] + 0.75 && corridor(view.position, *p))
+                    {
+                        self.destination = Some(p);
+                        self.side = side;
+                        break;
+                    }
+                }
+            }
+        }
+        self.advance(now, view.position, || {
+            let started =
+                gap <= 3.0 && facing > 0.1 && abilities.air_attack(now, id, gap, true, true, false);
+            if started {
+                crate::audio::attack(world, mob, crate::abilities::Attack::Bite);
+            }
+            started
+        });
+        if let Some(dest) = self.destination {
+            let speed = if self.phase == SurfacePhase::Strike {
+                0.45
+            } else {
+                0.7
+            };
+            air::steer_flight_with_arrival(
+                world,
+                mob,
+                view,
+                dest,
+                Some(center),
+                speed,
+                30.0,
+                false,
+                false,
+                Some(1.5),
+            );
+        } else {
+            air::hold(mob);
+        }
     }
 }
 
@@ -327,6 +600,53 @@ fn aim_dot(yaw: f32, pitch: f32, delta: air::Point) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn surface_pass_keeps_entry_strike_and_exit_with_one_bite() {
+        let mut course = SurfaceCourse::new(100, 1.0);
+        assert_eq!(course.next_bite, 120);
+        let pass = SurfacePass::plan([-20.0, 8.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
+        assert_eq!(pass.entry, [-12.0, 6.75, 0.0]);
+        assert_eq!(pass.strike, [0.0, 0.75, 0.0]);
+        assert_eq!(pass.exit, [12.0, 6.75, 0.0]);
+        course.begin(120, pass);
+        assert_eq!(course.next_validation, 130);
+        let mut attempts = 0;
+        course.advance(121, pass.entry, || {
+            attempts += 1;
+            false
+        });
+        assert_eq!(course.phase, SurfacePhase::Strike);
+        course.advance(122, [-3.0, 1.0, 0.0], || {
+            attempts += 1;
+            true
+        });
+        course.advance(123, [-2.5, 1.0, 0.0], || panic!("second bite in one pass"));
+        assert_eq!(attempts, 2);
+        course.advance(124, pass.strike, || panic!("second bite in one pass"));
+        assert_eq!(course.phase, SurfacePhase::Egress);
+        assert_eq!(course.destination, Some(pass.exit));
+        course.advance(130, pass.exit, || panic!("bite during egress"));
+        assert_eq!(course.phase, SurfacePhase::Reposition);
+        assert_eq!(course.next_bite, 210);
+        assert_eq!(course.destination, None);
+    }
+
+    #[test]
+    fn surface_pass_expires_on_phase_timeout_or_target_movement() {
+        let mut course = SurfaceCourse::new(0, 1.0);
+        let focus = [0.0; 3];
+        course.begin(
+            20,
+            SurfacePass::plan([-20.0, 8.0, 0.0], focus, [0.0, 0.0, 1.0]),
+        );
+        assert!(!course.expired(139, [8.0, 0.0, 0.0]));
+        assert!(course.expired(140, focus));
+        assert!(course.expired(21, [8.01, 0.0, 0.0]));
+        course.finish(21);
+        assert_eq!(course.next_bite, 101);
+        assert!(!course.expired(200, focus));
+    }
 
     #[test]
     fn vertical_target_requires_pitch_as_well_as_yaw() {

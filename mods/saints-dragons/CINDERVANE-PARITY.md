@@ -123,12 +123,36 @@ Regression: `abilities::tests::bite_outputs_are_once_only_and_double_bite_has_re
   when longer than the AI pacing lock (Bite: 27 ticks).
 - [x] Targeting excludes village defenders; surface bombardment measures
   the actual target position rather than the adjusted water surface.
-- [ ] Source water-surface approach/strike/egress state machine and exact
-  passive hunt target identity remain to be reconciled. Runtime checks
-  must confirm decision timing and interruption recovery.
+- [ ] Exact passive hunt target identity remains to be reconciled. Runtime
+  checks must confirm decision timing and interruption recovery.
 
 Source: `CindervaneGroundCombatBehaviour.java:88-199,264-279,339-420`,
 `CindervaneAirCombatMovementBehaviour.java:69-149,172-186`,
 `DragonTargetingHelper.java:71-95`, `DragonEntity.java:755-768`,
 `DragonAbility.java:54-85`.
 Regression: `abilities::tests::prey_bite_observes_intrinsic_cooldown_and_committed_attack`.
+
+## Water surface combat
+
+- [x] Keep reposition, approach, strike and egress state across ticks. Use
+  the released 12-block pass length, 6-block approach height and 0.75-block
+  surface clearance. Plan a bite after 20 ticks, then retry after 80 ticks.
+- [x] Abort passes on a 120-tick phase timeout, target drift over eight
+  blocks, deep submersion, failed movement route or blocked corridor checked
+  every ten ticks. Unknown surface permits only safe repositioning.
+- [x] A pass commits to one successful Bite within three blocks and keeps
+  moving during ability playback. Reposition permits the opportunistic
+  downward volley, with a 160-tick initial wait and 100-tick retry.
+  Pass-through steering uses the explicit 1.5-block arrival tolerance.
+- [ ] Live: observe approach, strike and pull-away against a visible swimmer,
+  then obstruct the path, submerge the target and move it out of the planned
+  corridor. Verify the bite, ranged opportunity and continued movement
+  against the reference. Native collision checks, eye-height fallback, and
+  route arrival remain unverified on the integrated host.
+
+Source: `DragonSurfaceAttackFlight.java:45-169`,
+`CindervaneStatProfile.java:78-87`,
+`AirCombatMovementBehaviour.java:105-113`,
+`CindervaneAirCombatMovementBehaviour.java:172-196`.
+Regression: `combat::cinder_air::tests::surface_pass_keeps_entry_strike_and_exit_with_one_bite`,
+`surface_pass_expires_on_phase_timeout_or_target_movement`.
