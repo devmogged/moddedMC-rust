@@ -33,4 +33,17 @@ class SoundVolumesTest {
         assertThrows(IllegalArgumentException.class, () -> SoundVolumes.parse(
                 new StringReader("{\"a\":[\"" + SOUND + "\"],\"b\":[\"" + SOUND + "\"]}"), "test", settings));
     }
+
+    @Test
+    void arbitraryPackNamespaceAndControlReadFromLocalProperties() throws Exception {
+        var settings = new Properties();
+        settings.load(new StringReader("example\\:machine_noise=0.4\nother\\:machine_noise=0.7\n"));
+        String catalog = "{\"machine_noise\":[\"example:machine.loop\"]}";
+        var volumes = SoundVolumes.parse(new StringReader(catalog), "example", settings);
+        assertEquals(0.4f, SoundVolumes.select(volumes, "example:machine.loop", true, 0.9f));
+        assertEquals(0.7f, SoundVolumes.parse(new StringReader(catalog), "other", settings).get("example:machine.loop"));
+        assertEquals(1f, SoundVolumes.parse(new StringReader(catalog), "unknown", settings).get("example:machine.loop"));
+        assertThrows(IllegalArgumentException.class, () -> SoundVolumes.parse(
+                new StringReader("{\"noise\":[42]}"), "example", settings));
+    }
 }

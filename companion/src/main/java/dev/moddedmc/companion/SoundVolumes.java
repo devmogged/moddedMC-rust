@@ -62,6 +62,9 @@ public final class SoundVolumes {
             if (!control.matches("[a-z0-9_.-]+")) throw new IllegalArgumentException("invalid control name");
             float volume = localVolume(settings.getProperty(namespace + ":" + control));
             for (var entry : group.getValue().getAsJsonArray()) {
+                if (!entry.isJsonPrimitive() || !entry.getAsJsonPrimitive().isString()) {
+                    throw new IllegalArgumentException("sound must be a string");
+                }
                 String sound = entry.getAsString();
                 if (!sound.matches("[a-z0-9_.-]+:[a-z0-9_./-]+") || result.putIfAbsent(sound, volume) != null) {
                     throw new IllegalArgumentException("invalid or duplicate sound " + sound);
