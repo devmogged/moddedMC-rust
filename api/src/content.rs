@@ -835,6 +835,14 @@ impl World<'_> {
         self.raw
     }
 
+    /// Opaque world handle for a synchronous cross-mod service call.
+    ///
+    /// The returned pointer is borrowed from the current host callback. Pass it
+    /// only to a provider during this call; never retain it or use it later.
+    pub fn as_raw(&self) -> abi::WorldRef {
+        self.raw
+    }
+
     /// A world handle another interface's callback passed in, using the block-world table.
     pub(crate) fn borrowed(raw: abi::WorldRef) -> Option<Self> {
         Some(World {
