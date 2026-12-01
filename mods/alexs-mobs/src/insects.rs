@@ -120,7 +120,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
     )?;
     for kind in ["alexsmobs:crimson_mosquito", "alexsmobs:cockroach"] {
-        ai.on_hurt(reg, kind, super::allow_hurt)?;
+        ai.on_hurt(reg, kind, super::hurt_veto)?;
     }
     for kind in [
         "alexsmobs:crimson_mosquito",

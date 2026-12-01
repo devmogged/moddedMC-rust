@@ -212,13 +212,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
     )?;
     for kind in [ROADRUNNER, super::pack2::CROCODILE, super::pack2::BEAR, super::pack2::CROW] {
-        ai.on_hurt(reg, kind, super::allow_hurt)?;
+        ai.on_hurt(reg, kind, super::hurt_veto)?;
     }
     effects::require()
         .map_err(missing)?
-        .on_effect(reg, RATTLESNAKE, |_, _, effect, _, _| {
-            effect != "minecraft:poison"
-        })?;
+        .on_effect(reg, RATTLESNAKE, super::effect_veto)?;
     Ok(())
 }
 

@@ -7,6 +7,7 @@ mod food;
 mod pack2;
 mod pack3;
 mod insects;
+mod pack5;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     commands::{self, Argument, Node},
@@ -275,6 +276,21 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if key == insects::FLY_TICK {
         return insects::fly_goal(phase, world, mob);
     }
+    if matches!(
+        key,
+        pack5::ANACONDA_MELEE
+            | pack5::ANACONDA_PREY
+            | pack5::ANACONDA_RETALIATION
+            | pack5::TOAD_TONGUE
+            | pack5::TOAD_PREY
+            | pack5::TOAD_RETALIATION
+            | pack5::KOMODO_BREED
+            | pack5::KOMODO_SIT
+            | pack5::KOMODO_FOLLOW
+            | pack5::TOAD_LEAP
+    ) {
+        return pack5::goal(phase, key, world, mob);
+    }
     if key == food::TEMPT {
         return food::goal(phase, world, mob);
     }
@@ -399,6 +415,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if pack2::owns(check.kind) {
         return pack2::spawn_rule(world, check);
     }
+    if pack5::owns(check.kind) {
+        return pack5::spawn_rule(world, check);
+    }
     if matches!(check.kind, desert::ROADRUNNER | desert::RATTLESNAKE) {
         return desert::spawn_rule(world, check);
     }
@@ -415,12 +434,37 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
 
 struct AlexsMobs;
 
+fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
+    let kind = mobs::require().ok().and_then(|m| m.kind(mob));
+    match kind {
+        Some(desert::ROADRUNNER) => !desert::roadrunner_immune(damage),
+        Some(pack5::TOAD | pack5::SERPENT) => !matches!(
+            damage,
+            "minecraft:in_fire" | "minecraft:on_fire" | "minecraft:lava" | "minecraft:hot_floor"
+        ),
+        _ => allow_hurt(world, mob, damage, amount),
+    }
+}
+
+fn effect_veto(_: World<'_>, mob: Entity<'_>, effect: &str, _: i32, _: u8) -> bool {
+    let kind = mobs::require().ok().and_then(|m| m.kind(mob));
+    match kind {
+        Some(desert::RATTLESNAKE | pack5::KOMODO) => effect != "minecraft:poison",
+        Some(pack5::SERPENT) => effect != "minecraft:wither",
+        _ => true,
+    }
+}
+
 impl Mod for AlexsMobs {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         items::require()?;
+        items::require_defaults()?;
         let content = content::require()?;
         content.require_extension(WorldExtension::GameTime)?;
+        content.require_extension(WorldExtension::Raycast)?;
+        content.require_extension(WorldExtension::BlockSolid)?;
         content.require_extension(WorldExtension::FluidId)?;
+        content.require_extension(WorldExtension::FaceSturdy)?;
         eggs::require()?;
         food::require()?;
         equipment::require()?;
@@ -429,6 +473,13 @@ impl Mod for AlexsMobs {
         mobs.require_extension(MobsExtension::NaturalSpawns)?;
         mobs.require_extension(MobsExtension::Taming)?;
         mobs.require_extension(MobsExtension::PetsSeats)?;
+        mobs.require_extension(MobsExtension::AgeAndBreeding)?;
+        mobs::require_lifecycle()?;
+        mob_ai::require_goal_control()?;
+        moddedmc_api::interaction::require()?
+            .require_extension(moddedmc_api::interaction::InteractionExtension::MobUse)?;
+        moddedmc_api::interaction::require()?
+            .require_extension(moddedmc_api::interaction::InteractionExtension::BlockUse)?;
         mobs::require_health()?.require_attributes()?;
         let ai = mob_ai::require()?;
         ai.require_extension(MobAiExtension::Combat)?;
@@ -437,6 +488,7 @@ impl Mod for AlexsMobs {
         entities.require_extension(EntitiesExtension::Carriers)?;
         entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::DamageAccepted)?;
+        entities.require_extension(EntitiesExtension::Data)?;
         commands::require()?;
         desert::require()?;
         pack3::require()?;
@@ -505,6 +557,7 @@ impl Mod for AlexsMobs {
         pack3::register(reg)?;
         insects::register(reg)?;
         feeder::register(reg)?;
+        pack5::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
         equipment::register(reg)?;
@@ -556,6 +609,11 @@ impl Mod for AlexsMobs {
             "crimson_mosquito",
             "cockroach",
             "leafcutter_ant",
+            "anaconda",
+            "komodo_dragon",
+            "warped_toad",
+            "tarantula_hawk",
+            "bone_serpent",
         ]
         .into_iter()
         .enumerate()
@@ -607,6 +665,11 @@ impl Mod for AlexsMobs {
                 let (kind, name, _, _) = insects::SPECIES[(tag - 14) as usize];
                 (kind, name)
             }
+            19 => (pack5::ANACONDA, "Anaconda"),
+            20 => (pack5::KOMODO, "Komodo Dragon"),
+            21 => (pack5::TOAD, "Warped Toad"),
+            22 => (pack5::HAWK, "Tarantula Hawk"),
+            23 => (pack5::SERPENT, "Bone Serpent"),
             _ => return 0,
         };
         let (Ok(commands), Ok(content), Ok(mobs)) =
