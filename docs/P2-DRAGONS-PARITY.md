@@ -290,7 +290,11 @@ Swarm members now use explicit target and combat goals: retaliation takes
 priority, followed by players and other living entities; swarm members and
 Endermen are excluded. Latcher bites, Winged pulls and dives after two successful
 pulls, and Whettled claws or charges with their released damage and attack
-timings. Reservations limit attacks on one target and the nucleus bounds
+timings. Winged persists its clamped pull-hit count across goal recreation and
+world reload, consuming it when a dive starts (0.9.88 Winged.java:130-139,165-174).
+Claw, horn and dive impact queries inflate the live body by the released
+1.25/0.85 block margins; coincident Winged pull centers do not apply an impulse.
+Reservations limit attacks on one target and the nucleus bounds
 targeting. The route planner uses the released weighted Lazy Theta* search,
 with continuous swept body clearance and Pellucida exclusion for all three
 swarm species. Native carrier motion still approximates the original collision

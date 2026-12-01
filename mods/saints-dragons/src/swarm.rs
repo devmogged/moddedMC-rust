@@ -400,7 +400,28 @@ struct Fight {
     clip: Option<(&'static str, u64)>,
 }
 
-// These are Java's transient goal fields, not saved mob attributes.
+// Winged.java saves PullAttackHits independently of the transient goals.
+const PULL_HITS_KEY: &str = "saintsdragons:winged_pull_hits";
+
+#[derive(serde::Deserialize, serde::Serialize)]
+struct PullHits {
+    #[serde(rename = "PullAttackHits")]
+    hits: i32,
+}
+
+fn decode_pull_hits(data: &[u8]) -> u8 {
+    fastnbt::from_bytes::<PullHits>(data).map_or(0, |state| state.hits.clamp(0, 2) as u8)
+}
+
+fn save_pull_hits(mob: Entity<'_>, hits: u8) {
+    if let Ok(data) = fastnbt::to_bytes(&PullHits {
+        hits: i32::from(hits.min(2)),
+    }) {
+        mob.set_data(PULL_HITS_KEY, &data);
+    }
+}
+
+// The remaining Java goal fields are transient.
 static FIGHTS: Mutex<Option<HashMap<i32, Fight>>> = Mutex::new(None);
 static RESERVATIONS: Mutex<Option<HashMap<i32, (i32, u64)>>> = Mutex::new(None);
 
@@ -522,23 +543,29 @@ fn move_direct(world: World<'_>, mob: Entity<'_>, view: EntityView, at: [f64; 3]
     });
 }
 
-fn nearby(world: World<'_>, mob: Entity<'_>, member: Member, radius: f64) -> Vec<i32> {
-    let (Some(entities), Some(view)) = (ENTITIES.get(), mob.view()) else {
+fn inflated_body(body: EntityBody, radius: f64) -> ([f64; 3], [f64; 3]) {
+    (body.min.map(|v| v - radius), body.max.map(|v| v + radius))
+}
+
+fn nearby(world: World<'_>, mob: Entity<'_>, radius: f64) -> Vec<i32> {
+    let (Some(entities), Some(body)) = (ENTITIES.get(), mob.body()) else {
         return vec![];
     };
-    let center = add(view.position, [0.0, member.width() * 0.5, 0.0]);
-    let extent = member.width() * 0.5 + radius;
+    let (min, max) = inflated_body(body, radius);
     entities
-        .entities_matching(
-            world,
-            center.map(|v| v - extent),
-            center.map(|v| v + extent),
-            mob.id(),
-            0,
-        )
+        .entities_matching(world, min, max, mob.id(), 0)
         .into_iter()
-        .filter(|&id| victim(world, mob, id).is_some())
+        .filter(|&id| {
+            entities
+                .with_entity(world, id, |target| can_hit(mob, target))
+                .unwrap_or(false)
+        })
         .collect()
+}
+
+fn pull_direction(center: [f64; 3], target: [f64; 3]) -> Option<[f64; 3]> {
+    let delta = offset(center, target);
+    (length_squared(delta) >= 1.0e-4).then(|| unit(delta))
 }
 
 fn impulse(world: World<'_>, id: i32, direction: [f64; 3], retain: f64, strength: f64, up: f64) {
@@ -705,6 +732,12 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         f.target = Some(id);
         f.action = None;
         f.retreat = None;
+        if member == Member::Winged {
+            f.pulls = mob
+                .data(PULL_HITS_KEY)
+                .as_deref()
+                .map_or(0, decode_pull_hits);
+        }
         orbit(&mut f, member, now);
     }
     ai.look_at(mob, target.center);
@@ -735,7 +768,8 @@ fn tick_fight(
     let Some(ai) = MOB_AI.get() else { return };
     let distance_sq = length_squared(offset(target.view.position, view.position));
     let in_reach = member.in_reach(distance_sq, target.width);
-    let center = add(view.position, [0.0, member.width() * 0.5, 0.0]);
+    let Some(body) = mob.body() else { return };
+    let center = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
     if let Some((at, until)) = f.retreat {
         if now < until && length_squared(offset(at, view.position)) >= 2.25 {
             move_direct(world, mob, view, at, member.speed() * 1.1);
@@ -765,6 +799,7 @@ fn tick_fight(
             f.action = Some(Action::Charge(now, [0.0; 3], [0.0; 3]));
         } else if member == Member::Winged && f.pulls >= 2 && distance_sq <= 256.0 {
             f.pulls = 0;
+            save_pull_hits(mob, f.pulls);
             f.action = Some(Action::Dive(now, [0.0; 3], 1.0, 1.0));
         } else if in_reach && now >= f.next_melee && !(member == Member::Winged && f.pulls >= 2) {
             f.action = Some(Action::Melee(now));
@@ -791,7 +826,7 @@ fn tick_fight(
             let (_, impact, interval, damage) = member.melee();
             if now == start + impact {
                 let victims = if member == Member::Whettled {
-                    nearby(world, mob, member, 1.25)
+                    nearby(world, mob, 1.25)
                 } else if in_reach {
                     vec![id]
                 } else {
@@ -805,14 +840,10 @@ fn tick_fight(
                 }
                 if hit && member == Member::Winged {
                     f.pulls = (f.pulls + 1).min(2);
-                    impulse(
-                        world,
-                        id,
-                        unit(offset(center, target.center)),
-                        0.25,
-                        0.85,
-                        0.0,
-                    );
+                    save_pull_hits(mob, f.pulls);
+                    if let Some(direction) = pull_direction(center, target.center) {
+                        impulse(world, id, direction, 0.25, 0.85, 0.0);
+                    }
                 }
                 if hit && member != Member::Latcher {
                     release(mob.id());
@@ -852,7 +883,7 @@ fn tick_fight(
                 return;
             }
             move_direct(world, mob, view, add(view.position, remaining), 1.5);
-            let hits = nearby(world, mob, member, 0.85);
+            let hits = nearby(world, mob, 0.85);
             let hit = hits
                 .iter()
                 .find(|&&v| v == id)
@@ -949,7 +980,7 @@ fn tick_fight(
                 add(view.position, velocity),
                 length_squared(velocity).sqrt(),
             );
-            let hits = nearby(world, mob, member, 0.85);
+            let hits = nearby(world, mob, 0.85);
             let hit = hits
                 .iter()
                 .find(|&&v| v == id)
@@ -1261,6 +1292,34 @@ mod tests {
         assert!(!Member::Latcher.in_reach(2.426_f64.powi(2), 0.6));
         assert_eq!(Member::Winged.melee(), (1.75, 5, 16, 1.5));
         assert_eq!(Member::Whettled.melee(), (2.5, 5, 18, 4.0));
+    }
+
+    #[test]
+    fn winged_pull_hits_survive_goal_recreation_and_clamp_saved_values() {
+        for (saved, expected) in [(-1, 0), (0, 0), (1, 1), (2, 2), (3, 2)] {
+            let bytes = fastnbt::to_bytes(&PullHits { hits: saved }).unwrap();
+            assert_eq!(decode_pull_hits(&bytes), expected);
+        }
+        assert_eq!(decode_pull_hits(&[]), 0);
+    }
+
+    #[test]
+    fn impact_box_uses_live_body_and_overlapping_pull_has_no_impulse() {
+        let body = EntityBody {
+            min: [1.0, 2.0, 3.0],
+            max: [4.0, 2.5, 5.0],
+            ..EntityBody::default()
+        };
+        assert_eq!(
+            inflated_body(body, 1.25),
+            ([-0.25, 0.75, 1.75], [5.25, 3.75, 6.25])
+        );
+        assert_eq!(pull_direction([0.0; 3], [0.0; 3]), None);
+        assert_eq!(pull_direction([0.0; 3], [0.001, 0.0, 0.0]), None);
+        assert_eq!(
+            pull_direction([1.0, 0.0, 0.0], [0.0; 3]),
+            Some([1.0, 0.0, 0.0])
+        );
     }
 
     #[test]
