@@ -3170,10 +3170,6 @@ fn action(ctx: Action<'_>) {
             .action_bar("No permission to open this network device");
         return;
     }
-    if session.role == Role::Grid && ctx.tag == fluid_storage::OPEN {
-        let _ = fluid_storage::show(api, ctx.world, session.site, &ctx.player, 0);
-        return;
-    }
     if (session.role == Role::Monitor || session.request.is_some())
         && !security_manager::allowed(
             api,
@@ -3202,6 +3198,10 @@ fn action(ctx: Action<'_>) {
         Role::Grid | Role::CraftingGrid | Role::PatternGrid | Role::Monitor
     ) && graph(api, ctx.world, session.site).is_err()
     {
+        return;
+    }
+    if session.role == Role::Grid && ctx.tag == fluid_storage::OPEN {
+        let _ = fluid_storage::show(api, ctx.world, session.site, &ctx.player, 0);
         return;
     }
     if let Some(inventory) = &session.deposit {
