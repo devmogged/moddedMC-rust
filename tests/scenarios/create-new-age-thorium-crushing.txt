@@ -1,0 +1,45 @@
+# Released thorium crushing has three independent probabilistic results.
+# Retain a blocked depot so the controller's remaining output is inspectable.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2951.5 301 2948.5
+await-cmd 30 ^Test passed && execute if loaded 2946 300 2945 if loaded 2956 307 2956
+wait 5
+cmd fill 2946 300 2945 2956 300 2956 minecraft:stone
+cmd fill 2946 301 2945 2956 307 2956 minecraft:air
+await 30 Successfully filled|No blocks were filled
+wait 2
+cmd setblock 2950 302 2950 create:crushing_wheel[axis=z]
+cmd setblock 2952 302 2950 create:crushing_wheel[axis=z]
+cmd setblock 2950 302 2949 create:creative_motor[facing=south]
+cmd setblock 2952 302 2949 create:creative_motor[facing=south]
+cmd setblock 2951 301 2950 create:depot
+await-cmd 15 ^create:creative_motor.*2950 302 2949 Speed= && kinetics 2950 302 2949
+await-cmd 15 ^create:creative_motor.*2952 302 2949 Speed= && kinetics 2952 302 2949
+cmd kinetics 2950 302 2949 -128
+cmd kinetics 2952 302 2949 128
+await-cmd 10 ^Test passed && execute if block 2951 302 2950 create:crushing_wheel_controller[facing=down,valid=true]
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with minecraft:stone 64
+await 10 Replaced a slot on tester
+bot use 2951 301 2950
+await-cmd 8 block data: "minecraft:stone"$ && data get block 2951 301 2950 HeldItem.Item.id
+cmd summon minecraft:item 2951.5 304 2950.5 {Item:{id:"create_new_age:thorium",count:64},PickupDelay:32767s}
+await-cmd 15 following block data: .*create_new_age:thorium && data get block 2951 302 2950 Inventory.Items
+await-cmd 20 following block data: .*create_new_age:radioactive_thorium && data get block 2951 302 2950 Inventory.Items
+await-cmd 5 following block data: .*minecraft:iron_nugget && data get block 2951 302 2950 Inventory.Items
+await-cmd 5 following block data: .*create:experience_nugget && data get block 2951 302 2950 Inventory.Items
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 10 following block data: .*create_new_age:radioactive_thorium && data get block 2951 302 2950 Inventory.Items
+await-cmd 5 following block data: .*minecraft:iron_nugget && data get block 2951 302 2950 Inventory.Items
+await-cmd 5 following block data: .*create:experience_nugget && data get block 2951 302 2950 Inventory.Items
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop

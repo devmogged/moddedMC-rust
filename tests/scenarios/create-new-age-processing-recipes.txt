@@ -1,0 +1,96 @@
+# Release material processing using native Create machines, not command-granted outputs.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2862.5 301 2861.5
+await-cmd 30 ^Test passed && execute if loaded 2855 300 2855 if loaded 2869 306 2869
+wait 5
+cmd fill 2855 300 2855 2869 300 2869 minecraft:stone
+cmd fill 2855 301 2855 2869 306 2869 minecraft:air
+await 30 Successfully filled|No blocks were filled
+wait 2
+# Native press produces the two overcharged sheets.
+cmd setblock 2860 301 2862 create:depot
+cmd setblock 2860 303 2862 create:mechanical_press[facing=east]
+cmd setblock 2859 303 2862 create:creative_motor[facing=east]
+await-cmd 10 ^create:creative_motor.*Speed= && kinetics 2859 303 2862
+cmd kinetics 2859 303 2862 128
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with create_new_age:overcharged_iron 1
+await 10 Replaced a slot on tester
+bot use 2860 301 2862
+await-cmd 15 block data: "create_new_age:overcharged_iron_sheet"$ && data get block 2860 301 2862 HeldItem.Item.id
+bot use 2860 301 2862
+await-cmd 5 Found 1 matching item && clear tester create_new_age:overcharged_iron_sheet 0
+cmd item replace entity tester weapon.mainhand with create_new_age:overcharged_gold 1
+await 10 Replaced a slot on tester
+bot use 2860 301 2862
+await-cmd 15 block data: "create_new_age:overcharged_golden_sheet"$ && data get block 2860 301 2862 HeldItem.Item.id
+bot use 2860 301 2862
+await-cmd 5 Found 1 matching item && clear tester create_new_age:overcharged_golden_sheet 0
+# A saw cuts all three released sheet recipes, one sheet into four wires.
+cmd setblock 2864 301 2862 create:creative_motor[facing=east]
+cmd setblock 2865 301 2862 create:mechanical_saw[axis_along_first=true,facing=up,flipped=false]
+cmd setblock 2865 301 2861 create:depot
+await-cmd 10 ^create:mechanical_saw.*Speed= && kinetics 2865 301 2862
+cmd kinetics 2864 301 2862 128
+await-cmd 10 ^create:mechanical_saw.*Speed=128 && kinetics 2865 301 2862
+cmd summon minecraft:item 2865.5 302.25 2862.5 {Item:{id:"create:copper_sheet",count:1},PickupDelay:32767s}
+await-cmd 15 block data: "create_new_age:copper_wire"$ && data get block 2865 301 2861 HeldItem.Item.id
+await-cmd 5 block data: 4$ && data get block 2865 301 2861 HeldItem.Item.count
+cmd tp tester 2865.5 301 2860.5
+cmd item replace entity tester weapon.mainhand with minecraft:air
+wait 0.5
+bot use 2865 301 2861 up
+await-cmd 5 Found 4 matching item && clear tester create_new_age:copper_wire 0
+await-cmd 5 Found no elements matching && data get block 2865 301 2861 HeldItem.Item.id
+cmd summon minecraft:item 2865.5 302.25 2862.5 {Item:{id:"create_new_age:overcharged_iron_sheet",count:1},PickupDelay:32767s}
+await-cmd 15 block data: "create_new_age:overcharged_iron_wire"$ && data get block 2865 301 2861 HeldItem.Item.id
+await-cmd 5 block data: 4$ && data get block 2865 301 2861 HeldItem.Item.count
+cmd item replace entity tester weapon.mainhand with minecraft:air
+await 10 Replaced a slot on tester with \[Air\]
+bot use 2865 301 2861 up
+await-cmd 5 Found 4 matching item && clear tester create_new_age:overcharged_iron_wire 0
+await-cmd 5 Found no elements matching && data get block 2865 301 2861 HeldItem.Item.id
+cmd summon minecraft:item 2865.5 302.25 2862.5 {Item:{id:"create_new_age:overcharged_golden_sheet",count:1},PickupDelay:32767s}
+await-cmd 15 block data: "create_new_age:overcharged_golden_wire"$ && data get block 2865 301 2861 HeldItem.Item.id
+await-cmd 5 block data: 4$ && data get block 2865 301 2861 HeldItem.Item.count
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 10 block data: "create_new_age:overcharged_golden_wire"$ && data get block 2865 301 2861 HeldItem.Item.id
+await-cmd 5 block data: 4$ && data get block 2865 301 2861 HeldItem.Item.count
+cmd item replace entity tester weapon.mainhand with minecraft:air
+await 10 Replaced a slot on tester with \[Air\]
+bot use 2865 301 2861 up
+await-cmd 5 Found 4 matching item && clear tester create_new_age:overcharged_golden_wire 0
+# Native deployer consumes exactly one copper wire and blank circuit.
+cmd setblock 2864 301 2865 create:depot
+cmd setblock 2864 303 2865 create:deployer[axis_along_first=true,facing=down]
+cmd setblock 2863 303 2865 create:creative_motor[facing=east]
+await-cmd 10 ^create:creative_motor.*Speed= && kinetics 2863 303 2865
+cmd kinetics 2863 303 2865 128
+cmd tp tester 2864.5 301 2863.5
+cmd clear tester create_new_age:copper_wire
+cmd item replace entity tester weapon.mainhand with create_new_age:blank_circuit
+await 10 Replaced a slot on tester
+bot use 2864 301 2865
+await-cmd 8 block data: "create_new_age:blank_circuit"$ && data get block 2864 301 2865 HeldItem.Item.id
+cmd item replace entity tester weapon.mainhand with create_new_age:copper_wire 1
+await 10 Replaced a slot on tester
+bot use 2864 303 2865 down
+await-cmd 15 block data: "create_new_age:copper_circuit"$ && data get block 2864 301 2865 HeldItem.Item.id
+await-cmd 5 No items were found && clear tester create_new_age:copper_wire 0
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 10 block data: "create_new_age:copper_circuit"$ && data get block 2864 301 2865 HeldItem.Item.id
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop
