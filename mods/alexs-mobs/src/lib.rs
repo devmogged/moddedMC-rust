@@ -3,6 +3,7 @@ mod desert;
 mod eggs;
 mod equipment;
 mod food;
+mod pack6_food;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     commands::{self, Argument, Node},
@@ -464,6 +465,7 @@ impl Mod for AlexsMobs {
         desert::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
+        pack6_food::register(reg)?;
         equipment::register(reg)?;
         ai.add_goal(
             reg,
