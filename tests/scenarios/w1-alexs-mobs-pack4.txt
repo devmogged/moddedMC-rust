@@ -47,3 +47,6 @@ cmd tag @e[x=1038.5,y=105,z=1038.5,distance=..3,nbt={data:{moddedmc:{mob:"alexsm
 await 15 Added tag 'pack4_5'
 await-cmd 5 following entity data: "alexsmobs:entities/leafcutter_ant"$ && data get entity @e[tag=pack4_5,limit=1] DeathLootTable
 await-cmd 5 ^Test passed && execute if entity @e[tag=pack4_5,nbt={Health:8.0f}]
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

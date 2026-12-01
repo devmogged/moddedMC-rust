@@ -38,6 +38,14 @@ fn random(bound: u64) -> u64 {
 
 type MobNbt = std::collections::HashMap<String, fastnbt::Value>;
 
+fn allow_hurt(_: World<'_>, mob: Entity<'_>, damage: &str, _: f32) -> bool {
+    match mobs::require().ok().and_then(|mobs| mobs.kind(mob)) {
+        Some(desert::ROADRUNNER) => !desert::roadrunner_immune(damage),
+        Some(kind) => !insects::immune(kind, damage),
+        None => true,
+    }
+}
+
 fn mob_nbt(mob: Entity<'_>) -> Option<MobNbt> {
     mobs::require_storage()
         .ok()

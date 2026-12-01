@@ -93,6 +93,10 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             .map_err(missing)?
             .on_use_mob(reg, kind, interact)?;
     }
+    let ai = moddedmc_api::mob_ai::require().map_err(missing)?;
+    for kind in ["alexsmobs:crimson_mosquito", "alexsmobs:cockroach"] {
+        ai.on_hurt(reg, kind, super::allow_hurt)?;
+    }
     for (kind, category, weight, min_count, max_count, biomes) in SPAWNS {
         for biome in *biomes {
             mobs.add_spawn(
@@ -271,6 +275,28 @@ fn interact(click: &mut UseMob<'_>) -> UseResult {
         }
         Some("alexsmobs:cockroach") => maraca(click, mob, held.as_deref()),
         _ => UseResult::Pass,
+    }
+}
+
+pub(super) fn immune(kind: &str, damage: &str) -> bool {
+    let in_tag = |tag| tags::require().is_ok_and(|tags| tags.contains("damage_type", tag, damage));
+    match kind {
+        "alexsmobs:crimson_mosquito" => {
+            matches!(
+                damage,
+                "minecraft:fall" | "minecraft:drown" | "minecraft:in_wall" | "minecraft:lava"
+            ) || in_tag("minecraft:is_fire")
+        }
+        "alexsmobs:cockroach" => {
+            matches!(
+                damage,
+                "minecraft:fall"
+                    | "minecraft:drown"
+                    | "minecraft:in_wall"
+                    | "minecraft:falling_anvil"
+            ) || in_tag("minecraft:is_explosion")
+        }
+        _ => false,
     }
 }
 
