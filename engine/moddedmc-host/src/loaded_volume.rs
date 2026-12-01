@@ -1,6 +1,7 @@
 use moddedmc_api::abi::{self, CollisionBox, Str, WorldRef};
-use pumpkin_data::Block;
-use pumpkin_util::math::{boundingbox::BoundingBox, vector3::Vector3};
+use pumpkin_data::{Block, BlockStateId};
+use pumpkin_util::math::{boundingbox::BoundingBox, position::BlockPos, vector3::Vector3};
+use pumpkin_world::world::BlockFlags;
 
 pub static LOADED_VOLUME: abi::LoadedVolumeV1 = abi::LoadedVolumeV1 {
     size: size_of::<abi::LoadedVolumeV1>(),
@@ -18,6 +19,36 @@ pub static CONTACTS: abi::VolumeContactsV1 = abi::VolumeContactsV1 {
     blocks: contact_blocks,
     entities: contact_entities,
 };
+
+pub static CELL_REPLACE: abi::LoadedCellReplaceV1 = abi::LoadedCellReplaceV1 {
+    size: size_of::<abi::LoadedCellReplaceV1>(),
+    replace: replace_cell,
+};
+
+unsafe extern "C" fn replace_cell(raw: WorldRef, cell: abi::VolumeCell, next: u32) -> bool {
+    // SAFETY: the world is borrowed for the call.
+    let Some(world) = (unsafe { crate::content::world(raw) }).and_then(crate::content::shared)
+    else {
+        return false;
+    };
+    let (Some(expected), Some(next)) = (
+        BlockStateId::from_runtime_id(cell.state),
+        BlockStateId::from_runtime_id(next),
+    ) else {
+        return false;
+    };
+    if expected == next {
+        return false;
+    }
+    world
+        .set_block_state_if(
+            &BlockPos::new(cell.pos.x, cell.pos.y, cell.pos.z),
+            next,
+            BlockFlags::NOTIFY_ALL | BlockFlags::SKIP_DROPS,
+            |current| current == expected,
+        )
+        .is_some()
+}
 
 fn bounding_box(bounds: CollisionBox) -> BoundingBox {
     let [x0, y0, z0] = bounds.min;

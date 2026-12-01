@@ -714,6 +714,16 @@ pub struct VolumeContactsV1 {
     ) -> usize,
 }
 
+pub const LOADED_CELL_REPLACE: &str = "moddedmc:loaded_cell_replace";
+
+#[repr(C)]
+pub struct LoadedCellReplaceV1 {
+    pub size: usize,
+    /// Atomically replace a loaded cell only if the observed state still matches.
+    /// Runs normal block replacement and neighbor notifications, without mining loot.
+    pub replace: unsafe extern "C" fn(WorldRef, VolumeCell, next_state: u32) -> bool,
+}
+
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct ShapeBox {

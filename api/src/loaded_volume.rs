@@ -11,6 +11,9 @@ pub struct RotatedVolume(&'static abi::LoadedVolumeV2);
 #[derive(Clone, Copy)]
 pub struct Contacts(&'static abi::VolumeContactsV1);
 
+#[derive(Clone, Copy)]
+pub struct CellReplace(&'static abi::LoadedCellReplaceV1);
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Inspection {
     pub blocked: bool,
@@ -31,6 +34,20 @@ pub fn require_rotated() -> Result<RotatedVolume, InterfaceUnavailable> {
 pub fn require_contacts() -> Result<Contacts, InterfaceUnavailable> {
     // SAFETY: this is the published table for moddedmc:volume_contacts v1.
     unsafe { require_interface(abi::VOLUME_CONTACTS, 1) }.map(Contacts)
+}
+
+pub fn require_cell_replace() -> Result<CellReplace, InterfaceUnavailable> {
+    // SAFETY: this is the published table for moddedmc:loaded_cell_replace v1.
+    unsafe { require_interface(abi::LOADED_CELL_REPLACE, 1) }.map(CellReplace)
+}
+
+impl CellReplace {
+    /// Replaces exactly the state observed by a contact query, even across
+    /// block types (e.g. ice to water). A stale or unloaded cell returns false.
+    pub fn replace(self, world: World<'_>, cell: abi::VolumeCell, next_state: u32) -> bool {
+        // SAFETY: the world is borrowed for this call.
+        unsafe { (self.0.replace)(world.raw(), cell, next_state) }
+    }
 }
 
 impl Contacts {
