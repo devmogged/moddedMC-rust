@@ -67,6 +67,14 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             },
             &defaults,
         )?;
+        crate::INTERACTION
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .item_use_animation(
+                registry,
+                &format!("create:{path}"),
+                crate::logistics_package_entity::CHARGE_TICKS,
+            )?;
     }
     defaults_api.add_item(
         registry,
@@ -235,7 +243,7 @@ pub(crate) fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
             .player
             .is_some_and(|player| player.flags() & ENTITY_SNEAKING != 0)
     {
-        return ItemUseResult::Pass;
+        return crate::logistics_package_entity::charge_use(context);
     }
     let Some(payload) = context.stack.read().and_then(|bytes| open_payload(&bytes)) else {
         return ItemUseResult::Pass;

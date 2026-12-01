@@ -102,9 +102,17 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   placement debits the hand, an occupied selected slot prevents pickup,
   the loaded actor/display reappear after restart, and exact package contents
   return once to the selected slot. The actor is not yet a full living package:
-  thrown/dropped item conversion, damage, water destruction, stacking collision,
+  dropped item conversion, damage, water destruction, stacking collision,
   per-hand pickup, spawn-egg opening, transport centering and real-client
   visual parity remain. The actor/player transaction is not crash-atomic.
+  Charged throwing uses the release's charge curve, 0.1 cutoff and initial
+  position/motion; survival consumes one package only after successful spawn.
+  `create-logistics-package-throw.txt` passed with SHA-256
+  `0199E4B1C882B0737BBFD8FEC3CCA711DBA80A1834993403114794AF60B52E91`:
+  a fully charged package reached a solid wall and its exact addressed stack
+  was retrieved after restart. The host uses the generic eating animation
+  and a 65,535-tick timer, not the released bow animation and 72,000 ticks.
+  Host hand, damage, dropped-item and animation parity is tracked in #418.
 - First implementation slice: 36 Packager/Re-Packager block states, package payloads,
   address matching, redstone packaging, manual intake and pickup, fragmented order
   reassembly and persisted output queue. Unit-verified; fresh server and restart
