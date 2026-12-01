@@ -19,6 +19,73 @@ pub const SERPENT: &str = "alexsmobs:bone_serpent";
 pub const ANACONDA_MELEE: u64 = 5001;
 pub const ANACONDA_PREY: u64 = 5002;
 pub const ANACONDA_RETALIATION: u64 = 5003;
+pub const KOMODO_SPIT: u64 = 5004;
+
+fn spit_interval() -> u32 {
+    24000 + super::random(12000) as u32
+}
+
+// Count only ticks spent loaded and adult, like EntityKomodoDragon.tick.
+// Until the per-entity tick ABI lands, this runs as an always-active goal;
+// world time accounts for the alternating selector cadence.
+fn spit_tick(world: World<'_>, mob: Entity<'_>) {
+    let (Ok(mobs), Some(now), Some(view)) = (mobs::require(), world.game_time(), mob.view()) else {
+        return;
+    };
+    let saved = mobs.state(mob).unwrap_or_default();
+    let (mut remaining, last, mut baby, sample_at) = if saved.len() == 24 {
+        (
+            u32::from_le_bytes(saved[..4].try_into().unwrap()),
+            i64::from_le_bytes(saved[4..12].try_into().unwrap()),
+            u32::from_le_bytes(saved[12..16].try_into().unwrap()),
+            i64::from_le_bytes(saved[16..24].try_into().unwrap()),
+        )
+    } else {
+        (spit_interval(), now - 1, 0, 0)
+    };
+    let elapsed = now.saturating_sub(last).clamp(0, 2) as u32;
+    if elapsed == 0 {
+        return;
+    }
+    let was_baby = baby > 0;
+    let sample_at = if now >= sample_at || now < sample_at - 20 {
+        let Some(nbt) = super::mob_nbt(mob) else {
+            return;
+        };
+        baby = match nbt.get("Age") {
+            Some(fastnbt::Value::Int(age)) if *age < 0 => age.unsigned_abs(),
+            _ => 0,
+        };
+        now + 20
+    } else {
+        baby = baby.saturating_sub(elapsed);
+        sample_at
+    };
+    if !was_baby && baby == 0 {
+        remaining = remaining.saturating_sub(elapsed);
+        if remaining == 0 {
+            let stack = super::MobNbt::from([
+                (
+                    "id".into(),
+                    fastnbt::Value::String("alexsmobs:komodo_spit".into()),
+                ),
+                ("count".into(), fastnbt::Value::Int(1)),
+            ]);
+            if let (Ok(api), Ok(bytes)) =
+                (moddedmc_api::stacks::require(), fastnbt::to_bytes(&stack))
+                && api.spawn(world, view.position, [0.; 3], &bytes).is_some()
+            {
+                remaining = spit_interval();
+            }
+        }
+    }
+    let mut bytes = [0; 24];
+    bytes[..4].copy_from_slice(&remaining.to_le_bytes());
+    bytes[4..12].copy_from_slice(&now.to_le_bytes());
+    bytes[12..16].copy_from_slice(&baby.to_le_bytes());
+    bytes[16..].copy_from_slice(&sample_at.to_le_bytes());
+    mobs.set_state(mob, &bytes);
+}
 
 // Target identity is persisted with the timer so a reused runtime ID cannot
 // inherit a constriction or an unfinished targeting decision.
@@ -319,6 +386,12 @@ fn anaconda_target(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> b
 
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     match key {
+        KOMODO_SPIT => {
+            if phase == goal_phase::TICK {
+                spit_tick(world, mob);
+            }
+            matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
+        }
         ANACONDA_MELEE => anaconda_combat(phase, world, mob),
         ANACONDA_PREY | ANACONDA_RETALIATION => anaconda_target(phase, key, world, mob),
         _ => false,
@@ -442,6 +515,58 @@ pub fn owns(kind: &str) -> bool {
     SPECIES.iter().any(|s| s.kind == kind)
 }
 
+fn item_defaults(id: &str, carrier: &str) -> Option<Vec<u8>> {
+    use fastnbt::Value;
+    fn text(s: &str) -> Value {
+        Value::String(s.into())
+    }
+    fn compound(entries: impl IntoIterator<Item = (&'static str, Value)>) -> Value {
+        Value::Compound(entries.into_iter().map(|(k, v)| (k.into(), v)).collect())
+    }
+    let components = match id {
+        "alexsmobs:bone_serpent_tooth" => compound([(
+            "minecraft:damage_resistant",
+            compound([("types", text("#minecraft:is_fire"))]),
+        )]),
+        "alexsmobs:tarantula_hawk_elytra" => compound([
+            ("minecraft:max_damage", Value::Int(800)),
+            ("minecraft:rarity", text("uncommon")),
+            (
+                "minecraft:enchantable",
+                compound([("value", Value::Int(5))]),
+            ),
+            (
+                "minecraft:repairable",
+                compound([("items", text("alexsmobs:tarantula_hawk_wing_fragment"))]),
+            ),
+            (
+                "minecraft:attribute_modifiers",
+                Value::List(vec![compound([
+                    ("type", text("minecraft:armor")),
+                    ("id", text("alexsmobs:tarantula_hawk_elytra/armor")),
+                    ("amount", Value::Double(3.)),
+                    ("operation", text("add_value")),
+                    ("slot", text("chest")),
+                ])]),
+            ),
+            (
+                "minecraft:equippable",
+                compound([
+                    ("slot", text("chest")),
+                    ("equip_sound", text("minecraft:item.armor.equip_leather")),
+                    ("asset_id", text("minecraft:elytra")),
+                ]),
+            ),
+        ]),
+        _ => return None,
+    };
+    fastnbt::to_bytes(&super::MobNbt::from([
+        ("id".into(), text(carrier)),
+        ("components".into(), components),
+    ]))
+    .ok()
+}
+
 fn block_at(world: World<'_>, pos: Pos) -> Option<String> {
     let mut state = [0];
     if !world.read(&[pos], &mut state) {
@@ -497,7 +622,7 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
             }
             // The release checks for air above the lava column. Limit the
             // search to the loaded world and fail closed on unavailable data.
-            for y in pos.y..pos.y.saturating_add(384) {
+            for y in pos.y.saturating_add(1)..pos.y.saturating_add(384) {
                 let at = Pos { y, ..pos };
                 if !lava(world, at) {
                     return block_at(world, at).is_some_and(|id| {
@@ -602,21 +727,33 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             "minecraft:item/leather",
         ),
     ] {
-        items.add_item(
-            reg,
-            &Item {
-                id,
-                display_name,
-                carrier,
-                model,
-            },
-        )?;
+        let item = Item {
+            id,
+            display_name,
+            carrier,
+            model,
+        };
+        if let Some(defaults) = item_defaults(id, carrier) {
+            items::require_defaults()
+                .map_err(missing)?
+                .add_item(reg, &item, &defaults)?;
+        } else {
+            items.add_item(reg, &item)?;
+        }
     }
     let effects = effects::require().map_err(missing)?;
-    items.item_durability(reg, "alexsmobs:tarantula_hawk_elytra", 800)?;
     effects.on_effect(reg, KOMODO, super::effect_veto)?;
     effects.on_effect(reg, SERPENT, super::effect_veto)?;
     let ai = mob_ai::require().map_err(missing)?;
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: KOMODO,
+            key: KOMODO_SPIT,
+            priority: 0,
+            controls: 0,
+        },
+    )?;
     for (key, priority, controls) in [
         (ANACONDA_MELEE, 2, goal_control::MOVE | goal_control::LOOK),
         (ANACONDA_PREY, 1, goal_control::TARGET),
@@ -641,6 +778,41 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn released_equipment_defaults_keep_fire_resistance_and_chest_armor() {
+        use fastnbt::Value;
+        let tooth: super::super::MobNbt = fastnbt::from_bytes(
+            &item_defaults("alexsmobs:bone_serpent_tooth", "minecraft:bone").unwrap(),
+        )
+        .unwrap();
+        let Value::Compound(components) = &tooth["components"] else {
+            panic!("expected components");
+        };
+        let Value::Compound(resistance) = &components["minecraft:damage_resistant"] else {
+            panic!("expected resistance");
+        };
+        assert_eq!(
+            resistance["types"],
+            Value::String("#minecraft:is_fire".into())
+        );
+        let elytra: super::super::MobNbt = fastnbt::from_bytes(
+            &item_defaults("alexsmobs:tarantula_hawk_elytra", "minecraft:elytra").unwrap(),
+        )
+        .unwrap();
+        let Value::Compound(components) = &elytra["components"] else {
+            panic!("expected components");
+        };
+        assert_eq!(components["minecraft:max_damage"], Value::Int(800));
+        let Value::List(modifiers) = &components["minecraft:attribute_modifiers"] else {
+            panic!("expected modifiers");
+        };
+        let Value::Compound(armor) = &modifiers[0] else {
+            panic!("expected armor");
+        };
+        assert_eq!(armor["amount"], Value::Double(3.));
+        assert_eq!(armor["slot"], Value::String("chest".into()));
+    }
 
     #[test]
     fn constriction_obeys_grace_period_and_health_caps() {

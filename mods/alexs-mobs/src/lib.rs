@@ -253,7 +253,10 @@ fn burning(mob: Entity<'_>) -> bool {
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if matches!(
         key,
-        pack5::ANACONDA_MELEE | pack5::ANACONDA_PREY | pack5::ANACONDA_RETALIATION
+        pack5::ANACONDA_MELEE
+            | pack5::ANACONDA_PREY
+            | pack5::ANACONDA_RETALIATION
+            | pack5::KOMODO_SPIT
     ) {
         return pack5::goal(phase, key, world, mob);
     }
@@ -415,6 +418,7 @@ fn effect_veto(_: World<'_>, mob: Entity<'_>, effect: &str, _: i32, _: u8) -> bo
 impl Mod for AlexsMobs {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         items::require()?;
+        items::require_defaults()?;
         let content = content::require()?;
         content.require_extension(WorldExtension::GameTime)?;
         content.require_extension(WorldExtension::FluidId)?;
