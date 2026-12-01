@@ -7,6 +7,7 @@ mod craft;
 mod destructor;
 mod detector;
 mod disk;
+mod grid_preferences;
 mod matrix;
 mod matrix_menu;
 mod monitor;
@@ -127,28 +128,6 @@ static NEXT_SESSION: AtomicU64 = AtomicU64::new(0x5253_0000_0000_0001);
 static OPERATIONS: Mutex<()> = Mutex::new(());
 static SESSIONS: LazyLock<Mutex<HashMap<u64, Session>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
-/// The Grid view type per player; the source keeps it in client config.
-static VIEW_TYPES: LazyLock<Mutex<HashMap<String, stack::ViewType>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
-
-fn view_type(player: &str) -> stack::ViewType {
-    VIEW_TYPES
-        .lock()
-        .ok()
-        .and_then(|views| views.get(player).copied())
-        .unwrap_or_default()
-}
-/// The Grid sorting type and direction per player, also client config in the source.
-static SORTINGS: LazyLock<Mutex<HashMap<String, (stack::Sort, stack::Direction)>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
-
-fn sorting(player: &str) -> (stack::Sort, stack::Direction) {
-    SORTINGS
-        .lock()
-        .ok()
-        .and_then(|sortings| sortings.get(player).copied())
-        .unwrap_or_default()
-}
 /// Loaded automation sites; rebuilt from ordered block events each start.
 static PORTS: LazyLock<Mutex<HashMap<String, HashMap<Pos, u64>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -228,6 +207,7 @@ impl Opened {
 struct RefinedStorage;
 impl Mod for RefinedStorage {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        grid_preferences::require()?;
         let content = content::require()?;
         content.require_extension(WorldExtension::Dimension)?;
         content.require_extension(WorldExtension::ContentEntityTransaction)?;
@@ -264,6 +244,7 @@ impl Mod for RefinedStorage {
         Ok(())
     }
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        grid_preferences::register(reg)?;
         let early = *EARLY.get().ok_or(RegistrationError::InvalidDefinition)?;
         blocks::register(early.content, reg)?;
         early
@@ -1190,7 +1171,8 @@ fn show_view(
                     });
                 }
             }
-            let view = view_type(player.name());
+            let preferences = grid_preferences::get(world, player);
+            let view = preferences.view;
             requests.retain(|record| {
                 view.accepts(
                     craftable
@@ -1198,7 +1180,7 @@ fn show_view(
                         .any(|output| output.same_item(&record.sample)),
                 )
             });
-            let (sort, direction) = sorting(player.name());
+            let (sort, direction) = (preferences.sort, preferences.direction);
             stack::sort_requests(&mut requests, sort, direction);
             slots[50] = Stack::of(view.icon())
                 .and_then(|icon| decorated(&icon, Some(view.name()), &[], false));
@@ -2523,23 +2505,13 @@ fn action(ctx: Action<'_>) {
                 let _ = show(&ctx.player, ctx.world, session.site, page, session.opened);
                 return;
             }
-            if ctx.tag == VIEW_TYPE {
-                if let Ok(mut views) = VIEW_TYPES.lock() {
-                    let view = views.entry(ctx.player.name().to_owned()).or_default();
-                    *view = view.toggle();
-                }
-                let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
-                return;
-            }
-            if ctx.tag == SORTING_TYPE || ctx.tag == SORTING_DIRECTION {
-                if let Ok(mut sortings) = SORTINGS.lock() {
-                    let (sort, direction) =
-                        sortings.entry(ctx.player.name().to_owned()).or_default();
-                    if ctx.tag == SORTING_TYPE {
-                        *sort = sort.toggle();
-                    } else {
-                        *direction = direction.toggle();
-                    }
+            if matches!(ctx.tag, VIEW_TYPE | SORTING_TYPE | SORTING_DIRECTION) {
+                if !grid_preferences::update(ctx.world, &ctx.player, |prefs| match ctx.tag {
+                    VIEW_TYPE => prefs.view = prefs.view.toggle(),
+                    SORTING_TYPE => prefs.sort = prefs.sort.toggle(),
+                    _ => prefs.direction = prefs.direction.toggle(),
+                }) {
+                    ctx.player.action_bar("Grid preference could not be saved");
                 }
                 let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
                 return;
@@ -2762,7 +2734,10 @@ fn action(ctx: Action<'_>) {
             // A craftable entry with nothing stored opens the request screen, and
             // so does any in the autocraftable view, standing in for the
             // source's Ctrl+click, which a server menu cannot see.
-            if record.total == 0 || view_type(ctx.player.name()) == stack::ViewType::Autocraftable {
+            if record.total == 0
+                || grid_preferences::get(ctx.world, &ctx.player).view
+                    == stack::ViewType::Autocraftable
+            {
                 let _ = show_view(
                     &ctx.player,
                     ctx.world,
