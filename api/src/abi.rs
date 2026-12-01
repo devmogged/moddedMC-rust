@@ -2252,7 +2252,24 @@ pub struct CraftingV1 {
     pub cooking_recipe: unsafe extern "C" fn(WorldRef, u8, Str, Sink) -> bool,
     /// Native fuel duration for the same cooking kind; key 0 is the remainder.
     pub cooking_fuel: unsafe extern "C" fn(u8, Str, Sink) -> u32,
+    /// Native anvil preview or paid transaction. Empty addition means no second input.
+    /// When rename is false, preserve the input name. Otherwise name may be empty to clear it.
+    /// The callback receives result, level cost, and both consumed counts. With pay=true,
+    /// a true callback commits the caller's record and the host debits the player's levels.
+    pub anvil: unsafe extern "C" fn(
+        PlayerRef,
+        Str,
+        Str,
+        bool,
+        Str,
+        bool,
+        *mut c_void,
+        AnvilCommitFn,
+    ) -> bool,
 }
+
+/// Called synchronously at most once. False must leave the caller's record unchanged.
+pub type AnvilCommitFn = unsafe extern "C" fn(*mut c_void, Str, i32, u8, u8) -> bool;
 
 /// Finishes a matched crafting recipe like a Java recipe overriding `assemble` and
 /// `getRemainingItems`. `grid` holds `count` saved stacks in slot order (empty for an

@@ -39,6 +39,38 @@ pub struct CookingRecipe {
     pub experience: f32,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AnvilResult {
+    pub result: Vec<u8>,
+    pub levels: i32,
+    pub base_count: u8,
+    pub addition_count: u8,
+}
+
+unsafe extern "C" fn anvil_callback<F: FnOnce(AnvilResult) -> bool>(
+    ctx: *mut std::ffi::c_void,
+    result: abi::Str,
+    levels: i32,
+    base_count: u8,
+    addition_count: u8,
+) -> bool {
+    guard("anvil transaction", false, || {
+        if result.len == 0 || levels <= 0 || base_count == 0 {
+            return false;
+        }
+        // SAFETY: callback and result bytes are borrowed for the synchronous call.
+        let callback = unsafe { &mut *ctx.cast::<Option<F>>() }.take();
+        callback.is_some_and(|callback| {
+            callback(AnvilResult {
+                result: unsafe { result.bytes() }.to_vec(),
+                levels,
+                base_count,
+                addition_count,
+            })
+        })
+    })
+}
+
 unsafe extern "C" fn cooking_match(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
     // SAFETY: caller supplies its local recipe and the sink's borrowed bytes.
     let (recipe, value) = unsafe { (&mut *ctx.cast::<CookingRecipe>(), value.bytes()) };
@@ -208,6 +240,75 @@ fn collect_choices(
 }
 
 impl Crafting {
+    /// Query the native anvil without consuming inputs or experience.
+    pub fn anvil_result(
+        self,
+        player: Player<'_>,
+        base: &[u8],
+        addition: &[u8],
+        name: Option<&str>,
+    ) -> Option<AnvilResult> {
+        let mut result = None;
+        self.anvil_call(player, base, addition, name, false, |value| {
+            result = Some(value);
+            true
+        })
+        .then_some(result)
+        .flatten()
+    }
+
+    /// Recompute the result and debit native experience levels only if the caller
+    /// commits the supplied result and ingredient debits. The callback must use
+    /// nonblocking persistence and must not call any experience operation.
+    pub fn anvil_commit(
+        self,
+        player: Player<'_>,
+        base: &[u8],
+        addition: &[u8],
+        name: Option<&str>,
+        commit: impl FnOnce(AnvilResult) -> bool,
+    ) -> bool {
+        self.anvil_call(player, base, addition, name, true, commit)
+    }
+
+    fn anvil_call<F: FnOnce(AnvilResult) -> bool>(
+        self,
+        player: Player<'_>,
+        base: &[u8],
+        addition: &[u8],
+        name: Option<&str>,
+        pay: bool,
+        callback: F,
+    ) -> bool {
+        let Some(table) = self.0.upto(offset_of!(abi::CraftingV1, anvil)) else {
+            return false;
+        };
+        let mut callback = Some(callback);
+        // SAFETY: the table prefix covers anvil and all inputs/callback are borrowed.
+        unsafe {
+            ((&raw const (*table).anvil).read())(
+                player.raw,
+                abi::Str::new(base),
+                abi::Str::new(addition),
+                name.is_some(),
+                abi::Str::from(name.unwrap_or_default()),
+                pay,
+                (&raw mut callback).cast(),
+                anvil_callback::<F>,
+            )
+        }
+    }
+
+    pub fn require_anvil(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::CraftingV1, anvil))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:crafting.anvil",
+                version: 1,
+            })
+    }
+
     pub fn cooking_recipe(
         self,
         world: World<'_>,
