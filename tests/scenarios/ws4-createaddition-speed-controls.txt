@@ -1,0 +1,51 @@
+# Release value-box faces and signed/unsigned limits, stock-client click fallback.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1025.5 101 1025.5
+await-cmd 30 Test passed && execute if loaded 1021 99 1021 if loaded 1033 108 1033
+cmd fill 1021 100 1021 1033 108 1033 minecraft:air
+cmd fill 1021 99 1021 1033 99 1033 minecraft:stone
+cmd setblock 1025 100 1024 createaddition:electric_motor[facing=north,powered=false]
+cmd setblock 1024 100 1024 createaddition:creative_energy
+cmd setblock 1025 100 1027 createaddition:electric_pump[facing=north,powered=false,waterlogged=false]
+cmd setblock 1026 100 1027 createaddition:creative_energy
+await-cmd 8 active=true set_rpm=32 rpm=-32 && createaddition_energy 1025 100 1024
+bot use 1025 100 1024 south main 0.75 0.5 1
+await-cmd 8 active=true set_rpm=33 rpm=-33 && createaddition_energy 1025 100 1024
+bot use 1025 100 1024 north main 0.25 0.5 0
+wait 0.5
+await-cmd 5 block data: 33$ && data get block 1025 100 1024 ScrollValue
+cmd createaddition_energy 1025 100 1024 1
+await-cmd 8 active=true set_rpm=1 rpm=-1 && createaddition_energy 1025 100 1024
+bot use 1025 100 1024 south main 0.25 0.5 1
+await-cmd 8 active=true set_rpm=-1 rpm=1 && createaddition_energy 1025 100 1024
+bot input sneak
+wait 0.5
+bot use 1025 100 1024 south main 0.25 0.5 1
+wait 0.5
+bot input none
+await-cmd 8 active=true set_rpm=-17 rpm=17 && createaddition_energy 1025 100 1024
+await-cmd 8 active=true set_rpm=32 rpm=32 && createaddition_energy 1025 100 1027
+bot use 1025 100 1027 west main 0 0.5 0.25
+await-cmd 8 active=true set_rpm=31 rpm=31 && createaddition_energy 1025 100 1027
+bot use 1025 100 1027 north main 0.25 0.5 0
+wait 0.5
+await-cmd 5 block data: 31$ && data get block 1025 100 1027 ScrollValue
+cmd createaddition_energy 1025 100 1027 1
+bot use 1025 100 1027 west main 0 0.5 0.25
+await-cmd 8 active=false set_rpm=0 rpm=0 && createaddition_energy 1025 100 1027
+bot use 1025 100 1027 west main 0 0.5 0.75
+await-cmd 8 active=true set_rpm=1 rpm=1 && createaddition_energy 1025 100 1027
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+await-cmd 8 active=true set_rpm=-17 rpm=17 && createaddition_energy 1025 100 1024
+await-cmd 8 active=true set_rpm=1 rpm=1 && createaddition_energy 1025 100 1027
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop

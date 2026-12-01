@@ -1,0 +1,78 @@
+# Released stationary wrench orientation, stored data, and shared pickup.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1025.5 101 1025.5
+await-cmd 30 Test passed && execute if loaded 1021 99 1021 if loaded 1032 108 1032
+cmd fill 1021 100 1021 1032 108 1032 minecraft:air
+cmd fill 1021 99 1021 1032 99 1032 minecraft:stone
+cmd setblock 1024 100 1024 createaddition:portable_energy_interface[facing=north]
+cmd setblock 1026 100 1024 createaddition:tesla_coil[facing=north,powered=false]
+cmd data merge block 1026 100 1024 {energy:1234}
+await-cmd 5 block data: 1234$ && data get block 1026 100 1024 energy
+cmd setblock 1024 100 1026 createaddition:rolling_mill[facing=east]
+cmd summon minecraft:item 1024.5 102 1026.5 {Item:{id:"minecraft:copper_ingot",count:2},PickupDelay:32767s}
+await-cmd 8 ^1024, 100, 1026 has the following block data: .*count: 2, id: "minecraft:copper_ingot" && data get block 1024 100 1026 InputInventory
+cmd setblock 1026 100 1026 createaddition:modular_accumulator
+cmd data merge block 1026 100 1026 {EnergyContent:{energy:123456}}
+cmd setblock 1025 100 1028 createaddition:digital_adapter
+cmd setblock 1025 100 1023 createaddition:barbed_wire[facing=north,vertical=true,waterlogged=false]
+cmd setblock 1027 100 1025 createaddition:liquid_blaze_burner[blaze=smouldering,facing=east]
+cmd item replace entity tester hotbar.0 with create:wrench
+bot hotbar 0
+bot use 1024 100 1024 up
+await-cmd 5 Test passed && execute if block 1024 100 1024 createaddition:portable_energy_interface[facing=east]
+bot use 1026 100 1024 up
+await-cmd 5 Test passed && execute if block 1026 100 1024 createaddition:tesla_coil[facing=east,powered=false]
+await-cmd 5 block data: 1234$ && data get block 1026 100 1024 energy
+bot use 1024 100 1026 up
+await-cmd 5 Test passed && execute if block 1024 100 1026 createaddition:rolling_mill[facing=south]
+await-cmd 5 ^1024, 100, 1026 has the following block data: .*count: 2, id: "minecraft:copper_ingot" && data get block 1024 100 1026 InputInventory
+bot use 1024 100 1026 east
+await-cmd 5 Test passed && execute if block 1024 100 1026 createaddition:rolling_mill[facing=south]
+bot use 1026 100 1026 up
+await-cmd 5 block data: 123456$ && data get block 1026 100 1026 EnergyContent.energy
+bot use 1025 100 1028 up
+await-cmd 5 Test passed && execute if block 1025 100 1028 createaddition:digital_adapter
+bot use 1025 100 1023 up
+await-cmd 5 Test passed && execute if block 1025 100 1023 createaddition:barbed_wire[facing=east,vertical=true,waterlogged=false]
+bot use 1027 100 1025 up
+await-cmd 5 Test passed && execute if block 1027 100 1025 createaddition:liquid_blaze_burner[blaze=smouldering,facing=south]
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1025.5
+await-cmd 8 Test passed && execute if block 1024 100 1024 createaddition:portable_energy_interface[facing=east] if block 1026 100 1024 createaddition:tesla_coil[facing=east,powered=false] if block 1024 100 1026 createaddition:rolling_mill[facing=south] if block 1025 100 1023 createaddition:barbed_wire[facing=east,vertical=true,waterlogged=false] if block 1027 100 1025 createaddition:liquid_blaze_burner[blaze=smouldering,facing=south]
+await-cmd 5 block data: 1234$ && data get block 1026 100 1024 energy
+await-cmd 5 block data: 123456$ && data get block 1026 100 1026 EnergyContent.energy
+await-cmd 5 ^1024, 100, 1026 has the following block data: .*count: 2, id: "minecraft:copper_ingot" && data get block 1024 100 1026 InputInventory
+cmd gamemode survival tester
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create:wrench
+bot hotbar 0
+bot input sneak
+wait 0.5
+bot use 1024 100 1024 up
+bot use 1026 100 1024 up
+bot use 1024 100 1026 up
+bot use 1026 100 1026 up
+bot use 1025 100 1028 up
+bot use 1025 100 1023 up
+bot use 1027 100 1025 up
+bot input none
+await-cmd 8 Test passed && execute if block 1024 100 1024 minecraft:air if block 1026 100 1024 minecraft:air if block 1024 100 1026 minecraft:air if block 1026 100 1026 minecraft:air if block 1025 100 1028 minecraft:air if block 1025 100 1023 minecraft:air if block 1027 100 1025 minecraft:air
+await-cmd 5 Found 1 matching && clear tester createaddition:portable_energy_interface 0
+await-cmd 5 Found 1 matching && clear tester createaddition:tesla_coil 0
+await-cmd 5 Found 1 matching && clear tester createaddition:rolling_mill 0
+await-cmd 5 Found 1 matching && clear tester createaddition:modular_accumulator 0
+await-cmd 5 Found 1 matching && clear tester createaddition:digital_adapter 0
+await-cmd 5 Found 1 matching && clear tester createaddition:barbed_wire 0
+await-cmd 5 Found 1 matching && clear tester create:blaze_burner 0
+await-cmd 5 Found 1 matching && clear tester createaddition:straw 0
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop

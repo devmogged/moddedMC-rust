@@ -310,3 +310,41 @@ Cross-DLL New Age consumer acceptance is pending; no new states or host ABI
 fields. Consumers must validate stack identity/count and guard the preimage
 before committing and debiting the source. This is not arbitrary Forge FE
 capability discovery.
+
+RPM control checkpoint: the rear motor face and the pump's perpendicular
+faces expose signed and unsigned speed adjustment respectively, using the
+stock-client click convention (sneak for coarse steps). The motor's released
+settings board skips zero; the pump allows zero. The fresh full-package
+`ws4-createaddition-speed-controls.txt` scenario passed on base da04d967,
+including 32 to 33 RPM, rejection of the shaft face, signed 1 to -1 crossing,
+coarse -17, pump stop at 0 and resume at 1, and both settings after restart.
+No new states. Log `run/additions-speed-controls-v2/scenario.log`; shared
+engine ef6410af9d14, port 25610, seed 20261126. Create SHA-256
+`0c1cd341df66fc33a56f9de0ba97dfcf08ab5eea6a071f57022e843d67aa281a`;
+Additions SHA-256 `3fc7fa1c074261e5ea7154e309f20d85465460530501e010782ae65065db37b0`.
+The original Create scroll/settings UI and visual feedback still need a
+companion client; the stock click convention is not identical to that UI.
+
+Wet pump wrench checkpoint: `ws4-createaddition-pump-wrench-flow.txt` passed
+on base da04d967 with the existing wrench implementation. A waterlogged
+pump at 128 RPM moved 1250 mB east, reversed via the wrench and returned
+all 1250 mB west; the opposite tank was empty after each transfer. Restart
+preserved west-facing waterlogged state and RPM, and another wrench click
+returned all water east. Shared engine ef6410af9d14, port 25610, seed 20261126;
+log `run/additions-pump-reverse-v1/scenario.log`. Create SHA-256
+`0c1cd341df66fc33a56f9de0ba97dfcf08ab5eea6a071f57022e843d67aa281a`;
+Additions SHA-256 `54973cc16abd184e24733d1906ce66ceba025d6e96acfc4d55e334d3eb51578e`.
+This build was taken from the base before the speed-control patch, which does
+not change wrench rotation. Client sound and visual checks remain.
+
+Additional wrench checkpoint: `ws4-createaddition-extra-wrench.txt` passed
+portable interface and Tesla directional rotation, horizontal rolling mill,
+barbed wire and liquid burner rotation, and accumulator/digital adapter no-op.
+Tesla FE 1234, accumulator FE 123456 and two rolling mill copper inputs
+survived rotation and restart. Survival sneak-wrench returned one of each
+applicable block and the original blaze burner plus straw for the liquid
+burner. No new states. Log `run/additions-extra-wrench-v1/scenario.log`;
+shared engine ef6410af9d14, port 25610, seed 20261126, base da04d967.
+Additions SHA-256 `8b90b27d68f97d1fe534da14fbef0d521b7a61ffd84bf6ffcac91b027d30d2a2`;
+Create SHA-256 `0c1cd341df66fc33a56f9de0ba97dfcf08ab5eea6a071f57022e843d67aa281a`.
+Connector/relay custom wire refunds and client sound fidelity remain separate.

@@ -2,6 +2,13 @@
   "values": [
     "createaddition:electric_motor",
     "createaddition:alternator",
-    "createaddition:electric_pump"
+    "createaddition:electric_pump",
+    "createaddition:portable_energy_interface",
+    "createaddition:tesla_coil",
+    "createaddition:rolling_mill",
+    "createaddition:barbed_wire",
+    "createaddition:modular_accumulator",
+    "createaddition:digital_adapter",
+    "createaddition:liquid_blaze_burner"
   ]
 }

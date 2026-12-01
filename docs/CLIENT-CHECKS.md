@@ -575,7 +575,19 @@ native speed and expiry have passed the bot scenario.
 Stationary wrench: rotate a motor and alternator around each clicked axis,
 reverse a wet and dry electric pump, and verify the correct shaft/pipe model,
 sound, live pressure direction, and survival sneak pickup. The bot verified
-dry rotation, signed motor speed, pump RPM, restart and item counts.
+dry rotation, signed motor speed, pump RPM, restart and item counts. A separate
+wet pump bot scenario also verified live 1250 mB transfers in both directions
+with restart persistence; visual and sound fidelity still need client checks.
+
+Additional stationary wrench: bot checks cover portable interface, Tesla,
+rolling mill, barbed wire and liquid burner orientation plus accumulator and
+digital adapter no-op and survival pickup. Compare the source wrench sounds,
+rendered rotations and liquid burner loot in a real client.
+
+Motor/pump value boxes: compare the motor rear-face and pump perpendicular-face
+controls against the released settings board. Stock-client left/right clicks
+and sneak coarse adjustment pass the bot scenario; original scroll interaction,
+value-box appearance and feedback sounds remain client checks.
 
 ## Create Enchantment Industry 2.5.4 (issue #69; pending)
 

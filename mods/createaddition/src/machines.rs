@@ -64,6 +64,39 @@ enum Kind {
 }
 
 impl Kind {
+    /// The release has a rear value box on the motor and perpendicular boxes
+    /// on the pump. Stock clients use the two halves of those faces.
+    fn speed_adjustment(self, face: u8, hit: [f32; 3]) -> Option<bool> {
+        if face > 5 {
+            return None;
+        }
+        let facing = match self {
+            Self::Motor { facing, .. } if face == facing ^ 1 => facing,
+            Self::Pump { facing, .. } if axis(face) != axis(facing) => facing,
+            _ => return None,
+        };
+        let (coordinate, positive) = match face {
+            0 | 1 => (hit[if axis(facing) == 0 { 2 } else { 0 }], face == 1),
+            2 | 3 => (hit[0], face == 3),
+            _ => (hit[2], face == 4),
+        };
+        coordinate
+            .is_finite()
+            .then_some((coordinate >= 0.5) == positive)
+    }
+
+    fn adjusted_rpm(self, current: i32, increase: bool, coarse: bool) -> i32 {
+        let direction = if increase { 1 } else { -1 };
+        let step = if coarse { 16 } else { 1 };
+        let pump = matches!(self, Self::Pump { .. });
+        let next = current
+            .saturating_add(direction * step)
+            .clamp(if pump { 0 } else { -256 }, 256);
+        // KineticScrollValueBehaviour selects a magnitude of at least one;
+        // the pump uses the ordinary unsigned ScrollValueBehaviour instead.
+        if !pump && next == 0 { direction } else { next }
+    }
+
     /// DirectionalKineticBlock uses IWrenchable's axis rotation. PumpBlock
     /// overrides it with an unconditional facing reversal.
     fn wrenched(self, face: u8) -> Option<Self> {
@@ -1019,10 +1052,37 @@ pub(crate) fn use_machine(
     args: &mut moddedmc_api::interaction::UseBlock<'_>,
 ) -> moddedmc_api::interaction::BlockUseResult {
     use moddedmc_api::interaction::BlockUseResult;
-    let Some(next) = states()
-        .get(&args.state)
-        .and_then(|kind| kind.wrenched(args.face))
-    else {
+    let Some(&kind) = states().get(&args.state) else {
+        return BlockUseResult::Pass;
+    };
+    if args.stack.read().is_none() {
+        if !args.main_hand || !args.player.is_some_and(|p| p.may_build()) {
+            return BlockUseResult::Pass;
+        }
+        let Some(increase) = kind.speed_adjustment(args.face, args.hit) else {
+            return BlockUseResult::Pass;
+        };
+        return with_world(args.world, |machines| {
+            let Some(machine) = machines.by_pos.get_mut(&args.position) else {
+                return BlockUseResult::Fail;
+            };
+            if !args
+                .world
+                .entity_snapshot(args.position)
+                .is_some_and(|s| s.incarnation == machine.incarnation && s.state == args.state)
+                || machine.kind != kind
+            {
+                return BlockUseResult::Fail;
+            }
+            machine.rpm = kind.adjusted_rpm(machine.rpm, increase, args.sneaking);
+            machine.dirty = true;
+            machine.update_kinetics(args.world, args.position, *KINETICS.get().unwrap());
+            flush(args.world, args.position, machine);
+            args.action_bar(&format!("Rotation speed {} RPM", machine.rpm));
+            BlockUseResult::Success
+        });
+    }
+    let Some(next) = kind.wrenched(args.face) else {
         return BlockUseResult::Pass;
     };
     if args.sneaking || !args.with_item || !args.player.is_some_and(|p| p.may_build()) {
@@ -1488,6 +1548,28 @@ pub fn command(tag: u64, command: Command<'_>) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn motor_and_pump_value_boxes_keep_release_faces_and_ranges() {
+        let motor = Kind::Motor {
+            facing: 2,
+            powered: false,
+        };
+        let pump = Kind::Pump {
+            facing: 2,
+            powered: false,
+            wet: false,
+        };
+        assert_eq!(motor.speed_adjustment(3, [0.75, 0.5, 1.0]), Some(true));
+        assert_eq!(motor.speed_adjustment(2, [0.75, 0.5, 0.0]), None);
+        assert_eq!(pump.speed_adjustment(3, [0.75, 0.5, 1.0]), None);
+        assert_eq!(pump.speed_adjustment(4, [0.0, 0.5, 0.25]), Some(false));
+        assert_eq!(motor.adjusted_rpm(1, false, false), -1);
+        assert_eq!(motor.adjusted_rpm(255, true, true), 256);
+        assert_eq!(motor.adjusted_rpm(-256, false, false), -256);
+        assert_eq!(pump.adjusted_rpm(1, false, false), 0);
+        assert_eq!(pump.adjusted_rpm(0, false, true), 0);
+    }
 
     #[test]
     fn stationary_wrench_keeps_non_directional_properties() {

@@ -183,6 +183,22 @@ capacitor with 500 FE/call. SDK and provider tests, plus the existing
 fresh/restart Tesla capacitor scenario, passed. New Age cross-DLL use remains
 to validate. No new states or host ABI fields.
 
+W1 motor/pump controls: stock-client adjustment uses the released control
+faces and speed ranges. Fresh/restart gameplay verified signed motor reversal,
+coarse adjustment, pump zero stop/resume, rejected shaft-face clicks and
+persistent settings. No new states; original settings-board UI remains a
+client check.
+
+W1 wet pump reversal: a waterlogged electric pump at 128 RPM transfers
+1250 mB in either direction, preserves waterlogged state and facing on
+wrench/restart, and conserves all fluid. Fresh/restart scenario passed on
+ef6410af9d14. See release ledger for artifact hashes and log.
+
+W1 additional stationary wrench acceptance: portable interface, Tesla,
+rolling mill, barbed wire and liquid burner rotation, accumulator/digital
+adapter no-op, restart with stored FE and inventory, and survival pickup
+passed. Liquid burner returns the original burner and straw. No new states.
+
 ### M2 preparation: New Age generator coil (logic only)
 
 - Source: New Age `1.2.0+mc1.21.1` NeoForge release, public 1.21.1 source `GeneratorCoilBlockEntity`, `RelativeBlockPos` and `ServerConfig` at `57f66eb`. The generator `tick()` bytecode was cross-checked using `javap -c -p` directly on the released jar, including the float multiplication before applying the double `suToEnergy` conversion.
