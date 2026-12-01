@@ -1,0 +1,90 @@
+# Creative storage is unbounded in item quantity, not a source of free items.
+# Seed large counts in the actual persisted cell, then exercise real transfers.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1022 100 1022 1033 105 1031 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1022 99 1022 1033 99 1031 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+await Changed the block
+cmd setblock 1024 100 1025 refinedstorage:disk_drive
+await Changed the block
+cmd setblock 1026 100 1025 refinedstorage:creative_storage_block
+await Changed the block
+cmd setblock 1025 100 1024 refinedstorage:grid
+await Changed the block
+cmd item replace entity tester hotbar.0 with refinedstorage:creative_storage_disk
+await Replaced a slot on tester
+bot hotbar 0
+bot use 1024 100 1025
+wait 0.5
+expect Storage disk installed
+cmd item replace entity tester hotbar.0 with minecraft:diamond 1
+await Replaced a slot on tester
+bot use 1025 100 1024
+wait 0.5
+expect Stored 1 items
+cmd data modify block 1024 100 1025 refinedstorage_disks.disks[0].items[0].amount set value 50000000L
+cmd item replace entity tester hotbar.0 with minecraft:diamond 10
+await Replaced a slot on tester
+bot use 1025 100 1024
+wait 0.5
+expect Stored 10 items
+await-cmd 5 following block data: 50000010L$ && data get block 1024 100 1025 refinedstorage_disks.disks[0].items[0].amount
+cmd item replace entity tester hotbar.0 with minecraft:emerald 1
+await Replaced a slot on tester
+bot use 1026 100 1025
+wait 0.5
+expect Stored 1 items
+cmd data modify block 1026 100 1025 refinedstorage_storage_block.items[0].amount set value 60000000L
+cmd item replace entity tester hotbar.0 with minecraft:emerald 7
+await Replaced a slot on tester
+bot use 1026 100 1025
+wait 0.5
+expect Stored 7 items
+await-cmd 5 following block data: 60000007L$ && data get block 1026 100 1025 refinedstorage_storage_block.items[0].amount
+bot use 1025 100 1024
+wait 0.5
+bot expect slot 0 minecraft:diamond 64
+bot expect slot 1 minecraft:emerald 64
+bot inventory-click 0 left
+wait 0.5
+expect Requested 64 minecraft:diamond
+bot inventory-close
+await-cmd 5 following block data: 49999946L$ && data get block 1024 100 1025 refinedstorage_disks.disks[0].items[0].amount
+bot quit
+stop
+start
+botstart tester
+wait 3
+await-cmd 5 following block data: 49999946L$ && data get block 1024 100 1025 refinedstorage_disks.disks[0].items[0].amount
+await-cmd 5 following block data: 60000007L$ && data get block 1026 100 1025 refinedstorage_storage_block.items[0].amount
+bot hotbar 8
+bot use 1025 100 1024
+wait 0.5
+bot expect slot 0 minecraft:diamond 64
+bot expect slot 1 minecraft:emerald 64
+bot inventory-click 1 left
+wait 0.5
+expect Requested 64 minecraft:emerald
+bot inventory-close
+await-cmd 5 following block data: 59999943L$ && data get block 1026 100 1025 refinedstorage_storage_block.items[0].amount
+bot use 1024 100 1025
+wait 0.5
+bot expect slot 0 minecraft:music_disc_far 1
+bot inventory-click 0 left
+wait 0.5
+expect Storage disk ejected
+bot inventory-close
+await-cmd 5 following entity data: 49999946L$ && data get entity tester Inventory[{id:"refinedstorage:creative_storage_disk"}].components."minecraft:custom_data".refinedstorage_disk.items[0].amount
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop
