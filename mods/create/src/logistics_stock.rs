@@ -160,6 +160,9 @@ impl StockState {
 fn state(id: u32) -> Option<StockState> {
     STATES.get()?.get(&id).copied()
 }
+pub(crate) fn is_ticker(id: u32) -> bool {
+    state(id).is_some_and(|s| s.block == TICKER)
+}
 fn entity_id(block: &str) -> &str {
     if block == LINK {
         "create:packager_link"

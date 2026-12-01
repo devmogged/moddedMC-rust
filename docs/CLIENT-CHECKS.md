@@ -182,6 +182,11 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   package, and consume the list. Restart, then collect the payment from the
   ticker. The bot scenario verifies these server-side actions; actual keeper
   entity interaction and release-style checkout feedback still need checking.
+- Feed a ticker's payment register through a hopper and a chute; restart,
+  extract both inventories and confirm exact quantities. Feed a Packager
+  through a chute and verify unpacking. A Postbox must retain outbound
+  packages and release them only after its address matches. The bot scenario
+  verifies these paths; repeat with belt and funnel delivery on a real client.
 
 ## Mounted Mechanical Saw (`db90e12`)
 

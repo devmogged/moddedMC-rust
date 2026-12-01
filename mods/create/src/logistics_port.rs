@@ -148,6 +148,9 @@ impl PortState {
 fn state(id: u32) -> Option<PortState> {
     STATES.get()?.get(&id).copied()
 }
+pub(crate) fn is_port(id: u32) -> bool {
+    state(id).is_some()
+}
 pub(crate) fn blocks() -> impl Iterator<Item = &'static str> {
     std::iter::once(FROG).chain(POSTBOXES)
 }
@@ -448,6 +451,34 @@ pub(crate) fn extract_item(take: Take<'_>) -> Option<Vec<u8>> {
         return None;
     }
     Some(bytes)
+}
+
+pub(crate) fn extract_batch(
+    world: World<'_>,
+    pos: Pos,
+    amount: i32,
+    simulate: bool,
+    accepts: Option<&dyn Fn(&Value) -> bool>,
+) -> Option<Value> {
+    if amount <= 0 {
+        return None;
+    }
+    let (before, mut port) = snapshot(world, pos)?;
+    let (slot, item) = port
+        .slots()?
+        .into_iter()
+        .enumerate()
+        .find_map(|(slot, item)| {
+            let item = item?;
+            (port.inbound(&item) && accepts.is_none_or(|f| f(&item))).then_some((slot, item))
+        })?;
+    if !simulate {
+        port.extract(slot, Some(&item))?;
+        if !mutate(world, pos, &before, &port) {
+            return None;
+        }
+    }
+    Some(item)
 }
 
 type LoadedPorts = HashMap<usize, HashSet<Pos>>;

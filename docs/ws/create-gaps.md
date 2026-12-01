@@ -241,6 +241,15 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   cross-chunk crash journal. If publication cannot be fully retracted, the
   payment is retained rather than permitting a free partial shipment. Payment
   collection leaves overflow in the register instead of dropping it.
+  The 27-slot register now also accepts and extracts items through hopper
+  callbacks, and direct Create belt/funnel/chute transport can feed logistics
+  inventories. Chutes and funnels extract only inbound packages from ports.
+  `create-logistics-register-automation.txt` passed before/after restart on
+  artifact `203183C607F0BC31B08F5915BE4027B40E45F95972906082B95AD8A9126ABB0A`:
+  seven gold ingots and thirteen emeralds through separate hopper/chute
+  registers, direct chute unpacking of seventeen diamonds, and a Postbox
+  retaining then releasing its exact nine-lapis package on address change.
+  Belt and funnel paths share the callbacks but still need dedicated live checks.
   Both `create-logistics-shop.txt` and `create-logistics-table.txt` passed
   fresh-world and restart checks on artifact
   `3BC73D45E322890A4ED3686B440633D0D55F6CF5FC1B80B8D17B7A9F0B5A4701`.
