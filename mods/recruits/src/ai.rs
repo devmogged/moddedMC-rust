@@ -59,6 +59,21 @@ impl Retaliation {
                 .checked_sub(event.1)
                 .is_some_and(|age| (0..=100).contains(&age))
     }
+
+    fn pending_events(
+        self,
+        events: [Option<(i32, i64)>; 3],
+        now: i64,
+    ) -> impl Iterator<Item = (usize, (i32, i64))> {
+        events
+            .into_iter()
+            .enumerate()
+            .filter_map(move |(channel, event)| {
+                let event = event?;
+                self.pending(channel, event, now)
+                    .then_some((channel, event))
+            })
+    }
 }
 
 struct WanderMemory {
@@ -412,6 +427,84 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit, now: u64
     nearest_target(&mut candidates, mob.id(), now)
 }
 
+fn alert_class_matches(source: Class, recipient: Class) -> bool {
+    // Java getEntitiesOfClass includes subclasses of the source's runtime class.
+    source == recipient
+        || matches!(
+            (source, recipient),
+            (Class::Shieldman, Class::Horseman)
+                | (
+                    Class::Bowman,
+                    Class::Nomad
+                        | Class::Messenger
+                        | Class::Scout
+                        | Class::PatrolLeader
+                        | Class::Captain
+                )
+        )
+}
+
+fn can_receive_alert(source: &Recruit, ally: &Recruit) -> bool {
+    source.owner.is_some()
+        && source.owner == ally.owner
+        && alert_class_matches(source.class, ally.class)
+        && ally.aggression != Aggression::Passive
+}
+
+// RecruitHurtByTargetGoal.alertOthers searches the runtime class and subclasses, using
+// follow range horizontally and 16 blocks vertically. Only idle recruits
+// belonging to the same owner receive the alert. Keep the port's stricter
+// engagement, visibility and friendly-target safeguards on the recipient.
+fn alert_allies(
+    world: World<'_>,
+    mob: Entity<'_>,
+    source: &Recruit,
+    ai: MobAi,
+    center: [f64; 3],
+    target: i32,
+    target_position: [f64; 3],
+) {
+    let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
+        return;
+    };
+    let range = source.class.profile().follow_range;
+    let min = [center[0] - range, center[1] - 16., center[2] - range];
+    let max = [
+        center[0] + range + 1.,
+        center[1] + 17.,
+        center[2] + range + 1.,
+    ];
+    for id in entities.entities_in(world, min, max, mob.id()) {
+        let _ = entities.with_entity(world, id, |ally| {
+            if ally.flags() & ENTITY_ALIVE == 0 || ai.target(ally).is_some() {
+                return;
+            }
+            let Some(class) = mobs.kind(ally).and_then(Class::from_id) else {
+                return;
+            };
+            if !alert_class_matches(source.class, class) {
+                return;
+            }
+            let Some(state) = mobs.state(ally).and_then(|bytes| Recruit::decode(&bytes)) else {
+                return;
+            };
+            if state.class != class
+                || !can_receive_alert(source, &state)
+                || !ally.view().is_some_and(|view| {
+                    within_engagement(&state, distance_squared(view.position, target_position))
+                })
+                || !can_attack(&state, world, target)
+                || !visible_target(world, ally, target)
+            {
+                return;
+            }
+            if ai.set_target(world, ally, Some(target)) {
+                clear_draw(id);
+            }
+        });
+    }
+}
+
 fn retaliate(world: World<'_>, mob: Entity<'_>, state: &Recruit, ai: MobAi) -> bool {
     let (Some(mobs), Some(entities), Some(now), Some(center)) = (
         MOBS.get(),
@@ -441,13 +534,11 @@ fn retaliate(world: World<'_>, mob: Entity<'_>, state: &Recruit, ai: MobAi) -> b
         .copied()
         .unwrap_or_default();
     // Source priorities 2, 3 and 4: owner hurt, self hurt, owner attack.
-    for (channel, event) in [owner_hurt, mobs.last_hurt_by_mob(mob), owner_attack]
-        .into_iter()
-        .enumerate()
+    for (channel, event) in
+        seen.pending_events([owner_hurt, mobs.last_hurt_by_mob(mob), owner_attack], now)
     {
-        let Some(event) = event else { continue };
         let target = event.0;
-        if !seen.pending(channel, event, now) || !can_attack(state, world, target) {
+        if !can_attack(state, world, target) {
             continue;
         }
         let Some(position) = entities
@@ -469,6 +560,9 @@ fn retaliate(world: World<'_>, mob: Entity<'_>, state: &Recruit, ai: MobAi) -> b
                 .or_default()
                 .seen[channel] = Some(event);
             clear_draw(mob.id());
+            if channel == 1 {
+                alert_allies(world, mob, state, ai, center, target, position);
+            }
             return true;
         }
     }
@@ -929,6 +1023,59 @@ mod tests {
         assert!(memory.pending(1, hit, 1001));
         assert!(memory.pending(2, hit, 1001));
         assert!(memory.pending(0, (42, 1001), 1001));
+    }
+
+    #[test]
+    fn retaliation_prefers_owner_hurt_over_newer_self_hurt_and_owner_attack() {
+        let mut memory = Retaliation::default();
+        let events = [Some((41, 1000)), Some((42, 1001)), Some((43, 1002))];
+        assert_eq!(
+            memory.pending_events(events, 1002).next(),
+            Some((0, (41, 1000)))
+        );
+        assert_eq!(
+            memory
+                .pending_events(events, 1002)
+                .find(|(_, event)| event.0 != 41),
+            Some((1, (42, 1001)))
+        );
+        memory.seen[0] = events[0];
+        assert_eq!(
+            memory.pending_events(events, 1002).next(),
+            Some((1, (42, 1001)))
+        );
+        assert_eq!(
+            memory.pending_events(events, 1102).next(),
+            Some((2, (43, 1002)))
+        );
+    }
+
+    #[test]
+    fn self_hurt_alerts_require_compatible_owned_class_and_nonpassive_recipient() {
+        let mut source = Recruit::new(Class::Recruit, [0., 64., 0.]);
+        let mut ally = source.clone();
+        assert!(!can_receive_alert(&source, &ally));
+        source.owner = Some([1; 16]);
+        assert!(!can_receive_alert(&source, &ally));
+        ally.owner = source.owner;
+        ally.aggression = Aggression::Neutral;
+        assert!(can_receive_alert(&source, &ally));
+        ally.group = Some([5; 16]);
+        assert!(can_receive_alert(&source, &ally));
+        ally.aggression = Aggression::Passive;
+        assert!(!can_receive_alert(&source, &ally));
+        ally.aggression = Aggression::Neutral;
+        ally.class = Class::Bowman;
+        assert!(!can_receive_alert(&source, &ally));
+        ally.class = source.class;
+        ally.owner = Some([2; 16]);
+        assert!(!can_receive_alert(&source, &ally));
+        assert!(alert_class_matches(Class::Bowman, Class::Nomad));
+        assert!(alert_class_matches(Class::Bowman, Class::PatrolLeader));
+        assert!(alert_class_matches(Class::Shieldman, Class::Horseman));
+        assert!(!alert_class_matches(Class::Nomad, Class::Bowman));
+        assert!(!alert_class_matches(Class::Horseman, Class::Shieldman));
+        assert!(!alert_class_matches(Class::Bowman, Class::Crossbowman));
     }
 
     #[test]

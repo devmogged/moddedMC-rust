@@ -1,0 +1,73 @@
+# Three distinct live combat-history sources: owner hurt has priority over
+# self hurt and owner attack. Freeze before the events to avoid a prior scan.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1040 1040
+wait 2
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd fill 1020 101 1020 1040 108 1040 minecraft:air
+cmd fill 1020 100 1020 1040 100 1040 minecraft:stone
+cmd setblock 1027 101 1025 recruits:recruit_block
+botstart alice
+wait 3
+cmd gamemode survival alice
+cmd clear alice
+cmd tp alice 1024.5 101 1024.5
+wait 1
+cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:none",level:1}}
+await 15 Summoned new Villager
+cmd item replace entity alice hotbar.0 with minecraft:emerald 4
+wait 1
+bot hotbar 0
+bot use 1027 101 1025
+await 15 Recruited a recruits:recruit for 4 emeralds
+wait 1
+bot expect slot 36 minecraft:air 0
+await 10 \[bot\] did: expect slot 36 minecraft:air 0
+cmd setblock 1027 101 1025 minecraft:air
+bot cmd recruits hold
+await 15 Order hold: updated 1/1
+bot cmd recruits passive
+await 15 Order passive: updated 1/1
+cmd tick freeze
+await 5 The game is frozen
+# The owner attacker is within melee reach; the other two remain visible and
+# eligible but outside melee reach even if a later area scan changes target.
+cmd summon minecraft:pillager 1027 101 1025.5 {NoAI:1b,PersistenceRequired:1b,Tags:["owner_hurt_target"],Health:40.0f,attributes:[{id:"minecraft:max_health",base:40.0}]}
+await 15 Summoned new Pillager
+cmd summon minecraft:pillager 1035.5 101 1025.5 {NoAI:1b,PersistenceRequired:1b,Tags:["self_hurt_target"],Health:40.0f,attributes:[{id:"minecraft:max_health",base:40.0}]}
+await 15 Summoned new Pillager
+cmd summon minecraft:pillager 1025.5 101 1035.5 {NoAI:1b,PersistenceRequired:1b,Tags:["owner_attack_target"],Health:40.0f,attributes:[{id:"minecraft:max_health",base:40.0}]}
+await 15 Summoned new Pillager
+cmd damage alice 1 minecraft:mob_attack by @e[tag=owner_hurt_target,limit=1]
+cmd damage @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] 1 minecraft:mob_attack by @e[tag=self_hurt_target,limit=1]
+cmd damage @e[tag=owner_attack_target,limit=1] 1 minecraft:player_attack by alice
+cmd data get entity alice Health
+await 10 following entity data: 19f$
+cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] Health
+await 10 following entity data: 19f$
+cmd data get entity @e[tag=owner_attack_target,limit=1] Health
+await 10 following entity data: 39f$
+bot cmd recruits aggressive
+await 15 Order aggressive: updated 1/1
+# One idle scan plus a short goal-start allowance. Even if an engaged scan
+# follows, the distant alternatives cannot be reached in the remaining ticks.
+cmd tick step 25t
+await 5 Stepping 25 tick\(s\)
+await-cmd 10 following entity data: [1-3][0-9](?:\.\d+)?f$ && data get entity @e[tag=owner_hurt_target,limit=1] Health
+cmd data get entity @e[tag=self_hurt_target,limit=1] Health
+await 10 following entity data: 40f$
+cmd data get entity @e[tag=owner_attack_target,limit=1] Health
+await 10 following entity data: 39f$
+bot cmd recruits passive
+await 15 Order passive: updated 1/1
+cmd tick unfreeze
+cmd save-all flush
+await 4 Saved the game
+bot quit
+reject (?i)panic|panicked|damage through unloaded chunk
+stop

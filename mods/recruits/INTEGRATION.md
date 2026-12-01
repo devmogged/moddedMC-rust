@@ -123,8 +123,21 @@ Do not report any tests run until their actual output is inspected.
   rejected to avoid reacquiring stale outgoing hits after load. A hit is
   consumed only after target assignment succeeds, with range and visibility
   checks and the same passive/ownership/friendly restrictions as area scans.
-  Immediate preemption of active targets, same-class ally alerts and the
-  source's longer unseen retaliation memory are not implemented.
+  A successful self-hurt response alerts idle, owned recruits of the same
+  runtime class or a subclass, within the source's horizontal follow range
+  and 16-block vertical inflation (`RecruitHurtByTargetGoal` 35–82 and
+  `AbstractRecruitEntity` 370). The subtype mapping includes Bowman-derived
+  companions and Nomad, and Shieldman's Horseman subclass. Recipients retain
+  the port's nonpassive, range, visibility and protected-target restrictions;
+  the query remains limited to 256 loaded IDs. Owner-hurt and owner-attack
+  responses do not propagate. Immediate preemption of active targets and
+  the source's longer unseen retaliation memory remain unimplemented.
+  Model regressions distinguish three different attackers and the asymmetric
+  subtype/ownership boundary. `recruits-retaliation-priority.txt` and its
+  matching fixture issue all three native attributed damage commands while
+  frozen and check which enemy takes damage after a short tick step. The
+  fixture is unexecuted; native history, frozen commands, tick phasing and
+  actual alert propagation require integrated runtime checks.
   The default target blacklist (config 95–96) excludes creepers, ghasts,
   endermen, zombified piglins, corpses and armor stands. Ranged goals stop
   below 5 blocks, approach at squared distance 3500, drop at 4500
