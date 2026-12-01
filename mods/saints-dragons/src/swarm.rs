@@ -396,6 +396,21 @@ enum Action {
     Dive(u64, Option<[f64; 3]>, f64, f64),
 }
 
+const CHARGE_WARNING_TICKS: u64 = 12;
+const CHARGE_TRAVEL_TICKS: u64 = 24;
+const DIVE_TRACK_TICKS: u64 = 8;
+const DIVE_CURVE_TICKS: u64 = 21;
+
+fn dive_curve_frame(elapsed: u64) -> Option<f64> {
+    (DIVE_TRACK_TICKS..DIVE_TRACK_TICKS + DIVE_CURVE_TICKS)
+        .contains(&elapsed)
+        .then(|| (elapsed - DIVE_TRACK_TICKS) as f64 / DIVE_CURVE_TICKS as f64)
+}
+
+fn committed_swoop(action: Option<Action>) -> bool {
+    matches!(action, Some(Action::Charge(..) | Action::Dive(..)))
+}
+
 #[derive(Clone, Copy)]
 struct Charge {
     direction: [f64; 3],
@@ -901,7 +916,9 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if !matches!(f.action, Some(Action::Charge(_, Some(_)))) {
         ai.look_at(mob, target.center);
     }
-    if std::mem::take(&mut f.retreat_requested) {
+    // Swoop goals own MOVE/LOOK until their stop callback. Damage requests
+    // retreat but cannot interrupt their committed sequence.
+    if !committed_swoop(f.action) && std::mem::take(&mut f.retreat_requested) {
         release(mob.id());
         retreat(&mut f, member, mob, view, target, now);
     }
@@ -1030,15 +1047,23 @@ fn tick_fight(
         }
         Some(Action::Charge(start, committed)) => {
             let elapsed = now - start;
-            if elapsed < 12 {
+            if elapsed < CHARGE_WARNING_TICKS {
                 move_toward(world, mob, view, view.position, 0.0);
+                if elapsed + 1 == CHARGE_WARNING_TICKS {
+                    // Commit on the last warning tick; hit detection begins
+                    // on the following tick.
+                    let charge = Charge::commit(center, target.center, view);
+                    mob.change(&charge.facing());
+                    move_direct(world, mob, view, charge.destination, 1.5);
+                    f.action = Some(Action::Charge(start, Some(charge)));
+                }
                 return;
             }
             let mut charge =
                 committed.unwrap_or_else(|| Charge::commit(center, target.center, view));
             mob.change(&charge.facing());
             let remaining = offset(charge.destination, center);
-            if elapsed >= 36
+            if elapsed >= CHARGE_WARNING_TICKS + CHARGE_TRAVEL_TICKS
                 || (0..3)
                     .map(|i| remaining[i] * charge.direction[i])
                     .sum::<f64>()
@@ -1092,7 +1117,7 @@ fn tick_fight(
             mut vertical_correction,
         )) => {
             let elapsed = now - start;
-            if elapsed <= 8 {
+            if elapsed < DIVE_TRACK_TICKS {
                 let away = dive_unit(dive_horizontal(
                     [
                         center[0] - target.center[0],
@@ -1111,8 +1136,13 @@ fn tick_fight(
                 );
                 return;
             }
-            // WingedDiveBombGoal: track for eight ticks, then follow the 21-tick arc.
-            let frame = ((elapsed - 9) as f64 / 21.0).clamp(0.0, 1.0);
+            // WingedDiveBombGoal: eight setup ticks and 21 curve ticks.
+            let Some(frame) = dive_curve_frame(elapsed) else {
+                f.action = None;
+                release(mob.id());
+                orbit(f, member, now);
+                return;
+            };
             let difference = offset(target.center, center);
             let horizontal = [difference[0], 0.0, difference[2]];
             let mut direction = if let Some(direction) = committed {
@@ -1182,9 +1212,12 @@ fn tick_fight(
                 impulse(world, v, unit(velocity), 0.25, 0.9, 0.12);
                 retreat(f, member, mob, view, target, now);
             }
-            if hit.is_some() || elapsed >= 29 {
+            if hit.is_some() || elapsed + 1 == DIVE_TRACK_TICKS + DIVE_CURVE_TICKS {
                 f.action = None;
                 release(mob.id());
+                if hit.is_none() {
+                    orbit(f, member, now);
+                }
             }
             return;
         }
@@ -1478,6 +1511,18 @@ mod tests {
         stop_action(&mut fight, 15);
         assert!(fight.action.is_none());
         assert_eq!(fight.next_melee, 15);
+    }
+
+    #[test]
+    fn dive_sequence_has_eight_setup_and_twenty_one_curve_ticks() {
+        assert_eq!(dive_curve_frame(0), None);
+        assert_eq!(dive_curve_frame(7), None);
+        assert_eq!(dive_curve_frame(8), Some(0.0));
+        assert_eq!(dive_curve_frame(28), Some(20.0 / 21.0));
+        assert_eq!(dive_curve_frame(29), None);
+        assert!(committed_swoop(Some(Action::Dive(0, None, 1.0, 1.0))));
+        assert!(committed_swoop(Some(Action::Charge(0, None))));
+        assert!(!committed_swoop(Some(Action::Melee(0))));
     }
 
     #[test]
