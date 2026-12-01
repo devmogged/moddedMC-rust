@@ -1,0 +1,76 @@
+# Thorium mixing uses one bucket of water; compacting blank circuits requires
+# a superheated burner, never ordinary heat. Native basins retain outputs.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2892.5 302 2890.5
+await-cmd 30 ^Test passed && execute if loaded 2885 300 2885 if loaded 2900 307 2900
+wait 5
+cmd fill 2885 300 2885 2900 300 2900 minecraft:stone
+cmd fill 2885 301 2885 2900 307 2900 minecraft:air
+await 30 Successfully filled|No blocks were filled
+wait 2
+cmd setblock 2890 302 2892 create:basin
+cmd setblock 2890 304 2892 create:mechanical_mixer
+cmd setblock 2889 303 2892 create:creative_motor[facing=up]
+cmd setblock 2889 304 2892 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 15 ^create:creative_motor.*Speed= && kinetics 2889 303 2892
+cmd kinetics 2889 303 2892 0
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with minecraft:water_bucket
+await 10 Replaced a slot on tester
+bot use 2890 302 2892
+await-cmd 8 block data: 1000$ && data get block 2890 302 2892 InputTanks[0].TankContent.Fluid.amount
+cmd summon minecraft:item 2890.5 303.6 2892.5 {Item:{id:"create_new_age:thorium",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 2890.5 303.6 2892.5 {Item:{id:"minecraft:stone",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 2890.5 303.6 2892.5 {Item:{id:"minecraft:clay",count:1},PickupDelay:32767s}
+await-cmd 10 block data: 1$ && data get block 2890 302 2892 InputItems.Items[2].count
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 10 block data: 1000$ && data get block 2890 302 2892 InputTanks[0].TankContent.Fluid.amount
+await-cmd 15 ^create:creative_motor.*2889 303 2892 Speed=0 && kinetics 2889 303 2892
+cmd kinetics 2889 303 2892 128
+await-cmd 10 ^create:mechanical_mixer.*2890 304 2892 Speed=-128 && kinetics 2890 304 2892
+await-cmd 15 block data: "create_new_age:thorium"$ && data get block 2890 302 2892 OutputItems.Items[0].id
+await-cmd 6 block data: 2$ && data get block 2890 302 2892 OutputItems.Items[0].count
+await-cmd 6 Found no elements matching InputTanks && data get block 2890 302 2892 InputTanks[0].TankContent.Fluid
+await-cmd 6 Found no elements matching InputItems && data get block 2890 302 2892 InputItems.Items[0]
+# Compacting press with a genuine burner. Check that kindled heat cannot process.
+cmd setblock 2895 301 2892 create:blaze_burner[blaze=smouldering,facing=north]
+cmd setblock 2895 302 2892 create:basin
+cmd setblock 2895 304 2892 create:mechanical_press[facing=east]
+cmd setblock 2894 304 2892 create:creative_motor[facing=east]
+await-cmd 10 ^create:creative_motor.*Speed= && kinetics 2894 304 2892
+cmd kinetics 2894 304 2892 128
+cmd tp tester 2895.5 301 2890.5
+cmd item replace entity tester weapon.mainhand with create:creative_blaze_cake
+await 10 Replaced a slot on tester
+bot use 2895 301 2892 north
+await-cmd 8 ^Test passed && execute if block 2895 301 2892 create:blaze_burner[blaze=kindled]
+cmd summon minecraft:item 2895.5 303.6 2892.5 {Item:{id:"minecraft:stone",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 2895.5 303.6 2892.5 {Item:{id:"minecraft:redstone",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 2895.5 303.6 2892.5 {Item:{id:"minecraft:iron_ingot",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 2895.5 303.6 2892.5 {Item:{id:"minecraft:quartz",count:1},PickupDelay:32767s}
+await-cmd 10 block data: 1$ && data get block 2895 302 2892 InputItems.Items[3].count
+wait 3
+await-cmd 6 Found no elements matching OutputItems && data get block 2895 302 2892 OutputItems.Items[0]
+bot use 2895 301 2892 north
+await-cmd 8 ^Test passed && execute if block 2895 301 2892 create:blaze_burner[blaze=seething]
+await-cmd 15 block data: "create_new_age:blank_circuit"$ && data get block 2895 302 2892 OutputItems.Items[0].id
+await-cmd 6 block data: 4$ && data get block 2895 302 2892 OutputItems.Items[0].count
+await-cmd 6 Found no elements matching InputItems && data get block 2895 302 2892 InputItems.Items[0]
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 10 block data: 2$ && data get block 2890 302 2892 OutputItems.Items[0].count
+await-cmd 10 block data: 4$ && data get block 2895 302 2892 OutputItems.Items[0].count
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop
