@@ -221,7 +221,7 @@ impl Store {
                 .items
                 .get(parent.slot)
                 .and_then(Option::as_deref)
-                .and_then(stack_bag)
+                .and_then(single_bag)
                 != Some((id, tier))
         {
             return false;
@@ -253,7 +253,7 @@ impl Store {
             return None;
         }
         let raw = root.items.get(parent.slot)?.clone()?;
-        let tier = tier(&item_id(&raw)?)?;
+        let tier = single_bag_tier(&raw)?;
         if let Some((id, _)) = stack_bag(&raw) {
             return self
                 .accessible(id, tier, Some(parent))
@@ -309,7 +309,7 @@ impl Store {
             if !item_id(raw).is_some_and(|id| tier(&id).is_some()) {
                 continue;
             }
-            if !bag.has_inception() {
+            if !bag.has_inception() || single_bag_tier(raw).is_none() {
                 return false;
             }
             // An unopened bag has no identity yet. An initialized child must be
@@ -464,6 +464,20 @@ fn stack_bag(bytes: &[u8]) -> Option<(u64, u8)> {
     let data: Vec<u8> = raw.iter().map(|v| *v as u8).collect();
     Some((decode_id(&data)?, tier))
 }
+fn single_bag_tier(bytes: &[u8]) -> Option<u8> {
+    let fields = stack_fields(bytes)?;
+    if fields.get("count") != Some(&Value::Int(1)) {
+        return None;
+    }
+    let Value::String(id) = fields.get("id")? else {
+        return None;
+    };
+    tier(id)
+}
+fn single_bag(bytes: &[u8]) -> Option<(u64, u8)> {
+    single_bag_tier(bytes)?;
+    stack_bag(bytes)
+}
 fn custom_data(bytes: &[u8]) -> Option<HashMap<String, Value>> {
     let mut fields = stack_fields(bytes)?;
     let Value::Compound(mut components) = fields.remove("components")? else {
@@ -547,13 +561,21 @@ fn allocate(world: World<'_>, tier: u8) -> Option<u64> {
     write(world, &store).then_some(id)
 }
 fn has_bag(entity: Entity<'_>, id: u64, tier: u8) -> bool {
-    let mut matching = (0..=40).filter_map(|slot| {
-        let item = entity.player_inventory_item(slot)?;
-        crate::tier(&item)?;
-        let raw = entity.player_inventory_stack(slot)?;
-        stack_bag(&raw).filter(|(bag, _)| *bag == id)
-    });
-    matching.next() == Some((id, tier)) && matching.next().is_none()
+    unique_carrier(
+        (0..=40).filter_map(|slot| {
+            crate::tier(&entity.player_inventory_item(slot)?)?;
+            entity.player_inventory_stack(slot)
+        }),
+        id,
+        tier,
+    )
+}
+fn unique_carrier(stacks: impl IntoIterator<Item = Vec<u8>>, id: u64, tier: u8) -> bool {
+    // Count even malformed duplicates, but never authorize one as the carrier.
+    let mut matching = stacks
+        .into_iter()
+        .filter(|raw| stack_bag(raw).is_some_and(|(bag, _)| bag == id));
+    matching.next().as_deref().and_then(single_bag) == Some((id, tier)) && matching.next().is_none()
 }
 fn active(context: Context) -> bool {
     ACTIVE
@@ -600,7 +622,7 @@ fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
         // explicit exception governed by Inception.
         !id.strip_prefix("minecraft:")
             .is_some_and(|id| id == "shulker_box" || id.ends_with("_shulker_box"))
-            && (tier(&id).is_none() || ctx.inception)
+            && (tier(&id).is_none() || (ctx.inception && single_bag_tier(stack).is_some()))
     }
 }
 fn route(context: &[u8], stack: &[u8]) -> u64 {
@@ -993,7 +1015,7 @@ fn key_action(world: World<'_>, player: Entity<'_>, _: &str, phase: u8) {
     }
     let Some((slot, raw, tier)) = first_openable_bag(|slot| {
         let raw = player.player_inventory_stack(slot)?;
-        let tier = tier(&item_id(&raw)?)?;
+        let tier = single_bag_tier(&raw)?;
         Some((slot, raw, tier))
     }) else {
         return;
@@ -1203,6 +1225,54 @@ mod tests {
         assert!(with_new_identity(&marker("minecraft:stone").unwrap(), 43).is_none());
         fields.insert("count".into(), Value::Int(2));
         assert!(with_new_identity(&fastnbt::to_bytes(&fields).unwrap(), 43).is_none());
+    }
+    #[test]
+    fn stacked_carriers_cannot_authorize_root_or_nested_storage() {
+        let child = identified("sophisticatedbackpacks:backpack", 2);
+        let mut fields = stack_fields(&child).unwrap();
+        fields.insert("count".into(), Value::Int(2));
+        let stacked = fastnbt::to_bytes(&fields).unwrap();
+        assert_eq!(stack_bag(&stacked), Some((2, 0)));
+        assert_eq!(single_bag(&stacked), None);
+        assert!(unique_carrier([child.clone()], 2, 0));
+        assert!(!unique_carrier([stacked.clone()], 2, 0));
+        assert!(!unique_carrier([child.clone(), stacked.clone()], 2, 0));
+        assert!(!unique_carrier([stacked.clone(), child], 2, 0));
+
+        let mut store = Store::default();
+        let mut root = Bag::new(0);
+        root.upgrades[0] = marker(INCEPTION);
+        store.bags.insert(1, root);
+        store.bags.insert(2, Bag::new(0));
+        let ctx = Context {
+            bag: 1,
+            entity: 7,
+            tier: 0,
+            page: 0,
+            menu: 1,
+            slots: 27,
+            inception: true,
+            parent: None,
+        };
+        let mut proposed = vec![None; 27];
+        proposed[0] = Some(stacked.clone());
+        assert!(!store.valid_change(ctx, &proposed));
+        store.bags.get_mut(&1).unwrap().items[0] = Some(stacked);
+        let selector = Context {
+            page: SELECTOR,
+            ..ctx
+        };
+        assert!(store.select_child(selector, 0).is_none());
+        let parent = Parent {
+            bag: 1,
+            tier: 0,
+            slot: 0,
+        };
+        assert!(!store.accessible(2, 0, Some(parent)));
+        assert!(!store.accessible(2, 0, None));
+        // Existing malformed contents can still be removed.
+        proposed[0] = None;
+        assert!(store.valid_change(ctx, &proposed));
     }
     #[test]
     fn reservation_does_not_overwrite_saved_identity_after_reload() {

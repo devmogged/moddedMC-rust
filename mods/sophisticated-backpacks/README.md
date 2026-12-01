@@ -23,7 +23,9 @@ The bundle button on a parent storage page opens a read-only child selector.
 Click a child to open its storage and upgrade pages; the arrow in slot 47
 returns to the parent page. Child identity initialization and the parent slot
 update are saved together. All child writes revalidate that exact parent slot
-and the parent's Inception upgrade. This adapts the release's slot-selected
+and the parent's Inception upgrade. A carrier must contain exactly one backpack;
+malformed stacked carriers cannot open storage or be inserted as children.
+This adapts the release's slot-selected
 navigation (BackpackOpenPayload.java:60–70) to stock inventory screens.
 Storage rejects vanilla shulker boxes by default. Upgrade slots accept registered
 upgrades and enforce the release's default stack, cooking and jukebox group limits
@@ -69,5 +71,8 @@ Release parity checklist (source and static checks only for the latest change):
 - [ ] Refill: persistent filter slots, target selection and atomic transfer
   between player slots and saved storage (RefillUpgradeWrapper.java:105–149).
 - [ ] Runtime verification of the new key-initialization and nested-view scenarios.
+
+The [upgrade dependency contract](UPGRADE-CONTRACT.md) specifies the remaining
+generic operations, existing SDK support and deterministic acceptance cases.
 
 Scenarios: `tests/scenarios/sophisticated-backpacks*.txt`.
