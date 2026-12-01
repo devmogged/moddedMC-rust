@@ -3,6 +3,7 @@ mod desert;
 mod eggs;
 mod equipment;
 mod food;
+mod jerboa;
 mod pack6_food;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
@@ -372,6 +373,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
+    if check.kind == jerboa::JERBOA {
+        return jerboa::spawn_rule(world, check);
+    }
     if matches!(check.kind, desert::ROADRUNNER | desert::RATTLESNAKE) {
         return desert::spawn_rule(world, check);
     }
@@ -404,6 +408,7 @@ impl Mod for AlexsMobs {
         entities.require_extension(EntitiesExtension::DamageAccepted)?;
         commands::require()?;
         desert::require()?;
+        jerboa::require()?;
         Ok(())
     }
 
@@ -463,6 +468,7 @@ impl Mod for AlexsMobs {
         let ai = mob_ai::require().map_err(missing)?;
         ai.on_goal(goal)?;
         desert::register(reg)?;
+        jerboa::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
         pack6_food::register(reg)?;

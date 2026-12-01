@@ -211,9 +211,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             controls: goal_control::MOVE | goal_control::LOOK,
         },
     )?;
-    ai.on_hurt(reg, ROADRUNNER, |_, _, damage, _| {
-        !roadrunner_immune(damage)
-    })?;
+    ai.on_hurt(reg, ROADRUNNER, damage_allowed)?;
     effects::require()
         .map_err(missing)?
         .on_effect(reg, RATTLESNAKE, |_, _, effect, _, _| {
@@ -227,6 +225,16 @@ fn roadrunner_immune(damage: &str) -> bool {
         damage,
         "minecraft:cactus" | "minecraft:falling_anvil" | "minecraft:fall"
     )
+}
+
+// The SDK dispatches one pre-damage handler per mod, across registered kinds.
+pub(crate) fn damage_allowed(_: World<'_>, mob: Entity<'_>, damage: &str, _: f32) -> bool {
+    let kind = mobs::require().ok().and_then(|api| api.kind(mob));
+    match kind {
+        Some(ROADRUNNER) => !roadrunner_immune(damage),
+        Some(super::jerboa::JERBOA) => damage != "minecraft:fall",
+        _ => true,
+    }
 }
 
 fn distance_sq(a: [f64; 3], b: [f64; 3]) -> f64 {
