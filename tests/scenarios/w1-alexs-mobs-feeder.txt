@@ -44,6 +44,12 @@ bot use 1026 105 1025 up
 await-cmd 10 ^Test passed && execute if block 1026 105 1025 alexsmobs:hummingbird_feeder[contents=3]
 bot expect slot 36 minecraft:sugar 2
 await 15 \[bot\] expect inventory ok slot 36
+cmd alexsmobs hummingbird 1024 106 1025
+await 15 Hummingbird spawned:
+cmd tag @e[x=1024.5,y=106,z=1025.5,distance=..3,nbt={data:{moddedmc:{mob:"alexsmobs:hummingbird"}}},limit=1] add feeder_bird
+await 15 Added tag 'feeder_bird'
+await-cmd 20 ^Test passed && execute if entity @e[tag=feeder_bird,nbt={data:{"alexsmobs:hummingbird":{HLPX:1024,HLPY:105,HLPZ:1025}}}]
+await-cmd 30 ^Test passed && execute if entity @e[tag=feeder_bird,nbt={data:{"alexsmobs:hummingbird":{CropsPollinated:1}}}]
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop

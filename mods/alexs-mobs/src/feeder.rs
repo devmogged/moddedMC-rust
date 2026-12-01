@@ -2,14 +2,27 @@
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    content::{self, Block, BlockMaterial, Placement, ShapeBox, State, WorldExtension},
+    content::{
+        self, Block, BlockMaterial, ContentEvent, Placement, ShapeBox, State, World, WorldExtension,
+    },
+    entities::Entity,
     interaction::{self, BlockUseResult, UseBlock},
+    mob_ai::{self, Goal, goal_control, goal_phase},
     tags,
+};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{LazyLock, Mutex},
 };
 
 const ID: &str = "alexsmobs:hummingbird_feeder";
 // The Java constant contains a typo; the released datapack uses this spelling.
 const SWEETENERS: &str = "alexsmobs:hummingbird_feeder_sweeteners";
+const BIRD: &str = "alexsmobs:hummingbird";
+pub const SIP: u64 = 13;
+pub const COOLDOWNS: u64 = 14;
+type Feeders = HashMap<&'static str, HashSet<Pos>>;
+static FULL: LazyLock<Mutex<Feeders>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let content = content::require()?;
@@ -129,7 +142,233 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     )?;
     interaction::require()
         .map_err(missing)?
-        .on_use_block(reg, use_feeder)
+        .on_use_block(reg, use_feeder)?;
+    content.on_tick(reg, track_feeders)?;
+    let ai = mob_ai::require().map_err(missing)?;
+    for (key, priority, controls) in [
+        (SIP, 4, goal_control::MOVE | goal_control::JUMP),
+        (COOLDOWNS, 0, 0),
+    ] {
+        ai.add_goal(
+            reg,
+            &Goal {
+                kind: BIRD,
+                key,
+                priority,
+                controls,
+            },
+        )?;
+    }
+    Ok(())
+}
+
+fn full_state(content: content::Content, id: u32) -> Option<Feeder> {
+    Feeder::all()
+        .filter(|s| s.contents == 3)
+        .find(|s| s.id(content) == Some(id))
+}
+
+fn track_feeders(world: World<'_>, _: u64, events: &[ContentEvent]) {
+    let (Some(dimension), Ok(content)) = (world.dimension_id(), content::require()) else {
+        return;
+    };
+    let mut index = FULL.lock().unwrap_or_else(|e| e.into_inner());
+    let positions = index.entry(dimension).or_default();
+    for event in events {
+        if event.reason != content::UNLOADED && full_state(content, event.state).is_some() {
+            positions.insert(event.position);
+        } else {
+            positions.remove(&event.position);
+        }
+    }
+}
+
+fn full_at(world: World<'_>, content: content::Content, pos: Pos) -> Option<(u32, Feeder)> {
+    let mut state = [0];
+    if !world.read(&[pos], &mut state) {
+        return None;
+    }
+    Some((state[0], full_state(content, state[0])?))
+}
+
+fn distance_squared(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
+}
+
+fn nearest(world: World<'_>, content: content::Content, position: [f64; 3]) -> Option<Pos> {
+    let origin = position.map(f64::floor);
+    let index = FULL.lock().unwrap_or_else(|e| e.into_inner());
+    index
+        .get(world.dimension_id()?)?
+        .iter()
+        .copied()
+        .filter(|p| distance_squared(origin, [p.x.into(), p.y.into(), p.z.into()]) <= 64. * 64.)
+        .filter(|p| full_at(world, content, *p).is_some())
+        .min_by(|a, b| {
+            distance_squared(position, [a.x.into(), a.y.into(), a.z.into()]).total_cmp(
+                &distance_squared(position, [b.x.into(), b.y.into(), b.z.into()]),
+            )
+        })
+}
+
+fn number(state: &super::MobNbt, key: &str) -> i32 {
+    match state.get(key) {
+        Some(Value::Int(n)) => *n,
+        _ => 0,
+    }
+}
+
+fn position(state: &super::MobNbt, keys: [&str; 3]) -> Option<Pos> {
+    let [
+        Some(Value::Int(x)),
+        Some(Value::Int(y)),
+        Some(Value::Int(z)),
+    ] = keys.map(|key| state.get(key))
+    else {
+        return None;
+    };
+    Some(Pos {
+        x: *x,
+        y: *y,
+        z: *z,
+    })
+}
+
+const MEMORY: [&str; 3] = ["HLPX", "HLPY", "HLPZ"];
+const LOCAL: [&str; 3] = ["LocalX", "LocalY", "LocalZ"];
+fn remember(state: &mut super::MobNbt, keys: [&str; 3], pos: Pos) {
+    for (key, n) in keys.into_iter().zip([pos.x, pos.y, pos.z]) {
+        state.insert(key.into(), Value::Int(n));
+    }
+}
+
+fn clear_local(state: &mut super::MobNbt) {
+    for key in LOCAL {
+        state.remove(key);
+    }
+    state.remove("IdleAtFlowerTime");
+}
+
+pub fn goal(key: u64, phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Ok(content), Ok(ai), Some(view)) = (content::require(), mob_ai::require(), mob.view())
+    else {
+        return false;
+    };
+    let mut state = mob
+        .data(BIRD)
+        .and_then(|b| fastnbt::from_bytes::<super::MobNbt>(&b).ok())
+        .unwrap_or_default();
+    let old = state.clone();
+    let ready = number(&state, "SipCooldown") <= 0;
+    let result = if key == COOLDOWNS {
+        if phase == goal_phase::TICK {
+            for key in ["SipCooldown", "PollinateCooldown"] {
+                let n = number(&state, key);
+                if n > 0 {
+                    state.insert(key.into(), Value::Int(n - 1));
+                }
+            }
+        }
+        matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
+    } else {
+        match phase {
+            goal_phase::CAN_START if ready => {
+                let delay = number(&state, "RunCooldown");
+                if delay > 0 {
+                    // The release resets the delay on a failed canUse, even while counting it down.
+                    state.insert(
+                        "RunCooldown".into(),
+                        Value::Int(400 + super::random(600) as i32),
+                    );
+                    false
+                } else if let Some(pos) = position(&state, MEMORY)
+                    .filter(|p| full_at(world, content, *p).is_some())
+                    .or_else(|| nearest(world, content, view.position))
+                {
+                    remember(&mut state, LOCAL, pos);
+                    true
+                } else {
+                    state.insert(
+                        "RunCooldown".into(),
+                        Value::Int(400 + super::random(600) as i32),
+                    );
+                    false
+                }
+            }
+            goal_phase::CONTINUE => {
+                ready
+                    && position(&state, LOCAL).is_some_and(|p| full_at(world, content, p).is_some())
+            }
+            goal_phase::STOP => {
+                clear_local(&mut state);
+                false
+            }
+            goal_phase::TICK => {
+                if let Some(pos) = position(&state, LOCAL)
+                    && let Some((id, feeder)) = full_at(world, content, pos)
+                {
+                    let center = [
+                        f64::from(pos.x) + 0.5,
+                        f64::from(pos.y) + 0.1,
+                        f64::from(pos.z) + 0.5,
+                    ];
+                    let above = view.position[1] > f64::from(pos.y);
+                    let target = if above && !view.on_ground {
+                        center
+                    } else {
+                        [
+                            f64::from(pos.x) + super::random(4) as f64 - 2.,
+                            view.position[1] + 1.,
+                            f64::from(pos.z) + super::random(4) as f64 - 2.,
+                        ]
+                    };
+                    ai.walk_to(mob, target, 1.);
+                    if above && distance_squared(view.position, center) < 2.5 * 2.5 {
+                        ai.look_at(mob, center);
+                        remember(&mut state, MEMORY, pos);
+                        let idle = number(&state, "IdleAtFlowerTime") + 1;
+                        state.insert("IdleAtFlowerTime".into(), Value::Int(idle));
+                        if idle > 55 {
+                            let crops = number(&state, "CropsPollinated");
+                            if crops > 2
+                                && super::random(25) == 0
+                                && let Some(empty) = (Feeder {
+                                    contents: 0,
+                                    ..feeder
+                                })
+                                .id(content)
+                            {
+                                world.compare_state(pos, id, empty);
+                            }
+                            state.insert(
+                                "CropsPollinated".into(),
+                                Value::Int(crops.saturating_add(1)),
+                            );
+                            state.insert(
+                                "SipCooldown".into(),
+                                Value::Int(120 + super::random(1200) as i32),
+                            );
+                            state.insert(
+                                "PollinateCooldown".into(),
+                                Value::Int((number(&old, "PollinateCooldown") / 3).max(0)),
+                            );
+                            state.insert(
+                                "RunCooldown".into(),
+                                Value::Int(400 + super::random(600) as i32),
+                            );
+                            clear_local(&mut state);
+                        }
+                    }
+                }
+                false
+            }
+            _ => false,
+        }
+    };
+    if state != old && !fastnbt::to_bytes(&state).is_ok_and(|bytes| mob.set_data(BIRD, &bytes)) {
+        return false;
+    }
+    result
 }
 
 fn place(placement: Placement<'_>) -> Option<u32> {

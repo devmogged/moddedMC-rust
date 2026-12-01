@@ -261,6 +261,9 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if matches!(key, feeder::SIP | feeder::COOLDOWNS) {
+        return feeder::goal(key, phase, world, mob);
+    }
     if key == insects::ROACH_TICK {
         return insects::roach_goal(phase, world, mob);
     }
