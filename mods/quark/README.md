@@ -517,6 +517,63 @@ That stale-package log is `6939E916A8B524D23146A4991A594C2FDA216C9E192CD97A70AE7
 The corrected run used the installed Python 3.11 launcher and verified the
 copied MMC hash. The subsequent rebase onto `253bed2e` did not change the
 Quark, API, engine or map-washing scenario inputs.
+## Renewable spore blossoms
+
+`RenewableSporeBlossomsModule` handles player bone meal clicks on a spore
+blossom. The source's default roll is strictly less than 0.2; every positive
+chance attempt consumes one bone meal in survival even on a failed roll,
+and a success pops one new spore blossom without changing the original block.
+The normal outer creative-use semantics preserve the held count. The item
+spawn uses the vanilla pop-resource position/velocity ranges and default
+pickup delay. Set `config/quark/renewable-spore-blossoms.json` to
+`{"boneMealChance":0.0}` to disable or `{"boneMealChance":1.0}` to guarantee
+success. Omit the file for the release default. Values below zero disable
+the action, values above one always succeed, as in the source. Invalid config
+logs an error and disables this module; settings are read on server startup.
+
+Three scenarios passed on base `da04d96774f01bd0966b256743109a4ee90076e9`,
+engine `ef6410af9d14ec0cbf1998b1d612147a59abdef0`: guaranteed success verifies
+survival, creative, offhand, other-block pass-through and restart; disabled
+chance verifies no consumption and no drop; default chance consumes all 64
+meals without replacing the plant (8 items collected in this sample, not a
+complete statistical or drop-count measurement). The first guaranteed test
+had a fixture pickup race: one offhand drop was collected before the entity
+query. Moving the bot away corrected that without modifying the package.
+Strict Quark Clippy and six unit tests passed, including exact threshold and
+config behavior. Player feedback uses generic particles/sound; exact growth
+world event, vibration and dispenser support require #398/#397. Full module
+configuration and real-client execution remain outstanding. The original root
+gate failure (#179) was subsequently fixed by #405.
+
+SHA-256: DLL `EDAB632BD4E8FAE036E66996EB899CA0DAC2DF5F21BAD46B4545243E74B1BA19`,
+MMC `3054983D1E0A4965DAE5D9BCCA54135CC9F3E10DDB81DC36231AB10721CAADAA`.
+
+| Scenario | SHA-256 | Passing log SHA-256 |
+| --- | --- | --- |
+| Guaranteed | `7B390BBBFF2E27319B253C1BE623B0C9EFCA5D45322FB9D87C229A193EEADBB4` | `BF219645E6B4CDB80E283CCC1FB73546390DFF7E7C53F328CCCAB06E6AF15DED` |
+| Disabled | `627CEEBACBA281D99D8F8BA3505E1A381478D514056A2576B325FEE34EE7CD5E` | `F58502875F5A5058D2113828DB31D4AF6FA5C854525C5ED5E7361AC271E67152` |
+| Default | `ABF3F22EC18066B2C95D7FAB8AC8CF7A15C06CE26570E92C8D4CB7350BC7D793` | `C119DF971053F99152ECEE2296D0D05B9F320B574B6A18EF85F4D7B0C0B2C55A` |
+
+Initial failed guaranteed scenario hash `5C9414D35DAC3BFD42A90F388DCB532A3D506C41F836B79E385EB258D7453136`,
+log `7B3FCCA00411DE3233F061ACC30B13C9F86C31E4C93C0F3B993D7D650A965F18`.
+
+Integrated with map washing through one vanilla item-use dispatcher; the SDK
+permits only one callback per mod. On base `4d38b72d`, engine tree
+`10ad761367cabb4c991d8315684ec4a5f2ebb461`, all three fresh scenarios and
+the full map-washing restart regression passed. The default run consumed 64
+meals and collected eight blossoms. DLL SHA-256
+`7D2BC0356E39F78A421A83C78D7A9B32A37FE0FAF7FB922BD4DA4DA80AE4B0A8`, MMC
+`815141998257587CEF7948056CDE40D7A8F5056892D0F0B761769D5E86DDAC55`.
+
+| Integrated scenario | SHA-256 | Passing log SHA-256 |
+| --- | --- | --- |
+| Guaranteed | `74CE7F6139C0F0FA3DA00D5CBF91242A21648E0240F9DA46A76031C532820037` | `263CDD838B797F8DD2F0ECE441D129D63DDDD809C1CF716C20D72B5B34FC710E` |
+| Disabled | `381066B93C5E36FF18C954D7CFD733C9DB5FD3B6BA988B166DF90973EEDF8741` | `73034037B790911E260E223ABF0A58A3AF16CA11DF674CE5F77CC4DB2314E665` |
+| Default | `ABF3F22EC18066B2C95D7FAB8AC8CF7A15C06CE26570E92C8D4CB7350BC7D793` | `C6C703FC4338CB2BB3A08B2333DFF6DC3A627A3773F4DEFE2707AFE26CCB3D7D` |
+| Map washing regression | `D5A78837DB819464B7AE50E0500ABE09913DBEB8326FE9876A952CB25D9F6F3A` | `654566AD2B203E51745CADEB8BF5BF50D338E7A37E0C9135FD2A19B0450DD2B2` |
+
+Full workspace gate printed `check: passed` after rebase onto `abb7fcf0`,
+with unchanged Quark, API, engine and scenario inputs.
 
 ## Assets and license
 

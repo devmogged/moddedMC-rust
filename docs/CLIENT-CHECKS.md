@@ -87,6 +87,9 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 ## Quark map washing (issue #270; checkpoint, pending manual execution)
 
 - In survival and creative, right-click a water cauldron with a stack of filled maps, including named maps and maps with custom data. Expect the entire stack replaced with plain blank maps of the same count, exactly one layer consumed, and matching hand animation. Repeat in the offhand, sneak-use, and on empty, lava and powder-snow cauldrons; compare the original's behavior and save/rejoin. Check simultaneous clicks and a nearby sculk sensor after #397; runtime checks cover the ordinary interactions, not atomic last-layer transition or vibration emission.
+## Quark renewable spore blossoms (issue #270; checkpoint, pending manual execution)
+
+- Use bone meal on a hanging spore blossom in survival and creative, from either hand. Expect one meal consumed on every survival attempt at positive chance, no creative consumption, the original blossom unchanged, and a chance of one dropped blossom. Compare drop jitter, growth particles, sound and hand animation against 4.1-489. Restart with the per-module chance set to 0 or 1; verify disabled and guaranteed behavior. At the default 0.2, compare a large sample rather than a single outcome. Test dispenser bone meal and sculk vibration once #398/#397 land. Headless scenarios cover default consumption, guaranteed and disabled branches, both hands, creative and restart; the dispenser and exact growth event remain outstanding.
 
 ## Create logistics (issue #70; pending)
 

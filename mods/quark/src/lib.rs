@@ -10,6 +10,7 @@ mod bamboo_mats;
 mod bookshelves;
 mod map_washing;
 mod paper_decor;
+mod renewable_spore_blossoms;
 mod stone_palette;
 mod vertical_planks;
 
@@ -320,6 +321,7 @@ impl Mod for Quark {
         let _ = PHYSICS.set(physics);
         let _ = ITEMS.set(items);
         map_washing::require()?;
+        renewable_spore_blossoms::require()?;
         Ok(())
     }
 
@@ -360,7 +362,17 @@ impl Mod for Quark {
         register_solid(content, physics, registry, &STONE_BRICK_LAMP)?;
         bookshelves::register(content, physics, registry)?;
         bamboo_mats::register(content, physics, registry)?;
-        map_washing::register(registry)
+        map_washing::register(registry, vanilla_use_on_block)
+    }
+}
+
+fn vanilla_use_on_block(
+    args: &mut moddedmc_api::interaction::UseOnBlock<'_>,
+) -> moddedmc_api::interaction::UseResult {
+    match args.item {
+        "bone_meal" | "minecraft:bone_meal" => renewable_spore_blossoms::bonemeal(args),
+        "filled_map" | "minecraft:filled_map" => map_washing::wash(args),
+        _ => moddedmc_api::interaction::UseResult::Pass,
     }
 }
 
