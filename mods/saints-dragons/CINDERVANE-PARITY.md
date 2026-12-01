@@ -55,6 +55,33 @@ Regression: `combat::cinder_air::tests::dive_requires_airborne_target_and_center
 `audio::tests::cindervane_cues_launch_once_and_only_dry_touchdown`.
 Native flight integration and collision parity remain pending runtime validation.
 
+- [x] Air melee uses the movement anchor's center, a 3.5-block 3D
+  stand-off and 1.2/0.7 far/near speed multipliers. Chase uses the
+  anchor's top, horizontal prediction and age-based vertical bob even
+  when sight is obstructed. Dive also predicts vertical motion, clamps
+  to a known collision floor plus six blocks and requests a dive only
+  when the final destination is more than two blocks below the dragon.
+- [ ] Live: verify vertical melee positioning and moving/mounted targets,
+  obstructed pursuit, fractional floor clearance and the dive-to-chase
+  transition. The local floor probe is bounded to 32 blocks and uses
+  the host's collision shapes under the shifted body; the shared route
+  executor still owns collision handling. Java caches its flight-space
+  observations, whereas this probe is uncached.
+
+Source: `AirCombatMovementBehaviour.java:192-268`,
+`CindervaneAirCombatMovementBehaviour.java:126-150`,
+`DragonFlightSpace.java:39-72`, `FlightClearance.java:7-31`.
+Regression: `melee_approach_is_three_dimensional_and_slows_inside_standoff`,
+`chase_predicts_anchor_top_and_dive_clamps_floor_before_selecting_mode`.
+
+Cooldown persistence audit: Cindervane and its base DragonEntity do not call
+the combat cooldown NBT serializer in the pinned release. Only Ignivorus
+and Raevyx call it; AI pacing is also transient. Cindervane's combat state
+therefore stays off disk. Feeding cooldown persistence is a separate mechanic.
+See `Cindervane.java:1786-1837`, `DragonEntity.java:2557-2652`,
+`DragonCombatHandler.java:31-58` and
+`DragonAiCombatPacingComponent.java:19-39`.
+
 ## Magma Volley and AI pacing
 
 - [x] Shared major ability lock (Fire Body 100 ticks, Slash Grab 90,

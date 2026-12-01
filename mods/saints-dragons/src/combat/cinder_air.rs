@@ -28,7 +28,6 @@ pub(super) struct Course {
     next_bomb: u64,
     next_chase: u64,
     was_busy: bool,
-    last_seen: Option<air::Point>,
     grounded_since: Option<u64>,
     launch_until: Option<u64>,
     landing: bool,
@@ -96,15 +95,17 @@ impl Course {
         let velocity = anchor.map_or(velocity, |a| a.motion);
         let movement_anchor = crate::combat_volitans::water::anchor(world, id);
         let surface = movement_anchor.is_some_and(|a| a.wet);
-        let center_y = movement_anchor
-            .filter(|a| a.id != id)
+        let anchor_height = movement_anchor
             .and_then(|a| {
                 ENTITIES
                     .get()?
                     .with_entity(world, a.id, |e| e.body())
                     .flatten()
             })
-            .map_or(center[1], |b| (b.min[1] + b.max[1]) * 0.5);
+            .map_or((center[1] - target_position[1]).max(0.0) * 2.0, |b| {
+                b.max[1] - b.min[1]
+            });
+        let center_y = feet[1] + anchor_height * 0.5;
         let target_air = target_view.is_some_and(|v| air::target_airborne(world, id, v, 2.0));
         let takeoff = view.on_ground
             && (surface || anchor.is_some_and(|v| air::target_high(world, view, v)))
@@ -129,9 +130,6 @@ impl Course {
                 next_bomb: now + 160,
                 ..Self::default()
             };
-        }
-        if visible {
-            self.last_seen = Some(feet);
         }
         if takeoff && self.launch_until.is_none() {
             self.launch_until = Some(now + TAKEOFF_TICKS);
@@ -230,24 +228,27 @@ impl Course {
                 return true;
             }
         }
-        let diving = can_dive(view, feet, center_y, target_air, visible, surface, gap);
-        let (dest, speed) = if visible && gap <= 5.75 {
-            (air::melee(view, feet), 1.2 * 0.60)
-        } else if diving {
-            (
-                add(air::predict(feet, velocity, 3.0, 12.0), [0.0, -0.25, 0.0]),
-                3.5 * 0.60,
-            )
-        } else if visible {
-            (
-                add(air::predict(feet, velocity, 4.0, 12.0), [0.0, 0.5, 0.0]),
-                2.3 * 0.60,
-            )
-        } else if let Some(last) = self.last_seen {
-            (last, 2.3 * 0.60)
+        let age = mob.age().map_or(now as f64, f64::from);
+        let (dest, speed, diving) = if visible && gap <= 5.75 {
+            let Some((dest, speed)) = melee_intent(view.position, [feet[0], center_y, feet[2]])
+            else {
+                air::hold(mob);
+                return true;
+            };
+            (dest, speed, false)
+        } else if can_dive(view, feet, center_y, target_air, surface) {
+            let predicted = chase_destination(feet, anchor_height, velocity, age, true);
+            let floor = mob
+                .body()
+                .and_then(|body| dive_floor(world, body, view.position, predicted));
+            let (dest, diving) = clamp_dive(predicted, view.position[1], floor);
+            (dest, 3.5, diving)
         } else {
-            air::hold(mob);
-            return true;
+            (
+                chase_destination(feet, anchor_height, velocity, age, false),
+                2.3,
+                false,
+            )
         };
         self.diving = diving;
         air::steer_flight(
@@ -255,8 +256,8 @@ impl Course {
             mob,
             view,
             dest,
-            visible.then_some(center),
-            speed * air::flight_speed(mob, "cindervane", 0.60) / 0.60,
+            Some(center),
+            speed * air::flight_speed(mob, "cindervane", 0.60),
             30.0,
             !diving,
             diving,
@@ -579,11 +580,93 @@ fn can_dive(
     feet: air::Point,
     center_y: f64,
     target_air: bool,
-    visible: bool,
     surface: bool,
-    gap: f64,
 ) -> bool {
-    target_air && visible && !surface && gap > 5.75 && air::dive(view, [feet[0], center_y, feet[2]])
+    target_air && !surface && air::dive(view, [feet[0], center_y, feet[2]])
+}
+
+/// Released melee positioning uses the movement anchor's center and a 3D
+/// stand-off measured from the dragon's feet.
+fn melee_intent(at: air::Point, center: air::Point) -> Option<(air::Point, f64)> {
+    let delta = offset(center, at);
+    let distance = air::length(delta);
+    if distance < 1e-4 {
+        return None;
+    }
+    let dest = add(center, air::scale(delta, -3.5 / distance));
+    Some((dest, if distance > 3.5 { 1.2 } else { 0.7 }))
+}
+
+fn chase_destination(
+    feet: air::Point,
+    height: f64,
+    velocity: air::Point,
+    age: f64,
+    diving: bool,
+) -> air::Point {
+    let (ticks, lift, frequency, amplitude) = if diving {
+        (3.0, -0.25, 0.08, 0.12)
+    } else {
+        (4.0, 0.5, 0.15, 0.35)
+    };
+    [
+        feet[0] + velocity[0] * ticks,
+        feet[1]
+            + height
+            + lift
+            + (age * frequency).sin() * amplitude
+            + if diving { velocity[1] * ticks } else { 0.0 },
+        feet[2] + velocity[2] * ticks,
+    ]
+}
+
+/// Find the highest collision surface below the predicted body footprint.
+/// Unknown cells cannot establish a floor; normal route steering still checks
+/// the destination and swept body for obstacles.
+fn dive_floor(
+    world: World<'_>,
+    body: moddedmc_api::entities::EntityBody,
+    at: air::Point,
+    dest: air::Point,
+) -> Option<f64> {
+    let shift = offset(dest, at);
+    let min = add(body.min, shift);
+    let max = add(body.max, shift);
+    let lo = crate::flight::cell(min);
+    let hi = crate::flight::cell(max.map(|v| v - 1e-5));
+    let lower = moddedmc_api::worldgen_lookup::require()
+        .ok()?
+        .height_bounds(world)?
+        .0;
+    for y in ((lo.y - 32).max(lower)..=lo.y).rev() {
+        let mut floor: Option<f64> = None;
+        for x in lo.x..=hi.x {
+            for z in lo.z..=hi.z {
+                for shape in world.collision_shape(moddedmc_api::Pos { x, y, z })? {
+                    let top = f64::from(y) + shape.max[1];
+                    if top <= min[1] + 1e-4
+                        && f64::from(x) + shape.max[0] > min[0]
+                        && f64::from(x) + shape.min[0] < max[0]
+                        && f64::from(z) + shape.max[2] > min[2]
+                        && f64::from(z) + shape.min[2] < max[2]
+                    {
+                        floor = Some(floor.map_or(top, |old| old.max(top)));
+                    }
+                }
+            }
+        }
+        if floor.is_some() {
+            return floor;
+        }
+    }
+    None
+}
+
+fn clamp_dive(mut dest: air::Point, current_y: f64, floor: Option<f64>) -> (air::Point, bool) {
+    if let Some(floor) = floor {
+        dest[1] = dest[1].max(floor + 6.0);
+    }
+    (dest, dest[1] < current_y - 2.0)
 }
 
 /// CindervaneAirCombatMovementBehaviour.isFacingTarget: head yaw and pitch
@@ -663,19 +746,54 @@ mod tests {
             ..Default::default()
         };
         let feet = [42.0, 12.0, 0.0];
-        assert!(can_dive(view, feet, 13.0, true, true, false, 20.0));
-        assert!(!can_dive(view, feet, 13.1, true, true, false, 20.0));
-        assert!(!can_dive(view, feet, 13.0, false, true, false, 20.0));
-        assert!(!can_dive(view, feet, 13.0, true, false, false, 20.0));
-        assert!(!can_dive(
-            view,
-            [42.1, 12.0, 0.0],
-            13.0,
-            true,
-            true,
+        assert!(can_dive(view, feet, 13.0, true, false));
+        assert!(!can_dive(view, feet, 13.1, true, false));
+        assert!(!can_dive(view, feet, 13.0, false, false));
+        assert!(!can_dive(view, feet, 13.0, true, true));
+        assert!(!can_dive(view, [42.1, 12.0, 0.0], 13.0, true, false));
+    }
+
+    #[test]
+    fn melee_approach_is_three_dimensional_and_slows_inside_standoff() {
+        assert_eq!(
+            melee_intent([0.0; 3], [0.0, 7.0, 0.0]),
+            Some(([0.0, 3.5, 0.0], 1.2))
+        );
+        assert_eq!(
+            melee_intent([0.0; 3], [0.0, 2.0, 0.0]),
+            Some(([0.0, -1.5, 0.0], 0.7))
+        );
+        assert_eq!(
+            melee_intent([0.0; 3], [0.0, 3.5, 0.0]),
+            Some(([0.0; 3], 0.7))
+        );
+        assert_eq!(melee_intent([0.0; 3], [0.0; 3]), None);
+    }
+
+    #[test]
+    fn chase_predicts_anchor_top_and_dive_clamps_floor_before_selecting_mode() {
+        let feet = [1.0, 10.0, 2.0];
+        let velocity = [4.0, -2.0, 1.0];
+        assert_eq!(
+            chase_destination(feet, 3.0, velocity, 0.0, false),
+            [17.0, 13.5, 6.0]
+        );
+        let bobbed = chase_destination(
+            feet,
+            3.0,
+            velocity,
+            std::f64::consts::FRAC_PI_2 / 0.15,
             false,
-            20.0
-        ));
+        );
+        assert!((bobbed[1] - 13.85).abs() < 1e-9);
+        let dive = chase_destination(feet, 3.0, velocity, 0.0, true);
+        assert_eq!(dive, [13.0, 6.75, 5.0]);
+        assert_eq!(clamp_dive(dive, 16.0, None), (dive, true));
+        assert_eq!(clamp_dive(dive, 16.0, Some(7.5)), ([13.0, 13.5, 5.0], true));
+        assert_eq!(
+            clamp_dive(dive, 16.0, Some(8.0)),
+            ([13.0, 14.0, 5.0], false)
+        );
     }
 
     #[test]
