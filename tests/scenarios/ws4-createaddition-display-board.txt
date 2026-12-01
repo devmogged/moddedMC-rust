@@ -71,7 +71,8 @@ await-cmd 8 following block data: "2_Labeled_Progress" && data get block 3002 10
 await-cmd 8 following block data: "FE" && data get block 3003 101 3004 Source.Label
 await-cmd 8 following block data: 1b$ && data get block 3002 101 3006 Display1.Sections[1].Wide
 cmd data merge block 3003 100 3003 {EnergyContent:{energy:8000000}}
-await-cmd 8 following block data: .*\u2588{4,}[^\u2592]*$ && data get block 3002 101 3006 Display1.Sections[1].Text
+# Two-block board: six unlabeled pixel glyphs, three after the "FE " label.
+await-cmd 8 following block data: .*\u2588{3}[^\u2588\u2592]*$ && data get block 3002 101 3006 Display1.Sections[1].Text
 bot use 3003 101 3004 north
 wait 1
 bot click-label Accumulator - Percentage - Line 2
