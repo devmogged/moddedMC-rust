@@ -972,6 +972,9 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
         return UseResult::Fail;
     }
     if owner {
+        if kind == crate::CINDERVANE {
+            crate::rider_actions::clear_cinder_movement(mob);
+        }
         if state.order == Order::Sit {
             state.order = Order::Follow;
             mobs.set_state(mob, &state.encode());
@@ -1095,6 +1098,7 @@ pub fn feed_particles(world: World<'_>, mob: Entity<'_>, happy: bool) {
 }
 
 pub fn death(world: World<'_>, mob: Entity<'_>) {
+    crate::rider_actions::clear_cinder_movement(mob);
     crate::combat_nulljaw::death(world, mob);
     if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some(crate::mossback::KIND)
         && crate::mossback::baby(mob)
@@ -1169,6 +1173,9 @@ pub fn ride_or_sit(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     let passengers = mobs.passengers(mob);
+    if passengers.is_empty() && mobs.kind(mob) == Some(crate::CINDERVANE) {
+        crate::rider_actions::clear_cinder_movement(mob);
+    }
     let active = (state.order == Order::Sit
         && !released_in_flight(mob)
         && !crate::breed::wants_mate(world, mob))
@@ -1235,6 +1242,9 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     let (ascend, mut descend, accelerate, locked) =
         if mobs.kind(mob) == Some("saintsdragons:raevyx") {
             crate::combat_raevyx::rider_movement(mob)
+        } else if mobs.kind(mob) == Some(crate::CINDERVANE) {
+            let [ascend, descend, accelerate] = crate::rider_actions::cinder_movement(mob, rider);
+            (ascend, descend, accelerate, false)
         } else {
             (false, false, false, false)
         };
@@ -1260,8 +1270,8 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     let yaw = f64::from(look.yaw).to_radians();
     let strafe = body.input[0] * 0.4;
     let forward = body.input[2];
-    // shortcut: stock clients use jump and look pitch for vertical control. The Java release
-    // also sends custom descend, dive and flight mode packets.
+    // shortcut: the release's explicit flight state and dive throttle are not yet
+    // available here; stock clients use jump and look pitch for vertical control.
     let flying = mobs
         .kind(mob)
         .and_then(mount_profile)
