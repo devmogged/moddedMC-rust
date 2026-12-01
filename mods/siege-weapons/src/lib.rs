@@ -477,17 +477,68 @@ fn on_actor(event: Event<'_>) -> bool {
                         let was_ready = machine.ready_for_ammunition();
                         let shots = machine.tick_with_input(trigger, origin, shooter);
                         let draw_finished = !was_ready && machine.ready_for_ammunition();
-                        let record = MachineRecord {
+                        let mut record = MachineRecord {
                             dimension,
                             position,
-                            machine: machine.clone(),
+                            machine,
                         };
-                        cache_insert(key.clone(), record);
-                        if machine.revision != previous_revision || position_changed {
-                            let _ = persist_cache(runtime, event.world);
-                        }
-                        if let Some(data) = encode_actor(&ActorData::Machine(machine)) {
-                            let _ = event.actor.set_data(&data);
+                        cache_insert(key.clone(), record.clone());
+                        let index_saved = if record.machine.revision != previous_revision
+                            || position_changed
+                            || !shots.is_empty()
+                        {
+                            persist_cache(runtime, event.world)
+                        } else {
+                            true
+                        };
+                        let actor_saved = encode_actor(&ActorData::Machine(record.machine.clone()))
+                            .is_some_and(|data| event.actor.set_data(&data));
+                        if !shots.is_empty() {
+                            let count = shots.len();
+                            // Publish consumption before spawning anything. A
+                            // failed publication must not produce projectiles.
+                            let accepted = record.machine.emit_shots(
+                                shots,
+                                index_saved && actor_saved,
+                                |shot| {
+                                    spawn_projectile(
+                                        runtime,
+                                        event.world,
+                                        shot,
+                                        event.actor.uuid,
+                                        u64::from(shot.pellet_index),
+                                    )
+                                },
+                            );
+                            if accepted == 0 {
+                                cache_insert(key.clone(), record.clone());
+                                let restored_index = persist_cache(runtime, event.world);
+                                let restored_actor =
+                                    encode_actor(&ActorData::Machine(record.machine.clone()))
+                                        .is_some_and(|data| event.actor.set_data(&data));
+                                if !restored_index || !restored_actor {
+                                    moddedmc_api::warn(
+                                        "siegeweapons: failed to publish restored loaded round",
+                                    );
+                                }
+                                if let Some(driver) = driver {
+                                    let _ = runtime.apis.entities.with_entity(
+                                        event.world,
+                                        driver,
+                                        |rider| {
+                                            runtime.apis.mobs.message(
+                                                rider,
+                                                "Shot rejected; ammunition remains loaded.",
+                                                true,
+                                            )
+                                        },
+                                    );
+                                }
+                            } else if accepted < count {
+                                moddedmc_api::warn(
+                                    "siegeweapons: partial cluster launch; round spent",
+                                );
+                            }
                         }
                         if draw_finished && let Some(driver) = driver {
                             let _ =
@@ -509,15 +560,6 @@ fn on_actor(event: Event<'_>) -> bool {
                                 event.actor.uuid,
                                 position,
                                 &record.machine,
-                            );
-                        }
-                        for (index, shot) in shots.into_iter().enumerate() {
-                            spawn_projectile(
-                                runtime,
-                                event.world,
-                                shot,
-                                event.actor.uuid,
-                                index as u64,
                             );
                         }
                     }
@@ -2060,13 +2102,19 @@ fn segment_aabb_hit(
     Some(enter)
 }
 
-fn spawn_projectile(runtime: Runtime, world: World<'_>, shot: Shot, parent: [u8; 16], index: u64) {
+fn spawn_projectile(
+    runtime: Runtime,
+    world: World<'_>,
+    shot: Shot,
+    parent: [u8; 16],
+    index: u64,
+) -> bool {
     let Some(mut projectile) = Projectile::new(shot) else {
-        return;
+        return false;
     };
     projectile.source_machine = Some(parent);
     let Some(data) = encode_actor(&ActorData::Projectile(projectile)) else {
-        return;
+        return false;
     };
     let tick = world.game_time().unwrap_or_default() as u64;
     let uuid = actor_uuid(
@@ -2082,10 +2130,10 @@ fn spawn_projectile(runtime: Runtime, world: World<'_>, shot: Shot, parent: [u8;
         physics: false,
         data: &data,
     };
-    let _ = runtime
+    runtime
         .apis
         .actors
-        .spawn(&world, runtime.actor_kind, &spawn);
+        .spawn(&world, runtime.actor_kind, &spawn)
 }
 
 fn read_machines(runtime: Runtime, world: World<'_>) -> BTreeMap<String, MachineRecord> {
