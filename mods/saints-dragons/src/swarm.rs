@@ -27,7 +27,6 @@ pub const TARGETING: u64 = 15;
 pub const COMBAT: u64 = 16;
 pub const MEMBERS: [(&str, f64); 3] = [("latcher", 4.0), ("winged", 1.5), ("whettled", 4.0)];
 const WANDER_INTERVAL: u64 = 32;
-const ARRIVAL: f64 = 0.6;
 
 /// AsyncDragonPathfinder.calculateSwarmFlyingPathAsync ignores Pellucida.
 /// Native movement also ignores Pellucida via the registered swarm geometry.
@@ -591,6 +590,28 @@ fn move_toward(world: World<'_>, mob: Entity<'_>, view: EntityView, at: [f64; 3]
         at
     };
     move_direct(world, mob, view, at, speed);
+}
+
+fn arrival_distance(width: f64) -> f64 {
+    (width * 0.8).max(1.0)
+}
+
+fn waypoint_motion(
+    previous: [f64; 3],
+    delta: [f64; 3],
+    speed: f64,
+    final_distance: Option<f64>,
+    arrival: f64,
+) -> [f64; 3] {
+    let mut speed = speed.max(0.0);
+    if let Some(distance) = final_distance {
+        speed *= (distance / (arrival * 2.5)).clamp(0.25, 1.0);
+    }
+    let direction = unit(delta);
+    std::array::from_fn(|axis| {
+        let weight = if axis == 1 { 0.12 } else { 0.16 };
+        previous[axis] + weight * (direction[axis] * speed - previous[axis])
+    })
 }
 
 fn move_direct(world: World<'_>, mob: Entity<'_>, view: EntityView, at: [f64; 3], speed: f64) {
@@ -1187,17 +1208,20 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(course) = course else {
         return false;
     };
+    let width = mob
+        .body()
+        .map_or(member.width(), |body| body.max[0] - body.min[0]);
+    let arrival = arrival_distance(width);
     let distance = length_squared(offset(course.at, view.position)).sqrt();
     if phase == goal_phase::CONTINUE {
-        return course.until > now && distance > ARRIVAL && (leash.is_none() || course.returning);
+        return course.until > now && distance > arrival && (leash.is_none() || course.returning);
     }
-    if phase != goal_phase::TICK || distance <= ARRIVAL {
+    if phase != goal_phase::TICK || distance <= arrival {
         return false;
     }
     let waypoint = crate::flight_route::waypoint(world, mob, view.position, course.at, true);
     let delta = offset(waypoint, view.position);
-    let distance = length_squared(delta).sqrt();
-    if distance < 1.0e-5 {
+    if length_squared(delta) < 0.01 {
         mob.change(&EntityChange {
             mask: SET_MOTION,
             motion: [0.0; 3],
@@ -1213,11 +1237,14 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             Member::Winged => 0.43,
             Member::Whettled => 0.38,
         }
-    } * (distance / (ARRIVAL * 2.5)).clamp(0.25, 1.0);
-    let motion = std::array::from_fn(|axis| {
-        let weight = if axis == 1 { 0.12 } else { 0.16 };
-        view.motion[axis] + weight * (delta[axis] * speed / distance - view.motion[axis])
-    });
+    };
+    let motion = waypoint_motion(
+        view.motion,
+        delta,
+        speed,
+        (waypoint == course.at).then_some(distance),
+        arrival,
+    );
     if !mob
         .body()
         .is_some_and(|body| clear_body(world, body, motion))
@@ -1293,6 +1320,21 @@ fn destination(world: World<'_>, mob: Entity<'_>, from: [f64; 3], yaw: f32) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn swarm_waypoint_arrival_and_final_only_slowdown_match_java() {
+        assert!((arrival_distance(1.75) - 1.4).abs() < 1e-9);
+        assert!((arrival_distance(1.5) - 1.2).abs() < 1e-9);
+        assert_eq!(arrival_distance(0.5), 1.0);
+        let motion = waypoint_motion([0.0; 3], [1.0, 0.0, 0.0], 1.0, None, 1.2);
+        assert_eq!(motion, [0.16, 0.0, 0.0]);
+        let slowed = waypoint_motion([0.0; 3], [1.0, 0.0, 0.0], 1.0, Some(1.5), 1.2);
+        assert_eq!(slowed, [0.08, 0.0, 0.0]);
+        assert_eq!(
+            waypoint_motion([0.0; 3], [0.0, 1.0, 0.0], 1.0, None, 1.2),
+            [0.0, 0.12, 0.0]
+        );
+    }
 
     #[test]
     fn summoned_swarm_spawn_clips_use_release_durations() {
