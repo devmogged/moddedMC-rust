@@ -1,10 +1,12 @@
 """Stage locally authorized Small Ships 2.0.2 client assets for pack-mod."""
 
 import argparse
+import importlib.util
 import json
 import os
 import re
 from pathlib import Path
+import sys
 import tempfile
 from zipfile import ZipFile, ZIP_DEFLATED
 
@@ -57,7 +59,7 @@ def stage_item_art(source, files):
         files[path] = data
 
 
-def stage(jar: Path, output: Path, item_art=False):
+def stage(jar: Path, output: Path, item_art=False, rigs_source=None):
     if jar.resolve() == output.resolve():
         raise ValueError("Output must differ from source JAR")
     with ZipFile(jar) as source:
@@ -81,6 +83,16 @@ def stage(jar: Path, output: Path, item_art=False):
                 files[path] = audio
         if item_art:
             stage_item_art(source, files)
+        if rigs_source is not None:
+            spec = importlib.util.spec_from_file_location("small_ships_rigs", Path(__file__).with_name("small-ships-rigs.py"))
+            rigs = importlib.util.module_from_spec(spec)
+            previous = sys.dont_write_bytecode
+            try:
+                sys.dont_write_bytecode = True
+                spec.loader.exec_module(rigs)
+            finally:
+                sys.dont_write_bytecode = previous
+            rigs.stage_rigs(rigs_source, source, files, read, PREFIX, HULLS, WOODS)
         for entry in source.namelist():
             if entry.startswith(PREFIX + "lang/") and entry.endswith(".json"):
                 locale = entry.removeprefix(PREFIX + "lang/").removesuffix(".json")
@@ -112,7 +124,9 @@ if __name__ == "__main__":
                         help="Confirm permission to use and serve these original assets")
     parser.add_argument("--item-art", action="store_true",
                         help="Include the 85 registered ship kit and material item models")
+    parser.add_argument("--rigs-source", type=Path,
+                        help="Local authorized Small Ships 2.0.2 source checkout (628cb82e)")
     args = parser.parse_args()
     if not args.authorized:
         parser.error("Original assets are ARR; permission is required")
-    stage(args.jar, args.output, args.item_art)
+    stage(args.jar, args.output, args.item_art, args.rigs_source)

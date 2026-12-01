@@ -9,6 +9,7 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 original-assets = []
+original-rigs = []
 
 [dependencies]
 moddedmc-api = { path = "../../api" }

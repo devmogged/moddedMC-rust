@@ -8,6 +8,7 @@ mod dockyard;
 mod rider_actions;
 mod seats;
 mod ship;
+mod visuals;
 mod water_site;
 mod wind;
 
@@ -56,6 +57,7 @@ struct Live {
     wood: usize,
     health: f32,
     displays: [Option<i32>; 4],
+    rig: visuals::LiveRig,
     cargo_fills: [f64; 4],
 }
 static LIVE: LazyLock<Mutex<HashMap<i32, Live>>> = LazyLock::new(Mutex::default);
@@ -104,6 +106,7 @@ impl Mod for SmallShips {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         config::load();
         audio::start()?;
+        visuals::start()?;
         rider_actions::start()?;
         wind::start()?;
         cargo::start()?;
@@ -188,6 +191,7 @@ impl Mod for SmallShips {
             )?;
         }
         let _ = KIND.set(api.actors.register(registry, actor_event)?);
+        visuals::register(api.items, registry)?;
         cargo::register(registry)?;
         dockyard::register(api.content, registry)?;
         wind::register(registry)?;
@@ -416,13 +420,14 @@ fn actor_event(event: Event<'_>) -> bool {
     let id = actor.entity.id();
     if matches!(event.phase, Phase::Removed | Phase::Unloaded) {
         let live = LIVE.lock().unwrap().remove(&id);
-        if let Some(live) = live {
+        if let Some(mut live) = live {
             if matches!(event.phase, Phase::Removed) {
                 cargo::drop_contents(event.world, actor.entity, live.kind);
             }
             for display in live.displays.into_iter().flatten() {
                 api.displays.remove(event.world, display);
             }
+            live.rig.remove(event.world);
         }
         return true;
     }
@@ -481,6 +486,7 @@ fn actor_event(event: Event<'_>) -> bool {
                     wood: ship.wood,
                     health: ship.health,
                     displays: [None; 4],
+                    rig: visuals::LiveRig::default(),
                     cargo_fills,
                 },
             );
@@ -597,7 +603,16 @@ fn actor_event(event: Event<'_>) -> bool {
     if let Some(view) = actor.entity.view() {
         let mut live = LIVE.lock().unwrap();
         if let Some(live) = live.get_mut(&id) {
-            draw(api, event.world, &ship, view.position, live);
+            if live
+                .rig
+                .draw(event.world, id, &ship, view.position, live.cargo_fills)
+            {
+                for display in live.displays.iter_mut().filter_map(Option::take) {
+                    api.displays.remove(event.world, display);
+                }
+            } else {
+                draw(api, event.world, &ship, view.position, live);
+            }
         }
     }
     true

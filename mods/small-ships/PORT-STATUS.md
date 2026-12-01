@@ -351,7 +351,36 @@ and `-Features original-assets` to the pack command. This imports all 77
 registered ship kit models and eight material models, together with their
 referenced textures. The default build continues to register vanilla models;
 the feature requires the staged artwork (missing files otherwise use the host's
-placeholder). This is inventory artwork, not the deployed ship hull geometry.
+placeholder).
+
+### Optional deployed ship rigs
+
+With permission for the release geometry as well as textures, pass
+`--rigs-source cache/smallships-2.0.2-src` to the importer (source reference
+628cb82e). It converts the fourteen release Java hull/sail model builders to
+the existing companion GeckoLib format, including their nested pivots, rotations,
+mirroring, cube UV origins, render scale and per-hull render height. The five
+release cargo stages and five sail stages are generated from the source visibility
+conditions. The local generated pack also contains the eleven hull wood textures
+and all sixteen sail colors with their torn variants. None are committed.
+
+Enable the independent `original-rigs` feature and add the generated manifest
+to the server asset copies when packing:
+
+```powershell
+python scripts/stage-small-ships-assets.py cache/smallships-2.0.2-fabric-1.20.1.jar target/small-ships-client.zip --authorized --item-art --rigs-source cache/smallships-2.0.2-src
+scripts/pack-mod.ps1 -Crate small-ships -AssetPack target/small-ships-client.zip -Features original-assets,original-rigs -ServerAssetCopies @{'assets/smallships/sounds.json'='data/smallships/client_audio/sounds'; 'assets/smallships/moddedmc/small_ships_rigs.json'='data/smallships/client_rigs/manifest'}
+```
+
+The server drives two transient item displays from the loaded actor's position,
+yaw, wood, cargo fill and sail stage. Unload/removal deletes the displays; a
+failed spawn restores the stock hull path. Without the feature or manifest,
+the normal stock block displays remain active. The enabled rig pack requires
+the companion and GeckoLib for faithful rendering; without them the displays
+show their stock item models. The coordinator must inspect all hull families
+and stages in a real client, including UV orientation, hull alignment, stage
+switching, lifecycle and fallback. Rudder, cannon, paddle, wave and sinking
+animation, sail dye/damage state, heraldry and HUD/camera remain outstanding.
 
 ### Companion sail key
 
