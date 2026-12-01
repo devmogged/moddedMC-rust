@@ -25,6 +25,8 @@ pub enum Role {
     Destructor,
     Detector,
     SecurityManager,
+    NetworkReceiver,
+    NetworkTransmitter,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,7 +40,11 @@ impl Node {
     /// The uncoloured blocks in this port share one colour domain.
     fn permits(self, side: u8, other: Option<Role>) -> bool {
         match self.role {
-            Role::Controller | Role::Cable | Role::Storage => true,
+            Role::Controller
+            | Role::Cable
+            | Role::Storage
+            | Role::NetworkReceiver
+            | Role::NetworkTransmitter => true,
             Role::Wireless => side == self.face,
             Role::Detector => side != (self.face ^ 1),
             Role::SecurityManager => side != 1,
@@ -97,6 +103,7 @@ pub struct Network {
     pub storage_blocks: Vec<Pos>,
     pub external: Vec<(Pos, u8)>,
     pub transmitters: Vec<Pos>,
+    pub bridges: Vec<(Pos, Pos)>,
 }
 
 pub fn neighbor(pos: Pos, face: u8) -> Option<Pos> {
@@ -176,9 +183,20 @@ pub fn chain_status(
 
 /// Probe returns Err for an unloaded world region. An absent or ordinary
 /// vanilla block is Ok(None). Boundary failures do not widen the graph.
+#[cfg(test)]
 pub fn discover(
+    probe: impl FnMut(Pos) -> Result<Option<Node>, ()>,
+    origin: Pos,
+) -> Result<Network, Error> {
+    discover_with_bridges(probe, origin, &[])
+}
+
+/// Pairs are validated against the live transmitter and receiver by the caller.
+/// A bridge is traversable from either end but has one owning transmitter.
+pub fn discover_with_bridges(
     mut probe: impl FnMut(Pos) -> Result<Option<Node>, ()>,
     origin: Pos,
+    bridges: &[(Pos, Pos)],
 ) -> Result<Network, Error> {
     let initial = probe(origin)
         .map_err(|_| Error::Unloaded)?
@@ -222,6 +240,22 @@ pub fn discover(
                 queue.push_back(adjacent);
             }
         }
+        for &(transmitter, receiver) in bridges {
+            let (other, expected) = if pos == transmitter && node.role == Role::NetworkTransmitter {
+                (receiver, Role::NetworkReceiver)
+            } else if pos == receiver && node.role == Role::NetworkReceiver {
+                (transmitter, Role::NetworkTransmitter)
+            } else {
+                continue;
+            };
+            if !nodes.contains_key(&other)
+                && let Ok(Some(other_node)) = probe(other)
+                && other_node.role == expected
+            {
+                nodes.insert(other, other_node);
+                queue.push_back(other);
+            }
+        }
     }
     let controller = controller.ok_or(Error::MissingController)?;
     let mut positions: Vec<_> = nodes.keys().copied().collect();
@@ -240,6 +274,11 @@ pub fn discover(
             _ => {}
         }
     }
+    let bridges = bridges
+        .iter()
+        .copied()
+        .filter(|(a, b)| nodes.contains_key(a) && nodes.contains_key(b))
+        .collect();
     Ok(Network {
         controller,
         nodes,
@@ -247,7 +286,51 @@ pub fn discover(
         storage_blocks,
         external,
         transmitters,
+        bridges,
     })
+}
+
+/// Inactive physical nodes can still carry cable connections, but a remote
+/// link requires a powered transmitter. Never leave remote storage reachable
+/// through an inactive bridge.
+pub fn reachable_with_active_bridges(
+    net: &Network,
+    active: &std::collections::HashSet<Pos>,
+) -> std::collections::HashSet<Pos> {
+    let mut seen = std::collections::HashSet::from([net.controller]);
+    let mut queue = VecDeque::from([net.controller]);
+    while let Some(site) = queue.pop_front() {
+        let Some(node) = net.nodes.get(&site) else {
+            continue;
+        };
+        for face in 0..6 {
+            let Some(other) = neighbor(site, face) else {
+                continue;
+            };
+            if net.nodes.get(&other).is_some_and(|next| {
+                node.permits(face, Some(next.role)) && next.permits(face ^ 1, Some(node.role))
+            }) && seen.insert(other)
+            {
+                queue.push_back(other);
+            }
+        }
+        for &(transmitter, receiver) in &net.bridges {
+            if !active.contains(&transmitter) || !active.contains(&receiver) {
+                continue;
+            }
+            let other = if site == transmitter {
+                receiver
+            } else if site == receiver {
+                transmitter
+            } else {
+                continue;
+            };
+            if seen.insert(other) {
+                queue.push_back(other);
+            }
+        }
+    }
+    seen
 }
 
 #[cfg(test)]
