@@ -154,6 +154,12 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   persisted buffer restored when the destination reloads. Real-client target
   feedback, mailbox flag and particles and other mounted inventory types
   remain to be checked.
+- Use a Train Schedule in the air to select retrieval, delivery or retrieval
+  then delivery. For retrieval, also test a typed address filter. Install it
+  on a docked train; verify that it selects a reachable station with matching
+  outbound mail, then delivers only packages accepted by the destination.
+  Restart between instructions and reclaim the original program. The interim
+  menu is not the released full timetable/condition editor.
 - Sneak-use a port with an empty hand to open the interim configuration screen.
   Enter an address, save, reopen, clear it, and switch send/receive mode. Use
   a Package Filter in the air and repeat the address edit; move the original

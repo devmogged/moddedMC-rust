@@ -18,6 +18,7 @@ use super::{
     math::Vec3,
     railway,
     save::RailwayData,
+    schedule_mail::{ItemData, Program},
     signal::SignalPlan,
     station,
     targeting::{Selection, directed_edge, locate, pos, state_at},
@@ -51,6 +52,16 @@ pub(super) struct Schedule {
     waiting: u16,
     cyclic: bool,
     finished: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mail: Option<MailProgress>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+struct MailProgress {
+    program: Program,
+    delivery: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    destination: Option<Selection>,
 }
 
 impl Schedule {
@@ -82,22 +93,65 @@ impl Schedule {
             waiting: DEFAULT_WAIT,
             cyclic,
             finished: false,
+            mail: None,
         })
     }
 
+    pub(super) fn new_mail(
+        world: World<'_>,
+        content: Content,
+        train: &mut Train,
+        start: Selection,
+        program: Program,
+    ) -> Option<Self> {
+        let network = railway::read(&world).ok()?;
+        train.recover_wheels(&network, world, content)?;
+        train.graph(&network)?;
+        let delivery = program.retrieve.is_none();
+        Some(Self {
+            stops: [start.clone(), start],
+            next: 0,
+            waiting: DEFAULT_WAIT,
+            cyclic: false,
+            finished: false,
+            mail: Some(MailProgress {
+                program,
+                delivery,
+                destination: None,
+            }),
+        })
+    }
+
+    pub(super) fn active(&self) -> bool {
+        !self.finished
+    }
+
     pub(super) fn destination(&self) -> Option<&Selection> {
+        if let Some(mail) = &self.mail {
+            return (!self.finished)
+                .then_some(mail.destination.as_ref())
+                .flatten();
+        }
         (!self.finished)
             .then(|| self.stops.get(self.next))
             .flatten()
     }
 
-    pub(super) fn second_stop(&self) -> &Selection {
-        &self.stops[1]
+    pub(super) fn item_data(&self) -> Option<Vec<u8>> {
+        if let Some(mail) = &self.mail {
+            ItemData::for_program(mail.program.clone())
+        } else {
+            fastnbt::to_bytes(&self.stops[1]).ok()
+        }
     }
 
     pub(super) fn status(&self) -> &'static str {
         if self.finished {
             "Schedule complete"
+        } else if self.mail.as_ref().is_some_and(|mail| mail.delivery) {
+            "Package delivery schedule"
+        } else if self.mail.is_some() {
+            "Package retrieval schedule"
         } else if self.cyclic {
             "Cyclic schedule"
         } else {
@@ -106,6 +160,16 @@ impl Schedule {
     }
 
     fn arrive(&mut self) {
+        if let Some(mail) = &mut self.mail {
+            mail.destination = None;
+            if !mail.delivery && mail.program.deliver {
+                mail.delivery = true;
+                self.waiting = DEFAULT_WAIT;
+            } else {
+                self.finished = true;
+            }
+            return;
+        }
         if self.cyclic {
             self.next ^= 1;
             self.waiting = DEFAULT_WAIT;
@@ -291,11 +355,114 @@ pub(super) struct ScheduleRunner {
     route: Option<Route>,
     revision: u64,
     retry_at: u64,
+    mail_retry_at: u64,
 }
 
 impl ScheduleRunner {
     pub(super) fn moving(&self) -> bool {
         self.speed != 0.0
+    }
+
+    /// Resolve a package instruction only at the start of that instruction.
+    /// Once selected, the destination remains persisted through the journey.
+    pub(super) fn prepare_mail(
+        &mut self,
+        world: World<'_>,
+        content: Content,
+        time: u64,
+        network: &RailwayData,
+        train: &mut Train,
+    ) -> bool {
+        let Some(schedule) = train
+            .schedule
+            .as_ref()
+            .filter(|schedule| !schedule.finished && schedule.waiting == 0)
+        else {
+            return false;
+        };
+        let Some(mail) = schedule
+            .mail
+            .as_ref()
+            .filter(|mail| mail.destination.is_none())
+        else {
+            return false;
+        };
+        if time < self.mail_retry_at {
+            return false;
+        }
+        self.mail_retry_at = time.saturating_add(RETRY_TICKS);
+        let retrieve = if mail.delivery {
+            None
+        } else {
+            mail.program.retrieve.as_deref()
+        };
+        let Some(graph) = train.graph(network) else {
+            return false;
+        };
+        let Some(wheel) = train.end_wheel(true) else {
+            return false;
+        };
+        let Some(leading) = wheel.edge(graph) else {
+            return false;
+        };
+        let Some(candidates) = station::mail_candidates(world, train, retrieve) else {
+            return false;
+        };
+        let candidates: Vec<_> = candidates
+            .into_iter()
+            .filter(|candidate| {
+                station_point(world, content, network, candidate)
+                    .is_some_and(|(edge, _)| graph.edge(&edge.from, &edge.to).is_some())
+            })
+            .collect();
+        if candidates.is_empty() {
+            // The release skips retrieval with no matching mail, and delivery
+            // with an empty train. Addressed cargo without a destination waits.
+            if retrieve.is_some()
+                || !train
+                    .carriages
+                    .iter()
+                    .any(|carriage| carriage.blocks.any_mail(|_| true))
+            {
+                train.schedule.as_mut().expect("active schedule").arrive();
+                return true;
+            }
+            return false;
+        }
+        let target = candidates
+            .into_iter()
+            .filter(|candidate| station::can_schedule(world, content, candidate))
+            .filter_map(|candidate| {
+                if train.dock() == Some(&candidate) {
+                    return Some((0.0, candidate));
+                }
+                let (edge, offset) = station_point(world, content, network, &candidate)?;
+                let route = Route::new(graph, wheel, edge, offset)?;
+                let (length, _, _) = route.distances(graph, leading, wheel.offset(), &[])?;
+                Some((length, candidate))
+            })
+            .min_by(|(a, first), (b, second)| {
+                a.total_cmp(b)
+                    .then_with(|| first.target.cmp(&second.target))
+            })
+            .map(|(_, candidate)| candidate);
+        let Some(destination) = target else {
+            return false;
+        };
+        let already_docked = train.dock() == Some(&destination);
+        let schedule = train.schedule.as_mut().expect("active schedule");
+        if already_docked {
+            schedule.arrive();
+        } else {
+            schedule
+                .mail
+                .as_mut()
+                .expect("mail instruction")
+                .destination = Some(destination);
+        }
+        self.route = None;
+        self.retry_at = 0;
+        true
     }
 
     /// Returns whether the timetable changed and whether the train moved.
@@ -338,10 +505,25 @@ impl ScheduleRunner {
             }
             self.retry_at = time + RETRY_TICKS;
             if !station::can_schedule(world, content, &destination) {
+                if let Some(mail) = train
+                    .schedule
+                    .as_mut()
+                    .and_then(|schedule| schedule.mail.as_mut())
+                {
+                    mail.destination = None;
+                    return (true, false);
+                }
                 return (false, false);
             }
             self.route = station_point(world, content, network, &destination)
                 .and_then(|(edge, distance)| Route::new(graph, wheel, edge, distance));
+            if self.route.is_none() {
+                if let Some(mail) = &mut train.schedule.as_mut().expect("active schedule").mail {
+                    mail.destination = None;
+                    return (true, false);
+                }
+                return (false, false);
+            }
         }
         let Some(route) = self.route.as_mut() else {
             return (false, false);

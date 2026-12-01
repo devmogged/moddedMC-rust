@@ -282,6 +282,7 @@ impl Mod for Create {
         logistics_package::require()?;
         logistics_package_entity::require()?;
         logistics_config::require()?;
+        trains::schedule_mail::require()?;
         logistics_network::require()?;
         logistics_checkout::require()?;
         logistics_port::require(content)?;
@@ -651,6 +652,7 @@ impl Mod for Create {
         brass_diodes::click(&player, action);
         clipboard::click(&player, action);
         logistics_config::click(&player, action);
+        trains::schedule_mail::click(&player, action);
         logistics_stock::click(&player, action);
         logistics_shop::click(&player, action);
         logistics_factory::click(&player, action);
@@ -2730,6 +2732,7 @@ fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
         attribute_filter::ID => attribute_filter::use_item(context),
         experience_materials::NUGGET => experience_materials::use_item(context),
         logistics_package::FILTER => logistics_config::filter_use(context),
+        trains::schedule::ID => trains::schedule_mail::use_item(context),
         logistics_shop::LIST => logistics_shop::discard(context),
         logistics_stock::LINK
         | logistics_stock::TICKER

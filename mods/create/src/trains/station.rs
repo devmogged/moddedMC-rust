@@ -141,6 +141,36 @@ pub(super) fn stops(world: World<'_>, dimension: &str) -> Vec<Selection> {
         .collect()
 }
 
+pub(super) fn mail_candidates(
+    world: World<'_>,
+    train: &Train,
+    retrieve: Option<&str>,
+) -> Option<Vec<Selection>> {
+    let dimension = world.dimension_id()?;
+    let data = read(world)?;
+    let cargo: Vec<_> = train
+        .carriages
+        .iter()
+        .map(|carriage| &carriage.blocks)
+        .collect();
+    Some(
+        data.stations
+            .iter()
+            .filter(|station| station.dimension == dimension)
+            .filter(|station| {
+                crate::logistics_port::station_matches_mail(
+                    world,
+                    pos(station.position),
+                    &data.mail,
+                    retrieve,
+                    &cargo,
+                )
+            })
+            .map(Station::selection)
+            .collect(),
+    )
+}
+
 pub(super) fn save_running_trains<'a>(
     world: World<'_>,
     trains: impl Iterator<Item = &'a Train>,
@@ -403,13 +433,10 @@ pub(crate) fn use_schedule(context: &mut UseOnBlock<'_>, content: Content) -> Us
                 );
                 return UseResult::Fail;
             }
-            let Some(destination) = context
+            let Some(settings) = context
                 .stack
                 .data()
-                .and_then(|bytes| fastnbt::from_bytes::<Selection>(&bytes).ok())
-                .filter(|destination| {
-                    destination.dimension == dimension && *destination != selection
-                })
+                .and_then(|bytes| super::schedule_mail::ItemData::decode(&bytes))
             else {
                 super::driving::message(
                     player,
@@ -417,13 +444,24 @@ pub(crate) fn use_schedule(context: &mut UseOnBlock<'_>, content: Content) -> Us
                 );
                 return UseResult::Fail;
             };
-            if !can_schedule(world, content, &destination) {
-                super::driving::message(player, "The destination station is unavailable");
-                return UseResult::Fail;
-            }
-            let Some(schedule) =
+            let schedule = if let Some(program) = settings.program {
+                schedule::Schedule::new_mail(world, content, train, selection, program)
+            } else if let Some(destination) = settings.station.filter(|destination| {
+                destination.dimension == dimension && *destination != selection
+            }) {
+                if !can_schedule(world, content, &destination) {
+                    super::driving::message(player, "The destination station is unavailable");
+                    return UseResult::Fail;
+                }
                 schedule::Schedule::new(world, content, train, selection, destination)
-            else {
+            } else {
+                super::driving::message(
+                    player,
+                    "Select a destination or edit a mail schedule in the air",
+                );
+                return UseResult::Fail;
+            };
+            let Some(schedule) = schedule else {
                 super::driving::message(player, "The train has no route to that station");
                 return UseResult::Fail;
             };
@@ -580,8 +618,9 @@ fn use_assembly(
             return Err("The driver must leave the train before disassembly");
         }
         if let Some(schedule) = data.trains[index].schedule.take() {
-            let bytes = fastnbt::to_bytes(schedule.second_stop())
-                .map_err(|_| "Could not encode the Train Schedule")?;
+            let bytes = schedule
+                .item_data()
+                .ok_or("Could not encode the Train Schedule")?;
             let stack = fastnbt::nbt!({
                 "id": schedule::ID,
                 "count": 1i32,

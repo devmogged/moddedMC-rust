@@ -259,7 +259,7 @@ impl TrainRuntime {
             train
                 .schedule
                 .as_ref()
-                .is_some_and(|schedule| schedule.destination().is_some())
+                .is_some_and(|schedule| schedule.active())
         });
         self.observers.sync(world, content, events);
         let driving = scheduled || !self.drivers.is_empty();
@@ -321,19 +321,25 @@ impl TrainRuntime {
                         self.schedules.remove(&train.id);
                         continue;
                     }
-                    let Some(destination) = train
+                    if !train
+                        .schedule
+                        .as_ref()
+                        .is_some_and(|schedule| schedule.active())
+                    {
+                        continue;
+                    }
+                    let before = train.dock().cloned();
+                    let runner = self.schedules.entry(train.id).or_default();
+                    let prepared = runner.prepare_mail(world, content, time, network, train);
+                    let available = train
                         .schedule
                         .as_ref()
                         .and_then(|schedule| schedule.destination())
-                    else {
-                        continue;
-                    };
-                    let available = docks.get(destination).is_none_or(|&id| id == train.id);
-                    let before = train.dock().cloned();
-                    let runner = self.schedules.entry(train.id).or_default();
+                        .and_then(|destination| docks.get(destination))
+                        .is_none_or(|&id| id == train.id);
                     let (changed, travelled) =
                         runner.tick(world, content, time, network, signals, train, available);
-                    if changed {
+                    if changed || prepared {
                         dirty.push(train.id);
                         if let Some(before) = before {
                             docks.remove(&before);
