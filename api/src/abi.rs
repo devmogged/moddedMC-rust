@@ -2264,7 +2264,10 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, projectile_can_hit),
         projectile_prefix + 3 * pointer
     );
-    assert_eq!(offset_of!(EffectsV1, ignite_at), projectile_prefix + 4 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, ignite_at),
+        projectile_prefix + 4 * pointer
+    );
     assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 5 * pointer);
     assert_eq!(size_of::<EffectInstance>(), 8);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
