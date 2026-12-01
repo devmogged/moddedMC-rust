@@ -43,6 +43,35 @@ struct Brain {
     eat_until: u64,
     projectile: Option<i32>,
     next_projectile_scan: u64,
+    projectile_track: ProjectileTrack,
+}
+
+#[derive(Default)]
+struct ProjectileTrack {
+    id: Option<i32>,
+    last_position: Option<Point>,
+    velocity: Point,
+}
+
+impl ProjectileTrack {
+    fn sample(&mut self, id: i32, position: Point, reported: Point) -> Point {
+        if self.id != Some(id) {
+            self.id = Some(id);
+            self.last_position = None;
+            self.velocity = reported;
+        }
+        let observed = self
+            .last_position
+            .map_or(reported, |last| flight::offset(position, last));
+        self.last_position = Some(position);
+        let sample = flight::add(scale(reported, 0.7), scale(observed, 0.3));
+        self.velocity = if flight::length_squared(self.velocity) < 1.0e-6 {
+            sample
+        } else {
+            flight::add(scale(self.velocity, 0.65), scale(sample, 0.35))
+        };
+        self.velocity
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -651,7 +680,6 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }) {
         return false;
     }
-    let eye = flight::add(view.position, [0.0, 0.6, 0.0]);
     let nearest = near(world, view.position, 16.0, mob.id())
         .into_iter()
         .filter_map(|id| {
@@ -662,7 +690,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     (e.type_id().trim_start_matches("minecraft:") == "shulker"
                         && enemy(world, mob, e)
                         && d <= 256.0
-                        && visible(world, eye, flight::add(v.position, [0.0, 0.5, 0.0])))
+                        && crate::senses::recognizes(mob, e))
                     .then_some((id, d))
                 })
                 .flatten()
@@ -926,11 +954,11 @@ fn start_bite(world: World<'_>, mob: Entity<'_>, now: u64) -> bool {
 }
 
 /// DragonMeleeGeometry.findBodySweepTargets: horizontal body facing, not rider pitch.
-fn bite_bounds(at: Point, yaw: f32) -> (Point, Point) {
+fn bite_bounds(at: Point, yaw: f32, width: f64, height: f64) -> (Point, Point) {
     let dir = direction(yaw, 0.0);
     let start = flight::add(
-        flight::add(at, [0.0, 1.15 * 0.52, 0.0]),
-        scale(dir, WIDTH * 0.35 + 1.75),
+        flight::add(at, [0.0, height * 0.52, 0.0]),
+        scale(dir, width * 0.35 + 1.75),
     );
     let end = flight::add(start, scale(dir, 2.75));
     (
@@ -947,13 +975,16 @@ fn bite_tick(world: World<'_>, mob: Entity<'_>, now: u64) {
         };
         let damage =
             crate::dragon_config::damage("nulljaw", "bite", 8.0) * hunger::melee_multiplier(mob);
+        let Some(own_body) = mob.body() else { return };
+        let width = own_body.max[0] - own_body.min[0];
+        let height = own_body.max[1] - own_body.min[1];
         let (ids, direct) = match bite_victims(
             MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty()),
             ai.target(mob),
         ) {
             BiteVictims::Direct(id) => (vec![id], true),
             BiteVictims::Sweep => {
-                let (min, max) = bite_bounds(view.position, view.body_yaw);
+                let (min, max) = bite_bounds(view.position, view.body_yaw, width, height);
                 (entities.entities_in(world, min, max, mob.id()), false)
             }
             BiteVictims::None => return,
@@ -974,7 +1005,7 @@ fn bite_tick(world: World<'_>, mob: Entity<'_>, now: u64) {
                             ))
                         && (!direct
                             || distance2(v.position, view.position)
-                                <= reach(2.75, body.max[0] - body.min[0]).powi(2))
+                                <= reach(2.75, width, body.max[0] - body.min[0]).powi(2))
                 })
                 .unwrap_or(false);
             if valid && ai.attack(world, mob, target, damage) {
@@ -993,8 +1024,8 @@ fn bite_tick(world: World<'_>, mob: Entity<'_>, now: u64) {
     }
 }
 
-fn reach(extra: f64, width: f64) -> f64 {
-    extra + (WIDTH + width) * 0.5
+fn reach(extra: f64, own_width: f64, target_width: f64) -> f64 {
+    extra + (own_width + target_width) * 0.5
 }
 
 pub fn clip(mob: Entity<'_>) -> Option<&'static str> {
@@ -1047,6 +1078,9 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         goal_phase::STOP => {
             state(|s| leave(s, mob.id()));
+            brain(mob.id(), |b| {
+                b.projectile_track = ProjectileTrack::default()
+            });
             ai.stop(mob);
             false
         }
@@ -1057,14 +1091,17 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     entities.with_entity(world, id, |e| Some((e.view()?, e.body()?)))
                 {
                     let center = scale(flight::add(body.min, body.max), 0.5);
+                    ai.look_at(mob, center);
                     if let Some(own) = mob.body()
                         && (0..3).all(|i| {
                             own.min[i] - 1.25 <= body.max[i] && own.max[i] + 1.25 >= body.min[i]
                         })
                     {
+                        ai.stop(mob);
                         entities.with_entity(world, id, |e| e.discard());
                         brain(mob.id(), |b| {
                             b.projectile = None;
+                            b.projectile_track = ProjectileTrack::default();
                             b.eat_until = now + 22;
                         });
                         sound(
@@ -1074,18 +1111,28 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                             "entity.generic.eat",
                         );
                     } else {
+                        let velocity = brain(mob.id(), |b| {
+                            b.projectile_track.sample(id, center, v.motion)
+                        });
+                        let own_center = mob.body().map_or(view.position, |own| {
+                            scale(flight::add(own.min, own.max), 0.5)
+                        });
+                        let speed = mob
+                            .attribute_value("minecraft:flying_speed")
+                            .unwrap_or(FLIGHT)
+                            * 1.35;
                         let time = intercept_time(
-                            flight::offset(center, view.position),
-                            v.motion,
-                            FLIGHT * 1.35,
+                            flight::offset(center, own_center),
+                            velocity,
+                            speed.max(0.1),
                         )
                         .clamp(1.5, 10.0);
                         fly(
                             world,
                             mob,
                             view.position,
-                            flight::add(center, scale(v.motion, time)),
-                            FLIGHT * 1.35,
+                            flight::add(center, scale(velocity, time)),
+                            speed,
                         );
                     }
                 }
@@ -1094,6 +1141,9 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let Some((id, v, body)) = target else {
                 return false;
             };
+            brain(mob.id(), |b| {
+                b.projectile_track = ProjectileTrack::default()
+            });
             let center = flight::add(
                 scale(flight::add(body.min, body.max), 0.5),
                 scale(v.motion, 2.0),
@@ -1137,9 +1187,10 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     group.directive(mob.id(), now, view.position, center, angle);
                 (key, mode, waypoint, may_bite)
             });
+            let own_width = mob.body().map_or(WIDTH, |b| b.max[0] - b.min[0]);
             if may_bite
                 && distance2(view.position, v.position)
-                    <= reach(1.5, body.max[0] - body.min[0]).powi(2)
+                    <= reach(1.5, own_width, body.max[0] - body.min[0]).powi(2)
                 && visible(world, flight::add(view.position, [0.0, 0.6, 0.0]), center)
                 && start_bite(world, mob, now)
             {
@@ -1235,18 +1286,33 @@ mod tests {
 
     #[test]
     fn rider_bite_sweep_uses_body_forward_offset() {
-        let (min, max) = bite_bounds([0.0; 3], 0.0);
+        let (min, max) = bite_bounds([0.0; 3], 0.0, 1.2, 1.15);
         assert!((min[2] + 1.13).abs() < 1e-8);
         assert!((max[2] - 8.22).abs() < 1e-8);
         assert_eq!(min[0], -3.3);
         assert_eq!(max[0], 3.3);
+        let (scaled_min, scaled_max) = bite_bounds([0.0; 3], 0.0, 2.4, 2.3);
+        assert!((scaled_min[2] - min[2] - 0.42).abs() < 1e-8);
+        assert!((scaled_max[1] - max[1] - 1.15 * 0.52).abs() < 1e-8);
     }
     #[test]
     fn bite_and_intercept_geometry() {
-        assert_eq!(reach(2.75, 1.2), 3.95);
-        assert_eq!(reach(1.5, 1.2), 2.7);
+        assert_eq!(reach(2.75, 1.2, 1.2), 3.95);
+        assert_eq!(reach(1.5, 1.2, 1.2), 2.7);
+        assert_eq!(reach(1.5, 2.4, 1.2), 3.3);
         assert!((intercept_time([10.0, 0.0, 0.0], [-1.0, 0.0, 0.0], 1.0) - 5.0).abs() < 1e-8);
         assert_eq!(intercept_time([10.0, 0.0, 0.0], [0.0; 3], 2.0), 5.0);
+    }
+    #[test]
+    fn projectile_tracking_blends_velocity_and_resets_for_new_bullet() {
+        let mut track = ProjectileTrack::default();
+        assert_eq!(track.sample(1, [0.0; 3], [1.0, 0.0, 0.0]), [1.0, 0.0, 0.0]);
+        let next = track.sample(1, [2.0, 0.0, 0.0], [0.0; 3]);
+        assert!((next[0] - 0.86).abs() < 1e-8);
+        assert_eq!(
+            track.sample(2, [100.0; 3], [0.0, 1.0, 0.0]),
+            [0.0, 1.0, 0.0]
+        );
     }
     #[test]
     fn pincer_is_staggered_and_committed_bite_exits() {

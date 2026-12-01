@@ -114,6 +114,8 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         NULLJAW_COOLDOWN
     } else if kind == crate::wild::VARASUCHUS {
         crate::wild::VARASUCHUS_FEED_COOLDOWN
+    } else if species == "stegonaut" {
+        44
     } else {
         TAMED_COOLDOWN
     };
@@ -148,6 +150,10 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
             .get()?
             .contains("item", &format!("saintsdragons:foods/{species}"), item);
     if !food
+        || (tamed
+            && matches!(species, "nulljaw" | "stegonaut")
+            && mobs.game_mode(player) == Some(3))
+        || (tamed && species == "stegonaut" && click.sneaking)
         || (kind == crate::wild::VARASUCHUS
             && tamed
             && (click.sneaking || mobs.game_mode(player) == Some(3)))
@@ -184,7 +190,8 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         Some(wild_chance(kind, item)?)
     };
     let cooldown = wild.map_or(tamed_cooldown, |(_, cooldown)| cooldown);
-    if !start_eating(mob.id(), cooldown) {
+    // Stegonaut's normal feeding never calls canFeed or setFeedingCooldown.
+    if species != "stegonaut" && !start_eating(mob.id(), cooldown) {
         mobs.message(player, &format!("{name} is still eating..."), true);
         return Some(UseResult::Consume);
     }
@@ -192,7 +199,7 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         click.stack.shrink(1);
     }
     crate::audio::eat(click.world, mob, item);
-    if hearty {
+    if hearty && !(species == "stegonaut" && tamed) {
         mob.add_effect("minecraft:regeneration", 200, 1, false, true);
     }
     crate::hunger::feed(mob, hearty);

@@ -1,0 +1,13 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:egg",
+    "minecraft:blue_egg",
+    "minecraft:brown_egg",
+    { "id": "alexsmobs:crocodile_egg", "required": false },
+    { "id": "alexsmobs:platypus_egg", "required": false },
+    "alexsmobs:emu_egg",
+    { "id": "alexsmobs:terrapin_egg", "required": false },
+    { "id": "alexsmobs:caiman_egg", "required": false }
+  ]
+}

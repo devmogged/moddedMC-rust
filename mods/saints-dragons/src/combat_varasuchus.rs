@@ -208,7 +208,6 @@ struct State {
     next: u64,
     ready: [u64; 7],
     last_hurt: Option<i32>,
-    last_owner_hurt: Option<i32>,
     linger: Option<u64>,
     left_claw: bool,
     left_tail: bool,
@@ -269,12 +268,10 @@ fn clear_shift_shake(world: World<'_>, mob: Entity<'_>, active: Option<Running>)
         effects.screen_shake(world, mob.id(), 18.0, 0.0, 0, 0.02);
     }
 }
-fn begin_ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
-    let mut interrupted = None;
+fn begin_ride(mob: Entity<'_>, rider: Entity<'_>) {
     state(mob, |s| {
         if s.rider != Some(rider.id()) {
             s.rider = Some(rider.id());
-            interrupted = s.active.take();
             s.guard = None;
             s.ascend = false;
             s.descend = false;
@@ -283,14 +280,11 @@ fn begin_ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
             s.flex_end = 0;
         }
     });
-    clear_shift_shake(world, mob, interrupted);
 }
-fn end_ride(world: World<'_>, mob: Entity<'_>) {
+fn end_ride(mob: Entity<'_>) {
     let now = tick_count();
-    let mut interrupted = None;
     state(mob, |s| {
         if s.rider.take().is_some() {
-            interrupted = s.active.take();
             if let Some(guard) = s.guard.take() {
                 s.guard_ready = now
                     + if matches!(guard, Guard::Parry(_)) {
@@ -303,7 +297,6 @@ fn end_ride(world: World<'_>, mob: Entity<'_>) {
             s.flex_end = 0;
         }
     });
-    clear_shift_shake(world, mob, interrupted);
 }
 fn sound(world: World<'_>, mob: Entity<'_>, name: &str, volume: f32) {
     if let (Some(effects), Some(view)) = (EFFECTS.get(), mob.view()) {
@@ -342,7 +335,7 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
     {
         return;
     }
-    begin_ride(world, mob, rider);
+    begin_ride(mob, rider);
     let action = match action {
         "moddedmc:mounted_attack" => "attack",
         "moddedmc:double_tap/forward" => "double_tap_forward",
@@ -350,7 +343,7 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
     };
     let now = tick_count();
     let saved = Saved::load(mob);
-    let in_water = wet(world, view.position);
+    let in_water = wet(world, mob, view.position);
     if matches!(action, "ascend" | "descend" | "accelerate") {
         let down = phase != ACTION_RELEASED;
         state(mob, |s| match action {
@@ -602,10 +595,9 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     else {
         return;
     };
-    begin_ride(world, mob, rider);
+    begin_ride(mob, rider);
     let now = tick_count();
-    let in_water = wet(world, view.position);
-    let saved = Saved::load(mob);
+    let in_water = wet(world, mob, view.position);
     let mut s = snapshot(mob);
     if let Some(g) = s.guard {
         state(mob, |s| {
@@ -619,22 +611,6 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
                     };
             }
         });
-    }
-    if let Some(r) = s.active {
-        if now >= r.end {
-            state(mob, |s| s.active = None);
-            clear_shift_shake(world, mob, Some(r));
-        } else if r.attack.hit(now.saturating_sub(r.start)) {
-            hit(
-                world,
-                mob,
-                None,
-                r.attack,
-                saved.phase_two,
-                in_water,
-                Some(rider),
-            );
-        }
     }
     s = snapshot(mob);
     let locked = s.guard.is_some()
@@ -756,10 +732,15 @@ pub fn forget(id: i32) {
         states.remove(&id);
     }
 }
-fn wet(world: World<'_>, at: [f64; 3]) -> bool {
-    matches!(
-        world.fluid_id(flight::cell(at)).as_deref(),
-        Some("minecraft:water" | "minecraft:flowing_water")
+fn wet(world: World<'_>, mob: Entity<'_>, at: [f64; 3]) -> bool {
+    mob.water_contact().map_or_else(
+        || {
+            matches!(
+                world.fluid_id(flight::cell(at)).as_deref(),
+                Some("minecraft:water" | "minecraft:flowing_water")
+            )
+        },
+        |(water, _, _)| water,
     )
 }
 fn dist(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -767,11 +748,9 @@ fn dist(a: [f64; 3], b: [f64; 3]) -> f64 {
 }
 /// VarasuchusCombatBehaviour.tryPerformAttacks checks sensing only on land.
 fn has_line_of_sight(world: World<'_>, mob: Entity<'_>, target: i32) -> bool {
-    // shortcut: the SDK exposes collision bounds, not the pose-specific eye height.
     let eye = |e: Entity<'_>| {
         let mut p = e.view()?.position;
-        let body = e.body()?;
-        p[1] = body.min[1] + (body.max[1] - body.min[1]) * 0.85;
+        p[1] += e.eye_height()?;
         Some(p)
     };
     ENTITIES.get().is_some_and(|entities| {
@@ -859,23 +838,40 @@ fn enemy(world: World<'_>, mob: Entity<'_>, other: Entity<'_>) -> bool {
         && !taming::owner(mob).is_some_and(|owner| taming::owner(other) == Some(owner))
 }
 fn eligible(mob: Entity<'_>) -> bool {
-    !crate::eggs::is_juvenile(mob)
-        && taming::order_name(mob) != "stay"
-        && mob.vehicle().is_none()
-        && MOBS.get().is_some_and(|m| m.passengers(mob).is_empty())
+    crate::senses::free(mob)
 }
 fn target_at(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<([f64; 3], f64, bool)> {
     ENTITIES.get()?.with_entity(world, id, |other| {
         if !enemy(world, mob, other) {
             return None;
         }
+        let position = other.view()?.position;
+        if !crate::roost::allows_wander_target(world, mob, position) {
+            return None;
+        }
         let body = other.body()?;
-        Some((
-            other.view()?.position,
-            body.max[0] - body.min[0],
-            is_prey(other),
-        ))
+        Some((position, body.max[0] - body.min[0], is_prey(other)))
     })?
+}
+
+fn retained(world: World<'_>, mob: Entity<'_>, id: i32, at: [f64; 3], target: [f64; 3]) -> bool {
+    let priority = crate::senses::ground_target_priority(mob);
+    let range = mob
+        .attribute_value("minecraft:follow_range")
+        .unwrap_or(32.0)
+        .max(16.0);
+    let both_wet = wet(world, mob, at)
+        && ENTITIES.get().is_some_and(|entities| {
+            entities
+                .with_entity(world, id, |other| wet(world, other, target))
+                .unwrap_or(false)
+        });
+    let multiplier = if matches!(priority, 0 | 1 | 3) || both_wet {
+        2.0
+    } else {
+        1.0
+    };
+    dist(at, target) <= range * multiplier
 }
 fn is_prey(other: Entity<'_>) -> bool {
     // Released passive land and aquatic prey; tag registration may be supplied by the pack.
@@ -930,52 +926,48 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase != goal_phase::TICK {
         return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
     }
-    let (Some(ai), Some(mobs), Some(entities), Some(view)) =
-        (MOB_AI.get(), MOBS.get(), ENTITIES.get(), mob.view())
-    else {
+    let (Some(ai), Some(mobs), Some(view)) = (MOB_AI.get(), MOBS.get(), mob.view()) else {
         return false;
     };
     if !eligible(mob) {
         ai.set_target(world, mob, None);
         if mobs.passengers(mob).is_empty() {
-            end_ride(world, mob);
+            end_ride(mob);
         }
         return false;
     }
-    end_ride(world, mob);
+    end_ride(mob);
     let s = snapshot(mob);
     let current = ai.target(mob);
     if let Some(id) = current
-        && !target_at(world, mob, id).is_some_and(|(p, _, _)| {
-            dist(view.position, p) <= if s.committed { 64.0 } else { 32.0 }
-        })
+        && !target_at(world, mob, id)
+            .is_some_and(|(p, _, _)| retained(world, mob, id, view.position, p))
     {
         ai.set_target(world, mob, None);
     }
     let mut found = None;
     let defending_roost = crate::roost::suspends_wandering(world, mob);
-    if let Some(owner) = taming::owner(mob).and_then(|uuid| mobs.by_uuid(world, &uuid))
-        && let Some(Some((id, stamp))) = entities.with_entity(world, owner, |e| ai.last_hurt_by(e))
-        && s.last_owner_hurt != Some(stamp)
-    {
-        state(mob, |s| s.last_owner_hurt = Some(stamp));
-        found = target_at(world, mob, id).map(|_| id);
+    let usable = |id| target_at(world, mob, id).is_some();
+    if !defending_roost && let Some(id) = crate::senses::owner_target(world, mob, true, usable) {
+        found = Some((id, 0, true));
     }
-    if found.is_none() {
-        found = crate::senses::owner_attack(world, mob, |id| target_at(world, mob, id).is_some());
+    if found.is_none() && !defending_roost {
+        found = crate::senses::owner_attack(world, mob, usable).map(|id| (id, 1, true));
     }
     let mut protecting = false;
     if found.is_none()
         && !defending_roost
         && !taming::is_tamed(mob)
+        && crate::dragon_config::aggressive_wild(KIND)
         && let Some(threat) = crate::family::defend(world, mob)
     {
         protecting = true;
-        found = threat.filter(|id| target_at(world, mob, *id).is_some());
+        found = threat.filter(|id| usable(*id)).map(|id| (id, 2, true));
     }
     if found.is_none()
         && let Some((id, stamp)) = ai.last_hurt_by(mob)
         && s.last_hurt != Some(stamp)
+        && usable(id)
         && (!defending_roost
             || (stamp > 0
                 && mob
@@ -983,36 +975,36 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     .is_some_and(|now| (0..600).contains(&now.saturating_sub(stamp)))))
     {
         state(mob, |s| s.last_hurt = Some(stamp));
-        if found.is_none() {
-            found = target_at(world, mob, id).map(|_| id);
-        }
+        found = Some((id, 3, true));
     }
-    if let Some(id) = found {
-        ai.set_target(world, mob, Some(id));
-        state(mob, |s| s.committed = true);
+    if let Some((id, priority, immediate)) = found {
+        if crate::senses::choose_ground_target(
+            world,
+            mob,
+            id,
+            priority,
+            immediate,
+            s.active.is_some(),
+        ) {
+            state(mob, |s| s.committed = true);
+        }
+    } else if protecting {
+        ai.set_target(world, mob, None);
     } else if !defending_roost
         && !protecting
         && ai.target(mob).is_none()
         && (tick_count() + mob.id() as u64).is_multiple_of(10)
     {
         let at = view.position;
-        if found.is_none() && hunger::level(mob) <= 60 && (tick_count() / 10).is_multiple_of(8) {
-            found = nearest(world, mob, at, 32.0, is_prey);
-        }
-        if let Some(id) = found {
-            ai.set_target(world, mob, Some(id));
+        if hunger::level(mob) <= 60
+            && (tick_count() / 10).is_multiple_of(8)
+            && let Some(id) = nearest(world, mob, at, 32.0, is_prey)
+            && crate::senses::choose_ground_target(world, mob, id, 7, false, s.active.is_some())
+        {
             state(mob, |s| s.committed = false);
         }
     }
     // Phase two remains active for 30 seconds after the target leaves.
-    let active = snapshot(mob).active;
-    if let Some(r) = active
-        && r.attack == Attack::Shift
-        && tick_count() >= r.end
-    {
-        state(mob, |s| s.active = None);
-        clear_shift_shake(world, mob, Some(r));
-    }
     if Saved::load(mob).phase_two && snapshot(mob).active.is_none() {
         if ai
             .target(mob)
@@ -1024,7 +1016,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let now = tick_count();
             let mut due = false;
             state(mob, |s| due = now >= *s.linger.get_or_insert(now + 600));
-            let in_water = wet(world, view.position);
+            let in_water = wet(world, mob, view.position);
             if due && (in_water || view.on_ground) {
                 start(world, mob, Attack::Shift, false, in_water);
                 state(mob, |s| s.linger = None);
@@ -1167,27 +1159,20 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     // The upstream brain runs pursuit independently of its 32-block attack
     // behaviour. Keep moving while a committed target remains retained.
     let valid = eligible(mob)
-        && target.is_some_and(|(_, (p, _, _))| {
-            dist(view.position, p) <= if s.committed { 64.0 } else { 32.0 }
-        });
+        && target.is_some_and(|(id, (p, _, _))| retained(world, mob, id, view.position, p));
     match phase {
         goal_phase::CAN_START | goal_phase::CONTINUE => {
             valid || (eligible(mob) && s.active.is_some_and(|r| r.attack == Attack::Shift))
         }
         goal_phase::STOP => {
             crate::swim_route::forget(mob.id());
-            state(mob, |s| {
-                if s.rider.is_none() && s.active.is_some_and(|r| r.attack != Attack::Shift) {
-                    s.active = None;
-                }
-                s.next = 0;
-            });
+            state(mob, |s| s.next = 0);
             ai.stop(mob);
             false
         }
         goal_phase::TICK => {
             let now = tick_count();
-            let in_water = wet(world, view.position);
+            let in_water = wet(world, mob, view.position);
             let phase_two = Saved::load(mob).phase_two;
             if let Some(r) = s.active {
                 if now >= r.end {
@@ -1200,11 +1185,6 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         ai.walk_to(mob, p, 1.0);
                     } else {
                         ai.stop(mob);
-                    }
-                    if r.attack.hit(now - r.start)
-                        && let Some((id, _)) = target
-                    {
-                        hit(world, mob, Some(id), r.attack, phase_two, in_water, None);
                     }
                     return false;
                 }
@@ -1276,6 +1256,48 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             false
         }
         _ => false,
+    }
+}
+
+/// DragonCombatHandler.tick runs outside the movement brain. Select targets and
+/// the controlling passenger when the active section fires, even if pursuit stopped.
+pub fn ability_tick(world: World<'_>, mob: Entity<'_>) {
+    let s = snapshot(mob);
+    let Some(r) = s.active else { return };
+    let now = tick_count();
+    if now >= r.end {
+        state(mob, |s| s.active = None);
+        clear_shift_shake(world, mob, Some(r));
+        return;
+    }
+    let (Some(ai), Some(mobs), Some(entities), Some(view)) =
+        (MOB_AI.get(), MOBS.get(), ENTITIES.get(), mob.view())
+    else {
+        return;
+    };
+    let target = ai.target(mob);
+    let passenger = mobs.passengers(mob).first().copied();
+    if passenger.is_none()
+        && !s.committed
+        && target
+            .and_then(|id| target_at(world, mob, id))
+            .is_some_and(|(_, _, prey)| prey)
+        && !matches!(r.attack, Attack::Bite | Attack::Bite2 | Attack::Shift)
+    {
+        state(mob, |s| s.active = None);
+        return;
+    }
+    if !r.attack.hit(now.saturating_sub(r.start)) {
+        return;
+    }
+    let phase_two = Saved::load(mob).phase_two;
+    let in_water = wet(world, mob, view.position);
+    if let Some(id) = passenger {
+        entities.with_entity(world, id, |rider| {
+            hit(world, mob, None, r.attack, phase_two, in_water, Some(rider));
+        });
+    } else {
+        hit(world, mob, target, r.attack, phase_two, in_water, None);
     }
 }
 /// The direct AI bite, gore, claw and barrage use the committed target; tail sweeps a cone.
@@ -1363,6 +1385,8 @@ fn hit(
                     penetrating_damage(attack, phase_two, damage, armor as f32, toughness as f32);
             }
             ai.attack(world, mob, id, damage);
+            let current = e.view().unwrap_or(other);
+            let pitch_cos = f64::from(view.pitch).to_radians().cos();
             let motion = match attack {
                 Attack::Bite | Attack::Bite2 => {
                     let (strength, up) = if attack == Attack::Bite2 {
@@ -1371,28 +1395,29 @@ fn hit(
                         (0.3, if wet { 0.15 } else { 0.05 })
                     };
                     [
-                        other.motion[0] + forward[0] * strength,
-                        other.motion[1] + up,
-                        other.motion[2] + forward[2] * strength,
+                        current.motion[0] + forward[0] * pitch_cos * strength,
+                        current.motion[1] + up,
+                        current.motion[2] + forward[2] * pitch_cos * strength,
                     ]
                 }
-                Attack::Horn => {
-                    let current = e.view().unwrap_or(other);
-                    horn_motion(
-                        current.motion,
-                        forward,
-                        current.on_ground,
-                        e.attribute_value("minecraft:knockback_resistance")
-                            .unwrap_or(0.0),
-                        phase_two,
-                    )
-                }
+                Attack::Horn => horn_motion(
+                    current.motion,
+                    forward,
+                    current.on_ground,
+                    e.attribute_value("minecraft:knockback_resistance")
+                        .unwrap_or(0.0),
+                    phase_two,
+                ),
                 Attack::Tail => [
-                    other.motion[0] + d[0] / distance.max(0.01) * 1.4,
-                    other.motion[1] + 0.2,
-                    other.motion[2] + d[2] / distance.max(0.01) * 1.4,
+                    current.motion[0] + d[0] / distance.max(0.01) * 1.4,
+                    current.motion[1] + 0.2,
+                    current.motion[2] + d[2] / distance.max(0.01) * 1.4,
                 ],
-                Attack::Barrage => [forward[0] * 0.025, 0.0, forward[2] * 0.025],
+                Attack::Barrage => [
+                    forward[0] * pitch_cos * 0.025,
+                    0.0,
+                    forward[2] * pitch_cos * 0.025,
+                ],
                 _ => return,
             };
             e.change(&EntityChange {

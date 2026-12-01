@@ -210,22 +210,97 @@ unsafe extern "C" fn damage(stack: Str, amount: i32, out: Sink) -> bool {
     true
 }
 
-pub static ITEM_STACKS: abi::ItemStacksV1Damage = abi::ItemStacksV1Damage {
-    base: abi::ItemStacksV1MaxEnchantment {
-        base: abi::ItemStacksV1Fuel {
-            base: abi::ItemStacksV1 {
-                size: size_of::<abi::ItemStacksV1Damage>(),
-                entity_stack,
-                set_entity_stack,
-                spawn,
-                info,
-                component,
+unsafe extern "C" fn portable_block_entity(stack: Str, saved: Str, out: Sink) -> bool {
+    if saved.len > abi::MAX_STACK_BYTES {
+        return false;
+    }
+    let Some(mut stack) = read_stack(stack) else {
+        return false;
+    };
+    // SAFETY: the caller borrows the NBT bytes for this call.
+    let Some(saved) = crate::content::read_nbt(unsafe { saved.bytes() }) else {
+        return false;
+    };
+    if !pumpkin_core::block::entities::portable::attach(&mut stack, saved) {
+        return false;
+    }
+    let Some(nbt) = stack.to_nbt() else {
+        return false;
+    };
+    let bytes = Nbt::from(nbt).write_canonical();
+    if bytes.len() > abi::MAX_STACK_BYTES {
+        return false;
+    }
+    // SAFETY: output bytes are borrowed for this synchronous call.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    true
+}
+
+pub unsafe extern "C" fn thrower(raw: EntityRef, out: *mut [u8; 16]) -> bool {
+    let Some(uuid) = item_entity(raw).and_then(ItemEntity::get_thrower) else {
+        return false;
+    };
+    // SAFETY: caller supplies writable UUID storage for this call.
+    let Some(out) = (unsafe { out.as_mut() }) else {
+        return false;
+    };
+    *out = *uuid.as_bytes();
+    true
+}
+
+pub unsafe extern "C" fn take_one(raw: EntityRef, expected: Str, out: Sink) -> bool {
+    let Some(item) = item_entity(raw) else {
+        return false;
+    };
+    if expected.len > abi::MAX_STACK_BYTES {
+        return false;
+    }
+    // SAFETY: the caller borrows the expected bytes for this call.
+    let expected = unsafe { expected.bytes() };
+    let mut taken = None;
+    item.insert_into(|mut stack| {
+        if stack
+            .to_nbt()
+            .is_some_and(|nbt| Nbt::from(nbt).write_canonical() == expected)
+        {
+            let mut single = stack.clone();
+            single.set_count(1);
+            if let Some(nbt) = single.to_nbt() {
+                taken = Some(Nbt::from(nbt).write_canonical());
+                stack.set_count(stack.item_count - 1);
+            }
+        }
+        stack
+    });
+    let Some(bytes) = taken else {
+        return false;
+    };
+    // SAFETY: the output bytes are borrowed for this synchronous call.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    true
+}
+
+pub static ITEM_STACKS: abi::ItemStacksV1Pickup = abi::ItemStacksV1Pickup {
+    base: abi::ItemStacksV1Damage {
+        base: abi::ItemStacksV1MaxEnchantment {
+            base: abi::ItemStacksV1Fuel {
+                base: abi::ItemStacksV1 {
+                    size: size_of::<abi::ItemStacksV1Pickup>(),
+                    entity_stack,
+                    set_entity_stack,
+                    spawn,
+                    info,
+                    component,
+                },
+                fuel,
             },
-            fuel,
+            has_maxed_enchantment,
         },
-        has_maxed_enchantment,
+        damage,
     },
-    damage,
+    portable_block_entity,
+    thrower,
+    take_one,
 };
 
 /// Validated display fields, or `None` when any is out of range.
