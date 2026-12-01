@@ -24,6 +24,30 @@ pub fn require_defaults() -> Result<ItemDefaults, InterfaceUnavailable> {
 }
 
 #[derive(Clone, Copy)]
+pub struct BlockItemDefaults(&'static abi::ItemDefaultsV1Block);
+
+pub fn require_block_defaults() -> Result<BlockItemDefaults, InterfaceUnavailable> {
+    // SAFETY: require the full appended table, leaving the original prefix intact.
+    unsafe { require_interface(abi::ITEM_DEFAULTS, 1) }.map(BlockItemDefaults)
+}
+
+impl BlockItemDefaults {
+    /// Override components of an already-staged owned block item using a one-count
+    /// paper stack's explicit named-root NBT components. Duplicate calls fail.
+    pub fn set(
+        self,
+        reg: &mut Registry<'_>,
+        block: &str,
+        defaults: &[u8],
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: registration and borrowed bytes are live for the call.
+        RegistrationError::from_code(unsafe {
+            (self.0.set_block)(reg.reg, s(block), abi::Str::new(defaults))
+        })
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct Compostability(&'static abi::CompostabilityV1);
 
 pub fn require_compostability() -> Result<Compostability, InterfaceUnavailable> {
