@@ -4123,6 +4123,7 @@ unsafe extern "C" fn entity_change(raw: abi::EntityRef, change: *const abi::Enti
         return false;
     };
     let entity = base.get_entity();
+    let _mutation = entity.checkpoint_mutation();
     if change.mask & abi::SET_MOTION != 0 {
         let [x, y, z] = change.motion;
         if !(x.is_finite() && y.is_finite() && z.is_finite()) {
