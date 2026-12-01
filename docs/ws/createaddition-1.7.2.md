@@ -537,3 +537,16 @@ Additions SHA-256
 `1435e5aaabfedc2bee054b1cecfdeade18d990f1a429c66e7baafb5fda00bcbdb4`.
 No new states or gameplay code needed. The original recipes already matched
 Create's current mechanical crafting runtime.
+
+Vanilla cake filling: restored the exact release recipe and mapped the
+common milk tag to Create's internal minecraft:milk fluid identity.
+The full-package survival scenario `ws4-createaddition-cake-filling.txt`
+drained one milk bucket, returned its empty bucket, retained 1000 mB and
+the baked base across restart with the pump stopped, then consumed exactly
+1000 mB to produce one vanilla cake. The cake and empty tanks survived
+a second restart. Server 690f7e68c198, port 25610, seed 20261126,
+log `run/ca-cake-filling-v1/scenario.log`. Create SHA-256
+`00edccd1ed406ae6cdee43110c6c4f047841587f73cd9f9e0b64691a6165731e`;
+Additions SHA-256
+`caf34bb794f75e7a1a142de207e9e2f5ce5fdaa5286f8e3499322673dc812772`.
+No new states; chocolate and honey cakes still need native block behavior.
