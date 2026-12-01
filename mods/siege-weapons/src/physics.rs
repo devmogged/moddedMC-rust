@@ -527,6 +527,20 @@ impl Machine {
         };
         self.cooldown = self.cooldown.saturating_sub(1);
         if self.cooldown > 0 {
+            // CatapultEntity updates the arm before the firing cooldown gate.
+            // The gate delays state transitions, not the physical redraw.
+            if trigger
+                && let Weapon::Catapult {
+                    phase,
+                    angle,
+                    loading_ticks,
+                    ..
+                } = &mut self.weapon
+                && matches!(*phase, CatapultPhase::Shot | CatapultPhase::Loading)
+            {
+                *angle = (*angle - 0.005).max(-0.65);
+                *loading_ticks = loading_ticks.saturating_add(1);
+            }
             return Vec::new();
         }
         match &mut self.weapon {
@@ -1333,6 +1347,50 @@ mod tests {
         assert!(!machine.triggering);
         assert_eq!(machine.last_operator, Some(operator));
         assert!(machine.validate());
+    }
+
+    #[test]
+    fn catapult_redraw_advances_during_cooldown_and_survives_restart() {
+        let mut machine = Machine::new(WeaponKind::Catapult, OWNER, 0.0).unwrap();
+        assert!(machine.load_ammunition(Ammunition::Cobble));
+        assert!(machine.tick(true, [0.0; 3], OWNER).is_empty());
+        assert_eq!(machine.tick(true, [0.0; 3], OWNER).len(), 1);
+        assert_eq!(machine.cooldown, 30);
+        let revision = machine.revision;
+        for _ in 0..10 {
+            assert!(machine.tick(true, [0.0; 3], OWNER).is_empty());
+        }
+        assert!(machine.revision > revision);
+        assert_eq!(machine.cooldown, 20);
+        let mut restored = Machine::decode(&machine.encode().unwrap()).unwrap();
+        assert_eq!(restored.weapon, machine.weapon);
+        let Weapon::Catapult { angle, .. } = restored.weapon else {
+            panic!("expected catapult state");
+        };
+        assert!((angle - 0.60).abs() < 1e-6);
+        assert!(restored.tick(false, [0.0; 3], OWNER).is_empty());
+        let Weapon::Catapult { angle: paused, .. } = restored.weapon else {
+            panic!("expected catapult state");
+        };
+        assert_eq!(paused, angle);
+        for _ in 0..18 {
+            assert!(restored.tick(true, [0.0; 3], OWNER).is_empty());
+        }
+        assert_eq!(restored.cooldown, 1);
+        assert!(!restored.load_ammunition(Ammunition::Cobble));
+        assert!(restored.tick(true, [0.0; 3], OWNER).is_empty());
+        assert_eq!(restored.cooldown, 0);
+        let Weapon::Catapult { angle, .. } = restored.weapon else {
+            panic!("expected catapult state");
+        };
+        assert!((angle - (0.65 - 29.0 * 0.005)).abs() < 1e-6);
+        for _ in 0..240 {
+            if restored.ready_for_ammunition() {
+                break;
+            }
+            assert!(restored.tick(true, [0.0; 3], OWNER).is_empty());
+        }
+        assert!(restored.load_ammunition(Ammunition::Cobble));
     }
 
     #[test]
