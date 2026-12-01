@@ -369,8 +369,57 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[derive(Clone, Copy)]
 enum Action {
     Melee(u64),
-    Charge(u64, [f64; 3], [f64; 3]),
+    Charge(u64, Option<Charge>),
     Dive(u64, Option<[f64; 3]>, f64, f64),
+}
+
+#[derive(Clone, Copy)]
+struct Charge {
+    direction: [f64; 3],
+    destination: [f64; 3],
+    animated: bool,
+}
+
+impl Charge {
+    fn commit(center: [f64; 3], target: [f64; 3], view: EntityView) -> Self {
+        let mut approach = offset(target, center);
+        if length_squared(approach) < 1.0e-4 {
+            let yaw = f64::from(view.yaw).to_radians();
+            let pitch = f64::from(view.pitch).to_radians();
+            approach = [
+                -yaw.sin() * pitch.cos(),
+                -pitch.sin(),
+                yaw.cos() * pitch.cos(),
+            ];
+        }
+        let direction = unit(approach);
+        Self {
+            direction,
+            destination: add(target, direction.map(|v| v * 7.0)),
+            animated: false,
+        }
+    }
+
+    fn should_animate(&mut self, motion: [f64; 3], hit: bool) -> bool {
+        let aligned_speed = (0..3).map(|i| motion[i] * self.direction[i]).sum::<f64>();
+        if !self.animated && (hit || aligned_speed >= 0.22) {
+            self.animated = true;
+            true
+        } else {
+            false
+        }
+    }
+
+    fn facing(self) -> EntityChange {
+        let yaw = self.direction[2].atan2(self.direction[0]).to_degrees() as f32 - 90.0;
+        EntityChange {
+            mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
+            yaw,
+            body_yaw: yaw,
+            head_yaw: yaw,
+            ..EntityChange::default()
+        }
+    }
 }
 
 #[derive(Default)]
@@ -588,6 +637,13 @@ fn retreat(
         retreat_point(view, center, target.center, distance),
         now + 30,
     ));
+    stop_action(f, now);
+}
+
+fn stop_action(f: &mut Fight, now: u64) {
+    if matches!(f.action, Some(Action::Charge(..))) {
+        f.next_charge = now + 55;
+    }
     f.action = None;
 }
 
@@ -676,7 +732,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         crate::flight_route::forget(mob.id());
         with_fight(mob.id(), |f| {
             f.target = None;
-            f.action = None;
+            stop_action(f, tick_count());
             f.retreat = None;
         });
         release(mob.id());
@@ -694,11 +750,13 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         crate::flight_route::forget(mob.id());
         release(mob.id());
         f.target = Some(id);
-        f.action = None;
+        stop_action(&mut f, now);
         f.retreat = None;
         orbit(&mut f, member, now);
     }
-    ai.look_at(mob, target.center);
+    if !matches!(f.action, Some(Action::Charge(_, Some(_)))) {
+        ai.look_at(mob, target.center);
+    }
     if std::mem::take(&mut f.retreat_requested) {
         release(mob.id());
         retreat(&mut f, member, mob, view, target, now);
@@ -751,7 +809,7 @@ fn tick_fight(
             && now >= f.next_charge
             && (12.25..=225.0).contains(&distance_sq)
         {
-            f.action = Some(Action::Charge(now, [0.0; 3], [0.0; 3]));
+            f.action = Some(Action::Charge(now, None));
         } else if member == Member::Winged && f.pulls >= 2 && distance_sq <= 256.0 {
             f.pulls = 0;
             f.action = Some(Action::Dive(now, None, 1.0, 1.0));
@@ -814,29 +872,23 @@ fn tick_fight(
                 release(mob.id());
             }
         }
-        Some(Action::Charge(start, mut direction, mut destination)) => {
+        Some(Action::Charge(start, committed)) => {
             let elapsed = now - start;
             if elapsed < 12 {
                 move_toward(world, mob, view, view.position, 0.0);
                 return;
             }
-            if direction == [0.0; 3] {
-                direction = unit(offset(target.center, center));
-                destination = add(target.center, direction.map(|v| v * 7.0));
-                f.action = Some(Action::Charge(start, direction, destination));
-                start_clip(
-                    world,
-                    mob,
-                    f,
-                    "movehornattack",
-                    now + 24,
-                    Some("saintsdragons:whettled_strike2"),
-                );
-            }
-            let remaining = offset(destination, center);
-            if elapsed >= 36 || (0..3).map(|i| remaining[i] * direction[i]).sum::<f64>() <= 0.0 {
-                f.action = None;
-                f.next_charge = now + 55;
+            let mut charge =
+                committed.unwrap_or_else(|| Charge::commit(center, target.center, view));
+            mob.change(&charge.facing());
+            let remaining = offset(charge.destination, center);
+            if elapsed >= 36
+                || (0..3)
+                    .map(|i| remaining[i] * charge.direction[i])
+                    .sum::<f64>()
+                    <= 0.0
+            {
+                stop_action(f, now);
                 release(mob.id());
                 return;
             }
@@ -859,13 +911,20 @@ fn tick_fight(
                         ),
                     )
                 });
-            if let Some(v) = hit {
-                impulse(world, v, direction, 0.2, 1.25, 0.16);
-                retreat(f, member, mob, view, target, now);
+            if charge.should_animate(view.motion, hit.is_some()) {
+                start_clip(
+                    world,
+                    mob,
+                    f,
+                    "movehornattack",
+                    now + 24,
+                    Some("saintsdragons:whettled_strike2"),
+                );
             }
-            if hit.is_some() || elapsed >= 36 {
-                f.action = None;
-                f.next_charge = now + 55;
+            f.action = Some(Action::Charge(start, Some(charge)));
+            if let Some(v) = hit {
+                impulse(world, v, charge.direction, 0.2, 1.25, 0.16);
+                retreat(f, member, mob, view, target, now);
                 release(mob.id());
             }
             return;
@@ -1256,6 +1315,33 @@ mod tests {
         assert!(!Member::Latcher.in_reach(2.425_f64.powi(2), 1.0, 0.6));
         assert_eq!(Member::Winged.melee(), (1.75, 5, 16, 1.5));
         assert_eq!(Member::Whettled.melee(), (2.5, 5, 18, 4.0));
+    }
+
+    #[test]
+    fn horn_charge_locks_look_and_waits_for_forward_motion_or_hit() {
+        let view = EntityView {
+            yaw: 90.0,
+            pitch: 0.0,
+            ..EntityView::default()
+        };
+        let mut charge = Charge::commit([0.0; 3], [0.0; 3], view);
+        assert!((charge.direction[0] + 1.0).abs() < 1e-9);
+        assert!((charge.destination[0] + 7.0).abs() < 1e-9);
+        assert!((charge.facing().yaw - 90.0).abs() < 1e-5);
+        assert!(!charge.should_animate([0.0; 3], false));
+        assert!(!charge.should_animate([1.0, 0.0, 0.0], false));
+        assert!(!charge.should_animate([-0.21, 0.0, 0.0], false));
+        assert!(charge.should_animate([-0.22, 0.0, 0.0], false));
+        assert!(!charge.should_animate([-1.5, 0.0, 0.0], true));
+        let mut charge = Charge::commit([0.0; 3], [0.0, 0.0, 4.0], view);
+        assert!(charge.should_animate([0.0; 3], true));
+        let mut fight = Fight {
+            action: Some(Action::Charge(10, Some(charge))),
+            ..Fight::default()
+        };
+        stop_action(&mut fight, 15);
+        assert!(fight.action.is_none());
+        assert_eq!(fight.next_charge, 70);
     }
 
     #[test]
