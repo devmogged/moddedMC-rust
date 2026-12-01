@@ -9,7 +9,7 @@ use crate::{
 };
 use fastnbt::Value;
 use moddedmc_api::{Pos, content::World};
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::OnceLock};
 
 type Compound = HashMap<String, Value>;
 const KEY: &str = "refinedstorage_wireless";
@@ -20,6 +20,66 @@ pub const CREATIVE_RANGE: &str = "refinedstorage:creative_range_upgrade";
 const WIRELESS_TRANSMITTER_BASE_RANGE: u32 = 16;
 const RANGE_UPGRADE_RANGE: u32 = 8;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct RangeConfig {
+    base: u32,
+    per_upgrade: u32,
+}
+
+const DEFAULT: RangeConfig = RangeConfig {
+    base: WIRELESS_TRANSMITTER_BASE_RANGE,
+    per_upgrade: RANGE_UPGRADE_RANGE,
+};
+static CONFIG: OnceLock<RangeConfig> = OnceLock::new();
+
+fn parse_config(text: &str) -> Result<RangeConfig, String> {
+    let root: toml::Value = toml::from_str(text).map_err(|err| err.to_string())?;
+    let value = |section: &str, key: &str, default: u32| {
+        let Some(table) = root.get(section) else {
+            return Ok(default);
+        };
+        let table = table
+            .as_table()
+            .ok_or_else(|| format!("{section} must be a table"))?;
+        let Some(value) = table.get(key) else {
+            return Ok(default);
+        };
+        value
+            .as_integer()
+            .and_then(|value| u32::try_from(value).ok())
+            .filter(|&value| value <= i32::MAX as u32)
+            .ok_or_else(|| format!("{section}.{key} must be an integer in 0..=2147483647"))
+    };
+    Ok(RangeConfig {
+        base: value("wirelessTransmitter", "baseRange", DEFAULT.base)?,
+        per_upgrade: value("upgrade", "rangeUpgradeRange", DEFAULT.per_upgrade)?,
+    })
+}
+
+pub fn load_config() {
+    CONFIG.get_or_init(|| {
+        let path = moddedmc_api::data_dir().join("refinedstorage.toml");
+        match std::fs::read_to_string(&path) {
+            Ok(text) => match parse_config(&text) {
+                Ok(config) => config,
+                Err(err) => {
+                    moddedmc_api::warn(&format!(
+                        "refinedstorage: invalid range configuration: {err}"
+                    ));
+                    DEFAULT
+                }
+            },
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => DEFAULT,
+            Err(err) => {
+                moddedmc_api::warn(&format!(
+                    "refinedstorage: cannot read range configuration: {err}"
+                ));
+                DEFAULT
+            }
+        }
+    });
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Transmitter {
     pub upgrades: Vec<Stack>,
@@ -27,10 +87,16 @@ pub struct Transmitter {
 impl Transmitter {
     /// `getRange`: the base range, then `RANGE_UPGRADE_RANGE` per range upgrade.
     pub fn range(&self) -> u32 {
+        self.configured_range(*CONFIG.get().unwrap_or(&DEFAULT))
+    }
+    fn configured_range(&self, config: RangeConfig) -> u32 {
         if self.upgrades.iter().any(|item| item.id == CREATIVE_RANGE) {
             return i32::MAX as u32;
         }
-        WIRELESS_TRANSMITTER_BASE_RANGE + self.upgrades.len() as u32 * RANGE_UPGRADE_RANGE
+        config
+            .base
+            .saturating_add((self.upgrades.len() as u32).saturating_mul(config.per_upgrade))
+            .min(i32::MAX as u32)
     }
     pub fn install(&mut self, item: &Stack) -> bool {
         if self.upgrades.len() >= MAX_UPGRADES
@@ -164,6 +230,23 @@ pub fn in_range(player: [f64; 3], at: Pos, range: u32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn fabric_range_config_defaults_overrides_and_bounds() {
+        assert_eq!(parse_config("").unwrap(), DEFAULT);
+        let config = parse_config(
+            "[wirelessTransmitter]\nbaseRange = 6\n[upgrade]\nrangeUpgradeRange = 3\n",
+        )
+        .unwrap();
+        let mut state = Transmitter::default();
+        assert_eq!(state.configured_range(config), 6);
+        assert!(state.install(&Stack::of(RANGE).unwrap()));
+        assert_eq!(state.configured_range(config), 9);
+        assert!(state.install(&Stack::of(CREATIVE_RANGE).unwrap()));
+        assert_eq!(state.configured_range(config), i32::MAX as u32);
+        assert!(parse_config("[wirelessTransmitter]\nbaseRange = -1").is_err());
+        assert!(parse_config("[upgrade]\nrangeUpgradeRange = 2147483648").is_err());
+        assert!(parse_config("[upgrade]\nrangeUpgradeRange = '8'").is_err());
+    }
     #[test]
     fn bound_remote_has_full_dimension_and_restart_safe_coordinates() {
         let site = Pos {

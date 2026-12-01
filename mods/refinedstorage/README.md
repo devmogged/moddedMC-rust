@@ -292,8 +292,12 @@ Physical External Storage currently exposes the outside inventory to the
 Grid catalogue, while the safe atomic importer/exporter path operates between
 real physical slots. It cannot yet commit a physical↔virtual-disk transfer as
 one atomic host transaction.
-Wireless range uses the source's default config values; its config file is
-not read.
+Wireless range reads `[wirelessTransmitter].baseRange` and
+`[upgrade].rangeUpgradeRange` from the released Fabric TOML format at
+`config/refinedstorage/refinedstorage.toml` on startup (defaults 16 and 8).
+Other source configuration fields are not applied. Invalid range settings
+log a warning and use defaults; combined range is capped at the creative
+range limit rather than overflowing a signed integer.
 
 Also, **atomic live transfers are not crash durability**. The host's new
 transfer operation protects physical slot moves during a running session.

@@ -1,0 +1,85 @@
+# Before running, copy mods/refinedstorage/test-range.toml to
+# <RunDir>/config/refinedstorage/refinedstorage.toml in a new run directory.
+# Do not use -Fresh, which would remove the configuration.
+# Base range 6, range upgrade +3: test outside 6, inside 9, outside 9, restart.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1022 100 1022 1040 105 1034 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1022 99 1022 1040 99 1034 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:controller
+await Changed the block
+cmd setblock 1025 100 1026 refinedstorage:wireless_transmitter[facing=north]
+await Changed the block
+cmd setblock 1024 100 1025 refinedstorage:1k_storage_block
+await Changed the block
+cmd item replace entity tester hotbar.0 with minecraft:diamond 7
+await Replaced a slot on tester
+bot hotbar 0
+bot use 1024 100 1025
+wait 0.5
+expect Stored 7 items
+cmd item replace entity tester hotbar.0 with refinedstorage:wireless_grid 1
+await Replaced a slot on tester
+bot use 1025 100 1025
+wait 0.5
+expect Wireless Grid bound to this Controller
+cmd tp tester 1032.5 101 1025.5
+await Teleported tester
+wait 1
+bot use-item main
+wait 1
+expect controller unavailable or outside powered transmitter range
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 1
+cmd item replace entity tester hotbar.1 with refinedstorage:range_upgrade 1
+await Replaced a slot on tester
+bot hotbar 1
+bot use 1025 100 1026
+wait 0.5
+expect Wireless Transmitter range upgraded
+bot hotbar 0
+cmd tp tester 1032.5 101 1025.5
+await Teleported tester
+wait 1
+bot use-item main
+wait 1
+bot expect slot 0 minecraft:diamond 7
+bot inventory-close
+cmd tp tester 1035.5 101 1025.5
+await Teleported tester
+wait 1
+bot use-item main
+wait 1
+expect controller unavailable or outside powered transmitter range
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1032.5 101 1025.5
+await Teleported tester
+wait 2
+bot hotbar 0
+bot use-item main
+wait 1
+bot expect slot 0 minecraft:diamond 7
+bot inventory-close
+cmd tp tester 1035.5 101 1025.5
+await Teleported tester
+wait 1
+bot use-item main
+wait 1
+expect controller unavailable or outside powered transmitter range
+reject (?i)panicked|invalid range configuration|\[bot\] error:
+bot quit
+stop

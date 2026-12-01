@@ -1,0 +1,5 @@
+[wirelessTransmitter]
+baseRange = 6
+
+[upgrade]
+rangeUpgradeRange = 3
