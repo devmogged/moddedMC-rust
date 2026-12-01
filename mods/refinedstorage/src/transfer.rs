@@ -71,7 +71,7 @@ impl Filters {
         std::mem::take(self).iter().any(Option::is_some)
     }
 
-    fn decode(items: &[Value]) -> Option<Self> {
+    pub fn decode(items: &[Value]) -> Option<Self> {
         if items.len() > FILTER_SLOTS {
             return None;
         }
@@ -91,7 +91,7 @@ impl Filters {
         Some(filters)
     }
 
-    fn encode(&self) -> Vec<Value> {
+    pub fn encode(&self) -> Vec<Value> {
         self.iter()
             .map(|slot| {
                 let Some(item) = slot else {

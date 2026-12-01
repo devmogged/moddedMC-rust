@@ -659,8 +659,8 @@ fn storage_controls(
     let Some(policy) = storage_policy::load(world, site) else {
         return false;
     };
-    for index in 0..storage_policy::SLOTS {
-        slots[9 + index] = policy.filters.get(index).map(|filter| filter.raw.clone());
+    for (index, filter) in policy.filters.iter().enumerate() {
+        slots[9 + index] = filter.as_ref().map(|filter| filter.raw.clone());
         controls.push(Control {
             slot: (9 + index) as u8,
             tag: STORAGE_REMOVE + index as u64,
@@ -800,7 +800,7 @@ fn storage_action(api: Runtime, ctx: &Action<'_>, site: Pos) -> bool {
             STORAGE_EXTRACT_DOWN => {
                 policy.extract_priority = policy.extract_priority.saturating_sub(1)
             }
-            STORAGE_CLEAR => return !std::mem::take(&mut policy.filters).is_empty(),
+            STORAGE_CLEAR => return policy.filters.clear(),
             _ => return false,
         }
         true
