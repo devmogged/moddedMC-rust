@@ -5,6 +5,7 @@ use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
     content::{self, World},
     crafting::{self, Finish, Finished},
+    effects::{self, Effects},
     entities::{self, Entities, EntitiesExtension, Entity},
     interaction::{self, InteractionExtension, UseItem, UseResult},
     inventory_menu::{
@@ -32,6 +33,8 @@ const SELECTOR: u8 = 4;
 const RETURN_PARENT: u64 = 8;
 const OPEN_CHILD: u64 = 16;
 const JUKEBOX_PAGE: u8 = 16;
+const JUKEBOX_PLAY: u64 = 80;
+const JUKEBOX_STOP: u64 = 81;
 const TIER_RECIPES: &[&str] = &[
     "sophisticated-backpacks:copper_backpack",
     "sophisticated-backpacks:iron_backpack",
@@ -596,6 +599,7 @@ fn jukebox_slot(page: u8) -> Option<usize> {
 struct Host {
     entities: Entities,
     mobs: Mobs,
+    effects: Effects,
     menus: Managed,
     saved: SavedData,
 }
@@ -624,6 +628,7 @@ enum Destination {
     Page(u8),
     Child(usize),
     Parent,
+    Jukebox(bool),
 }
 #[derive(Clone, Copy)]
 enum OpenRequest {
@@ -1057,7 +1062,13 @@ fn changed(mut event: ManagedChange<'_>) {
         event.change.commit(key, &bytes);
     }
 }
-fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest) -> bool {
+fn open(
+    world: World<'_>,
+    entity: Entity<'_>,
+    owner: Owner,
+    request: OpenRequest,
+    now: u64,
+) -> bool {
     if !owner.matches(entity) {
         return false;
     }
@@ -1102,6 +1113,18 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
             match destination {
                 Destination::Page(page) => {
                     Ok((context.bag, context.tier, page, context.parent, false))
+                }
+                Destination::Jukebox(play) => {
+                    if !jukebox::transport(world, entity, context, &mut store, play, now) {
+                        return Err("Jukebox playback could not be changed.");
+                    }
+                    Ok((
+                        context.bag,
+                        context.tier,
+                        context.page,
+                        context.parent,
+                        false,
+                    ))
                 }
                 Destination::Parent => {
                     let Some(parent) = context.parent else {
@@ -1237,6 +1260,8 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
         }
     } else if jukebox_index.is_some() {
         control(45, u64::from(UPGRADES), "minecraft:arrow");
+        control(49, JUKEBOX_PLAY, "minecraft:music_disc_cat");
+        control(51, JUKEBOX_STOP, "minecraft:barrier");
     } else {
         if page > 0 {
             control(45, u64::from(page - 1), "minecraft:arrow");
@@ -1355,6 +1380,8 @@ fn action(event: Action<'_>) {
         } else {
             return;
         }
+    } else if ctx.jukebox_slot().is_some() && matches!(event.tag, JUKEBOX_PLAY | JUKEBOX_STOP) {
+        Destination::Jukebox(event.tag == JUKEBOX_PLAY)
     } else if event.tag == RETURN_PARENT && ctx.parent.is_some() {
         Destination::Parent
     } else if (ctx.page == UPGRADES
@@ -1389,7 +1416,8 @@ fn queue(world: World<'_>, owner: Owner, request: OpenRequest) {
         pending.insert((world.id(), owner.entity), (owner, request));
     }
 }
-fn tick(world: World<'_>, _: u64, _: &[content::ContentEvent]) {
+fn tick(world: World<'_>, now: u64, _: &[content::ContentEvent]) {
+    jukebox::tick(world, now);
     let jobs = if let Ok(mut pending) = PENDING.lock() {
         let keys: Vec<_> = pending
             .keys()
@@ -1405,7 +1433,7 @@ fn tick(world: World<'_>, _: u64, _: &[content::ContentEvent]) {
     if let Some(host) = HOST.get() {
         for (owner, request) in jobs {
             host.entities
-                .with_entity(world, owner.entity, |e| open(world, e, owner, request));
+                .with_entity(world, owner.entity, |e| open(world, e, owner, request, now));
         }
     }
 }
@@ -1584,6 +1612,8 @@ impl Mod for Backpacks {
         entities.require_extension(EntitiesExtension::Player)?;
         entities.require_extension(EntitiesExtension::PlayerInventory)?;
         let mobs = mobs::require()?;
+        let effects = effects::require()?;
+        effects.require_entity_audio()?;
         mobs.require_extension(MobsExtension::Taming)?;
         interaction::require()?.require_extension(InteractionExtension::ImmediateItemUse)?;
         interaction::require()?.require_extension(InteractionExtension::BlockUse)?;
@@ -1595,6 +1625,7 @@ impl Mod for Backpacks {
         let _ = HOST.set(Host {
             entities,
             mobs,
+            effects,
             menus,
             saved: saved_data::require()?,
         });
