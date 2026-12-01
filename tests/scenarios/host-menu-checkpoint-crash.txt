@@ -2,6 +2,7 @@
 # the archive cannot overwrite the pending transaction before its owner recovers.
 mods target/fixtures/abi_inventory_menu.dll
 start-crash host_after_durable_commit
+expect abi_inventory_menu durable checkpoint available
 expect abi_inventory_menu ready
 botstart tester
 await 15 \[bot\] joined as tester

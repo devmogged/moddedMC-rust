@@ -224,6 +224,9 @@ impl Mod for Fixture {
         let _ = MENUS.set(inventory_menu::require_actions()?);
         saved_data::require()?;
         inventory_menu::require_before_slots()?;
+        if inventory_menu::require_durable_checkpoint().is_ok() {
+            moddedmc_api::info("abi_inventory_menu durable checkpoint available");
+        }
         let _ = MANAGED.set(inventory_menu::require_managed()?);
         Ok(())
     }

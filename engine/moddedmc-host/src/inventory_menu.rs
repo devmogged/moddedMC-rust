@@ -63,30 +63,33 @@ fn invoke_callback<T>(call: impl FnOnce() -> T) -> T {
     result
 }
 
-pub static INVENTORY_MENU: abi::InventoryMenuV1BeforeSlots = abi::InventoryMenuV1BeforeSlots {
-    base: abi::InventoryMenuV1Managed {
-        base: abi::InventoryMenuV1Validity {
-            base: abi::InventoryMenuV1Actions {
-                base: abi::InventoryMenuV1 {
-                    size: size_of::<abi::InventoryMenuV1BeforeSlots>(),
-                    register: stage_kind,
-                    open,
-                    restore_matching,
+pub static INVENTORY_MENU: abi::InventoryMenuV1Checkpoint = abi::InventoryMenuV1Checkpoint {
+    base: abi::InventoryMenuV1BeforeSlots {
+        base: abi::InventoryMenuV1Managed {
+            base: abi::InventoryMenuV1Validity {
+                base: abi::InventoryMenuV1Actions {
+                    base: abi::InventoryMenuV1 {
+                        size: size_of::<abi::InventoryMenuV1Checkpoint>(),
+                        register: stage_kind,
+                        open,
+                        restore_matching,
+                    },
+                    on_action: stage_action,
+                    open_with_actions,
                 },
-                on_action: stage_action,
-                open_with_actions,
+                open_validated,
             },
-            open_validated,
+            register_managed: stage_managed,
+            open_managed: managed::open,
+            mutate: managed::mutate,
+            open_limited: managed::open_limited,
+            accept_cursor,
+            cursor,
+            replace_cursor,
         },
-        register_managed: stage_managed,
-        open_managed: managed::open,
-        mutate: managed::mutate,
-        open_limited: managed::open_limited,
-        accept_cursor,
-        cursor,
-        replace_cursor,
+        before_slots: Transaction::before_slots,
     },
-    before_slots: Transaction::before_slots,
+    checkpoint_version: abi::MENU_CHECKPOINT_VERSION,
 };
 
 unsafe extern "C" fn stage_kind(

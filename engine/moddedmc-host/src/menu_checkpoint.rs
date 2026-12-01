@@ -637,6 +637,16 @@ impl Journal {
             Some((_, None, _)) => 7,
             Some((_, Some(_), _)) => 8,
         };
+        if participant.is_none()
+            && (!trial.overflow.is_empty()
+                || !trial
+                    .before
+                    .iter()
+                    .zip(&trial.after)
+                    .all(|(a, b)| same_stack(a, b)))
+        {
+            return None;
+        }
         if nbt.child_tags.len() != expected_tags {
             return None;
         }
@@ -805,6 +815,15 @@ mod tests {
             .trial
             .overflow
             .push(ItemStack::new(1, &Item::DIAMOND));
+        let encoded = journal.encode().unwrap();
+        assert!(Journal::decode(player, &encoded).is_none());
+    }
+
+    #[test]
+    fn player_only_journal_cannot_claim_a_container_transfer() {
+        let player = Uuid::new_v4();
+        let (mut journal, _) = fixture_journal(player, "fixture:shared", b"new");
+        journal.participant = None;
         let encoded = journal.encode().unwrap();
         assert!(Journal::decode(player, &encoded).is_none());
     }

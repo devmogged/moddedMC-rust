@@ -708,7 +708,11 @@ committing; stale views must not overwrite current claims. Older hosts return
 interface unavailable, and the original callback structs are unchanged. This
 extension by itself does not establish that the host supports crash-atomic
 player persistence: hosts containing only the preimage implementation can
-still expose this prefix.
+still expose this prefix. The checkpoint table appends the pointer-sized
+`checkpoint_version` at offset 120 (128 bytes total on 64-bit hosts).
+Call `inventory_menu::require_durable_checkpoint()` during startup when
+joint saved-data/player recovery is mandatory; it requires both the appended
+field and checkpoint version 1 or later.
 
 The entities table appends `with_entity_uuid` at offset 488. Require
 `EntitiesExtension::GlobalLookup` to visit a loaded entity by UUID in any
