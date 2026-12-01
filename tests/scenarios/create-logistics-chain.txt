@@ -15,9 +15,9 @@ cmd fill 3086 99 3086 3104 99 3103 minecraft:stone
 cmd setblock 3090 99 3090 create:creative_motor[facing=up]
 cmd setblock 3090 100 3090 create:chain_conveyor
 cmd setblock 3096 100 3090 create:chain_conveyor
-wait 0.5
+await-cmd 10 create:creative_motor.*Speed= && kinetics 3090 99 3090
 cmd kinetics 3090 99 3090 64
-wait 1
+await-cmd 10 create:creative_motor.*Speed=64 && kinetics 3090 99 3090
 cmd kinetics 3096 100 3090
 wait 0.5
 expect create:chain_conveyor.*Speed=0
