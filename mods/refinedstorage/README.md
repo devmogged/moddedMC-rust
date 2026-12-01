@@ -267,8 +267,10 @@ and rejected fail-closed. The view type and implemented sorting choices persist 
 in save-global data (the source uses client configuration). ID sorting
 and last-modified tracking for external storage and cross-entity crafting
 transactions remain unsupported. The preview is a flat list, not the source's tree view. The
-monitor shows up to 36 items of the current task and does not update while open;
-clicking a task refreshes it. Processing items do not name the machine.
+monitor pages through the current task's items independently of task pages
+(36 items per page), and resets the item page when selecting another task.
+It does not update while open; clicking a task or page control refreshes it.
+Processing items do not name the machine.
 The Crafting Grid result is a button, so crafted items go to the inventory
 rather than the cursor. The crafting
 fuzzy mode is missing.

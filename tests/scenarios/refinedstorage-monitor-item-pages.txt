@@ -1,0 +1,67 @@
+# The stock-client monitor can browse more than 36 resources from a saved task.
+# Seed an extracting task with missing resources to exercise its saved status,
+# independently of pattern construction and machine scheduling.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1021 100 1021 1030 105 1030 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1030 99 1030 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:controller
+await (Changed the block at 1025, 100, 1025|Could not set the block)
+cmd setblock 1025 101 1025 refinedstorage:autocrafter[facing=up]
+await (Changed the block at 1025, 101, 1025|Could not set the block)
+cmd setblock 1024 100 1025 refinedstorage:autocrafting_monitor[facing=north]
+await (Changed the block at 1024, 100, 1025|Could not set the block)
+cmd data merge block 1025 101 1025 {refinedstorage_autocrafting:{version:2,needsSignal:1b,patterns:[],tasks:[{resource:{id:"minecraft:stone"},amount:1L,patterns:[],initial:[{item:{id:"minecraft:acacia_log"},amount:1L},{item:{id:"minecraft:birch_log"},amount:1L},{item:{id:"minecraft:cherry_log"},amount:1L},{item:{id:"minecraft:dark_oak_log"},amount:1L},{item:{id:"minecraft:jungle_log"},amount:1L},{item:{id:"minecraft:oak_log"},amount:1L},{item:{id:"minecraft:spruce_log"},amount:1L},{item:{id:"minecraft:mangrove_log"},amount:1L},{item:{id:"minecraft:crimson_stem"},amount:1L},{item:{id:"minecraft:warped_stem"},amount:1L},{item:{id:"minecraft:acacia_planks"},amount:1L},{item:{id:"minecraft:birch_planks"},amount:1L},{item:{id:"minecraft:cherry_planks"},amount:1L},{item:{id:"minecraft:dark_oak_planks"},amount:1L},{item:{id:"minecraft:jungle_planks"},amount:1L},{item:{id:"minecraft:oak_planks"},amount:1L},{item:{id:"minecraft:spruce_planks"},amount:1L},{item:{id:"minecraft:mangrove_planks"},amount:1L},{item:{id:"minecraft:crimson_planks"},amount:1L},{item:{id:"minecraft:warped_planks"},amount:1L},{item:{id:"minecraft:cobblestone"},amount:1L},{item:{id:"minecraft:stone"},amount:1L},{item:{id:"minecraft:andesite"},amount:1L},{item:{id:"minecraft:diorite"},amount:1L},{item:{id:"minecraft:granite"},amount:1L},{item:{id:"minecraft:deepslate"},amount:1L},{item:{id:"minecraft:tuff"},amount:1L},{item:{id:"minecraft:calcite"},amount:1L},{item:{id:"minecraft:sand"},amount:1L},{item:{id:"minecraft:red_sand"},amount:1L},{item:{id:"minecraft:gravel"},amount:1L},{item:{id:"minecraft:clay_ball"},amount:1L},{item:{id:"minecraft:flint"},amount:1L},{item:{id:"minecraft:coal"},amount:1L},{item:{id:"minecraft:charcoal"},amount:1L},{item:{id:"minecraft:iron_ingot"},amount:1L},{item:{id:"minecraft:gold_ingot"},amount:1L},{item:{id:"minecraft:diamond"},amount:1L},{item:{id:"minecraft:emerald"},amount:1L},{item:{id:"minecraft:lapis_lazuli"},amount:1L}],internal:[],state:1b,cancelled:0b,id:42L,started:1L,completedWeight:0L}]}}
+await Modified block data
+bot use 1024 100 1025
+wait 0.5
+bot expect slot 0 minecraft:stone 1
+bot expect slot 9 minecraft:acacia_log 1
+bot expect slot 44 minecraft:iron_ingot 1
+bot expect slot 46 minecraft:air 0
+bot expect slot 52 minecraft:arrow 1
+bot inventory-click 52 left
+wait 0.5
+bot expect slot 9 minecraft:gold_ingot 1
+bot expect slot 12 minecraft:lapis_lazuli 1
+bot expect slot 13 minecraft:air 0
+bot expect slot 46 minecraft:arrow 1
+bot expect slot 52 minecraft:air 0
+bot inventory-click 46 left
+wait 0.5
+bot expect slot 9 minecraft:acacia_log 1
+bot inventory-click 52 left
+wait 0.5
+bot inventory-click 0 left
+wait 0.5
+bot expect slot 9 minecraft:acacia_log 1
+bot inventory-close
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+bot use 1024 100 1025
+wait 0.5
+bot expect slot 9 minecraft:acacia_log 1
+bot expect slot 52 minecraft:arrow 1
+bot inventory-click 52 left
+wait 0.5
+bot expect slot 9 minecraft:gold_ingot 1
+bot expect slot 12 minecraft:lapis_lazuli 1
+reject (?i)panicked|could not be saved|\[bot\] error:
+bot quit
+stop

@@ -13,15 +13,25 @@ pub const CANCEL: u64 = 1450;
 pub const CANCEL_ALL: u64 = 1451;
 pub const PREVIOUS: u64 = 1452;
 pub const NEXT: u64 = 1453;
+pub const ITEMS_PREVIOUS: u64 = 1454;
+pub const ITEMS_NEXT: u64 = 1455;
 pub const TASKS_PER_PAGE: usize = 9;
 const ITEM_SLOTS: std::ops::Range<usize> = 9..45;
 const PREVIOUS_SLOT: usize = 45;
+const ITEMS_PREVIOUS_SLOT: usize = 46;
 const CANCEL_SLOT: usize = 48;
 const CANCEL_ALL_SLOT: usize = 50;
+const ITEMS_NEXT_SLOT: usize = 52;
 const NEXT_SLOT: usize = 53;
 
 /// The current task per player; the source keeps it in the open menu.
-static CURRENT: LazyLock<Mutex<HashMap<String, u64>>> =
+#[derive(Clone, Copy, Default)]
+struct Selection {
+    task: u64,
+    item_page: usize,
+}
+
+static CURRENT: LazyLock<Mutex<HashMap<String, Selection>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// A task the menu listed: the Autocrafter running it and its id.
@@ -55,14 +65,56 @@ pub fn current(player: &str, listed: &[Listed]) -> Option<Listed> {
         .and_then(|current| current.get(player).copied());
     listed
         .iter()
-        .find(|(_, id)| Some(*id) == chosen)
+        .find(|(_, id)| Some(*id) == chosen.map(|selection| selection.task))
         .or(listed.first())
         .copied()
 }
 
 pub fn select(player: &str, id: u64) {
     if let Ok(mut current) = CURRENT.lock() {
-        current.insert(player.to_owned(), id);
+        current.insert(
+            player.to_owned(),
+            Selection {
+                task: id,
+                item_page: 0,
+            },
+        );
+    }
+}
+
+fn clamp_item_page(page: usize, count: usize) -> usize {
+    page.min(count.max(1).div_ceil(ITEM_SLOTS.len()) - 1)
+}
+
+fn item_page(player: &str, task: u64, count: usize) -> usize {
+    let Ok(mut current) = CURRENT.lock() else {
+        return 0;
+    };
+    let selection = current.entry(player.to_owned()).or_default();
+    if selection.task != task {
+        *selection = Selection { task, item_page: 0 };
+    }
+    selection.item_page = clamp_item_page(selection.item_page, count);
+    selection.item_page
+}
+
+pub fn move_items(player: &str, listed: &[Listed], next: bool) {
+    let Some((_, id)) = current(player, listed) else {
+        return;
+    };
+    if let Ok(mut current) = CURRENT.lock() {
+        let selection = current.entry(player.to_owned()).or_default();
+        if selection.task != id {
+            *selection = Selection {
+                task: id,
+                item_page: 0,
+            };
+        }
+        selection.item_page = if next {
+            selection.item_page.saturating_add(1)
+        } else {
+            selection.item_page.saturating_sub(1)
+        };
     }
 }
 
@@ -149,7 +201,10 @@ pub fn build(
         })
         .map(|(_, task)| task)
     {
-        for (slot, item) in ITEM_SLOTS.zip(&task.status().items) {
+        let status = task.status();
+        let item_page = item_page(player, task.id, status.items.len());
+        let item_pages = status.items.len().max(1).div_ceil(ITEM_SLOTS.len());
+        for (slot, item) in ITEM_SLOTS.zip(status.items.iter().skip(item_page * ITEM_SLOTS.len())) {
             let mut lines: Vec<String> = [
                 ("Extracting", item.extracting),
                 ("Stored", item.stored),
@@ -185,6 +240,20 @@ pub fn build(
             slot: CANCEL_SLOT as u8,
             tag: CANCEL,
         });
+        if item_page > 0 {
+            slots[ITEMS_PREVIOUS_SLOT] = button("minecraft:arrow", "Previous items");
+            controls.push(Control {
+                slot: ITEMS_PREVIOUS_SLOT as u8,
+                tag: ITEMS_PREVIOUS,
+            });
+        }
+        if item_page + 1 < item_pages {
+            slots[ITEMS_NEXT_SLOT] = button("minecraft:arrow", "Next items");
+            controls.push(Control {
+                slot: ITEMS_NEXT_SLOT as u8,
+                tag: ITEMS_NEXT,
+            });
+        }
     }
     if !tasks.is_empty() {
         slots[CANCEL_ALL_SLOT] = button("minecraft:tnt", "Cancel all");
@@ -229,4 +298,26 @@ pub fn cancel(world: World<'_>, targets: &[Listed]) -> bool {
         .is_some();
     }
     changed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn item_pages_clamp_on_task_shrink_and_reset_on_selection() {
+        let player = "monitor-pagination-test";
+        let listed = [(Pos { x: 0, y: 0, z: 0 }, 11)];
+        assert_eq!(item_page(player, 11, 73), 0);
+        move_items(player, &listed, true);
+        assert_eq!(item_page(player, 11, 73), 1);
+        move_items(player, &listed, true);
+        assert_eq!(item_page(player, 11, 73), 2);
+        assert_eq!(item_page(player, 11, 36), 0);
+        move_items(player, &listed, true);
+        assert_eq!(item_page(player, 11, 37), 1);
+        select(player, 12);
+        assert_eq!(item_page(player, 12, 73), 0);
+        assert_eq!(item_page(player, 13, 0), 0);
+    }
 }

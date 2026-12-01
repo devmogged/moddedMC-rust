@@ -2747,6 +2747,14 @@ fn action(ctx: Action<'_>) {
             let page = match ctx.tag {
                 monitor::PREVIOUS => session.page.saturating_sub(1),
                 monitor::NEXT => session.page + 1,
+                monitor::ITEMS_PREVIOUS | monitor::ITEMS_NEXT => {
+                    monitor::move_items(
+                        ctx.player.name(),
+                        &session.tasks,
+                        ctx.tag == monitor::ITEMS_NEXT,
+                    );
+                    session.page
+                }
                 monitor::CANCEL => {
                     let current = monitor::current(ctx.player.name(), &session.tasks);
                     monitor::cancel(ctx.world, current.as_slice());
