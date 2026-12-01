@@ -224,6 +224,7 @@ pub(super) fn transfer_mail(world: World<'_>, train: &mut Train, position: Pos) 
                 }
                 return;
             }
+            exchange.particles(world);
         }
     }
     transfer_offline_mail(world, train, position);

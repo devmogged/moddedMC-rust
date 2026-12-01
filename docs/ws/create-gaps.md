@@ -175,8 +175,14 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   scenarios and the legacy one-way and cyclic train schedule regressions passed
   on the tightened routing package (`34A8D49A896021EDF475BB2046BE98640F9880F75C76DF2F2ADCF85E3020384E`).
   The general released timetable editor, arbitrary instruction sequences and
-  conditions, other mounted inventory types, crash-atomic exchange and
-  flag/particle rendering remain pending. Total
+  conditions, other mounted inventory types and crash-atomic exchange remain
+  pending. Postbox flags now follow inventory occupancy using the release hinge,
+  raise/lower chase and sound events; loaded train exchanges emit particles.
+  `create-logistics-postbox-flag.txt` passed on SHA-256
+  `EE6470E31E36A6EFF1B35040F53E46DD548F952FF3CD88BB4F2D95FBF5CCCF76`:
+  one lowered display, raised display after insertion, reconstruction after
+  restart, lowering on removal and cleanup on break. Actual client rendering,
+  sounds and particles still need visual verification. Total
   logistics state allocation in the initial port slice: 293 of 1,200.
 - Chain Conveyor gameplay slice: one additional state (294/1,200 total).
   Reciprocal links consume chains according to distance and propagate real signed
