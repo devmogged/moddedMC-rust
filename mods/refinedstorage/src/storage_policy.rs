@@ -527,7 +527,7 @@ mod tests {
         let mut root = Compound::new();
         policy.encode(&mut root).unwrap();
         let restored = Policy::decode(&root).unwrap();
-        assert!(restored.filters.iter().nth(0).unwrap().is_none());
+        assert!(restored.filters.iter().next().unwrap().is_none());
         assert!(
             restored
                 .filters
