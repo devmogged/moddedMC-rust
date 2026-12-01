@@ -242,6 +242,21 @@ struct Victim {
     center: [f64; 3],
 }
 
+/// LatcherPursuitGoal uses half the target height; the other combat movement
+/// goals aim slightly higher and use a longer prediction for Winged.
+fn pursuit_point(member: Member, view: EntityView, height: f64) -> [f64; 3] {
+    let prediction = if member == Member::Winged { 3.0 } else { 2.0 };
+    let height_fraction = if member == Member::Latcher { 0.5 } else { 0.55 };
+    add(
+        view.position,
+        [
+            view.motion[0] * prediction,
+            height * height_fraction + view.motion[1],
+            view.motion[2] * prediction,
+        ],
+    )
+}
+
 fn victim(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<Victim> {
     ENTITIES.get()?.with_entity(world, id, |target| {
         if !can_hit(mob, target) {
@@ -1142,19 +1157,18 @@ fn tick_fight(
         if let Some(at) = f.orbit_point {
             move_toward(world, mob, view, at, member.speed() * 0.85);
         }
-    } else if in_reach {
+    } else if member == Member::Latcher && in_reach {
         move_toward(world, mob, view, view.position, 0.0);
     } else {
-        let prediction = if member == Member::Winged { 3.0 } else { 2.0 };
-        let at = add(
-            target.center,
-            [
-                target.view.motion[0] * prediction,
-                target.view.motion[1],
-                target.view.motion[2] * prediction,
-            ],
-        );
-        move_toward(world, mob, view, at, member.speed());
+        let at = pursuit_point(member, target.view, target.body.max[1] - target.body.min[1]);
+        if member == Member::Latcher {
+            move_toward(world, mob, view, at, member.speed());
+        } else {
+            // DraconianSwarmCombatMovementGoal switches from a routed orbit to
+            // a direct waypoint and cancels any outstanding orbit route.
+            crate::flight_route::forget(mob.id());
+            move_direct(world, mob, view, at, member.speed());
+        }
     }
 }
 
@@ -1320,6 +1334,27 @@ fn destination(world: World<'_>, mob: Entity<'_>, from: [f64; 3], yaw: f32) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pursuit_uses_species_height_and_velocity_prediction() {
+        let target = EntityView {
+            position: [10.0, 20.0, 30.0],
+            motion: [0.5, -0.25, -1.0],
+            ..EntityView::default()
+        };
+        assert_eq!(
+            pursuit_point(Member::Latcher, target, 4.0),
+            [11.0, 21.75, 28.0]
+        );
+        assert_eq!(
+            pursuit_point(Member::Winged, target, 4.0),
+            [11.5, 21.95, 27.0]
+        );
+        assert_eq!(
+            pursuit_point(Member::Whettled, target, 4.0),
+            [11.0, 21.95, 28.0]
+        );
+    }
 
     #[test]
     fn swarm_waypoint_arrival_and_final_only_slowdown_match_java() {
