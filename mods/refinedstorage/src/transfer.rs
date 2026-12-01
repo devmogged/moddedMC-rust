@@ -5,6 +5,7 @@
 use crate::{
     network::{self, Network},
     stack::Stack,
+    storage_policy::Redstone,
 };
 use fastnbt::Value;
 use moddedmc_api::{
@@ -26,7 +27,7 @@ pub struct External {
     pub filters: Vec<Stack>,
     pub can_insert: bool,
     pub can_extract: bool,
-    pub needs_signal: bool,
+    pub redstone: Redstone,
 }
 impl Default for External {
     fn default() -> Self {
@@ -37,7 +38,7 @@ impl Default for External {
             filters: Vec::new(),
             can_insert: true,
             can_extract: true,
-            needs_signal: false,
+            redstone: Redstone::Ignore,
         }
     }
 }
@@ -66,7 +67,7 @@ impl External {
         true
     }
     pub fn enabled(&self, signal: bool) -> bool {
-        !self.needs_signal || signal
+        self.redstone.active(signal)
     }
     pub fn decode(root: &Compound) -> Option<Self> {
         let Some(raw) = root.get(EXTERNAL_POLICY) else {
@@ -118,7 +119,7 @@ impl External {
             filters,
             can_insert: *insert != 0,
             can_extract: *extract != 0,
-            needs_signal: *signal != 0,
+            redstone: Redstone::from_id(*signal)?,
         })
     }
     pub fn encode(&self, root: &mut Compound) -> Option<()> {
@@ -139,7 +140,7 @@ impl External {
                 ("fuzzy".into(), Value::Byte(i8::from(self.fuzzy))),
                 ("insert".into(), Value::Byte(i8::from(self.can_insert))),
                 ("extract".into(), Value::Byte(i8::from(self.can_extract))),
-                ("signal".into(), Value::Byte(i8::from(self.needs_signal))),
+                ("signal".into(), Value::Byte(self.redstone.id())),
                 ("filters".into(), Value::List(filters)),
             ])),
         );
@@ -179,7 +180,7 @@ pub struct Port {
     pub allowlist: bool,
     pub fuzzy: bool,
     pub filters: Vec<Stack>,
-    pub needs_signal: bool,
+    pub redstone: Redstone,
     pub upgrades: Vec<Stack>,
 }
 
@@ -210,7 +211,7 @@ impl Port {
             allowlist: exporter,
             fuzzy: false,
             filters: Vec::new(),
-            needs_signal: false,
+            redstone: Redstone::Ignore,
             upgrades: Vec::new(),
         }
     }
@@ -275,7 +276,7 @@ impl Port {
         true
     }
     pub fn enabled(&self, signal: bool) -> bool {
-        !self.needs_signal || signal
+        self.redstone.active(signal)
     }
     pub fn decode(root: &Compound, exporter: bool) -> Option<Self> {
         let Some(saved) = root.get(POLICY) else {
@@ -327,7 +328,7 @@ impl Port {
             allowlist: *allow != 0,
             fuzzy: fuzzy_flag(saved)?,
             filters: Vec::new(),
-            needs_signal: *signal != 0,
+            redstone: Redstone::from_id(*signal)?,
             upgrades,
         };
         let legacy_rate = if port.rate() == 64 {
@@ -370,7 +371,7 @@ impl Port {
             Value::Compound(Compound::from([
                 ("allow".into(), Value::Byte(i8::from(self.allowlist))),
                 ("fuzzy".into(), Value::Byte(i8::from(self.fuzzy))),
-                ("signal".into(), Value::Byte(i8::from(self.needs_signal))),
+                ("signal".into(), Value::Byte(self.redstone.id())),
                 ("rate".into(), Value::Int(i32::try_from(self.rate()).ok()?)),
                 (
                     "upgrades".into(),
@@ -931,6 +932,34 @@ mod tests {
     }
 
     #[test]
+    fn redstone_modes_roundtrip_for_both_port_roles_and_external_storage() {
+        for mode in [Redstone::Ignore, Redstone::High, Redstone::Low] {
+            for exporter in [false, true] {
+                let mut port = Port::defaults(exporter);
+                port.redstone = mode;
+                let mut root = Compound::new();
+                port.encode(&mut root).unwrap();
+                let restored = Port::decode(&root, exporter).unwrap();
+                assert_eq!(restored.redstone, mode);
+                for powered in [false, true] {
+                    assert_eq!(restored.enabled(powered), mode.active(powered));
+                }
+            }
+            let policy = External {
+                redstone: mode,
+                ..External::default()
+            };
+            let mut root = Compound::new();
+            policy.encode(&mut root).unwrap();
+            let restored = External::decode(&root).unwrap();
+            assert_eq!(restored.redstone, mode);
+            for powered in [false, true] {
+                assert_eq!(restored.enabled(powered), mode.active(powered));
+            }
+        }
+    }
+
+    #[test]
     fn external_policy_saved_access_filters_and_bounds_fail_closed() {
         let diamond = Stack::parse(&item("minecraft:diamond", 1)).unwrap();
         let iron = Stack::parse(&item("minecraft:iron_ingot", 1)).unwrap();
@@ -953,7 +982,7 @@ mod tests {
         policy.allowlist = true;
         policy.priority = -17;
         policy.can_extract = false;
-        policy.needs_signal = true;
+        policy.redstone = Redstone::High;
         assert!(policy.allows(&diamond));
         assert!(!policy.allows(&iron));
         assert!(!policy.enabled(false));
@@ -965,7 +994,7 @@ mod tests {
         assert_eq!(restored.priority, -17);
         assert!(!restored.can_extract);
         assert!(restored.can_insert);
-        assert!(restored.needs_signal);
+        assert_eq!(restored.redstone, Redstone::High);
         assert_eq!(restored.filters.len(), 1);
         assert_eq!(roundtrip.get("foreign"), Some(&Value::Int(37)));
 

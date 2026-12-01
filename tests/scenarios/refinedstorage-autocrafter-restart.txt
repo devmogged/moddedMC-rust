@@ -104,7 +104,9 @@ bot inventory-close
 wait 3
 bot use 1025 100 1024
 wait 0.5
-bot expect slot 0 minecraft:diamond 9
+# Default ascending quantity puts the zero-stock craftable entry first.
+bot expect slot 0 minecraft:diamond_block 1
+bot expect slot 1 minecraft:diamond 9
 bot inventory-close
 cmd data get block 1025 100 1026
 wait 0.5

@@ -9,6 +9,7 @@ use moddedmc_api::{
         self, Block, BlockMaterial, Content, ContentEvent, Place, Placement, ShapeBox, State, World,
     },
     effects::{self, Effects},
+    services::create_assembly::{self, Assemblies},
     services::create_kinetics::{self, Drive, Kinetics},
     services::create_transport::{self, Offer, Proposal, Transport},
     services::item_energy::{self, Energy, ItemEnergy},
@@ -33,6 +34,8 @@ const IMPACTS: [f32; 3] = [4., 8., 32.];
 static KINETICS: OnceLock<Kinetics> = OnceLock::new();
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static TRANSPORT: OnceLock<Transport> = OnceLock::new();
+static ASSEMBLIES: OnceLock<Assemblies> = OnceLock::new();
+const ASSEMBLY_PROCESSOR: &str = "create_new_age:energising";
 static ADDITIONS_ENERGY: OnceLock<Option<ItemEnergy>> = OnceLock::new();
 static RS_ENERGY: OnceLock<Option<ItemEnergy>> = OnceLock::new();
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
@@ -99,6 +102,7 @@ pub fn wrench(content: Content, world: World<'_>, pos: Pos, face: u8) -> Option<
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = KINETICS.set(create_kinetics::require()?);
     let _ = TRANSPORT.set(create_transport::require()?);
+    let _ = ASSEMBLIES.set(create_assembly::require()?);
     let _ = EFFECTS.set(effects::require()?);
     let _ = BLOCK_DISPLAYS.set(block_displays::require()?);
     let _ = PHYSICS.set(block_physics::require()?);
@@ -116,6 +120,13 @@ pub fn register(
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;
     let physics = PHYSICS.get().ok_or(RegistrationError::InvalidDefinition)?;
+    if !ASSEMBLIES
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?
+        .declare(ASSEMBLY_PROCESSOR)
+    {
+        return Err(RegistrationError::InvalidDefinition);
+    }
     for tier in 0..3 {
         let id = format!("create_new_age:{}", IDS[tier]);
         let model = format!("create_new_age:block/{}", IDS[tier]);
@@ -387,6 +398,33 @@ fn process_transport(offer: Offer<'_>) -> Proposal {
             |budget| service.transfer(offer.stack, budget, true, false),
         );
     }
+    // As in the release, a matching assembly stage precedes ordinary recipes.
+    if let Some(service) = ASSEMBLIES.get()
+        && let Some((metadata, _)) = service.query(ASSEMBLY_PROCESSOR, offer.stack, false)
+    {
+        let Ok(stage) = serde_json::from_str::<serde_json::Value>(&metadata) else {
+            return Proposal::Pass;
+        };
+        let energy = match stage.get("parameters").and_then(|p| p.get("energy_needed")) {
+            None => 0, // Released codec defaults an omitted energy_needed to zero.
+            Some(value) => match value.as_i64().and_then(|e| i32::try_from(e).ok()) {
+                Some(energy) => energy,
+                None => return Proposal::Pass,
+            },
+        };
+        return paid_recipe(offer.held, k.tier, tag, stack, &metadata, energy, |count| {
+            let (actual, output) = service.query(ASSEMBLY_PROCESSOR, offer.stack, true)?;
+            if actual != metadata {
+                return None;
+            }
+            let mut output: Tag = fastnbt::from_bytes(&output?).ok()?;
+            let Value::Int(result_count) = output.get_mut("count")? else {
+                return None;
+            };
+            *result_count = result_count.checked_mul(count)?;
+            Some(vec![fastnbt::to_bytes(&output).ok()?])
+        });
+    }
     let Some(book) = crate::energising_recipes::current() else {
         return Proposal::Pass;
     };
@@ -474,24 +512,46 @@ fn capacitor_proposal(
 fn recipe_proposal(
     held: bool,
     tier: usize,
-    mut tag: Tag,
+    tag: Tag,
     stack: Tag,
     recipe: &crate::energising_recipes::Recipe,
 ) -> Proposal {
-    let Some(Value::Int(count)) = stack.get("count") else {
-        return Proposal::Pass;
-    };
-    let count = *count;
-    if count <= 0 || recipe.energy < 0 {
-        return Proposal::Pass;
-    }
     // All six released standalone recipes use plain output stacks.
     // Fail closed on a custom component format that we cannot decode.
     if recipe.results.iter().any(|r| r.get("components").is_some()) {
         return Proposal::Pass;
     }
+    paid_recipe(held, tier, tag, stack, &recipe.id, recipe.energy, |count| {
+        recipe
+            .roll_stack(count, rand::random::<f32>)?
+            .into_iter()
+            .map(|result| {
+                let id = result.get("id")?.as_str()?;
+                let count = i32::try_from(result.get("count")?.as_i64()?).ok()?;
+                fastnbt::to_bytes(&fastnbt::nbt!({"id": id, "count": count})).ok()
+            })
+            .collect()
+    })
+}
+
+fn paid_recipe(
+    held: bool,
+    tier: usize,
+    mut tag: Tag,
+    stack: Tag,
+    identity: &str,
+    energy: i32,
+    outputs: impl FnOnce(i32) -> Option<Vec<Vec<u8>>>,
+) -> Proposal {
+    let Some(Value::Int(count)) = stack.get("count") else {
+        return Proposal::Pass;
+    };
+    let count = *count;
+    if count <= 0 || energy < 0 {
+        return Proposal::Pass;
+    }
     let input = Value::Compound(stack);
-    let recipe_id = Value::String(recipe.id.clone());
+    let recipe_id = Value::String(identity.to_owned());
     if !held || tag.get(HELD_INPUT) != Some(&input) || tag.get(HELD_RECIPE) != Some(&recipe_id) {
         reset_reservation(&mut tag, CAPS[tier]);
         tag.insert(HELD_INPUT.into(), input);
@@ -502,21 +562,10 @@ fn recipe_proposal(
             entity: fastnbt::to_bytes(&tag).ok(),
         };
     }
-    let needed = recipe.required_energy(count);
+    let needed = crate::energising_recipes::required_energy(energy, count);
     let charged = long(&tag, "charged");
     if charged >= needed {
-        let Some(results) = recipe.roll_stack(count, rand::random::<f32>) else {
-            return Proposal::Pass;
-        };
-        let outputs = results
-            .into_iter()
-            .map(|result| {
-                let id = result.get("id")?.as_str()?;
-                let count = i32::try_from(result.get("count")?.as_i64()?).ok()?;
-                fastnbt::to_bytes(&fastnbt::nbt!({"id": id, "count": count})).ok()
-            })
-            .collect::<Option<Vec<_>>>();
-        let Some(outputs) = outputs else {
+        let Some(outputs) = outputs(count) else {
             return Proposal::Pass;
         };
         // Only surplus reserved energy is returned on successful conversion.
