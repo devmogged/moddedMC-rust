@@ -101,6 +101,15 @@ are packaged.
 splash-potion carrier; it remains throwable by unmodified clients. Source
 custom projectile ignition/damage requires a generic thrown-potion impact
 extension, as does exact gravity and death-animation parity.
+The released bottle recipe consumes an eye of ender and glass bottle for eight
+bottles. Four Enderitium ingots, four end stone and one bottle craft the
+Uncommon, stack-64 Annihilator upgrade template, including source English lore.
+The fresh/restart `legendary-monsters-annihilator-template` v1 scenario passed
+with one template, seven remaining bottles and no remaining ingots/end stone
+on shared server `3c624f9697de`, package SHA-256
+`74EE1164A7CE8A2AEC65DC0AE10CC61AF2AE48A1B71C13769D58E215F06CEB17`.
+Template application recipes await actual Annihilator armor registration and
+abilities; original tooltip styles and projectile behavior remain open.
 Warped Fungussus: native 100-health fire-immune Wither Skeleton carrier,
 source player/golem target priority; inherited 20-tick melee and scripted
 15/30-tick seven-damage hit at literal 18-block distance; 50% post-hit

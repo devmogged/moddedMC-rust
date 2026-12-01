@@ -274,6 +274,14 @@ pub fn register(
     register_item(
         defaults,
         registry,
+        "annihilator_upgrade_smithing_template",
+        "Smithing Template",
+        "minecraft:netherite_upgrade_smithing_template",
+        annihilator_template_components(),
+    )?;
+    register_item(
+        defaults,
+        registry,
         "enderitium_upgrade_smithing_template",
         "Smithing Template",
         "minecraft:netherite_upgrade_smithing_template",
@@ -299,9 +307,47 @@ pub fn register(
     )
 }
 
+fn annihilator_template_components() -> Value {
+    compound([
+        ("minecraft:max_stack_size", Value::Int(64)),
+        ("minecraft:rarity", string("uncommon")),
+        (
+            "minecraft:lore",
+            Value::List(
+                [
+                    "Annihilator's Upgrade",
+                    " ",
+                    "Applies to:",
+                    " Netherite Equipment",
+                    "Ingredients:",
+                    " Portal Shard",
+                ]
+                .into_iter()
+                .map(string)
+                .collect(),
+            ),
+        ),
+    ])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn annihilator_template_uses_release_stack_and_lore() {
+        let Value::Compound(components) = annihilator_template_components() else {
+            panic!("components")
+        };
+        assert_eq!(components["minecraft:max_stack_size"], Value::Int(64));
+        assert_eq!(components["minecraft:rarity"], string("uncommon"));
+        let Value::List(lore) = &components["minecraft:lore"] else {
+            panic!("lore")
+        };
+        assert_eq!(lore.len(), 6);
+        assert_eq!(lore[0], string("Annihilator's Upgrade"));
+        assert_eq!(lore[3], string(" Netherite Equipment"));
+        assert_eq!(lore[5], string(" Portal Shard"));
+    }
     #[test]
     fn knight_sword_preserves_release_modifier_targets_and_config_bounds() {
         let config = KnightSwordConfig::parse("damage_multiplier=2\nspeed_multiplier=0.5").unwrap();
