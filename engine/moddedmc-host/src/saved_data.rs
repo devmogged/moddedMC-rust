@@ -564,7 +564,12 @@ fn transfer_available(values: &HashMap<String, Vec<u8>>, target: &Target) -> boo
             key.strip_prefix(TRANSFER_PREFIX)
                 .and_then(|id| Uuid::parse_str(id).ok())
                 .and_then(|id| Transfer::decode(id, bytes))
-                .is_some_and(|transfer| !transfer.edits.iter().any(|edit| &edit.target == target))
+                .is_some_and(|transfer| {
+                    !transfer
+                        .edits
+                        .iter()
+                        .any(|edit| edit.target.overlaps(target))
+                })
         })
 }
 
@@ -577,7 +582,7 @@ fn target_available(values: &HashMap<String, Vec<u8>>, target: &Target) -> bool 
             !values.contains_key(&drop_key(*id)) && transfer_available(values, target)
         }
         Target::Archive(key) => participant_available(values, key),
-        Target::Block { .. } => transfer_available(values, target),
+        Target::Block { .. } | Target::Cell { .. } => transfer_available(values, target),
     }
 }
 

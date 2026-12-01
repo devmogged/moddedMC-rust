@@ -4,7 +4,8 @@ use std::sync::{Mutex, MutexGuard, RwLockWriteGuard};
 use crate::menu_checkpoint::{
     self, Image,
     transfer::{
-        Edit as TransferEdit, Target, Transfer,
+        Edit as TransferEdit, Storage, Target, Transfer,
+        block::LiveCellStorage,
         entity::{self, LiveEntityStorage},
     },
 };
@@ -13,7 +14,7 @@ use moddedmc_api::abi::{self, EntityRef, Str, WorldRef};
 use pumpkin_core::entity::{Entity, player::Player};
 use pumpkin_core::{
     entity::{EntityBase, interaction::InteractionEntity},
-    world::World,
+    world::{BlockCellChange, BlockCellSnapshot, World},
 };
 use pumpkin_data::{BlockStateId, data_component_impl::EquippableImpl, item_stack::ItemStack};
 use pumpkin_inventory::native_menu::MenuSave;
@@ -21,6 +22,7 @@ use pumpkin_inventory::{
     entity_equipment::EntityEquipment, player::player_inventory::PlayerInventory,
 };
 use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
+use pumpkin_util::math::position::BlockPos;
 use uuid::Uuid;
 
 static PICKUP: Mutex<Vec<abi::ItemPickupFn>> = Mutex::new(Vec::new());
@@ -37,6 +39,14 @@ pub static ARCHIVE_TRANSFER: abi::ArchiveItemTransferV1 = abi::ArchiveItemTransf
     compare: compare_archive,
     read_archive: saved_data::read_transfer_value,
     snapshot_player,
+};
+
+pub static ARCHIVE_TRANSFER_V2: abi::ArchiveItemTransferV2 = abi::ArchiveItemTransferV2 {
+    size: size_of::<abi::ArchiveItemTransferV2>(),
+    compare: compare_archive,
+    read_archive: saved_data::read_transfer_value,
+    snapshot_player,
+    compare_cell: compare_archive_cell,
 };
 
 unsafe extern "C" fn snapshot_player(raw: EntityRef, out: abi::Sink) -> bool {
@@ -127,6 +137,52 @@ fn debit_record(
     Some(Some(after))
 }
 
+struct ArchiveCell {
+    position: BlockPos,
+    before: BlockCellSnapshot,
+    state: BlockStateId,
+    entity: Option<NbtCompound>,
+}
+
+fn parse_archive_cell(cell: &abi::ArchiveCellEdit) -> Option<ArchiveCell> {
+    if (cell.incarnation == 0) != (cell.expected.len == 0)
+        || cell.expected.len > abi::MAX_BLOCK_ENTITY_BYTES
+        || cell.replacement.len > abi::MAX_BLOCK_ENTITY_BYTES
+        || (cell.expected.len != 0 && cell.expected.ptr.is_null())
+        || (cell.replacement.len != 0 && cell.replacement.ptr.is_null())
+    {
+        return None;
+    }
+    let read = |raw: Str| {
+        if raw.len == 0 {
+            Some(None)
+        } else {
+            // SAFETY: the bounded descriptor bytes are borrowed until return.
+            crate::content::read_nbt(unsafe { raw.bytes() }).map(Some)
+        }
+    };
+    Some(ArchiveCell {
+        position: crate::content::block_pos(cell.position),
+        before: BlockCellSnapshot {
+            state: BlockStateId::from_runtime_id(cell.state)?,
+            incarnation: cell.incarnation,
+            entity: read(cell.expected)?,
+        },
+        state: BlockStateId::from_runtime_id(cell.replacement_state)?,
+        entity: read(cell.replacement)?,
+    })
+}
+
+fn complete_archive(outcome: TransferOutcome) -> Option<()> {
+    match outcome {
+        TransferOutcome::Rejected(_) => None,
+        TransferOutcome::CommittedPending(_) => {
+            saved_data::fail_stop("archive item transfer requires recovery")
+        }
+        TransferOutcome::Applied => Some(()),
+    }
+}
+
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn commit_archive_items(
     world: &World,
@@ -142,7 +198,8 @@ fn commit_archive_items(
     selection: &pumpkin_inventory::player::player_inventory::SelectionGuard<'_>,
     cursor: Option<(ItemStack, ItemStack)>,
     source: Option<ItemDebit<'_>>,
-) -> Option<()> {
+    cell: Option<ArchiveCell>,
+) -> Option<Option<BlockCellChange>> {
     let server = world.server.upgrade()?;
     let root = &world.level.level_folder.root_folder;
     if server.player_data_storage.save_root()? != root
@@ -151,7 +208,7 @@ fn commit_archive_items(
     {
         return None;
     }
-    let gate = if source.is_some() {
+    let gate = if source.is_some() || cell.is_some() {
         Some(world.try_entity_checkpoint()?)
     } else {
         None
@@ -257,7 +314,40 @@ fn commit_archive_items(
         ],
     };
     let path = saved_data::world_save_path(world);
-    let outcome = if let Some(source) = &source {
+    let publish = || {
+        player.menu_checkpoint.store(metadata);
+        *live_cursor = image.cursor;
+        prepared.commit(slots);
+        selection.publish(image.selected);
+        if let (Some(stack), Some(source)) = (item_guard.as_mut(), &source) {
+            **stack = source.after.clone();
+        }
+        drop(item_guard);
+    };
+    let change = if let Some(cell) = cell {
+        let gate = gate.as_ref()?;
+        let pos = [cell.position.0.x, cell.position.0.y, cell.position.0.z];
+        let dimension = menu_checkpoint::dimension_key(world)?;
+        let ((), change) = world.with_block_checkpoint(gate, cell.position, |checkpoint| {
+            let (mut storage, edit) = LiveCellStorage::prepare(
+                &server,
+                checkpoint,
+                dimension,
+                pos,
+                cell.before,
+                cell.state,
+                cell.entity,
+                menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage),
+            )?;
+            if let Some(edit) = edit {
+                transfer.edits.push(edit);
+            }
+            complete_archive(saved_data::commit_transfer(&path, &transfer, &mut storage))?;
+            publish();
+            Some(())
+        })?;
+        change
+    } else if let Some(source) = &source {
         let gate = gate.as_ref()?;
         let (pos, record, after) = entity_record?;
         let dimension = menu_checkpoint::dimension_key(world)?;
@@ -278,29 +368,18 @@ fn commit_archive_items(
             id: source.id,
             dimension,
         };
-        saved_data::commit_transfer(&path, &transfer, &mut storage)
+        complete_archive(saved_data::commit_transfer(&path, &transfer, &mut storage))?;
+        publish();
+        None
     } else {
-        saved_data::commit_transfer(
+        complete_archive(saved_data::commit_transfer(
             &path,
             &transfer,
             &mut menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage),
-        )
+        ))?;
+        publish();
+        None
     };
-    match outcome {
-        TransferOutcome::Rejected(_) => return None,
-        TransferOutcome::CommittedPending(_) => {
-            saved_data::fail_stop("archive item transfer requires recovery")
-        }
-        TransferOutcome::Applied => {}
-    }
-    player.menu_checkpoint.store(metadata);
-    *live_cursor = image.cursor;
-    prepared.commit(slots);
-    selection.publish(image.selected);
-    if let (Some(stack), Some(source)) = (item_guard.as_mut(), &source) {
-        **stack = source.after.clone();
-    }
-    drop(item_guard);
     drop(mutation);
     if let Some(source) = source {
         source.item.finish_transfer_pickup(
@@ -313,13 +392,35 @@ fn commit_archive_items(
             },
         );
     }
-    Some(())
+    Some(change)
 }
 
 unsafe extern "C" fn compare_archive(
     raw: WorldRef,
     player: EntityRef,
     edit: *const abi::ArchiveItemEdit,
+) -> bool {
+    compare_archive_impl(raw, player, edit, None)
+}
+
+unsafe extern "C" fn compare_archive_cell(
+    raw: WorldRef,
+    player: EntityRef,
+    edit: *const abi::ArchiveItemEdit,
+    cell: *const abi::ArchiveCellEdit,
+) -> bool {
+    // SAFETY: the cell descriptor is borrowed for the synchronous call.
+    let Some(cell) = (unsafe { cell.as_ref() }).and_then(parse_archive_cell) else {
+        return false;
+    };
+    compare_archive_impl(raw, player, edit, Some(cell))
+}
+
+fn compare_archive_impl(
+    raw: WorldRef,
+    player: EntityRef,
+    edit: *const abi::ArchiveItemEdit,
+    cell: Option<ArchiveCell>,
 ) -> bool {
     // SAFETY: ABI borrows the descriptors, world and entities for this call.
     let (Some(world), Some(player), Some(edit)) = (
@@ -339,6 +440,7 @@ unsafe extern "C" fn compare_archive(
         || (edit.expected.len != 0 && edit.expected.ptr.is_null())
         || (edit.replacement.len != 0 && edit.replacement.ptr.is_null())
         || (!edit.expected_present && edit.expected.len != 0)
+        || (cell.is_some() && !edit.item.is_null())
         || crate::interaction::has_staged_hand_use(player)
         || !std::ptr::eq(world, player.world().as_ref())
     {
@@ -404,27 +506,28 @@ unsafe extern "C" fn compare_archive(
     let Some(server) = world.server.upgrade() else {
         return false;
     };
-    let success = server
-        .player_data_storage
-        .with_transfer_cursor(player, |save, live_cursor, selection| {
-            commit_archive_items(
-                world,
-                player,
-                save,
-                live_cursor,
-                key,
-                expected,
-                replacement,
-                &slots,
-                u8::try_from(edit.selected).ok(),
-                u8::try_from(edit.selected_after).ok(),
-                selection,
-                cursor,
-                source,
-            )
-        })
-        .is_some();
-    if success {
+    let result =
+        server
+            .player_data_storage
+            .with_transfer_cursor(player, |save, live_cursor, selection| {
+                commit_archive_items(
+                    world,
+                    player,
+                    save,
+                    live_cursor,
+                    key,
+                    expected,
+                    replacement,
+                    &slots,
+                    u8::try_from(edit.selected).ok(),
+                    u8::try_from(edit.selected_after).ok(),
+                    selection,
+                    cursor,
+                    source,
+                    cell,
+                )
+            });
+    if let Some(change) = result {
         for edit in slots {
             if !same(&edit.expected, &edit.replacement) {
                 player.sync_hand_slot(edit.slot, edit.replacement);
@@ -433,8 +536,12 @@ unsafe extern "C" fn compare_archive(
         if edit.selected_after >= 0 && edit.selected_after != edit.selected {
             player.sync_transfer_selection();
         }
+        if let Some(change) = change {
+            change.publish(world);
+        }
+        return true;
     }
-    success
+    false
 }
 
 unsafe extern "C" fn on_pickup(reg: abi::Reg, callback: abi::ItemPickupFn) -> i32 {
@@ -950,6 +1057,52 @@ fn direct_player_checkpoint(
     ))
 }
 
+struct ActorBlockEdit {
+    position: BlockPos,
+    before: BlockCellSnapshot,
+    after: NbtCompound,
+}
+
+fn actor_block_edit(block: &abi::ContentEntityEdit) -> Option<ActorBlockEdit> {
+    if block.expected.len > abi::MAX_BLOCK_ENTITY_BYTES
+        || block.replacement.len > abi::MAX_BLOCK_ENTITY_BYTES
+        || block.expected.ptr.is_null()
+        || block.replacement.ptr.is_null()
+        || block.incarnation == 0
+    {
+        return None;
+    }
+    let state = BlockStateId::from_runtime_id(block.state)?;
+    // SAFETY: the caller borrows both descriptor slices for this call.
+    let (before, after) = unsafe { (block.expected.bytes(), block.replacement.bytes()) };
+    Some(ActorBlockEdit {
+        position: crate::content::block_pos(block.position),
+        before: BlockCellSnapshot {
+            state,
+            incarnation: block.incarnation,
+            entity: Some(crate::content::read_nbt(before)?),
+        },
+        after: crate::content::read_nbt(after)?,
+    })
+}
+
+fn commit_actor_decision(
+    path: &std::path::Path,
+    transfer: &Transfer,
+    storage: &mut impl Storage,
+) -> Option<()> {
+    if !transfer.edits.is_empty() {
+        match saved_data::commit_transfer(path, transfer, storage) {
+            TransferOutcome::Rejected(_) => return None,
+            TransferOutcome::CommittedPending(_) => {
+                saved_data::fail_stop("actor transfer requires recovery")
+            }
+            TransferOutcome::Applied => {}
+        }
+    }
+    Some(())
+}
+
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn durable_actor_compare(
     world: &World,
@@ -960,6 +1113,7 @@ fn durable_actor_compare(
     edits: Vec<DataEdit>,
     save: Option<&MenuSave<'_>>,
     external: Option<ExternalCheckpoint>,
+    block: Option<ActorBlockEdit>,
 ) -> Option<()> {
     let server = world.server.upgrade()?;
     let gate = world.try_entity_checkpoint()?;
@@ -1054,32 +1208,53 @@ fn durable_actor_compare(
             after: Some(checkpoint.after),
         });
     }
-    if !transfer.edits.is_empty() {
-        let mut storage = LiveEntityStorage {
-            server: &server,
-            world,
-            gate: &gate,
-            pos,
-            id,
-            dimension,
-        };
-        match saved_data::commit_transfer(&path, &transfer, &mut storage) {
-            TransferOutcome::Rejected(_) => return None,
-            TransferOutcome::CommittedPending(_) => {
-                saved_data::fail_stop("actor transfer requires recovery")
-            }
-            TransferOutcome::Applied => {}
+    let publish = || {
+        if external_call {
+            saved_data::acknowledge_external_checkpoint();
         }
-    }
-    if external_call {
-        saved_data::acknowledge_external_checkpoint();
-    }
-    *saved = replacement;
-    if let Some(prepared) = prepared {
-        prepared.commit(slots);
-    }
-    if let (Some(player), Some(metadata)) = (player, metadata) {
-        player.menu_checkpoint.store(metadata);
+        *saved = replacement;
+        if let Some(prepared) = prepared {
+            prepared.commit(slots);
+        }
+        if let (Some(player), Some(metadata)) = (player, metadata) {
+            player.menu_checkpoint.store(metadata);
+        }
+    };
+    let storage = LiveEntityStorage {
+        server: &server,
+        world,
+        gate: &gate,
+        pos,
+        id,
+        dimension: dimension.clone(),
+    };
+    if let Some(block) = block {
+        let position = block.position;
+        let pos = [position.0.x, position.0.y, position.0.z];
+        let state = block.before.state;
+        let ((), change) = world.with_block_checkpoint(&gate, position, |checkpoint| {
+            let (mut storage, edit) = LiveCellStorage::prepare(
+                &server,
+                checkpoint,
+                dimension,
+                pos,
+                block.before,
+                state,
+                Some(block.after),
+                storage,
+            )?;
+            if let Some(edit) = edit {
+                transfer.edits.push(edit);
+            }
+            commit_actor_decision(&path, &transfer, &mut storage)?;
+            publish();
+            Some(())
+        })?;
+        debug_assert!(change.is_none());
+    } else {
+        let mut storage = storage;
+        commit_actor_decision(&path, &transfer, &mut storage)?;
+        publish();
     }
     Some(())
 }
@@ -1218,97 +1393,65 @@ unsafe extern "C" fn compare_actor_with_block(
         }
         Some(player)
     };
+    // SAFETY: the optional block descriptor and its NBT are borrowed.
+    let block = if let Some(block) = unsafe { block.as_ref() } {
+        let Some(block) = actor_block_edit(block) else {
+            return false;
+        };
+        Some(block)
+    } else {
+        None
+    };
     let external = saved_data::external_checkpoint();
     if external
         .as_ref()
-        .is_some_and(|(_, committed)| *committed || player.is_some() || !block.is_null())
+        .is_some_and(|(_, committed)| *committed || player.is_some())
     {
         return false;
     }
-    if block.is_null() {
-        let result = if let Some(player) = player {
-            let Some(server) = world.server.upgrade() else {
-                return false;
-            };
-            server
-                .player_data_storage
-                .with_transfer_save(player, |save| {
-                    durable_actor_compare(
-                        world,
-                        actor,
-                        Some(player),
-                        &slots,
-                        payload,
-                        edits,
-                        Some(save),
-                        None,
-                    )
-                })
-        } else {
-            durable_actor_compare(
-                world,
-                actor,
-                None,
-                &slots,
-                payload,
-                edits,
-                None,
-                external.map(|(checkpoint, _)| checkpoint),
-            )
+    let result = if let Some(player) = player {
+        let Some(server) = world.server.upgrade() else {
+            return false;
         };
-        if result.is_some() {
-            if let Some(player) = player {
-                for edit in slots {
-                    if !same(&edit.expected, &edit.replacement) {
-                        player.sync_hand_slot(edit.slot, edit.replacement);
-                    }
-                }
-            }
-            return true;
-        }
-        return false;
-    }
-    // The block participant still uses the in-memory CAS. Reject contention
-    // before taking any participant data locks.
-    let Some(_actor_mutation) = actor.try_checkpoint_mutation() else {
-        return false;
-    };
-    if actor.is_removed() || !std::ptr::eq(world, actor.world.load().as_ref()) {
-        return false;
-    }
-    // The block CAS validates its incarnation and NBT first. Prepare the other
-    // participants without waiting or modifying either one, and retain their
-    // locks until the block commit has succeeded.
-    let prepare_participants = || {
-        prepare_actor(
-            &actor.custom_data,
-            player.map(|player| player.inventory().as_ref()),
+        server
+            .player_data_storage
+            .with_transfer_save(player, |save| {
+                durable_actor_compare(
+                    world,
+                    actor,
+                    Some(player),
+                    &slots,
+                    payload,
+                    edits,
+                    Some(save),
+                    None,
+                    block,
+                )
+            })
+    } else {
+        durable_actor_compare(
+            world,
+            actor,
+            None,
             &slots,
-            payload.as_ref(),
-            &edits,
-            || actor.is_removed(),
+            payload,
+            edits,
+            None,
+            external.map(|(checkpoint, _)| checkpoint),
+            block,
         )
     };
-    // SAFETY: an optional block descriptor and its NBT are borrowed for this call.
-    let prepared = unsafe { block.as_ref() }.map_or_else(prepare_participants, |block| {
-        compare_block(world, block, prepare_participants)
-    });
-    let Some((mut saved, prepared)) = prepared else {
-        return false;
-    };
-    commit_actor(&mut saved, payload, edits);
-    if let Some(prepared) = prepared {
-        prepared.commit(&slots);
-    }
-    drop(saved);
-    if let Some(player) = player {
-        for edit in slots {
-            if !same(&edit.expected, &edit.replacement) {
-                player.sync_hand_slot(edit.slot, edit.replacement);
+    if result.is_some() {
+        if let Some(player) = player {
+            for edit in slots {
+                if !same(&edit.expected, &edit.replacement) {
+                    player.sync_hand_slot(edit.slot, edit.replacement);
+                }
             }
         }
+        return true;
     }
-    true
+    false
 }
 
 fn compare_block<T>(

@@ -1211,6 +1211,17 @@ represented. Unchanged slots may guard carrier identity. The host persists the
 decision before applying the live changes, rejects contention and stale
 preimages, and fails closed if a committed decision requires recovery.
 The mod remains responsible for accounting within its opaque archive.
+Version 2 (`player_transactions::require_archive_cell_transfers`) adds
+a complete loaded block cell transition alongside the archive and player.
+Compare the existing state, incarnation and full custom entity NBT (or
+zero incarnation and absent NBT for an entity-free cell), and supply
+the destination state and optional complete custom entity NBT. This
+version rejects a simultaneous dropped-item debit, vanilla block entities,
+unloaded cells and external plugin block data. State and entity images
+are persisted together, using stable state names and properties for
+startup recovery. The host emits block-change notifications after releasing
+the player and block fences; the caller owns item accounting and placement
+permissions.
 
 `moddedmc:actor_transaction` v1 is a separate named interface; require it
 with `native_entity::require_transactions()`. It compares the actor's full
@@ -1233,11 +1244,15 @@ Version 2 (`native_entity::require_block_transactions()` and
 block entity, using the same position, state, incarnation and complete saved
 NBT guards as `player_item_transaction`. A stale block, actor or player
 preimage rejects the entire transaction. The v1 signature remains available.
-The actor-only and actor/player paths flush exact preimages and journal the
-decision before publishing live changes, including the player/cursor image
-of a managed-menu actor commit. These paths reject unavailable saves and
-ambiguous identities. The optional block participant remains an in-memory
-CAS; spawn-once and unloaded-actor ownership are not provided by this interface.
+Actor, player and optional custom block participants flush exact preimages
+and journal the decision before publishing changes, including the
+player/cursor image of a managed-menu actor commit. The block journal
+identifies a cell by dimension and coordinates, and stores the stable block
+name/properties and complete entity NBT. Unavailable saves, ambiguous
+identities, unloaded block entities, external plugin block data and
+contended checkpoints reject the operation. A committed incomplete
+decision stops the host for startup recovery. Spawn-once and unloaded-actor
+ownership are not provided by this interface.
 
 `Actors::require_visual` checks the visual extension. `Actor::show_sleeping`
 attaches a stock mannequin or skeleton to an actor.
