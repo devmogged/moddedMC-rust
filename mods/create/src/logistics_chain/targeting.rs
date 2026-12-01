@@ -1,0 +1,233 @@
+//! Server-side picking of the released ChainConveyorOBB. Only the live,
+//! mutually connected strands in front of the player's vanilla outline hit
+//! are selectable; no client-supplied conveyor coordinates are trusted.
+use super::*;
+use crate::collider::Collider;
+use moddedmc_api::{
+    content::CollisionBox,
+    entities::ENTITY_SNEAKING,
+    interaction::{ItemUse, ItemUsePhase, ItemUseResult},
+};
+
+#[derive(Clone, Copy)]
+struct Target {
+    from: Pos,
+    step: Offset,
+    position: f32,
+    reversed: bool,
+    hit: f64,
+}
+
+fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a.into_iter().zip(b).map(|(a, b)| a * b).sum()
+}
+fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    std::array::from_fn(|i| a[i] - b[i])
+}
+fn norm(v: [f64; 3]) -> f64 {
+    dot(v, v).sqrt()
+}
+
+fn pick_strand(
+    from: Pos,
+    step: Offset,
+    reversed: bool,
+    eye: [f64; 3],
+    end: [f64; 3],
+) -> Option<Target> {
+    let geometry = stats(step, reversed);
+    let start = package_position(from, 0., Some(step), reversed).0;
+    let finish = package_position(from, geometry.length, Some(step), reversed).0;
+    let delta = sub(finish, start);
+    let len = norm(delta);
+    let forward = delta.map(|v| v / len);
+    let horizontal = delta[0].hypot(delta[2]);
+    let right = [delta[2] / horizontal, 0., -delta[0] / horizontal];
+    let up = [
+        forward[1] * right[2],
+        forward[2] * right[0] - forward[0] * right[2],
+        -forward[1] * right[0],
+    ];
+    let local = |p| {
+        let d = sub(p, start);
+        [dot(d, right), dot(d, up), dot(d, forward)]
+    };
+    let shape = Collider::from_shape(CollisionBox {
+        min: [-0.175, -0.175, 0.],
+        max: [0.175, 0.175, len],
+    });
+    let a = local(eye);
+    let b = local(end);
+    let hit = shape.clip(a, b)?;
+    let p = std::array::from_fn(|i| a[i] + (b[i] - a[i]) * hit);
+    // ChainConveyorOBB.getChainPosition: quantize the length to its released
+    // one-block selection dots with the 0.025 end offset.
+    let dots = (f64::from(length(step)) - 3.).round();
+    let margin = len - dots;
+    let position = ((norm(p).min(len) - margin)
+        .clamp(0., (len - margin * 2.).max(0.))
+        .round()
+        + margin
+        + 0.025)
+        .clamp(0., len) as f32;
+    Some(Target {
+        from,
+        step,
+        position,
+        reversed,
+        hit,
+    })
+}
+
+fn pick(kinetics: &Kinetics, eye: [f64; 3], end: [f64; 3]) -> Option<Target> {
+    if !eye.iter().chain(&end).all(|v| v.is_finite()) || norm(sub(eye, end)) > 64. {
+        return None;
+    }
+    let mut best: Option<Target> = None;
+    for from in kinetics.positions(|k| k == Kind::ChainConveyor) {
+        if [from.x, from.y, from.z]
+            .into_iter()
+            .zip(eye)
+            .any(|(a, b)| (f64::from(a) - b).abs() > 40.)
+        {
+            continue;
+        }
+        let Some(conveyor) = kinetics.get(from).and_then(|be| be.conveyor.as_ref()) else {
+            continue;
+        };
+        for step in conveyor.connections() {
+            if !kinetics
+                .get(offset(from, step))
+                .and_then(|be| be.conveyor.as_ref())
+                .is_some_and(|c| c.connected(step.map(|v| -v)))
+            {
+                continue;
+            }
+            if let Some(target) = pick_strand(from, step, conveyor.reversed, eye, end)
+                && best.is_none_or(|b| target.hit < b.hit)
+            {
+                best = Some(target);
+            }
+        }
+    }
+    best
+}
+
+pub(crate) fn use_item(ctx: &mut ItemUse<'_>) -> Option<ItemUseResult> {
+    if ctx.phase != ItemUsePhase::Start || !ctx.main_hand {
+        return None;
+    }
+    let frog = ctx.item == crate::logistics_port::FROG;
+    let wrench = ctx.item == crate::WRENCH;
+    if !frog && !wrench && !package::is_package(ctx.item) {
+        return None;
+    }
+    let player = ctx.player.filter(|p| p.may_build())?;
+    if wrench && player.flags() & ENTITY_SNEAKING == 0 {
+        return None;
+    }
+    let mut eye = player.view()?.position;
+    eye[1] += player.eye_height()?;
+    let target = crate::with_world(ctx.world, |kinetics| pick(kinetics, eye, ctx.hit))?;
+    let to = offset(target.from, target.step);
+    if frog {
+        let now = moddedmc_api::tick_count();
+        let selection = |pos| {
+            Some(Selection {
+                pos,
+                incarnation: ctx.world.entity_snapshot(pos)?.incarnation,
+                expires: now.saturating_add(1200),
+            })
+        };
+        let first = selection(target.from)?;
+        let second = selection(to)?;
+        let mut selections = PORT_SELECTIONS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        selections.retain(|_, s| s.first.expires > now);
+        selections.insert(
+            (ctx.world.id(), player.id()),
+            PortSelection {
+                first,
+                angle: target.position,
+                second: Some(second),
+                direct: Some(target.reversed),
+            },
+        );
+        ctx.action_bar("Straight chain point selected; place Frogport within reach");
+    } else if wrench {
+        let states = crate::states()?;
+        let dropped = crate::with_world(ctx.world, |kinetics| {
+            let mut level = WorldLevel {
+                world: ctx.world,
+                states,
+            };
+            let dropped = kinetics.disconnect_conveyors(&mut level, target.from, to)?;
+            crate::flush(ctx.world, kinetics);
+            Some(dropped)
+        })?;
+        for (pos, package) in dropped {
+            drop_packages(ctx.world, pos, [package]);
+        }
+        if !ctx.creative
+            && let Ok(bytes) = fastnbt::to_bytes(
+                &fastnbt::nbt!({"id":CHAIN,"count":chain_cost(target.step) as i32}),
+            )
+        {
+            let _ = ctx.give(&bytes);
+        }
+        ctx.action_bar("Chain Conveyors disconnected");
+    } else {
+        let item = ctx
+            .stack
+            .read()
+            .and_then(|b| fastnbt::from_bytes::<Value>(&b).ok())?;
+        if !package_valid(&item) {
+            return Some(ItemUseResult::Handled);
+        }
+        let inserted = crate::with_world(ctx.world, |kinetics| {
+            if !kinetics
+                .get(to)
+                .and_then(|be| be.conveyor.as_ref())
+                .is_some_and(|conveyor| conveyor.can_accept())
+            {
+                return false;
+            }
+            let Some(be) = kinetics.get_mut(target.from) else {
+                return false;
+            };
+            let Some(conveyor) = be.conveyor.as_mut().filter(|c| c.connected(target.step)) else {
+                return false;
+            };
+            conveyor.add_travel(
+                target.step,
+                ChainPackage {
+                    position: target.position,
+                    item,
+                    just_flipped: false,
+                    visual_id: 0,
+                },
+            );
+            be.dirty = true;
+            crate::flush(ctx.world, kinetics);
+            true
+        });
+        if inserted && !ctx.creative {
+            ctx.stack.shrink(1);
+        }
+    }
+    Some(ItemUseResult::Handled)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn nearest_strand_uses_release_dots_and_rejects_misses() {
+        let pos = Pos { x: 0, y: 0, z: 0 };
+        let hit = pick_strand(pos, [6, 0, 0], false, [3., 0.375, 3.], [3., 0.375, 0.]).unwrap();
+        assert!((hit.position - 1.97712).abs() < 0.01);
+        assert!(pick_strand(pos, [6, 0, 0], false, [3., 2., 3.], [3., 2., 0.]).is_none());
+        assert!(pick_strand(pos, [6, 0, 0], true, [3., 0.375, 3.], [3., 0.375, 0.5]).is_none());
+    }
+}

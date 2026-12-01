@@ -219,7 +219,13 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   across restart. `create-logistics-chain-straight.txt` and the original chain
   regression passed with package SHA-256
   `918C8C8800BA0F2352480FA7A74747518679E5127AFC29424626067A33E5917B`.
-  The released direct mid-span selection still needs the companion interaction.
+  Direct mid-span selection now uses the server's clipped interaction ray and
+  released strand OBB/selection dots. `create-logistics-chain-target.txt`
+  passed fresh/restart on SHA-256
+  `8493F04B54B50B332864A320C1CCCD8ABE33BD8669D6303D79EA8A038BEAF6ED`:
+  Frogport selection at 1.9771198, exact 17-diamond package insertion at
+  0.9771198, restart and delivery, sneak-wrench removal of both connections
+  and exactly two chains refunded. Client selection outlines remain pending.
   Frogports pull outbound packages from the inventory below after their own
   inventory, only when the connected chain can accept them. Adjacent Packager
   outputs bypass the receiving-address filter once their animation finishes.
@@ -264,7 +270,7 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   guard is a cuboid approximation of the OBJ; UV scrolling and real-client
   visual verification remain pending.
   Still missing:
-  riding, direct mid-span interaction, general custom inventory interoperability
+  riding, direct package removal, general custom inventory interoperability
   and physical package entities. No crash-atomic claim is made.
 - Stock gameplay slice: 56 additional states (350/1,200 total), persisted
   network frequencies, tuned block items, linked Packager suppression of

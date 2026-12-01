@@ -1,10 +1,12 @@
 //! Native Create 6.0.10 chain conveyor. The kinetic entity is the sole owner
 //! of its relative links and packages; routes are rebuilt from live ports.
+mod targeting;
 mod visual;
 use std::{
     collections::HashMap,
     sync::{LazyLock, Mutex, PoisonError},
 };
+pub(super) use targeting::use_item;
 pub(crate) use visual::PackageVisuals;
 
 use fastnbt::{IntArray, Value};
@@ -405,6 +407,7 @@ struct PortSelection {
     first: Selection,
     angle: f32,
     second: Option<Selection>,
+    direct: Option<bool>,
 }
 type PortSelections = HashMap<(usize, i32), PortSelection>;
 static PORT_SELECTIONS: LazyLock<Mutex<PortSelections>> = LazyLock::new(Mutex::default);
@@ -500,7 +503,7 @@ pub(super) fn player_placed(
     let target = crate::with_world(world, |kinetics| {
         let from = selection.first.pos;
         let be = kinetics.get(from)?;
-        let reverse = be.get_speed() < 0.;
+        let reverse = be.conveyor.as_ref()?.reversed;
         if let Some(second) = selection.second {
             if second.expires <= moddedmc_api::tick_count()
                 || world
@@ -519,26 +522,41 @@ pub(super) fn player_placed(
             {
                 return None;
             }
-            let distance = projected_target(from, second.pos, pos, reverse)?;
-            Some((distance, reverse, Some(step)))
+            if let Some(flipped) = selection.direct {
+                let length = stats(step, flipped).length;
+                let distance = selection.angle.clamp(0., length);
+                let anchor = package_position(from, distance, Some(step), flipped).0;
+                let diff = [
+                    anchor[0] - f64::from(pos.x) - 0.5,
+                    anchor[1] - f64::from(pos.y),
+                    anchor[2] - f64::from(pos.z) - 0.5,
+                ];
+                if diff[1] < 0. || diff.iter().map(|v| v * v).sum::<f64>() > 25. {
+                    return None;
+                }
+                if flipped != reverse {
+                    return Some((
+                        second.pos,
+                        length - distance,
+                        reverse,
+                        Some(step.map(|v| -v)),
+                    ));
+                }
+                Some((from, distance, reverse, Some(step)))
+            } else {
+                let distance = projected_target(from, second.pos, pos, reverse)?;
+                Some((from, distance, reverse, Some(step)))
+            }
         } else {
-            Some((selection.angle, reverse, None))
+            Some((from, selection.angle, reverse, None))
         }
     });
-    if let Some((distance, reverse, connection)) = target {
-        crate::logistics_port::attach_chain(
-            world,
-            pos,
-            selection.first.pos,
-            distance,
-            reverse,
-            connection,
-        );
+    if let Some((from, distance, reverse, connection)) = target {
+        crate::logistics_port::attach_chain(world, pos, from, distance, reverse, connection);
     }
 }
 
-/// Vanilla-client two-click selection on the two conveyor blocks. The release
-/// client also exposes chain geometry selection; that will use the companion.
+/// Endpoint selection is retained alongside direct strand targeting.
 pub(super) fn use_block(ctx: &mut UseBlock<'_>, states: &'static StateIds) -> BlockUseResult {
     let Some(player) = ctx.player.filter(|p| p.may_build()) else {
         return BlockUseResult::Pass;
@@ -571,6 +589,7 @@ pub(super) fn use_block(ctx: &mut UseBlock<'_>, states: &'static StateIds) -> Bl
         };
         if let Some(old) = selections.get_mut(&key)
             && old.second.is_none()
+            && old.direct.is_none()
             && old.first.pos != ctx.position
             && ctx
                 .world
@@ -600,6 +619,7 @@ pub(super) fn use_block(ctx: &mut UseBlock<'_>, states: &'static StateIds) -> Bl
                 first: current_selection,
                 angle,
                 second: None,
+                direct: None,
             },
         );
         ctx.action_bar("Conveyor target selected; place Frogport nearby");
