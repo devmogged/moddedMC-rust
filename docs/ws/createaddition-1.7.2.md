@@ -728,6 +728,36 @@ Additions SHA-256 `488aee118c96462ce3fd3184738360ffbb5c558e4969867e96deb081d7853
 The remaining common/client configuration categories and graphical controls
 are separate work; this does not claim live hot reload.
 
+Charging and item configuration: startup uses the released Tesla and misc
+keys (transfer/recipe charging limits, capacity, discharge FE/range/damage/
+effect duration/interval, capacitor limits, amulet settings, sandpaper uses,
+barbed-wire damage), plus the server-side Tesla/amulet audio toggle. Create's
+handheld and deployer polishing read the actual item's max-damage component
+rather than a fixed addon durability. Zero Tesla interval is treated as one
+tick instead of reproducing the Java modulo-by-zero exception; amulet
+request arithmetic saturates rather than wrapping. No client ambience claim.
+Non-default `ws4-createaddition-charge-config.txt` V2 passes 1800/10000 FE
+storage limits, 4000 FE nugget conversion with 1 FE remaining, restart
+conservation, disabled amulet and audio, and a 750 FE discharge. V1 failed
+to discharge a previously energized coil; V2 isolates a new coil, and the
+default armor scenario separately verifies the existing coil after restart.
+Default handheld and deployer polishing, Tesla armor/discharge, capacitor
+transport and recipe scenarios all passed V2. The first default handheld
+fixture queried the result too early; V2 waits for the exact item count.
+Artifacts (base a4006d47, shared engine 96b4f83b2224): Create
+`E5530FF4DC6CEE612F8C78C887E19244C86E8A6A0FAA962E2644F55E5CFAFC3D`,
+Additions `91441E9AFE986953BAF1FA02335C6354E15642B79F9EB17FC1BA15B107C3DC61`.
+Logs `run/ca-charge-config-v2/scenario.log` and
+`run/ca-charge-default-*-v2/scenario.log`, seed 20261126, port 25610.
+Configured eight-use polishing `ws4-createaddition-configured-polishing.txt`
+passed real handheld and deployer use, damage 6 -> 7, max_damage 8, final
+break, and deployer restart persistence (`run/ca-configured-polishing-v1/scenario.log`,
+same artifacts and engine). The latest shared engine was still compiling,
+so the verified prior shared engine was used for this scenario. 77 Additions
+tests and full workspace gate passed on base 7459621b. No new states.
+Client visuals, barbed-wire movement and the remaining
+common configuration categories stay open.
+
 Recipe acquisition: restored 25 unconditional advancement JSON definitions
 from the exact 1.7.2 jar, each with its original criteria and existing recipe
 reward. The 26th definition is conditional on ComputerCraft, which is not
