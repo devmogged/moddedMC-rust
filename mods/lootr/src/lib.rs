@@ -495,6 +495,13 @@ fn begin_manual_timer(
         return None;
     }
     with_queue(dimension, |q| {
+        q.set_menu_expiry(
+            site.position,
+            shard
+                .archive
+                .schedule(&chest.id)
+                .and_then(|s| s.active_menu_deadline(config)),
+        );
         q.schedule(
             site.position,
             next_refresh(&shard.archive, &chest.id, config),
@@ -621,6 +628,7 @@ fn probe_loaded(
             && config.decay.start_while_ticking
             && config.decay.matches(chest.table.as_deref(), dimension))
     {
+        let _ = with_queue(dimension, |q| q.set_menu_expiry(position, None));
         return next_probe(&shard.archive, &chest.id, config, now).map(LoadedProbe::Deadline);
     }
     if !shard.archive.bind_site(&chest.id, &site) {
@@ -652,6 +660,11 @@ fn probe_loaded(
             let _ = with_queue(dimension, |q| q.invalidate(position));
         }
     }
+    let expiry = shard
+        .archive
+        .schedule(&chest.id)
+        .and_then(|s| s.active_menu_deadline(config));
+    let _ = with_queue(dimension, |q| q.set_menu_expiry(position, expiry));
     next_probe(&shard.archive, &chest.id, config, now).map(LoadedProbe::Deadline)
 }
 
@@ -891,10 +904,14 @@ fn valid(view: Validity<'_>) -> bool {
     let Some(now) = clock(view.world) else {
         return false;
     };
-    if context.expires_at.is_some_and(|at| now >= at)
-        || with_queue(&context.site.dimension, |q| {
-            q.valid(context.site.position, context.epoch)
-        }) != Some(true)
+    if with_queue(&context.site.dimension, |q| {
+        q.valid_at(
+            context.site.position,
+            context.epoch,
+            now,
+            context.expires_at,
+        )
+    }) != Some(true)
     {
         return false;
     }
@@ -1155,7 +1172,10 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         if bytes != before_open && !runtime.api.saved.write(&world, runtime.keys[index], &bytes) {
             return failed("shard save failed");
         }
-        let _ = with_queue(dimension, |q| q.schedule(site.position, deadline));
+        let _ = with_queue(dimension, |q| {
+            q.set_menu_expiry(site.position, expires_at);
+            q.schedule(site.position, deadline);
+        });
         (index, id, inventory, validity_context, title)
     };
     if runtime.api.menus.open(

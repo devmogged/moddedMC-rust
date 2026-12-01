@@ -1,0 +1,137 @@
+# Three concurrent stock-client sessions must never share a private claim.
+# Each owner changes their own slots while another owner keeps the same chest
+# open. A restart must recover every owner's last saved view independently.
+mods target\mods\lootr.mmc
+start
+expect moddedmc: loaded lootr
+botstart alice
+wait 3
+cmd gamemode survival alice
+cmd tp alice 1025.5 101 1023.5
+wait 3
+cmd fill 1020 100 1020 1031 105 1030 minecraft:air
+cmd fill 1020 99 1020 1031 99 1030 minecraft:stone
+cmd setblock 1025 100 1025 lootr:chest
+cmd data merge block 1025 100 1025 {LootrId:"00000000000000000000000000000001",LootrIsCustomInventory:1b,LootrCustomInventory:[{Slot:0b,id:"minecraft:diamond",count:7},{Slot:1b,id:"minecraft:emerald",count:5}]}
+cmd item replace entity alice hotbar.0 with minecraft:stick 1
+wait 1
+bot use 1025 100 1025
+wait 1
+bot expect slot 0 minecraft:diamond 7
+await 5 expect inventory ok slot 0 diamond 7
+bot expect slot 1 minecraft:emerald 5
+await 5 expect inventory ok slot 1 emerald 5
+botstart bob
+wait 3
+cmd gamemode survival bob
+cmd tp bob 1025.5 101 1023.5
+wait 1
+bot use 1025 100 1025
+wait 1
+bot expect slot 0 minecraft:diamond 7
+await 5 expect inventory ok slot 0 diamond 7
+bot expect slot 1 minecraft:emerald 5
+await 5 expect inventory ok slot 1 emerald 5
+botselect alice
+# Alice's deposit uses a distinct claim, leaving Bob's view untouched.
+bot inventory-click 54 shift-left
+wait 0.5
+bot expect slot 2 minecraft:stick 1
+await 5 expect inventory ok slot 2 stick 1
+bot expect slot 54 minecraft:air 0
+await 5 expect inventory ok slot 54 air 0
+botselect bob
+bot expect slot 2 minecraft:air 0
+await 5 expect inventory ok slot 2 air 0
+bot inventory-click 0 shift-left
+wait 0.5
+bot expect slot 0 minecraft:air 0
+await 5 expect inventory ok slot 0 air 0
+bot expect slot 1 minecraft:emerald 5
+await 5 expect inventory ok slot 1 emerald 5
+botstart carol
+wait 3
+cmd gamemode survival carol
+cmd tp carol 1025.5 101 1023.5
+wait 1
+bot use 1025 100 1025
+wait 1
+bot expect slot 0 minecraft:diamond 7
+await 5 expect inventory ok slot 0 diamond 7
+bot expect slot 1 minecraft:emerald 5
+await 5 expect inventory ok slot 1 emerald 5
+bot expect slot 2 minecraft:air 0
+await 5 expect inventory ok slot 2 air 0
+bot inventory-click 1 shift-left
+wait 0.5
+bot expect slot 1 minecraft:air 0
+await 5 expect inventory ok slot 1 air 0
+botselect alice
+bot expect slot 0 minecraft:diamond 7
+await 5 expect inventory ok slot 0 diamond 7
+bot expect slot 1 minecraft:emerald 5
+await 5 expect inventory ok slot 1 emerald 5
+bot expect slot 2 minecraft:stick 1
+await 5 expect inventory ok slot 2 stick 1
+bot inventory-close
+botselect bob
+bot expect slot 0 minecraft:air 0
+await 5 expect inventory ok slot 0 air 0
+bot expect slot 1 minecraft:emerald 5
+await 5 expect inventory ok slot 1 emerald 5
+bot inventory-close
+botselect carol
+bot expect slot 0 minecraft:diamond 7
+await 5 expect inventory ok slot 0 diamond 7
+bot expect slot 1 minecraft:air 0
+await 5 expect inventory ok slot 1 air 0
+bot inventory-close
+bot quit
+botselect bob
+bot quit
+botselect alice
+bot quit
+stop
+start
+botstart carol
+wait 3
+bot use 1025 100 1025
+wait 1
+bot expect slot 0 minecraft:diamond 7
+await 5 expect inventory ok slot 0 diamond 7
+bot expect slot 1 minecraft:air 0
+await 5 expect inventory ok slot 1 air 0
+bot inventory-close
+cmd clear carol minecraft:emerald 0
+wait 0.5
+expect Found 5 matching item
+botstart bob
+wait 3
+bot use 1025 100 1025
+wait 1
+bot expect slot 0 minecraft:air 0
+await 5 expect inventory ok slot 0 air 0
+bot expect slot 1 minecraft:emerald 5
+await 5 expect inventory ok slot 1 emerald 5
+bot inventory-close
+cmd clear bob minecraft:diamond 0
+wait 0.5
+expect Found 7 matching item
+botstart alice
+wait 3
+bot use 1025 100 1025
+wait 1
+bot expect slot 0 minecraft:diamond 7
+await 5 expect inventory ok slot 0 diamond 7
+bot expect slot 1 minecraft:emerald 5
+await 5 expect inventory ok slot 1 emerald 5
+bot expect slot 2 minecraft:stick 1
+await 5 expect inventory ok slot 2 stick 1
+bot inventory-close
+reject \[bot\] error:|panicked
+bot quit
+botselect bob
+bot quit
+botselect carol
+bot quit
+stop

@@ -1,7 +1,8 @@
 # Lootr native port
 
-Reference: Lootr 1.25.42.124 for Minecraft 26.3, local source checkout
-at `D:/mc-ref/lootr-1.25.42.124`, commit `2a9c830`.
+Reference: Lootr 1.25.42.124 for Minecraft 26.3, [Fabric release](https://modrinth.com/mod/lootr/version/gVwn7m2v),
+source commit `2a9c8307` on `mdg-26.3`. The released jar's SHA-1 is
+`34451e642ef673386359a584c4b83d381c69d252`.
 The source license is MIT; original visual/audio assets are not included.
 The separate 26.2 build is not the engine target.
 
@@ -109,6 +110,8 @@ the change callback rechecks that deadline against the live archive before
 persisting an update. During a guarded decay reservation the old menu is
 unusable. Open-only expiry remains deferred until the next use; scheduler
 metadata probes do not expire an inventory.
+Manual timer resets and tick-started timers update the live view deadline
+only after their archive write succeeds.
 Reopening an unchanged private claim skips the redundant saved-data write.
 With the opt-in start-while-ticking filter enabled, claimed but currently
 unscheduled sites are reprobed every 200 game ticks (subject to the same
@@ -203,6 +206,12 @@ not automatic vanilla-container conversion.
   table in place permits generation.
 - `lootr-cursor-close.txt`: right-click splitting, insertion, closing with
   a held cursor stack, restart and exact item conservation.
+- `lootr-multiplayer-claims-restart.txt`: three simultaneous owners, each
+  changing different private slots, and recovery of all three after restart.
+- `lootr-preimage-cas-restart.txt`: successive deposit, cursor and withdrawal
+  transactions across a normal restart; not a stale-preimage fault injection.
+- `lootr-reload-cursor.txt`: reloading the backing block entity invalidates
+  the old view and returns its cursor, preserving the claim after restart.
 - `lootr-copied-identity.txt`: copied UUID at another position denied to
   both existing and new owners; the original chest remains intact.
 - `lootr-migration-before.txt` and `lootr-migration-after.txt`: v1 to v2
