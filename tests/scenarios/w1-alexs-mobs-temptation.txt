@@ -1,0 +1,27 @@
+# Released custom food tags, including nested insects and offhand temptation.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 1025.5 105 1033.5
+cmd forceload add 1025 1030
+wait 3
+cmd fill 1019 104 1019 1031 104 1038 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1019 105 1019 1031 110 1038 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd item replace entity tester weapon.mainhand with alexsmobs:acacia_blossom
+cmd alexsmobs gazelle 1025 105 1026
+await 10 Gazelle spawned
+await-cmd 25 Test passed && execute if entity @e[type=minecraft:sheep,nbt={data:{moddedmc:{mob:"alexsmobs:gazelle"}}},x=1025.5,y=105,z=1033.5,distance=..3]
+cmd kill @e[type=minecraft:sheep,nbt={data:{moddedmc:{mob:"alexsmobs:gazelle"}}}]
+cmd item replace entity tester weapon.mainhand with minecraft:air
+cmd item replace entity tester weapon.offhand with alexsmobs:mosquito_larva
+cmd alexsmobs roadrunner 1025 105 1026
+await 10 Roadrunner spawned
+await-cmd 25 Test passed && execute if entity @e[type=minecraft:chicken,nbt={data:{moddedmc:{mob:"alexsmobs:roadrunner"}}},x=1025.5,y=105,z=1033.5,distance=..3]
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

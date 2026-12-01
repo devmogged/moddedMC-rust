@@ -1,6 +1,7 @@
 //! Alex's Mobs 1.22.9: savanna and desert species.
 mod desert;
 mod eggs;
+mod food;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     commands::{self, Argument, Node},
@@ -177,6 +178,9 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if key == food::TEMPT {
+        return food::goal(phase, world, mob);
+    }
     if matches!(key, desert::COMBAT | desert::FEATHERS | desert::CURL) {
         return desert::goal(phase, key, world, mob);
     }
@@ -289,6 +293,7 @@ impl Mod for AlexsMobs {
         content.require_extension(WorldExtension::GameTime)?;
         content.require_extension(WorldExtension::FluidId)?;
         eggs::require()?;
+        food::require()?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::NaturalSpawns)?;
         mobs.require_extension(MobsExtension::Taming)?;
@@ -317,7 +322,7 @@ impl Mod for AlexsMobs {
         )?;
         let mobs = mobs::require().map_err(missing)?;
         // shortcut: sheep gives the stock client a passive quadruped carrier and
-        // native float/idle behavior. Exact geometry, temptation and breeding need
+        // native float/idle behavior. Exact geometry and breeding need
         // the custom animal interaction/visual slice.
         mobs.add_mob(
             reg,
@@ -361,6 +366,7 @@ impl Mod for AlexsMobs {
         ai.on_goal(goal)?;
         desert::register(reg)?;
         eggs::register(reg)?;
+        food::register(reg)?;
         ai.add_goal(
             reg,
             &Goal {
