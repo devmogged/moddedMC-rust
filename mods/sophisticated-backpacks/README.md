@@ -16,9 +16,14 @@ button for the upgrade slots. The tier capacities are 27/45/54/81/108/120
 storage slots and 1/1/2/3/5/7 upgrade slots respectively.
 
 Inventory edits commit through the managed menu transaction. Contents
-are stored by backpack identity in world saved data. With Inception installed,
-one level of backpacks can be stored; children cannot themselves have Inception,
-and the upgrade cannot be removed until the children have been taken out.
+are stored by backpack identity in world saved data.
+Each deferred open and menu binds the player's entity ID and UUID;
+commits also check the acting player's UUID. This uses the existing mobs
+taming interface for UUID lookup. It does not establish exclusive ownership
+of duplicate physical carriers across players.
+With Inception installed, one level of backpacks can be stored; children cannot
+themselves have Inception, and the upgrade cannot be removed until the children
+have been taken out.
 The bundle button on a parent storage page opens a read-only child selector.
 Click a child to open its storage and upgrade pages; the arrow in slot 47
 returns to the parent page. Child identity initialization and the parent slot

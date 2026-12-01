@@ -10,6 +10,7 @@ use moddedmc_api::{
         self, Access, Action, Control, Managed, ManagedChange, ManagedSlots, MenuKind, Validity,
     },
     items::{self, Item},
+    mobs::{self, Mobs, MobsExtension},
     player_actions,
     player_transactions::{self, SlotEdit},
     saved_data::{self, Key, SavedData},
@@ -354,9 +355,26 @@ struct Parent {
     slot: usize,
 }
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+struct Owner {
+    entity: i32,
+    uuid: [u8; 16],
+}
+impl Owner {
+    fn capture(entity: Entity<'_>) -> Option<Self> {
+        entity.as_player()?;
+        Some(Self {
+            entity: entity.id(),
+            uuid: HOST.get()?.mobs.uuid(entity)?,
+        })
+    }
+    fn matches(self, entity: Entity<'_>) -> bool {
+        Self::capture(entity) == Some(self)
+    }
+}
+#[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 struct Context {
     bag: u64,
-    entity: i32,
+    owner: Owner,
     tier: u8,
     page: u8,
     menu: u64,
@@ -365,6 +383,9 @@ struct Context {
     parent: Option<Parent>,
 }
 impl Context {
+    fn owns_change(self, inventory: u64, player_uuid: [u8; 16]) -> bool {
+        self.menu == inventory && self.owner.uuid == player_uuid
+    }
     fn root(self) -> (u64, u8) {
         self.parent
             .map_or((self.bag, self.tier), |p| (p.bag, p.tier))
@@ -377,6 +398,7 @@ impl Context {
 }
 struct Host {
     entities: Entities,
+    mobs: Mobs,
     menus: Managed,
     saved: SavedData,
 }
@@ -405,7 +427,7 @@ enum OpenRequest {
         destination: Destination,
     },
 }
-type Pending = HashMap<(usize, i32), OpenRequest>;
+type Pending = HashMap<(usize, i32), (Owner, OpenRequest)>;
 static PENDING: LazyLock<Mutex<Pending>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 fn tier(id: &str) -> Option<u8> {
@@ -618,10 +640,11 @@ fn valid(event: Validity<'_>) -> bool {
     HOST.get()
         .and_then(|h| {
             h.entities
-                .with_entity(event.world, context.entity, |entity| {
-                    entity
-                        .as_player()
-                        .is_some_and(|player| player.name() == event.player.name())
+                .with_entity(event.world, context.owner.entity, |entity| {
+                    context.owner.matches(entity)
+                        && entity
+                            .as_player()
+                            .is_some_and(|player| player.name() == event.player.name())
                         && has_bag(entity, context.root().0, context.root().1)
                 })
         })
@@ -665,7 +688,10 @@ fn changed(mut event: ManagedChange<'_>) {
     let Ok(ctx) = serde_json::from_slice::<Context>(event.context) else {
         return;
     };
-    if event.change.inventory != ctx.menu || !active(ctx) || ctx.slots > PAGE_SIZE {
+    if !ctx.owns_change(event.change.inventory, event.change.player_uuid)
+        || !active(ctx)
+        || ctx.slots > PAGE_SIZE
+    {
         return;
     }
     let proposed: Vec<_> = event.change.slots().collect();
@@ -702,7 +728,10 @@ fn changed(mut event: ManagedChange<'_>) {
         event.change.commit(key, &bytes);
     }
 }
-fn open(world: World<'_>, entity: Entity<'_>, request: OpenRequest) -> bool {
+fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest) -> bool {
+    if !owner.matches(entity) {
+        return false;
+    }
     let (Some(host), Some(&kind), Some(player)) = (HOST.get(), KIND.get(), entity.as_player())
     else {
         return false;
@@ -726,7 +755,7 @@ fn open(world: World<'_>, entity: Entity<'_>, request: OpenRequest) -> bool {
             context,
             destination,
         } => {
-            if context.entity != entity.id() || !active(context) || !store.valid_context(context) {
+            if context.owner != owner || !active(context) || !store.valid_context(context) {
                 return false;
             }
             match destination {
@@ -780,7 +809,7 @@ fn open(world: World<'_>, entity: Entity<'_>, request: OpenRequest) -> bool {
     };
     let ctx = Context {
         bag: bag_id,
-        entity: entity.id(),
+        owner,
         tier,
         page,
         menu: NEXT_MENU.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
@@ -905,9 +934,10 @@ fn action(event: Action<'_>) {
     // Schedule next screen on the tick, after the existing menu's action callback has returned.
     let valid = host
         .entities
-        .with_entity(event.world, ctx.entity, |e| {
-            e.as_player()
-                .is_some_and(|p| p.name() == event.player.name())
+        .with_entity(event.world, ctx.owner.entity, |e| {
+            ctx.owner.matches(e)
+                && e.as_player()
+                    .is_some_and(|p| p.name() == event.player.name())
                 && has_bag(e, ctx.root().0, ctx.root().1)
         })
         .unwrap_or(false);
@@ -941,19 +971,19 @@ fn action(event: Action<'_>) {
     };
     queue(
         event.world,
-        ctx.entity,
+        ctx.owner,
         OpenRequest::From {
             context: ctx,
             destination,
         },
     );
 }
-fn queue_root(world: World<'_>, entity: i32, bag: u64, tier: u8) {
-    queue(world, entity, OpenRequest::Root { bag, tier });
+fn queue_root(world: World<'_>, owner: Owner, bag: u64, tier: u8) {
+    queue(world, owner, OpenRequest::Root { bag, tier });
 }
-fn queue(world: World<'_>, entity: i32, request: OpenRequest) {
+fn queue(world: World<'_>, owner: Owner, request: OpenRequest) {
     if let Ok(mut pending) = PENDING.lock() {
-        pending.insert((world.id(), entity), request);
+        pending.insert((world.id(), owner.entity), (owner, request));
     }
 }
 fn tick(world: World<'_>, _: u64, _: &[content::ContentEvent]) {
@@ -964,15 +994,15 @@ fn tick(world: World<'_>, _: u64, _: &[content::ContentEvent]) {
             .copied()
             .collect();
         keys.into_iter()
-            .filter_map(|key| pending.remove(&key).map(|data| (key.1, data)))
+            .filter_map(|key| pending.remove(&key))
             .collect::<Vec<_>>()
     } else {
         return;
     };
     if let Some(host) = HOST.get() {
-        for (entity, request) in jobs {
+        for (owner, request) in jobs {
             host.entities
-                .with_entity(world, entity, |e| open(world, e, request));
+                .with_entity(world, owner.entity, |e| open(world, e, owner, request));
         }
     }
 }
@@ -981,6 +1011,9 @@ fn use_item(event: &mut UseItem<'_>) -> UseResult {
         return UseResult::Pass;
     };
     let Some(entity) = event.player else {
+        return UseResult::Fail;
+    };
+    let Some(owner) = Owner::capture(entity) else {
         return UseResult::Fail;
     };
     if event.stack.count() != 1 {
@@ -1001,7 +1034,7 @@ fn use_item(event: &mut UseItem<'_>) -> UseResult {
             id
         }
     };
-    queue_root(event.world, entity.id(), id, tier);
+    queue_root(event.world, owner, id, tier);
     UseResult::Success
 }
 fn first_openable_bag<T>(at: impl FnMut(u32) -> Option<T>) -> Option<T> {
@@ -1040,6 +1073,9 @@ fn key_action(world: World<'_>, player: Entity<'_>, _: &str, phase: u8) {
     if phase != player_actions::ACTION_PRESSED {
         return;
     }
+    let Some(owner) = Owner::capture(player) else {
+        return;
+    };
     let Some((slot, raw, tier)) = first_openable_bag(|slot| {
         let raw = player.player_inventory_stack(slot)?;
         let tier = single_bag_tier(&raw)?;
@@ -1048,7 +1084,7 @@ fn key_action(world: World<'_>, player: Entity<'_>, _: &str, phase: u8) {
         return;
     };
     if let Some((bag, _)) = stack_bag(&raw) {
-        queue_root(world, player.id(), bag, tier);
+        queue_root(world, owner, bag, tier);
         return;
     }
     // The live player transaction covers main inventory and offhand, not armor.
@@ -1080,7 +1116,7 @@ fn key_action(world: World<'_>, player: Entity<'_>, _: &str, phase: u8) {
         }],
         None,
     ) {
-        queue_root(world, player.id(), bag, tier);
+        queue_root(world, owner, bag, tier);
     }
 }
 fn defaults(carrier: &str, equippable: bool) -> Result<Vec<u8>, RegistrationError> {
@@ -1112,6 +1148,8 @@ impl Mod for Backpacks {
         entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::Player)?;
         entities.require_extension(EntitiesExtension::PlayerInventory)?;
+        let mobs = mobs::require()?;
+        mobs.require_extension(MobsExtension::Taming)?;
         interaction::require()?.require_extension(InteractionExtension::ImmediateItemUse)?;
         items::require_defaults()?;
         player_actions::require()?;
@@ -1119,6 +1157,7 @@ impl Mod for Backpacks {
         menus.require_limits()?;
         let _ = HOST.set(Host {
             entities,
+            mobs,
             menus,
             saved: saved_data::require()?,
         });
@@ -1209,6 +1248,38 @@ moddedmc_api::export_mod!(Backpacks);
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn owner(entity: i32) -> Owner {
+        Owner {
+            entity,
+            uuid: [7; 16],
+        }
+    }
+    #[test]
+    fn stale_owner_cannot_reuse_menu_identity() {
+        let ctx = Context {
+            bag: 1,
+            owner: owner(7),
+            tier: 0,
+            page: 0,
+            menu: 9,
+            slots: 27,
+            inception: false,
+            parent: None,
+        };
+        let decoded: Context = serde_json::from_slice(&serde_json::to_vec(&ctx).unwrap()).unwrap();
+        assert!(decoded == ctx);
+        assert!(ctx.owns_change(9, [7; 16]));
+        assert!(!ctx.owns_change(9, [8; 16]));
+        assert!(!ctx.owns_change(10, [7; 16]));
+        assert!(
+            ctx.owner
+                != Owner {
+                    entity: 7,
+                    uuid: [8; 16]
+                }
+        );
+        assert!(ctx.owner != owner(8));
+    }
     #[test]
     fn key_open_prioritizes_chest_then_offhand_then_main_inventory() {
         let mut carried = HashMap::from([(0, (1, 0)), (40, (2, 1)), (38, (3, 2))]);
@@ -1273,7 +1344,7 @@ mod tests {
         store.bags.insert(2, Bag::new(0));
         let ctx = Context {
             bag: 1,
-            entity: 7,
+            owner: owner(7),
             tier: 0,
             page: 0,
             menu: 1,
@@ -1346,7 +1417,7 @@ mod tests {
     fn backpack_cannot_be_nested_and_upgrades_only_fit_upgrade_slots() {
         let mut ctx = Context {
             bag: 1,
-            entity: 2,
+            owner: owner(2),
             tier: 0,
             page: 0,
             menu: 1,
@@ -1461,7 +1532,7 @@ mod tests {
         store.bags.insert(2, Bag::new(0));
         let mut ctx = Context {
             bag: 1,
-            entity: 1,
+            owner: owner(1),
             tier: 2,
             page: 0,
             menu: 1,
@@ -1495,7 +1566,7 @@ mod tests {
         store.bags.insert(1, root);
         let selector = Context {
             bag: 1,
-            entity: 7,
+            owner: owner(7),
             tier: 3,
             page: SELECTOR + 1,
             menu: 1,
@@ -1514,7 +1585,7 @@ mod tests {
         );
         let ctx = Context {
             bag: id,
-            entity: 7,
+            owner: owner(7),
             tier,
             page: 0,
             menu: 2,
@@ -1599,7 +1670,7 @@ mod tests {
         store.bags.insert(1, bag);
         let ctx = Context {
             bag: 1,
-            entity: 1,
+            owner: owner(1),
             tier: 0,
             page: 0,
             menu: 1,
@@ -1637,7 +1708,7 @@ mod tests {
         let mut store: Store = serde_json::from_slice(&bytes).unwrap();
         let ctx = Context {
             bag: 1,
-            entity: 1,
+            owner: owner(1),
             tier: 3,
             page: 1,
             menu: 1,
@@ -1687,7 +1758,7 @@ mod tests {
             serde_json::from_slice(&serde_json::to_vec(&store).unwrap()).unwrap();
         let ctx = Context {
             bag: 1,
-            entity: 1,
+            owner: owner(1),
             tier: 3,
             page: 1,
             menu: 1,
@@ -1758,7 +1829,7 @@ mod tests {
         store.bags.insert(1, root);
         let ctx = Context {
             bag: 1,
-            entity: 1,
+            owner: owner(1),
             tier: 3,
             page: UPGRADES,
             menu: 1,
@@ -1811,7 +1882,7 @@ mod tests {
         store.bags.insert(2, child);
         let ctx = Context {
             bag: 1,
-            entity: 1,
+            owner: owner(1),
             tier: 0,
             page: 0,
             menu: 1,
