@@ -108,7 +108,7 @@ pub fn icon(id: &str, label: &str) -> Stack {
 /// Keep recipe operations away from opaque carrier identities, mod item
 /// finishers and container stacks until their complete transaction contracts
 /// are available. Native ordinary vanilla recipes are still datapack driven.
-fn safe_stack(raw: &[u8]) -> bool {
+pub(super) fn safe_stack(raw: &[u8]) -> bool {
     let Some(fields) = stack_fields(raw) else {
         return false;
     };

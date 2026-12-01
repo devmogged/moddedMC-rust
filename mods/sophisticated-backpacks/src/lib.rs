@@ -8,7 +8,8 @@ use moddedmc_api::{
     entities::{self, Entities, EntitiesExtension, Entity},
     interaction::{self, InteractionExtension, UseItem, UseResult},
     inventory_menu::{
-        self, Access, Action, Control, Managed, ManagedChange, ManagedSlots, MenuKind, Validity,
+        self, Access, Action, Control, Infinity, Managed, ManagedChange, ManagedSlots, MenuKind,
+        Validity,
     },
     items::{self, Item},
     mobs::{self, Mobs, MobsExtension},
@@ -248,6 +249,9 @@ impl Bag {
     fn has_inception(&self) -> bool {
         self.upgrades.iter().flatten().any(|s| is_inception(s))
     }
+    fn infinity(&self) -> u8 {
+        infinity_mode(&self.upgrades)
+    }
     fn has_children(&self) -> bool {
         self.items
             .iter()
@@ -483,6 +487,23 @@ impl Store {
             return false;
         }
         if ctx.page == UPGRADES {
+            if !ctx.admin
+                && previous.iter().zip(slots).any(|(old, new)| {
+                    old.as_deref().is_some_and(admin_infinity) && !same_stack(old, new)
+                })
+            {
+                return false;
+            }
+            if bag.infinity() == 0
+                && infinity_mode(slots) != 0
+                && bag
+                    .items
+                    .iter()
+                    .flatten()
+                    .any(|raw| !processing::safe_stack(raw))
+            {
+                return false;
+            }
             return valid_upgrades(previous, slots)
                 && (!bag.has_inception()
                     || slots.iter().flatten().any(|s| is_inception(s))
@@ -571,6 +592,10 @@ struct Context {
     menu: u64,
     slots: usize,
     inception: bool,
+    #[serde(default)]
+    infinity: u8,
+    #[serde(default)]
+    admin: bool,
     parent: Option<Parent>,
 }
 impl Context {
@@ -645,6 +670,20 @@ fn upgrade(id: &str) -> bool {
     id.strip_prefix(NS)
         .is_some_and(|id| UPGRADE_ITEMS.contains(&id))
 }
+fn admin_infinity(raw: &[u8]) -> bool {
+    single_item_id(raw).as_deref() == Some("sophisticatedbackpacks:infinity_upgrade")
+}
+fn infinity_mode(slots: &[Stack]) -> u8 {
+    if slots.iter().flatten().any(|raw| admin_infinity(raw)) {
+        2
+    } else if slots.iter().flatten().any(|raw| {
+        single_item_id(raw).as_deref() == Some("sophisticatedbackpacks:survival_infinity_upgrade")
+    }) {
+        1
+    } else {
+        0
+    }
+}
 fn upgrade_counts(slots: &[Stack]) -> [usize; 7] {
     let mut groups = [0; 7];
     for stack in slots.iter().flatten() {
@@ -676,6 +715,15 @@ fn upgrade_counts(slots: &[Stack]) -> [usize; 7] {
     groups
 }
 fn valid_upgrades(previous: &[Stack], slots: &[Stack]) -> bool {
+    if infinity_mode(slots) != 0
+        && slots.iter().flatten().count() > 1
+        && slots
+            .iter()
+            .zip(previous)
+            .any(|(new, old)| new.is_some() && !same_stack(new, old))
+    {
+        return false;
+    }
     let (old, new) = (upgrade_counts(previous), upgrade_counts(slots));
     // Existing worlds may contain upgrades installed before all conflicts were enforced.
     // Allow taking them out, but never increase an over-limit group.
@@ -922,6 +970,14 @@ fn valid(event: Validity<'_>) -> bool {
     if context.menu != event.inventory || !active(context) {
         return false;
     }
+    if context.page == UPGRADES
+        && context.admin
+        && !HOST
+            .get()
+            .is_some_and(|h| h.menus.gamemaster(&event.player))
+    {
+        return false;
+    }
     HOST.get()
         .and_then(|h| {
             h.entities
@@ -946,9 +1002,15 @@ fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
         return false;
     }
     if ctx.page == UPGRADES {
+        if admin_infinity(stack) && !ctx.admin {
+            return false;
+        }
         single_item_id(stack)
             .is_some_and(|id| upgrade(&id) && (ctx.parent.is_none() || id != INCEPTION))
     } else {
+        if ctx.infinity != 0 && !processing::safe_stack(stack) {
+            return false;
+        }
         let Some(id) = item_id(stack) else {
             return false;
         };
@@ -1209,6 +1271,8 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
         menu: NEXT_MENU.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         slots: contents.len(),
         inception: bag.has_inception(),
+        infinity: bag.infinity(),
+        admin: host.menus.gamemaster(&player),
         parent,
     };
     let Ok(context) = serde_json::to_vec(&ctx) else {
@@ -1314,10 +1378,31 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
     }
     drop(store_lock);
     let mut limits = vec![0; SLOTS];
+    let mut policies = vec![Infinity::Finite; SLOTS];
     if page == UPGRADES {
         limits[..ctx.slots].fill(1);
+        if !ctx.admin {
+            for (slot, raw) in contents.iter().enumerate() {
+                if raw.as_deref().is_some_and(admin_infinity) {
+                    access[slot] = Access {
+                        take: false,
+                        insert: false,
+                    };
+                }
+            }
+        }
+    } else if !selector && ctx.infinity != 0 {
+        for (slot, raw) in contents.iter().enumerate() {
+            if raw.as_deref().is_none_or(processing::safe_stack) {
+                policies[slot] = if ctx.infinity == 2 {
+                    Infinity::Admin
+                } else {
+                    Infinity::Survival
+                };
+            }
+        }
     }
-    let result = host.menus.open_limited(
+    let result = host.menus.open_infinite(
         &player,
         kind,
         ctx.menu,
@@ -1329,6 +1414,7 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
             context: &context,
         },
         &limits,
+        &policies,
         || Some(stacks),
     );
     if !result
@@ -1615,6 +1701,7 @@ impl Mod for Backpacks {
         player_actions::require()?;
         let menus = inventory_menu::require_managed()?;
         menus.require_limits()?;
+        menus.require_infinity()?;
         inventory_menu::require_before_slots()?;
         let _ = HOST.set(Host {
             entities,
@@ -1891,6 +1978,8 @@ mod tests {
             menu: 9,
             slots: 27,
             inception: false,
+            infinity: 0,
+            admin: false,
             parent: None,
         };
         let decoded: Context = serde_json::from_slice(&serde_json::to_vec(&ctx).unwrap()).unwrap();
@@ -1969,6 +2058,8 @@ mod tests {
             menu: 1,
             slots: 27,
             inception: true,
+            infinity: 0,
+            admin: false,
             parent: None,
         };
         let selector = Context {
@@ -2110,6 +2201,8 @@ mod tests {
             menu: 1,
             slots: 27,
             inception: true,
+            infinity: 0,
+            admin: false,
             parent: None,
         };
         let mut proposed = vec![None; 27];
@@ -2171,6 +2264,8 @@ mod tests {
             menu: 1,
             slots: 36,
             inception: true,
+            infinity: 0,
+            admin: false,
             parent: None,
         };
         assert!(select_current_child(&mut store, ctx, 0).is_err());
@@ -2256,6 +2351,8 @@ mod tests {
             menu: 1,
             slots: 27,
             inception: true,
+            infinity: 0,
+            admin: false,
             parent: None,
         };
         let mut store = Store::decode(&serde_json::to_vec(&store).unwrap()).unwrap();
@@ -2334,6 +2431,8 @@ mod tests {
             menu: 1,
             slots: 27,
             inception: false,
+            infinity: 0,
+            admin: false,
             parent: None,
         };
         let bag = marker("sophisticatedbackpacks:backpack").unwrap();
@@ -2449,6 +2548,8 @@ mod tests {
             menu: 1,
             slots: 45,
             inception: true,
+            infinity: 0,
+            admin: false,
             parent: None,
         };
         let mut slots = vec![None; 45];
@@ -2486,6 +2587,8 @@ mod tests {
             menu: 9,
             slots: 27,
             inception: true,
+            infinity: 0,
+            admin: false,
             parent: None,
         };
         let view = ActiveView {
@@ -2605,6 +2708,8 @@ mod tests {
             menu: 1,
             slots: 36,
             inception: true,
+            infinity: 0,
+            admin: false,
             parent: None,
         };
         assert!(!store.valid_change(selector, &vec![None; 36]));
@@ -2624,6 +2729,8 @@ mod tests {
             menu: 2,
             slots: 45,
             inception: false,
+            infinity: 0,
+            admin: false,
             parent: Some(parent),
         };
         let mut proposed = vec![None; 45];
@@ -2709,6 +2816,8 @@ mod tests {
             menu: 1,
             slots: 27,
             inception: false,
+            infinity: 0,
+            admin: false,
             parent: None,
         };
         assert!(!accepts_item(ctx, 2, shulker.as_deref().unwrap()));
@@ -2747,6 +2856,8 @@ mod tests {
             menu: 1,
             slots: 36,
             inception: true,
+            infinity: 0,
+            admin: false,
             parent: None,
         };
         let mut proposed = vec![None; 36];
@@ -2797,6 +2908,8 @@ mod tests {
             menu: 1,
             slots: 36,
             inception: true,
+            infinity: 0,
+            admin: false,
             parent: None,
         };
         let mut page = store.bags[&1].page(1).unwrap().to_vec();
@@ -2826,6 +2939,8 @@ mod tests {
         root.upgrades[0] = marker("sophisticatedbackpacks:pickup_upgrade");
         let ctx = Context {
             inception: false,
+            infinity: 0,
+            admin: false,
             ..ctx
         };
         assert!(store.valid_change(
@@ -2868,6 +2983,8 @@ mod tests {
             menu: 1,
             slots: 3,
             inception: false,
+            infinity: 0,
+            admin: false,
             parent: None,
         };
         let mut page = store.bags[&1].upgrades.clone();
@@ -2921,6 +3038,8 @@ mod tests {
             menu: 1,
             slots: 27,
             inception: true,
+            infinity: 0,
+            admin: false,
             parent: None,
         };
         let mut page = vec![None; 27];
