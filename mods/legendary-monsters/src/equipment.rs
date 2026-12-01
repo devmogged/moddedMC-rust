@@ -148,6 +148,58 @@ fn tool_components(kind: &str, damage: f64, speed: f64) -> Value {
     ])
 }
 
+fn annihilator_armor_components(slot: &str, defense: f64) -> Value {
+    // The release's setDamage override always writes zero.
+    let attributes = [
+        ("armor", defense),
+        ("armor_toughness", 4.0),
+        ("knockback_resistance", 0.2),
+    ]
+    .into_iter()
+    .map(|(attribute, amount)| {
+        compound([
+            ("type", string(&format!("minecraft:{attribute}"))),
+            (
+                "id",
+                string(&format!(
+                    "legendary_monsters:annihilator/{slot}/{attribute}"
+                )),
+            ),
+            ("amount", Value::Double(amount)),
+            ("operation", string("add_value")),
+            ("slot", string(slot)),
+        ])
+    })
+    .collect();
+    compound([
+        ("minecraft:max_stack_size", Value::Int(1)),
+        ("minecraft:rarity", string("epic")),
+        ("minecraft:unbreakable", compound([])),
+        (
+            "minecraft:damage_resistant",
+            compound([("types", string("#minecraft:is_fire"))]),
+        ),
+        (
+            "minecraft:enchantable",
+            compound([("value", Value::Int(35))]),
+        ),
+        ("minecraft:repairable", compound([("items", string(INGOT))])),
+        ("minecraft:attribute_modifiers", Value::List(attributes)),
+        (
+            "minecraft:equippable",
+            compound([
+                ("slot", string(slot)),
+                (
+                    "equip_sound",
+                    string("minecraft:item.armor.equip_netherite"),
+                ),
+                // shortcut: original custom wearable geometry needs client asset support.
+                ("asset_id", string("minecraft:netherite")),
+            ]),
+        ),
+    ])
+}
+
 /// VoidSwordItem itself only extends SwordItem. Its source VOID tier has
 /// durability 1100, +2 base tier damage, enchantability 25 and repairs with
 /// Dinosaur Bone. The original `needs_dinosaur_bone_tool` block tag is absent,
@@ -274,6 +326,38 @@ pub fn register(
     register_item(
         defaults,
         registry,
+        "annihilator_helmet",
+        "Annihilator's Helmet",
+        "minecraft:netherite_helmet",
+        annihilator_armor_components("head", 6.0),
+    )?;
+    register_item(
+        defaults,
+        registry,
+        "annihilator_chestplate",
+        "Annihilator's Chestplate",
+        "minecraft:netherite_chestplate",
+        annihilator_armor_components("chest", 12.0),
+    )?;
+    register_item(
+        defaults,
+        registry,
+        "annihilator_leggings",
+        "Annihilator's Leggings",
+        "minecraft:netherite_leggings",
+        annihilator_armor_components("legs", 8.0),
+    )?;
+    register_item(
+        defaults,
+        registry,
+        "annihilator_boots",
+        "Annihilator's Boots",
+        "minecraft:netherite_boots",
+        annihilator_armor_components("feet", 5.0),
+    )?;
+    register_item(
+        defaults,
+        registry,
         "annihilator_upgrade_smithing_template",
         "Smithing Template",
         "minecraft:netherite_upgrade_smithing_template",
@@ -333,6 +417,36 @@ fn annihilator_template_components() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn annihilator_armor_uses_released_slot_defenses_and_never_wears() {
+        let mut ids = std::collections::HashSet::new();
+        for (slot, defense) in [("head", 6.0), ("chest", 12.0), ("legs", 8.0), ("feet", 5.0)] {
+            let Value::Compound(components) = annihilator_armor_components(slot, defense) else {
+                panic!("armor components");
+            };
+            assert_eq!(components["minecraft:unbreakable"], compound([]));
+            assert_eq!(components["minecraft:rarity"], string("epic"));
+            assert_eq!(
+                components["minecraft:enchantable"],
+                compound([("value", Value::Int(35))])
+            );
+            let Value::List(modifiers) = &components["minecraft:attribute_modifiers"] else {
+                panic!("armor modifiers");
+            };
+            assert_eq!(modifiers.len(), 3);
+            for (modifier, amount) in modifiers.iter().zip([defense, 4.0, 0.2]) {
+                let Value::Compound(fields) = modifier else {
+                    panic!("modifier");
+                };
+                assert_eq!(fields["slot"], string(slot));
+                assert_eq!(fields["amount"], Value::Double(amount));
+                let Value::String(id) = &fields["id"] else {
+                    panic!("id");
+                };
+                assert!(ids.insert(id.clone()));
+            }
+        }
+    }
     #[test]
     fn annihilator_template_uses_release_stack_and_lore() {
         let Value::Compound(components) = annihilator_template_components() else {

@@ -108,8 +108,18 @@ The fresh/restart `legendary-monsters-annihilator-template` v1 scenario passed
 with one template, seven remaining bottles and no remaining ingots/end stone
 on shared server `3c624f9697de`, package SHA-256
 `74EE1164A7CE8A2AEC65DC0AE10CC61AF2AE48A1B71C13769D58E215F06CEB17`.
-Template application recipes await actual Annihilator armor registration and
-abilities; original tooltip styles and projectile behavior remain open.
+All four Annihilator armor pieces and their released Netherite + Portal Shard
+smithing recipes are registered. The material has defense 6/12/8/5 by slot,
+4 toughness and 0.2 knockback resistance per piece, enchantability 35,
+Enderitium repair, Epic rarity and fire resistance. The release resets damage
+to zero; the native unbreakable component prevents wear. The fresh/restart
+`legendary-monsters-annihilator-armor` v1 scenario on shared server
+`59a1a266d0fb`, package SHA-256
+`751908ED9DE9DF4DC3E9253C60B0996A85E53A62D926DB03837D5701E17DD8ED`,
+verified four upgrades with exact input consumption, separately equipped
+pieces and persisted identities, 30 (vanilla-capped) armor, 16 toughness and
+0.8 knockback resistance. The four special abilities, exact wearable geometry,
+tooltip styles and projectile behavior remain open.
 Warped Fungussus: native 100-health fire-immune Wither Skeleton carrier,
 source player/golem target priority; inherited 20-tick melee and scripted
 15/30-tick seven-damage hit at literal 18-block distance; 50% post-hit
