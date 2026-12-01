@@ -319,14 +319,82 @@ pub fn has_void(bag: &Bag) -> bool {
     Operation::VoidFilter.enabled(bag)
 }
 
+/// A disabled or empty allowlist never destroys items. Identity-bearing and
+/// container stacks remain outside all destructive processing.
+pub(super) fn void_matches(
+    bag: &Bag,
+    raw: &[u8],
+    mode: filters::VoidMode,
+    in_gui: bool,
+    native: &impl filters::Native,
+) -> bool {
+    safe_stack(raw)
+        && bag.upgrades.iter().flatten().any(|upgrade| {
+            filters::kind(upgrade).is_some_and(|(kind, _, _)| kind == filters::Kind::Void)
+                && filters::Filter::read(upgrade).is_some_and(|filter| {
+                    filter.enabled
+                        && filter.void_mode == mode
+                        && (!in_gui || filter.void_in_gui)
+                        && filter.matches(raw, &bag.items, &bag.settings, native) == Some(true)
+                })
+        })
+}
+
+/// Record exact post-click preimages. A later click, filter change or upgrade
+/// removal cannot cause an unrelated stack to be destroyed.
+pub(super) fn schedule_gui_void(
+    bag: &mut Bag,
+    page: u8,
+    before: &[Stack],
+    after: &[Stack],
+    native: &impl filters::Native,
+) {
+    if bag.infinity() != 0 {
+        return;
+    }
+    let start = usize::from(if page == PAGE { 0 } else { page }) * PAGE_SIZE;
+    for (i, (old, new)) in before.iter().zip(after).enumerate() {
+        if same_stack(old, new) {
+            continue;
+        }
+        let index = start + i;
+        bag.pending_void.remove(&index);
+        if let Some(raw) = new
+            && void_matches(bag, raw, filters::VoidMode::Always, true, native)
+        {
+            bag.pending_void.insert(index, raw.clone());
+        }
+    }
+}
+
+fn drain_gui_void(bag: &mut Bag, native: &impl filters::Native) -> bool {
+    let pending = std::mem::take(&mut bag.pending_void);
+    let changed = !pending.is_empty();
+    for (index, raw) in pending {
+        if bag.infinity() == 0
+            && bag
+                .items
+                .get(index)
+                .is_some_and(|slot| same_stack(slot, &Some(raw.clone())))
+            && void_matches(bag, &raw, filters::VoidMode::Always, true, native)
+        {
+            bag.items[index] = None;
+        }
+    }
+    changed
+}
+
 /// A missing filter is deliberately inert. Never void custom carrier identities
 /// or container stacks. Matching includes the complete native components.
 pub fn filtered_void(bag: &mut Bag) -> bool {
+    let pending = stacks::require()
+        .ok()
+        .is_some_and(|native| drain_gui_void(bag, &native));
     if !has_void(bag) {
-        return false;
+        return pending;
     }
     let Some(filter) = bag.void_filter.as_deref().filter(|raw| safe_stack(raw)) else {
-        return false;
+        return pending;
     };
     let mut changed = false;
     for slot in &mut bag.items {
@@ -338,7 +406,7 @@ pub fn filtered_void(bag: &mut Bag) -> bool {
             changed = true;
         }
     }
-    changed
+    changed | pending
 }
 
 fn debit(slot: &mut Stack, count: u32) -> Option<()> {
@@ -545,8 +613,8 @@ fn compact_for_slot(
 
 /// Compact eligible storage contents in bounded batches. Each conversion
 /// must fit in its entirety, including every native crafting remainder.
-pub fn automatic_compaction(world: World<'_>, bag: &mut Bag) -> bool {
-    let policies = compacting_filters(bag, true);
+pub fn automatic_compaction(world: World<'_>, bag: &mut Bag, in_gui: bool) -> bool {
+    let policies = compacting_filters(bag, in_gui);
     if policies.is_empty() {
         return false;
     }

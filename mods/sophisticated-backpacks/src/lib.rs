@@ -60,6 +60,8 @@ const FILTER_TAG_REMOVE: u64 = 128;
 const FILTER_ANY_TAG: u64 = 129;
 const COMPACT_NON_REVERSIBLE: u64 = 130;
 const COMPACT_IN_GUI: u64 = 131;
+const VOID_MODE: u64 = 132;
+const VOID_IN_GUI: u64 = 133;
 const FILTER_TARGET: u64 = 140;
 const MEMORY_PAGE: u8 = 24;
 const NOSORT_PAGE: u8 = 27;
@@ -267,6 +269,8 @@ struct Bag {
     #[serde(default)]
     void_filter: Stack,
     #[serde(default)]
+    pending_void: std::collections::BTreeMap<usize, Vec<u8>>,
+    #[serde(default)]
     cooking: processing::Cooking,
 }
 impl Bag {
@@ -278,6 +282,7 @@ impl Bag {
             upgrades: vec![None; upgrades],
             settings: settings::Settings::default(),
             void_filter: None,
+            pending_void: Default::default(),
             cooking: processing::Cooking::default(),
         }
     }
@@ -348,6 +353,7 @@ impl Bag {
             self.upgrades.clone_from_slice(slots);
             if !processing::has_void(self) {
                 self.void_filter = None;
+                self.pending_void.clear();
             }
         } else {
             let start = usize::from(page) * PAGE_SIZE;
@@ -1564,12 +1570,18 @@ fn changed(mut event: ManagedChange<'_>) {
     let Some(&key) = KEY.get() else {
         return;
     };
+    if ctx.page != UPGRADES
+        && ctx.link.is_none()
+        && let Some(host) = HOST.get()
+    {
+        processing::schedule_gui_void(bag, ctx.page, &before, &slots, &host.stacks);
+    }
     let snapshot = bag.clone();
     let mut trial = snapshot.clone();
     let auto = ctx.page != UPGRADES
         && ctx.link.is_none()
         && (processing::filtered_void(&mut trial)
-            | processing::automatic_compaction(world, &mut trial));
+            | processing::automatic_compaction(world, &mut trial, true));
     if let Ok(bytes) = serde_json::to_vec(&store)
         && event.change.commit(key, &bytes)
     {
@@ -1878,7 +1890,7 @@ fn open(
     }
     let compacted = link.is_none()
         && (page < UPGRADES || page == processing::PAGE)
-        && (processing::filtered_void(bag) | processing::automatic_compaction(world, bag));
+        && (processing::filtered_void(bag) | processing::automatic_compaction(world, bag, true));
     let bag = bag.clone();
     if (grew || initialized || compacted) && !write(world, &store) {
         drop(store_lock);
@@ -2094,6 +2106,26 @@ fn open(
                 52,
                 COMPACT_IN_GUI,
                 if settings.compact_in_gui {
+                    "minecraft:lime_dye"
+                } else {
+                    "minecraft:gray_dye"
+                },
+            );
+        }
+        if *kind == filters::Kind::Void {
+            control(
+                48,
+                VOID_MODE,
+                match settings.void_mode {
+                    filters::VoidMode::Always => "minecraft:lava_bucket",
+                    filters::VoidMode::SlotOverflow => "minecraft:hopper",
+                    filters::VoidMode::StorageOverflow => "minecraft:chest",
+                },
+            );
+            control(
+                52,
+                VOID_IN_GUI,
+                if settings.void_in_gui {
                     "minecraft:lime_dye"
                 } else {
                     "minecraft:gray_dye"
@@ -2962,7 +2994,7 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
         }
         FILTER_ENABLED => filter.enabled = !filter.enabled,
         FILTER_MODE if kind != Kind::Refill => {
-            if kind == Kind::Compacting {
+            if matches!(kind, Kind::Compacting | Kind::Void) {
                 filter.allow = !filter.allow;
             } else if filter.storage {
                 filter.storage = false;
@@ -2994,6 +3026,27 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
                 "Automatic compaction in storage screen enabled"
             } else {
                 "Automatic compaction in storage screen disabled"
+            });
+        }
+        VOID_MODE if kind == Kind::Void => {
+            use filters::VoidMode;
+            filter.void_mode = match filter.void_mode {
+                VoidMode::Always => VoidMode::SlotOverflow,
+                VoidMode::SlotOverflow => VoidMode::StorageOverflow,
+                VoidMode::StorageOverflow => VoidMode::Always,
+            };
+            event.player.action_bar(match filter.void_mode {
+                VoidMode::Always => "Void matching inserted items",
+                VoidMode::SlotOverflow => "Void matching slot overflow",
+                VoidMode::StorageOverflow => "Void matching storage overflow",
+            });
+        }
+        VOID_IN_GUI if kind == Kind::Void => {
+            filter.void_in_gui = !filter.void_in_gui;
+            event.player.action_bar(if filter.void_in_gui {
+                "Void matching changed storage slots"
+            } else {
+                "Do not void items placed in the storage screen"
             });
         }
         FILTER_PRIMARY if advanced && kind != Kind::Refill => {
@@ -3106,7 +3159,9 @@ fn tick_cooking(world: World<'_>, host: &Host, owner: Owner, id: u64, tier: u8) 
     if bag.infinity() != 0 {
         return 0;
     }
+    let voided = processing::filtered_void(bag);
     let (changed, xp) = processing::cooking_tick(world, bag, 20);
+    let changed = changed | voided;
     if !changed {
         return 0;
     }
