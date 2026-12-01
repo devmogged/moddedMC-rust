@@ -50,6 +50,10 @@ is missing/unavailable or invalid, the carrier tier is too low, or the storage
 identity is referenced by a stored carrier (including cycles). Feedback is
 sent only to the verified requesting player after releasing the store lock.
 The first valid key carrier keeps priority even when its storage is locked.
+Malformed hand carriers report a reason without assigning an identity; the
+B key still skips them. New hand or main/offhand key carriers report failed
+identity reservation, persistence or carrier updates. A failed update may
+leave an empty reserved record; its identity is never reused.
 Deferred nested navigation also reports lockouts to its verified owner.
 The selector compares the chosen slot against the exact stack shown when
 the menu opened; changed or missing carriers require reopening the selector.

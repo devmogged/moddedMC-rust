@@ -730,13 +730,20 @@ fn write(world: World<'_>, store: &Store) -> bool {
             .unwrap_or_else(|| host.saved.write(&world, key, &bytes))
     })
 }
-fn allocate(world: World<'_>, tier: u8) -> Option<u64> {
-    let _lock = STORE_LOCK.lock().ok()?;
-    let mut store = read(world)?;
-    let id = store.reserve(tier)?;
+fn allocate(world: World<'_>, tier: u8) -> Result<u64, &'static str> {
+    let _lock = STORE_LOCK
+        .lock()
+        .ok()
+        .ok_or("Backpack storage is unavailable.")?;
+    let mut store = read(world).ok_or("Backpack storage is unavailable.")?;
+    let id = store
+        .reserve(tier)
+        .ok_or("Backpack storage identity limit reached.")?;
     // Persist the reservation before exposing its identity on a carrier.
     // A failed carrier write can leave an empty reservation, never a reused ID.
-    write(world, &store).then_some(id)
+    write(world, &store)
+        .then_some(id)
+        .ok_or("Backpack storage could not be saved.")
 }
 fn has_bag(entity: Entity<'_>, id: u64, tier: u8) -> bool {
     unique_carrier(
@@ -1198,22 +1205,33 @@ fn use_item(event: &mut UseItem<'_>) -> UseResult {
     let Some(owner) = Owner::capture(entity) else {
         return UseResult::Fail;
     };
+    let Some(player) = entity.as_player() else {
+        return UseResult::Fail;
+    };
     let Some(raw) = event.stack.read() else {
+        player.action_bar("Backpack carrier could not be read.");
         return UseResult::Fail;
     };
     let Some((actual_tier, identity)) = carrier(&raw) else {
+        player.action_bar("Backpack carrier is malformed.");
         return UseResult::Fail;
     };
     if event.stack.count() != 1 || actual_tier != tier {
+        player.action_bar("Backpack carrier is malformed.");
         return UseResult::Fail;
     }
     let id = match identity {
         Identity::Existing(id) => id,
         Identity::Fresh => {
-            let Some(id) = allocate(event.world, tier) else {
-                return UseResult::Fail;
+            let id = match allocate(event.world, tier) {
+                Ok(id) => id,
+                Err(message) => {
+                    player.action_bar(message);
+                    return UseResult::Fail;
+                }
             };
             if !event.stack.set_data(&id.to_le_bytes()) {
+                player.action_bar("Backpack carrier could not be initialized.");
                 return UseResult::Fail;
             }
             id
@@ -1271,20 +1289,27 @@ fn key_action(world: World<'_>, player: Entity<'_>, _: &str, phase: u8) {
         queue_root(world, owner, bag, tier);
         return;
     }
-    // The live player transaction covers main inventory and offhand, not armor.
-    let Ok(transactions) = player_transactions::require() else {
+    let Some(requester) = player.as_player() else {
         return;
     };
+    // The live player transaction covers main inventory and offhand, not armor.
     if slot == 38 {
-        if let Some(player) = player.as_player() {
-            player.action_bar("Open a new equipped backpack in your hand first.");
-        }
+        requester.action_bar("Open a new equipped backpack in your hand first.");
         return;
     }
-    let Some(bag) = allocate(world, tier) else {
+    let Ok(transactions) = player_transactions::require() else {
+        requester.action_bar("Backpack carrier initialization is unavailable.");
         return;
     };
+    let bag = match allocate(world, tier) {
+        Ok(bag) => bag,
+        Err(message) => {
+            requester.action_bar(message);
+            return;
+        }
+    };
     let Some(replacement) = with_new_identity(&raw, bag) else {
+        requester.action_bar("Backpack carrier could not be initialized.");
         return;
     };
     if transactions.compare(
@@ -1298,6 +1323,8 @@ fn key_action(world: World<'_>, player: Entity<'_>, _: &str, phase: u8) {
         None,
     ) {
         queue_root(world, owner, bag, tier);
+    } else {
+        requester.action_bar("Backpack carrier could not be updated. Try opening it again.");
     }
 }
 fn defaults(carrier: &str, equippable: bool) -> Result<Vec<u8>, RegistrationError> {
