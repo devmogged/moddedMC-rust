@@ -1,4 +1,4 @@
-//! Refined Storage v2.0.9-derived native prototype. Controller-owned networks,
+//! Refined Storage v3.2.1 native port. Controller-owned networks,
 //! eight-slot persistent storage disks, real 3x3 crafting-grid recipe matching
 //! and host-mediated atomic external inventory automation.
 mod autocrafting;
@@ -158,6 +158,7 @@ struct Early {
     cursor: Cursor,
     stacks: ItemStacks,
     items: Items,
+    item_defaults: items::ItemDefaults,
     managed: Managed,
     entities: Entities,
 }
@@ -195,6 +196,8 @@ enum Opened {
     AtBlock,
     WirelessGrid,
     WirelessMonitor,
+    CreativeWirelessGrid,
+    CreativeWirelessMonitor,
 }
 
 impl Opened {
@@ -207,13 +210,23 @@ impl Opened {
         match id {
             "refinedstorage:wireless_grid" => Some(Self::WirelessGrid),
             "refinedstorage:wireless_autocrafting_monitor" => Some(Self::WirelessMonitor),
+            "refinedstorage:creative_wireless_grid" => Some(Self::CreativeWirelessGrid),
+            "refinedstorage:creative_wireless_autocrafting_monitor" => {
+                Some(Self::CreativeWirelessMonitor)
+            }
             _ => None,
         }
+    }
+
+    fn monitor(self) -> bool {
+        matches!(self, Self::WirelessMonitor | Self::CreativeWirelessMonitor)
     }
 
     fn label(self) -> &'static str {
         match self {
             Self::WirelessMonitor => "Wireless Autocrafting Monitor",
+            Self::CreativeWirelessGrid => "Creative Wireless Grid",
+            Self::CreativeWirelessMonitor => "Creative Wireless Autocrafting Monitor",
             _ => "Wireless Grid",
         }
     }
@@ -255,6 +268,7 @@ impl Mod for RefinedStorage {
             cursor: inventory_menu::require_cursor()?,
             stacks: stacks::require()?,
             items: items::require()?,
+            item_defaults: items::require_defaults()?,
             managed: inventory_menu::require_managed()?,
             entities,
         });
@@ -413,6 +427,16 @@ impl Mod for RefinedStorage {
                 "minecraft:compass",
             ),
             (
+                "refinedstorage:creative_wireless_grid",
+                "Creative Wireless Grid",
+                "minecraft:compass",
+            ),
+            (
+                "refinedstorage:creative_wireless_autocrafting_monitor",
+                "Creative Wireless Autocrafting Monitor",
+                "minecraft:compass",
+            ),
+            (
                 "refinedstorage:silk_touch_upgrade",
                 "Silk Touch Upgrade",
                 "minecraft:enchanted_book",
@@ -433,15 +457,19 @@ impl Mod for RefinedStorage {
                 "minecraft:enchanted_book",
             ),
         ] {
-            early.items.add_item(
-                reg,
-                &Item {
-                    id,
-                    display_name: label,
-                    carrier,
-                    model: "minecraft:item/compass",
-                },
-            )?;
+            let item = Item {
+                id,
+                display_name: label,
+                carrier,
+                model: "minecraft:item/compass",
+            };
+            if Opened::item(id).is_some() {
+                let defaults =
+                    wireless::item_defaults().ok_or(RegistrationError::InvalidDefinition)?;
+                early.item_defaults.add_item(reg, &item, &defaults)?;
+            } else {
+                early.items.add_item(reg, &item)?;
+            }
         }
         let kind = early.menus.menus().register(reg, |_change| {})?;
         early.menus.on_action(reg, action)?;
@@ -952,7 +980,7 @@ fn show_view(
     if opened.wireless() && definition.role != Role::Controller {
         return false;
     }
-    let role = if opened == Opened::WirelessMonitor {
+    let role = if opened.monitor() {
         Role::Monitor
     } else {
         definition.role
@@ -1718,7 +1746,12 @@ fn show_view(
                 )
             } else {
                 format!(
-                    "Refined Storage - {} types / {} pages",
+                    "{} - {} types / {} pages",
+                    if opened.wireless() {
+                        opened.label()
+                    } else {
+                        "Refined Storage"
+                    },
                     requests.len(),
                     total_pages
                 )
@@ -1736,7 +1769,11 @@ fn show_view(
             );
             tasks = listed;
             monitor_selected = selected;
-            title
+            if opened.wireless() {
+                opened.label().to_owned()
+            } else {
+                title
+            }
         }
         _ => return false,
     };

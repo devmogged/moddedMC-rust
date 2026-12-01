@@ -16,6 +16,21 @@ const KEY: &str = "refinedstorage_wireless";
 const MAX_UPGRADES: usize = 4;
 pub const RANGE: &str = "refinedstorage:range_upgrade";
 pub const CREATIVE_RANGE: &str = "refinedstorage:creative_range_upgrade";
+
+/// Both ordinary and creative wireless items use stacksTo(1) in v3.2.1.
+pub fn item_defaults() -> Option<Vec<u8>> {
+    fastnbt::to_bytes(&Compound::from([
+        ("id".into(), Value::String("minecraft:compass".into())),
+        (
+            "components".into(),
+            Value::Compound(Compound::from([(
+                "minecraft:max_stack_size".into(),
+                Value::Int(1),
+            )])),
+        ),
+    ]))
+    .ok()
+}
 /// The source's `DefaultEnergyUsage` config defaults.
 const WIRELESS_TRANSMITTER_BASE_RANGE: u32 = 16;
 const RANGE_UPGRADE_RANGE: u32 = 8;
