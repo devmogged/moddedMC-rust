@@ -194,6 +194,7 @@ impl BlockMovementChecks {
             || sliding_door::is_door(&entry.name)
             || entry.is_mounted_chest()
             || entry.name == crate::item_vault::ID
+            || entry.name == crate::creative_crate::ID
             || crate::encased_cogwheel::is_encased_cogwheel(&entry.name)
             || crate::chain_drive::is_chain_drive(&entry.name)
             || matches!(
@@ -440,6 +441,18 @@ impl Blocks {
                             crate::item_vault::mounted::insert(tag, item, max_count, count, merge);
                     }
                     if count == 0 {
+                        return 0;
+                    }
+                    continue;
+                }
+                if self.palette[block.palette_index()].name == crate::creative_crate::ID {
+                    if let Some(tag) = &block.nbt
+                        && (!merge
+                            || crate::creative_crate::mounted_sample(tag).is_some_and(|sample| {
+                                crate::filtering::same_item(sample, item, true)
+                            }))
+                        && crate::creative_crate::insert(item) > 0
+                    {
                         return 0;
                     }
                     continue;
@@ -812,6 +825,8 @@ impl Blocks {
                     position,
                     &kinetics.redstone_links,
                 )?);
+            } else if entry.name == crate::creative_crate::ID {
+                block.nbt = Some(crate::creative_crate::capture_mounted(world, position)?);
             } else if crate::addon_mounted_energy::registered(&entry.name) {
                 block.nbt = Some(crate::addon_mounted_energy::capture(
                     world,
@@ -1150,6 +1165,7 @@ impl Blocks {
                     tank_runtime::ID => world.set_entity(update.position, &saved),
                     crate::item_vault::ID => world.set_entity(update.position, &saved),
                     crate::redstone_link::ID => world.set_entity(update.position, &saved),
+                    crate::creative_crate::ID => world.set_entity(update.position, &saved),
                     name if crate::addon_mounted_energy::registered(name) => {
                         world.set_entity(update.position, &saved)
                     }
@@ -1284,6 +1300,7 @@ pub struct ContraptionDisplays {
     brackets: Option<Vec<([i32; 3], crate::bracket::Attachment, ModelDisplay)>>,
     pipe_filters: Option<Vec<smart_pipe::MountedFilter>>,
     link_frequencies: Option<Vec<crate::redstone_link::MountedFrequencies>>,
+    crate_samples: Option<Vec<crate::creative_crate::MountedSample>>,
     pipe_fittings: Option<Vec<fittings::Mounted>>,
     pump_cogs: Option<Vec<([i32; 3], u8, ModelDisplay)>>,
     encased_cogwheels: Option<
@@ -1647,6 +1664,11 @@ impl ContraptionDisplays {
                 link.clear(world);
             }
         }
+        if let Some(samples) = self.crate_samples.take() {
+            for sample in samples {
+                sample.clear(world);
+            }
+        }
         if let Some(fittings) = self.pipe_fittings.take() {
             for fitting in fittings {
                 fitting.clear(world);
@@ -1924,6 +1946,22 @@ impl ContraptionDisplays {
         });
         for link in links {
             link.show(world, transform, translation, interpolation);
+        }
+        let samples = self.crate_samples.get_or_insert_with(|| {
+            blocks
+                .block_list
+                .iter()
+                .filter_map(|block| {
+                    crate::creative_crate::MountedSample::capture(
+                        block.local_pos(),
+                        blocks.palette.get(block.palette_index())?,
+                        block.nbt.as_ref()?,
+                    )
+                })
+                .collect()
+        });
+        for sample in samples {
+            sample.show(world, transform, translation, interpolation);
         }
         for fitting in self
             .pipe_fittings

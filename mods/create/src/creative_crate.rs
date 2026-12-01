@@ -83,6 +83,78 @@ fn sample(tag: &Tag) -> Option<&Value> {
         .filter(|item| item_id(item).is_some_and(|id| id != "minecraft:air") && count(item) > 0)
 }
 
+pub(crate) fn mounted_sample(tag: &Tag) -> Option<&Value> {
+    sample(tag)
+}
+
+pub(crate) fn capture_mounted(world: World<'_>, pos: Pos) -> Option<Tag> {
+    let mut tag = load(world, pos)?;
+    for key in ["x", "y", "z"] {
+        tag.remove(key);
+    }
+    Some(tag)
+}
+
+fn sample_pose(pos: [i32; 3], interpolation: i32) -> moddedmc_api::stacks::ItemDisplay {
+    let mut shown = belt_inventory::item_display(
+        [
+            f64::from(pos[0]) + 0.5,
+            f64::from(pos[1]) + 13.5 / 16.0,
+            f64::from(pos[2]) + 0.5,
+        ],
+        0,
+        true,
+    );
+    shown.rotation = [
+        -std::f32::consts::FRAC_1_SQRT_2,
+        0.0,
+        0.0,
+        std::f32::consts::FRAC_1_SQRT_2,
+    ];
+    shown.scale = 0.24;
+    shown.interpolation = interpolation;
+    shown
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct MountedSample {
+    local: [i32; 3],
+    sample: TransportedItemStack,
+}
+
+impl MountedSample {
+    pub(crate) fn capture(
+        local: [i32; 3],
+        entry: &crate::contraption::PaletteEntry,
+        tag: &Tag,
+    ) -> Option<Self> {
+        (entry.name == ID).then_some(())?;
+        Some(Self {
+            local,
+            sample: TransportedItemStack::new(sample(tag)?.clone()),
+        })
+    }
+    pub(crate) fn show(
+        &mut self,
+        world: World<'_>,
+        transform: crate::contraption::StructureTransform,
+        translation: [f32; 3],
+        interpolation: i32,
+    ) {
+        if let Some(&displays) = crate::DISPLAYS.get() {
+            belt_inventory::render_stack(
+                world,
+                displays,
+                &mut self.sample,
+                transform.item_display(sample_pose(self.local, interpolation), translation),
+            );
+        }
+    }
+    pub(crate) fn clear(self, world: World<'_>) {
+        belt_inventory::remove_display(world, &self.sample);
+    }
+}
+
 fn supply(tag: &Tag, slot: u32, amount: i32, max: i32, expected: Option<&Value>) -> Option<Value> {
     if slot != 0 || amount <= 0 || max <= 0 {
         return None;

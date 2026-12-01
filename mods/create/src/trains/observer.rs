@@ -739,6 +739,17 @@ fn matches_cargo(observer: &TrackObserver, train: &Train) -> bool {
                     crate::item_vault::mounted::any_item(tag, |item| filter.matches(item))
                 });
             }
+            if blocks
+                .palette
+                .get(block.palette_index())
+                .is_some_and(|entry| entry.name == crate::creative_crate::ID)
+            {
+                return block
+                    .nbt
+                    .as_ref()
+                    .and_then(crate::creative_crate::mounted_sample)
+                    .is_some_and(|sample| filter.matches(sample));
+            }
             block
                 .nbt
                 .as_ref()
