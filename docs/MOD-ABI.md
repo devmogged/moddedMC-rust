@@ -1724,7 +1724,10 @@ positions, target width, available line count, target line, selected mode and
 the source configuration as UTF-8 JSON. It emits zero-based UTF-8 text lines
 through the sink. Create copies the lines before the callback returns and
 clears unused rows for `MULTI_LINE` providers. `ALLOW_LABEL` enables the
-Display Link's label editor. The context, world handle, source configuration
+Display Link's label editor. A single-line mode can request `NUMERIC_LAYOUT`
+for numeric flaps or `PROGRESS_LAYOUT` for wide pixel flaps; without either
+flag it uses the alphabet layout. These flags are mutually exclusive and
+cannot be combined with `MULTI_LINE`. The context, world handle, source configuration
 and sink are valid only during the callback; providers must never retain them.
 
 ### Create scroll value setting providers

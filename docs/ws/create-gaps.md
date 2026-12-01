@@ -87,6 +87,8 @@ Display Boards persist nonzero first-line reservations in the controller's `Disp
 
 Single-line board sources use released alphabet, numeric, and wide-pixel flap layouts, with separate label and value sections. Numeric Nixie text uses the numeric cycle. Fresh/restart board and Nixie-label scenarios verify mode changes, saved labels and section widths, full-signal bars, and stopped-board gating. Actual animated glyphs and sign localization remain client/host gaps.
 
+External single-line Display Link providers can now declare numeric or wide-pixel progress layouts per mode through the existing `create:display_sources` registration flags. Unflagged modes retain the alphabet layout; conflicting flags and multiline layout overrides are rejected. Registration and layout selection are unit-covered. Additions accumulator provider adoption and its live board/restart scenario are tracked with #67.
+
 Smart Observer reads owned vault groups, Toolbox physical slots (not compartment ghost filters), and the Creative Crate's maximum-sized sample. The same read-only inventory path supports presence, count, list and package-address sources. Fresh/restart owned-storage scenario verifies combined vault counts, split membership, Toolbox filtering, unchanged inventories and bottomless sample clearing. Other mods' arbitrary item handlers and multi-tank handlers remain unexposed.
 
 The `create:value_settings` v1 service dispatches scroll-setting reads and guarded writes to owning mods. Creative Motor signed RPM selection, stale-menu rejection, release `Speed` clipboard capture and restart persistence pass the server scenario. Add-on providers, clipboard attack-paste (#332) and the exact graphical scroll board remain pending.
