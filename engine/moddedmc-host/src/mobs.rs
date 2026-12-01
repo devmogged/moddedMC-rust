@@ -815,17 +815,68 @@ unsafe extern "C" fn suppress_loot(raw: EntityRef) -> bool {
     true
 }
 
-pub static MOB_STORAGE: abi::MobStorageV1Transfer = abi::MobStorageV1Transfer {
-    base: abi::MobStorageV1 {
-        size: size_of::<abi::MobStorageV1Transfer>(),
-        save: save_mob,
-        restore: restore_mob,
+pub static MOB_STORAGE: abi::MobStorageV1Lookup = abi::MobStorageV1Lookup {
+    base: abi::MobStorageV1Transfer {
+        base: abi::MobStorageV1 {
+            size: size_of::<abi::MobStorageV1Lookup>(),
+            save: save_mob,
+            restore: restore_mob,
+        },
+        transfer: transfer_mob,
     },
-    transfer: transfer_mob,
+    lookup: lookup_mob,
 };
 
 // Serialize transfers so two simultaneous recalls cannot move the same UUID twice.
 static TRANSFER: Mutex<()> = Mutex::new(());
+
+unsafe extern "C" fn lookup_mob(
+    raw: WorldRef,
+    id: *const [u8; 16],
+    out_chunk: *mut [i32; 2],
+    out_dimension: Sink,
+) -> i32 {
+    if id.is_null() || out_chunk.is_null() {
+        return -1;
+    }
+    // SAFETY: the caller borrows the world and UUID for this call.
+    let Some(server) = (unsafe { world(raw) }).and_then(|world| world.server.upgrade()) else {
+        return -1;
+    };
+    // SAFETY: the caller supplies a readable UUID for this call.
+    let id = Uuid::from_bytes(unsafe { *id });
+    let Ok(_gate) = TRANSFER.try_lock() else {
+        return -1;
+    };
+    let mut found = None;
+    for level in server.worlds.load().iter() {
+        let Some((live, dormant)) = level.entity_uuid_locations(id) else {
+            return -1;
+        };
+        for (status, locations) in [(1, live), (2, dormant)] {
+            for chunk in locations {
+                let Some(dimension) = crate::menu_checkpoint::dimension_key(level) else {
+                    return -1;
+                };
+                if found
+                    .replace((status, [chunk.x, chunk.y], dimension))
+                    .is_some()
+                {
+                    return -1;
+                }
+            }
+        }
+    }
+    let Some((status, chunk, dimension)) = found else {
+        return 0;
+    };
+    // SAFETY: outputs are borrowed for this synchronous call; sink copies bytes.
+    unsafe {
+        *out_chunk = chunk;
+        (out_dimension.put)(out_dimension.ctx, 0, Str::new(dimension.as_bytes()));
+    }
+    status
+}
 
 unsafe extern "C" fn transfer_mob(raw: EntityRef, destination: WorldRef, at: Vec3) -> i32 {
     // SAFETY: entity and destination are live for this call.
@@ -841,7 +892,9 @@ unsafe extern "C" fn transfer_mob(raw: EntityRef, destination: WorldRef, at: Vec
     let Some(carrier) = types().get(kind).map(|ty| ty.carrier) else {
         return -1;
     };
-    let _lock = TRANSFER.lock().unwrap_or_else(PoisonError::into_inner);
+    let Ok(_lock) = TRANSFER.try_lock() else {
+        return -1;
+    };
     let original = base.get_entity();
     let source = original.world.load_full();
     let [x, y, z] = at.0;
@@ -851,9 +904,7 @@ unsafe extern "C" fn transfer_mob(raw: EntityRef, destination: WorldRef, at: Vec
         || !original.is_alive()
         || original.removed.load(Ordering::Acquire)
         || !destination.is_loaded(&cell)
-        || destination
-            .get_entity_by_uuid(original.entity_uuid)
-            .is_some()
+        || destination.entity_uuid_present_or_unknown(original.entity_uuid)
         || source.get_entity_by_uuid(original.entity_uuid).is_none()
     {
         return -1;
@@ -926,6 +977,9 @@ unsafe extern "C" fn restore_mob(raw: WorldRef, kind: Str, saved: Str, at: Vec3)
 }
 
 fn restore_saved(world: &Arc<World>, kind: &str, bytes: &[u8], at: [f64; 3]) -> Option<i32> {
+    // Share the transfer gate; a reentrant spawn hook must fail rather than
+    // deadlock or publish another copy of the same saved identity.
+    let _lock = TRANSFER.try_lock().ok()?;
     let carrier = if kind == "minecraft:villager" {
         &EntityType::VILLAGER
     } else {
@@ -944,11 +998,13 @@ fn restore_saved(world: &Arc<World>, kind: &str, bytes: &[u8], at: [f64; 3]) -> 
     if reader.position() != bytes.len() as u64
         || vanilla(saved.get_string("id")?) != Some(carrier)
         || (kind == "minecraft:villager" && saved.child_tags.contains_key("Passengers"))
-        || world.server.upgrade()?.worlds.load().iter().any(|level| {
-            level
-                .get_entity_by_uuid(uuid)
-                .is_some_and(|entity| !entity.get_entity().removed.load(Ordering::Acquire))
-        })
+        || world
+            .server
+            .upgrade()?
+            .worlds
+            .load()
+            .iter()
+            .any(|level| level.entity_uuid_present_or_unknown(uuid))
     {
         return None;
     }
@@ -962,7 +1018,8 @@ fn restore_saved(world: &Arc<World>, kind: &str, bytes: &[u8], at: [f64; 3]) -> 
     saved.put_double("fall_distance", 0.0);
     let mob = load_entity(carrier, Vector3::new(x, y, z), &saved, world);
     let base = mob.get_entity();
-    if storage_kind(mob.as_ref()) != Some(kind)
+    if base.entity_uuid != uuid
+        || storage_kind(mob.as_ref()) != Some(kind)
         || !base.is_alive()
         || !world.no_collision(mob.as_ref(), base.bounding_box.load())
     {

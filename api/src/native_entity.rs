@@ -249,6 +249,145 @@ pub struct DamageEvent<'a> {
 
 pub type OnDamage = fn(DamageEvent<'_>) -> bool;
 
+#[derive(Clone, Copy)]
+pub struct Transactions(TransactionTable);
+
+#[derive(Clone, Copy)]
+enum TransactionTable {
+    V1(&'static abi::ActorTransactionV1),
+    V2(&'static abi::ActorTransactionV2),
+}
+
+pub struct DataEdit<'a> {
+    pub key: &'a str,
+    pub expected: Option<&'a [u8]>,
+    pub replacement: Option<&'a [u8]>,
+}
+
+pub struct PayloadEdit<'a> {
+    pub expected: &'a [u8],
+    pub replacement: &'a [u8],
+}
+
+pub fn require_transactions() -> Result<Transactions, InterfaceUnavailable> {
+    // SAFETY: the host publishes the complete named v1 interface.
+    unsafe { require_interface(abi::ACTOR_TRANSACTION, 1) }
+        .map(|table| Transactions(TransactionTable::V1(table)))
+}
+
+/// Require actor transactions with optional custom block-entity coordination.
+pub fn require_block_transactions() -> Result<Transactions, InterfaceUnavailable> {
+    // SAFETY: the host publishes the complete named v2 interface.
+    unsafe { require_interface(abi::ACTOR_TRANSACTION, 2) }
+        .map(|table| Transactions(TransactionTable::V2(table)))
+}
+
+impl Transactions {
+    /// Compare and replace actor payload, named compounds and optional exact
+    /// physical player slots in one live operation. No cross-file crash guarantee.
+    #[allow(clippy::too_many_arguments)]
+    pub fn compare(
+        self,
+        world: World<'_>,
+        actor: Entity<'_>,
+        uuid: [u8; 16],
+        player: Option<Entity<'_>>,
+        slots: &[crate::player_transactions::SlotEdit<'_>],
+        payload: Option<PayloadEdit<'_>>,
+        data: &[DataEdit<'_>],
+    ) -> bool {
+        self.compare_with_block(world, actor, uuid, player, slots, payload, data, None)
+    }
+
+    /// Include a loaded custom block entity guarded by state, incarnation and
+    /// complete saved NBT. Requires v2 when a block is supplied. This is live
+    /// atomicity only; it does not provide cross-file crash durability.
+    #[allow(clippy::too_many_arguments)]
+    pub fn compare_with_block(
+        self,
+        world: World<'_>,
+        actor: Entity<'_>,
+        uuid: [u8; 16],
+        player: Option<Entity<'_>>,
+        slots: &[crate::player_transactions::SlotEdit<'_>],
+        payload: Option<PayloadEdit<'_>>,
+        data: &[DataEdit<'_>],
+        block: Option<crate::player_transactions::BlockEntityEdit<'_>>,
+    ) -> bool {
+        if slots.len() > 37
+            || data.len() > 32
+            || player.is_some() == slots.is_empty()
+            || (payload.is_none() && data.is_empty() && block.is_none())
+            || (block.is_some() && matches!(self.0, TransactionTable::V1(_)))
+            || data.iter().any(|edit| {
+                edit.expected.is_some_and(<[u8]>::is_empty)
+                    || edit.replacement.is_some_and(<[u8]>::is_empty)
+            })
+        {
+            return false;
+        }
+        let slots: Vec<_> = slots
+            .iter()
+            .map(|edit| abi::PlayerSlotEdit {
+                slot: edit.slot,
+                expected: abi::Str::new(edit.expected),
+                replacement: abi::Str::new(edit.replacement),
+            })
+            .collect();
+        let payload = payload.map(|edit| abi::ActorPayloadEdit {
+            expected: abi::Str::new(edit.expected),
+            replacement: abi::Str::new(edit.replacement),
+        });
+        let data: Vec<_> = data
+            .iter()
+            .map(|edit| abi::ActorDataEdit {
+                key: abi::Str::new(edit.key.as_bytes()),
+                expected: edit.expected.map_or(abi::Str::EMPTY, abi::Str::new),
+                replacement: edit.replacement.map_or(abi::Str::EMPTY, abi::Str::new),
+            })
+            .collect();
+        let block = block.map(|edit| abi::ContentEntityEdit {
+            position: edit.position,
+            state: edit.expected.state,
+            incarnation: edit.expected.incarnation,
+            expected: abi::Str::new(&edit.expected.nbt),
+            replacement: abi::Str::new(edit.replacement),
+        });
+        let payload = payload
+            .as_ref()
+            .map_or(std::ptr::null(), std::ptr::from_ref);
+        let player = player.map_or(std::ptr::null(), Entity::raw);
+        // SAFETY: handles, descriptors and bytes are borrowed for the call.
+        unsafe {
+            match self.0 {
+                TransactionTable::V1(table) => (table.compare)(
+                    world.raw(),
+                    actor.raw(),
+                    uuid,
+                    player,
+                    slots.as_ptr(),
+                    slots.len(),
+                    payload,
+                    data.as_ptr(),
+                    data.len(),
+                ),
+                TransactionTable::V2(table) => (table.compare)(
+                    world.raw(),
+                    actor.raw(),
+                    uuid,
+                    player,
+                    slots.as_ptr(),
+                    slots.len(),
+                    payload,
+                    data.as_ptr(),
+                    data.len(),
+                    block.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+                ),
+            }
+        }
+    }
+}
+
 pub fn require() -> Result<Actors, InterfaceUnavailable> {
     content::require()?;
     let entities = entities::require()?;

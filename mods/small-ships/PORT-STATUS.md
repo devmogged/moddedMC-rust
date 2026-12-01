@@ -9,6 +9,14 @@ uses stock Minecraft item models and block displays, not upstream code or assets
 
 ## Initial vertical slice
 
+The hold menu requires the actor transaction interface and the managed-menu
+preimage extension. Every write now compares the menu's original slots to
+the current persisted page, then commits against that exact actor record
+and UUID. An external edit, malformed saved page or stale menu fails without
+publishing the replacement. This is live conflict protection; crash-durable
+hold/player transfers, multi-page ammo debit and paid dockyard jobs still
+require the durable transfer journal and block-entity coordination.
+
 * Register ship kits for seven hull families and eleven released wood variants.
 * Source default hull health, speed/turn conversions, acceleration, oar fractions,
   sail-stage delay, seat counts, and cannon capacities.

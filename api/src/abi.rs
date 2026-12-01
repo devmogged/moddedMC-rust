@@ -551,6 +551,10 @@ mod layout {
             offset_of!(MobStorageV1Transfer, transfer),
             size_of::<MobStorageV1>()
         );
+        assert_eq!(
+            offset_of!(MobStorageV1Lookup, lookup),
+            size_of::<MobStorageV1Transfer>()
+        );
         assert_eq!(offset_of!(BlockWorldV1, size), 0);
         assert_eq!(offset_of!(BlockWorldV1, read), 8);
         assert_eq!(offset_of!(BlockWorldV1, write), 16);
@@ -2634,6 +2638,58 @@ pub struct PlayerItemTransactionV1 {
 
 pub const ATOMIC_GIVE: &str = "moddedmc:atomic_give";
 
+pub const ACTOR_TRANSACTION: &str = "moddedmc:actor_transaction";
+
+/// One exact saved compound edit. Empty expected/replacement denotes absence.
+#[repr(C)]
+pub struct ActorDataEdit {
+    pub key: Str,
+    pub expected: Str,
+    pub replacement: Str,
+}
+
+/// Optional opaque native actor payload edit; empty is a valid payload.
+#[repr(C)]
+pub struct ActorPayloadEdit {
+    pub expected: Str,
+    pub replacement: Str,
+}
+
+#[repr(C)]
+pub struct ActorTransactionV1 {
+    pub size: usize,
+    /// Live CAS over one actor, its named compounds, and optional player slots.
+    pub compare: unsafe extern "C" fn(
+        world: WorldRef,
+        actor: EntityRef,
+        uuid: [u8; 16],
+        player: EntityRef,
+        slots: *const PlayerSlotEdit,
+        slot_count: usize,
+        payload: *const ActorPayloadEdit,
+        data: *const ActorDataEdit,
+        data_count: usize,
+    ) -> bool,
+}
+
+#[repr(C)]
+pub struct ActorTransactionV2 {
+    pub size: usize,
+    /// Live CAS over the actor, optional player slots and optional custom block entity.
+    pub compare: unsafe extern "C" fn(
+        world: WorldRef,
+        actor: EntityRef,
+        uuid: [u8; 16],
+        player: EntityRef,
+        slots: *const PlayerSlotEdit,
+        slot_count: usize,
+        payload: *const ActorPayloadEdit,
+        data: *const ActorDataEdit,
+        data_count: usize,
+        block: *const ContentEntityEdit,
+    ) -> bool,
+}
+
 #[repr(C)]
 pub struct AtomicGiveV1 {
     pub size: usize,
@@ -3130,6 +3186,14 @@ pub struct MobStorageV1Transfer {
     /// Transfer a live registered mob to a loaded destination, preserving its UUID and NBT.
     /// Returns the new entity ID; failure leaves the original in place.
     pub transfer: unsafe extern "C" fn(EntityRef, WorldRef, Vec3) -> i32,
+}
+
+#[repr(C)]
+pub struct MobStorageV1Lookup {
+    pub base: MobStorageV1Transfer,
+    /// -1 unknown/ambiguous, 0 absent, 1 live, 2 dormant. For 1 and 2,
+    /// writes chunk coordinates and a save-relative dimension path to the sink.
+    pub lookup: unsafe extern "C" fn(WorldRef, *const [u8; 16], *mut [i32; 2], Sink) -> i32,
 }
 
 pub const FISH_BUCKETS: &str = "moddedmc:fish_buckets";
