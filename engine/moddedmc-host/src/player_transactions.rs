@@ -1026,7 +1026,7 @@ fn durable_actor_compare(
     let (checkpoint, metadata) =
         if let (Some(player), Some(prepared), Some(save)) = (player, prepared.as_ref(), save) {
             let (checkpoint, metadata) =
-                direct_player_checkpoint(player, prepared, save, path.clone())?;
+                direct_player_checkpoint(player, prepared, save, slots, path.clone())?;
             (Some(checkpoint), Some(metadata))
         } else {
             (external, None)
