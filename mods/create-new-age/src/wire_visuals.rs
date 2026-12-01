@@ -135,6 +135,19 @@ pub(crate) fn view_direction(yaw: f32, pitch: f32) -> Point {
     ]
 }
 
+/// Match the current host's Java block interaction range. Survival and
+/// adventure use the effective attribute; the host still fixes creative
+/// reach at five blocks. Retain the default on older hosts.
+pub(crate) fn preview_reach(creative: bool, attribute: Option<f64>) -> f64 {
+    if creative {
+        5.0
+    } else {
+        attribute
+            .filter(|value| value.is_finite() && (0.0..=64.0).contains(value))
+            .unwrap_or(4.5)
+    }
+}
+
 /// Ray entry distance into the actual collision boxes of the reported block.
 /// This approximates nonconnector outline hits until #394 exposes those.
 pub(crate) fn collider_distance(
@@ -311,6 +324,19 @@ pub(crate) fn tick(world: World<'_>, edges: Vec<(Pos, Pos, WireType)>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preview_reach_uses_live_survival_attribute_and_host_creative_policy() {
+        assert_eq!(preview_reach(false, Some(9.0)), 9.0);
+        assert_eq!(preview_reach(false, Some(2.0)), 2.0);
+        assert_eq!(preview_reach(false, Some(0.0)), 0.0);
+        assert_eq!(preview_reach(false, Some(64.0)), 64.0);
+        assert_eq!(preview_reach(false, Some(f64::NAN)), 4.5);
+        assert_eq!(preview_reach(false, Some(65.0)), 4.5);
+        assert_eq!(preview_reach(false, None), 4.5);
+        assert_eq!(preview_reach(true, Some(4.5)), 5.0);
+        assert_eq!(preview_reach(true, Some(9.0)), 5.0);
+    }
 
     #[test]
     fn preview_distance_colors_and_packet_budget() {
