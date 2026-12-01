@@ -100,6 +100,10 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   Address a package to the receiving port and check delivery into the chest
   below it. Verify wheel model, orientation and selection feedback; moving
   package models, rendered chain links and riding are not yet implemented.
+  Select both connected endpoints with the Frogport item and place it under
+  the straight segment. Send an addressed package from each direction after
+  reversing the motor; confirm the target and delivered items survive restart.
+  Direct selection of the rendered mid-span chain is still pending.
   Click both connected conveyors with a wrench to disconnect them; check the
   survival chain refund, intact travelling package drops, and that a repeated
   attempt cannot refund the same link. The release uses mid-span targeting;
