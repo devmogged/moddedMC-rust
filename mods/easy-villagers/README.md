@@ -73,7 +73,8 @@ keys reject registration rather than silently changing gameplay.
   "auto_trader_cooldown": 20,
   "incubator_speed": 2,
   "universal_reputation": true,
-  "villager_sound_amount": 20
+  "villager_sound_amount": 20,
+  "villager_inventory_sounds": true
 }
 ```
 
@@ -93,8 +94,11 @@ With the companion, set `easy_villagers\:villager_volume=0.25` in the local
 `config/moddedmc-sound-volumes.properties` file, then reload resources (F3+T).
 The default is 1; 0 mutes these station cues. The override applies only to the
 source's selected Blocks-category sounds, preserving ordinary living villagers'
-and unrelated block sounds. Client rendering, pickup key bindings, trade-cycle
-UI and carried-capsule sounds remain separate client/host work.
+and unrelated block sounds. Carried villager capsules have independent ambient
+sound opportunities at the same interval, delivered only to the owner;
+`villager_inventory_sounds: false` disables these inventory sounds.
+Client rendering, pickup key bindings and trade-cycle UI remain separate
+client/host work.
 
 ## Remaining parity and safety boundaries
 

@@ -1882,6 +1882,8 @@ pub struct EffectsV1 {
     ) -> i32,
     /// Active duration (-1 infinite), amplifier and flags. False if absent.
     pub effect_instance: unsafe extern "C" fn(EntityRef, Str, *mut EffectInstance) -> bool,
+    /// A positional sound packet delivered only to the named live player.
+    pub play_player_sound: unsafe extern "C" fn(EntityRef, Vec3, Str, u8, f32, f32) -> bool,
 }
 
 #[repr(C)]
@@ -1952,7 +1954,8 @@ fn effects_v1_layout() {
     assert_eq!(offset_of!(EffectsV1, custom_explosion), 232);
     assert_eq!(offset_of!(EffectsV1, register_custom_effect), 240);
     assert_eq!(offset_of!(EffectsV1, effect_instance), 248);
-    assert_eq!(size_of::<EffectsV1>(), 256);
+    assert_eq!(offset_of!(EffectsV1, play_player_sound), 256);
+    assert_eq!(size_of::<EffectsV1>(), 264);
     assert_eq!(size_of::<EffectInstance>(), 8);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);

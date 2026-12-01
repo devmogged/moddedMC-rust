@@ -11,8 +11,11 @@ between phases and verify completed cues do not replay. Failed production
 must not play a success cue. Sound timing follows the existing batched
 station tick. Set the companion's local `easy_villagers\:villager_volume`
 property to 0, 0.25 and 1, reload resources each time, and verify ordinary
-villagers and unrelated block sounds are unaffected. Inventory sound delivery
-and original GUI controls still require separate work. This is a real-client check for the
+villagers and unrelated block sounds are unaffected. With two connected
+players, give one player several capsules including one in the offhand.
+Only that player should hear their occasional ambient sounds; verify the
+server's `villager_inventory_sounds: false` disables them after restart.
+Original GUI controls still require separate work. This is a real-client check for the
 coordinator, not an executed audio test.
 
 The coordinator should also verify that the served resource-pack ZIP contains

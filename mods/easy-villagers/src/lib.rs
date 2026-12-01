@@ -102,6 +102,7 @@ impl Mod for EasyVillagers {
         entities.require_extension(EntitiesExtension::Carriers)?;
         entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::Player)?;
+        entities.require_extension(EntitiesExtension::Players)?;
         entities.require_extension(EntitiesExtension::GlobalLookup)?;
         entities.require_extension(EntitiesExtension::PlayerInventory)?;
         entities.require_extension(EntitiesExtension::PlayerFlight)?;
@@ -109,6 +110,8 @@ impl Mod for EasyVillagers {
         mobs.require_extension(MobsExtension::Taming)?;
         let input = item_input::require()?;
         input.require_output()?;
+        let effects = moddedmc_api::effects::require()?;
+        effects.require_player_sound()?;
         let runtime = Runtime {
             interaction,
             defaults: items::require_defaults()?,
@@ -122,7 +125,7 @@ impl Mod for EasyVillagers {
             transactions: player_transactions::require()?,
             tags: moddedmc_api::tags::require()?,
             worldgen: worldgen_lookup::require().ok(),
-            effects: moddedmc_api::effects::require()?,
+            effects,
         };
         let _ = RUNTIME.set(runtime);
         Ok(())
@@ -216,6 +219,7 @@ fn used_station(ctx: &mut interaction::UseBlock<'_>) -> interaction::BlockUseRes
 fn tick_stations(world: content::World<'_>, tick: u64, events: &[content::ContentEvent]) {
     station::on_tick(world, tick, events);
     utility::on_tick(world, tick, events);
+    sound::inventory(world);
 }
 
 fn replaced_station(world: content::World<'_>, event: &content::ContentEvent) {

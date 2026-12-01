@@ -834,6 +834,42 @@ impl Effects {
             })
     }
 
+    pub fn require_player_sound(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, play_player_sound))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.play_player_sound",
+                version: 1,
+            })
+    }
+
+    /// Play a positional sound exclusively on this player's client.
+    pub fn play_player_sound(
+        self,
+        player: Entity<'_>,
+        position: [f64; 3],
+        sound: &str,
+        source: u8,
+        volume: f32,
+        pitch: f32,
+    ) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, play_player_sound)) else {
+            return false;
+        };
+        // SAFETY: player and sound are borrowed for this synchronous call.
+        unsafe {
+            ((&raw const (*api).play_player_sound).read())(
+                player.raw(),
+                abi::Vec3(position),
+                s(sound),
+                source,
+                volume,
+                pitch,
+            )
+        }
+    }
+
     /// Follow an entity's position. Stock Java clients stop the sound when it is removed.
     pub fn play_entity_sound(
         self,
@@ -948,5 +984,14 @@ mod tests {
             size: offset_of!(abi::EffectsV1, register_custom_effect),
         });
         assert!(effects.require_custom_effects().is_err());
+    }
+
+    #[test]
+    fn previous_effect_table_rejects_private_sound() {
+        let effects = Effects(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: offset_of!(abi::EffectsV1, play_player_sound),
+        });
+        assert!(effects.require_player_sound().is_err());
     }
 }

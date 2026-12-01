@@ -1,6 +1,11 @@
 //! Station sounds from Easy Villagers 1.1.49, played in the blocks category.
 use crate::{RUNTIME, config};
 use moddedmc_api::{Pos, content::World, effects::SOUND_BLOCKS};
+use std::{
+    collections::HashMap,
+    hash::{DefaultHasher, Hash, Hasher},
+    sync::{LazyLock, Mutex},
+};
 
 pub(crate) const AMBIENT: &str = "minecraft:entity.villager.ambient";
 pub(crate) const ZOMBIE: &str = "minecraft:entity.zombie.ambient";
@@ -58,6 +63,63 @@ pub(crate) fn ambient(world: World<'_>, pos: Pos, now: i64, step: u64, sound: &s
     };
     for _ in 0..ambient_count(pos, now, step, config::get().villager_sound_amount, channel) {
         play(world, pos, sound);
+    }
+}
+
+static INVENTORY_SAMPLE: LazyLock<Mutex<HashMap<&'static str, i64>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn inventory_opportunity(tick: i64, player: i32, slot: u32) -> bool {
+    let mut seed = DefaultHasher::new();
+    (tick, player, slot).hash(&mut seed);
+    seed.finish().is_multiple_of(40)
+}
+
+pub(crate) fn inventory(world: World<'_>) {
+    let settings = config::get();
+    if !settings.villager_inventory_sounds {
+        return;
+    }
+    let (Some(runtime), Some(now), Some(dimension)) =
+        (RUNTIME.get(), world.game_time(), world.dimension_id())
+    else {
+        return;
+    };
+    if now < 0 || !(now as u64).is_multiple_of(settings.villager_sound_amount) {
+        return;
+    }
+    // A frozen world can run repeated host callbacks at the same game time.
+    {
+        let Ok(mut last) = INVENTORY_SAMPLE.lock() else {
+            return;
+        };
+        if last.insert(dimension, now) == Some(now) {
+            return;
+        }
+    }
+    for id in runtime.entities.players(world) {
+        runtime.entities.with_entity(world, id, |player| {
+            if player.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0 {
+                return;
+            }
+            let Some(view) = player.view() else { return };
+            // Sample first; inspect only the selected slots. One independent
+            // opportunity per capsule, including the offhand.
+            for slot in 0..=40 {
+                if inventory_opportunity(now, id, slot)
+                    && player.player_inventory_item(slot).as_deref() == Some(crate::ITEM)
+                {
+                    runtime.effects.play_player_sound(
+                        player,
+                        view.position,
+                        AMBIENT,
+                        SOUND_BLOCKS,
+                        1.0,
+                        1.0,
+                    );
+                }
+            }
+        });
     }
 }
 
