@@ -25,6 +25,7 @@ mod task;
 mod transfer;
 mod upgrade;
 mod wireless;
+mod wireless_energy;
 
 use moddedmc_api::{
     InterfaceUnavailable, Mod, Player, Pos, RegistrationError, Registry,
@@ -33,8 +34,8 @@ use moddedmc_api::{
     crafting::{self, Crafting, RecipeMatch},
     entities::{self, Entities, EntitiesExtension},
     interaction::{
-        self, BlockUseResult, Interaction, InteractionExtension, PlayerWillDestroy, UseBlock,
-        UseItem, UseResult,
+        self, BlockUseResult, Interaction, InteractionExtension, ItemUse, ItemUsePhase,
+        ItemUseResult, PlayerWillDestroy, UseBlock,
     },
     inventory_menu::{
         self, Access, Action, ActionSlots, Actions, Control, Cursor, Managed, ManagedSlots,
@@ -194,10 +195,10 @@ struct Session {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Opened {
     AtBlock,
-    WirelessGrid,
-    WirelessMonitor,
-    CreativeWirelessGrid,
-    CreativeWirelessMonitor,
+    WirelessGrid(wireless_energy::Remote),
+    WirelessMonitor(wireless_energy::Remote),
+    CreativeWirelessGrid(wireless_energy::Remote),
+    CreativeWirelessMonitor(wireless_energy::Remote),
 }
 
 impl Opened {
@@ -206,29 +207,92 @@ impl Opened {
     }
 
     /// The wireless item that opens this view.
-    fn item(id: &str) -> Option<Self> {
+    fn item(id: &str, remote: wireless_energy::Remote) -> Option<Self> {
         match id {
-            "refinedstorage:wireless_grid" => Some(Self::WirelessGrid),
-            "refinedstorage:wireless_autocrafting_monitor" => Some(Self::WirelessMonitor),
-            "refinedstorage:creative_wireless_grid" => Some(Self::CreativeWirelessGrid),
+            "refinedstorage:wireless_grid" => Some(Self::WirelessGrid(remote)),
+            "refinedstorage:wireless_autocrafting_monitor" => Some(Self::WirelessMonitor(remote)),
+            "refinedstorage:creative_wireless_grid" => Some(Self::CreativeWirelessGrid(remote)),
             "refinedstorage:creative_wireless_autocrafting_monitor" => {
-                Some(Self::CreativeWirelessMonitor)
+                Some(Self::CreativeWirelessMonitor(remote))
             }
             _ => None,
         }
     }
 
     fn monitor(self) -> bool {
-        matches!(self, Self::WirelessMonitor | Self::CreativeWirelessMonitor)
+        matches!(
+            self,
+            Self::WirelessMonitor(_) | Self::CreativeWirelessMonitor(_)
+        )
     }
 
     fn label(self) -> &'static str {
         match self {
-            Self::WirelessMonitor => "Wireless Autocrafting Monitor",
-            Self::CreativeWirelessGrid => "Creative Wireless Grid",
-            Self::CreativeWirelessMonitor => "Creative Wireless Autocrafting Monitor",
+            Self::WirelessMonitor(_) => "Wireless Autocrafting Monitor",
+            Self::CreativeWirelessGrid(_) => "Creative Wireless Grid",
+            Self::CreativeWirelessMonitor(_) => "Creative Wireless Autocrafting Monitor",
             _ => "Wireless Grid",
         }
+    }
+
+    fn remote(self) -> Option<(wireless_energy::Remote, &'static str)> {
+        match self {
+            Self::WirelessGrid(remote) => Some((remote, "refinedstorage:wireless_grid")),
+            Self::WirelessMonitor(remote) => {
+                Some((remote, "refinedstorage:wireless_autocrafting_monitor"))
+            }
+            Self::CreativeWirelessGrid(remote) => {
+                Some((remote, "refinedstorage:creative_wireless_grid"))
+            }
+            Self::CreativeWirelessMonitor(remote) => Some((
+                remote,
+                "refinedstorage:creative_wireless_autocrafting_monitor",
+            )),
+            Self::AtBlock => None,
+        }
+    }
+
+    fn valid(self, player: &Player<'_>, dimension: &str, site: Pos) -> bool {
+        let Some((remote, id)) = self.remote() else {
+            return true;
+        };
+        player
+            .with_entity_context(|_, entity| {
+                wireless_energy::charge(
+                    entity,
+                    remote,
+                    id,
+                    dimension,
+                    site,
+                    energy::required(),
+                    None,
+                )
+                .is_some()
+            })
+            .unwrap_or(false)
+    }
+
+    fn charge(
+        self,
+        player: &Player<'_>,
+        dimension: &str,
+        site: Pos,
+        cost: wireless_energy::Cost,
+    ) -> Option<wireless_energy::Charge> {
+        let (remote, id) = self.remote()?;
+        player
+            .with_entity_context(|_, entity| {
+                wireless_energy::charge(
+                    entity,
+                    remote,
+                    id,
+                    dimension,
+                    site,
+                    energy::required(),
+                    Some(cost),
+                )
+            })
+            .flatten()
     }
 }
 
@@ -238,6 +302,7 @@ impl Mod for RefinedStorage {
         grid_preferences::require()?;
         wireless::load_config();
         energy::load_config();
+        wireless_energy::require()?;
         let content = content::require()?;
         content.require_extension(WorldExtension::Dimension)?;
         content.require_extension(WorldExtension::ContentEntityTransaction)?;
@@ -250,7 +315,7 @@ impl Mod for RefinedStorage {
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::PlayerWillDestroy)?;
-        interaction.require_extension(InteractionExtension::ImmediateItemUse)?;
+        interaction.require_extension(InteractionExtension::ItemUse)?;
         interaction.require_extension(InteractionExtension::Redstone)?;
         content.require_extension(WorldExtension::CompareState)?;
         let entities = entities::require()?;
@@ -279,6 +344,7 @@ impl Mod for RefinedStorage {
         let early = *EARLY.get().ok_or(RegistrationError::InvalidDefinition)?;
         blocks::register(early.content, reg)?;
         energy::register()?;
+        wireless_energy::publish(reg)?;
         early
             .crafting
             .finish_recipes(reg, &upgrade::RECIPES, upgrade::finish)?;
@@ -463,7 +529,7 @@ impl Mod for RefinedStorage {
                 carrier,
                 model: "minecraft:item/compass",
             };
-            if Opened::item(id).is_some() {
+            if Opened::item(id, wireless_energy::Remote::default()).is_some() {
                 let defaults =
                     wireless::item_defaults().ok_or(RegistrationError::InvalidDefinition)?;
                 early.item_defaults.add_item(reg, &item, &defaults)?;
@@ -482,7 +548,7 @@ impl Mod for RefinedStorage {
             matrix_menu::route,
         )?;
         early.interaction.on_use_block(reg, used)?;
-        early.interaction.on_use_item(reg, use_wireless)?;
+        early.interaction.on_item_use(reg, use_wireless)?;
         early.interaction.on_player_will_destroy(reg, destroyed)?;
         early
             .interaction
@@ -2303,7 +2369,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         }
         Role::Controller => {
             if let Some(item) = held
-                && let Some(opened) = Opened::item(&item.id)
+                && let Some(opened) = Opened::item(&item.id, wireless_energy::Remote::default())
             {
                 if item.count != 1 {
                     ctx.action_bar(&format!("Bind one {} at a time", opened.label()));
@@ -2315,7 +2381,12 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                 let Some(binding) = wireless::bind(dim, ctx.position) else {
                     return BlockUseResult::Fail;
                 };
-                if ctx.stack.set_data(&binding) {
+                if ctx
+                    .stack
+                    .read()
+                    .and_then(|raw| wireless_energy::rebind(&raw, &binding))
+                    .is_some_and(|raw| ctx.stack.write(&raw))
+                {
                     ctx.action_bar(&format!("{} bound to this Controller", opened.label()));
                 } else {
                     ctx.action_bar(&format!("{} binding unavailable", opened.label()));
@@ -2454,29 +2525,58 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     }
 }
 
-fn use_wireless(ctx: &mut UseItem<'_>) -> UseResult {
-    let Some(opened) = Opened::item(ctx.item) else {
-        return UseResult::Pass;
+fn use_wireless(ctx: &mut ItemUse<'_>) -> ItemUseResult {
+    if ctx.phase != ItemUsePhase::Start
+        || Opened::item(ctx.item, wireless_energy::Remote::default()).is_none()
+    {
+        return ItemUseResult::Pass;
     };
-    let Some(player) = ctx.player.and_then(|entity| entity.as_player()) else {
-        return UseResult::Fail;
+    let Some(entity) = ctx.player else {
+        return ItemUseResult::Handled;
+    };
+    let Some(player) = entity.as_player() else {
+        return ItemUseResult::Handled;
     };
     let Some((dimension, root)) = ctx.stack.data().as_deref().and_then(wireless::bound) else {
         moddedmc_api::info("refinedstorage: use the wireless item on a Controller to bind it");
-        return UseResult::Success;
+        return ItemUseResult::Handled;
     };
     if player.dimension() != dimension || ctx.world.dimension_id() != Some(dimension.as_str()) {
         moddedmc_api::info("refinedstorage: wireless item bound to a different dimension");
-        return UseResult::Success;
+        return ItemUseResult::Handled;
     }
-    if show(&player, ctx.world, root, 0, opened) {
-        UseResult::Consume
-    } else {
+    let Some(api) = RUNTIME.get().copied() else {
+        return ItemUseResult::Handled;
+    };
+    if !wireless_access(api, ctx.world, &player, root) {
         moddedmc_api::info(
             "refinedstorage: controller unavailable or outside powered transmitter range",
         );
-        UseResult::Success
+        return ItemUseResult::Handled;
     }
+    let slot = if ctx.main_hand {
+        let Some(slot) = entity.player_selected_slot().filter(|slot| *slot < 9) else {
+            return ItemUseResult::Handled;
+        };
+        slot
+    } else {
+        40
+    };
+    let remote = wireless_energy::Remote::new(slot);
+    let Some(opened) = Opened::item(ctx.item, remote) else {
+        return ItemUseResult::Handled;
+    };
+    let Some(before) = ctx.stack.read() else {
+        return ItemUseResult::Handled;
+    };
+    let Some(after) = wireless_energy::begin(&before, ctx.item, remote, energy::required()) else {
+        ctx.action_bar("Wireless item has no energy");
+        return ItemUseResult::Handled;
+    };
+    if ctx.stack.write(&after) && !remote.opening(|| show(&player, ctx.world, root, 0, opened)) {
+        let _ = ctx.stack.write(&before);
+    }
+    ItemUseResult::Handled
 }
 
 /// Preserve each installed disk's item and full digital contents when a
@@ -2779,6 +2879,9 @@ fn action(ctx: Action<'_>) {
         || moddedmc_api::tick_count().saturating_sub(session.created) > SESSION_TTL
         || !(if session.opened.wireless() {
             wireless_access(api, ctx.world, &ctx.player, session.site)
+                && session
+                    .opened
+                    .valid(&ctx.player, &session.dimension, session.site)
         } else {
             within_reach(&ctx.player, &session.dimension, session.site)
         })
@@ -2859,13 +2962,35 @@ fn action(ctx: Action<'_>) {
                         .monitor_selected
                         .filter(|current| active.contains(current))
                     {
-                        monitor::cancel(ctx.world, &[current]);
+                        let charge = session.opened.charge(
+                            &ctx.player,
+                            &session.dimension,
+                            session.site,
+                            wireless_energy::Cost::Cancel,
+                        );
+                        if !session.opened.wireless() || charge.is_some() {
+                            monitor::cancel(
+                                api,
+                                &ctx.player,
+                                ctx.world,
+                                &[current],
+                                charge.as_ref(),
+                            );
+                        }
                     }
                     session.page
                 }
                 monitor::CANCEL_ALL => {
                     let all = monitor::listed(api, ctx.world, session.site);
-                    monitor::cancel(ctx.world, &all);
+                    let charge = session.opened.charge(
+                        &ctx.player,
+                        &session.dimension,
+                        session.site,
+                        wireless_energy::Cost::CancelAll,
+                    );
+                    if !session.opened.wireless() || charge.is_some() {
+                        monitor::cancel(api, &ctx.player, ctx.world, &all, charge.as_ref());
+                    }
                     session.page
                 }
                 tag => {
@@ -3207,7 +3332,16 @@ fn action(ctx: Action<'_>) {
                 let Some(bytes) = record.sample.with_count(taken) else {
                     return;
                 };
-                if !player_storage::receive(
+                let charge = session.opened.charge(
+                    &ctx.player,
+                    &session.dimension,
+                    session.site,
+                    wireless_energy::Cost::Extract,
+                );
+                if session.opened.wireless() && charge.is_none() {
+                    return;
+                }
+                if !player_storage::receive_charged(
                     api,
                     &ctx.player,
                     ctx.world,
@@ -3215,6 +3349,7 @@ fn action(ctx: Action<'_>) {
                     &snapshot,
                     &replacement,
                     &bytes,
+                    charge.as_ref(),
                 ) {
                     ctx.player
                         .action_bar("Grid delivery unavailable; storage unchanged");

@@ -27,7 +27,7 @@ bot hotbar 0
 bot use 1024 100 1025
 wait 0.5
 expect Stored 7 items
-cmd item replace entity tester hotbar.0 with refinedstorage:wireless_grid 1
+cmd item replace entity tester hotbar.0 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":1000L}] 1
 await Replaced a slot on tester
 bot use 1025 100 1025
 wait 0.5

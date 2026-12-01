@@ -234,6 +234,20 @@ pub(crate) fn receive(
     replacement: &[u8],
     bytes: &[u8],
 ) -> bool {
+    receive_charged(api, player, world, site, snapshot, replacement, bytes, None)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn receive_charged(
+    api: Runtime,
+    player: &Player<'_>,
+    world: World<'_>,
+    site: Pos,
+    snapshot: &EntitySnapshot,
+    replacement: &[u8],
+    bytes: &[u8],
+    charge: Option<&crate::wireless_energy::Charge>,
+) -> bool {
     let Some(item) = Stack::parse(bytes) else {
         return false;
     };
@@ -252,7 +266,7 @@ pub(crate) fn receive(
             let Some(edits) = plan(&inventory, &item, limit) else {
                 return false;
             };
-            let slots: Vec<_> = edits
+            let mut slots: Vec<_> = edits
                 .iter()
                 .map(|edit| SlotEdit {
                     slot: edit.slot,
@@ -260,6 +274,16 @@ pub(crate) fn receive(
                     replacement: &edit.after,
                 })
                 .collect();
+            if let Some(charge) = charge {
+                if slots.iter().any(|edit| edit.slot == charge.slot) {
+                    return false;
+                }
+                slots.push(SlotEdit {
+                    slot: charge.slot,
+                    expected: &charge.before,
+                    replacement: &charge.after,
+                });
+            }
             api.player_transactions.compare(
                 world,
                 entity,

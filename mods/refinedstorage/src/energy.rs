@@ -187,6 +187,10 @@ fn usage() -> &'static Usage {
     USAGE.get_or_init(Usage::default)
 }
 
+pub fn required() -> bool {
+    usage().required
+}
+
 /// Deterministic, conservative budget allocation. When a finite buffer is
 /// nearly empty, never authorize more work than its current balance covers.
 fn allocate(

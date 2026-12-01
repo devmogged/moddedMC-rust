@@ -6,9 +6,10 @@ use super::{
     autocrafting, current_block, decorated, graph, indicator, task,
 };
 use moddedmc_api::{
-    Pos,
+    Player, Pos,
     content::World,
     inventory_menu::{Access, Control},
+    player_transactions::{BlockEntityEdit, SlotEdit},
 };
 use std::{
     collections::HashMap,
@@ -393,22 +394,59 @@ pub fn tick(api: Runtime, world: World<'_>, dimension: &str, now: u64) {
 }
 
 /// `cancel(TaskId)`, or every listed task for Cancel all. Returns whether any changed.
-pub fn cancel(world: World<'_>, targets: &[Listed]) -> bool {
+pub fn cancel(
+    api: Runtime,
+    player: &Player<'_>,
+    world: World<'_>,
+    targets: &[Listed],
+    charge: Option<&crate::wireless_energy::Charge>,
+) -> bool {
     let mut providers: Vec<Pos> = targets.iter().map(|(provider, _)| *provider).collect();
     providers.dedup();
     let mut changed = false;
     for provider in providers {
-        changed |= autocrafting::update(world, provider, |state| {
-            let mut any = false;
-            for task in &mut state.tasks {
-                if targets.contains(&(provider, task.id)) {
-                    task.cancel();
-                    any = true;
+        let Some((snapshot, replacement, ())) =
+            autocrafting::prepare_update(world, provider, |state| {
+                let mut any = false;
+                for task in &mut state.tasks {
+                    if targets.contains(&(provider, task.id)) {
+                        task.cancel();
+                        any = true;
+                    }
                 }
+                any.then_some(())
+            })
+        else {
+            continue;
+        };
+        // Pay exactly once for Cancel All, alongside its first changed provider.
+        // Later providers remain independent live entity commits.
+        if let Some(charge) = charge.filter(|_| !changed) {
+            if !player
+                .with_entity_context(|_, entity| {
+                    api.player_transactions.compare(
+                        world,
+                        entity,
+                        &[SlotEdit {
+                            slot: charge.slot,
+                            expected: &charge.before,
+                            replacement: &charge.after,
+                        }],
+                        Some(BlockEntityEdit {
+                            position: provider,
+                            expected: &snapshot,
+                            replacement: &replacement,
+                        }),
+                    )
+                })
+                .unwrap_or(false)
+            {
+                return false;
             }
-            any.then_some(())
-        })
-        .is_some();
+            changed = true;
+        } else {
+            changed |= world.compare_entity(provider, &snapshot, &replacement);
+        }
     }
     changed
 }
