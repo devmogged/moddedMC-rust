@@ -144,7 +144,29 @@ pub fn decode_item(item: &[u8]) -> Result<Vec<u8>, Error> {
 pub fn restore_payload(mob: &[u8]) -> Result<Cow<'_, [u8]>, Error> {
     validate_mob(mob)?;
     let mut fields = parse(mob)?;
-    if fields.contains_key("equipment") || !fields.contains_key("ArmorItems") {
+    if let Some(equipment) = fields.get("equipment") {
+        // The native loader can silently ignore malformed equipment. Refuse
+        // release before spending the capsule instead of losing those items.
+        for value in compound(equipment)?.values() {
+            let stack = compound(value)?;
+            if stack.is_empty() {
+                continue;
+            }
+            if !matches!(stack.get("id"), Some(Value::String(id)) if id.contains(':') && id != "minecraft:air")
+                || !matches!(
+                    stack.get("count"),
+                    Some(Value::Int(1..=99) | Value::Byte(1..=99))
+                )
+                || stack
+                    .get("components")
+                    .is_some_and(|value| !matches!(value, Value::Compound(_)))
+            {
+                return Err(Error::Corrupt);
+            }
+        }
+        return Ok(Cow::Borrowed(mob));
+    }
+    if !fields.contains_key("ArmorItems") {
         return Ok(Cow::Borrowed(mob));
     }
     let Some(Value::List(armor)) = fields.remove("ArmorItems") else {
@@ -274,6 +296,42 @@ pub(crate) mod tests {
         );
         assert_eq!(decode_item(&[0, 1, 2]), Err(Error::Corrupt));
         assert_eq!(encode_item(&vec![0; MAX_NBT + 1]), Err(Error::TooLarge));
+    }
+
+    #[test]
+    fn release_refuses_malformed_canonical_equipment_without_falling_back() {
+        let mut fields = parse(&sample()).unwrap();
+        fields.insert("equipment".into(), Value::String("broken".into()));
+        assert_eq!(
+            restore_payload(&fastnbt::to_bytes(&fields).unwrap()),
+            Err(Error::Corrupt)
+        );
+        fields.insert(
+            "equipment".into(),
+            Value::Compound(Compound::from([(
+                "head".into(),
+                Value::Compound(Compound::from([
+                    ("id".into(), Value::String("minecraft:iron_helmet".into())),
+                    ("count".into(), Value::Int(0)),
+                ])),
+            )])),
+        );
+        assert_eq!(
+            restore_payload(&fastnbt::to_bytes(&fields).unwrap()),
+            Err(Error::Corrupt)
+        );
+        fields.insert(
+            "equipment".into(),
+            Value::Compound(Compound::from([(
+                "mainhand".into(),
+                Value::Compound(Compound::from([
+                    ("id".into(), Value::String("minecraft:bread".into())),
+                    ("count".into(), Value::Int(3)),
+                ])),
+            )])),
+        );
+        let valid = fastnbt::to_bytes(&fields).unwrap();
+        assert_eq!(restore_payload(&valid).unwrap().as_ref(), valid);
     }
 
     #[test]

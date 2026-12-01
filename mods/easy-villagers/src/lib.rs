@@ -26,6 +26,7 @@ use moddedmc_api::{
     item_input::{self, ItemInput},
     items::{self, Item, ItemDefaults},
     mobs::{self, MobStorage, Mobs, MobsExtension},
+    player_transactions::{self, Transactions},
     stacks::{self, ItemStacks},
     worldgen_lookup::{self, WorldgenLookup},
 };
@@ -43,6 +44,7 @@ struct Runtime {
     mobs: Option<Mobs>,
     entities: Entities,
     menus: Menus,
+    transactions: Transactions,
     worldgen: Option<WorldgenLookup>,
 }
 
@@ -97,6 +99,8 @@ impl Mod for EasyVillagers {
         entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::Player)?;
         entities.require_extension(EntitiesExtension::GlobalLookup)?;
+        entities.require_extension(EntitiesExtension::PlayerInventory)?;
+        entities.require_extension(EntitiesExtension::PlayerFlight)?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
         let input = item_input::require()?;
@@ -111,6 +115,7 @@ impl Mod for EasyVillagers {
             mobs: Some(mobs),
             entities,
             menus: inventory_menu::require()?,
+            transactions: player_transactions::require()?,
             worldgen: worldgen_lookup::require().ok(),
         };
         let _ = RUNTIME.set(runtime);

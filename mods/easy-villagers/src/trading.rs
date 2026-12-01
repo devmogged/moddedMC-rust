@@ -826,6 +826,25 @@ mod tests {
         assert_eq!(machine.input, before.input);
         assert_eq!(machine.output, before.output);
         assert_eq!(machine.villager, before.villager);
+        // Free exactly one of the four slots. A failed trade must not spend
+        // ingredients or merchant stock before the successful retry.
+        machine.output[2] = None;
+        let trade = machine.trade_once().unwrap();
+        assert_eq!(trade.uses, 1);
+        assert!(machine.input.iter().all(Option::is_none));
+        assert_eq!(
+            read_stack(machine.output[2].as_ref().unwrap())
+                .unwrap()
+                .count,
+            3
+        );
+        for slot in [0, 1, 3] {
+            assert_eq!(machine.output[slot], before.output[slot]);
+        }
+        let after = machine.clone();
+        assert_eq!(machine.trade_once(), Err(TradeError::MissingInputs));
+        assert_eq!(machine.villager, after.villager);
+        assert_eq!(machine.output, after.output);
     }
 
     #[test]
