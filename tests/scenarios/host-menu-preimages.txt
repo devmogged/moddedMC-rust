@@ -11,6 +11,8 @@ bot expect slot 0 minecraft:diamond 7
 await expect inventory ok slot 0 diamond 7
 bot inventory-click 0 right
 await abi_preimage id=6 before=7 after=3 passed=true
+# The callback is logged before Pumpkin emits its client synchronization packets.
+wait 0.5
 bot expect cursor minecraft:diamond 4
 await expect inventory ok cursor diamond 4
 bot inventory-close
@@ -21,6 +23,7 @@ bot expect slot 0 minecraft:diamond 7
 await expect inventory ok slot 0 diamond 7
 bot inventory-click 0 right
 await abi_preimage id=7 before=7 after=3 passed=true
+wait 0.5
 bot expect cursor minecraft:diamond 4
 await expect inventory ok cursor diamond 4
 bot inventory-close
