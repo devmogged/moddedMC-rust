@@ -83,7 +83,11 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
             .collision_shape(pos)
             .is_some_and(|shape| shape.is_empty())
     };
-    let pos = if empty(clicked) {
+    // An unavailable clicked shape is not evidence of a solid block.
+    let Some(clicked_shape) = context.world.collision_shape(clicked) else {
+        return UseResult::Fail;
+    };
+    let pos = if clicked_shape.is_empty() {
         clicked
     } else if empty(adjacent) {
         adjacent
