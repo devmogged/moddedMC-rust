@@ -199,9 +199,33 @@ struct Crucible {
 struct Job {
     result: Stack,
     minimum_charge: i32,
+    #[serde(default)]
+    required_heat_level: Option<usize>,
     cost: i32,
     ticks: i32,
     elapsed: i32,
+}
+
+impl Job {
+    fn advance_charge(&mut self, charge: &mut i32, thermal: Thermal) -> bool {
+        // The released job saves its processing cost, but obtains its minimum
+        // remaining charge from the currently loaded thermal definition.
+        let minimum = self
+            .required_heat_level
+            .and_then(|level| level.checked_sub(1))
+            .filter(|&tier| tier < 3)
+            .map_or(self.minimum_charge, |tier| thermal.capacity[tier]);
+        let next = self.elapsed + 1;
+        let spent_at =
+            |elapsed: i32| i64::from(self.cost) * i64::from(elapsed) / i64::from(self.ticks);
+        let spent = (spent_at(next) - spent_at(self.elapsed)) as i32;
+        if *charge <= minimum || *charge - spent < minimum {
+            return false;
+        }
+        *charge -= spent;
+        self.elapsed = next;
+        true
+    }
 }
 
 impl Crucible {
@@ -417,6 +441,7 @@ impl Crucible {
         self.job = Some(Job {
             result,
             minimum_charge,
+            required_heat_level: Some(level),
             cost,
             ticks,
             elapsed: 0,
@@ -435,16 +460,10 @@ impl Crucible {
         let Some(job) = &mut self.job else {
             return;
         };
-        let next = job.elapsed + 1;
-        let spent_at = |elapsed| i64::from(job.cost) * i64::from(elapsed) / i64::from(job.ticks);
-        let spent = (spent_at(next) - spent_at(job.elapsed)) as i32;
-        if self.charge <= job.minimum_charge || self.charge - spent < job.minimum_charge {
+        if !job.advance_charge(&mut self.charge, thermal()) {
             return;
         }
-
-        self.charge -= spent;
-        job.elapsed = next;
-        if next == job.ticks {
+        if job.elapsed == job.ticks {
             let Some(job) = self.job.take() else {
                 return;
             };
@@ -1117,6 +1136,7 @@ mod tests {
         machine.job = Some(Job {
             result: stack("minecraft:iron_ingot", 1),
             minimum_charge: 1,
+            required_heat_level: None,
             cost: 1,
             ticks: 200,
             elapsed: 0,
@@ -1231,6 +1251,30 @@ mod tests {
         assert_eq!(machine.charge, 4);
         assert_eq!(machine.reserved_charge, 0);
         assert!(!machine.has_waiting_fuel());
+    }
+
+    #[test]
+    fn processing_uses_live_heat_threshold_but_retains_saved_cost_after_reload() {
+        let mut job = Job {
+            result: stack("minecraft:iron_ingot", 1),
+            minimum_charge: 5,
+            required_heat_level: Some(2),
+            cost: 2,
+            ticks: 2,
+            elapsed: 0,
+        };
+        let reloaded = Thermal {
+            capacity: [0, 10, 22, 34],
+            cost: [0, 2, 4, 12],
+        };
+        let mut charge = 11;
+        assert!(job.advance_charge(&mut charge, reloaded));
+        assert_eq!(charge, 10);
+        assert!(!job.advance_charge(&mut charge, reloaded));
+        assert_eq!(job.elapsed, 1);
+        assert!(job.advance_charge(&mut charge, Thermal::DEFAULT));
+        assert_eq!(charge, 9);
+        assert_eq!(job.elapsed, 2);
     }
 
     #[test]
