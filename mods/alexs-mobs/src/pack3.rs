@@ -151,9 +151,8 @@ fn kangaroo_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         return;
                     }
                     if let Some(other_view) = other.view() {
-                        // shortcut: effective knockback modifiers require native knockback.
-                        let resistance = lifecycle
-                            .attribute_base(other, "minecraft:knockback_resistance")
+                        let resistance = other
+                            .attribute_value("minecraft:knockback_resistance")
                             .unwrap_or(0.);
                         other.change(&entities::EntityChange {
                             mask: entities::SET_MOTION,
@@ -168,9 +167,7 @@ fn kangaroo_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         });
                     }
                 });
-                let damage = lifecycle
-                    .attribute_base(mob, "minecraft:attack_damage")
-                    .unwrap_or(4.) as f32;
+                let damage = mob.attribute_value("minecraft:attack_damage").unwrap_or(4.) as f32;
                 ai.attack(world, mob, target, damage);
             }
         }
@@ -447,7 +444,7 @@ fn gorilla_hit_tick(elapsed: i64) -> bool {
     elapsed == 10
 }
 
-fn gorilla_lunge(motion: [f64; 3], yaw: f32) -> [f64; 3] {
+pub(super) fn gorilla_lunge(motion: [f64; 3], yaw: f32) -> [f64; 3] {
     let yaw = f64::from(yaw).to_radians();
     [
         motion[0] - yaw.sin() * 0.3,
@@ -456,7 +453,7 @@ fn gorilla_lunge(motion: [f64; 3], yaw: f32) -> [f64; 3] {
     ]
 }
 
-fn gorilla_knockback(
+pub(super) fn gorilla_knockback(
     motion: [f64; 3],
     origin: [f64; 3],
     target: [f64; 3],
@@ -537,29 +534,27 @@ fn gorilla_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         motion: gorilla_lunge(view.motion, view.yaw),
                         ..Default::default()
                     });
-                    if let Ok(lifecycle) = mobs::require_lifecycle() {
-                        entities.with_entity(world, target, |other| {
-                            if mobs.uuid(other) != Some(uuid) {
-                                return;
-                            }
-                            if let Some(v) = other.view() {
-                                let resistance = lifecycle
-                                    .attribute_base(other, "minecraft:knockback_resistance")
-                                    .unwrap_or(0.);
-                                other.change(&entities::EntityChange {
-                                    mask: entities::SET_MOTION,
-                                    motion: gorilla_knockback(
-                                        v.motion,
-                                        view.position,
-                                        v.position,
-                                        resistance,
-                                        v.on_ground,
-                                    ),
-                                    ..Default::default()
-                                });
-                            }
-                        });
-                    }
+                    entities.with_entity(world, target, |other| {
+                        if mobs.uuid(other) != Some(uuid) {
+                            return;
+                        }
+                        if let Some(v) = other.view() {
+                            let resistance = other
+                                .attribute_value("minecraft:knockback_resistance")
+                                .unwrap_or(0.);
+                            other.change(&entities::EntityChange {
+                                mask: entities::SET_MOTION,
+                                motion: gorilla_knockback(
+                                    v.motion,
+                                    view.position,
+                                    v.position,
+                                    resistance,
+                                    v.on_ground,
+                                ),
+                                ..Default::default()
+                            });
+                        }
+                    });
                     let damage = mobs::require_lifecycle()
                         .ok()
                         .and_then(|l| l.attribute_base(mob, "minecraft:attack_damage"))
@@ -1216,6 +1211,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(EntitiesExtension::Data)?;
     entities::require()?.require_extension(EntitiesExtension::Movement)?;
     entities::require()?.require_extension(EntitiesExtension::IncomingDamage)?;
+    entities::require()?.require_extension(EntitiesExtension::CombatEffects)?;
     stacks::require()?.require_pickup()?;
     stacks::require()?.require_damage()?;
     mobs::require()?.require_extension(mobs::MobsExtension::AgeAndBreeding)?;

@@ -332,8 +332,8 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         let z = v.position[2] - view.position[2];
                         if x.hypot(z) > f64::EPSILON {
                             let yaw = x.atan2(-z).to_degrees() as f32;
-                            let resistance = lifecycle
-                                .attribute_base(other, "minecraft:knockback_resistance")
+                            let resistance = other
+                                .attribute_value("minecraft:knockback_resistance")
                                 .unwrap_or(0.);
                             other.change(&entities::EntityChange {
                                 mask: entities::SET_MOTION,

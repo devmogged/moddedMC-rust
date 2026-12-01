@@ -333,8 +333,41 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             if attack.save(mob) {
                 if attack.ranged {
                     fire(world, mob, target, dart);
-                } else if visible && predicates & predicate::IN_MELEE_RANGE != 0 {
-                    ai.attack(world, mob, target, 2.);
+                } else {
+                    // EntityCapuchinMonkey.tick strikes its retained living target
+                    // at frame ten without another range or sight check.
+                    mob.change(&entities::EntityChange {
+                        mask: entities::SET_MOTION,
+                        motion: super::pack3::gorilla_lunge(view.motion, view.yaw),
+                        ..Default::default()
+                    });
+                    entities.with_entity(world, target, |enemy| {
+                        if mobs.uuid(enemy) != Some(uuid) {
+                            return;
+                        }
+                        if let Some(v) = enemy.view() {
+                            enemy.change(&entities::EntityChange {
+                                mask: entities::SET_MOTION,
+                                motion: super::pack3::gorilla_knockback(
+                                    v.motion,
+                                    view.position,
+                                    v.position,
+                                    enemy
+                                        .attribute_value("minecraft:knockback_resistance")
+                                        .unwrap_or(0.),
+                                    v.on_ground,
+                                ),
+                                ..Default::default()
+                            });
+                        }
+                    });
+                    let damage = mobs::require_lifecycle()
+                        .ok()
+                        .and_then(|lifecycle| {
+                            lifecycle.attribute_base(mob, "minecraft:attack_damage")
+                        })
+                        .unwrap_or(2.) as f32;
+                    ai.attack(world, mob, target, damage);
                 }
                 // shortcut: hostile classification is not yet exposed; alternate on unarmed attacks.
                 mob.set_data(DECISION, &[u8::from(!attack.ranged)]);
