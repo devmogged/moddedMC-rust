@@ -272,7 +272,7 @@ pub enum BallistaPhase {
     ProjectileLoaded,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(tag = "weapon", rename_all = "snake_case")]
 pub enum Weapon {
     Catapult {
@@ -467,6 +467,38 @@ impl Machine {
         origin: [f64; 3],
         shooter: [u8; 16],
     ) -> Vec<Shot> {
+        // Both the carrier and the saved index hold this state. A partial
+        // draw or cooldown must have a revision just like a completed shot.
+        let before = (
+            self.weapon.clone(),
+            self.cooldown,
+            self.triggering,
+            self.unmanned_ticks,
+            self.last_operator,
+        );
+        let revision = self.revision;
+        let shots = self.tick_weapon(trigger, origin, shooter);
+        if self.revision == revision
+            && before
+                != (
+                    self.weapon.clone(),
+                    self.cooldown,
+                    self.triggering,
+                    self.unmanned_ticks,
+                    self.last_operator,
+                )
+        {
+            self.revision = self.revision.saturating_add(1);
+        }
+        shots
+    }
+
+    fn tick_weapon(
+        &mut self,
+        trigger: Option<bool>,
+        origin: [f64; 3],
+        shooter: [u8; 16],
+    ) -> Vec<Shot> {
         if !self.validate() || self.health <= 0.0 || !origin.iter().all(|v| v.is_finite()) {
             return Vec::new();
         }
@@ -588,8 +620,11 @@ impl Machine {
         if !yaw.is_finite() || !pitch.is_finite() {
             return false;
         }
-        self.yaw = yaw.rem_euclid(360.0);
-        self.pitch = pitch.clamp(-40.0, 40.0);
+        let aim = (yaw.rem_euclid(360.0), pitch.clamp(-40.0, 40.0));
+        if (self.yaw, self.pitch) != aim {
+            (self.yaw, self.pitch) = aim;
+            self.revision = self.revision.saturating_add(1);
+        }
         true
     }
 
@@ -1115,6 +1150,37 @@ mod tests {
             (shots[0].velocity.iter().map(|v| v * v).sum::<f64>().sqrt() - BALLISTA_SPEED).abs()
                 < 1e-9
         );
+    }
+
+    #[test]
+    fn partial_ballista_draw_and_aim_advance_persistent_revision() {
+        let mut machine = Machine::new(WeaponKind::Ballista, OWNER, 0.0).unwrap();
+        assert!(machine.set_aim(90.0, -15.0));
+        let aim_revision = machine.revision;
+        assert!(aim_revision > 0);
+        assert!(machine.set_aim(90.0, -15.0));
+        assert_eq!(machine.revision, aim_revision);
+        assert!(machine.load_ammunition(Ammunition::BallistaBolt));
+        assert_eq!(machine.tick(true, [0.0; 3], OWNER).len(), 1);
+        let fired_revision = machine.revision;
+        machine.tick(true, [0.0; 3], OWNER);
+        assert!(machine.revision > fired_revision);
+        for _ in 0..8 {
+            machine.tick(true, [0.0; 3], OWNER);
+        }
+        let cooldown_revision = machine.revision;
+        for _ in 0..99 {
+            machine.tick(true, [0.0; 3], OWNER);
+        }
+        assert!(machine.revision > cooldown_revision);
+        let mut restored = Machine::decode(&machine.encode().unwrap()).unwrap();
+        assert_eq!((restored.yaw, restored.pitch), (90.0, -15.0));
+        assert!(!restored.ready_for_ammunition());
+        assert!(restored.tick(true, [0.0; 3], OWNER).is_empty());
+        assert!(restored.ready_for_ammunition());
+        let revision = restored.revision;
+        restored.tick(true, [0.0; 3], OWNER);
+        assert_eq!(restored.revision, revision);
     }
 
     #[test]
