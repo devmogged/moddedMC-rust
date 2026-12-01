@@ -73,6 +73,7 @@ struct Lootr;
 
 impl Mod for Lootr {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        commands::require()?.require_selectors()?;
         let content = content::require()?;
         content.require_extension(WorldExtension::Dimension)?;
         content.require_extension(WorldExtension::BlockEntities)?;
@@ -159,6 +160,18 @@ impl Mod for Lootr {
                         argument: Argument::Literal,
                         tag: Some(4),
                     },
+                    Node {
+                        parent: None,
+                        name: "cclear",
+                        argument: Argument::Literal,
+                        tag: None,
+                    },
+                    Node {
+                        parent: Some(4),
+                        name: "entities",
+                        argument: Argument::Entities,
+                        tag: Some(5),
+                    },
                 ],
             )?;
         api.interaction.on_use_block(registry, used)?;
@@ -181,6 +194,9 @@ impl Mod for Lootr {
         if tag == 2 {
             command.reply("Must provide player name.");
             return 1;
+        }
+        if tag == 5 {
+            return clear_selected(&command);
         }
         if !matches!(tag, 1 | 3 | 4) {
             return 0;
@@ -253,6 +269,47 @@ impl Mod for Lootr {
         }
         1
     }
+}
+
+fn clear_selected(command: &moddedmc_api::Command<'_>) -> i32 {
+    let (Some(runtime), Ok(commands)) = (RUNTIME.get().copied(), commands::require()) else {
+        return 0;
+    };
+    let mut success = true;
+    let resolved = commands.select(command, "entities", Argument::Entities, |world, entity, name| {
+        if entity.as_player().is_none() {
+            return;
+        }
+        let Some(owner) = runtime.api.mobs.uuid(entity) else {
+            success = false;
+            return;
+        };
+        let Ok(_guard) = LOCK.lock() else {
+            success = false;
+            return;
+        };
+        let mut store = ShardStore { runtime, world };
+        match shards::clear_player(&mut store, owner, |_, index, bytes, sites| {
+            if sites.iter().any(|site| site_decaying(&site.dimension, site.position)) {
+                return false;
+            }
+            if runtime.api.saved.commit(&world, runtime.keys[index], bytes) != Some(true) {
+                return false;
+            }
+            for site in sites {
+                let _ = with_queue(&site.dimension, |queue| queue.invalidate(site.position));
+            }
+            true
+        }) {
+            Ok(0) => command.reply(&format!("No stored inventories for {name} to clear")),
+            Ok(_) => command.reply(&format!("Cleared stored inventories for {name}")),
+            Err(count) => {
+                success = false;
+                commands.failure(command, &format!("Could not finish clearing stored inventories for {name}; {count} inventories cleared before failure"));
+            }
+        }
+    });
+    i32::from(resolved && success)
 }
 
 fn refresh_config(value: std::io::Result<String>) -> Result<lifecycle::Config, RegistrationError> {
