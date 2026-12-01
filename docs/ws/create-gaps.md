@@ -249,7 +249,12 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   seven gold ingots and thirteen emeralds through separate hopper/chute
   registers, direct chute unpacking of seventeen diamonds, and a Postbox
   retaining then releasing its exact nine-lapis package on address change.
-  Belt and funnel paths share the callbacks but still need dedicated live checks.
+  Dedicated `create-logistics-belt-funnel.txt` fresh/restart validation passed
+  on the same artifact: belt endpoint delivered seven gold ingots, upward
+  normal funnel admitted thirteen emeralds, and an extracting belt funnel
+  moved the Postbox's complete seventeen-diamond package onto a Depot.
+  The belt and normal funnel were placed by the bot; the extracting funnel
+  was set to the released pushing state by command. Visual parity is pending.
   Both `create-logistics-shop.txt` and `create-logistics-table.txt` passed
   fresh-world and restart checks on artifact
   `3BC73D45E322890A4ED3686B440633D0D55F6CF5FC1B80B8D17B7A9F0B5A4701`.

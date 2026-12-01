@@ -193,7 +193,10 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   extract both inventories and confirm exact quantities. Feed a Packager
   through a chute and verify unpacking. A Postbox must retain outbound
   packages and release them only after its address matches. The bot scenario
-  verifies these paths; repeat with belt and funnel delivery on a real client.
+  verifies these paths. A second bot scenario verifies direct belt-end and
+  normal-funnel register insertion and Postbox-to-Depot extraction before and
+  after restart; repeat with a real client, including placement of the pushing
+  belt funnel and visual feedback.
 
 ## Mounted Mechanical Saw (`db90e12`)
 
