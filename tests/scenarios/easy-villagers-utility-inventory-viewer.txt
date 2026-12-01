@@ -57,6 +57,15 @@ wait 1
 cmd data get block 1027 101 1025 EasyVillagersUtility.Selected
 await 3 following block data: 2
 cmd item replace entity alice hotbar.0 with minecraft:hopper
+# All 35 remaining main slots are full, so extraction must preserve the bread.
+cmd give alice minecraft:stone 2240
+wait 1
+bot use 1027 101 1025
+wait 1
+cmd clear alice minecraft:bread 0
+await 3 No items were found
+cmd clear alice minecraft:stone
+wait 1
 bot use 1027 101 1025
 wait 1
 cmd clear alice minecraft:bread 0

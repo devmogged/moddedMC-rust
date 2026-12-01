@@ -58,6 +58,17 @@ Target is Easy Villagers **1.1.49+26.3** with unmodified Java 26.3 clients.
   save/restart, free a slot, and verify no old harvest appears before the
   next cycle. The converter, incubator, breeder and trader retain their
   separate transactional output semantics.
+- Manual deposits and withdrawals now use the shared player-item transaction
+  API to compare both physical inventory slots and the exact block-entity
+  incarnation. This removes the previous split commit/refund path. Source
+  InventoryViewerBlock.java:60–99 allows a world drop if the inventory is
+  full; this port deliberately retains the entire item in the station instead
+  until a full atomic withdrawal fits. The detached callback stack is left
+  unchanged (the host handles physical slot writes). Creative commodity
+  deposits retain the item; villager capsules are always consumed.
+  The viewer scenario exercises blocked withdrawal with a full inventory,
+  then successful withdrawal after freeing space. This is live atomicity,
+  not a durable player/chunk crash journal.
 - `trading.rs` rejects villager capsules as merchant inputs or results and
   rejects malformed/non-stackable-overflow output items before any trade
   mutates the staged inventory or villager NBT.

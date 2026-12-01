@@ -412,10 +412,9 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         let Some(bytes) = station.write(ctx.position) else {
             return BlockUseResult::Fail;
         };
-        if !ctx.world.compare_entity(ctx.position, &snapshot, &bytes) {
+        if !crate::utility::deposit_held(ctx, &snapshot, &stack, accepted, &bytes) {
             return BlockUseResult::Fail;
         }
-        ctx.stack.shrink(accepted);
         return BlockUseResult::Success;
     }
 
@@ -439,44 +438,7 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(bytes) = station.write(ctx.position) else {
         return BlockUseResult::Fail;
     };
-    if !ctx.world.compare_entity(ctx.position, &snapshot, &bytes) {
-        return BlockUseResult::Fail;
-    }
-    // Vanilla Inventory.placeItemBackInInventory may drop overflow nearby.
-    // If that operation fails synchronously, restore the exact prior station
-    // state only while nobody else has mutated this incarnation. Otherwise
-    // drop this one extracted item at the player's feet, never fabricating an
-    // extra output stack or overwriting a concurrent interaction.
-    if !ctx.give(&item) {
-        if let Some(after) = ctx.world.entity_snapshot(ctx.position)
-            && after.state == snapshot.state
-            && after.nbt == bytes
-            && ctx
-                .world
-                .compare_entity(ctx.position, &after, &snapshot.nbt)
-        {
-            return BlockUseResult::Fail;
-        }
-        let pos = ctx.position;
-        if !runtime.stacks.is_some_and(|stacks| {
-            stacks
-                .spawn(
-                    ctx.world,
-                    [
-                        f64::from(pos.x) + 0.5,
-                        f64::from(pos.y) + 1.0,
-                        f64::from(pos.z) + 0.5,
-                    ],
-                    [0.0, 0.2, 0.0],
-                    &item,
-                )
-                .is_some()
-        }) {
-            moddedmc_api::error("easy_villagers: failed to refund committed extraction");
-        }
-        return BlockUseResult::Fail;
-    }
-    BlockUseResult::Success
+    crate::utility::withdraw_to_player(ctx, &snapshot, &bytes, &item)
 }
 
 fn stack_id(stack: &[u8]) -> Option<String> {

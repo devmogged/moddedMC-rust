@@ -21,6 +21,7 @@ use moddedmc_api::{
     interaction::{BlockUseResult, UseBlock},
     inventory_menu::{self, Access, Change, MenuKind},
     item_input::{Offer, Take},
+    player_transactions::{BlockEntityEdit, SlotEdit},
 };
 
 use crate::{RUNTIME, capsule};
@@ -1847,10 +1848,9 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         let Some(next) = machine.write(ctx.position) else {
             return BlockUseResult::Fail;
         };
-        if !ctx.world.compare_entity(ctx.position, &snapshot, &next) {
+        if !deposit_held(ctx, &snapshot, &saved, accepted, &next) {
             return BlockUseResult::Fail;
         }
-        ctx.stack.shrink(accepted);
         return BlockUseResult::Success;
     }
     if kind == Kind::InventoryViewer && !ctx.sneaking {
@@ -1936,42 +1936,174 @@ fn give_extracted(
     let Some(next) = machine.write(ctx.position) else {
         return BlockUseResult::Fail;
     };
-    if !ctx.world.compare_entity(ctx.position, snapshot, &next) {
-        return BlockUseResult::Fail;
+    withdraw_to_player(ctx, snapshot, &next, item)
+}
+
+/// The callback's hand stack is detached. Debit the physical slot together
+/// with the station, and leave that detached copy untouched.
+pub(crate) fn deposit_held(
+    ctx: &UseBlock<'_>,
+    snapshot: &content::EntitySnapshot,
+    item: &[u8],
+    amount: u32,
+    next: &[u8],
+) -> bool {
+    let Some(runtime) = RUNTIME.get() else {
+        return false;
+    };
+    let Some(player) = ctx.player else {
+        return false;
+    };
+    let Some(slot) = player.player_selected_slot().filter(|slot| *slot < 9) else {
+        return false;
+    };
+    let Some(before) = player.player_inventory_stack(slot) else {
+        return false;
+    };
+    let Some((_, id, count)) = stack_info(&before) else {
+        return false;
+    };
+    if !ctx.main_hand
+        || !same_item(&before, item)
+        || stack_count(item) != Some(count)
+        || amount == 0
+        || amount > count as u32
+        || player.player_selected_slot() != Some(slot)
+    {
+        return false;
     }
-    if !ctx.give(item) {
-        if let Some(after) = ctx.world.entity_snapshot(ctx.position)
-            && after.state == snapshot.state
-            && after.nbt == next
-            && ctx
-                .world
-                .compare_entity(ctx.position, &after, &snapshot.nbt)
-        {
-            return BlockUseResult::Fail;
+    // Creative commodity deposits retain the held item; unique villager
+    // capsules must still be consumed to avoid duplicating their identity.
+    let after = if ctx.creative && id != capsule::ITEM {
+        before.clone()
+    } else if amount == count as u32 {
+        Vec::new()
+    } else {
+        let Some(after) = with_count(&before, count - amount as i32) else {
+            return false;
+        };
+        after
+    };
+    runtime.transactions.compare(
+        ctx.world,
+        player,
+        &[SlotEdit {
+            slot,
+            expected: &before,
+            replacement: &after,
+        }],
+        Some(BlockEntityEdit {
+            position: ctx.position,
+            expected: snapshot,
+            replacement: next,
+        }),
+    )
+}
+
+struct ReceiveEdit {
+    slot: u32,
+    before: Vec<u8>,
+    after: Vec<u8>,
+}
+
+fn plan_receive(
+    inventory: &[Option<Vec<u8>>],
+    item: &[u8],
+    maximum: u32,
+) -> Option<Vec<ReceiveEdit>> {
+    let maximum = i32::try_from(maximum)
+        .ok()
+        .filter(|n| (1..=99).contains(n))?;
+    let mut left = stack_count(item)?;
+    let mut edits = Vec::new();
+    for (slot, before) in inventory.iter().enumerate() {
+        let Some(before) = before else { continue };
+        if !same_item(before, item) {
+            continue;
         }
-        let pos = ctx.position;
-        let refunded = RUNTIME
-            .get()
-            .and_then(|runtime| runtime.stacks)
-            .and_then(|stacks| {
-                stacks.spawn(
-                    ctx.world,
-                    [
-                        f64::from(pos.x) + 0.5,
-                        f64::from(pos.y) + 1.0,
-                        f64::from(pos.z) + 0.5,
-                    ],
-                    [0.0, 0.2, 0.0],
-                    item,
-                )
-            })
-            .is_some();
-        if !refunded {
-            moddedmc_api::error("easy_villagers: failed to refund utility extraction");
+        let count = stack_count(before)?;
+        let moved = (maximum - count).max(0).min(left);
+        if moved == 0 {
+            continue;
         }
-        return BlockUseResult::Fail;
+        edits.push(ReceiveEdit {
+            slot: slot as u32,
+            before: before.clone(),
+            after: with_count(before, count + moved)?,
+        });
+        left -= moved;
+        if left == 0 {
+            return Some(edits);
+        }
     }
-    BlockUseResult::Success
+    for (slot, before) in inventory.iter().enumerate() {
+        if before.is_some() {
+            continue;
+        }
+        let moved = maximum.min(left);
+        edits.push(ReceiveEdit {
+            slot: slot as u32,
+            before: Vec::new(),
+            after: with_count(item, moved)?,
+        });
+        left -= moved;
+        if left == 0 {
+            return Some(edits);
+        }
+    }
+    None
+}
+
+/// Keep the complete output in the station if the player has no room. No
+/// compensating write or drop can accidentally target a replacement station.
+pub(crate) fn withdraw_to_player(
+    ctx: &UseBlock<'_>,
+    snapshot: &content::EntitySnapshot,
+    next: &[u8],
+    item: &[u8],
+) -> BlockUseResult {
+    let Some(runtime) = RUNTIME.get() else {
+        return BlockUseResult::Fail;
+    };
+    let Some(player) = ctx.player else {
+        return BlockUseResult::Fail;
+    };
+    let Some(maximum) = runtime
+        .stacks
+        .and_then(|stacks| stacks.info(item))
+        .map(|info| info.max_count)
+    else {
+        return BlockUseResult::Fail;
+    };
+    let inventory: Vec<_> = (0..36)
+        .map(|slot| player.player_inventory_stack(slot))
+        .collect();
+    let Some(edits) = plan_receive(&inventory, item, maximum) else {
+        ctx.action_bar("Make room in your inventory before extracting");
+        return BlockUseResult::Success;
+    };
+    let slots: Vec<_> = edits
+        .iter()
+        .map(|edit| SlotEdit {
+            slot: edit.slot,
+            expected: &edit.before,
+            replacement: &edit.after,
+        })
+        .collect();
+    if runtime.transactions.compare(
+        ctx.world,
+        player,
+        &slots,
+        Some(BlockEntityEdit {
+            position: ctx.position,
+            expected: snapshot,
+            replacement: next,
+        }),
+    ) {
+        BlockUseResult::Success
+    } else {
+        BlockUseResult::Fail
+    }
 }
 
 pub fn receive(offer: Offer<'_>) -> u32 {
@@ -2069,6 +2201,24 @@ pub fn replaced(world: World<'_>, event: &ContentEvent) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn player_extraction_requires_space_for_entire_output() {
+        let item = make_stack("minecraft:bread", 3).unwrap();
+        let almost_full = make_stack("minecraft:bread", 63).unwrap();
+        let stone = make_stack("minecraft:stone", 64).unwrap();
+        let mut slots = vec![Some(stone); 36];
+        slots[4] = Some(almost_full);
+        assert!(plan_receive(&slots, &item, 64).is_none());
+        slots[12] = None;
+        let edits = plan_receive(&slots, &item, 64).unwrap();
+        assert_eq!(edits.len(), 2);
+        assert_eq!((edits[0].slot, stack_count(&edits[0].after)), (4, Some(64)));
+        assert_eq!((edits[1].slot, stack_count(&edits[1].after)), (12, Some(2)));
+        assert!(edits[1].before.is_empty());
+        assert_eq!(stack_count(slots[4].as_ref().unwrap()), Some(63));
+        assert!(slots[12].is_none());
+    }
 
     const POS: Pos = Pos {
         x: 100,

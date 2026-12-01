@@ -26,7 +26,10 @@ block entity. Hopper inputs and outputs follow the source's separate resource
 handlers: Auto Trader, Breeder, Incubator and Converter accept their input
 items, Farmer and Iron Farm expose outputs only, and Inventory Viewer exposes
 only its eight inventory slots. Hoppers take one item at a time.
-Exact block-entity snapshot comparisons reject concurrent stale updates.
+Exact player-slot and block-entity comparisons commit manual transfers together.
+If the entire withdrawal cannot fit in the player's inventory, it stays in the
+station. Creative commodity deposits retain the held item; unique villager
+capsules are always consumed.
 
 | Station | Native behavior |
 | --- | --- |
