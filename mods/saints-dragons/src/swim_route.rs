@@ -270,9 +270,24 @@ fn swim(
 
 /// Follow a submerged sleep-depth target with the same routed steering as swimming AI.
 pub(crate) fn sleep_depth(world: World<'_>, mob: Entity<'_>, v: EntityView, target: Point) -> bool {
+    let failed = crate::flight_route::exhausted(mob.id(), target);
     let next = crate::flight_route::swim_waypoint(world, mob, v.position, target);
     if length_squared(offset(next, v.position)) < 0.04 {
-        return false;
+        // A pending search has no waypoint yet; keep tracking it instead of
+        // making the sleep goal choose another destination every tick.
+        if failed || crate::flight_route::exhausted(mob.id(), target) {
+            return false;
+        }
+        let mut course = take(mob);
+        let motion = v.motion.map(|x| x * 0.9);
+        course.velocity = Some(motion);
+        mob.change(&EntityChange {
+            mask: SET_MOTION,
+            motion,
+            ..Default::default()
+        });
+        put(mob, course);
+        return true;
     }
     let mut course = take(mob);
     steer(world, mob, v, &mut course, next, 1.42 * 0.16, 6.0);

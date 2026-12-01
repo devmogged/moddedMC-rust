@@ -227,11 +227,54 @@ struct Depth {
     retry: u64,
     seen: u64,
 }
+impl Depth {
+    fn replace_failed_target(&mut self, replacement: Option<[f64; 3]>) -> bool {
+        if let Some(at) = replacement
+            && self.target != Some(at)
+        {
+            self.target = Some(at);
+            return true;
+        }
+        false
+    }
+}
 static DEPTHS: Mutex<Option<HashMap<i32, Depth>>> = Mutex::new(None);
+
+// The released scan stops one block above the world's minimum build height
+// and at the last valid block below its exclusive maximum. Unknown cells
+// are not a water surface or floor.
+fn depth_column_bounds(
+    y: i32,
+    (min, max): (i32, i32),
+    mut water: impl FnMut(i32) -> Option<bool>,
+    mut clear: impl FnMut(i32) -> Option<bool>,
+) -> Option<(i32, i32)> {
+    let max_y = (y + 8).min(max - 1);
+    let min_y = (y - 24).max(min + 1);
+    if y < min_y || y > max_y || !water(y)? {
+        return None;
+    }
+    let mut surface = max_y + 1;
+    for cy in y + 1..=max_y {
+        if !water(cy)? {
+            surface = cy;
+            break;
+        }
+    }
+    let mut bottom = min_y;
+    for cy in (min_y..=y).rev() {
+        if !water(cy)? || !clear(cy)? {
+            bottom = cy + 1;
+            break;
+        }
+    }
+    Some((bottom, surface))
+}
 
 fn depth_column(
     world: World<'_>,
     origin: moddedmc_api::Pos,
+    bounds: (i32, i32),
     height: f64,
     width: f64,
 ) -> Option<[f64; 3]> {
@@ -242,14 +285,25 @@ fn depth_column(
             .is_some_and(|shape| shape.is_empty())
     };
     let (x, z, y) = (origin.x, origin.z, origin.y);
-    if !water(x, y, z) {
-        return None;
-    }
-    let surface = (y..=y + 8).find(|&cy| !water(x, cy, z)).unwrap_or(y + 9);
-    let bottom = (y - 24..=y)
-        .rev()
-        .find(|&cy| !water(x, cy, z) || !clear(x, cy, z))
-        .map_or(y - 24, |cy| cy + 1);
+    let (bottom, surface) = depth_column_bounds(
+        y,
+        bounds,
+        |cy| {
+            world
+                .fluid_id(moddedmc_api::Pos { x, y: cy, z })
+                .map(|fluid| {
+                    matches!(
+                        fluid.as_str(),
+                        "minecraft:water" | "minecraft:flowing_water"
+                    )
+                })
+        },
+        |cy| {
+            world
+                .collision_shape(moddedmc_api::Pos { x, y: cy, z })
+                .map(|shape| shape.is_empty())
+        },
+    )?;
     let h = (height.ceil() as i32).max(1);
     let radius = ((width * 0.5 - 0.25).ceil() as i32).max(0);
     for cy in (bottom + 2..=(y - 1).min(surface - h - 10)).rev() {
@@ -307,11 +361,15 @@ pub fn depth_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     }
     let find = || {
+        let bounds = moddedmc_api::worldgen_lookup::require()
+            .ok()?
+            .height_bounds(world)?;
         let origin = flight::cell(view.position);
         let column = |pos| {
             depth_column(
                 world,
                 pos,
+                bounds,
                 body.max[1] - body.min[1],
                 body.max[0] - body.min[0],
             )
@@ -348,8 +406,9 @@ pub fn depth_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         goal_phase::TICK => {
             if let Some(at) = state.target
                 && !crate::swim_route::sleep_depth(world, mob, view, at)
+                && state.replace_failed_target(find())
             {
-                state.target = find();
+                crate::swim_route::forget(mob.id());
             }
             false
         }
@@ -1307,6 +1366,46 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn volitans_depth_scan_respects_build_bounds_and_loaded_water() {
+        assert_eq!(
+            depth_column_bounds(10, (0, 16), |_| Some(true), |_| Some(true)),
+            Some((1, 16))
+        );
+        assert_eq!(
+            depth_column_bounds(10, (-64, 320), |y| Some(y < 15), |y| Some(y > 2)),
+            Some((3, 15))
+        );
+        assert_eq!(
+            depth_column_bounds(
+                10,
+                (-64, 320),
+                |y| (y != 12).then_some(true),
+                |_| Some(true)
+            ),
+            None
+        );
+        assert_eq!(
+            depth_column_bounds(10, (-64, 320), |_| Some(true), |y| (y != 8).then_some(true)),
+            None
+        );
+    }
+
+    #[test]
+    fn volitans_failed_depth_route_retains_target_without_replacement() {
+        let original = [0.5, 10.5, 0.5];
+        let replacement = [4.5, 8.5, 0.5];
+        let mut depth = Depth {
+            target: Some(original),
+            ..Depth::default()
+        };
+        assert!(!depth.replace_failed_target(None));
+        assert_eq!(depth.target, Some(original));
+        assert!(!depth.replace_failed_target(Some(original)));
+        assert!(depth.replace_failed_target(Some(replacement)));
+        assert_eq!(depth.target, Some(replacement));
+    }
 
     #[test]
     fn varasuchus_sleep_refusal_covers_both_transitions() {
