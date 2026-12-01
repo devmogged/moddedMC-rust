@@ -740,6 +740,7 @@ pub(super) fn attach_chain(
     conveyor: Pos,
     angle: f32,
     flipped: bool,
+    connection: Option<[i32; 3]>,
 ) -> bool {
     let Some((before, mut port)) = snapshot(world, pos) else {
         return false;
@@ -748,16 +749,42 @@ pub(super) fn attach_chain(
         return false;
     }
     let relative = crate::logistics_chain::difference(pos, conveyor);
-    if relative.iter().any(|v| v.abs() > 7) || relative.iter().map(|v| v * v).sum::<i32>() > 49 {
+    if connection.is_none()
+        && (relative.iter().any(|v| v.unsigned_abs() > 7)
+            || relative.iter().map(|v| v * v).sum::<i32>() > 49)
+    {
         return false;
     }
     port.target = Some(ChainTarget {
         kind: "create:chain_conveyor".into(),
         relative_pos: fastnbt::IntArray::new(relative.to_vec()),
         chain_pos: angle,
-        connection: None,
+        connection: connection.map(|step| fastnbt::IntArray::new(step.to_vec())),
         flipped,
     });
+    mutate(world, pos, &before, &port)
+}
+
+/// Swap the stored chain endpoint after a direction change, without changing
+/// the package inventory or a subsequently edited target.
+pub(super) fn reverse_chain_target(
+    world: World<'_>,
+    pos: Pos,
+    expected: &ChainTarget,
+    relative: [i32; 3],
+    connection: [i32; 3],
+    chain_pos: f32,
+) -> bool {
+    let Some((before, mut port)) = snapshot(world, pos) else {
+        return false;
+    };
+    let Some(target) = port.target.as_mut().filter(|target| *target == expected) else {
+        return false;
+    };
+    target.relative_pos = fastnbt::IntArray::new(relative.to_vec());
+    target.connection = Some(fastnbt::IntArray::new(connection.to_vec()));
+    target.chain_pos = chain_pos;
+    target.flipped = !target.flipped;
     mutate(world, pos, &before, &port)
 }
 

@@ -124,7 +124,14 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   network, refunds the chain cost in survival, and drops travelling packages
   with their original components. The released mid-span wrench targeting
   still needs the companion interaction.
-  Still missing: straight-chain target selection, full animation and anticipation,
+  Straight-chain Frogport targets can be selected via both connected endpoints.
+  Packages addressed to the port transfer mid-span; reversing rotation moves the
+  target to the opposite endpoint and preserves the target and delivered contents
+  across restart. `create-logistics-chain-straight.txt` and the original chain
+  regression passed with package SHA-256
+  `918C8C8800BA0F2352480FA7A74747518679E5127AFC29424626067A33E5917B`.
+  The released direct mid-span selection still needs the companion interaction.
+  Still missing: full animation and anticipation,
   rendered chains/packages, riding, adjacent source
   pulling and physical package entities. No crash-atomic claim is made.
 - Stock gameplay slice: 56 additional states (350/1,200 total), persisted
