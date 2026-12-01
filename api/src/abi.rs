@@ -2293,7 +2293,8 @@ pub struct ContainerTransferV1 {
 pub const PLAYER_ITEM_TRANSACTION: &str = "moddedmc:player_item_transaction";
 
 /// A physical player inventory slot, with full saved stack NBT on either
-/// side. Empty bytes denote an empty slot. Slots 0..=35 and 40 only.
+/// side. Empty bytes denote an empty slot. Armor slots 36..=39 require
+/// compare_equipped.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct PlayerSlotEdit {
@@ -2320,6 +2321,14 @@ pub struct PlayerItemTransactionV1 {
     /// one live transaction. False means nothing changed. No cross-file
     /// crash durability; the mod owns the interpretation of its entity NBT.
     pub compare: unsafe extern "C" fn(
+        world: WorldRef,
+        player: EntityRef,
+        slots: *const PlayerSlotEdit,
+        count: usize,
+        entity: *const ContentEntityEdit,
+    ) -> bool,
+    /// As compare, with physical armor slots 36..=39 also supported.
+    pub compare_equipped: unsafe extern "C" fn(
         world: WorldRef,
         player: EntityRef,
         slots: *const PlayerSlotEdit,

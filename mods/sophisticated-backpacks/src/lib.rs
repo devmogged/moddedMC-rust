@@ -1427,11 +1427,6 @@ fn key_action(world: World<'_>, player: Entity<'_>, _: &str, phase: u8) {
     let Some(requester) = player.as_player() else {
         return;
     };
-    // The live player transaction covers main inventory and offhand, not armor.
-    if slot == 38 {
-        requester.action_bar("Open a new equipped backpack in your hand first.");
-        return;
-    }
     let Ok(transactions) = player_transactions::require() else {
         requester.action_bar("Backpack carrier initialization is unavailable.");
         return;
@@ -1447,7 +1442,7 @@ fn key_action(world: World<'_>, player: Entity<'_>, _: &str, phase: u8) {
         requester.action_bar("Backpack carrier could not be initialized.");
         return;
     };
-    if transactions.compare(
+    if transactions.compare_equipped(
         world,
         player,
         &[SlotEdit {
@@ -1510,6 +1505,7 @@ impl Mod for Backpacks {
         interaction::require()?.require_extension(InteractionExtension::BlockUse)?;
         items::require_defaults()?;
         player_actions::require()?;
+        player_transactions::require()?.require_equipment()?;
         let menus = inventory_menu::require_managed()?;
         menus.require_limits()?;
         let _ = HOST.set(Host {
