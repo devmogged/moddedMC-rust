@@ -373,6 +373,21 @@ mod combat_history_tests {
     }
 
     #[test]
+    fn villager_merchant_requires_complete_prefix() {
+        for size in [400, 408, 416, 424, 432] {
+            let mobs = Mobs(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert_eq!(
+                mobs.require_extension(MobsExtension::VillagerMerchant)
+                    .is_ok(),
+                size == 432
+            );
+        }
+    }
+
+    #[test]
     fn pets_seats_requires_complete_prefix() {
         for size in [248, 256, 264, 272, 280] {
             let mobs = Mobs(InterfacePrefix {
