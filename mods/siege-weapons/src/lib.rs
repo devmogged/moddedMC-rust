@@ -2,15 +2,12 @@
 //! Upstream is ARR; this crate contains independently authored mechanics and
 //! uses only vanilla client models and the published moddedMC ABI.
 
+mod cart_inventory;
 mod physics;
 
 use std::{
     collections::BTreeMap,
-    hash::{Hash, Hasher},
-    sync::{
-        Mutex, OnceLock,
-        atomic::{AtomicU64, Ordering},
-    },
+    sync::{Mutex, OnceLock},
 };
 
 use moddedmc_api::{
@@ -18,7 +15,8 @@ use moddedmc_api::{
     abi::{
         BlockUpdate, ENTITY_ALIVE, ENTITY_LIVING, ENTITY_NO_PHYSICS, ENTITY_PLAYER,
         ENTITY_PUSH_IGNORED, PLAYER_INPUT_BACKWARD, PLAYER_INPUT_FORWARD, PLAYER_INPUT_JUMP,
-        PLAYER_INPUT_LEFT, PLAYER_INPUT_RIGHT, PLAYER_INPUT_SNEAK, UPDATE_ALL,
+        PLAYER_INPUT_LEFT, PLAYER_INPUT_RIGHT, PLAYER_INPUT_SNEAK, UNLOADED_STATE, UPDATE_ALL,
+        UPDATE_FROM_NEIGHBOR_SHAPES,
     },
     block_displays::{self, BlockDisplay, BlockDisplays},
     content::{self, Block, BlockMaterial, Content, State, World, WorldExtension},
@@ -27,10 +25,12 @@ use moddedmc_api::{
         self, Interaction, InteractionExtension, ItemUse, ItemUsePhase, ItemUseResult, UseOnBlock,
         UseResult,
     },
+    inventory_menu::{self, Managed, MenuKind},
     items::{self, Item, Items},
     mobs::{self, Mobs, MobsExtension},
     native_entity::{self, ActorKind, Actors, Event, Phase, Spawn},
     saved_data::{self, Key, SavedData},
+    stacks::{self, ItemStacks},
 };
 use serde::{Deserialize, Serialize};
 
@@ -56,7 +56,6 @@ static APIS: OnceLock<Apis> = OnceLock::new();
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
 static MACHINE_CACHE: OnceLock<Mutex<BTreeMap<String, MachineRecord>>> = OnceLock::new();
 static VISUALS: OnceLock<Mutex<BTreeMap<[u8; 16], VisualSet>>> = OnceLock::new();
-static NEXT_ACTOR: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Clone, Copy)]
 struct Apis {
@@ -68,6 +67,8 @@ struct Apis {
     actors: Actors,
     displays: BlockDisplays,
     saved: SavedData,
+    stacks: ItemStacks,
+    cart_menus: Managed,
 }
 
 #[derive(Clone, Copy)]
@@ -75,6 +76,8 @@ struct Runtime {
     apis: Apis,
     actor_kind: ActorKind,
     machine_index: Key,
+    cart_inventory_key: Key,
+    cart_menu: MenuKind,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -110,11 +113,15 @@ impl Mod for SiegeWeapons {
         content.require_block_material()?;
         for extension in [
             WorldExtension::CollisionShape,
+            WorldExtension::CompareState,
+            WorldExtension::DescribeState,
             WorldExtension::Destroy,
             WorldExtension::Dimension,
             WorldExtension::FaceSturdy,
             WorldExtension::FluidId,
             WorldExtension::GameTime,
+            WorldExtension::MovementProperties,
+            WorldExtension::NeighborShapes,
             WorldExtension::Survival,
         ] {
             content.require_extension(extension)?;
@@ -148,6 +155,8 @@ impl Mod for SiegeWeapons {
             actors,
             displays,
             saved,
+            stacks: stacks::require()?,
+            cart_menus: inventory_menu::require_managed()?,
         });
         Ok(())
     }
@@ -156,6 +165,15 @@ impl Mod for SiegeWeapons {
         let apis = *APIS.get().ok_or(RegistrationError::InvalidDefinition)?;
         let actor_kind = apis.actors.register(registry, on_actor)?;
         let machine_index = apis.saved.register(registry, MACHINE_INDEX_KEY)?;
+        let cart_inventory_key = apis.saved.register(registry, "cart_inventories")?;
+        let cart_menu = apis.cart_menus.register(
+            registry,
+            cart_inventory::changed,
+            cart_inventory::action,
+            cart_inventory::valid,
+            cart_inventory::accepts,
+            cart_inventory::route,
+        )?;
 
         let states = [State {
             properties: "",
@@ -267,6 +285,8 @@ impl Mod for SiegeWeapons {
             apis,
             actor_kind,
             machine_index,
+            cart_inventory_key,
+            cart_menu,
         });
         Ok(())
     }
@@ -390,63 +410,60 @@ fn on_actor(event: Event<'_>) -> bool {
                                 .entities
                                 .with_entity(event.world, id, |rider| {
                                     let view = rider.view()?;
-                                    let flags = runtime.apis.mobs.player_input(rider).unwrap_or(0);
-                                    Some((
-                                        view.yaw,
-                                        view.pitch,
-                                        flags,
-                                        runtime.apis.mobs.uuid(rider).unwrap_or([0; 16]),
-                                    ))
+                                    if view.kind & ENTITY_PLAYER == 0
+                                        || rider.flags() & ENTITY_ALIVE == 0
+                                    {
+                                        return None;
+                                    }
+                                    let flags = runtime.apis.mobs.player_input(rider)?;
+                                    let shooter = runtime.apis.mobs.uuid(rider)?;
+                                    (shooter != [0; 16])
+                                        .then_some((view.yaw, view.pitch, flags, shooter))
                                 })
                                 .flatten()
                         });
                         let (trigger, shooter) = if let Some((yaw, pitch, flags, shooter)) = control
                         {
                             let _ = machine.set_aim(yaw, pitch);
-                            if flags & PLAYER_INPUT_SNEAK == 0 {
-                                if let Some(range) = machine.adjust_range_from_input(flags)
-                                    && range.fract() == 0.0
-                                    && let Some(driver) = driver
-                                {
-                                    let _ = runtime.apis.entities.with_entity(
-                                        event.world,
-                                        driver,
-                                        |rider| {
-                                            runtime.apis.mobs.message(
-                                                rider,
-                                                &format!("Catapult range: {range:.0}%"),
-                                                true,
-                                            )
-                                        },
-                                    );
-                                }
-                                let direction = match (
-                                    flags & PLAYER_INPUT_FORWARD != 0,
-                                    flags & PLAYER_INPUT_BACKWARD != 0,
-                                ) {
-                                    (true, false) => 1.0,
-                                    (false, true) => -1.0,
-                                    _ => 0.0,
-                                };
-                                if direction != 0.0 {
-                                    let speed = if machine.kind() == WeaponKind::Catapult {
-                                        0.045
-                                    } else {
-                                        0.075
-                                    };
-                                    let yaw_radians = f64::from(yaw).to_radians();
-                                    let distance = speed * direction;
-                                    event.actor.entity.move_by([
-                                        -yaw_radians.sin() * distance,
-                                        0.0,
-                                        yaw_radians.cos() * distance,
-                                    ]);
-                                }
+                            if flags & PLAYER_INPUT_SNEAK == 0
+                                && let Some(range) = machine.adjust_range_from_input(flags)
+                                && range.fract() == 0.0
+                                && let Some(driver) = driver
+                            {
+                                let _ = runtime.apis.entities.with_entity(
+                                    event.world,
+                                    driver,
+                                    |rider| {
+                                        runtime.apis.mobs.message(
+                                            rider,
+                                            &format!("Catapult range: {range:.0}%"),
+                                            true,
+                                        )
+                                    },
+                                );
                             }
                             (Some(flags & PLAYER_INPUT_JUMP != 0), shooter)
                         } else {
                             (None, [0; 16])
                         };
+                        let movement =
+                            control.filter(|(_, _, flags, _)| flags & PLAYER_INPUT_SNEAK == 0);
+                        let motion = machine.movement(
+                            movement.map_or(0, |(_, _, flags, _)| flags),
+                            movement.is_some(),
+                        );
+                        if motion[0] != 0.0 || motion[2] != 0.0 {
+                            event.actor.entity.move_by(motion);
+                        }
+                        // The host may clip movement against blocks. Launch and
+                        // save from the actual post-movement carrier location.
+                        let moved_position = event
+                            .actor
+                            .entity
+                            .view()
+                            .map_or(position, |view| view.position);
+                        let position_changed = position_changed || moved_position != position;
+                        let position = moved_position;
                         let launch_height = if machine.kind() == WeaponKind::Catapult {
                             3.75
                         } else {
@@ -456,17 +473,62 @@ fn on_actor(event: Event<'_>) -> bool {
                         let was_ready = machine.ready_for_ammunition();
                         let shots = machine.tick_with_input(trigger, origin, shooter);
                         let draw_finished = !was_ready && machine.ready_for_ammunition();
-                        let record = MachineRecord {
+                        let mut record = MachineRecord {
                             dimension,
                             position,
-                            machine: machine.clone(),
+                            machine,
                         };
-                        cache_insert(key.clone(), record);
-                        if machine.revision != previous_revision || position_changed {
-                            let _ = persist_cache(runtime, event.world);
-                        }
-                        if let Some(data) = encode_actor(&ActorData::Machine(machine)) {
-                            let _ = event.actor.set_data(&data);
+                        cache_insert(key.clone(), record.clone());
+                        let index_saved = if record.machine.revision != previous_revision
+                            || position_changed
+                            || !shots.is_empty()
+                        {
+                            persist_cache(runtime, event.world)
+                        } else {
+                            true
+                        };
+                        let actor_saved = encode_actor(&ActorData::Machine(record.machine.clone()))
+                            .is_some_and(|data| event.actor.set_data(&data));
+                        if !shots.is_empty() {
+                            let count = shots.len();
+                            // Publish consumption before spawning anything. A
+                            // failed publication must not produce projectiles.
+                            let accepted = record.machine.emit_shots(
+                                shots,
+                                index_saved && actor_saved,
+                                |shot| {
+                                    spawn_projectile(runtime, event.world, shot, event.actor.uuid)
+                                },
+                            );
+                            if accepted == 0 {
+                                cache_insert(key.clone(), record.clone());
+                                let restored_index = persist_cache(runtime, event.world);
+                                let restored_actor =
+                                    encode_actor(&ActorData::Machine(record.machine.clone()))
+                                        .is_some_and(|data| event.actor.set_data(&data));
+                                if !restored_index || !restored_actor {
+                                    moddedmc_api::warn(
+                                        "siegeweapons: failed to publish restored loaded round",
+                                    );
+                                }
+                                if let Some(driver) = driver {
+                                    let _ = runtime.apis.entities.with_entity(
+                                        event.world,
+                                        driver,
+                                        |rider| {
+                                            runtime.apis.mobs.message(
+                                                rider,
+                                                "Shot rejected; ammunition remains loaded.",
+                                                true,
+                                            )
+                                        },
+                                    );
+                                }
+                            } else if accepted < count {
+                                moddedmc_api::warn(
+                                    "siegeweapons: partial cluster launch; round spent",
+                                );
+                            }
                         }
                         if draw_finished && let Some(driver) = driver {
                             let _ =
@@ -488,15 +550,6 @@ fn on_actor(event: Event<'_>) -> bool {
                                 event.actor.uuid,
                                 position,
                                 &record.machine,
-                            );
-                        }
-                        for (index, shot) in shots.into_iter().enumerate() {
-                            spawn_projectile(
-                                runtime,
-                                event.world,
-                                shot,
-                                event.actor.uuid,
-                                index as u64,
                             );
                         }
                     }
@@ -522,6 +575,9 @@ fn on_actor(event: Event<'_>) -> bool {
                         return true;
                     }
                     if event.phase == Phase::Loaded {
+                        if cart.kind == CartKind::SmallHorse {
+                            cart_inventory::loaded(event.world, event.actor.uuid);
+                        }
                         let position = event
                             .actor
                             .entity
@@ -583,10 +639,14 @@ fn on_actor(event: Event<'_>) -> bool {
             }
         }
         Phase::Unloaded => {
+            cart_inventory::unloaded(event.world, event.actor.uuid);
             clear_visuals(runtime, event.world, event.actor.uuid);
             true
         }
         Phase::Removed => {
+            // Keep the authoritative item archive if the cart is destroyed.
+            // Atomic archive-to-world drops need a separate host operation.
+            cart_inventory::unloaded(event.world, event.actor.uuid);
             clear_visuals(runtime, event.world, event.actor.uuid);
             let mut records = cache_snapshot();
             if records.remove(&key).is_some() {
@@ -671,9 +731,7 @@ fn place_weapon(ctx: &mut UseOnBlock<'_>) -> UseResult {
     let Some(data) = encode_actor(&actor_data) else {
         return UseResult::Fail;
     };
-    let tick = ctx.world.game_time().unwrap_or_default() as u64;
-    let nonce = tick ^ NEXT_ACTOR.fetch_add(1, Ordering::Relaxed);
-    let uuid = actor_uuid(owner, position, nonce);
+    let uuid = new_actor_uuid();
     let key = uuid_key(&uuid);
     let mut records = cache_snapshot();
     if let ActorData::Machine(machine) = &actor_data {
@@ -754,35 +812,39 @@ fn use_cart_actor(runtime: Runtime, event: Event<'_>, cart: &mut Cart) {
             })
             .flatten()
     });
-    if cart.kind == CartKind::SmallHorse
-        && flags & PLAYER_INPUT_SNEAK != 0
-        && let Some(horse) = horse
-    {
-        let _ = runtime
-            .apis
-            .entities
-            .with_entity(event.world, horse, |entity| entity.stop_riding());
-        let _ = cart.set_horse_attached(false);
-        player.action_bar("Horse detached from the cart.");
-        if let Some(data) = encode_actor(&ActorData::Cart(cart.clone())) {
-            let _ = event.actor.set_data(&data);
+    if flags & PLAYER_INPUT_SNEAK != 0 {
+        if cart.kind != CartKind::SmallHorse {
+            // The release's transport cart has no inventory GUI.
+            return;
+        }
+        if let Some(horse) = horse {
+            let detached = runtime
+                .apis
+                .entities
+                .with_entity(event.world, horse, |entity| entity.stop_riding())
+                .unwrap_or(false);
+            if !detached {
+                return;
+            }
+            let _ = cart.set_horse_attached(false);
+            player.action_bar("Horse detached from the cart.");
+            if let Some(data) = encode_actor(&ActorData::Cart(cart.clone())) {
+                let _ = event.actor.set_data(&data);
+            }
+            return;
+        }
+        cart_inventory::loaded(event.world, event.actor.uuid);
+        if !cart_inventory::open(runtime, event.world, event.actor.uuid, &player) {
+            player.action_bar("Cart inventory is unavailable.");
         }
         return;
     }
     if cart.kind == CartKind::SmallHorse
         && horse.is_none()
-        && let Some(view) = event.actor.entity.view()
+        && let (Some(view), Some(body)) = (event.actor.entity.view(), event.actor.entity.body())
     {
-        let min = [
-            view.position[0] - 3.5,
-            view.position[1] - 2.0,
-            view.position[2] - 3.5,
-        ];
-        let max = [
-            view.position[0] + 3.5,
-            view.position[1] + 2.0,
-            view.position[2] + 3.5,
-        ];
+        let min = body.min.map(|axis| axis - 3.5);
+        let max = body.max.map(|axis| axis + 3.5);
         let nearest = runtime
             .apis
             .entities
@@ -799,7 +861,11 @@ fn use_cart_actor(runtime: Runtime, event: Event<'_>, cart: &mut Cart) {
                     .apis
                     .entities
                     .with_entity(event.world, id, |entity| {
-                        if !is_horse_type(entity.type_id()) || entity.vehicle().is_some() {
+                        if !is_horse_type(entity.type_id())
+                            || entity.flags() & ENTITY_ALIVE == 0
+                            || entity.vehicle().is_some()
+                            || !runtime.apis.mobs.passengers(entity).is_empty()
+                        {
                             return None;
                         }
                         let position = entity.view()?.position;
@@ -896,25 +962,60 @@ fn use_siege_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
         records = read_machines(runtime, ctx.world);
         cache_replace(records.clone());
     }
-    let nearest = records
+    let nearby: Vec<_> = records
         .iter()
         .filter(|(_, record)| record.dimension == dimension)
         .filter(|(_, record)| record.machine.health > 0.0)
         .filter_map(|(key, record)| {
-            let dx = record.position[0] - view.position[0];
-            let dy = record.position[1] - view.position[1];
-            let dz = record.position[2] - view.position[2];
-            let distance = dx * dx + dy * dy + dz * dz;
-            (distance <= 36.0).then_some((key.clone(), distance))
+            // The index also contains unloaded weapons. Resolve the carrier
+            // before spending ammunition and use its actual current position.
+            let cached_distance = squared_distance(record.position, view.position);
+            if cached_distance > 64.0 {
+                return None;
+            }
+            let uuid = u128::from_str_radix(key, 16).ok()?.to_be_bytes();
+            let id = runtime.apis.mobs.by_uuid(ctx.world, &uuid)?;
+            let position = runtime
+                .apis
+                .entities
+                .with_entity(ctx.world, id, |actor| {
+                    (actor.type_id() == "minecraft:interaction")
+                        .then(|| actor.view())
+                        .flatten()
+                        .map(|view| view.position)
+                })
+                .flatten()?;
+            let distance = squared_distance(position, view.position);
+            (distance <= 36.0).then_some((key.clone(), distance, position))
         })
-        .min_by(|a, b| a.1.total_cmp(&b.1));
-    let Some((key, _)) = nearest else {
+        .collect();
+    if nearby.is_empty() {
         ctx.action_bar("No siege weapon within six blocks.");
+        return ItemUseResult::Handled;
+    }
+    let nearest = nearby
+        .into_iter()
+        .filter(|(key, _, _)| {
+            let machine = &records[key].machine;
+            if let Some(ammunition) = ammo {
+                ammunition.valid_for(machine.kind()) && machine.ready_for_ammunition()
+            } else {
+                machine.health < machine.kind().max_health()
+            }
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
+    let Some((key, _, position)) = nearest else {
+        ctx.action_bar(if repair {
+            "This weapon cannot be repaired further."
+        } else {
+            "This ammunition does not fit the weapon or it is not ready to load."
+        });
         return ItemUseResult::Handled;
     };
     let Some(record) = records.get_mut(&key) else {
         return ItemUseResult::Handled;
     };
+    record.position = position;
     let changed = if let Some(ammunition) = ammo {
         record.machine.load_ammunition(ammunition)
     } else {
@@ -943,6 +1044,10 @@ fn use_siege_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
         "Ammunition loaded."
     });
     ItemUseResult::Handled
+}
+
+fn squared_distance(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
 }
 
 struct VisualPart {
@@ -1271,6 +1376,10 @@ fn clear_visuals(runtime: Runtime, world: World<'_>, uuid: [u8; 16]) {
     }
 }
 
+fn is_water_fluid(id: &str) -> bool {
+    matches!(id, "minecraft:water" | "minecraft:flowing_water")
+}
+
 fn tick_projectile(
     runtime: Runtime,
     world: World<'_>,
@@ -1315,9 +1424,7 @@ fn tick_projectile(
         y: previous[1].floor() as i32,
         z: previous[2].floor() as i32,
     };
-    let in_water = world
-        .fluid_id(cell)
-        .is_some_and(|fluid| fluid == "minecraft:water");
+    let in_water = world.fluid_id(cell).as_deref().is_some_and(is_water_fluid);
     if !projectile.advance(in_water) {
         actor.entity.discard();
         return false;
@@ -1364,7 +1471,8 @@ fn tick_projectile(
                 .mobs
                 .uuid(target)
                 .unwrap_or_else(|| (target.id() as u128).to_le_bytes());
-            if projectile.is_friendly(target_id) || projectile.hit_entities.contains(&target_id) {
+            if projectile.is_launch_crew(target_id) || projectile.hit_entities.contains(&target_id)
+            {
                 return None;
             }
             let body = target.body()?;
@@ -1376,8 +1484,14 @@ fn tick_projectile(
     }
     // Collision order must depend on geometry, not the host's entity iteration order.
     hits.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-    let shooter = runtime.apis.mobs.by_uuid(world, &projectile.owner);
-    for (_, target_id, target) in hits {
+    let causing = runtime
+        .apis
+        .mobs
+        .by_uuid(world, &projectile.causing_owner());
+    for (fraction, target_id, target) in hits {
+        // Both release entity-hit overrides return early when their owner
+        // cannot be resolved. This also applies to nonliving siege targets.
+        let Some(shooter) = causing else { break };
         let damage = projectile.impact_damage(speed);
         let damage_type = if projectile.ammunition == Ammunition::BallistaBolt {
             "minecraft:arrow"
@@ -1385,35 +1499,48 @@ fn tick_projectile(
             "minecraft:mob_projectile"
         };
         let hurt = match target {
-            ProjectileTarget::Machine(key) => damage_machine_direct(runtime, world, &key, damage),
-            ProjectileTarget::Living(id) => shooter.is_some_and(|shooter| {
-                runtime
-                    .apis
-                    .entities
-                    .with_entity(world, shooter, |owner| {
-                        runtime
-                            .apis
-                            .entities
-                            .with_entity(world, id, |target| {
-                                runtime
-                                    .apis
-                                    .mobs
-                                    .hurt_from(target, actor.entity, owner, damage_type, damage)
-                                    .unwrap_or(false)
-                            })
-                            .unwrap_or(false)
-                    })
-                    .unwrap_or(false)
-            }),
+            ProjectileTarget::Machine(key) => {
+                damage_machine_direct(runtime, world, &key, damage).then_some(true)
+            }
+            ProjectileTarget::Living(id) => runtime
+                .apis
+                .entities
+                .with_entity(world, shooter, |owner| {
+                    runtime
+                        .apis
+                        .entities
+                        .with_entity(world, id, |target| {
+                            runtime.apis.mobs.hurt_from(
+                                target,
+                                actor.entity,
+                                owner,
+                                damage_type,
+                                damage,
+                            )
+                        })
+                        .flatten()
+                })
+                .flatten(),
         };
-        if !hurt {
-            continue;
+        if hurt == Some(false) && projectile.ammunition == Ammunition::BallistaBolt {
+            if !projectile.bounce(previous, incoming, fraction) {
+                if let Some(stack) = bolt_stack() {
+                    let _ = runtime
+                        .apis
+                        .stacks
+                        .spawn(world, projectile.position, [0.0; 3], &stack);
+                }
+                actor.entity.discard();
+                return false;
+            }
+            actor.entity.set_position(projectile.position);
+            if let Some(data) = encode_actor(&ActorData::Projectile(projectile.clone())) {
+                let _ = actor.set_data(&data);
+            }
+            return true;
         }
-        let _ = projectile.mark_hit(target_id);
-        if projectile.ammunition == Ammunition::BallistaBolt {
-            projectile.hit_count = projectile.hit_count.saturating_add(1);
-        } else {
-            let _ = projectile.damage_for_next_hit();
+        if !projectile.record_entity_contact(target_id, hurt) {
+            continue;
         }
         if projectile.hit_count >= 64
             || (projectile.ammunition == Ammunition::BallistaBolt && projectile.hit_count >= 2)
@@ -1424,6 +1551,12 @@ fn tick_projectile(
     }
     if let Some(contact) = block {
         if !contact.loaded {
+            // Resolve the known prefix first, but never keep an expired
+            // submerged shot alive merely because the remaining path is unloaded.
+            if projectile.expires_after_sweep(in_water) {
+                actor.entity.discard();
+                return false;
+            }
             projectile.defer_step(previous, incoming);
             if let Some(data) = encode_actor(&ActorData::Projectile(projectile.clone())) {
                 let _ = actor.set_data(&data);
@@ -1441,7 +1574,11 @@ fn tick_projectile(
             }
             return true;
         }
-        projectile_impact(runtime, world, hit, projectile, in_water);
+        projectile_impact(runtime, world, actor, hit, projectile, in_water);
+        actor.entity.discard();
+        return false;
+    }
+    if projectile.expires_after_sweep(in_water) {
         actor.entity.discard();
         return false;
     }
@@ -1452,45 +1589,95 @@ fn tick_projectile(
     true
 }
 
+fn bolt_stack() -> Option<Vec<u8>> {
+    #[derive(Serialize)]
+    struct BoltStack<'a> {
+        id: &'a str,
+        count: i32,
+    }
+    fastnbt::to_bytes(&BoltStack {
+        id: BALLISTA_BOLT,
+        count: 1,
+    })
+    .ok()
+}
+
+/// The recovered bolt carries no component patch. Only a plain stack of the
+/// same registered item can accept it; use the host's decoded stack limit.
+fn plain_bolt_merge_room(bytes: &[u8], info: moddedmc_api::stacks::StackInfo) -> bool {
+    use fastnbt::Value;
+
+    if info.count == 0 || info.count >= info.max_count {
+        return false;
+    }
+    let Ok(nbt) = fastnbt::from_bytes::<BTreeMap<String, Value>>(bytes) else {
+        return false;
+    };
+    matches!(nbt.get("id"), Some(Value::String(id)) if id == BALLISTA_BOLT)
+        && nbt
+            .get("components")
+            .is_none_or(|value| matches!(value, Value::Compound(map) if map.is_empty()))
+}
+
 fn recover_bolt(
     runtime: Runtime,
     world: World<'_>,
     actor: native_entity::Actor<'_>,
     position: [f64; 3],
 ) -> bool {
-    #[derive(Serialize)]
-    struct BoltStack<'a> {
-        id: &'a str,
-        count: i32,
-    }
-    let Ok(stack) = fastnbt::to_bytes(&BoltStack {
-        id: BALLISTA_BOLT,
-        count: 1,
-    }) else {
+    let Some(stack) = bolt_stack() else {
         return false;
     };
     let min = position.map(|v| v - 0.25);
     let max = position.map(|v| v + 0.25);
-    runtime.apis.entities.entities_matching(world, min, max, actor.entity.id(), ENTITY_NO_PHYSICS | ENTITY_PUSH_IGNORED)
+    runtime
+        .apis
+        .entities
+        .entities_matching(
+            world,
+            min,
+            max,
+            actor.entity.id(),
+            ENTITY_NO_PHYSICS | ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
-        .any(|id| runtime.apis.entities.with_entity(world, id, |target| {
-            if !target.view().is_some_and(|view| view.kind & ENTITY_PLAYER != 0)
-                || target.flags() & ENTITY_ALIVE == 0
-                || runtime.apis.mobs.game_mode(target) == Some(3)
-            {
-                return false;
-            }
-            // Vanilla pickup leaves the arrow embedded when the inventory is full.
-            let room = (0..36).any(|slot| match target.player_inventory_item(slot) {
-                None => true,
-                Some(id) if id == BALLISTA_BOLT => target.player_inventory_stack(slot)
-                    .and_then(|bytes| fastnbt::from_bytes::<BTreeMap<String, fastnbt::Value>>(&bytes).ok())
-                    .is_some_and(|nbt| matches!(nbt.get("count"), Some(fastnbt::Value::Int(count)) if *count < 64)
-                        && nbt.get("components").is_none_or(|value| matches!(value, fastnbt::Value::Compound(map) if map.is_empty()))),
-                _ => false,
-            });
-            room && runtime.apis.interaction.give(target, &stack)
-        }).unwrap_or(false))
+        .any(|id| {
+            runtime
+                .apis
+                .entities
+                .with_entity(world, id, |target| {
+                    if !target
+                        .view()
+                        .is_some_and(|view| view.kind & ENTITY_PLAYER != 0)
+                        || target.flags() & ENTITY_ALIVE == 0
+                        || runtime.apis.mobs.game_mode(target) == Some(3)
+                    {
+                        return false;
+                    }
+                    // Vanilla insertion may merge into an occupied matching offhand,
+                    // but an empty offhand is not an available main-inventory slot.
+                    // shortcut: the host's give is offer-or-drop, not atomic
+                    // no-overflow insertion; a concurrent inventory change can race
+                    // this preflight until the host exposes the latter operation.
+                    let room = (0..36).chain(std::iter::once(40)).any(|slot| {
+                        match target.player_inventory_item(slot) {
+                            None => slot < 36,
+                            Some(id) if id == BALLISTA_BOLT => {
+                                target.player_inventory_stack(slot).is_some_and(|bytes| {
+                                    runtime
+                                        .apis
+                                        .stacks
+                                        .info(&bytes)
+                                        .is_some_and(|info| plain_bolt_merge_room(&bytes, info))
+                                })
+                            }
+                            _ => false,
+                        }
+                    });
+                    room && runtime.apis.interaction.give(target, &stack)
+                })
+                .unwrap_or(false)
+        })
 }
 
 #[derive(Clone, Copy)]
@@ -1551,6 +1738,7 @@ fn block_hit(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> Option<BlockCont
 fn projectile_impact(
     runtime: Runtime,
     world: World<'_>,
+    actor: native_entity::Actor<'_>,
     position: Pos,
     projectile: &Projectile,
     in_water: bool,
@@ -1568,6 +1756,10 @@ fn projectile_impact(
     }
     let radius = f64::from(projectile.blast_power);
     if radius > 0.0 {
+        let causing = runtime
+            .apis
+            .mobs
+            .by_uuid(world, &projectile.causing_owner());
         let min = [center[0] - radius, center[1] - radius, center[2] - radius];
         let max = [center[0] + radius, center[1] + radius, center[2] + radius];
         for id in runtime.apis.entities.entities_matching(
@@ -1587,7 +1779,7 @@ fn projectile_impact(
                     .mobs
                     .uuid(target)
                     .unwrap_or_else(|| (target.id() as u128).to_le_bytes());
-                if projectile.is_friendly(uuid) {
+                if projectile.is_launch_crew(uuid) {
                     return;
                 }
                 let distance = ((view.position[0] - center[0]).powi(2)
@@ -1600,7 +1792,20 @@ fn projectile_impact(
                 let falloff = (1.0 - distance / radius.max(0.1)).max(0.0) as f32;
                 let amount = projectile.blast_power * falloff;
                 if amount > 0.0 {
-                    let _ = target.hurt("minecraft:explosion", amount);
+                    if let Some(causing) = causing {
+                        let _ = runtime.apis.entities.with_entity(world, causing, |owner| {
+                            runtime.apis.mobs.hurt_from(
+                                target,
+                                actor.entity,
+                                owner,
+                                "minecraft:explosion",
+                                amount,
+                            )
+                        });
+                    } else {
+                        // The release's block explosion still runs with a null owner.
+                        let _ = target.hurt("minecraft:explosion", amount);
+                    }
                 }
             });
         }
@@ -1644,10 +1849,36 @@ fn projectile_impact(
     }
 }
 
+/// Return the same vanilla candle/campfire state with only its lit property changed.
+fn lit_fire_target(selector: &str) -> Option<String> {
+    let (name, properties) = selector.split_once('[')?;
+    let name = name.strip_prefix("minecraft:")?;
+    if !matches!(
+        name,
+        "campfire" | "soul_campfire" | "candle" | "candle_cake"
+    ) && !name.ends_with("_candle")
+        && !name.ends_with("_candle_cake")
+    {
+        return None;
+    }
+    let properties = properties.strip_suffix(']')?;
+    if !properties.split(',').any(|p| p == "lit=false")
+        || properties.split(',').any(|p| p == "waterlogged=true")
+    {
+        return None;
+    }
+    Some(selector.replace("lit=false", "lit=true"))
+}
+
 fn ignite_area(runtime: Runtime, world: World<'_>, center: Pos, radius: u8) {
-    let Some(fire) = runtime.apis.content.state("minecraft:fire[age=0]") else {
+    let Some(fire) = runtime.apis.content.state("minecraft:fire") else {
         return;
     };
+    let soul_fire = runtime.apis.content.state("minecraft:soul_fire");
+    let air_states = ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"]
+        .into_iter()
+        .filter_map(|name| runtime.apis.content.state(name))
+        .collect::<Vec<_>>();
     let radius = i32::from(radius);
     for dx in -radius..=radius {
         for dz in -radius..=radius {
@@ -1657,14 +1888,67 @@ fn ignite_area(runtime: Runtime, world: World<'_>, center: Pos, radius: u8) {
                     y: center.y + dy,
                     z: center.z + dz,
                 };
+                let mut state = [UNLOADED_STATE];
+                if !world.read(&[pos], &mut state) || state[0] == UNLOADED_STATE {
+                    continue;
+                }
+                if let Some(lit) = runtime
+                    .apis
+                    .content
+                    .describe_state(state[0])
+                    .and_then(|selector| lit_fire_target(&selector))
+                {
+                    if let Some(next) = runtime.apis.content.state(&lit) {
+                        let _ = world.compare_state(pos, state[0], next);
+                    }
+                    continue;
+                }
+                // Match the release's ordered adjacent placement search. Use
+                // native survival and neighbor-shape checks, never collision
+                // emptiness alone as permission to overwrite a block.
+                for [x, y, z] in [
+                    [0, -1, 0],
+                    [0, 1, 0],
+                    [0, 0, -1],
+                    [0, 0, 1],
+                    [-1, 0, 0],
+                    [1, 0, 0],
+                ] {
+                    let adjacent = Pos {
+                        x: pos.x + x,
+                        y: pos.y + y,
+                        z: pos.z + z,
+                    };
+                    let mut adjacent_state = [UNLOADED_STATE];
+                    if !world.read(&[adjacent], &mut adjacent_state)
+                        || !air_states.contains(&adjacent_state[0])
+                    {
+                        continue;
+                    }
+                    let next = soul_fire
+                        .filter(|&soul| world.can_survive(adjacent, soul) == Some(true))
+                        .unwrap_or(fire);
+                    if world.can_survive(adjacent, next) == Some(true)
+                        && world.write_with_neighbor_shapes(&[BlockUpdate {
+                            position: adjacent,
+                            state: next,
+                            flags: UPDATE_ALL | UPDATE_FROM_NEIGHBOR_SHAPES,
+                        }]) == 1
+                    {
+                        break;
+                    }
+                }
                 let below = Pos {
                     x: pos.x,
                     y: pos.y - 1,
                     z: pos.z,
                 };
                 if world
-                    .collision_shape(pos)
-                    .is_some_and(|shape| shape.is_empty())
+                    .block_movement_properties(pos)
+                    .is_some_and(|properties| {
+                        properties.replaceable && !properties.has_block_entity
+                    })
+                    && world.fluid_id(pos).as_deref() == Some("minecraft:empty")
                     && world.face_sturdy(below, 1)
                     && world.can_survive(pos, fire) == Some(true)
                 {
@@ -1799,20 +2083,15 @@ fn segment_aabb_hit(
     Some(enter)
 }
 
-fn spawn_projectile(runtime: Runtime, world: World<'_>, shot: Shot, parent: [u8; 16], index: u64) {
+fn spawn_projectile(runtime: Runtime, world: World<'_>, shot: Shot, parent: [u8; 16]) -> bool {
     let Some(mut projectile) = Projectile::new(shot) else {
-        return;
+        return false;
     };
     projectile.source_machine = Some(parent);
     let Some(data) = encode_actor(&ActorData::Projectile(projectile)) else {
-        return;
+        return false;
     };
-    let tick = world.game_time().unwrap_or_default() as u64;
-    let uuid = actor_uuid(
-        parent,
-        shot.origin,
-        tick ^ index.wrapping_add(NEXT_ACTOR.fetch_add(1, Ordering::Relaxed)),
-    );
+    let uuid = new_actor_uuid();
     let spawn = Spawn {
         uuid,
         position: shot.origin,
@@ -1821,10 +2100,10 @@ fn spawn_projectile(runtime: Runtime, world: World<'_>, shot: Shot, parent: [u8;
         physics: false,
         data: &data,
     };
-    let _ = runtime
+    runtime
         .apis
         .actors
-        .spawn(&world, runtime.actor_kind, &spawn);
+        .spawn(&world, runtime.actor_kind, &spawn)
 }
 
 fn read_machines(runtime: Runtime, world: World<'_>) -> BTreeMap<String, MachineRecord> {
@@ -1940,20 +2219,12 @@ fn uuid_key(uuid: &[u8; 16]) -> String {
     out
 }
 
-fn actor_uuid(owner: [u8; 16], position: [f64; 3], nonce: u64) -> [u8; 16] {
-    fn hash<T: Hash>(value: &T, salt: u64) -> u64 {
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        salt.hash(&mut hasher);
-        value.hash(&mut hasher);
-        hasher.finish()
-    }
-    let seed = (owner, position.map(f64::to_bits), nonce);
-    let mut uuid = [0u8; 16];
-    uuid[..8].copy_from_slice(&hash(&seed, 0x7369656765776561).to_le_bytes());
-    uuid[8..].copy_from_slice(&hash(&seed, 0x706f6e732d727573).to_le_bytes());
-    if uuid == [0; 16] {
-        uuid[0] = 1;
-    }
+fn new_actor_uuid() -> [u8; 16] {
+    // Independent random UUIDs avoid tick/counter aliases, repeated pellet
+    // indices and counter resets when the server restarts.
+    let mut uuid = rand::random::<[u8; 16]>();
+    uuid[6] = (uuid[6] & 0x0f) | 0x40;
+    uuid[8] = (uuid[8] & 0x3f) | 0x80;
     uuid
 }
 
@@ -1964,13 +2235,118 @@ mod tests {
     use super::*;
 
     #[test]
-    fn machine_registry_keys_are_stable_and_distinguish_placements() {
-        let owner = [9; 16];
-        let first = actor_uuid(owner, [1.5, 64.0, -2.5], 100);
-        assert_eq!(first, actor_uuid(owner, [1.5, 64.0, -2.5], 100));
-        assert_ne!(first, actor_uuid(owner, [2.5, 64.0, -2.5], 100));
-        assert_ne!(first, actor_uuid(owner, [1.5, 64.0, -2.5], 101));
-        assert_eq!(uuid_key(&first).len(), 32);
+    fn recovered_bolt_merges_only_with_plain_nonfull_bolt_stacks() {
+        use fastnbt::Value;
+        use moddedmc_api::stacks::StackInfo;
+
+        let stack = bolt_stack().unwrap();
+        let info = StackInfo {
+            count: 1,
+            max_count: 16,
+            block: false,
+        };
+        assert!(plain_bolt_merge_room(&stack, info));
+        assert!(!plain_bolt_merge_room(
+            &stack,
+            StackInfo { count: 16, ..info }
+        ));
+        assert!(!plain_bolt_merge_room(
+            &stack,
+            StackInfo { count: 0, ..info }
+        ));
+        assert!(!plain_bolt_merge_room(&[0xff], info));
+
+        let mut nbt: BTreeMap<String, Value> = fastnbt::from_bytes(&stack).unwrap();
+        nbt.insert("components".into(), Value::Compound(Default::default()));
+        assert!(plain_bolt_merge_room(
+            &fastnbt::to_bytes(&nbt).unwrap(),
+            info
+        ));
+        nbt.insert(
+            "components".into(),
+            Value::Compound(
+                [(
+                    "minecraft:custom_name".into(),
+                    Value::String("Named bolt".into()),
+                )]
+                .into_iter()
+                .collect(),
+            ),
+        );
+        assert!(!plain_bolt_merge_room(
+            &fastnbt::to_bytes(&nbt).unwrap(),
+            info
+        ));
+        nbt.remove("components");
+        nbt.insert("id".into(), Value::String("minecraft:arrow".into()));
+        assert!(!plain_bolt_merge_room(
+            &fastnbt::to_bytes(&nbt).unwrap(),
+            info
+        ));
+    }
+
+    #[test]
+    fn projectile_water_detection_includes_flowing_water() {
+        assert!(is_water_fluid("minecraft:water"));
+        assert!(is_water_fluid("minecraft:flowing_water"));
+        assert!(!is_water_fluid("minecraft:empty"));
+        assert!(!is_water_fluid("minecraft:lava"));
+        assert!(!is_water_fluid("minecraft:flowing_lava"));
+    }
+
+    #[test]
+    fn fire_pot_lights_dry_vanilla_fixtures_without_changing_other_properties() {
+        for (before, after) in [
+            (
+                "minecraft:campfire[facing=west,lit=false,signal_fire=true,waterlogged=false]",
+                "minecraft:campfire[facing=west,lit=true,signal_fire=true,waterlogged=false]",
+            ),
+            (
+                "minecraft:soul_campfire[lit=false,waterlogged=false]",
+                "minecraft:soul_campfire[lit=true,waterlogged=false]",
+            ),
+            (
+                "minecraft:red_candle[candles=4,lit=false,waterlogged=false]",
+                "minecraft:red_candle[candles=4,lit=true,waterlogged=false]",
+            ),
+            (
+                "minecraft:candle_cake[lit=false]",
+                "minecraft:candle_cake[lit=true]",
+            ),
+            (
+                "minecraft:blue_candle_cake[lit=false]",
+                "minecraft:blue_candle_cake[lit=true]",
+            ),
+        ] {
+            assert_eq!(lit_fire_target(before).as_deref(), Some(after));
+        }
+        for state in [
+            "minecraft:campfire[lit=false,waterlogged=true]",
+            "minecraft:candle[candles=1,lit=true,waterlogged=false]",
+            "minecraft:redstone_lamp[lit=false]",
+            "minecraft:furnace[facing=north,lit=false]",
+            "other:red_candle[lit=false]",
+            "minecraft:air",
+        ] {
+            assert!(lit_fire_target(state).is_none());
+        }
+    }
+
+    #[test]
+    fn new_actor_ids_are_independent_and_registry_keys_round_trip() {
+        let mut ids = std::collections::BTreeSet::new();
+        // The same origin and pellet indices are reused for every cluster.
+        for _ in 0..256 {
+            for _ in 0..12 {
+                let uuid = new_actor_uuid();
+                assert_eq!(uuid[6] >> 4, 4);
+                assert_eq!(uuid[8] >> 6, 2);
+                assert!(ids.insert(uuid));
+                let key = uuid_key(&uuid);
+                assert_eq!(key.len(), 32);
+                assert_eq!(u128::from_str_radix(&key, 16).unwrap().to_be_bytes(), uuid);
+            }
+        }
     }
 
     #[test]
