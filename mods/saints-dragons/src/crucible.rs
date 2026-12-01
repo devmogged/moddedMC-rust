@@ -188,6 +188,10 @@ struct Crucible {
     fuel: Stack,
     output: Stack,
     charge: i32,
+    // Saved separately from active charge; the released machine restores this
+    // reserve before consuming a new fuel item once active charge runs out.
+    reserved_charge: i32,
+    reserved_tier: usize,
     job: Option<Job>,
 }
 
@@ -306,12 +310,26 @@ impl Crucible {
     }
 
     fn store_fuel(&mut self, fuel_level: impl Fn(&str) -> Option<usize>) {
+        let thermal = thermal();
+        if self.charge <= 0 && self.reserved_charge > 0 {
+            self.charge = self.reserved_charge.min(
+                thermal.capacity.get(self.reserved_tier).copied().unwrap_or(0),
+            );
+            self.reserved_charge = 0;
+            self.reserved_tier = 0;
+        }
         if self.charge == 0
             && let Some(level) = item_id(&self.fuel).and_then(fuel_level)
         {
-            self.charge = thermal().capacity[level];
+            self.load_fuel(thermal, level);
             decrement(&mut self.fuel);
         }
+    }
+
+    fn load_fuel(&mut self, thermal: Thermal, level: usize) {
+        self.charge = thermal.capacity[level];
+        self.reserved_charge = 0;
+        self.reserved_tier = 0;
     }
 
     fn start(
@@ -378,7 +396,7 @@ impl Crucible {
             if thermal.capacity[fuel] < minimum_charge + cost {
                 return false;
             }
-            self.charge = thermal.capacity[fuel];
+            self.load_fuel(thermal, fuel);
             decrement(&mut self.fuel);
         }
         if let Some(slot) = slot {
@@ -1173,6 +1191,41 @@ mod tests {
         assert_eq!(gauge_height(12), 45);
         assert_eq!(gauge_height(17), 56);
         assert_eq!(gauge_height(99), 56);
+    }
+
+    #[test]
+    fn saved_reserved_fuel_restores_before_consuming_the_slot() {
+        let mut machine = Crucible {
+            reserved_charge: 23,
+            reserved_tier: 2,
+            fuel: stack("minecraft:coal", 2),
+            ..Default::default()
+        };
+        let bytes = fastnbt::to_bytes(&machine).unwrap();
+        machine = fastnbt::from_bytes(&bytes).unwrap();
+        machine.store_fuel(|_| Some(1));
+        assert_eq!(machine.charge, 11);
+        assert_eq!(machine.reserved_charge, 0);
+        assert_eq!(machine.reserved_tier, 0);
+        assert_eq!(count(&machine.fuel), 2);
+        machine.charge = 0;
+        machine.store_fuel(|_| Some(1));
+        assert_eq!(machine.charge, 5);
+        assert_eq!(count(&machine.fuel), 1);
+    }
+
+    #[test]
+    fn new_fuel_discards_legacy_reserve_as_in_release() {
+        let mut machine = Crucible {
+            charge: 1,
+            reserved_charge: 5,
+            reserved_tier: 1,
+            ..Default::default()
+        };
+        machine.load_fuel(Thermal::DEFAULT, 3);
+        assert_eq!(machine.charge, 17);
+        assert_eq!(machine.reserved_charge, 0);
+        assert_eq!(machine.reserved_tier, 0);
     }
 
     #[test]
