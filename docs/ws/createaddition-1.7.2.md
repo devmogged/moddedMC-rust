@@ -324,3 +324,15 @@ engine ef6410af9d14, port 25610, seed 20261126. Create SHA-256
 Additions SHA-256 `3fc7fa1c074261e5ea7154e309f20d85465460530501e010782ae65065db37b0`.
 The original Create scroll/settings UI and visual feedback still need a
 companion client; the stock click convention is not identical to that UI.
+
+Wet pump wrench checkpoint: `ws4-createaddition-pump-wrench-flow.txt` passed
+on base da04d967 with the existing wrench implementation. A waterlogged
+pump at 128 RPM moved 1250 mB east, reversed via the wrench and returned
+all 1250 mB west; the opposite tank was empty after each transfer. Restart
+preserved west-facing waterlogged state and RPM, and another wrench click
+returned all water east. Shared engine ef6410af9d14, port 25610, seed 20261126;
+log `run/additions-pump-reverse-v1/scenario.log`. Create SHA-256
+`0c1cd341df66fc33a56f9de0ba97dfcf08ab5eea6a071f57022e843d67aa281a`;
+Additions SHA-256 `54973cc16abd184e24733d1906ce66ceba025d6e96acfc4d55e334d3eb51578e`.
+This build was taken from the base before the speed-control patch, which does
+not change wrench rotation. Client sound and visual checks remain.

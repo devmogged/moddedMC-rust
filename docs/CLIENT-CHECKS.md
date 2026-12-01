@@ -575,7 +575,9 @@ native speed and expiry have passed the bot scenario.
 Stationary wrench: rotate a motor and alternator around each clicked axis,
 reverse a wet and dry electric pump, and verify the correct shaft/pipe model,
 sound, live pressure direction, and survival sneak pickup. The bot verified
-dry rotation, signed motor speed, pump RPM, restart and item counts.
+dry rotation, signed motor speed, pump RPM, restart and item counts. A separate
+wet pump bot scenario also verified live 1250 mB transfers in both directions
+with restart persistence; visual and sound fidelity still need client checks.
 
 Motor/pump value boxes: compare the motor rear-face and pump perpendicular-face
 controls against the released settings board. Stock-client left/right clicks
