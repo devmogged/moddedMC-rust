@@ -1371,6 +1371,7 @@ fn show_view(
                     requests.push(Request {
                         sample: output.clone(),
                         total: 0,
+                        last_modified: 0,
                     });
                 }
             }
@@ -1384,6 +1385,33 @@ fn show_view(
                 )
             });
             let (sort, direction) = (preferences.sort, preferences.direction);
+            if sort == stack::Sort::LastModified {
+                let Some(targets) = storage_policy::targets(api, world, &net, true) else {
+                    return false;
+                };
+                let mut tracked: HashMap<String, Vec<disk::Tracked>> = HashMap::new();
+                for target in targets {
+                    let Some(history) = target.tracked(world) else {
+                        return false;
+                    };
+                    for entry in history {
+                        tracked
+                            .entry(entry.sample.id.clone())
+                            .or_default()
+                            .push(entry);
+                    }
+                }
+                for request in &mut requests {
+                    request.last_modified = tracked
+                        .get(&request.sample.id)
+                        .into_iter()
+                        .flatten()
+                        .filter(|entry| entry.sample.same_item(&request.sample))
+                        .map(|entry| entry.time)
+                        .max()
+                        .unwrap_or(0);
+                }
+            }
             stack::sort_requests(&mut requests, sort, direction);
             slots[50] = Stack::of(view.icon())
                 .and_then(|icon| decorated(&icon, Some(view.name()), &[], false));
@@ -1945,7 +1973,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                     ctx.action_bar("Connect a single Controller and a Disk Drive");
                     return BlockUseResult::Success;
                 };
-                let (accepted, voided) = network_insert_held(api, ctx, &net, &item);
+                let (accepted, voided) = network_insert_held(api, ctx, &net, &item, player.name());
                 if voided == 0 {
                     ctx.action_bar(&format!("Stored {accepted} items in network storage"));
                 } else {
@@ -2256,7 +2284,15 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             };
             if let Some(item) = held {
                 let prepared = storage_policy::Target::at(ctx.world, ctx.position, Some(tier))
-                    .and_then(|target| target.prepare_move(ctx.world, &item, item.count, true));
+                    .and_then(|target| {
+                        target.prepare_move_as(
+                            ctx.world,
+                            &item,
+                            item.count,
+                            true,
+                            Some(player.name()),
+                        )
+                    });
                 let moved = prepared.map_or_else(
                     storage_policy::Moved::default,
                     |(snapshot, replacement, moved)| {
@@ -3044,9 +3080,13 @@ fn action(ctx: Action<'_>) {
                 return;
             };
             for target in targets {
-                let Some((snapshot, replacement, moved)) =
-                    target.prepare_move(ctx.world, &record.sample, count, false)
-                else {
+                let Some((snapshot, replacement, moved)) = target.prepare_move_as(
+                    ctx.world,
+                    &record.sample,
+                    count,
+                    false,
+                    Some(ctx.player.name()),
+                ) else {
                     continue;
                 };
                 let taken = moved.accepted;
@@ -3979,6 +4019,7 @@ fn network_insert_held(
     ctx: &UseBlock<'_>,
     net: &Network,
     item: &Stack,
+    actor: &str,
 ) -> (u32, u32) {
     let Some(mut held) = player_storage::HeldDebit::new(ctx, item) else {
         return (0, 0);
@@ -4019,7 +4060,7 @@ fn network_insert_held(
                 break 'transfer;
             }
             let Some((snapshot, replacement, moved)) =
-                target.prepare_move(world, item, held.remaining(), true)
+                target.prepare_move_as(world, item, held.remaining(), true, Some(actor))
             else {
                 continue;
             };

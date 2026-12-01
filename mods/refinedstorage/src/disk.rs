@@ -15,6 +15,9 @@ const KEY: &str = "refinedstorage_disks";
 const STORAGE_BLOCK_KEY: &str = "refinedstorage_storage_block";
 pub const DRIVE_SLOTS: usize = 8;
 const MAX_TYPES: usize = 1024;
+// shortcut: bounded tracked history travels with each cartridge; a shared
+// UUID repository would permit the released unbounded history.
+const MAX_TRACKED: usize = 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tier {
@@ -88,9 +91,17 @@ pub struct Record {
 }
 
 #[derive(Clone, Debug)]
+pub struct Tracked {
+    pub sample: Stack,
+    pub time: u64,
+    pub actor: String,
+}
+
+#[derive(Clone, Debug)]
 pub struct Disk {
     pub tier: Tier,
     pub items: Vec<Record>,
+    pub tracked: Vec<Tracked>,
 }
 
 impl Disk {
@@ -98,6 +109,7 @@ impl Disk {
         Self {
             tier,
             items: Vec::new(),
+            tracked: Vec::new(),
         }
     }
     pub fn used(&self) -> u64 {
@@ -110,6 +122,7 @@ impl Disk {
     }
     pub(crate) fn validate(&self) -> bool {
         self.items.len() <= MAX_TYPES
+            && self.tracked.len() <= MAX_TRACKED
             && self.used() <= self.tier.capacity()
             && self.items.iter().all(|entry| {
                 entry.count > 0
@@ -155,6 +168,37 @@ impl Disk {
         }
         taken as u32
     }
+    pub fn track(&mut self, item: &Stack, actor: &str, time: u64) {
+        if actor.is_empty() || actor.len() > 256 || time > i64::MAX as u64 {
+            return;
+        }
+        if let Some(existing) = self
+            .tracked
+            .iter_mut()
+            .find(|entry| entry.sample.same_item(item))
+        {
+            existing.time = time;
+            existing.actor = actor.to_owned();
+            return;
+        }
+        let Some(sample) = item.with_count(1).and_then(|raw| Stack::parse(&raw)) else {
+            return;
+        };
+        if self.tracked.len() == MAX_TRACKED
+            && let Some((oldest, _)) = self
+                .tracked
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, entry)| entry.time)
+        {
+            self.tracked.remove(oldest);
+        }
+        self.tracked.push(Tracked {
+            sample,
+            time,
+            actor: actor.to_owned(),
+        });
+    }
     fn encode(&self) -> Option<Compound> {
         self.validate().then_some(())?;
         let items = self
@@ -172,10 +216,43 @@ impl Disk {
                 ]))
             })
             .collect();
-        Some(Compound::from([
+        let mut fields = Compound::from([
             ("tier".into(), Value::String(self.tier.name().into())),
             ("items".into(), Value::List(items)),
-        ]))
+        ]);
+        if self.tracked.is_empty() {
+            return Some(fields);
+        }
+        // The native cartridge is an ItemStack, not the source's UUID
+        // repository. Limit history independently of ownership data so
+        // tracking cannot make an otherwise usable cartridge too large.
+        let mut budget = moddedmc_api::abi::MAX_STACK_BYTES
+            .saturating_sub(512 + fastnbt::to_bytes(&fields).ok()?.len())
+            .min(16 * 1024);
+        let mut newest: Vec<_> = self.tracked.iter().collect();
+        newest.sort_by_key(|entry| std::cmp::Reverse(entry.time));
+        let tracked: Vec<_> = newest
+            .into_iter()
+            .filter_map(|entry| {
+                let mut sample = entry.sample.key.clone();
+                sample.insert("count".into(), Value::Int(1));
+                let fields = Compound::from([
+                    ("item".into(), Value::Compound(sample)),
+                    ("time".into(), Value::Long(entry.time as i64)),
+                    ("actor".into(), Value::String(entry.actor.clone())),
+                ]);
+                let size = fastnbt::to_bytes(&fields).ok()?.len();
+                if size > budget {
+                    return None;
+                }
+                budget -= size;
+                Some(Value::Compound(fields))
+            })
+            .collect();
+        if !tracked.is_empty() {
+            fields.insert("tracked".into(), Value::List(tracked));
+        }
+        Some(fields)
     }
     fn decode(fields: &Compound) -> Option<Self> {
         let Value::String(tier) = fields.get("tier")? else {
@@ -207,7 +284,46 @@ impl Disk {
                 count: u64::try_from(*count).ok()?,
             });
         }
-        let disk = Self { tier, items };
+        let mut tracked: Vec<Tracked> = Vec::new();
+        if let Some(raw) = fields.get("tracked") {
+            let Value::List(entries) = raw else {
+                return None;
+            };
+            if entries.len() > MAX_TRACKED {
+                return None;
+            }
+            for entry in entries {
+                let Value::Compound(fields) = entry else {
+                    return None;
+                };
+                let (
+                    Some(Value::Compound(sample)),
+                    Some(Value::Long(time)),
+                    Some(Value::String(actor)),
+                ) = (fields.get("item"), fields.get("time"), fields.get("actor"))
+                else {
+                    return None;
+                };
+                let sample = Stack::parse(&fastnbt::to_bytes(sample).ok()?)?;
+                if sample.count != 1
+                    || actor.is_empty()
+                    || actor.len() > 256
+                    || tracked.iter().any(|entry| entry.sample.same_item(&sample))
+                {
+                    return None;
+                }
+                tracked.push(Tracked {
+                    sample,
+                    time: u64::try_from(*time).ok()?,
+                    actor: actor.clone(),
+                });
+            }
+        }
+        let disk = Self {
+            tier,
+            items,
+            tracked,
+        };
         disk.validate().then_some(disk)
     }
 }
@@ -253,24 +369,42 @@ impl Drive {
         self.disks.get_mut(slot)?.take()
     }
     pub fn insert(&mut self, item: &Stack, requested: u32) -> u32 {
+        self.change(item, requested, true, None)
+    }
+    pub fn withdraw(&mut self, item: &Stack, requested: u32) -> u32 {
+        self.change(item, requested, false, None)
+    }
+    pub fn change(
+        &mut self,
+        item: &Stack,
+        requested: u32,
+        insert: bool,
+        actor: Option<(&str, u64)>,
+    ) -> u32 {
         let mut moved = 0;
         for disk in self.disks.iter_mut().flatten() {
-            moved += disk.insert(item, requested - moved);
+            let count = if insert {
+                disk.insert(item, requested - moved)
+            } else {
+                disk.withdraw(item, requested - moved)
+            };
+            if count > 0
+                && let Some((actor, time)) = actor
+            {
+                disk.track(item, actor, time);
+            }
+            moved += count;
             if moved == requested {
                 break;
             }
         }
         moved
     }
-    pub fn withdraw(&mut self, item: &Stack, requested: u32) -> u32 {
-        let mut moved = 0;
-        for disk in self.disks.iter_mut().flatten() {
-            moved += disk.withdraw(item, requested - moved);
-            if moved == requested {
-                break;
-            }
-        }
-        moved
+    pub fn tracked(&self) -> impl Iterator<Item = &Tracked> {
+        self.disks
+            .iter()
+            .flatten()
+            .flat_map(|disk| disk.tracked.iter())
     }
     #[cfg(test)]
     pub fn count(&self, item: &Stack) -> u64 {
@@ -468,6 +602,24 @@ pub fn prepare_block<T>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tracked_player_history_survives_empty_disk_and_cartridge_roundtrip() {
+        let item = Stack::of("minecraft:diamond").unwrap();
+        let mut drive = Drive::default();
+        assert!(drive.install(Disk::empty(Tier::OneK)));
+        assert_eq!(drive.change(&item, 2, true, Some(("alice", 100))), 2);
+        assert_eq!(drive.change(&item, 2, false, Some(("bob", 200))), 2);
+        assert_eq!(drive.used(), 0);
+        let disk = drive.eject(0).unwrap();
+        let stack = Stack::parse(&cartridge_item(&disk).unwrap()).unwrap();
+        let restored = load_cartridge(&stack).unwrap();
+        assert_eq!(restored.tracked.len(), 1);
+        assert_eq!(restored.tracked[0].time, 200);
+        assert_eq!(restored.tracked[0].actor, "bob");
+        assert!(restored.tracked[0].sample.same_item(&item));
+        assert!(restored.items.is_empty());
+    }
     fn item(id: &str, count: i32, damage: i32) -> Stack {
         Stack::parse(
             &fastnbt::to_bytes(&Compound::from([

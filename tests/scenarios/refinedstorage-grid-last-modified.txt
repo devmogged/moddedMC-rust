@@ -1,0 +1,95 @@
+# Last-modified sorts player-originated changes across disks and storage blocks.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd difficulty peaceful
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1021 100 1021 1031 105 1030 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1031 99 1030 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:controller
+await Changed the block
+cmd setblock 1024 100 1025 refinedstorage:disk_drive
+await Changed the block
+cmd setblock 1026 100 1025 refinedstorage:1k_storage_block
+await Changed the block
+cmd setblock 1025 100 1024 refinedstorage:grid
+await Changed the block
+cmd item replace entity tester hotbar.0 with refinedstorage:1k_storage_disk 1
+await Replaced a slot on tester
+bot hotbar 0
+bot use 1024 100 1025
+wait 0.5
+expect Storage disk installed
+cmd item replace entity tester hotbar.0 with minecraft:emerald 64
+await Replaced a slot on tester
+bot use 1025 100 1024
+wait 0.5
+expect Stored 64 items
+cmd item replace entity tester hotbar.0 with minecraft:emerald 1
+await Replaced a slot on tester
+bot use 1025 100 1024
+wait 0.5
+expect Stored 1 items
+cmd item replace entity tester hotbar.0 with minecraft:diamond 5
+await Replaced a slot on tester
+bot use 1026 100 1025
+wait 0.5
+expect Stored 5 items inside this Storage Block
+bot use 1025 100 1024
+wait 0.5
+bot inventory-click 51 left
+wait 0.5
+bot inventory-click 51 left
+wait 0.5
+bot expect slot 51 minecraft:clock 1
+bot expect slot 0 minecraft:emerald 64
+bot expect slot 1 minecraft:diamond 5
+# Extract 64 emeralds, retaining one; the extraction makes emerald newest.
+bot inventory-click 0 left
+wait 0.5
+expect Requested 64 minecraft:emerald
+bot expect slot 0 minecraft:diamond 5
+bot expect slot 1 minecraft:emerald 1
+bot inventory-click 52 left
+wait 0.5
+bot expect slot 0 minecraft:emerald 1
+bot expect slot 1 minecraft:diamond 5
+bot inventory-close
+bot hotbar 8
+bot use 1024 100 1025
+wait 0.5
+bot inventory-click 0 left
+wait 0.5
+expect Storage disk ejected with its full contents
+bot inventory-close
+await-cmd 5 entity data: "tester"$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:custom_data".refinedstorage_disk.tracked[0].actor
+bot hotbar 1
+bot use 1024 100 1025
+wait 0.5
+expect Storage disk installed
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+bot hotbar 8
+bot use 1025 100 1024
+wait 0.5
+bot expect slot 51 minecraft:clock 1
+bot expect slot 52 minecraft:red_dye 1
+bot expect slot 0 minecraft:emerald 1
+bot expect slot 1 minecraft:diamond 5
+bot inventory-close
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop

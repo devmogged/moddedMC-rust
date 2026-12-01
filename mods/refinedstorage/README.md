@@ -107,10 +107,15 @@ calculation met it, with available, to-craft and missing amounts as lore;
 missing ones glint. Start is only offered when nothing is missing, and the
 source's messages explain why not. The Grid's view type button cycles
 `GridViewType` (all, autocraftable, non-autocraftable) per player, and its
-sorting buttons cycle the type (quantity, name) and direction (ascending by
+sorting buttons cycle the type (quantity, name, last modified) and direction (ascending by
 default). Name sorting uses a plain custom name, else the item path in title
-case, because the server has no client translations; ID and last-modified
-sorting need a host item registry id and per-resource change times. A server
+case, because the server has no client translations. Last-modified sorting
+uses the latest persisted player-originated Grid deposit/withdrawal or
+direct Storage Block deposit across active digital storage. Each changed
+disk records the exact resource identity, player name and Unix time in the
+same entity edit as the accepted transfer; an ejected disk retains its history.
+History is bounded to fit the native cartridge NBT, and untracked resources
+sort at time zero. ID sorting needs a host item registry id (#439). A server
 menu cannot see the Ctrl key the source uses to request a stored resource, so
 in the autocraftable view a click requests instead of taking items out. As a
 shortcut, clicking a pattern in the
@@ -259,8 +264,9 @@ opening, and expose lock controls only at the head or on an independent
 Autocrafter. Free-text renaming, client localization and live title updates
 remain unsupported. Fluid ingredients and outputs are unsupported
 and rejected fail-closed. The view type and implemented sorting choices persist by player UUID
-in save-global data (the source uses client configuration). ID and last-modified sorting
-are still unsupported. The preview is a flat list, not the source's tree view. The
+in save-global data (the source uses client configuration). ID sorting
+and last-modified tracking for external storage and cross-entity crafting
+transactions remain unsupported. The preview is a flat list, not the source's tree view. The
 monitor shows up to 36 items of the current task and does not update while open;
 clicking a task refreshes it. Processing items do not name the machine.
 The Crafting Grid result is a button, so crafted items go to the inventory

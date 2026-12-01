@@ -68,6 +68,7 @@ impl Preferences {
             sort: match fields.get("sort")? {
                 Value::Byte(0) => Sort::Quantity,
                 Value::Byte(1) => Sort::Name,
+                Value::Byte(2) => Sort::LastModified,
                 _ => return None,
             },
             direction: match fields.get("direction")? {
@@ -93,6 +94,7 @@ impl Preferences {
                 Value::Byte(match self.sort {
                     Sort::Quantity => 0,
                     Sort::Name => 1,
+                    Sort::LastModified => 2,
                 }),
             ),
             (
