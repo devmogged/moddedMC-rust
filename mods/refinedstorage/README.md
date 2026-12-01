@@ -230,7 +230,9 @@ touch recipe takes a book without silk touch.
 The **Detector** follows `DetectorBlockEntity`: it is powered, giving 15 on every
 side, while the network's amount of its one filter item is under, equal to or
 above its amount (equal to 0 by default). Using it with an item sets the filter;
-its menu cycles the mode and steps the amount by 1, 10 or 64. Without a filter or
+its menu cycles the mode and steps the amount by 1, 10 or 64. The fuzzy toggle
+(slot 46) counts all component variants of the selected item ID across visible
+digital and external storage, including after restart. Without a filter or
 a network it is off. Its stock-client carrier is a target block, so redstone dust
 connects to it.
 

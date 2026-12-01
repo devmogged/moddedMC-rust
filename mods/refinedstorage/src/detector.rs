@@ -61,6 +61,7 @@ pub struct Detector {
     pub filter: Option<Stack>,
     pub amount: u64,
     pub mode: Mode,
+    pub fuzzy: bool,
 }
 
 impl Detector {
@@ -124,6 +125,11 @@ impl Settings for Detector {
             filter,
             amount: u64::try_from(*amount).ok()?,
             mode: Mode::from_id(*mode)?,
+            fuzzy: match saved.get("fuzzy") {
+                None | Some(Value::Byte(0)) => false,
+                Some(Value::Byte(1)) => true,
+                _ => return None,
+            },
         })
     }
 
@@ -134,6 +140,7 @@ impl Settings for Detector {
                 Value::Long(i64::try_from(self.amount).ok()?),
             ),
             ("mode".into(), Value::Byte(self.mode.id())),
+            ("fuzzy".into(), Value::Byte(i8::from(self.fuzzy))),
         ]);
         if let Some(filter) = &self.filter {
             let mut fields = filter.key.clone();
@@ -151,4 +158,35 @@ pub fn load(world: World<'_>, site: Pos) -> Option<Detector> {
 
 pub fn update(world: World<'_>, site: Pos, change: impl FnOnce(&mut Detector) -> bool) -> bool {
     settings::update(world, site, change)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fuzzy_flag_roundtrips_and_legacy_settings_remain_exact() {
+        let config = Detector {
+            filter: Stack::of("minecraft:iron_ingot"),
+            amount: 5,
+            mode: Mode::Equal,
+            fuzzy: true,
+        };
+        let mut root = Compound::new();
+        config.encode(&mut root).unwrap();
+        let loaded = Detector::decode(&root).unwrap();
+        assert!(loaded.fuzzy);
+        assert!(loaded.activated(5));
+        assert!(!loaded.activated(4));
+        let Value::Compound(saved) = root.get_mut(KEY).unwrap() else {
+            unreachable!()
+        };
+        saved.remove("fuzzy");
+        assert!(!Detector::decode(&root).unwrap().fuzzy);
+        let Value::Compound(saved) = root.get_mut(KEY).unwrap() else {
+            unreachable!()
+        };
+        saved.insert("fuzzy".into(), Value::Byte(2));
+        assert!(Detector::decode(&root).is_none());
+    }
 }
