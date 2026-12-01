@@ -181,6 +181,15 @@ Do not report any tests run until their actual output is inspected.
   regressions cover fractional persistence, migration, thresholds, food
   effects and invalid tails; execution remains pending. Starvation
   damage remains disabled by the pinned default.
+  The dedicated feeding-survival scenario exercises two survival players,
+  refusal at high health, foreign-owner refusal at low health, bread and
+  cooked-beef consumption and saturation healing, then restart and health,
+  inventory and RC4 needs probes. It freezes regeneration while observing
+  healing and never writes the recruit's state. The live tail-byte checks
+  establish bounded fractions before/after restart; exact fractional
+  roundtrip and low-hunger nutrition are separately covered by model tests.
+  This scenario requires integrated validation of frozen mob interactions
+  and healing; no runtime pass is claimed.
 - Combat progression: `AbstractRecruitEntity.doHurtTarget` (1420–1430)
   grants one XP per melee attack, `RecruitEvents` (309–316) grants two
   for an allowed projectile impact, and `killedEntity` (1806–1846)

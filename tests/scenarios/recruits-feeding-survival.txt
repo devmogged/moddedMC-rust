@@ -1,0 +1,126 @@
+# Positive stock-client feeding: healthy and foreign-owner refusal, one-item
+# consumption on successful feeding, saturation healing, and saved RC4 needs.
+# No direct writes to the recruit's state; exact fraction roundtrips are
+# additionally covered by the model regression.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1032 1032
+wait 2
+cmd difficulty peaceful
+cmd fill 1020 101 1020 1032 108 1032 minecraft:air
+cmd fill 1020 100 1020 1032 100 1032 minecraft:stone
+cmd setblock 1027 101 1025 recruits:recruit_block
+botstart alice
+wait 3
+botstart bob
+wait 3
+cmd gamemode survival alice
+cmd gamemode survival bob
+cmd tp alice 1024.5 101 1024.5
+cmd tp bob 1024.5 101 1026.5
+wait 1
+cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:none",level:1}}
+await 15 Summoned new Villager
+cmd item replace entity alice hotbar.0 with minecraft:emerald 4
+wait 1
+botselect alice
+bot hotbar 0
+bot use 1027 101 1025
+await 15 Recruited a recruits:recruit for 4 emeralds
+wait 1
+bot expect slot 36 minecraft:air 0
+await 10 \[bot\] did: expect slot 36 minecraft:air 0
+cmd setblock 1027 101 1025 minecraft:air
+bot cmd recruits hold
+await 15 Order hold: updated 1/1
+bot cmd recruits passive
+await 15 Order passive: updated 1/1
+cmd item replace entity alice hotbar.0 with minecraft:bread 3
+wait 1
+bot use-entity villager 1025.5 101 1025.5 main
+await 15 Soldier does not need food right now
+bot expect slot 36 minecraft:bread 3
+await 10 \[bot\] did: expect slot 36 minecraft:bread 3
+cmd item replace entity bob hotbar.0 with minecraft:cooked_beef 2
+wait 1
+botselect bob
+bot hotbar 0
+# Freeze ordinary regeneration so the source saturation heal is observable.
+cmd tick freeze
+await 5 The game is frozen
+cmd damage @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] 15 minecraft:generic
+await-cmd 10 following entity data: 5f$ && data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] Health
+bot use-entity villager 1025.5 101 1025.5 main
+await 15 This soldier belongs to a different commander
+bot expect slot 36 minecraft:cooked_beef 2
+await 10 \[bot\] did: expect slot 36 minecraft:cooked_beef 2
+cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] Health
+await 10 following entity data: 5f$
+botselect alice
+bot use-entity villager 1025.5 101 1025.5 main
+await 15 Soldier fed and healed
+bot expect slot 36 minecraft:bread 2
+await 10 \[bot\] did: expect slot 36 minecraft:bread 2
+cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] Health
+await 10 following entity data: 11f$
+# At high hunger, the health threshold is now no longer satisfied.
+bot use-entity villager 1025.5 101 1025.5 main
+await 15 Soldier does not need food right now
+bot expect slot 36 minecraft:bread 2
+await 10 \[bot\] did: expect slot 36 minecraft:bread 2
+cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] Health
+await 10 following entity data: 11f$
+cmd tick unfreeze
+await 5 The game is running normally
+# Let the damage cooldown expire. The healthy hunger threshold is still
+# above 90, so feeding should heal without resetting the hunger fraction.
+wait 2
+cmd item replace entity alice hotbar.0 with minecraft:cooked_beef 2
+wait 1
+cmd tick freeze
+await 5 The game is frozen
+cmd damage @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] 9 minecraft:generic
+await-cmd 10 following entity data: [2-6]f$ && data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] Health
+bot use-entity villager 1025.5 101 1025.5 main
+await 15 Soldier fed and healed
+bot expect slot 36 minecraft:cooked_beef 1
+await 10 \[bot\] did: expect slot 36 minecraft:cooked_beef 1
+cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] Health
+await 10 following entity data: 1[4-8]\.8[0-9]*f$
+cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] data.moddedmc.state[2]
+await 10 following entity data: 4b$
+cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] data.moddedmc.state[74]
+await 10 following entity data: 9[0-9]b$
+cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] data.moddedmc.state[-2]
+await 10 following entity data: (?:[0-9]|[1-5][0-9])b$
+cmd tick unfreeze
+await 5 The game is running normally
+cmd save-all flush
+await 15 Saved the game
+botselect bob
+bot quit
+botselect alice
+bot quit
+stop
+start
+cmd forceload add 1020 1020 1032 1032
+botstart alice
+wait 3
+cmd tp alice 1024.5 101 1024.5
+wait 1
+bot expect slot 36 minecraft:cooked_beef 1
+await 10 \[bot\] did: expect slot 36 minecraft:cooked_beef 1
+bot cmd recruits status
+await 15 Your 1 loaded recruits
+cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] Health
+await 10 following entity data: (?:1[4-9](?:\.\d+)?|20)f$
+cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] data.moddedmc.state[2]
+await 10 following entity data: 4b$
+cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] data.moddedmc.state[74]
+await 10 following entity data: 9[0-9]b$
+cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] data.moddedmc.state[-2]
+await 10 following entity data: (?:[0-9]|[1-5][0-9])b$
+bot quit
+reject (?i)panic|panicked|failed to roll back feeding
+stop
