@@ -59,6 +59,20 @@ styles later through the generic host text-component API.
 `equipment.rs`: adds the source's plain VOID-tier `void_sword` beside the
 five Enderitium tools and upgrade template. Repairs use the original
 `dinosaur_bone` through `legendary_monsters:void_sword_repair` tag.
+The Knight's Sword uses the released iron sword, 250 durability, two blade
+halves plus one stick recipe and sword tag. `javap -p -c` confirms that both
+its +5 damage and -2.3 speed modifiers target ATTACK_DAMAGE, not attack speed.
+The native item preserves these separate modifier IDs. Optional
+`config/legendary-monsters/knights_sword.txt` accepts `damage_multiplier`
+and `speed_multiplier` (each default 1, range 0–1000); read at registration.
+Default runtime scenario v2 crafted the sword, consumed all ingredients and
+verified 3.7 attack damage / 4 attack speed before and after restart with
+hotbar reselection. Initial login modifier restoration is a host gap (#610),
+not an item persistence failure.
+Configured runtime scenario v1 (damage multiplier 2, speed multiplier 0.5)
+passed the same checks at 9.85 damage / 4 speed. Both used shared server
+`3c624f9697de` and package SHA-256
+`D3032301AE88B4371029C1176B734766FECB9432B172C467307E02F481E397A0`.
 `chorus_blade.rs`: source Chorus Blade 10-candidate short-range teleport,
 60-tick cooldown, Enderman sound and VOID-tier sword. It uses generic
 `InteractionExtension::ImmediateItemUse`, `EntitiesExtension::Player` and
