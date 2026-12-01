@@ -3,6 +3,7 @@
 [general]
 fe_at_max_rpm = 480
 max_stress = 16384
+audio_enabled = true
 
 [electric_motor]
 motor_rpm_range = 256
@@ -24,3 +25,24 @@ generator_efficiency = 0.75
 [rolling_mill]
 rolling_mill_processing_duration = 120
 rolling_mill_stress = 8
+
+[tesla_coil]
+tesla_coil_max_input = 10000
+tesla_coil_charge_rate = 5000
+tesla_coil_recipe_charge_rate = 2000
+tesla_coil_capacity = 40000
+tesla_coil_hurt_energy_required = 1000
+tesla_coil_hurt_range = 3
+tesla_coil_hurt_mob = 3
+tesla_coil_hurt_player = 2
+tesla_coil_effect_time_mob = 20
+tesla_coil_effect_time_player = 20
+tesla_coil_fire_cooldown = 20
+
+[misc]
+amulet_effect_enabled = true
+barbed_wire_damage = 2.0
+electrum_amulet_charge_rate = 2
+capacitor_capacity = 5000
+capacitor_charge_rate = 500
+diamond_grit_sandpaper_uses = 1024

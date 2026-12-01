@@ -1,0 +1,23 @@
+[general]
+audio_enabled = false
+
+[tesla_coil]
+tesla_coil_max_input = 400
+tesla_coil_charge_rate = 75
+tesla_coil_recipe_charge_rate = 100
+tesla_coil_capacity = 10000
+tesla_coil_hurt_energy_required = 750
+tesla_coil_hurt_range = 1
+tesla_coil_hurt_mob = 5
+tesla_coil_hurt_player = 4
+tesla_coil_effect_time_mob = 40
+tesla_coil_effect_time_player = 30
+tesla_coil_fire_cooldown = 10
+
+[misc]
+amulet_effect_enabled = false
+electrum_amulet_charge_rate = 1
+capacitor_capacity = 1800
+capacitor_charge_rate = 125
+diamond_grit_sandpaper_uses = 8
+barbed_wire_damage = 4.0
