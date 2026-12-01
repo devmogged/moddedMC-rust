@@ -1,0 +1,43 @@
+# Native falling transition on placement and support removal, with restart in flight.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:random_tick_speed 0
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2735.5 301 2735.5
+await-cmd 30 ^Test passed && execute if loaded 2733 220 2733 if loaded 2738 300 2738
+wait 5
+cmd fill 2733 220 2733 2738 220 2738 minecraft:obsidian
+cmd fill 2733 221 2733 2738 300 2738 minecraft:air
+await 30 Successfully filled|No blocks were filled
+wait 3
+cmd setblock 2734 300 2734 create_new_age:solid_corium
+cmd setblock 2735 299 2734 minecraft:obsidian
+cmd setblock 2735 300 2734 create_new_age:corium
+await 10 Changed the block at 2735, 300, 2734
+wait 1
+await-cmd 5 ^Test passed && execute if block 2734 300 2734 create_new_age:solid_corium if block 2735 300 2734 create_new_age:corium
+cmd setblock 2736 300 2734 create_new_age:corium
+await 10 Changed the block at 2736, 300, 2734
+await-cmd 10 ^Test passed && execute if block 2736 300 2734 minecraft:air
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 20 ^Test passed && execute if block 2736 221 2734 create_new_age:corium
+await-cmd 5 ^Test passed && execute if block 2734 300 2734 create_new_age:solid_corium if block 2735 300 2734 create_new_age:corium
+cmd setblock 2735 299 2734 minecraft:air
+await 10 Changed the block at 2735, 299, 2734
+await-cmd 10 ^Test passed && execute if block 2735 300 2734 minecraft:air
+await-cmd 20 ^Test passed && execute if block 2735 221 2734 create_new_age:corium
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 20 ^Test passed && execute if block 2735 221 2734 create_new_age:corium if block 2736 221 2734 create_new_age:corium if block 2734 300 2734 create_new_age:solid_corium
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop
