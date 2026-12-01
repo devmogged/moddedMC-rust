@@ -379,6 +379,9 @@ fn source_id(world: World<'_>, states: &StateIds, pos: Pos) -> Option<&'static s
     if states.observers.contains_key(&id) {
         return Some("create:count_items");
     }
+    if crate::fluids::runtime::is_tank(id) {
+        return Some("create:boiler");
+    }
     if crate::depot::is_depot(states, id)
         || matches!(states.kind(id), Some(crate::kinetics::Kind::Belt(_)))
     {
@@ -406,6 +409,7 @@ fn source_choices(source: &str) -> &'static [SourceChoice] {
         "create:nixie_tube" => &[("create:nixie_tube", 0, "Nixie Tube")],
         "create:item_names" => &[("create:item_names", 0, "Combine Item Names")],
         "create:enchant_power" => &[("create:enchant_power", 0, "Max Enchanting Cost")],
+        "create:boiler" => &[("create:boiler", 0, "Boiler Status")],
         "create:fill_level" => &[
             ("create:fill_level", 0, "Fill Level - Percent"),
             ("create:fill_level", 1, "Fill Level - Progress Bar"),
@@ -478,6 +482,69 @@ fn list_number(amount: i32, full: bool) -> String {
 
 fn is_list(id: &str) -> bool {
     matches!(id, "create:list_items" | "create:list_fluids")
+}
+
+fn boiler_rows(
+    levels: [u32; 3],
+    passive: bool,
+    lines: i32,
+    board_width: Option<usize>,
+) -> (Vec<String>, bool) {
+    let minimum = levels.into_iter().min().unwrap_or(0);
+    let maximum = levels.into_iter().max().unwrap_or(0);
+    let blocks = board_width.is_some();
+    // The release uses six narrow flaps for the label and nine pixels per wide flap.
+    let too_narrow = board_width.is_some_and(|width| width * 7 < 6 * 7 + maximum as usize * 9);
+    let literal = |text: &str| serde_json::Value::String(text.into()).to_string();
+    if lines < 4 || too_narrow {
+        let rows = if lines < 2 && !blocks {
+            vec![literal("Not enough space for Boiler Status")]
+        } else {
+            vec![literal("Not enough space "), literal("for Boiler Status")]
+        };
+        return (rows, false);
+    }
+    let status = if passive {
+        "Passive".into()
+    } else {
+        match minimum {
+            0 => "Idle".into(),
+            18 => "Max".into(),
+            level => format!("Lvl {level}"),
+        }
+    };
+    let title = if blocks { "Boiler Status:" } else { "Boiler:" };
+    let mut rows = vec![literal(&format!("{title}  {status}"))];
+    for (level, label) in levels
+        .into_iter()
+        .zip(["Size....... ", "Water... ", "Heat...... "])
+    {
+        if blocks {
+            rows.push(literal(&format!(
+                "{}{}{}",
+                "█".repeat(minimum as usize),
+                "▒".repeat((level - minimum) as usize),
+                "░".repeat((maximum - level) as usize),
+            )));
+        } else {
+            let bars = [
+                (minimum.saturating_sub(1), "dark_green"),
+                (u32::from(minimum > 0), "green"),
+                (level - minimum, "dark_green"),
+                (maximum - level, "dark_red"),
+                (
+                    18u32.saturating_sub(maximum).min(5 - maximum % 5),
+                    "dark_gray",
+                ),
+            ];
+            let mut components = vec![serde_json::json!({"text": label})];
+            components.extend(bars.map(|(count, color)| {
+                serde_json::json!({"text": "|".repeat(count as usize), "color": color})
+            }));
+            rows.push(serde_json::Value::Array(components).to_string());
+        }
+    }
+    (rows, blocks)
 }
 
 fn source_list(
@@ -1214,23 +1281,42 @@ impl Active {
                 Some(Value::Int(line)) => *line,
                 _ => 0,
             };
-            if is_list(id) && states.observers.contains_key(&read(world, source_pos)) {
+            let boiler_source =
+                id == "create:boiler" && crate::fluids::runtime::is_tank(read(world, source_pos));
+            if boiler_source
+                || is_list(id) && states.observers.contains_key(&read(world, source_pos))
+            {
                 let Some(lines) = target_lines(world, states, dest) else {
                     continue;
                 };
                 if !(0..lines).contains(&line) {
                     continue;
                 }
-                let Some(rows) = source_list(
-                    world,
-                    states,
-                    kinetics,
-                    source_pos,
-                    source,
-                    id,
-                    (lines - line) as usize,
-                ) else {
-                    continue;
+                let (rows, boiler_layout) = if boiler_source {
+                    let Some((levels, passive)) =
+                        kinetics.boilers.display_levels(world, source_pos)
+                    else {
+                        continue;
+                    };
+                    boiler_rows(
+                        levels,
+                        passive,
+                        lines,
+                        crate::display_board::target_width(world, states, dest),
+                    )
+                } else {
+                    let Some(rows) = source_list(
+                        world,
+                        states,
+                        kinetics,
+                        source_pos,
+                        source,
+                        id,
+                        (lines - line) as usize,
+                    ) else {
+                        continue;
+                    };
+                    (rows, false)
                 };
                 let canonical =
                     crate::display_board::controller(world, states, dest).unwrap_or(dest);
@@ -1272,7 +1358,13 @@ impl Active {
                     rows.first().map_or(empty, String::as_str),
                 );
                 crate::display_board::display_list_from_link(
-                    world, states, dest, line, &rows, &reserved,
+                    world,
+                    states,
+                    dest,
+                    line,
+                    &rows,
+                    &reserved,
+                    boiler_layout,
                 );
                 if let Some(mut sign) = sign_data(world, dest) {
                     let mut changed = false;
@@ -1319,6 +1411,38 @@ impl Active {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn boiler_status_formats_the_limiting_level_and_target_geometry() {
+        let (rows, layout) = boiler_rows([2, 3, 1], false, 4, Some(12));
+        assert!(layout);
+        assert_eq!(
+            rows,
+            ["\"Boiler Status:  Lvl 1\"", "\"█▒░\"", "\"█▒▒\"", "\"█░░\""]
+        );
+        assert_eq!(
+            boiler_rows([1, 1, 1], true, 4, Some(8)).0[0],
+            "\"Boiler Status:  Passive\""
+        );
+        assert_eq!(
+            boiler_rows([18, 18, 18], false, 4, Some(8)),
+            (
+                vec![
+                    "\"Not enough space \"".into(),
+                    "\"for Boiler Status\"".into()
+                ],
+                false
+            )
+        );
+        assert_eq!(
+            boiler_rows([1, 0, 1], false, 1, None).0,
+            ["\"Not enough space for Boiler Status\""]
+        );
+        let (rows, layout) = boiler_rows([1, 0, 1], false, 4, None);
+        assert!(!layout);
+        assert_eq!(rows[0], "\"Boiler:  Idle\"");
+        assert!(rows[1].contains("Size....... "));
+        assert!(rows[2].contains("\"color\":\"dark_red\""));
+    }
     #[test]
     fn list_groups_exact_components_and_ranks_by_count() {
         let named = |name: &str, count: i32| fastnbt::nbt!({"id":"minecraft:iron_ingot", "count":count, "components":{"minecraft:custom_name":name}});

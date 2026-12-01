@@ -244,6 +244,21 @@ pub(crate) struct Boilers {
 }
 
 impl Boilers {
+    /// Live controller limits for the Boiler Status display source.
+    pub(crate) fn display_levels(&self, world: World<'_>, pos: Pos) -> Option<([u32; 3], bool)> {
+        let owner = tank_runtime::controller(world, pos)?;
+        let tank = tank_runtime::load(world, owner)?;
+        let default = Boiler::default();
+        let boiler = self.loaded.get(&owner).unwrap_or(&default);
+        let (size, water) = boiler.limits(tank.capacity() / tank_runtime::CAPACITY_PER_BLOCK);
+        let heat = if boiler.passive_heat {
+            1
+        } else {
+            boiler.active_heat
+        };
+        Some(([size, water, heat], boiler.is_passive(size, water)))
+    }
+
     pub(crate) fn active(&self, owner: Pos) -> bool {
         self.loaded
             .get(&owner)

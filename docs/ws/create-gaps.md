@@ -79,6 +79,8 @@ Smart Observer's Read Package Address Display Link source is scenario-verified w
 
 Max Enchanting Cost reads the enchanting table's two bookshelf rings, requires a transmitting block between each provider and the table, caps power at 15, and uses the release's random third-slot cost calculation. The fresh/restart scenario verifies no shelves, level 30, blocked shelves, restored shelves and removal. Direct placement against interactive source blocks requires #480; custom enchantment-power bonuses beyond the vanilla block tags and actual client glyphs remain pending.
 
+Boiler Status reads live tank-controller size, water supply and heat levels from any member of the tank. The fresh/restart board scenario verifies the four-line idle status, separate label and wide pixel sections, heat changes and insufficient-space fallback. Sign bar components and active/passive level formatting are unit-covered; actual client glyphs, localized text and lectern book targets remain pending.
+
 Only the base orange Nixie Tube is registered as `nixie_tube` in the release; the generated
 `orange_nixie_tube` resource does not represent a separate registered block. All colored toolboxes
 have their own block item. The release's data and original asset JAR remain the authority.
