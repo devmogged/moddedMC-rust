@@ -1,0 +1,55 @@
+# Requires Create, Create Crafts & Additions, and Refined Storage packages.
+# Install a real copper wire from a Creative Energy source into a Controller.
+# Fabric's controller capability is receive-only, and capacity is 1000 FE.
+mods target\mods\create.mmc target\mods\createaddition.mmc target\mods\refinedstorage.mmc
+start
+expect stationary controller FE endpoint registered
+botstart tester
+wait 3
+cmd op tester
+cmd gamemode creative tester
+cmd tp tester 1026.5 101 1023.5
+await Teleported tester
+wait 3
+cmd fill 1020 99 1018 1033 99 1033 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd fill 1020 100 1018 1033 108 1033 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd setblock 1024 100 1025 createaddition:creative_energy
+await Changed the block
+cmd setblock 1029 100 1025 refinedstorage:controller
+await Changed the block
+cmd item replace entity tester weapon.mainhand with createaddition:connector
+await Replaced a slot on tester
+bot use 1024 100 1025 east
+wait 0.5
+bot use 1029 100 1025 west
+wait 0.5
+await-cmd 8 ^createaddition wire facing=west,mode=pull,.*adjacent_mode=1 && createaddition_wire 1025 100 1025
+await-cmd 8 ^createaddition wire facing=east,mode=push,.*adjacent_mode=2 && createaddition_wire 1028 100 1025
+cmd clear tester
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with createaddition:copper_spool 2
+await Replaced a slot on tester
+bot use 1025 100 1025
+wait 0.5
+bot use 1028 100 1025
+await 5 \[bot\] sound: block\.note_block\.xylophone
+await-cmd 15 block data: 1000L$ && data get block 1029 100 1025 stored
+await-cmd 5 block data: 1000L$ && data get block 1029 100 1025 capacity
+# Remove the supply and restart; the charged buffer must not be recreated by a source.
+cmd setblock 1024 100 1025 minecraft:air
+await Changed the block
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1026.5 101 1023.5
+await Teleported tester
+wait 3
+await-cmd 5 block data: 1000L$ && data get block 1029 100 1025 stored
+await-cmd 5 block data: 1000L$ && data get block 1029 100 1025 capacity
+reject (?i)panicked|trapped|failed to register|dependencies missing|rollback failed|\[bot\] error:
+bot quit
+stop

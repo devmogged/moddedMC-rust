@@ -279,7 +279,7 @@ rather than the cursor. The crafting
 fuzzy mode is missing.
 
 Source Refined Storage 2.x is a much larger system. In particular, the native
-port does not yet implement FE controller energy, fluid disks,
+port does not yet implement network FE consumption and powered-device gating, fluid disks,
 full 3×3 native graphics and advanced filter variants,
 wireless item energy usage, security
 manager, interdimensional network bridges, disk interfaces, the Constructor,
@@ -298,6 +298,15 @@ Wireless range reads `[wirelessTransmitter].baseRange` and
 Other source configuration fields are not applied. Invalid range settings
 log a warning and use defaults; combined range is capped at the creative
 range limit rather than overflowing a signed integer.
+
+The regular Controller implements the released Fabric receive-only energy
+capability when the Create stationary-energy service is already registered.
+Its saved `stored` and `capacity` long fields are guarded by an exact entity
+comparison, simulation never mutates them, and `[controller].energyCapacity`
+in the same TOML file defaults to 1000. Standalone loading does not require
+Create. Network consumption, controller item energy on mining/placement,
+creative Controller, and energy-aware controller rendering are separate
+unimplemented slices; this capability alone does not disable unpowered Grids.
 
 Also, **atomic live transfers are not crash durability**. The host's new
 transfer operation protects physical slot moves during a running session.
