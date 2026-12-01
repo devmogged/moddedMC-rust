@@ -111,6 +111,17 @@ fn contents_fit(raw: &[u8], rows: u64, base: u32) -> bool {
             Some(None) => {}
         }
     }
+    if kind == "battery_upgrade" {
+        match tank::field(raw, "sophisticatedbackpacks:battery") {
+            None => return false,
+            Some(Some(_)) => {
+                return battery::Battery::decode(raw).is_some_and(|state| {
+                    u128::from(state.stored) * 64 <= u128::from(rows * 10_000) * u128::from(base)
+                });
+            }
+            Some(None) => {}
+        }
+    }
     let Some(fields) = stack_fields(raw) else {
         return false;
     };
@@ -148,12 +159,13 @@ pub(super) fn permits_upgrade_change(
     let new = base_limit(proposed);
     let columns = if bag.items.len() <= 81 { 9 } else { 12 };
     let rows = bag.items.len().div_ceil(columns) as u64;
-    // An imported filled tank cannot be installed in a smaller bag, even
+    // An imported filled tank or battery cannot be installed in a smaller bag, even
     // when the stack multiplier stays unchanged.
     if proposed.iter().zip(&bag.upgrades).any(|(next, previous)| {
         !same_stack(next, previous)
             && next.as_deref().is_some_and(|raw| {
-                single_item_id(raw).as_deref() == Some(tank::ID) && !contents_fit(raw, rows, new)
+                matches!(single_item_id(raw).as_deref(), Some(tank::ID | battery::ID))
+                    && !contents_fit(raw, rows, new)
             })
     }) {
         return false;

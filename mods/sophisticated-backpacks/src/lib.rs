@@ -1,4 +1,5 @@
 //! Independent implementation of the observable backpack item behavior.
+mod battery;
 pub mod dye;
 mod filters;
 mod jukebox;
@@ -898,8 +899,8 @@ fn infinity_mode(slots: &[Stack]) -> u8 {
         0
     }
 }
-fn upgrade_counts(slots: &[Stack]) -> [usize; 8] {
-    let mut groups = [0; 8];
+fn upgrade_counts(slots: &[Stack]) -> [usize; 9] {
+    let mut groups = [0; 9];
     for stack in slots.iter().flatten() {
         // Unknown legacy items have no upgrade family. The insertion predicate
         // rejects new invalid items; counting them here would trap them.
@@ -923,6 +924,7 @@ fn upgrade_counts(slots: &[Stack]) -> [usize; 8] {
             "tool_swapper_upgrade" | "advanced_tool_swapper_upgrade" => 5,
             "mob_catcher_upgrade" | "advanced_mob_catcher_upgrade" => 6,
             "tank_upgrade" => 7,
+            "battery_upgrade" => 8,
             _ => continue,
         };
         groups[group] += 1;
@@ -944,7 +946,7 @@ fn valid_upgrades(previous: &[Stack], slots: &[Stack]) -> bool {
     // Allow taking them out, but never increase an over-limit group.
     new.into_iter()
         .zip(old)
-        .zip([3, 1, 1, 1, 1, 1, 1, 2])
+        .zip([3, 1, 1, 1, 1, 1, 1, 2, 1])
         .all(|((count, previous), max)| count <= max.max(previous))
 }
 fn stack_fields(bytes: &[u8]) -> Option<HashMap<String, Value>> {
@@ -1260,7 +1262,11 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
     if !accepts_item(ctx, slot, stack) {
         return false;
     }
-    if ctx.page == UPGRADES || ctx.jukebox_slot().is_some() || tank::index(ctx.page).is_some() {
+    if ctx.page == UPGRADES
+        || ctx.jukebox_slot().is_some()
+        || tank::index(ctx.page).is_some()
+        || battery::index(ctx.page).is_some()
+    {
         return true;
     }
     let Some(host) = HOST.get() else {
@@ -1303,6 +1309,8 @@ fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
     }
     if tank::index(ctx.page).is_some() {
         ctx.link.is_none() && tank::accepts(usize::from(slot), stack)
+    } else if battery::index(ctx.page).is_some() {
+        ctx.link.is_none() && battery::accepts(stack)
     } else if ctx.jukebox_slot().is_some() {
         ctx.link.is_none() && jukebox::accepts_disc(stack)
     } else if ctx.page == UPGRADES {
@@ -1405,6 +1413,43 @@ fn changed(mut event: ManagedChange<'_>) {
                 .iter()
                 .enumerate()
                 .any(|(i, s)| s.as_deref().is_some_and(|raw| !tank::accepts(i, raw)))
+        {
+            return;
+        }
+        state.slots.clone_from_slice(&slots);
+        let Some(replacement) = state.encode(raw) else {
+            return;
+        };
+        *raw = replacement;
+        if let Some(&key) = KEY.get()
+            && let Ok(bytes) = serde_json::to_vec(&store)
+        {
+            event.change.commit(key, &bytes);
+        }
+        return;
+    }
+    if let Some(index) = battery::index(ctx.page) {
+        if ctx.link.is_some() || !store.valid_context(ctx) {
+            return;
+        }
+        let Some(bag) = store.bags.get_mut(&ctx.bag) else {
+            return;
+        };
+        let Some(raw) = bag.upgrades.get_mut(index).and_then(Option::as_mut) else {
+            return;
+        };
+        let Some(mut state) = battery::Battery::decode(raw) else {
+            return;
+        };
+        if before.len() != 2
+            || slots.len() != 2
+            || !before
+                .iter()
+                .zip(&state.slots)
+                .all(|(a, b)| same_stack(a, b))
+            || slots.iter().zip(&before).any(|(new, old)| {
+                !same_stack(new, old) && new.as_deref().is_some_and(|raw| !battery::accepts(raw))
+            })
         {
             return;
         }
@@ -1729,6 +1774,7 @@ fn open(
     let choice_page = processing::is_choice_page(page);
     let jukebox_index = jukebox_slot(page);
     let tank_slot = tank::index(page);
+    let battery_slot = battery::index(page);
     let filter_slot = (FILTER_PAGE..FILTER_PAGE + 7)
         .contains(&page)
         .then(|| usize::from(page - FILTER_PAGE));
@@ -1752,12 +1798,18 @@ fn open(
         && filter_slot.is_none()
         && jukebox_index.is_none()
         && tank_slot.is_none()
+        && battery_slot.is_none()
         && !(MEMORY_PAGE..NOSORT_PAGE + 3).contains(&page)
     {
         return false;
     }
     let link = store.group_view(bag_id, tier);
-    if link.is_some() && (parent.is_some() || jukebox_index.is_some() || tank_slot.is_some()) {
+    if link.is_some()
+        && (parent.is_some()
+            || jukebox_index.is_some()
+            || tank_slot.is_some()
+            || battery_slot.is_some())
+    {
         return false;
     }
     let canonical = store.canonical(bag_id);
@@ -1779,7 +1831,10 @@ fn open(
         return false;
     }
     if !bag.grow(tier)
-        || (jukebox_index.is_none() && tank_slot.is_none() && bag.count(storage_page) == 0)
+        || (jukebox_index.is_none()
+            && tank_slot.is_none()
+            && battery_slot.is_none()
+            && bag.count(storage_page) == 0)
     {
         drop(store_lock);
         player.action_bar("Backpack storage page is no longer available. Reopen the backpack.");
@@ -1798,7 +1853,14 @@ fn open(
         .and_then(|index| jukebox::Jukebox::load(bag.upgrades.get(index)?.as_deref()?));
     let tank_state =
         tank_slot.and_then(|index| tank::Tank::decode(bag.upgrades.get(index)?.as_deref()?));
-    let contents = if tank_slot.is_some() {
+    let battery_state = battery_slot
+        .and_then(|index| battery::Battery::decode(bag.upgrades.get(index)?.as_deref()?));
+    let contents = if battery_slot.is_some() {
+        let Some(state) = &battery_state else {
+            return false;
+        };
+        state.slots.as_slice()
+    } else if tank_slot.is_some() {
         let Some(state) = &tank_state else {
             return false;
         };
@@ -2046,7 +2108,7 @@ fn open(
         }
     } else if selector {
         control(45, u64::from(storage_page), "minecraft:arrow");
-    } else if tank_slot.is_some() {
+    } else if tank_slot.is_some() || battery_slot.is_some() {
         control(45, u64::from(UPGRADES), "minecraft:arrow");
     } else if page == processing::PAGE || page == UPGRADES {
         control(45, 0, "minecraft:arrow");
@@ -2054,6 +2116,8 @@ fn open(
             for (slot, raw) in bag.upgrades.iter().enumerate() {
                 if raw.as_deref().and_then(tank::Tank::decode).is_some() {
                     control(9 + slot as u8, 64 + slot as u64, "minecraft:bucket");
+                } else if raw.as_deref().and_then(battery::Battery::decode).is_some() {
+                    control(9 + slot as u8, 72 + slot as u64, "minecraft:redstone");
                 }
             }
         }
@@ -2121,7 +2185,11 @@ fn open(
             control(47, u64::from(SELECTOR + page), "minecraft:bundle");
         }
     }
-    if parent.is_some() && filter.is_none() && ctx.settings_page().is_none() && tank_slot.is_none()
+    if parent.is_some()
+        && filter.is_none()
+        && ctx.settings_page().is_none()
+        && tank_slot.is_none()
+        && battery_slot.is_none()
     {
         control(47, RETURN_PARENT, "minecraft:arrow");
     }
@@ -2186,6 +2254,10 @@ fn open(
             storage_page + 1,
             bag.items.len().div_ceil(PAGE_SIZE)
         )
+    } else if let Some(state) = &battery_state {
+        access = battery::access();
+        stacks = battery::screen(state, battery::capacity(&bag));
+        format!("{prefix}Battery - charge | discharge")
     } else if let Some(state) = &tank_state {
         access = tank::access();
         stacks = tank::screen(state, tank::capacity(&bag, &bag.upgrades));
@@ -2264,7 +2336,13 @@ fn open(
         controls: &controls,
         context: &context,
     };
-    let result = if tank_slot.is_some() {
+    let result = if battery_slot.is_some() {
+        limits[..ctx.slots].fill(1);
+        host.menus
+            .open_limited(&player, kind, ctx.menu, &title, managed, &limits, || {
+                Some(stacks)
+            })
+    } else if tank_slot.is_some() {
         host.menus
             .open(&player, kind, ctx.menu, &title, managed, || Some(stacks))
     } else if storage_view && ctx.infinity != 0 {
@@ -2410,6 +2488,8 @@ fn action(event: Action<'_>) {
         }
     } else if ctx.page == UPGRADES && ctx.link.is_none() && (64..71).contains(&event.tag) {
         Destination::Page(tank::FIRST_PAGE + (event.tag - 64) as u8)
+    } else if ctx.page == UPGRADES && ctx.link.is_none() && (72..79).contains(&event.tag) {
+        Destination::Page(battery::FIRST_PAGE + (event.tag - 72) as u8)
     } else if (ctx.page < UPGRADES
         && (event.tag == u64::from(MEMORY_PAGE + ctx.page)
             || event.tag == u64::from(NOSORT_PAGE + ctx.page)))
@@ -2909,6 +2989,7 @@ fn carried_cooking(world: World<'_>, host: &Host) {
 
 fn tick(world: World<'_>, now: u64, _: &[content::ContentEvent]) {
     jukebox::tick(world, now);
+    battery::tick(world);
     if now.is_multiple_of(20) {
         tank::tick(world);
     }
