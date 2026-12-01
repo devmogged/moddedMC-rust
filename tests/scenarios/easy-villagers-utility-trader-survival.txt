@@ -36,6 +36,13 @@ bot use 1026 101 1025
 wait 1
 cmd data get block 1026 101 1025 EasyVillagersUtility.Selected
 await 3 following block data: 1
+# Manual Trader has no automation capability, regardless of face.
+cmd setblock 1026 102 1025 minecraft:hopper[facing=down]
+cmd setblock 1026 100 1025 minecraft:hopper[facing=down]
+cmd item replace block 1026 102 1025 container.0 with minecraft:diamond
+wait 2
+cmd data get block 1026 102 1025 Items[0].count
+await 3 following block data: 1$
 cmd item replace entity alice hotbar.0 with minecraft:diamond 1
 bot use 1026 101 1025
 wait 1
@@ -44,6 +51,8 @@ bot use 1026 101 1025
 wait 1
 cmd data get block 1026 101 1025 EasyVillagersUtility.Output
 await 3 following block data:
+wait 2
+# The manual withdrawal below must still return the entire trade result.
 bot use 1026 101 1025
 wait 1
 cmd clear alice minecraft:iron_ingot 0

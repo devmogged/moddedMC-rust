@@ -2434,7 +2434,21 @@ mod tests {
         machine.breed(POS, 1200, None);
         assert!(machine.output.iter().all(Option::is_none));
         machine.input[1] = make_stack("minecraft:carrot", 4);
-        machine.breed(POS, 1200, None);
+        // A full output bank must not spend either parent's food, even
+        // across a restart. The next eligible cycle can retry exactly once.
+        machine.output = std::array::from_fn(|_| make_stack("minecraft:stone", 64));
+        let food = machine.input.clone();
+        let parents = machine.villagers.clone();
+        let full = machine.output.clone();
+        assert!(!machine.breed(POS, 1200, None));
+        assert_eq!(machine.input, food);
+        assert_eq!(machine.villagers, parents);
+        assert_eq!(machine.output, full);
+        let mut machine = Machine::read(Kind::Breeder, &machine.write(POS).unwrap()).unwrap();
+        machine.output[0] = None;
+        assert!(!machine.breed(POS, 1220, None));
+        assert_eq!(machine.input, food);
+        assert!(machine.breed(POS, 2400, None));
         let baby = capsule::decode_item(machine.output[0].as_deref().unwrap()).unwrap();
         assert_eq!(age(&baby), Some(-24000));
         assert_ne!(
@@ -2447,6 +2461,8 @@ mod tests {
         );
         assert_eq!(machine.input[0], None);
         assert_eq!(machine.input[1], None);
+        assert_eq!(machine.output[1..], full[1..]);
+        assert!(!machine.breed(POS, 3600, None));
         let loaded = Machine::read(Kind::Breeder, &machine.write(POS).unwrap()).unwrap();
         assert_eq!(loaded.output, machine.output);
     }

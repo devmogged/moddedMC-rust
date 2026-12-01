@@ -104,10 +104,17 @@ bot input sneak
 bot use-entity villager 1028.5 101 1031.5 main
 bot input none
 wait 1
-# Move the captured capsule into the hopper with a console fixture transfer.
+# Move the captured capsule into the hopper through its five-slot menu.
 # No player interacts with the converter until its completed cure needs an owner.
-cmd item replace block 1029 103 1029 container.0 from entity alice hotbar.0
-cmd item replace entity alice hotbar.0 with minecraft:air
+bot hotbar 1
+bot use 1029 103 1029
+wait 1
+bot inventory-click 32 shift-left
+wait 1
+bot inventory-close
+bot hotbar 0
+cmd clear alice easy_villagers:villager 0
+await 3 No items were found
 cmd item replace block 1029 103 1029 container.1 with minecraft:golden_apple
 cmd item replace block 1029 103 1029 container.2 with minecraft:tipped_arrow[minecraft:potion_contents={potion:"minecraft:long_weakness"}] 2
 wait 4
