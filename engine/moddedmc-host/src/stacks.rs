@@ -228,6 +228,103 @@ pub static ITEM_STACKS: abi::ItemStacksV1Damage = abi::ItemStacksV1Damage {
     damage,
 };
 
+pub static ITEM_INSPECTION: abi::ItemInspectionV1 = abi::ItemInspectionV1 {
+    size: size_of::<abi::ItemInspectionV1>(),
+    food: inspect_food,
+    hunger: inspect_hunger,
+    tool: inspect_tool,
+    potion_effects: inspect_potion,
+};
+
+unsafe extern "C" fn inspect_food(raw: Str, out: *mut abi::FoodInfo) -> bool {
+    let Some(stack) = read_stack(raw) else {
+        return false;
+    };
+    let Some(food) = stack.get_data_component::<pumpkin_data::data_component_impl::FoodImpl>()
+    else {
+        return false;
+    };
+    if out.is_null() {
+        return false;
+    }
+    // SAFETY: output is caller-owned and valid for this call.
+    unsafe {
+        out.write(abi::FoodInfo {
+            nutrition: food.nutrition,
+            saturation: food.saturation,
+            always_edible: food.can_always_eat,
+        });
+    }
+    true
+}
+
+unsafe extern "C" fn inspect_hunger(raw: EntityRef, out: *mut abi::HungerInfo) -> bool {
+    // SAFETY: entity is borrowed for the call.
+    let Some(player) = (unsafe { entity(raw) }).and_then(EntityBase::get_player) else {
+        return false;
+    };
+    if out.is_null() {
+        return false;
+    }
+    let manager = &player.hunger_manager;
+    // SAFETY: output is caller-owned and valid for this call.
+    unsafe {
+        out.write(abi::HungerInfo {
+            food: manager.level.load(),
+            saturation: manager.saturation.load(),
+        });
+    }
+    true
+}
+
+unsafe extern "C" fn inspect_tool(raw: Str, state: u32, out: *mut abi::ToolInfo) -> bool {
+    let (Some(stack), Some(state)) = (
+        read_stack(raw),
+        pumpkin_data::BlockStateId::from_runtime_id(state),
+    ) else {
+        return false;
+    };
+    if out.is_null() {
+        return false;
+    }
+    let block = state.to_block();
+    // SAFETY: output is caller-owned and valid for this call.
+    unsafe {
+        out.write(abi::ToolInfo {
+            speed: stack.get_speed(block),
+            correct_for_drops: stack.is_correct_for_drops(block),
+            requires_correct_tool: state.to_state().tool_required(),
+        });
+    }
+    true
+}
+
+unsafe extern "C" fn inspect_potion(
+    raw: Str,
+    ctx: *mut std::ffi::c_void,
+    visitor: abi::PotionEffectVisitor,
+) -> bool {
+    let Some(stack) = read_stack(raw) else {
+        return false;
+    };
+    if stack
+        .get_data_component::<pumpkin_data::data_component_impl::PotionContentsImpl>()
+        .is_none()
+    {
+        return false;
+    }
+    for (effect, duration, amplifier, _, _, _) in
+        pumpkin_core::item::potion::PotionContents::read_potion_effects(&stack)
+    {
+        let id = pumpkin_data::structure_registry::full_id(effect.minecraft_name);
+        // SAFETY: id lives until visitor returns.
+        unsafe {
+            visitor(ctx, Str::from(id.as_str()), duration, amplifier);
+        }
+    }
+    true
+}
+
 /// Validated display fields, or `None` when any is out of range.
 fn display(display: *const abi::ItemDisplay) -> Option<(Vector3<f64>, abi::ItemDisplay)> {
     // SAFETY: the caller borrows the display for this call.

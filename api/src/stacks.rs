@@ -9,7 +9,64 @@ use crate::{
     InterfacePrefix, InterfaceUnavailable, abi, content::World, entities::Entity, require_interface,
 };
 
+pub use abi::{FoodInfo, HungerInfo, ToolInfo};
 pub use abi::{ItemDisplay, MAX_STACK_BYTES, StackInfo};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PotionEffect {
+    pub id: String,
+    pub duration: i32,
+    pub amplifier: u8,
+}
+
+#[derive(Clone, Copy)]
+pub struct ItemInspection(&'static abi::ItemInspectionV1);
+
+pub fn require_inspection() -> Result<ItemInspection, InterfaceUnavailable> {
+    // SAFETY: this is the complete published inspection table.
+    unsafe { require_interface(abi::ITEM_INSPECTION, 1) }.map(ItemInspection)
+}
+
+impl ItemInspection {
+    pub fn food(self, stack: &[u8]) -> Option<FoodInfo> {
+        let mut info = FoodInfo::default();
+        // SAFETY: stack and output are live for the synchronous call.
+        unsafe { (self.0.food)(abi::Str::new(stack), &raw mut info) }.then_some(info)
+    }
+
+    pub fn hunger(self, player: Entity<'_>) -> Option<HungerInfo> {
+        let mut info = HungerInfo::default();
+        // SAFETY: player and output are live for the synchronous call.
+        unsafe { (self.0.hunger)(player.raw(), &raw mut info) }.then_some(info)
+    }
+
+    pub fn tool(self, stack: &[u8], state: u32) -> Option<ToolInfo> {
+        let mut info = ToolInfo::default();
+        // SAFETY: stack and output are live for the synchronous call.
+        unsafe { (self.0.tool)(abi::Str::new(stack), state, &raw mut info) }.then_some(info)
+    }
+
+    pub fn potion_effects(self, stack: &[u8]) -> Option<Vec<PotionEffect>> {
+        unsafe extern "C" fn collect(
+            ctx: *mut std::ffi::c_void,
+            id: abi::Str,
+            duration: i32,
+            amplifier: u8,
+        ) {
+            // SAFETY: the host invokes synchronously with the caller's Vec and a borrowed id.
+            let effects = unsafe { &mut *ctx.cast::<Vec<PotionEffect>>() };
+            effects.push(PotionEffect {
+                id: unsafe { id.str() }.to_owned(),
+                duration,
+                amplifier,
+            });
+        }
+        let mut effects = Vec::<PotionEffect>::new();
+        // SAFETY: both the vector and input stack remain live during callbacks.
+        unsafe { (self.0.potion_effects)(abi::Str::new(stack), (&raw mut effects).cast(), collect) }
+            .then_some(effects)
+    }
+}
 
 type Table = abi::ItemStacksV1Damage;
 

@@ -101,6 +101,16 @@ carrier ID remain a known ownership gap.
 
 ### Filter controls and matching
 
+Player upgrade selection has a read-only native `moddedmc:item_inspection`
+interface and release-backed policy in `src/player_upgrades.rs`: feeding
+thresholds and cooldowns, alchemy condition defaults and potion matching,
+and tool ranking. This does not activate any upgrade. The eventual caller
+must use an exact source-slot and upgrade preimage, provide the native
+filter and destroy-progress results, validate the holder, and commit the
+effect/debit/remainder or held-tool swap as a conserved operation. Native
+consumable application, active-effect/state predicates, pre-action hooks,
+mob capture, upgrade settings controls and runtime acceptance remain open.
+
 Use the cached SophisticatedCore release source, particularly
 the filter attributes, matching and pickup response wrappers, plus
 configuration defaults and their enabled/disabled behavior. Backpack
