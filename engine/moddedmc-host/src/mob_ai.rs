@@ -20,7 +20,11 @@ use pumpkin_core::{
     plugin::{
         BoxFuture, Cancellable, EventHandler,
         api::events::{
-            entity::{entity_damage::EntityDamageEvent, entity_death::EntityDeathEvent},
+            entity::{
+                entity_damage::EntityDamageEvent,
+                entity_damage_by_entity::EntityDamageByEntityEvent,
+                entity_death::EntityDeathEvent,
+            },
             player::player_interact_entity_event::PlayerInteractEntityEvent,
         },
     },
@@ -48,6 +52,7 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     on_hurt,
     last_hurt_by,
     attack,
+        on_hurt_by_entity,
 };
 
 #[derive(Clone, Copy)]
@@ -64,6 +69,7 @@ pub struct TypeAi {
     replace: bool,
     goals: Vec<StagedGoal>,
     hurt: Option<abi::HurtCallback>,
+    hurt_by_entity: Option<abi::HurtByEntityCallback>,
     use_mob: Option<abi::UseMobFn>,
     death: Option<abi::MobDeathFn>,
 }
@@ -123,6 +129,21 @@ unsafe extern "C" fn on_hurt(reg: Reg, kind: Str, callback: abi::HurtCallback) -
         return code::DUPLICATE_ID;
     }
     ai.hurt = Some(callback);
+    code::OK
+}
+
+unsafe extern "C" fn on_hurt_by_entity(
+    reg: Reg,
+    kind: Str,
+    callback: abi::HurtByEntityCallback,
+) -> i32 {
+    // SAFETY: the registration and kind are live for this call.
+    let Some(ai) = (unsafe { staged(reg, kind) }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if ai.hurt_by_entity.replace(callback).is_some() {
+        return code::DUPLICATE_ID;
+    }
     code::OK
 }
 
@@ -249,6 +270,7 @@ pub fn register(staged: BTreeMap<String, TypeAi>) {
         entry.replace |= ai.replace;
         entry.goals.extend(ai.goals);
         entry.hurt = entry.hurt.or(ai.hurt);
+        entry.hurt_by_entity = entry.hurt_by_entity.or(ai.hurt_by_entity);
         entry.use_mob = entry.use_mob.or(ai.use_mob);
         entry.death = entry.death.or(ai.death);
     }
@@ -286,6 +308,53 @@ impl EventHandler<EntityDamageEvent> for HurtHandler {
                     ptr::from_ref(world.as_ref()).cast(),
                     ptr::from_ref(&base).cast(),
                     Str::new(name.as_bytes()),
+                    event.damage,
+                )
+            };
+            if !take {
+                event.set_cancelled(true);
+            }
+        })
+    }
+}
+
+/// Source-aware callback on vanilla's entity-attributed damage event. The
+/// source reference remains borrowed for the duration of the mod call.
+pub struct HurtByEntityHandler;
+
+impl EventHandler<EntityDamageByEntityEvent> for HurtByEntityHandler {
+    fn handle_blocking<'a>(
+        &'a self,
+        server: &'a Arc<Server>,
+        event: &'a mut EntityDamageByEntityEvent,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            if event.cancelled() || types().values().all(|ai| ai.hurt_by_entity.is_none()) {
+                return;
+            }
+            let Some((world, entity)) = find(server, event.entity_id) else {
+                return;
+            };
+            let Some((source_world, source)) = find(server, event.damager_id) else {
+                return;
+            };
+            if !Arc::ptr_eq(&world, &source_world) {
+                return;
+            }
+            let Some(callback) = mobs::registered_kind(entity.as_ref())
+                .and_then(|kind| types().get(kind).and_then(|ai| ai.hurt_by_entity))
+            else {
+                return;
+            };
+            let victim: &dyn EntityBase = entity.as_ref();
+            let attacker: &dyn EntityBase = source.as_ref();
+            // SAFETY: the server owns the world and both loaded entity references
+            // throughout this synchronous callback; no pointer is retained.
+            let take = unsafe {
+                callback(
+                    ptr::from_ref(world.as_ref()).cast(),
+                    ptr::from_ref(&victim).cast(),
+                    ptr::from_ref(&attacker).cast(),
                     event.damage,
                 )
             };

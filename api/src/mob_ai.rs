@@ -18,12 +18,17 @@ pub type GoalHandler = fn(phase: u32, key: u64, world: World<'_>, mob: Entity<'_
 /// cancels it.
 pub type HurtHandler =
     fn(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -> bool;
+/// Pre-hit source-aware callback; false cancels damage by the supplied attacker.
+pub type HurtByEntityHandler =
+    fn(world: World<'_>, mob: Entity<'_>, attacker: Entity<'_>, amount: f32) -> bool;
 
 /// Calls appended to `moddedmc:mob_ai` v1 after its first release.
 #[derive(Clone, Copy)]
 pub enum MobAiExtension {
     /// `on_hurt`, `last_hurt_by` and `attack`.
     Combat,
+    /// Appended on_hurt_by_entity with a borrowed source attacker.
+    CombatSource,
 }
 
 #[derive(Clone, Copy)]
@@ -41,6 +46,7 @@ pub struct Goal<'a> {
 
 static HANDLER: OnceLock<GoalHandler> = OnceLock::new();
 static HURT: OnceLock<HurtHandler> = OnceLock::new();
+static HURT_BY_ENTITY: OnceLock<HurtByEntityHandler> = OnceLock::new();
 
 pub fn require() -> Result<MobAi, InterfaceUnavailable> {
     // SAFETY: this is the published table type for moddedmc:mob_ai v1; appended fields are read
@@ -65,6 +71,25 @@ unsafe extern "C" fn hurt(
     })
 }
 
+unsafe extern "C" fn hurt_by_entity(
+    world: abi::WorldRef,
+    mob: abi::EntityRef,
+    attacker: abi::EntityRef,
+    amount: f32,
+) -> bool {
+    guard("mob hurt by entity", true, || {
+        let (Some(handler), Some(world), Some(mob), Some(attacker)) = (
+            HURT_BY_ENTITY.get(),
+            World::borrowed(world),
+            Entity::borrowed(mob),
+            Entity::borrowed(attacker),
+        ) else {
+            return true;
+        };
+        handler(world, mob, attacker, amount)
+    })
+}
+
 unsafe extern "C" fn goal(phase: u32, key: u64, world: abi::WorldRef, mob: abi::EntityRef) -> bool {
     guard("mob goal", false, || {
         let (Some(handler), Some(world), Some(mob)) =
@@ -82,6 +107,10 @@ impl MobAi {
             MobAiExtension::Combat => (
                 std::mem::offset_of!(abi::MobAiV1, attack),
                 "moddedmc:mob_ai.combat",
+            ),
+            MobAiExtension::CombatSource => (
+                std::mem::offset_of!(abi::MobAiV1, on_hurt_by_entity),
+                "moddedmc:mob_ai.combat_source",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -106,6 +135,29 @@ impl MobAi {
         // SAFETY: registration is live for the call; the size was checked by require_extension.
         RegistrationError::from_code(unsafe {
             ((&raw const (*api).on_hurt).read())(reg.reg, s(kind), hurt)
+        })
+    }
+
+    /// Called with the live attacker before an entity hit is committed. A
+    /// returned false cancels the hit. Requires CombatSource.
+    pub fn on_hurt_by_entity(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        handler: HurtByEntityHandler,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self.0.upto(std::mem::offset_of!(abi::MobAiV1, on_hurt_by_entity))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        let _ = HURT_BY_ENTITY.set(handler);
+        // SAFETY: registration is live for this call; field size was checked at startup.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_hurt_by_entity).read())(
+                reg.reg,
+                s(kind),
+                self::hurt_by_entity,
+            )
         })
     }
 

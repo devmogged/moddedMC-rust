@@ -46,30 +46,154 @@ static KINDS: LazyLock<Mutex<HashMap<u64, Kind>>> = LazyLock::new(Mutex::default
 static INVENTORIES: LazyLock<Mutex<HashMap<InventoryId, Weak<OpenInventory>>>> =
     LazyLock::new(Mutex::default);
 
+// Reserve the same gate for first-open initialization and external mutations,
+// including mutations with no viewer. Keep a strong reference until the
+// operation completes or the view takes ownership.
+fn inventory_gate(id: InventoryId) -> Arc<OpenInventory> {
+    let mut open = lock(&INVENTORIES);
+    open.retain(|_, inventory| inventory.strong_count() != 0);
+    open.get(&id).and_then(Weak::upgrade).unwrap_or_else(|| {
+        let inventory = Arc::new(Mutex::new(None));
+        open.insert(id, Arc::downgrade(&inventory));
+        inventory
+    })
+}
+
 thread_local! {
     static IN_CALLBACK: Cell<bool> = const { Cell::new(false) };
 }
 
 fn invoke_callback<T>(call: impl FnOnce() -> T) -> T {
-    IN_CALLBACK.set(true);
-    let result = call();
-    IN_CALLBACK.set(false);
-    result
+    struct Reset(bool);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            IN_CALLBACK.set(self.0);
+        }
+    }
+    let _reset = Reset(IN_CALLBACK.replace(true));
+    call()
 }
 
-pub static INVENTORY_MENU: abi::InventoryMenuV1Validity = abi::InventoryMenuV1Validity {
-    base: abi::InventoryMenuV1Actions {
-        base: abi::InventoryMenuV1 {
-            size: size_of::<abi::InventoryMenuV1Validity>(),
-            register: stage_kind,
-            open,
-            restore_matching,
+#[cfg(test)]
+mod mutation_tests {
+    use super::*;
+
+    #[test]
+    fn callback_scope_preserves_outer_reentrancy_guard() {
+        assert!(!IN_CALLBACK.get());
+        invoke_callback(|| {
+            assert!(IN_CALLBACK.get());
+            invoke_callback(|| assert!(IN_CALLBACK.get()));
+            assert!(IN_CALLBACK.get());
+        });
+        assert!(!IN_CALLBACK.get());
+    }
+
+    #[test]
+    fn first_open_and_closed_view_mutation_share_one_gate() {
+        let id = (Uuid::nil(), u64::MAX, 1);
+        let mutation = inventory_gate(id);
+        let held = lock(&mutation);
+        let first_open = inventory_gate(id);
+        assert!(Arc::ptr_eq(&mutation, &first_open));
+        assert!(first_open.try_lock().is_err());
+        drop(held);
+        assert!(first_open.try_lock().is_ok());
+        drop(mutation);
+        assert!(Arc::ptr_eq(&first_open, &inventory_gate(id)));
+    }
+}
+
+pub static INVENTORY_MENU: abi::InventoryMenuV1Mutation = abi::InventoryMenuV1Mutation {
+    base: abi::InventoryMenuV1Validity {
+        base: abi::InventoryMenuV1Actions {
+            base: abi::InventoryMenuV1 {
+                size: size_of::<abi::InventoryMenuV1Mutation>(),
+                register: stage_kind,
+                open,
+                restore_matching,
+            },
+            on_action: stage_action,
+            open_with_actions,
         },
-        on_action: stage_action,
-        open_with_actions,
+        open_validated,
     },
-    open_validated,
+    mutate_slot,
 };
+
+unsafe extern "C" fn mutate_slot(request: *const abi::InventoryMenuMutation) -> bool {
+    if IN_CALLBACK.get() {
+        return false;
+    }
+    // SAFETY: request and world are borrowed for this synchronous call.
+    let Some(request) = (unsafe { request.as_ref() }) else {
+        return false;
+    };
+    let Some(world) = (unsafe { crate::content::world(request.world) }) else {
+        return false;
+    };
+    let Some(kind) = lock(&KINDS).get(&request.kind).copied() else {
+        return false;
+    };
+    let id = (world.uuid, request.kind, request.inventory);
+    let view = inventory_gate(id);
+    // Serialize against first-open initialization even when no viewer exists.
+    let current = lock(&view);
+    let mutate = |stack: Option<&ItemStack>| -> Option<ItemStack> {
+        let encoded = match stack {
+            Some(stack) if !stack.is_empty() => Some(Nbt::from(stack.to_nbt()?).write()),
+            _ => None,
+        };
+        if encoded
+            .as_ref()
+            .is_some_and(|bytes| bytes.len() > abi::MAX_STACK_BYTES)
+        {
+            return None;
+        }
+        let mut replacement = Str::EMPTY;
+        let mut key = 0;
+        let mut value = Str::EMPTY;
+        // SAFETY: callback, inputs and output pointers are live for the call.
+        if !invoke_callback(|| unsafe {
+            (request.mutate)(
+                request.context,
+                stack.is_some(),
+                encoded.as_deref().map_or(Str::EMPTY, Str::new),
+                &raw mut replacement,
+                &raw mut key,
+                &raw mut value,
+            )
+        }) {
+            return None;
+        }
+        let replacement = if replacement.len == 0 {
+            ItemStack::EMPTY.clone()
+        } else {
+            let stack = stacks::read_stack(replacement)?;
+            if stack.is_empty() || stack.item_count > stack.get_max_stack_size() {
+                return None;
+            }
+            stack
+        };
+        let mut transaction = Transaction::new(request.world, kind.owner);
+        // SAFETY: callback output bytes remain live until the outer call returns.
+        unsafe { Transaction::commit((&raw mut transaction).cast(), key, value) }
+            .then_some(replacement)
+    };
+    match current.as_ref() {
+        Some(inventory) => {
+            if request.slot >= inventory.slots.size()
+                || inventory.controls & (1 << request.slot) != 0
+            {
+                return false;
+            }
+            inventory
+                .slots
+                .mutate_slot(request.slot, |slots| mutate(Some(&slots[request.slot])))
+        }
+        None => request.slot < 54 && mutate(None).is_some(),
+    }
+}
 
 unsafe extern "C" fn stage_kind(
     reg: Reg,
@@ -158,10 +282,7 @@ unsafe extern "C" fn open_validated(
     context: Str,
     callback: abi::InventoryMenuValidityCallback,
 ) -> bool {
-    if world.is_null()
-        || context.len > abi::MAX_MENU_VALIDITY_CONTEXT
-        || IN_CALLBACK.get()
-    {
+    if world.is_null() || context.len > abi::MAX_MENU_VALIDITY_CONTEXT || IN_CALLBACK.get() {
         return false;
     }
     // SAFETY: the caller borrows the request and context until this call returns.
@@ -237,15 +358,7 @@ fn open_menu(
         return false;
     };
     let controls = actions.iter().fold(0, |mask, (slot, _)| mask | (1 << slot));
-    let view = {
-        let mut open = lock(&INVENTORIES);
-        open.retain(|_, inventory| inventory.strong_count() != 0);
-        open.get(&id).and_then(Weak::upgrade).unwrap_or_else(|| {
-            let inventory = Arc::new(Mutex::new(None));
-            open.insert(id, Arc::downgrade(&inventory));
-            inventory
-        })
-    };
+    let view = inventory_gate(id);
     let inventory = {
         let mut current = lock(&view);
         if current.is_none() {

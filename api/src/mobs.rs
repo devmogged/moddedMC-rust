@@ -192,6 +192,8 @@ pub enum MobsExtension {
     Advancements,
     /// `Mobs::trading_player`.
     TradingPlayer,
+    /// Launch a native arrow with registered ammunition.
+    ArrowProjectiles,
 }
 
 /// Where a spawn entry's mob can appear (vanilla `SpawnPlacementTypes`).
@@ -341,6 +343,10 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, trading_player),
                 "moddedmc:mobs.trading_player",
             ),
+            MobsExtension::ArrowProjectiles => (
+                std::mem::offset_of!(abi::MobsV1, shoot_arrow),
+                "moddedmc:mobs.arrow_projectiles",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -429,6 +435,34 @@ impl Mobs {
         // SAFETY: the size is checked and the entity is live for the call.
         let id = unsafe { ((&raw const (*api).trading_player).read())(mob.raw()) };
         (id >= 0).then_some(id)
+    }
+
+    /// Launch a non-pickup native arrow. Direction need not be normalized.
+    pub fn shoot_arrow(
+        self,
+        world: World<'_>,
+        shooter: Entity<'_>,
+        ammo: &str,
+        origin: [f64; 3],
+        direction: [f64; 3],
+        speed: f64,
+        spread: f64,
+    ) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(abi::MobsV1, shoot_arrow)) else {
+            return false;
+        };
+        // SAFETY: arguments are borrowed for the synchronous call.
+        unsafe {
+            ((&raw const (*api).shoot_arrow).read())(
+                world.raw(),
+                shooter.raw(),
+                abi::Str::new(ammo.as_bytes()),
+                abi::Vec3(origin),
+                abi::Vec3(direction),
+                speed,
+                spread,
+            )
+        }
     }
 
     /// Hear deaths for one registered mob kind. Different kinds can have

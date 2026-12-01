@@ -20,7 +20,7 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    EFFECTS, ENTITIES, MOB_AI, MOB_HEALTH, MOBS, RESOURCES, STACKS, codex, flight, ivy_inventory,
+    EFFECTS, ENTITIES, MOBS, RESOURCES, STACKS, codex, flight, ivy_inventory,
     taming,
 };
 
@@ -127,21 +127,12 @@ struct PendingTrade {
     path: String,
     node: String,
     resume_after: Option<u64>,
+    /// Reserve the conversation while the vanilla screen is opening.
+    active: bool,
+    expires: u64,
 }
 
 static TRADES: LazyLock<Mutex<HashMap<[u8; 16], PendingTrade>>> = LazyLock::new(Mutex::default);
-
-#[derive(Default)]
-struct Fight {
-    last_owner_hurt: i32,
-    last_self_hurt: i32,
-    reactive_until: u64,
-    target: Option<i32>,
-    next_swing: u64,
-    armor: Option<(f64, f64)>,
-}
-
-static FIGHTS: LazyLock<Mutex<HashMap<[u8; 16], Fight>>> = LazyLock::new(Mutex::default);
 
 static SESSIONS: LazyLock<Mutex<HashMap<[u8; 16], Session>>> = LazyLock::new(Mutex::default);
 static NONCE: AtomicU64 = AtomicU64::new(1);
@@ -453,6 +444,18 @@ pub fn use_on_mob(click: &UseMob<'_>) -> UseResult {
     let (Some(viewer), Some(ivy)) = (click.player, click.mob) else {
         return UseResult::Pass;
     };
+    // A merchant can serve one customer. Never replace the owning player's
+    // pending dialogue or open a competing conversation over an active trade.
+    if MOBS.get().is_some_and(|mobs| mobs.trading_player(ivy).is_some())
+        || MOBS.get().and_then(|mobs| mobs.uuid(ivy)).is_some_and(|uuid| {
+            TRADES
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .contains_key(&uuid)
+        })
+    {
+        return UseResult::Consume;
+    }
     if click.sneaking && taming::is_owner(ivy, viewer) {
         if click.main_hand {
             taming::cycle_ivy_order(ivy, viewer);
@@ -546,23 +549,34 @@ pub fn click(player: &Player<'_>, action: &str) -> bool {
                 .unwrap_or((&session.path, &action.next));
             if session.trade {
                 save_memory(world, viewer, &memory);
-                let already_trading = TRADES
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .contains_key(&session.ivy);
-                if !already_trading && open_trades(viewer, ivy) {
-                    TRADES
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .insert(
+                let reserved = {
+                    let mut trades = TRADES.lock().unwrap_or_else(PoisonError::into_inner);
+                    if trades.contains_key(&session.ivy) {
+                        false
+                    } else {
+                        trades.insert(
                             session.ivy,
                             PendingTrade {
                                 player: owner,
                                 path: path.to_owned(),
                                 node: node.to_owned(),
                                 resume_after: None,
+                                active: false,
+                                expires: moddedmc_api::tick_count() + 24_000,
                             },
                         );
+                        true
+                    }
+                };
+                if reserved {
+                    let opened = open_trades(viewer, ivy)
+                        && mobs.trading_player(ivy) == Some(viewer.id());
+                    let mut trades = TRADES.lock().unwrap_or_else(PoisonError::into_inner);
+                    if !opened {
+                        trades.remove(&session.ivy);
+                    } else if let Some(pending) = trades.get_mut(&session.ivy) {
+                        pending.active = true;
+                    }
                 }
                 return;
             }
@@ -614,6 +628,12 @@ pub fn tick_pending_trades(world: World<'_>) {
     for uuid in pending {
         if let Some(entity_id) = mobs.by_uuid(world, &uuid) {
             entities.with_entity(world, entity_id, |ivy| tick_trade(world, ivy));
+        } else {
+            let now = moddedmc_api::tick_count();
+            let mut trades = TRADES.lock().unwrap_or_else(PoisonError::into_inner);
+            if trades.get(&uuid).is_some_and(|pending| now >= pending.expires) {
+                trades.remove(&uuid);
+            }
         }
     }
 }
@@ -632,6 +652,13 @@ pub fn tick_trade(world: World<'_>, ivy: Entity<'_>) {
         let Some(pending) = trades.get_mut(&ivy_id) else {
             return;
         };
+        if !pending.active {
+            return;
+        }
+        if now >= pending.expires {
+            trades.remove(&ivy_id);
+            return;
+        }
         let viewer_id = mobs.by_uuid(world, &pending.player);
         if viewer_id.is_none() {
             trades.remove(&ivy_id);
@@ -676,216 +703,7 @@ pub fn tick_trade(world: World<'_>, ivy: Entity<'_>) {
 /// Ivy defends her owner when ordered to follow. The released companion uses
 /// `lastHurtByMobTimestamp` to select an attacker, then closes for a melee hit.
 pub fn tick_combat(world: World<'_>, ivy: Entity<'_>) {
-    let (Some(mobs), Some(entities), Some(ai), Some(id)) = (
-        MOBS.get(),
-        ENTITIES.get(),
-        MOB_AI.get(),
-        MOBS.get().and_then(|m| m.uuid(ivy)),
-    ) else {
-        return;
-    };
-    // Evaluate equipped defense at most once per second per Ivy. A saved-data
-    // read costs much more than a mob AI tick, and armor changes are infrequent.
-    let now = moddedmc_api::tick_count();
-    let armor = now.is_multiple_of(20).then(|| armor_stats(world, ivy));
-    let owner = taming::owner(ivy);
-    let following = owner.is_some() && taming::order_name(ivy) == "follow";
-    let (target, next_swing) = {
-        let mut fights = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
-        let fight = fights.entry(id).or_default();
-        if let Some(armor) = armor
-            && fight.armor != Some(armor)
-        {
-            if let Some(health) = MOB_HEALTH.get() {
-                health.set_attribute(ivy, "minecraft:armor", armor.0);
-                health.set_attribute(ivy, "minecraft:armor_toughness", armor.1);
-            }
-            fight.armor = Some(armor);
-        }
-        if !following && now >= fight.reactive_until {
-            fight.target = None;
-        } else if let Some(owner) = owner.and_then(|owner| mobs.by_uuid(world, &owner)) {
-            if let Some((attacker, stamp)) = entities
-                .with_entity(world, owner, |player| ai.last_hurt_by(player))
-                .flatten()
-                && stamp > fight.last_owner_hurt
-            {
-                fight.last_owner_hurt = stamp;
-                fight.target = Some(attacker);
-            }
-        } else {
-            fight.target = None;
-        }
-        // Ivy also retaliates when struck herself, regardless of who hit the
-        // owner. In Java she does this via her own hurt-by target selector.
-        if let Some((attacker, stamp)) = ai.last_hurt_by(ivy)
-            && stamp > fight.last_self_hurt
-        {
-            fight.last_self_hurt = stamp;
-            fight.reactive_until = now + 200;
-            fight.target = Some(attacker);
-        }
-        (fight.target, fight.next_swing)
-    };
-    let reactive = FIGHTS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .get(&id)
-        .is_some_and(|fight| fight.reactive_until > now);
-    if !following && !reactive {
-        ai.set_target(world, ivy, None);
-        return;
-    }
-    let Some(target) = target else { return };
-    let valid = entities
-        .with_entity(world, target, |victim| {
-            let (Some(a), Some(b)) = (ivy.view(), victim.view()) else {
-                return None;
-            };
-            if victim.flags() & ENTITY_ALIVE == 0
-                || victim.id() == ivy.id()
-                || mobs.uuid(victim) == owner
-                || taming::owner(victim).is_some_and(|friend| Some(friend) == owner)
-            {
-                return None;
-            }
-            let distance = flight::length_squared(flight::offset(a.position, b.position));
-            (distance <= 32.0 * 32.0).then_some((b.position, distance))
-        })
-        .flatten();
-    let Some((position, distance)) = valid else {
-        FIGHTS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .entry(id)
-            .or_default()
-            .target = None;
-        ai.set_target(world, ivy, None);
-        return;
-    };
-    ai.set_target(world, ivy, Some(target));
-    ai.look_at(ivy, position);
-    if distance > 3.0 * 3.0 {
-        ai.walk_to(ivy, position, 1.15);
-    } else if moddedmc_api::tick_count() >= next_swing {
-        ai.stop(ivy);
-        let weapon = ivy_inventory::equipped(world, ivy, 4);
-        let (damage, fire) = melee_stats(weapon.as_deref());
-        if ai.attack(world, ivy, target, damage) {
-            if fire > 0 {
-                entities.with_entity(world, target, |victim| {
-                    mobs.set_on_fire(victim, fire * 80);
-                });
-            }
-            FIGHTS
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .entry(id)
-                .or_default()
-                .next_swing = moddedmc_api::tick_count() + 12;
-        }
-    }
-}
-
-fn stack_value(bytes: &[u8]) -> Option<Compound> {
-    fastnbt::from_bytes(bytes).ok()
-}
-
-fn stack_id(stack: &Compound) -> Option<&str> {
-    match stack.get("id")? {
-        Value::String(name) => Some(name),
-        _ => None,
-    }
-}
-
-fn armor_stats(world: World<'_>, ivy: Entity<'_>) -> (f64, f64) {
-    let mut armor = 0.0;
-    let mut toughness = 0.0;
-    let Some(gear) = ivy_inventory::gear(world, ivy) else {
-        return (0.0, 0.0);
-    };
-    for (slot, points) in [
-        (0, [1., 2., 2., 2., 3., 3.]),
-        (1, [3., 5., 6., 5., 8., 8.]),
-        (2, [2., 4., 5., 3., 6., 6.]),
-        (3, [1., 1., 2., 1., 3., 3.]),
-    ] {
-        let Some(stack) = gear[slot].as_deref().and_then(stack_value) else {
-            continue;
-        };
-        let Some(name) = stack_id(&stack) else {
-            continue;
-        };
-        if let Some(index) = [
-            "leather_",
-            "chainmail_",
-            "iron_",
-            "golden_",
-            "diamond_",
-            "netherite_",
-        ]
-        .iter()
-        .position(|material| name.starts_with(&format!("minecraft:{material}")))
-        {
-            armor += points[index];
-            toughness += match index {
-                4 => 2.,
-                5 => 3.,
-                _ => 0.,
-            };
-        }
-    }
-    (armor, toughness)
-}
-
-/// Vanilla MAINHAND base damage plus Sharpness and Fire Aspect from Ivy's weapon slot.
-fn melee_stats(weapon: Option<&[u8]>) -> (f32, u32) {
-    let Some(item) = weapon.and_then(stack_value) else {
-        return (4.0, 0);
-    };
-    let Some(name) = stack_id(&item) else {
-        return (4.0, 0);
-    };
-    let material = [
-        "wooden_",
-        "golden_",
-        "stone_",
-        "iron_",
-        "diamond_",
-        "netherite_",
-    ]
-    .iter()
-    .position(|material| name.starts_with(&format!("minecraft:{material}")));
-    let mut damage = match (material, name) {
-        (Some(index), name) if name.ends_with("_sword") => [4., 4., 5., 6., 7., 8.][index],
-        (Some(index), name) if name.ends_with("_axe") => [7., 7., 9., 9., 9., 10.][index],
-        (_, "minecraft:trident") => 9.,
-        (_, "minecraft:mace") => 6.,
-        _ => 4.,
-    };
-    let enchantments = item
-        .get("components")
-        .and_then(|value| match value {
-            Value::Compound(components) => components.get("minecraft:enchantments"),
-            _ => None,
-        })
-        .and_then(|value| match value {
-            Value::Compound(levels) => Some(levels),
-            _ => None,
-        });
-    let level = |key: &str| -> u32 {
-        enchantments
-            .and_then(|levels| levels.get(key))
-            .and_then(|level| match level {
-                Value::Int(v) => u32::try_from(*v).ok(),
-                _ => None,
-            })
-            .unwrap_or(0)
-    };
-    if let Some(sharpness) = level("minecraft:sharpness").checked_sub(1) {
-        damage += 1.0 + sharpness as f32 * 0.5;
-    }
-    (damage, level("minecraft:fire_aspect"))
+    crate::ivy_combat::tick(world, ivy);
 }
 
 fn custom_data(stack: &mut Compound) -> Option<&mut Compound> {

@@ -62,7 +62,63 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     open_trades,
     award_advancement,
     trading_player,
+    shoot_arrow,
 };
+
+unsafe extern "C" fn shoot_arrow(
+    raw: WorldRef,
+    shooter: EntityRef,
+    ammo: Str,
+    origin: Vec3,
+    direction: Vec3,
+    speed: f64,
+    spread: f64,
+) -> bool {
+    use pumpkin_core::entity::{
+        Entity,
+        projectile::arrow::{ArrowEntity, ArrowPickup},
+    };
+    use pumpkin_data::{item::Item, item_stack::ItemStack};
+    // SAFETY: the host borrows all handles and strings for this call.
+    let (Some(requested_world), Some(shooter)) =
+        (unsafe { world(raw) }, unsafe { entity(shooter) })
+    else {
+        return false;
+    };
+    if ammo.len == 0
+        || ammo.len > 256
+        || !origin
+            .0
+            .iter()
+            .chain(direction.0.iter())
+            .all(|v| v.is_finite())
+        || !speed.is_finite()
+        || !(0.0..=10.0).contains(&speed)
+        || !spread.is_finite()
+        || !(0.0..=100.0).contains(&spread)
+        || direction.0.iter().map(|v| v * v).sum::<f64>() < 1e-12
+    {
+        return false;
+    }
+    let Some(item) = Item::from_registry_key(unsafe { ammo.str() }) else {
+        return false;
+    };
+    let shooter = shooter.get_entity();
+    let world = shooter.world.load_full();
+    if !std::ptr::eq(requested_world, world.as_ref()) {
+        return false;
+    }
+    let stack = ItemStack::new(1, item);
+    let [x, y, z] = origin.0;
+    let pos = Vector3::new(x, y, z);
+    let base = Entity::new(world.clone(), pos, ArrowEntity::entity_type_for_item(item));
+    let arrow = ArrowEntity::new_shot(base, shooter, &stack, ArrowPickup::Disallowed);
+    arrow.get_entity().set_pos(pos);
+    let [x, y, z] = direction.0;
+    arrow.set_velocity(x, y, z, speed, spread);
+    arrow.apply_on_projectile_spawned(&stack);
+    world.spawn_entity(Arc::new(arrow))
+}
 
 pub static MOB_LOOT: abi::MobLootV1 = abi::MobLootV1 {
     size: size_of::<abi::MobLootV1>(),
@@ -823,7 +879,8 @@ unsafe extern "C" fn trading_player(raw: EntityRef) -> i32 {
     if mob.cast_any().downcast_ref::<VillagerEntity>().is_none() {
         return -1;
     }
-    mob.get_trading_player().map_or(-1, |player| player.entity_id())
+    mob.get_trading_player()
+        .map_or(-1, |player| player.entity_id())
 }
 
 unsafe extern "C" fn award_advancement(

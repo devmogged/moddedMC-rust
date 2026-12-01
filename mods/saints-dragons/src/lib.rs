@@ -20,7 +20,9 @@ mod discs;
 mod eggs;
 mod flight;
 mod ivy;
+mod ivy_combat;
 mod ivy_inventory;
+mod ivy_projectile;
 mod ivy_trades;
 mod nucleus;
 mod roost;
@@ -105,6 +107,7 @@ impl Mod for SaintsDragons {
         entities.require_extension(EntitiesExtension::Data)?;
         entities.require_extension(EntitiesExtension::Player)?;
         entities.require_extension(EntitiesExtension::Players)?;
+        entities.require_extension(EntitiesExtension::HarmfulEffects)?;
         if cfg!(feature = "original-assets") {
             entities.require_extension(EntitiesExtension::ScoreboardTags)?;
         }
@@ -124,6 +127,7 @@ impl Mod for SaintsDragons {
         let _ = MOBS.set(mobs);
         let ai = mob_ai::require()?;
         ai.require_extension(MobAiExtension::Combat)?;
+        ai.require_extension(MobAiExtension::CombatSource)?;
         let _ = MOB_AI.set(ai);
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::MobUse)?;
@@ -196,7 +200,7 @@ impl Mod for SaintsDragons {
         let ai = MOB_AI.get().ok_or(missing)?;
         ai.on_goal(ai::HANDLER)?;
         ai.replace_goals(registry, CINDERVANE)?;
-        ai.on_hurt(registry, CINDERVANE, combat::hurt)?;
+        ai.on_hurt(registry, CINDERVANE, hurt)?;
         MOBS.get()
             .ok_or(missing)?
             .on_death(registry, CINDERVANE, taming::death)?;
@@ -252,6 +256,10 @@ impl Mod for SaintsDragons {
             &nodes,
         )?;
         roster::register(registry)?;
+        if !cfg!(feature = "original-assets") {
+            ai.on_hurt(registry, ivy::KIND, hurt)?;
+        }
+        ai.on_hurt_by_entity(registry, ivy::KIND, ivy_combat::on_hurt_by)?;
         spawns::register(
             registry,
             *MOBS.get().ok_or(RegistrationError::InvalidDefinition)?,
@@ -375,6 +383,20 @@ fn tick(world: content::World<'_>, time: u64, events: &[content::ContentEvent]) 
     if cfg!(feature = "original-assets") {
         roost::sweep();
     }
+}
+
+fn hurt(
+    world: content::World<'_>,
+    mob: entities::Entity<'_>,
+    damage_type: &str,
+    amount: f32,
+) -> bool {
+    if MOBS.get().is_some_and(|mobs| mobs.kind(mob) == Some(ivy::KIND))
+        && !ivy_combat::on_hurt(world, mob, damage_type, amount)
+    {
+        return false;
+    }
+    combat::hurt(world, mob, damage_type, amount)
 }
 
 const fn literal(name: &str) -> Node<'_> {

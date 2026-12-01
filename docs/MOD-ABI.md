@@ -198,6 +198,7 @@ To use the vanilla wall placement and neighbor rules, register the complete wall
 | | `water_evaporates(world, position)` | Read the world's 26.3 water evaporation setting for a loaded position. |
 | `moddedmc:entities` v1 | `has_scoreboard_tag(entity, tag)` | Appended scoreboard tag membership check. Require `EntitiesExtension::ScoreboardTags` before relying on the result. |
 | `moddedmc:entities` v1 | `players(world, out, capacity)` | Appended. The ids of the world's players, spectators and dead ones included; returns the total, which can exceed `capacity`. Require `EntitiesExtension::Players`. |
+| `moddedmc:entities` v1 | `has_harmful_effect(entity)`, `clear_harmful_effects(entity)` | Appended; require `EntitiesExtension::HarmfulEffects`. Query any active effect in vanilla's harmful category and remove them with normal removal packets/attribute changes. Useful for NPCs drinking recovery milk. |
 | `moddedmc:entities` v1 | `on_entity_inside(reg, callback)` | Stage one callback per mod, called like vanilla `Block.entityInside` for entities touching one of the mod's blocks. It gets the world, position, state and a borrowed entity, all valid only during the call. |
 | | `view(entity, out)` | Fill kind bits (player, living, item), on-ground flag, position, motion, yaw, pitch, head yaw and body yaw. |
 | | `type_id(entity)` | The entity type's resource name. |
@@ -282,6 +283,7 @@ To use the vanilla wall placement and neighbor rules, register the complete wall
 | | `award_advancement(player, advancement, criterion)` | Appended. Require `MobsExtension::Advancements`. Grant one criterion of an advancement, vanilla or from a mod's datapack, to a player, as vanilla `PlayerAdvancements.award` does; the advancement completes when its requirements are met. True when this call granted it. |
 | | `open_trades(mob, player, offers)` | Appended. Require `MobsExtension::Trading`. Open a villager carrier's vanilla trading screen for a player. Non-empty `offers`, vanilla's saved `Offers` compound as NBT, first replace the carrier's offers; the carrier then counts uses and saves them. False when the mob isn't a villager. |
 | | `trading_player(mob)` | Appended. Require `MobsExtension::TradingPlayer` if needed for gameplay. Return the villager carrier's current trading player's entity id, or -1 when there is no trading player or the carrier isn't a villager (SDK: None). Older hosts return None through the size-gated SDK accessor. |
+| | `shoot_arrow(world, shooter, ammo, origin, direction, speed, spread)` | Appended. Require `MobsExtension::ArrowProjectiles`. Spawn an attributed native arrow with the named ammo item, including its registered impact behavior, with pickup disallowed. True on successful spawn. |
 | `moddedmc:mob_ai` v1 | `add_goal(reg, definition)` | Stage a goal for a registered mod mob type: a key, a vanilla priority, `goal_control` bits (`MOVE`, `LOOK`, `JUMP`, `TARGET`) and a callback. Every mob of the type gets it as it joins a world, spawned or loaded. The callback is asked each tick with a `goal_phase` (`CAN_START`, `CONTINUE`, `START`, `STOP`, `TICK`), the world and the mob; only the answer to `CAN_START` and `CONTINUE` counts. Goals with `TARGET` run in the target selector. |
 | | `replace_goals(reg, kind)` | Mobs of the type drop their carrier's own goals and targets before getting the mod's. |
 | | `walk_to(mob, target, speed)`, `stop(mob)`, `navigating(mob)` | Path to a position at a multiple of the movement speed, drop the path, or ask whether one is being followed. |
@@ -290,6 +292,7 @@ To use the vanilla wall placement and neighbor rules, register the complete wall
 | | `on_hurt(reg, kind, callback)` | Appended; require `MobAiExtension::Combat`. Hear every hit a mob of the type is about to take, with the damage type id (`minecraft:fall`) and the amount before armour, as vanilla `hurt` starts. Returning false cancels the hit. One callback per type. |
 | | `last_hurt_by(mob, timestamp)` | Appended. Vanilla `getLastHurtByMob` as an entity id (-1 when none), and `getLastHurtByMobTimestamp`. |
 | | `attack(world, mob, target, amount)` | Appended. The mob hits a loaded entity with vanilla's mob attack damage source. True when it took the hit. |
+| | `on_hurt_by_entity(reg, kind, callback)` | Appended at the end of MobAiV1; require `MobAiExtension::CombatSource`. The registered callback receives the live victim and attacker on Pumpkin's entity-attributed, cancellable pre-damage event, after the generic damage callback; returning false cancels the hit. Older binaries retain the original table prefix. |
 
 Require the tables from `Mod::start` and register definitions in `Mod::register`. Requesting `moddedmc:content` or `moddedmc:items` during startup moves that mod's registration before world load. Legacy mods continue to register on the first tick. State numbers are runtime handles. Store names and properties in mod-owned data. Mods with a placement hook can choose one of the placing block's states from the clicked face, look direction, sneak state and loaded neighbors.
 
@@ -516,6 +519,16 @@ Keep the check inexpensive: validate the backing block/entity identity
 and reach directly, without loading chunks, reading whole archives, opening
 menus, mutating inventory or acquiring locks held by menu callbacks.
 Change callbacks must still validate backing state at commit time.
+
+For external changes to an inventory slot, require
+`inventory_menu::require_mutation()` and call `MutableMenus::mutate_slot`.
+The callback receives the current live slot (or no live view), and returns
+the replacement stack, saved-data key and replacement record. The host
+validates the replacement before committing the record and applies the slot
+only on successful persistence. First opens and clicks serialize with this
+operation; active views refresh on normal screen updates. Keep the mod's
+record lock through the outer call, acquiring it inside the callback.
+Do not call other menu operations from the callback.
 
 These transactions cover live interactions and clean restarts. Cross-file
 crash recovery between the player save and mod data requires a joint journal.

@@ -24,6 +24,9 @@ pub struct Actions(&'static abi::InventoryMenuV1Actions);
 pub struct Validated(&'static abi::InventoryMenuV1Validity);
 
 #[derive(Clone, Copy)]
+pub struct MutableMenus(&'static abi::InventoryMenuV1Mutation);
+
+#[derive(Clone, Copy)]
 pub struct MenuKind(u64);
 
 #[derive(Clone, Copy)]
@@ -112,6 +115,81 @@ pub fn require_validity() -> Result<Validated, InterfaceUnavailable> {
     content::require()?;
     // SAFETY: require the append-only table including the validity extension.
     unsafe { require_interface(abi::INVENTORY_MENU, 1) }.map(Validated)
+}
+
+pub fn require_mutation() -> Result<MutableMenus, InterfaceUnavailable> {
+    content::require()?;
+    // SAFETY: require_interface checks the appended table size.
+    unsafe { require_interface(abi::INVENTORY_MENU, 1) }.map(MutableMenus)
+}
+
+impl MutableMenus {
+    /// The callback receives the live slot if a view exists, or None if no
+    /// view exists. Some(None) denotes an empty live slot. Return the new
+    /// slot, saved-data key and complete replacement record.
+    /// Do not call menu operations from the callback.
+    pub fn mutate_slot<F>(
+        self,
+        world: World<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        slot: usize,
+        mutate: F,
+    ) -> bool
+    where
+        F: FnOnce(Option<Option<&[u8]>>) -> Option<(Option<Vec<u8>>, Key, Vec<u8>)>,
+    {
+        let mut pending = PendingMutation {
+            callback: Some(mutate),
+            result: None,
+        };
+        // SAFETY: request and pending callback live for the synchronous call.
+        unsafe {
+            (self.0.mutate_slot)(&abi::InventoryMenuMutation {
+                context: (&raw mut pending).cast(),
+                world: world.raw(),
+                kind: kind.0,
+                inventory,
+                slot,
+                mutate: dispatch_mutation::<F>,
+            })
+        }
+    }
+}
+
+type MutationResult = (Option<Vec<u8>>, Key, Vec<u8>);
+struct PendingMutation<F> {
+    callback: Option<F>,
+    result: Option<MutationResult>,
+}
+
+unsafe extern "C" fn dispatch_mutation<F>(
+    context: *mut c_void,
+    live: bool,
+    stack: abi::Str,
+    replacement: *mut abi::Str,
+    key: *mut u64,
+    value: *mut abi::Str,
+) -> bool
+where
+    F: FnOnce(Option<Option<&[u8]>>) -> Option<MutationResult>,
+{
+    guard("inventory external mutation", false, || {
+        // SAFETY: all pointers and input bytes are borrowed for this call.
+        let pending = unsafe { &mut *context.cast::<PendingMutation<F>>() };
+        let current = live.then(|| (stack.len != 0).then(|| unsafe { stack.bytes() }));
+        pending.result = pending.callback.take().and_then(|f| f(current));
+        let Some((new_stack, saved_key, bytes)) = &pending.result else {
+            return false;
+        };
+        // SAFETY: host supplies writable outputs; pending owns bytes until return.
+        unsafe {
+            *replacement = new_stack.as_deref().map_or(abi::Str::EMPTY, abi::Str::new);
+            *key = saved_key.0;
+            *value = abi::Str::new(bytes);
+        }
+        true
+    })
 }
 
 impl Validated {

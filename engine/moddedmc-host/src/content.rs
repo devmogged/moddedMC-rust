@@ -2765,6 +2765,8 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     hurt: crate::entities::hurt,
     has_scoreboard_tag: crate::entities::has_scoreboard_tag,
     players: crate::entities::players,
+    has_harmful_effect: crate::entities::has_harmful_effect,
+    clear_harmful_effects: crate::entities::clear_harmful_effects,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {

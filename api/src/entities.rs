@@ -34,6 +34,8 @@ pub enum EntitiesExtension {
     ScoreboardTags,
     /// `Entities::players`.
     Players,
+    /// Query and remove harmful living-entity status effects.
+    HarmfulEffects,
 }
 
 /// Most entity ids `Entities::entities_in` returns.
@@ -118,6 +120,10 @@ impl Entities {
             EntitiesExtension::Players => (
                 std::mem::offset_of!(abi::EntitiesV1, players),
                 "moddedmc:entities.players",
+            ),
+            EntitiesExtension::HarmfulEffects => (
+                std::mem::offset_of!(abi::EntitiesV1, clear_harmful_effects),
+                "moddedmc:entities.harmful_effects",
             ),
             EntitiesExtension::Carriers => (
                 std::mem::offset_of!(abi::EntitiesV1, entities_matching),
@@ -305,6 +311,26 @@ impl Entity<'_> {
         self.api.size
             >= std::mem::offset_of!(abi::EntitiesV1, has_scoreboard_tag) + size_of::<usize>()
             && unsafe { (self.api.has_scoreboard_tag)(self.raw, crate::s(tag)) }
+    }
+
+    /// Whether the living entity has any effect in vanilla's Harmful category.
+    /// Requires EntitiesExtension::HarmfulEffects.
+    pub fn has_harmful_effect(self) -> bool {
+        self.api.size
+            >= std::mem::offset_of!(abi::EntitiesV1, has_harmful_effect) + size_of::<usize>()
+            && unsafe { (self.api.has_harmful_effect)(self.raw) }
+    }
+
+    /// Remove all harmful effects, as milk does, preserving beneficial effects.
+    /// Requires EntitiesExtension::HarmfulEffects.
+    pub fn clear_harmful_effects(self) -> u32 {
+        if self.api.size
+            < std::mem::offset_of!(abi::EntitiesV1, clear_harmful_effects) + size_of::<usize>()
+        {
+            return 0;
+        }
+        // SAFETY: entity remains borrowed throughout the immediate host call.
+        unsafe { (self.api.clear_harmful_effects)(self.raw) }
     }
 
     pub fn type_id(self) -> &'static str {

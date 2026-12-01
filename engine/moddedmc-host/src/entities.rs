@@ -12,7 +12,10 @@ use pumpkin_core::entity::{
     Entity, EntityBase, living::LivingEntity, player::Player, r#type::from_type,
 };
 use pumpkin_data::{
-    attributes::Attributes, effect::StatusEffect, entity::EntityType, potion::Effect,
+    attributes::Attributes,
+    effect::{MobEffectCategory, StatusEffect},
+    entity::EntityType,
+    potion::Effect,
 };
 use pumpkin_nbt::{Nbt, deserializer::NbtReadHelperJava};
 use pumpkin_protocol::java::server::play::SPlayerInput;
@@ -82,6 +85,37 @@ pub unsafe extern "C" fn has_scoreboard_tag(raw: abi::EntityRef, tag: Str) -> bo
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .contains(tag)
+}
+
+pub unsafe extern "C" fn has_harmful_effect(raw: abi::EntityRef) -> bool {
+    // SAFETY: entity is borrowed during the host call.
+    let Some(living) = (unsafe { entity(raw) }).and_then(EntityBase::get_living_entity) else {
+        return false;
+    };
+    living
+        .active_effects
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .keys()
+        .any(|effect| matches!(effect.category, MobEffectCategory::Harmful))
+}
+
+pub unsafe extern "C" fn clear_harmful_effects(raw: abi::EntityRef) -> u32 {
+    // SAFETY: entity is borrowed during the host call.
+    let Some(living) = (unsafe { entity(raw) }).and_then(EntityBase::get_living_entity) else {
+        return 0;
+    };
+    // Do not retain the effects mutex when applying vanilla removal and
+    // attribute updates; remove_effect acquires the same mutex internally.
+    let harmful: Vec<_> = living
+        .active_effects
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .keys()
+        .copied()
+        .filter(|effect| matches!(effect.category, MobEffectCategory::Harmful))
+        .collect();
+    harmful.into_iter().filter(|effect| living.remove_effect(effect)).count() as u32
 }
 
 pub unsafe extern "C" fn id(raw: abi::EntityRef) -> i32 {

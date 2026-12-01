@@ -1022,6 +1022,11 @@ pub struct EntitiesV1 {
     /// Ids of the world's players, spectators and dead ones included. Returns how many there
     /// are, which can exceed `capacity`.
     pub players: unsafe extern "C" fn(world: WorldRef, out: *mut i32, capacity: usize) -> usize,
+    /// Whether a living entity currently has any harmful status effect.
+    pub has_harmful_effect: unsafe extern "C" fn(entity: EntityRef) -> bool,
+    /// Remove every harmful effect, with vanilla effect removal packets and
+    /// attribute recalculation. Returns the number removed.
+    pub clear_harmful_effects: unsafe extern "C" fn(entity: EntityRef) -> u32,
 }
 
 /// A vanilla `minecraft:marker`: saved, never sent to clients.
@@ -1724,6 +1729,8 @@ pub struct MobsV1 {
         unsafe extern "C" fn(player: EntityRef, advancement: Str, criterion: Str) -> bool,
     /// Entity id of the villager carrier's current trading player, or -1 if none.
     pub trading_player: unsafe extern "C" fn(mob: EntityRef) -> i32,
+    /// Launch an arrow with the given ammo item, origin and direction, no pickup.
+    pub shoot_arrow: unsafe extern "C" fn(world: WorldRef, shooter: EntityRef, ammo: Str, origin: Vec3, direction: Vec3, speed: f64, spread: f64) -> bool,
 }
 
 /// A mod mob dying; the entity is still in the world.
@@ -1954,12 +1961,20 @@ pub struct MobAiV1 {
     /// when it took the hit.
     pub attack:
         unsafe extern "C" fn(world: WorldRef, mob: EntityRef, target: i32, amount: f32) -> bool,
+    /// Appended source-aware pre-damage callback, registered by mob kind. Runs on
+    /// vanilla's EntityDamageByEntityEvent after the generic damage event.
+    pub on_hurt_by_entity:
+        unsafe extern "C" fn(reg: Reg, kind: Str, callback: HurtByEntityCallback) -> i32,
 }
 
 /// A hit a mod mob is about to take: the vanilla damage type id (`minecraft:fall`) and the
 /// amount before armour. False cancels it, like vanilla `hurt` returning false.
 pub type HurtCallback =
     unsafe extern "C" fn(world: WorldRef, mob: EntityRef, damage_type: Str, amount: f32) -> bool;
+
+/// The attacker and victim are live for the call; false cancels this entity hit.
+pub type HurtByEntityCallback =
+    unsafe extern "C" fn(world: WorldRef, mob: EntityRef, attacker: EntityRef, amount: f32) -> bool;
 
 /// Size of the mob AI table before `on_hurt` was appended.
 pub const MOB_AI_V1_BASE_SIZE: usize = std::mem::offset_of!(MobAiV1, on_hurt);
@@ -1982,7 +1997,8 @@ mod mob_ai_layout {
         assert_eq!(MOB_AI_V1_BASE_SIZE, 72);
         assert_eq!(offset_of!(MobAiV1, last_hurt_by), 80);
         assert_eq!(offset_of!(MobAiV1, attack), 88);
-        assert_eq!(size_of::<MobAiV1>(), 96);
+        assert_eq!(offset_of!(MobAiV1, on_hurt_by_entity), 96);
+        assert_eq!(size_of::<MobAiV1>(), 104);
         assert_eq!(offset_of!(GoalDefinition, key), 16);
         assert_eq!(offset_of!(GoalDefinition, controls), 28);
         assert_eq!(offset_of!(GoalDefinition, callback), 32);
@@ -2214,6 +2230,33 @@ pub struct InventoryMenuV1Validity {
         Str,
         InventoryMenuValidityCallback,
     ) -> bool,
+}
+
+/// External mutation: commit a replacement slot and its saved record together.
+#[repr(C)]
+pub struct InventoryMenuMutation {
+    pub context: *mut c_void,
+    pub world: WorldRef,
+    pub kind: u64,
+    pub inventory: u64,
+    pub slot: usize,
+    pub mutate: unsafe extern "C" fn(*mut c_void, bool, Str, *mut Str, *mut u64, *mut Str) -> bool,
+}
+
+#[repr(C)]
+pub struct InventoryMenuV1Mutation {
+    pub base: InventoryMenuV1Validity,
+    pub mutate_slot: unsafe extern "C" fn(*const InventoryMenuMutation) -> bool,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[test]
+fn inventory_menu_mutation_layout() {
+    assert_eq!(size_of::<InventoryMenuV1>(), 32);
+    assert_eq!(size_of::<InventoryMenuV1Actions>(), 48);
+    assert_eq!(size_of::<InventoryMenuV1Validity>(), 56);
+    assert_eq!(std::mem::offset_of!(InventoryMenuV1Mutation, mutate_slot), 56);
+    assert_eq!(size_of::<InventoryMenuV1Mutation>(), 64);
 }
 
 #[repr(C)]
