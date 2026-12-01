@@ -1,0 +1,93 @@
+# Released stairs and walls: all IDs, vanilla neighbor changes, wet geometry and restart.
+mods target/mods/legendary-monsters.mmc
+start
+expect-all registered content block legendary_monsters:ancient_dripstone_brick_stairs \(80 states\) && registered content block legendary_monsters:ancient_dripstone_tile_stairs \(80 states\) && registered content block legendary_monsters:enderstone_brick_stairs \(80 states\) && registered content block legendary_monsters:enderstone_stairs \(80 states\) && registered content block legendary_monsters:cobbled_enderstone_stairs \(80 states\) && registered content block legendary_monsters:smooth_enderstone_stairs \(80 states\) && registered content block legendary_monsters:ancient_dripstone_brick_wall \(324 states\) && registered content block legendary_monsters:ancient_dripstone_tile_wall \(324 states\) && registered content block legendary_monsters:enderstone_brick_wall \(324 states\) && registered content block legendary_monsters:enderstone_wall \(324 states\) && registered content block legendary_monsters:cobbled_enderstone_wall \(324 states\) && registered content block legendary_monsters:smooth_enderstone_wall \(324 states\)
+botstart tester
+await 10 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 1029.5 105 1028.5 180 0
+wait 2
+cmd fill 1024 105 1024 1034 109 1034 minecraft:air
+cmd fill 1024 104 1024 1034 104 1034 minecraft:stone
+cmd gamemode survival tester
+cmd clear tester
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with legendary_monsters:ancient_dripstone_brick_stairs
+wait 0.5
+bot place 1029 104 1026 up
+wait 0.7
+cmd execute if block 1029 105 1026 legendary_monsters:ancient_dripstone_brick_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+await 5 Test passed
+# The released jar supplies mining and wall tags, but no stairs tag.
+cmd execute if block 1029 105 1026 #minecraft:mineable/pickaxe
+await 5 Test passed
+cmd clear tester legendary_monsters:ancient_dripstone_brick_stairs 0
+await 5 No items were found
+cmd tp tester 1029.5 105 1028.5 -90 0
+cmd item replace entity tester hotbar.0 with minecraft:stone_stairs
+wait 0.5
+bot place 1029 104 1025 up
+wait 0.7
+cmd execute if block 1029 105 1026 legendary_monsters:ancient_dripstone_brick_stairs[shape=outer_right]
+await 5 Test passed
+cmd setblock 1029 105 1025 minecraft:air
+cmd execute if block 1029 105 1026 legendary_monsters:ancient_dripstone_brick_stairs[shape=straight]
+await 5 Test passed
+cmd setblock 1031 106 1026 minecraft:stone
+cmd setblock 1030 106 1026 minecraft:water[level=0]
+cmd item replace entity tester hotbar.0 with legendary_monsters:enderstone_stairs
+wait 0.5
+bot place 1031 106 1026 west main 0.0 0.75 0.5
+wait 0.7
+cmd execute if block 1030 106 1026 legendary_monsters:enderstone_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+await 5 Test passed
+cmd tp tester 1028.5 105 1024.5 0 0
+cmd setblock 1027 105 1027 minecraft:cobblestone_wall
+cmd setblock 1029 105 1027 minecraft:stone
+cmd setblock 1028 106 1027 minecraft:stone_slab[type=bottom]
+cmd item replace entity tester hotbar.0 with legendary_monsters:smooth_enderstone_wall
+wait 0.5
+bot place 1028 104 1027 up
+wait 1
+cmd execute if block 1028 105 1027 legendary_monsters:smooth_enderstone_wall[east=tall,north=none,south=none,up=false,waterlogged=false,west=tall] if block 1027 105 1027 minecraft:cobblestone_wall[east=low] if block 1028 105 1027 #minecraft:walls
+await 5 Test passed
+bot expect block 1028 105 1027 minecraft:cobblestone_wall[east=tall,west=tall,up=false]
+await 5 \[bot\] expect block ok 1028 105 1027
+bot expect entity minecraft:item_display near 1028.5 105 1027.5 within 0.05 count 1
+await 5 \[bot\] expect entity ok minecraft:item_display
+cmd setblock 1028 106 1027 minecraft:stone_slab[type=top]
+cmd execute if block 1028 105 1027 legendary_monsters:smooth_enderstone_wall[east=low,west=low,up=false]
+await 5 Test passed
+cmd setblock 1028 105 1028 minecraft:glass_pane
+cmd execute if block 1028 105 1027 legendary_monsters:smooth_enderstone_wall[east=low,west=low,south=low,up=true]
+await 5 Test passed
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+wait 0.5
+bot look 0 16
+wait 0.25
+bot use-item main
+wait 1
+cmd execute if block 1028 105 1027 legendary_monsters:smooth_enderstone_wall[waterlogged=true]
+await 5 Test passed
+cmd loot spawn 1028 106 1027 mine 1028 105 1027 minecraft:iron_pickaxe
+await 5 Dropped 1 .*Smooth Enderstone Wall
+cmd recipe give tester legendary_monsters:ancient_dripstone_brick_stairs_left
+await 5 Unlocked 1 recipe
+cmd recipe give tester legendary_monsters:stonecutter_enderstone_brick_pillar
+await 5 Unlocked 1 recipe
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 10 \[bot\] joined as tester
+wait 2
+cmd execute if block 1029 105 1026 legendary_monsters:ancient_dripstone_brick_stairs[shape=straight] if block 1030 106 1026 legendary_monsters:enderstone_stairs[half=top,waterlogged=true] if block 1028 105 1027 legendary_monsters:smooth_enderstone_wall[east=low,west=low,south=low,up=true,waterlogged=true]
+await 5 Test passed
+bot expect entity minecraft:item_display near 1028.5 105 1027.5 within 0.05 count 1
+await 5 \[bot\] expect entity ok minecraft:item_display
+reject (?i)panicked|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop
