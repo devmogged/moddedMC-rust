@@ -313,6 +313,19 @@ command replacement starts without the old station record before any new
 installation. This is native loose-content conservation, not portable item
 parity.
 
+The manual Trader survival fixture now checks the exact two-trade reputation
+of four points for Alice's UUID and the custom-data marker on both the
+withdrawn iron result and the released villager's offer. The Auto Trader
+replacement fixture fills its four input slots with normal player deposits,
+accepts only one of three additional marked diamonds, retains a different
+marked two-item feeder stack while full, then accepts it after a withdrawal.
+The final count is 66 withdrawn/retained player diamonds, two feeder
+diamonds and 192 remaining bank diamonds. A utility regression separately
+rechecks a full Breeder, Converter and manual Trader bank after an earlier
+capacity observation and a save/reload, and retries after space opens.
+These are authored checks, not a forced host CAS interleaving or executed
+acceptance evidence.
+
 The Auto Trader, Breeder, Incubator and Converter fixtures enable a nearly full receiving hopper
 and immediately request a player withdrawal, then lock the hopper before
 replacement. The final accounting does not depend on which destination

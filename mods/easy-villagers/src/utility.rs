@@ -2895,6 +2895,42 @@ mod tests {
     }
 
     #[test]
+    fn full_commodity_input_rechecks_capacity_after_a_player_deposit() {
+        for (kind, id) in [
+            (Kind::Breeder, "minecraft:bread"),
+            (Kind::Converter, "minecraft:golden_apple"),
+            (Kind::Trader, "minecraft:emerald"),
+        ] {
+            let mut machine = Machine::empty(kind);
+            let full = make_stack(id, 64).unwrap();
+            let nearly_full = make_stack(id, 63).unwrap();
+            let offered = make_stack(id, 3).unwrap();
+            for _ in 0..3 {
+                assert_eq!(machine.receive(&full, 64), 64);
+            }
+            assert_eq!(machine.receive(&nearly_full, 64), 63);
+            let mut simulated = machine.clone();
+            assert_eq!(simulated.receive(&offered, 64), 1);
+            assert_eq!(machine.receive(&offered, 64), 1);
+            let mut machine = Machine::read(kind, &machine.write(POS).unwrap()).unwrap();
+            let before = machine.input.clone();
+            assert_eq!(machine.receive(&offered, 64), 0);
+            assert_eq!(machine.receive_automation(&offered, 64), 0);
+            assert_eq!(machine.input, before);
+            assert_same_nbt(&machine.extract(true).unwrap(), &full);
+            if kind == Kind::Trader {
+                assert_eq!(machine.receive(&offered, 64), 3);
+            } else {
+                assert_eq!(machine.receive_automation(&offered, 64), 3);
+            }
+            assert_same_nbt(machine.input[0].as_deref().unwrap(), &offered);
+            for slot in &machine.input[1..] {
+                assert_same_nbt(slot.as_deref().unwrap(), &full);
+            }
+        }
+    }
+
+    #[test]
     fn automation_obeys_source_input_roles_and_viewer_excludes_armor() {
         let capsule = capsule::encode_item(&capsule::tests::sample()).unwrap();
         let bread = make_stack("minecraft:bread", 1).unwrap();

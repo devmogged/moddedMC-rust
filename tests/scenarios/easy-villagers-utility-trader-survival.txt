@@ -14,7 +14,7 @@ wait 3
 cmd gamemode survival alice
 cmd tp alice 1023.5 101 1024.5
 wait 1
-cmd summon minecraft:villager 1025.5 101 1025.5 {UUID:[I;123,456,789,1067],NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:librarian",level:3},Xp:145,Offers:{Recipes:[{buy:{id:"minecraft:emerald",count:4},sell:{id:"minecraft:bread",count:3},uses:0,maxUses:12,xp:5},{buy:{id:"minecraft:diamond",count:1},sell:{id:"minecraft:iron_ingot",count:2},uses:0,maxUses:12,xp:7}]}}
+cmd summon minecraft:villager 1025.5 101 1025.5 {UUID:[I;123,456,789,1067],NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:librarian",level:3},Xp:145,Offers:{Recipes:[{buy:{id:"minecraft:emerald",count:4},sell:{id:"minecraft:bread",count:3},uses:0,maxUses:12,xp:5},{buy:{id:"minecraft:diamond",count:1},sell:{id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{Marker:93}}},uses:0,maxUses:12,xp:7}]}}
 wait 1
 cmd execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.6,limit=1] Offers
 await 3 minecraft:diamond
@@ -73,6 +73,8 @@ bot use 1026 101 1025
 wait 1
 cmd clear alice minecraft:iron_ingot 0
 await 3 Found 2 matching item
+cmd data get entity alice Inventory[{id:"minecraft:iron_ingot"}].components."minecraft:custom_data".Marker
+await 3 following entity data: 93$
 cmd item replace entity alice hotbar.0 with minecraft:clock
 bot use 1026 101 1025
 wait 1
@@ -149,8 +151,10 @@ cmd execute positioned 1027.5 101 1025.5 run data get entity @e[type=minecraft:v
 await 3 Villager has the following entity data: 157
 cmd execute positioned 1027.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1,limit=1] VillagerData.level
 await 3 Villager has the following entity data: 4
-cmd execute positioned 1027.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1,limit=1] Gossips
-await 3 trading
+cmd execute positioned 1027.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1,limit=1] Gossips[{Type:"trading",Target:[I;1089854291,-1535495186,-1309222130,551476948]}].Value
+await 3 following entity data: 4$
+cmd execute positioned 1027.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1,limit=1] Offers.Recipes[1].sell.components."minecraft:custom_data".Marker
+await 3 following entity data: 93$
 cmd clear alice easy_villagers:villager 0
 await 3 No items were found
 cmd data get block 1026 102 1025 Items[0].count
