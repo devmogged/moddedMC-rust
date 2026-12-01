@@ -408,6 +408,94 @@ impl Store {
                 && positions.insert((placement.dimension.as_str(), placement.position))
         })
     }
+    /// Build the archive and hand postimages for a survival placement.
+    /// The caller must publish both together with the complete physical cell
+    /// transition, while excluding active views of the same storage.
+    #[allow(dead_code, reason = "awaiting the durable live cell adapter")]
+    fn plan_placement(
+        &mut self,
+        mut placement: PlacedCarrier,
+        slots: &[Vec<u8>],
+        slot: usize,
+        cursor: &[u8],
+    ) -> Option<(u64, Vec<Vec<u8>>)> {
+        if slots.len() != 41
+            || !(slot < 9 || slot == 40)
+            || slots.get(slot)? != &placement.stack
+            || placement.dimension.is_empty()
+            || self.placed.values().any(|existing| {
+                existing.dimension == placement.dimension && existing.position == placement.position
+            })
+        {
+            return None;
+        }
+        let (tier, identity) = carrier(&placement.stack)?;
+        let id = match identity {
+            Identity::Fresh => {
+                let id = self.next_id()?;
+                placement.stack = with_new_identity(&placement.stack, id)?;
+                if self.reserve(tier)? != id {
+                    return None;
+                }
+                id
+            }
+            Identity::Existing(id) => {
+                if self.root_lockout(id, tier).is_some()
+                    || !unique_carrier(slots.iter().cloned(), id, tier)
+                    || stack_bag(cursor).is_some_and(|(other, _)| other == id)
+                {
+                    return None;
+                }
+                if !self.bags.get_mut(&id)?.grow(tier) {
+                    return None;
+                }
+                id
+            }
+        };
+        self.placed.insert(id, placement);
+        let mut replacement = slots.to_vec();
+        replacement[slot].clear();
+        Some((id, replacement))
+    }
+
+    /// Pick up only the exact observed placed wrapper into an empty main hand.
+    /// No inventory page is copied or cleared; the same storage id is returned.
+    #[allow(dead_code, reason = "awaiting the durable live cell adapter")]
+    fn plan_pickup(
+        &mut self,
+        expected: &PlacedCarrier,
+        slots: &[Vec<u8>],
+        selected: usize,
+        cursor: &[u8],
+        admin: bool,
+    ) -> Option<Vec<Vec<u8>>> {
+        let (id, tier) = single_bag(&expected.stack)?;
+        if slots.len() != 41
+            || selected >= 9
+            || !slots[selected].is_empty()
+            || self.placed.get(&id)? != expected
+            || self.nested(id)
+            || stack_bag(cursor).is_some_and(|(other, _)| other == id)
+            || slots
+                .iter()
+                .any(|raw| stack_bag(raw).is_some_and(|(other, _)| other == id))
+        {
+            return None;
+        }
+        let bag = self.bags.get(&id)?;
+        let storage = self.bags.get(&self.canonical(id))?;
+        if !bag.valid()
+            || bag.tier != tier
+            || !storage.valid()
+            || (storage.infinity() == 2 && !admin)
+        {
+            return None;
+        }
+        let mut replacement = slots.to_vec();
+        replacement[selected] = expected.stack.clone();
+        self.placed.remove(&id);
+        Some(replacement)
+    }
     fn highest_observed_id(&self) -> u64 {
         let last = self.bags.last_key_value().map_or(0, |(&id, _)| id);
         let placed = self.placed.last_key_value().map_or(0, |(&id, _)| id);
@@ -3802,6 +3890,110 @@ mod tests {
         // host's atomic block-to-item transfer. The same storage then opens.
         restored.placed.remove(&7);
         assert!(restored.accessible(7, 0, None));
+    }
+
+    #[test]
+    fn placement_and_pickup_plan_preserves_identity_contents_and_exact_hand() {
+        let mut store = Store::default();
+        let mut bag = Bag::new(0);
+        let contents = marker("minecraft:diamond");
+        bag.items[0] = contents.clone();
+        store.bags.insert(7, bag);
+        let stack = identified("sophisticatedbackpacks:backpack", 7);
+        let placement = PlacedCarrier {
+            dimension: "minecraft:overworld".into(),
+            position: [3, 64, -8],
+            facing: HorizontalFacing::East,
+            waterlogged: true,
+            stack: stack.clone(),
+        };
+        let mut slots = vec![Vec::new(); 41];
+        slots[2] = stack.clone();
+        slots[40] = stack.clone();
+        let before = serde_json::to_vec(&store).unwrap();
+        assert!(
+            store
+                .plan_placement(placement.clone(), &slots, 2, &[])
+                .is_none()
+        );
+        assert_eq!(serde_json::to_vec(&store).unwrap(), before);
+        slots[40].clear();
+        assert!(
+            store
+                .plan_placement(placement.clone(), &slots, 2, &stack)
+                .is_none()
+        );
+        assert_eq!(serde_json::to_vec(&store).unwrap(), before);
+        let (id, empty_hand) = store
+            .plan_placement(placement.clone(), &slots, 2, &[])
+            .unwrap();
+        assert_eq!(id, 7);
+        assert!(empty_hand[2].is_empty());
+        let mut store = Store::decode(&serde_json::to_vec(&store).unwrap()).unwrap();
+        assert!(!store.accessible(7, 0, None));
+        let mut stale = placement.clone();
+        stale.facing = HorizontalFacing::West;
+        let before = serde_json::to_vec(&store).unwrap();
+        assert!(
+            store
+                .plan_pickup(&stale, &empty_hand, 2, &[], true)
+                .is_none()
+        );
+        assert!(
+            store
+                .plan_pickup(&placement, &slots, 2, &[], true)
+                .is_none()
+        );
+        assert!(
+            store
+                .plan_pickup(&placement, &empty_hand, 2, &stack, true)
+                .is_none()
+        );
+        assert_eq!(serde_json::to_vec(&store).unwrap(), before);
+        store.bags.get_mut(&7).unwrap().upgrades[0] =
+            marker("sophisticatedbackpacks:infinity_upgrade");
+        assert!(
+            store
+                .plan_pickup(&placement, &empty_hand, 2, &[], false)
+                .is_none()
+        );
+        let restored_slots = store
+            .plan_pickup(&placement, &empty_hand, 2, &[], true)
+            .unwrap();
+        assert_eq!(restored_slots, slots);
+        assert!(store.accessible(7, 0, None));
+        assert_eq!(store.bags[&7].items[0], contents);
+        assert!(
+            store
+                .plan_pickup(&placement, &empty_hand, 2, &[], true)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn fresh_placement_reserves_once_and_rejects_duplicate_cell() {
+        let mut store = Store::default();
+        let raw = marker("sophisticatedbackpacks:backpack").unwrap();
+        let mut slots = vec![Vec::new(); 41];
+        slots[40] = raw.clone();
+        let placement = PlacedCarrier {
+            dimension: "minecraft:overworld".into(),
+            position: [1, 2, 3],
+            facing: HorizontalFacing::North,
+            waterlogged: false,
+            stack: raw,
+        };
+        let (id, replacement) = store
+            .plan_placement(placement.clone(), &slots, 40, &[])
+            .unwrap();
+        assert_eq!(id, 1);
+        assert!(replacement[40].is_empty());
+        assert_eq!(single_bag(&store.placed[&id].stack), Some((id, 0)));
+        let before = serde_json::to_vec(&store).unwrap();
+        assert!(store.plan_placement(placement, &slots, 40, &[]).is_none());
+        assert_eq!(serde_json::to_vec(&store).unwrap(), before);
+        assert_eq!(store.next_id(), Some(2));
+        assert!(Store::decode(&before).is_some());
     }
 
     #[test]
