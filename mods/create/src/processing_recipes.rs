@@ -693,6 +693,95 @@ impl RecipeBook {
             .map(|recipe| recipe.roll_results(1))
     }
 
+    pub(crate) fn external_assembly(
+        &self,
+        item: &Value,
+        kind: &str,
+        finish: bool,
+    ) -> Option<(String, Option<Vec<u8>>)> {
+        self.assemblies.iter().find_map(|assembly| {
+            let (
+                Step::External {
+                    kind: processor,
+                    parameters,
+                },
+                advance,
+            ) = assembly.next(item)?
+            else {
+                return None;
+            };
+            if processor != kind {
+                return None;
+            }
+            let metadata = advance.metadata(parameters);
+            let output = if finish {
+                Some(fastnbt::to_bytes(&advance.finish()).ok()?)
+            } else {
+                None
+            };
+            Some((metadata, output))
+        })
+    }
+
+    pub(crate) fn assembly_cut(
+        &self,
+        item: &Value,
+        filter: &crate::filtering::Filter,
+    ) -> Option<(i32, Advance<'_>)> {
+        self.assemblies
+            .iter()
+            .find_map(|assembly| match assembly.next(item) {
+                Some((
+                    Step::Cut {
+                        duration,
+                        filter_output,
+                    },
+                    advance,
+                )) => Some((*duration, advance, filter_output)),
+                _ => None,
+            })
+            .filter(|(_, _, output)| filter.matches(output))
+            .map(|(duration, advance, _)| (duration, advance))
+    }
+
+    /// Saw assembly transitions take precedence over ordinary cutting.
+    /// Roll each input independently, preserving exact intermediate metadata.
+    pub(crate) fn cut_assembly(
+        &self,
+        item: &Value,
+        filter: &crate::filtering::Filter,
+        slots: usize,
+    ) -> Option<Vec<Value>> {
+        let (_, advance) = self.assembly_cut(item, filter)?;
+        let mut products = Vec::new();
+        for _ in 0..count(item).clamp(0, 99) {
+            let output = advance.finish();
+            let max = fastnbt::to_bytes(&with_count(&output, 1))
+                .ok()
+                .and_then(|bytes| STACKS.get()?.info(&bytes))?
+                .max_count
+                .max(1) as i32;
+            let mut remaining = count(&output);
+            for existing in &mut products {
+                if with_count(existing, 1) == with_count(&output, 1) {
+                    let old = count(existing);
+                    let taken = (max - old).max(0).min(remaining);
+                    *existing = with_count(existing, old + taken);
+                    remaining -= taken;
+                }
+            }
+            while remaining > 0 {
+                if products.len() >= slots {
+                    return None;
+                }
+                let taken = remaining.min(max);
+                products.push(with_count(&output, taken));
+                remaining -= taken;
+            }
+        }
+        Some(products)
+    }
+
     pub(crate) fn saw_recipes(
         &self,
         item: &Value,

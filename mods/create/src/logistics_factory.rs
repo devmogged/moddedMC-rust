@@ -351,8 +351,36 @@ struct Connection {
 type SupportIndex = HashMap<(usize, Pos), Vec<PanelPosition>>;
 static SUPPORTS: LazyLock<Mutex<SupportIndex>> = LazyLock::new(Mutex::default);
 
-fn link_state(world: World<'_>, pos: Pos) -> Option<crate::redstone_link::LinkState> {
-    crate::states()?.links.get(&read(world, pos)).copied()
+#[derive(Clone, Copy)]
+enum SupportState {
+    Redstone(crate::redstone_link::LinkState),
+    Display(crate::display_link::Link),
+}
+impl SupportState {
+    fn facing(self) -> u8 {
+        match self {
+            Self::Redstone(link) => link.facing,
+            Self::Display(link) => link.facing,
+        }
+    }
+    fn is_display(self) -> bool {
+        matches!(self, Self::Display(_))
+    }
+}
+fn support_state(raw: u32) -> Option<SupportState> {
+    let states = crate::states()?;
+    states
+        .links
+        .get(&raw)
+        .copied()
+        .map(SupportState::Redstone)
+        .or_else(|| {
+            states
+                .display_links
+                .get(&raw)
+                .copied()
+                .map(SupportState::Display)
+        })
 }
 fn index_support(world: World<'_>, pos: Pos, panels: Vec<PanelPosition>) {
     SUPPORTS
@@ -363,6 +391,86 @@ fn index_support(world: World<'_>, pos: Pos, panels: Vec<PanelPosition>) {
 fn support_panels(world: World<'_>, pos: Pos) -> Option<Vec<PanelPosition>> {
     let fields = fastnbt::from_bytes::<Compound>(&world.entity(pos)?).ok()?;
     list(&fields, "LinkedGauges")
+}
+
+/// Ordered read-only projection of FactoryPanelSupportBehaviour.getLinkedPanels.
+/// The display source consumes this without editing factory or network state.
+#[allow(
+    dead_code,
+    reason = "Display Link gauge_status consumer is implemented in issue #71"
+)]
+pub(crate) struct GaugeStatus {
+    pub(crate) position: Pos,
+    pub(crate) slot: usize,
+    pub(crate) filter: Option<Value>,
+    pub(crate) level: i32,
+    pub(crate) promised: i32,
+    pub(crate) demand: i32,
+    pub(crate) satisfied: bool,
+    pub(crate) color: u32,
+}
+
+#[allow(
+    dead_code,
+    reason = "Display Link gauge_status consumer is implemented in issue #71"
+)]
+pub(crate) fn linked_gauge_status(world: World<'_>, pos: Pos) -> Vec<GaugeStatus> {
+    if !support_state(read(world, pos)).is_some_and(SupportState::is_display) {
+        return Vec::new();
+    }
+    support_panels(world, pos)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|target| {
+            let (position, slot) = target.location()?;
+            let (_, _, fields) = snapshot(world, position)?;
+            let panel = slot_fields(&fields, slot)?;
+            // A replaced panel at the same coordinates is not the old connection.
+            if !list::<Connection>(&panel, "TargetedByLinks")?
+                .iter()
+                .any(|c| c.position.location().is_some_and(|(p, _)| p == pos))
+            {
+                return None;
+            }
+            let item = filter(&panel).cloned();
+            let amount = integer(&panel, "FilterAmount", 0).max(0);
+            let demand = amount.saturating_mul(if boolean(&panel, "UpTo") {
+                1
+            } else {
+                item.as_ref().and_then(max_count).unwrap_or(1)
+            });
+            Some(GaugeStatus {
+                position,
+                slot,
+                filter: item,
+                level: integer(&panel, "LastLevel", 0),
+                promised: integer(&panel, "LastPromised", 0),
+                demand,
+                satisfied: boolean(&panel, "Satisfied"),
+                color: ingredient_status_color(&panel, boolean(&fields, "Restocker")),
+            })
+        })
+        .collect()
+}
+
+fn ingredient_status_color(panel: &Compound, restocker: bool) -> u32 {
+    let missing_address = (restocker
+        || list::<Connection>(panel, "TargetedBy").is_some_and(|c| !c.is_empty()))
+        && string(panel, "RecipeAddress").trim().is_empty();
+    if integer(panel, "FilterAmount", 0) == 0
+        || missing_address
+        || boolean(panel, "RedstonePowered")
+    {
+        0x888898
+    } else if boolean(panel, "Waiting") {
+        0x5B3B3B
+    } else if boolean(panel, "Satisfied") {
+        0x9EFF7F
+    } else if boolean(panel, "PromisedSatisfied") {
+        0x22AFAF
+    } else {
+        0x3D6EBD
+    }
 }
 pub(crate) fn support_tracked(world: World<'_>, pos: Pos) -> bool {
     SUPPORTS
@@ -400,7 +508,7 @@ fn update_support(world: World<'_>, pos: Pos, panel: &PanelPosition, add: bool) 
     let Some(before) = world.entity_snapshot(pos) else {
         return false;
     };
-    if link_state(world, pos).is_none() {
+    if support_state(before.state).is_none() {
         return false;
     }
     let Ok(mut fields) = fastnbt::from_bytes::<Compound>(&before.nbt) else {
@@ -431,7 +539,7 @@ fn check_redstone(world: World<'_>, panel: &mut Compound) {
         let Some((p, _)) = connection.position.location() else {
             return;
         };
-        let Some(state) = link_state(world, p) else {
+        let Some(state) = support_state(read(world, p)) else {
             return;
         };
         if !support_tracked(world, p)
@@ -439,7 +547,9 @@ fn check_redstone(world: World<'_>, panel: &mut Compound) {
         {
             index_support(world, p, panels);
         }
-        powered |= state.receiver && state.powered;
+        if let SupportState::Redstone(state) = state {
+            powered |= state.receiver && state.powered;
+        }
     }
     if powered != boolean(panel, "RedstonePowered") {
         flag(panel, "RedstonePowered", powered);
@@ -591,6 +701,71 @@ fn disconnect_panel(world: World<'_>, position: &PanelPosition, panel: &Compound
     }
 }
 
+/// The release stores the bend of an outgoing arrow on the receiving panel.
+/// All visible outgoing and redstone arrows of the clicked panel share one mode.
+fn cycle_arrow_paths(ctx: &UseBlock<'_>) -> Option<BlockUseResult> {
+    let (_, s, fields) = snapshot(ctx.world, ctx.position)?;
+    let slot = s.slot(ctx.hit);
+    let panel = slot_fields(&fields, slot)?;
+    let targets = list::<PanelPosition>(&panel, "Targeting")?;
+    let links = list::<Connection>(&panel, "TargetedByLinks")?;
+    if targets.is_empty() && links.is_empty() {
+        return None;
+    }
+    let Some(player) = ctx.player.filter(|p| p.may_build()) else {
+        return Some(BlockUseResult::Fail);
+    };
+    if !stock::frequency(&panel).is_some_and(|f| network::may_interact(ctx.world, f, player)) {
+        return Some(BlockUseResult::Fail);
+    }
+    let source = PanelPosition::new(ctx.position, slot);
+    let mut mode = None;
+    for target in targets {
+        let Some((pos, target_slot)) = target.location() else {
+            continue;
+        };
+        let Some((before, _, mut fields)) = snapshot(ctx.world, pos) else {
+            continue;
+        };
+        let Some(mut panel) = slot_fields(&fields, target_slot) else {
+            continue;
+        };
+        let Some(mut incoming) = list::<Connection>(&panel, "TargetedBy") else {
+            continue;
+        };
+        let Some(connection) = incoming.iter_mut().find(|c| c.position == source) else {
+            continue;
+        };
+        let next = *mode.get_or_insert_with(|| (connection.arrow_bending.clamp(-1, 3) + 1) % 4);
+        connection.arrow_bending = next;
+        if put_list(&mut panel, "TargetedBy", &incoming) {
+            put(&mut fields, target_slot, panel);
+            let _ = save(ctx.world, pos, &before, &fields);
+        }
+    }
+    // Re-read the source because an outgoing arrow may end at another slot
+    // in this same block. Never overwrite that newly committed peer state.
+    if !links.is_empty()
+        && let Some((before, _, mut fields)) = snapshot(ctx.world, ctx.position)
+        && let Some(mut panel) = slot_fields(&fields, slot)
+        && let Some(mut links) = list::<Connection>(&panel, "TargetedByLinks")
+    {
+        for connection in &mut links {
+            connection.arrow_bending =
+                *mode.get_or_insert_with(|| (connection.arrow_bending.clamp(-1, 3) + 1) % 4);
+        }
+        if put_list(&mut panel, "TargetedByLinks", &links) {
+            put(&mut fields, slot, panel);
+            let _ = save(ctx.world, ctx.position, &before, &fields);
+        }
+    }
+    if let Some(mode) = mode {
+        let boxes: String = (0..4).map(|i| if i == mode { '■' } else { '□' }).collect();
+        ctx.action_bar(&format!("Arrow path: {boxes}"));
+    }
+    Some(BlockUseResult::Success)
+}
+
 fn remove_clicked_panel(ctx: &UseOnBlock<'_>) -> UseResult {
     let Some(player) = ctx.player.filter(|p| p.may_build()) else {
         return UseResult::Fail;
@@ -636,9 +811,8 @@ pub(crate) fn player_will_destroy(ctx: &moddedmc_api::interaction::PlayerWillDes
 
 pub(crate) fn replaced(world: World<'_>, event: &ContentEvent) {
     if event.reason == content::STATE_CHANGED
-        && crate::states().is_some_and(|s| {
-            s.links.contains_key(&event.previous) && !s.links.contains_key(&event.state)
-        })
+        && let Some(previous) = support_state(event.previous)
+        && support_state(event.state).is_none_or(|next| previous.is_display() != next.is_display())
     {
         for target in support_panels(world, event.position).unwrap_or_default() {
             if let Some((p, slot)) = target.location()
@@ -960,7 +1134,7 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .remove(&(world.id(), e.position));
-        } else if link_state(world, e.position).is_some()
+        } else if support_state(read(world, e.position)).is_some()
             && !support_tracked(world, e.position)
             && let Some(panels) = support_panels(world, e.position)
             && !panels.is_empty()
@@ -1088,6 +1262,7 @@ fn show(player: &Player<'_>, mut session: Session, panel: &Compound, address: bo
         buttons.push(button("Edit destination".into(), "address"));
         buttons.push(button("Connect ingredient gauge".into(), "connect"));
         buttons.push(button("Connect redstone link".into(), "connect"));
+        buttons.push(button("Connect display link".into(), "connect"));
         for (i, c) in list::<Connection>(panel, "TargetedByLinks")
             .unwrap_or_default()
             .iter()
@@ -1095,7 +1270,7 @@ fn show(player: &Player<'_>, mut session: Session, panel: &Compound, address: bo
         {
             if let Some((p, _)) = c.position.location() {
                 buttons.push(button(
-                    format!("Disconnect redstone link {}, {}, {}", p.x, p.y, p.z),
+                    format!("Disconnect support link {}, {}, {}", p.x, p.y, p.z),
                     &format!("remove_link/{i}"),
                 ));
             }
@@ -1200,7 +1375,7 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .insert(player.name().into(), session);
-            player.action_bar("Click the ingredient gauge or redstone link");
+            player.action_bar("Click an ingredient gauge, redstone link or display link");
             return;
         }
         let mut disconnected = None;
@@ -1304,7 +1479,7 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
     });
 }
 pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
-    if let Some(link) = link_state(ctx.world, ctx.position) {
+    if let Some(link) = support_state(read(ctx.world, ctx.position)) {
         let entity = ctx.player?;
         let player = entity.as_player()?;
         let target = CONNECTIONS
@@ -1312,7 +1487,7 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
             .unwrap_or_else(PoisonError::into_inner)
             .remove(player.name())?;
         if let Some(s) = state(read(ctx.world, target.pos))
-            && s.outward() == link.facing
+            && s.outward() == link.facing()
             && near(target.pos, ctx.position)
             && match s.outward() {
                 0 | 1 => target.pos.y == ctx.position.y,
@@ -1338,7 +1513,11 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
                 put(&mut fields, target.slot, panel);
                 if save(ctx.world, target.pos, &before, &fields) {
                     if update_support(ctx.world, ctx.position, &dest, true) {
-                        ctx.action_bar("Redstone link connected");
+                        ctx.action_bar(if link.is_display() {
+                            "Display link connected"
+                        } else {
+                            "Redstone link connected"
+                        });
                     } else if let Ok(nbt) = fastnbt::to_bytes(&fields) {
                         let published = EntitySnapshot {
                             state: before.state,
@@ -1384,6 +1563,14 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     if !network::may_interact(ctx.world, freq, entity) {
         ctx.action_bar("Stock network locked");
         return Some(BlockUseResult::Success);
+    }
+    if !ctx.sneaking
+        && held
+            .as_ref()
+            .is_some_and(|i| item_id(i) == Some(crate::WRENCH))
+        && let Some(result) = cycle_arrow_paths(ctx)
+    {
+        return Some(result);
     }
     if let Some(target) = CONNECTIONS
         .lock()
@@ -1486,6 +1673,25 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ingredient_status_color_matches_release_priority() {
+        let mut panel = new_panel([1, 2, 3, 4]);
+        assert_eq!(ingredient_status_color(&panel, false), 0x888898);
+        number(&mut panel, "FilterAmount", 1);
+        assert_eq!(ingredient_status_color(&panel, false), 0x3D6EBD);
+        flag(&mut panel, "PromisedSatisfied", true);
+        assert_eq!(ingredient_status_color(&panel, false), 0x22AFAF);
+        flag(&mut panel, "Satisfied", true);
+        assert_eq!(ingredient_status_color(&panel, false), 0x9EFF7F);
+        flag(&mut panel, "Waiting", true);
+        assert_eq!(ingredient_status_color(&panel, false), 0x5B3B3B);
+        flag(&mut panel, "RedstonePowered", true);
+        assert_eq!(ingredient_status_color(&panel, false), 0x888898);
+        flag(&mut panel, "RedstonePowered", false);
+        assert_eq!(ingredient_status_color(&panel, true), 0x888898);
+        panel.insert("RecipeAddress".into(), Value::String("Delivery".into()));
+        assert_eq!(ingredient_status_color(&panel, true), 0x5B3B3B);
+    }
     #[test]
     fn release_states_and_panel_position() {
         assert_eq!(GaugeState::variants().len(), 48);

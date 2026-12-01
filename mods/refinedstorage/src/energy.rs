@@ -148,7 +148,7 @@ impl Usage {
             }
             Role::Destructor => {
                 let config = destructor::load(world, pos)?;
-                if config.needs_signal && !world.has_neighbor_signal(pos) {
+                if !config.redstone.active(world.has_neighbor_signal(pos)) {
                     return None;
                 }
                 c[10].saturating_add(self.upgrade_cost(&config.upgrades))
@@ -175,7 +175,7 @@ impl Usage {
                 }
                 c[15]
                     .saturating_add(c[16].saturating_mul(state.patterns.len() as i64))
-                    .saturating_add(c[19].saturating_mul(i64::from(state.speed_upgrades)))
+                    .saturating_add(c[19].saturating_mul(i64::from(state.speed_upgrades())))
             }
             Role::Monitor => c[17],
             Role::Wireless => {

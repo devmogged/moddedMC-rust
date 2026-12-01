@@ -1,0 +1,64 @@
+# Vanilla hopper and dropper admission: exactly one item, no bottom input, no extraction.
+mods target\mods\create.mmc target\mods\create-enchantment-industry.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 4
+cmd tp tester 1025.5 101 1022.5
+wait 3
+cmd fill 1020 99 1020 1030 99 1030 minecraft:stone
+cmd fill 1020 100 1020 1030 106 1030 minecraft:air
+cmd setblock 1025 100 1025 create_enchantment_industry:grindstone_drain[facing=north]
+cmd setblock 1025 99 1025 minecraft:hopper[facing=down]
+cmd setblock 1026 100 1025 minecraft:hopper[facing=west]
+cmd item replace block 1026 100 1025 container.0 with create:experience_nugget 3
+await-cmd 10 block data: "create:experience_nugget" && data get block 1025 100 1025 CEIGrindingInput.id
+await-cmd 5 block data: 1$ && data get block 1025 100 1025 CEIGrindingInput.count
+wait 2
+await-cmd 5 block data: 2$ && data get block 1026 100 1025 Items[0].count
+await-cmd 5 block data: \[\] && data get block 1025 99 1025 Items
+bot quit
+stop
+start
+botstart tester
+wait 4
+cmd tp tester 1025.5 101 1022.5
+wait 3
+await-cmd 5 block data: 1$ && data get block 1025 100 1025 CEIGrindingInput.count
+await-cmd 5 block data: 2$ && data get block 1026 100 1025 Items[0].count
+cmd setblock 1025 101 1025 create_enchantment_industry:mechanical_grindstone[axis=z]
+cmd setblock 1025 100 1024 create:creative_motor[facing=south]
+cmd setblock 1025 101 1024 create:creative_motor[facing=south]
+wait 1
+cmd kinetics 1025 100 1024 64
+cmd kinetics 1025 101 1024 -64
+await-cmd 15 block data: 9$ && data get block 1025 100 1025 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 block data: \[\] && data get block 1026 100 1025 Items
+await-cmd 5 Found no elements matching CEIGrindingInput && data get block 1025 100 1025 CEIGrindingInput
+await-cmd 5 block data: \[\] && data get block 1025 99 1025 Items
+# Bottom-facing admission must be refused, including a powered dropper.
+cmd setblock 1025 99 1025 minecraft:dropper[facing=up]
+cmd item replace block 1025 99 1025 container.0 with create:experience_nugget 2
+cmd setblock 1024 99 1025 minecraft:redstone_block
+wait 2
+await-cmd 5 block data: 2$ && data get block 1025 99 1025 Items[0].count
+await-cmd 5 block data: 9$ && data get block 1025 100 1025 Tanks[0].TankContent.Fluid.amount
+# A side dropper can deliver into the empty processing inventory.
+cmd setblock 1026 100 1025 minecraft:dropper[facing=west]
+cmd item replace block 1026 100 1025 container.0 with create:experience_nugget 2
+cmd setblock 1027 100 1025 minecraft:redstone_block
+await-cmd 10 block data: 12$ && data get block 1025 100 1025 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 block data: 1$ && data get block 1026 100 1025 Items[0].count
+bot quit
+stop
+start
+botstart tester
+wait 4
+cmd tp tester 1025.5 101 1022.5
+wait 3
+await-cmd 5 block data: 12$ && data get block 1025 100 1025 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 block data: 1$ && data get block 1026 100 1025 Items[0].count
+await-cmd 5 block data: 2$ && data get block 1025 99 1025 Items[0].count
+reject (?i)panicked|trapped|failed to register|dependencies missing
+bot quit
+stop

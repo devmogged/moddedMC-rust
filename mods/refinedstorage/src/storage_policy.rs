@@ -52,6 +52,28 @@ pub enum Redstone {
 }
 
 impl Redstone {
+    pub fn from_id(id: i8) -> Option<Self> {
+        match id {
+            0 => Some(Self::Ignore),
+            1 => Some(Self::High),
+            2 => Some(Self::Low),
+            _ => None,
+        }
+    }
+    pub fn id(self) -> i8 {
+        match self {
+            Self::Ignore => 0,
+            Self::High => 1,
+            Self::Low => 2,
+        }
+    }
+    pub fn icon(self) -> &'static str {
+        match self {
+            Self::Ignore => "minecraft:lever",
+            Self::High => "minecraft:redstone_torch",
+            Self::Low => "minecraft:redstone",
+        }
+    }
     pub fn next(self) -> Self {
         match self {
             Self::Ignore => Self::High,
@@ -84,7 +106,7 @@ pub struct Policy {
     pub allowlist: bool,
     pub fuzzy: bool,
     pub void_excess: bool,
-    pub filters: Vec<Stack>,
+    pub filters: crate::transfer::Filters,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -94,42 +116,16 @@ pub struct Moved {
 }
 
 impl Policy {
+    #[cfg(test)]
     pub fn add(&mut self, stack: &Stack) -> bool {
-        if self.filters.len() >= SLOTS || self.filters.iter().any(|s| s.same_item(stack)) {
-            return false;
-        }
-        let Some(one) = stack.with_count(1).and_then(|raw| Stack::parse(&raw)) else {
-            return false;
-        };
-        self.filters.push(one);
-        true
+        self.filters.add(stack)
     }
     /// A ghost slot copies one item without consuming the cursor.
     pub fn set_filter(&mut self, index: usize, item: Option<&Stack>) -> bool {
-        if index >= SLOTS {
-            return false;
-        }
-        let Some(item) = item else {
-            if index >= self.filters.len() {
-                return false;
-            }
-            self.filters.remove(index);
-            return true;
-        };
-        if self.filters.iter().any(|filter| filter.same_item(item)) {
-            return false;
-        }
-        if index >= self.filters.len() {
-            return self.add(item);
-        }
-        let Some(one) = item.with_count(1).and_then(|raw| Stack::parse(&raw)) else {
-            return false;
-        };
-        self.filters[index] = one;
-        true
+        self.filters.set(index, item)
     }
     fn allows(&self, item: &Stack) -> bool {
-        let found = self.filters.iter().any(|filter| {
+        let found = self.filters.iter().flatten().any(|filter| {
             if self.fuzzy {
                 filter.id == item.id
             } else {
@@ -199,7 +195,10 @@ impl Settings for Policy {
             1 => Some(true),
             _ => None,
         };
-        let mut policy = Self {
+        let Value::List(filters) = data.get("filters")? else {
+            return None;
+        };
+        let policy = Self {
             insert_priority: int("insert_priority")?,
             extract_priority: int("extract_priority")?,
             access: match byte("access")? {
@@ -217,26 +216,11 @@ impl Settings for Policy {
             allowlist: flag("allowlist")?,
             fuzzy: flag("fuzzy")?,
             void_excess: flag("void_excess")?,
-            filters: Vec::new(),
+            filters: crate::transfer::Filters::decode(filters)?,
         };
-        let Value::List(filters) = data.get("filters")? else {
-            return None;
-        };
-        for filter in filters {
-            let Value::Compound(fields) = filter else {
-                return None;
-            };
-            let item = Stack::parse(&fastnbt::to_bytes(fields).ok()?)?;
-            if item.count != 1 || !policy.add(&item) {
-                return None;
-            }
-        }
         Some(policy)
     }
     fn encode(&self, root: &mut Compound) -> Option<()> {
-        if self.filters.len() > SLOTS {
-            return None;
-        }
         root.insert(
             KEY.into(),
             Value::Compound(Compound::from([
@@ -250,15 +234,7 @@ impl Settings for Policy {
                     "void_excess".into(),
                     Value::Byte(i8::from(self.void_excess)),
                 ),
-                (
-                    "filters".into(),
-                    Value::List(
-                        self.filters
-                            .iter()
-                            .map(crate::upgrade::encode_installed)
-                            .collect(),
-                    ),
-                ),
+                ("filters".into(), Value::List(self.filters.encode())),
             ])),
         );
         Some(())
@@ -545,12 +521,23 @@ mod tests {
             allowlist: true,
             ..Policy::default()
         };
-        assert!(policy.add(&plain));
+        assert!(policy.set_filter(7, Some(&plain)));
         assert!(!policy.allows(&damaged));
         policy.fuzzy = true;
         let mut root = Compound::new();
         policy.encode(&mut root).unwrap();
         let restored = Policy::decode(&root).unwrap();
+        assert!(restored.filters.iter().next().unwrap().is_none());
+        assert!(
+            restored
+                .filters
+                .iter()
+                .nth(7)
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .same_item(&plain)
+        );
         assert!(restored.allows(&damaged));
         assert_eq!(
             (restored.insert_priority, restored.extract_priority),

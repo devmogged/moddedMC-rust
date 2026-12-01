@@ -28,7 +28,19 @@ wait 1
 bot use 1026 102 1025
 wait 1
 bot expect slot 36 minecraft:air 0
-cmd item replace block 1026 103 1025 container.0 with minecraft:emerald 4
+# The Java capability registration ignores the face; feed both top and west.
+cmd setblock 1025 102 1025 minecraft:hopper[facing=east]
+cmd item replace block 1026 101 1025 container.0 with minecraft:stone 64
+cmd item replace block 1026 101 1025 container.1 with minecraft:stone 64
+cmd item replace block 1026 101 1025 container.2 with minecraft:stone 64
+cmd item replace block 1026 101 1025 container.3 with minecraft:stone 64
+cmd item replace block 1026 101 1025 container.4 with minecraft:stone 64
+cmd item replace block 1026 103 1025 container.0 with minecraft:emerald 2
+cmd item replace block 1025 102 1025 container.0 with minecraft:emerald 2
+await-cmd 12 following block data: \[B; 10b && data get block 1026 102 1025 EasyVillagers.Output[0]
+cmd data get block 1026 101 1025 Items[4].count
+await 3 following block data: 64$
+cmd item replace block 1026 101 1025 container.0 with minecraft:air
 await-cmd 12 1026, 101, 1025 has the following block data: 3$ && data get block 1026 101 1025 Items[0].count
 await-cmd 5 following block data: "minecraft:bread"$ && data get block 1026 101 1025 Items[0].id
 wait 2
@@ -68,10 +80,12 @@ await-cmd 45 1029, 101, 1025 has the following block data: "minecraft:wheat"$ &&
 cmd data get block 1029 103 1025 Items[0].count
 await 3 following block data: 1$
 
-# The incubator outputs one adult capsule through its lower hopper.
+# The incubator accepts capsules (not stone) and outputs through its lower hopper.
 cmd setblock 1026 102 1029 easy_villagers:incubator
 cmd setblock 1026 101 1029 minecraft:hopper[facing=down]
-cmd tp alice 1023.5 101 1028.5
+cmd setblock 1026 103 1029 minecraft:hopper[facing=down]
+cmd item replace block 1026 103 1029 container.0 with minecraft:stone
+cmd tp alice 1024.5 101 1028.5
 wait 1
 cmd summon minecraft:villager 1025.5 101 1029.5 {UUID:[I;123,456,789,1030],NoAI:1b,Age:-120,VillagerData:{type:"minecraft:plains",profession:"minecraft:none",level:1}}
 wait 1
@@ -82,10 +96,20 @@ bot input sneak
 bot use-entity villager 1025.5 101 1029.5 main
 bot input none
 wait 1
-bot use 1026 102 1029
+bot hotbar 1
+bot use 1026 103 1029
+wait 1
+bot inventory-click 32 shift-left
+wait 1
+bot inventory-close
+bot hotbar 0
+cmd clear alice easy_villagers:villager 0
+await 3 No items were found
 await-cmd 12 1026, 101, 1029 has the following block data: "easy_villagers:villager"$ && data get block 1026 101 1029 Items[0].id
 cmd data get block 1026 101 1029 Items[0].count
 await 3 following block data: 1$
+cmd data get block 1026 103 1029 Items[0].id
+await 3 following block data: "minecraft:stone"$
 
 # Converter ingredients flow through the input hopper; the output is a capsule.
 cmd setblock 1029 102 1029 easy_villagers:converter
@@ -101,13 +125,27 @@ bot input sneak
 bot use-entity villager 1028.5 101 1031.5 main
 bot input none
 wait 1
-bot use 1029 102 1029
+# Move the captured capsule into the hopper through its five-slot menu.
+# No player interacts with the converter until its completed cure needs an owner.
+bot hotbar 1
+bot use 1029 103 1029
 wait 1
-cmd item replace block 1029 103 1029 container.0 with minecraft:golden_apple
-cmd item replace block 1029 103 1029 container.1 with minecraft:splash_potion[minecraft:potion_contents={potion:"minecraft:weakness"}]
+bot inventory-click 32 shift-left
+wait 1
+bot inventory-close
+bot hotbar 0
+cmd clear alice easy_villagers:villager 0
+await 3 No items were found
+cmd item replace block 1029 103 1029 container.1 with minecraft:golden_apple
+cmd item replace block 1029 103 1029 container.2 with minecraft:tipped_arrow[minecraft:potion_contents={potion:"minecraft:long_weakness"}] 2
 wait 4
+await-cmd 8 following block data: \[B; 10b && data get block 1029 102 1029 EasyVillagersUtility.Villagers[0]
 cmd data merge block 1029 102 1029 {EasyVillagersUtility:{Progress:6160L}}
 await 3 Modified block data
+wait 2
+cmd data get block 1029 102 1029 EasyVillagersUtility.Progress
+await 3 following block data: 6180
+bot use 1029 102 1029
 await-cmd 12 1029, 101, 1029 has the following block data: "easy_villagers:villager"$ && data get block 1029 101 1029 Items[0].id
 cmd data get block 1029 101 1029 Items[0].count
 await 3 following block data: 1$

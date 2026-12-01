@@ -298,6 +298,9 @@ fn persist_managed(
         return false;
     }
     let raw_world = ptr::from_ref(world.as_ref()).cast();
+    if !transfer.drops.is_empty() && transfer.player_save.is_none() {
+        return false;
+    }
     let checkpoint = match transfer.player_save {
         Some(_) => match crate::menu_checkpoint::Pending::prepare(player, transfer) {
             Some(checkpoint) => Some(checkpoint),
@@ -351,7 +354,7 @@ unsafe extern "C" fn commit_external(
     let Some(transaction) = (unsafe { transaction.cast::<Transaction>().as_mut() }) else {
         return false;
     };
-    if transaction.committed {
+    if transaction.committed || transaction.has_world_drops() {
         return false;
     }
     // SAFETY: the mod borrows its persistence context for this synchronous call.

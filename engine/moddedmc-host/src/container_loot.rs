@@ -12,9 +12,16 @@ pub static CONTAINER_LOOT: abi::ContainerLootV1 = abi::ContainerLootV1 {
     size: size_of::<abi::ContainerLootV1>(),
     generate,
     register_pools,
+    register_context_pools,
 };
 
-static POOLS: std::sync::Mutex<Vec<abi::LootPoolsFn>> = std::sync::Mutex::new(Vec::new());
+#[derive(Clone, Copy)]
+pub enum PoolCallback {
+    Legacy(abi::LootPoolsFn),
+    Context(abi::LootContextPoolsFn),
+}
+
+static POOLS: std::sync::Mutex<Vec<PoolCallback>> = std::sync::Mutex::new(Vec::new());
 
 unsafe extern "C" fn register_pools(reg: abi::Reg, callback: abi::LootPoolsFn) -> i32 {
     // SAFETY: registration passes the current live staging handle.
@@ -22,11 +29,24 @@ unsafe extern "C" fn register_pools(reg: abi::Reg, callback: abi::LootPoolsFn) -
     if stage.loot_pools.is_some() {
         return abi::code::DUPLICATE_ID;
     }
-    stage.loot_pools = Some(callback);
+    stage.loot_pools = Some(PoolCallback::Legacy(callback));
     abi::code::OK
 }
 
-pub fn register(callback: Option<abi::LootPoolsFn>) {
+unsafe extern "C" fn register_context_pools(
+    reg: abi::Reg,
+    callback: abi::LootContextPoolsFn,
+) -> i32 {
+    // SAFETY: registration passes the current live staging handle.
+    let stage = unsafe { crate::native::staging(reg) };
+    if stage.loot_pools.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    stage.loot_pools = Some(PoolCallback::Context(callback));
+    abi::code::OK
+}
+
+pub fn register(callback: Option<PoolCallback>) {
     let Some(callback) = callback else { return };
     let mut callbacks = crate::lock(&POOLS);
     if callbacks.is_empty() && !pumpkin_core::world::loot::install_loot_append_hook(pools) {
@@ -36,16 +56,50 @@ pub fn register(callback: Option<abi::LootPoolsFn>) {
     callbacks.push(callback);
 }
 
-fn pools(key: &str) -> Vec<pumpkin_core::world::loot::LootAppendPool> {
+fn pools(
+    key: &str,
+    params: &LootContextParameters<'_>,
+) -> Vec<pumpkin_core::world::loot::LootAppendPool> {
     let callbacks = crate::lock(&POOLS).clone();
+    let tool = params.tool.as_ref().filter(|tool| !tool.is_empty());
+    let mut saved_context = None;
     let mut out = Vec::new();
     let sink = abi::LootPoolSink {
         ctx: (&raw mut out).cast(),
         put: pool,
     };
     for callback in callbacks {
-        // SAFETY: the key and sink context remain valid for this synchronous callback.
-        unsafe { callback(Str::new(key.as_bytes()), sink) };
+        match callback {
+            PoolCallback::Legacy(callback) => {
+                // SAFETY: the key and sink are live for the synchronous callback.
+                unsafe { callback(Str::from(key), sink) };
+            }
+            PoolCallback::Context(callback) => {
+                let (id, bytes) = saved_context.get_or_insert_with(|| {
+                    let id =
+                        tool.map_or_else(std::borrow::Cow::default, |tool| tool.item.identifier());
+                    let bytes = tool
+                        .and_then(ItemStack::to_nbt)
+                        .map(|nbt| Nbt::from(nbt).write_canonical())
+                        .filter(|bytes| bytes.len() <= abi::MAX_STACK_BYTES)
+                        .unwrap_or_default();
+                    (id, bytes)
+                });
+                let context = abi::LootPoolContext {
+                    tool_id: Str::from(id.as_ref()),
+                    tool_nbt: Str::new(bytes),
+                    silk_touch: tool.map_or(0, |tool| {
+                        tool.get_enchantment_level(&pumpkin_data::Enchantment::SILK_TOUCH)
+                    }),
+                    fortune: tool.map_or(0, |tool| {
+                        tool.get_enchantment_level(&pumpkin_data::Enchantment::FORTUNE)
+                    }),
+                    luck: params.luck,
+                };
+                // SAFETY: the context, borrowed data and sink are live for this callback.
+                unsafe { callback(Str::from(key), &raw const context, sink) };
+            }
+        }
     }
     out
 }

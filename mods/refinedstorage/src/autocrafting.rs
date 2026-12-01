@@ -6,6 +6,7 @@ use crate::{
     processing::ProcessingPattern,
     special::{SmithingPattern, StonecutterPattern},
     stack::Stack,
+    storage_policy::Redstone,
     task::{
         External, Ingredient, Layout, List, Progress, SinkDetails, SinkResult, Task, TaskPattern,
         TaskState,
@@ -34,6 +35,7 @@ const MAX_TASKS: usize = 32;
 const MAX_ENTRIES: usize = 1024;
 /// `UpgradeDestinations.AUTOCRAFTER` takes four speed upgrades.
 pub const MAX_SPEED_UPGRADES: u8 = 4;
+const SPEED_UPGRADE: &str = "refinedstorage:speed_upgrade";
 const PROCESSING: &str = "processing";
 const STONECUTTER: &str = "stonecutter";
 const SMITHING_TABLE: &str = "smithingTable";
@@ -380,17 +382,32 @@ pub fn from_nbt(nbt: &[u8]) -> Option<Autocrafter> {
 pub struct Autocrafter {
     pub patterns: Vec<Installed>,
     pub tasks: Vec<Task<Item>>,
-    pub needs_signal: bool,
+    pub redstone: Redstone,
     pub lock_mode: LockMode,
     pub locked: bool,
     pub was_powered: bool,
-    pub speed_upgrades: u8,
+    pub upgrades: Vec<Stack>,
 }
 
 impl Autocrafter {
+    pub fn speed_upgrades(&self) -> u8 {
+        self.upgrades.len() as u8
+    }
+
+    pub fn install_upgrade(&mut self, item: &Stack) -> bool {
+        if item.id != SPEED_UPGRADE || self.speed_upgrades() >= MAX_SPEED_UPGRADES {
+            return false;
+        }
+        let Some(item) = item.with_count(1).and_then(|raw| Stack::parse(&raw)) else {
+            return false;
+        };
+        self.upgrades.push(item);
+        true
+    }
+
     /// `getTickRate`: ticks between steps of this Autocrafter's patterns.
     pub fn tick_rate(&self) -> u64 {
-        match self.speed_upgrades {
+        match self.speed_upgrades() {
             0 => 10,
             1 => 8,
             2 => 6,
@@ -400,10 +417,10 @@ impl Autocrafter {
     }
     /// `getSteps`: how many times a pattern steps when it may.
     pub fn steps(&self) -> u32 {
-        u32::from(self.speed_upgrades.min(MAX_SPEED_UPGRADES)) + 1
+        u32::from(self.speed_upgrades().min(MAX_SPEED_UPGRADES)) + 1
     }
     pub fn enabled(&self, powered: bool) -> bool {
-        !self.needs_signal || powered
+        self.redstone.active(powered)
     }
     /// `setLockMode`.
     pub fn set_lock_mode(&mut self, mode: LockMode) {
@@ -465,9 +482,14 @@ impl Autocrafter {
     /// Same patterns and settings, ignoring tasks and lock state, which change
     /// as tasks run. Patterns compare decoded: their saved bytes are not stable.
     pub fn same_settings(&self, other: &Self) -> bool {
-        self.needs_signal == other.needs_signal
+        self.redstone == other.redstone
             && self.lock_mode == other.lock_mode
-            && self.speed_upgrades == other.speed_upgrades
+            && self.upgrades.len() == other.upgrades.len()
+            && self
+                .upgrades
+                .iter()
+                .zip(&other.upgrades)
+                .all(|(a, b)| a.same_item(b))
             && self.patterns.len() == other.patterns.len()
             && self
                 .patterns
@@ -522,9 +544,9 @@ impl Autocrafter {
         let Value::Compound(saved) = saved else {
             return None;
         };
-        let needs_signal = match saved.get("needsSignal") {
-            None => false,
-            Some(Value::Byte(enabled)) => *enabled != 0,
+        let redstone = match saved.get("needsSignal") {
+            None => Redstone::Ignore,
+            Some(Value::Byte(enabled)) => Redstone::from_id(*enabled)?,
             _ => return None,
         };
         let (patterns, tasks) = match (saved.get("version"), saved.get("patterns")) {
@@ -577,21 +599,40 @@ impl Autocrafter {
             Some(Value::Int(id)) => LockMode::from_id(*id),
             _ => return None,
         };
-        let speed_upgrades = match saved.get("speedUpgrades") {
-            None => 0,
+        let legacy_count = match saved.get("speedUpgrades") {
+            None => None,
             Some(Value::Byte(count)) => u8::try_from(*count)
                 .ok()
-                .filter(|count| *count <= MAX_SPEED_UPGRADES)?,
+                .filter(|count| *count <= MAX_SPEED_UPGRADES)
+                .map(Some)?,
+            _ => return None,
+        };
+        let upgrades = match saved.get("upgrades") {
+            None => (0..legacy_count.unwrap_or(0))
+                .map(|_| Stack::of(SPEED_UPGRADE))
+                .collect::<Option<Vec<_>>>()?,
+            Some(Value::List(items)) if items.len() <= usize::from(MAX_SPEED_UPGRADES) => {
+                let upgrades = items
+                    .iter()
+                    .map(crate::upgrade::decode_installed)
+                    .collect::<Option<Vec<_>>>()?;
+                if upgrades.iter().any(|item| item.id != SPEED_UPGRADE)
+                    || legacy_count.is_some_and(|count| usize::from(count) != upgrades.len())
+                {
+                    return None;
+                }
+                upgrades
+            }
             _ => return None,
         };
         let mut state = Self {
             patterns: Vec::new(),
             tasks,
-            needs_signal,
+            redstone,
             lock_mode,
             locked: flag("locked")?,
             was_powered: flag("wp")?,
-            speed_upgrades,
+            upgrades,
         };
         if patterns.len() > MAX_PATTERNS || !patterns.into_iter().all(|p| state.install(p)) {
             return None;
@@ -599,7 +640,14 @@ impl Autocrafter {
         Some(state)
     }
     pub fn encode(&self, root: &mut Compound) -> Option<()> {
-        if self.patterns.len() > MAX_PATTERNS || self.tasks.len() > MAX_TASKS {
+        if self.patterns.len() > MAX_PATTERNS
+            || self.tasks.len() > MAX_TASKS
+            || self.upgrades.len() > usize::from(MAX_SPEED_UPGRADES)
+            || self
+                .upgrades
+                .iter()
+                .any(|item| item.id != SPEED_UPGRADE || item.count != 1)
+        {
             return None;
         }
         let patterns = self
@@ -616,10 +664,7 @@ impl Autocrafter {
             KEY.into(),
             Value::Compound(Compound::from([
                 ("version".into(), Value::Int(VERSION)),
-                (
-                    "needsSignal".into(),
-                    Value::Byte(i8::from(self.needs_signal)),
-                ),
+                ("needsSignal".into(), Value::Byte(self.redstone.id())),
                 ("patterns".into(), Value::List(patterns)),
                 ("tasks".into(), Value::List(tasks)),
                 ("lm".into(), Value::Int(self.lock_mode.id() as i32)),
@@ -627,7 +672,16 @@ impl Autocrafter {
                 ("wp".into(), Value::Byte(i8::from(self.was_powered))),
                 (
                     "speedUpgrades".into(),
-                    Value::Byte(i8::try_from(self.speed_upgrades).ok()?),
+                    Value::Byte(i8::try_from(self.speed_upgrades()).ok()?),
+                ),
+                (
+                    "upgrades".into(),
+                    Value::List(
+                        self.upgrades
+                            .iter()
+                            .map(crate::upgrade::encode_installed)
+                            .collect(),
+                    ),
                 ),
             ])),
         );
@@ -1199,15 +1253,21 @@ mod tests {
     fn autocrafter_redstone_enablement_survives_restart_and_is_opt_in() {
         let mut state = Autocrafter::default();
         assert!(state.enabled(false));
-        state.needs_signal = true;
+        state.redstone = Redstone::High;
         assert!(!state.enabled(false));
         assert!(state.enabled(true));
         let mut root = Compound::new();
         state.encode(&mut root).unwrap();
         let roundtrip: Compound = fastnbt::from_bytes(&fastnbt::to_bytes(&root).unwrap()).unwrap();
         let restored = Autocrafter::decode(&roundtrip).unwrap();
-        assert!(restored.needs_signal);
+        assert_eq!(restored.redstone, Redstone::High);
         assert!(!restored.enabled(false));
+        state.redstone = Redstone::Low;
+        state.encode(&mut root).unwrap();
+        let low = Autocrafter::decode(&root).unwrap();
+        assert!(low.enabled(false));
+        assert!(!low.enabled(true));
+        assert!(!low.same_settings(&restored));
         let mut old = roundtrip;
         if let Some(Value::Compound(saved)) = old.get_mut(KEY) {
             saved.remove("needsSignal");
@@ -1259,22 +1319,47 @@ mod tests {
 
     #[test]
     fn speed_upgrades_are_saved_and_bounded() {
-        let state = Autocrafter {
-            speed_upgrades: 3,
-            ..Autocrafter::default()
-        };
+        let mut state = Autocrafter::default();
+        let mut marked = item(SPEED_UPGRADE).key;
+        marked.insert("count".into(), Value::Int(1));
+        marked.insert(
+            "components".into(),
+            Value::Compound(Compound::from([(
+                "minecraft:custom_data".into(),
+                Value::Compound(Compound::from([("Marker".into(), Value::Int(42))])),
+            )])),
+        );
+        let marked = Stack::parse(&fastnbt::to_bytes(&marked).unwrap()).unwrap();
+        assert!(state.install_upgrade(&item(SPEED_UPGRADE)));
+        assert!(state.install_upgrade(&marked));
+        assert!(state.install_upgrade(&item(SPEED_UPGRADE)));
         let mut root = Compound::new();
         state.encode(&mut root).unwrap();
-        assert_eq!(Autocrafter::decode(&root).unwrap().speed_upgrades, 3);
+        let restored = Autocrafter::decode(&root).unwrap();
+        assert_eq!(restored.speed_upgrades(), 3);
+        assert!(restored.upgrades[1].same_item(&marked));
+        assert!(state.same_settings(&restored));
         let Some(Value::Compound(saved)) = root.get_mut(KEY) else {
             unreachable!("encode writes the compound");
         };
         saved.insert("speedUpgrades".into(), Value::Byte(5));
         assert!(Autocrafter::decode(&root).is_none());
         if let Some(Value::Compound(saved)) = root.get_mut(KEY) {
+            saved.insert("speedUpgrades".into(), Value::Byte(3));
+            saved.remove("upgrades");
+        }
+        let legacy = Autocrafter::decode(&root).unwrap();
+        assert_eq!(legacy.speed_upgrades(), 3);
+        assert!(
+            legacy
+                .upgrades
+                .iter()
+                .all(|upgrade| upgrade.same_item(&item(SPEED_UPGRADE)))
+        );
+        if let Some(Value::Compound(saved)) = root.get_mut(KEY) {
             saved.remove("speedUpgrades");
         }
-        assert_eq!(Autocrafter::decode(&root).unwrap().speed_upgrades, 0);
+        assert_eq!(Autocrafter::decode(&root).unwrap().speed_upgrades(), 0);
     }
 
     #[test]

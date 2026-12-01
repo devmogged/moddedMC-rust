@@ -29,6 +29,7 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 
+mod addon_assembly;
 mod addon_bearings;
 mod addon_heat;
 mod addon_item_input;
@@ -337,7 +338,9 @@ impl Mod for Create {
         addon_polishing::publish(registry)?;
         addon_item_input::publish(registry)?;
         addon_item_output::publish(registry)?;
+        fluids::addon_exchange::publish(registry)?;
         addon_transport::publish(registry)?;
+        addon_assembly::publish(registry)?;
         addon_wrench::publish(registry)?;
         addon_stationary_energy::publish(registry)?;
         addon_pumps::publish(registry)?;
@@ -2890,6 +2893,9 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
     if let Some(result) = display_board::use_block(context) {
         return result;
     }
+    if let Some(result) = logistics_factory::use_block(context) {
+        return result;
+    }
     if let Some(result) = display_link::use_block(context) {
         return result;
     }
@@ -2900,9 +2906,6 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         return result;
     }
     if let Some(result) = logistics_table::use_block(context) {
-        return result;
-    }
-    if let Some(result) = logistics_factory::use_block(context) {
         return result;
     }
     if let Some(result) = logistics_stock::use_block(context) {

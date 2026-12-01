@@ -26,6 +26,7 @@ def registered_ids():
     material = re.findall(r'\(\s*"([^"]+)"\s*,\s*"[^"]+"', catalog.split("pub const MATERIALS", 1)[1])
     names = {f"{tier}_{kind}" for tier in tiers for kind in weapons + shields}
     names.update(special + material + re.findall(r'id:\s*"([^"]+)"', armor))
+    names.update(re.findall(r'"([^"]+)"', catalog.split("pub const DECORATIONS", 1)[1]))
     names.update(["corruptedroundshield", "longbow", "heavy_crossbow"])
     return {"magistuarmory:" + name for name in names}
 

@@ -192,9 +192,9 @@ glints while locked. A locked Autocrafter refuses iterations as `LOCKED`.
 It locks after an accepted iteration until a redstone pulse ends or until
 the iteration's outputs arrive, while the container it faces holds anything,
 or while the redstone signal is low or high. Lock state is saved with it, as
-the source's `lm`, `locked` and `wp` tags. The port also keeps a redstone
-power toggle, in addition to the network activity derived from Controller
-energy.
+the source's `lm`, `locked` and `wp` tags. The Autocrafter also supports
+ignore, high and low redstone operation, independently of the lock mode and
+the network activity derived from Controller energy.
 
 **Importers and exporters** transfer between real vanilla containers and
 connected External Storage faces. Their automation uses the new host
@@ -203,8 +203,13 @@ its **complete current source NBT as an exact preimage**, and re-reads after
 every partial destination acceptance. The host returns the real moved count;
 a rejected transfer leaves both slots alone. The source-facing inventory
 cannot be its own destination. Import filters default to a deny-list and
-exporters to an empty allow-list. Each port saves up to nine ghost filters,
-redstone requirement, and up to four consumed speed/stack upgrades. The menu
+exporters to an empty allow-list. Importers, exporters and External Storage
+save nine positional ghost filter slots, including gaps. Their menus and the
+Detector's single filter slot support non-consuming exact-component cursor
+copies, replacement and clearing. Legacy compact lists retain their indices.
+Drive and Storage Block filters preserve their nine individual positions as well.
+Each port also saves
+ignore/high/low redstone operation, and up to four consumed speed/stack upgrades. The menu
 shows the installed stacks and allows their removal; they also drop when
 the port is mined. Installation and removal commit the exact inventory and
 device edits together, preserving the upgrade's components and refusing
@@ -220,7 +225,11 @@ The **Destructor** follows v3.2.1's `BlockBreakDestructorStrategy`: every
 pickaxe, enchanted by its silk touch or highest fortune upgrade, but only when
 the network can store every drop. Its filter defaults to a deny-list of block
 items. With pickup on, it inserts the item entities touching the faced block.
-It saves up to nine filters, the redstone requirement, pickup and four upgrades
+It saves nine independently editable ghost filter slots (including empty slots),
+the redstone mode, pickup and four upgrades. Clicking a filter with a cursor
+stack copies its exact components without consuming it; an empty cursor clears
+the selected slot. Legacy compact filter lists load into their original indices.
+The four upgrade slots accept
 (four speed, one each of silk touch and fortune I to III), which drop when it is
 mined. Its menu removes an upgrade by clicking it, using the same atomic
 inventory transfer as the ports. The fortune and silk touch
@@ -238,7 +247,7 @@ connects to it.
 
 Each External Storage interface has its own saved stock menu for item
 allow/deny filters, highest-first priority, insertion and extraction
-permissions, and powered-only operation. Importers, Exporters and External
+permissions, and ignore/high/low redstone operation. Importers, Exporters and External
 Storage also expose a persistent fuzzy-mode toggle (slot 51): matching by
 canonical item ID ignores the component patch, but the actual transferred stack
 retains its full components. The default is exact matching, including old saves.
@@ -278,8 +287,20 @@ debit with its task changes; other providers commit independently.
 An empty ordinary battery refuses a menu opening (the original screen can
 display an inactive view). The receive-only `refinedstorage:item_energy` v1
 service publishes complete stack replacement proposals; consumers need to
-resolve this provider. Configured capacities above i32::MAX are retained
+resolve this provider. Create Crafts & Additions Tesla and electrum amulet
+charging are verified with both ordinary wireless items in #521.
+Configured capacities above i32::MAX are retained
 internally but cannot be exposed through the current i32 service.
+
+The single-stack Configuration Card copies settings from a device and
+applies them only to the same block entity type. It retains exact filter
+components and upgrade templates, without copying stored resources, patterns,
+tasks or controller charge. Matching upgrades are paid from the applying
+player's inventory in a guarded player/entity transaction. Sneak-use in
+air clears the card. Autocrafter upgrades retain their complete components
+through installation, indexed removal, mining and restart; old count-only
+saves migrate to plain speed upgrades. Card tooltips and original models
+remain graphical parity work.
 
 ## Current boundaries
 

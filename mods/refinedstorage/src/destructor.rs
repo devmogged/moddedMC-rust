@@ -7,6 +7,7 @@ use crate::{
     network::{self, Network},
     settings::{self, Compound, Settings},
     stack::Stack,
+    storage_policy::Redstone,
 };
 use fastnbt::Value;
 use moddedmc_api::{
@@ -20,7 +21,7 @@ const KEY: &str = "refinedstorage_destructor";
 const DEFAULT_WORK_TICK_RATE: u64 = 20;
 /// The upgrade container's size.
 pub const UPGRADE_SLOTS: usize = 4;
-const FILTER_SLOTS: usize = 9;
+pub const FILTER_SLOTS: usize = 9;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Upgrade {
@@ -61,8 +62,8 @@ impl Upgrade {
 pub struct Destructor {
     /// The source's filter mode; `Filter` defaults to `BLOCK`.
     pub allowlist: bool,
-    pub filters: Vec<Stack>,
-    pub needs_signal: bool,
+    pub filters: [Option<Stack>; FILTER_SLOTS],
+    pub redstone: Redstone,
     pub pickup: bool,
     pub upgrades: Vec<Stack>,
 }
@@ -70,20 +71,43 @@ pub struct Destructor {
 impl Destructor {
     /// `Filter.isAllowed`.
     pub fn allows(&self, item: &Stack) -> bool {
-        let found = self.filters.iter().any(|entry| entry.same_item(item));
+        let found = self
+            .filters
+            .iter()
+            .flatten()
+            .any(|entry| entry.same_item(item));
         if self.allowlist { found } else { !found }
     }
 
     pub fn add(&mut self, item: &Stack) -> bool {
-        if self.filters.len() >= FILTER_SLOTS
-            || self.filters.iter().any(|entry| entry.same_item(item))
+        if self
+            .filters
+            .iter()
+            .flatten()
+            .any(|entry| entry.same_item(item))
         {
             return false;
         }
+        let Some(index) = self.filters.iter().position(Option::is_none) else {
+            return false;
+        };
+        self.set_filter(index, Some(item))
+    }
+
+    pub fn set_filter(&mut self, index: usize, item: Option<&Stack>) -> bool {
+        let Some(slot) = self.filters.get_mut(index) else {
+            return false;
+        };
+        let Some(item) = item else {
+            return slot.take().is_some();
+        };
         let Some(item) = item.with_count(1).and_then(|raw| Stack::parse(&raw)) else {
             return false;
         };
-        self.filters.push(item);
+        if slot.as_ref().is_some_and(|old| old.same_item(&item)) {
+            return false;
+        }
+        *slot = Some(item);
         true
     }
 
@@ -179,17 +203,23 @@ impl Settings for Destructor {
         }
         let mut decoded = Self {
             allowlist: flag("allow")?,
-            filters: Vec::with_capacity(filters.len()),
-            needs_signal: flag("signal")?,
+            filters: Default::default(),
+            redstone: match saved.get("signal") {
+                Some(Value::Byte(id)) => Redstone::from_id(*id)?,
+                _ => return None,
+            },
             pickup: flag("pickup")?,
             upgrades: Vec::with_capacity(upgrades.len()),
         };
-        for entry in filters {
+        for (index, entry) in filters.iter().enumerate() {
             let Value::Compound(raw) = entry else {
                 return None;
             };
+            if raw.is_empty() {
+                continue;
+            }
             let item = Stack::parse(&fastnbt::to_bytes(raw).ok()?)?;
-            if item.count != 1 || !decoded.add(&item) {
+            if item.count != 1 || !decoded.set_filter(index, Some(&item)) {
                 return None;
             }
         }
@@ -207,6 +237,9 @@ impl Settings for Destructor {
             .filters
             .iter()
             .map(|item| {
+                let Some(item) = item else {
+                    return Value::Compound(Compound::new());
+                };
                 let mut fields = item.key.clone();
                 fields.insert("count".into(), Value::Int(1));
                 Value::Compound(fields)
@@ -221,7 +254,7 @@ impl Settings for Destructor {
             KEY.into(),
             Value::Compound(Compound::from([
                 ("allow".into(), Value::Byte(i8::from(self.allowlist))),
-                ("signal".into(), Value::Byte(i8::from(self.needs_signal))),
+                ("signal".into(), Value::Byte(self.redstone.id())),
                 ("pickup".into(), Value::Byte(i8::from(self.pickup))),
                 ("filters".into(), Value::List(filters)),
                 ("upgrades".into(), Value::List(upgrades)),
@@ -361,6 +394,54 @@ fn center(pos: Pos) -> [f64; 3] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ghost_filters_preserve_positions_components_and_legacy_saves() {
+        let plain = Stack::of("minecraft:diamond_sword").unwrap();
+        let mut named = plain.key.clone();
+        named.insert("count".into(), Value::Int(1));
+        named.insert(
+            "components".into(),
+            Value::Compound(Compound::from([("minecraft:damage".into(), Value::Int(3))])),
+        );
+        let damaged = Stack::parse(&fastnbt::to_bytes(&named).unwrap()).unwrap();
+        let mut state = Destructor {
+            allowlist: true,
+            ..Default::default()
+        };
+        assert!(state.set_filter(7, Some(&damaged)));
+        assert!(state.set_filter(2, Some(&plain)));
+        assert!(state.set_filter(2, None));
+        assert!(state.allows(&damaged));
+        assert!(!state.allows(&plain));
+        let mut root = Compound::new();
+        state.encode(&mut root).unwrap();
+        let loaded = Destructor::decode(&root).unwrap();
+        assert!(loaded.filters[0].is_none());
+        assert!(loaded.filters[2].is_none());
+        assert!(loaded.filters[7].as_ref().unwrap().same_item(&damaged));
+        assert!(loaded.allows(&damaged));
+        let Value::Compound(saved) = root.get_mut(KEY).unwrap() else {
+            panic!()
+        };
+        saved.insert("filters".into(), Value::List(vec![Value::Compound(named)]));
+        let legacy = Destructor::decode(&root).unwrap();
+        assert!(legacy.filters[0].as_ref().unwrap().same_item(&damaged));
+        assert!(legacy.filters[7].is_none());
+    }
+
+    #[test]
+    fn redstone_modes_preserve_legacy_values_and_low() {
+        for redstone in [Redstone::Ignore, Redstone::High, Redstone::Low] {
+            let state = Destructor {
+                redstone,
+                ..Destructor::default()
+            };
+            let mut root = Compound::new();
+            state.encode(&mut root).unwrap();
+            assert_eq!(Destructor::decode(&root).unwrap().redstone, redstone);
+        }
+    }
 
     #[test]
     fn upgrades_follow_the_destination_limits_and_pick_the_tool() {

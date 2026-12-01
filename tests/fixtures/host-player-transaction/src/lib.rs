@@ -51,7 +51,8 @@ impl Mod for Fixture {
                 None,
             )?;
         reg.add_command("abi_player_tx_run", "Test exact checkout transaction", 0)?;
-        reg.add_command("abi_player_tx_verify", "Verify persisted checkout", 1)
+        reg.add_command("abi_player_tx_verify", "Verify persisted checkout", 1)?;
+        reg.add_command("abi_atomic_give_run", "Test all-or-nothing insertion", 2)
     }
 
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {
@@ -99,6 +100,9 @@ fn exact_diamond(stack: &Compound, amount: i32, marker: i32) -> bool {
 }
 
 fn run(tag: u64, world: World<'_>, player: Entity<'_>) -> Option<bool> {
+    if tag == 2 {
+        return run_atomic_give(world, player);
+    }
     let tx = player_transactions::require().ok()?;
     let before = world.entity_snapshot(POS)?;
     let a = player.player_inventory_stack(0)?;
@@ -223,6 +227,74 @@ fn run(tag: u64, world: World<'_>, player: Entity<'_>) -> Option<bool> {
             && player.player_inventory_stack(1).is_none()
             && matches!(paid.as_slice(), [Value::Compound(a), Value::Compound(b)]
             if exact_diamond(a, 5, 1) && exact_diamond(b, 5, 2)),
+    )
+}
+
+fn run_atomic_give(world: World<'_>, player: Entity<'_>) -> Option<bool> {
+    let tx = player_transactions::require().ok()?;
+    let give = player_transactions::require_atomic_give().ok()?;
+    let item = |id: &str, count: i32, marker: Option<i32>| {
+        let mut stack = Compound::from([
+            ("id".into(), Value::String(id.into())),
+            ("count".into(), Value::Int(count)),
+        ]);
+        if let Some(marker) = marker {
+            stack.insert(
+                "components".into(),
+                Value::Compound(Compound::from([(
+                    "minecraft:custom_data".into(),
+                    Value::Compound(Compound::from([("Marker".into(), Value::Int(marker))])),
+                )])),
+            );
+        }
+        encode(&stack)
+    };
+    let slots: Vec<u32> = (0..36).chain([40]).collect();
+    let snapshot = || {
+        slots
+            .iter()
+            .map(|&slot| player.player_inventory_stack(slot))
+            .collect::<Vec<_>>()
+    };
+    let before = snapshot();
+    let stone = item("minecraft:stone", 64, None)?;
+    let marked = item("minecraft:diamond", 63, Some(1))?;
+    let other = item("minecraft:diamond", 63, Some(2))?;
+    let edits: Vec<_> = slots
+        .iter()
+        .zip(&before)
+        .map(|(&slot, expected)| SlotEdit {
+            slot,
+            expected: expected.as_deref().unwrap_or(&[]),
+            replacement: match slot {
+                0 | 40 => &marked,
+                1 => &other,
+                _ => &stone,
+            },
+        })
+        .collect();
+    if !tx.compare(world, player, &edits, None) {
+        return Some(false);
+    }
+    let full = snapshot();
+    let three = item("minecraft:diamond", 3, Some(1))?;
+    let two = item("minecraft:diamond", 2, Some(1))?;
+    let one = item("minecraft:diamond", 1, Some(1))?;
+    if give.give(world, player, &three)
+        || snapshot() != full
+        || give.give(world, player, b"not nbt")
+        || snapshot() != full
+        || !give.give(world, player, &two)
+    {
+        return Some(false);
+    }
+    let after = snapshot();
+    Some(
+        exact_diamond(&read(after.first()?.as_ref()?)?, 64, 1)
+            && exact_diamond(&read(after.last()?.as_ref()?)?, 64, 1)
+            && full[1..36] == after[1..36]
+            && !give.give(world, player, &one)
+            && snapshot() == after,
     )
 }
 

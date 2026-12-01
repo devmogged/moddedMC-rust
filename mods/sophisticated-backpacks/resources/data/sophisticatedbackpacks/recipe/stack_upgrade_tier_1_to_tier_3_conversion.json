@@ -1,0 +1,16 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "pattern":  [
+                    "DDD",
+                    "DSD",
+                    "DDD"
+                ],
+    "key":  {
+                "D":  "minecraft:diamond_block",
+                "S":  "sophisticatedbackpacks:stack_upgrade_tier_1_to_tier_2_conversion"
+            },
+    "result":  {
+                   "id":  "sophisticatedbackpacks:stack_upgrade_tier_1_to_tier_3_conversion",
+                   "count":  1
+               }
+}

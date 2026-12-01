@@ -28,7 +28,7 @@ const REFRESH: u64 = 100;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Link {
-    facing: u8,
+    pub(crate) facing: u8,
     powered: bool,
 }
 impl Link {
@@ -270,30 +270,50 @@ fn target_lines(world: World<'_>, states: &StateIds, pos: Pos) -> Option<i32> {
 
 fn sign_data(world: World<'_>, pos: Pos) -> Option<Compound> {
     let fields = fastnbt::from_bytes::<Compound>(&world.block_entity(pos)?).ok()?;
-    matches!(fields.get("id"), Some(Value::String(id)) if id == "minecraft:sign").then_some(fields)
+    matches!(fields.get("id"), Some(Value::String(id)) if matches!(id.as_str(), "minecraft:sign" | "minecraft:hanging_sign"))
+        .then_some(fields)
 }
 
 /// Only literal text is copied into signs; never transport component click actions,
 /// selectors or commands to a vanilla sign that might have operator features enabled.
-fn literal_component(value: &serde_json::Value, out: &mut String, depth: usize) {
-    if depth > 32 || out.chars().count() >= 90 {
+fn literal_component(
+    value: &serde_json::Value,
+    out: &mut String,
+    remaining: &mut usize,
+    depth: usize,
+) {
+    if depth > 32 || *remaining == 0 {
         return;
     }
     match value {
         serde_json::Value::String(s) => {
-            out.extend(s.chars().take(90usize.saturating_sub(out.chars().count())));
+            for ch in s.chars() {
+                let width = ch.len_utf16();
+                if width > *remaining {
+                    // Do not split a UTF-16 surrogate pair at the Java component limit.
+                    *remaining = 0;
+                    break;
+                }
+                out.push(ch);
+                *remaining -= width;
+            }
         }
         serde_json::Value::Array(values) => {
             for value in values {
-                literal_component(value, out, depth + 1);
+                literal_component(value, out, remaining, depth + 1);
             }
         }
         serde_json::Value::Object(fields) => {
             if let Some(text) = fields.get("text").and_then(serde_json::Value::as_str) {
-                literal_component(&serde_json::Value::String(text.into()), out, depth + 1);
+                literal_component(
+                    &serde_json::Value::String(text.into()),
+                    out,
+                    remaining,
+                    depth + 1,
+                );
             }
             if let Some(extra) = fields.get("extra") {
-                literal_component(extra, out, depth + 1);
+                literal_component(extra, out, remaining, depth + 1);
             }
         }
         _ => {}
@@ -308,7 +328,15 @@ fn set_sign_line(fields: &mut Compound, line: usize, raw: &str) -> bool {
         return false;
     };
     let mut text = String::new();
-    literal_component(&component, &mut text, 0);
+    // SignDisplayTarget passes getMaxTextLineWidth() to Component.getString(int),
+    // which bounds the flattened string by Java UTF-16 length, not rendered pixels.
+    let mut remaining = if matches!(fields.get("id"), Some(Value::String(id)) if id == "minecraft:hanging_sign")
+    {
+        60
+    } else {
+        90
+    };
+    literal_component(&component, &mut text, &mut remaining, 0);
     let trusted = matches!(fields.get("allow_op_features"), Some(Value::Byte(n)) if *n != 0);
     let literal = Value::Compound(HashMap::from([(
         "text".into(),
@@ -379,6 +407,9 @@ fn source_id(world: World<'_>, states: &StateIds, pos: Pos) -> Option<&'static s
     if states.observers.contains_key(&id) {
         return Some("create:count_items");
     }
+    if states.tunnels.contains_key(&id) {
+        return Some("create:accumulate_items");
+    }
     if crate::fluids::runtime::is_tank(id) {
         return Some("create:boiler");
     }
@@ -414,6 +445,7 @@ fn source_choices(source: &str) -> &'static [SourceChoice] {
         "create:enchant_power" => &[("create:enchant_power", 0, "Max Enchanting Cost")],
         "create:boiler" => &[("create:boiler", 0, "Boiler Status")],
         "create:current_floor" => &[("create:current_floor", 0, "Current Floor")],
+        "create:accumulate_items" => &[("create:accumulate_items", 0, "Accumulate Items")],
         "create:fill_level" => &[
             ("create:fill_level", 0, "Fill Level - Percent"),
             ("create:fill_level", 1, "Fill Level - Progress Bar"),
@@ -721,6 +753,7 @@ fn allows_label(id: &str, nixie_target: bool) -> bool {
             | "create:item_names"
             | "create:read_package_address"
             | "create:enchant_power"
+            | "create:accumulate_items"
     ) || id == "create:nixie_tube" && !nixie_target
 }
 
@@ -899,6 +932,10 @@ fn source_text(
         }
         "create:enchant_power" => prepend_label(
             serde_json::to_string(&enchanting_cost(world, pos)?.to_string()).ok()?,
+            label(source),
+        ),
+        "create:accumulate_items" => prepend_label(
+            serde_json::to_string(&collected_items(source).to_string()).ok()?,
             label(source),
         ),
         "create:current_floor" => {
@@ -1192,18 +1229,19 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         };
         fields.insert("TargetLine".into(), Value::Int(line));
         let &(id, mode, _) = &source_choices(session.source)[choice];
-        let mut source = HashMap::from([("Id".into(), Value::String(id.into()))]);
+        let mut source = match fields.get("Source") {
+            Some(Value::Compound(previous))
+                if previous.get("Id") == Some(&Value::String(id.into())) =>
+            {
+                previous.clone()
+            }
+            _ => HashMap::from([("Id".into(), Value::String(id.into()))]),
+        };
         if matches!(id, "create:fill_level" | "create:redstone_power") {
             source.insert("Mode".into(), Value::Int(mode));
         }
         if is_list(id) {
             source.insert("Format".into(), Value::Int(mode));
-        }
-        if let Some(Value::Compound(previous)) = fields.get("Source")
-            && previous.get("Id") == Some(&Value::String(id.into()))
-            && let Some(Value::String(label)) = previous.get("Label")
-        {
-            source.insert("Label".into(), Value::String(label.clone()));
         }
         fields.insert("Source".into(), Value::Compound(source));
         if fastnbt::to_bytes(&fields)
@@ -1215,7 +1253,65 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         }
     });
 }
+fn collected_items(source: &Compound) -> i32 {
+    match source.get("Collected") {
+        Some(Value::Int(count)) => *count,
+        _ => 0,
+    }
+}
+
+fn accumulate_items(source: &mut Compound, amount: i32) {
+    // Java's accumulated count is a signed 32-bit NBT integer.
+    source.insert(
+        "Collected".into(),
+        Value::Int(collected_items(source).wrapping_add(amount)),
+    );
+}
+
 impl Active {
+    pub(crate) fn tunnel_crossing(
+        &mut self,
+        world: World<'_>,
+        states: &StateIds,
+        source_pos: Pos,
+        amount: i32,
+    ) {
+        if amount <= 0 || self.links.is_empty() {
+            return;
+        }
+        for direction in 0..6 {
+            let pos = shift(source_pos, direction);
+            if !self.links.contains_key(&pos) {
+                continue;
+            }
+            let Some(&link) = states.display_links.get(&read(world, pos)) else {
+                continue;
+            };
+            if link.facing != direction || link.powered || powered(world, pos, link.facing) {
+                continue;
+            }
+            let Some(before) = world.entity_snapshot(pos) else {
+                continue;
+            };
+            let Ok(mut fields) = fastnbt::from_bytes::<Compound>(&before.nbt) else {
+                continue;
+            };
+            let Some(Value::Compound(source)) = fields.get_mut("Source") else {
+                continue;
+            };
+            if !matches!(source.get("Id"), Some(Value::String(id)) if id == "create:accumulate_items")
+            {
+                continue;
+            }
+            accumulate_items(source, amount);
+            if fastnbt::to_bytes(&fields)
+                .is_ok_and(|bytes| world.compare_entity(pos, &before, &bytes))
+            {
+                self.dirty.insert(pos);
+            }
+        }
+    }
+
     pub(crate) fn notify_source(&mut self, world: World<'_>, states: &StateIds, source: Pos) {
         for direction in 0..6 {
             let pos = shift(source, direction);
@@ -1284,9 +1380,18 @@ impl Active {
             let Some(before) = world.entity_snapshot(pos) else {
                 continue;
             };
-            let Ok(fields) = fastnbt::from_bytes::<Compound>(&before.nbt) else {
+            let Ok(mut fields) = fastnbt::from_bytes::<Compound>(&before.nbt) else {
                 continue;
             };
+            if link.powered
+                && let Some(Value::Compound(source)) = fields.get_mut("Source")
+                && matches!(source.get("Id"), Some(Value::String(id)) if id == "create:accumulate_items")
+                && source.remove("Collected").is_some()
+                && !fastnbt::to_bytes(&fields)
+                    .is_ok_and(|bytes| world.compare_entity(pos, &before, &bytes))
+            {
+                continue;
+            }
             let Some(dest) = offset(&fields).and_then(|o| target(pos, o)) else {
                 continue;
             };
@@ -1635,6 +1740,38 @@ mod tests {
             );
             assert_eq!(side["color"], Value::String("blue".into()));
         }
+    }
+    #[test]
+    fn sign_length_uses_target_type_and_utf16_component_prefix() {
+        let side = Value::Compound(HashMap::from([(
+            "messages".into(),
+            Value::List(vec![Value::String(String::new()); 4]),
+        )]));
+        let raw = serde_json::json!({"text": "a".repeat(59), "extra": ["😀", "tail"]}).to_string();
+        let mut fields = HashMap::from([
+            ("id".into(), Value::String("minecraft:hanging_sign".into())),
+            ("front_text".into(), side.clone()),
+            ("back_text".into(), side),
+        ]);
+        assert!(set_sign_line(&mut fields, 2, &raw));
+        for key in ["front_text", "back_text"] {
+            let Value::Compound(side) = &fields[key] else {
+                panic!("side")
+            };
+            let Value::List(lines) = &side["messages"] else {
+                panic!("messages")
+            };
+            assert_eq!(lines[2], Value::String("a".repeat(59)));
+        }
+        fields.insert("id".into(), Value::String("minecraft:sign".into()));
+        assert!(set_sign_line(&mut fields, 2, &raw));
+        let Value::Compound(side) = &fields["front_text"] else {
+            panic!("side")
+        };
+        let Value::List(lines) = &side["messages"] else {
+            panic!("messages")
+        };
+        assert_eq!(lines[2], Value::String(format!("{}😀tail", "a".repeat(59))));
     }
     #[test]
     fn release_range_and_states() {

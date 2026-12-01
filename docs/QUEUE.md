@@ -22,7 +22,10 @@ verify it, and land it in that job's own PR. Never merge the snapshot as a whole
 3. **Finish the merged ports.** Lootr, Legendary Monsters and Polymorph have unlanded
    changes in the snapshot. ~~Chunky (#160).~~ One mod per PR. As of 2026-12-01:
    Lootr (#36) lifecycle, archive validation, live exact preimage CAS and orderly restart regressions pass;
-   forced-termination recovery waits on the shared host checkpoint contract (#407, W7).
+   native menu checkpoint recovery passes all four injected crash boundaries,
+   interrupted recovery and the two-player archive fence (#407, #474).
+   Native-menu world-item drops (#484) have durable publication and injected-crash
+   recovery coverage. Source parity and graphical checks remain separate.
    Legendary Monsters (#35) restores the native encounter snapshot, spawn eggs,
    natural spawns, records and equipment actions; remaining release and host
    parity gaps are listed in `mods/legendary-monsters/INTEGRATION.md`.

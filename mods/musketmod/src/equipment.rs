@@ -32,7 +32,11 @@ fn modifier(attribute: &str, amount: f64) -> Value {
     ])
 }
 
-fn gun_components(durability: u16, bayonet: bool) -> Value {
+fn gun_components(durability: u16, bayonet: bool, scoped: bool) -> Value {
+    // GunItem.hurtEnemy and mineBlock both charge hitDurabilityDamage:
+    // one for ordinary guns, two for the scoped musket. All five are
+    // ordinary items for mining speed, including the bayonet.
+    let hit_wear = if scoped { 2 } else { 1 };
     let mut components = HashMap::from([
         (
             "minecraft:max_damage".to_string(),
@@ -41,6 +45,19 @@ fn gun_components(durability: u16, bayonet: bool) -> Value {
         (
             "minecraft:enchantable".to_string(),
             compound([("value", Value::Int(14))]),
+        ),
+        (
+            "minecraft:weapon".to_string(),
+            compound([("item_damage_per_attack", Value::Int(hit_wear))]),
+        ),
+        (
+            "minecraft:tool".to_string(),
+            compound([
+                ("rules", Value::List(vec![])),
+                ("default_mining_speed", Value::Float(1.0)),
+                ("damage_per_block", Value::Int(hit_wear)),
+                ("can_destroy_blocks_in_creative", Value::Byte(1)),
+            ]),
         ),
     ]);
     if bayonet {
@@ -72,7 +89,10 @@ pub(crate) fn register_gun(
     };
     let bytes = fastnbt::to_bytes(&HashMap::from([
         ("id", Value::String(carrier.into())),
-        ("components", gun_components(durability, bayonet)),
+        (
+            "components",
+            gun_components(durability, bayonet, id == "musketmod:musket_with_scope"),
+        ),
     ]))
     .map_err(|_| RegistrationError::InvalidDefinition)?;
     defaults.add_item(
@@ -94,7 +114,7 @@ mod tests {
     #[test]
     fn all_firearms_have_real_durability_and_source_enchantability() {
         for durability in [150, 200, 250] {
-            let Value::Compound(value) = gun_components(durability, false) else {
+            let Value::Compound(value) = gun_components(durability, false, false) else {
                 panic!("components")
             };
             assert_eq!(
@@ -111,7 +131,7 @@ mod tests {
 
     #[test]
     fn bayonet_has_source_damage_and_recovery_speed() {
-        let Value::Compound(value) = gun_components(250, true) else {
+        let Value::Compound(value) = gun_components(250, true, false) else {
             panic!("components")
         };
         assert_eq!(
@@ -128,5 +148,27 @@ mod tests {
         .expect("valid stack NBT");
         let saved: Value = fastnbt::from_bytes(&bytes).expect("roundtrip");
         assert!(matches!(saved, Value::Compound(_)));
+    }
+
+    #[test]
+    fn source_melee_and_mining_wear_including_scoped_exception() {
+        for (bayonet, scoped, wear) in [(false, false, 1), (true, false, 1), (false, true, 2)] {
+            let Value::Compound(value) = gun_components(250, bayonet, scoped) else {
+                panic!("components")
+            };
+            assert_eq!(
+                value["minecraft:weapon"],
+                compound([("item_damage_per_attack", Value::Int(wear))])
+            );
+            assert_eq!(
+                value["minecraft:tool"],
+                compound([
+                    ("rules", Value::List(vec![])),
+                    ("default_mining_speed", Value::Float(1.0)),
+                    ("damage_per_block", Value::Int(wear)),
+                    ("can_destroy_blocks_in_creative", Value::Byte(1)),
+                ])
+            );
+        }
     }
 }
