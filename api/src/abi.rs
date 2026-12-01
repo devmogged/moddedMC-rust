@@ -674,6 +674,46 @@ pub struct LoadedVolumeV2 {
     ) -> bool,
 }
 
+pub const VOLUME_CONTACTS: &str = "moddedmc:volume_contacts";
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct VolumeCell {
+    pub pos: Pos,
+    pub state: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RotatedBox {
+    pub bounds: CollisionBox,
+    pub yaw_degrees: f64,
+}
+
+#[repr(C)]
+pub struct VolumeContactsV1 {
+    pub size: usize,
+    /// Matching block cells, including blocks without collision shapes.
+    /// Returns the total count, or usize::MAX for unavailable/invalid input.
+    pub blocks: unsafe extern "C" fn(
+        WorldRef,
+        RotatedBox,
+        blocks: *const Str,
+        block_count: usize,
+        out: *mut VolumeCell,
+        capacity: usize,
+    ) -> usize,
+    /// Loaded live non-spectator entities intersecting the cuboid's native
+    /// physical boxes, except the given ID. Same count/failure convention.
+    pub entities: unsafe extern "C" fn(
+        WorldRef,
+        RotatedBox,
+        except: i32,
+        out: *mut i32,
+        capacity: usize,
+    ) -> usize,
+}
+
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct ShapeBox {

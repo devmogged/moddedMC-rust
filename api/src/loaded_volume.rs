@@ -8,6 +8,9 @@ pub struct LoadedVolume(&'static abi::LoadedVolumeV1);
 #[derive(Clone, Copy)]
 pub struct RotatedVolume(&'static abi::LoadedVolumeV2);
 
+#[derive(Clone, Copy)]
+pub struct Contacts(&'static abi::VolumeContactsV1);
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Inspection {
     pub blocked: bool,
@@ -23,6 +26,70 @@ pub fn require() -> Result<LoadedVolume, InterfaceUnavailable> {
 pub fn require_rotated() -> Result<RotatedVolume, InterfaceUnavailable> {
     // SAFETY: this is the published table for moddedmc:loaded_volume v2.
     unsafe { require_interface(abi::LOADED_VOLUME, 2) }.map(RotatedVolume)
+}
+
+pub fn require_contacts() -> Result<Contacts, InterfaceUnavailable> {
+    // SAFETY: this is the published table for moddedmc:volume_contacts v1.
+    unsafe { require_interface(abi::VOLUME_CONTACTS, 1) }.map(Contacts)
+}
+
+impl Contacts {
+    /// Return every matching cell overlapping the rotated volume, including
+    /// non-solid plants. Unknown block IDs or unloaded terrain return None.
+    pub fn blocks(
+        self,
+        world: World<'_>,
+        volume: abi::RotatedBox,
+        blocks: &[&str],
+    ) -> Option<Vec<abi::VolumeCell>> {
+        let blocks: Vec<_> = blocks.iter().map(|&id| abi::Str::from(id)).collect();
+        collect_contacts(|out| {
+            // SAFETY: the world, block IDs and output slice are borrowed.
+            unsafe {
+                (self.0.blocks)(
+                    world.raw(),
+                    volume,
+                    blocks.as_ptr(),
+                    blocks.len(),
+                    out.as_mut_ptr(),
+                    out.len(),
+                )
+            }
+        })
+    }
+
+    /// Native entity bodies overlapping a rotated volume. Custom multipart
+    /// hull geometry must be tested separately by its owning mod.
+    pub fn entities(
+        self,
+        world: World<'_>,
+        volume: abi::RotatedBox,
+        except: i32,
+    ) -> Option<Vec<i32>> {
+        collect_contacts(|out| {
+            // SAFETY: the world and output slice are borrowed.
+            unsafe { (self.0.entities)(world.raw(), volume, except, out.as_mut_ptr(), out.len()) }
+        })
+    }
+}
+
+fn collect_contacts<T: Default + Clone>(
+    mut query: impl FnMut(&mut [T]) -> usize,
+) -> Option<Vec<T>> {
+    let mut out = vec![T::default(); 32];
+    let mut count = query(&mut out);
+    if count > 32_768 {
+        return None;
+    }
+    if count > out.len() {
+        out.resize(count, T::default());
+        count = query(&mut out);
+    }
+    if count > out.len() {
+        return None;
+    }
+    out.truncate(count);
+    Some(out)
 }
 
 impl RotatedVolume {
@@ -96,5 +163,27 @@ impl LoadedVolume {
             return None;
         }
         Some(result.into())
+    }
+}
+
+#[cfg(test)]
+mod contact_tests {
+    use super::*;
+
+    #[test]
+    fn contact_queries_never_report_a_partial_result_as_complete() {
+        let mut calls = 0;
+        let result = collect_contacts::<i32>(|out| {
+            calls += 1;
+            for (i, item) in out.iter_mut().enumerate() {
+                *item = i as i32;
+            }
+            40
+        })
+        .unwrap();
+        assert_eq!(calls, 2);
+        assert_eq!(result, (0..40).collect::<Vec<_>>());
+        assert!(collect_contacts::<i32>(|_| usize::MAX).is_none());
+        assert!(collect_contacts::<i32>(|out| out.len() + 1).is_none());
     }
 }

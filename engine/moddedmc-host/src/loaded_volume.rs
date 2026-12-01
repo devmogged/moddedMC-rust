@@ -13,6 +13,98 @@ pub static ROTATED_VOLUME: abi::LoadedVolumeV2 = abi::LoadedVolumeV2 {
     inspect_rotated,
 };
 
+pub static CONTACTS: abi::VolumeContactsV1 = abi::VolumeContactsV1 {
+    size: size_of::<abi::VolumeContactsV1>(),
+    blocks: contact_blocks,
+    entities: contact_entities,
+};
+
+fn bounding_box(bounds: CollisionBox) -> BoundingBox {
+    let [x0, y0, z0] = bounds.min;
+    let [x1, y1, z1] = bounds.max;
+    BoundingBox {
+        min: Vector3::new(x0, y0, z0),
+        max: Vector3::new(x1, y1, z1),
+    }
+}
+
+unsafe extern "C" fn contact_blocks(
+    raw: WorldRef,
+    volume: abi::RotatedBox,
+    blocks: *const Str,
+    block_count: usize,
+    out: *mut abi::VolumeCell,
+    capacity: usize,
+) -> usize {
+    // SAFETY: world and filter are borrowed for the call.
+    let Some(world) = (unsafe { crate::content::world(raw) }) else {
+        return usize::MAX;
+    };
+    if block_count > 64 || (block_count != 0 && blocks.is_null()) {
+        return usize::MAX;
+    }
+    let blocks = if block_count == 0 {
+        &[]
+    } else {
+        // SAFETY: the caller supplies block_count borrowed IDs.
+        unsafe { std::slice::from_raw_parts(blocks, block_count) }
+    };
+    let mut ids = Vec::with_capacity(blocks.len());
+    for id in blocks {
+        // SAFETY: the strings are borrowed for the call.
+        let Some(block) = Block::from_registry_key(unsafe { id.str() }) else {
+            return usize::MAX;
+        };
+        ids.push(block.id);
+    }
+    let Some(cells) =
+        world.loaded_rotated_cells(bounding_box(volume.bounds), volume.yaw_degrees, |id| {
+            ids.contains(&id.to_block().id)
+        })
+    else {
+        return usize::MAX;
+    };
+    if !out.is_null() {
+        for (index, (pos, state)) in cells.iter().take(capacity).enumerate() {
+            // SAFETY: index is within the caller's output capacity.
+            unsafe {
+                out.add(index).write(abi::VolumeCell {
+                    pos: abi::Pos {
+                        x: pos.0.x,
+                        y: pos.0.y,
+                        z: pos.0.z,
+                    },
+                    state: state.as_u32(),
+                })
+            };
+        }
+    }
+    cells.len()
+}
+
+unsafe extern "C" fn contact_entities(
+    raw: WorldRef,
+    volume: abi::RotatedBox,
+    except: i32,
+    out: *mut i32,
+    capacity: usize,
+) -> usize {
+    // SAFETY: world and output are borrowed for the call.
+    let Some(world) = (unsafe { crate::content::world(raw) }) else {
+        return usize::MAX;
+    };
+    let Some(ids) =
+        world.loaded_rotated_entities(bounding_box(volume.bounds), volume.yaw_degrees, except)
+    else {
+        return usize::MAX;
+    };
+    if !out.is_null() {
+        // SAFETY: at most capacity IDs are copied to the caller's output.
+        unsafe { std::ptr::copy_nonoverlapping(ids.as_ptr(), out, ids.len().min(capacity)) };
+    }
+    ids.len()
+}
+
 unsafe extern "C" fn inspect(
     raw: WorldRef,
     bounds: CollisionBox,
@@ -55,12 +147,7 @@ unsafe extern "C" fn inspect_rotated(
         };
         ids.push(block.id);
     }
-    let [x0, y0, z0] = bounds.min;
-    let [x1, y1, z1] = bounds.max;
-    let bounds = BoundingBox {
-        min: Vector3::new(x0, y0, z0),
-        max: Vector3::new(x1, y1, z1),
-    };
+    let bounds = bounding_box(bounds);
     let Some(result) =
         world.loaded_rotated_volume(bounds, yaw_degrees, |id| ids.contains(&id.to_block().id))
     else {
