@@ -2728,6 +2728,8 @@ pub struct MobLootV1 {
     pub size: usize,
     /// Save an empty death loot table override on a registered mob.
     pub suppress: unsafe extern "C" fn(entity: EntityRef) -> bool,
+    /// Select an alternate native table only when the registered default is still active.
+    pub select_default: unsafe extern "C" fn(entity: EntityRef, table: Str) -> bool,
 }
 
 pub const STRUCTURE_MOBS: &str = "moddedmc:structure_mobs";

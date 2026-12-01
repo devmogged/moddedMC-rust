@@ -535,6 +535,14 @@ binder restore and chunk reload paths already have their own state and skip this
 The override is saved with the mob. Equipment drops and experience have their
 own rules.
 
+The append-only `MobLoot::select_default` operation selects a different native
+entity loot table from the registered mob's namespace while its original
+registered default is active. Call it from the death callback when choosing by
+mob state; an explicit override (other than the identical default ID) or
+suppression is left alone, and the native seed, damage context, Looting and
+mob-drop rules remain in the native loot path. Older hosts expose only suppress;
+use `require_select_default` during startup to require the appended field.
+
 ## Direct mob health (`moddedmc:mob_health` v1)
 
 The standalone table starts with its byte size and exposes

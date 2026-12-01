@@ -387,7 +387,35 @@ unsafe extern "C" fn boolean_gamerule(raw: WorldRef, rule: Str) -> i32 {
 pub static MOB_LOOT: abi::MobLootV1 = abi::MobLootV1 {
     size: size_of::<abi::MobLootV1>(),
     suppress: suppress_loot,
+    select_default: select_default_loot,
 };
+
+unsafe extern "C" fn select_default_loot(raw: EntityRef, table: Str) -> bool {
+    // SAFETY: the entity and table id are borrowed for this callback.
+    let (Some(base), table) = ((unsafe { entity(raw) }), unsafe { table.str() }) else {
+        return false;
+    };
+    let (Some(mob), Some(kind)) = (base.get_mob(), registered_kind(base)) else {
+        return false;
+    };
+    let Some((namespace, path)) = kind.split_once(':') else {
+        return false;
+    };
+    if !crate::valid_id(table) || !table.starts_with(&format!("{namespace}:entities/")) {
+        return false;
+    }
+    let expected = format!("{namespace}:entities/{path}");
+    let mut loot = mob
+        .get_mob_entity()
+        .death_loot_table
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    if loot.as_deref() != Some(expected.as_str()) {
+        return false;
+    }
+    *loot = Some(table.to_owned());
+    true
+}
 
 unsafe extern "C" fn suppress_loot(raw: EntityRef) -> bool {
     // SAFETY: the entity is borrowed for this callback.

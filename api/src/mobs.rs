@@ -20,18 +20,48 @@ pub use abi::{
 pub const MAX_STATE: usize = 64 * 1024;
 
 #[derive(Clone, Copy)]
-pub struct MobLoot(&'static abi::MobLootV1);
+pub struct MobLoot(InterfacePrefix<abi::MobLootV1>);
 
 pub fn require_loot() -> Result<MobLoot, InterfaceUnavailable> {
-    // SAFETY: this is the complete published mob_loot v1 table.
-    unsafe { crate::require_interface(abi::MOB_LOOT, 1) }.map(MobLoot)
+    // SAFETY: the original table ends before select_default; newer fields are size checked.
+    unsafe {
+        InterfacePrefix::require(
+            abi::MOB_LOOT,
+            1,
+            std::mem::offset_of!(abi::MobLootV1, select_default),
+        )
+    }
+    .map(MobLoot)
 }
 
 impl MobLoot {
     /// Suppress the registered mob's death loot table. Saved with the mob.
     pub fn suppress(self, mob: Entity<'_>) -> bool {
         // SAFETY: the mob is borrowed for this callback.
-        unsafe { (self.0.suppress)(mob.raw()) }
+        unsafe { ((&raw const (*self.0.ptr).suppress).read())(mob.raw()) }
+    }
+
+    pub fn require_select_default(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobLootV1, select_default))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_loot.select_default",
+                version: 1,
+            })
+    }
+
+    /// Select a state-dependent native death table before loot drops. Explicit overrides,
+    /// suppression and the native loot seed are preserved.
+    pub fn select_default(self, mob: Entity<'_>, table: &str) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobLootV1, select_default))
+        else {
+            return false;
+        };
+        // SAFETY: field size checked; entity and string borrowed for the callback.
+        unsafe { ((&raw const (*api).select_default).read())(mob.raw(), s(table)) }
     }
 }
 

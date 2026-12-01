@@ -97,6 +97,13 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     for kind in ["alexsmobs:crimson_mosquito", "alexsmobs:cockroach"] {
         ai.on_hurt(reg, kind, super::allow_hurt)?;
     }
+    for kind in [
+        "alexsmobs:crimson_mosquito",
+        "alexsmobs:cockroach",
+        "alexsmobs:leafcutter_ant",
+    ] {
+        mobs.on_death(reg, kind, select_loot)?;
+    }
     for (kind, category, weight, min_count, max_count, biomes) in SPAWNS {
         for biome in *biomes {
             mobs.add_spawn(
@@ -225,6 +232,7 @@ const SPAWNS: &[SpawnPool] = &[
 ];
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    mobs::require_loot()?.require_select_default()?;
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::MobUse)?;
     interaction.require_extension(InteractionExtension::BlockUse)?;
@@ -240,6 +248,91 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
         content.require_extension(extension)?;
     }
     Ok(())
+}
+
+fn conditional_table(kind: &str, state: &super::MobNbt) -> Option<&'static str> {
+    use fastnbt::Value;
+    let flag = |key| matches!(state.get(key), Some(Value::Byte(1)));
+    match kind {
+        "alexsmobs:cockroach" if flag("Maracas") => Some(if flag("Headless") {
+            "alexsmobs:entities/cockroach_maracas_headless"
+        } else {
+            "alexsmobs:entities/cockroach_maracas"
+        }),
+        "alexsmobs:crimson_mosquito" => match (
+            flag("IsFromFly"),
+            matches!(state.get("BloodLevel"), Some(Value::Int(n)) if *n > 0),
+        ) {
+            (true, true) => Some("alexsmobs:entities/crimson_mosquito_fly_full"),
+            (true, false) => Some("alexsmobs:entities/crimson_mosquito_fly"),
+            (false, true) => Some("alexsmobs:entities/crimson_mosquito_full"),
+            _ => None,
+        },
+        "alexsmobs:leafcutter_ant" if flag("Queen") => {
+            Some("alexsmobs:entities/leafcutter_ant_queen")
+        }
+        _ => None,
+    }
+}
+
+fn select_loot(_: World<'_>, mob: Entity<'_>) {
+    let Some(kind) = mobs::require().ok().and_then(|mobs| mobs.kind(mob)) else {
+        return;
+    };
+    let Some(state) = mob
+        .data(kind)
+        .and_then(|bytes| fastnbt::from_bytes::<super::MobNbt>(&bytes).ok())
+    else {
+        return;
+    };
+    if let (Some(table), Ok(loot)) = (conditional_table(kind, &state), mobs::require_loot()) {
+        loot.select_default(mob, table);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fastnbt::Value;
+
+    #[test]
+    fn conditional_death_tables_match_release_states() {
+        let mut state = super::super::MobNbt::new();
+        assert_eq!(
+            conditional_table("alexsmobs:crimson_mosquito", &state),
+            None
+        );
+        state.insert("BloodLevel".into(), Value::Int(1));
+        assert_eq!(
+            conditional_table("alexsmobs:crimson_mosquito", &state),
+            Some("alexsmobs:entities/crimson_mosquito_full")
+        );
+        state.insert("IsFromFly".into(), Value::Byte(1));
+        assert_eq!(
+            conditional_table("alexsmobs:crimson_mosquito", &state),
+            Some("alexsmobs:entities/crimson_mosquito_fly_full")
+        );
+        state.insert("BloodLevel".into(), Value::Int(0));
+        assert_eq!(
+            conditional_table("alexsmobs:crimson_mosquito", &state),
+            Some("alexsmobs:entities/crimson_mosquito_fly")
+        );
+        state.insert("Maracas".into(), Value::Byte(1));
+        assert_eq!(
+            conditional_table("alexsmobs:cockroach", &state),
+            Some("alexsmobs:entities/cockroach_maracas")
+        );
+        state.insert("Headless".into(), Value::Byte(1));
+        assert_eq!(
+            conditional_table("alexsmobs:cockroach", &state),
+            Some("alexsmobs:entities/cockroach_maracas_headless")
+        );
+        state.insert("Queen".into(), Value::Byte(1));
+        assert_eq!(
+            conditional_table("alexsmobs:leafcutter_ant", &state),
+            Some("alexsmobs:entities/leafcutter_ant_queen")
+        );
+    }
 }
 
 fn interact(click: &mut UseMob<'_>) -> UseResult {

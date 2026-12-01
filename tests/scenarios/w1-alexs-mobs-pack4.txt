@@ -47,6 +47,17 @@ cmd tag @e[x=1038.5,y=105,z=1038.5,distance=..3,nbt={data:{moddedmc:{mob:"alexsm
 await 15 Added tag 'pack4_5'
 await-cmd 5 following entity data: "alexsmobs:entities/leafcutter_ant"$ && data get entity @e[tag=pack4_5,limit=1] DeathLootTable
 await-cmd 5 ^Test passed && execute if entity @e[tag=pack4_5,nbt={Health:8.0f}]
+cmd gamerule minecraft:mob_drops true
+cmd data merge entity @e[tag=pack4_3,limit=1] {NoAI:1b,DeathLootTableSeed:3L,data:{"alexsmobs:crimson_mosquito":{BloodLevel:4,IsFromFly:1b}}}
+await 15 Modified entity data
+cmd damage @e[tag=pack4_3,limit=1] 100 minecraft:generic
+await 15 Applied 100 damage
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,x=1026.5,y=105,z=1033.5,distance=..4,nbt={Item:{id:"alexsmobs:blood_sac",count:1}}]
+cmd data merge entity @e[tag=pack4_4,limit=1] {NoAI:1b,DeathLootTableSeed:3L,data:{"alexsmobs:cockroach":{Maracas:1b,Headless:1b}}}
+await 15 Modified entity data
+cmd damage @e[tag=pack4_4,limit=1] 100 minecraft:generic
+await 15 Applied 100 damage
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,x=1033.5,y=105,z=1033.5,distance=..4,nbt={Item:{id:"alexsmobs:maraca",count:1}}]
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop
