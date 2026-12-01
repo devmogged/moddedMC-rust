@@ -257,6 +257,11 @@ capability, not a crash-atomic cross-block transaction. Consumers must use
 actual acceptance for debit; multi-entity atomic commit is a separate host
 requirement. Providers and integrated scenario acceptance are separate slices.
 
+W1 mechanical crafting: all four exact release recipes (alternator, electric
+motor, electric pump and Tesla coil) passed native mechanical crafter survival
+insertion, stopped-grid restart, one-item output and a second restart. See
+the 1.7.2 release ledger for package hashes and the scenario log.
+
 ### M2 preparation: New Age generator coil (logic only)
 
 - Source: New Age `1.2.0+mc1.21.1` NeoForge release, public 1.21.1 source `GeneratorCoilBlockEntity`, `RelativeBlockPos` and `ServerConfig` at `57f66eb`. The generator `tick()` bytecode was cross-checked using `javap -c -p` directly on the released jar, including the float multiplication before applying the double `suToEnergy` conversion.
