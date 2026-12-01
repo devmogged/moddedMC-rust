@@ -29,6 +29,69 @@ use crate::{RUNTIME, capsule};
 type Compound = HashMap<String, Value>;
 type Bank = [Option<Vec<u8>>; 4];
 
+// Keep the station's state machine independent of the host's loot evaluator.
+type HarvestDrops = Vec<(Vec<u8>, u32)>;
+
+trait Harvest {
+    fn crop_max_age(&self, seed: &str) -> Option<i32>;
+    fn crop_drops(&self, seed: &str, age: i32, pos: Pos, random: i64) -> Option<HarvestDrops>;
+    fn golem_drops(&self, pos: Pos, random: i64) -> Option<HarvestDrops>;
+}
+
+struct WorldHarvest<'a> {
+    world: World<'a>,
+    runtime: &'a crate::Runtime,
+}
+
+impl WorldHarvest<'_> {
+    fn limits(&self, drops: Vec<Vec<u8>>) -> Option<HarvestDrops> {
+        let stacks = self.runtime.stacks?;
+        drops
+            .into_iter()
+            .map(|stack| {
+                let info = stacks.info(&stack)?;
+                Some((stack, info.max_count))
+            })
+            .collect()
+    }
+}
+
+impl Harvest for WorldHarvest<'_> {
+    fn crop_max_age(&self, seed: &str) -> Option<i32> {
+        let loot = self.runtime.loot;
+        let state = loot.item_block_state(seed)?;
+        let (_, max) = loot.integer_state(state, "age", 0)?;
+        Some(max)
+    }
+
+    fn crop_drops(&self, seed: &str, age: i32, pos: Pos, random: i64) -> Option<HarvestDrops> {
+        let loot = self.runtime.loot;
+        let state = loot.item_block_state(seed)?;
+        let (state, _) = loot.integer_state(state, "age", age)?;
+        self.limits(loot.roll_block(self.world, pos, state, &[], random)?)
+    }
+
+    fn golem_drops(&self, pos: Pos, random: i64) -> Option<HarvestDrops> {
+        self.limits(self.runtime.loot.roll_entity(
+            self.world,
+            pos,
+            "minecraft:entities/iron_golem",
+            "minecraft:iron_golem",
+            "minecraft:lava",
+            random,
+        )?)
+    }
+}
+
+fn seed_allowed(id: &str) -> bool {
+    RUNTIME.get().is_some_and(|runtime| {
+        runtime
+            .tags
+            .contains("item", "minecraft:villager_plantable_seeds", id)
+            && runtime.loot.item_block_state(id).is_some()
+    })
+}
+
 const RECORD: &str = "EasyVillagersUtility";
 // Host permits 2 MiB block-entity snapshots. A breeder can hold two villagers
 // with up to 64 KiB of preserved NBT each, plus several item-backed capsules.
@@ -936,11 +999,13 @@ impl Machine {
         }
         machine.seed = match fields.get("Seed") {
             None => None,
-            Some(Value::String(seed)) if crop(seed).is_some() => Some(seed.clone()),
+            Some(Value::String(seed)) if !seed.is_empty() && seed.len() <= 256 => {
+                Some(seed.clone())
+            }
             _ => return None,
         };
         machine.crop_age = match fields.get("CropAge") {
-            Some(Value::Int(age)) if (0..=7).contains(age) => *age,
+            Some(Value::Int(age)) if *age >= 0 => *age,
             _ => return None,
         };
         machine.progress = match fields.get("Progress") {
@@ -1082,6 +1147,15 @@ impl Machine {
     }
 
     fn receive(&mut self, saved: &[u8], limit: u32) -> u32 {
+        self.receive_with_seed(saved, limit, seed_allowed)
+    }
+
+    fn receive_with_seed(
+        &mut self,
+        saved: &[u8],
+        limit: u32,
+        plantable: impl Fn(&str) -> bool,
+    ) -> u32 {
         if limit == 0 {
             return 0;
         }
@@ -1135,7 +1209,7 @@ impl Machine {
             Kind::Farmer
                 if self.seed.is_none()
                     && count >= 1
-                    && crop(&id).is_some()
+                    && plantable(&id)
                     && crate::config::get().crop_allowed(&id, |tag, item| {
                         RUNTIME
                             .get()
@@ -1262,6 +1336,7 @@ impl Machine {
         pos: Pos,
         now: i64,
         biome: Option<&str>,
+        harvest: &impl Harvest,
         owner_online: impl FnOnce([u8; 16]) -> bool,
     ) -> bool {
         if now < 0 || self.kind == Kind::InventoryViewer {
@@ -1302,8 +1377,8 @@ impl Machine {
             Kind::Breeder => changed |= self.breed(pos, now, biome),
             Kind::Incubator => changed |= self.incubate(elapsed as i32),
             Kind::Converter => self.convert(elapsed, owner_online),
-            Kind::Farmer => self.farm(pos, now),
-            Kind::IronFarm => self.iron(pos, now, elapsed),
+            Kind::Farmer => changed |= self.farm(pos, now, harvest),
+            Kind::IronFarm => self.iron(pos, now, elapsed, harvest),
             Kind::Trader => self.restock(now),
             Kind::InventoryViewer => {}
         }
@@ -1449,7 +1524,7 @@ impl Machine {
         }
     }
 
-    fn iron(&mut self, pos: Pos, now: i64, elapsed: i64) {
+    fn iron(&mut self, pos: Pos, now: i64, elapsed: i64, harvest: &impl Harvest) {
         if self.villagers[0].is_none() {
             return;
         }
@@ -1458,67 +1533,52 @@ impl Machine {
         if self.progress < duration {
             return;
         }
-        let seed = random_seed(pos, now);
-        // Vanilla iron-golem loot: 3-5 ingots and 0-2 poppies, no looting.
-        let Some(iron) = make_stack("minecraft:iron_ingot", (3 + seed % 3) as i32) else {
+        let Some(drops) = harvest.golem_drops(pos, random_seed(pos, now) as i64) else {
             return;
         };
-        let poppies = (scramble(seed) % 3) as i32;
         let mut output = self.output.clone();
         // The source commits whatever fits and discards the overflow, then
         // starts the next golem cycle even when every slot is full.
-        insert(&mut output, &iron, 64);
-        if poppies > 0 {
-            let Some(flowers) = make_stack("minecraft:poppy", poppies) else {
-                return;
-            };
-            insert(&mut output, &flowers, 64);
+        for (stack, max) in drops {
+            insert(&mut output, &stack, max);
         }
         self.output = output;
         self.progress = 0;
     }
 
-    fn farm(&mut self, pos: Pos, now: i64) {
+    fn farm(&mut self, pos: Pos, now: i64, harvest: &impl Harvest) -> bool {
         let Some(seed) = self.seed.as_deref() else {
-            return;
-        };
-        let Some((harvest, max_age)) = crop(seed) else {
-            return;
+            return false;
         };
         // One growth opportunity every 20 ticks, success rate 1 in 10.
         if !random_seed(pos, now).is_multiple_of(crate::config::get().farm_speed) {
-            return;
+            return false;
         }
+        let Some(max_age) = harvest.crop_max_age(seed) else {
+            return false;
+        };
         if self.crop_age < max_age {
             self.crop_age += 1;
-            return;
+            return true;
         }
         if !self.villagers[0]
             .as_deref()
             .is_some_and(|v| is_adult(v) && farmer_profession(v))
         {
-            return;
+            return false;
         }
-        let amount = if harvest == "minecraft:wheat" || harvest == "minecraft:beetroot" {
-            1
-        } else {
-            (1 + random_seed(pos, now + 1) % 4) as i32
-        };
-        let Some(stack) = make_stack(harvest, amount) else {
-            return;
+        let Some(drops) = harvest.crop_drops(seed, max_age, pos, random_seed(pos, now + 1) as i64)
+        else {
+            return false;
         };
         let mut output = self.output.clone();
         // A harvested crop resets even if some or all of its loot cannot fit.
-        insert(&mut output, &stack, 64);
-        if seed == "minecraft:wheat_seeds" || seed == "minecraft:beetroot_seeds" {
-            let seeds = (1 + random_seed(pos, now + 2) % 3) as i32;
-            let Some(stack) = make_stack(seed, seeds) else {
-                return;
-            };
-            insert(&mut output, &stack, 64);
+        for (stack, max) in drops {
+            insert(&mut output, &stack, max);
         }
         self.output = output;
         self.crop_age = 0;
+        true
     }
 
     fn restock(&mut self, now: i64) {
@@ -1628,16 +1688,6 @@ impl Machine {
         self.input = machine.input;
         self.output = machine.output;
         Ok(result)
-    }
-}
-
-fn crop(id: &str) -> Option<(&'static str, i32)> {
-    match id {
-        "minecraft:wheat_seeds" => Some(("minecraft:wheat", 7)),
-        "minecraft:beetroot_seeds" => Some(("minecraft:beetroot", 3)),
-        "minecraft:carrot" => Some(("minecraft:carrot", 7)),
-        "minecraft:potato" => Some(("minecraft:potato", 7)),
-        _ => None,
     }
 }
 
@@ -1759,7 +1809,11 @@ pub fn on_tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         } else {
             None
         };
-        if machine.tick(pos, now, biome.as_deref(), |owner| {
+        let Some(runtime) = RUNTIME.get() else {
+            continue;
+        };
+        let harvest = WorldHarvest { world, runtime };
+        if machine.tick(pos, now, biome.as_deref(), &harvest, |owner| {
             RUNTIME.get().is_some_and(|runtime| {
                 runtime
                     .entities
@@ -2256,6 +2310,32 @@ pub fn replaced(world: World<'_>, event: &ContentEvent) {
 mod tests {
     use super::*;
 
+    struct TestHarvest;
+
+    impl Harvest for TestHarvest {
+        fn crop_max_age(&self, seed: &str) -> Option<i32> {
+            match seed {
+                "minecraft:wheat_seeds" => Some(7),
+                "test:seed" => Some(12),
+                _ => None,
+            }
+        }
+
+        fn crop_drops(&self, seed: &str, age: i32, _: Pos, _: i64) -> Option<HarvestDrops> {
+            assert_eq!(Some(age), self.crop_max_age(seed));
+            let id = if seed == "test:seed" {
+                "minecraft:diamond"
+            } else {
+                "minecraft:wheat"
+            };
+            Some(vec![(make_stack(id, 1)?, 64)])
+        }
+
+        fn golem_drops(&self, _: Pos, _: i64) -> Option<HarvestDrops> {
+            Some(vec![(make_stack("minecraft:iron_ingot", 4)?, 64)])
+        }
+    }
+
     #[test]
     fn player_extraction_requires_space_for_entire_output() {
         let item = make_stack("minecraft:bread", 3).unwrap();
@@ -2360,7 +2440,7 @@ mod tests {
         for kind in Kind::all() {
             let mut empty = Machine::empty(kind);
             let before = empty.write(POS).unwrap();
-            assert!(!empty.tick(POS, 1200, None, |_| false));
+            assert!(!empty.tick(POS, 1200, None, &TestHarvest, |_| false));
             assert_same_nbt(&before, &empty.write(POS).unwrap());
         }
         for kind in [Kind::Breeder, Kind::InventoryViewer] {
@@ -2369,7 +2449,7 @@ mod tests {
             villager.insert("Age".into(), Value::Int(0));
             adult.villagers[0] = Some(fastnbt::to_bytes(&villager).unwrap());
             let before = adult.write(POS).unwrap();
-            assert!(!adult.tick(POS, 6000, None, |_| false));
+            assert!(!adult.tick(POS, 6000, None, &TestHarvest, |_| false));
             assert_same_nbt(&before, &adult.write(POS).unwrap());
         }
     }
@@ -2382,14 +2462,14 @@ mod tests {
         iron.villagers[0] = Some(fastnbt::to_bytes(&villager).unwrap());
         iron.output = std::array::from_fn(|_| make_stack("minecraft:stone", 64));
         iron.progress = IRON_TIME - 20;
-        assert!(iron.tick(POS, IRON_TIME, None, |_| false));
+        assert!(iron.tick(POS, IRON_TIME, None, &TestHarvest, |_| false));
         assert_eq!(iron.progress, 0);
         let mut iron = Machine::read(Kind::IronFarm, &iron.write(POS).unwrap()).unwrap();
-        assert!(iron.tick(POS, IRON_TIME + 20, None, |_| false));
+        assert!(iron.tick(POS, IRON_TIME + 20, None, &TestHarvest, |_| false));
         assert_eq!(iron.progress, 20);
         iron.output[0] = None;
         iron.output[1] = None;
-        assert!(iron.tick(POS, IRON_TIME + 40, None, |_| false));
+        assert!(iron.tick(POS, IRON_TIME + 40, None, &TestHarvest, |_| false));
         assert_eq!(iron.progress, 40);
         assert!(iron.output[0].is_none());
         assert!(iron.output[1].is_none());
@@ -2398,11 +2478,11 @@ mod tests {
         baby.insert("Age".into(), Value::Int(-40));
         let item = capsule::encode_item(&fastnbt::to_bytes(&baby).unwrap()).unwrap();
         assert_eq!(incubator.receive(&item, 1), 1);
-        assert!(incubator.tick(POS, 100, None, |_| false));
+        assert!(incubator.tick(POS, 100, None, &TestHarvest, |_| false));
         assert_eq!(age(incubator.villagers[0].as_deref().unwrap()), Some(0));
-        assert!(incubator.tick(POS, 120, None, |_| false));
+        assert!(incubator.tick(POS, 120, None, &TestHarvest, |_| false));
         assert_eq!(age(incubator.villagers[0].as_deref().unwrap()), Some(20));
-        assert!(incubator.tick(POS, 140, None, |_| false));
+        assert!(incubator.tick(POS, 140, None, &TestHarvest, |_| false));
         assert!(incubator.villagers[0].is_none());
         assert_eq!(
             stack_id(incubator.output[0].as_deref().unwrap()).as_deref(),
@@ -2752,12 +2832,41 @@ mod tests {
         let now = (1..1000)
             .find(|now| random_seed(POS, *now).is_multiple_of(10))
             .unwrap();
-        assert!(farmer.tick(POS, now, None, |_| false));
+        assert!(farmer.tick(POS, now, None, &TestHarvest, |_| false));
         assert_eq!(farmer.crop_age, 1);
         farmer.crop_age = 7;
         farmer.last_tick = 0;
-        assert!(!farmer.tick(POS, now, None, |_| false));
+        assert!(!farmer.tick(POS, now, None, &TestHarvest, |_| false));
         assert!(farmer.output.iter().all(Option::is_none));
+    }
+
+    #[test]
+    fn custom_seed_age_and_loot_survive_station_save() {
+        let mut farmer = Machine::empty(Kind::Farmer);
+        let mut villager: Compound = fastnbt::from_bytes(&capsule::tests::sample()).unwrap();
+        villager.insert("Age".into(), Value::Int(0));
+        villager.insert("Xp".into(), Value::Int(0));
+        let mut villager = fastnbt::to_bytes(&villager).unwrap();
+        convert_farmer(&mut villager);
+        assert!(farmer_profession(&villager));
+        farmer.villagers[0] = Some(villager);
+        let seed = make_stack("test:seed", 1).unwrap();
+        assert_eq!(farmer.receive_with_seed(&seed, 64, |_| false), 0);
+        assert_eq!(
+            farmer.receive_with_seed(&seed, 64, |id| id == "test:seed"),
+            1
+        );
+        farmer.crop_age = 12;
+        let mut farmer = Machine::read(Kind::Farmer, &farmer.write(POS).unwrap()).unwrap();
+        let now = (1..1000)
+            .find(|now| random_seed(POS, *now).is_multiple_of(10))
+            .unwrap();
+        farmer.farm(POS, now, &TestHarvest);
+        assert_eq!(farmer.crop_age, 0);
+        assert_eq!(
+            stack_id(farmer.output[0].as_deref().unwrap()).as_deref(),
+            Some("minecraft:diamond")
+        );
     }
 
     #[test]
@@ -2768,7 +2877,7 @@ mod tests {
         }
         iron.progress = IRON_TIME - 20;
         iron.output = std::array::from_fn(|_| make_stack("minecraft:stone", 64));
-        iron.iron(POS, 4800, 20);
+        iron.iron(POS, 4800, 20, &TestHarvest);
         assert_eq!(iron.progress, 0);
         assert!(
             iron.output
@@ -2778,11 +2887,11 @@ mod tests {
         );
         iron.output[0] = None;
         iron.output[1] = None;
-        iron.iron(POS, 4820, 20);
+        iron.iron(POS, 4820, 20, &TestHarvest);
         assert_eq!(iron.progress, 20);
         assert!(iron.output[0].is_none());
         iron.progress = IRON_TIME - 20;
-        iron.iron(POS, 4840, 20);
+        iron.iron(POS, 4840, 20, &TestHarvest);
         assert_eq!(iron.progress, 0);
         assert!(
             iron.output
@@ -2808,7 +2917,7 @@ mod tests {
         let now = (0..1000)
             .find(|now| random_seed(POS, *now).is_multiple_of(10))
             .unwrap();
-        farmer.farm(POS, now);
+        farmer.farm(POS, now, &TestHarvest);
         assert_eq!(farmer.crop_age, 0);
         assert!(
             farmer.output.iter().all(
@@ -2817,11 +2926,11 @@ mod tests {
         );
         let mut farmer = Machine::read(Kind::Farmer, &farmer.write(POS).unwrap()).unwrap();
         farmer.output[0] = make_stack("minecraft:wheat", 63);
-        farmer.farm(POS, now);
+        farmer.farm(POS, now, &TestHarvest);
         assert_eq!(farmer.crop_age, 1);
         assert_eq!(stack_count(farmer.output[0].as_deref().unwrap()), Some(63));
         farmer.crop_age = 7;
-        farmer.farm(POS, now);
+        farmer.farm(POS, now, &TestHarvest);
         assert_eq!(farmer.crop_age, 0);
         assert_eq!(
             stack_id(farmer.output[0].as_deref().unwrap()).as_deref(),
@@ -2965,7 +3074,10 @@ mod tests {
         let mut farmer = Machine::empty(Kind::Farmer);
         let seed = make_stack("minecraft:wheat_seeds", 1).unwrap();
         assert_eq!(farmer.receive_automation(&seed, 64), 0);
-        assert_eq!(farmer.receive(&seed, 64), 1);
+        assert_eq!(
+            farmer.receive_with_seed(&seed, 64, |id| id == "minecraft:wheat_seeds"),
+            1
+        );
 
         let mut breeder = Machine::empty(Kind::Breeder);
         assert_eq!(breeder.receive_automation(&capsule, 1), 0);

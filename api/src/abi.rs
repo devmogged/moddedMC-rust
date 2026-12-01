@@ -3463,6 +3463,14 @@ pub struct ContainerLootV1 {
     pub register_pools: unsafe extern "C" fn(Reg, LootPoolsFn) -> i32,
     /// Register a pool supplier receiving the actual loot roll's tool and luck.
     pub register_context_pools: unsafe extern "C" fn(Reg, LootContextPoolsFn) -> i32,
+    /// Resolve the default block state associated with an item, or UNLOADED_STATE.
+    pub item_block_state: unsafe extern "C" fn(Str) -> u32,
+    /// Select an integer property on an explicit state, returning the maximum valid value.
+    pub integer_state: unsafe extern "C" fn(u32, Str, i32, *mut i32) -> u32,
+    /// Roll an explicit block state without placing or breaking a block; tool is saved stack NBT.
+    pub roll_block: unsafe extern "C" fn(WorldRef, Pos, u32, Str, i64, Sink) -> bool,
+    /// Roll a named table for an unspawned entity of the given type and damage type.
+    pub roll_entity: unsafe extern "C" fn(WorldRef, Pos, Str, Str, Str, i64, Sink) -> bool,
 }
 
 #[repr(C)]
