@@ -528,8 +528,8 @@ fn finish_tier(finish: &Finish<'_>) -> Option<Finished> {
         .filter(|s| item_id(s).is_some_and(|id| tier(&id).is_some()));
     let source = *inputs.next()?;
     if inputs.next().is_some()
-        || tier(&item_id(source)?) != Some(old)
-        || tier(&item_id(finish.result)?) != Some(new)
+        || single_bag_tier(source) != Some(old)
+        || single_bag_tier(finish.result) != Some(new)
         || custom_data(source).is_some_and(|c| c.contains_key("moddedmc:data"))
             && stack_bag(source).is_none()
     {
@@ -1409,6 +1409,32 @@ mod tests {
             assert_eq!(stack_bag(&finished.result), Some((42, new as u8)));
             assert_eq!(custom_data(&finished.result), custom_data(&source));
             assert!(finished.remainders.is_empty());
+            // A malformed stacked input would leave the same identity on
+            // both the consumed result and the remainder of the source.
+            for count in [0, 2] {
+                let mut fields = stack_fields(&source).unwrap();
+                fields.insert("count".into(), Value::Int(count));
+                let malformed = fastnbt::to_bytes(&fields).unwrap();
+                assert!(
+                    finish_tier(&Finish {
+                        recipe,
+                        grid: vec![&malformed],
+                        result: &output,
+                    })
+                    .is_none()
+                );
+                let mut fields = stack_fields(&output).unwrap();
+                fields.insert("count".into(), Value::Int(count));
+                let malformed = fastnbt::to_bytes(&fields).unwrap();
+                assert!(
+                    finish_tier(&Finish {
+                        recipe,
+                        grid: vec![&source],
+                        result: &malformed,
+                    })
+                    .is_none()
+                );
+            }
         }
         let mut bag = Bag::new(0);
         let diamond = marker("minecraft:diamond");

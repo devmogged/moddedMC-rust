@@ -34,8 +34,10 @@ upgrades and enforce the release's default stack, cooking and jukebox group limi
 and unique Inception, Everlasting, tool-swapper and mob-catcher families. Previously
 stored shulker boxes and excess upgrades can be removed without being trapped.
 Tier crafting retains the input components and identity; capacity expands
-when the upgraded carrier is next opened. Netherite uses the native smithing
-transform. Recipes use vanilla equivalents of loader tags.
+when the upgraded carrier is next opened. The shaped tier finisher rejects
+non-singleton inputs and results to avoid copying a shared identity. Netherite
+uses the native smithing transform; malformed input rejection there depends on
+the host. Recipes use vanilla equivalents of loader tags.
 The five shaped tier recipes use the mod ID namespace
 `sophisticated-backpacks:` required by the crafting finisher interface; item
 IDs retain the original `sophisticatedbackpacks:` namespace.
