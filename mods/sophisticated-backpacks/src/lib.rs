@@ -1226,6 +1226,23 @@ fn active(context: Context) -> bool {
             .is_some_and(|view| view.context == context)
     })
 }
+/// The host's native view, not the last remembered page, determines whether
+/// a carrier currently has a menu. Never acquire a native menu lock under
+/// STORE_LOCK (the click path locks in the opposite order).
+fn closed_root(host: &Host, entity: Entity<'_>, id: u64) -> Option<bool> {
+    let context = ACTIVE.lock().ok()?.get(&id).map(|v| v.context);
+    if let Some(ctx) = context {
+        let player = entity.as_player()?;
+        if ctx.owner.matches(entity) && host.cursor.get(&player, *KIND.get()?, ctx.menu).is_some() {
+            return Some(false);
+        }
+        let mut views = ACTIVE.lock().ok()?;
+        if views.get(&id).is_some_and(|v| v.context == ctx) {
+            views.remove(&id);
+        }
+    }
+    Some(!ACTIVE.lock().ok()?.contains_key(&id))
+}
 fn displayed_child(context: Context, slot: usize) -> Option<Stack> {
     let active = ACTIVE.lock().ok()?;
     let view = active.get(&context.root().0)?;
@@ -3191,6 +3208,7 @@ fn carried_upgrades(world: World<'_>, host: &Host, cooking: bool) {
             }
             xp::exchange(world, entity, id, tier, None, None);
             pump::tick(world, entity, id, tier);
+            tick_closed_containers(world, host, entity, id, tier, cooking);
             let xp = if cooking {
                 tick_cooking(world, host, owner, id, tier)
             } else {
@@ -3204,6 +3222,32 @@ fn carried_upgrades(world: World<'_>, host: &Host, cooking: bool) {
             }
         });
     }
+}
+
+fn tick_closed_containers(
+    world: World<'_>,
+    host: &Host,
+    entity: Entity<'_>,
+    id: u64,
+    tier: u8,
+    tanks: bool,
+) -> Option<bool> {
+    if !closed_root(host, entity, id)? {
+        return None;
+    }
+    let _lock = STORE_LOCK.try_lock().ok()?;
+    if ACTIVE.lock().ok()?.contains_key(&id) {
+        return None;
+    }
+    let mut store = read(world)?;
+    if store.root_lockout(id, tier).is_some() || store.group_view(id, tier).is_some() {
+        return None;
+    }
+    let bag = store.bags.get_mut(&id)?;
+    // Transfers stay within the same archive record, so no player inventory
+    // or external world participant needs a separate commit.
+    let changed = battery::process_bag(bag) | (tanks && tank::process_bag(bag));
+    Some(changed && write(world, &store))
 }
 
 fn tick(world: World<'_>, now: u64, _: &[content::ContentEvent]) {

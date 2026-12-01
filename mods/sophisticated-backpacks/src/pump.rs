@@ -199,18 +199,8 @@ fn hand_exchange(bag: &mut Bag, pump: &Pump, raw: &[u8]) -> Stack {
 pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8) -> Option<bool> {
     let host = HOST.get()?;
     let key = *super::KEY.get()?;
-    // The view map can retain closed windows. Check native liveness before
-    // dropping the stale entry, outside the store lock.
-    let context = ACTIVE.lock().ok()?.get(&id).map(|v| v.context);
-    if let Some(ctx) = context {
-        let player = entity.as_player()?;
-        if host.cursor.get(&player, *KIND.get()?, ctx.menu).is_some() {
-            return None;
-        }
-        let mut views = ACTIVE.lock().ok()?;
-        if views.get(&id).is_some_and(|v| v.context == ctx) {
-            views.remove(&id);
-        }
+    if !closed_root(host, entity, id)? {
+        return None;
     }
     let _lock = STORE_LOCK.try_lock().ok()?;
     if ACTIVE.lock().ok()?.contains_key(&id) {
@@ -221,19 +211,23 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8) -> O
     if store.root_lockout(id, tier).is_some() || store.group_view(id, tier).is_some() {
         return None;
     }
-    let snapshot = host.transfers.snapshot(entity)?;
-    if !unique_carrier(snapshot.slots.iter().cloned(), id, tier)
-        || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
-    {
-        return None;
-    }
     let bag = store.bags.get_mut(&id)?;
     let pumps: Vec<_> = bag
         .upgrades
         .iter()
         .flatten()
         .filter_map(|raw| Pump::decode(raw))
+        .filter(|pump| pump.hand)
         .collect();
+    if pumps.is_empty() {
+        return Some(false);
+    }
+    let snapshot = host.transfers.snapshot(entity)?;
+    if !unique_carrier(snapshot.slots.iter().cloned(), id, tier)
+        || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
+    {
+        return None;
+    }
     for pump in pumps {
         for slot in [usize::from(snapshot.selected), 40] {
             if let Some(next) = hand_exchange(bag, &pump, &snapshot.slots[slot]) {

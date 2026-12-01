@@ -274,6 +274,24 @@ pub(super) fn screen(state: &Tank, capacity: u32) -> Vec<Stack> {
     stacks
 }
 
+/// Process all tanks without requiring an open tank menu.
+pub(super) fn process_bag(bag: &mut Bag) -> bool {
+    let cap = capacity(bag, &bag.upgrades);
+    let mut changed = false;
+    for raw in bag.upgrades.iter_mut().flatten() {
+        let Some(mut state) = Tank::decode(raw) else {
+            continue;
+        };
+        if state.process(cap)
+            && let Some(next) = state.encode(raw)
+        {
+            *raw = next;
+            changed = true;
+        }
+    }
+    changed
+}
+
 pub(super) fn tick(world: World<'_>) {
     let Some(host) = HOST.get() else { return };
     let Some(&kind) = KIND.get() else { return };

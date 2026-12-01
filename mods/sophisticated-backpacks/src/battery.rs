@@ -125,6 +125,25 @@ fn rate(bag: &Bag) -> u32 {
     scaled(bag, 20)
 }
 
+/// Both item slots and the FE balance belong to the same upgrade record.
+pub(super) fn process_bag(bag: &mut Bag) -> bool {
+    let cap = capacity(bag);
+    let max_rate = rate(bag);
+    let mut changed = false;
+    for raw in bag.upgrades.iter_mut().flatten() {
+        let Some(mut state) = Battery::decode(raw) else {
+            continue;
+        };
+        if state.process(cap, max_rate, transfer)
+            && let Some(next) = state.encode(raw)
+        {
+            *raw = next;
+            changed = true;
+        }
+    }
+    changed
+}
+
 pub(super) fn access() -> Vec<Access> {
     let mut access = vec![
         Access {
