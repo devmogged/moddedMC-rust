@@ -215,7 +215,7 @@ impl Abilities {
     }
 
     pub fn choose(&mut self, now: u64, target: i32, snapshot: CombatSnapshot) -> bool {
-        if !snapshot.facing || now < self.cadence {
+        if !snapshot.facing || !self.ai_ready(now) {
             return false;
         }
         let index = [
@@ -244,6 +244,27 @@ impl Abilities {
         .max_by(|(_, a), (_, b)| a.total_cmp(b))
         .map(|(i, _)| i);
         let Some(i) = index else { return false };
+        self.start_ai_attack(now, target, i);
+        true
+    }
+
+    pub(super) fn ai_ready(&self, now: u64) -> bool {
+        !self.busy() && now >= self.cadence
+    }
+
+    pub(super) fn ground_prey_bite(&mut self, now: u64, target: i32, gap: f64) -> bool {
+        if !self.ai_ready(now)
+            || gap > 4.5
+            || !self.ai_attack_available(now, 0, Attack::Bite)
+            || !configured_enabled(Attack::Bite)
+        {
+            return false;
+        }
+        self.start_ai_attack(now, target, 0);
+        true
+    }
+
+    fn start_ai_attack(&mut self, now: u64, target: i32, i: usize) {
         let kind = ATTACKS[i];
         let (_, cadence, cooldown) = kind.timers();
         self.running = Some(Running {
@@ -259,7 +280,6 @@ impl Abilities {
         self.record_ai_attack(now, i, kind, cadence, cooldown);
         self.previous = self.last;
         self.last = Some(kind);
-        true
     }
 
     /// The release shares the major lock across ground and air behaviors.
@@ -277,11 +297,13 @@ impl Abilities {
         cooldown: u64,
     ) {
         self.cadence = now + cadence;
-        let cooldown = if kind == Attack::MagmaVolley {
-            cooldown.saturating_add(29).max(400)
+        let (duration, intrinsic) = rider_timers(kind);
+        let ai_minimum = if kind == Attack::MagmaVolley {
+            400
         } else {
             cooldown
         };
+        let cooldown = ai_minimum.max(duration.saturating_add(intrinsic));
         self.cooldown[index] = now.saturating_add(cooldown);
         self.major_until = self.major_until.max(now + kind.major_lock());
     }
@@ -347,7 +369,7 @@ impl Abilities {
         prey: bool,
         bomb: bool,
     ) -> bool {
-        if self.busy() || now < self.cadence || !facing {
+        if !self.ai_ready(now) || !facing || (prey && bomb) {
             return false;
         }
         let choices = if bomb {
@@ -372,7 +394,7 @@ impl Abilities {
                 ),
             ]
         };
-        let Some((kind, index, _)) = choices
+        let Some((_, index, _)) = choices
             .into_iter()
             .filter_map(|(kind, score)| {
                 let index = ATTACKS.iter().position(|&a| a == kind)?;
@@ -399,20 +421,7 @@ impl Abilities {
         else {
             return false;
         };
-        let (_, cadence, cooldown) = kind.timers();
-        self.running = Some(Running {
-            kind,
-            target,
-            strike_target: None,
-            start: now,
-            held: false,
-            applied_hits: 0,
-            rider: None,
-            first_hits: Vec::new(),
-        });
-        self.record_ai_attack(now, index, kind, cadence, cooldown);
-        self.previous = self.last;
-        self.last = Some(kind);
+        self.start_ai_attack(now, target, index);
         true
     }
 
@@ -1486,8 +1495,28 @@ mod tests {
         }
         let mut state = Abilities::default();
         assert!(state.choose(0, 1, snapshot(1.0)));
+        assert!(!state.choose(28, 1, snapshot(1.0)));
+        state.running = None;
         assert!(state.choose(28, 1, snapshot(1.0)));
         assert_eq!(state.last, Some(Attack::Bite));
+    }
+
+    #[test]
+    fn prey_bite_observes_intrinsic_cooldown_and_committed_attack() {
+        let mut state = Abilities::default();
+        assert!(!state.ground_prey_bite(0, 1, 4.51));
+        assert!(state.ground_prey_bite(0, 1, 4.5));
+        assert_eq!(state.last, Some(Attack::Bite));
+        assert!(!state.ai_ready(20));
+        state.running = None;
+        assert!(!state.ai_ready(19));
+        assert!(state.ai_ready(20));
+        assert!(!state.ground_prey_bite(26, 1, 4.5));
+        assert!(state.ground_prey_bite(27, 1, 4.5));
+        let mut air = Abilities::default();
+        assert!(!air.air_attack(0, 1, 4.0, true, true, true));
+        assert!(air.air_attack(0, 1, 4.0, true, true, false));
+        assert_eq!(air.last, Some(Attack::Bite));
     }
 
     #[test]

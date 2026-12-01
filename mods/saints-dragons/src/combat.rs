@@ -38,9 +38,9 @@ const WIDTH: f64 = 2.5;
 /// `CindervaneStatProfile.GroundCombatBehaviour`.
 const CHASE_SPEED: f64 = 1.15;
 const MELEE_STOP_RANGE: f64 = 5.0;
-const TURN_RANGE: f64 = 32.0;
+const TURN_RANGE: f64 = 6.25;
 const CLOSE_FACING_DOT: f64 = 0.35;
-const DECISION_INTERVAL: i32 = 6;
+const DECISION_INTERVAL: u64 = 6;
 const TURN_DEGREES: f32 = 12.0;
 /// How often a chase re-paths to where the target is now.
 const REPATH_TICKS: i32 = 5;
@@ -50,7 +50,7 @@ struct Combat {
     seen: u64,
     /// The last `getLastHurtByMobTimestamp` acted on.
     last_hurt: Option<i32>,
-    decision: i32,
+    decision: u64,
     repath: i32,
     chase_commit: i32,
     previous_gap: Option<(i32, f64)>,
@@ -433,8 +433,8 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let usable = |id| {
         entities
             .with_entity(world, id, |target| {
-                abilities::enemy(world, mob, target)
-                    || (holding(mob, id) && !crate::allies::is_ally(world, mob, target))
+                !abilities::impact_ally(world, mob, target)
+                    && (abilities::enemy(world, mob, target) || holding(mob, id))
             })
             .unwrap_or(false)
     };
@@ -454,7 +454,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     }
     if let Some((protecting, threat)) = crate::cindervane_wild::defend(world, mob) {
-        if let Some(threat) = threat {
+        if let Some(threat) = threat.filter(|&id| usable(id)) {
             ai.set_target(world, mob, Some(threat));
             return false;
         }
@@ -619,6 +619,7 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
             return;
         }
     }
+    let prey = bite_only_prey(world, mob, target);
     let target_speed = motion[0].hypot(motion[2]);
     let horizontal = dx.hypot(dz);
     let away_speed = if horizontal > 1e-3 {
@@ -642,9 +643,11 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
             false
         }
     });
-    if gap <= TURN_RANGE && dx * dx + dz * dz > 1.0e-6 {
+    let mut attack_yaw = yaw;
+    if !prey && visible && gap <= TURN_RANGE && dx * dx + dz * dz > 1.0e-6 {
         let toward = dz.atan2(dx).to_degrees() as f32 - 90.0;
         let turned = yaw + (wrap(toward - yaw)).clamp(-TURN_DEGREES, TURN_DEGREES);
+        attack_yaw = turned;
         mob.change(&EntityChange {
             mask: SET_YAW | SET_BODY_YAW,
             yaw: turned,
@@ -696,34 +699,38 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
     let now = moddedmc_api::tick_count();
     let fire_started = with_combat(mob, |c| {
         c.abilities.update_ai_fire(now, gap, visible, wet, false);
-        !wet && c.abilities.ground_fire(now, gap, nearby_enemies)
+        !wet && !prey && c.abilities.ground_fire(now, gap, nearby_enemies)
     });
     if fire_started {
         crate::audio::fire_body_start(world, mob);
         return;
     }
-    if !visible || committed {
+    if wet || !visible || (committed && !prey) {
         return;
     }
     let decide = with_combat(mob, |c| {
-        if c.decision > 0 {
-            c.decision -= 1;
+        if now < c.decision || !c.abilities.ai_ready(now) {
             return false;
         }
-        c.decision = DECISION_INTERVAL;
+        if !prey {
+            c.decision = now + DECISION_INTERVAL;
+        }
         true
     });
     if !decide {
         return;
     }
     let started = with_combat(mob, |c| {
+        if prey {
+            return c.abilities.ground_prey_bite(now, target, gap);
+        }
         c.abilities.choose(
             now,
             target,
             CombatSnapshot {
                 gap,
                 facing: facing(
-                    yaw,
+                    attack_yaw,
                     dx,
                     dz,
                     if gap >= 8.0 { 0.55 } else { CLOSE_FACING_DOT },
@@ -740,7 +747,25 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
             crate::audio::attack(world, mob, attack);
         }
         ai.stop(mob);
+    } else if !prey && gap > TURN_RANGE {
+        with_combat(mob, |c| c.chase_commit = c.chase_commit.max(6));
     }
+}
+
+fn bite_only_prey(world: World<'_>, mob: Entity<'_>, target: i32) -> bool {
+    crate::hunt::active(mob.id())
+        && MOB_AI
+            .get()
+            .and_then(|ai| ai.last_hurt_by(mob))
+            .is_none_or(|(attacker, _)| attacker != target)
+        && ENTITIES
+            .get()
+            .and_then(|e| {
+                e.with_entity(world, target, |t| {
+                    crate::hunt::prey_type("cindervane", t.type_id())
+                })
+            })
+            .unwrap_or(false)
 }
 
 pub fn ambient(world: World<'_>, mob: Entity<'_>) {
@@ -919,7 +944,7 @@ pub fn debug_snapshot(mob: Entity<'_>) -> serde_json::Value {
         return serde_json::Value::Null;
     };
     let mut value = c.abilities.debug_snapshot(moddedmc_api::tick_count());
-    value["decision"] = serde_json::json!(c.decision);
+    value["decision"] = serde_json::json!(c.decision.saturating_sub(moddedmc_api::tick_count()));
     value["repath"] = serde_json::json!(c.repath);
     value["chaseCommit"] = serde_json::json!(c.chase_commit);
     value

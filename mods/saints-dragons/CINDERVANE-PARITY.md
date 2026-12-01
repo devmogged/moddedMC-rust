@@ -106,3 +106,29 @@ Source: `CindervaneBiteAbility.java:33-43,63-131`,
 `DragonEntity.java:2425-2448`.
 Regression: `abilities::tests::bite_outputs_are_once_only_and_double_bite_has_recovery`,
 `abilities::tests::slash_search_and_fallback_follow_pitch`.
+
+## AI decision timing and prey
+
+- [x] Ground decisions wait for the six-tick deadline and shared cadence;
+  a blocked cadence does not consume another decision interval. Air
+  decisions also wait for cadence. A committed attack cannot be replaced.
+- [x] Ground turns only within 6.25 blocks with line of sight, then uses
+  the updated yaw for selection. An unsuccessful distant decision commits
+  to chase for six ticks.
+- [x] Ground hunting uses only Bite within 4.5 blocks; air hunting selects
+  Bite and cannot start Fire Body or Volley. Retaliation overrides hunting.
+  The current hunt-active flag plus prey type approximates the source's
+  per-target passive hunt marker without modifying shared hunt state.
+- [x] AI cooldown includes the intrinsic ability duration plus cooldown,
+  when longer than the AI pacing lock (Bite: 27 ticks).
+- [x] Targeting excludes village defenders; surface bombardment measures
+  the actual target position rather than the adjusted water surface.
+- [ ] Source water-surface approach/strike/egress state machine and exact
+  passive hunt target identity remain to be reconciled. Runtime checks
+  must confirm decision timing and interruption recovery.
+
+Source: `CindervaneGroundCombatBehaviour.java:88-199,264-279,339-420`,
+`CindervaneAirCombatMovementBehaviour.java:69-149,172-186`,
+`DragonTargetingHelper.java:71-95`, `DragonEntity.java:755-768`,
+`DragonAbility.java:54-85`.
+Regression: `abilities::tests::prey_bite_observes_intrinsic_cooldown_and_committed_attack`.

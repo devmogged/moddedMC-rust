@@ -3,7 +3,6 @@ use super::{Abilities, air};
 use crate::{
     ENTITIES,
     flight::{add, offset},
-    hunt,
 };
 use moddedmc_api::{
     content::World,
@@ -87,6 +86,7 @@ impl Course {
             .and_then(|e| e.with_entity(world, id, |t| t.view()))
             .flatten();
         let anchor = target_view.map(|v| air::movement_view(world, id, v));
+        let target_position = target_view.map_or(feet, |v| v.position);
         let mut feet = anchor.map_or(feet, |a| a.position);
         let velocity = anchor.map_or(velocity, |a| a.motion);
         let movement_anchor = crate::combat_volitans::water::anchor(world, id);
@@ -162,7 +162,10 @@ impl Course {
             crate::landing::forget(mob.id());
         }
         self.diving = false;
-        if abilities.air_fire(now, gap, visible, wet) {
+        let prey = super::bite_only_prey(world, mob, id);
+        if prey || surface {
+            abilities.update_ai_fire(now, gap, visible, wet, true);
+        } else if abilities.air_fire(now, gap, visible, wet) {
             crate::audio::fire_body_start(world, mob);
             air::hold(mob);
             return true;
@@ -187,11 +190,7 @@ impl Course {
         } else {
             self.grounded_since = None;
         }
-        let prey = ENTITIES
-            .get()
-            .and_then(|e| e.with_entity(world, id, |t| hunt::prey_type("cindervane", t.type_id())))
-            .unwrap_or(false);
-        let delta = offset(feet, view.position);
+        let delta = offset(target_position, view.position);
         let origin = mob.body().map_or(view.position, |body| {
             std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5)
         });
@@ -215,7 +214,7 @@ impl Course {
             air::hold(mob);
             return true;
         }
-        if visible && now >= self.decision && now >= self.next_chase {
+        if visible && now >= self.decision && now >= self.next_chase && abilities.ai_ready(now) {
             self.decision = now + 6;
             if abilities.air_attack(now, id, gap, facing >= 0.25, prey, false) {
                 self.was_busy = true;
