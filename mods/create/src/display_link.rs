@@ -407,6 +407,9 @@ fn source_id(world: World<'_>, states: &StateIds, pos: Pos) -> Option<&'static s
     if states.observers.contains_key(&id) {
         return Some("create:count_items");
     }
+    if states.tunnels.contains_key(&id) {
+        return Some("create:accumulate_items");
+    }
     if crate::fluids::runtime::is_tank(id) {
         return Some("create:boiler");
     }
@@ -442,6 +445,7 @@ fn source_choices(source: &str) -> &'static [SourceChoice] {
         "create:enchant_power" => &[("create:enchant_power", 0, "Max Enchanting Cost")],
         "create:boiler" => &[("create:boiler", 0, "Boiler Status")],
         "create:current_floor" => &[("create:current_floor", 0, "Current Floor")],
+        "create:accumulate_items" => &[("create:accumulate_items", 0, "Accumulate Items")],
         "create:fill_level" => &[
             ("create:fill_level", 0, "Fill Level - Percent"),
             ("create:fill_level", 1, "Fill Level - Progress Bar"),
@@ -749,6 +753,7 @@ fn allows_label(id: &str, nixie_target: bool) -> bool {
             | "create:item_names"
             | "create:read_package_address"
             | "create:enchant_power"
+            | "create:accumulate_items"
     ) || id == "create:nixie_tube" && !nixie_target
 }
 
@@ -927,6 +932,10 @@ fn source_text(
         }
         "create:enchant_power" => prepend_label(
             serde_json::to_string(&enchanting_cost(world, pos)?.to_string()).ok()?,
+            label(source),
+        ),
+        "create:accumulate_items" => prepend_label(
+            serde_json::to_string(&collected_items(source).to_string()).ok()?,
             label(source),
         ),
         "create:current_floor" => {
@@ -1220,18 +1229,19 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         };
         fields.insert("TargetLine".into(), Value::Int(line));
         let &(id, mode, _) = &source_choices(session.source)[choice];
-        let mut source = HashMap::from([("Id".into(), Value::String(id.into()))]);
+        let mut source = match fields.get("Source") {
+            Some(Value::Compound(previous))
+                if previous.get("Id") == Some(&Value::String(id.into())) =>
+            {
+                previous.clone()
+            }
+            _ => HashMap::from([("Id".into(), Value::String(id.into()))]),
+        };
         if matches!(id, "create:fill_level" | "create:redstone_power") {
             source.insert("Mode".into(), Value::Int(mode));
         }
         if is_list(id) {
             source.insert("Format".into(), Value::Int(mode));
-        }
-        if let Some(Value::Compound(previous)) = fields.get("Source")
-            && previous.get("Id") == Some(&Value::String(id.into()))
-            && let Some(Value::String(label)) = previous.get("Label")
-        {
-            source.insert("Label".into(), Value::String(label.clone()));
         }
         fields.insert("Source".into(), Value::Compound(source));
         if fastnbt::to_bytes(&fields)
@@ -1243,7 +1253,65 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         }
     });
 }
+fn collected_items(source: &Compound) -> i32 {
+    match source.get("Collected") {
+        Some(Value::Int(count)) => *count,
+        _ => 0,
+    }
+}
+
+fn accumulate_items(source: &mut Compound, amount: i32) {
+    // Java's accumulated count is a signed 32-bit NBT integer.
+    source.insert(
+        "Collected".into(),
+        Value::Int(collected_items(source).wrapping_add(amount)),
+    );
+}
+
 impl Active {
+    pub(crate) fn tunnel_crossing(
+        &mut self,
+        world: World<'_>,
+        states: &StateIds,
+        source_pos: Pos,
+        amount: i32,
+    ) {
+        if amount <= 0 || self.links.is_empty() {
+            return;
+        }
+        for direction in 0..6 {
+            let pos = shift(source_pos, direction);
+            if !self.links.contains_key(&pos) {
+                continue;
+            }
+            let Some(&link) = states.display_links.get(&read(world, pos)) else {
+                continue;
+            };
+            if link.facing != direction || link.powered || powered(world, pos, link.facing) {
+                continue;
+            }
+            let Some(before) = world.entity_snapshot(pos) else {
+                continue;
+            };
+            let Ok(mut fields) = fastnbt::from_bytes::<Compound>(&before.nbt) else {
+                continue;
+            };
+            let Some(Value::Compound(source)) = fields.get_mut("Source") else {
+                continue;
+            };
+            if !matches!(source.get("Id"), Some(Value::String(id)) if id == "create:accumulate_items")
+            {
+                continue;
+            }
+            accumulate_items(source, amount);
+            if fastnbt::to_bytes(&fields)
+                .is_ok_and(|bytes| world.compare_entity(pos, &before, &bytes))
+            {
+                self.dirty.insert(pos);
+            }
+        }
+    }
+
     pub(crate) fn notify_source(&mut self, world: World<'_>, states: &StateIds, source: Pos) {
         for direction in 0..6 {
             let pos = shift(source, direction);
@@ -1312,9 +1380,18 @@ impl Active {
             let Some(before) = world.entity_snapshot(pos) else {
                 continue;
             };
-            let Ok(fields) = fastnbt::from_bytes::<Compound>(&before.nbt) else {
+            let Ok(mut fields) = fastnbt::from_bytes::<Compound>(&before.nbt) else {
                 continue;
             };
+            if link.powered
+                && let Some(Value::Compound(source)) = fields.get_mut("Source")
+                && matches!(source.get("Id"), Some(Value::String(id)) if id == "create:accumulate_items")
+                && source.remove("Collected").is_some()
+                && !fastnbt::to_bytes(&fields)
+                    .is_ok_and(|bytes| world.compare_entity(pos, &before, &bytes))
+            {
+                continue;
+            }
             let Some(dest) = offset(&fields).and_then(|o| target(pos, o)) else {
                 continue;
             };
