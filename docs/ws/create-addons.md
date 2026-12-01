@@ -244,6 +244,19 @@ viewer-only, bounded stock-client dust particles. Fresh/restart selection,
 slot switching, inventory conservation and link/removal regression passed;
 actual particle presentation remains a client check.
 
+Stationary FE boundary (W1/W2/W8): `create:stationary_energy` v1 routes
+exact loaded block identities to owner callbacks. The SDK declares one
+access/transfer dispatch pair per DLL and one registration per block.
+Faces are 0 down, 1 up, 2 north, 3 south, 4 west, 5 east (the target's
+queried face). Access returns RECEIVE/EXTRACT bits; transfer uses positive
+i64 FE and explicit receive/extract and simulate/commit flags. The provider
+returns only committed FE, clamps/rejects bad amounts, and must not call
+another endpoint recursively. The registry releases its lock before calling
+foreign code and rejects reentrant calls. This is a synchronous one-owner
+capability, not a crash-atomic cross-block transaction. Consumers must use
+actual acceptance for debit; multi-entity atomic commit is a separate host
+requirement. Providers and integrated scenario acceptance are separate slices.
+
 ### M2 preparation: New Age generator coil (logic only)
 
 - Source: New Age `1.2.0+mc1.21.1` NeoForge release, public 1.21.1 source `GeneratorCoilBlockEntity`, `RelativeBlockPos` and `ServerConfig` at `57f66eb`. The generator `tick()` bytecode was cross-checked using `javap -c -p` directly on the released jar, including the float multiplication before applying the double `suToEnergy` conversion.

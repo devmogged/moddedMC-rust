@@ -36,6 +36,7 @@ mod addon_item_output;
 mod addon_kinetics;
 mod addon_mounted_energy;
 mod addon_pumps;
+mod addon_stationary_energy;
 mod addon_transport;
 mod addon_wrench;
 mod analog_lever;
@@ -335,6 +336,7 @@ impl Mod for Create {
         addon_item_output::publish(registry)?;
         addon_transport::publish(registry)?;
         addon_wrench::publish(registry)?;
+        addon_stationary_energy::publish(registry)?;
         addon_pumps::publish(registry)?;
         fluids::addon_tanks::publish(registry)?;
         ITEMS
