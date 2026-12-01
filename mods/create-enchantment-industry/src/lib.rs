@@ -9,5 +9,6 @@ pub mod grinding;
 mod grindstone_machine;
 mod hand_polishing;
 mod hatch_controls;
+mod printer;
 
 moddedmc_api::export_mod!(content::EnchantmentIndustry);
