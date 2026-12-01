@@ -645,6 +645,21 @@ breeding interrupts return. Release `DragonRoostComponent.wantsToReturnToSleepSi
 a distinct anchor from the territory home at noon and checks pressure stays
 at 100 before switching to midnight; runtime acceptance remains pending.
 
+All seven sleep-capable species register brain sleep pressure. Ordinary
+environment, pressure and circadian wake decisions wait for the completed
+entry phase, including the three-tick Varasuchus loop lead. Owner-bed exit
+and explicit species or sound interrupts may wake during entry. Normal and
+immediate exits apply the species' 0/20/40-tick reentry suppression; a repeated
+alert extends its explicit suppression without restarting the wake timer.
+Cindervane and Varasuchus start an animated exit for a target and immediately
+wake on their released fluid conditions; Raevyx immediately wakes for either.
+These hooks apply 200 ticks of suppression, independent of the recent-combat
+600-tick sleep exclusion. Release `DragonBrainOwner` (31–33, 71–75),
+`DragonSleepComponent` (73–99, 233–258, 310–330, 372–408, 673–718),
+`DragonEntity` (1811–1817), `Cindervane` (593–600), `Varasuchus` (716–724)
+and `Raevyx` (1810–1820). Focused unit fixtures are authored; runtime checks
+remain pending.
+
 Nulljaw juveniles accept chorus fruit, with a one-in-five wild taming roll and
 no wild feeding cooldown or hunger reward. Once tame, chorus fruit advances
 growth by 2,400 ticks and adds 10 hunger; raw moop stunts growth for the owner.

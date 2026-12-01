@@ -115,6 +115,48 @@ fn sleep_suppressed(all: &mut HashMap<i32, u64>, id: i32, now: u64, owner_bed: b
     }
 }
 
+// DragonEntity's normal and immediate wake hooks have the same default
+// duration for each supported species. Explicit alerts can extend it.
+fn exit_suppression(name: &str) -> u64 {
+    match name {
+        "atroxiia" | "stegonaut" => 0,
+        "cindervane" | "raevyx" | "volitans" => 20,
+        _ => 40,
+    }
+}
+
+fn extend_suppression(all: &mut HashMap<i32, u64>, id: i32, now: u64, ticks: u64) {
+    if ticks > 0 {
+        let until = all.entry(id).or_default();
+        *until = (*until).max(now + ticks);
+    }
+}
+
+fn suppress(id: i32, now: u64, ticks: u64) {
+    let mut all = SUPPRESSED.lock().unwrap_or_else(PoisonError::into_inner);
+    extend_suppression(all.get_or_insert_default(), id, now, ticks);
+}
+
+// These species run an explicit interruption hook even during entry or exit.
+// The remaining environmental checks are ordinary brain sleep decisions.
+fn species_interrupt(name: &str, target: bool, wet: bool, lava: bool) -> Option<bool> {
+    match name {
+        "cindervane" | "varasuchus" if target => Some(false),
+        "raevyx" if target || wet || lava => Some(true),
+        "cindervane" if wet || lava => Some(true),
+        "varasuchus" if wet => Some(true),
+        _ => None,
+    }
+}
+
+fn start_exit(waking: &mut Option<u64>, now: u64) -> bool {
+    if waking.is_some() {
+        return false;
+    }
+    *waking = Some(now);
+    true
+}
+
 fn species_sleep_blocked(mob: Entity<'_>, name: &str) -> bool {
     match name {
         "cindervane" => crate::combat::fire_active(mob) || crate::combat::active_attack(mob).is_some(),
@@ -319,6 +361,27 @@ struct OwnerSleep {
 }
 
 impl OwnerSleep {
+    fn ordinary_wake(
+        &self,
+        now: u64,
+        tamed: bool,
+        owner_bed: bool,
+        can_sleep: bool,
+        preferred: bool,
+        pressure: Pressure,
+    ) -> bool {
+        // The owner's bed handler can interrupt entry. Ordinary brain
+        // decisions wait for sleeping=true, even if the loop clip is visible.
+        (tamed && !owner_bed)
+            || (now.saturating_sub(self.since) >= self.sit_down + self.fall
+                && (!can_sleep
+                    || (!tamed
+                        && (pressure.value <= RESTED_PRESSURE
+                            || (!preferred
+                                && !self.exhaustion
+                                && pressure.value < CRITICAL_PRESSURE)))))
+    }
+
     // The release checks water contact and the saved command when the wake
     // timer expires, then commits to the sit-up animation once triggered.
     fn wake_finished(&mut self, now: u64, name: &str, wet: bool) -> bool {
@@ -466,14 +529,23 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     }
     if let Some(state) = all.get_mut(&mob.id()) {
         state.seen = now;
-        if (!can_sleep
-            || (tamed && !wants_sleep)
-            || (!tamed
-                && (pressure.value <= RESTED_PRESSURE
-                    || (!preferred && !state.exhaustion && pressure.value < CRITICAL_PRESSURE))))
-            && state.waking.is_none()
+        let interrupt = species_interrupt(name, ai.target(mob).is_some(), wet, lava);
+        if interrupt == Some(true) {
+            all.remove(&mob.id());
+            pressure.command_snapshot = None;
+            pressure.delay = 40 + crate::ai::random(21) as i64;
+            suppress(mob.id(), now, 200);
+            pressure.save(mob);
+            return;
+        }
+        if interrupt == Some(false) {
+            suppress(mob.id(), now, 200);
+        }
+        if (interrupt == Some(false)
+            || state.ordinary_wake(now, tamed, owner_bed, can_sleep, preferred, pressure))
+            && start_exit(&mut state.waking, now)
         {
-            state.waking = Some(now);
+            suppress(mob.id(), now, exit_suppression(name));
             pressure.delay = 20 + crate::ai::random(21) as i64;
         }
         if state.wake_finished(now, name, wet) {
@@ -633,6 +705,12 @@ impl Return {
 
     // Anchored wild sleep starts during the preferred period, so it is
     // never exhaustion sleep. The animation loop can lead actual sleep.
+    fn fully_entered(&self, now: u64) -> bool {
+        self.sleep_since.is_some_and(|since| {
+            now.saturating_sub(since) >= self.profile.sit_down + self.profile.fall_asleep
+        })
+    }
+
     fn pressure_requires_wake(
         &self,
         now: u64,
@@ -640,9 +718,7 @@ impl Return {
         night_only: bool,
         pressure: Option<Pressure>,
     ) -> bool {
-        if self.sleep_since.is_none_or(|since| {
-            now.saturating_sub(since) < self.profile.sit_down + self.profile.fall_asleep
-        }) {
+        if !self.fully_entered(now) {
             return false;
         }
         pressure.is_some_and(|p| p.value <= RESTED_PRESSURE)
@@ -656,17 +732,18 @@ impl Return {
         self.route_retry_at = 0;
     }
 
-    fn wake(&mut self, now: u64, immediate: bool) {
+    fn wake(&mut self, now: u64, immediate: bool) -> bool {
         if immediate {
             self.settled_since = None;
             self.sleep_since = None;
             self.waking_since = None;
         } else if self.clip(now).is_some() {
-            self.waking_since.get_or_insert(now);
+            return start_exit(&mut self.waking_since, now);
         } else {
             self.settled_since = None;
             self.sleep_since = None;
         }
+        false
     }
 
     fn clip(&self, now: u64) -> Option<&'static str> {
@@ -771,23 +848,23 @@ pub fn sleep_clip(id: i32) -> Option<&'static str> {
 
 /// DragonSleepComponent.startSleepExit / wakeUpImmediately and suppressSleep.
 pub fn wake(mob: Entity<'_>, immediate: bool, suppression: u64) {
-    if MOBS
+    let Some(name) = MOBS
         .get()
         .and_then(|m| m.kind(mob))
         .and_then(|kind| kind.strip_prefix("saintsdragons:"))
-        .and_then(owner_durations)
-        .is_none()
-    {
+        .filter(|name| owner_durations(name).is_some())
+    else {
         return;
-    }
+    };
     let now = tick_count();
+    let mut started = false;
     {
         let mut lock = OWNER_SLEEP.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(all) = lock.as_mut() {
             if immediate {
                 all.remove(&mob.id());
             } else if let Some(state) = all.get_mut(&mob.id()) {
-                state.waking.get_or_insert(now);
+                started = start_exit(&mut state.waking, now);
             }
         }
         if immediate && let Some(mut pressure) = Pressure::read(mob) {
@@ -799,14 +876,16 @@ pub fn wake(mob: Entity<'_>, immediate: bool, suppression: u64) {
     }
     let mut active = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(state) = active.as_mut().and_then(|all| all.get_mut(&mob.id())) {
-        state.wake(now, immediate);
+        started |= state.wake(now, immediate);
     }
-    let mut suppressed = SUPPRESSED.lock().unwrap_or_else(PoisonError::into_inner);
-    let until = suppressed
-        .get_or_insert_default()
-        .entry(mob.id())
-        .or_default();
-    *until = (*until).max(now + suppression);
+    // A repeated alert still extends its explicit suppression, but does not
+    // restart the ordinary exit or its species-specific cooldown.
+    let ordinary = if immediate || started {
+        exit_suppression(name)
+    } else {
+        0
+    };
+    suppress(mob.id(), now, suppression.max(ordinary));
 }
 
 fn suppressed(id: i32, now: u64) -> bool {
@@ -975,20 +1054,42 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let busy = recent_combat(world, mob) || crate::hunt::active(id);
             // DragonSleepComponent checks the actual body contact, including
             // lava, rather than the fluid at the center of the dragon's feet.
-            let unsafe_fluid = mob.water_contact().is_none_or(|(wet, _, lava)| wet || lava);
-            if state.clip(now).is_some()
-                && (target
-                    || busy
-                    || ability
-                    || unsafe_fluid
-                    || state.pressure_requires_wake(now, is_night, night_only, Pressure::read(mob))
-                    || !state.at_sleep_site(view.position))
-            {
-                state.wake(now, unsafe_fluid && !target);
-                if target || unsafe_fluid {
-                    let mut all = SUPPRESSED.lock().unwrap_or_else(PoisonError::into_inner);
-                    let until = all.get_or_insert_default().entry(id).or_default();
-                    *until = (*until).max(now + if target { 600 } else { 200 });
+            let contact = mob.water_contact();
+            let unsafe_fluid = contact.is_none_or(|(wet, _, lava)| wet || lava);
+            if state.clip(now).is_some() {
+                let interrupt = species_interrupt(
+                    if night_only {
+                        "ignivorus"
+                    } else {
+                        "varasuchus"
+                    },
+                    target,
+                    contact.is_some_and(|(wet, _, _)| wet),
+                    contact.is_some_and(|(_, _, lava)| lava),
+                );
+                if let Some(immediate) = interrupt {
+                    state.wake(now, immediate);
+                    suppress(id, now, 200);
+                } else if state.fully_entered(now)
+                    && (target
+                        || busy
+                        || ability
+                        || unsafe_fluid
+                        || suppressed(id, now)
+                        || state.pressure_requires_wake(
+                            now,
+                            is_night,
+                            night_only,
+                            Pressure::read(mob),
+                        )
+                        || !state.at_sleep_site(view.position))
+                    && state.wake(now, false)
+                {
+                    suppress(id, now, 40);
+                    if let Some(mut pressure) = Pressure::read(mob) {
+                        pressure.delay = 20 + crate::ai::random(21) as i64;
+                        pressure.save(mob);
+                    }
                 }
             }
             if let Some(wake) = state.waking_since {
@@ -1029,11 +1130,16 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             // Check the same wake conditions between selector checks rather
             // than dropping straight into return movement at dawn.
             let at_sleep_site = state.at_sleep_site(view.position);
-            if state.sleep_since.is_some()
+            if state.fully_entered(now)
                 && (!at_sleep_site
                     || state.pressure_requires_wake(now, is_night, night_only, Pressure::read(mob)))
+                && state.wake(now, false)
             {
-                state.wake(now, false);
+                suppress(id, now, 40);
+                if let Some(mut pressure) = Pressure::read(mob) {
+                    pressure.delay = 20 + crate::ai::random(21) as i64;
+                    pressure.save(mob);
+                }
             }
             if state.clip(now).is_some() {
                 ai.stop(mob);
@@ -1299,6 +1405,81 @@ mod tests {
         pressure.delay = 25;
         pressure.clear_owner_delay(true, false, true);
         assert_eq!(pressure.delay, 0);
+    }
+
+    #[test]
+    fn ordinary_exit_suppression_does_not_restart_on_repeated_alert() {
+        let mut all = HashMap::new();
+        let mut waking = None;
+        for (name, ticks) in [
+            ("atroxiia", 0),
+            ("stegonaut", 0),
+            ("cindervane", 20),
+            ("raevyx", 20),
+            ("volitans", 20),
+            ("varasuchus", 40),
+            ("ignivorus", 40),
+        ] {
+            assert_eq!(exit_suppression(name), ticks);
+        }
+        assert!(start_exit(&mut waking, 100));
+        extend_suppression(&mut all, 1, 100, exit_suppression("varasuchus"));
+        assert!(sleep_suppressed(&mut all, 1, 139, false));
+        assert!(!sleep_suppressed(&mut all, 1, 140, false));
+        assert!(!start_exit(&mut waking, 120));
+        extend_suppression(&mut all, 1, 120, 400);
+        extend_suppression(&mut all, 1, 130, 40);
+        assert_eq!(waking, Some(100));
+        assert_eq!(all[&1], 520);
+        assert_eq!(
+            species_interrupt("cindervane", true, true, false),
+            Some(false)
+        );
+        assert_eq!(
+            species_interrupt("cindervane", false, false, true),
+            Some(true)
+        );
+        assert_eq!(species_interrupt("raevyx", true, false, false), Some(true));
+        assert_eq!(
+            species_interrupt("varasuchus", false, true, false),
+            Some(true)
+        );
+        assert_eq!(species_interrupt("ignivorus", false, true, false), None);
+        assert_eq!(species_interrupt("volitans", false, true, false), None);
+    }
+
+    #[test]
+    fn wild_brain_wake_waits_for_full_entry_unless_explicitly_interrupted() {
+        let mut state = OwnerSleep {
+            since: 100,
+            sit_down: 22,
+            fall: 42,
+            wake: 129,
+            sit_up: 22,
+            waking: None,
+            sit_up_started: None,
+            seen: 100,
+            exhaustion: false,
+            command_snapshot: None,
+            loop_lead: 3,
+        };
+        let mut pressure = Pressure {
+            value: RESTED_PRESSURE,
+            age: 600,
+            delay: 0,
+            command_snapshot: None,
+        };
+        assert!(!state.ordinary_wake(161, false, false, true, true, pressure));
+        assert!(!state.ordinary_wake(163, false, false, false, false, pressure));
+        assert!(state.ordinary_wake(164, false, false, true, true, pressure));
+        assert!(state.ordinary_wake(110, true, false, true, true, pressure));
+        pressure.value = CRITICAL_PRESSURE;
+        assert!(!state.ordinary_wake(164, false, false, true, false, pressure));
+        pressure.value = CRITICAL_PRESSURE - 0.01;
+        assert!(state.ordinary_wake(164, false, false, true, false, pressure));
+        state.exhaustion = true;
+        assert!(!state.ordinary_wake(164, false, false, true, false, pressure));
+        assert!(state.ordinary_wake(164, false, false, false, false, pressure));
     }
 
     #[test]
