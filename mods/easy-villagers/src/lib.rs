@@ -6,6 +6,7 @@
 //! a full villager capsule when the player's inventory is full.
 
 pub mod capsule;
+mod config;
 pub mod station;
 pub mod trading;
 pub mod utility;
@@ -45,6 +46,7 @@ struct Runtime {
     entities: Entities,
     menus: Menus,
     transactions: Transactions,
+    tags: moddedmc_api::tags::Tags,
     worldgen: Option<WorldgenLookup>,
 }
 
@@ -116,6 +118,7 @@ impl Mod for EasyVillagers {
             entities,
             menus: inventory_menu::require()?,
             transactions: player_transactions::require()?,
+            tags: moddedmc_api::tags::require()?,
             worldgen: worldgen_lookup::require().ok(),
         };
         let _ = RUNTIME.set(runtime);
@@ -123,6 +126,10 @@ impl Mod for EasyVillagers {
     }
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        config::load(moddedmc_api::data_dir()).map_err(|error| {
+            moddedmc_api::warn(&error);
+            RegistrationError::InvalidDefinition
+        })?;
         let runtime = RUNTIME.get().ok_or(RegistrationError::InvalidDefinition)?;
         // This carrier can render on a stock client without redistributing
         // Easy Villagers' copyrighted item textures or requiring a client mod.

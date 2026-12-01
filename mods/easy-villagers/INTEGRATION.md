@@ -149,8 +149,9 @@ persisted contents and their one-shot withdrawal after restart.
   Current Trader provides a stock-client clock/empty-hand trading workflow;
   its output and merchant XP persist transactionally. The Auto Trader is
   already functional with source-specific price behavior. Hero-of-the-Village
-  player-effect discounts and the source config switch for universal reputation
-  remain unavailable through the current player/config API.
+  player-effect discounts remain unavailable through the current player API.
+  The optional server JSON now exposes the source universal reputation switch
+  and machine timers; client controls and audio still need separate work.
 - **Editable Inventory Viewer menu:** Existing `inventory_menu` opens an
   ordinary stock chest screen, but transaction commits use world saved-data
   keys rather than direct block-entity CAS records. A generic menu-to-BE

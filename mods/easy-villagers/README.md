@@ -53,12 +53,43 @@ and trades without consuming inputs. Farmer and iron-farm cycles instead
 retain the loot that fits, discard overflow and restart, as in the pinned
 Java release.
 
+## Server configuration
+
+Optional `config/easy-villagers/easy-villagers.json` is loaded at registration
+(restart to change it). Missing keys use source defaults; invalid or unknown
+keys reject registration rather than silently changing gameplay.
+
+```json
+{
+  "breeding_time": 1200,
+  "converting_time": 6000,
+  "farm_speed": 10,
+  "crop_blacklist": ["#easy_villagers:invalid_farmer_crop"],
+  "iron_farm_spawn_time": 4800,
+  "trader_restock_min_time": 1200,
+  "trader_restock_max_time": 3600,
+  "auto_trader_restock_min_time": 1200,
+  "auto_trader_restock_max_time": 3600,
+  "auto_trader_cooldown": 20,
+  "incubator_speed": 2,
+  "universal_reputation": true
+}
+```
+
+Times are ticks; conversion includes another 180 ticks for its source phases.
+Farm speed is the denominator of the growth chance. Blacklist entries accept
+item IDs and item tags. Disabling universal reputation uses the acting player's
+weighted gossip for manual trading and zero gossip discount for auto trading.
+Utility stations still batch work in 20-tick steps, so completion can be rounded
+up to the next callback. Client rendering, pickup key bindings, trade-cycle UI
+and villager sound options are not configurable in this port.
+
 ## Remaining parity and safety boundaries
 
 The host currently cannot expose the original interactive merchant GUI,
 or an editable Inventory Viewer inventory menu tied to the block entity,
 generate fresh villager merchant offers after level-up, apply Hero-of-the-Village
-player effects or the source's universal-reputation config toggle, resolve datapack loot
+player effects, or resolve datapack loot
 tables for crop harvests or iron golems. Farmer and iron-farm results use
 deterministic vanilla defaults.
 The mod rejects live riders and direct passengers using the entity/mob

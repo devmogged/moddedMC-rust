@@ -35,8 +35,9 @@ const RECORD: &str = "EasyVillagersUtility";
 // Give utility stations enough headroom without exhausting the host ceiling.
 const MAX_STATE: usize = 1024 * 1024;
 const INTERVAL: u64 = 20;
-const BREEDING_TIME: i64 = 1200;
+#[cfg(test)]
 const IRON_TIME: i64 = 4800;
+#[cfg(test)]
 const CONVERSION_TIME: i64 = 60 + 60 + 6000 + 60;
 static NEWBORN_COUNTER: AtomicU64 = AtomicU64::new(1);
 static VIEWER_MENU: OnceLock<MenuKind> = OnceLock::new();
@@ -1131,7 +1132,16 @@ impl Machine {
                 insert(&mut self.input, saved, limit)
             }
             Kind::Farmer if id == capsule::ITEM => self.install_single(saved),
-            Kind::Farmer if self.seed.is_none() && count >= 1 && crop(&id).is_some() => {
+            Kind::Farmer
+                if self.seed.is_none()
+                    && count >= 1
+                    && crop(&id).is_some()
+                    && crate::config::get().crop_allowed(&id, |tag, item| {
+                        RUNTIME
+                            .get()
+                            .is_some_and(|runtime| runtime.tags.contains("item", tag, item))
+                    }) =>
+            {
                 self.seed = Some(id);
                 self.crop_age = 0;
                 1
@@ -1307,7 +1317,7 @@ impl Machine {
     fn breed(&mut self, pos: Pos, now: i64, biome: Option<&str>) -> bool {
         // The content callback can be phased one tick after game time; any
         // sample in the first 20 ticks of the cycle still breeds once.
-        if now.rem_euclid(BREEDING_TIME) >= INTERVAL as i64 {
+        if now.rem_euclid(crate::config::get().breeding_time) >= INTERVAL as i64 {
             return false;
         }
         let (Some(parent), Some(second)) =
@@ -1361,11 +1371,14 @@ impl Machine {
             return changed;
         };
         let next = if previous < 0 {
-            // Source incubator applies +2 per baby tick, but the final baby
+            // Source incubator applies configured speed per baby tick, but the final baby
             // tick clamps to zero. Adult ticks then increment by one.
-            let baby_ticks = (-i64::from(previous) + 1) / 2;
+            let speed = crate::config::get().incubator_speed;
+            let baby_ticks = (-i64::from(previous) + i64::from(speed) - 1) / i64::from(speed);
             let baby_ticks = baby_ticks.min(i64::from(elapsed)) as i32;
-            let after_baby = previous.saturating_add(baby_ticks.saturating_mul(2)).min(0);
+            let after_baby = previous
+                .saturating_add(baby_ticks.saturating_mul(speed))
+                .min(0);
             after_baby.saturating_add(elapsed - baby_ticks).min(21)
         } else {
             previous.saturating_add(elapsed).min(21)
@@ -1410,8 +1423,9 @@ impl Machine {
         if self.villagers[0].is_none() {
             return;
         }
-        self.progress = self.progress.saturating_add(elapsed).min(CONVERSION_TIME);
-        if self.progress < CONVERSION_TIME {
+        let duration = crate::config::get().converting_time + 180;
+        self.progress = self.progress.saturating_add(elapsed).min(duration);
+        if self.progress < duration {
             return;
         }
         let Some(villager) = self.villagers[0].as_deref() else {
@@ -1439,8 +1453,9 @@ impl Machine {
         if self.villagers[0].is_none() {
             return;
         }
-        self.progress = self.progress.saturating_add(elapsed).min(IRON_TIME);
-        if self.progress < IRON_TIME {
+        let duration = crate::config::get().iron_farm_spawn_time;
+        self.progress = self.progress.saturating_add(elapsed).min(duration);
+        if self.progress < duration {
             return;
         }
         let seed = random_seed(pos, now);
@@ -1471,7 +1486,7 @@ impl Machine {
             return;
         };
         // One growth opportunity every 20 ticks, success rate 1 in 10.
-        if !random_seed(pos, now).is_multiple_of(10) {
+        if !random_seed(pos, now).is_multiple_of(crate::config::get().farm_speed) {
             return;
         }
         if self.crop_age < max_age {
@@ -1536,7 +1551,12 @@ impl Machine {
         }
         // Pinned 1.1.49 defaults: 1,200–3,600 ticks between restocks.
         // Persist the next deadline so reloading cannot force early restocks.
-        let cooldown = 1200 + (scramble(now as u64 ^ 0xEBAB_A2D5) % 2400) as i64;
+        let settings = crate::config::get();
+        let cooldown = crate::config::restock_delay(
+            scramble(now as u64 ^ 0xEBAB_A2D5),
+            settings.trader_restock_min_time,
+            settings.trader_restock_max_time,
+        );
         self.progress = now.saturating_add(cooldown);
     }
 
@@ -1723,7 +1743,9 @@ pub fn on_tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         let Some(mut machine) = Machine::read(kind, &snapshot.nbt) else {
             continue;
         };
-        let biome = if kind == Kind::Breeder && now.rem_euclid(BREEDING_TIME) < INTERVAL as i64 {
+        let biome = if kind == Kind::Breeder
+            && now.rem_euclid(crate::config::get().breeding_time) < INTERVAL as i64
+        {
             let quart = Pos {
                 x: pos.x.div_euclid(4),
                 y: pos.y.div_euclid(4),

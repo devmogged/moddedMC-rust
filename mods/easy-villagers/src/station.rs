@@ -19,9 +19,6 @@ use crate::{RUNTIME, trading::Machine};
 
 pub const BLOCK: &str = "easy_villagers:auto_trader";
 const FIELD: &str = "EasyVillagers";
-const INTERVAL: u64 = 20;
-const RESTOCK_MIN: i64 = 20 * 60;
-const RESTOCK_SPREAD: i64 = 20 * 60 * 2;
 // A captured villager alone may use 64 KiB; allow additional bank/workstation
 // state inside the host's 2 MiB atomic block-entity transaction ceiling.
 const MAX_STATE: usize = 256 * 1024;
@@ -71,8 +68,12 @@ fn next_restock(now: i64, pos: Pos) -> i64 {
         ^ (pos.x as i64 as u64).wrapping_mul(0xBF58_476D_1CE4_E5B9)
         ^ (pos.y as i64 as u64).wrapping_mul(0x94D0_49BB_1331_11EB)
         ^ (pos.z as i64 as u64);
-    now.saturating_add(RESTOCK_MIN)
-        .saturating_add((seed % RESTOCK_SPREAD as u64) as i64)
+    let settings = crate::config::get();
+    now.saturating_add(crate::config::restock_delay(
+        seed,
+        settings.auto_trader_restock_min_time,
+        settings.auto_trader_restock_max_time,
+    ))
 }
 
 fn from_blob(value: &Value) -> Option<Vec<u8>> {
@@ -240,13 +241,17 @@ impl Station {
         if now < 0 || self.machine.villager.is_empty() {
             return false;
         }
-        let mut changed = crate::utility::advance_age(&mut self.machine.villager, INTERVAL as i32);
+        let settings = crate::config::get();
+        let mut changed =
+            crate::utility::advance_age(&mut self.machine.villager, settings.auto_step() as i32);
         if self.can_restock() && now >= self.next_restock {
             let _ = self.machine.restock();
             self.next_restock = next_restock(now, pos);
             changed = true;
         }
-        changed |= self.machine.trade_once_with_limits(max_count).is_ok();
+        if (now as u64 % settings.auto_trader_cooldown) < settings.auto_step() {
+            changed |= self.machine.trade_once_with_limits(max_count).is_ok();
+        }
         changed
     }
 
@@ -481,7 +486,7 @@ pub fn on_tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                 sites.insert(event.position);
             }
         }
-        if !tick.is_multiple_of(INTERVAL) {
+        if !tick.is_multiple_of(crate::config::get().auto_step()) {
             return;
         }
         sites.iter().copied().collect::<Vec<_>>()

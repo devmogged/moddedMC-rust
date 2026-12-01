@@ -260,6 +260,26 @@ fn universal_reputation(villager: &Compound) -> i32 {
     })
 }
 
+fn personal_reputation(villager: &Compound, player: [u8; 16]) -> i32 {
+    let Some(Value::List(gossips)) = villager.get("Gossips") else {
+        return 0;
+    };
+    let uuid = uuid_words(player);
+    gossips.iter().fold(0_i32, |total, gossip| {
+        let Value::Compound(fields) = gossip else {
+            return total;
+        };
+        if !matches!(fields.get("Target"), Some(Value::IntArray(target)) if target.as_ref() == uuid)
+        {
+            return total;
+        }
+        let Some(weight) = fields.get("Type").and_then(gossip_weight) else {
+            return total;
+        };
+        total.saturating_add(get_int(fields, "Value", 0).saturating_mul(weight))
+    })
+}
+
 fn uuid_words(uuid: [u8; 16]) -> [i32; 4] {
     std::array::from_fn(|index| {
         let offset = index * 4;
@@ -633,7 +653,13 @@ impl Machine {
         crate::capsule::validate_mob(&self.villager).map_err(|_| TradeError::InvalidVillager)?;
         let recipes = get_recipes(&villager).ok_or(TradeError::InvalidOffer)?;
         let selected = recipes.get(self.selected).ok_or(TradeError::InvalidOffer)?;
-        let reputation = universal_reputation(&villager);
+        let reputation = if crate::config::get().universal_reputation {
+            universal_reputation(&villager)
+        } else if manual {
+            player.map_or(0, |uuid| personal_reputation(&villager, uuid))
+        } else {
+            0
+        };
         let mut offer =
             get_offer_for(selected, manual, reputation).ok_or(TradeError::InvalidOffer)?;
         let cost_limit =
@@ -966,6 +992,16 @@ mod tests {
         // Major positive weighs 5, minor positive and trading weigh 1;
         // negative gossip is excluded by EasyVillagerEntity.isPositive.
         assert_eq!(universal_reputation(&villager), 127);
+        let uuid = |words: [i32; 4]| {
+            let mut bytes = [0; 16];
+            for (chunk, word) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(words) {
+                chunk.copy_from_slice(&word.to_be_bytes());
+            }
+            bytes
+        };
+        assert_eq!(personal_reputation(&villager, uuid([1, 2, 3, 4])), 100);
+        assert_eq!(personal_reputation(&villager, uuid([13, 14, 15, 16])), -500);
+        assert_eq!(personal_reputation(&villager, uuid([0, 0, 0, 0])), 0);
     }
 
     #[test]
