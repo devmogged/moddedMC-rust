@@ -786,6 +786,19 @@ fn convert(candidate: Candidate<'_>) -> Decision {
     if metadata.locked() || metadata.reference != 0 {
         return Decision::Pass;
     }
+    let Some(policy) = POLICY.get() else {
+        return Decision::Defer;
+    };
+    let Some(dimension) = candidate.world.dimension_id() else {
+        return Decision::Defer;
+    };
+    let Some(table) = metadata.table.as_deref() else {
+        return Decision::Pass;
+    };
+    if policy.restrictions.dimension_blocked(dimension) || policy.restrictions.table_blocked(table)
+    {
+        return Decision::Pass;
+    }
     let Some(nbt) = assign_chest_id(candidate.nbt, &format!("{:032x}", rand::random::<u128>()))
     else {
         return Decision::Defer;
