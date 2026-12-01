@@ -184,8 +184,11 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   Create 6.0.10. The server-side display identities, delivery, restart
   reconstruction and break cleanup are scenario-verified; the graphical
   client check is pending. Manual opening and goggles application remain.
-  Verify wheel model, orientation and selection feedback; moving
-  package models, rendered chain links and riding are not yet implemented.
+  Verify wheel model, orientation and selection feedback. Compare looping
+  and travelling package bodies, rigging, rotation and sway with the release;
+  ensure stopping/restart restores them and delivery removes the displays.
+  The server-side package projection and cleanup are scenario-verified.
+  Rendered chain links and riding are not yet implemented.
   Select both connected endpoints with the Frogport item and place it under
   the straight segment. Send an addressed package from each direction after
   reversing the motor; confirm the target and delivered items survive restart.
@@ -775,6 +778,7 @@ value-box appearance and feedback sounds remain client checks.
 
 - Experience hatch: attach to a Create fluid tank, deposit 15 XP with a ten-point cap, restart, sneak-withdraw ten and then the remainder with unlimited count. Bot verified exact XP/fluid conservation across two restarts. Check horizontal placement, waterlogging, appearance, wrenching, scroll/filter controls and other fluid endpoints in the official client; the latter mechanics are not yet fully implemented.
 - Experience hatch unsided endpoints: repeat the empty-hand deposit and sneak-withdraw on a spout and a grindstone drain, including the drain's normally inaccessible shaft side; on an ordinary item drain, confirm deposit refuses and withdrawal succeeds. Bot verified exact amounts and restart. Check appearance and interaction feedback in the official client.
+- Experience hatch basin: attach to basin containing ordinary XP in output and input and water in another input. Deposit into input and sneak-withdraw XP across both groups without touching water; verify client fluid visuals and feedback. Bot verified conservation and both restarts.
 - With the exact release assets loaded, place a mechanical grindstone on each axis. Apply a second grindstone to an empty Create Item Drain from each horizontal direction. Expect the released drain model facing opposite the player, one grindstone consumed in survival, and the shaft connection only on its facing side. Power it, restart, and check the model and orientation again. Break the drain with a pickaxe and check that it drops the grindstone and Item Drain. The bot verifies conversion, consumption and kinetic persistence; rendering, loot and processing interactions need further checks.
 - Assemble aligned, independently powered counter-rotating grindstones and drop the four XP materials into the gap. Check visible item handling, fluid level/animation, sound and effects; stop or reverse one shaft, restart, and check stored input. Bot verifies exact material yields, rotation gating, restart and input recovery; rendering and fluid output remain pending.
 - With a stored item in the drain and the wheel above it, click the wheel empty-handed while stopped and while running at 64 RPM. Check that the item appears in the clicking hand, the powered survival pickup causes two damage, and creative pickup does not hurt. Repeat after restart and click again with an empty drain. Bot verifies survival retrieval, restart, exact damage and no duplicate; client visuals, creative and offhand interactions remain pending.
