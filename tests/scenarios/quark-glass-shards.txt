@@ -20,17 +20,20 @@ cmd clear tester
 cmd item replace entity tester hotbar.0 with quark:clear_shard 4
 wait 0.5
 bot use 1029 105 1030 north
-wait 0.75
+wait 2
+bot expect slot 37 minecraft:amethyst_shard 4
 bot inventory-click 37 left
-wait 0.25
+wait 2
+bot expect cursor minecraft:amethyst_shard 4
 bot inventory-click 1 right
-wait 0.25
+wait 2
 bot inventory-click 2 right
-wait 0.25
+wait 2
 bot inventory-click 4 right
-wait 0.25
+wait 2
 bot inventory-click 5 right
-wait 0.25
+wait 2
+bot expect cursor minecraft:air 0
 bot inventory-click 0 shift-left
 wait 0.5
 bot inventory-close
@@ -46,17 +49,20 @@ cmd clear tester
 cmd item replace entity tester hotbar.0 with quark:red_shard 4
 wait 0.5
 bot use 1029 105 1030 north
-wait 0.75
+wait 2
+bot expect slot 37 minecraft:amethyst_shard 4
 bot inventory-click 37 left
-wait 0.25
+wait 2
+bot expect cursor minecraft:amethyst_shard 4
 bot inventory-click 1 right
-wait 0.25
+wait 2
 bot inventory-click 2 right
-wait 0.25
+wait 2
 bot inventory-click 4 right
-wait 0.25
+wait 2
 bot inventory-click 5 right
-wait 0.25
+wait 2
+bot expect cursor minecraft:air 0
 bot inventory-click 0 shift-left
 wait 0.5
 bot inventory-close
@@ -72,17 +78,20 @@ cmd clear tester
 cmd item replace entity tester hotbar.0 with quark:dirty_shard 4
 wait 0.5
 bot use 1029 105 1030 north
-wait 0.75
+wait 2
+bot expect slot 37 minecraft:amethyst_shard 4
 bot inventory-click 37 left
-wait 0.25
+wait 2
+bot expect cursor minecraft:amethyst_shard 4
 bot inventory-click 1 right
-wait 0.25
+wait 2
 bot inventory-click 2 right
-wait 0.25
+wait 2
 bot inventory-click 4 right
-wait 0.25
+wait 2
 bot inventory-click 5 right
-wait 0.25
+wait 2
+bot expect cursor minecraft:air 0
 bot inventory-click 0 shift-left
 wait 0.5
 bot inventory-close

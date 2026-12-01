@@ -725,6 +725,24 @@ The subsequent engine rebase onto `50149f60c` changes only upstream tests;
 Explosion-decay uses the released function, but has not been independently
 exercised by a live explosion scenario. Real-client checklist remains pending.
 
+Revalidated after the engine integration on Pumpkin `8fc9b71dddd4dcc3cb9ebb62ed5e10cba75dc65d`.
+The additive and overlap scenarios passed; the standalone shard scenario initially
+missed a craft during a 43-tick backlog, so its input and cursor assertions were
+strengthened. The shard and framed-glass retries both passed. The three modifier
+tests, one exclusion-matching test and two dye tests passed on this engine.
+SHA-256: server `627910865F25F1DF20C055D8E1739CB08EECE54AB4F51C39CE6F6556D543B828`,
+bot `C6515640BF69DF82F3A1FE9F0B7924453245E69526B074E26D2AA8C756E35721`,
+Quark MMC `1EE0350E232ACB3C4085546A3A53E509D425F20973757E7A4F716D7E889CCB2A`,
+Polymorph MMC `2C59FD4BE2630B01ABF71D0F8320871BB6FDF6B55CCAB8A12586B18EA29B8BF9`.
+Scenario logs under `run/`: additive `-408-engine8fc9`
+(`7C5E5AC5B34CFD9CD1CBD74484469D152AE8DCF2266EA561CA6D18E7289A7B77`),
+overlap `-408-engine8fc9`
+(`522464971689E190FCE1E9B3F3015BF2FA069B0DC3C2A0F584AD3B88062DB4E1`),
+shards `-408-retry8fc9`
+(`CB76814CB47D7CC0F0BC513B98FC44F5278D7A1DC3F3AD9E7C3E5397DE88FFF3`),
+framed `-408-retry8fc9`
+(`1345BBBB2A6BA48DD63CCA319C45F9D151A871D9589B29C79A3E67FD68F5D5A8`).
+
 ## Thatch building family
 
 `ThatchModule` adds a full cube, six slab states and eighty stair states.
