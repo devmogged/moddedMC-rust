@@ -1,6 +1,7 @@
 //! Independent implementation of the observable backpack item behavior.
 use fastnbt::Value;
 mod stack_effects;
+mod tank;
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
     content::{self, World},
@@ -264,7 +265,13 @@ impl Bag {
             .filter_map(|raw| stack_bag(raw).map(|(id, _)| id))
     }
     fn count(&self, page: u8) -> usize {
-        if page == UPGRADES {
+        if let Some(slot) = tank::index(page) {
+            self.upgrades
+                .get(slot)
+                .and_then(Option::as_deref)
+                .and_then(tank::Tank::decode)
+                .map_or(0, |_| 4)
+        } else if page == UPGRADES {
             self.upgrades.len()
         } else {
             self.items
@@ -274,18 +281,40 @@ impl Bag {
         }
     }
     fn page(&self, page: u8) -> Option<&[Stack]> {
-        if page == UPGRADES {
+        if tank::index(page).is_some() {
+            None
+        } else if page == UPGRADES {
             Some(&self.upgrades)
         } else {
             let start = usize::from(page) * PAGE_SIZE;
             self.items.get(start..start + self.count(page))
         }
     }
+    fn view_page(&self, page: u8) -> Option<Vec<Stack>> {
+        if let Some(slot) = tank::index(page) {
+            let state = tank::Tank::decode(self.upgrades.get(slot)?.as_deref()?)?;
+            Some(state.slots.into())
+        } else {
+            self.page(page).map(<[Stack]>::to_vec)
+        }
+    }
     fn replace_page(&mut self, page: u8, slots: &[Stack]) -> bool {
         if slots.len() != self.count(page) || slots.is_empty() {
             return false;
         }
-        if page == UPGRADES {
+        if let Some(slot) = tank::index(page) {
+            let Some(raw) = self.upgrades.get(slot).and_then(Option::as_deref) else {
+                return false;
+            };
+            let Some(mut state) = tank::Tank::decode(raw) else {
+                return false;
+            };
+            state.slots.clone_from_slice(slots);
+            let Some(next) = state.encode(raw) else {
+                return false;
+            };
+            self.upgrades[slot] = Some(next);
+        } else if page == UPGRADES {
             self.upgrades.clone_from_slice(slots);
         } else {
             let start = usize::from(page) * PAGE_SIZE;
@@ -461,14 +490,14 @@ impl Store {
             return false;
         }
         let bag = &self.bags[&ctx.bag];
-        let Some(previous) = bag.page(ctx.page) else {
+        let Some(previous) = bag.view_page(ctx.page) else {
             return false;
         };
         if slots.len() != ctx.slots
             || previous.len() != slots.len()
             || slots
                 .iter()
-                .zip(previous)
+                .zip(&previous)
                 .enumerate()
                 .any(|(i, (new, old))| {
                     !same_stack(new, old)
@@ -479,8 +508,11 @@ impl Store {
         {
             return false;
         }
+        if tank::index(ctx.page).is_some() {
+            return true;
+        }
         if ctx.page == UPGRADES {
-            return valid_upgrades(previous, slots)
+            return valid_upgrades(&previous, slots)
                 && (!bag.has_inception()
                     || slots.iter().flatten().any(|s| is_inception(s))
                     || !bag.has_children());
@@ -640,8 +672,8 @@ fn upgrade(id: &str) -> bool {
     id.strip_prefix(NS)
         .is_some_and(|id| UPGRADE_ITEMS.contains(&id))
 }
-fn upgrade_counts(slots: &[Stack]) -> [usize; 7] {
-    let mut groups = [0; 7];
+fn upgrade_counts(slots: &[Stack]) -> [usize; 8] {
+    let mut groups = [0; 8];
     for stack in slots.iter().flatten() {
         // Unknown legacy items have no upgrade family. The insertion predicate
         // rejects new invalid items; counting them here would trap them.
@@ -664,6 +696,7 @@ fn upgrade_counts(slots: &[Stack]) -> [usize; 7] {
             "everlasting_upgrade" => 4,
             "tool_swapper_upgrade" | "advanced_tool_swapper_upgrade" => 5,
             "mob_catcher_upgrade" | "advanced_mob_catcher_upgrade" => 6,
+            "tank_upgrade" => 7,
             _ => continue,
         };
         groups[group] += 1;
@@ -676,7 +709,7 @@ fn valid_upgrades(previous: &[Stack], slots: &[Stack]) -> bool {
     // Allow taking them out, but never increase an over-limit group.
     new.into_iter()
         .zip(old)
-        .zip([3, 1, 1, 1, 1, 1, 1])
+        .zip([3, 1, 1, 1, 1, 1, 1, 2])
         .all(|((count, previous), max)| count <= max.max(previous))
 }
 fn stack_fields(bytes: &[u8]) -> Option<HashMap<String, Value>> {
@@ -940,6 +973,9 @@ fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
     if ctx.selector_page().is_some() || usize::from(slot) >= ctx.slots {
         return false;
     }
+    if tank::index(ctx.page).is_some() {
+        return tank::accepts(usize::from(slot), stack);
+    }
     if ctx.page == UPGRADES {
         single_item_id(stack)
             .is_some_and(|id| upgrade(&id) && (ctx.parent.is_none() || id != INCEPTION))
@@ -959,6 +995,15 @@ fn route(context: &[u8], stack: &[u8]) -> u64 {
     let Ok(ctx) = serde_json::from_slice::<Context>(context) else {
         return 0;
     };
+    if tank::index(ctx.page).is_some() {
+        return (0..2).fold(0, |mask, slot| {
+            mask | if tank::accepts(slot, stack) {
+                1 << slot
+            } else {
+                0
+            }
+        });
+    }
     if ctx.slots > PAGE_SIZE || !accepts(context, 0, stack) {
         return 0;
     }
@@ -1002,7 +1047,7 @@ fn changed(mut event: ManagedChange<'_>) {
     if !store
         .bags
         .get(&ctx.bag)
-        .and_then(|bag| bag.page(ctx.page))
+        .and_then(|bag| bag.view_page(ctx.page))
         .is_some_and(|current| {
             current.len() == before.len()
                 && current.iter().zip(&before).all(|(a, b)| same_stack(a, b))
@@ -1119,7 +1164,8 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
     }
     let selector = (SELECTOR..SELECTOR + UPGRADES).contains(&page);
     let storage_page = if selector { page - SELECTOR } else { page };
-    if page > UPGRADES && !selector {
+    let tank_slot = tank::index(page);
+    if page > UPGRADES && !selector && tank_slot.is_none() {
         return false;
     }
     let Some(bag) = store.bags.get_mut(&bag_id) else {
@@ -1142,7 +1188,7 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
         player.action_bar("Backpack storage could not be saved.");
         return false;
     }
-    let Some(contents) = bag.page(storage_page) else {
+    let Some(contents) = bag.view_page(storage_page) else {
         return false;
     };
     let ctx = Context {
@@ -1188,7 +1234,7 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
             take: true,
             insert: true,
         });
-        stacks[..ctx.slots].clone_from_slice(contents);
+        stacks[..ctx.slots].clone_from_slice(&contents);
     }
     let mut control = |slot: u8, target: u64, icon: &str| {
         controls.push(Control { slot, tag: target });
@@ -1198,6 +1244,13 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
         control(45, u64::from(storage_page), "minecraft:arrow");
     } else if page == UPGRADES {
         control(45, 0, "minecraft:arrow");
+        for (slot, upgrade) in bag.upgrades.iter().enumerate() {
+            if upgrade.as_deref().and_then(tank::Tank::decode).is_some() {
+                control(9 + slot as u8, 64 + slot as u64, "minecraft:bucket");
+            }
+        }
+    } else if tank_slot.is_some() {
+        control(45, u64::from(UPGRADES), "minecraft:arrow");
     } else {
         if page > 0 {
             control(45, u64::from(page - 1), "minecraft:arrow");
@@ -1210,7 +1263,7 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
             control(47, u64::from(SELECTOR + page), "minecraft:bundle");
         }
     }
-    if parent.is_some() {
+    if parent.is_some() && tank_slot.is_none() {
         control(47, RETURN_PARENT, "minecraft:arrow");
     }
     let prefix = if parent.is_some() { "Nested " } else { "" };
@@ -1222,6 +1275,13 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
         )
     } else if page == UPGRADES {
         format!("{prefix}{} - Upgrades", TIERS[usize::from(tier)].1)
+    } else if let Some(slot) = tank_slot {
+        let Some(state) = bag.upgrades[slot].as_deref().and_then(tank::Tank::decode) else {
+            return false;
+        };
+        access = tank::access();
+        stacks = tank::screen(&state, tank::capacity(&bag, &bag.upgrades));
+        format!("{prefix}Tank - drain | fill | results")
     } else {
         format!(
             "{prefix}{} ({}/{})",
@@ -1253,22 +1313,28 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
     if page == UPGRADES {
         limits[..ctx.slots].fill(1);
     }
-    let result = host.menus.open_conversion(
-        &player,
-        kind,
-        ctx.menu,
-        &title,
-        ManagedSlots {
-            world,
-            access: &access,
-            controls: &controls,
-            context: &context,
-        },
-        &limits,
-        stack_effects::capacity,
-        stack_effects::convert_click,
-        || Some(stacks),
-    );
+    let menu_slots = ManagedSlots {
+        world,
+        access: &access,
+        controls: &controls,
+        context: &context,
+    };
+    let result = if tank_slot.is_some() {
+        host.menus
+            .open(&player, kind, ctx.menu, &title, menu_slots, || Some(stacks))
+    } else {
+        host.menus.open_conversion(
+            &player,
+            kind,
+            ctx.menu,
+            &title,
+            menu_slots,
+            &limits,
+            stack_effects::capacity,
+            stack_effects::convert_click,
+            || Some(stacks),
+        )
+    };
     if !result
         && let Ok(mut active) = ACTIVE.lock()
         && active.get(&root_id).is_some_and(|view| view.context == ctx)
@@ -1316,7 +1382,10 @@ fn action(event: Action<'_>) {
         } else {
             return;
         }
-    } else if event.tag == RETURN_PARENT && ctx.parent.is_some() {
+    } else if ctx.page == UPGRADES && (64..71).contains(&event.tag) {
+        Destination::Page(tank::FIRST_PAGE + (event.tag - 64) as u8)
+    } else if event.tag == RETURN_PARENT && ctx.parent.is_some() && tank::index(ctx.page).is_none()
+    {
         Destination::Parent
     } else if event.tag <= u64::from(UPGRADES)
         || (ctx.parent.is_none()
@@ -1345,7 +1414,7 @@ fn queue(world: World<'_>, owner: Owner, request: OpenRequest) {
         pending.insert((world.id(), owner.entity), (owner, request));
     }
 }
-fn tick(world: World<'_>, _: u64, _: &[content::ContentEvent]) {
+fn tick(world: World<'_>, time: u64, _: &[content::ContentEvent]) {
     let jobs = if let Ok(mut pending) = PENDING.lock() {
         let keys: Vec<_> = pending
             .keys()
@@ -1363,6 +1432,9 @@ fn tick(world: World<'_>, _: u64, _: &[content::ContentEvent]) {
             host.entities
                 .with_entity(world, owner.entity, |e| open(world, e, owner, request));
         }
+    }
+    if time.is_multiple_of(20) {
+        tank::tick(world);
     }
 }
 fn use_item(event: &mut UseItem<'_>) -> UseResult {
