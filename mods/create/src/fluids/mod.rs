@@ -7,6 +7,7 @@ pub mod blocks;
 pub(crate) mod boiler;
 mod boiler_gauge;
 mod cei_drain;
+mod cei_lantern;
 pub mod connection_nbt;
 pub(crate) mod fittings;
 mod flow_runtime;
