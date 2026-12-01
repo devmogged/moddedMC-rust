@@ -1886,6 +1886,10 @@ pub struct EffectsV1 {
     ) -> i32,
     /// Active duration (-1 infinite), amplifier and flags. False if absent.
     pub effect_instance: unsafe extern "C" fn(EntityRef, Str, *mut EffectInstance) -> bool,
+    /// Emit a vanilla game event at a position, with a loaded source entity ID or -1.
+    pub emit_game_event: unsafe extern "C" fn(WorldRef, Str, Vec3, i32) -> bool,
+    /// Replace a staged mob's ambient, hurt, death and step sounds. Empty keys suppress.
+    pub mob_sounds: unsafe extern "C" fn(Reg, Str, Str, Str, Str, Str) -> i32,
 }
 
 #[repr(C)]
@@ -1956,7 +1960,9 @@ fn effects_v1_layout() {
     assert_eq!(offset_of!(EffectsV1, custom_explosion), 232);
     assert_eq!(offset_of!(EffectsV1, register_custom_effect), 240);
     assert_eq!(offset_of!(EffectsV1, effect_instance), 248);
-    assert_eq!(size_of::<EffectsV1>(), 256);
+    assert_eq!(offset_of!(EffectsV1, emit_game_event), 256);
+    assert_eq!(offset_of!(EffectsV1, mob_sounds), 264);
+    assert_eq!(size_of::<EffectsV1>(), 272);
     assert_eq!(size_of::<EffectInstance>(), 8);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);
