@@ -109,6 +109,30 @@ fn write_stack(stack: &Stack) -> Option<Vec<u8>> {
     fastnbt::to_bytes(&fields).ok()
 }
 
+// Keep the exact saved bytes of untouched slots. NBT compound serialization
+// does not guarantee key order; re-encoding unrelated stacks creates needless
+// state changes and can invalidate an outstanding exact-stack comparison.
+fn write_bank(
+    original: &[Option<Vec<u8>>; SLOTS],
+    next: &[Option<Stack>; SLOTS],
+) -> Option<[Option<Vec<u8>>; SLOTS]> {
+    let mut encoded = original.clone();
+    for (index, slot) in next.iter().enumerate() {
+        let previous = match original[index].as_deref() {
+            Some(bytes) => Some(read_stack(bytes)?),
+            None => None,
+        };
+        encoded[index] = match (previous.as_ref(), slot.as_ref()) {
+            (Some(old), Some(new)) if old.count == new.count && old.fields == new.fields => {
+                original[index].clone()
+            }
+            (_, Some(new)) => Some(write_stack(new)?),
+            (_, None) => None,
+        };
+    }
+    Some(encoded)
+}
+
 fn actual_stack_limit(stack: &Stack, max_count: &impl Fn(&[u8]) -> Option<u32>) -> Option<u32> {
     let mut probe = stack.clone();
     probe.count = 1;
@@ -230,6 +254,26 @@ fn universal_reputation(villager: &Compound) -> i32 {
             .and_then(gossip_weight)
             .filter(|w| *w > 0)
         else {
+            return total;
+        };
+        total.saturating_add(get_int(fields, "Value", 0).saturating_mul(weight))
+    })
+}
+
+fn personal_reputation(villager: &Compound, player: [u8; 16]) -> i32 {
+    let Some(Value::List(gossips)) = villager.get("Gossips") else {
+        return 0;
+    };
+    let uuid = uuid_words(player);
+    gossips.iter().fold(0_i32, |total, gossip| {
+        let Value::Compound(fields) = gossip else {
+            return total;
+        };
+        if !matches!(fields.get("Target"), Some(Value::IntArray(target)) if target.as_ref() == uuid)
+        {
+            return total;
+        }
+        let Some(weight) = fields.get("Type").and_then(gossip_weight) else {
             return total;
         };
         total.saturating_add(get_int(fields, "Value", 0).saturating_mul(weight))
@@ -521,13 +565,7 @@ impl Machine {
         if accepted == 0 {
             return 0;
         }
-        let Some(encoded): Option<[Option<Vec<u8>>; SLOTS]> = bank
-            .iter()
-            .map(|slot: &Option<Stack>| slot.as_ref().and_then(write_stack))
-            .collect::<Vec<_>>()
-            .try_into()
-            .ok()
-        else {
+        let Some(encoded) = write_bank(&self.input, &bank) else {
             return 0;
         };
         self.input = encoded;
@@ -615,7 +653,13 @@ impl Machine {
         crate::capsule::validate_mob(&self.villager).map_err(|_| TradeError::InvalidVillager)?;
         let recipes = get_recipes(&villager).ok_or(TradeError::InvalidOffer)?;
         let selected = recipes.get(self.selected).ok_or(TradeError::InvalidOffer)?;
-        let reputation = universal_reputation(&villager);
+        let reputation = if crate::config::get().universal_reputation {
+            universal_reputation(&villager)
+        } else if manual {
+            player.map_or(0, |uuid| personal_reputation(&villager, uuid))
+        } else {
+            0
+        };
         let mut offer =
             get_offer_for(selected, manual, reputation).ok_or(TradeError::InvalidOffer)?;
         let cost_limit =
@@ -704,18 +748,8 @@ impl Machine {
         }
         let updated = fastnbt::to_bytes(&villager).map_err(|_| TradeError::InvalidVillager)?;
         crate::capsule::validate_mob(&updated).map_err(|_| TradeError::InvalidVillager)?;
-        let input = input
-            .iter()
-            .map(|slot| slot.as_ref().and_then(write_stack))
-            .collect::<Vec<_>>()
-            .try_into()
-            .map_err(|_| TradeError::MissingInputs)?;
-        let output = output
-            .iter()
-            .map(|slot| slot.as_ref().and_then(write_stack))
-            .collect::<Vec<_>>()
-            .try_into()
-            .map_err(|_| TradeError::FullOutputs)?;
+        let input = write_bank(&self.input, &input).ok_or(TradeError::MissingInputs)?;
+        let output = write_bank(&self.output, &output).ok_or(TradeError::FullOutputs)?;
         self.villager = updated;
         self.input = input;
         self.output = output;
@@ -826,6 +860,38 @@ mod tests {
         assert_eq!(machine.input, before.input);
         assert_eq!(machine.output, before.output);
         assert_eq!(machine.villager, before.villager);
+        // Free exactly one of the four slots. A failed trade must not spend
+        // ingredients or merchant stock before the successful retry.
+        machine.output[2] = None;
+        let trade = machine.trade_once().unwrap();
+        assert_eq!(trade.uses, 1);
+        assert!(machine.input.iter().all(Option::is_none));
+        assert_eq!(
+            read_stack(machine.output[2].as_ref().unwrap())
+                .unwrap()
+                .count,
+            3
+        );
+        for slot in [0, 1, 3] {
+            assert_eq!(machine.output[slot], before.output[slot]);
+        }
+        let after = machine.clone();
+        assert_eq!(machine.trade_once(), Err(TradeError::MissingInputs));
+        assert_eq!(machine.villager, after.villager);
+        assert_eq!(machine.output, after.output);
+    }
+
+    #[test]
+    fn input_insertion_preserves_unrelated_bytes_and_rejects_corrupt_bank() {
+        let mut machine = machine(12);
+        machine.input[0] = Some(stack("minecraft:stone", 64));
+        let original = machine.input[0].clone();
+        assert_eq!(machine.insert_input(&stack("minecraft:emerald", 3), 64), 3);
+        assert_eq!(machine.input[0], original);
+        machine.input[2] = Some(vec![0xff]);
+        let before = machine.input.clone();
+        assert_eq!(machine.insert_input(&stack("minecraft:emerald", 1), 64), 0);
+        assert_eq!(machine.input, before);
     }
 
     #[test]
@@ -926,6 +992,16 @@ mod tests {
         // Major positive weighs 5, minor positive and trading weigh 1;
         // negative gossip is excluded by EasyVillagerEntity.isPositive.
         assert_eq!(universal_reputation(&villager), 127);
+        let uuid = |words: [i32; 4]| {
+            let mut bytes = [0; 16];
+            for (chunk, word) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(words) {
+                chunk.copy_from_slice(&word.to_be_bytes());
+            }
+            bytes
+        };
+        assert_eq!(personal_reputation(&villager, uuid([1, 2, 3, 4])), 100);
+        assert_eq!(personal_reputation(&villager, uuid([13, 14, 15, 16])), -500);
+        assert_eq!(personal_reputation(&villager, uuid([0, 0, 0, 0])), 0);
     }
 
     #[test]
