@@ -89,6 +89,7 @@ struct AudioLoop {
     source: u8,
     volume: f32,
     pitch: f32,
+    looping: bool,
     until: u64,
     playback: Uuid,
     viewers: HashSet<i32>,
@@ -234,8 +235,8 @@ fn tick_shakes(time: u64) {
     });
 }
 
-/// Replays an active loop only to new trackers, with the original playback identity
-/// and remaining lease duration. Leaving tracking removes the player from the set.
+/// Replays active loops and records only to new trackers, with the original
+/// playback identity and remaining lifetime. Other one-shot effects stay one-shot.
 fn tick_audio_loops(time: u64) {
     let mut loops = crate::lock(&AUDIO_LOOPS);
     if loops.is_empty() {
@@ -278,7 +279,7 @@ fn tick_audio_loops(time: u64) {
             let Ok(payload) = serde_json::to_vec(&serde_json::json!({
                 "entity": audio.entity, "uuid": uuid.to_string(), "key": key,
                 "source": audio.source, "volume": audio.volume, "pitch": audio.pitch,
-                "duration": duration, "loop": true, "playback": audio.playback.to_string(),
+                "duration": duration, "loop": audio.looping, "playback": audio.playback.to_string(),
             })) else {
                 continue;
             };
@@ -769,7 +770,7 @@ unsafe extern "C" fn start_entity_audio(
     );
     let audio_key = (world.uuid, emitter.entity_uuid, key.to_owned());
     let mut loops = crate::lock(&AUDIO_LOOPS);
-    if looping {
+    if looping || source == abi::SOUND_RECORDS {
         let tracked = world.entity_tracker.get_tracked_entity(emitter.entity_id);
         let viewers = world
             .players
@@ -796,6 +797,7 @@ unsafe extern "C" fn start_entity_audio(
                 source,
                 volume,
                 pitch,
+                looping,
                 until: now().saturating_add(u64::from(duration)),
                 playback,
                 viewers,

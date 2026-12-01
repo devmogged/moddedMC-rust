@@ -1,5 +1,6 @@
 //! Independent implementation of the observable backpack item behavior.
 mod filters;
+mod jukebox;
 mod linked;
 mod loot;
 pub mod player_upgrades;
@@ -10,6 +11,7 @@ use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
     content::{self, World},
     crafting::{self, Finish, Finished},
+    effects::{self, Effects},
     entities::{self, Entities, EntitiesExtension, Entity},
     interaction::{self, InteractionExtension, UseItem, UseResult},
     inventory_menu::{
@@ -55,6 +57,13 @@ const MEMORY_TOGGLE: u64 = 220;
 const NOSORT_TOGGLE: u64 = 270;
 const MEMORY_COMPONENTS: u64 = 320;
 const SORT_COUNT: u64 = 321;
+const JUKEBOX_PAGE: u8 = 32;
+const JUKEBOX_PLAY: u64 = 90;
+const JUKEBOX_STOP: u64 = 91;
+const JUKEBOX_NEXT: u64 = 92;
+const JUKEBOX_PREVIOUS: u64 = 93;
+const JUKEBOX_SHUFFLE: u64 = 94;
+const JUKEBOX_REPEAT: u64 = 95;
 const TIER_RECIPES: &[&str] = &[
     "sophisticated-backpacks:copper_backpack",
     "sophisticated-backpacks:iron_backpack",
@@ -717,6 +726,9 @@ struct Context {
     link: Option<linked::View>,
 }
 impl Context {
+    fn jukebox_slot(self) -> Option<usize> {
+        jukebox_slot(self.page)
+    }
     fn owns_change(self, inventory: u64, player_uuid: [u8; 16]) -> bool {
         self.menu == inventory && self.owner.uuid == player_uuid
     }
@@ -747,9 +759,15 @@ impl Context {
         }
     }
 }
+fn jukebox_slot(page: u8) -> Option<usize> {
+    (JUKEBOX_PAGE..JUKEBOX_PAGE + 7)
+        .contains(&page)
+        .then(|| usize::from(page - JUKEBOX_PAGE))
+}
 struct Host {
     entities: Entities,
     mobs: Mobs,
+    effects: Effects,
     menus: Managed,
     cursor: inventory_menu::Cursor,
     stacks: moddedmc_api::stacks::ItemStacks,
@@ -785,6 +803,7 @@ enum Destination {
     Link,
     Unlink,
     ClearLinker,
+    Jukebox(jukebox::Control),
 }
 #[derive(Clone, Copy)]
 enum OpenRequest {
@@ -1154,7 +1173,7 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
     if !accepts_item(ctx, slot, stack) {
         return false;
     }
-    if ctx.page == UPGRADES {
+    if ctx.page == UPGRADES || ctx.jukebox_slot().is_some() {
         return true;
     }
     let Some(host) = HOST.get() else {
@@ -1194,7 +1213,9 @@ fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
     {
         return false;
     }
-    if ctx.page == UPGRADES {
+    if ctx.jukebox_slot().is_some() {
+        ctx.link.is_none() && jukebox::accepts_disc(stack)
+    } else if ctx.page == UPGRADES {
         single_item_id(stack).is_some_and(|id| {
             upgrade(&id) && ((ctx.parent.is_none() && ctx.link.is_none()) || id != INCEPTION)
         })
@@ -1259,6 +1280,39 @@ fn changed(mut event: ManagedChange<'_>) {
         .take(ctx.slots)
         .map(|slot| slot.map(<[u8]>::to_vec))
         .collect();
+    if let Some(index) = ctx.jukebox_slot() {
+        if ctx.link.is_some() || !store.valid_context(ctx) {
+            return;
+        }
+        let Some(bag) = store.bags.get_mut(&ctx.bag) else {
+            return;
+        };
+        let Some(raw) = bag.upgrades.get_mut(index).and_then(Option::as_mut) else {
+            return;
+        };
+        let Some(mut state) = jukebox::Jukebox::load(raw) else {
+            return;
+        };
+        if before.len() != state.discs.len()
+            || !before
+                .iter()
+                .zip(&state.discs)
+                .all(|(a, b)| same_stack(a, b))
+            || !state.replace_discs(&slots)
+        {
+            return;
+        }
+        let Some(replacement) = state.save(raw) else {
+            return;
+        };
+        *raw = replacement;
+        if let Some(&key) = KEY.get()
+            && let Ok(bytes) = serde_json::to_vec(&store)
+        {
+            event.change.commit(key, &bytes);
+        }
+        return;
+    }
     if !store.matches_page(ctx, &before) {
         if ctx.link.is_some() {
             queue_root(world, ctx.owner, ctx.root().0, ctx.root().1);
@@ -1298,7 +1352,13 @@ fn changed(mut event: ManagedChange<'_>) {
         view.bag = Some(snapshot);
     }
 }
-fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest) -> bool {
+fn open(
+    world: World<'_>,
+    entity: Entity<'_>,
+    owner: Owner,
+    request: OpenRequest,
+    now: u64,
+) -> bool {
     if !owner.matches(entity) {
         return false;
     }
@@ -1380,6 +1440,18 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
                         .remove(&root_id);
                     Ok((root_id, root_tier, 0, None, true))
                 }
+                Destination::Jukebox(control) => {
+                    if !jukebox::transport(world, entity, context, &mut store, control, now) {
+                        return Err("Jukebox playback could not be changed.");
+                    }
+                    Ok((
+                        context.bag,
+                        context.tier,
+                        context.page,
+                        context.parent,
+                        false,
+                    ))
+                }
                 Destination::Parent => {
                     let Some(parent) = context.parent else {
                         return Err("Nested backpack parent is no longer available.");
@@ -1416,6 +1488,7 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
         return false;
     }
     let selector = (SELECTOR..SELECTOR + UPGRADES).contains(&page);
+    let jukebox_index = jukebox_slot(page);
     let filter_slot = (FILTER_PAGE..FILTER_PAGE + 7)
         .contains(&page)
         .then(|| usize::from(page - FILTER_PAGE));
@@ -1433,12 +1506,13 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
     if page > UPGRADES
         && !selector
         && filter_slot.is_none()
+        && jukebox_index.is_none()
         && !(MEMORY_PAGE..NOSORT_PAGE + 3).contains(&page)
     {
         return false;
     }
     let link = store.group_view(bag_id, tier);
-    if link.is_some() && parent.is_some() {
+    if link.is_some() && (parent.is_some() || jukebox_index.is_some()) {
         return false;
     }
     let canonical = store.canonical(bag_id);
@@ -1452,7 +1526,7 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
         player.action_bar("Nested backpack selector requires a parent with Inception.");
         return false;
     }
-    if !bag.grow(tier) || bag.count(storage_page) == 0 {
+    if !bag.grow(tier) || (jukebox_index.is_none() && bag.count(storage_page) == 0) {
         drop(store_lock);
         player.action_bar("Backpack storage page is no longer available. Reopen the backpack.");
         return false;
@@ -1463,8 +1537,18 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
         player.action_bar("Backpack storage could not be saved.");
         return false;
     }
-    let Some(contents) = bag.page(storage_page) else {
-        return false;
+    let jukebox_state = jukebox_index
+        .and_then(|index| jukebox::Jukebox::load(bag.upgrades.get(index)?.as_deref()?));
+    let contents = if jukebox_index.is_some() {
+        let Some(state) = &jukebox_state else {
+            return false;
+        };
+        state.discs.as_slice()
+    } else {
+        let Some(contents) = bag.page(storage_page) else {
+            return false;
+        };
+        contents
     };
     let filter = if let Some(slot) = filter_slot {
         let Some(raw) = bag.upgrades.get(slot).and_then(|s| s.as_deref()) else {
@@ -1692,6 +1776,43 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
                 );
             }
         }
+        for (index, raw) in bag.upgrades.iter().enumerate() {
+            if link.is_none() && raw.as_deref().and_then(jukebox::capacity).is_some() {
+                control(
+                    36 + index as u8,
+                    u64::from(JUKEBOX_PAGE) + index as u64,
+                    "minecraft:jukebox",
+                );
+            }
+        }
+    } else if jukebox_index.is_some() {
+        control(45, u64::from(UPGRADES), "minecraft:arrow");
+        control(49, JUKEBOX_PLAY, "minecraft:music_disc_cat");
+        control(51, JUKEBOX_STOP, "minecraft:barrier");
+        if let Some(state) = &jukebox_state
+            && state.discs.len() > 1
+        {
+            control(48, JUKEBOX_PREVIOUS, "minecraft:spectral_arrow");
+            control(50, JUKEBOX_NEXT, "minecraft:arrow");
+            control(
+                52,
+                JUKEBOX_SHUFFLE,
+                if state.shuffle {
+                    "minecraft:lime_dye"
+                } else {
+                    "minecraft:gray_dye"
+                },
+            );
+            control(
+                53,
+                JUKEBOX_REPEAT,
+                match state.repeat {
+                    jukebox::RepeatMode::Off => "minecraft:gray_dye",
+                    jukebox::RepeatMode::All => "minecraft:lime_dye",
+                    jukebox::RepeatMode::One => "minecraft:yellow_dye",
+                },
+            );
+        }
     } else {
         if page > 0 {
             control(45, u64::from(page - 1), "minecraft:arrow");
@@ -1756,6 +1877,8 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
             storage_page + 1,
             bag.items.len().div_ceil(PAGE_SIZE)
         )
+    } else if jukebox_index.is_some() {
+        format!("{prefix}{} - Jukebox", TIERS[usize::from(tier)].1)
     } else if page == UPGRADES {
         format!("{prefix}{} - Upgrades", TIERS[usize::from(tier)].1)
     } else {
@@ -1790,26 +1913,33 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
         return false;
     }
     drop(store_lock);
-    let mut limits = vec![0; SLOTS];
-    if page == UPGRADES {
+    let managed = ManagedSlots {
+        world,
+        access: &access,
+        controls: &controls,
+        context: &context,
+    };
+    let result = if jukebox_index.is_some() {
+        let mut limits = [0; SLOTS];
         limits[..ctx.slots].fill(1);
-    }
-    let result = host.menus.open_conversion(
-        &player,
-        kind,
-        ctx.menu,
-        &title,
-        ManagedSlots {
-            world,
-            access: &access,
-            controls: &controls,
-            context: &context,
-        },
-        &limits,
-        stack_effects::capacity,
-        stack_effects::convert_click,
-        || Some(stacks),
-    );
+        host.menus.open_limited(&player, kind, ctx.menu, &title, managed, &limits, || Some(stacks))
+    } else {
+        let mut limits = [0; SLOTS];
+        if page == UPGRADES {
+            limits[..ctx.slots].fill(1);
+        }
+        host.menus.open_conversion(
+            &player,
+            kind,
+            ctx.menu,
+            &title,
+            managed,
+            &limits,
+            stack_effects::capacity,
+            stack_effects::convert_click,
+            || Some(stacks),
+        )
+    };
     if result && let Some((_, settings, _)) = &filter {
         host.cursor.accept(
             &player,
@@ -1903,7 +2033,9 @@ fn action(event: Action<'_>) {
         && (event.tag == u64::from(MEMORY_PAGE + ctx.page)
             || event.tag == u64::from(NOSORT_PAGE + ctx.page)))
         || (ctx.page == UPGRADES
-            && (u64::from(FILTER_PAGE)..u64::from(FILTER_PAGE + 7)).contains(&event.tag))
+            && ((u64::from(FILTER_PAGE)..u64::from(FILTER_PAGE + 7)).contains(&event.tag)
+                || (ctx.link.is_none()
+                    && u8::try_from(event.tag).ok().and_then(jukebox_slot).is_some())))
     {
         Destination::Page(event.tag as u8)
     } else if event.tag == RETURN_PARENT && ctx.parent.is_some() {
@@ -1918,6 +2050,10 @@ fn action(event: Action<'_>) {
         && ctx.link.is_some()
     {
         Destination::Unlink
+    } else if ctx.jukebox_slot().is_some()
+        && let Some(control) = jukebox::Control::from_tag(event.tag)
+    {
+        Destination::Jukebox(control)
     } else if event.tag <= u64::from(UPGRADES)
         || (ctx.parent.is_none()
             && ctx.inception
@@ -2206,7 +2342,8 @@ fn queue(world: World<'_>, owner: Owner, request: OpenRequest) {
         pending.insert((world.id(), owner.entity), (owner, request));
     }
 }
-fn tick(world: World<'_>, _: u64, _: &[content::ContentEvent]) {
+fn tick(world: World<'_>, now: u64, _: &[content::ContentEvent]) {
+    jukebox::tick(world, now);
     let jobs = if let Ok(mut pending) = PENDING.lock() {
         let keys: Vec<_> = pending
             .keys()
@@ -2222,7 +2359,7 @@ fn tick(world: World<'_>, _: u64, _: &[content::ContentEvent]) {
     if let Some(host) = HOST.get() {
         for (owner, request) in jobs {
             host.entities
-                .with_entity(world, owner.entity, |e| open(world, e, owner, request));
+                .with_entity(world, owner.entity, |e| open(world, e, owner, request, now));
         }
     }
 }
@@ -2399,6 +2536,8 @@ impl Mod for Backpacks {
         entities.require_extension(EntitiesExtension::PlayerInventory)?;
         entities.require_extension(EntitiesExtension::ItemLoss)?;
         let mobs = mobs::require()?;
+        let effects = effects::require()?;
+        effects.require_entity_audio()?;
         mobs.require_extension(MobsExtension::Taming)?;
         interaction::require()?.require_extension(InteractionExtension::ImmediateItemUse)?;
         interaction::require()?.require_extension(InteractionExtension::BlockUse)?;
@@ -2417,6 +2556,7 @@ impl Mod for Backpacks {
         let _ = HOST.set(Host {
             entities,
             mobs,
+            effects,
             menus,
             cursor,
             stacks,
