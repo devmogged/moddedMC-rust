@@ -124,3 +124,14 @@ These are unresolved implementation and verification tasks, not evidence
 that the existing temporary held-item cannon route has dockyard parity.
 
 No ABI fields or engine changes in this slice.
+
+Explicit mount identities: the release's `Cannonable.java:49-64,188-233`
+stores occupied carriage indices independently of the cannon count. Saved
+guns now retain those indices across reload, including sparse slots, and
+broadside selection and muzzle position use the actual mount. Existing
+contiguous gun records and older shared deadlines migrate in slot order.
+Duplicate, mixed legacy/explicit or out-of-range slot records reject ignition
+and installation; malformed NBT is not replaced by a new empty cannon record.
+The held-item shortcut still installs the first vacant slot. No dockyard
+debit/removal/refund is enabled by this state change. Added sparse-slot,
+legacy migration and invalid-slot regression cases; execution pending.

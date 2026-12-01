@@ -355,10 +355,13 @@ fn actor_event(event: Event<'_>) -> bool {
                             .is_some_and(|i| i & PLAYER_INPUT_SNEAK != 0)
                             || (rider.vehicle() != Some(id)
                                 && profile(kind).is_some_and(|pr| {
-                                    api.mobs.passengers(actor.entity).len()
-                                        >= pr.seats.saturating_sub(usize::from(
-                                            cannons(actor.entity).installed,
-                                        ))
+                                    cannons(actor.entity).is_some_and(|mut data| {
+                                        data.normalize(pr.cannons)
+                                            && api.mobs.passengers(actor.entity).len()
+                                                >= pr
+                                                    .seats
+                                                    .saturating_sub(usize::from(data.installed))
+                                    })
                                 }))
                     })
                     .unwrap_or(false);
@@ -395,6 +398,12 @@ fn actor_event(event: Event<'_>) -> bool {
             );
         }
         Phase::Used => {
+            let Some(mut guns) = cannons(actor.entity) else {
+                return false;
+            };
+            if !guns.normalize(pr.cannons) {
+                return false;
+            }
             let Some(player) = event.player else {
                 return false;
             };
@@ -418,10 +427,7 @@ fn actor_event(event: Event<'_>) -> bool {
                         return seats.assign_driver(uuid) && save_seats(actor.entity, &seats);
                     }
                     if rider.vehicle().is_some()
-                        || passengers.len()
-                            >= pr
-                                .seats
-                                .saturating_sub(usize::from(cannons(actor.entity).installed))
+                        || passengers.len() >= pr.seats.saturating_sub(usize::from(guns.installed))
                         || api
                             .mobs
                             .player_input(rider)
@@ -457,8 +463,10 @@ fn actor_event(event: Event<'_>) -> bool {
                 live.jump_held = jumping;
                 cargo_fill = cargo::fill_fraction(ship.kind, live.cargo_fills);
             }
-            let motion =
-                ship.advance_with_cargo(input, cannons(actor.entity).installed, cargo_fill);
+            let installed = cannons(actor.entity)
+                .filter(|data| data.installed <= pr.cannons)
+                .map_or(0, |data| data.installed);
+            let motion = ship.advance_with_cargo(input, installed, cargo_fill);
             if let Some(view) = actor.entity.view() {
                 let next = std::array::from_fn(|i| view.position[i] + motion[i]);
                 if clear_hull(event.world, &ship, next) {
@@ -579,11 +587,11 @@ fn draw(api: &Interfaces, world: World<'_>, ship: &Ship, position: [f64; 3], liv
     }
 }
 
-fn cannons(entity: Entity<'_>) -> CannonData {
-    entity
-        .data(CANNON_DATA)
-        .and_then(|data| fastnbt::from_bytes(&data).ok())
-        .unwrap_or_default()
+fn cannons(entity: Entity<'_>) -> Option<CannonData> {
+    match entity.data(CANNON_DATA) {
+        Some(data) => fastnbt::from_bytes(&data).ok(),
+        None => Some(CannonData::default()),
+    }
 }
 struct Shot {
     dimension: &'static str,
@@ -616,7 +624,9 @@ fn cannon_use(ctx: &ItemUse<'_>, player: Entity<'_>) -> u32 {
             if driver != Some(player.id()) {
                 return 0;
             }
-            let mut data = cannons(entity);
+            let Some(mut data) = cannons(entity) else {
+                return 0;
+            };
             if ctx.item == "smallships:cannon" {
                 if passengers.len() >= pr.seats.saturating_sub(usize::from(data.installed))
                     || !data.install(pr.cannons)
@@ -682,7 +692,9 @@ fn discharge(api: &Interfaces, world: World<'_>, entity: Entity<'_>, ship: &Ship
     ) else {
         return;
     };
-    let mut data = cannons(entity);
+    let Some(mut data) = cannons(entity) else {
+        return;
+    };
     if !data.normalize(pr.cannons) {
         return;
     }
@@ -697,9 +709,12 @@ fn discharge(api: &Interfaces, world: World<'_>, entity: Entity<'_>, ship: &Ship
         let Some(owner) = api.mobs.by_uuid(world, &owner_uuid) else {
             continue;
         };
+        let Some(mount) = data.guns[slot].slot else {
+            continue;
+        };
         let Some((pos, direction)) = ship::muzzle(
             ship.kind,
-            slot,
+            usize::from(mount),
             view.position,
             f64::from(view.yaw),
             charge.yaw_offset,

@@ -101,12 +101,14 @@ impl Charge {
 
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 pub struct Gun {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot: Option<u8>,
     pub next_fire: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub charge: Option<Charge>,
 }
 
-/// Legacy count/deadline migrate to occupied slots in release order.
+/// Legacy count/deadline and contiguous guns migrate to explicit mount slots.
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 pub struct CannonData {
     pub installed: u8,
@@ -123,22 +125,65 @@ impl CannonData {
         }
         if self.guns.is_empty() {
             self.guns = (0..self.installed)
-                .map(|_| Gun {
+                .map(|slot| Gun {
+                    slot: Some(slot),
                     next_fire: self.next_fire,
                     charge: None,
                 })
                 .collect();
             self.next_fire = 0;
         }
-        self.guns.len() == usize::from(self.installed)
+        if self.guns.len() != usize::from(self.installed) {
+            return false;
+        }
+        if self.guns.iter().all(|gun| gun.slot.is_none()) {
+            for (slot, gun) in self.guns.iter_mut().enumerate() {
+                gun.slot = Some(slot as u8);
+            }
+        }
+        let mut occupied = 0u16;
+        for gun in &self.guns {
+            let Some(slot) = gun.slot.filter(|&slot| slot < capacity && slot < 16) else {
+                return false;
+            };
+            let bit = 1u16 << slot;
+            if occupied & bit != 0 {
+                return false;
+            }
+            occupied |= bit;
+        }
+        self.guns.sort_unstable_by_key(|gun| gun.slot);
+        true
     }
 
     pub fn install(&mut self, capacity: u8) -> bool {
-        if !self.normalize(capacity) || self.installed >= capacity {
+        if !self.normalize(capacity) {
+            return false;
+        }
+        let Some(slot) =
+            (0..capacity).find(|&slot| !self.guns.iter().any(|gun| gun.slot == Some(slot)))
+        else {
+            return false;
+        };
+        self.install_at(capacity, slot)
+    }
+
+    /// The dockyard will select a specific carriage, rather than a count.
+    /// Only changes local state; caller must arrange the item debit separately.
+    fn install_at(&mut self, capacity: u8, slot: u8) -> bool {
+        if slot >= capacity
+            || slot >= 16
+            || !self.normalize(capacity)
+            || self.guns.iter().any(|gun| gun.slot == Some(slot))
+        {
             return false;
         }
         self.installed += 1;
-        self.guns.push(Gun::default());
+        self.guns.push(Gun {
+            slot: Some(slot),
+            ..Gun::default()
+        });
+        self.guns.sort_unstable_by_key(|gun| gun.slot);
         true
     }
 
@@ -154,11 +199,14 @@ impl CannonData {
             return 0;
         }
         let mut used = 0;
-        for (slot, gun) in self.guns.iter_mut().enumerate() {
+        for gun in &mut self.guns {
             if used == available {
                 break;
             }
-            if (slot % 2 == 0) == right && gun.charge.is_none() && now >= gun.next_fire {
+            if gun.slot.is_some_and(|slot| (slot % 2 == 0) == right)
+                && gun.charge.is_none()
+                && now >= gun.next_fire
+            {
                 gun.charge = Some(charge());
                 used += 1;
             }
@@ -267,5 +315,48 @@ mod tests {
         assert_eq!(broadside(0., 0., 0.), (false, 10., 0.));
         assert_eq!(broadside(350., 80., -45.), (true, 0., -30.));
         assert_eq!(broadside(0., -90., 45.), (false, 0., 10.));
+    }
+
+    #[test]
+    fn sparse_mounts_preserve_side_and_legacy_slots() {
+        let mut data = CannonData::default();
+        assert!(data.install_at(6, 5));
+        assert!(data.install_at(6, 2));
+        assert!(!data.install_at(6, 5));
+        assert!(!data.install_at(6, 6));
+        let charge = || Charge {
+            ammo: 0,
+            owner: [1, 2, 3, 4],
+            due: 110,
+            yaw_offset: 0.,
+            pitch: 0.,
+        };
+        let bytes = fastnbt::to_bytes(&data).unwrap();
+        let mut restored: CannonData = fastnbt::from_bytes(&bytes).unwrap();
+        assert_eq!(restored.ignite(6, false, 100, 3, charge), 1);
+        assert_eq!(restored.guns[0].slot, Some(2));
+        assert!(restored.guns[0].charge.is_none());
+        assert_eq!(restored.guns[1].slot, Some(5));
+        assert!(restored.guns[1].charge.is_some());
+        assert!(restored.install(6));
+        assert_eq!(restored.guns[0].slot, Some(0));
+        // Old per-gun records did not have an explicit slot.
+        let mut legacy = CannonData {
+            installed: 2,
+            guns: vec![
+                Gun::default(),
+                Gun {
+                    next_fire: 185,
+                    ..Gun::default()
+                },
+            ],
+            ..CannonData::default()
+        };
+        assert!(legacy.normalize(6));
+        assert_eq!(legacy.guns[1].slot, Some(1));
+        assert_eq!(legacy.guns[1].next_fire, 185);
+        legacy.guns[1].slot = Some(0);
+        assert!(!legacy.normalize(6));
+        assert_eq!(legacy.ignite(6, true, 200, 1, charge), 0);
     }
 }
