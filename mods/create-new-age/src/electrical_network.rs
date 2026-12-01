@@ -270,11 +270,93 @@ impl ElectricalNetwork {
         }
         inserted
     }
+
+    /// Simulate against a sparse overlay of the touched edges. No live path
+    /// cache or conductivity generation is changed by a capacity query.
+    pub fn simulate_with(
+        &self,
+        source: Connector,
+        requested: i64,
+        consumers: &[Connector],
+        mut accept: impl FnMut(Connector, i64) -> i64,
+    ) -> i64 {
+        if requested <= 0 || consumers.is_empty() {
+            return 0;
+        }
+        let count = consumers.len() as i64;
+        let share = requested / count + i64::from(requested % count != 0);
+        let mut paths = HashMap::new();
+        let mut budgets = HashMap::new();
+        let mut inserted = 0;
+        while inserted < requested {
+            let before = inserted;
+            for &recipient in consumers {
+                if recipient == source {
+                    continue;
+                }
+                let path = paths.entry(recipient).or_insert_with(|| {
+                    self.shortest_paths
+                        .get(&pair(source, recipient))
+                        .cloned()
+                        .unwrap_or_else(|| self.find_path(source, recipient))
+                });
+                let Some(path) = path else { continue };
+                let mut offered = share.min(requested - inserted);
+                for edge in path.windows(2) {
+                    let key = pair(edge[0], edge[1]);
+                    let budget = budgets.entry(key).or_insert_with(|| {
+                        self.links.get(&key).map_or(0, |link| {
+                            if link.last_updated_tick == self.tick {
+                                link.available
+                            } else {
+                                link.maximum
+                            }
+                        })
+                    });
+                    offered = offered.min(*budget);
+                }
+                if offered <= 0 {
+                    continue;
+                }
+                let taken = accept(recipient, offered).clamp(0, offered);
+                for edge in path.windows(2) {
+                    *budgets.get_mut(&pair(edge[0], edge[1])).unwrap() -= taken;
+                }
+                inserted += taken;
+                if inserted == requested {
+                    break;
+                }
+            }
+            if inserted == before {
+                break;
+            }
+        }
+        inserted
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn simulation_preserves_live_shared_budgets_and_respects_prior_commits() {
+        let mut network = ElectricalNetwork::new(24);
+        for (a, b, rate) in [(1, 2, 10), (2, 3, 6), (2, 4, 9)] {
+            network.add_connection(a, b, rate);
+        }
+        assert_eq!(network.simulate_with(1, 100, &[3, 4], |_, n| n), 0);
+        network.tick();
+        for _ in 0..2 {
+            assert_eq!(network.simulate_with(1, 100, &[3, 4], |_, n| n), 10);
+        }
+        assert_eq!(network.insert(1, 3, 4, 4), 4);
+        assert_eq!(network.simulate_with(1, 100, &[3, 4], |_, n| n), 6);
+        assert_eq!(network.distribute_with(1, 100, &[3, 4], |_, n| n), 6);
+        assert_eq!(network.simulate_with(1, 100, &[3, 4], |_, n| n), 0);
+        network.tick();
+        assert_eq!(network.simulate_with(1, 100, &[3, 4], |_, n| n), 10);
+    }
 
     #[test]
     fn failed_commit_preserves_bandwidth() {
