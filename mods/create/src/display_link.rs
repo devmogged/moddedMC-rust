@@ -60,7 +60,7 @@ pub(crate) fn publish(registry: &mut Registry<'_>) -> Result<(), RegistrationErr
     }
 }
 
-fn valid_resource_id(value: &str) -> bool {
+pub(crate) fn valid_resource_id(value: &str) -> bool {
     let Some((namespace, path)) = value.split_once(':') else {
         return false;
     };
