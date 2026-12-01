@@ -71,7 +71,11 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 ## Quark paper lanterns (issue #270; pending manual execution)
 
-- Craft a lantern from six paper, two bamboo and a glowstone dust; decorate with a sapling. Place singly and stacked, compare the paper textures, post/body collision, light level 15 and propagation, axe mining, bass note, snow map color and sound against Quark 4.1-489. Check drops and restart. Bot verified both recipes, placement, loot and persistence; generated pack includes the two exact collision boxes. Fire behavior needs #279, paper walls #354, and official-client visuals and light remain pending.
+- Craft a lantern from six paper, two bamboo and a glowstone dust; decorate with a sapling. Place singly and stacked, compare the paper textures, post/body collision, light level 15 and propagation, axe mining, bass note, snow map color and sound against Quark 4.1-489. Check drops and restart. Bot verified both recipes, placement, loot and persistence; generated pack includes the two exact collision boxes. Fire behavior needs #279, and official-client visuals and light remain pending.
+
+## Quark paper walls (issue #270; pending manual execution)
+
+- Supply the released Quark jar, Create jar if present, and matching 26.3 Java client jar in MODDEDMC_ASSET_JARS. Craft all three paper walls, place every connected mask singly and with mixed paper, glass panes, iron bars, Create panes and solid blocks. Verify reciprocal connections, waterlogging, axe mining, drops, collision, texture seams and rotational UVs, shading and reconnect/restart. Compare the cutout layer with the released mod and check the fire behavior when #279 is implemented. Protocol scenarios verified all masks, display IDs, mixed connections, crafting, loot and persistence; generated composite geometry was inspected, but real-client rendering and collision remain pending.
 
 ## Quark celebratory lamps (issue #270; checkpoint, pending manual execution)
 

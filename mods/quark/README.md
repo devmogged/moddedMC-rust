@@ -369,13 +369,41 @@ The generated resource pack contains both released models and their
 textures, distinct carrier variants, and both exact two-box collision
 descriptors, without missing-asset warnings. Manual visual/collision/light
 checks remain pending. Fire behavior (flammability 30, spread 60) needs
-#279; paper walls need #354, bamboo mats are a separate slice, and module
+#279; bamboo mats are a separate slice, and module
 configuration is not yet ported.
 
 SHA-256: DLL `48E1CA7F7FC1773099D7092307FC7DF7BD48C962FC1A605BE8D4DAE8C6ECD9D3`,
 MMC `5F4CE4FDA837103FB6A9F063C01766496771EB21A603CCBF8BDAB3F5BAA984B4`,
 scenario `D5680F85E7DC7BAF15E683130173361A39B65E623DBFBB01851427770A76D735`,
 log `C82F4B36801C0BA8A3A1D482EC3D90977DF4AE02E99D0DE8DDFE5A8E4EF525D4`.
+
+## Paper walls
+
+Three released paper wall families add 96 native pane states, three crafting
+recipes and three loot tables. Native pane membership is derived from the
+complete physical state set rather than glass or metal tags, so the paper
+walls connect reciprocally to native and vanilla panes and bars while
+remaining axe-mined paper. The shared display carrier leaves Create's
+dedicated pane carriers available. Boolean multipart conditions and inherited
+vanilla geometry use the local matching Java client jar; no vanilla template
+files are bundled in the mod. Fire spread/flammability remains #279, exact
+render layer remains #400 and official-client validation is pending.
+
+Fresh `quark-paper-decor.txt` passed all five recipes, ingredient
+conservation, waterlogging, mixed native and vanilla connections, loot and
+restart. Fresh `quark-paper-panes-mixed.txt` passed all 16 connection masks
+with Quark, Create and vanilla neighbors, corresponding overlay IDs, correct
+material-tag isolation and restart. Combined pack inspection confirmed all
+48 composite item models and all 27 oriented parts from the local 26.3 client
+templates. The combined startup required #454's stair carrier replacement
+isolation. Host tests passed 58/58.
+
+Engine fork `4aa8338928acf72b7ab7f951399c85ca1a417a0f`, server SHA-256
+`5BD11A2CD171E172E3C73E573D57240E43D22FAC1F88562636AAA732D4C17DBC`,
+Quark MMC `55E2A20138038CAECA7B812218B1C1C32D31DC505DA0DBEE9B9492DE8A6139D1`,
+Create MMC `F4EB09241CF67783B873AD81D9100654DA119BB44D2579DCFEAFA5B2556F0ED7`,
+mixed scenario `4EEEBA4F60A5F1BC150BC0457881CF13A2A45A57B335DDB1B5FDEA1790ED4013`,
+log `7159D53020C11FFAEA9C5293B4916770197CB891FD31EC9BEC19641085FF74CD`.
 
 ## Celebratory lamps
 
