@@ -839,6 +839,22 @@ static PENDING: Mutex<Pending> = Mutex::new(Pending {
     redstone: BTreeMap::new(),
 });
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
+
+pub(crate) fn staged_item(reg: &crate::Staging<'_>, id: &str) -> bool {
+    reg.content.iter().any(|entry| entry.id == id)
+        || reg.content_items.iter().any(|entry| entry.id == id)
+}
+
+pub(crate) fn known_item(reg: &crate::Staging<'_>, id: &str) -> bool {
+    if Item::from_registry_key(id).is_some_and(|item| item != &Item::AIR)
+        || staged_item(reg, id)
+    {
+        return true;
+    }
+    let pending = lock(&PENDING);
+    pending.blocks.iter().any(|(_, entry)| entry.id == id)
+        || pending.items.iter().any(|(_, entry)| entry.id == id)
+}
 static WORLDS: LazyLock<Mutex<HashMap<Uuid, WorldState>>> = LazyLock::new(Mutex::default);
 
 #[derive(Default)]

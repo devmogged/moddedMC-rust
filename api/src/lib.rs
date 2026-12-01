@@ -49,6 +49,7 @@ pub mod saved_data;
 pub mod services;
 pub mod stacks;
 pub mod tags;
+pub mod wandering_trades;
 pub mod weathering_copper;
 pub mod world;
 mod worldgen_groups;

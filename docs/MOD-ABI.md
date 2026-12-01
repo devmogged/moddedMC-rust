@@ -444,6 +444,31 @@ The song specifies `sound_event` (a compound containing `sound_id` and an option
 matching datapack entry supplies the synced song ID for position-specific
 jukebox playback and ejection. Ship the referenced sound in the resource pack.
 
+## Compostability and wandering trader pools
+
+The pre-world interface `moddedmc:compostability` v1 starts with its byte size
+and exposes `register(Reg, Str, f32) -> i32`. Register a custom item or block
+item after adding its definition in the same registration transaction. The
+chance must be finite and between zero and one inclusive; repeated definitions
+are rejected. The native composter uses this probability for both player and
+hopper input, including vanilla's guaranteed first layer. This is a
+server-side value, not a vanilla wire component, so probabilities such as
+0.9 remain exact. Other items retain their vanilla component behavior.
+Require it via `items::require_compostability()`.
+
+The pre-world interface `moddedmc:wandering_trades` v1 starts with its byte
+size and exposes `register(Reg, *const WanderingTradeDefinition) -> i32`.
+Use `wandering_trades::require()` and register after defining any custom items
+used in the trade. Cost and result item IDs and nonzero counts, max uses,
+experience, and a finite nonnegative price multiplier describe one fixed
+offer; pool 0 adds to common trades and pool 1 adds to uncommon trades.
+Offers join the native pool (including datapack replacements) before its
+normal random sampling; they do not add extra guaranteed offers or replace
+vanilla offers. Counts must fit the respective item stack limits; offers
+whose items or counts cannot resolve when a trader generates offers are
+omitted. Existing saved offers are unaffected. Both interfaces commit only
+after successful mod registration.
+
 The appended `moddedmc:block_world` v1 field `is_thundering(world)` reads the
 world's thunder state. Require `WorldExtension::Weather` before using it.
 `dimension_id(world)` returns the loaded world's static dimension identifier.

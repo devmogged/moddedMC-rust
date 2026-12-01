@@ -49,6 +49,7 @@ mod services;
 mod stacks;
 mod stats;
 mod tags;
+mod trade_compost;
 mod worldgen_groups;
 mod worldgen_lookup;
 
@@ -179,6 +180,7 @@ pub struct Staging<'a> {
     loot_pools: Option<container_loot::PoolCallback>,
     crafting_finishers: Vec<(String, abi::CraftingFinishFn)>,
     custom_effects: Vec<custom_effects::Registration>,
+    trade_compost: trade_compost::Registration,
 }
 
 /// Occupied tick phases only, so a long interval costs nothing for phases nobody uses.
@@ -593,6 +595,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         loot_pools,
         crafting_finishers,
         custom_effects,
+        trade_compost,
     ) = {
         let registry = read(&HOST.registry);
         let mut staging = Staging {
@@ -622,6 +625,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             loot_pools: None,
             crafting_finishers: Vec::new(),
             custom_effects: Vec::new(),
+            trade_compost: trade_compost::Registration::default(),
         };
         let result = module.register(&mut staging);
         (
@@ -650,6 +654,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.loot_pools,
             staging.crafting_finishers,
             staging.custom_effects,
+            staging.trade_compost,
         )
     };
     let result = match result {
@@ -700,6 +705,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     container_loot::register(loot_pools);
     crafting::register_finishers(module.id, crafting_finishers);
     custom_effects::commit(custom_effects);
+    trade_compost::commit(trade_compost);
     lock(&HOST.commands).push(PendingCommands {
         module,
         legacy: commands,
