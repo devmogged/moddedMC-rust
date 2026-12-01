@@ -733,6 +733,15 @@ downwards, including insufficient items, obstruction and player collision.
 Compare connected textures, goggles and the release's quieter extra placement
 sounds; native fresh/restart tests verify four-item debit and FE conservation.
 
+Network and storage configuration: use the fixtures under
+`tests/fixtures/createaddition-{wire,accumulator,pei}-config`. Link the
+20-block small and 40-block large wire pairs, check the powered light, and
+restart. Verify the configured accumulator capacity and formation limits in
+goggles and on a moving contraption, and compare docked interface animation
+at the configured rate. Automated scenarios verify the server's links,
+capacity, FE conservation and restart; visual feedback, exact center-support
+shape handling and support-loss behavior remain unchecked or incomplete.
+
 Servo: place it facing each axis, use a wrench to rotate its facing and roll,
 and compare the four side settings and the rear RPM control to the release.
 Power it with FE and apply unequal redstone strengths to opposite limit faces;
@@ -901,3 +910,7 @@ value-box appearance and feedback sounds remain client checks.
 
 - With a stock Java 26.3 client, compare the idle/reset compass needle to a vanilla compass, select a biome or structure, and check that the found compass points to its actual location. Restart and change dimensions; the tracker retains the original dimension and the dialog must not advertise a same-coordinate target in the new world. Verify the resource pack models and needle animation, dialog pagination, group navigation, and result messages. Protocol scenarios validate target, component presence/absence, menu tokens and restart.
 - Set Nature's per-biome cost to three levels and Explorer's group and member costs to two and one/three levels. Verify the displayed cost, insufficient-funds refusal, XP debit once per accepted search, creative exemption, wear only on success, and a fresh stack after repair. The paid-search bot fixtures passed across restart. Graphical durability remains unimplemented; permission-checked teleport and global registry metadata remain outstanding.
+
+## CEI printer (issue #69; pending manual execution)
+
+- With Fabric 2.5.4 assets, place a printer facing each horizontal direction over a depot, click a named name tag in the front ghost slot (should retain the original), feed an iron ingot, and compare tank rendering, print head timing, sound and label. Supply 9 mB ordinary XP, then refill to 21 mB; expect exactly one renamed ingot and 11 mB remaining across restart. The headless scenario verifies name, template, fluid and restart; client appearance and other printing modes are pending.

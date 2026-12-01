@@ -393,10 +393,11 @@ fn capacity(spec: StorageSpec, width: u8, height: u8) -> Option<i32> {
     if !(1..=spec.max_width).contains(&width) || !(1..=spec.max_height).contains(&height) {
         return None;
     }
-    spec.capacity_per_block
-        .checked_mul(i32::from(width).pow(2))?
-        .checked_mul(i32::from(height))
-        .filter(|&n| n > 0)
+    (spec.capacity_per_block >= 0).then(|| {
+        spec.capacity_per_block
+            .saturating_mul(i32::from(width).pow(2))
+            .saturating_mul(i32::from(height))
+    })
 }
 
 unsafe extern "C" fn declare_storage(id: abi::Str, spec: StorageSpec) -> bool {
@@ -478,9 +479,9 @@ impl Group {
         let width = u8::try_from(number("Size", 1)?).ok()?;
         let height = u8::try_from(number("Height", 1)?).ok()?;
         let capacity = capacity(spec, width, height)?;
-        if number("EnergyCapacity", capacity)? != capacity {
-            return None;
-        }
+        // Capacity is derived from the current mod configuration. The saved
+        // value is metadata and may be stale after an operator changes it.
+        let _saved_capacity = number("EnergyCapacity", capacity)?;
         let energy = match tag.get("EnergyContent") {
             None if width == 1 && height == 1 => 0,
             Some(Value::Compound(energy)) => match energy.get("energy") {
@@ -489,10 +490,10 @@ impl Group {
             },
             _ => return None,
         };
-        (0..=capacity).contains(&energy).then_some(Self {
+        (energy >= 0).then_some(Self {
             width,
             height,
-            energy,
+            energy: energy.min(capacity),
             capacity,
         })
     }
@@ -790,6 +791,48 @@ mod tests {
         assert_eq!(energy(&blocks), 7_500_000);
         blocks.block_list.pop();
         assert_eq!(move_energy(&mut blocks, 1, false, false), 0);
+    }
+
+    #[test]
+    fn changed_storage_capacity_recomputes_and_clamps_saved_energy() {
+        let blocks = fixture();
+        let root = pos([0, 0, 0]);
+        let tag = blocks
+            .block_list
+            .iter()
+            .find(|block| pos(block.local_pos()) == root)
+            .and_then(|block| block.nbt.as_ref())
+            .unwrap();
+
+        let expanded = Group::read(
+            tag,
+            StorageSpec {
+                capacity_per_block: 3_000_000,
+                max_width: 8,
+                max_height: 8,
+            },
+        )
+        .unwrap();
+        assert_eq!(expanded.capacity, 12_000_000);
+        assert_eq!(expanded.energy, 7_500_000);
+
+        let reduced = Group::read(
+            tag,
+            StorageSpec {
+                capacity_per_block: 1_000_000,
+                max_width: 8,
+                max_height: 8,
+            },
+        )
+        .unwrap();
+        assert_eq!(reduced.capacity, 4_000_000);
+        assert_eq!(reduced.energy, 4_000_000);
+        let mut rewritten = tag.clone();
+        reduced.write(&mut rewritten);
+        assert_eq!(
+            rewritten.get("EnergyCapacity"),
+            Some(&Value::Int(4_000_000))
+        );
     }
 
     #[test]
