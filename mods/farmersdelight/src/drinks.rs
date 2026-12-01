@@ -14,7 +14,7 @@ use moddedmc_api::{
 use rand::seq::IndexedRandom;
 
 const MELON_JUICE: &str = "farmersdelight:melon_juice";
-const MILK_BOTTLE: &str = "farmersdelight:milk_bottle";
+pub(super) const MILK_BOTTLE: &str = "farmersdelight:milk_bottle";
 const CARRIER: &str = "minecraft:paper";
 static INTERACTION: OnceLock<Interaction> = OnceLock::new();
 static MOBS: OnceLock<Mobs> = OnceLock::new();
