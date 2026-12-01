@@ -1,0 +1,56 @@
+# Reciprocal wire visuals are transient, unique, rebuilt after restart and
+# removed with the actual link. Test both connector and street-light anchors.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2832.5 301 2830.5
+await-cmd 30 ^Test passed && execute if loaded 2827 300 2827 if loaded 2838 305 2838
+wait 5
+cmd fill 2827 300 2827 2838 300 2838 minecraft:stone
+cmd fill 2827 301 2827 2838 305 2838 minecraft:air
+await 30 Successfully filled|No blocks were filled
+wait 2
+cmd setblock 2830 301 2832 create_new_age:electrical_connector[facing=up,mode=inert]
+cmd setblock 2834 301 2832 create_new_age:electrical_connector[facing=up,mode=inert]
+cmd setblock 2832 301 2834 create_new_age:street_light[light_level=0,mode=inert]
+await-cmd 10 ^Test passed && execute if block 2830 301 2832 create_new_age:electrical_connector if block 2834 301 2832 create_new_age:electrical_connector if block 2832 301 2834 create_new_age:street_light
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create_new_age:copper_wire 2
+await 10 Replaced a slot on tester
+bot hotbar 0
+bot use 2830 301 2832 up
+wait 0.5
+bot use 2834 301 2832 up
+await-cmd 8 block data: "COPPER"$ && data get block 2830 301 2832 connections[0].wire
+await-cmd 10 ^Test passed\. Count: 8$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/parts/wire/copper"}}}]
+wait 3
+await-cmd 5 ^Test passed\. Count: 8$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/parts/wire/copper"}}}]
+cmd item replace entity tester hotbar.0 with create_new_age:overcharged_diamond_wire 1
+await 10 Replaced a slot on tester
+bot use 2830 301 2832 up
+wait 0.5
+bot use 2832 301 2834 up
+await-cmd 10 ^Test passed\. Count: 6$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/parts/wire/overcharged_diamond"}}}]
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 15 ^Test passed\. Count: 8$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/parts/wire/copper"}}}]
+await-cmd 10 ^Test passed\. Count: 6$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/parts/wire/overcharged_diamond"}}}]
+cmd setblock 2834 301 2832 minecraft:air
+await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/parts/wire/copper"}}}]
+await-cmd 10 ^Test passed\. Count: 6$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/parts/wire/overcharged_diamond"}}}]
+cmd setblock 2832 301 2834 minecraft:air
+await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/parts/wire/overcharged_diamond"}}}]
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/parts/wire/copper"}}}] unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/parts/wire/overcharged_diamond"}}}]
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop

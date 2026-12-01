@@ -41,6 +41,14 @@ impl Topology {
         self.graph.tick();
     }
 
+    /// Only live, reciprocal links are rendered. Stable world positions,
+    /// rather than reusable graph IDs, identify each display group.
+    pub(crate) fn visual_edges(&self) -> impl Iterator<Item = (Pos, Pos, WireType)> + '_ {
+        self.edges.iter().filter_map(|(&(a, b), &wire)| {
+            Some((*self.positions.get(&a)?, *self.positions.get(&b)?, wire))
+        })
+    }
+
     fn allocate(&mut self) -> u32 {
         self.free_ids.pop().unwrap_or_else(|| {
             let id = self.next_id;
