@@ -76,6 +76,28 @@ released recipes, and verified both states after restart.
 Actual client textures, sounds, map color and mining timing remain to be
 compared with the original; stairs, walls and custom blocks remain separate.
 
+### Decorative stairs and walls
+
+Six stair families (480 states) and six wall families (1944 states)
+now use the host's native vanilla shape behavior. All 240 dry stair
+model variants match the pinned release's rotations, and the wall
+multipart model references match the original. The 35 additional recipes
+include the source's misnamed `stonecutter_enderstone_brick_pillar`
+recipe, which outputs a wall. The artifact audit verifies 37 block/item
+model pairs, 92 recipes, block loot and mining/wall tags.
+The source does not ship a vanilla stairs tag; no extra tag is invented.
+
+`legendary-monsters-stairs-walls.txt` passed on shared server
+`3ee0ee25c315` using the debug package (621037 bytes, SHA-256
+`4EC5B5FF23991C38971FE2DFD7DB076CE48A4C90803EA171E3D90CDBD5A3348B`)
+with seed 20261126 and port 25720. The v2 scenario verified all twelve
+registrations, stair placement/consumption, corner formation and reset,
+wet upper stairs, tall/low wall arms, pane connection, waterlogging,
+client carrier/display packets, exact wall loot, recipe unlock and
+restart. The first run used two separate startup-log assertions and
+incorrectly required an absent source tag; v2 corrected both.
+Graphical assets and actual mining timing remain manual checks.
+
 The Ancient Sandstone Shard drop, Corrupted Soul and both Somber Key parts
 now preserve their original English hover text through vanilla item lore.
 The source's rich gray/italic styling needs a richer text-component path in
