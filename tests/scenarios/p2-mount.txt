@@ -88,6 +88,8 @@ bot expect riding none
 wait 0.5
 expect \[bot\] expect riding ok none
 bot input none
+# Ground dismount must leave clear feet/head space over the solid arena floor.
+await-cmd 10 Test passed && execute at tester if block ~ ~-1 ~ minecraft:stone if block ~ ~ ~ minecraft:air if block ~ ~1 ~ minecraft:air
 cmd tp tester 1033.5 101 1025.5
 cmd damage @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},tag=mount_stegonaut,limit=1] 1000 minecraft:generic_kill
 await 30 Applied 1000 damage to (Ravager|Spider)

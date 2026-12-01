@@ -121,6 +121,16 @@ fn health_ratio(mob: Entity<'_>) -> f32 {
     )
 }
 
+// DragonSleepComponent.canSleepInCurrentEnvironment excludes recent combat
+// even when the attacker's target has already been cleared.
+fn recent_combat(world: World<'_>, mob: Entity<'_>) -> bool {
+    world.game_time().is_some_and(|now| {
+        MOBS.get()
+            .and_then(|mobs| mobs.last_hurt_by_mob(mob))
+            .is_some_and(|(_, stamp)| (0..600).contains(&now.saturating_sub(stamp)))
+    })
+}
+
 fn depth_at(world: World<'_>, at: [f64; 3], height: f64) -> bool {
     let top = at[1] + height;
     let mut pos = flight::cell([at[0], top, at[2]]);
@@ -375,12 +385,8 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         return;
     };
     let current = owner_clip(mob.id());
-    let recent_combat = world.game_time().is_some_and(|now| {
-        mobs.last_hurt_by_mob(mob)
-            .is_some_and(|(_, stamp)| (0..600).contains(&now.saturating_sub(stamp)))
-    });
     let can_sleep = ai.target(mob).is_none()
-        && !recent_combat
+        && !recent_combat(world, mob)
         && !crate::hunt::active(mob.id())
         && !reentry_blocked
         && !species_sleep_blocked(mob, name)
@@ -855,11 +861,13 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     match phase {
         goal_phase::CONTINUE => {
             let target = ai.target(mob).is_some();
+            let busy = recent_combat(world, mob) || crate::hunt::active(id);
             // DragonSleepComponent checks the actual body contact, including
             // lava, rather than the fluid at the center of the dragon's feet.
             let unsafe_fluid = mob.water_contact().is_none_or(|(wet, _, lava)| wet || lava);
             let rested = Pressure::read(mob).is_some_and(|p| p.value <= RESTED_PRESSURE);
-            if state.clip(now).is_some() && (target || ability || unsafe_fluid || !is_night || rested)
+            if state.clip(now).is_some()
+                && (target || busy || ability || unsafe_fluid || !is_night || rested)
             {
                 state.wake(now, unsafe_fluid && !target);
                 if target || unsafe_fluid {
@@ -875,6 +883,14 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 state.waking_since = None;
                 state.settled_since = None;
                 state.sleep_since = None;
+                // DragonSleepComponent applies a 40–60 tick action cooldown
+                // on the transition from waking to idle.
+                if let Some(mut pressure) = Pressure::read(mob) {
+                    pressure.delay = 40 + crate::ai::random(21) as i64;
+                    if let Ok(nbt) = fastnbt::to_bytes(&pressure) {
+                        mob.set_data(PRESSURE_DATA, &nbt);
+                    }
+                }
             }
             if target || suppressed(id, now) {
                 return false;
@@ -913,6 +929,9 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     let settled = *state.settled_since.get_or_insert(now);
                     if now.saturating_sub(settled) >= SETTLE_TICKS
                         && !crate::hunt::active(id)
+                        && !recent_combat(world, mob)
+                        && !suppressed(id, now)
+                        && ai.target(mob).is_none()
                         && !ability
                         && Pressure::read(mob).is_some_and(|p| {
                             p.ready(is_night, crate::hunger::level(mob), health_ratio(mob))

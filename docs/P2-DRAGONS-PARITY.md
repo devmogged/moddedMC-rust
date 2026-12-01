@@ -545,6 +545,11 @@ breathing fire or using an ability; Volitans cannot sleep or seek a sleep depth
 while using an ability; Varasuchus cannot sleep during phase two or an active
 ability, including at its roost. Immediate wake clears a saved command snapshot
 even after a restart has discarded the transient sleep state.
+Wild roost sleepers now observe the same 600-tick recent-attacker exclusion
+as other sleepers, including when combat ends before reaching the roost, and
+apply the released 40–60 tick action cooldown when a wake transition completes.
+The sensing scenario checks that the wake cooldown is written after the
+out-of-damage-range blast; live verification remains pending.
 [Phase-two sleep scenario](../tests/scenarios/w1-sd-sleep-phase.txt) awaits
 coordinator execution. Exact client transition timing, the released distinction
 between command and seated pose, and full native roost containment remain.
@@ -577,7 +582,9 @@ by guest boarding, owner departure and explicit seat reclaim. Pumpkin's
 `RootVehicle` restoration resolves the saved vehicle UUID and uses native
 passenger admission; restoration when another passenger occupies seat zero
 and exact collision-safe dismount placement still need host/Java oracle
-verification. The new reconnect case is pending coordinator execution.
+verification. The mount scenario also checks that Stegonaut dismounts onto
+solid ground with clear feet and head space. New assertions await coordinator
+execution.
 
 Shared perception retains the bounding-box center and time of the actual
 clear vision sample (release `DragonTargetMemory.observeVisible`); a cached

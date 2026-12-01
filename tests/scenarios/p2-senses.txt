@@ -111,6 +111,9 @@ await 10 Summoned new Primed TNT
 await-cmd 30 has the following entity data: "animation.varasuchus.wake_up" && execute at @e[tag=sense_sleeper,limit=1] as @e[type=minecraft:item_display,distance=..8] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
 cmd data get entity @e[tag=sense_sleeper,limit=1] Health
 await 10 Ravager has the following entity data: 200(?:\.0)?f
+# Wake animation completion must start the action cooldown, not allow an
+# immediate new sleep attempt. The timer is persisted alongside pressure.
+await-cmd 30 Ravager has the following entity data: [1-6][0-9]L$ && data get entity @e[tag=sense_sleeper,limit=1] data."saintsdragons:sleep".delay
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop
