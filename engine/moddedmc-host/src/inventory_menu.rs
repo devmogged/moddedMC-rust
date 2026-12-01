@@ -700,6 +700,7 @@ mod registration_tests {
             player_actions: Vec::new(),
             equipment: Vec::new(),
             item_destroyed: None,
+            item_loss: None,
             disabled_structure_sets: Vec::new(),
             loot_pools: None,
             crafting_finishers: Vec::new(),

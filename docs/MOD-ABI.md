@@ -1217,6 +1217,11 @@ at startup when the corresponding group is mandatory.
   the engine claims the stack. It receives the borrowed world, complete saved stack NBT
   including item identity and components, and the damage-type registry key or `despawn`.
   Pickup, merging, explicit discard and chunk unload do not invoke it.
+- `EntitiesExtension::ItemLoss` requires `on_item_loss(Reg, ItemLossFn) -> i32`
+  (byte 608). The read-only callback receives saved dropped-stack NBT and the damage
+  registry key, `despawn` or `void`. Returning true vetoes the native damage or
+  removal before it occurs. Pickup, merging, explicit discard and unloading are
+  unaffected. This is not a replacement for durable ownership transactions.
 - `Entity::attribute_value(id)` reads the computed living attribute, including
   modifiers. Invalid IDs and nonliving entities return `None`.
 - `Entity::ticks_frozen()` and `Entity::set_ticks_frozen(ticks)` read and write

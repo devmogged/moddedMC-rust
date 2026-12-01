@@ -890,6 +890,27 @@ fn has_bag(entity: Entity<'_>, id: u64, tier: u8) -> bool {
         tier,
     )
 }
+
+fn everlasting(store: &Store, raw: &[u8]) -> bool {
+    let Some((id, tier)) = single_bag(raw) else {
+        return false;
+    };
+    store.bags.get(&id).is_some_and(|bag| {
+        bag.valid()
+            && bag.tier <= tier
+            && bag.upgrades.iter().flatten().any(|stack| {
+                single_item_id(stack).as_deref()
+                    == Some("sophisticatedbackpacks:everlasting_upgrade")
+            })
+    })
+}
+
+fn item_loss(world: World<'_>, raw: &[u8], _cause: &str) -> bool {
+    if single_bag(raw).is_none() {
+        return false;
+    }
+    read(world).is_some_and(|store| everlasting(&store, raw))
+}
 fn unique_carrier(stacks: impl IntoIterator<Item = Vec<u8>>, id: u64, tier: u8) -> bool {
     // Count even malformed duplicates, but never authorize one as the carrier.
     let mut matching = stacks
@@ -1499,6 +1520,7 @@ impl Mod for Backpacks {
         entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::Player)?;
         entities.require_extension(EntitiesExtension::PlayerInventory)?;
+        entities.require_extension(EntitiesExtension::ItemLoss)?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
         interaction::require()?.require_extension(InteractionExtension::ImmediateItemUse)?;
@@ -1519,6 +1541,7 @@ impl Mod for Backpacks {
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
         let _ = KEY.set(host.saved.register(reg, "backpacks")?);
+        host.entities.on_item_loss(reg, item_loss)?;
         let _ = KIND.set(
             host.menus
                 .register(reg, changed, action, valid, accepts, route)?,
@@ -1627,6 +1650,29 @@ moddedmc_api::export_mod!(Backpacks);
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn everlasting_requires_a_valid_identified_bag_with_the_upgrade() {
+        let mut store = Store::default();
+        let raw = identified("sophisticatedbackpacks:backpack", 1);
+        store.bags.insert(1, Bag::new(0));
+        assert!(!everlasting(&store, &raw));
+        store.bags.get_mut(&1).unwrap().upgrades[0] =
+            marker("sophisticatedbackpacks:everlasting_upgrade");
+        assert!(everlasting(&store, &raw));
+        assert!(!everlasting(
+            &store,
+            &identified("sophisticatedbackpacks:backpack", 2)
+        ));
+        assert!(!everlasting(
+            &store,
+            &marker("sophisticatedbackpacks:backpack").unwrap()
+        ));
+        let mut fields = stack_fields(&raw).unwrap();
+        fields.insert("count".into(), Value::Int(2));
+        assert!(!everlasting(&store, &fastnbt::to_bytes(&fields).unwrap()));
+        store.bags.get_mut(&1).unwrap().upgrades.clear();
+        assert!(!everlasting(&store, &raw));
+    }
     #[test]
     fn upgrade_recipe_transitions_keep_components_and_match_resource_ids() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

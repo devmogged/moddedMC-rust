@@ -529,7 +529,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, on_damage_rejected), 584);
         assert_eq!(offset_of!(EntitiesV1, perception_state), 592);
         assert_eq!(offset_of!(EntitiesV1, water_contact), 600);
-        assert_eq!(size_of::<EntitiesV1>(), 608);
+        assert_eq!(offset_of!(EntitiesV1, on_item_loss), 608);
+        assert_eq!(size_of::<EntitiesV1>(), 616);
         assert_eq!(offset_of!(PlayerFallState, movement), 8);
         assert_eq!(size_of::<PlayerFallState>(), 32);
         assert_eq!(offset_of!(InteractionV1, on_vanilla_use_on_block), 104);
@@ -1384,6 +1385,8 @@ pub struct EntitiesV1 {
     /// Native body water contact (bit 0), underwater including eye immersion (bit 1),
     /// and body lava contact (bit 2). Negative for an invalid entity.
     pub water_contact: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Veto native item damage, age despawn or void removal before mutation.
+    pub on_item_loss: unsafe extern "C" fn(Reg, ItemLossFn) -> i32,
 }
 
 #[repr(C)]
@@ -1412,6 +1415,8 @@ pub type DamageRejectedFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);
 
 /// Saved stack NBT, and the damage-type registry key or "despawn".
 pub type ItemDestroyedFn = unsafe extern "C" fn(WorldRef, Str, Str);
+/// Saved stack NBT and a damage registry key, "despawn" or "void". True vetoes.
+pub type ItemLossFn = unsafe extern "C" fn(WorldRef, Str, Str) -> bool;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
