@@ -18,6 +18,7 @@ mod request;
 mod settings;
 mod special;
 mod stack;
+mod storage_policy;
 
 mod task;
 mod transfer;
@@ -69,6 +70,17 @@ const DESTRUCTOR_PICKUP: u64 = 510;
 const DETECTOR_MODE: u64 = 511;
 const SORTING_TYPE: u64 = 512;
 const SORTING_DIRECTION: u64 = 513;
+const STORAGE_ACCESS: u64 = 1600;
+const STORAGE_FILTER: u64 = 1601;
+const STORAGE_FUZZY: u64 = 1602;
+const STORAGE_VOID: u64 = 1603;
+const STORAGE_REDSTONE: u64 = 1604;
+const STORAGE_INSERT_UP: u64 = 1605;
+const STORAGE_INSERT_DOWN: u64 = 1606;
+const STORAGE_EXTRACT_UP: u64 = 1607;
+const STORAGE_EXTRACT_DOWN: u64 = 1608;
+const STORAGE_CLEAR: u64 = 1609;
+const STORAGE_REMOVE: u64 = 1610;
 const REMOVE_UPGRADE: u64 = 1500;
 const DETECTOR_STEP: u64 = 1510;
 const EXTERNAL_ALLOW: u64 = 600;
@@ -524,6 +536,164 @@ fn indicator(id: &str) -> Option<Vec<u8>> {
     .ok()
 }
 
+fn storage_controls(
+    world: World<'_>,
+    site: Pos,
+    slots: &mut [Option<Vec<u8>>],
+    controls: &mut Vec<Control>,
+) -> bool {
+    use storage_policy::{Access, Redstone};
+    let Some(policy) = storage_policy::load(world, site) else {
+        return false;
+    };
+    for index in 0..storage_policy::SLOTS {
+        slots[9 + index] = policy.filters.get(index).map(|filter| filter.raw.clone());
+        controls.push(Control {
+            slot: (9 + index) as u8,
+            tag: STORAGE_REMOVE + index as u64,
+        });
+    }
+    let buttons = [
+        (
+            36,
+            STORAGE_INSERT_UP,
+            "minecraft:gold_nugget",
+            format!("Insert priority + ({})", policy.insert_priority),
+        ),
+        (
+            37,
+            STORAGE_INSERT_DOWN,
+            "minecraft:iron_nugget",
+            format!("Insert priority - ({})", policy.insert_priority),
+        ),
+        (
+            38,
+            STORAGE_EXTRACT_UP,
+            "minecraft:gold_nugget",
+            format!("Extract priority + ({})", policy.extract_priority),
+        ),
+        (
+            39,
+            STORAGE_EXTRACT_DOWN,
+            "minecraft:iron_nugget",
+            format!("Extract priority - ({})", policy.extract_priority),
+        ),
+        (
+            45,
+            STORAGE_FILTER,
+            if policy.allowlist {
+                "minecraft:lime_dye"
+            } else {
+                "minecraft:red_dye"
+            },
+            if policy.allowlist {
+                "Allow list"
+            } else {
+                "Block list"
+            }
+            .into(),
+        ),
+        (
+            46,
+            STORAGE_ACCESS,
+            match policy.access {
+                Access::Both => "minecraft:chest",
+                Access::Insert => "minecraft:hopper",
+                Access::Extract => "minecraft:dropper",
+            },
+            policy.access.name().into(),
+        ),
+        (
+            47,
+            STORAGE_FUZZY,
+            if policy.fuzzy {
+                "minecraft:lime_dye"
+            } else {
+                "minecraft:gray_dye"
+            },
+            format!("Fuzzy mode: {}", if policy.fuzzy { "On" } else { "Off" }),
+        ),
+        (
+            48,
+            STORAGE_VOID,
+            if policy.void_excess && policy.allowlist {
+                "minecraft:lava_bucket"
+            } else {
+                "minecraft:bucket"
+            },
+            format!(
+                "Void excess: {}",
+                if policy.void_excess && policy.allowlist {
+                    "On (allowed items)"
+                } else {
+                    "Off"
+                }
+            ),
+        ),
+        (
+            49,
+            STORAGE_REDSTONE,
+            match policy.redstone {
+                Redstone::Ignore => "minecraft:lever",
+                Redstone::High => "minecraft:redstone_torch",
+                Redstone::Low => "minecraft:redstone",
+            },
+            policy.redstone.name().into(),
+        ),
+        (
+            53,
+            STORAGE_CLEAR,
+            "minecraft:barrier",
+            "Clear filters".into(),
+        ),
+    ];
+    for (slot, tag, icon, label) in buttons {
+        slots[slot] = Stack::of(icon).and_then(|icon| decorated(&icon, Some(&label), &[], false));
+        controls.push(Control {
+            slot: slot as u8,
+            tag,
+        });
+    }
+    true
+}
+
+fn storage_action(api: Runtime, ctx: &Action<'_>, site: Pos) -> bool {
+    let tag = ctx.tag;
+    if !(STORAGE_ACCESS..STORAGE_REMOVE + storage_policy::SLOTS as u64).contains(&tag) {
+        return false;
+    }
+    if (STORAGE_REMOVE..STORAGE_REMOVE + storage_policy::SLOTS as u64).contains(&tag) {
+        let index = (tag - STORAGE_REMOVE) as usize;
+        return cursor_ghost(&api, ctx).is_some_and(|held| {
+            storage_policy::update(ctx.world, site, |policy| {
+                policy.set_filter(index, held.as_ref())
+            })
+        });
+    }
+    storage_policy::update(ctx.world, site, |policy| {
+        match tag {
+            STORAGE_ACCESS => policy.access = policy.access.next(),
+            STORAGE_FILTER => policy.allowlist = !policy.allowlist,
+            STORAGE_FUZZY => policy.fuzzy = !policy.fuzzy,
+            STORAGE_VOID => policy.void_excess = !policy.void_excess,
+            STORAGE_REDSTONE => policy.redstone = policy.redstone.next(),
+            STORAGE_INSERT_UP => policy.insert_priority = policy.insert_priority.saturating_add(1),
+            STORAGE_INSERT_DOWN => {
+                policy.insert_priority = policy.insert_priority.saturating_sub(1)
+            }
+            STORAGE_EXTRACT_UP => {
+                policy.extract_priority = policy.extract_priority.saturating_add(1)
+            }
+            STORAGE_EXTRACT_DOWN => {
+                policy.extract_priority = policy.extract_priority.saturating_sub(1)
+            }
+            STORAGE_CLEAR => return !std::mem::take(&mut policy.filters).is_empty(),
+            _ => return false,
+        }
+        true
+    })
+}
+
 /// Whether the block still matches what its menu showed. A running Autocrafter
 /// rewrites its tasks and lock state every tick, so only its settings count;
 /// other menus need the exact NBT.
@@ -655,22 +825,8 @@ fn stored(
     net: &Network,
     mut visit: impl FnMut(&Stack, u64) -> bool,
 ) -> Option<()> {
-    for &site in &net.drives {
-        for item in disk::load(world, site)?.records() {
-            if !visit(&item.sample, item.count) {
-                return Some(());
-            }
-        }
-    }
-    for &site in &net.storage_blocks {
-        let mut state = [content::UNLOADED_STATE];
-        if !world.read(&[site], &mut state) {
-            return None;
-        }
-        let (def, _) = blocks::kind(api.content, state[0])?;
-        let tier = disk::Tier::from_block(def.id)?;
-        let storage = disk::load_block(world, site, tier)?;
-        for item in &storage.items {
+    for target in storage_policy::targets(api, world, net, false)? {
+        for item in target.records(world)? {
             if !visit(&item.sample, item.count) {
                 return Some(());
             }
@@ -817,10 +973,29 @@ fn show_view(
                     });
                 }
             }
+            if !storage_controls(world, site, &mut slots, &mut controls) {
+                return false;
+            }
             format!(
                 "Disk Drive - {} / {} items",
                 storage.used(),
                 storage.capacity()
+            )
+        }
+        Role::Storage => {
+            let Some(tier) = disk::Tier::from_block(definition.id) else {
+                return false;
+            };
+            let Some(storage) = disk::load_block(world, site, tier) else {
+                return false;
+            };
+            if !storage_controls(world, site, &mut slots, &mut controls) {
+                return false;
+            }
+            format!(
+                "Storage Block - {} / {} items",
+                storage.used(),
+                tier.capacity()
             )
         }
         Role::Importer | Role::Exporter => {
@@ -1569,6 +1744,8 @@ fn show_view(
             (PATTERN_SELECT..PATTERN_SELECT + 9).contains(&control.tag)
                 || (PROCESSING_INPUT_SELECT..PROCESSING_OUTPUT_SELECT + 9).contains(&control.tag)
                 || (STONECUTTER_INPUT..PATTERN_EDITOR_CLEAR).contains(&control.tag)
+                || (STORAGE_REMOVE..STORAGE_REMOVE + storage_policy::SLOTS as u64)
+                    .contains(&control.tag)
         })
         .fold(0u64, |mask, control| mask | 1 << control.slot);
     if ghost_slots != 0 && !api.cursor.accept(player, api.kind, id, ghost_slots) {
@@ -1760,8 +1937,15 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                     ctx.action_bar("Connect a single Controller and a Disk Drive");
                     return BlockUseResult::Success;
                 };
-                let accepted = network_insert_held(api, ctx, &net, &item);
-                ctx.action_bar(&format!("Stored {accepted} items in network storage"));
+                let (accepted, voided) = network_insert_held(api, ctx, &net, &item);
+                if voided == 0 {
+                    ctx.action_bar(&format!("Stored {accepted} items in network storage"));
+                } else {
+                    ctx.action_bar(&format!(
+                        "Stored {} items in network storage; voided {voided}",
+                        accepted - voided
+                    ));
+                }
                 return BlockUseResult::Success;
             }
             if ctx.with_item {
@@ -2063,27 +2247,41 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                 return BlockUseResult::Fail;
             };
             if let Some(item) = held {
-                let accepted = disk::update_block(ctx.world, ctx.position, tier, |cell| {
-                    let moved = cell.insert(&item, item.count);
-                    (moved > 0).then_some(moved)
-                })
-                .unwrap_or(0);
-                if !ctx.creative {
-                    ctx.stack.shrink(accepted);
+                let prepared = storage_policy::Target::at(ctx.world, ctx.position, Some(tier))
+                    .and_then(|target| target.prepare_move(ctx.world, &item, item.count, true));
+                let moved = prepared.map_or_else(
+                    storage_policy::Moved::default,
+                    |(snapshot, replacement, moved)| {
+                        if player_storage::debit_held(
+                            api,
+                            ctx,
+                            &item,
+                            moved.accepted,
+                            ctx.position,
+                            &snapshot,
+                            &replacement,
+                        ) {
+                            moved
+                        } else {
+                            storage_policy::Moved::default()
+                        }
+                    },
+                );
+                let voided = moved.accepted - moved.stored;
+                if voided == 0 {
+                    ctx.action_bar(&format!(
+                        "Stored {} items inside this Storage Block",
+                        moved.stored
+                    ));
+                } else {
+                    ctx.action_bar(&format!(
+                        "Stored {} items inside this Storage Block; voided {voided}",
+                        moved.stored
+                    ));
                 }
-                ctx.action_bar(&format!(
-                    "Stored {accepted} items inside this Storage Block"
-                ));
                 return BlockUseResult::Success;
             }
-            let Some(cell) = disk::load_block(ctx.world, ctx.position, tier) else {
-                return BlockUseResult::Fail;
-            };
-            ctx.action_bar(&format!(
-                "{} / {} items inside Storage Block",
-                cell.used(),
-                tier.capacity()
-            ));
+            let _ = show(&player, ctx.world, ctx.position, 0, Opened::AtBlock);
             BlockUseResult::Success
         }
         Role::Wireless => {
@@ -2533,7 +2731,14 @@ fn action(ctx: Action<'_>) {
             };
             let _ = show(&ctx.player, ctx.world, session.site, page, session.opened);
         }
-        Role::Drive => {
+        Role::Drive | Role::Storage => {
+            if storage_action(api, &ctx, session.site) {
+                let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
+                return;
+            }
+            if session.role == Role::Storage {
+                return;
+            }
             let Some(index) = ctx
                 .tag
                 .checked_sub(EJECT_DISK)
@@ -2824,52 +3029,16 @@ fn action(ctx: Action<'_>) {
                 return;
             }
             let count = record.total.min(64) as u32;
-            for drive in net.drives {
-                let withdrawn = disk::prepare_update(ctx.world, drive, |storage| {
-                    let taken = storage.withdraw(&record.sample, count);
-                    (taken > 0).then_some(taken)
-                });
-                let Some((snapshot, replacement, taken)) = withdrawn else {
-                    continue;
-                };
-                let Some(bytes) = record.sample.with_count(taken) else {
-                    return;
-                };
-                if !player_storage::receive(
-                    api,
-                    &ctx.player,
-                    ctx.world,
-                    drive,
-                    &snapshot,
-                    &replacement,
-                    &bytes,
-                ) {
-                    ctx.player
-                        .action_bar("Grid delivery unavailable; storage unchanged");
-                    return;
-                }
-                ctx.player
-                    .action_bar(&format!("Requested {taken} {}", record.sample.id));
-                let _ = show(
-                    &ctx.player,
-                    ctx.world,
-                    session.site,
-                    session.page,
-                    session.opened,
-                );
+            let Some(targets) = storage_policy::targets(api, ctx.world, &net, false) else {
                 return;
-            }
-            for at in net.storage_blocks {
-                let Some(tier) = storage_block_tier(api, ctx.world, at) else {
+            };
+            for target in targets {
+                let Some((snapshot, replacement, moved)) =
+                    target.prepare_move(ctx.world, &record.sample, count, false)
+                else {
                     continue;
                 };
-                let withdrawn = disk::prepare_block(ctx.world, at, tier, |cell| {
-                    let taken = cell.withdraw(&record.sample, count);
-                    (taken > 0).then_some(taken)
-                });
-                let Some((snapshot, replacement, taken)) = withdrawn else {
-                    continue;
-                };
+                let taken = moved.accepted;
                 let Some(bytes) = record.sample.with_count(taken) else {
                     return;
                 };
@@ -2877,7 +3046,7 @@ fn action(ctx: Action<'_>) {
                     api,
                     &ctx.player,
                     ctx.world,
-                    at,
+                    target.site,
                     &snapshot,
                     &replacement,
                     &bytes,
@@ -2898,7 +3067,7 @@ fn action(ctx: Action<'_>) {
                 return;
             }
             ctx.player
-                .action_bar("Item is only in external storage; direct player transfer unavailable");
+                .action_bar("No extractable digital storage has this item");
         }
         Role::Autocrafter => {
             if ctx.tag == AUTO_REMOVE_UPGRADE {
@@ -3245,36 +3414,16 @@ struct Digital<'a> {
 impl Digital<'_> {
     fn change(&self, item: &Stack, amount: u64, insert: bool) -> u64 {
         let mut done = 0u64;
-        for &drive in &self.net.drives {
+        let Some(targets) = storage_policy::targets(self.api, self.world, self.net, insert) else {
+            return 0;
+        };
+        for target in targets {
             while done < amount {
                 let want = u32::try_from(amount - done).unwrap_or(u32::MAX);
-                let moved = disk::update(self.world, drive, |storage| {
-                    let moved = if insert {
-                        storage.insert(item, want)
-                    } else {
-                        storage.withdraw(item, want)
-                    };
-                    (moved > 0).then_some(moved)
-                });
-                let Some(moved) = moved else { break };
-                done += u64::from(moved);
-            }
-        }
-        for &block in &self.net.storage_blocks {
-            let Some(tier) = storage_block_tier(self.api, self.world, block) else {
-                continue;
-            };
-            while done < amount {
-                let want = u32::try_from(amount - done).unwrap_or(u32::MAX);
-                let moved = disk::update_block(self.world, block, tier, |cell| {
-                    let moved = if insert {
-                        cell.insert(item, want)
-                    } else {
-                        cell.withdraw(item, want)
-                    };
-                    (moved > 0).then_some(moved)
-                });
-                let Some(moved) = moved else { break };
+                let moved = target.move_items(self.world, item, want, insert).accepted;
+                if moved == 0 {
+                    break;
+                }
                 done += u64::from(moved);
             }
         }
@@ -3282,15 +3431,12 @@ impl Digital<'_> {
     }
     fn stored(&self) -> Option<task::List<autocrafting::Item>> {
         let mut list = task::List::default();
-        for &drive in &self.net.drives {
-            for record in disk::load(self.world, drive)?.records() {
-                list.add(&autocrafting::Item(record.sample.clone()), record.count);
+        for target in storage_policy::targets(self.api, self.world, self.net, false)? {
+            if target.policy.access == storage_policy::Access::Insert {
+                continue;
             }
-        }
-        for &block in &self.net.storage_blocks {
-            let tier = storage_block_tier(self.api, self.world, block)?;
-            for record in &disk::load_block(self.world, block, tier)?.items {
-                list.add(&autocrafting::Item(record.sample.clone()), record.count);
+            for record in target.records(self.world)? {
+                list.add(&autocrafting::Item(record.sample), record.count);
             }
         }
         Some(list)
@@ -3815,13 +3961,22 @@ fn patterns<'a>(api: Runtime, world: World<'a>, net: &Network, crafting: bool) -
 /// ordering. Each child task claim or physical digital storage write commits
 /// with the selected player slot. A later rejected participant cannot debit
 /// the remainder of the original stack.
-fn network_insert_held(api: Runtime, ctx: &UseBlock<'_>, net: &Network, item: &Stack) -> u32 {
+fn network_insert_held(
+    api: Runtime,
+    ctx: &UseBlock<'_>,
+    net: &Network,
+    item: &Stack,
+) -> (u32, u32) {
     let Some(mut held) = player_storage::HeldDebit::new(ctx, item) else {
-        return 0;
+        return (0, 0);
     };
     let world = ctx.world;
+    let Some(targets) = storage_policy::targets(api, world, net, true) else {
+        return (0, 0);
+    };
     let key = autocrafting::Item(item.clone());
     let mut stored = 0;
+    let mut voided = 0;
     'transfer: {
         for site in autocrafters(net) {
             let amount = u64::from(held.remaining());
@@ -3846,40 +4001,20 @@ fn network_insert_held(api: Runtime, ctx: &UseBlock<'_>, net: &Network, item: &S
                 break 'transfer;
             }
         }
-        for &site in &net.drives {
+        for target in targets {
             if held.remaining() == 0 {
                 break 'transfer;
             }
-            let Some((snapshot, replacement, moved)) = disk::prepare_update(world, site, |drive| {
-                let moved = drive.insert(item, held.remaining());
-                (moved > 0).then_some(moved)
-            }) else {
-                continue;
-            };
-            if !held.commit(api, site, &snapshot, &replacement, moved) {
-                break 'transfer;
-            }
-            stored += moved;
-        }
-        for &site in &net.storage_blocks {
-            if held.remaining() == 0 {
-                break 'transfer;
-            }
-            let Some(tier) = storage_block_tier(api, world, site) else {
-                continue;
-            };
             let Some((snapshot, replacement, moved)) =
-                disk::prepare_block(world, site, tier, |cell| {
-                    let moved = cell.insert(item, held.remaining());
-                    (moved > 0).then_some(moved)
-                })
+                target.prepare_move(world, item, held.remaining(), true)
             else {
                 continue;
             };
-            if !held.commit(api, site, &snapshot, &replacement, moved) {
+            if !held.commit(api, target.site, &snapshot, &replacement, moved.accepted) {
                 break 'transfer;
             }
-            stored += moved;
+            stored += moved.stored;
+            voided += moved.accepted - moved.stored;
         }
     }
     // Root output notifications acknowledge only items already in storage.
@@ -3892,13 +4027,16 @@ fn network_insert_held(api: Runtime, ctx: &UseBlock<'_>, net: &Network, item: &S
         });
         waiting.save(world);
     }
-    item.count - held.remaining()
+    (item.count - held.remaining(), voided)
 }
 
 /// `RootStorageImpl.insert` of a non-player-owned stack: waiting tasks take their
 /// child outputs first, then count root outputs that went in. Returns how many
 /// of the stack the network took.
 fn network_insert(api: Runtime, world: World<'_>, net: &Network, item: &Stack) -> u32 {
+    let Some(targets) = storage_policy::targets(api, world, net, true) else {
+        return 0;
+    };
     let mut waiting = waiting_tasks(world, net);
     let key = autocrafting::Item(item.clone());
     let claimed = waiting.as_mut().map_or(0, |waiting| {
@@ -3908,34 +4046,17 @@ fn network_insert(api: Runtime, world: World<'_>, net: &Network, item: &Stack) -
     });
     let claimed = u32::try_from(claimed).unwrap_or(item.count);
     let mut remainder = item.count - claimed;
-    for &drive in &net.drives {
+    let mut stored = 0;
+    for target in targets {
         if remainder == 0 {
             break;
         }
-        let accepted = disk::update(world, drive, |storage| {
-            let moved = storage.insert(item, remainder);
-            (moved > 0).then_some(moved)
-        })
-        .unwrap_or(0);
-        remainder -= accepted;
-    }
-    for &at in &net.storage_blocks {
-        if remainder == 0 {
-            break;
-        }
-        let Some(tier) = storage_block_tier(api, world, at) else {
-            continue;
-        };
-        let accepted = disk::update_block(world, at, tier, |cell| {
-            let moved = cell.insert(item, remainder);
-            (moved > 0).then_some(moved)
-        })
-        .unwrap_or(0);
-        remainder -= accepted;
+        let moved = target.move_items(world, item, remainder, true);
+        remainder -= moved.accepted;
+        stored += moved.stored;
     }
     let accepted = item.count - remainder;
     if let Some(mut waiting) = waiting {
-        let stored = accepted - claimed;
         if stored > 0 {
             waiting.notify(&key, u64::from(stored), |task, item, left| {
                 task.after_insert(item, left)
@@ -3950,24 +4071,15 @@ fn network_insert(api: Runtime, world: World<'_>, net: &Network, item: &Stack) -
 /// they take all of `items`. Nothing is saved.
 fn network_accepts(api: Runtime, world: World<'_>, net: &Network, items: &[Stack]) -> bool {
     let mut left: Vec<u32> = items.iter().map(|item| item.count).collect();
-    for &drive in &net.drives {
-        let _ = disk::update(world, drive, |storage| {
-            for (item, left) in items.iter().zip(left.iter_mut()) {
-                *left -= storage.insert(item, *left);
+    let Some(targets) = storage_policy::targets(api, world, net, true) else {
+        return false;
+    };
+    for target in targets {
+        if let Some(accepted) = target.simulate_insert(world, items, &left) {
+            for (left, moved) in left.iter_mut().zip(accepted) {
+                *left -= moved;
             }
-            None::<()>
-        });
-    }
-    for &at in &net.storage_blocks {
-        let Some(tier) = storage_block_tier(api, world, at) else {
-            continue;
-        };
-        let _ = disk::update_block(world, at, tier, |cell| {
-            for (item, left) in items.iter().zip(left.iter_mut()) {
-                *left -= cell.insert(item, *left);
-            }
-            None::<()>
-        });
+        }
     }
     left.iter().all(|&left| left == 0)
 }

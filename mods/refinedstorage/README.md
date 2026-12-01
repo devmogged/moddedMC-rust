@@ -58,6 +58,18 @@ contents into a filled, tier-matched storage disk item, alongside the host's
 ordinary empty block drop. A shared custom loot hook is needed to preserve
 contents in a single storage-block item without minting a separate disk.
 
+Disk Drives and Storage Blocks expose the v3.2.1 digital storage configuration:
+independent insertion and extraction priorities, insert/extract access modes,
+allow/block lists, fuzzy item matching, overflow voiding and ignore/high/low
+redstone operation. The nine filter slots copy the cursor without consuming it.
+Insertion checks the filter, while extraction checks access mode but not the
+insertion filter; insert-only resources remain visible. Higher priorities are
+visited first in each direction. Overflow voiding is effective only in allow-list
+mode for an accepted resource; feedback separates stored and voided quantities.
+Direct held-item deposits into a Storage Block commit the held stack and storage
+entity together. Grid requests, digital autocrafting and Destructor capacity
+simulation use the same routing rules. Configuration survives restart.
+
 The **Crafting Grid** matrix holds real items, as in v3.2.1: players put
 their own items into its nine slots, the matrix is saved with the block and
 breaking the Grid drops it. It asks the host's live recipe

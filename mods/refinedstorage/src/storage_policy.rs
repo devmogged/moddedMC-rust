@@ -1,0 +1,482 @@
+//! v3.2.1 StorageConfiguration for the digital sources of a network.
+//! The source filters insertion only, keeps insert-only contents visible,
+//! and distinguishes accepted (including voided) from actually stored items.
+use crate::{
+    Runtime, disk,
+    network::Network,
+    settings::{self, Compound, Settings},
+    stack::Stack,
+    storage_block_tier,
+};
+use fastnbt::Value;
+use moddedmc_api::{
+    Pos,
+    content::{EntitySnapshot, World},
+};
+use std::cmp::Reverse;
+
+const KEY: &str = "refinedstorage_storage_policy";
+pub const SLOTS: usize = 9;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Access {
+    #[default]
+    Both,
+    Insert,
+    Extract,
+}
+
+impl Access {
+    pub fn next(self) -> Self {
+        match self {
+            Self::Both => Self::Insert,
+            Self::Insert => Self::Extract,
+            Self::Extract => Self::Both,
+        }
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Both => "Insert and extract",
+            Self::Insert => "Insert only",
+            Self::Extract => "Extract only",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Redstone {
+    #[default]
+    Ignore,
+    High,
+    Low,
+}
+
+impl Redstone {
+    pub fn next(self) -> Self {
+        match self {
+            Self::Ignore => Self::High,
+            Self::High => Self::Low,
+            Self::Low => Self::Ignore,
+        }
+    }
+    pub fn active(self, powered: bool) -> bool {
+        match self {
+            Self::Ignore => true,
+            Self::High => powered,
+            Self::Low => !powered,
+        }
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Ignore => "Ignore redstone",
+            Self::High => "High signal",
+            Self::Low => "Low signal",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Policy {
+    pub insert_priority: i32,
+    pub extract_priority: i32,
+    pub access: Access,
+    pub redstone: Redstone,
+    pub allowlist: bool,
+    pub fuzzy: bool,
+    pub void_excess: bool,
+    pub filters: Vec<Stack>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Moved {
+    pub accepted: u32,
+    pub stored: u32,
+}
+
+impl Policy {
+    pub fn add(&mut self, stack: &Stack) -> bool {
+        if self.filters.len() >= SLOTS || self.filters.iter().any(|s| s.same_item(stack)) {
+            return false;
+        }
+        let Some(one) = stack.with_count(1).and_then(|raw| Stack::parse(&raw)) else {
+            return false;
+        };
+        self.filters.push(one);
+        true
+    }
+    /// A ghost slot copies one item without consuming the cursor.
+    pub fn set_filter(&mut self, index: usize, item: Option<&Stack>) -> bool {
+        if index >= SLOTS {
+            return false;
+        }
+        let Some(item) = item else {
+            if index >= self.filters.len() {
+                return false;
+            }
+            self.filters.remove(index);
+            return true;
+        };
+        if self.filters.iter().any(|filter| filter.same_item(item)) {
+            return false;
+        }
+        if index >= self.filters.len() {
+            return self.add(item);
+        }
+        let Some(one) = item.with_count(1).and_then(|raw| Stack::parse(&raw)) else {
+            return false;
+        };
+        self.filters[index] = one;
+        true
+    }
+    fn allows(&self, item: &Stack) -> bool {
+        let found = self.filters.iter().any(|filter| {
+            if self.fuzzy {
+                filter.id == item.id
+            } else {
+                filter.same_item(item)
+            }
+        });
+        found == self.allowlist
+    }
+    fn change(&self, cell: &mut dyn Cell, item: &Stack, amount: u32, insert: bool) -> Moved {
+        if insert {
+            if self.access == Access::Extract
+                || !self.allows(item)
+                || disk::Tier::from_item(&item.id).is_some()
+            {
+                return Moved::default();
+            }
+            let stored = cell.insert(item, amount);
+            Moved {
+                accepted: if self.allowlist && self.void_excess {
+                    amount
+                } else {
+                    stored
+                },
+                stored,
+            }
+        } else {
+            if self.access == Access::Insert {
+                return Moved::default();
+            }
+            let taken = cell.withdraw(item, amount);
+            Moved {
+                accepted: taken,
+                stored: taken,
+            }
+        }
+    }
+}
+
+impl Settings for Policy {
+    fn decode(root: &Compound) -> Option<Self> {
+        let Some(raw) = root.get(KEY) else {
+            return Some(Self::default());
+        };
+        let Value::Compound(data) = raw else {
+            return None;
+        };
+        let int = |name| match data.get(name)? {
+            Value::Int(value) => Some(*value),
+            _ => None,
+        };
+        let byte = |name| match data.get(name)? {
+            Value::Byte(value) => Some(*value),
+            _ => None,
+        };
+        let flag = |name| match byte(name)? {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        };
+        let mut policy = Self {
+            insert_priority: int("insert_priority")?,
+            extract_priority: int("extract_priority")?,
+            access: match byte("access")? {
+                0 => Access::Both,
+                1 => Access::Insert,
+                2 => Access::Extract,
+                _ => return None,
+            },
+            redstone: match byte("redstone")? {
+                0 => Redstone::Ignore,
+                1 => Redstone::High,
+                2 => Redstone::Low,
+                _ => return None,
+            },
+            allowlist: flag("allowlist")?,
+            fuzzy: flag("fuzzy")?,
+            void_excess: flag("void_excess")?,
+            filters: Vec::new(),
+        };
+        let Value::List(filters) = data.get("filters")? else {
+            return None;
+        };
+        for filter in filters {
+            let Value::Compound(fields) = filter else {
+                return None;
+            };
+            let item = Stack::parse(&fastnbt::to_bytes(fields).ok()?)?;
+            if item.count != 1 || !policy.add(&item) {
+                return None;
+            }
+        }
+        Some(policy)
+    }
+    fn encode(&self, root: &mut Compound) -> Option<()> {
+        if self.filters.len() > SLOTS {
+            return None;
+        }
+        root.insert(
+            KEY.into(),
+            Value::Compound(Compound::from([
+                ("insert_priority".into(), Value::Int(self.insert_priority)),
+                ("extract_priority".into(), Value::Int(self.extract_priority)),
+                ("access".into(), Value::Byte(self.access as i8)),
+                ("redstone".into(), Value::Byte(self.redstone as i8)),
+                ("allowlist".into(), Value::Byte(i8::from(self.allowlist))),
+                ("fuzzy".into(), Value::Byte(i8::from(self.fuzzy))),
+                (
+                    "void_excess".into(),
+                    Value::Byte(i8::from(self.void_excess)),
+                ),
+                (
+                    "filters".into(),
+                    Value::List(
+                        self.filters
+                            .iter()
+                            .map(crate::upgrade::encode_installed)
+                            .collect(),
+                    ),
+                ),
+            ])),
+        );
+        Some(())
+    }
+}
+
+pub fn load(world: World<'_>, site: Pos) -> Option<Policy> {
+    settings::load(world, site)
+}
+
+pub fn update(world: World<'_>, site: Pos, change: impl FnOnce(&mut Policy) -> bool) -> bool {
+    settings::update(world, site, change)
+}
+
+/// A single drive (all its disks) or one built-in storage block.
+pub trait Cell {
+    fn insert(&mut self, item: &Stack, amount: u32) -> u32;
+    fn withdraw(&mut self, item: &Stack, amount: u32) -> u32;
+}
+
+impl Cell for disk::Drive {
+    fn insert(&mut self, item: &Stack, amount: u32) -> u32 {
+        self.insert(item, amount)
+    }
+    fn withdraw(&mut self, item: &Stack, amount: u32) -> u32 {
+        self.withdraw(item, amount)
+    }
+}
+impl Cell for disk::Disk {
+    fn insert(&mut self, item: &Stack, amount: u32) -> u32 {
+        self.insert(item, amount)
+    }
+    fn withdraw(&mut self, item: &Stack, amount: u32) -> u32 {
+        self.withdraw(item, amount)
+    }
+}
+
+pub struct Target {
+    pub site: Pos,
+    tier: Option<disk::Tier>,
+    pub policy: Policy,
+    preimage: Option<Value>,
+    state: u32,
+    incarnation: u64,
+}
+
+impl Target {
+    pub fn at(world: World<'_>, site: Pos, tier: Option<disk::Tier>) -> Option<Self> {
+        let snapshot = world.entity_snapshot(site)?;
+        let root: Compound = fastnbt::from_bytes(&snapshot.nbt).ok()?;
+        Some(Self {
+            site,
+            tier,
+            policy: Policy::decode(&root)?,
+            preimage: root.get(KEY).cloned(),
+            state: snapshot.state,
+            incarnation: snapshot.incarnation,
+        })
+    }
+    pub fn active(&self, world: World<'_>) -> bool {
+        self.policy
+            .redstone
+            .active(world.has_neighbor_signal(self.site))
+    }
+    fn matches(&self, snapshot: &EntitySnapshot) -> bool {
+        snapshot.state == self.state
+            && snapshot.incarnation == self.incarnation
+            && fastnbt::from_bytes::<Compound>(&snapshot.nbt)
+                .ok()
+                .is_some_and(|root| root.get(KEY) == self.preimage.as_ref())
+    }
+    fn prepare<R>(
+        &self,
+        world: World<'_>,
+        change: impl FnOnce(&mut dyn Cell) -> Option<R>,
+    ) -> Option<(EntitySnapshot, Vec<u8>, R)> {
+        if !self.active(world) {
+            return None;
+        }
+        let edit = match self.tier {
+            None => disk::prepare_update(world, self.site, |drive| change(drive)),
+            Some(tier) => disk::prepare_block(world, self.site, tier, |disk| change(disk)),
+        }?;
+        self.matches(&edit.0).then_some(edit)
+    }
+    pub fn prepare_move(
+        &self,
+        world: World<'_>,
+        item: &Stack,
+        amount: u32,
+        insert: bool,
+    ) -> Option<(EntitySnapshot, Vec<u8>, Moved)> {
+        self.prepare(world, |cell| {
+            let moved = self.policy.change(cell, item, amount, insert);
+            (moved.accepted > 0).then_some(moved)
+        })
+    }
+    pub fn move_items(&self, world: World<'_>, item: &Stack, amount: u32, insert: bool) -> Moved {
+        self.prepare_move(world, item, amount, insert)
+            .filter(|(snapshot, replacement, _)| {
+                world.compare_entity(self.site, snapshot, replacement)
+            })
+            .map_or_else(Moved::default, |(_, _, moved)| moved)
+    }
+    /// Simulate a batch on one working copy so capacity is shared across the items.
+    pub fn simulate_insert(
+        &self,
+        world: World<'_>,
+        items: &[Stack],
+        remaining: &[u32],
+    ) -> Option<Vec<u32>> {
+        self.prepare(world, |cell| {
+            Some(
+                items
+                    .iter()
+                    .zip(remaining)
+                    .map(|(item, amount)| self.policy.change(cell, item, *amount, true).accepted)
+                    .collect(),
+            )
+        })
+        .map(|(_, _, amounts)| amounts)
+    }
+    pub fn records(&self, world: World<'_>) -> Option<Vec<disk::Record>> {
+        if !self.active(world) {
+            return Some(Vec::new());
+        }
+        let snapshot = world.entity_snapshot(self.site)?;
+        if !self.matches(&snapshot) {
+            return None;
+        }
+        let root = fastnbt::from_bytes::<Compound>(&snapshot.nbt).ok()?;
+        match self.tier {
+            None => Some(disk::Drive::decode(&root)?.records().cloned().collect()),
+            Some(tier) => Some(disk::decode_block(&root, tier)?.items),
+        }
+    }
+}
+
+/// Highest priority first for each direction; stable drive-first order at ties.
+pub fn targets(api: Runtime, world: World<'_>, net: &Network, insert: bool) -> Option<Vec<Target>> {
+    let mut targets = Vec::new();
+    for &site in &net.drives {
+        targets.push(Target::at(world, site, None)?);
+    }
+    for &site in &net.storage_blocks {
+        let tier = storage_block_tier(api, world, site)?;
+        targets.push(Target::at(world, site, Some(tier))?);
+    }
+    targets.sort_by_key(|target| {
+        Reverse(if insert {
+            target.policy.insert_priority
+        } else {
+            target.policy.extract_priority
+        })
+    });
+    Some(targets)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn insertion_filters_and_void_excess_do_not_block_extraction_or_inflate_stored_amount() {
+        let diamond = Stack::of("minecraft:diamond").unwrap();
+        let emerald = Stack::of("minecraft:emerald").unwrap();
+        let mut disk = disk::Disk::empty(disk::Tier::OneK);
+        let mut policy = Policy::default();
+        assert_eq!(policy.change(&mut disk, &emerald, 1, true).accepted, 1);
+        policy.allowlist = true;
+        policy.void_excess = true;
+        assert!(policy.add(&diamond));
+        assert_eq!(
+            policy.change(&mut disk, &emerald, 10, true),
+            Moved::default()
+        );
+        assert_eq!(
+            policy.change(&mut disk, &diamond, 1100, true),
+            Moved {
+                accepted: 1100,
+                stored: 1023
+            }
+        );
+        assert_eq!(disk.used(), 1024);
+        assert_eq!(policy.change(&mut disk, &emerald, 1, false).accepted, 1);
+        policy.access = Access::Insert;
+        assert_eq!(
+            policy.change(&mut disk, &diamond, 1, false),
+            Moved::default()
+        );
+        policy.access = Access::Extract;
+        assert_eq!(
+            policy.change(&mut disk, &diamond, 1, true),
+            Moved::default()
+        );
+    }
+
+    #[test]
+    fn saved_priorities_modes_and_fuzzy_filter_match_only_item_id_when_requested() {
+        let plain = Stack::of("minecraft:diamond_sword").unwrap();
+        let mut fields = plain.key.clone();
+        fields.insert("count".into(), Value::Int(1));
+        fields.insert(
+            "components".into(),
+            Value::Compound(Compound::from([("minecraft:damage".into(), Value::Int(2))])),
+        );
+        let damaged = Stack::parse(&fastnbt::to_bytes(&fields).unwrap()).unwrap();
+        let mut policy = Policy {
+            insert_priority: 7,
+            extract_priority: -3,
+            access: Access::Extract,
+            redstone: Redstone::Low,
+            allowlist: true,
+            ..Policy::default()
+        };
+        assert!(policy.add(&plain));
+        assert!(!policy.allows(&damaged));
+        policy.fuzzy = true;
+        let mut root = Compound::new();
+        policy.encode(&mut root).unwrap();
+        let restored = Policy::decode(&root).unwrap();
+        assert!(restored.allows(&damaged));
+        assert_eq!(
+            (restored.insert_priority, restored.extract_priority),
+            (7, -3)
+        );
+        assert_eq!(restored.access, Access::Extract);
+        assert!(restored.redstone.active(false));
+        assert!(!restored.redstone.active(true));
+    }
+}
