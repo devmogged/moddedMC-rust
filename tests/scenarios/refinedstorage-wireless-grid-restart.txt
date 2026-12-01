@@ -64,12 +64,56 @@ wait 1
 bot use-item main
 wait 1
 expect controller unavailable or outside powered transmitter range
+# The creative upgrade overrides the range, even at the point just rejected.
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 1
+cmd item replace entity tester hotbar.1 with refinedstorage:creative_range_upgrade 1
+await Replaced a slot on tester
+bot hotbar 1
+bot use 1025 100 1026
+wait 0.5
+expect Wireless Transmitter range upgraded
+bot expect slot 37 minecraft:air 0
+bot hotbar 0
+cmd tp tester 1060.5 101 1025.5
+await Teleported tester
+wait 1
+bot use-item main
+wait 1
+bot expect slot 0 minecraft:diamond 7
+bot inventory-close
 bot quit
 stop
 start
 botstart tester
 wait 3
 cmd gamemode survival tester
+cmd tp tester 1060.5 101 1025.5
+await Teleported tester
+wait 2
+bot hotbar 0
+bot use-item main
+wait 1
+bot expect slot 0 minecraft:diamond 7
+bot inventory-close
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 1
+bot hotbar 1
+bot use 1025 100 1026
+wait 0.5
+bot inventory-click 19 left
+wait 0.5
+bot expect slot 19 minecraft:air 0
+bot inventory-close
+bot hotbar 0
+cmd tp tester 1060.5 101 1025.5
+await Teleported tester
+wait 1
+bot use-item main
+wait 1
+expect controller unavailable or outside powered transmitter range
 cmd tp tester 1032.5 101 1025.5
 await Teleported tester
 wait 2

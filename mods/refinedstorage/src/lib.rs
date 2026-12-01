@@ -385,6 +385,11 @@ impl Mod for RefinedStorage {
                 "minecraft:repeater",
             ),
             (
+                "refinedstorage:creative_range_upgrade",
+                "Creative Range Upgrade",
+                "minecraft:repeater",
+            ),
+            (
                 "refinedstorage:wireless_autocrafting_monitor",
                 "Wireless Autocrafting Monitor",
                 "minecraft:compass",
@@ -829,6 +834,14 @@ fn show_view(
                     tag: REMOVE_FILTER + index as u64,
                 });
             }
+            for (index, upgrade) in policy.upgrades.iter().enumerate() {
+                let slot = 18 + index;
+                slots[slot] = Some(upgrade.raw.clone());
+                controls.push(Control {
+                    slot: slot as u8,
+                    tag: REMOVE_UPGRADE + index as u64,
+                });
+            }
             slots[45] = indicator(if policy.allowlist {
                 "minecraft:lime_dye"
             } else {
@@ -861,6 +874,20 @@ fn show_view(
                 policy.rate(),
                 policy.work_tick_rate()
             )
+        }
+        Role::Wireless => {
+            let Some(transmitter) = wireless::load(world, site) else {
+                return false;
+            };
+            for (index, upgrade) in transmitter.upgrades.iter().enumerate() {
+                let slot = 18 + index;
+                slots[slot] = Some(upgrade.raw.clone());
+                controls.push(Control {
+                    slot: slot as u8,
+                    tag: REMOVE_UPGRADE + index as u64,
+                });
+            }
+            format!("Wireless Transmitter - {} blocks", transmitter.range())
         }
         Role::Detector => {
             let Some(config) = detector::load(world, site) else {
@@ -913,7 +940,7 @@ fn show_view(
             }
             for (index, upgrade) in config.upgrades.iter().enumerate() {
                 let slot = 18 + index;
-                slots[slot] = indicator(upgrade.id());
+                slots[slot] = Some(upgrade.raw.clone());
                 controls.push(Control {
                     slot: slot as u8,
                     tag: REMOVE_UPGRADE + index as u64,
@@ -1854,19 +1881,26 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                 } else if item.id == "refinedstorage:stack_upgrade"
                     || item.id == "refinedstorage:speed_upgrade"
                 {
-                    let Some(upgrade) = transfer::Upgrade::from_item(&item.id) else {
-                        return BlockUseResult::Fail;
-                    };
-                    let changed = transfer::update(ctx.world, ctx.position, exporter, |port| {
-                        port.install(upgrade)
+                    let prepared = transfer::prepare(ctx.world, ctx.position, exporter, |port| {
+                        port.install_item(&item).then_some(())
                     });
-                    if changed && !ctx.creative {
-                        ctx.stack.shrink(1);
-                    }
-                    ctx.action_bar(if changed {
-                        "Transfer speed upgraded"
-                    } else {
-                        "Already at maximum speed"
+                    ctx.action_bar(match prepared {
+                        Some((snapshot, replacement, ())) => {
+                            if player_storage::debit_held(
+                                api,
+                                ctx,
+                                &item,
+                                1,
+                                ctx.position,
+                                &snapshot,
+                                &replacement,
+                            ) {
+                                "Transfer speed upgraded"
+                            } else {
+                                "Upgrade installation unavailable; port unchanged"
+                            }
+                        }
+                        None => "Already at maximum speed",
                     });
                 } else {
                     let changed =
@@ -1921,17 +1955,29 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                     } else {
                         "Filter unchanged"
                     });
-                } else if let Some(upgrade) = destructor::Upgrade::from_item(&item.id) {
-                    let installed = destructor::update(ctx.world, ctx.position, |config| {
-                        config.install(upgrade)
-                    });
-                    if installed && !ctx.creative {
-                        ctx.stack.shrink(1);
-                    }
-                    ctx.action_bar(if installed {
-                        "Upgrade installed"
-                    } else {
-                        "No room for this upgrade"
+                } else if destructor::Upgrade::from_item(&item.id).is_some() {
+                    let prepared = settings::prepare::<destructor::Destructor, _>(
+                        ctx.world,
+                        ctx.position,
+                        |config| config.install_item(&item).then_some(()),
+                    );
+                    ctx.action_bar(match prepared {
+                        Some((snapshot, replacement, ())) => {
+                            if player_storage::debit_held(
+                                api,
+                                ctx,
+                                &item,
+                                1,
+                                ctx.position,
+                                &snapshot,
+                                &replacement,
+                            ) {
+                                "Upgrade installed"
+                            } else {
+                                "Upgrade installation unavailable; Destructor unchanged"
+                            }
+                        }
+                        None => "No room for this upgrade",
                     });
                 } else {
                     let added =
@@ -2042,25 +2088,35 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         }
         Role::Wireless => {
             if let Some(item) = held {
-                if item.id == "refinedstorage:range_upgrade" {
-                    let changed = wireless::update(ctx.world, ctx.position, |transmitter| {
-                        transmitter.install()
-                    });
-                    if changed && !ctx.creative {
-                        ctx.stack.shrink(1);
-                    }
-                    ctx.action_bar(if changed {
-                        "Wireless Transmitter range upgraded"
-                    } else {
-                        "Wireless Transmitter is at maximum range"
+                if matches!(item.id.as_str(), wireless::RANGE | wireless::CREATIVE_RANGE) {
+                    let prepared = settings::prepare::<wireless::Transmitter, _>(
+                        ctx.world,
+                        ctx.position,
+                        |state| state.install(&item).then_some(()),
+                    );
+                    ctx.action_bar(match prepared {
+                        Some((snapshot, replacement, ())) => {
+                            if player_storage::debit_held(
+                                api,
+                                ctx,
+                                &item,
+                                1,
+                                ctx.position,
+                                &snapshot,
+                                &replacement,
+                            ) {
+                                "Wireless Transmitter range upgraded"
+                            } else {
+                                "Upgrade installation unavailable; transmitter unchanged"
+                            }
+                        }
+                        None => "Wireless Transmitter has no room for this upgrade",
                     });
                     return BlockUseResult::Success;
                 }
                 return BlockUseResult::TryEmptyHand;
             }
-            let range = wireless::load(ctx.world, ctx.position)
-                .map_or(0, |transmitter| transmitter.range());
-            ctx.action_bar(&format!("Wireless Transmitter range: {range} blocks"));
+            let _ = show(&player, ctx.world, ctx.position, 0, Opened::AtBlock);
             BlockUseResult::Success
         }
         Role::Monitor => {
@@ -2118,6 +2174,7 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
             | Role::Destructor
             | Role::Importer
             | Role::Exporter
+            | Role::Wireless
     ) || !current_block(api, ctx.world, ctx.position, role)
     {
         return;
@@ -2181,42 +2238,42 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
         }
         return;
     }
-    if matches!(role, Role::Destructor | Role::Importer | Role::Exporter) {
+    if matches!(
+        role,
+        Role::Destructor | Role::Importer | Role::Exporter | Role::Wireless
+    ) {
         // `preRemoveSideEffects` drops the upgrades.
-        let mut upgrades: Vec<&'static str> = Vec::new();
+        let mut upgrades = Vec::new();
         let taken = if role == Role::Destructor {
             destructor::update(ctx.world, ctx.position, |config| {
-                upgrades = std::mem::take(&mut config.upgrades)
-                    .into_iter()
-                    .map(destructor::Upgrade::id)
-                    .collect();
+                upgrades = std::mem::take(&mut config.upgrades);
+                !upgrades.is_empty()
+            })
+        } else if role == Role::Wireless {
+            wireless::update(ctx.world, ctx.position, |transmitter| {
+                upgrades = std::mem::take(&mut transmitter.upgrades);
                 !upgrades.is_empty()
             })
         } else {
             transfer::update(ctx.world, ctx.position, role == Role::Exporter, |port| {
-                upgrades = std::mem::take(&mut port.upgrades)
-                    .into_iter()
-                    .map(transfer::Upgrade::id)
-                    .collect();
+                upgrades = std::mem::take(&mut port.upgrades);
                 !upgrades.is_empty()
             })
         };
         if !taken {
             return;
         }
-        for id in upgrades {
-            let dropped = indicator(id).and_then(|bytes| {
-                api.stacks.spawn(
-                    ctx.world,
-                    [
-                        f64::from(ctx.position.x) + 0.5,
-                        f64::from(ctx.position.y) + 0.5,
-                        f64::from(ctx.position.z) + 0.5,
-                    ],
-                    [0.0, 0.05, 0.0],
-                    &bytes,
-                )
-            });
+        for item in upgrades {
+            let dropped = api.stacks.spawn(
+                ctx.world,
+                [
+                    f64::from(ctx.position.x) + 0.5,
+                    f64::from(ctx.position.y) + 0.5,
+                    f64::from(ctx.position.z) + 0.5,
+                ],
+                [0.0, 0.05, 0.0],
+                &item.raw,
+            );
             if dropped.is_none() {
                 moddedmc_api::error("refinedstorage: upgrade could not be dropped");
             }
@@ -2947,6 +3004,31 @@ fn action(ctx: Action<'_>) {
         Role::Importer | Role::Exporter => {
             let exporter = session.role == Role::Exporter;
             let changed = match ctx.tag {
+                tag if (REMOVE_UPGRADE..REMOVE_UPGRADE + 4).contains(&tag) => {
+                    let index = (tag - REMOVE_UPGRADE) as usize;
+                    let prepared = transfer::prepare(ctx.world, session.site, exporter, |port| {
+                        (index < port.upgrades.len()).then(|| port.upgrades.remove(index))
+                    });
+                    if let Some((snapshot, replacement, upgrade)) = prepared {
+                        if player_storage::receive(
+                            api,
+                            &ctx.player,
+                            ctx.world,
+                            session.site,
+                            &snapshot,
+                            &replacement,
+                            &upgrade.raw,
+                        ) {
+                            true
+                        } else {
+                            ctx.player
+                                .action_bar("Upgrade delivery unavailable; port unchanged");
+                            false
+                        }
+                    } else {
+                        false
+                    }
+                }
                 PORT_TOGGLE => transfer::update(ctx.world, session.site, exporter, |port| {
                     port.allowlist = !port.allowlist;
                     true
@@ -3029,29 +3111,64 @@ fn action(ctx: Action<'_>) {
                 tag if (REMOVE_UPGRADE..REMOVE_UPGRADE + destructor::UPGRADE_SLOTS as u64)
                     .contains(&tag) =>
                 {
-                    let mut removed = None;
-                    let changed = destructor::update(ctx.world, session.site, |config| {
-                        let index = (tag - REMOVE_UPGRADE) as usize;
-                        if index >= config.upgrades.len() {
-                            return false;
+                    let prepared = settings::prepare::<destructor::Destructor, _>(
+                        ctx.world,
+                        session.site,
+                        |config| {
+                            let index = (tag - REMOVE_UPGRADE) as usize;
+                            (index < config.upgrades.len()).then(|| config.upgrades.remove(index))
+                        },
+                    );
+                    if let Some((snapshot, replacement, upgrade)) = prepared {
+                        if player_storage::receive(
+                            api,
+                            &ctx.player,
+                            ctx.world,
+                            session.site,
+                            &snapshot,
+                            &replacement,
+                            &upgrade.raw,
+                        ) {
+                            true
+                        } else {
+                            ctx.player
+                                .action_bar("Upgrade delivery unavailable; Destructor unchanged");
+                            false
                         }
-                        removed = Some(config.upgrades.remove(index));
-                        true
-                    });
-                    if let Some(bytes) = removed.and_then(|upgrade| indicator(upgrade.id()))
-                        && !ctx
-                            .player
-                            .with_entity_context(|_, entity| api.interaction.give(entity, &bytes))
-                            .unwrap_or(false)
-                    {
-                        moddedmc_api::error("refinedstorage: removed upgrade could not be given");
+                    } else {
+                        false
                     }
-                    changed
                 }
                 _ => false,
             };
             if changed {
                 let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
+            }
+        }
+        Role::Wireless => {
+            if (REMOVE_UPGRADE..REMOVE_UPGRADE + 4).contains(&ctx.tag) {
+                let index = (ctx.tag - REMOVE_UPGRADE) as usize;
+                let prepared = settings::prepare::<wireless::Transmitter, _>(
+                    ctx.world,
+                    session.site,
+                    |state| (index < state.upgrades.len()).then(|| state.upgrades.remove(index)),
+                );
+                if let Some((snapshot, replacement, upgrade)) = prepared {
+                    if player_storage::receive(
+                        api,
+                        &ctx.player,
+                        ctx.world,
+                        session.site,
+                        &snapshot,
+                        &replacement,
+                        &upgrade.raw,
+                    ) {
+                        let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
+                    } else {
+                        ctx.player
+                            .action_bar("Upgrade delivery unavailable; transmitter unchanged");
+                    }
+                }
             }
         }
         Role::External => {

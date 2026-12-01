@@ -184,8 +184,11 @@ every partial destination acceptance. The host returns the real moved count;
 a rejected transfer leaves both slots alone. The source-facing inventory
 cannot be its own destination. Import filters default to a deny-list and
 exporters to an empty allow-list. Each port saves up to nine ghost filters,
-redstone requirement, and up to four consumed speed/stack upgrades, which
-drop when the port is mined. As in v3.2.1, the item quota is one per operation
+redstone requirement, and up to four consumed speed/stack upgrades. The menu
+shows the installed stacks and allows their removal; they also drop when
+the port is mined. Installation and removal commit the exact inventory and
+device edits together, preserving the upgrade's components and refusing
+removal when the inventory is full. As in v3.2.1, the item quota is one per operation
 (64 with a stack upgrade), with a default nine-tick interval shortened by
 two ticks per speed upgrade. Valid prototype rates migrate to the new quota
 without changing the installed upgrades.
@@ -199,7 +202,8 @@ the network can store every drop. Its filter defaults to a deny-list of block
 items. With pickup on, it inserts the item entities touching the faced block.
 It saves up to nine filters, the redstone requirement, pickup and four upgrades
 (four speed, one each of silk touch and fortune I to III), which drop when it is
-mined. Its menu removes an upgrade by clicking it. The fortune and silk touch
+mined. Its menu removes an upgrade by clicking it, using the same atomic
+inventory transfer as the ports. The fortune and silk touch
 upgrades are crafted from an enchanted book; as in the v3.2.1 datagen, the silk
 touch recipe takes a book without silk touch.
 
@@ -222,8 +226,11 @@ an unavailable or unpowered interface is not offered a transfer.
 The `wireless_grid` and `wireless_autocrafting_monitor` items bind to a specific
 Controller; the monitor opens the Autocrafting Monitor view of that network. A connected
 `wireless_transmitter` reaches 16 blocks from its position plus 8 per consumed
-`range_upgrade`, up to four, the source's default config. The creative range
-upgrade is not ported.
+`range_upgrade`, up to four, the source's default config. The
+`creative_range_upgrade` occupies one of those slots and overrides range to
+`Integer.MAX_VALUE`, as in the released range modifier. Both upgrade types
+are installed and removed using exact inventory/entity transactions, are
+shown in the transmitter's menu, and drop when mined in survival.
 Binding stores the exact controller dimension and coordinates in the held
 item's saved data. Remote menu actions revalidate controller ownership,
 transmitter connection and player range at click time, including after restart.
