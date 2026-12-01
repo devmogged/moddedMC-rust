@@ -84,8 +84,9 @@ Container-site bindings are retained separately from owner records. Legacy
 record sites are promoted during partitioning, and a refresh or last-owner
 clear never releases a bound UUID for use at another position.
 
-This protocol covers orderly save/restart, not cross-file crash-atomic
-player-item persistence. That is already a separate host limitation.
+This migration protocol covers orderly save/restart. Cross-file crash-atomic
+native menu clicks are handled separately by the host checkpoint described
+below; migration and block-entity replacement are not covered by that journal.
 
 The reference algorithm in `src/journal.rs` now has a test-only filesystem
 store. Its cold-reopen regression stops after the committed player/cursor
@@ -98,7 +99,12 @@ either write.
 This validates the mod-local decision algorithm against separate files; it does
 not connect to the live host save paths or establish crash-atomic gameplay.
 The host-owned participant fence, checkpoint durability and startup recovery
-remain required.
+are now implemented by #474. The mod requires that capability and compares
+the host preimage against the saved owner record under its archive lock.
+The ordinary `Change::commit` submits the replacement shard to the host's
+joint archive/player/cursor journal. This keeps journal ownership at the
+host, rather than introducing a second mod-local commit authority. See the
+README for actual forced-termination regression evidence and scope limits.
 
 ## Validation
 

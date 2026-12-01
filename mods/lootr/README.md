@@ -178,19 +178,21 @@ the global file-size and flush limits. True large-world parity
 requires region/container-scoped persistent records and host-atomic per-record
 commits, analogous to the source's `LootrSection` organization.
 
-Normal save/restart persistence is the current guarantee. The menu transaction
-stages player and container changes together in memory, but the host persists
-player inventories and mod saved data through separate normal save paths.
-Crash-consistent cross-file commit needs a host journal/checkpoint protocol;
-the current archive does not claim that stronger guarantee.
-The live host's exact before-image extension (#431) is required at mod start.
+Native saved-data menu clicks now require the host's durable checkpoint
+extension (#474, #407) at mod start, including the exact before-image (#431).
+The host journals the player inventory and cursor with the one-shard archive
+after-image, fences that archive until the checkpoint is acknowledged, and
+recovers an interrupted commit on login. Nonparticipating save roots and
+unsafe transactions fail closed. This guarantee applies to native menu clicks,
+not arbitrary world/block-entity replacement or world-item spawning.
 Every inventory click compares all occupied and empty slots with the current
 private archive record under its mutation lock. Unavailable, stale or malformed
 preimages reject the entire click, including its proposed player/cursor changes.
 The comparator preserves all item components, treating only NBT compound order
-and absent versus empty component compounds as equivalent. The remaining
-durable player/cursor checkpoint contract (#407) and forced-crash regressions
-are separate; exact preimages alone do not establish crash-atomic transfers.
+and absent versus empty component compounds as equivalent. Exact preimages
+alone would not establish crash-atomic transfers; the joint host journal is
+required as well. The release's world-item throw/drop behavior still depends
+on the host's separate world-entity transaction work (#484).
 
 ## Scenarios
 
@@ -359,4 +361,27 @@ data markers 71 and 32 and total count 10. No preimage rejection occurred on
 valid clicks. The existing archive unit tests explicitly inject stale
 components, occupancy and slot count; these protocol scenarios exercise valid
 host preimages, not a live stale-image injection. Forced termination and
-durable player/cursor checkpoint integration remain pending #407.
+durable player/cursor checkpoint integration was completed in the subsequent
+checkpoint slice below.
+
+### Durable native menu checkpoints (2026-12-01)
+
+Gated debug package: 558778 bytes, SHA-256
+`9C1E9A44601DDF522FC19AE597828AD40BD44166D914E7DAE42F230782D0B43C`;
+shared server `690f7e68c198`. `lootr-checkpoint-boundaries` v2 passed all
+four injected process termination points, plus interrupted login recovery.
+Before the durable commit, the chest retains seven diamonds and an empty
+cursor. After a committed split, it retains three and recovers four on the
+cursor; an additional crash during recovery does not change that outcome.
+The retirement-boundary replay preserves the recombined seven, and two final
+restarts verify the same count and exact custom data marker 71. The v1 test
+incorrectly expected the bot to finish login before a recovery-time crash;
+v2 explicitly tests that boundary and a separate live-click interruption.
+`lootr-checkpoint-fence` v1 passed with two players sharing one shard:
+Bob's withdrawal was rejected while Alice's checkpoint was pending,
+and succeeded after her login recovery. Both separate inventories remained
+intact (seven diamonds with marker 71 and five gold ingots with marker 52),
+including another restart and empty private claims. The retained scenario
+logs are `run/w9-lootr-checkpoint-boundaries-v2/scenario.log` and
+`run/w9-lootr-checkpoint-fence-v1/scenario.log`.
+This is not evidence of crash-atomic block replacement or world item drops.
