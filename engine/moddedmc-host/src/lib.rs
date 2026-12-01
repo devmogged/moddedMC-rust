@@ -170,7 +170,7 @@ pub struct Staging<'a> {
     brewed_potion: Option<abi::BrewedPotionFn>,
     projectile_impact: Option<abi::ProjectileImpactFn>,
     inventory_menu: inventory_menu::Registration,
-    native_actor: Option<(u64, abi::NativeEntityCallback)>,
+    native_actor: Option<native_entity::Registration>,
     services: Vec<services::Registration>,
     player_actions: Vec<player_actions::Registration>,
     equipment: Vec<(String, equipment::Hook)>,
