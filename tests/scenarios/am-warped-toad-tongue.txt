@@ -1,0 +1,21 @@
+# A tagged spider in tongue range is pulled and damaged by the warped toad.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+cmd fill 1024 104 1024 1039 104 1039 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 105 1024 1039 110 1039 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd alexsmobs warped_toad 1028 105 1028
+await 15 Warped Toad spawned:
+cmd summon minecraft:spider 1032 105 1028 {NoAI:1b,Tags:["toad_prey"]}
+await 15 Summoned new Spider
+await-cmd 90 ^Test passed && execute if entity @e[tag=toad_prey,nbt=!{Health:16.0f}]
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

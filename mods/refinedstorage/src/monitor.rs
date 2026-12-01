@@ -351,6 +351,21 @@ pub fn tick(api: Runtime, world: World<'_>, dimension: &str, now: u64) {
             .collect::<Vec<_>>()
     };
     for (id, session) in views {
+        if !super::security_manager::allowed_uuid(
+            api,
+            world,
+            session.site,
+            session.owner_uuid.as_deref(),
+            super::security_manager::Permission::Open,
+        ) || !super::security_manager::allowed_uuid(
+            api,
+            world,
+            session.site,
+            session.owner_uuid.as_deref(),
+            super::security_manager::Permission::Autocrafting,
+        ) {
+            continue;
+        }
         let Some(snapshot) = world.entity_snapshot(session.site) else {
             continue;
         };

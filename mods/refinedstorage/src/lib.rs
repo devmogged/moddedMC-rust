@@ -18,6 +18,7 @@ mod player_storage;
 mod processing;
 mod request;
 mod security_card;
+mod security_manager;
 mod settings;
 mod special;
 mod stack;
@@ -176,6 +177,7 @@ static EARLY: OnceLock<Early> = OnceLock::new();
 #[derive(Clone)]
 struct Session {
     owner: String,
+    owner_uuid: Option<String>,
     dimension: String,
     site: Pos,
     /// The view shown, which differs from `block` for a wireless monitor.
@@ -325,6 +327,7 @@ impl Mod for RefinedStorage {
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::PlayerWillDestroy)?;
+        interaction.require_extension(InteractionExtension::PlayerPlaced)?;
         interaction.require_extension(InteractionExtension::ItemUse)?;
         interaction.require_extension(InteractionExtension::ImmediateItemUse)?;
         interaction.require_extension(InteractionExtension::PreBlockUse)?;
@@ -590,6 +593,9 @@ impl Mod for RefinedStorage {
             .on_pre_use_on_block(reg, configuration_card::use_on)?;
         early.interaction.on_use_item(reg, use_immediate_item)?;
         early.interaction.on_player_will_destroy(reg, destroyed)?;
+        early
+            .interaction
+            .on_player_placed(reg, security_manager::placed)?;
         early
             .interaction
             .on_redstone(reg, redstone_signal, redstone_connects)?;
@@ -918,6 +924,9 @@ fn wireless_access(api: Runtime, world: World<'_>, player: &Player<'_>, root: Po
     if net.controller != root {
         return false;
     }
+    if !security_manager::allowed(api, world, root, player, security_manager::Permission::Open) {
+        return false;
+    }
     let position = player.position();
     net.transmitters.into_iter().any(|at| {
         wireless::load(world, at).is_some_and(|transmitter| {
@@ -1093,6 +1102,22 @@ fn show_view(
     } else {
         definition.role
     };
+    if !security_manager::can_open(api, world, site, definition.role, player) {
+        player.action_bar("No permission to open this network device");
+        return false;
+    }
+    if (role == Role::Monitor || request.is_some())
+        && !security_manager::allowed(
+            api,
+            world,
+            site,
+            player,
+            security_manager::Permission::Autocrafting,
+        )
+    {
+        player.action_bar("No permission for network autocrafting");
+        return false;
+    }
     let mut slots = vec![None; MENU_SLOTS];
     let mut controls = Vec::<Control>::new();
     let mut requests = Vec::<Request>::new();
@@ -1152,6 +1177,13 @@ fn show_view(
                 &mut slots,
                 &mut controls,
             ) else {
+                return false;
+            };
+            title
+        }
+        Role::SecurityManager => {
+            let Some(title) = security_manager::render(world, site, &mut slots, &mut controls)
+            else {
                 return false;
             };
             title
@@ -1975,6 +2007,7 @@ fn show_view(
     let is_monitor = role == Role::Monitor;
     let session = Session {
         owner: player.name().into(),
+        owner_uuid: security_manager::player_uuid(player),
         dimension: dim.into(),
         site,
         role,
@@ -2108,7 +2141,14 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let Ok(_guard) = OPERATIONS.lock() else {
         return BlockUseResult::Fail;
     };
+    if role != Role::Cable
+        && !security_manager::can_open(api, ctx.world, ctx.position, role, &player)
+    {
+        ctx.action_bar("No permission to open this network device");
+        return BlockUseResult::Success;
+    }
     match role {
+        Role::SecurityManager => security_manager::use_block(api, ctx, &player, held.as_ref()),
         Role::Drive => {
             if let Some(item) = held {
                 if disk::Tier::from_item(&item.id).is_some() {
@@ -2261,6 +2301,16 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                     ctx.action_bar("Connect a single Controller and a Disk Drive");
                     return BlockUseResult::Success;
                 };
+                if !security_manager::allowed(
+                    api,
+                    ctx.world,
+                    ctx.position,
+                    &player,
+                    security_manager::Permission::Insert,
+                ) {
+                    ctx.action_bar("No permission to insert resources");
+                    return BlockUseResult::Success;
+                }
                 let (accepted, voided) = network_insert_held(api, ctx, &net, &item, player.name());
                 if voided == 0 {
                     ctx.action_bar(&format!("Stored {accepted} items in network storage"));
@@ -2557,6 +2607,16 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                 return BlockUseResult::Fail;
             };
             if let Some(item) = held {
+                if !security_manager::allowed(
+                    api,
+                    ctx.world,
+                    ctx.position,
+                    &player,
+                    security_manager::Permission::Insert,
+                ) {
+                    ctx.action_bar("No permission to insert resources");
+                    return BlockUseResult::Success;
+                }
                 let prepared = storage_policy::Target::at(ctx.world, ctx.position, Some(tier))
                     .and_then(|target| {
                         target.prepare_move_as(
@@ -2720,6 +2780,7 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
             | Role::Importer
             | Role::Exporter
             | Role::Wireless
+            | Role::SecurityManager
     ) || !current_block(api, ctx.world, ctx.position, role)
     {
         return;
@@ -2727,6 +2788,10 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
     let Ok(_guard) = OPERATIONS.lock() else {
         return;
     };
+    if role == Role::SecurityManager {
+        security_manager::drop_cards(api, ctx);
+        return;
+    }
     if role == Role::CraftingGrid {
         // `preRemoveSideEffects` drops the matrix.
         let Some(before) = ctx.world.entity_snapshot(ctx.position) else {
@@ -3018,6 +3083,24 @@ fn action(ctx: Action<'_>) {
     let Ok(_guard) = OPERATIONS.lock() else {
         return;
     };
+    if !security_manager::can_open(api, ctx.world, session.site, session.block, &ctx.player) {
+        ctx.player
+            .action_bar("No permission to open this network device");
+        return;
+    }
+    if (session.role == Role::Monitor || session.request.is_some())
+        && !security_manager::allowed(
+            api,
+            ctx.world,
+            session.site,
+            &ctx.player,
+            security_manager::Permission::Autocrafting,
+        )
+    {
+        ctx.player
+            .action_bar("No permission for network autocrafting");
+        return;
+    }
     let Some(snapshot) = ctx.world.entity_snapshot(session.site) else {
         return;
     };
@@ -3060,6 +3143,16 @@ fn action(ctx: Action<'_>) {
         let Ok(net) = graph(api, ctx.world, session.site) else {
             return;
         };
+        if !security_manager::allowed(
+            api,
+            ctx.world,
+            session.site,
+            &ctx.player,
+            security_manager::Permission::Insert,
+        ) {
+            ctx.player.action_bar("No permission to insert resources");
+            return;
+        }
         let Some(charge) = session.opened.charge(
             &ctx.player,
             &session.dimension,
@@ -3139,6 +3232,11 @@ fn action(ctx: Action<'_>) {
         return;
     }
     match session.role {
+        Role::SecurityManager => {
+            if security_manager::menu_action(api, &ctx, session.site) {
+                let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
+            }
+        }
         Role::Monitor => {
             if !monitor::action_slot(ctx.tag)
                 .and_then(|slot| session.shown.get(slot))
@@ -3516,6 +3614,16 @@ fn action(ctx: Action<'_>) {
                 );
                 return;
             }
+            if !security_manager::allowed(
+                api,
+                ctx.world,
+                session.site,
+                &ctx.player,
+                security_manager::Permission::Extract,
+            ) {
+                ctx.player.action_bar("No permission to extract resources");
+                return;
+            }
             let count = record.total.min(64) as u32;
             let Some(targets) = storage_policy::targets(api, ctx.world, &net, false) else {
                 return;
@@ -3616,6 +3724,17 @@ fn action(ctx: Action<'_>) {
                     let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
                 }
             } else if (AUTO_QUEUE..AUTO_QUEUE + 9).contains(&ctx.tag) {
+                if !security_manager::allowed(
+                    api,
+                    ctx.world,
+                    session.site,
+                    &ctx.player,
+                    security_manager::Permission::Autocrafting,
+                ) {
+                    ctx.player
+                        .action_bar("No permission for network autocrafting");
+                    return;
+                }
                 let index = (ctx.tag - AUTO_QUEUE) as usize;
                 match request_autocraft(api, ctx.world, session.site, index) {
                     Ok(()) => {
@@ -3625,6 +3744,17 @@ fn action(ctx: Action<'_>) {
                     Err(reason) => ctx.player.action_bar(reason),
                 }
             } else if (AUTO_DEQUEUE..AUTO_DEQUEUE + 9).contains(&ctx.tag) {
+                if !security_manager::allowed(
+                    api,
+                    ctx.world,
+                    session.site,
+                    &ctx.player,
+                    security_manager::Permission::Autocrafting,
+                ) {
+                    ctx.player
+                        .action_bar("No permission for network autocrafting");
+                    return;
+                }
                 let index = (ctx.tag - AUTO_DEQUEUE) as usize;
                 if autocrafting::update(ctx.world, session.site, |state| {
                     let result = state.patterns.get(index)?.result()?.clone();

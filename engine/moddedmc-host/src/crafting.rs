@@ -488,6 +488,173 @@ unsafe extern "C" fn smithing_result(
     true
 }
 
+fn cooking_kind(kind: u8) -> Option<pumpkin_data::recipes::CookingRecipeKind> {
+    use pumpkin_data::recipes::CookingRecipeKind::*;
+    Some(match kind {
+        0 => Smelting,
+        1 => Smoking,
+        2 => Blasting,
+        _ => return None,
+    })
+}
+
+unsafe extern "C" fn cooking_recipe(raw: WorldRef, kind: u8, input: Str, out: Sink) -> bool {
+    // SAFETY: world and stack bytes are borrowed for this synchronous query.
+    let (Some(world), Some(kind), Some(input)) =
+        (unsafe { world(raw) }, cooking_kind(kind), read_stack(input))
+    else {
+        return false;
+    };
+    let Some(server) = world.server.upgrade() else {
+        return false;
+    };
+    let Some(recipe) = pumpkin_core::server::recipe::cooking_recipe(world, input.item, kind) else {
+        return false;
+    };
+    let Some(experience) = server.recipe_manager.cooking_experience(&recipe.id) else {
+        return false;
+    };
+    let Ok(ticks) = u32::try_from(recipe.ticks) else {
+        return false;
+    };
+    if ticks == 0 || !experience.is_finite() || experience < 0.0 || recipe.count == 0 {
+        return false;
+    }
+    let Some(result) = saved_stack(&ItemStack::new(recipe.count, recipe.result)) else {
+        return false;
+    };
+    // SAFETY: sink copies the borrowed values before returning.
+    unsafe {
+        (out.put)(out.ctx, 0, Str::new(&result));
+        (out.put)(out.ctx, 1, Str::new(recipe.id.as_bytes()));
+        (out.put)(out.ctx, 2, Str::new(&ticks.to_le_bytes()));
+        (out.put)(out.ctx, 3, Str::new(&experience.to_le_bytes()));
+    }
+    true
+}
+
+unsafe extern "C" fn cooking_fuel(kind: u8, input: Str, out: Sink) -> u32 {
+    use pumpkin_data::data_component_impl::CookingFuelImpl;
+    let (Some(_), Some(stack)) = (cooking_kind(kind), read_stack(input)) else {
+        return 0;
+    };
+    let Some(fuel) = stack.get_data_component::<CookingFuelImpl>() else {
+        return 0;
+    };
+    let ticks = u32::from(fuel.get_burn_ticks(kind != 0));
+    if ticks == 0 {
+        return 0;
+    }
+    if let Some(remainder) = stack.crafting_remainder() {
+        let Some(saved) = saved_stack(&remainder) else {
+            return 0;
+        };
+        // SAFETY: sink copies the borrowed bytes synchronously.
+        unsafe { (out.put)(out.ctx, 0, Str::new(&saved)) };
+    }
+    ticks
+}
+
+unsafe extern "C" fn anvil(
+    raw: PlayerRef,
+    base: Str,
+    addition: Str,
+    rename: bool,
+    name: Str,
+    pay: bool,
+    ctx: *mut std::ffi::c_void,
+    callback: abi::AnvilCommitFn,
+) -> bool {
+    use pumpkin_inventory::{
+        SimpleInventory,
+        anvil::anvil_screen_handler::{AnvilScreenHandler, validate_name},
+        entity_equipment::EntityEquipment,
+        player::player_inventory::PlayerInventory,
+    };
+    use std::sync::{Arc, Mutex, atomic::Ordering};
+    // SAFETY: the caller's player handle is borrowed only during this call.
+    let Some(player) = (unsafe { crate::native::player(raw) }) else {
+        return false;
+    };
+    if player.is_spectator() {
+        return false;
+    }
+    let Some(base) = read_stack(base).filter(|s| !s.is_empty()) else {
+        return false;
+    };
+    let addition = if addition.len == 0 {
+        ItemStack::EMPTY.clone()
+    } else {
+        let Some(stack) = read_stack(addition).filter(|s| !s.is_empty()) else {
+            return false;
+        };
+        stack
+    };
+    if base.item_count > base.get_max_stack_size()
+        || addition.item_count > addition.get_max_stack_size()
+    {
+        return false;
+    }
+    let name = if rename {
+        // SAFETY: name is borrowed for this synchronous call.
+        let Ok(name) = std::str::from_utf8(unsafe { name.bytes() }) else {
+            return false;
+        };
+        let Some(name) = validate_name(name) else {
+            return false;
+        };
+        Some(name)
+    } else if base.has_custom_name() {
+        Some(base.get_hover_name())
+    } else {
+        None
+    };
+    let base_count = base.item_count;
+    let available = addition.item_count;
+    let inventory = Arc::new(SimpleInventory::new(3));
+    inventory.set_stack(0, base);
+    inventory.set_stack(1, addition);
+    let trial_player = Arc::new(PlayerInventory::new(
+        Arc::new(Mutex::new(EntityEquipment::new())),
+        Arc::clone(&player.inventory().equipment_slots),
+    ));
+    let creative = player.is_creative();
+    let mut handler = AnvilScreenHandler::new(0, &trial_player, inventory.clone());
+    handler.item_name = name;
+    handler.create_result(creative);
+    let levels = handler.get_cost();
+    let result = inventory.get_stack(2);
+    if levels <= 0 || result.is_empty() {
+        return false;
+    }
+    let count = handler.repair_item_count_cost.load(Ordering::Relaxed);
+    let addition_count = if count > 0 {
+        let Ok(count) = u8::try_from(count) else {
+            return false;
+        };
+        if count > available {
+            return false;
+        }
+        count
+    } else if handler.only_renaming.load(Ordering::Relaxed) {
+        0
+    } else {
+        available
+    };
+    let Some(saved) = saved_stack(&result) else {
+        return false;
+    };
+    // SAFETY: result bytes and context remain valid throughout the single callback.
+    let commit = || {
+        unsafe { callback(ctx, Str::new(&saved), levels, base_count, addition_count) }.then_some(())
+    };
+    if pay && !creative {
+        player.try_with_experience_debit(levels, commit).is_some()
+    } else {
+        commit().is_some()
+    }
+}
+
 pub static CRAFTING: abi::CraftingV1 = abi::CraftingV1 {
     size: size_of::<abi::CraftingV1>(),
     match_recipe,
@@ -501,6 +668,9 @@ pub static CRAFTING: abi::CraftingV1 = abi::CraftingV1 {
     finish_recipe,
     stonecutting_results,
     smithing_result,
+    cooking_recipe,
+    cooking_fuel,
+    anvil,
 };
 
 type Finishers = HashMap<String, abi::CraftingFinishFn>;

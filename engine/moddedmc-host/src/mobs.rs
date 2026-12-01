@@ -13,6 +13,9 @@ use pumpkin_core::{
     entity::mob::spawn::EntitySpawnReason,
     entity::{
         EntityBase,
+        ai::goal::breed::{EmbedderBreeding, install_embedder_breeding},
+        attributes::ModifierOperation,
+        sound_overrides::{MobSoundOverrides, SoundOverride},
         r#type::{from_type, load_entity},
     },
     world::{
@@ -94,7 +97,69 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     love_ticks,
     set_love_ticks,
     is_breeding_food,
+    villager_workstation,
+    villager_ensure_offers,
+    villager_advance_career,
+    villager_cycle_offers,
+    villager_saved_update,
+    add_breeding_goal: crate::mob_ai::add_breeding_goal,
+    feed_breeding,
+    set_egg_lay_table,
+    on_bred,
 };
+
+unsafe extern "C" fn set_egg_lay_table(reg: Reg, kind: Str, table: Str) -> i32 {
+    // SAFETY: registration and identifiers are borrowed for the call.
+    let (staging, kind, table) = unsafe { (native::staging(reg), kind.str(), table.str()) };
+    let Some(mob) = staging
+        .mobs
+        .iter_mut()
+        .find(|mob| mob.id == kind && mob.carrier == &EntityType::CHICKEN)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if !crate::valid_id(table) {
+        return code::INVALID_DEFINITION;
+    }
+    if mob.egg_lay_table.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    mob.egg_lay_table = Some(table.to_owned());
+    code::OK
+}
+
+pub fn install_egg_laying() -> bool {
+    pumpkin_core::entity::passive::chicken::install_embedder_egg_lay_table(|entity| {
+        let kind = registered_kind(entity)?;
+        types().get(kind)?.egg_lay_table.clone()
+    })
+}
+
+unsafe extern "C" fn feed_breeding(
+    raw: EntityRef,
+    player: EntityRef,
+    stack: abi::StackRef,
+) -> bool {
+    // SAFETY: all handles are borrowed from the current entity-use callback.
+    let (Some(base), Some(player), Some(stack)) = (
+        unsafe { entity(raw) },
+        unsafe { entity(player) }.and_then(EntityBase::get_player),
+        unsafe { crate::interaction::stack(stack) },
+    ) else {
+        return false;
+    };
+    if registered_kind(base).is_none() {
+        return false;
+    }
+    let Some(animal) = base.get_mob().and_then(|mob| mob.as_animal()) else {
+        return false;
+    };
+    let world = base.get_entity().world.load();
+    let Some(player) = world.get_player_by_uuid(player.gameprofile.id) else {
+        return false;
+    };
+    animal.animal_interact_with_food(&player, stack)
+}
 
 unsafe extern "C" fn age(raw: EntityRef, out: *mut i32) -> bool {
     if out.is_null() {
@@ -178,6 +243,209 @@ unsafe extern "C" fn is_breeding_food(raw: EntityRef, item: Str) -> bool {
         return false;
     };
     animal.is_food(&pumpkin_data::item_stack::ItemStack::new(1, item))
+}
+
+#[allow(clippy::too_many_lines)] // Keep the saved-merchant validate-and-commit sequence together.
+unsafe extern "C" fn villager_saved_update(
+    raw: WorldRef,
+    at: Vec3,
+    saved: Str,
+    workstation: Str,
+    advance: bool,
+    out: Sink,
+) -> bool {
+    use pumpkin_core::entity::passive::villager::VillagerEntity;
+    if saved.len > abi::MAX_STACK_BYTES || !at.0.into_iter().all(f64::is_finite) {
+        return false;
+    }
+    // SAFETY: world, saved bytes and workstation are borrowed for this call.
+    let (Some(world), bytes, workstation) = (unsafe {
+        (
+            world(raw).and_then(shared),
+            saved.bytes(),
+            workstation.str(),
+        )
+    }) else {
+        return false;
+    };
+    let [x, y, z] = at.0;
+    if !world.is_loaded(&BlockPos::new(
+        x.floor() as i32,
+        y.floor() as i32,
+        z.floor() as i32,
+    )) {
+        return false;
+    }
+    let mut reader = Cursor::new(bytes);
+    let Ok(nbt) = Nbt::read(&mut NbtReadHelperJava::new(&mut reader)) else {
+        return false;
+    };
+    let mut saved = nbt.root_tag;
+    if reader.position() != bytes.len() as u64
+        || saved.get_uuid("UUID").is_none()
+        || saved.get_string("id").and_then(vanilla) != Some(&EntityType::VILLAGER)
+        || saved.child_tags.contains_key("Passengers")
+        || saved.get_compound("VillagerData").is_none()
+    {
+        return false;
+    }
+    let mut input = saved.clone();
+    input.put_list("Pos", at.0.into_iter().map(NbtTag::Double).collect());
+    let mob = load_entity(&EntityType::VILLAGER, Vector3::new(x, y, z), &input, &world);
+    if storage_kind(mob.as_ref()) != Some("minecraft:villager") || !mob.get_entity().is_alive() {
+        return false;
+    }
+    let Some(villager) = mob
+        .get_mob()
+        .and_then(|mob| mob.cast_any().downcast_ref::<VillagerEntity>())
+    else {
+        return false;
+    };
+    let old_data = *villager
+        .villager_data
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let old_count = villager
+        .offers
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .len();
+    let old_recipes = match saved.get("Offers") {
+        Some(_) => {
+            let Some(recipes) = saved
+                .get_compound("Offers")
+                .and_then(|offers| offers.get_list("Recipes"))
+            else {
+                return false;
+            };
+            if recipes.len() != old_count {
+                return false;
+            }
+            recipes.to_vec()
+        }
+        None if old_count == 0 => Vec::new(),
+        None => return false,
+    };
+    if !workstation.is_empty() {
+        let Some(block) = pumpkin_data::Block::from_name(
+            workstation
+                .strip_prefix("minecraft:")
+                .unwrap_or(workstation),
+        ) else {
+            return false;
+        };
+        villager.set_merchant_workstation(block.default_state.id.as_u16());
+    }
+    let profession_changed = villager
+        .villager_data
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .profession_enum()
+        != old_data.profession_enum();
+    let has_offers = villager.ensure_merchant_offers();
+    let advanced = advance && has_offers && villager.advance_merchant_career_if_eligible();
+    let new_data = *villager
+        .villager_data
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    if profession_changed || advanced {
+        saved.put_compound("VillagerData", new_data.write_nbt());
+    }
+    if profession_changed || (old_count == 0 && has_offers) || advanced {
+        let mut generated = NbtCompound::new();
+        mob.write_nbt(&mut generated);
+        if let Some(offers) = generated.get_compound("Offers") {
+            let Some(recipes) = offers.get_list("Recipes") else {
+                return false;
+            };
+            if recipes.len()
+                != villager
+                    .offers
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .len()
+            {
+                return false;
+            }
+            let mut combined = saved.get_compound("Offers").cloned().unwrap_or_default();
+            if !profession_changed && old_count != 0 {
+                let Some(additions) = recipes.get(old_count..) else {
+                    return false;
+                };
+                let mut all = old_recipes;
+                all.extend_from_slice(additions);
+                combined.put_list("Recipes", all);
+            } else {
+                combined.put_list("Recipes", recipes.to_vec());
+            }
+            saved.put_compound("Offers", combined);
+        } else if profession_changed {
+            saved.child_tags.remove("Offers");
+        }
+    }
+    let bytes = Nbt::from(saved).write_canonical();
+    if bytes.len() > abi::MAX_STACK_BYTES {
+        return false;
+    }
+    // SAFETY: the sink and bytes are live for this synchronous call.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    true
+}
+
+unsafe extern "C" fn villager_workstation(raw: EntityRef, block: Str) -> bool {
+    use pumpkin_core::entity::passive::villager::VillagerEntity;
+    // SAFETY: the entity and block ID are borrowed for the call.
+    let (Some(mob), block) = (
+        unsafe { entity(raw) }.and_then(EntityBase::get_mob),
+        unsafe { block.str() },
+    ) else {
+        return false;
+    };
+    let Some(villager) = mob.cast_any().downcast_ref::<VillagerEntity>() else {
+        return false;
+    };
+    let Some(block) =
+        pumpkin_data::Block::from_name(block.strip_prefix("minecraft:").unwrap_or(block))
+    else {
+        return false;
+    };
+    villager.set_merchant_workstation(block.default_state.id.as_u16())
+}
+
+unsafe extern "C" fn villager_ensure_offers(raw: EntityRef) -> bool {
+    use pumpkin_core::entity::passive::villager::VillagerEntity;
+    // SAFETY: the entity is borrowed for the call.
+    unsafe { entity(raw) }
+        .and_then(EntityBase::get_mob)
+        .and_then(|mob| mob.cast_any().downcast_ref::<VillagerEntity>())
+        .is_some_and(VillagerEntity::ensure_merchant_offers)
+}
+
+unsafe extern "C" fn villager_advance_career(raw: EntityRef) -> bool {
+    use pumpkin_core::entity::passive::villager::VillagerEntity;
+    // SAFETY: the entity is borrowed for the call.
+    unsafe { entity(raw) }
+        .and_then(EntityBase::get_mob)
+        .and_then(|mob| mob.cast_any().downcast_ref::<VillagerEntity>())
+        .is_some_and(VillagerEntity::advance_merchant_career_if_eligible)
+}
+
+unsafe extern "C" fn villager_cycle_offers(raw: EntityRef, player: EntityRef) -> bool {
+    use pumpkin_core::entity::passive::villager::VillagerEntity;
+    // SAFETY: the entities are borrowed for the call.
+    let (Some(mob), Some(player)) = (
+        unsafe { entity(raw) }.and_then(EntityBase::get_mob),
+        unsafe { entity(player) }.and_then(EntityBase::get_player),
+    ) else {
+        return false;
+    };
+    let Some(villager) = mob.cast_any().downcast_ref::<VillagerEntity>() else {
+        return false;
+    };
+    let Some(player) = player.world().get_player_by_uuid(player.gameprofile.id) else {
+        return false;
+    };
+    villager.cycle_merchant_offers(&player)
 }
 
 unsafe extern "C" fn movement_collided(raw: EntityRef) -> bool {
@@ -498,7 +766,35 @@ unsafe extern "C" fn boolean_gamerule(raw: WorldRef, rule: Str) -> i32 {
 pub static MOB_LOOT: abi::MobLootV1 = abi::MobLootV1 {
     size: size_of::<abi::MobLootV1>(),
     suppress: suppress_loot,
+    select_default: select_default_loot,
 };
+
+unsafe extern "C" fn select_default_loot(raw: EntityRef, table: Str) -> bool {
+    // SAFETY: the entity and table id are borrowed for this callback.
+    let (Some(base), table) = ((unsafe { entity(raw) }), unsafe { table.str() }) else {
+        return false;
+    };
+    let (Some(mob), Some(kind)) = (base.get_mob(), registered_kind(base)) else {
+        return false;
+    };
+    let Some((namespace, path)) = kind.split_once(':') else {
+        return false;
+    };
+    if !crate::valid_id(table) || !table.starts_with(&format!("{namespace}:entities/")) {
+        return false;
+    }
+    let expected = format!("{namespace}:entities/{path}");
+    let mut loot = mob
+        .get_mob_entity()
+        .death_loot_table
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    if loot.as_deref() != Some(expected.as_str()) {
+        return false;
+    }
+    *loot = Some(table.to_owned());
+    true
+}
 
 unsafe extern "C" fn suppress_loot(raw: EntityRef) -> bool {
     // SAFETY: the entity is borrowed for this callback.
@@ -679,6 +975,219 @@ pub static MOB_HEALTH: abi::MobHealthV1 = abi::MobHealthV1 {
     set_death_animation_ticks,
 };
 
+pub static ATTRIBUTE_MODIFIERS: abi::AttributeModifiersV1 = abi::AttributeModifiersV1 {
+    size: size_of::<abi::AttributeModifiersV1>(),
+    set: set_named_modifier,
+    remove: remove_named_modifier,
+};
+
+fn valid_modifier_id(id: &str) -> bool {
+    let Some((namespace, path)) = id.split_once(':') else {
+        return false;
+    };
+    id.len() <= 256
+        && !namespace.is_empty()
+        && !path.is_empty()
+        && namespace
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-".contains(&b))
+        && path
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-/".contains(&b))
+}
+
+unsafe extern "C" fn set_named_modifier(
+    raw: EntityRef,
+    attribute: Str,
+    id: Str,
+    amount: f64,
+    operation: u8,
+    permanent: bool,
+) -> bool {
+    let operation = match operation {
+        abi::ATTRIBUTE_ADD_VALUE => ModifierOperation::Add,
+        abi::ATTRIBUTE_ADD_MULTIPLIED_BASE => ModifierOperation::MultiplyBase,
+        abi::ATTRIBUTE_ADD_MULTIPLIED_TOTAL => ModifierOperation::MultiplyTotal,
+        _ => return false,
+    };
+    // SAFETY: both strings and the entity are borrowed for the call.
+    let (attribute, id, living) = unsafe {
+        (
+            attribute_from_name(attribute.str()),
+            id.str(),
+            entity(raw).and_then(EntityBase::get_living_entity),
+        )
+    };
+    if !amount.is_finite() || !valid_modifier_id(id) {
+        return false;
+    }
+    match (attribute, living) {
+        (Some(attribute), Some(living)) => {
+            living.set_named_attribute_modifier(attribute, id, amount, operation, permanent)
+        }
+        _ => false,
+    }
+}
+
+unsafe extern "C" fn remove_named_modifier(raw: EntityRef, attribute: Str, id: Str) -> bool {
+    // SAFETY: both strings and the entity are borrowed for the call.
+    let (attribute, id, living) = unsafe {
+        (
+            attribute_from_name(attribute.str()),
+            id.str(),
+            entity(raw).and_then(EntityBase::get_living_entity),
+        )
+    };
+    if !valid_modifier_id(id) {
+        return false;
+    }
+    match (attribute, living) {
+        (Some(attribute), Some(living)) => living.remove_named_attribute_modifier(attribute, id),
+        _ => false,
+    }
+}
+
+pub static MOB_LIFECYCLE: abi::MobLifecycleV1 = abi::MobLifecycleV1 {
+    size: size_of::<abi::MobLifecycleV1>(),
+    configure: configure_lifecycle,
+    age: native_age,
+    name: native_name,
+    attribute_base: native_attribute_base,
+};
+
+#[derive(Clone, Copy)]
+struct Lifecycle {
+    suppress: u8,
+    tick: Option<abi::MobTickFn>,
+    travel: Option<abi::MobTravelFn>,
+}
+
+unsafe extern "C" fn configure_lifecycle(
+    reg: Reg,
+    kind: Str,
+    suppress: u8,
+    tick: Option<abi::MobTickFn>,
+    travel: Option<abi::MobTravelFn>,
+) -> i32 {
+    // SAFETY: staging and kind belong to the registration call.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    if suppress & !abi::carrier_behavior::ALL != 0 {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
+        return code::INVALID_DEFINITION;
+    };
+    if mob.lifecycle.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    mob.lifecycle = Some(Lifecycle {
+        suppress,
+        tick,
+        travel,
+    });
+    code::OK
+}
+
+pub fn restore_lifecycle(base: &dyn EntityBase, kind: &str) {
+    use pumpkin_core::entity::mob::carrier_behavior as native_flags;
+    let Some(mob) = base.get_mob() else { return };
+    let lifecycle = types().get(kind).and_then(|entry| entry.lifecycle);
+    let mut flags = 0;
+    if let Some(config) = lifecycle {
+        for (flag, native) in [
+            (abi::carrier_behavior::EGG_LAYING, native_flags::EGG_LAYING),
+            (abi::carrier_behavior::FLUTTER, native_flags::FLUTTER),
+            (abi::carrier_behavior::CURL, native_flags::CURL),
+        ] {
+            if config.suppress & flag != 0 {
+                flags |= native;
+            }
+        }
+        if config.tick.is_some() {
+            flags |= native_flags::TICK;
+        }
+        if config.travel.is_some() {
+            flags |= native_flags::TRAVEL;
+        }
+    }
+    mob.get_mob_entity().set_carrier_overrides(flags);
+}
+
+fn lifecycle(base: &dyn EntityBase) -> Option<Lifecycle> {
+    let kind = registered_kind(base)?;
+    types().get(kind)?.lifecycle
+}
+
+pub fn lifecycle_tick(base: &dyn EntityBase) {
+    let Some(callback) = lifecycle(base).and_then(|config| config.tick) else {
+        return;
+    };
+    let world = base.get_entity().world.load_full();
+    // SAFETY: world and entity remain alive for the synchronous callback.
+    unsafe {
+        callback(
+            ptr::from_ref(world.as_ref()).cast(),
+            ptr::from_ref(&base).cast(),
+        );
+    };
+}
+
+pub fn lifecycle_travel(base: &dyn EntityBase, input: Vector3<f64>) -> Option<Vector3<f64>> {
+    let callback = lifecycle(base)?.travel?;
+    let world = base.get_entity().world.load_full();
+    let mut input = Vec3([input.x, input.y, input.z]);
+    // SAFETY: world, entity and the mutable input live for the synchronous callback.
+    let handled = unsafe {
+        callback(
+            ptr::from_ref(world.as_ref()).cast(),
+            ptr::from_ref(&base).cast(),
+            &raw mut input,
+        )
+    };
+    let [x, y, z] = input.0;
+    (handled && input.0.into_iter().all(f64::is_finite)).then(|| Vector3::new(x, y, z))
+}
+
+unsafe extern "C" fn native_age(raw: EntityRef, out: *mut i32) -> bool {
+    // SAFETY: entity and output are borrowed for this call.
+    let (Some(ageable), Some(out)) = (
+        unsafe { entity(raw) }
+            .and_then(EntityBase::get_mob)
+            .and_then(|mob| mob.as_ageable()),
+        unsafe { out.as_mut() },
+    ) else {
+        return false;
+    };
+    *out = ageable.get_age();
+    true
+}
+
+unsafe extern "C" fn native_name(raw: EntityRef, out: Sink) -> bool {
+    // SAFETY: entity is borrowed for this call.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    let name = death_name(base)
+        .unwrap_or_else(|| base.get_name())
+        .get_text();
+    // SAFETY: the name and sink remain alive through this call.
+    unsafe { (out.put)(out.ctx, 0, Str::new(name.as_bytes())) };
+    true
+}
+
+unsafe extern "C" fn native_attribute_base(raw: EntityRef, attribute: Str, out: *mut f64) -> bool {
+    // SAFETY: entity, identifier and output are borrowed for this call.
+    let (Some(living), Some(attribute), Some(out)) = (
+        unsafe { entity(raw) }.and_then(EntityBase::get_living_entity),
+        attribute_from_name(unsafe { attribute.str() }),
+        unsafe { out.as_mut() },
+    ) else {
+        return false;
+    };
+    *out = living.get_attribute_base(attribute);
+    true
+}
+
 unsafe extern "C" fn set_death_animation_ticks(raw: EntityRef, ticks: u8) -> bool {
     // SAFETY: the entity is borrowed for the call.
     let Some(living) = (unsafe { entity(raw) })
@@ -766,7 +1275,58 @@ pub struct Registration {
     effect_veto: Option<abi::EffectCallback>,
     spawns: Vec<NaturalSpawn>,
     spawned: Option<abi::MobSpawnedFn>,
+    bred: Option<abi::MobBredFn>,
     geometry: Option<Geometry>,
+    egg_lay_table: Option<String>,
+    lifecycle: Option<Lifecycle>,
+    sounds: Option<Arc<MobSoundOverrides>>,
+}
+
+/// Set sound replacements on a mob already staged by this mod.
+pub unsafe extern "C" fn mob_sounds(
+    reg: Reg,
+    kind: Str,
+    ambient: Str,
+    hurt: Str,
+    death: Str,
+    step: Str,
+) -> i32 {
+    // SAFETY: the staging handle and strings are borrowed for registration.
+    let (staging, kind, ambient, hurt, death, step) = unsafe {
+        (
+            native::staging(reg),
+            kind.str(),
+            ambient.str(),
+            hurt.str(),
+            death.str(),
+            step.str(),
+        )
+    };
+    let valid = |key: &str| {
+        key.is_empty()
+            || key.split_once(':').is_some_and(|(namespace, path)| {
+                !namespace.is_empty()
+                    && namespace.chars().all(crate::ns_char)
+                    && !path.is_empty()
+                    && path.chars().all(|c| crate::ns_char(c) || c == '/')
+            })
+    };
+    if ![ambient, hurt, death, step].into_iter().all(valid) {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
+        return code::INVALID_DEFINITION;
+    };
+    if mob.sounds.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    mob.sounds = Some(Arc::new(MobSoundOverrides {
+        ambient: SoundOverride::from_key(ambient),
+        hurt: SoundOverride::from_key(hurt),
+        death: SoundOverride::from_key(death),
+        step: SoundOverride::from_key(step),
+    }));
+    code::OK
 }
 
 struct Geometry {
@@ -824,6 +1384,14 @@ fn apply_geometry(entity: &pumpkin_core::entity::Entity, geometry: &Geometry) {
 pub fn restore_geometry(entity: &pumpkin_core::entity::Entity, kind: &str) {
     if let Some(geometry) = types().get(kind).and_then(|mob| mob.geometry.as_ref()) {
         apply_geometry(entity, geometry);
+    }
+}
+
+pub fn restore_sounds(entity: &pumpkin_core::entity::Entity, kind: &str) {
+    if entity.mob_sounds.get().is_none()
+        && let Some(sounds) = types().get(kind).and_then(|mob| mob.sounds.clone())
+    {
+        let _ = entity.mob_sounds.set(sounds);
     }
 }
 
@@ -887,6 +1455,10 @@ static TYPES: Mutex<BTreeMap<&'static str, Registration>> = Mutex::new(BTreeMap:
 
 fn types() -> std::sync::MutexGuard<'static, BTreeMap<&'static str, Registration>> {
     TYPES.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub fn registered_kinds() -> Vec<&'static str> {
+    types().keys().copied().collect()
 }
 
 /// Whether a staged mob uses a vanilla carrier with fish bucket behavior.
@@ -966,7 +1538,11 @@ unsafe extern "C" fn add_mob(reg: Reg, def: *const abi::MobDefinition) -> i32 {
         effect_veto: None,
         spawns: Vec::new(),
         spawned: None,
+        bred: None,
         geometry: None,
+        sounds: None,
+        lifecycle: None,
+        egg_lay_table: None,
     });
     code::OK
 }
@@ -1020,6 +1596,9 @@ pub fn create(
         entity.set_custom_data(NAMESPACE, TYPE_KEY, NbtTag::String(registered.id.into()));
         if let Some(geometry) = &registered.geometry {
             apply_geometry(entity, geometry);
+        }
+        if let Some(sounds) = &registered.sounds {
+            let _ = entity.mob_sounds.set(Arc::clone(sounds));
         }
         if let Some(living) = mob.get_living_entity() {
             for (attribute, value) in &registered.attributes {
@@ -1092,6 +1671,49 @@ pub fn install_natural_spawns() -> bool {
         create: |world, spawn, position| create(spawn.id, world, position),
         spawned: successful_spawn,
     })
+}
+
+pub fn install_breeding() -> bool {
+    install_embedder_breeding(EmbedderBreeding {
+        kind: |base| match base.get_entity().get_custom_data(NAMESPACE, TYPE_KEY) {
+            Some(NbtTag::String(kind)) => Some(kind.into()),
+            _ => None,
+        },
+        create: |world, kind, position| {
+            types().contains_key(kind).then_some(())?;
+            create(kind, world, position)
+        },
+        initialize: |world, parent, mate, baby| {
+            let Some(kind) = registered_kind(baby) else {
+                return;
+            };
+            let callback = types().get(kind).and_then(|entry| entry.bred);
+            if let Some(callback) = callback {
+                // SAFETY: all four references are borrowed for the synchronous callback.
+                unsafe {
+                    callback(
+                        ptr::from_ref::<World>(world).cast(),
+                        ptr::from_ref(&parent).cast(),
+                        ptr::from_ref(&mate).cast(),
+                        ptr::from_ref(&baby).cast(),
+                    );
+                }
+            }
+        },
+    })
+}
+
+unsafe extern "C" fn on_bred(reg: Reg, kind: Str, callback: abi::MobBredFn) -> i32 {
+    // SAFETY: staging and the identifier are borrowed for registration.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
+        return code::INVALID_DEFINITION;
+    };
+    if mob.bred.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    mob.bred = Some(callback);
+    code::OK
 }
 
 unsafe extern "C" fn on_spawned(reg: Reg, kind: Str, callback: abi::MobSpawnedFn) -> i32 {
@@ -1301,7 +1923,11 @@ pub fn default_loot(mob: &pumpkin_core::entity::mob::MobEntity, kind: &str) {
 
 /// The registered type a mob's custom data names, if that type is still registered.
 pub fn registered_kind(base: &dyn EntityBase) -> Option<&'static str> {
-    let NbtTag::String(name) = base.get_entity().get_custom_data(NAMESPACE, TYPE_KEY)? else {
+    registered_native_kind(base.get_entity())
+}
+
+pub fn registered_native_kind(entity: &pumpkin_core::entity::Entity) -> Option<&'static str> {
+    let NbtTag::String(name) = entity.get_custom_data(NAMESPACE, TYPE_KEY)? else {
         return None;
     };
     types().get_key_value(&*name).map(|(id, _)| *id)

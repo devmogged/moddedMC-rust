@@ -591,6 +591,38 @@ fn sound_event(name: &str) -> IdOr<SoundEvent> {
     )
 }
 
+unsafe extern "C" fn emit_game_event(
+    raw: WorldRef,
+    event: Str,
+    position: abi::Vec3,
+    source: i32,
+) -> bool {
+    // SAFETY: world and event key are borrowed for this call.
+    let (Some(world), Some(kind), Some(position)) = (
+        unsafe { world(raw) },
+        pumpkin_data::game_event::GameEvent::from_name(unsafe { event.str() }),
+        finite(position),
+    ) else {
+        return false;
+    };
+    let source = if source == -1 {
+        None
+    } else {
+        let Some(entity) = world.get_entity_by_id(source) else {
+            return false;
+        };
+        Some(entity)
+    };
+    world.emit_game_event_with_context(
+        kind.name(),
+        position,
+        &pumpkin_core::world::game_event::GameEventContext {
+            source_entity: source.as_deref(),
+        },
+    );
+    true
+}
+
 unsafe extern "C" fn play_sound(
     raw: WorldRef,
     position: abi::Vec3,
@@ -1395,6 +1427,8 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     custom_explosion,
     register_custom_effect: crate::custom_effects::register,
     effect_instance: crate::custom_effects::instance,
+    emit_game_event,
+    mob_sounds: crate::mobs::mob_sounds,
 };
 
 #[cfg(test)]

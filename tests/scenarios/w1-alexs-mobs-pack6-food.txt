@@ -1,0 +1,47 @@
+# Release 1.22.9: food recipes through native cooking and real consumption.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+await 15 marked for force loading|already marked
+cmd fill 1020 104 1030 1030 104 1020 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1020 105 1020 1030 109 1030 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd setblock 1026 105 1025 minecraft:furnace
+await 10 Changed the block
+cmd setblock 1027 105 1027 minecraft:smoker
+await 10 Changed the block
+cmd setblock 1027 105 1025 minecraft:campfire[lit=true]
+await 10 Changed the block
+cmd item replace block 1026 105 1025 container.0 with alexsmobs:lobster_tail
+cmd item replace block 1026 105 1025 container.1 with minecraft:coal
+cmd item replace block 1027 105 1027 container.0 with alexsmobs:moose_ribs
+cmd item replace block 1027 105 1027 container.1 with minecraft:coal
+cmd item replace entity tester hotbar.0 with alexsmobs:raw_catfish
+await-cmd 10 following entity data: "alexsmobs:raw_catfish" && data get entity tester Inventory[{Slot:0b}].id
+bot use 1027 105 1025 up
+await-cmd 10 following block data: "alexsmobs:raw_catfish" && data get block 1027 105 1025 Items[0].id
+cmd tp tester 1021.5 105 1025.5
+cmd tick sprint 650t
+await 90 commands\.tick\.sprint\.report
+await-cmd 10 following block data: "alexsmobs:cooked_lobster_tail" && data get block 1026 105 1025 Items[{Slot:2b}].id
+await-cmd 10 following block data: "alexsmobs:cooked_moose_ribs" && data get block 1027 105 1027 Items[{Slot:2b}].id
+await-cmd 10 following entity data: "alexsmobs:cooked_catfish" && data get entity @e[type=minecraft:item,x=1027,y=105,z=1025,distance=..4,nbt={Item:{id:"alexsmobs:cooked_catfish"}},limit=1] Item.id
+cmd effect give tester minecraft:hunger 30 255 true
+await-cmd 35 tester has the following entity data: 0$ && data get entity tester foodLevel
+cmd effect clear tester
+cmd item replace entity tester hotbar.0 with alexsmobs:cooked_lobster_tail
+await-cmd 10 following entity data: "alexsmobs:cooked_lobster_tail" && data get entity tester Inventory[{Slot:0b}].id
+bot use-item main
+await-cmd 10 tester has the following entity data: 6$ && data get entity tester foodLevel
+# Saturation is capped by the food level (source grants 7.8).
+await-cmd 5 tester has the following entity data: 6f$ && data get entity tester foodSaturationLevel
+await-cmd 5 No items were found on player tester && clear tester alexsmobs:cooked_lobster_tail 0
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop
