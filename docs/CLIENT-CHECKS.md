@@ -184,8 +184,11 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   Create 6.0.10. The server-side display identities, delivery, restart
   reconstruction and break cleanup are scenario-verified; the graphical
   client check is pending. Manual opening and goggles application remain.
-  Verify wheel model, orientation and selection feedback; moving
-  package models, rendered chain links and riding are not yet implemented.
+  Verify wheel model, orientation and selection feedback. Compare looping
+  and travelling package bodies, rigging, rotation and sway with the release;
+  ensure stopping/restart restores them and delivery removes the displays.
+  The server-side package projection and cleanup are scenario-verified.
+  Rendered chain links and riding are not yet implemented.
   Select both connected endpoints with the Frogport item and place it under
   the straight segment. Send an addressed package from each direction after
   reversing the motor; confirm the target and delivered items survive restart.
