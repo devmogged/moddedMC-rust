@@ -346,18 +346,18 @@ fn open_menu(
     }
     // SAFETY: the title bytes are borrowed from the caller through this call.
     let title = TextComponent::text(unsafe { request.title.str() }.to_owned());
-    carry_cursor(player, &mut menu);
+    carry_cursor(player);
     player.open_handled_screen_direct(Arc::new(Mutex::new(menu)), &title);
     true
 }
 
 /// Mods refresh a view by reopening it, where source mods update it in place, so the held
 /// stack moves to the new view instead of dropping back into the inventory on close.
-fn carry_cursor(player: &Player, menu: &mut NativeMenu) {
+fn carry_cursor(player: &Player) {
     let handler = lock(&player.current_screen_handler).clone();
     let mut handler = lock(&handler);
     if let Some(previous) = handler.as_any_mut().downcast_mut::<NativeMenu>() {
-        menu.set_cursor(previous.take_cursor());
+        previous.preserve_cursor_for_reopen();
     }
 }
 
