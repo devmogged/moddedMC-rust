@@ -1179,7 +1179,7 @@ fn show_view(
                 return false;
             };
             for (index, item) in policy.filters.iter().enumerate() {
-                slots[index] = item.with_count(1);
+                slots[index] = item.as_ref().and_then(|item| item.with_count(1));
                 controls.push(Control {
                     slot: index as u8,
                     tag: REMOVE_FILTER + index as u64,
@@ -1263,11 +1263,11 @@ fn show_view(
             };
             if let Some(filter) = &config.filter {
                 slots[0] = filter.with_count(1);
-                controls.push(Control {
-                    slot: 0,
-                    tag: REMOVE_FILTER,
-                });
             }
+            controls.push(Control {
+                slot: 0,
+                tag: REMOVE_FILTER,
+            });
             slots[45] = Stack::of("minecraft:comparator")
                 .and_then(|icon| decorated(&icon, Some(config.mode.name()), &[], false));
             controls.push(Control {
@@ -1381,7 +1381,7 @@ fn show_view(
                 return false;
             };
             for (index, item) in policy.filters.iter().enumerate() {
-                slots[index] = item.with_count(1);
+                slots[index] = item.as_ref().and_then(|item| item.with_count(1));
                 controls.push(Control {
                     slot: index as u8,
                     tag: REMOVE_FILTER + index as u64,
@@ -2034,9 +2034,15 @@ fn show_view(
                 || (STONECUTTER_INPUT..PATTERN_EDITOR_CLEAR).contains(&control.tag)
                 || (STORAGE_REMOVE..STORAGE_REMOVE + storage_policy::SLOTS as u64)
                     .contains(&control.tag)
-                || (role == Role::Destructor
-                    && (REMOVE_FILTER..REMOVE_FILTER + destructor::FILTER_SLOTS as u64)
-                        .contains(&control.tag))
+                || (matches!(
+                    role,
+                    Role::Destructor
+                        | Role::Importer
+                        | Role::Exporter
+                        | Role::External
+                        | Role::Detector
+                ) && (REMOVE_FILTER..REMOVE_FILTER + transfer::FILTER_SLOTS as u64)
+                    .contains(&control.tag))
         })
         .fold(0u64, |mask, control| mask | 1 << control.slot);
     if ghost_slots != 0 && !api.cursor.accept(player, api.kind, id, ghost_slots) {
@@ -2344,13 +2350,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                 let exporter = role == Role::Exporter;
                 if ctx.sneaking {
                     let result = transfer::update(ctx.world, ctx.position, exporter, |port| {
-                        let Some(index) =
-                            port.filters.iter().position(|entry| entry.same_item(&item))
-                        else {
-                            return false;
-                        };
-                        port.filters.remove(index);
-                        true
+                        port.filters.remove(&item)
                     });
                     ctx.action_bar(if result {
                         "Removed transfer filter"
@@ -2511,15 +2511,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             if let Some(item) = held {
                 let changed = transfer::update_external(ctx.world, ctx.position, |policy| {
                     if ctx.sneaking {
-                        let Some(index) = policy
-                            .filters
-                            .iter()
-                            .position(|entry| entry.same_item(&item))
-                        else {
-                            return false;
-                        };
-                        policy.filters.remove(index);
-                        true
+                        policy.filters.remove(&item)
                     } else {
                         policy.add(&item)
                     }
@@ -3691,20 +3683,16 @@ fn action(ctx: Action<'_>) {
                     true
                 }),
                 PORT_CLEAR => transfer::update(ctx.world, session.site, exporter, |port| {
-                    if port.filters.is_empty() {
-                        return false;
-                    }
-                    port.filters.clear();
-                    true
+                    port.filters.clear()
                 }),
-                tag if (REMOVE_FILTER..REMOVE_FILTER + 9).contains(&tag) => {
-                    transfer::update(ctx.world, session.site, exporter, |port| {
-                        let index = (tag - REMOVE_FILTER) as usize;
-                        if index >= port.filters.len() {
-                            return false;
-                        }
-                        port.filters.remove(index);
-                        true
+                tag if (REMOVE_FILTER..REMOVE_FILTER + transfer::FILTER_SLOTS as u64)
+                    .contains(&tag) =>
+                {
+                    cursor_ghost(&api, &ctx).is_some_and(|held| {
+                        transfer::update(ctx.world, session.site, exporter, |port| {
+                            port.filters
+                                .set((tag - REMOVE_FILTER) as usize, held.as_ref())
+                        })
                     })
                 }
                 _ => false,
@@ -3723,8 +3711,11 @@ fn action(ctx: Action<'_>) {
                     config.fuzzy = !config.fuzzy;
                     true
                 }),
-                REMOVE_FILTER => detector::update(ctx.world, session.site, |config| {
-                    config.filter.take().is_some()
+                REMOVE_FILTER => cursor_ghost(&api, &ctx).is_some_and(|held| {
+                    detector::update(ctx.world, session.site, |config| match held.as_ref() {
+                        Some(item) => config.set_filter(item),
+                        None => config.filter.take().is_some(),
+                    })
                 }),
                 tag if (DETECTOR_STEP..DETECTOR_STEP + detector::STEPS.len() as u64)
                     .contains(&tag) =>
@@ -3866,20 +3857,17 @@ fn action(ctx: Action<'_>) {
                     true
                 }),
                 EXTERNAL_CLEAR => transfer::update_external(ctx.world, session.site, |policy| {
-                    if policy.filters.is_empty() {
-                        return false;
-                    }
-                    policy.filters.clear();
-                    true
+                    policy.filters.clear()
                 }),
-                tag if (REMOVE_FILTER..REMOVE_FILTER + 9).contains(&tag) => {
-                    transfer::update_external(ctx.world, session.site, |policy| {
-                        let index = (tag - REMOVE_FILTER) as usize;
-                        if index >= policy.filters.len() {
-                            return false;
-                        }
-                        policy.filters.remove(index);
-                        true
+                tag if (REMOVE_FILTER..REMOVE_FILTER + transfer::FILTER_SLOTS as u64)
+                    .contains(&tag) =>
+                {
+                    cursor_ghost(&api, &ctx).is_some_and(|held| {
+                        transfer::update_external(ctx.world, session.site, |policy| {
+                            policy
+                                .filters
+                                .set((tag - REMOVE_FILTER) as usize, held.as_ref())
+                        })
                     })
                 }
                 _ => false,

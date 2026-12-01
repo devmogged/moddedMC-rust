@@ -18,13 +18,99 @@ use std::collections::HashMap;
 type Compound = HashMap<String, Value>;
 const POLICY: &str = "refinedstorage_port";
 const EXTERNAL_POLICY: &str = "refinedstorage_external";
+pub const FILTER_SLOTS: usize = 9;
+
+/// ResourceSlot indices are persistent, even when preceding slots are empty.
+#[derive(Clone, Debug, Default)]
+pub struct Filters([Option<Stack>; FILTER_SLOTS]);
+
+impl Filters {
+    pub fn iter(&self) -> impl Iterator<Item = &Option<Stack>> {
+        self.0.iter()
+    }
+
+    pub fn set(&mut self, index: usize, item: Option<&Stack>) -> bool {
+        let Some(slot) = self.0.get_mut(index) else {
+            return false;
+        };
+        let Some(item) = item else {
+            return slot.take().is_some();
+        };
+        if slot.as_ref().is_some_and(|old| old.same_item(item)) {
+            return false;
+        }
+        let Some(item) = item.with_count(1).and_then(|raw| Stack::parse(&raw)) else {
+            return false;
+        };
+        *slot = Some(item);
+        true
+    }
+
+    pub fn add(&mut self, item: &Stack) -> bool {
+        if self.iter().flatten().any(|entry| entry.same_item(item)) {
+            return false;
+        }
+        let Some(index) = self.0.iter().position(Option::is_none) else {
+            return false;
+        };
+        self.set(index, Some(item))
+    }
+
+    pub fn remove(&mut self, item: &Stack) -> bool {
+        let Some(index) = self
+            .0
+            .iter()
+            .position(|slot| slot.as_ref().is_some_and(|entry| entry.same_item(item)))
+        else {
+            return false;
+        };
+        self.set(index, None)
+    }
+
+    pub fn clear(&mut self) -> bool {
+        std::mem::take(self).iter().any(Option::is_some)
+    }
+
+    fn decode(items: &[Value]) -> Option<Self> {
+        if items.len() > FILTER_SLOTS {
+            return None;
+        }
+        let mut filters = Self::default();
+        for (index, entry) in items.iter().enumerate() {
+            let Value::Compound(raw) = entry else {
+                return None;
+            };
+            if raw.is_empty() {
+                continue;
+            }
+            let item = Stack::parse(&fastnbt::to_bytes(raw).ok()?)?;
+            if item.count != 1 || !filters.set(index, Some(&item)) {
+                return None;
+            }
+        }
+        Some(filters)
+    }
+
+    fn encode(&self) -> Vec<Value> {
+        self.iter()
+            .map(|slot| {
+                let Some(item) = slot else {
+                    return Value::Compound(Compound::new());
+                };
+                let mut fields = item.key.clone();
+                fields.insert("count".into(), Value::Int(1));
+                Value::Compound(fields)
+            })
+            .collect()
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct External {
     pub priority: i32,
     pub allowlist: bool,
     pub fuzzy: bool,
-    pub filters: Vec<Stack>,
+    pub filters: Filters,
     pub can_insert: bool,
     pub can_extract: bool,
     pub redstone: Redstone,
@@ -35,7 +121,7 @@ impl Default for External {
             priority: 0,
             allowlist: false,
             fuzzy: false,
-            filters: Vec::new(),
+            filters: Filters::default(),
             can_insert: true,
             can_extract: true,
             redstone: Redstone::Ignore,
@@ -44,27 +130,15 @@ impl Default for External {
 }
 impl External {
     pub fn allows(&self, item: &Stack) -> bool {
-        if self.filters.is_empty() {
-            return !self.allowlist;
-        }
         let found = self
             .filters
             .iter()
+            .flatten()
             .any(|pattern| matches_filter(pattern, item, self.fuzzy));
         if self.allowlist { found } else { !found }
     }
     pub fn add(&mut self, item: &Stack) -> bool {
-        if self.filters.len() >= 9 || self.filters.iter().any(|pattern| pattern.same_item(item)) {
-            return false;
-        }
-        let Some(bytes) = item.with_count(1) else {
-            return false;
-        };
-        let Some(pattern) = Stack::parse(&bytes) else {
-            return false;
-        };
-        self.filters.push(pattern);
-        true
+        self.filters.add(item)
     }
     pub fn enabled(&self, signal: bool) -> bool {
         self.redstone.active(signal)
@@ -97,21 +171,7 @@ impl External {
         if !(-1000..=1000).contains(priority) || patterns.len() > 9 {
             return None;
         }
-        let mut filters = Vec::with_capacity(patterns.len());
-        for pattern in patterns {
-            let Value::Compound(fields) = pattern else {
-                return None;
-            };
-            let stack = Stack::parse(&fastnbt::to_bytes(fields).ok()?)?;
-            if stack.count != 1
-                || filters
-                    .iter()
-                    .any(|previous: &Stack| previous.same_item(&stack))
-            {
-                return None;
-            }
-            filters.push(stack);
-        }
+        let filters = Filters::decode(patterns)?;
         Some(Self {
             priority: *priority,
             allowlist: *allow != 0,
@@ -123,15 +183,10 @@ impl External {
         })
     }
     pub fn encode(&self, root: &mut Compound) -> Option<()> {
-        if !(-1000..=1000).contains(&self.priority) || self.filters.len() > 9 {
+        if !(-1000..=1000).contains(&self.priority) {
             return None;
         }
-        let mut filters = Vec::with_capacity(self.filters.len());
-        for item in &self.filters {
-            let mut data = item.key.clone();
-            data.insert("count".into(), Value::Int(1));
-            filters.push(Value::Compound(data));
-        }
+        let filters = self.filters.encode();
         root.insert(
             EXTERNAL_POLICY.into(),
             Value::Compound(Compound::from([
@@ -179,7 +234,7 @@ pub fn update_external(
 pub struct Port {
     pub allowlist: bool,
     pub fuzzy: bool,
-    pub filters: Vec<Stack>,
+    pub filters: Filters,
     pub redstone: Redstone,
     pub upgrades: Vec<Stack>,
 }
@@ -210,7 +265,7 @@ impl Port {
         Self {
             allowlist: exporter,
             fuzzy: false,
-            filters: Vec::new(),
+            filters: Filters::default(),
             redstone: Redstone::Ignore,
             upgrades: Vec::new(),
         }
@@ -256,24 +311,12 @@ impl Port {
         let found = self
             .filters
             .iter()
+            .flatten()
             .any(|pattern| matches_filter(pattern, item, self.fuzzy));
-        if self.filters.is_empty() {
-            return !self.allowlist;
-        }
         if self.allowlist { found } else { !found }
     }
     pub fn add(&mut self, item: &Stack) -> bool {
-        if self.filters.len() >= 9 || self.filters.iter().any(|entry| entry.same_item(item)) {
-            return false;
-        }
-        let Some(raw) = item.with_count(1) else {
-            return false;
-        };
-        let Some(item) = Stack::parse(&raw) else {
-            return false;
-        };
-        self.filters.push(item);
-        true
+        self.filters.add(item)
     }
     pub fn enabled(&self, signal: bool) -> bool {
         self.redstone.active(signal)
@@ -324,10 +367,10 @@ impl Port {
         }
         // Migrate valid prototype rates, but derive the actual quota solely
         // from paid upgrades. Never accept an unexplained saved rate.
-        let mut port = Self {
+        let port = Self {
             allowlist: *allow != 0,
             fuzzy: fuzzy_flag(saved)?,
-            filters: Vec::new(),
+            filters: Filters::decode(items)?,
             redstone: Redstone::from_id(*signal)?,
             upgrades,
         };
@@ -339,33 +382,13 @@ impl Port {
         if rate != port.rate() && rate != legacy_rate {
             return None;
         }
-        let mut filters = Vec::with_capacity(items.len());
-        for entry in items {
-            let Value::Compound(raw) = entry else {
-                return None;
-            };
-            let item = Stack::parse(&fastnbt::to_bytes(raw).ok()?)?;
-            if item.count != 1 || filters.iter().any(|prior: &Stack| prior.same_item(&item)) {
-                return None;
-            }
-            filters.push(item);
-        }
-        port.filters = filters;
         Some(port)
     }
     pub fn encode(&self, root: &mut Compound) -> Option<()> {
-        if self.filters.len() > 9 || self.upgrades.len() > 4 {
+        if self.upgrades.len() > 4 {
             return None;
         }
-        let filters = self
-            .filters
-            .iter()
-            .map(|item| {
-                let mut fields = item.key.clone();
-                fields.insert("count".into(), Value::Int(1));
-                Value::Compound(fields)
-            })
-            .collect();
+        let filters = self.filters.encode();
         root.insert(
             POLICY.into(),
             Value::Compound(Compound::from([
@@ -767,6 +790,30 @@ mod tests {
         );
     }
     #[test]
+    fn ghost_slots_keep_exact_positions_and_migrate_compact_saves() {
+        let plain = Stack::of("minecraft:iron_ingot").unwrap();
+        let gold = Stack::of("minecraft:gold_ingot").unwrap();
+        let mut filters = Filters::default();
+        assert!(filters.set(7, Some(&plain)));
+        assert!(filters.add(&gold));
+        assert!(!filters.add(&gold));
+        assert!(filters.remove(&gold));
+        assert!(filters.set(5, Some(&plain)));
+        let restored = Filters::decode(&filters.encode()).unwrap();
+        assert!(restored.0[0].is_none());
+        assert!(restored.0[5].as_ref().unwrap().same_item(&plain));
+        assert!(restored.0[7].as_ref().unwrap().same_item(&plain));
+        assert!(restored.0[8].is_none());
+        let legacy = Filters::decode(&[filters.encode()[7].clone()]).unwrap();
+        assert!(legacy.0[0].as_ref().unwrap().same_item(&plain));
+        assert!(legacy.0[7].is_none());
+        assert!(Filters::decode(&[Value::Int(1)]).is_none());
+        let mut restored = restored;
+        assert!(restored.clear());
+        assert!(!restored.clear());
+    }
+
+    #[test]
     fn port_filter_requires_configuration_for_export() {
         let diamond = Stack::parse(&item("minecraft:diamond", 1)).unwrap();
         let iron = Stack::parse(&item("minecraft:iron_ingot", 1)).unwrap();
@@ -778,7 +825,7 @@ mod tests {
         let mut nbt = Compound::new();
         export.encode(&mut nbt).unwrap();
         let restored = Port::decode(&nbt, true).unwrap();
-        assert_eq!(restored.filters.len(), 1);
+        assert_eq!(restored.filters.iter().flatten().count(), 1);
         assert!(restored.allows(&diamond));
     }
     #[test]
@@ -995,7 +1042,7 @@ mod tests {
         assert!(!restored.can_extract);
         assert!(restored.can_insert);
         assert_eq!(restored.redstone, Redstone::High);
-        assert_eq!(restored.filters.len(), 1);
+        assert_eq!(restored.filters.iter().flatten().count(), 1);
         assert_eq!(roundtrip.get("foreign"), Some(&Value::Int(37)));
 
         let mut malformed = roundtrip.clone();
