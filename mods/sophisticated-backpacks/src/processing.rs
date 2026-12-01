@@ -594,16 +594,31 @@ pub fn same_cooking_upgrade(old: &Bag, new: &[Stack]) -> bool {
 }
 
 fn cooking_start(world: World<'_>, bag: &mut Bag, automatic: bool) -> bool {
+    let (Ok(craft), Ok(stacks)) = (crafting::require(), stacks::require()) else {
+        return false;
+    };
+    start_cooking_with(
+        bag,
+        automatic,
+        |kind, raw| craft.cooking_recipe(world, kind, raw),
+        |kind, raw| craft.cooking_fuel(kind, raw),
+        |raw| stacks.info(raw).map(|i| i.max_count),
+    )
+}
+
+fn start_cooking_with(
+    bag: &mut Bag,
+    automatic: bool,
+    recipe: impl Fn(crafting::CookingKind, &[u8]) -> Option<crafting::CookingRecipe>,
+    fuel_lookup: impl Fn(crafting::CookingKind, &[u8]) -> Option<(u32, Vec<u8>)>,
+    max: impl Fn(&[u8]) -> Option<u32>,
+) -> bool {
     let Some((kind, auto)) = cooking_upgrade(bag) else {
         return false;
     };
     if bag.cooking.busy() || bag.infinity() != 0 || automatic && !auto {
         return false;
     }
-    let (Ok(craft), Ok(stacks)) = (crafting::require(), stacks::require()) else {
-        return false;
-    };
-    let max = |raw: &[u8]| stacks.info(raw).map(|i| i.max_count);
     let candidates = if automatic { bag.items.len() } else { 1 };
     for input_slot in 0..candidates {
         let Some(input) = bag
@@ -617,10 +632,7 @@ fn cooking_start(world: World<'_>, bag: &mut Bag, automatic: bool) -> bool {
         let Some(one) = with_amount(input, 1) else {
             continue;
         };
-        let Some(recipe) = craft
-            .cooking_recipe(world, kind, &one)
-            .filter(|recipe| safe_stack(&recipe.result))
-        else {
+        let Some(recipe) = recipe(kind, &one).filter(|recipe| safe_stack(&recipe.result)) else {
             continue;
         };
         let mut fuel = bag.cooking.fuel;
@@ -639,7 +651,8 @@ fn cooking_start(world: World<'_>, bag: &mut Bag, automatic: bool) -> bool {
             let Some(one) = with_amount(raw, 1) else {
                 continue;
             };
-            let Some((burn, remainder)) = craft.cooking_fuel(kind, &one) else {
+            let Some((burn, remainder)) = fuel_lookup(kind, &one).filter(|(burn, _)| *burn != 0)
+            else {
                 continue;
             };
             let Some(count) = amount(raw) else { continue };
@@ -653,7 +666,7 @@ fn cooking_start(world: World<'_>, bag: &mut Bag, automatic: bool) -> bool {
         if fuel < recipe.ticks {
             continue;
         }
-        let Some(next) = (Plan { debits, outputs }).apply(&bag.items, max) else {
+        let Some(next) = (Plan { debits, outputs }).apply(&bag.items, &max) else {
             continue;
         };
         // Reserve the complete input and native fuel budget in the same saved
@@ -676,6 +689,13 @@ pub fn cooking_tick(world: World<'_>, bag: &mut Bag, ticks: u32) -> (bool, u32) 
     if bag.cooking.job.is_none() {
         return (cooking_start(world, bag, true), 0);
     }
+    let Ok(stacks) = stacks::require() else {
+        return (false, 0);
+    };
+    advance_cooking(bag, ticks, |raw| stacks.info(raw).map(|i| i.max_count))
+}
+
+fn advance_cooking(bag: &mut Bag, ticks: u32, max: impl Fn(&[u8]) -> Option<u32>) -> (bool, u32) {
     let Some(job) = bag.cooking.job.as_mut() else {
         return (false, 0);
     };
@@ -684,15 +704,8 @@ pub fn cooking_tick(world: World<'_>, bag: &mut Bag, ticks: u32) -> (bool, u32) 
     if job.remaining != 0 {
         return (true, 0);
     }
-    let Ok(stacks) = stacks::require() else {
-        return (old != 0, 0);
-    };
     let mut items = bag.items.clone();
-    if insert(&mut items, &job.result, |raw| {
-        stacks.info(raw).map(|i| i.max_count)
-    })
-    .is_none()
-    {
+    if insert(&mut items, &job.result, max).is_none() {
         return (old != 0, 0);
     }
     bag.items = items;
@@ -734,7 +747,11 @@ pub fn execute_anvil(
         .anvil_result(player, &base, &addition, None)
         .ok_or("No native anvil result for these inputs.")?;
     let committed = craft.anvil_commit(player, &base, &addition, None, |result| {
-        if result != preview {
+        if result.levels != preview.levels
+            || result.base_count != preview.base_count
+            || result.addition_count != preview.addition_count
+            || !same_stack(&Some(result.result.clone()), &Some(preview.result.clone()))
+        {
             return false;
         }
         let mut debits = vec![(0, u32::from(result.base_count))];
@@ -856,6 +873,114 @@ mod tests {
             serializer: "minecraft:crafting_shaped".into(),
             id: None,
         }
+    }
+    #[test]
+    fn all_six_cooking_upgrades_select_the_native_kind_and_mode() {
+        use crafting::CookingKind::*;
+        for (name, kind, auto) in [
+            ("smelting_upgrade", Smelting, false),
+            ("auto_smelting_upgrade", Smelting, true),
+            ("smoking_upgrade", Smoking, false),
+            ("auto_smoking_upgrade", Smoking, true),
+            ("blasting_upgrade", Blasting, false),
+            ("auto_blasting_upgrade", Blasting, true),
+        ] {
+            let mut bag = Bag::new(0);
+            bag.upgrades[0] = marker(&format!("{NS}{name}"));
+            assert_eq!(cooking_upgrade(&bag), Some((kind, auto)));
+        }
+    }
+
+    #[test]
+    fn cooking_reserves_fuel_remainder_and_input_once_across_reload() {
+        let mut bag = Bag::new(0);
+        bag.upgrades[0] = marker("sophisticatedbackpacks:smelting_upgrade");
+        bag.items[0] = Some(stack("minecraft:iron_ore", 2));
+        bag.items[1] = Some(stack("minecraft:lava_bucket", 1));
+        let lookup = |kind, raw: &[u8]| {
+            assert_eq!(kind, crafting::CookingKind::Smelting);
+            (item_id(raw).as_deref() == Some("minecraft:iron_ore")).then(|| {
+                crafting::CookingRecipe {
+                    id: "test:iron".into(),
+                    result: stack("minecraft:iron_ingot", 1),
+                    ticks: 200,
+                    experience: 0.7,
+                }
+            })
+        };
+        let fuel = |_, raw: &[u8]| {
+            (item_id(raw).as_deref() == Some("minecraft:lava_bucket"))
+                .then(|| (20000, stack("minecraft:bucket", 1)))
+        };
+        assert!(!start_cooking_with(&mut bag, true, lookup, fuel, |_| Some(
+            64
+        )));
+        assert!(start_cooking_with(&mut bag, false, lookup, fuel, |_| Some(
+            64
+        )));
+        assert_eq!(bag.cooking.fuel, 19800);
+        assert_eq!(amount(bag.items[0].as_deref().unwrap()), Some(1));
+        assert!(
+            bag.items
+                .iter()
+                .flatten()
+                .any(|raw| item_id(raw).as_deref() == Some("minecraft:bucket"))
+        );
+        assert!(!start_cooking_with(
+            &mut bag,
+            false,
+            lookup,
+            fuel,
+            |_| Some(64)
+        ));
+        let mut bag: Bag = serde_json::from_slice(&serde_json::to_vec(&bag).unwrap()).unwrap();
+        assert_eq!(advance_cooking(&mut bag, 199, |_| Some(64)), (true, 0));
+        assert!(bag.cooking.busy());
+        assert_eq!(advance_cooking(&mut bag, 1, |_| Some(64)), (true, 0));
+        assert!(!bag.cooking.busy());
+        assert!(
+            bag.items
+                .iter()
+                .flatten()
+                .any(|raw| item_id(raw).as_deref() == Some("minecraft:iron_ingot"))
+        );
+    }
+
+    #[test]
+    fn full_backpack_retains_completed_cooking_job_until_output_fits() {
+        let mut bag = Bag::new(0);
+        bag.items.fill(Some(stack("minecraft:stone", 64)));
+        bag.cooking.job = Some(CookJob {
+            result: stack("minecraft:iron_ingot", 1),
+            remaining: 1,
+            experience: 1.2,
+        });
+        assert_eq!(advance_cooking(&mut bag, 1, |_| Some(64)), (true, 0));
+        assert!(bag.cooking.busy());
+        assert_eq!(advance_cooking(&mut bag, 20, |_| Some(64)), (false, 0));
+        bag.items[0] = None;
+        assert_eq!(advance_cooking(&mut bag, 20, |_| Some(64)), (true, 1));
+        assert!(!bag.cooking.busy());
+        assert_eq!(
+            item_id(bag.items[0].as_deref().unwrap()).as_deref(),
+            Some("minecraft:iron_ingot")
+        );
+    }
+
+    #[test]
+    fn voiding_requires_explicit_filter_and_retains_nonmatching_stacks() {
+        let mut bag = Bag::new(0);
+        bag.upgrades[0] = marker("sophisticatedbackpacks:void_upgrade");
+        bag.items[0] = Some(stack("minecraft:cobblestone", 64));
+        bag.items[1] = Some(stack("minecraft:diamond", 1));
+        assert!(!filtered_void(&mut bag));
+        bag.void_filter = marker("minecraft:cobblestone");
+        assert!(filtered_void(&mut bag));
+        assert!(bag.items[0].is_none());
+        assert_eq!(
+            item_id(bag.items[1].as_deref().unwrap()).as_deref(),
+            Some("minecraft:diamond")
+        );
     }
     #[test]
     fn reversible_compacting_debits_across_slots_and_keeps_remainders() {
