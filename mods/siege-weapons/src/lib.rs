@@ -1353,6 +1353,10 @@ fn clear_visuals(runtime: Runtime, world: World<'_>, uuid: [u8; 16]) {
     }
 }
 
+fn is_water_fluid(id: &str) -> bool {
+    matches!(id, "minecraft:water" | "minecraft:flowing_water")
+}
+
 fn tick_projectile(
     runtime: Runtime,
     world: World<'_>,
@@ -1397,9 +1401,7 @@ fn tick_projectile(
         y: previous[1].floor() as i32,
         z: previous[2].floor() as i32,
     };
-    let in_water = world
-        .fluid_id(cell)
-        .is_some_and(|fluid| fluid == "minecraft:water");
+    let in_water = world.fluid_id(cell).as_deref().is_some_and(is_water_fluid);
     if !projectile.advance(in_water) {
         actor.entity.discard();
         return false;
@@ -1526,6 +1528,12 @@ fn tick_projectile(
     }
     if let Some(contact) = block {
         if !contact.loaded {
+            // Resolve the known prefix first, but never keep an expired
+            // submerged shot alive merely because the remaining path is unloaded.
+            if projectile.expires_after_sweep(in_water) {
+                actor.entity.discard();
+                return false;
+            }
             projectile.defer_step(previous, incoming);
             if let Some(data) = encode_actor(&ActorData::Projectile(projectile.clone())) {
                 let _ = actor.set_data(&data);
@@ -1544,6 +1552,10 @@ fn tick_projectile(
             return true;
         }
         projectile_impact(runtime, world, actor, hit, projectile, in_water);
+        actor.entity.discard();
+        return false;
+    }
+    if projectile.expires_after_sweep(in_water) {
         actor.entity.discard();
         return false;
     }
@@ -2166,6 +2178,15 @@ moddedmc_api::export_mod!(SiegeWeapons);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn projectile_water_detection_includes_flowing_water() {
+        assert!(is_water_fluid("minecraft:water"));
+        assert!(is_water_fluid("minecraft:flowing_water"));
+        assert!(!is_water_fluid("minecraft:empty"));
+        assert!(!is_water_fluid("minecraft:lava"));
+        assert!(!is_water_fluid("minecraft:flowing_lava"));
+    }
 
     #[test]
     fn fire_pot_lights_dry_vanilla_fixtures_without_changing_other_properties() {

@@ -825,11 +825,10 @@ impl Projectile {
         state.validate().then_some(state)
     }
 
-    /// Integrate one tick. Returns false once the vanilla lifetime or water
-    /// lifetime has expired; the caller performs collision checks along the
-    /// segment from the old to new position before committing the new state.
+    /// Integrate one tick. The caller must resolve the sweep before applying
+    /// the release's underwater expiry; otherwise the final hit is lost.
     pub fn advance(&mut self, in_water: bool) -> bool {
-        if !self.validate() || self.embedded.is_some() {
+        if !self.validate() || self.embedded.is_some() || self.age >= 3200 {
             return false;
         }
         self.age = self.age.saturating_add(1);
@@ -853,14 +852,13 @@ impl Projectile {
                 self.velocity[1] += 0.05;
             }
         }
-        self.age
-            <= if in_water && !ballista_arrow {
-                400
-            } else {
-                3200
-            }
-            && self.position.iter().all(|v| v.is_finite())
-            && self.velocity.iter().all(|v| v.is_finite())
+        self.position.iter().all(|v| v.is_finite()) && self.velocity.iter().all(|v| v.is_finite())
+    }
+
+    /// AbstractCatapultProjectile checks the shot's total age (not time spent
+    /// underwater) after the entity/block hit and movement for that tick.
+    pub fn expires_after_sweep(&self, in_water: bool) -> bool {
+        self.ammunition != Ammunition::BallistaBolt && in_water && self.age > 400
     }
 
     /// Retry a step into an unavailable chunk without losing its trajectory.
@@ -1563,6 +1561,58 @@ mod tests {
         assert_eq!(bolt.hit_count, 0);
         assert!(bolt.record_entity_contact([9; 16], Some(true)));
         assert_eq!(bolt.hit_count, 1);
+    }
+
+    #[test]
+    fn underwater_expiry_allows_final_sweep_and_preserves_total_age() {
+        let shot = Shot {
+            ammunition: Ammunition::Cobble,
+            origin: [0.0; 3],
+            velocity: [1.0, 0.0, 0.0],
+            owner: OWNER,
+            team_owner: OWNER,
+            pellet_index: 0,
+            pellet_count: 1,
+        };
+        for ammunition in [
+            Ammunition::Cobble,
+            Ammunition::Cluster,
+            Ammunition::FirePot,
+            Ammunition::ExplosivePot,
+        ] {
+            let mut projectile = Projectile::new(Shot { ammunition, ..shot }).unwrap();
+            projectile.age = 399;
+            assert!(projectile.advance(true));
+            assert!(!projectile.expires_after_sweep(true));
+            let mut restored = Projectile::decode(&projectile.encode().unwrap()).unwrap();
+            let before = restored.position;
+            assert!(restored.advance(true));
+            assert_eq!(restored.age, 401);
+            assert_ne!(restored.position, before);
+            assert!(restored.record_entity_contact([8; 16], Some(true)));
+            assert_eq!(restored.damage, ammunition.damage() * 0.5);
+            assert!(restored.expires_after_sweep(true));
+            assert!(!restored.expires_after_sweep(false));
+
+            // Entering water late in the flight uses total flight age.
+            projectile.age = 500;
+            assert!(projectile.advance(false));
+            assert!(!projectile.expires_after_sweep(false));
+            assert!(projectile.advance(true));
+            assert!(projectile.expires_after_sweep(true));
+        }
+        let mut arrow = Projectile::new(Shot {
+            ammunition: Ammunition::BallistaBolt,
+            ..shot
+        })
+        .unwrap();
+        arrow.age = 400;
+        assert!(arrow.advance(true));
+        assert!(!arrow.expires_after_sweep(true));
+        arrow.age = 3199;
+        assert!(arrow.advance(true));
+        assert_eq!(arrow.age, 3200);
+        assert!(!arrow.advance(true));
     }
 
     #[test]
