@@ -2,6 +2,7 @@
 //! Upstream is ARR; this crate contains independently authored mechanics and
 //! uses only vanilla client models and the published moddedMC ABI.
 
+mod cart_inventory;
 mod physics;
 
 use std::{
@@ -27,6 +28,7 @@ use moddedmc_api::{
         self, Interaction, InteractionExtension, ItemUse, ItemUsePhase, ItemUseResult, UseOnBlock,
         UseResult,
     },
+    inventory_menu::{self, Managed, MenuKind},
     items::{self, Item, Items},
     mobs::{self, Mobs, MobsExtension},
     native_entity::{self, ActorKind, Actors, Event, Phase, Spawn},
@@ -70,6 +72,7 @@ struct Apis {
     displays: BlockDisplays,
     saved: SavedData,
     stacks: ItemStacks,
+    cart_menus: Managed,
 }
 
 #[derive(Clone, Copy)]
@@ -77,6 +80,8 @@ struct Runtime {
     apis: Apis,
     actor_kind: ActorKind,
     machine_index: Key,
+    cart_inventory_key: Key,
+    cart_menu: MenuKind,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -151,6 +156,7 @@ impl Mod for SiegeWeapons {
             displays,
             saved,
             stacks: stacks::require()?,
+            cart_menus: inventory_menu::require_managed()?,
         });
         Ok(())
     }
@@ -159,6 +165,15 @@ impl Mod for SiegeWeapons {
         let apis = *APIS.get().ok_or(RegistrationError::InvalidDefinition)?;
         let actor_kind = apis.actors.register(registry, on_actor)?;
         let machine_index = apis.saved.register(registry, MACHINE_INDEX_KEY)?;
+        let cart_inventory_key = apis.saved.register(registry, "cart_inventories")?;
+        let cart_menu = apis.cart_menus.register(
+            registry,
+            cart_inventory::changed,
+            cart_inventory::action,
+            cart_inventory::valid,
+            cart_inventory::accepts,
+            cart_inventory::route,
+        )?;
 
         let states = [State {
             properties: "",
@@ -270,6 +285,8 @@ impl Mod for SiegeWeapons {
             apis,
             actor_kind,
             machine_index,
+            cart_inventory_key,
+            cart_menu,
         });
         Ok(())
     }
@@ -521,6 +538,9 @@ fn on_actor(event: Event<'_>) -> bool {
                         return true;
                     }
                     if event.phase == Phase::Loaded {
+                        if cart.kind == CartKind::SmallHorse {
+                            cart_inventory::loaded(event.world, event.actor.uuid);
+                        }
                         let position = event
                             .actor
                             .entity
@@ -582,10 +602,14 @@ fn on_actor(event: Event<'_>) -> bool {
             }
         }
         Phase::Unloaded => {
+            cart_inventory::unloaded(event.world, event.actor.uuid);
             clear_visuals(runtime, event.world, event.actor.uuid);
             true
         }
         Phase::Removed => {
+            // Keep the authoritative item archive if the cart is destroyed.
+            // Atomic archive-to-world drops need a separate host operation.
+            cart_inventory::unloaded(event.world, event.actor.uuid);
             clear_visuals(runtime, event.world, event.actor.uuid);
             let mut records = cache_snapshot();
             if records.remove(&key).is_some() {
@@ -753,12 +777,20 @@ fn use_cart_actor(runtime: Runtime, event: Event<'_>, cart: &mut Cart) {
             })
             .flatten()
     });
-    if cart.kind == CartKind::SmallHorse && flags & PLAYER_INPUT_SNEAK != 0 {
+    if flags & PLAYER_INPUT_SNEAK != 0 {
+        if cart.kind != CartKind::SmallHorse {
+            // The release's transport cart has no inventory GUI.
+            return;
+        }
         if let Some(horse) = horse {
-            let _ = runtime
+            let detached = runtime
                 .apis
                 .entities
-                .with_entity(event.world, horse, |entity| entity.stop_riding());
+                .with_entity(event.world, horse, |entity| entity.stop_riding())
+                .unwrap_or(false);
+            if !detached {
+                return;
+            }
             let _ = cart.set_horse_attached(false);
             player.action_bar("Horse detached from the cart.");
             if let Some(data) = encode_actor(&ActorData::Cart(cart.clone())) {
@@ -766,19 +798,16 @@ fn use_cart_actor(runtime: Runtime, event: Event<'_>, cart: &mut Cart) {
             }
             return;
         }
+        cart_inventory::loaded(event.world, event.actor.uuid);
+        if !cart_inventory::open(runtime, event.world, event.actor.uuid, &player) {
+            player.action_bar("Cart inventory is unavailable.");
+        }
+        return;
     }
     if cart.kind == CartKind::SmallHorse && horse.is_none() {
-        if let Some(view) = event.actor.entity.view() {
-            let min = [
-                view.position[0] - 3.5,
-                view.position[1] - 2.0,
-                view.position[2] - 3.5,
-            ];
-            let max = [
-                view.position[0] + 3.5,
-                view.position[1] + 2.0,
-                view.position[2] + 3.5,
-            ];
+        if let (Some(view), Some(body)) = (event.actor.entity.view(), event.actor.entity.body()) {
+            let min = body.min.map(|axis| axis - 3.5);
+            let max = body.max.map(|axis| axis + 3.5);
             let nearest = runtime
                 .apis
                 .entities
@@ -795,7 +824,11 @@ fn use_cart_actor(runtime: Runtime, event: Event<'_>, cart: &mut Cart) {
                         .apis
                         .entities
                         .with_entity(event.world, id, |entity| {
-                            if !is_horse_type(entity.type_id()) || entity.vehicle().is_some() {
+                            if !is_horse_type(entity.type_id())
+                                || entity.flags() & ENTITY_ALIVE == 0
+                                || entity.vehicle().is_some()
+                                || !runtime.apis.mobs.passengers(entity).is_empty()
+                            {
                                 return None;
                             }
                             let position = entity.view()?.position;
