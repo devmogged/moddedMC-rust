@@ -54,7 +54,7 @@ Cargo builds, packaging and live server scenarios that share a target directory 
 4. Start the scenario server from that artifact; record PID, run directory, scenario file and start time.
 5. Preserve complete logs and extract the first causal failure, not only the last generic rejection.
 6. After a fix, rebuild and rerun only the discriminating regression plus impacted acceptance cases.
-7. Delete your worktree's target and run dirs when the job lands. Disk on N: is limited.
+7. When the job lands, keep the worktree and its target and start your next branch in it (see the work-loop skill). Deleting a target that you build into again costs a full engine rebuild and wears the SSD. Delete old run dirs; the watchdog also removes run dirs idle for 6 hours and the targets of merged worktrees.
 
 Run at least `cargo test -p <crate>` on the exact PR branch, rebased on current `origin/main`, before opening a PR. If a required host/ABI dependency prevents compilation, name the missing symbols and blocking issue explicitly and keep the PR draft; static checks are not compile evidence.
 
