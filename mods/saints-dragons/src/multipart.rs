@@ -1403,7 +1403,7 @@ pub(crate) fn fire_origin(world: World<'_>, mob: Entity<'_>) -> Option<Vec3> {
 
 // RideableFlyingDragon.getAltitudeAboveCollisionTerrain: inspect the footprint,
 // not the heightmap column (which may contain a roof above the dragon).
-fn near_landing_terrain(world: World<'_>, mob: Entity<'_>, view: EntityView) -> bool {
+pub(crate) fn near_landing_terrain(world: World<'_>, mob: Entity<'_>, view: EntityView) -> bool {
     let Some(body) = mob.body() else { return false };
     let mut altitude = f64::INFINITY;
     for x in [view.position[0], body.min[0] + 0.25, body.max[0] - 0.25] {

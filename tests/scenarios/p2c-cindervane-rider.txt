@@ -5,6 +5,10 @@
 # In flight, hold forward and pitch down 70 degrees, then pull up while still moving.
 # Throttle rises toward the species dive cap; momentum persists for 60 ticks and then bleeds.
 # Release movement to check drag, and dismount/remount to check throttle resets.
+# With all movement released in the air, check fly_idle even while coasting.
+# Descend within eight blocks of solid support, then release descend before
+# touching down: landing blend lasts three ticks. On touchdown, attempt to
+# move or take off: controls remain locked for 34 ticks.
 # The second-seat passenger's movement bindings must not steer the dragon.
 # Left-click a durable target ahead; X changes left-click to grounded slash.
 # R hits twice (ticks 4 and 11); H launches three volleys ten ticks apart.

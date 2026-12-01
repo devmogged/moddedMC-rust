@@ -128,6 +128,8 @@ struct Session {
     last_landing: Option<u64>,
     landing_lock_until: u64,
     airborne_ticks: u32,
+    landing_blend_until: u64,
+    idle: bool,
 }
 
 static SESSIONS: Mutex<Option<HashMap<i32, Session>>> = Mutex::new(None);
@@ -139,6 +141,29 @@ pub(crate) fn forget(id: i32) {
         .as_mut()
     {
         sessions.remove(&id);
+    }
+}
+
+// The source disables the normal flight blend during takeoff and the short
+// landing blend, and requests the idle pose immediately when input stops.
+pub(crate) fn visual_clip(id: i32, now: u64) -> Option<&'static str> {
+    let lock = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
+    let session = lock.as_ref()?.get(&id)?;
+    if now.saturating_sub(session.tick) > 1 {
+        return None;
+    }
+    if now < session.landing_lock_until {
+        Some("landed")
+    } else if !session.airborne {
+        None
+    } else if now < session.takeoff_until {
+        Some("takeoff")
+    } else if now < session.landing_blend_until {
+        Some("landing")
+    } else if session.idle {
+        Some("fly_idle")
+    } else {
+        None
     }
 }
 
@@ -194,6 +219,7 @@ pub(crate) struct Input {
     pub down: bool,
     pub grounded: bool,
     pub launch_clear: bool,
+    pub near_terrain: bool,
 }
 
 pub(crate) fn motion(
@@ -230,7 +256,8 @@ pub(crate) fn motion(
         session.airborne = false;
         session.last_landing = Some(now);
         session.throttle = Throttle::default();
-        if session.airborne_ticks >= 2 && current[1] <= 0.15 {
+        if now < session.landing_blend_until || (session.airborne_ticks >= 2 && current[1] <= 0.15)
+        {
             // Species onRiderLanded callbacks lock controls during touchdown.
             session.landing_lock_until = now
                 + match kind {
@@ -240,6 +267,7 @@ pub(crate) fn motion(
                 };
         }
         session.airborne_ticks = 0;
+        session.landing_blend_until = 0;
     }
     if now < session.landing_lock_until {
         return Some([0.0, current[1].min(0.0), 0.0]);
@@ -265,6 +293,15 @@ pub(crate) fn motion(
     } else {
         session.airborne_ticks = 0;
     }
+    if !input.grounded
+        && now >= session.takeoff_until
+        && input.near_terrain
+        && (input.down || input.pitch > 30.0)
+    {
+        session.landing_blend_until = now + if kind == crate::CINDERVANE { 3 } else { 5 };
+    }
+    session.idle =
+        input.forward.abs() <= 0.01 && input.strafe.abs() <= 0.01 && !input.up && !input.down;
     let takeoff =
         (now < session.takeoff_until && (!requires_up || input.up)).then_some((boost, minimum));
     Some(velocity(p, &mut session.throttle, current, input, takeoff))
@@ -366,6 +403,7 @@ mod tests {
                     down: false,
                     grounded,
                     launch_clear: clear,
+                    near_terrain: false,
                 },
             )
         };
@@ -380,6 +418,45 @@ mod tests {
         }
         assert!(tick(62, true, true, true).unwrap()[1] > 0.0);
         forget(-101);
+    }
+    #[test]
+    fn idle_and_terrain_landing_blend_follow_species_windows() {
+        for (id, kind, duration) in [
+            (-103, crate::CINDERVANE, 3),
+            (-104, "saintsdragons:raevyx", 5),
+            (-105, "saintsdragons:ignivorus", 5),
+        ] {
+            let tick = |now, down, near_terrain| {
+                motion(
+                    kind,
+                    id,
+                    -200,
+                    now,
+                    [0.0; 3],
+                    Input {
+                        strafe: 0.0,
+                        forward: 0.0,
+                        yaw: 0.0,
+                        pitch: 0.0,
+                        sprint: false,
+                        up: false,
+                        down,
+                        grounded: false,
+                        launch_clear: false,
+                        near_terrain,
+                    },
+                );
+                visual_clip(id, now)
+            };
+            assert_eq!(tick(1, false, false), Some("fly_idle"));
+            assert_eq!(tick(2, true, false), None);
+            assert_eq!(tick(3, true, true), Some("landing"));
+            for now in 4..3 + duration {
+                assert_eq!(tick(now, false, false), Some("landing"));
+            }
+            assert_eq!(tick(3 + duration, false, false), Some("fly_idle"));
+            forget(id);
+        }
     }
     #[test]
     fn vertical_keys_bias_mouse_pitch() {

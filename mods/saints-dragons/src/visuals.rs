@@ -401,7 +401,12 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
                 } else if attack.is_none() && crate::cindervane_wild::drinking(mob.id()) {
                     "drinking"
                 } else {
-                    pose.clip(view, now, landing, attack)
+                    let clip = pose.clip(view, now, landing, attack);
+                    if attack.is_none() {
+                        crate::rider_flight::visual_clip(mob.id(), tick_count()).unwrap_or(clip)
+                    } else {
+                        clip
+                    }
                 }
             })
     });
@@ -429,6 +434,17 @@ pub fn tick_species(
             hurt_clip(mob.id(), display_tick(world)).is_some(),
         );
     }
+    let clip = match (species, clip) {
+        ("raevyx", "takeoff")
+            if crate::rider_flight::visual_clip(mob.id(), tick_count()).is_some() =>
+        {
+            "rider_takeoff"
+        }
+        ("ignivorus", "takeoff") if crate::combat_ignivorus::phase_two(mob) => "phase2_takeoff",
+        ("ignivorus", "takeoff") => "take_off",
+        ("ignivorus", "landed") if crate::combat_ignivorus::phase_two(mob) => "phase2_landed",
+        _ => clip,
+    };
     let description = ItemDisplay {
         position: view.position,
         rotation: Rotation::axis(1, -f64::from(view.yaw).to_radians())

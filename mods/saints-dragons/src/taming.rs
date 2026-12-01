@@ -1298,6 +1298,9 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
                 up: jump,
                 down: descend,
                 grounded: view.on_ground,
+                near_terrain: !view.on_ground
+                    && (descend || look.pitch > 30.0)
+                    && crate::multipart::near_landing_terrain(world, mob, view),
                 launch_clear: jump
                     && mob.body().is_some_and(|body| {
                         crate::flight_route::motion_clear(

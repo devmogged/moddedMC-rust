@@ -1011,6 +1011,8 @@ pub(crate) fn collision_clips(
         } else {
             "take_off"
         }
+    } else if selected == "landing" && !view.on_ground && !wet {
+        "landing"
     } else if !view.on_ground && !wet {
         if speed > 1.6 && view.motion[1] >= -0.15 {
             "sprint_flap"
