@@ -8,6 +8,9 @@ mod pack2;
 mod pack3;
 mod insects;
 mod pack5;
+mod jerboa;
+mod pack6_food;
+mod pack6_ingredients;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     commands::{self, Argument, Node},
@@ -418,6 +421,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if pack5::owns(check.kind) {
         return pack5::spawn_rule(world, check);
     }
+    if check.kind == jerboa::JERBOA {
+        return jerboa::spawn_rule(world, check);
+    }
     if matches!(check.kind, desert::ROADRUNNER | desert::RATTLESNAKE) {
         return desert::spawn_rule(world, check);
     }
@@ -438,6 +444,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
     let kind = mobs::require().ok().and_then(|m| m.kind(mob));
     match kind {
         Some(desert::ROADRUNNER) => !desert::roadrunner_immune(damage),
+        Some(jerboa::JERBOA) => damage != "minecraft:fall",
         Some(pack5::TOAD | pack5::SERPENT) => !matches!(
             damage,
             "minecraft:in_fire" | "minecraft:on_fire" | "minecraft:lava" | "minecraft:hot_floor"
@@ -494,6 +501,7 @@ impl Mod for AlexsMobs {
         pack3::require()?;
         insects::require()?;
         feeder::require()?;
+        jerboa::require()?;
         Ok(())
     }
 
@@ -558,8 +566,11 @@ impl Mod for AlexsMobs {
         insects::register(reg)?;
         feeder::register(reg)?;
         pack5::register(reg)?;
+        jerboa::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
+        pack6_food::register(reg)?;
+        pack6_ingredients::register(reg)?;
         equipment::register(reg)?;
         ai.add_goal(
             reg,

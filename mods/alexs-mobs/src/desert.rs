@@ -227,6 +227,7 @@ pub(super) fn roadrunner_immune(damage: &str) -> bool {
     )
 }
 
+// The SDK dispatches one pre-damage handler per mod, across registered kinds.
 fn distance_sq(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
 }
