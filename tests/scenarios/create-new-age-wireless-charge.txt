@@ -1,0 +1,71 @@
+# Both ordinary Refined Storage wireless items expose an optional FE provider.
+# Verify the persisted stack, exact energy debit, and creative/full exclusion.
+mods target/mods/create.mmc target/mods/create-new-age.mmc target/mods/refinedstorage.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2972.5 301 2972.5
+await-cmd 30 ^Test passed && execute if loaded 2966 300 2968 if loaded 2982 305 2982
+cmd fill 2966 300 2968 2982 300 2982 minecraft:stone
+cmd fill 2966 301 2968 2982 305 2982 minecraft:air
+cmd setblock 2970 301 2972 create:depot
+cmd setblock 2970 303 2972 create_new_age:reinforced_energiser[facing=east]
+cmd setblock 2969 303 2972 create:creative_motor[facing=east]
+await-cmd 15 ^create:creative_motor.*2969 303 2972 Speed= && kinetics 2969 303 2972
+cmd kinetics 2969 303 2972 128
+await-cmd 8 new_age_kinetics 2970 303 2972 rpm=-?128(?:\.0)? .*overstressed=false && new_age_state 2970 303 2972
+cmd data merge block 2970 303 2972 {Energy:400L}
+cmd summon minecraft:item 2970.5 302.5 2972.5 {Item:{id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":50L,Marker:7}}},PickupDelay:32767s}
+await-cmd 15 2970, 301, 2972 has the following block data: 450L$ && data get block 2970 301 2972 HeldItem.Item.components."minecraft:custom_data"."refinedstorage:energy"
+await-cmd 5 2970, 303, 2972 has the following block data: 0L$ && data get block 2970 303 2972 Energy
+await-cmd 5 2970, 303, 2972 has the following block data: 450L$ && data get block 2970 303 2972 charged
+await-cmd 5 2970, 303, 2972 has the following block data: 1000L$ && data get block 2970 303 2972 needed
+await-cmd 5 block data: 7$ && data get block 2970 301 2972 HeldItem.Item.components."minecraft:custom_data".Marker
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+await-cmd 10 2970, 301, 2972 has the following block data: 450L$ && data get block 2970 301 2972 HeldItem.Item.components."minecraft:custom_data"."refinedstorage:energy"
+await-cmd 8 new_age_kinetics 2970 303 2972 rpm=-?128(?:\.0)? .*overstressed=false && new_age_state 2970 303 2972
+cmd data merge block 2970 303 2972 {Energy:551L}
+await-cmd 10 2970, 301, 2972 has the following block data: 1000L$ && data get block 2970 301 2972 HeldItem.Item.components."minecraft:custom_data"."refinedstorage:energy"
+await-cmd 5 2970, 303, 2972 has the following block data: 1L$ && data get block 2970 303 2972 Energy
+await-cmd 5 2970, 303, 2972 has the following block data: 0L$ && data get block 2970 303 2972 needed
+await-cmd 5 block data: 7$ && data get block 2970 301 2972 HeldItem.Item.components."minecraft:custom_data".Marker
+cmd setblock 2975 301 2972 create:depot
+cmd setblock 2975 303 2972 create_new_age:reinforced_energiser[facing=east]
+cmd setblock 2974 303 2972 create:creative_motor[facing=east]
+await-cmd 15 ^create:creative_motor.*2974 303 2972 Speed= && kinetics 2974 303 2972
+cmd kinetics 2974 303 2972 128
+await-cmd 8 new_age_kinetics 2975 303 2972 rpm=-?128(?:\.0)? .*overstressed=false && new_age_state 2975 303 2972
+cmd data merge block 2975 303 2972 {Energy:951L}
+cmd summon minecraft:item 2975.5 302.5 2972.5 {Item:{id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":50L,Marker:9}}},PickupDelay:32767s}
+await-cmd 15 2975, 301, 2972 has the following block data: 1000L$ && data get block 2975 301 2972 HeldItem.Item.components."minecraft:custom_data"."refinedstorage:energy"
+await-cmd 5 2975, 303, 2972 has the following block data: 1L$ && data get block 2975 303 2972 Energy
+await-cmd 5 block data: 9$ && data get block 2975 301 2972 HeldItem.Item.components."minecraft:custom_data".Marker
+cmd setblock 2975 301 2976 create:depot
+cmd setblock 2975 303 2976 create_new_age:reinforced_energiser[facing=east]
+cmd setblock 2974 303 2976 create:creative_motor[facing=east]
+await-cmd 15 ^create:creative_motor.*2974 303 2976 Speed= && kinetics 2974 303 2976
+cmd kinetics 2974 303 2976 128
+await-cmd 8 new_age_kinetics 2975 303 2976 rpm=-?128(?:\.0)? .*overstressed=false && new_age_state 2975 303 2976
+cmd data merge block 2975 303 2976 {Energy:1000L}
+cmd summon minecraft:item 2975.5 302.5 2976.5 {Item:{id:"refinedstorage:creative_wireless_grid",count:1,components:{"minecraft:custom_data":{Marker:11}}},PickupDelay:32767s}
+await-cmd 15 block data: 11$ && data get block 2975 301 2976 HeldItem.Item.components."minecraft:custom_data".Marker
+wait 2
+await-cmd 5 2975, 303, 2976 has the following block data: 1000L$ && data get block 2975 303 2976 Energy
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+await-cmd 10 2970, 301, 2972 has the following block data: 1000L$ && data get block 2970 301 2972 HeldItem.Item.components."minecraft:custom_data"."refinedstorage:energy"
+await-cmd 5 2970, 303, 2972 has the following block data: 1L$ && data get block 2970 303 2972 Energy
+await-cmd 10 2975, 301, 2972 has the following block data: 1000L$ && data get block 2975 301 2972 HeldItem.Item.components."minecraft:custom_data"."refinedstorage:energy"
+await-cmd 5 2975, 303, 2972 has the following block data: 1L$ && data get block 2975 303 2972 Energy
+await-cmd 5 2975, 303, 2976 has the following block data: 1000L$ && data get block 2975 303 2976 Energy
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop
