@@ -385,7 +385,8 @@ mod combat_history_tests {
                 size,
             });
             assert_eq!(
-                mobs.require_extension(MobsExtension::AgeAndBreeding).is_ok(),
+                mobs.require_extension(MobsExtension::AgeAndBreeding)
+                    .is_ok(),
                 size == 440
             );
         }
@@ -1370,7 +1371,10 @@ impl Mobs {
     }
 
     pub fn set_love_ticks(self, entity: Entity<'_>, ticks: i32) -> bool {
-        let Some(api) = self.0.upto(std::mem::offset_of!(abi::MobsV1, set_love_ticks)) else {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, set_love_ticks))
+        else {
             return false;
         };
         // SAFETY: the entity is borrowed for the call.
@@ -1378,11 +1382,19 @@ impl Mobs {
     }
 
     pub fn is_breeding_food(self, entity: Entity<'_>, item: &str) -> bool {
-        let Some(api) = self.0.upto(std::mem::offset_of!(abi::MobsV1, is_breeding_food)) else {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, is_breeding_food))
+        else {
             return false;
         };
         // SAFETY: the entity and item identifier are borrowed for the call.
-        unsafe { ((&raw const (*api).is_breeding_food).read())(entity.raw(), abi::Str::new(item.as_bytes())) }
+        unsafe {
+            ((&raw const (*api).is_breeding_food).read())(
+                entity.raw(),
+                abi::Str::new(item.as_bytes()),
+            )
+        }
     }
 
     /// Health and max health of a living entity.

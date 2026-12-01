@@ -76,9 +76,8 @@ fn pools(
             }
             PoolCallback::Context(callback) => {
                 let (id, bytes) = saved_context.get_or_insert_with(|| {
-                    let id = tool.map_or_else(std::borrow::Cow::default, |tool| {
-                        tool.item.identifier()
-                    });
+                    let id =
+                        tool.map_or_else(std::borrow::Cow::default, |tool| tool.item.identifier());
                     let bytes = tool
                         .and_then(ItemStack::to_nbt)
                         .map(|nbt| Nbt::from(nbt).write_canonical())
