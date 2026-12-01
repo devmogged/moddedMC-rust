@@ -435,7 +435,7 @@ unsafe extern "C" fn compare_actor_with_block(
     } else {
         unsafe { std::slice::from_raw_parts(data, data_count) }
     };
-    let (Some(slots), Some(edits)) = (parse_edits(slots), parse_data(data)) else {
+    let (Some(slots), Some(edits)) = (parse_edits(slots, false), parse_data(data)) else {
         return false;
     };
     // SAFETY: the optional descriptor is borrowed for this call.
@@ -472,7 +472,7 @@ unsafe extern "C" fn compare_actor_with_block(
     let prepare_participants = || {
         prepare_actor(
             &actor.custom_data,
-            player.map(|player| player.inventory()),
+            player.map(|player| player.inventory().as_ref()),
             &slots,
             payload.as_ref(),
             &edits,
