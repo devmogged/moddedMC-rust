@@ -322,21 +322,66 @@ impl Bag {
 struct Store {
     next: u64,
     bags: BTreeMap<u64, Bag>,
+    // The durable placement adapter publishes this ledger with the physical
+    // block/hand transition, never in a separate saved-data write.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    placed: BTreeMap<u64, PlacedCarrier>,
 }
+
+/// Retain the exact item stack, not just its storage id: the placed wrapper
+/// in the release owns the original component patch and returns it on pickup.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct PlacedCarrier {
+    dimension: String,
+    position: [i32; 3],
+    facing: HorizontalFacing,
+    waterlogged: bool,
+    stack: Vec<u8>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum HorizontalFacing {
+    North,
+    East,
+    South,
+    West,
+}
+
 impl Store {
     fn decode(bytes: &[u8]) -> Option<Self> {
         let mut store: Self = serde_json::from_slice(bytes).ok()?;
+        if !store.placements_valid() {
+            return None;
+        }
         // Persist the observed watermark with the next successful write, even
         // if that write extracts the last dangling carrier from storage.
         store.next = store.highest_observed_id();
         Some(store)
     }
+    fn placements_valid(&self) -> bool {
+        let mut positions = std::collections::HashSet::new();
+        self.placed.iter().all(|(&id, placement)| {
+            let Some((carrier_id, tier)) = single_bag(&placement.stack) else {
+                return false;
+            };
+            carrier_id == id
+                && !placement.dimension.is_empty()
+                && self
+                    .bags
+                    .get(&id)
+                    .is_some_and(|bag| bag.valid() && bag.tier == tier)
+                && !self.nested(id)
+                && positions.insert((placement.dimension.as_str(), placement.position))
+        })
+    }
     fn highest_observed_id(&self) -> u64 {
         let last = self.bags.last_key_value().map_or(0, |(&id, _)| id);
+        let placed = self.placed.last_key_value().map_or(0, |(&id, _)| id);
         self.bags
             .values()
             .flat_map(Bag::references)
-            .fold(self.next.max(last), u64::max)
+            .fold(self.next.max(last).max(placed), u64::max)
     }
     fn next_id(&self) -> Option<u64> {
         self.highest_observed_id().checked_add(1)
@@ -362,6 +407,9 @@ impl Store {
         }
         if bag.tier > tier {
             return Some("Backpack tier is lower than its saved storage tier.");
+        }
+        if self.placed.contains_key(&id) {
+            return Some("Backpack storage belongs to a placed carrier.");
         }
         None
     }
@@ -582,6 +630,7 @@ impl Store {
             // distinct, backed by saved data, and not itself an Inception bag.
             if let Identity::Existing(child) = identity
                 && (child == ctx.bag
+                    || self.placed.contains_key(&child)
                     || proposed.items.iter().enumerate().any(|(other, raw)| {
                         other != index
                             && raw
@@ -2908,6 +2957,82 @@ mod tests {
             assert_eq!(store.accessible(id, tier, None), expected.is_none());
         }
         assert_eq!(serde_json::to_vec(&store).unwrap(), before);
+    }
+    #[test]
+    fn placed_carrier_round_trip_rejects_carried_and_nested_views() {
+        let mut store = Store::default();
+        let mut bag = Bag::new(0);
+        bag.items[0] = marker("minecraft:diamond");
+        store.bags.insert(7, bag);
+        let stack = identified("sophisticatedbackpacks:backpack", 7);
+        let placed = PlacedCarrier {
+            dimension: "minecraft:overworld".into(),
+            position: [10, 64, -20],
+            facing: HorizontalFacing::South,
+            waterlogged: true,
+            stack,
+        };
+        store.placed.insert(7, placed.clone());
+        let mut restored = Store::decode(&serde_json::to_vec(&store).unwrap()).unwrap();
+        assert_eq!(restored.placed.get(&7), Some(&placed));
+        assert_eq!(restored.bags[&7].items[0], marker("minecraft:diamond"));
+        assert_eq!(restored.next_id(), Some(8));
+        assert!(!restored.accessible(7, 0, None));
+        let ctx = Context {
+            bag: 7,
+            owner: owner(1),
+            tier: 0,
+            page: 0,
+            menu: 1,
+            slots: 27,
+            inception: false,
+            parent: None,
+        };
+        assert!(!restored.valid_change(ctx, &vec![None; 27]));
+        let mut parent = Bag::new(0);
+        parent.upgrades[0] = marker(INCEPTION);
+        restored.bags.insert(8, parent);
+        let mut proposed = vec![None; 27];
+        proposed[0] = Some(placed.stack.clone());
+        assert!(!restored.valid_change(
+            Context {
+                bag: 8,
+                inception: true,
+                ..ctx
+            },
+            &proposed,
+        ));
+        // Removing the ledger entry is safe only as part of the eventual
+        // host's atomic block-to-item transfer. The same storage then opens.
+        restored.placed.remove(&7);
+        assert!(restored.accessible(7, 0, None));
+    }
+
+    #[test]
+    fn placement_ledger_rejects_wrong_identity_tier_and_duplicate_position() {
+        let mut store = Store::default();
+        store.bags.insert(1, Bag::new(0));
+        store.bags.insert(2, Bag::new(0));
+        let mut entry = PlacedCarrier {
+            dimension: "minecraft:overworld".into(),
+            position: [1, 64, 2],
+            facing: HorizontalFacing::North,
+            waterlogged: false,
+            stack: identified("sophisticatedbackpacks:backpack", 2),
+        };
+        store.placed.insert(1, entry.clone());
+        assert!(Store::decode(&serde_json::to_vec(&store).unwrap()).is_none());
+        entry.stack = identified("sophisticatedbackpacks:iron_backpack", 1);
+        store.placed.insert(1, entry.clone());
+        assert!(Store::decode(&serde_json::to_vec(&store).unwrap()).is_none());
+        entry.stack = identified("sophisticatedbackpacks:backpack", 1);
+        store.placed.insert(1, entry.clone());
+        entry.stack = identified("sophisticatedbackpacks:backpack", 2);
+        store.placed.insert(2, entry.clone());
+        assert!(Store::decode(&serde_json::to_vec(&store).unwrap()).is_none());
+        entry.dimension = "minecraft:the_nether".into();
+        store.placed.insert(2, entry);
+        assert!(Store::decode(&serde_json::to_vec(&store).unwrap()).is_some());
     }
     #[test]
     fn legacy_self_and_mutual_references_stay_locked_without_mutation() {
