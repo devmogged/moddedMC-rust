@@ -628,7 +628,8 @@ pub unsafe extern "C" fn step_controlled_projectile_hit(
     let hit = trace_projectile(
         projectile,
         |candidate| {
-            candidate.get_living_entity().is_some_and(LivingEntity::is_alive)
+            (candidate.get_living_entity().is_some_and(LivingEntity::is_alive)
+                || crate::native_entity::damageable(candidate))
             // SAFETY: context is supplied by the mod, candidate is borrowed for this synchronous call.
             && unsafe { filter(context, (&raw const candidate).cast()) }
         },

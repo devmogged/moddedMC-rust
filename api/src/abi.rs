@@ -3190,6 +3190,44 @@ pub struct NativeEntitiesV1Visual {
     pub show_sleeping: unsafe extern "C" fn(EntityRef, *const NativeEntityVisual) -> bool,
 }
 
+/// Borrowed damage event for an opt-in nonliving actor. Source, cause and
+/// position are independently optional. The message id is the native damage
+/// type's death-message identifier (not necessarily a registry key).
+#[repr(C)]
+pub struct NativeEntityDamage {
+    pub world: WorldRef,
+    pub entity: EntityRef,
+    pub source: EntityRef,
+    pub cause: EntityRef,
+    pub position: *const Vec3,
+    pub amount: f32,
+    pub message_id: Str,
+}
+
+pub type NativeEntityDamageFn = unsafe extern "C" fn(*const NativeEntityDamage) -> bool;
+
+#[repr(C)]
+pub struct NativeEntitiesV1Combat {
+    pub base: NativeEntitiesV1Visual,
+    pub on_damage: unsafe extern "C" fn(Reg, NativeEntityDamageFn) -> i32,
+}
+
+#[test]
+#[cfg(target_pointer_width = "64")]
+fn native_actor_combat_preserves_original_table_prefix() {
+    use std::mem::{offset_of, size_of};
+    assert_eq!(size_of::<NativeEntitiesV1>(), 40);
+    assert_eq!(offset_of!(NativeEntitiesV1Visual, base), 0);
+    assert_eq!(offset_of!(NativeEntitiesV1Visual, player_profile), 40);
+    assert_eq!(offset_of!(NativeEntitiesV1Visual, show_sleeping), 48);
+    assert_eq!(offset_of!(NativeEntitiesV1Combat, base), 0);
+    assert_eq!(offset_of!(NativeEntitiesV1Combat, on_damage), 56);
+    assert_eq!(size_of::<NativeEntitiesV1Combat>(), 64);
+    assert_eq!(offset_of!(NativeEntityDamage, amount), 40);
+    assert_eq!(offset_of!(NativeEntityDamage, message_id), 48);
+    assert_eq!(size_of::<NativeEntityDamage>(), 64);
+}
+
 pub const INVENTORY_MENU: &str = "moddedmc:inventory_menu";
 pub const MENU_TAKE: u8 = 1;
 pub const MENU_INSERT: u8 = 2;

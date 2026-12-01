@@ -34,6 +34,7 @@ struct Kind {
     owner: &'static str,
     callback: abi::NativeEntityCallback,
     use_item: Option<abi::UseMobFn>,
+    damage: Option<abi::NativeEntityDamageFn>,
 }
 
 #[derive(Clone, Copy)]
@@ -41,22 +42,26 @@ pub struct Registration {
     id: u64,
     callback: abi::NativeEntityCallback,
     use_item: Option<abi::UseMobFn>,
+    damage: Option<abi::NativeEntityDamageFn>,
 }
 
 type KindMap = HashMap<&'static str, Kind>;
 static NEXT_KIND: AtomicU64 = AtomicU64::new(1);
 static KINDS: LazyLock<Mutex<KindMap>> = LazyLock::new(Mutex::default);
 
-pub static NATIVE_ENTITIES: abi::NativeEntitiesV1Visual = abi::NativeEntitiesV1Visual {
-    base: abi::NativeEntitiesV1 {
-        size: size_of::<abi::NativeEntitiesV1Visual>(),
-        register: stage,
-        spawn,
-        data,
-        set_data,
+pub static NATIVE_ENTITIES: abi::NativeEntitiesV1Combat = abi::NativeEntitiesV1Combat {
+    base: abi::NativeEntitiesV1Visual {
+        base: abi::NativeEntitiesV1 {
+            size: size_of::<abi::NativeEntitiesV1Combat>(),
+            register: stage,
+            spawn,
+            data,
+            set_data,
+        },
+        player_profile: crate::actor_visual::player_profile,
+        show_sleeping: crate::actor_visual::show_sleeping,
     },
-    player_profile: crate::actor_visual::player_profile,
-    show_sleeping: crate::actor_visual::show_sleeping,
+    on_damage,
 };
 
 unsafe extern "C" fn stage(reg: Reg, callback: abi::NativeEntityCallback, out: *mut u64) -> i32 {
@@ -73,6 +78,7 @@ unsafe extern "C" fn stage(reg: Reg, callback: abi::NativeEntityCallback, out: *
         id,
         callback,
         use_item: None,
+        damage: None,
     });
     // SAFETY: the registration borrows the output for this call.
     unsafe { out.write(id) };
@@ -84,6 +90,7 @@ pub fn register(owner: &'static str, binding: Option<Registration>) {
         id,
         callback,
         use_item,
+        damage,
     }) = binding
     {
         lock(&KINDS).insert(
@@ -93,6 +100,7 @@ pub fn register(owner: &'static str, binding: Option<Registration>) {
                 owner,
                 callback,
                 use_item,
+                damage,
             },
         );
     }
@@ -108,6 +116,22 @@ pub unsafe extern "C" fn on_use_actor(reg: Reg, callback: abi::UseMobFn) -> i32 
     }
     actor.use_item = Some(callback);
     code::OK
+}
+
+unsafe extern "C" fn on_damage(reg: Reg, callback: abi::NativeEntityDamageFn) -> i32 {
+    // SAFETY: reg is the active registration.
+    let Some(actor) = (unsafe { native::staging(reg) }).native_actor.as_mut() else {
+        return code::INVALID_DEFINITION;
+    };
+    if actor.damage.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    actor.damage = Some(callback);
+    code::OK
+}
+
+pub fn damageable(entity: &dyn EntityBase) -> bool {
+    entity.cast_any().is::<InteractionEntity>() && entity.can_be_hit_by_projectile()
 }
 
 pub fn use_callback(entity: &dyn EntityBase) -> Option<abi::UseMobFn> {
@@ -165,6 +189,42 @@ impl Kind {
 }
 
 impl InteractionBehavior for Kind {
+    fn accepts_damage(&self) -> bool {
+        self.damage.is_some()
+    }
+
+    fn damage(
+        &self,
+        carrier: &InteractionEntity,
+        amount: f32,
+        damage_type: pumpkin_data::damage::DamageType,
+        position: Option<Vector3<f64>>,
+        source: Option<&dyn EntityBase>,
+        cause: Option<&dyn EntityBase>,
+    ) -> bool {
+        let Some(callback) = self.damage else {
+            return false;
+        };
+        let world = carrier.entity.world.load();
+        let actor: &dyn EntityBase = carrier;
+        let position = position.map(|pos| abi::Vec3([pos.x, pos.y, pos.z]));
+        let event = abi::NativeEntityDamage {
+            world: Arc::as_ptr(&world).cast(),
+            entity: ptr::from_ref(&actor).cast(),
+            source: source
+                .as_ref()
+                .map_or(ptr::null(), |entity| ptr::from_ref(entity).cast()),
+            cause: cause
+                .as_ref()
+                .map_or(ptr::null(), |entity| ptr::from_ref(entity).cast()),
+            position: position.as_ref().map_or(ptr::null(), ptr::from_ref),
+            amount,
+            message_id: Str::new(damage_type.message_id.as_bytes()),
+        };
+        // SAFETY: all borrowed handles and the position remain live until the callback returns.
+        unsafe { callback(&raw const event) }
+    }
+
     fn loaded(&self, carrier: &InteractionEntity) {
         self.send(&carrier.entity.world.load(), carrier, None, phase::LOADED);
     }

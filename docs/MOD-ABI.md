@@ -882,6 +882,22 @@ the legacy `Used` event; existing mods without this hook are unchanged.
 `Actors::data(entity)` and `Actors::set_data(entity, bytes)` expose the same
 saved actor payload to this callback without needing a lifecycle event.
 
+The appended combat extension (`Actors::require_combat`) lets a mod register
+`Actors::on_damage` after registering its actor kind. Only opted-in actors are
+eligible for projectile collision; ordinary interaction entities remain
+unchanged. The callback receives the borrowed actor, world, direct source,
+causing entity, optional impact position, positive damage amount and native
+damage death-message id. Return true only for accepted damage. The mod owns
+health, immunity, persistence and destruction (discarding an actor delivers
+the existing permanent-removal event). Avoid recursively damaging the same
+actor from its own callbacks.
+
+Opted-in actors may use `Mobs::set_multipart_regions` to publish origin-relative
+hitboxes. The controlled projectile sweep selects the first intersected
+region before the blocking terrain and returns the actor ID and multiplier;
+callers must explicitly accept actors in their filter and apply the returned
+multiplier where appropriate.
+
 Use `Actor::data` and `Actor::set_data` to read and replace up to 64 KiB of
 opaque bytes. The carrier saves this data with the entity. It stays nonliving
 and the host applies no gravity. Set `Spawn::physics` to enable collision for

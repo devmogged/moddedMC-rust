@@ -199,7 +199,10 @@ unsafe extern "C" fn set_multipart_regions(
     let Some(mob) = (unsafe { entity(raw) }) else {
         return false;
     };
-    if registered_kind(mob).is_none() || len > 64 || (len != 0 && regions.is_null()) {
+    if (registered_kind(mob).is_none() && !crate::native_entity::damageable(mob))
+        || len > 64
+        || (len != 0 && regions.is_null())
+    {
         return false;
     }
     let regions = if len == 0 {
