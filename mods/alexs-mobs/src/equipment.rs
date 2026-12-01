@@ -1,13 +1,21 @@
 //! Released roadrunner boots item defaults; terrain modifier needs a host hook.
 use fastnbt::Value;
 use moddedmc_api::{
-    RegistrationError, Registry,
+    InterfaceUnavailable, RegistrationError, Registry, effects,
+    interaction::{self, InteractionExtension, UseItem, UseResult},
     items::{self, Item},
 };
 use std::collections::HashMap;
 
 const BOOTS: &str = "alexsmobs:roadrunner_boots";
 const CARRIER: &str = "minecraft:iron_boots";
+const MARACA: &str = "alexsmobs:maraca";
+
+pub fn require() -> Result<(), InterfaceUnavailable> {
+    interaction::require()?.require_extension(InteractionExtension::ImmediateItemUse)?;
+    effects::require()?;
+    Ok(())
+}
 
 fn compound(entries: impl IntoIterator<Item = (&'static str, Value)>) -> Value {
     Value::Compound(
@@ -75,7 +83,45 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 model: "minecraft:item/iron_boots",
             },
             &bytes,
-        )
+        )?;
+    items::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .add_item(
+            reg,
+            &Item {
+                id: MARACA,
+                display_name: "Maraca",
+                carrier: "minecraft:paper",
+                model: "minecraft:item/stick",
+            },
+        )?;
+    interaction::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .on_use_item(reg, use_maraca)
+}
+
+fn use_maraca(context: &mut UseItem<'_>) -> UseResult {
+    if context.item != MARACA {
+        return UseResult::Pass;
+    }
+    let (Some(view), Ok(effects)) = (
+        context.player.and_then(|player| player.view()),
+        effects::require(),
+    ) else {
+        return UseResult::Fail;
+    };
+    // ItemMaraca.use: non-consuming, 0.5 volume, pitch [0.8, 1.2),
+    // players sound category and a three-tick item cooldown.
+    effects.play_sound(
+        context.world,
+        view.position,
+        "alexsmobs:maraca",
+        effects::SOUND_PLAYERS,
+        0.5,
+        0.8 + super::random(10000) as f32 * 0.00004,
+    );
+    context.cooldown(3);
+    UseResult::Success
 }
 
 #[cfg(test)]

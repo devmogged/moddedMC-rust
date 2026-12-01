@@ -302,6 +302,7 @@ impl Mod for AlexsMobs {
         content.require_extension(WorldExtension::FluidId)?;
         eggs::require()?;
         food::require()?;
+        equipment::require()?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::NaturalSpawns)?;
         mobs.require_extension(MobsExtension::Taming)?;
