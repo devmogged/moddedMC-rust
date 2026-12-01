@@ -240,7 +240,19 @@ pub(super) fn configure_cart_seats(actor: native_entity::Actor<'_>, cart: &Cart)
     }
 }
 
+// These four release immunities have distinct native death-message ids.
+// Fire cadence is intentionally separate: the current ABI supplies a message
+// id, not a registry key, and modern campfire damage shares "inFire".
+fn accepts_vehicle_damage(message_id: &str, amount: f32) -> bool {
+    amount.is_finite()
+        && amount > 0.0
+        && !matches!(message_id, "cactus" | "freeze" | "hotFloor" | "thorns")
+}
+
 pub(super) fn damage_vehicle(event: native_entity::DamageEvent<'_>) -> bool {
+    if !accepts_vehicle_damage(event.message_id, event.amount) {
+        return false;
+    }
     let Some(runtime) = RUNTIME.get().copied() else {
         return false;
     };
@@ -544,6 +556,19 @@ pub(super) fn use_vehicle(ctx: &mut UseMob<'_>) -> UseResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn release_vehicle_immunities_do_not_cancel_other_damage() {
+        for message in ["cactus", "freeze", "hotFloor", "thorns"] {
+            assert!(!accepts_vehicle_damage(message, 5.0), "{message}");
+        }
+        for message in ["player", "arrow", "explosion", "lava", "inFire", "onFire"] {
+            assert!(accepts_vehicle_damage(message, 5.0), "{message}");
+        }
+        for amount in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+            assert!(!accepts_vehicle_damage("player", amount));
+        }
+    }
 
     #[test]
     fn name_tags_preserve_text_and_boolean_style() {
