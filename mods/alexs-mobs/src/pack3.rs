@@ -26,6 +26,8 @@ pub const PICK_UP_FOOD: u64 = 18;
 pub const GORILLA_MELEE: u64 = 3001;
 pub const ELEPHANT_MELEE: u64 = 3002;
 pub const KANGAROO_MELEE: u64 = 3003;
+pub const RIDE_PARENT: u64 = 3009;
+const PARENT_TARGET: &str = "alexsmobs:pack3_parent";
 const KANGAROO_ATTACK: &str = "alexsmobs:kangaroo_attack";
 const ELEPHANT_ATTACK: &str = "alexsmobs:elephant_attack";
 const ELEPHANT_CHARGE: &str = "alexsmobs:elephant_charge";
@@ -850,6 +852,9 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         }
     }
     let baby = lifecycle.age(mob).is_some_and(|age| age < 0);
+    if matches!(kind, GORILLA | KANGAROO) {
+        parent_ride_tick(world, mob, kind, baby);
+    }
     if kind == EMU {
         super::pack3_emu::tick(world, mob);
     }
@@ -1030,6 +1035,161 @@ fn distance_squared(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
 }
 
+fn parent_distance(distance_squared: f64, starting: bool) -> bool {
+    distance_squared >= 2. && (starting || distance_squared <= 256.)
+}
+
+fn parent_seat(kind: &str, height: f64, silverback: bool) -> f64 {
+    if kind == KANGAROO {
+        height * 0.35_f32 as f64
+    } else {
+        height
+            * 0.65_f32 as f64
+            * if silverback {
+                1.3_f32 as f64 * 0.75
+            } else {
+                1.
+            }
+    }
+}
+
+fn ride_parent(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Ok(mobs), Ok(ai), Ok(entities), Ok(lifecycle), Some(body), Some(view)) = (
+        mobs::require(),
+        mob_ai::require(),
+        entities::require(),
+        mobs::require_lifecycle(),
+        mob.body(),
+        mob.view(),
+    ) else {
+        return false;
+    };
+    let Some(kind) = mobs.kind(mob) else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        mob.set_data(PARENT_TARGET, &[]);
+        ai.stop(mob);
+        return false;
+    }
+    if lifecycle.age(mob).is_none_or(|age| age >= 0) || mob.vehicle().is_some() || ordered_sit(mob)
+    {
+        return false;
+    }
+    let valid_parent = |parent: Entity<'_>| {
+        mobs.kind(parent) == Some(kind)
+            && lifecycle.age(parent).is_some_and(|age| age >= 0)
+            && parent.flags() & entities::ENTITY_ALIVE != 0
+            && mobs.passengers(parent).is_empty()
+    };
+    if phase == goal_phase::CAN_START {
+        let nearest = entities
+            .entities_in(
+                world,
+                [body.min[0] - 8., body.min[1] - 4., body.min[2] - 8.],
+                [body.max[0] + 8., body.max[1] + 4., body.max[2] + 8.],
+                mob.id(),
+            )
+            .into_iter()
+            .filter_map(|id| {
+                entities
+                    .with_entity(world, id, |parent| {
+                        if !valid_parent(parent) {
+                            return None;
+                        }
+                        Some((
+                            id,
+                            mobs.uuid(parent)?,
+                            distance_squared(view.position, parent.view()?.position),
+                        ))
+                    })
+                    .flatten()
+            })
+            .min_by(|a, b| a.2.total_cmp(&b.2));
+        return nearest.is_some_and(|(id, uuid, distance)| {
+            parent_distance(distance, true)
+                && write_state(
+                    mob,
+                    PARENT_TARGET,
+                    &HashMap::from([
+                        ("Id".into(), Value::Int(id)),
+                        ("Uuid".into(), uuid_value(uuid)),
+                    ]),
+                )
+        });
+    }
+    let Some(state) = read_state(mob, PARENT_TARGET) else {
+        return false;
+    };
+    let (Some(Value::Int(id)), Some(uuid)) = (state.get("Id"), read_uuid(&state, "Uuid")) else {
+        return false;
+    };
+    entities
+        .with_entity(world, *id, |parent| {
+            if mobs.uuid(parent) != Some(uuid) || !valid_parent(parent) {
+                return false;
+            }
+            let Some(parent_view) = parent.view() else {
+                return false;
+            };
+            let distance = distance_squared(view.position, parent_view.position);
+            if phase == goal_phase::CONTINUE {
+                return parent_distance(distance, false);
+            }
+            if phase == goal_phase::START || phase == goal_phase::TICK {
+                if distance < 4. {
+                    if let Some(parent_body) = parent.body() {
+                        let height = parent_body.max[1] - parent_body.min[1];
+                        mobs.set_seat_offset(
+                            parent,
+                            0,
+                            [
+                                0.,
+                                parent_seat(kind, height, variant(parent, "Silverback") != 0),
+                                0.,
+                            ],
+                        );
+                        if mob.start_riding(parent.id(), false) {
+                            ai.stop(mob);
+                            mob.set_data(PARENT_TARGET, &[]);
+                            return false;
+                        }
+                    }
+                } else if phase == goal_phase::START
+                    || world.game_time().is_some_and(|now| now % 10 == 0)
+                {
+                    ai.walk_to(mob, parent_view.position, 1.25);
+                }
+            }
+            true
+        })
+        .unwrap_or(false)
+}
+
+fn parent_ride_tick(world: World<'_>, mob: Entity<'_>, kind: &str, baby: bool) {
+    let (Some(vehicle), Ok(mobs), Ok(entities)) =
+        (mob.vehicle(), mobs::require(), entities::require())
+    else {
+        return;
+    };
+    entities.with_entity(world, vehicle, |parent| {
+        if mobs.kind(parent) != Some(kind) {
+            return;
+        }
+        if !baby {
+            mob.stop_riding();
+        } else if let Some(view) = parent.view() {
+            mob.change(&entities::EntityChange {
+                mask: entities::SET_YAW | entities::SET_BODY_YAW | entities::SET_HEAD_YAW,
+                yaw: view.body_yaw,
+                body_yaw: view.body_yaw,
+                head_yaw: view.body_yaw,
+                ..Default::default()
+            });
+        }
+    });
+}
+
 fn capuchin_eats(world: World<'_>, mob: Entity<'_>, item: &str, thrower: Option<[u8; 16]>) {
     let (Ok(mobs), Ok(tags), Ok(stacks)) = (mobs::require(), tags::require(), stacks::require())
     else {
@@ -1104,6 +1264,9 @@ fn find_food(world: World<'_>, mob: Entity<'_>, kind: &str) -> Option<super::Mob
 }
 
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if key == RIDE_PARENT {
+        return ride_parent(phase, world, mob);
+    }
     if key == KANGAROO_MELEE {
         return kangaroo_melee(phase, world, mob);
     }
@@ -1629,6 +1792,17 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             controls: goal_control::MOVE | goal_control::LOOK,
         },
     )?;
+    for kind in [GORILLA, KANGAROO] {
+        ai.add_goal(
+            reg,
+            &Goal {
+                kind,
+                key: RIDE_PARENT,
+                priority: 4,
+                controls: goal_control::MOVE,
+            },
+        )?;
+    }
     for (kind, priority) in [(ELEPHANT, 4), (GORILLA, 1)] {
         ai.add_goal(
             reg,
@@ -1930,6 +2104,16 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn juvenile_parent_goal_uses_source_distances_and_seat_height() {
+        assert!(!parent_distance(1.99, true));
+        assert!(parent_distance(2., true));
+        assert!(parent_distance(256., false));
+        assert!(!parent_distance(256.01, false));
+        assert!((parent_seat(KANGAROO, 2., false) - 0.7).abs() < 1e-6);
+        assert!((parent_seat(GORILLA, 2., true) - 1.2675).abs() < 1e-6);
+    }
 
     #[test]
     fn capuchin_dropped_food_accepts_all_three_source_tags() {

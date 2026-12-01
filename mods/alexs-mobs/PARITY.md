@@ -120,6 +120,8 @@ Capuchin dropped food and banana peel: the item-target goal consumes one eligibl
 
 Pack 3 combat motion: capuchin scratch uses the released frame-ten lunge, target knockback and base attack attribute without rechecking range at impact (EntityCapuchinMonkey.java:227–232). Gorilla, emu, kangaroo and capuchin knockback now read effective resistance, and kangaroo reads effective attack damage. Native impulse events, coincident-target direction and full weapon effects remain pending.
 
+Juvenile riding: kangaroo and gorilla juveniles select the nearest unoccupied adult of the same logical species in the released 8/4/8 inflated box, approach at 1.25, ride at close range, follow the parent's body yaw and dismount on maturation (AnimalAIRideParent.java:19–86; EntityKangaroo.java:414–420,572–581; EntityGorilla.java:233–254,432–440). Seat height uses the source formulas against carrier geometry. The movement goal claims MOVE to avoid conflicting carrier navigation; exact animated seat, adult pose and the pouch-open admission lock require additional host/menu lifecycle support. Runtime validation pending.
+
 ### am-pack-4 (5 primary creatures)
 
 - Creatures: `hummingbird`, `fly`, `crimson_mosquito`, `cockroach`, `leafcutter_ant`.
