@@ -33,6 +33,7 @@ struct State {
     age: i32,
     love: i32,
     courtship: i32,
+    partner: Option<i32>,
     thrown: bool,
     landed: i32,
     panic: i32,
@@ -45,6 +46,15 @@ impl State {
 
     fn ready(self) -> bool {
         self.age == 0 && self.love > 0 && !self.thrown
+    }
+
+    fn reset_courtship(&mut self) {
+        self.courtship = 0;
+        self.partner = None;
+    }
+
+    fn courting(self) -> bool {
+        self.ready() && self.partner.is_some() && self.courtship < 60
     }
 
     fn tick(&mut self) -> bool {
@@ -381,21 +391,34 @@ fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
 
 fn mate(world: World<'_>, mob: Entity<'_>, at: [f64; 3]) -> Option<(i32, [f64; 3])> {
     let entities = ENTITIES.get()?;
+    let body = mob.body()?;
+    entities
+        .entities_in(
+            world,
+            body.min.map(|v| v - 8.0),
+            body.max.map(|v| v + 8.0),
+            mob.id(),
+        )
+        .into_iter()
+        .filter_map(|id| partner_position(world, id).map(|position| (id, position)))
+        .filter(|(_, position)| distance(*position, at) <= 64.0)
+        .min_by(|a, b| distance(a.1, at).total_cmp(&distance(b.1, at)))
+}
+
+fn partner_position(world: World<'_>, id: i32) -> Option<[f64; 3]> {
+    let entities = ENTITIES.get()?;
     let mobs = MOBS.get()?;
     entities
-        .entities_in(world, at.map(|v| v - 8.0), at.map(|v| v + 8.0), mob.id())
-        .into_iter()
-        .filter_map(|id| {
-            entities
-                .with_entity(world, id, |other| {
-                    if mobs.kind(other) != Some(KIND) || !state(other).ready() {
-                        return None;
-                    }
-                    Some((id, other.view()?.position))
-                })
-                .flatten()
+        .with_entity(world, id, |other| {
+            if other.flags() & ENTITY_ALIVE == 0
+                || mobs.kind(other) != Some(KIND)
+                || !state(other).ready()
+            {
+                return None;
+            }
+            Some(other.view()?.position)
         })
-        .min_by(|a, b| distance(a.1, at).total_cmp(&distance(b.1, at)))
+        .flatten()
 }
 
 /// The released vanilla FloatGoal, PanicGoal, BreedGoal and WaterAvoidingRandomStrollGoal.
@@ -439,17 +462,34 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             _ => false,
         },
         BREED => match phase {
-            goal_phase::CAN_START | goal_phase::CONTINUE => {
-                s.ready() && mate(world, mob, view.position).is_some()
+            goal_phase::CAN_START => {
+                if !s.ready() {
+                    return false;
+                }
+                let Some((id, _)) = mate(world, mob, view.position) else {
+                    return false;
+                };
+                s.reset_courtship();
+                s.partner = Some(id);
+                save(mob, s)
+            }
+            goal_phase::CONTINUE => {
+                s.courting()
+                    && s.partner
+                        .and_then(|id| partner_position(world, id))
+                        .is_some()
             }
             goal_phase::STOP => {
-                s.courtship = 0;
+                s.reset_courtship();
                 save(mob, s);
                 ai.stop(mob);
                 false
             }
-            goal_phase::TICK if s.ready() => {
-                if let Some((id, at)) = mate(world, mob, view.position) {
+            goal_phase::TICK if s.courting() => {
+                if let Some((id, at)) = s
+                    .partner
+                    .and_then(|id| partner_position(world, id).map(|at| (id, at)))
+                {
                     ai.look_at(mob, at);
                     ai.walk_to(mob, at, 1.0);
                     s.courtship += 1;
@@ -468,19 +508,17 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     {
                         s.age = COOLDOWN;
                         s.love = 0;
-                        s.courtship = 0;
+                        s.reset_courtship();
                         entities.with_entity(world, id, |other| {
                             let mut partner = state(other);
                             partner.age = COOLDOWN;
                             partner.love = 0;
-                            partner.courtship = 0;
+                            partner.reset_courtship();
                             save(other, partner);
                         });
                         if let Some(mobs) = MOBS.get() {
                             mobs.tame_effect(world, mob, true);
                         }
-                    } else if s.courtship >= 60 {
-                        s.courtship = 0;
                     }
                     save(mob, s);
                 }
@@ -555,5 +593,28 @@ mod tests {
         s.love = 1;
         s.tick();
         assert!(!s.ready());
+    }
+
+    #[test]
+    fn courtship_expires_at_sixty_ticks_and_releases_selected_partner() {
+        let mut s = State {
+            love: LOVE_TICKS,
+            partner: Some(42),
+            courtship: 59,
+            ..State::default()
+        };
+        assert!(s.courting());
+        s.courtship += 1;
+        assert!(!s.courting());
+        s.reset_courtship();
+        assert_eq!(s.partner, None);
+        assert_eq!(s.courtship, 0);
+        assert!(!s.courting());
+        // Old saves without a partner must select one afresh.
+        let old =
+            fastnbt::to_bytes(&HashMap::from([("love", LOVE_TICKS), ("courtship", 40)])).unwrap();
+        let old: State = fastnbt::from_bytes(&old).unwrap();
+        assert!(old.ready());
+        assert!(!old.courting());
     }
 }
