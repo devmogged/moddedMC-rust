@@ -198,7 +198,15 @@ def verify(jar_path: Path, java_path: Path | None) -> None:
         "ancient_dripstone_block", "ancient_dripstone_bricks",
         "ancient_dripstone_tiles", "chiseled_ancient_dripstone_bricks",
     ]
-    block_names = alloy_blocks + dripstone_blocks
+    decorative_blocks = [
+        "ancient_dripstone_brick_pillar", "cloud_block", "cloud_bricks",
+        "enderstone_bricks", "chiseled_enderstone_bricks", "enderstone_pillar",
+        "chiseled_enderstone_pillar", "enderstone", "cobbled_enderstone",
+        "smooth_enderstone", "annihilation_lantern", "polished_diorite_pillar",
+        "chiseled_diorite",
+    ]
+    no_source_loot = {"ancient_dripstone_brick_pillar", "cloud_block", "cloud_bricks"}
+    block_names = alloy_blocks + dripstone_blocks + decorative_blocks
     assert len(set(names)) == len(names), "duplicate Rust item IDs"
     assert all(carrier for _, _, carrier in registrations)
     with ZipFile(jar_path) as original:
@@ -210,9 +218,17 @@ def verify(jar_path: Path, java_path: Path | None) -> None:
         assert set(models) <= archive, "original model reference missing: " + str(set(models) - archive)
         for name in block_names:
             assert f"assets/{NAMESPACE}/models/block/{name}.json" in archive
+        for name in ("polished_diorite_pillar", "chiseled_enderstone_pillar", "enderstone_pillar"):
+            path = f"assets/{NAMESPACE}/blockstates/{name}.json"
+            assert json.loads(original.read(path))["variants"] == {
+                "axis=x": {"model": f"{NAMESPACE}:block/{name}", "x": 90, "y": 90},
+                "axis=y": {"model": f"{NAMESPACE}:block/{name}"},
+                "axis=z": {"model": f"{NAMESPACE}:block/{name}_horizontal", "x": 90},
+            }
+            assert f"assets/{NAMESPACE}/models/block/{name}_horizontal.json" in archive
         # The original models and textures are intentionally never copied.
         recipes = sorted((MOD / "resources/data/legendary_monsters/recipe").glob("*.json"))
-        assert len(recipes) == 23, f"unexpected locally shipped recipes: {len(recipes)}"
+        assert len(recipes) == 41, f"unexpected locally shipped recipes: {len(recipes)}"
         for recipe in recipes:
             archive_name = "data/legendary_monsters/recipe/" + recipe.name
             assert archive_name in archive, f"unknown source recipe {archive_name}"
@@ -223,22 +239,35 @@ def verify(jar_path: Path, java_path: Path | None) -> None:
                 expected["result"]["count"] = expected.pop("count", 1)
             actual = json.loads(recipe.read_text(encoding="utf-8"))
             assert actual == expected, f"recipe mismatch: {recipe.name}"
-            assert actual["type"] in ("minecraft:crafting_shaped", "minecraft:crafting_shapeless", "minecraft:smithing_transform", "minecraft:stonecutting")
+            assert actual["type"] in ("minecraft:crafting_shaped", "minecraft:crafting_shapeless", "minecraft:smithing_transform", "minecraft:stonecutting", "minecraft:smelting")
             text = json.dumps(actual)
             for found in re.findall(r'legendary_monsters:[a-z0-9_]+', text):
                 assert found.split(":", 1)[1] in names + block_names, f"recipe references unported item: {found}"
         for name in block_names:
             path = f"data/{NAMESPACE}/loot_table/blocks/{name}.json"
-            assert json.loads((MOD / "resources" / path).read_text(encoding="utf-8")) == json.loads(original.read(path))
-        for name, members in [
-            ("mineable/pickaxe", block_names),
-            ("needs_diamond_tool", alloy_blocks),
-            ("needs_wooden_tool", dripstone_blocks),
-        ]:
+            actual = json.loads((MOD / "resources" / path).read_text(encoding="utf-8"))
+            if name in no_source_loot:
+                assert path not in archive and actual == {"type": "minecraft:block", "pools": []}
+            else:
+                expected = json.loads(original.read(path))
+                if name == "enderstone":
+                    # The release uses the legacy item predicate. 26.3
+                    # requires the component subpredicate, with the same
+                    # enchantment identifier and minimum level.
+                    predicate = expected["pools"][0]["entries"][0]["children"][0]["conditions"][0]["predicate"]
+                    enchantments = predicate.pop("enchantments")
+                    predicate["predicates"] = {"minecraft:enchantments": [
+                        {"enchantments": e["enchantment"], "levels": e["levels"]}
+                        for e in enchantments
+                    ]}
+                assert actual == expected
+        for name in ("mineable/pickaxe", "needs_diamond_tool", "needs_wooden_tool"):
             path = f"data/minecraft/tags/block/{name}.json"
             actual = json.loads((MOD / "resources" / path).read_text(encoding="utf-8"))
-            assert actual == {"replace": False, "values": [f"{NAMESPACE}:{b}" for b in members]}
-            assert set(actual["values"]) <= set(json.loads(original.read(path))["values"])
+            expected = {v for v in json.loads(original.read(path))["values"] if v in {f"{NAMESPACE}:{b}" for b in block_names}}
+            assert actual["replace"] is False
+            assert len(actual["values"]) == len(set(actual["values"]))
+            assert set(actual["values"]) == expected
         tags = sorted((MOD / "resources/data/minecraft/tags/item").glob("*.json"))
         assert len(tags) == 7, f"unexpected locally shipped tags: {len(tags)}"
         for tag in tags:
@@ -447,7 +476,7 @@ def verify(jar_path: Path, java_path: Path | None) -> None:
         assert json.loads((MOD / "resources" / possessed_team).read_text(encoding="utf-8")) == json.loads(original.read(possessed_team))
         assert original.read('net/miauczel/legendary_monsters/entity/AnimatedMonster/Mobs/SpaceStation/WanderingEyeEntity.class')
         assert not (MOD / "resources/assets").exists(), "restricted original visuals may not be bundled"
-        print(f"Verified {len(names)} original item model paths, {len(recipes)} recipes, {len(tags)} source tags, 3 jukebox songs, 2 biome spawn modifiers and 13 entity loot tables (twelve source plus one absent-source empty)")
+        print(f"Verified {len(names)} original standalone item model paths, {len(block_names)} block/item model pairs, {len(recipes)} recipes, {len(tags)} source tags, 3 jukebox songs, 2 biome spawn modifiers and 13 entity loot tables (twelve source plus one absent-source empty)")
     if java_path:
         java = java_path.read_text(encoding="utf-8")
         matches = list(re.finditer(r'ITEMS\.register\(\s*"([^"]+)"', java))

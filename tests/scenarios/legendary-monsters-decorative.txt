@@ -1,0 +1,237 @@
+# 2.2.4 decorative full cubes and RotatedPillarBlock constructors; recipe, loot and restart.
+mods target/mods/legendary-monsters.mmc
+start
+expect-all registered content block legendary_monsters:polished_diorite_pillar \(3 states\) && registered content block legendary_monsters:chiseled_diorite \(3 states\) && registered content block legendary_monsters:chiseled_enderstone_pillar \(3 states\) && registered content block legendary_monsters:enderstone_pillar \(3 states\) && registered content block legendary_monsters:enderstone \(3 states\) && registered content block legendary_monsters:ancient_dripstone_brick_pillar \(1 states\) && registered content block legendary_monsters:cloud_block \(1 states\) && registered content block legendary_monsters:cloud_bricks \(1 states\) && registered content block legendary_monsters:enderstone_bricks \(1 states\) && registered content block legendary_monsters:chiseled_enderstone_bricks \(1 states\) && registered content block legendary_monsters:cobbled_enderstone \(1 states\) && registered content block legendary_monsters:smooth_enderstone \(1 states\) && registered content block legendary_monsters:annihilation_lantern \(1 states\)
+botstart tester
+await 10 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 1029.5 105 1029.5
+await 10 \[bot\] teleported to .*1029\.5.*1029\.5
+wait 2
+cmd forceload add 1024 1024 1040 1040
+cmd fill 1024 105 1024 1040 110 1040 minecraft:air
+cmd fill 1024 104 1024 1040 104 1040 minecraft:stone
+cmd gamemode survival tester
+cmd clear tester
+wait 0.5
+bot hotbar 0
+cmd tp tester 1029.5 105 1026.5
+cmd item replace entity tester hotbar.0 with legendary_monsters:polished_diorite_pillar 3
+wait 0.6
+bot place 1027 104 1026 up
+wait 0.5
+bot place 1027 105 1026 east
+wait 0.5
+bot place 1027 105 1026 south
+wait 0.5
+cmd execute if block 1027 105 1026 legendary_monsters:polished_diorite_pillar[axis=y] if block 1028 105 1026 legendary_monsters:polished_diorite_pillar[axis=x] if block 1027 105 1027 legendary_monsters:polished_diorite_pillar[axis=z]
+await 5 Test passed
+cmd clear tester legendary_monsters:polished_diorite_pillar 0
+await 5 No items were found
+cmd tp tester 1029.5 105 1028.5
+cmd item replace entity tester hotbar.0 with legendary_monsters:chiseled_diorite 3
+wait 0.6
+bot place 1027 104 1028 up
+wait 0.5
+bot place 1027 105 1028 east
+wait 0.5
+bot place 1027 105 1028 south
+wait 0.5
+cmd execute if block 1027 105 1028 legendary_monsters:chiseled_diorite[axis=y] if block 1028 105 1028 legendary_monsters:chiseled_diorite[axis=x] if block 1027 105 1029 legendary_monsters:chiseled_diorite[axis=z]
+await 5 Test passed
+cmd clear tester legendary_monsters:chiseled_diorite 0
+await 5 No items were found
+cmd tp tester 1029.5 105 1030.5
+cmd item replace entity tester hotbar.0 with legendary_monsters:chiseled_enderstone_pillar 3
+wait 0.6
+bot place 1027 104 1030 up
+wait 0.5
+bot place 1027 105 1030 east
+wait 0.5
+bot place 1027 105 1030 south
+wait 0.5
+cmd execute if block 1027 105 1030 legendary_monsters:chiseled_enderstone_pillar[axis=y] if block 1028 105 1030 legendary_monsters:chiseled_enderstone_pillar[axis=x] if block 1027 105 1031 legendary_monsters:chiseled_enderstone_pillar[axis=z]
+await 5 Test passed
+cmd clear tester legendary_monsters:chiseled_enderstone_pillar 0
+await 5 No items were found
+cmd tp tester 1029.5 105 1032.5
+cmd item replace entity tester hotbar.0 with legendary_monsters:enderstone_pillar 3
+wait 0.6
+bot place 1027 104 1032 up
+wait 0.5
+bot place 1027 105 1032 east
+wait 0.5
+bot place 1027 105 1032 south
+wait 0.5
+cmd execute if block 1027 105 1032 legendary_monsters:enderstone_pillar[axis=y] if block 1028 105 1032 legendary_monsters:enderstone_pillar[axis=x] if block 1027 105 1033 legendary_monsters:enderstone_pillar[axis=z]
+await 5 Test passed
+cmd clear tester legendary_monsters:enderstone_pillar 0
+await 5 No items were found
+cmd tp tester 1029.5 105 1034.5
+cmd item replace entity tester hotbar.0 with legendary_monsters:enderstone 3
+wait 0.6
+bot place 1027 104 1034 up
+wait 0.5
+bot place 1027 105 1034 east
+wait 0.5
+bot place 1027 105 1034 south
+wait 0.5
+cmd execute if block 1027 105 1034 legendary_monsters:enderstone[axis=y] if block 1028 105 1034 legendary_monsters:enderstone[axis=x] if block 1027 105 1035 legendary_monsters:enderstone[axis=z]
+await 5 Test passed
+cmd clear tester legendary_monsters:enderstone 0
+await 5 No items were found
+cmd tp tester 1030.5 105 1025.5
+cmd item replace entity tester hotbar.0 with legendary_monsters:ancient_dripstone_brick_pillar
+wait 0.6
+bot place 1031 104 1026 up
+wait 0.5
+cmd execute if block 1031 105 1026 legendary_monsters:ancient_dripstone_brick_pillar
+await 5 Test passed
+cmd clear tester legendary_monsters:ancient_dripstone_brick_pillar 0
+await 5 No items were found
+cmd tp tester 1032.5 105 1025.5
+cmd item replace entity tester hotbar.0 with legendary_monsters:cloud_block
+wait 0.6
+bot place 1033 104 1026 up
+wait 0.5
+cmd execute if block 1033 105 1026 legendary_monsters:cloud_block
+await 5 Test passed
+cmd clear tester legendary_monsters:cloud_block 0
+await 5 No items were found
+cmd tp tester 1030.5 105 1027.5
+cmd item replace entity tester hotbar.0 with legendary_monsters:cloud_bricks
+wait 0.6
+bot place 1031 104 1028 up
+wait 0.5
+cmd execute if block 1031 105 1028 legendary_monsters:cloud_bricks
+await 5 Test passed
+cmd clear tester legendary_monsters:cloud_bricks 0
+await 5 No items were found
+cmd tp tester 1032.5 105 1027.5
+cmd item replace entity tester hotbar.0 with legendary_monsters:enderstone_bricks
+wait 0.6
+bot place 1033 104 1028 up
+wait 0.5
+cmd execute if block 1033 105 1028 legendary_monsters:enderstone_bricks
+await 5 Test passed
+cmd clear tester legendary_monsters:enderstone_bricks 0
+await 5 No items were found
+cmd tp tester 1030.5 105 1029.5
+cmd item replace entity tester hotbar.0 with legendary_monsters:chiseled_enderstone_bricks
+wait 0.6
+bot place 1031 104 1030 up
+wait 0.5
+cmd execute if block 1031 105 1030 legendary_monsters:chiseled_enderstone_bricks
+await 5 Test passed
+cmd clear tester legendary_monsters:chiseled_enderstone_bricks 0
+await 5 No items were found
+cmd tp tester 1032.5 105 1029.5
+cmd item replace entity tester hotbar.0 with legendary_monsters:cobbled_enderstone
+wait 0.6
+bot place 1033 104 1030 up
+wait 0.5
+cmd execute if block 1033 105 1030 legendary_monsters:cobbled_enderstone
+await 5 Test passed
+cmd clear tester legendary_monsters:cobbled_enderstone 0
+await 5 No items were found
+cmd tp tester 1030.5 105 1031.5
+cmd item replace entity tester hotbar.0 with legendary_monsters:smooth_enderstone
+wait 0.6
+bot place 1031 104 1032 up
+wait 0.5
+cmd execute if block 1031 105 1032 legendary_monsters:smooth_enderstone
+await 5 Test passed
+cmd clear tester legendary_monsters:smooth_enderstone 0
+await 5 No items were found
+cmd tp tester 1032.5 105 1031.5
+cmd item replace entity tester hotbar.0 with legendary_monsters:annihilation_lantern
+wait 0.6
+bot place 1033 104 1032 up
+wait 0.5
+cmd execute if block 1033 105 1032 legendary_monsters:annihilation_lantern
+await 5 Test passed
+cmd clear tester legendary_monsters:annihilation_lantern 0
+await 5 No items were found
+# Craft 4 bricks from four Enderstone; smelt a separate Enderstone into smooth Enderstone.
+cmd tp tester 1029.5 105 1029.5
+cmd setblock 1029 105 1030 minecraft:crafting_table
+cmd setblock 1030 105 1030 minecraft:furnace
+cmd item replace entity tester hotbar.0 with legendary_monsters:enderstone 4
+wait 0.6
+bot use 1029 105 1030 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 5 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester legendary_monsters:enderstone_bricks 0
+await 5 Found 4 matching item
+cmd clear tester legendary_monsters:enderstone 0
+await 5 No items were found
+cmd recipe give tester legendary_monsters:stonecutter_enderstone_enderstone_brick_pillar
+await 5 Unlocked 1 recipe
+cmd item replace block 1030 105 1030 container.0 with legendary_monsters:enderstone
+cmd item replace block 1030 105 1030 container.1 with minecraft:coal
+cmd tick sprint 230t
+await 90 commands\.tick\.sprint\.report
+await-cmd 5 block data: "legendary_monsters:smooth_enderstone" && data get block 1030 105 1030 Items[{Slot:2b}].id
+# Enderstone drops cobbled by default and itself with Silk Touch.
+cmd loot spawn 1035 107 1026 mine 1027 105 1034 minecraft:iron_pickaxe
+await 5 Dropped 1 .*Cobbled Enderstone
+cmd loot spawn 1035 107 1026 mine 1027 105 1034 minecraft:diamond_pickaxe[minecraft:enchantments={silk_touch:1}]
+await 5 Dropped 1 \[Enderstone\] from loot table legendary_monsters:blocks/enderstone
+cmd loot spawn 1035 107 1028 mine 1031 105 1026 minecraft:diamond_pickaxe[minecraft:enchantments={silk_touch:1}]
+await 5 Dropped 0
+cmd loot spawn 1035 107 1028 mine 1033 105 1026 minecraft:diamond_pickaxe[minecraft:enchantments={silk_touch:1}]
+await 5 Dropped 0
+cmd loot spawn 1035 107 1028 mine 1031 105 1028 minecraft:diamond_pickaxe[minecraft:enchantments={silk_touch:1}]
+await 5 Dropped 0
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 10 \[bot\] joined as tester
+wait 2
+cmd execute if block 1027 105 1026 legendary_monsters:polished_diorite_pillar[axis=y] if block 1028 105 1026 legendary_monsters:polished_diorite_pillar[axis=x] if block 1027 105 1027 legendary_monsters:polished_diorite_pillar[axis=z]
+await 5 Test passed
+cmd execute if block 1027 105 1028 legendary_monsters:chiseled_diorite[axis=y] if block 1028 105 1028 legendary_monsters:chiseled_diorite[axis=x] if block 1027 105 1029 legendary_monsters:chiseled_diorite[axis=z]
+await 5 Test passed
+cmd execute if block 1027 105 1030 legendary_monsters:chiseled_enderstone_pillar[axis=y] if block 1028 105 1030 legendary_monsters:chiseled_enderstone_pillar[axis=x] if block 1027 105 1031 legendary_monsters:chiseled_enderstone_pillar[axis=z]
+await 5 Test passed
+cmd execute if block 1027 105 1032 legendary_monsters:enderstone_pillar[axis=y] if block 1028 105 1032 legendary_monsters:enderstone_pillar[axis=x] if block 1027 105 1033 legendary_monsters:enderstone_pillar[axis=z]
+await 5 Test passed
+cmd execute if block 1027 105 1034 legendary_monsters:enderstone[axis=y] if block 1028 105 1034 legendary_monsters:enderstone[axis=x] if block 1027 105 1035 legendary_monsters:enderstone[axis=z]
+await 5 Test passed
+cmd execute if block 1031 105 1026 legendary_monsters:ancient_dripstone_brick_pillar
+await 5 Test passed
+cmd execute if block 1033 105 1026 legendary_monsters:cloud_block
+await 5 Test passed
+cmd execute if block 1031 105 1028 legendary_monsters:cloud_bricks
+await 5 Test passed
+cmd execute if block 1033 105 1028 legendary_monsters:enderstone_bricks
+await 5 Test passed
+cmd execute if block 1031 105 1030 legendary_monsters:chiseled_enderstone_bricks
+await 5 Test passed
+cmd execute if block 1033 105 1030 legendary_monsters:cobbled_enderstone
+await 5 Test passed
+cmd execute if block 1031 105 1032 legendary_monsters:smooth_enderstone
+await 5 Test passed
+cmd execute if block 1033 105 1032 legendary_monsters:annihilation_lantern
+await 5 Test passed
+await-cmd 5 block data: "legendary_monsters:smooth_enderstone" && data get block 1030 105 1030 Items[{Slot:2b}].id
+reject (?i)panicked|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

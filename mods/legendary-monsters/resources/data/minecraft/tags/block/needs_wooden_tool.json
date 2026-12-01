@@ -4,6 +4,16 @@
     "legendary_monsters:ancient_dripstone_block",
     "legendary_monsters:ancient_dripstone_bricks",
     "legendary_monsters:ancient_dripstone_tiles",
-    "legendary_monsters:chiseled_ancient_dripstone_bricks"
+    "legendary_monsters:chiseled_ancient_dripstone_bricks",
+    "legendary_monsters:polished_diorite_pillar",
+    "legendary_monsters:enderstone",
+    "legendary_monsters:cobbled_enderstone",
+    "legendary_monsters:enderstone_bricks",
+    "legendary_monsters:smooth_enderstone",
+    "legendary_monsters:enderstone_pillar",
+    "legendary_monsters:chiseled_enderstone_pillar",
+    "legendary_monsters:chiseled_enderstone_bricks",
+    "legendary_monsters:chiseled_diorite",
+    "legendary_monsters:annihilation_lantern"
   ]
 }
