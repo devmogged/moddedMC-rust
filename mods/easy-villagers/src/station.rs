@@ -507,6 +507,16 @@ pub fn on_tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             continue;
         };
         let now = world.game_time().unwrap_or(-1);
+        if !station.machine.villager.is_empty() {
+            crate::sound::ambient(
+                world,
+                pos,
+                now,
+                crate::config::get().auto_step(),
+                crate::sound::AMBIENT,
+            );
+        }
+        let previous_restock = station.next_restock;
         if !station.tick(now, pos, |saved| {
             runtime
                 .stacks
@@ -515,8 +525,12 @@ pub fn on_tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         }) {
             continue;
         }
-        if let Some(bytes) = station.write(pos) {
-            let _ = world.compare_entity(pos, &snapshot, &bytes);
+        if let Some(bytes) = station.write(pos)
+            && world.compare_entity(pos, &snapshot, &bytes)
+            && station.next_restock != previous_restock
+            && let Some(workstation) = station.workstation.as_deref()
+        {
+            crate::sound::work(world, pos, workstation);
         }
     }
 }

@@ -7,6 +7,7 @@
 
 pub mod capsule;
 mod config;
+mod sound;
 pub mod station;
 pub mod trading;
 pub mod utility;
@@ -48,6 +49,7 @@ struct Runtime {
     transactions: Transactions,
     tags: moddedmc_api::tags::Tags,
     worldgen: Option<WorldgenLookup>,
+    effects: moddedmc_api::effects::Effects,
 }
 
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
@@ -120,6 +122,7 @@ impl Mod for EasyVillagers {
             transactions: player_transactions::require()?,
             tags: moddedmc_api::tags::require()?,
             worldgen: worldgen_lookup::require().ok(),
+            effects: moddedmc_api::effects::require()?,
         };
         let _ = RUNTIME.set(runtime);
         Ok(())

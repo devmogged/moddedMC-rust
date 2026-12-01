@@ -1,5 +1,15 @@
 # Easy Villagers integration — Wave 1
 
+Station audio acceptance (1.1.49): with Blocks volume enabled, listen for
+occupied station ambient sounds; compare an empty station, converter's
+infection/cure/conversion phases, the final ten seconds of an iron cycle,
+successful breeder output, farmer harvest and trader restock. Restart
+between phases and verify completed cues do not replay. Failed production
+must not play a success cue. Sound timing follows the existing batched
+station tick; client volume, inventory sound delivery and original GUI
+controls still require separate work. This is a real-client check for the
+coordinator, not an executed audio test.
+
 Worker owns `mods/easy-villagers/**`, including scenarios. Prime owns the
 root workspace manifest, shared API, host, Pumpkin, build and publication.
 Target is Easy Villagers **1.1.49+26.3** with unmodified Java 26.3 clients.

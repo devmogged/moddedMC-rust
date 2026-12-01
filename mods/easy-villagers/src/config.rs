@@ -20,6 +20,7 @@ pub(crate) struct Settings {
     pub auto_trader_cooldown: u64,
     pub incubator_speed: i32,
     pub universal_reputation: bool,
+    pub villager_sound_amount: u64,
 }
 
 impl Default for Settings {
@@ -37,6 +38,7 @@ impl Default for Settings {
             auto_trader_cooldown: 20,
             incubator_speed: 2,
             universal_reputation: true,
+            villager_sound_amount: 20,
         }
     }
 }
@@ -58,6 +60,7 @@ impl Settings {
         .all(|(value, min)| (min..=max).contains(&value))
             || !(1..=max as u64).contains(&s.farm_speed)
             || !(1..=max as u64).contains(&s.auto_trader_cooldown)
+            || !(1..=max as u64).contains(&s.villager_sound_amount)
             || !(1..=1024).contains(&s.incubator_speed)
         {
             return Err("Easy Villagers setting outside source bounds".into());
@@ -131,6 +134,7 @@ mod tests {
         assert!(s.crop_allowed("minecraft:wheat_seeds", |_, _| false));
         for input in [
             r#"{"farm_speed":0}"#,
+            r#"{"villager_sound_amount":0}"#,
             r#"{"incubator_speed":1025}"#,
             r#"{"breeding_time":19}"#,
             r#"{"typo":1}"#,

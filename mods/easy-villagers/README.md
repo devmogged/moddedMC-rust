@@ -72,7 +72,8 @@ keys reject registration rather than silently changing gameplay.
   "auto_trader_restock_max_time": 3600,
   "auto_trader_cooldown": 20,
   "incubator_speed": 2,
-  "universal_reputation": true
+  "universal_reputation": true,
+  "villager_sound_amount": 20
 }
 ```
 
@@ -81,8 +82,13 @@ Farm speed is the denominator of the growth chance. Blacklist entries accept
 item IDs and item tags. Disabling universal reputation uses the acting player's
 weighted gossip for manual trading and zero gossip discount for auto trading.
 Utility stations still batch work in 20-tick steps, so completion can be rounded
-up to the next callback. Client rendering, pickup key bindings, trade-cycle UI
-and villager sound options are not configurable in this port.
+up to the next callback. The source's `villager_sound_amount` controls the
+ambient sound opportunity interval (one chance in 40 per eligible tick,
+minimum 1); station sounds use the vanilla Blocks sound category. Production
+and conversion cues follow committed station transitions. Audio is batched
+with station work, so cues may be delayed by up to one station interval.
+Client rendering, pickup key bindings, trade-cycle UI, independent villager
+volume and carried-capsule sounds remain separate client/host work.
 
 ## Remaining parity and safety boundaries
 

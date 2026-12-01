@@ -1743,6 +1743,24 @@ pub fn on_tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         let Some(mut machine) = Machine::read(kind, &snapshot.nbt) else {
             continue;
         };
+        let previous_progress = machine.progress;
+        let previous_crop = machine.crop_age;
+        let previous_output = machine.output.iter().flatten().count();
+        let occupied = machine.villagers.iter().any(Option::is_some);
+        if occupied {
+            let ambient = if kind == Kind::Converter {
+                crate::sound::converter_phase(
+                    previous_progress,
+                    crate::config::get().converting_time,
+                )
+            } else {
+                crate::sound::AMBIENT
+            };
+            crate::sound::ambient(world, pos, now, INTERVAL, ambient);
+            if matches!(kind, Kind::Converter | Kind::IronFarm) {
+                crate::sound::ambient(world, pos, now, INTERVAL, crate::sound::ZOMBIE);
+            }
+        }
         let biome = if kind == Kind::Breeder
             && now.rem_euclid(crate::config::get().breeding_time) < INTERVAL as i64
         {
@@ -1767,8 +1785,42 @@ pub fn on_tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                     == Some(true)
             })
         }) && let Some(saved) = machine.write(pos)
+            && world.compare_entity(pos, &snapshot, &saved)
         {
-            let _ = world.compare_entity(pos, &snapshot, &saved);
+            match kind {
+                Kind::Breeder if machine.output.iter().flatten().count() > previous_output => {
+                    crate::sound::play(world, pos, crate::sound::CELEBRATE);
+                }
+                Kind::Farmer if previous_crop > machine.crop_age => {
+                    crate::sound::play(world, pos, crate::sound::FARMER);
+                }
+                Kind::Trader if machine.progress != previous_progress => {
+                    if let Some(workstation) = machine.workstation.as_deref() {
+                        crate::sound::work(world, pos, workstation);
+                    }
+                }
+                Kind::Converter => {
+                    for cue in crate::sound::converter_cues(
+                        previous_progress,
+                        machine.progress,
+                        crate::config::get().converting_time,
+                    ) {
+                        crate::sound::play(world, pos, cue);
+                    }
+                }
+                Kind::IronFarm if occupied => {
+                    let duration = crate::config::get().iron_farm_spawn_time;
+                    let after = if machine.progress == 0 {
+                        duration
+                    } else {
+                        machine.progress
+                    };
+                    for cue in crate::sound::iron_cues(previous_progress, after, duration) {
+                        crate::sound::play(world, pos, cue);
+                    }
+                }
+                _ => {}
+            }
         }
     }
 }
