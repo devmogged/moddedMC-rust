@@ -5,6 +5,92 @@ use moddedmc_api::{
     interaction::UseMob, native_entity::PayloadEdit, player_transactions::SlotEdit,
 };
 
+pub(super) fn damage_vehicle(event: native_entity::DamageEvent<'_>) -> bool {
+    let Some(runtime) = RUNTIME.get().copied() else {
+        return false;
+    };
+    let (Some(expected), Some(uuid), Some(view)) = (
+        runtime.apis.actors.data(event.actor),
+        runtime.apis.mobs.uuid(event.actor),
+        event.actor.view(),
+    ) else {
+        return false;
+    };
+    let Ok(mut data) = serde_json::from_slice::<ActorData>(&expected) else {
+        return false;
+    };
+    let key = uuid_key(&uuid);
+    let dead = match &mut data {
+        ActorData::Machine(machine) => {
+            if let Some(record) = cache_get(&key)
+                && record.machine.revision > machine.revision
+            {
+                *machine = record.machine;
+            }
+            if !machine.validate() || machine.health <= 0.0 {
+                return false;
+            }
+            machine.damage(event.amount)
+        }
+        ActorData::Cart(cart) if cart.validate() && cart.health > 0.0 => cart.damage(event.amount),
+        _ => return false,
+    };
+    let Some(replacement) = encode_actor(&data) else {
+        return false;
+    };
+    if !runtime.apis.actor_transactions.compare(
+        event.world,
+        event.actor,
+        uuid,
+        None,
+        &[],
+        Some(PayloadEdit {
+            expected: &expected,
+            replacement: &replacement,
+        }),
+        &[],
+    ) {
+        return false;
+    }
+    if let ActorData::Machine(machine) = data {
+        cache_insert(
+            key,
+            MachineRecord {
+                dimension: event
+                    .world
+                    .dimension_id()
+                    .unwrap_or("minecraft:overworld")
+                    .to_owned(),
+                position: view.position,
+                machine,
+            },
+        );
+        if !persist_cache(runtime, event.world) {
+            moddedmc_api::warn("siegeweapons: failed to refresh weapon index after damage");
+        }
+    }
+    let _ = runtime.apis.effects.emit_game_event(
+        event.world,
+        "minecraft:entity_damage",
+        view.position,
+        event.cause.or(event.source).map(|source| source.id()),
+    );
+    if event.amount > 10.0 {
+        let [x, y, z] = view.position;
+        play_sound(
+            runtime,
+            event.world,
+            [x, y + 4.0, z],
+            "siegeweapons:siegeweapon_hit",
+            3.3,
+        );
+    }
+    if dead {
+        event.actor.discard();
+    }
+    true
+}
+
 fn ammunition(item: &str) -> Option<Ammunition> {
     match item {
         "minecraft:cobblestone" | COBBLE_SHOT => Some(Ammunition::Cobble),

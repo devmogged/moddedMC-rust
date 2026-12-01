@@ -148,6 +148,7 @@ impl Mod for SiegeWeapons {
             entities.require_extension(extension)?;
         }
         let actors = native_entity::require()?;
+        actors.require_combat()?;
         let displays = block_displays::require()?;
         let saved = saved_data::require()?;
         let effects = effects::require()?;
@@ -175,6 +176,8 @@ impl Mod for SiegeWeapons {
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let apis = *APIS.get().ok_or(RegistrationError::InvalidDefinition)?;
         let actor_kind = apis.actors.register(registry, on_actor)?;
+        apis.actors
+            .on_damage(registry, vehicle_interactions::damage_vehicle)?;
         apis.interaction
             .on_use_actor(registry, vehicle_interactions::use_vehicle)?;
         let machine_index = apis.saved.register(registry, MACHINE_INDEX_KEY)?;

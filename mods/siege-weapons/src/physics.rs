@@ -166,8 +166,6 @@ impl Cart {
         true
     }
 
-    // The cart damage transition is exercised independently until the live hook is wired.
-    #[cfg(test)]
     pub fn damage(&mut self, amount: f32) -> bool {
         if !amount.is_finite() || amount <= 0.0 || self.health <= 0.0 {
             return false;
