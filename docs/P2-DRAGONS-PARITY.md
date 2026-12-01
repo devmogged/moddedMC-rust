@@ -660,6 +660,15 @@ These hooks apply 200 ticks of suppression, independent of the recent-combat
 and `Raevyx` (1810–1820). Focused unit fixtures are authored; runtime checks
 remain pending.
 
+Sleep decisions consume the final accepted hearing observation once, after
+updating pressure. A sampled disturbance or successful sound wake skips the
+ordinary brain decision and its action-delay decrement; a sound wake sets a
+fresh 20–40 tick action delay, while repeated alerts only extend suppression.
+Direct species target exits do not set that action delay. Release
+`DragonSleepComponent` (81–99, 183–193, 372–443, 596–602). The sensing
+scenario checks the short wake-start delay separately from the completion
+delay. Exact native goal ordering and runtime acceptance remain pending.
+
 Nulljaw juveniles accept chorus fruit, with a one-in-five wild taming roll and
 no wild feeding cooldown or hunger reward. Once tame, chorus fruit advances
 growth by 2,400 ticks and adds 10 hunger; raw moop stunts growth for the owner.

@@ -69,7 +69,6 @@ impl Pressure {
 
     fn tick(&mut self, clip: Option<&str>, preferred: bool, hunger: i32, health: f32) {
         self.age = self.age.saturating_add(1);
-        self.delay = (self.delay - 1).max(0);
         if matches!(clip, Some("sleep" | "fall_asleep" | "sit_down")) {
             self.value = (self.value - 100.0 / (20.0 * 60.0 * 6.0)).max(0.0);
         } else if !matches!(clip, Some("wake_up" | "sit_up")) {
@@ -84,6 +83,12 @@ impl Pressure {
                 rate *= 0.5;
             }
             self.value = (self.value + rate).min(100.0);
+        }
+    }
+
+    fn tick_action_delay(&mut self, handled_sound: bool) {
+        if !handled_sound {
+            self.delay = (self.delay - 1).max(0);
         }
     }
 
@@ -451,7 +456,26 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     let health = health_ratio(mob);
     let hunger = crate::hunger::level(mob);
     let mut pressure = Pressure::read(mob).unwrap_or_else(|| Pressure::initial(preferred));
-    pressure.tick(sleep_clip(mob.id()), preferred, hunger, health);
+    let clip = sleep_clip(mob.id());
+    pressure.tick(clip, preferred, hunger, health);
+    // tickBrainDecisions updates pressure before handling HEARD_STIMULUS.
+    // A successful disturbance or sound wake skips ordinary decisions.
+    let handled_sound = match crate::senses::take_sleep_sound(mob.id(), now, clip) {
+        crate::senses::SleepSoundDecision::None => false,
+        crate::senses::SleepSoundDecision::Disturbed => true,
+        crate::senses::SleepSoundDecision::Alert => {
+            if wake_impl(mob, false, 400) {
+                pressure.delay = 20 + crate::ai::random(21) as i64;
+                true
+            } else {
+                false
+            }
+        }
+    };
+    pressure.tick_action_delay(handled_sound);
+    if handled_sound {
+        crate::senses::mark_sleep_sound_handled(mob.id(), now);
+    }
     let tamed = taming::is_tamed(mob);
     if !tamed
         && !crate::eggs::is_juvenile(mob)
@@ -475,9 +499,11 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .as_mut()
-        .is_some_and(|all| sleep_suppressed(all, mob.id(), now, owner_bed));
+        .is_some_and(|all| sleep_suppressed(all, mob.id(), now, owner_bed && !handled_sound));
     let current = owner_clip(mob.id());
-    pressure.clear_owner_delay(tamed, owner_bed, current.is_some());
+    if !handled_sound {
+        pressure.clear_owner_delay(tamed, owner_bed, current.is_some());
+    }
     let Some((wet, _, lava)) = mob.water_contact() else {
         pressure.save(mob);
         return;
@@ -505,7 +531,7 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     };
     let mut lock = OWNER_SLEEP.lock().unwrap_or_else(PoisonError::into_inner);
     let all = lock.get_or_insert_default();
-    if can_sleep && wants_sleep && !all.contains_key(&mob.id()) {
+    if !handled_sound && can_sleep && wants_sleep && !all.contains_key(&mob.id()) {
         let seated = wet || taming::order_name(mob) == "stay";
         let snapshot = taming::sleep_lock_command(mob, name);
         pressure.command_snapshot = snapshot;
@@ -542,11 +568,14 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             suppress(mob.id(), now, 200);
         }
         if (interrupt == Some(false)
-            || state.ordinary_wake(now, tamed, owner_bed, can_sleep, preferred, pressure))
+            || (!handled_sound
+                && state.ordinary_wake(now, tamed, owner_bed, can_sleep, preferred, pressure)))
             && start_exit(&mut state.waking, now)
         {
             suppress(mob.id(), now, exit_suppression(name));
-            pressure.delay = 20 + crate::ai::random(21) as i64;
+            if interrupt != Some(false) {
+                pressure.delay = 20 + crate::ai::random(21) as i64;
+            }
         }
         if state.wake_finished(now, name, wet) {
             if let Some(snapshot) = state.command_snapshot {
@@ -848,13 +877,17 @@ pub fn sleep_clip(id: i32) -> Option<&'static str> {
 
 /// DragonSleepComponent.startSleepExit / wakeUpImmediately and suppressSleep.
 pub fn wake(mob: Entity<'_>, immediate: bool, suppression: u64) {
+    wake_impl(mob, immediate, suppression);
+}
+
+fn wake_impl(mob: Entity<'_>, immediate: bool, suppression: u64) -> bool {
     let Some(name) = MOBS
         .get()
         .and_then(|m| m.kind(mob))
         .and_then(|kind| kind.strip_prefix("saintsdragons:"))
         .filter(|name| owner_durations(name).is_some())
     else {
-        return;
+        return false;
     };
     let now = tick_count();
     let mut started = false;
@@ -886,6 +919,7 @@ pub fn wake(mob: Entity<'_>, immediate: bool, suppression: u64) {
         0
     };
     suppress(mob.id(), now, suppression.max(ordinary));
+    started
 }
 
 fn suppressed(id: i32, now: u64) -> bool {
@@ -968,6 +1002,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(ai) = MOB_AI.get() else { return false };
     let id = mob.id();
     let now = tick_count();
+    let handled_sound = crate::senses::sleep_sound_handled(id, now);
     if phase == goal_phase::CAN_START && !(now + id as u64).is_multiple_of(CHECK_INTERVAL) {
         return false;
     }
@@ -1070,7 +1105,8 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 if let Some(immediate) = interrupt {
                     state.wake(now, immediate);
                     suppress(id, now, 200);
-                } else if state.fully_entered(now)
+                } else if !handled_sound
+                    && state.fully_entered(now)
                     && (target
                         || busy
                         || ability
@@ -1130,7 +1166,8 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             // Check the same wake conditions between selector checks rather
             // than dropping straight into return movement at dawn.
             let at_sleep_site = state.at_sleep_site(view.position);
-            if state.fully_entered(now)
+            if !handled_sound
+                && state.fully_entered(now)
                 && (!at_sleep_site
                     || state.pressure_requires_wake(now, is_night, night_only, Pressure::read(mob)))
                 && state.wake(now, false)
@@ -1405,6 +1442,26 @@ mod tests {
         pressure.delay = 25;
         pressure.clear_owner_delay(true, false, true);
         assert_eq!(pressure.delay, 0);
+    }
+
+    #[test]
+    fn remembered_sound_skips_action_countdown_but_not_pressure_update() {
+        let mut pressure = Pressure {
+            value: 80.0,
+            age: 600,
+            delay: 30,
+            command_snapshot: None,
+        };
+        pressure.tick(Some("sleep"), true, 100, 1.0);
+        pressure.tick_action_delay(true);
+        assert_eq!(pressure.age, 601);
+        assert!(pressure.value < 80.0);
+        assert_eq!(pressure.delay, 30);
+        let rested = pressure.value;
+        pressure.tick(Some("wake_up"), true, 100, 1.0);
+        pressure.tick_action_delay(false);
+        assert_eq!(pressure.value, rested);
+        assert_eq!(pressure.delay, 29);
     }
 
     #[test]

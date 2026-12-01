@@ -131,6 +131,19 @@ fn forward(mob: Entity<'_>) -> Option<[f64; 3]> {
 
 type ProjectilePressure = (u64, Vec<([u8; 16], u64)>);
 
+#[derive(Clone, Copy)]
+enum SleepSound {
+    Alert,
+    Disturbance(f64),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SleepSoundDecision {
+    None,
+    Disturbed,
+    Alert,
+}
+
 #[derive(Default)]
 struct Memory {
     cursor: u64,
@@ -143,6 +156,8 @@ struct Memory {
     searched: Vec<([f64; 3], u64, u64)>,
     disturbance: f64,
     last_disturbance: Option<u64>,
+    sleep_sound: Option<SleepSound>,
+    sleep_handled: Option<u64>,
     scent_next: u64,
     owner_hurt: Option<([u8; 16], i64, i32)>,
     owner_attack: Option<([u8; 16], i64, i32)>,
@@ -161,6 +176,41 @@ struct Memory {
 }
 
 impl Memory {
+    fn remember_heard(&mut self, observed: u64, expires: u64, confidence: f64) -> bool {
+        if self.heard.is_some_and(|(at, _, old)| {
+            observed < at || (observed.saturating_sub(at) < 10 && old > confidence)
+        }) {
+            return false;
+        }
+        self.heard = Some((observed, expires, confidence));
+        true
+    }
+
+    // The sleep brain reads one remembered HEARD_STIMULUS, after hearing has
+    // finished updating it. Consuming it once also prevents repeated alerts
+    // from the same observation.
+    fn take_sleep_sound(&mut self, now: u64, resting: bool) -> SleepSoundDecision {
+        match self.sleep_sound.take() {
+            Some(SleepSound::Alert) => SleepSoundDecision::Alert,
+            Some(SleepSound::Disturbance(amount))
+                if resting
+                    && amount > 0.0
+                    && self
+                        .last_disturbance
+                        .is_none_or(|at| now.saturating_sub(at) >= 10) =>
+            {
+                self.last_disturbance = Some(now);
+                self.disturbance = (self.disturbance + amount).min(100.0);
+                if self.disturbance >= 40.0 {
+                    SleepSoundDecision::Alert
+                } else {
+                    SleepSoundDecision::Disturbed
+                }
+            }
+            _ => SleepSoundDecision::None,
+        }
+    }
+
     /// DragonTargetMemory.observeVisible uses the center at the actual
     /// sighting. Reusing a cached ray must not refresh a hidden target's
     /// position, sight timestamp or investigation lifetime.
@@ -1133,6 +1183,28 @@ fn resting(clip: Option<&str>) -> bool {
     matches!(clip, Some("sit_down" | "fall_asleep" | "sleep"))
 }
 
+pub(crate) fn take_sleep_sound(id: i32, now: u64, clip: Option<&str>) -> SleepSoundDecision {
+    memory(id, |m| {
+        if m.seen != now {
+            m.sleep_sound = None;
+        }
+        m.take_sleep_sound(now, resting(clip))
+    })
+}
+
+pub(crate) fn mark_sleep_sound_handled(id: i32, now: u64) {
+    memory(id, |m| m.sleep_handled = Some(now));
+}
+
+pub(crate) fn sleep_sound_handled(id: i32, now: u64) -> bool {
+    MEMORIES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|all| all.get(&id))
+        .is_some_and(|m| m.sleep_handled == Some(now))
+}
+
 fn random_fraction() -> f64 {
     ai::random(10_000) as f64 / 10_000.0
 }
@@ -1235,6 +1307,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     let now = tick_count();
     let cursor = memory(mob.id(), |m| {
         m.seen = now;
+        m.sleep_sound = None;
         if m.heard.is_some_and(|(_, until, _)| until <= now) {
             m.heard = None;
         }
@@ -1339,15 +1412,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             if c < 0.08 {
                 continue;
             }
-            let ambient_accepted = memory(mob.id(), |m| {
-                if m.heard
-                    .is_some_and(|(at, _, old)| observed < at || (observed.saturating_sub(at) < 10 && old > c))
-                {
-                    return false;
-                }
-                m.heard = Some((observed, expires, c));
-                true
-            });
+            let ambient_accepted = memory(mob.id(), |m| m.remember_heard(observed, expires, c));
             let wet = mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0;
             let alert = if !player {
                 sound.dangerous() && c >= 0.12
@@ -1436,42 +1501,25 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                             .is_some_and(|(source, until)| source == uuid && now < until)
                     })
             });
-            let multiplier = if ambient_accepted { memory(mob.id(), |m| {
-                m.familiarity(
-                    source_uuid,
-                    observed,
-                    matches!(sound, Sound::Step | Sound::Splash | Sound::Impact),
-                    threatening,
-                )
-            }) } else { 1.0 };
             let sleep_allowed = sleep_sound_allowed(owner, source.map(|(_, uuid)| uuid), mode);
-            let disturbed = ambient_accepted
-                && sleep_allowed
-                && resting(sleep_clip)
-                && resting(roost::sleep_clip(mob.id()))
-                && !alert
-                && memory(mob.id(), |m| {
-                    let amount = sound.disturbance(c, wet) * multiplier;
-                    if amount <= 0.0 {
-                        return false;
-                    }
-                    if m.last_disturbance
-                        .is_some_and(|at| now.saturating_sub(at) < 10)
-                    {
-                        return false;
-                    }
-                    m.last_disturbance = Some(now);
-                    m.disturbance = (m.disturbance + amount).min(100.0);
-                    m.disturbance >= 40.0
-                });
-            if (ambient_accepted && sleep_allowed && alert) || disturbed {
-                roost::wake(mob, false, 400);
-            }
             let at = uncertain(event.position, (1.0 - c) * 5.0);
             let hostile = source.is_some_and(|(id, _)| ai_api.target(mob) == Some(id))
                 || (player && aggressive(name, mob));
             memory(mob.id(), |m| {
                 if ambient_accepted {
+                    let multiplier = m.familiarity(
+                        source_uuid,
+                        observed,
+                        matches!(sound, Sound::Step | Sound::Splash | Sound::Impact),
+                        threatening,
+                    );
+                    m.sleep_sound = sleep_allowed.then(|| {
+                        if alert {
+                            SleepSound::Alert
+                        } else {
+                            SleepSound::Disturbance(sound.disturbance(c, wet) * multiplier)
+                        }
+                    });
                     m.remember_attention(sound, source_uuid, at, c, threatening, observed);
                 }
                 if remembered_origin { return; }
@@ -2318,6 +2366,33 @@ mod tests {
         for clip in [None, Some("wake_up"), Some("sit_up")] {
             assert!(!resting(clip));
         }
+    }
+
+    #[test]
+    fn remembered_sleep_sound_is_consumed_once_and_disturbance_is_sampled() {
+        let mut m = Memory::default();
+        // A newer accepted observation replaces the earlier stimulus before
+        // the sleep brain reads it.
+        assert!(m.remember_heard(90, 200, 0.6));
+        m.sleep_sound = Some(SleepSound::Alert);
+        assert!(!m.remember_heard(95, 200, 0.2));
+        assert!(m.remember_heard(100, 200, 0.2));
+        m.sleep_sound = Some(SleepSound::Disturbance(25.0));
+        assert_eq!(m.take_sleep_sound(100, true), SleepSoundDecision::Disturbed);
+        assert_eq!(m.disturbance, 25.0);
+        assert_eq!(m.take_sleep_sound(100, true), SleepSoundDecision::None);
+        m.sleep_sound = Some(SleepSound::Disturbance(25.0));
+        assert_eq!(m.take_sleep_sound(109, true), SleepSoundDecision::None);
+        assert_eq!(m.disturbance, 25.0);
+        m.sleep_sound = Some(SleepSound::Disturbance(25.0));
+        assert_eq!(m.take_sleep_sound(110, true), SleepSoundDecision::Alert);
+        assert_eq!(m.disturbance, 50.0);
+        m.sleep_sound = Some(SleepSound::Disturbance(25.0));
+        assert_eq!(m.take_sleep_sound(120, false), SleepSoundDecision::None);
+        assert_eq!(m.disturbance, 50.0);
+        m.sleep_sound = Some(SleepSound::Alert);
+        assert_eq!(m.take_sleep_sound(120, false), SleepSoundDecision::Alert);
+        assert_eq!(m.take_sleep_sound(121, false), SleepSoundDecision::None);
     }
 
     #[test]
