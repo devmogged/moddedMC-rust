@@ -1435,7 +1435,11 @@ pub fn default_loot(mob: &pumpkin_core::entity::mob::MobEntity, kind: &str) {
 
 /// The registered type a mob's custom data names, if that type is still registered.
 pub fn registered_kind(base: &dyn EntityBase) -> Option<&'static str> {
-    let NbtTag::String(name) = base.get_entity().get_custom_data(NAMESPACE, TYPE_KEY)? else {
+    registered_native_kind(base.get_entity())
+}
+
+pub(crate) fn registered_native_kind(entity: &pumpkin_core::entity::Entity) -> Option<&'static str> {
+    let NbtTag::String(name) = entity.get_custom_data(NAMESPACE, TYPE_KEY)? else {
         return None;
     };
     types().get_key_value(&*name).map(|(id, _)| *id)

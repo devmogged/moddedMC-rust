@@ -209,6 +209,56 @@ pub struct HostApi {
     pub dimension: unsafe extern "C" fn(index: usize) -> Str,
     /// Finds a process-lifetime interface table by exact name and version, or returns null.
     pub get_interface: unsafe extern "C" fn(name: Str, version: u32) -> *const c_void,
+    /// Native carrier goal and attack-target control (optional ABI 1 suffix).
+    pub mob_goal_control: *const MobGoalControlV1,
+}
+
+/// Native goal classes, independent of Pumpkin's Rust types.
+pub mod native_goal_kind {
+    pub const SWIM: u32 = 0;
+    pub const MELEE_ATTACK: u32 = 1;
+    pub const WANDER: u32 = 2;
+    pub const LOOK_AROUND: u32 = 3;
+    pub const LEAP_AT_TARGET: u32 = 4;
+    pub const REVENGE: u32 = 5;
+    pub const ACTIVE_TARGET: u32 = 6;
+    pub const ESCAPE_DANGER: u32 = 7;
+    pub const FOLLOW_PARENT: u32 = 8;
+    pub const RANDOM_SWIMMING: u32 = 9;
+    pub const MOVE_TOWARDS_RESTRICTION: u32 = 10;
+    pub const ZOMBIE_ATTACK: u32 = 11;
+}
+
+/// Native checks of a loaded candidate, returned by `MobGoalControlV1::target_predicates`.
+pub mod native_target_predicate {
+    pub const VALID: u32 = 1;
+    pub const CAN_ATTACK: u32 = 1 << 1;
+    pub const IN_MELEE_RANGE: u32 = 1 << 2;
+    pub const WITHIN_HOME: u32 = 1 << 3;
+    pub const INVISIBLE: u32 = 1 << 4;
+    pub const ANGRY_AT: u32 = 1 << 5;
+    pub const LINE_OF_SIGHT: u32 = 1 << 6;
+}
+
+pub type TargetChangedCallback = unsafe extern "C" fn(WorldRef, EntityRef, i32, i32);
+
+#[repr(C)]
+pub struct MobGoalControlV1 {
+    pub size: usize,
+    /// Add a native goal at priority. Speed applies to melee/wander/leap;
+    /// target_type names the vanilla entity type for ACTIVE_TARGET (empty means any).
+    pub add: unsafe extern "C" fn(EntityRef, u32, u8, f64, Str) -> bool,
+    /// Remove matching native registrations; priority -1 matches every priority.
+    pub remove: unsafe extern "C" fn(EntityRef, u32, i32) -> usize,
+    /// Clear one native selector, preserving mod callback goals.
+    pub clear: unsafe extern "C" fn(EntityRef, bool) -> usize,
+    /// Set a valid loaded attack target, or clear with -1.
+    pub set_target: unsafe extern "C" fn(WorldRef, EntityRef, i32) -> bool,
+    pub target: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Register a committed target change observer for a mod mob type.
+    pub on_target_changed: unsafe extern "C" fn(Reg, Str, TargetChangedCallback) -> i32,
+    /// Evaluate native combat predicates on a loaded candidate in the mob's world.
+    pub target_predicates: unsafe extern "C" fn(EntityRef, i32) -> u32,
 }
 
 pub const WORLD: &str = "moddedmc:world";
@@ -386,6 +436,7 @@ mod layout {
             (offset_of!(HostApi, tick_count), 128),
             (offset_of!(HostApi, dimension), 136),
             (offset_of!(HostApi, get_interface), 144),
+            (offset_of!(HostApi, mob_goal_control), 152),
         ];
         for (i, (actual, expected)) in fields.into_iter().enumerate() {
             assert_eq!(actual, expected, "HostApi field #{i} moved");

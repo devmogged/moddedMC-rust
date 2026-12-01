@@ -397,6 +397,25 @@ Require the tables from `Mod::start` and register definitions in `Mod::register`
 
 The Rust SDK exposes them through `moddedmc_api::content`, `moddedmc_api::items`, `moddedmc_api::stacks`, `moddedmc_api::interaction`, `moddedmc_api::effects`, `moddedmc_api::mobs` and `moddedmc_api::mob_ai`. See `mods/create` for registration, placement, loading saved NBT and processing batches, and `mods/saints-dragons` for mob types.
 
+Native carrier goal control is an optional append-only ABI 1 suffix at
+`HostApi::mob_goal_control` (offset 152 on 64-bit hosts). Call
+`mob_ai::require_goal_control()` during startup to check both the host and
+table sizes. Older hosts still serve all existing named interfaces.
+
+| Operation | Contract |
+| --- | --- |
+| `add(mob, kind, priority, speed, target_type)` | Add a native goal to a registered mod mob. Lower priority numbers take precedence. `SWIM`, `LOOK_AROUND`, `MELEE_ATTACK`, `WANDER`, `LEAP_AT_TARGET`, `ESCAPE_DANGER`, `FOLLOW_PARENT`, `RANDOM_SWIMMING`, `MOVE_TOWARDS_RESTRICTION` and `ZOMBIE_ATTACK` use the ordinary selector; `REVENGE` and `ACTIVE_TARGET` use the target selector. Speed is a positive finite movement multiplier (vertical impulse for leap); random swimming uses a 40-tick interval. Active target accepts a vanilla entity type or empty for any attackable target. Other parameters are ignored. |
+| `remove(mob, kind, priority)` | Retire all native goals of the specified class and priority, or all priorities with -1. Returns the number removed. |
+| `clear(mob, targets)` | Retire all native goals in the ordinary or target selector. Registered mod callbacks survive; running native goals stop through Pumpkin's scheduler lifecycle. |
+| `set_target(world, mob, id)`, `target(mob)` | Set a valid loaded attack target in the mob's own world, respecting Pumpkin target events, or clear with -1. Read returns the current valid target id or -1. |
+| `on_target_changed(reg, kind, callback)` | Register one observer per mod mob type. Called synchronously after an explicit target identity change is committed, with previous and new ids (-1 for absent). No callback for an unchanged target. References are borrowed; changes caused by the callback may trigger another notification. |
+| `target_predicates(mob, id)` | Returns the native `native_target_predicate` bits: valid living candidate, can attack, melee reach, within home, invisible, persistent anger towards candidate, line of sight. Zero for an absent or invalid candidate. Last-hurt id and timestamp remain available through `MobAiExtension::Combat`. |
+
+Native goal edits affect the live mob; repeat them on a newly loaded carrier if
+needed. Native target eligibility and lifecycle remain in Pumpkin. A target that
+becomes invalid without a setter call is filtered by the read operation; the
+observer reports committed setter changes rather than polling entity validity.
+
 ## Copper weathering (`moddedmc:weathering_copper` v1)
 
 `register(reg, ids)` accepts eight distinct IDs of blocks already staged by the same mod:
