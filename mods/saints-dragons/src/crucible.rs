@@ -35,8 +35,61 @@ const OPEN: Access = Access {
     take: true,
     insert: true,
 };
-const CAPACITY: [i32; 4] = [0, 5, 11, 17];
-const COST: [i32; 4] = [0, 1, 2, 6];
+#[derive(Clone, Copy)]
+struct Thermal {
+    capacity: [i32; 4],
+    cost: [i32; 4],
+}
+
+impl Thermal {
+    const DEFAULT: Self = Self {
+        capacity: [0, 5, 11, 17],
+        cost: [0, 1, 2, 6],
+    };
+
+    fn parse(bytes: &[u8]) -> Option<Self> {
+        let root: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+        let mut thermal = Self::DEFAULT;
+        for tier in 1..=3 {
+            let entry = root.get(format!("level_{tier}"))?;
+            let positive = |key| {
+                let number = entry.get(key)?.as_i64()?;
+                (1..=i64::from(i16::MAX))
+                    .contains(&number)
+                    .then_some(number as i32)
+            };
+            thermal.capacity[tier] = positive("charge_capacity")?;
+            thermal.cost[tier] = positive("processing_cost")?;
+            if thermal.capacity[tier] < thermal.capacity[tier - 1] + thermal.cost[tier] {
+                return None;
+            }
+        }
+        Some(thermal)
+    }
+}
+
+fn thermal() -> Thermal {
+    static CACHE: Mutex<Option<(u64, Thermal)>> = Mutex::new(None);
+    let Some(resources) = crate::RESOURCES.get() else {
+        return Thermal::DEFAULT;
+    };
+    let generation = resources.generation();
+    let mut cache = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+    if cache.as_ref().is_none_or(|(old, _)| *old != generation) {
+        let loaded = resources
+            .read("saintsdragons:draconic_crucible/thermal.json")
+            .and_then(|bytes| Thermal::parse(&bytes));
+        if loaded.is_none() && generation != 0 {
+            moddedmc_api::warn(
+                "Saint's Dragons: missing or invalid Crucible thermal data; using release defaults",
+            );
+        }
+        *cache = Some((generation, loaded.unwrap_or(Thermal::DEFAULT)));
+    }
+    cache
+        .as_ref()
+        .map_or(Thermal::DEFAULT, |(_, values)| *values)
+}
 type Stack = HashMap<String, Value>;
 
 static RECIPES: OnceLock<Vec<Recipe>> = OnceLock::new();
@@ -256,7 +309,7 @@ impl Crucible {
         if self.charge == 0
             && let Some(level) = item_id(&self.fuel).and_then(fuel_level)
         {
-            self.charge = CAPACITY[level];
+            self.charge = thermal().capacity[level];
             decrement(&mut self.fuel);
         }
     }
@@ -315,16 +368,17 @@ impl Crucible {
             return false;
         }
 
-        let minimum_charge = CAPACITY[level - 1];
-        let cost = COST[level];
+        let thermal = thermal();
+        let minimum_charge = thermal.capacity[level - 1];
+        let cost = thermal.cost[level];
         if self.charge < minimum_charge + cost {
             let Some(fuel) = item_id(&self.fuel).and_then(fuel_level) else {
                 return false;
             };
-            if CAPACITY[fuel] < minimum_charge + cost {
+            if thermal.capacity[fuel] < minimum_charge + cost {
                 return false;
             }
-            self.charge = CAPACITY[fuel];
+            self.charge = thermal.capacity[fuel];
             decrement(&mut self.fuel);
         }
         if let Some(slot) = slot {
@@ -356,7 +410,8 @@ impl Crucible {
             return;
         };
         let next = job.elapsed + 1;
-        let spent = job.cost * next / job.ticks - job.cost * job.elapsed / job.ticks;
+        let spent_at = |elapsed| i64::from(job.cost) * i64::from(elapsed) / i64::from(job.ticks);
+        let spent = (spent_at(next) - spent_at(job.elapsed)) as i32;
         if self.charge <= job.minimum_charge || self.charge - spent < job.minimum_charge {
             return;
         }
@@ -383,11 +438,16 @@ fn stack(id: &str, count: i32) -> Stack {
 }
 
 fn gauge_height(charge: i32) -> i32 {
+    gauge_height_with(charge, thermal())
+}
+
+fn gauge_height_with(charge: i32, thermal: Thermal) -> i32 {
+    let capacity = thermal.capacity;
     let heights = [0, 21, 42, 56];
-    let charge = charge.clamp(0, CAPACITY[3]);
-    let tier = (1..=3).find(|&tier| charge <= CAPACITY[tier]).unwrap_or(3);
-    let range = CAPACITY[tier] - CAPACITY[tier - 1];
-    let progress = charge - CAPACITY[tier - 1];
+    let charge = charge.clamp(0, capacity[3]);
+    let tier = (1..=3).find(|&tier| charge <= capacity[tier]).unwrap_or(3);
+    let range = capacity[tier] - capacity[tier - 1];
+    let progress = charge - capacity[tier - 1];
     heights[tier - 1] + ((heights[tier] - heights[tier - 1]) * progress + range - 1) / range
 }
 
@@ -1113,6 +1173,27 @@ mod tests {
         assert_eq!(gauge_height(12), 45);
         assert_eq!(gauge_height(17), 56);
         assert_eq!(gauge_height(99), 56);
+    }
+
+    #[test]
+    fn reloadable_thermal_values_validate_every_tier_and_scale_the_gauge() {
+        let mut root = serde_json::json!({
+            "level_1": {"charge_capacity": 10, "processing_cost": 2},
+            "level_2": {"charge_capacity": 22, "processing_cost": 4},
+            "level_3": {"charge_capacity": 34, "processing_cost": 12}
+        });
+        let parse = |root: &serde_json::Value| Thermal::parse(&serde_json::to_vec(root).unwrap());
+        let values = parse(&root).unwrap();
+        assert_eq!(values.capacity, [0, 10, 22, 34]);
+        assert_eq!(values.cost, [0, 2, 4, 12]);
+        assert_eq!(gauge_height_with(10, values), 21);
+        assert_eq!(gauge_height_with(22, values), 42);
+        assert_eq!(gauge_height_with(34, values), 56);
+        root["level_3"]["processing_cost"] = 13.into();
+        assert!(parse(&root).is_none());
+        root["level_3"]["processing_cost"] = 12.into();
+        root["level_1"]["charge_capacity"] = 32768.into();
+        assert!(parse(&root).is_none());
     }
 
     #[test]

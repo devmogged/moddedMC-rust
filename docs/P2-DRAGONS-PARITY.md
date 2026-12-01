@@ -36,6 +36,8 @@ Volitans and Mossback reject poison before effects are applied, including extern
 
 Successful feeding, breeding and autonomous hunting consumption emit the food's item particles with the released hunt-and-eat burst geometry (12 particles, bounding-box-relative spread, speed 0.08). The [feeding scenario](../tests/scenarios/p2-saints-dragons-eating-particles.txt) exercises the stock-client path; visual verification remains pending.
 
+Mossback throws use the native player eye height and the release's 0.25-block downward offset. The existing accepted-damage hook emits toxin after a successful hit rather than on a rejected hit. The Crucible reads the release's thermal capacities and processing costs from the merged datapacks and refreshes them after reload; invalid or missing definitions fall back to the released defaults. The screen gauge uses the same capacities. Existing jobs retain the saved cost and minimum charge; reserved-fuel and mid-job reload parity still require work.
+
 Mossback now captures into a stackable throwable item with its baby bit, lands with the released 200-tick poison/nausea/blindness area effect and landing/toxin sounds, emits toxin on hurt, ignores fall damage, and breeds from pufferfish into juveniles with 1 HP that mature at 10 HP. Babies die on thrown landing without the adult loot. Float, panic, breeding, wandering and looking use mod goals; baby and thrown/landed animation clips are staged. Remaining limits: exact accepted-hit timing (pre-hurt hook only), XP/stat tracking, vanilla navigation sampling, exact eye position, custom particle and held-item renderers. [Mossback scenario](../tests/scenarios/p2-mossback.txt) (pending coordinator run).
 
 The Crucible implements the released fuel tiers, nine-slot recipe matching, processing times, and pending output persisted with the block. The 14 upstream processing definitions are present. The Crucible also reads ordinary smelting recipes from the merged datapacks. The companion draws the released GUI atlas, coordinates, charge gauge, progress strips and start button using a generic [pack inventory screen](COMPANION.md#pack-inventory-screens-version-1). Its native menu retains grid locks, shift-click fuel routing and identity-bound reach checks. The 0.9.88 Java block uses one full-cube collision block with a tall visual model, not a two-block placement. Facing follows the placer. Unsided hopper/dropper input and block-hopper extraction now follow the release container slot order and synchronize with the live menu; [automation scenario](../tests/scenarios/p2-crucible-automation.txt) is pending coordinator run. The lit state follows active processing while preserving facing and menu identity, with open/close transition sounds. Hopper minecart extraction, mod-to-mod container access, block animation and the processing loop sound remain. [Native-menu scenario](../tests/scenarios/p2ax-saints-dragons-crucible.txt) (pending coordinator run; client visual check pending).
@@ -310,8 +312,12 @@ players in the 64-block inflated box every 20 ticks, with the released progress,
 music start delay and expiry. Native boss bars replace the released custom
 overlay art; the companion loops and fades the keyed track. Block display clip
 metadata selects idle/spawn; the local pack stages the animation from the
-released Java source when present. Exact spawn collision and source combat
-remain. Advancement awards are implemented in [nucleus.rs](../mods/saints-dragons/src/nucleus.rs); species combat is in [swarm.rs](../mods/saints-dragons/src/swarm.rs). Controller summons keep an empty death loot
+released Java source when present. Wave spawn and reactivation deadlines now
+use persisted world game time, the first-wave effects start after 200 ticks,
+and the registered adult collision box (including nearby entities and the
+world border) determines spawn clearance. Existing saved countdowns migrate
+on the first loaded tick. Source combat and coordinator verification remain.
+Advancement awards are implemented in [nucleus.rs](../mods/saints-dragons/src/nucleus.rs); species combat is in [swarm.rs](../mods/saints-dragons/src/swarm.rs). Controller summons keep an empty death loot
 table after restart. The live scenario killed a reloaded summon and found no
 item drops, then confirmed that a naturally summoned Latcher retained its
 released loot table.
