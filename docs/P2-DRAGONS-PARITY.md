@@ -579,13 +579,20 @@ samples the animated rider offsets. Nulljaw's collision nudge remains pending. P
 [Mounting scenario](../tests/scenarios/p2-mount.txt) includes a sole owner
 disconnect/reconnect with the guest client keeping the dragon loaded, followed
 by guest boarding, reconnects of each rider while both are seated, owner
-departure and explicit seat reclaim. Vanilla's single-player RootVehicle
-save rule must be checked against the release oracle: the fixture expects
-the reconnecting player to be on foot while the other remains seated.
+departure and explicit seat reclaim. The official Minecraft 1.20.1 server
+bytecode confirms that `ServerPlayer.addAdditionalSaveData` writes RootVehicle
+only when `Entity.hasExactlyOnePlayerPassenger` counts one indirect player;
+`PlayerList.remove` saves before detaching and `placeNewPlayer` uses forced
+mount restoration. The fixture therefore expects the reconnecting player to
+be on foot while the other remains seated.
 Pumpkin currently saves a vehicle UUID unconditionally and its native
 restoration bypasses the mod interaction. The host needs to snapshot the
 number of player passengers before disconnect detaches the rider; it must
 not restore a two-player vehicle attachment or reorder the surviving rider.
+The mod also reconciles a restored player's stale sit/sleep state, clears
+combat pursuit, and uses the released 300-tick sleep suppression when waking
+from sleep (RideableDragonBase.resetForRiderTransition). The scenario sets
+a sit command before sole-owner reconnect and checks the cleared order.
 Exact collision-safe dismount placement still needs host/Java oracle
 verification. The mount scenario also checks that Stegonaut dismounts onto
 solid ground with clear feet and head space. New assertions await coordinator

@@ -974,24 +974,30 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
         return UseResult::Fail;
     }
     if owner {
-        if state.order == Order::Sit {
-            state.order = Order::Follow;
-            mobs.set_state(mob, &state.encode());
-        }
-        crate::roost::wake(
-            mob,
-            true,
-            if kind == crate::wild::VARASUCHUS {
-                200
-            } else {
-                100
-            },
-        );
-        ai.stop(mob);
-        ai.set_target(click.world, mob, None);
-        crate::senses::clear_combat_memory(mob.id());
+        finish_mount_transition(click.world, mob, state, kind);
     }
     UseResult::Success
+}
+
+fn finish_mount_transition(world: World<'_>, mob: Entity<'_>, mut state: Tamed, kind: &str) {
+    let (Some(mobs), Some(ai)) = (MOBS.get(), MOB_AI.get()) else {
+        return;
+    };
+    if state.order == Order::Sit {
+        state.order = Order::Follow;
+        mobs.set_state(mob, &state.encode());
+    }
+    let suppression = if crate::roost::sleep_clip(mob.id()).is_some() {
+        300
+    } else if kind == crate::wild::VARASUCHUS {
+        200
+    } else {
+        100
+    };
+    crate::roost::wake(mob, true, suppression);
+    ai.stop(mob);
+    ai.set_target(world, mob, None);
+    crate::senses::clear_combat_memory(mob.id());
 }
 
 /// DragonSaddleInteractionHelper.handle: attach equipment on an owned adult.
@@ -1186,14 +1192,27 @@ pub fn ride_or_sit(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 && let Some(kind) = mobs.kind(mob)
             {
                 configure_seats(mob, kind, false);
+                crate::senses::clear_combat_memory(mob.id());
             }
             ai.stop(mob);
             ai.set_target(world, mob, None);
             false
         }
         goal_phase::TICK => {
-            if let Some(&first) = passengers.first() {
+            if let Some(&first) = passengers.first()
+                && !crate::combat::holding(mob, first)
+            {
                 entities.with_entity(world, first, |rider| {
+                    // Restored passengers bypass the normal mount interaction.
+                    if rider
+                        .view()
+                        .is_some_and(|v| v.kind & moddedmc_api::entities::ENTITY_PLAYER != 0)
+                        && (state.order == Order::Sit
+                            || crate::roost::sleep_clip(mob.id()).is_some())
+                        && let Some(kind) = mobs.kind(mob)
+                    {
+                        finish_mount_transition(world, mob, state, kind);
+                    }
                     if mobs.uuid(rider) == Some(state.owner) {
                         if mobs.kind(mob) == Some(crate::wild::VARASUCHUS) {
                             crate::combat_varasuchus::ride(world, mob, rider);

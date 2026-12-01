@@ -211,11 +211,17 @@ expect \[bot\] expect riding ok ravager
 bot quit
 await 30 tester left the game
 await-cmd 30 Test passed && execute unless entity @a[name=tester]
+# Simulate a saved sit command while the owner is absent.
+cmd data modify entity @e[tag=mount_cindervane,limit=1] data.moddedmc.state[1] set value 1b
+await-cmd 30 following entity data: 1b$ && data get entity @e[tag=mount_cindervane,limit=1] data.moddedmc.state[1]
 botstart tester
 await 60 \[bot\] joined as tester
 wait 2
 bot expect riding ravager
 await 30 \[bot\] expect riding ok ravager
+cmd data merge entity @e[tag=mount_cindervane,limit=1] {NoAI:0b}
+await-cmd 30 following entity data: 0b$ && data get entity @e[tag=mount_cindervane,limit=1] data.moddedmc.state[1]
+cmd data merge entity @e[tag=mount_cindervane,limit=1] {NoAI:1b}
 await-cmd 30 following entity data: 1b$ && data get entity @e[tag=mount_cindervane,limit=1] data.moddedmc.state[2]
 botselect visitor
 bot use-entity ravager 1025.5 100 1025.5 main
