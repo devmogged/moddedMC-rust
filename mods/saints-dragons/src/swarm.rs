@@ -30,7 +30,7 @@ const WANDER_INTERVAL: u64 = 32;
 const ARRIVAL: f64 = 0.6;
 
 /// AsyncDragonPathfinder.calculateSwarmFlyingPathAsync ignores Pellucida.
-/// shortcut: native movement still collides; use an entity-context block filter when available.
+/// Native movement also ignores Pellucida via the registered swarm geometry.
 fn clear_body(world: World<'_>, body: EntityBody, offset: [f64; 3]) -> bool {
     let pellucida = CONTENT
         .get()
@@ -148,6 +148,13 @@ impl Member {
 
     fn width(self) -> f64 {
         if self == Self::Latcher { 1.75 } else { 1.5 }
+    }
+
+    fn spawn_ticks(self) -> u64 {
+        match self {
+            Self::Latcher | Self::Winged => 20,
+            Self::Whettled => 15,
+        }
     }
 
     fn speed(self) -> f64 {
@@ -741,6 +748,15 @@ pub fn clip(id: i32, now: u64) -> Option<&'static str> {
         .and_then(|(clip, until)| (now < until).then_some(clip))
 }
 
+/// The Nucleus triggers the released spawn action on each successfully summoned member.
+pub fn play_spawn_animation(mob: Entity<'_>) {
+    if let Some(member) = Member::of(mob) {
+        with_fight(mob.id(), |fight| {
+            fight.clip = Some(("spawn", tick_count() + member.spawn_ticks()));
+        });
+    }
+}
+
 fn start_clip(
     world: World<'_>,
     mob: Entity<'_>,
@@ -1277,6 +1293,23 @@ fn destination(world: World<'_>, mob: Entity<'_>, from: [f64; 3], yaw: f32) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn summoned_swarm_spawn_clips_use_release_durations() {
+        for (id, member, expected) in [
+            (i32::MIN + 1, Member::Latcher, 20),
+            (i32::MIN + 2, Member::Winged, 20),
+            (i32::MIN + 3, Member::Whettled, 15),
+        ] {
+            assert_eq!(member.spawn_ticks(), expected);
+            with_fight(id, |fight| {
+                fight.clip = Some(("spawn", 100 + member.spawn_ticks()));
+            });
+            assert_eq!(clip(id, 100 + expected - 1), Some("spawn"));
+            assert_eq!(clip(id, 100 + expected), None);
+            forget(id);
+        }
+    }
 
     #[test]
     fn winged_pull_hits_survive_reload_and_clamp_like_java() {

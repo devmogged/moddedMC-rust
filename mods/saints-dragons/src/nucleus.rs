@@ -574,6 +574,7 @@ fn spawn(world: World<'_>, origin: Pos, number: u8, controller_summoned: bool) -
                 return None;
             }
             mobs.make_persistent(mob);
+            swarm::play_spawn_animation(mob);
             Some(uuid)
         })?;
     }
