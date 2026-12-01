@@ -664,6 +664,12 @@ sound, particles and Shocking effect to the release; creative batteries must
 remain unchanged. Headless fresh/restart checks verify exact energy and stack
 component preservation, not the graphical or audible presentation.
 
+Tesla sequenced assembly: load the test-only charging assembly datapack and
+compare the intermediate item progress tooltip, coil powered animation,
+charging feedback and final result against a matching Java installation.
+Headless tests establish both stages, FE debit and restart behavior; actual
+client tooltips, JEI/recipe presentation and audio are still pending.
+
 Also compare diamond grit sandpaper handheld and deployer animation, release
 and final-use breakage; biomass storage block appearance and furnace duration;
 barbed wire horizontal/vertical and wet/dry placement, contact damage and

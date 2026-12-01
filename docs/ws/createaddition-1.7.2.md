@@ -626,3 +626,30 @@ Logs `run/ca-generic-charge-tesla-capacitor-v1/scenario.log`,
 `run/ca-generic-charge-electrum-amulet-v1/scenario.log`,
 `run/ca-generic-charge-tesla-recipes-v1/scenario.log`.
 Cross-entity crash atomicity and real-client battery presentation remain open.
+
+External Tesla sequenced assembly: the released ChargingRecipe implements
+IAssemblyRecipe and Tesla.find checks matching assembly stages before ordinary
+recipes. Declare createaddition:charging with Create's existing recipe-only
+service, read energy and max_charge_rate from the stage, and re-query its
+authoritative output at completion. The reservation includes stage metadata,
+input components, recipe generation and machine incarnation; a stale result
+cannot commit the final debit. The original accumulator resets on process
+restart while the item's actual assembly step persists. The synthetic
+datapack fixture in `ws4-createaddition-charging-assembly.txt` exercises
+two stages on a shared transitional item: 1000 FE produces step 1, 500 FE
+partial payment resets on restart, 2000 FE produces two diamonds with
+exactly 1 FE left, and a second restart preserves both outputs and FE.
+The stage takes priority over the released gold-nugget charging recipe.
+Base f5db1e15, server 690f7e68c198, port 25610, seed 20261126.
+Create SHA-256 `633024cf09aeab1a58f7aa6a8634fedf6209056ba8a9894e2dcd0193f4a1239d`;
+Additions SHA-256 `0feafc797ed898da796aa325cbe8b43eca3ae6290170cd05738e31eeefd6c635`;
+Refined Storage SHA-256 `83a11be61afd239e66f3c7a41e9326233ba3e43861603142a9e630f26dca7bee`.
+Log `run/ca-charging-assembly-v1/scenario.log`. All 74 Additions tests,
+strict Clippy and full workspace gate passed. No new states or host ABI
+changes. The released Additions archive contains no built-in sequenced
+assembly using charging, so the fixture is a test-only datapack.
+The same packages also passed standalone Tesla recipe, capacitor and
+wireless charging regressions on 690f7e68c198. The complete assembly fixture
+passed again on the exact f5db1e15 shared engine e8c79b994504, including both
+restarts (log `run/ca-charging-assembly-exact-base-v2/scenario.log`).
+Actual client assembly presentation remains pending.
