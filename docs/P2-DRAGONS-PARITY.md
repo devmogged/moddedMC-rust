@@ -334,6 +334,15 @@ retreat without interrupting a running special; the replacement movement
 goal consumes the request on exit. A successful special also queues retreat.
 Orbit angle follows the target entity's age and refreshes when a waypoint
 is reached, even before its normal ten-check refresh interval.
+Ordinary combat movement retains its cached waypoint, speed and route mode
+on orbit expiry, reservation-driven orbit entry and retreat exit; the next
+phase supplies a replacement on its next movement update. Arrival clears
+the cached command and route without zeroing velocity. Empty route results
+remain active with guarded direct fallback, matching the released controller's
+FOLLOWING state; a blocked cached node does not count as arrival.
+Horn and dive use the same cached steering execution; a negligible dive
+vector retains the prior command unless the dive has just committed and
+cleared it. Special takeover and combat cancellation clear cached steering.
 The combined native callback still approximates Java selector cadence.
 Combat and wandering share a transient
 flight executor with the released 0.16/0.12 horizontal/vertical velocity lerp,

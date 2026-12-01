@@ -506,12 +506,29 @@ struct Fight {
     next_melee: u64,
     charge_cooldown: u32,
     pulls: u8,
+    orbit_active: bool,
     orbit_until: u64,
     orbit_point: Option<[f64; 3]>,
     orbit_refresh: u64,
     pursuit: Pursuit,
     retreat: Option<([f64; 3], u64)>,
+    steering: Option<Steering>,
     clip: Option<(&'static str, u64)>,
+}
+
+// The movement goal supplies a waypoint; the controller can continue steering
+// toward it even on a goal invocation that only changes movement phase.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Steering {
+    at: [f64; 3],
+    speed: f64,
+    routed: bool,
+}
+
+impl Steering {
+    fn arrived(self, position: [f64; 3], arrival: f64) -> bool {
+        length_squared(offset(self.at, position)) <= arrival * arrival
+    }
 }
 
 // Winged.java saves PullAttackHits independently of the transient goals.
@@ -588,6 +605,7 @@ fn start_special(f: &mut Fight, id: i32, action: Action, now: u64) {
     cancel_action(f, now);
     f.action = Some(action);
     f.orbit_point = None;
+    f.steering = None;
     release(id);
 }
 
@@ -647,8 +665,10 @@ fn clear_combat(id: i32, now: u64) {
         f.target = None;
         cancel_action(f, now);
         f.retreat = None;
+        f.orbit_active = false;
         f.orbit_point = None;
         f.pursuit = Pursuit::default();
+        f.steering = None;
     }
     release(id);
 }
@@ -1077,6 +1097,7 @@ fn retreat_point(
 }
 
 fn orbit(f: &mut Fight, member: Member, now: u64) {
+    f.orbit_active = member == Member::Winged;
     f.orbit_until = now
         + if member == Member::Winged {
             25 + random(25)
@@ -1085,6 +1106,44 @@ fn orbit(f: &mut Fight, member: Member, now: u64) {
         };
     f.orbit_point = None;
     f.orbit_refresh = now;
+}
+
+// Each released movement-phase transition returns before issuing the next
+// phase's waypoint. In particular, do not cancel a routed orbit on its expiry.
+fn transition_movement(
+    f: &mut Fight,
+    member: Member,
+    now: u64,
+    position: [f64; 3],
+    reserved: impl FnOnce() -> bool,
+) -> bool {
+    if let Some((at, until)) = f.retreat {
+        if now < until && length_squared(offset(at, position)) >= 2.25 {
+            return false;
+        }
+        f.retreat = None;
+        orbit(f, member, now);
+        return true;
+    }
+    if f.orbit_active {
+        if now >= f.orbit_until {
+            f.orbit_active = false;
+            f.orbit_point = None;
+            return true;
+        }
+    } else if member != Member::Latcher && reserved() {
+        f.orbit_active = true;
+        f.orbit_until = now
+            + if member == Member::Winged {
+                25 + random(25)
+            } else {
+                35 + random(25)
+            };
+        f.orbit_point = None;
+        f.orbit_refresh = now;
+        return true;
+    }
+    false
 }
 
 fn orbit_angle(target: i32, age: Option<i32>, now: u64, slot: f64) -> f64 {
@@ -1188,6 +1247,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         f.target = Some(id);
         cancel_action(&mut f, now);
         f.retreat = None;
+        f.steering = None;
         f.pursuit = Pursuit::default();
         if member == Member::Winged {
             f.pulls = mob
@@ -1237,36 +1297,17 @@ fn tick_fight(
         release(mob.id());
         retreat(f, member, mob, view, target, now);
     }
-    let mut retreat_at = None;
-    if let Some((at, until)) = f.retreat {
-        if now < until && length_squared(offset(at, view.position)) >= 2.25 {
-            retreat_at = Some(at);
-        } else {
-            f.retreat = None;
-            orbit(f, member, now);
-        }
-    }
     if matches!(f.action, Some(Action::Melee(_)))
         && !continue_melee(member, in_reach, || claim(mob.id(), id, now))
     {
         cancel_action(f, now);
         release(mob.id());
     }
-    if retreat_at.is_none()
-        && !special_running
-        && now >= f.orbit_until
-        && member != Member::Latcher
-        && reserved_by_other(mob.id(), id, now)
-    {
-        f.orbit_until = now
-            + if member == Member::Winged {
-                25 + random(25)
-            } else {
-                35 + random(25)
-            };
-        f.orbit_refresh = now;
-    }
-    let attack_window = retreat_at.is_none() && !special_running && now >= f.orbit_until;
+    let transitioned = !special_running
+        && transition_movement(f, member, now, view.position, || {
+            reserved_by_other(mob.id(), id, now)
+        });
+    let attack_window = f.retreat.is_none() && !special_running && !f.orbit_active;
     let can_charge = member == Member::Whettled
         && charge_ready(&mut f.charge_cooldown, attack_window && !special_ended);
     let special = if attack_window && !special_ended {
@@ -1353,6 +1394,7 @@ fn tick_fight(
         Some(Action::Charge(sequence, committed)) => {
             let sequence = sequence + 1;
             if sequence < HORN_WARNING_TICKS {
+                f.steering = None;
                 stop_motion(mob);
                 f.action = Some(Action::Charge(sequence, None));
                 return;
@@ -1360,7 +1402,12 @@ fn tick_fight(
             let mut path = committed.unwrap_or_else(|| {
                 ChargePath::new(center, target.center, look_direction(view.yaw, view.pitch))
             });
-            move_direct(world, mob, view, path.destination, 1.5);
+            f.steering = Some(Steering {
+                at: path.destination,
+                speed: 1.5,
+                routed: false,
+            });
+            run_steering(world, mob, view, body, f);
             let yaw = -path.direction[0].atan2(path.direction[2]).to_degrees() as f32;
             mob.change(&EntityChange {
                 mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
@@ -1425,13 +1472,12 @@ fn tick_fight(
             let sequence = sequence + 1;
             let look = look_direction(view.yaw, view.pitch);
             if sequence <= DIVE_TRACK_TICKS {
-                move_direct(
-                    world,
-                    mob,
-                    view,
-                    dive_setup(view.position, target.center, look),
-                    0.85,
-                );
+                f.steering = Some(Steering {
+                    at: dive_setup(view.position, target.center, look),
+                    speed: 0.85,
+                    routed: false,
+                });
+                run_steering(world, mob, view, body, f);
                 f.action = Some(Action::Dive(sequence, None));
                 return;
             }
@@ -1441,6 +1487,7 @@ fn tick_fight(
             let difference = offset(target.center, center);
             let mut view = view;
             let mut curve = curve.unwrap_or_else(|| {
+                f.steering = None;
                 stop_motion(mob);
                 view.motion = [0.0; 3];
                 start_clip(world, mob, f, "attack2", now + DIVE_CLIP_TICKS, None);
@@ -1458,14 +1505,13 @@ fn tick_fight(
             }
             if length_squared(velocity) >= 1.0e-4 {
                 curve.attack_direction = normalized(velocity);
-                move_direct(
-                    world,
-                    mob,
-                    view,
-                    add(view.position, curve.attack_direction.map(|v| v * 8.0)),
-                    length_squared(velocity).sqrt(),
-                );
+                f.steering = Some(Steering {
+                    at: add(view.position, curve.attack_direction.map(|v| v * 8.0)),
+                    speed: length_squared(velocity).sqrt(),
+                    routed: false,
+                });
             }
+            run_steering(world, mob, view, body, f);
             f.action = Some(Action::Dive(sequence, Some(curve)));
             let hits = nearby(world, mob, 0.85);
             let hit = hits
@@ -1490,9 +1536,57 @@ fn tick_fight(
         }
         None => {}
     }
-    if let Some(at) = retreat_at {
-        move_direct(world, mob, view, at, member.speed() * 1.1);
-    } else if now < f.orbit_until {
+    if !transitioned {
+        update_steering(world, mob, member, view, id, target, now, f, body, in_reach);
+    }
+    run_steering(world, mob, view, body, f);
+}
+
+fn run_steering(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+    body: EntityBody,
+    f: &mut Fight,
+) {
+    if let Some(steering) = f.steering {
+        if steering.arrived(view.position, arrival_distance(body)) {
+            // The released controller clears an arrived waypoint without
+            // zeroing velocity; idle friction starts on the following tick.
+            f.steering = None;
+            f.orbit_point = None;
+            f.pursuit = Pursuit::default();
+            crate::flight_route::forget(mob.id());
+        } else if steering.routed {
+            move_toward(world, mob, view, steering.at, steering.speed);
+        } else {
+            move_direct(world, mob, view, steering.at, steering.speed);
+        }
+    } else {
+        idle_movement(world, mob, body);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn update_steering(
+    world: World<'_>,
+    mob: Entity<'_>,
+    member: Member,
+    view: EntityView,
+    id: i32,
+    target: Victim,
+    now: u64,
+    f: &mut Fight,
+    body: EntityBody,
+    in_reach: bool,
+) {
+    if let Some((at, _)) = f.retreat {
+        f.steering = Some(Steering {
+            at,
+            speed: member.speed() * 1.1,
+            routed: false,
+        });
+    } else if f.orbit_active {
         if orbit_refresh_due(f, now, view.position, arrival_distance(body)) {
             let angle = orbit_angle(
                 id,
@@ -1512,12 +1606,13 @@ fn tick_fight(
             f.orbit_refresh = now + 10;
         }
         if let Some(at) = f.orbit_point {
-            move_toward(world, mob, view, at, member.speed() * 0.85);
+            f.steering = Some(Steering {
+                at,
+                speed: member.speed() * 0.85,
+                routed: true,
+            });
         }
     } else {
-        if f.orbit_point.take().is_some() {
-            crate::flight_route::forget(mob.id());
-        }
         let at = predicted_approach(
             member,
             target.view.position,
@@ -1530,13 +1625,21 @@ fn tick_fight(
                 crate::flight_route::forget(mob.id());
             }
             if let Some(at) = f.pursuit.update(view.position, arrival, in_reach, at) {
-                move_toward(world, mob, view, at, member.speed());
+                f.steering = Some(Steering {
+                    at,
+                    speed: member.speed(),
+                    routed: true,
+                });
             } else {
                 crate::flight_route::forget(mob.id());
-                idle_movement(world, mob, body);
+                f.steering = None;
             }
         } else {
-            move_direct(world, mob, view, at, member.speed());
+            f.steering = Some(Steering {
+                at,
+                speed: member.speed(),
+                routed: false,
+            });
         }
     }
 }
@@ -1991,6 +2094,11 @@ mod tests {
             f.action = Some(Action::Charge(0, None));
             f.retreat = Some(([1.0; 3], 30));
             f.orbit_point = Some([2.0; 3]);
+            f.steering = Some(Steering {
+                at: [2.0; 3],
+                speed: 0.5,
+                routed: true,
+            });
         });
         assert!(claim(attacker, target, 0));
         clear_combat(attacker, 1);
@@ -1998,6 +2106,7 @@ mod tests {
         with_fight(attacker, |f| {
             assert!(f.target.is_none() && f.action.is_none() && f.retreat.is_none());
             assert!(f.orbit_point.is_none());
+            assert!(f.steering.is_none());
             assert_eq!(f.charge_cooldown, 55);
         });
         release(other);
@@ -2030,6 +2139,11 @@ mod tests {
             action: Some(Action::Melee(10)),
             next_melee: 29,
             orbit_point: Some([1.0; 3]),
+            steering: Some(Steering {
+                at: [1.0; 3],
+                speed: 0.5,
+                routed: true,
+            }),
             ..Fight::default()
         };
         assert!(claim(attacker, target, 12));
@@ -2037,6 +2151,7 @@ mod tests {
         assert!(matches!(fight.action, Some(Action::Charge(0, None))));
         assert_eq!(fight.next_melee, 12);
         assert!(fight.orbit_point.is_none());
+        assert!(fight.steering.is_none());
         assert!(claim(other, target, 12));
         fight.retreat_requested = true;
         assert!(!take_retreat_request(&mut fight));
@@ -2085,6 +2200,61 @@ mod tests {
         assert!(!orbit_refresh_due(&fight, 11, [2.9, 0.0, 0.0], 1.0));
         assert!(orbit_refresh_due(&fight, 11, [3.0, 0.0, 0.0], 1.0));
         assert!(orbit_refresh_due(&fight, 20, [0.0; 3], 1.0));
+    }
+
+    #[test]
+    fn movement_phase_transitions_retain_the_previous_steering_command() {
+        let routed = Steering {
+            at: [8.0, 3.0, 0.0],
+            speed: 0.43,
+            routed: true,
+        };
+        let direct = Steering {
+            at: [12.0, 1.5, 0.0],
+            speed: 0.5,
+            routed: false,
+        };
+        let mut fight = Fight {
+            orbit_active: true,
+            orbit_until: 30,
+            orbit_point: Some(routed.at),
+            steering: Some(routed),
+            ..Fight::default()
+        };
+        assert!(transition_movement(
+            &mut fight,
+            Member::Winged,
+            30,
+            [0.0; 3],
+            || { panic!("orbit expiry must not run the approach reservation check") }
+        ));
+        assert!(!fight.orbit_active);
+        assert_eq!(fight.steering, Some(routed));
+        fight.steering = Some(direct);
+        assert!(transition_movement(
+            &mut fight,
+            Member::Winged,
+            31,
+            [0.0; 3],
+            || true
+        ));
+        assert!(fight.orbit_active);
+        assert_eq!(fight.steering, Some(direct));
+        for member in [Member::Winged, Member::Whettled] {
+            fight.retreat = Some((direct.at, 60));
+            assert!(transition_movement(
+                &mut fight,
+                member,
+                60,
+                [0.0; 3],
+                || { panic!("retreat exit must not execute the replacement phase") }
+            ));
+            assert!(fight.retreat.is_none());
+            assert_eq!(fight.orbit_active, member == Member::Winged);
+            assert_eq!(fight.steering, Some(direct));
+        }
+        assert!(!direct.arrived([0.0; 3], 1.0));
+        assert!(direct.arrived(direct.at, 1.0));
     }
 
     #[test]
