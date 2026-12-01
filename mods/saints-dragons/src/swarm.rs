@@ -431,7 +431,6 @@ struct Fight {
     action: Option<Action>,
     next_melee: u64,
     next_charge: u64,
-    pulls: u8,
     orbit_until: u64,
     orbit_point: Option<[f64; 3]>,
     orbit_refresh: u64,
@@ -442,6 +441,39 @@ struct Fight {
 // These are Java's transient goal fields, not saved mob attributes.
 static FIGHTS: Mutex<Option<HashMap<i32, Fight>>> = Mutex::new(None);
 static RESERVATIONS: Mutex<Option<HashMap<i32, (i32, u64)>>> = Mutex::new(None);
+
+const PULL_HITS: &str = "saintsdragons:winged_pull_hits";
+
+// Winged saves PullAttackHits independently of its transient attack goals.
+#[derive(Default, serde::Deserialize, serde::Serialize)]
+struct PullHits {
+    count: i32,
+}
+
+impl PullHits {
+    fn decode(bytes: &[u8]) -> Self {
+        let mut hits: Self = fastnbt::from_bytes(bytes).unwrap_or_default();
+        hits.count = hits.count.clamp(0, 2);
+        hits
+    }
+
+    fn load(mob: Entity<'_>) -> Self {
+        mob.data(PULL_HITS)
+            .map_or_else(Self::default, |bytes| Self::decode(&bytes))
+    }
+
+    fn save(&self, mob: Entity<'_>) -> bool {
+        fastnbt::to_bytes(self).is_ok_and(|bytes| mob.set_data(PULL_HITS, &bytes))
+    }
+
+    fn ready(&self) -> bool {
+        self.count >= 2
+    }
+
+    fn record(&mut self) {
+        self.count = (self.count + 1).min(2);
+    }
+}
 
 fn with_fight<T>(id: i32, f: impl FnOnce(&mut Fight) -> T) -> T {
     f(FIGHTS
@@ -817,15 +849,23 @@ fn tick_fight(
         f.orbit_refresh = now;
     }
     if f.action.is_none() && now >= f.orbit_until && claim(mob.id(), id, now) {
+        let pulls = if member == Member::Winged {
+            PullHits::load(mob)
+        } else {
+            PullHits::default()
+        };
         if member == Member::Whettled
             && now >= f.next_charge
             && (12.25..=225.0).contains(&distance_sq)
         {
             f.action = Some(Action::Charge(now, None));
-        } else if member == Member::Winged && f.pulls >= 2 && distance_sq <= 256.0 {
-            f.pulls = 0;
-            f.action = Some(Action::Dive(now, None, 1.0, 1.0));
-        } else if in_reach && now >= f.next_melee && !(member == Member::Winged && f.pulls >= 2) {
+        } else if pulls.ready() && distance_sq <= 256.0 {
+            if PullHits::default().save(mob) {
+                f.action = Some(Action::Dive(now, None, 1.0, 1.0));
+            } else {
+                release(mob.id());
+            }
+        } else if in_reach && now >= f.next_melee && !pulls.ready() {
             f.action = Some(Action::Melee(now));
             f.next_melee = now + member.melee().2 + 1;
             let (clip, sound) = match member {
@@ -870,7 +910,9 @@ fn tick_fight(
                     }
                 }
                 if hit && member == Member::Winged {
-                    f.pulls = (f.pulls + 1).min(2);
+                    let mut pulls = PullHits::load(mob);
+                    pulls.record();
+                    pulls.save(mob);
                     if let Some(direction) = pull_direction(center, target.center) {
                         impulse(world, id, direction, 0.25, 0.85, 0.0);
                     }
@@ -1235,6 +1277,25 @@ fn destination(world: World<'_>, mob: Entity<'_>, from: [f64; 3], yaw: f32) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn winged_pull_hits_survive_reload_and_clamp_like_java() {
+        let mut hits = PullHits::default();
+        hits.record();
+        let bytes = fastnbt::to_bytes(&hits).unwrap();
+        let mut reloaded = PullHits::decode(&bytes);
+        assert!(!reloaded.ready());
+        reloaded.record();
+        reloaded.record();
+        assert_eq!(reloaded.count, 2);
+        assert!(PullHits::decode(&fastnbt::to_bytes(&reloaded).unwrap()).ready());
+        assert!(!PullHits::decode(&fastnbt::to_bytes(&PullHits { count: -1 }).unwrap()).ready());
+        assert_eq!(
+            PullHits::decode(&fastnbt::to_bytes(&PullHits { count: 99 }).unwrap()).count,
+            2
+        );
+        assert!(!PullHits::decode(&fastnbt::to_bytes(&PullHits::default()).unwrap()).ready());
+    }
 
     #[test]
     fn melee_goal_cancels_before_impact_on_lost_reach_and_resets_cooldown() {
