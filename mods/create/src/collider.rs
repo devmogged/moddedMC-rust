@@ -385,6 +385,19 @@ pub fn collide_entities(
     before: [f64; 3],
     after: [f64; 3],
 ) {
+    let before = Frame::translated(anchor, before);
+    let after = Frame::translated(anchor, after);
+    blocks.tick_bells(world, before, after, None);
+    collide(world, blocks, before, after);
+}
+
+pub(crate) fn collide_elevator(
+    world: World<'_>,
+    blocks: &mut Blocks,
+    anchor: Pos,
+    before: [f64; 3],
+    after: [f64; 3],
+) {
     collide(
         world,
         blocks,
@@ -401,12 +414,10 @@ pub fn collide_rotating(
     before: f32,
     after: f32,
 ) {
-    collide(
-        world,
-        blocks,
-        Frame::rotating(anchor, axis, before),
-        Frame::rotating(anchor, axis, after),
-    );
+    let before = Frame::rotating(anchor, axis, before);
+    let after = Frame::rotating(anchor, axis, after);
+    blocks.tick_bells(world, before, after, None);
+    collide(world, blocks, before, after);
 }
 
 fn collide(world: World<'_>, blocks: &mut Blocks, before: Frame, after: Frame) {

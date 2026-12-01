@@ -1,5 +1,8 @@
 //! Create's Peculiar and Haunted Bells: mounts, redstone edges and timed ringing.
-use std::{collections::HashMap, sync::OnceLock};
+use std::{
+    collections::HashMap,
+    sync::{Mutex, OnceLock},
+};
 
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
@@ -353,6 +356,25 @@ struct Pulse {
     remaining: u8,
     distance: u8,
 }
+// The movement actor runs before the level's stationary bell tick. Transfer
+// short pulses to the same effect scheduler, independent of disassembly.
+static MOUNTED_PULSES: Mutex<Vec<(usize, Pulse)>> = Mutex::new(Vec::new());
+
+pub(crate) fn mounted_pulse(world: World<'_>, center: Pos) {
+    let mut pulses = MOUNTED_PULSES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if pulses.len() < 4096 {
+        pulses.push((
+            world.id(),
+            Pulse {
+                center,
+                remaining: 3 * LAYER_TICKS,
+                distance: 3,
+            },
+        ));
+    }
+}
 #[derive(Default)]
 pub(crate) struct Active {
     bells: HashMap<Pos, Runtime>,
@@ -553,6 +575,17 @@ fn pulse_tick(world: World<'_>, pulse: &mut Pulse) -> bool {
     pulse.remaining > 0
 }
 pub(crate) fn tick(world: World<'_>, states: &StateIds, active: &mut Active, time: u64) {
+    MOUNTED_PULSES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .retain(|(id, pulse)| {
+            if *id == world.id() {
+                active.pulses.push(*pulse);
+                false
+            } else {
+                true
+            }
+        });
     active.pulses.retain_mut(|pulse| pulse_tick(world, pulse));
     active.bells.retain(|&pos, runtime| {
         let Some(&s) = states.large_bells.get(&read(world, pos)) else {

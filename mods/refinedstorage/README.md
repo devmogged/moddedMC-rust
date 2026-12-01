@@ -230,13 +230,19 @@ touch recipe takes a book without silk touch.
 The **Detector** follows `DetectorBlockEntity`: it is powered, giving 15 on every
 side, while the network's amount of its one filter item is under, equal to or
 above its amount (equal to 0 by default). Using it with an item sets the filter;
-its menu cycles the mode and steps the amount by 1, 10 or 64. Without a filter or
+its menu cycles the mode and steps the amount by 1, 10 or 64. The fuzzy toggle
+(slot 46) counts all component variants of the selected item ID across visible
+digital and external storage, including after restart. Without a filter or
 a network it is off. Its stock-client carrier is a target block, so redstone dust
 connects to it.
 
 Each External Storage interface has its own saved stock menu for item
 allow/deny filters, highest-first priority, insertion and extraction
-permissions, and powered-only operation. A physical inventory exposed through
+permissions, and powered-only operation. Importers, Exporters and External
+Storage also expose a persistent fuzzy-mode toggle (slot 51): matching by
+canonical item ID ignores the component patch, but the actual transferred stack
+retains its full components. The default is exact matching, including old saves.
+A physical inventory exposed through
 multiple interfaces appears once in the network catalogue. The automation
 router checks both source extraction and destination insertion permissions
 before invoking the host transfer. An empty allow-list denies every item, while

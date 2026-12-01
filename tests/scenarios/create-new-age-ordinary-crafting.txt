@@ -1,0 +1,991 @@
+# All 33 released ordinary crafting recipes: actual table input and exact output.
+# One ingredient stack per identity; right click individual cells to exercise real matching.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2490.5 101 2488.5
+await-cmd 30 ^Test passed && execute if loaded 2486 98 2486 if loaded 2496 105 2496
+cmd fill 2486 99 2486 2496 105 2496 minecraft:air
+cmd fill 2486 99 2486 2496 99 2496 minecraft:stone
+cmd setblock 2490 100 2490 minecraft:crafting_table
+cmd tp tester 2490.5 100 2488.5
+cmd gamemode survival tester
+# shaped/advanced_energiser
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create_new_age:overcharged_gold 2
+cmd item replace entity tester hotbar.1 with create_new_age:basic_energiser 1
+cmd item replace entity tester hotbar.2 with minecraft:lightning_rod 2
+wait 0.5
+bot use 2490 100 2490 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 right
+wait 0.2
+bot inventory-click 3 right
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 2 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 5 right
+wait 0.2
+bot inventory-click 8 right
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester create_new_age:advanced_energiser 0
+# shaped/advanced_motor
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:gold_nugget 6
+cmd item replace entity tester hotbar.1 with create_new_age:overcharged_iron 1
+cmd item replace entity tester hotbar.2 with create:brass_casing 1
+cmd item replace entity tester hotbar.3 with create:shaft 1
+wait 0.5
+bot use 2490 100 2490 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 right
+wait 0.2
+bot inventory-click 2 right
+wait 0.2
+bot inventory-click 3 right
+wait 0.2
+bot inventory-click 7 right
+wait 0.2
+bot inventory-click 8 right
+wait 0.2
+bot inventory-click 9 right
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 4 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 5 left
+wait 0.2
+bot inventory-click 40 left
+wait 0.2
+bot inventory-click 6 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester create_new_age:advanced_motor 0
+# shaped/advanced_solar_heating_plate
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:glass 3
+cmd item replace entity tester hotbar.1 with create_new_age:overcharged_iron 4
+cmd item replace entity tester hotbar.2 with create_new_age:heat_pipe 2
+wait 0.5
+bot use 2490 100 2490 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 right
+wait 0.2
+bot inventory-click 2 right
+wait 0.2
+bot inventory-click 3 right
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 4 right
+wait 0.2
+bot inventory-click 6 right
+wait 0.2
+bot inventory-click 7 right
+wait 0.2
+bot inventory-click 9 right
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 5 right
+wait 0.2
+bot inventory-click 8 right
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester create_new_age:advanced_solar_heating_plate 0
+# shaped/basic_motor
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:iron_nugget 6
+cmd item replace entity tester hotbar.1 with create_new_age:magnetite_block 1
+cmd item replace entity tester hotbar.2 with create:andesite_casing 1
+cmd item replace entity tester hotbar.3 with create:shaft 1
+wait 0.5
+bot use 2490 100 2490 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 right
+wait 0.2
+bot inventory-click 2 right
+wait 0.2
+bot inventory-click 3 right
+wait 0.2
+bot inventory-click 7 right
+wait 0.2
+bot inventory-click 8 right
+wait 0.2
+bot inventory-click 9 right
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 4 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 5 left
+wait 0.2
+bot inventory-click 40 left
+wait 0.2
+bot inventory-click 6 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester create_new_age:basic_motor 0
+# shaped/basic_motor_extension
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create_new_age:overcharged_iron 6
+cmd item replace entity tester hotbar.1 with create_new_age:basic_motor 1
+cmd item replace entity tester hotbar.2 with create_new_age:copper_circuit 2
+wait 0.5
+bot use 2490 100 2490 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 right
+wait 0.2
+bot inventory-click 2 right
+wait 0.2
+bot inventory-click 3 right
+wait 0.2
+bot inventory-click 7 right
+wait 0.2
+bot inventory-click 8 right
+wait 0.2
+bot inventory-click 9 right
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 4 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 5 right
+wait 0.2
+bot inventory-click 6 right
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester create_new_age:basic_motor_extension 0
+# shaped/basic_solar_heating_plate
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:glass 3
+cmd item replace entity tester hotbar.1 with minecraft:iron_ingot 4
+cmd item replace entity tester hotbar.2 with create_new_age:heat_pipe 2
+wait 0.5
+bot use 2490 100 2490 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 right
+wait 0.2
+bot inventory-click 2 right
+wait 0.2
+bot inventory-click 3 right
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 4 right
+wait 0.2
+bot inventory-click 6 right
+wait 0.2
+bot inventory-click 7 right
+wait 0.2
+bot inventory-click 9 right
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 5 right
+wait 0.2
+bot inventory-click 8 right
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester create_new_age:basic_solar_heating_plate 0
+# shaped/carbon_brushes
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create:andesite_alloy 6
+cmd item replace entity tester hotbar.1 with minecraft:coal 2
+cmd item replace entity tester hotbar.2 with create:shaft 1
+wait 0.5
+bot use 2490 100 2490 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 right
+wait 0.2
+bot inventory-click 2 right
+wait 0.2
+bot inventory-click 3 right
+wait 0.2
+bot inventory-click 7 right
+wait 0.2
+bot inventory-click 8 right
+wait 0.2
+bot inventory-click 9 right
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 4 right
+wait 0.2
+bot inventory-click 6 right
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 5 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester create_new_age:carbon_brushes 0
+# shaped/copper_wire_block
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create_new_age:copper_wire 4
+wait 0.5
+bot use 2490 100 2490 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 right
+wait 0.2
+bot inventory-click 2 right
+wait 0.2
+bot inventory-click 4 right
+wait 0.2
+bot inventory-click 5 right
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester create_new_age:copper_wire_block 0
+# shaped/electrical_connector
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create:andesite_alloy 3
+cmd item replace entity tester hotbar.1 with minecraft:copper_nugget 3
+wait 0.5
+bot use 2490 100 2490 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 right
+wait 0.2
+bot inventory-click 5 right
+wait 0.2
+bot inventory-click 7 right
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 2 right
+wait 0.2
+bot inventory-click 4 right
+wait 0.2
+bot inventory-click 8 right
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 2 matching item && clear tester create_new_age:electrical_connector 0
+# shaped/fluxuated_magnetite
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create_new_age:overcharged_gold 4
+cmd item replace entity tester hotbar.1 with create_new_age:magnetite_block 4
+cmd item replace entity tester hotbar.2 with create_new_age:overcharged_diamond 1
+wait 0.5
+bot use 2490 100 2490 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 right
+wait 0.2
+bot inventory-click 3 right
+wait 0.2
+bot inventory-click 7 right
+wait 0.2
+bot inventory-click 9 right
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 2 right
+wait 0.2
+bot inventory-click 4 right
+wait 0.2
+bot inventory-click 6 right
+wait 0.2
+bot inventory-click 8 right
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 5 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 2 matching item && clear tester create_new_age:fluxuated_magnetite 0
+# shaped/generator_coil
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:copper_ingot 8
+cmd item replace entity tester hotbar.1 with create:andesite_alloy_block 1
+wait 0.5
+bot use 2490 100 2490 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 right
+wait 0.2
+bot inventory-click 2 right
+wait 0.2
+bot inventory-click 3 right
+wait 0.2
+bot inventory-click 4 right
+wait 0.2
+bot inventory-click 6 right
+wait 0.2
+bot inventory-click 7 right
+wait 0.2
+bot inventory-click 8 right
+wait 0.2
+bot inventory-click 9 right
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 5 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester create_new_age:generator_coil 0
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 2490.5 100 2488.5
+await-cmd 5 Found 1 matching item && clear tester create_new_age:generator_coil 0
+# shaped/heater
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:iron_nugget 4
+cmd item replace entity tester hotbar.1 with create:empty_blaze_burner 1
+cmd item replace entity tester hotbar.2 with create_new_age:heat_pipe 2
+cmd item replace entity tester hotbar.3 with create_new_age:overcharged_iron 1
+wait 0.5
+bot use 2490 100 2490 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 right
+wait 0.2
+bot inventory-click 3 right
+wait 0.2
+bot inventory-click 4 right
+wait 0.2
+bot inventory-click 6 right
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 5 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 7 right
+wait 0.2
+bot inventory-click 9 right
+wait 0.2
+bot inventory-click 40 left
+wait 0.2
+bot inventory-click 8 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester create_new_age:heater 0
+# shaped/heat_pipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create:zinc_nugget 2
+cmd item replace entity tester hotbar.1 with minecraft:terracotta 3
+cmd item replace entity tester hotbar.2 with create:copper_sheet 1
+wait 0.5
+bot use 2490 100 2490 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 right
+wait 0.2
+bot inventory-click 3 right
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 2 right
+wait 0.2
+bot inventory-click 4 right
+wait 0.2
+bot inventory-click 6 right
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 5 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 4 matching item && clear tester create_new_age:heat_pipe 0
+# shaped/heat_pipe_mirrored
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:terracotta 3
+cmd item replace entity tester hotbar.1 with create:copper_sheet 1
+cmd item replace entity tester hotbar.2 with create:zinc_nugget 2
+wait 0.5
+bot use 2490 100 2490 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 right
+wait 0.2
+bot inventory-click 3 right
+wait 0.2
+bot inventory-click 5 right
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 2 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 4 right
+wait 0.2
+bot inventory-click 6 right
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 4 matching item && clear tester create_new_age:heat_pipe 0
+# shaped/heat_pump
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create_new_age:heat_pipe 2
+cmd item replace entity tester hotbar.1 with create_new_age:thorium 1
+wait 0.5
+bot use 2490 100 2490 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 right
+wait 0.2
+bot inventory-click 3 right
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 2 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 4 matching item && clear tester create_new_age:heat_pump 0
+# shaped/lamp_post
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create:iron_sheet 1
+cmd item replace entity tester hotbar.1 with create:andesite_alloy 2
+wait 0.5
+bot use 2490 100 2490 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 left
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 4 right
+wait 0.2
+bot inventory-click 7 right
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 8 matching item && clear tester create_new_age:lamp_post 0
+# shaped/layered_magnet
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create_new_age:overcharged_iron 6
+cmd item replace entity tester hotbar.1 with create_new_age:overcharged_gold 3
+wait 0.5
+bot use 2490 100 2490 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 right
+wait 0.2
+bot inventory-click 2 right
+wait 0.2
+bot inventory-click 3 right
+wait 0.2
+bot inventory-click 7 right
+wait 0.2
+bot inventory-click 8 right
+wait 0.2
+bot inventory-click 9 right
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 4 right
+wait 0.2
+bot inventory-click 5 right
+wait 0.2
+bot inventory-click 6 right
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 4 matching item && clear tester create_new_age:layered_magnet 0
+# shaped/netherite_magnet
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:netherite_scrap 4
+cmd item replace entity tester hotbar.1 with create_new_age:overcharged_diamond 5
+wait 0.5
+bot use 2490 100 2490 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 right
+wait 0.2
+bot inventory-click 3 right
+wait 0.2
+bot inventory-click 7 right
+wait 0.2
+bot inventory-click 9 right
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 2 right
+wait 0.2
+bot inventory-click 4 right
+wait 0.2
+bot inventory-click 5 right
+wait 0.2
+bot inventory-click 6 right
+wait 0.2
+bot inventory-click 8 right
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 2 matching item && clear tester create_new_age:netherite_magnet 0
+# shaped/overcharged_diamond_wire_block
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create_new_age:overcharged_diamond_wire 4
+wait 0.5
+bot use 2490 100 2490 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 right
+wait 0.2
+bot inventory-click 2 right
+wait 0.2
+bot inventory-click 4 right
+wait 0.2
+bot inventory-click 5 right
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester create_new_age:overcharged_diamond_wire_block 0
+# shaped/overcharged_golden_wire_block
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create_new_age:overcharged_golden_wire 4
+wait 0.5
+bot use 2490 100 2490 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 right
+wait 0.2
+bot inventory-click 2 right
+wait 0.2
+bot inventory-click 4 right
+wait 0.2
+bot inventory-click 5 right
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester create_new_age:overcharged_golden_wire_block 0
+# shaped/overcharged_iron_wire_block
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create_new_age:overcharged_iron_wire 4
+wait 0.5
+bot use 2490 100 2490 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 right
+wait 0.2
+bot inventory-click 2 right
+wait 0.2
+bot inventory-click 4 right
+wait 0.2
+bot inventory-click 5 right
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester create_new_age:overcharged_iron_wire_block 0
+# shaped/reactor_fuel_acceptor
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create_new_age:reactor_casing 4
+cmd item replace entity tester hotbar.1 with create:andesite_funnel 1
+cmd item replace entity tester hotbar.2 with create:brass_funnel 1
+wait 0.5
+bot use 2490 100 2490 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 right
+wait 0.2
+bot inventory-click 3 right
+wait 0.2
+bot inventory-click 4 right
+wait 0.2
+bot inventory-click 6 right
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 2 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 5 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester create_new_age:reactor_fuel_acceptor 0
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 2490.5 100 2488.5
+await-cmd 5 Found 1 matching item && clear tester create_new_age:reactor_fuel_acceptor 0
+# shaped/reactor_glass
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create_new_age:reactor_casing 4
+cmd item replace entity tester hotbar.1 with minecraft:glass 5
+wait 0.5
+bot use 2490 100 2490 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 right
+wait 0.2
+bot inventory-click 3 right
+wait 0.2
+bot inventory-click 7 right
+wait 0.2
+bot inventory-click 9 right
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 2 right
+wait 0.2
+bot inventory-click 4 right
+wait 0.2
+bot inventory-click 5 right
+wait 0.2
+bot inventory-click 6 right
+wait 0.2
+bot inventory-click 8 right
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester create_new_age:reactor_glass 0
+# shaped/redstone_magnet
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:iron_nugget 8
+cmd item replace entity tester hotbar.1 with minecraft:redstone_block 1
+wait 0.5
+bot use 2490 100 2490 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 right
+wait 0.2
+bot inventory-click 2 right
+wait 0.2
+bot inventory-click 3 right
+wait 0.2
+bot inventory-click 4 right
+wait 0.2
+bot inventory-click 6 right
+wait 0.2
+bot inventory-click 7 right
+wait 0.2
+bot inventory-click 8 right
+wait 0.2
+bot inventory-click 9 right
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 5 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 2 matching item && clear tester create_new_age:redstone_magnet 0
+# shaped/reinforced_energiser
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create_new_age:overcharged_diamond 2
+cmd item replace entity tester hotbar.1 with create_new_age:advanced_energiser 1
+cmd item replace entity tester hotbar.2 with minecraft:diamond 2
+cmd item replace entity tester hotbar.3 with minecraft:copper_ingot 1
+cmd item replace entity tester hotbar.4 with minecraft:copper_block 1
+wait 0.5
+bot use 2490 100 2490 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 right
+wait 0.2
+bot inventory-click 3 right
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 2 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 4 right
+wait 0.2
+bot inventory-click 6 right
+wait 0.2
+bot inventory-click 40 left
+wait 0.2
+bot inventory-click 5 left
+wait 0.2
+bot inventory-click 41 left
+wait 0.2
+bot inventory-click 8 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester create_new_age:reinforced_energiser 0
+# shaped/stirling_engine
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:iron_nugget 2
+cmd item replace entity tester hotbar.1 with create:shaft 1
+cmd item replace entity tester hotbar.2 with create_new_age:heat_pipe 2
+cmd item replace entity tester hotbar.3 with minecraft:copper_block 1
+wait 0.5
+bot use 2490 100 2490 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 right
+wait 0.2
+bot inventory-click 3 right
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 2 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 4 right
+wait 0.2
+bot inventory-click 6 right
+wait 0.2
+bot inventory-click 40 left
+wait 0.2
+bot inventory-click 5 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester create_new_age:stirling_engine 0
+# shaped/street_light
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create:iron_sheet 1
+cmd item replace entity tester hotbar.1 with minecraft:glass 1
+cmd item replace entity tester hotbar.2 with create_new_age:electrical_connector 1
+wait 0.5
+bot use 2490 100 2490 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 left
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 4 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 7 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester create_new_age:street_light 0
+# shapeless/basic_energiser
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create:andesite_casing 1
+cmd item replace entity tester hotbar.1 with minecraft:lightning_rod 1
+wait 0.5
+bot use 2490 100 2490 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 left
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 2 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester create_new_age:basic_energiser 0
+# shapeless/copper_wire
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create_new_age:copper_wire_block 1
+wait 0.5
+bot use 2490 100 2490 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 4 matching item && clear tester create_new_age:copper_wire 0
+# shapeless/overcharged_diamond_wire
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create_new_age:overcharged_diamond_wire_block 1
+wait 0.5
+bot use 2490 100 2490 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 4 matching item && clear tester create_new_age:overcharged_diamond_wire 0
+# shapeless/overcharged_golden_wire
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create_new_age:overcharged_golden_wire_block 1
+wait 0.5
+bot use 2490 100 2490 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 4 matching item && clear tester create_new_age:overcharged_golden_wire 0
+# shapeless/overcharged_iron_wire
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create_new_age:overcharged_iron_wire_block 1
+wait 0.5
+bot use 2490 100 2490 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 4 matching item && clear tester create_new_age:overcharged_iron_wire 0
+# shapeless/reactor_heat_vent
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create_new_age:reactor_casing 2
+cmd item replace entity tester hotbar.1 with create_new_age:heat_pipe 2
+wait 0.5
+bot use 2490 100 2490 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 right
+wait 0.2
+bot inventory-click 2 right
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 3 right
+wait 0.2
+bot inventory-click 4 right
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester create_new_age:reactor_heat_vent 0
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 2490.5 100 2488.5
+await-cmd 5 Found 1 matching item && clear tester create_new_age:reactor_heat_vent 0
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop

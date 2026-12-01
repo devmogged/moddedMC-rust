@@ -86,6 +86,7 @@ mod item_vault;
 mod large_bells;
 mod lectern_controller;
 mod linked_controller;
+mod mounted_bells;
 mod nixie_tube;
 mod placard;
 mod redstone_link;
