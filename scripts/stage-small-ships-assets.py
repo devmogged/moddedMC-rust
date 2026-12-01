@@ -1,8 +1,9 @@
-"""Stage locally authorized Small Ships 2.0.2 audio for pack-mod -AssetPack."""
+"""Stage locally authorized Small Ships 2.0.2 client assets for pack-mod."""
 
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 import tempfile
 from zipfile import ZipFile, ZIP_DEFLATED
@@ -16,6 +17,11 @@ EVENTS = {
 }
 EVENTS.update({event: (f"entity/ship/{event}",)
                for event in ("sail_move", "sail_pull")})
+WOODS = "oak spruce birch jungle acacia dark_oak mangrove cherry bamboo warped crimson".split()
+HULLS = "cog brigg galley dhow drakkar caravel galleon".split()
+ITEMS = [f"{wood}_{hull}" for wood in WOODS for hull in HULLS] + (
+    "cannon cannon_ball chained_shot grape_shot fine_grain_powder "
+    "iron_scantlings copper_plating cotton_sails").split()
 
 
 def read(source, name):
@@ -25,7 +31,33 @@ def read(source, name):
     return source.read(entries[0])
 
 
-def stage(jar: Path, output: Path):
+def stage_item_art(source, files):
+    for item in ITEMS:
+        path = PREFIX + f"models/item/{item}.json"
+        data = read(source, path)
+        model = json.loads(data)
+        if model.get("parent") not in (None, "minecraft:item/generated"):
+            raise ValueError(f"Unexpected item model parent: {path}")
+        textures = model.get("textures")
+        if not isinstance(textures, dict) or not textures:
+            raise ValueError(f"Missing item textures: {path}")
+        for texture in textures.values():
+            if not isinstance(texture, str):
+                raise ValueError(f"Invalid texture reference: {path}")
+            if texture.startswith("minecraft:"):
+                continue
+            if not re.fullmatch(r"smallships:item/(?:[a-z0-9_]+/)*[a-z0-9_]+", texture):
+                raise ValueError(f"Unexpected item texture: {texture}")
+            asset = PREFIX + "textures/" + texture.split(":", 1)[1] + ".png"
+            if asset not in files:
+                png = read(source, asset)
+                if not png.startswith(b"\x89PNG\r\n\x1a\n"):
+                    raise ValueError(f"Not a PNG texture: {asset}")
+                files[asset] = png
+        files[path] = data
+
+
+def stage(jar: Path, output: Path, item_art=False):
     if jar.resolve() == output.resolve():
         raise ValueError("Output must differ from source JAR")
     with ZipFile(jar) as source:
@@ -47,6 +79,8 @@ def stage(jar: Path, output: Path):
                 if not audio.startswith(b"OggS"):
                     raise ValueError(f"Not an Ogg sound: {path}")
                 files[path] = audio
+        if item_art:
+            stage_item_art(source, files)
         for entry in source.namelist():
             if entry.startswith(PREFIX + "lang/") and entry.endswith(".json"):
                 locale = entry.removeprefix(PREFIX + "lang/").removesuffix(".json")
@@ -76,7 +110,9 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--authorized", action="store_true",
                         help="Confirm permission to use and serve these original assets")
+    parser.add_argument("--item-art", action="store_true",
+                        help="Include the 85 registered ship kit and material item models")
     args = parser.parse_args()
     if not args.authorized:
         parser.error("Original assets are ARR; permission is required")
-    stage(args.jar, args.output)
+    stage(args.jar, args.output, args.item_art)

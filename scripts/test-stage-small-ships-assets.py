@@ -15,7 +15,8 @@ spec.loader.exec_module(stage)
 
 
 class StageTests(unittest.TestCase):
-    def fixture(self, path, *, missing=None, version="2.0.2", wrong_event=False):
+    def fixture(self, path, *, missing=None, version="2.0.2", wrong_event=False,
+                item_art=False, bad_texture=False):
         events = {event: {"sounds": [{"name": "smallships:" + name, "stream": True}
                                       for name in names]}
                   for event, names in stage.EVENTS.items()}
@@ -31,6 +32,15 @@ class StageTests(unittest.TestCase):
             jar.writestr(stage.PREFIX + "lang/en_us.json", json.dumps({
                 "subtitles.smallships.sail_move": "Sail moves", "unrelated": "omit"}))
             jar.writestr("unrelated.class", b"omit")
+            if item_art:
+                for item in stage.ITEMS:
+                    texture = f"smallships:item/{item}"
+                    if bad_texture and item == "oak_cog":
+                        texture = "smallships:item/../invalid"
+                    jar.writestr(stage.PREFIX + f"models/item/{item}.json", json.dumps({
+                        "parent": "minecraft:item/generated", "textures": {"layer0": texture}}))
+                    jar.writestr(stage.PREFIX + f"textures/item/{item}.png",
+                                 b"\x89PNG\r\n\x1a\nsynthetic")
 
     def test_only_release_audio_and_subtitles(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -55,6 +65,23 @@ class StageTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     stage.stage(source, output)
                 self.assertEqual(output.read_bytes(), b"previous")
+
+    def test_optional_inventory_art_and_invalid_texture(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source, output = root / "source.jar", root / "pack.zip"
+            self.fixture(source, item_art=True)
+            stage.stage(source, output, item_art=True)
+            with ZipFile(output) as pack:
+                self.assertEqual(len(stage.ITEMS), 85)
+                for item in stage.ITEMS:
+                    self.assertIn(stage.PREFIX + f"models/item/{item}.json", pack.namelist())
+                    self.assertIn(stage.PREFIX + f"textures/item/{item}.png", pack.namelist())
+            previous = output.read_bytes()
+            self.fixture(source, item_art=True, bad_texture=True)
+            with self.assertRaises(ValueError):
+                stage.stage(source, output, item_art=True)
+            self.assertEqual(output.read_bytes(), previous)
 
 
 if __name__ == "__main__":

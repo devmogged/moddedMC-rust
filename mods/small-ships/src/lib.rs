@@ -91,6 +91,14 @@ const MATERIAL_ITEMS: [(&str, &str, &str, i32); 8] = [
     ("smallships:cotton_sails", "Cotton sails", "paper", 1),
 ];
 
+fn item_model(id: &str, carrier: &str) -> String {
+    if cfg!(feature = "original-assets") {
+        format!("smallships:item/{}", id.trim_start_matches("smallships:"))
+    } else {
+        format!("minecraft:item/{carrier}")
+    }
+}
+
 struct SmallShips;
 impl Mod for SmallShips {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
@@ -159,7 +167,7 @@ impl Mod for SmallShips {
                         id: &id,
                         display_name: &format!("{} {}", wood.replace('_', " "), kind),
                         carrier: "minecraft:oak_boat",
-                        model: "minecraft:item/oak_boat",
+                        model: &item_model(&id, "oak_boat"),
                     },
                 )?;
             }
@@ -174,7 +182,7 @@ impl Mod for SmallShips {
                     id,
                     display_name: name,
                     carrier: &carrier_id,
-                    model: &format!("minecraft:item/{carrier}"),
+                    model: &item_model(id, carrier),
                 },
                 &defaults,
             )?;

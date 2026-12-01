@@ -346,6 +346,13 @@ Hull models, damage overlays, banners, animations, camera, HUD, gunner and
 ground cannon controls and wind particles remain outstanding. Live execution
 is coordinator-owned.
 
+For original inventory artwork, append `--item-art` to the importer command
+and `-Features original-assets` to the pack command. This imports all 77
+registered ship kit models and eight material models, together with their
+referenced textures. The default build continues to register vanilla models;
+the feature requires the staged artwork (missing files otherwise use the host's
+placeholder). This is inventory artwork, not the deployed ship hull geometry.
+
 ### Companion sail key
 
 ModGameOptions.java and KeyEvent.java bind sail toggling to R, independently
