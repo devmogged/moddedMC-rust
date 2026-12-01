@@ -608,38 +608,18 @@ pub unsafe extern "C" fn step_controlled_projectile_hit(
     target: *mut i32,
     part_multiplier: *mut f32,
 ) -> i32 {
-    use pumpkin_core::entity::projectile::{ProjectileHit, trace_projectile};
-    use pumpkin_world::clip::ClipBlock;
+    use pumpkin_core::entity::projectile::ProjectileHit;
     // SAFETY: projectile and output are borrowed for the call.
     let (Some(projectile), Some(velocity), false) =
         (unsafe { entity(raw) }, finite(velocity), out.is_null())
     else {
         return -1;
     };
-    let base = projectile.get_entity();
-    if base.is_removed()
-        || base.controlled_projectile_lease.load(Ordering::Relaxed) < 0
-        || velocity.length_squared() > 64.0 * 64.0
-    {
+    let Some((hit, _, position)) =
+        controlled_projectile_trace(projectile, velocity, context, filter, false, false)
+    else {
         return -1;
-    }
-    base.controlled_projectile_lease.store(3, Ordering::Relaxed);
-    base.set_velocity(velocity);
-    let hit = trace_projectile(
-        projectile,
-        |candidate| {
-            (candidate.get_living_entity().is_some_and(LivingEntity::is_alive)
-                || crate::native_entity::damageable(candidate))
-            // SAFETY: context is supplied by the mod, candidate is borrowed for this synchronous call.
-            && unsafe { filter(context, (&raw const candidate).cast()) }
-        },
-        ClipBlock::Collider,
-        0.3,
-    );
-    let position = hit
-        .as_ref()
-        .map_or_else(|| base.pos.load() + velocity, ProjectileHit::hit_pos);
-    base.set_pos(position);
+    };
     // SAFETY: output checked above and borrowed for the call.
     unsafe { out.write(abi::Vec3([position.x, position.y, position.z])) };
     match hit {
@@ -657,6 +637,113 @@ pub unsafe extern "C" fn step_controlled_projectile_hit(
                     part_multiplier.write(multiplier);
                 }
             }
+            2
+        }
+    }
+}
+
+type ControlledTrace = (
+    Option<pumpkin_core::entity::projectile::ProjectileHit>,
+    Option<usize>,
+    Vector3<f64>,
+);
+
+fn controlled_projectile_trace(
+    projectile: &dyn EntityBase,
+    velocity: Vector3<f64>,
+    context: *const c_void,
+    filter: abi::ProjectileFilter,
+    include_actors: bool,
+    block_impact: bool,
+) -> Option<ControlledTrace> {
+    use pumpkin_core::entity::projectile::{
+        ProjectileHit, controlled_block_impact, trace_projectile_with_region,
+    };
+    use pumpkin_world::clip::ClipBlock;
+    let base = projectile.get_entity();
+    if base.is_removed()
+        || base.controlled_projectile_lease.load(Ordering::Relaxed) < 0
+        || velocity.length_squared() > 64.0 * 64.0
+    {
+        return None;
+    }
+    base.controlled_projectile_lease.store(3, Ordering::Relaxed);
+    base.set_velocity(velocity);
+    let (hit, region) = trace_projectile_with_region(
+        projectile,
+        |candidate| {
+            (candidate.get_living_entity().is_some_and(LivingEntity::is_alive)
+                || (include_actors && crate::native_entity::damageable(candidate)))
+                // SAFETY: context and candidate are borrowed by the synchronous mod filter.
+                && unsafe { filter(context, (&raw const candidate).cast()) }
+        },
+        ClipBlock::Collider,
+        0.3,
+        false,
+    );
+    let position = hit
+        .as_ref()
+        .map_or_else(|| base.pos.load() + velocity, ProjectileHit::hit_pos);
+    if block_impact && let Some(hit) = hit.as_ref() {
+        controlled_block_impact(projectile, hit);
+    }
+    if !base.is_removed() {
+        base.set_pos(position);
+    }
+    Some((hit, region, position))
+}
+
+pub unsafe extern "C" fn step_controlled_projectile_contact(
+    raw: abi::EntityRef,
+    velocity: abi::Vec3,
+    context: *const c_void,
+    filter: abi::ProjectileFilter,
+    block_impact: bool,
+    out: *mut abi::ControlledProjectileContact,
+) -> i32 {
+    use pumpkin_core::entity::projectile::ProjectileHit;
+    // SAFETY: projectile and output are borrowed for this call.
+    let (Some(projectile), Some(velocity), Some(out)) =
+        (unsafe { entity(raw) }, finite(velocity), unsafe {
+            out.as_mut()
+        })
+    else {
+        return -1;
+    };
+    let Some((hit, region, position)) =
+        controlled_projectile_trace(projectile, velocity, context, filter, true, block_impact)
+    else {
+        return -1;
+    };
+    *out = abi::ControlledProjectileContact {
+        position: abi::Vec3([position.x, position.y, position.z]),
+        target: -1,
+        region: -1,
+        damage_multiplier: 1.0,
+        block: abi::Pos::default(),
+        world_border: false,
+    };
+    match hit {
+        None => 0,
+        Some(ProjectileHit::Block {
+            pos, world_border, ..
+        }) => {
+            out.block = abi::Pos {
+                x: pos.0.x,
+                y: pos.0.y,
+                z: pos.0.z,
+            };
+            out.world_border = world_border;
+            1
+        }
+        Some(ProjectileHit::Entity {
+            entity, multiplier, ..
+        }) => {
+            out.target = entity.get_entity().entity_id;
+            out.region = region
+                .and_then(|region| i32::try_from(region).ok())
+                .unwrap_or(-1);
+            out.damage_multiplier = multiplier;
             2
         }
     }

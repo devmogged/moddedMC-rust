@@ -936,6 +936,8 @@ pub struct BlockWorldV1 {
         tag: Str,
         out: *mut OutlineHit,
     ) -> bool,
+    /// Normal resistance, owner attribution and MOB explosion gamerules.
+    pub mob_explosion_from: unsafe extern "C" fn(WorldRef, EntityRef, Vec3, f32, bool) -> bool,
 }
 
 /// Result of a filtered outline trace, including the endpoint on a miss.
@@ -1033,7 +1035,8 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, tnt_explosion), 416);
         assert_eq!(offset_of!(BlockWorldV1, fall_block), 424);
         assert_eq!(offset_of!(BlockWorldV1, filtered_outline), 432);
-        assert_eq!(size_of::<BlockWorldV1>(), 440);
+        assert_eq!(offset_of!(BlockWorldV1, mob_explosion_from), 440);
+        assert_eq!(size_of::<BlockWorldV1>(), 448);
         assert_eq!(size_of::<OutlineHit>(), 40);
         assert_eq!(size_of::<BlockMovementProperties>(), 3);
         assert_eq!(size_of::<WeatherState>(), 16);
@@ -2642,7 +2645,7 @@ pub struct MobsV1 {
     ) -> i32,
     /// Replace the transient wire power contribution of a living source.
     pub power_beam_wires: unsafe extern "C" fn(WorldRef, EntityRef, *const Pos, usize) -> bool,
-    /// Replace the transient, origin-relative multipart melee bounds for a living mob.
+    /// Replace the transient, origin-relative multipart bounds for a managed mob or damageable actor.
     pub set_multipart_regions:
         unsafe extern "C" fn(EntityRef, *const MultipartRegion, usize) -> bool,
     /// Register a successful natural/chunk-generation spawn callback for this kind.
@@ -2671,6 +2674,29 @@ pub struct MobsV1 {
     pub set_love_ticks: unsafe extern "C" fn(EntityRef, i32) -> bool,
     /// Test the carrier animal's native food predicate for an item ID.
     pub is_breeding_food: unsafe extern "C" fn(EntityRef, Str) -> bool,
+    /// Sweep a controlled projectile against living targets and opted-in actors.
+    /// Returns -1 invalid, 0 miss, 1 block/border, 2 entity; optionally dispatch
+    /// native block impact and ProjectileLand without carrier on_hit.
+    pub step_controlled_projectile_contact: unsafe extern "C" fn(
+        EntityRef,
+        Vec3,
+        *const c_void,
+        ProjectileFilter,
+        bool,
+        *mut ControlledProjectileContact,
+    ) -> i32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ControlledProjectileContact {
+    pub position: Vec3,
+    pub target: i32,
+    /// Zero-based index in the published multipart regions, or -1.
+    pub region: i32,
+    pub damage_multiplier: f32,
+    pub block: Pos,
+    pub world_border: bool,
 }
 
 #[repr(C)]
@@ -2903,7 +2929,11 @@ mod mobs_layout {
         assert_eq!(offset_of!(MobsV1, love_ticks), 416);
         assert_eq!(offset_of!(MobsV1, set_love_ticks), 424);
         assert_eq!(offset_of!(MobsV1, is_breeding_food), 432);
-        assert_eq!(size_of::<MobsV1>(), 440);
+        assert_eq!(offset_of!(MobsV1, step_controlled_projectile_contact), 440);
+        assert_eq!(size_of::<MobsV1>(), 448);
+        assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
+        assert_eq!(offset_of!(ControlledProjectileContact, block), 36);
+        assert_eq!(size_of::<ControlledProjectileContact>(), 56);
         assert_eq!(offset_of!(SpawnDefinition, weight), 48);
         assert_eq!(size_of::<SpawnDefinition>(), 64);
         assert_eq!(offset_of!(SpawnCheck, biome), 32);

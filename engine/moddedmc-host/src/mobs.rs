@@ -94,6 +94,7 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     love_ticks,
     set_love_ticks,
     is_breeding_food,
+    step_controlled_projectile_contact: crate::entities::step_controlled_projectile_contact,
 };
 
 unsafe extern "C" fn age(raw: EntityRef, out: *mut i32) -> bool {
