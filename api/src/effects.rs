@@ -800,6 +800,40 @@ impl Effects {
         }
     }
 
+    /// Require source-attributed vanilla game event emission.
+    pub fn require_game_events(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, emit_game_event))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.emit_game_event",
+                version: 1,
+            })
+    }
+
+    /// Dispatch a vanilla game event to native listeners, optionally attributed to a
+    /// loaded entity in this world. False for unsupported hosts or invalid inputs.
+    pub fn emit_game_event(
+        self,
+        world: World<'_>,
+        event: &str,
+        position: [f64; 3],
+        source: Option<i32>,
+    ) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, emit_game_event)) else {
+            return false;
+        };
+        // SAFETY: the checked table includes the callback; inputs are borrowed for the call.
+        unsafe {
+            ((&raw const (*api).emit_game_event).read())(
+                world.raw(),
+                s(event),
+                abi::Vec3(position),
+                source.unwrap_or(-1),
+            )
+        }
+    }
+
     /// Vanilla `Level.playSound(null, ...)`. `source` is a `SOUND_*` id.
     pub fn play_sound(
         self,
