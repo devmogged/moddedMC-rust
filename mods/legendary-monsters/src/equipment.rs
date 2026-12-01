@@ -24,12 +24,75 @@ fn string(s: &str) -> Value {
     Value::String(s.to_owned())
 }
 fn modifier(attribute: &str, amount: f64) -> Value {
+    modifier_with_id(attribute, attribute, amount)
+}
+fn modifier_with_id(attribute: &str, id: &str, amount: f64) -> Value {
     compound([
         ("type", string(&format!("minecraft:{attribute}"))),
-        ("id", string(&format!("minecraft:base_{attribute}"))),
+        ("id", string(&format!("minecraft:base_{id}"))),
         ("amount", Value::Double(amount)),
         ("operation", string("add_value")),
         ("slot", string("mainhand")),
+    ])
+}
+
+#[derive(Debug, PartialEq)]
+struct KnightSwordConfig {
+    damage_multiplier: f64,
+    speed_multiplier: f64,
+}
+
+impl Default for KnightSwordConfig {
+    fn default() -> Self {
+        Self {
+            damage_multiplier: 1.0,
+            speed_multiplier: 1.0,
+        }
+    }
+}
+
+impl KnightSwordConfig {
+    fn parse(input: &str) -> Option<Self> {
+        let mut config = Self::default();
+        let mut seen = [false; 2];
+        for line in input.lines() {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let (key, value) = line.split_once('=')?;
+            let (index, slot) = match key.trim() {
+                "damage_multiplier" => (0, &mut config.damage_multiplier),
+                "speed_multiplier" => (1, &mut config.speed_multiplier),
+                _ => return None,
+            };
+            let value: f64 = value.trim().parse().ok()?;
+            if seen[index] || !(0.0..=1000.0).contains(&value) {
+                return None;
+            }
+            seen[index] = true;
+            *slot = value;
+        }
+        Some(config)
+    }
+}
+
+fn knight_sword_components(config: &KnightSwordConfig) -> Value {
+    // The released override adds BOTH modifiers to ATTACK_DAMAGE, with
+    // separate vanilla modifier IDs. Do not silently fix the source typo.
+    compound([
+        ("minecraft:max_damage", Value::Int(250)),
+        (
+            "minecraft:attribute_modifiers",
+            Value::List(vec![
+                modifier("attack_damage", 5.0 * config.damage_multiplier),
+                modifier_with_id(
+                    "attack_damage",
+                    "attack_speed",
+                    -2.3 * config.speed_multiplier,
+                ),
+            ]),
+        ),
     ])
 }
 fn tool_components(kind: &str, damage: f64, speed: f64) -> Value {
@@ -142,6 +205,24 @@ pub fn register(
     defaults: ItemDefaults,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
+    let knight_config =
+        match std::fs::read_to_string(moddedmc_api::data_dir().join("knights_sword.txt")) {
+            Ok(value) => {
+                KnightSwordConfig::parse(&value).ok_or(RegistrationError::InvalidDefinition)?
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                KnightSwordConfig::default()
+            }
+            Err(_) => return Err(RegistrationError::InvalidDefinition),
+        };
+    register_item(
+        defaults,
+        registry,
+        "knights_sword",
+        "Knight's Sword",
+        "minecraft:iron_sword",
+        knight_sword_components(&knight_config),
+    )?;
     register_item(
         defaults,
         registry,
@@ -221,6 +302,37 @@ pub fn register(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn knight_sword_preserves_release_modifier_targets_and_config_bounds() {
+        let config = KnightSwordConfig::parse("damage_multiplier=2\nspeed_multiplier=0.5").unwrap();
+        assert_eq!(
+            knight_sword_components(&config),
+            compound([
+                ("minecraft:max_damage", Value::Int(250)),
+                (
+                    "minecraft:attribute_modifiers",
+                    Value::List(vec![
+                        modifier("attack_damage", 10.0),
+                        modifier_with_id("attack_damage", "attack_speed", -1.15)
+                    ])
+                ),
+            ])
+        );
+        assert_eq!(
+            KnightSwordConfig::parse(""),
+            Some(KnightSwordConfig::default())
+        );
+        for invalid in [
+            "speed_multiplier=NaN",
+            "damage_multiplier=-1",
+            "damage_multiplier=1001",
+            "speed_multiplier=inf",
+            "damage_multiplier=1\ndamage_multiplier=2",
+            "unknown=1",
+        ] {
+            assert!(KnightSwordConfig::parse(invalid).is_none(), "{invalid}");
+        }
+    }
     #[test]
     fn tier_and_tool_properties_are_encoded() {
         let Value::Compound(sword) = tool_components("sword", 3.0, -2.4) else {
