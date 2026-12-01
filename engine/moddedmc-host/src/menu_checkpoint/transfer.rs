@@ -15,7 +15,7 @@ pub mod block;
 pub mod entity;
 mod recovery;
 
-pub(crate) use recovery::recover_startup;
+pub use recovery::recover_startup;
 pub mod player;
 
 const MAX_PARTICIPANTS: usize = 16;

@@ -491,8 +491,8 @@ unsafe extern "C" fn smithing_result(
     true
 }
 
-fn cooking_kind(kind: u8) -> Option<pumpkin_data::recipes::CookingRecipeKind> {
-    use pumpkin_data::recipes::CookingRecipeKind::*;
+const fn cooking_kind(kind: u8) -> Option<pumpkin_data::recipes::CookingRecipeKind> {
+    use pumpkin_data::recipes::CookingRecipeKind::{Blasting, Smelting, Smoking};
     Some(match kind {
         0 => Smelting,
         1 => Smoking,
@@ -526,12 +526,15 @@ unsafe extern "C" fn cooking_recipe(raw: WorldRef, kind: u8, input: Str, out: Si
     let Some(result) = saved_stack(&ItemStack::new(recipe.count, recipe.result)) else {
         return false;
     };
-    // SAFETY: sink copies the borrowed values before returning.
-    unsafe {
-        (out.put)(out.ctx, 0, Str::new(&result));
-        (out.put)(out.ctx, 1, Str::new(recipe.id.as_bytes()));
-        (out.put)(out.ctx, 2, Str::new(&ticks.to_le_bytes()));
-        (out.put)(out.ctx, 3, Str::new(&experience.to_le_bytes()));
+    let fields: [&[u8]; 4] = [
+        &result,
+        recipe.id.as_bytes(),
+        &ticks.to_le_bytes(),
+        &experience.to_le_bytes(),
+    ];
+    for (key, value) in (0..).zip(fields) {
+        // SAFETY: sink copies the borrowed value before returning.
+        unsafe { (out.put)(out.ctx, key, Str::new(value)) };
     }
     true
 }
@@ -647,8 +650,8 @@ unsafe extern "C" fn anvil(
     let Some(saved) = saved_stack(&result) else {
         return false;
     };
-    // SAFETY: result bytes and context remain valid throughout the single callback.
     let commit = || {
+        // SAFETY: result bytes and context remain valid throughout the single callback.
         unsafe { callback(ctx, Str::new(&saved), levels, base_count, addition_count) }.then_some(())
     };
     if pay && !creative {

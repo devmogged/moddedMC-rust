@@ -47,7 +47,7 @@ impl Storage for StartupStorage<'_> {
     }
 }
 
-pub(crate) fn recover_startup(server: &Server) -> bool {
+pub fn recover_startup(server: &Server) -> bool {
     let worlds = server.worlds.load_full();
     let mut roots = std::collections::BTreeSet::new();
     for world in worlds.iter() {

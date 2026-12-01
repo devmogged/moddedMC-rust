@@ -1088,7 +1088,7 @@ mod tests {
     // that neither unwinding nor a final save can mask the crash.
     #[test]
     #[ignore = "subprocess for transfer crash injection"]
-    #[allow(clippy::unwrap_used)]
+    #[allow(clippy::unwrap_used, clippy::panic)]
     fn transfer_crash_child() {
         let root =
             std::path::PathBuf::from(std::env::var_os("MODDEDMC_TEST_TRANSFER_ROOT").unwrap());
@@ -1097,10 +1097,10 @@ mod tests {
         let transfer = Transfer::decode(id, &std::fs::read(root.join("fixture")).unwrap()).unwrap();
         let mut disk = DiskImages::default();
         for edit in &transfer.edits {
-            if !matches!(edit.target, Target::Archive(_)) {
-                if let Some(before) = &edit.before {
-                    disk.values.insert(edit.target.clone(), before.clone());
-                }
+            if !matches!(edit.target, Target::Archive(_))
+                && let Some(before) = &edit.before
+            {
+                disk.values.insert(edit.target.clone(), before.clone());
             }
         }
         let _ = super::commit_transfer(&root.join("data.nbt"), &transfer, &mut disk);

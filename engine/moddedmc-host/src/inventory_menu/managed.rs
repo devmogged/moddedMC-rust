@@ -527,6 +527,7 @@ fn apply_mutation(
     true
 }
 
+#[allow(clippy::too_many_arguments)] // Mirrors the managed-inventory callback ABI one-to-one.
 fn persist_managed(
     kind: Kind,
     callback: abi::InventoryMenuManagedCallback,

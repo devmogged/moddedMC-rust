@@ -269,64 +269,6 @@ fn projected_matches(state: &State, stacks: &[ItemStack]) -> bool {
             })
 }
 
-#[cfg(test)]
-mod infinity_tests {
-    use super::*;
-    use moddedmc_api::abi::MENU_INFINITE;
-    use pumpkin_data::item::Item;
-
-    #[test]
-    fn infinite_extraction_retains_exact_seed_and_rejects_replacement() {
-        let seed = ItemStack::new(3, &Item::STONE);
-        let state = State {
-            stacks: vec![seed.clone()],
-            access: vec![SlotAccess {
-                take: true,
-                insert: true,
-            }],
-            policies: vec![MENU_INFINITE],
-            controls: 0,
-            wide: None,
-        };
-        let mut trial = vec![ItemStack::EMPTY.clone()];
-        assert!(restore_seeds(&state, &mut trial, false));
-        assert!(same_stack(&seed, &trial[0]));
-        assert!(projected_matches(
-            &state,
-            &[projected_seed(&seed, MENU_INFINITE)]
-        ));
-        assert!(!restore_seeds(
-            &state,
-            &mut [ItemStack::new(1, &Item::DIRT)],
-            false
-        ));
-    }
-
-    #[test]
-    fn admin_permission_is_required_to_seed_but_not_to_extract() {
-        let state = State {
-            stacks: vec![ItemStack::EMPTY.clone()],
-            access: vec![SlotAccess {
-                take: true,
-                insert: true,
-            }],
-            policies: vec![MENU_INFINITE_ADMIN],
-            controls: 0,
-            wide: None,
-        };
-        let seed = ItemStack::new(1, &Item::STONE);
-        assert!(!restore_seeds(&state, &mut [seed.clone()], false));
-        assert!(restore_seeds(&state, &mut [seed.clone()], true));
-        let state = State {
-            stacks: vec![seed.clone()],
-            ..state
-        };
-        let mut trial = vec![ItemStack::EMPTY.clone()];
-        assert!(restore_seeds(&state, &mut trial, false));
-        assert!(same_stack(&trial[0], &seed));
-    }
-}
-
 /// Only extraction may change an occupied infinite slot. Restore its exact
 /// original seed after the trial so the persisted bag never gains fake items.
 fn restore_seeds(state: &State, proposed: &mut [ItemStack], admin: bool) -> bool {
@@ -791,5 +733,63 @@ impl ScreenHandler for ManagedScreen {
             self.refresh();
             self.inner.sync_state();
         }
+    }
+}
+
+#[cfg(test)]
+mod infinity_tests {
+    use super::*;
+    use moddedmc_api::abi::MENU_INFINITE;
+    use pumpkin_data::item::Item;
+
+    #[test]
+    fn infinite_extraction_retains_exact_seed_and_rejects_replacement() {
+        let seed = ItemStack::new(3, &Item::STONE);
+        let state = State {
+            stacks: vec![seed.clone()],
+            access: vec![SlotAccess {
+                take: true,
+                insert: true,
+            }],
+            policies: vec![MENU_INFINITE],
+            controls: 0,
+            wide: None,
+        };
+        let mut trial = vec![ItemStack::EMPTY.clone()];
+        assert!(restore_seeds(&state, &mut trial, false));
+        assert!(same_stack(&seed, &trial[0]));
+        assert!(projected_matches(
+            &state,
+            &[projected_seed(&seed, MENU_INFINITE)]
+        ));
+        assert!(!restore_seeds(
+            &state,
+            &mut [ItemStack::new(1, &Item::DIRT)],
+            false
+        ));
+    }
+
+    #[test]
+    fn admin_permission_is_required_to_seed_but_not_to_extract() {
+        let state = State {
+            stacks: vec![ItemStack::EMPTY.clone()],
+            access: vec![SlotAccess {
+                take: true,
+                insert: true,
+            }],
+            policies: vec![MENU_INFINITE_ADMIN],
+            controls: 0,
+            wide: None,
+        };
+        let seed = ItemStack::new(1, &Item::STONE);
+        assert!(!restore_seeds(&state, &mut [seed.clone()], false));
+        assert!(restore_seeds(&state, &mut [seed.clone()], true));
+        let state = State {
+            stacks: vec![seed.clone()],
+            ..state
+        };
+        let mut trial = vec![ItemStack::EMPTY.clone()];
+        assert!(restore_seeds(&state, &mut trial, false));
+        assert!(same_stack(&trial[0], &seed));
     }
 }

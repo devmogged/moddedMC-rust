@@ -234,6 +234,7 @@ impl TrialScreen {
         }
     }
 
+    #[allow(clippy::too_many_lines)] // One vanilla drag protocol state machine.
     fn wide_drag(
         &mut self,
         slot: i32,

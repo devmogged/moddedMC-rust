@@ -392,6 +392,7 @@ unsafe extern "C" fn compare_actor(
     }
 }
 
+#[allow(clippy::too_many_lines)] // Keep the three-participant compare-and-commit sequence together.
 unsafe extern "C" fn compare_actor_with_block(
     raw: WorldRef,
     actor: EntityRef,

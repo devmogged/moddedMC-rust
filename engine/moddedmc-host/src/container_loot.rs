@@ -247,9 +247,7 @@ fn tables(
             put: append_table,
         };
         // SAFETY: the table key and sink are live until the callback returns.
-        unsafe {
-            callback(Str::from(key), sink);
-        }
+        unsafe { callback(Str::from(key), sink) };
         output.extend(
             entries
                 .into_iter()
@@ -266,6 +264,7 @@ unsafe extern "C" fn append_table(ctx: *mut std::ffi::c_void, mode: u64, id: Str
     if entries.len() >= 256 || mode > 1 || id.len > 256 {
         return;
     }
+    // SAFETY: the identifier is borrowed for the duration of this call.
     let id = unsafe { id.str() };
     let Some((namespace, path)) = id.split_once(':') else {
         return;

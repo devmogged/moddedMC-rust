@@ -378,14 +378,13 @@ unsafe extern "C" fn inspect_food(raw: Str, out: *mut abi::FoodInfo) -> bool {
     if out.is_null() {
         return false;
     }
+    let info = abi::FoodInfo {
+        nutrition: food.nutrition,
+        saturation: food.saturation,
+        always_edible: food.can_always_eat,
+    };
     // SAFETY: output is caller-owned and valid for this call.
-    unsafe {
-        out.write(abi::FoodInfo {
-            nutrition: food.nutrition,
-            saturation: food.saturation,
-            always_edible: food.can_always_eat,
-        });
-    }
+    unsafe { out.write(info) };
     true
 }
 
@@ -398,13 +397,12 @@ unsafe extern "C" fn inspect_hunger(raw: EntityRef, out: *mut abi::HungerInfo) -
         return false;
     }
     let manager = &player.hunger_manager;
+    let info = abi::HungerInfo {
+        food: manager.level.load(),
+        saturation: manager.saturation.load(),
+    };
     // SAFETY: output is caller-owned and valid for this call.
-    unsafe {
-        out.write(abi::HungerInfo {
-            food: manager.level.load(),
-            saturation: manager.saturation.load(),
-        });
-    }
+    unsafe { out.write(info) };
     true
 }
 
@@ -419,14 +417,13 @@ unsafe extern "C" fn inspect_tool(raw: Str, state: u32, out: *mut abi::ToolInfo)
         return false;
     }
     let block = state.to_block();
+    let info = abi::ToolInfo {
+        speed: stack.get_speed(block),
+        correct_for_drops: stack.is_correct_for_drops(block),
+        requires_correct_tool: state.to_state().tool_required(),
+    };
     // SAFETY: output is caller-owned and valid for this call.
-    unsafe {
-        out.write(abi::ToolInfo {
-            speed: stack.get_speed(block),
-            correct_for_drops: stack.is_correct_for_drops(block),
-            requires_correct_tool: state.to_state().tool_required(),
-        });
-    }
+    unsafe { out.write(info) };
     true
 }
 
