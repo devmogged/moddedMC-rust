@@ -190,6 +190,9 @@ pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     }) else {
         return BlockUseResult::Pass;
     };
+    if let Some(result) = crate::hatch_controls::interact(ctx, facing) {
+        return result;
+    }
     if ctx.stack.count() != 0 {
         return BlockUseResult::Pass;
     }
@@ -209,8 +212,9 @@ pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     else {
         return BlockUseResult::Fail;
     };
-    // Until the filter UI is implemented, fail closed for nonempty filters.
-    if matches!(data.get("Filter"), Some(Value::Compound(filter)) if !filter.is_empty()) {
+    // The currently registered ordinary experience fluid is the default,
+    // or may be selected by a ghost sample of a Bottle o' Enchanting.
+    if !crate::hatch_controls::ordinary_filter(&data) {
         return BlockUseResult::Fail;
     }
     let scroll = match data.get("Scroll") {

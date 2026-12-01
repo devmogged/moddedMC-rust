@@ -1,0 +1,68 @@
+# Exact release inventory-triggered recipe rewards; no command-granted criteria.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1026.5 100 1023.5
+await-cmd 30 ^Test passed && execute if loaded 1026 100 1023
+cmd fill 1022 99 1019 1030 99 1029 minecraft:stone
+cmd fill 1022 100 1019 1030 105 1029 minecraft:air
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,advancements={createaddition:recipes/building_blocks/crafting/electrum_block=false,createaddition:recipes/misc/crafting/connector=false,createaddition:recipes/food/smoking/cake_base_baked=false}]
+cmd summon minecraft:item 1026.5 100 1023.5 {Item:{id:"createaddition:electrum_ingot",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+await 10 Summoned new
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={createaddition:recipes/building_blocks/crafting/electrum_block=true,createaddition:recipes/misc/crafting/electrum_nugget=true,createaddition:recipes/misc/crafting/connector=false}]
+cmd summon minecraft:item 1026.5 100 1023.5 {Item:{id:"create:andesite_alloy",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+await 10 Summoned new
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={createaddition:recipes/misc/crafting/connector=true,createaddition:recipes/misc/crafting/large_connector=true,createaddition:recipes/misc/crafting/rolling_mill=true}]
+cmd summon minecraft:item 1026.5 100 1023.5 {Item:{id:"createaddition:cake_base",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+await 10 Summoned new
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={createaddition:recipes/food/smoking/cake_base_baked=true}]
+cmd summon minecraft:item 1026.5 100 1023.5 {Item:{id:"createaddition:spool",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+await 10 Summoned new
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={createaddition:recipes/redstone/crafting/copper_spool=true,createaddition:recipes/redstone/crafting/electrum_spool=true,createaddition:recipes/redstone/crafting/gold_spool=true,createaddition:recipes/misc/crafting/spool=true}]
+cmd summon minecraft:item 1026.5 100 1023.5 {Item:{id:"minecraft:redstone_torch",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+await 10 Summoned new
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={createaddition:recipes/misc/crafting/capacitor_1=true,createaddition:recipes/misc/crafting/capacitor_2=true}]
+cmd summon minecraft:item 1026.5 100 1023.5 {Item:{id:"createaddition:biomass_pellet",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+await 10 Summoned new
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={createaddition:recipes/building_blocks/crafting/biomass_pallet_block=true}]
+cmd summon minecraft:item 1026.5 100 1023.5 {Item:{id:"createaddition:electrum_amulet",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+await 10 Summoned new
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={createaddition:recipes/combat/crafting/electrum_amulet=true}]
+cmd summon minecraft:item 1026.5 100 1023.5 {Item:{id:"createaddition:barbed_wire",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+await 10 Summoned new
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={createaddition:recipes/misc/crafting/barbed_wire=true}]
+cmd summon minecraft:item 1026.5 100 1023.5 {Item:{id:"createaddition:biomass_pellet_block",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+await 10 Summoned new
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={createaddition:recipes/misc/crafting/biomass_pellet_from_biomass_pallet_block=true}]
+cmd summon minecraft:item 1026.5 100 1023.5 {Item:{id:"minecraft:paper",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+await 10 Summoned new
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={createaddition:recipes/misc/crafting/diamond_grit_sandpaper=true}]
+cmd summon minecraft:item 1026.5 100 1023.5 {Item:{id:"createaddition:electrum_block",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+await 10 Summoned new
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={createaddition:recipes/misc/crafting/electrum_ingot_from_electrum_block=true}]
+cmd summon minecraft:item 1026.5 100 1023.5 {Item:{id:"createaddition:electrum_nugget",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+await 10 Summoned new
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={createaddition:recipes/misc/crafting/electrum_ingot_from_nugget=true}]
+cmd summon minecraft:item 1026.5 100 1023.5 {Item:{id:"createaddition:biomass",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+await 10 Summoned new
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={createaddition:recipes/misc/crafting/festive_spool=true}]
+cmd summon minecraft:item 1026.5 100 1023.5 {Item:{id:"createaddition:connector",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+await 10 Summoned new
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={createaddition:recipes/misc/crafting/small_light_connector=true,createaddition:recipes/redstone/crafting/redstone_relay=true}]
+cmd summon minecraft:item 1026.5 100 1023.5 {Item:{id:"create:brass_casing",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+await 10 Summoned new
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={createaddition:recipes/redstone/crafting/modular_accumulator=true,createaddition:recipes/redstone/crafting/portable_energy_interface=true}]
+cmd summon minecraft:item 1026.5 100 1023.5 {Item:{id:"createaddition:electric_motor",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+await 10 Summoned new
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={createaddition:recipes/redstone/crafting/servo_motor=true}]
+cmd save-all flush
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,advancements={createaddition:recipes/building_blocks/crafting/electrum_block=true,createaddition:recipes/misc/crafting/electrum_nugget=true,createaddition:recipes/misc/crafting/connector=true,createaddition:recipes/misc/crafting/large_connector=true,createaddition:recipes/misc/crafting/rolling_mill=true,createaddition:recipes/food/smoking/cake_base_baked=true,createaddition:recipes/redstone/crafting/copper_spool=true,createaddition:recipes/redstone/crafting/electrum_spool=true,createaddition:recipes/redstone/crafting/gold_spool=true,createaddition:recipes/misc/crafting/spool=true,createaddition:recipes/misc/crafting/capacitor_1=true,createaddition:recipes/misc/crafting/capacitor_2=true}]
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,advancements={createaddition:recipes/building_blocks/crafting/biomass_pallet_block=true,createaddition:recipes/combat/crafting/electrum_amulet=true,createaddition:recipes/misc/crafting/barbed_wire=true,createaddition:recipes/misc/crafting/biomass_pellet_from_biomass_pallet_block=true,createaddition:recipes/misc/crafting/diamond_grit_sandpaper=true,createaddition:recipes/misc/crafting/electrum_ingot_from_electrum_block=true,createaddition:recipes/misc/crafting/electrum_ingot_from_nugget=true,createaddition:recipes/misc/crafting/festive_spool=true,createaddition:recipes/misc/crafting/small_light_connector=true,createaddition:recipes/redstone/crafting/redstone_relay=true,createaddition:recipes/redstone/crafting/modular_accumulator=true,createaddition:recipes/redstone/crafting/portable_energy_interface=true,createaddition:recipes/redstone/crafting/servo_motor=true}]
+reject (?i)panicked|failed to register|\[bot\] error
+stop

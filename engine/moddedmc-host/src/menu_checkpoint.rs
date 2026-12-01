@@ -12,6 +12,8 @@ use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+pub mod transfer;
+
 const MAGIC: &[u8; 4] = b"MMC2";
 const HEADER: usize = 4 + 16 + 8 + 1;
 const DIGEST: usize = 32;

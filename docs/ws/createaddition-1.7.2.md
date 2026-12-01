@@ -727,3 +727,16 @@ Additions SHA-256 `488aee118c96462ce3fd3184738360ffbb5c558e4969867e96deb081d7853
 75 Additions tests and the full rebased root gate passed. No added states.
 The remaining common/client configuration categories and graphical controls
 are separate work; this does not claim live hot reload.
+
+Recipe acquisition: restored 25 unconditional advancement JSON definitions
+from the exact 1.7.2 jar, each with its original criteria and existing recipe
+reward. The 26th definition is conditional on ComputerCraft, which is not
+present; it and its recipe remain excluded. Fresh/restart
+`ws4-createaddition-recipe-advancements.txt` V2 passed all 25 using real item
+pickups, without command-granted criteria. This verifies at least one source
+criterion per advancement; datapack-only tag acquisition is still tracked by
+#543. Base 7f826cab, shared engine 2cbfa99f1f73, port 25610, seed 20261126.
+Create SHA-256 `0a1888456d4dbbd41ec00ff1e05fb720b289ae3030e0266741d782b03690811d`;
+Additions SHA-256 `a0d99a7b6aa6112a94d81ff0d70486997bbe1b11ab3dde9f4c017ef1942d874e`.
+Log `run/ca-recipe-advancements-rebased-v2/scenario.log`. Full rebased
+workspace gate passed; no runtime state changes.

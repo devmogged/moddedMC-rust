@@ -441,9 +441,19 @@ spawn placement questions: whether the loaded biome is a biome id or `#tag`
 UUID and mod data, excluding passengers. Vanilla villagers that are sleeping,
 riding, or carrying passengers are rejected. It never removes the entity.
 `restore(world, kind, nbt, at)` restores that registered carrier or vanilla villager and UUID at an
-unoccupied, loaded position and clears movement and fall distance. A live
-duplicate UUID, invalid data, or rejected spawn returns -1. The SDK exposes
+unoccupied, loaded position and clears movement and fall distance. A live or
+dormant duplicate UUID in any dimension, an incomplete entity-region UUID
+index, invalid data, or rejected spawn returns -1. The engine reconstructs
+the dormant UUID index from entity regions on startup and reserves identities
+during asynchronous chunk unloads. This guard is not a cross-file crash
+transaction for removing or giving a capsule. The SDK exposes
 the calls through `mobs::require_storage()`. The saved data is limited to 64 KiB.
+
+The v1 table also appends `lookup(world, uuid, out_chunk, out_dimension)`.
+`mobs::require_lookup()` returns a live or dormant location (save-relative
+dimension folder and signed chunk coordinates), absent, or unknown. An
+incomplete index, in-flight unload, or duplicate UUID returns unknown. No
+chunk is loaded or activated; the result is a snapshot, not a reservation.
 
 `moddedmc:interaction` v1 appends `on_use_item(reg, callback)`
 (`InteractionExtension::ItemUse`). One callback per mod receives the held
@@ -852,6 +862,17 @@ semantics, not this saved-data crash guarantee; it cannot commit world drops.
 External block/entity storage and cancellable external spawn hooks require their
 own durable participant protocol. Checkpoints require persistent player data
 and the server's shared save root.
+
+The host's internal transfer journal extends the same save-global archive with
+checksummed, bounded exact before/after images of persistent player UUIDs,
+entity UUIDs, dimension/block positions, and archive keys. Archive edits and
+the commit decision share one atomic replacement. External storage adapters
+must hold mutation fences, durably establish preimages before commit, and
+acknowledge exact after-images before retirement. Recovery rejects conflicting
+images and skips already applied edits. Adapter callbacks must not reenter
+saved-data operations while the archive lock is held. This is a journal
+foundation, not an advertised crash-durable cross-file ABI: live player,
+block, and entity persistence adapters and startup replay are still required.
 
 `tests/scenarios/abi-inventory-menu.txt` exercises taking and quick moves,
 two viewers, rejected changes, and equipment restoration with overflow.
