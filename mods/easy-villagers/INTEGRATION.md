@@ -238,6 +238,27 @@ fixtures assert the native readiness sentinels rather than claiming exact
 upstream counter progression. The logical retry/ownership contract is the
 same. All four new scenarios are static-only and runtime pending.
 
+### Farmer and Iron Farm overflow and replacement
+
+The `utility-farmer-full-output` and `utility-iron-farm-full-output`
+scenarios initialize four valid 64-item production stacks directly in the
+native serialized bank. This controlled setup avoids hundreds of production
+cycles; it does not establish that a naturally filled bank works. Residents
+and the farmer seed are installed through actual player interaction. Only
+the initial bank and cycle counters are injected.
+
+Both fixtures verify the entire bank is unchanged across a blocked harvest
+or golem cycle and a confirmed chunk unload/reload. After another blocked
+cycle, one player withdrawal leaves an empty slot; a newly advanced cycle
+produces exactly one wheat or three to five ingots. A lower hopper with one
+item of capacity takes exactly one seed or poppy, and the player takes the
+remaining 63. Replacement drops are checked separately: 64 of each stored
+commodity, the farmer's one installed seed, and one resident capsule. The
+capsule is reinstalled in a new station, recovered and released with its
+original UUID and XP; the farmer must retain its assigned profession.
+These checks exercise the port's loose-drop behavior, not upstream portable
+station items. The fixtures are statically reviewed and runtime pending.
+
 For the other machines, also test breaking/replacing an occupied station,
 unload/reload and competing player/hopper transfers; verify each resident
 UUID and item component/count on the authoritative destination. The generic
