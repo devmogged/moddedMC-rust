@@ -287,8 +287,20 @@ debit with its task changes; other providers commit independently.
 An empty ordinary battery refuses a menu opening (the original screen can
 display an inactive view). The receive-only `refinedstorage:item_energy` v1
 service publishes complete stack replacement proposals; consumers need to
-resolve this provider. Configured capacities above i32::MAX are retained
+resolve this provider. Create Crafts & Additions Tesla and electrum amulet
+charging are verified with both ordinary wireless items in #521.
+Configured capacities above i32::MAX are retained
 internally but cannot be exposed through the current i32 service.
+
+The single-stack Configuration Card copies settings from a device and
+applies them only to the same block entity type. It retains exact filter
+components and upgrade templates, without copying stored resources, patterns,
+tasks or controller charge. Matching upgrades are paid from the applying
+player's inventory in a guarded player/entity transaction. Sneak-use in
+air clears the card. Autocrafter upgrades retain their complete components
+through installation, indexed removal, mining and restart; old count-only
+saves migrate to plain speed upgrades. Card tooltips and original models
+remain graphical parity work.
 
 ## Current boundaries
 

@@ -3,6 +3,7 @@
 //! and host-mediated atomic external inventory automation.
 mod autocrafting;
 mod blocks;
+mod configuration_card;
 mod craft;
 mod destructor;
 mod detector;
@@ -324,6 +325,8 @@ impl Mod for RefinedStorage {
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::PlayerWillDestroy)?;
         interaction.require_extension(InteractionExtension::ItemUse)?;
+        interaction.require_extension(InteractionExtension::ImmediateItemUse)?;
+        interaction.require_extension(InteractionExtension::PreBlockUse)?;
         interaction.require_extension(InteractionExtension::Redstone)?;
         content.require_extension(WorldExtension::CompareState)?;
         let entities = entities::require()?;
@@ -535,6 +538,11 @@ impl Mod for RefinedStorage {
                 "Fortune III Upgrade",
                 "minecraft:enchanted_book",
             ),
+            (
+                configuration_card::ID,
+                "Configuration Card",
+                "minecraft:compass",
+            ),
         ] {
             let item = Item {
                 id,
@@ -542,7 +550,9 @@ impl Mod for RefinedStorage {
                 carrier,
                 model: "minecraft:item/compass",
             };
-            if Opened::item(id, wireless_energy::Remote::default()).is_some() {
+            if id == configuration_card::ID
+                || Opened::item(id, wireless_energy::Remote::default()).is_some()
+            {
                 let defaults =
                     wireless::item_defaults().ok_or(RegistrationError::InvalidDefinition)?;
                 early.item_defaults.add_item(reg, &item, &defaults)?;
@@ -562,6 +572,12 @@ impl Mod for RefinedStorage {
         )?;
         early.interaction.on_use_block(reg, used)?;
         early.interaction.on_item_use(reg, use_wireless)?;
+        early
+            .interaction
+            .on_pre_use_on_block(reg, configuration_card::use_on)?;
+        early
+            .interaction
+            .on_use_item(reg, configuration_card::use_item)?;
         early.interaction.on_player_will_destroy(reg, destroyed)?;
         early
             .interaction
@@ -1520,15 +1536,11 @@ fn show_view(
                     tag: AUTO_LOCK_MODE,
                 });
             }
-            for (slot, upgrade) in slots[45..]
-                .iter_mut()
-                .take(usize::from(state.speed_upgrades))
-                .enumerate()
-            {
-                *upgrade = indicator("refinedstorage:speed_upgrade");
+            for (slot, upgrade) in state.upgrades.iter().enumerate() {
+                slots[45 + slot] = Some(upgrade.raw.clone());
                 controls.push(Control {
                     slot: 45 + slot as u8,
-                    tag: AUTO_REMOVE_UPGRADE,
+                    tag: AUTO_REMOVE_UPGRADE + slot as u64,
                 });
             }
             for (index, pattern) in state.patterns.iter().enumerate() {
@@ -2261,9 +2273,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             if let Some(item) = held {
                 if item.id == "refinedstorage:speed_upgrade" {
                     let prepared = autocrafting::prepare_update(ctx.world, ctx.position, |state| {
-                        (state.speed_upgrades < autocrafting::MAX_SPEED_UPGRADES).then(|| {
-                            state.speed_upgrades += 1;
-                        })
+                        state.install_upgrade(&item).then_some(())
                     });
                     ctx.action_bar(match prepared {
                         Some((snapshot, replacement, ())) => {
@@ -2808,29 +2818,27 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
         // Like the source, breaking drops the patterns and upgrades; its tasks
         // go with it.
         let Some((patterns, upgrades)) = autocrafting::update(ctx.world, ctx.position, |state| {
-            if state.patterns.is_empty() && state.speed_upgrades == 0 {
+            if state.patterns.is_empty() && state.upgrades.is_empty() {
                 return None;
             }
             Some((
                 std::mem::take(&mut state.patterns),
-                std::mem::take(&mut state.speed_upgrades),
+                std::mem::take(&mut state.upgrades),
             ))
         }) else {
             return;
         };
-        for _ in 0..upgrades {
-            let dropped = indicator("refinedstorage:speed_upgrade").and_then(|bytes| {
-                api.stacks.spawn(
-                    ctx.world,
-                    [
-                        f64::from(ctx.position.x) + 0.5,
-                        f64::from(ctx.position.y) + 0.5,
-                        f64::from(ctx.position.z) + 0.5,
-                    ],
-                    [0.0, 0.05, 0.0],
-                    &bytes,
-                )
-            });
+        for upgrade in upgrades {
+            let dropped = api.stacks.spawn(
+                ctx.world,
+                [
+                    f64::from(ctx.position.x) + 0.5,
+                    f64::from(ctx.position.y) + 0.5,
+                    f64::from(ctx.position.z) + 0.5,
+                ],
+                [0.0, 0.05, 0.0],
+                &upgrade.raw,
+            );
             if dropped.is_none() {
                 moddedmc_api::error("refinedstorage: upgrade could not be dropped");
             }
@@ -3542,23 +3550,24 @@ fn action(ctx: Action<'_>) {
                 .action_bar("No extractable digital storage has this item");
         }
         Role::Autocrafter => {
-            if ctx.tag == AUTO_REMOVE_UPGRADE {
+            if (AUTO_REMOVE_UPGRADE
+                ..AUTO_REMOVE_UPGRADE + u64::from(autocrafting::MAX_SPEED_UPGRADES))
+                .contains(&ctx.tag)
+            {
+                let index = (ctx.tag - AUTO_REMOVE_UPGRADE) as usize;
                 let removed = autocrafting::prepare_update(ctx.world, session.site, |state| {
-                    state.speed_upgrades = state.speed_upgrades.checked_sub(1)?;
-                    Some(())
+                    (index < state.upgrades.len()).then(|| state.upgrades.remove(index))
                 });
-                if let Some((snapshot, replacement, ())) = removed {
-                    if !indicator("refinedstorage:speed_upgrade").is_some_and(|bytes| {
-                        player_storage::receive(
-                            api,
-                            &ctx.player,
-                            ctx.world,
-                            session.site,
-                            &snapshot,
-                            &replacement,
-                            &bytes,
-                        )
-                    }) {
+                if let Some((snapshot, replacement, upgrade)) = removed {
+                    if !player_storage::receive(
+                        api,
+                        &ctx.player,
+                        ctx.world,
+                        session.site,
+                        &snapshot,
+                        &replacement,
+                        &upgrade.raw,
+                    ) {
                         ctx.player
                             .action_bar("Upgrade delivery unavailable; Autocrafter unchanged");
                         return;
