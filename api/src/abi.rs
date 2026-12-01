@@ -1187,6 +1187,8 @@ pub struct BlockWorldV1 {
     ) -> bool,
     /// Packed 0xRRGGBB water color of the loaded biome; -1 if unavailable.
     pub biome_water_color: unsafe extern "C" fn(world: WorldRef, pos: Pos) -> i32,
+    /// Normal resistance, owner attribution and MOB explosion gamerules.
+    pub mob_explosion_from: unsafe extern "C" fn(WorldRef, EntityRef, Vec3, f32, bool) -> bool,
 }
 
 /// Result of a filtered outline trace, including the endpoint on a miss.
@@ -1285,7 +1287,8 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, fall_block), 424);
         assert_eq!(offset_of!(BlockWorldV1, filtered_outline), 432);
         assert_eq!(offset_of!(BlockWorldV1, biome_water_color), 440);
-        assert_eq!(size_of::<BlockWorldV1>(), 448);
+        assert_eq!(offset_of!(BlockWorldV1, mob_explosion_from), offset_of!(BlockWorldV1, biome_water_color) + size_of::<usize>());
+        assert_eq!(size_of::<BlockWorldV1>(), offset_of!(BlockWorldV1, mob_explosion_from) + size_of::<usize>());
         assert_eq!(size_of::<OutlineHit>(), 40);
         assert_eq!(size_of::<BlockMovementProperties>(), 3);
         assert_eq!(size_of::<WeatherState>(), 16);
@@ -2930,7 +2933,7 @@ pub struct MobsV1 {
     ) -> i32,
     /// Replace the transient wire power contribution of a living source.
     pub power_beam_wires: unsafe extern "C" fn(WorldRef, EntityRef, *const Pos, usize) -> bool,
-    /// Replace the transient, origin-relative multipart melee bounds for a living mob.
+    /// Replace the transient, origin-relative multipart bounds for a managed mob or damageable actor.
     pub set_multipart_regions:
         unsafe extern "C" fn(EntityRef, *const MultipartRegion, usize) -> bool,
     /// Register a successful natural/chunk-generation spawn callback for this kind.
@@ -2977,6 +2980,29 @@ pub struct MobsV1 {
     pub set_egg_lay_table: unsafe extern "C" fn(Reg, Str, Str) -> i32,
     /// Initialize a successfully bred logical offspring before it enters the world.
     pub on_bred: unsafe extern "C" fn(Reg, Str, MobBredFn) -> i32,
+    /// Sweep a controlled projectile against living targets and opted-in actors.
+    /// Returns -1 invalid, 0 miss, 1 block/border, 2 entity; optionally dispatch
+    /// native block impact and ProjectileLand without carrier on_hit.
+    pub step_controlled_projectile_contact: unsafe extern "C" fn(
+        EntityRef,
+        Vec3,
+        *const c_void,
+        ProjectileFilter,
+        bool,
+        *mut ControlledProjectileContact,
+    ) -> i32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ControlledProjectileContact {
+    pub position: Vec3,
+    pub target: i32,
+    /// Zero-based index in the published multipart regions, or -1.
+    pub region: i32,
+    pub damage_multiplier: f32,
+    pub block: Pos,
+    pub world_border: bool,
 }
 
 #[repr(C)]
@@ -3316,7 +3342,11 @@ mod mobs_layout {
         assert_eq!(offset_of!(MobsV1, feed_breeding), 488);
         assert_eq!(offset_of!(MobsV1, set_egg_lay_table), 496);
         assert_eq!(offset_of!(MobsV1, on_bred), 504);
-        assert_eq!(size_of::<MobsV1>(), 512);
+        assert_eq!(offset_of!(MobsV1, step_controlled_projectile_contact), offset_of!(MobsV1, on_bred) + size_of::<usize>());
+        assert_eq!(size_of::<MobsV1>(), offset_of!(MobsV1, step_controlled_projectile_contact) + size_of::<usize>());
+        assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
+        assert_eq!(offset_of!(ControlledProjectileContact, block), 36);
+        assert_eq!(size_of::<ControlledProjectileContact>(), 56);
         assert_eq!(offset_of!(SpawnDefinition, weight), 48);
         assert_eq!(size_of::<SpawnDefinition>(), 64);
         assert_eq!(offset_of!(SpawnCheck, biome), 32);
@@ -3619,6 +3649,44 @@ pub struct NativeEntitiesV1Seats {
     pub seat_dismounts: unsafe extern "C" fn(EntityRef, *const Vec3, usize) -> bool,
     /// Exact entity-relative hit in world axes, available only during the use callback.
     pub clicked_hit: unsafe extern "C" fn(EntityRef, *mut Vec3) -> bool,
+}
+
+/// Borrowed damage event for an opt-in nonliving actor. Source, cause and
+/// position are independently optional. The message id is the native damage
+/// type's death-message identifier (not necessarily a registry key).
+#[repr(C)]
+pub struct NativeEntityDamage {
+    pub world: WorldRef,
+    pub entity: EntityRef,
+    pub source: EntityRef,
+    pub cause: EntityRef,
+    pub position: *const Vec3,
+    pub amount: f32,
+    pub message_id: Str,
+}
+
+pub type NativeEntityDamageFn = unsafe extern "C" fn(*const NativeEntityDamage) -> bool;
+
+#[repr(C)]
+pub struct NativeEntitiesV1Combat {
+    pub base: NativeEntitiesV1Seats,
+    pub on_damage: unsafe extern "C" fn(Reg, NativeEntityDamageFn) -> i32,
+}
+
+#[test]
+#[cfg(target_pointer_width = "64")]
+fn native_actor_combat_preserves_original_table_prefix() {
+    use std::mem::{offset_of, size_of};
+    assert_eq!(size_of::<NativeEntitiesV1>(), 40);
+    assert_eq!(offset_of!(NativeEntitiesV1Visual, base), 0);
+    assert_eq!(offset_of!(NativeEntitiesV1Visual, player_profile), 40);
+    assert_eq!(offset_of!(NativeEntitiesV1Visual, show_sleeping), 48);
+    assert_eq!(offset_of!(NativeEntitiesV1Combat, base), 0);
+    assert_eq!(offset_of!(NativeEntitiesV1Combat, on_damage), size_of::<NativeEntitiesV1Seats>());
+    assert_eq!(size_of::<NativeEntitiesV1Combat>(), offset_of!(NativeEntitiesV1Combat, on_damage) + size_of::<usize>());
+    assert_eq!(offset_of!(NativeEntityDamage, amount), 40);
+    assert_eq!(offset_of!(NativeEntityDamage, message_id), 48);
+    assert_eq!(size_of::<NativeEntityDamage>(), 64);
 }
 
 pub const INVENTORY_MENU: &str = "moddedmc:inventory_menu";

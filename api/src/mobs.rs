@@ -490,6 +490,7 @@ pub enum MobsExtension {
     LogicalBreeding,
     EggLaying,
     OffspringInitialization,
+    ControlledProjectileContact,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -497,6 +498,23 @@ pub enum ProjectileStep {
     Miss([f64; 3]),
     Block([f64; 3]),
     Entity([f64; 3]),
+}
+
+/// Exact collision of a controlled projectile with a block or entity.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ProjectileContact {
+    Miss([f64; 3]),
+    Block {
+        position: [f64; 3],
+        /// None for the world border.
+        block: Option<abi::Pos>,
+    },
+    Entity {
+        position: [f64; 3],
+        target: i32,
+        region: Option<usize>,
+        multiplier: f32,
+    },
 }
 
 /// Borrowed collision information before native impact effects run.
@@ -1008,6 +1026,10 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, on_bred),
                 "moddedmc:mobs.offspring_initialization",
             ),
+            MobsExtension::ControlledProjectileContact => (
+                std::mem::offset_of!(abi::MobsV1, step_controlled_projectile_contact),
+                "moddedmc:mobs.controlled_projectile_contact",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -1323,6 +1345,66 @@ impl Mobs {
             0 => Some((ProjectileStep::Miss(out.0), None)),
             1 => Some((ProjectileStep::Block(out.0), None)),
             2 => Some((ProjectileStep::Entity(out.0), Some((target, multiplier)))),
+            _ => None,
+        }
+    }
+
+    /// Sweep against living targets and opted-in native actors, returning the
+    /// region index. With block_impact, native block callbacks and game events
+    /// run on terrain contact; the mod still owns projectile damage/removal.
+    pub fn step_controlled_projectile_contact<F: Fn(Entity<'_>) -> bool>(
+        self,
+        projectile: Entity<'_>,
+        velocity: [f64; 3],
+        block_impact: bool,
+        filter: F,
+    ) -> Option<ProjectileContact> {
+        use std::ffi::c_void;
+        unsafe extern "C" fn accept<F: Fn(Entity<'_>) -> bool>(
+            context: *const c_void,
+            raw: abi::EntityRef,
+        ) -> bool {
+            // SAFETY: host borrows the filter for this synchronous call.
+            let filter = unsafe { &*context.cast::<F>() };
+            guard("projectile collision filter", false, || {
+                Entity::borrowed(raw).is_some_and(filter)
+            })
+        }
+        let api = self.0.upto(std::mem::offset_of!(
+            abi::MobsV1,
+            step_controlled_projectile_contact
+        ))?;
+        let mut out = abi::ControlledProjectileContact {
+            position: abi::Vec3([0.; 3]),
+            target: -1,
+            region: -1,
+            damage_multiplier: 1.0,
+            block: abi::Pos::default(),
+            world_border: false,
+        };
+        // SAFETY: table size checked, filter and output borrowed synchronously.
+        let result = unsafe {
+            ((&raw const (*api).step_controlled_projectile_contact).read())(
+                projectile.raw(),
+                abi::Vec3(velocity),
+                (&raw const filter).cast(),
+                accept::<F>,
+                block_impact,
+                &raw mut out,
+            )
+        };
+        match result {
+            0 => Some(ProjectileContact::Miss(out.position.0)),
+            1 => Some(ProjectileContact::Block {
+                position: out.position.0,
+                block: (!out.world_border).then_some(out.block),
+            }),
+            2 => Some(ProjectileContact::Entity {
+                position: out.position.0,
+                target: out.target,
+                region: usize::try_from(out.region).ok(),
+                multiplier: out.damage_multiplier,
+            }),
             _ => None,
         }
     }

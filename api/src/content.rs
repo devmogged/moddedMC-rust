@@ -254,6 +254,7 @@ pub enum WorldExtension {
     FallingBlock,
     FilteredOutline,
     BiomeWaterColor,
+    MobExplosion,
 }
 
 impl WorldExtension {
@@ -414,6 +415,10 @@ impl WorldExtension {
             Self::BiomeWaterColor => (
                 std::mem::offset_of!(abi::BlockWorldV1, biome_water_color),
                 "moddedmc:block_world.biome_water_color",
+            ),
+            Self::MobExplosion => (
+                std::mem::offset_of!(abi::BlockWorldV1, mob_explosion_from),
+                "moddedmc:block_world.mob_explosion_from",
             ),
         }
     }
@@ -1339,6 +1344,31 @@ impl World<'_> {
         // SAFETY: the appended function is size checked and the world is borrowed.
         Some(unsafe {
             ((&raw const (*api).tnt_explosion).read())(self.raw, abi::Vec3(center), power, fire)
+        })
+    }
+
+    /// Dispatch a source-attributed explosion with native blast resistance,
+    /// damage, knockback, mob griefing and mob explosion drop-decay rules.
+    /// The source must be in this loaded world; finite power in (0, 64].
+    pub fn mob_explosion_from(
+        self,
+        source: crate::entities::Entity<'_>,
+        center: [f64; 3],
+        power: f32,
+        fire: bool,
+    ) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, mob_explosion_from))?;
+        // SAFETY: field size checked; world and source are borrowed.
+        Some(unsafe {
+            ((&raw const (*api).mob_explosion_from).read())(
+                self.raw,
+                source.raw(),
+                abi::Vec3(center),
+                power,
+                fire,
+            )
         })
     }
 

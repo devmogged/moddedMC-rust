@@ -174,6 +174,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     fall_block,
     filtered_outline,
     biome_water_color,
+    mob_explosion_from,
 };
 
 unsafe extern "C" fn biome_water_color(raw: WorldRef, pos: Pos) -> i32 {
@@ -3902,6 +3903,45 @@ unsafe extern "C" fn tnt_explosion(
         Vector3::new(x, y, z),
         world.get_block_interaction(ExplosionInteraction::Tnt),
     )
+    .with_fire(fire);
+    world.run_explosion(&blast);
+    true
+}
+
+unsafe extern "C" fn mob_explosion_from(
+    raw: WorldRef,
+    source: abi::EntityRef,
+    center: abi::Vec3,
+    power: f32,
+    fire: bool,
+) -> bool {
+    use pumpkin_core::world::explosion::{Explosion, ExplosionInteraction};
+    let [x, y, z] = center.0;
+    if !power.is_finite()
+        || power <= 0.0
+        || power > 64.0
+        || ![x, y, z].into_iter().all(f64::is_finite)
+    {
+        return false;
+    }
+    // SAFETY: both handles are borrowed for the call.
+    let (Some(world), Some(source)) = ((unsafe { world(raw) }).and_then(shared), unsafe {
+        entity(source)
+    }) else {
+        return false;
+    };
+    if source.get_entity().is_removed()
+        || !Arc::ptr_eq(&world, &source.get_entity().world.load())
+        || !world.is_loaded(&BlockPos::floored(x, y, z))
+    {
+        return false;
+    }
+    let blast = Explosion::new(
+        power,
+        Vector3::new(x, y, z),
+        world.get_block_interaction(ExplosionInteraction::Mob),
+    )
+    .with_source(source)
     .with_fire(fire);
     world.run_explosion(&blast);
     true

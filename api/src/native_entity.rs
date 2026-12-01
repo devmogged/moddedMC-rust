@@ -233,6 +233,21 @@ static CALLBACK: OnceLock<OnEvent> = OnceLock::new();
 static TABLE: OnceLock<&'static abi::NativeEntitiesV1> = OnceLock::new();
 static VISUALS: OnceLock<&'static abi::NativeEntitiesV1Visual> = OnceLock::new();
 static SEATS: OnceLock<&'static abi::NativeEntitiesV1Seats> = OnceLock::new();
+static COMBAT: OnceLock<&'static abi::NativeEntitiesV1Combat> = OnceLock::new();
+static DAMAGE: OnceLock<OnDamage> = OnceLock::new();
+
+/// The native damage event is delivered synchronously to the actor's owner.
+pub struct DamageEvent<'a> {
+    pub world: World<'a>,
+    pub actor: Entity<'a>,
+    pub source: Option<Entity<'a>>,
+    pub cause: Option<Entity<'a>>,
+    pub position: Option<[f64; 3]>,
+    pub amount: f32,
+    pub message_id: &'a str,
+}
+
+pub type OnDamage = fn(DamageEvent<'_>) -> bool;
 
 pub fn require() -> Result<Actors, InterfaceUnavailable> {
     content::require()?;
@@ -284,6 +299,29 @@ impl Actors {
         let table = unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;
         let _ = VISUALS.set(table);
         Ok(())
+    }
+
+    /// Require native actor damage and projectile admission.
+    pub fn require_combat(self) -> Result<(), InterfaceUnavailable> {
+        // SAFETY: this is the native entity table with the appended combat extension.
+        let table = unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;
+        let _ = COMBAT.set(table);
+        Ok(())
+    }
+
+    /// Register after registering the actor kind. Return true when damage was
+    /// applied. The mod owns health, immunity and permanent destruction.
+    pub fn on_damage(
+        self,
+        registry: &mut Registry<'_>,
+        callback: OnDamage,
+    ) -> Result<(), RegistrationError> {
+        let table = COMBAT.get().ok_or(RegistrationError::InvalidDefinition)?;
+        DAMAGE
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: registration and callback are valid for this mod.
+        RegistrationError::from_code(unsafe { (table.on_damage)(registry.reg, dispatch_damage) })
     }
 
     pub fn player_profile(self, player: &Player<'_>) -> Option<Vec<u8>> {
@@ -362,6 +400,35 @@ unsafe extern "C" fn dispatch(context: *const abi::NativeEntityContext) -> bool 
             world,
             player: Player::new(context.player),
             phase,
+        })
+    })
+}
+
+unsafe extern "C" fn dispatch_damage(context: *const abi::NativeEntityDamage) -> bool {
+    guard("native entity damage", false, || {
+        // SAFETY: the context and all of its handles are borrowed for the callback.
+        let (Some(context), Some(callback)) = (unsafe { context.as_ref() }, DAMAGE.get()) else {
+            return false;
+        };
+        let (Some(world), Some(actor), Ok(message_id)) = (
+            World::borrowed(context.world),
+            Entity::borrowed(context.entity),
+            std::str::from_utf8(unsafe { context.message_id.bytes() }),
+        ) else {
+            return false;
+        };
+        if !context.amount.is_finite() || context.amount <= 0.0 {
+            return false;
+        }
+        callback(DamageEvent {
+            world,
+            actor,
+            source: Entity::borrowed(context.source),
+            cause: Entity::borrowed(context.cause),
+            // SAFETY: position is either null or borrowed for this callback.
+            position: unsafe { context.position.as_ref() }.map(|position| position.0),
+            amount: context.amount,
+            message_id,
         })
     })
 }

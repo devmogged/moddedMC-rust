@@ -106,6 +106,7 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     feed_breeding,
     set_egg_lay_table,
     on_bred,
+    step_controlled_projectile_contact: crate::entities::step_controlled_projectile_contact,
 };
 
 unsafe extern "C" fn set_egg_lay_table(reg: Reg, kind: Str, table: Str) -> i32 {
@@ -467,7 +468,10 @@ unsafe extern "C" fn set_multipart_regions(
     let Some(mob) = (unsafe { entity(raw) }) else {
         return false;
     };
-    if registered_kind(mob).is_none() || len > 64 || (len != 0 && regions.is_null()) {
+    if (registered_kind(mob).is_none() && !crate::native_entity::damageable(mob))
+        || len > 64
+        || (len != 0 && regions.is_null())
+    {
         return false;
     }
     let regions = if len == 0 {
