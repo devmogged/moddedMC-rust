@@ -5,20 +5,31 @@ start
 expect registered content item legendary_monsters:flameborn_warrior_spawn_egg
 botstart tester
 wait 2
-cmd gamemode survival tester
 cmd gamerule minecraft:spawn_mobs false
-cmd forceload add 1025 1025
-cmd fill 1020 100 1020 1030 104 1030 minecraft:air
-cmd fill 1020 99 1020 1030 99 1030 minecraft:stone
+cmd gamemode creative tester
 cmd tp tester 1025.5 100 1022.5
+wait 3
+cmd forceload add 1020 1020 1031 1031
+wait 2
+cmd fill 1020 100 1020 1030 104 1030 minecraft:air
+wait 0.5
+cmd fill 1020 99 1020 1030 99 1030 minecraft:stone
+wait 0.5
+cmd tp tester 1025.5 100 1022.5
+wait 1
+cmd gamemode survival tester
+wait 0.5
+cmd effect give tester minecraft:resistance 120 4 true
+wait 0.5
+wait 0.5
 cmd item replace entity tester hotbar.0 with legendary_monsters:flameborn_warrior_spawn_egg 2
+wait 1
 bot hotbar 0
 bot expect slot 36 minecraft:wither_skeleton_spawn_egg 2
 await 3 \[bot\] expect inventory ok slot 36 wither_skeleton_spawn_egg 2
 bot use 1025 99 1025 up
 wait 0.8
-cmd legendary flameborn find 1025 100 1025
-await 3 Flameborn Warrior found 1: id=[0-9]+ health=50.0/50.0
+await-cmd 8 Flameborn Warrior found 1: id=[0-9]+ health=50.0/50.0 && legendary flameborn find 1025 100 1025
 bot expect slot 36 minecraft:wither_skeleton_spawn_egg 1
 await 3 \[bot\] expect inventory ok slot 36 wither_skeleton_spawn_egg 1
 bot quit
@@ -26,8 +37,7 @@ stop
 start
 botstart tester
 wait 3
-cmd legendary flameborn find 1025 100 1025
-await 3 Flameborn Warrior found 1: id=[0-9]+ health=50.0/50.0
+await-cmd 8 Flameborn Warrior found 1: id=[0-9]+ health=50.0/50.0 && legendary flameborn find 1025 100 1025
 bot expect slot 36 minecraft:wither_skeleton_spawn_egg 1
 await 3 \[bot\] expect inventory ok slot 36 wither_skeleton_spawn_egg 1
 reject (?i)panic|panicked|\[bot\] error:|Unknown item

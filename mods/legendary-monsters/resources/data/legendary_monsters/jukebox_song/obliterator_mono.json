@@ -4,5 +4,5 @@
     "translate": "item.legendary_monsters.music_disc_obliterator.desc"
   },
   "length_in_seconds": 105.0,
-  "sound_event": "legendary_monsters:obliterator_mono"
+  "sound_event": { "sound_id": "legendary_monsters:obliterator_mono" }
 }

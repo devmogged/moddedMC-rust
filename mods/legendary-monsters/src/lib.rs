@@ -190,6 +190,7 @@ impl Mod for LegendaryMonsters {
         let entities = moddedmc_api::entities::require()?;
         entities.require_extension(moddedmc_api::entities::EntitiesExtension::Carriers)?;
         entities.require_extension(moddedmc_api::entities::EntitiesExtension::Player)?;
+        entities.require_extension(moddedmc_api::entities::EntitiesExtension::IncomingDamage)?;
         let _ = ENTITIES.set(entities);
         let _ = COMMANDS.set(moddedmc_api::commands::require()?);
         let interaction = moddedmc_api::interaction::require()?;

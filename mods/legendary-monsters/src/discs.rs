@@ -23,19 +23,19 @@ const DISCS: &[Disc] = &[
         item: "music_disc_advance",
         sound: "cloud_golem_music",
         seconds: 176.0,
-        description: "Light Canvas - Advance",
+        description: "item.legendary_monsters.music_disc_advance.desc",
     },
     Disc {
         item: "music_disc_obliterator",
         sound: "obliterator_mono",
         seconds: 105.0,
-        description: "Ubjuara0 - Obliterator",
+        description: "item.legendary_monsters.music_disc_obliterator.desc",
     },
     Disc {
         item: "music_disc_possessed_paladin",
         sound: "possessed_paladin_mono",
         seconds: 121.0,
-        description: "Makai Symphony - Collapsing Kingdom",
+        description: "item.legendary_monsters.music_disc_possessed_paladin.desc",
     },
 ];
 
@@ -57,7 +57,10 @@ fn defaults(disc: &Disc) -> Result<Vec<u8>, RegistrationError> {
                 Value::String(format!("legendary_monsters:{}", disc.sound)),
             )]),
         ),
-        ("description", Value::String(disc.description.to_owned())),
+        (
+            "description",
+            object([("translate", Value::String(disc.description.to_owned()))]),
+        ),
         ("length_in_seconds", Value::Float(disc.seconds)),
         ("comparator_output", Value::Int(15)),
     ]);
@@ -114,7 +117,7 @@ mod tests {
             assert_eq!(song["length_in_seconds"], Value::Float(disc.seconds));
             assert_eq!(
                 song["description"],
-                Value::String(disc.description.to_owned())
+                object([("translate", Value::String(disc.description.to_owned()))])
             );
             assert_eq!(
                 song["sound_event"],

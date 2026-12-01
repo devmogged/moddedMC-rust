@@ -811,13 +811,13 @@ pub fn damage_allowed(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f
     if damage == "minecraft:fall" {
         return false;
     }
-    // shortcut: the source multiplies ordinary incoming damage by 0.75 and
-    // disables player shields for 30 ticks; the current hurt callback can only
-    // cancel a hit. Upgrade when the host exposes generic damage modifiers and
-    // player item-cooldown operations.
+    // The released hurt override reduces damage before the block threshold
+    // and before vanilla armor/cooldown calculation. The commented-out
+    // state-3 sweep/slam goal is not reachable in the released goal list.
+    let amount = amount * 0.75;
     if current.mode == IDLE
         && current.block_cooldown == 0
-        && amount * 0.75 > 1.0
+        && amount > 1.0
         && MOB_AI.get().is_some_and(|ai| ai.target(mob).is_some())
     {
         current.mode = BLOCKING;
@@ -837,7 +837,7 @@ pub fn damage_allowed(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f
         }
         return false;
     }
-    true
+    mob.set_incoming_damage(amount) == Some(true)
 }
 
 fn projectile_damage(damage: &str) -> bool {

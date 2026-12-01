@@ -17,6 +17,7 @@ cmd effect give tester minecraft:hunger 5 255 true
 wait 3
 cmd effect clear tester minecraft:hunger
 cmd item replace entity tester hotbar.0 with legendary_monsters:infected_chorus_fruit 2
+wait 1
 bot hotbar 0
 bot expect slot 36 minecraft:paper 2
 await 3 \[bot\] expect inventory ok slot 36 paper 2
