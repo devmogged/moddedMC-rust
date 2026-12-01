@@ -71,7 +71,7 @@ fn shaft_mask(axis: u8) -> u8 {
     }
 }
 
-fn orientation(axis: u8) -> [f32; 4] {
+pub(crate) fn orientation(axis: u8) -> [f32; 4] {
     match axis {
         0 => [0., 0., -HALF, HALF],
         2 => [HALF, 0., 0., HALF],

@@ -1,0 +1,53 @@
+# Released kinetic shafts on energisers and Stirling engines, both axes and restart.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3030.5 301 3030.5
+await-cmd 30 ^Test passed && execute if loaded 3024 300 3024 if loaded 3038 306 3038
+cmd fill 3024 300 3024 3038 300 3038 minecraft:stone
+cmd fill 3024 301 3024 3038 306 3038 minecraft:air
+wait 2
+cmd setblock 3027 302 3030 create_new_age:basic_energiser[facing=east]
+cmd setblock 3026 302 3030 create:creative_motor[facing=east]
+cmd setblock 3031 302 3030 create_new_age:advanced_energiser[facing=north]
+cmd setblock 3031 302 3031 create:creative_motor[facing=north]
+cmd setblock 3035 302 3030 create_new_age:stirling_engine[axis=x]
+cmd setblock 3035 302 3035 create_new_age:stirling_engine[axis=z]
+cmd setblock 3035 302 3026 create_new_age:stirling_engine[axis=y]
+await-cmd 10 new_age_kinetics 3027 302 3030 rpm=-?16(?:\.0)? .*overstressed=false && new_age_state 3027 302 3030
+await-cmd 10 new_age_kinetics 3031 302 3030 rpm=-?16(?:\.0)? .*overstressed=false && new_age_state 3031 302 3030
+cmd data merge block 3035 302 3030 {heat:9000.0f}
+cmd data merge block 3035 302 3035 {heat:9000.0f}
+cmd data merge block 3035 302 3026 {heat:9000.0f}
+await-cmd 8 new_age_kinetics 3035 302 3030 rpm=32(?:\.0)? .*overstressed=false && new_age_state 3035 302 3030
+await-cmd 8 new_age_kinetics 3035 302 3035 rpm=32(?:\.0)? .*overstressed=false && new_age_state 3035 302 3035
+await-cmd 8 new_age_kinetics 3035 302 3026 rpm=32(?:\.0)? .*overstressed=false && new_age_state 3035 302 3026
+await-cmd 8 entity data: -0\.707[0-9]*f$ && data get entity @e[type=minecraft:item_display,x=3027.5,y=302.5,z=3030.5,distance=..0.05,limit=1] transformation.right_rotation[2]
+await-cmd 8 entity data: 0\.707[0-9]*f$ && data get entity @e[type=minecraft:item_display,x=3031.5,y=302.5,z=3030.5,distance=..0.05,limit=1] transformation.right_rotation[0]
+await-cmd 8 entity data: -?0\.[0-9]*[1-9][0-9]*f$ && data get entity @e[type=minecraft:item_display,x=3027.5,y=302.5,z=3030.5,distance=..0.05,limit=1] transformation.left_rotation[0]
+await-cmd 8 entity data: -?0\.[0-9]*[1-9][0-9]*f$ && data get entity @e[type=minecraft:item_display,x=3031.5,y=302.5,z=3030.5,distance=..0.05,limit=1] transformation.left_rotation[2]
+await-cmd 8 entity data: -?0\.[0-9]*[1-9][0-9]*f$ && data get entity @e[type=minecraft:item_display,x=3035.5,y=302.5,z=3030.5,distance=..0.05,limit=1] transformation.left_rotation[0]
+await-cmd 8 entity data: -?0\.[0-9]*[1-9][0-9]*f$ && data get entity @e[type=minecraft:item_display,x=3035.5,y=302.5,z=3035.5,distance=..0.05,limit=1] transformation.left_rotation[2]
+await-cmd 8 entity data: -?0\.[0-9]*[1-9][0-9]*f$ && data get entity @e[type=minecraft:item_display,x=3035.5,y=302.5,z=3026.5,distance=..0.05,limit=1] transformation.left_rotation[1]
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3027.5,y=302.5,z=3030.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/display/basic_energiser/3"}}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3031.5,y=302.5,z=3030.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/display/advanced_energiser/0"}}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3035.5,y=302.5,z=3030.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/display/stirling_engine/0"}}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3035.5,y=302.5,z=3035.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/display/stirling_engine/2"}}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3035.5,y=302.5,z=3026.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/display/stirling_engine/1"}}}]
+await-cmd 8 entity data: -?0\.[0-9]*[1-9][0-9]*f$ && data get entity @e[type=minecraft:item_display,x=3027.5,y=302.5,z=3030.5,distance=..0.05,limit=1] transformation.left_rotation[0]
+await-cmd 8 entity data: -?0\.[0-9]*[1-9][0-9]*f$ && data get entity @e[type=minecraft:item_display,x=3031.5,y=302.5,z=3030.5,distance=..0.05,limit=1] transformation.left_rotation[2]
+await-cmd 8 entity data: -?0\.[0-9]*[1-9][0-9]*f$ && data get entity @e[type=minecraft:item_display,x=3035.5,y=302.5,z=3030.5,distance=..0.05,limit=1] transformation.left_rotation[0]
+await-cmd 8 entity data: -?0\.[0-9]*[1-9][0-9]*f$ && data get entity @e[type=minecraft:item_display,x=3035.5,y=302.5,z=3035.5,distance=..0.05,limit=1] transformation.left_rotation[2]
+await-cmd 8 entity data: -?0\.[0-9]*[1-9][0-9]*f$ && data get entity @e[type=minecraft:item_display,x=3035.5,y=302.5,z=3026.5,distance=..0.05,limit=1] transformation.left_rotation[1]
+cmd setblock 3027 302 3030 minecraft:air
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3027.5,y=302.5,z=3030.5,distance=..0.05]
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop

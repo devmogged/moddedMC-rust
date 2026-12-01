@@ -1,9 +1,10 @@
 //! Energiser storage, kinetic consumer and standalone transported-stack recipes.
-use crate::machines::{FACES, face_axis, look_face, relative};
+use crate::machines::{FACES, face_axis, look_face, orientation, relative};
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     block_displays::{self, BlockDisplay, BlockDisplays},
+    block_physics::{self, BlockPhysics},
     content::{
         self, Block, BlockMaterial, Content, ContentEvent, Place, Placement, ShapeBox, State, World,
     },
@@ -35,6 +36,7 @@ static TRANSPORT: OnceLock<Transport> = OnceLock::new();
 static ITEM_ENERGY: OnceLock<Option<ItemEnergy>> = OnceLock::new();
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
 static BLOCK_DISPLAYS: OnceLock<BlockDisplays> = OnceLock::new();
+static PHYSICS: OnceLock<BlockPhysics> = OnceLock::new();
 const HELD_INPUT: &str = "HeldRecipeInput";
 const HELD_RECIPE: &str = "HeldRecipeId";
 const HELD_REFRESH: &str = "HeldRecipeRefresh";
@@ -98,6 +100,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = TRANSPORT.set(create_transport::require()?);
     let _ = EFFECTS.set(effects::require()?);
     let _ = BLOCK_DISPLAYS.set(block_displays::require()?);
+    let _ = PHYSICS.set(block_physics::require()?);
     moddedmc_api::resources::require()?;
     moddedmc_api::tags::require()?;
     Ok(())
@@ -111,6 +114,7 @@ pub fn register(
     let transport = TRANSPORT
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;
+    let physics = PHYSICS.get().ok_or(RegistrationError::InvalidDefinition)?;
     for tier in 0..3 {
         let id = format!("create_new_age:{}", IDS[tier]);
         let model = format!("create_new_age:block/{}", IDS[tier]);
@@ -127,10 +131,10 @@ pub fn register(
                 properties: p,
                 physical: "minecraft:iron_block",
                 model: &model,
-                rotating_model: "",
+                rotating_model: "create:block/shaft",
                 x: 0,
                 y: [0, 180, 270, 90][i],
-                orientation: [0., 0., 0., 1.],
+                orientation: orientation(face_axis(i as u8 + 2)),
                 shape: &shape,
             })
             .collect();
@@ -154,6 +158,8 @@ pub fn register(
                 map_color: None,
             },
         )?;
+        // Released EnergiserBlock uses strength(2.5F, 1.0F).
+        physics.set(registry, &id, 2.5, 1.0, true, "minecraft:iron_block")?;
         for face in 2..6 {
             if !transport.declare_state(&Kind { tier, face }.selector(), process_transport) {
                 return Err(RegistrationError::InvalidDefinition);
