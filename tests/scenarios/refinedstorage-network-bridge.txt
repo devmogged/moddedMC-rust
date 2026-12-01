@@ -70,7 +70,8 @@ wait 0.5
 bot inventory-click 0 left
 wait 0.5
 bot inventory-close
-bot expect slot 36 refinedstorage:network_card 1
+bot expect slot 36 minecraft:map 1
+await-cmd 5 following entity data: 1030$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_network_location.x
 cmd item replace entity tester hotbar.0 with minecraft:air
 await Replaced a slot on tester
 bot use 1025 100 1024

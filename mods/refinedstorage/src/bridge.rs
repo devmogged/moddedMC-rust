@@ -203,6 +203,15 @@ impl Settings for Transmitter {
 }
 
 impl Transmitter {
+    /// Configuration cards copy the redstone setting, never the paid network card.
+    pub(crate) fn copy_configuration(root: &Compound, destination: &mut Compound) -> Option<()> {
+        Self {
+            redstone: Self::decode(root)?.redstone,
+            ..Self::default()
+        }
+        .encode(destination)
+    }
+
     pub fn target(&self) -> Option<Location> {
         Location::decode(self.card.as_ref()?)
     }
@@ -432,5 +441,34 @@ mod tests {
         state.encode(&mut root).unwrap();
         assert_eq!(Transmitter::decode(&root).unwrap().target(), Some(location));
         assert!(Location::decode(&item).is_none());
+    }
+
+    #[test]
+    fn configuration_card_never_copies_the_installed_network_card() {
+        let location = Location {
+            dimension: "minecraft:overworld".into(),
+            position: Pos {
+                x: 10,
+                y: 64,
+                z: 20,
+            },
+        };
+        let card = Stack::parse(&location.bind(&Stack::of(CARD).unwrap()).unwrap()).unwrap();
+        let mut original = Compound::new();
+        Transmitter {
+            card: Some(card),
+            redstone: Redstone::Low,
+        }
+        .encode(&mut original)
+        .unwrap();
+        let mut copied = Compound::new();
+        Transmitter::copy_configuration(&original, &mut copied).unwrap();
+        let configuration = Transmitter::decode(&copied).unwrap();
+        assert_eq!(configuration.redstone, Redstone::Low);
+        assert!(configuration.target().is_none());
+        assert_eq!(
+            Transmitter::decode(&original).unwrap().target(),
+            Some(location)
+        );
     }
 }
