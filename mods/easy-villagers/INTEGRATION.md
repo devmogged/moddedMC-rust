@@ -69,6 +69,14 @@ Target is Easy Villagers **1.1.49+26.3** with unmodified Java 26.3 clients.
   The viewer scenario exercises blocked withdrawal with a full inventory,
   then successful withdrawal after freeing space. This is live atomicity,
   not a durable player/chunk crash journal.
+- The release boundary rejects malformed canonical named equipment before
+  spending a capsule, just as it rejects malformed legacy armor. The converter
+  regression now covers a finished cure with an online owner and full output
+  through another save/reload: ingredients and resident remain intact until
+  a slot opens, and cure gossip is applied only to the resulting capsule.
+  Source capability registration (ModTileEntities.java:47–53) ignores the
+  side, so the automation fixture now feeds the Auto Trader from above and
+  from the west before verifying the output below.
 - `trading.rs` rejects villager capsules as merchant inputs or results and
   rejects malformed/non-stackable-overflow output items before any trade
   mutates the staged inventory or villager NBT.
@@ -132,6 +140,8 @@ persisted contents and their one-shot withdrawal after restart.
   Trader has no resource handler; Farmer and Iron Farm reject inbound items;
   Breeder accepts only food from automation; Inventory Viewer exposes its
   eight inventory slots, excluding armor and villager installation.
+  Crash-durable transfers between hopper and custom block inventories still
+  require a generic cross-chunk transaction journal.
 - **Merchant UI:** A custom merchant menu and fresh offer generation after
   level-up need generic host capabilities. Demand pricing, positive universal
   reputation, manual-player trading gossip, career-level XP thresholds and
@@ -147,6 +157,8 @@ persisted contents and their one-shot withdrawal after restart.
   atomic commit and live validity context are needed for actual click/drag
   edits. Current Viewer exposes read-only inspection plus controlled in-world
   deposit/withdraw, while preserving the villager's native inventory and armor.
+  A registry-backed item equipment-slot query is also needed to replace the
+  stock armor-name mapping with full modded equipment support.
 - **Datapack loot/harvest:** Farmer supports wheat, beetroot, carrot and
   potato crop cycles; Iron Farm simulates vanilla golem loot. To be
   data-pack-faithful, host APIs must expose crop tags, block loot and

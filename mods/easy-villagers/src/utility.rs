@@ -2599,8 +2599,19 @@ mod tests {
         // ingredients twice or discard the pending cure.
         let mut machine = Machine::read(Kind::Converter, &machine.write(POS).unwrap()).unwrap();
         assert_eq!(machine.owner, Some(owner));
+        // Even the online owner cannot finish a cure into a full output.
+        machine.output = std::array::from_fn(|_| make_stack("minecraft:stone", 64));
+        let before = machine.villagers[0].clone();
+        let inputs = machine.input.clone();
+        machine.convert(20, |candidate| candidate == owner);
+        assert_eq!(machine.progress, CONVERSION_TIME);
+        assert_eq!(machine.villagers[0], before);
+        assert_eq!(machine.input, inputs);
+        let mut machine = Machine::read(Kind::Converter, &machine.write(POS).unwrap()).unwrap();
+        machine.output[0] = None;
         machine.convert(20, |candidate| candidate == owner);
         assert!(machine.villagers[0].is_none());
+        assert_eq!(machine.input, inputs);
         let cured = capsule::decode_item(machine.output[0].as_deref().unwrap()).unwrap();
         let data: Compound = fastnbt::from_bytes(&cured).unwrap();
         let Some(Value::List(gossips)) = data.get("Gossips") else {
