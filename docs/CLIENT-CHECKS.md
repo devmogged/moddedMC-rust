@@ -179,7 +179,11 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   survives restart (bot-verified while frozen at nine ticks remaining).
   The outbound deposit is held in the Frogport until its sixth tick; breaking
   its destination mid-deposit drops one exact package (both bot-verified).
-  Check the actual tongue motion and package rendering once implemented.
+  Check the actual hinged head, tongue extension, package and rigging motion,
+  approach anticipation, catch/deposit sounds and particle effects against
+  Create 6.0.10. The server-side display identities, delivery, restart
+  reconstruction and break cleanup are scenario-verified; the graphical
+  client check is pending. Manual opening and goggles application remain.
   Verify wheel model, orientation and selection feedback; moving
   package models, rendered chain links and riding are not yet implemented.
   Select both connected endpoints with the Frogport item and place it under
@@ -190,7 +194,7 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   addressed to that port and a package for the remote port. Only the remote
   package should leave, and only while the conveyor runs. Replace the chest
   with a Packager and check its finished output is collected; compare the
-  tongue and package animation with the release (animation remains pending).
+  tongue and package animation with the release (graphical check pending).
   Click both connected conveyors with a wrench to disconnect them; check the
   survival chain refund, intact travelling package drops, and that a repeated
   attempt cannot refund the same link. The release uses mid-span targeting;
