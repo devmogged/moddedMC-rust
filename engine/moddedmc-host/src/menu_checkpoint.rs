@@ -720,6 +720,10 @@ impl Journal {
         (encoded.len() <= moddedmc_api::abi::MAX_SAVED_DATA_BYTES).then_some(encoded)
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "Validate the entire untrusted journal and conservation proof before constructing a recovery decision."
+    )]
     pub fn decode(player: Uuid, encoded: &[u8]) -> Option<Self> {
         if encoded.len() > moddedmc_api::abi::MAX_SAVED_DATA_BYTES {
             return None;

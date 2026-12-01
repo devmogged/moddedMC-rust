@@ -633,10 +633,10 @@ pub fn commit_menu(raw: WorldRef, pending: &Pending, participant: Option<(String
         return false;
     }
     values.insert(key.clone(), encoded);
-    if values.len() > MAX_KEYS || encoded_size(&values) > MAX_TOTAL_BYTES {
-        return false;
-    }
-    if retire_checkpoint(&values, &key, pending).is_none() {
+    if values.len() > MAX_KEYS
+        || encoded_size(&values) > MAX_TOTAL_BYTES
+        || retire_checkpoint(&values, &key, pending).is_none()
+    {
         return false;
     }
     let Some(before) = pending.before_nbt.clone() else {
@@ -951,6 +951,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::unwrap_used,
+        reason = "invalid recovery fixture must fail the test"
+    )]
     fn recovering_a_drop_moves_ownership_to_one_durable_publication() -> std::io::Result<()> {
         let root = std::env::temp_dir().join(format!("mmc-drop-recovery-{}", uuid::Uuid::new_v4()));
         let path = root.join("moddedmc").join("saved_data.nbt");
