@@ -2216,6 +2216,9 @@ fn assign_block_display_carriers(
     reason = "install the registry, callbacks, and pack together"
 )]
 pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result<()> {
+    let _ = pumpkin_core::server::install_world_recovery_hook(
+        crate::menu_checkpoint::transfer::recover_startup,
+    );
     load_mods();
     let Pending {
         mut blocks,
@@ -4250,6 +4253,7 @@ unsafe extern "C" fn entity_change(raw: abi::EntityRef, change: *const abi::Enti
         return false;
     };
     let entity = base.get_entity();
+    let _mutation = entity.checkpoint_mutation();
     if change.mask & abi::SET_MOTION != 0 {
         let [x, y, z] = change.motion;
         if !(x.is_finite() && y.is_finite() && z.is_finite()) {
