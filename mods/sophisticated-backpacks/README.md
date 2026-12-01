@@ -139,5 +139,7 @@ Release parity checklist (unit-checked; live scenarios remain pending):
 
 The [upgrade dependency contract](UPGRADE-CONTRACT.md) specifies the remaining
 generic operations, existing SDK support and deterministic acceptance cases.
+The [release parity ledger](PARITY.md) maps every upgrade family and remaining
+feature to its queue task and acceptance case.
 
 Scenarios: `tests/scenarios/sophisticated-backpacks*.txt`.
