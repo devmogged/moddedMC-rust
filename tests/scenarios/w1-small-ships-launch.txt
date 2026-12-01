@@ -87,7 +87,7 @@ await 15 \[bot\] expect inventory ok slot 36 air 0
 cmd item replace entity captain hotbar.0 with smallships:cannon_ball 1
 await 15 Replaced a slot on captain with
 wait 1
-bot look 0 0
+bot look 90 0
 bot use-item main
 await-cmd 15 No items were found on player captain && clear captain smallships:cannon_ball 0
 wait 1

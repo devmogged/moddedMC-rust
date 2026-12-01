@@ -8,6 +8,23 @@ pub enum Ammo {
 }
 
 impl Ammo {
+    pub fn code(self) -> u8 {
+        match self {
+            Self::Ball => 0,
+            Self::Chain => 1,
+            Self::Grape => 2,
+        }
+    }
+
+    pub fn from_code(code: u8) -> Option<Self> {
+        match code {
+            0 => Some(Self::Ball),
+            1 => Some(Self::Chain),
+            2 => Some(Self::Grape),
+            _ => None,
+        }
+    }
+
     pub fn from_item(item: &str) -> Option<Self> {
         match item {
             "smallships:cannon_ball" => Some(Self::Ball),
@@ -62,30 +79,102 @@ pub fn next_velocity(velocity: [f64; 3], in_water: bool) -> [f64; 3] {
     next
 }
 
-/// Saved world-age deadline, independent of day/night and server restarts.
+/// A round is committed at ignition and remains in the gun until discharge.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+pub struct Charge {
+    pub ammo: u8,
+    pub owner: [i32; 4],
+    pub due: i64,
+    pub yaw_offset: f64,
+    pub pitch: f64,
+}
+
+impl Charge {
+    pub fn owner_uuid(&self) -> [u8; 16] {
+        let mut bytes = [0; 16];
+        for (index, word) in self.owner.iter().enumerate() {
+            bytes[index * 4..index * 4 + 4].copy_from_slice(&word.to_be_bytes());
+        }
+        bytes
+    }
+}
+
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+pub struct Gun {
+    pub next_fire: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub charge: Option<Charge>,
+}
+
+/// Legacy count/deadline migrate to occupied slots in release order.
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 pub struct CannonData {
     pub installed: u8,
     #[serde(default)]
-    pub next_fire: i64,
+    next_fire: i64,
+    #[serde(default)]
+    pub guns: Vec<Gun>,
 }
 
 impl CannonData {
+    pub fn normalize(&mut self, capacity: u8) -> bool {
+        if self.installed > capacity {
+            return false;
+        }
+        if self.guns.is_empty() {
+            self.guns = (0..self.installed)
+                .map(|_| Gun {
+                    next_fire: self.next_fire,
+                    charge: None,
+                })
+                .collect();
+            self.next_fire = 0;
+        }
+        self.guns.len() == usize::from(self.installed)
+    }
+
     pub fn install(&mut self, capacity: u8) -> bool {
-        if self.installed >= capacity {
+        if !self.normalize(capacity) || self.installed >= capacity {
             return false;
         }
         self.installed += 1;
+        self.guns.push(Gun::default());
         true
     }
 
-    pub fn ready(&self, capacity: u8, now: i64) -> bool {
-        self.installed > 0 && self.installed <= capacity && now >= self.next_fire
+    pub fn ignite(
+        &mut self,
+        capacity: u8,
+        right: bool,
+        now: i64,
+        available: u32,
+        mut charge: impl FnMut() -> Charge,
+    ) -> u32 {
+        if !self.normalize(capacity) {
+            return 0;
+        }
+        let mut used = 0;
+        for (slot, gun) in self.guns.iter_mut().enumerate() {
+            if used == available {
+                break;
+            }
+            if (slot % 2 == 0) == right && gun.charge.is_none() && now >= gun.next_fire {
+                gun.charge = Some(charge());
+                used += 1;
+            }
+        }
+        used
     }
+}
 
-    pub fn mark_fired(&mut self, now: i64) {
-        self.next_fire = now.saturating_add(75);
-    }
+/// Minecraft's positive yaw points to the ship's right from its forward
+/// heading. Straight ahead/behind select the left side, as in the release.
+pub fn broadside(ship_yaw: f64, look_yaw: f64, pitch: f64) -> (bool, f64, f64) {
+    let relative = (look_yaw - ship_yaw + 180.).rem_euclid(360.) - 180.;
+    let right = relative > 0. && relative < 180.;
+    let side = if right { 90. } else { -90. };
+    let offset = (relative - side + 180.).rem_euclid(360.) - 180.;
+    (right, offset.clamp(-10., 10.), pitch.clamp(-30., 10.))
 }
 
 #[cfg(test)]
@@ -135,21 +224,48 @@ mod tests {
     }
 
     #[test]
-    fn cannon_capacity_and_shared_reload_survive_save() {
+    fn cannon_capacity_and_independent_fuses_survive_save() {
         let mut data = CannonData::default();
         assert!(!data.install(0));
-        assert!(!data.ready(4, 100));
-        assert!(data.install(2));
-        assert!(data.install(2));
-        assert!(!data.install(2));
-        assert!(data.ready(2, 100));
-        data.mark_fired(100);
+        for _ in 0..4 {
+            assert!(data.install(4));
+        }
+        assert!(!data.install(4));
+        let charge = || Charge {
+            ammo: 0,
+            owner: [1, 2, 3, 4],
+            due: 110,
+            yaw_offset: 0.,
+            pitch: 0.,
+        };
+        assert_eq!(data.ignite(4, true, 100, 2, charge), 2);
+        assert_eq!(data.ignite(4, true, 100, 2, charge), 0);
+        assert_eq!(data.ignite(4, false, 100, 1, charge), 1);
         let bytes = fastnbt::to_bytes(&data).unwrap();
-        let restored: CannonData = fastnbt::from_bytes(&bytes).unwrap();
-        assert_eq!(restored.installed, 2);
-        assert!(!restored.ready(2, 174));
-        assert!(restored.ready(2, 175));
-        assert!(!restored.ready(1, 175));
-        assert!(!restored.ready(0, 175));
+        let mut restored: CannonData = fastnbt::from_bytes(&bytes).unwrap();
+        assert_eq!(restored.installed, 4);
+        assert_eq!(restored.guns[0].charge.as_ref().unwrap().due, 110);
+        assert!(restored.guns[3].charge.is_none());
+        restored.guns[0].charge = None;
+        restored.guns[0].next_fire = 185;
+        assert_eq!(restored.ignite(4, true, 184, 1, charge), 0);
+        assert_eq!(restored.ignite(4, true, 185, 1, charge), 1);
+        assert_eq!(restored.ignite(1, false, 185, 1, charge), 0);
+    }
+
+    #[test]
+    fn old_shared_deadline_migrates_and_aim_is_bounded() {
+        let mut data = CannonData {
+            installed: 2,
+            next_fire: 175,
+            guns: vec![],
+        };
+        assert!(data.normalize(4));
+        assert!(data.guns.iter().all(|gun| gun.next_fire == 175));
+        assert!(data.install(4));
+        assert_eq!(data.guns[2].next_fire, 0);
+        assert_eq!(broadside(0., 0., 0.), (false, 10., 0.));
+        assert_eq!(broadside(350., 80., -45.), (true, 0., -30.));
+        assert_eq!(broadside(0., -90., 45.), (false, 0., 10.));
     }
 }

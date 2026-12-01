@@ -18,9 +18,17 @@ uses stock Minecraft item models and block displays, not upstream code or assets
   from passenger order), jump edge or helm interaction to toggle sail,
   forward/back to adjust propulsion, left/right to steer. A guest can take a
   vacant helm by deliberately boarding again.
-* Cannon installation using the held cannon while at the helm; solid, chained
-  and grape ammunition fire controlled projectiles. Installed count and shared
-  reload deadline persist. Swept living impacts use the release's damage
+* Temporary cannon installation using the held cannon while at the helm;
+  occupied slots alternate starboard and port in release order. The helm's
+  held ammunition lights all ready guns on the aimed side, limited by the
+  held count. A round is committed per gun, with a 10–19 game tick fuse
+  and independent 75-tick reload after discharge. Legacy shared deadlines
+  migrate to every previously installed slot. Pending rounds and deadlines
+  persist; a missing shooter or failed spawn retains the charge for retry
+  without another inventory debit. The stock aim is captured when ignited
+  and applied relative to the hull at discharge (no companion aim packets).
+  Solid, chained and grape ammunition fire from the release's mount and
+  barrel geometry. Swept living impacts use the release's damage
   (37.5, 25, 15 per pellet respectively), speeds (2.6, 1.95, 1.56),
   drag (0.99), gravity (0.06) and reload time (75 ticks). Grape fires six
   pellets with wider spread on the five secondary pellets. The pellets expire
@@ -39,13 +47,41 @@ The projectile sweep only targets living entities, preventing native actor hull
 damage. There are no companion models or custom key bindings yet. Hull dimensions
 and sampled collision are approximations, water-only placement omits vanilla
 land launch and full buoyancy; wind, biome/cargo speed penalties, automatic
-mob boarding, fixed seats, seat switching, cargo menus, individual cannon stations,
-fuse timing, hull/mast-specific ammo impacts, block destruction, fine-grain powder,
+mob boarding, fixed seats, seat switching, cargo menus, individual gunner stations,
+hold-first ammo selection, hull/mast-specific ammo impacts, block destruction, fine-grain powder,
 ground cannons, sail dyes/banners/shields, sails/hull damage and repair,
 leashing, ship upgrades, dockyard, recipes, loot, sounds and animations remain.
 The release mounts cannons through dockyard work; field installation is a
 temporary shortcut until that system exists. Dyeing an actor needs a held-stack
 interaction with the actual hand, which the native actor callback lacks.
 The hull health field is persisted but does not yet implement a damage system.
+
+## December 1 static verification slice
+
+Release evidence: `Cannonable.java:49-96,188-233` defines slot occupancy,
+alternating hull slot layouts and driver volleys; `ShipCannon.java:68-109,123-157,205-215`
+defines broadside direction, mount origin and one round per ignition;
+`Cannon.java:158-192` sets fuse and reload; `CannonGeometry.java:19-38,64-100`
+defines scale and muzzle. The six armed hull classes supply the mount pairs
+and heights. Ammo, hull and seat scenarios aim at the installed right gun;
+ammo also asserts an empty broadside consumes nothing, two ready right guns
+consume exactly two rounds, and the left gun can fire during right reload.
+Rust formatting and scenario syntax only this wave; build/live evidence pending.
+
+Multiplayer blocker: the host's `start_riding` in `engine/moddedmc-host/src/entities.rs`
+passes `force` through its preliminary checks but calls Pumpkin's non-forced
+`add_passenger`. Pumpkin's `EntityBase::max_passengers` defaults to one and
+the Interaction carrier has no override. The generic forced-passenger path
+must be honored, or carrier capacity made explicit; the mod still enforces
+its own hull capacity. The seat scenario checks both real bots are mounted
+before testing the guest's lack of implicit helm authority. Static trace
+only; fresh multiplayer reproduction requires the coordinator's runtime wave.
+
+The charge is saved before the held-stack callback shrinks ammunition, as
+with prior field installation. That is not a crash-atomic cross-inventory
+transaction; the block-entity player transaction interface does not cover
+native actors. A committed charge remains pending until the original shooter
+UUID resolves in the ship's world, including after restart. Full gunner
+seat assignments, docking and cargo remain dependent on generic support.
 
 No ABI fields or engine changes in this slice.

@@ -3,7 +3,7 @@ mod ammo;
 mod seats;
 mod ship;
 
-use ammo::{Ammo, CannonData, next_velocity};
+use ammo::{Ammo, CannonData, Charge, broadside, next_velocity};
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
     abi::{ENTITY_LIVING, EntityChange, PLAYER_INPUT_JUMP, PLAYER_INPUT_SNEAK, Pos, SET_YAW},
@@ -304,14 +304,16 @@ fn item_use(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     let Some(player) = ctx.player else {
         return ItemUseResult::Handled;
     };
-    let success = if kit {
-        aimed_water(ctx.world, player)
-            .is_some_and(|point| launch(ctx.world, player, ctx.item, point))
+    let used = if kit {
+        u32::from(
+            aimed_water(ctx.world, player)
+                .is_some_and(|point| launch(ctx.world, player, ctx.item, point)),
+        )
     } else {
         cannon_use(ctx, player)
     };
-    if success && !ctx.creative {
-        ctx.stack.shrink(1);
+    if used > 0 && !ctx.creative {
+        ctx.stack.shrink(used);
     }
     ItemUseResult::Handled
 }
@@ -435,6 +437,7 @@ fn actor_event(event: Event<'_>) -> bool {
             if let Ok(bytes) = serde_json::to_vec(&ship) {
                 actor.set_data(&bytes);
             }
+            discharge(api, event.world, actor.entity, &ship);
         }
         _ => {}
     }
@@ -549,109 +552,168 @@ struct Shot {
     age: u16,
     ammo: Ammo,
 }
-fn cannon_use(ctx: &ItemUse<'_>, player: Entity<'_>) -> bool {
-    let Some(api) = API.get() else { return false };
+fn cannon_use(ctx: &ItemUse<'_>, player: Entity<'_>) -> u32 {
+    let Some(api) = API.get() else { return 0 };
     let Some(vehicle) = player.vehicle() else {
-        return false;
+        return 0;
     };
     let Some((kind, uuid)) = LIVE.lock().unwrap().get(&vehicle).map(|l| (l.kind, l.uuid)) else {
-        return false;
+        return 0;
     };
     let Some(pr) = profile(kind) else {
-        return false;
+        return 0;
     };
     let _guard = SHIP_ACTION_LOCK.lock().unwrap();
     api.entities
         .with_entity(ctx.world, vehicle, |entity| {
             if api.mobs.uuid(entity) != Some(uuid) {
-                return false;
+                return 0;
             }
             let passengers = api.mobs.passengers(entity);
             let (_, driver) = current_seats(api, ctx.world, entity, &passengers);
             if driver != Some(player.id()) {
-                return false;
+                return 0;
             }
             let mut data = cannons(entity);
             if ctx.item == "smallships:cannon" {
-                if !data.install(pr.cannons) {
-                    return false;
+                if passengers.len() >= pr.seats.saturating_sub(usize::from(data.installed))
+                    || !data.install(pr.cannons)
+                {
+                    return 0;
                 }
-                return fastnbt::to_bytes(&data)
-                    .is_ok_and(|bytes| entity.set_data(CANNON_DATA, &bytes));
-            }
-            let Some(ammo) = Ammo::from_item(ctx.item) else {
-                return false;
-            };
-            let Some(now) = ctx.world.game_time() else {
-                return false;
-            };
-            if !data.ready(pr.cannons, now) {
-                return false;
-            }
-            let (Some(view), Some(dimension), Some(owner_uuid)) = (
-                player.view(),
-                ctx.world.dimension_id(),
-                api.mobs.uuid(player),
-            ) else {
-                return false;
-            };
-            let yaw = f64::from(view.yaw).to_radians();
-            let pitch = f64::from(view.pitch).to_radians();
-            let direction = [
-                -yaw.sin() * pitch.cos(),
-                -pitch.sin(),
-                yaw.cos() * pitch.cos(),
-            ];
-            let pos = [
-                view.position[0] + direction[0] * 2.,
-                view.position[1] + 1.5 + direction[1] * 2.,
-                view.position[2] + direction[2] * 2.,
-            ];
-            let velocities = ammo.velocities(direction, &mut rand::rng());
-            let mut shots = SHOTS.lock().unwrap();
-            if shots.len() + velocities.len() > 256 {
-                return false;
-            }
-            let mut spawned = Vec::with_capacity(velocities.len());
-            for velocity in velocities {
-                let Some(id) = api.mobs.spawn_controlled_projectile(
-                    ctx.world,
-                    "minecraft:snowball",
-                    player.id(),
-                    pos,
-                    velocity,
-                ) else {
-                    for (id, _) in spawned {
-                        api.entities.with_entity(ctx.world, id, |p| p.discard());
-                    }
-                    return false;
-                };
-                spawned.push((id, velocity));
-            }
-            data.mark_fired(now);
-            if !fastnbt::to_bytes(&data).is_ok_and(|bytes| entity.set_data(CANNON_DATA, &bytes)) {
-                for (id, _) in spawned {
-                    api.entities.with_entity(ctx.world, id, |p| p.discard());
-                }
-                return false;
-            }
-            for (id, velocity) in spawned {
-                shots.insert(
-                    id,
-                    Shot {
-                        dimension,
-                        owner: player.id(),
-                        owner_uuid,
-                        ship: vehicle,
-                        velocity,
-                        age: 0,
-                        ammo,
-                    },
+                return u32::from(
+                    fastnbt::to_bytes(&data)
+                        .is_ok_and(|bytes| entity.set_data(CANNON_DATA, &bytes)),
                 );
             }
-            true
+            let Some(ammo) = Ammo::from_item(ctx.item) else {
+                return 0;
+            };
+            let Some(now) = ctx.world.game_time() else {
+                return 0;
+            };
+            let (Some(view), Some(hull), Some(owner_uuid)) =
+                (player.view(), entity.view(), api.mobs.uuid(player))
+            else {
+                return 0;
+            };
+            let (right, yaw_offset, pitch) = broadside(
+                f64::from(hull.yaw),
+                f64::from(view.yaw),
+                f64::from(view.pitch),
+            );
+            let owner = std::array::from_fn(|i| {
+                i32::from_be_bytes(owner_uuid[i * 4..i * 4 + 4].try_into().unwrap())
+            });
+            let available = if ctx.creative {
+                u32::MAX
+            } else {
+                ctx.stack.count()
+            };
+            let used = data.ignite(pr.cannons, right, now, available, || Charge {
+                ammo: ammo.code(),
+                owner,
+                due: now.saturating_add(rand::random_range(10..20)),
+                yaw_offset,
+                pitch,
+            });
+            if used > 0
+                && fastnbt::to_bytes(&data).is_ok_and(|bytes| entity.set_data(CANNON_DATA, &bytes))
+            {
+                used
+            } else {
+                0
+            }
         })
-        .unwrap_or(false)
+        .unwrap_or(0)
+}
+
+/// The saved charge is removed only after every projectile has spawned and
+/// the reload deadline is saved. Unavailable shooters and failed spawns
+/// leave the committed charge in the barrel, without a second inventory debit.
+fn discharge(api: &Interfaces, world: World<'_>, entity: Entity<'_>, ship: &Ship) {
+    let (Some(now), Some(dimension), Some(view), Some(pr)) = (
+        world.game_time(),
+        world.dimension_id(),
+        entity.view(),
+        profile(ship.kind),
+    ) else {
+        return;
+    };
+    let mut data = cannons(entity);
+    if !data.normalize(pr.cannons) {
+        return;
+    }
+    for slot in 0..data.guns.len() {
+        let Some(charge) = data.guns[slot].charge.clone().filter(|c| now >= c.due) else {
+            continue;
+        };
+        let Some(ammo) = Ammo::from_code(charge.ammo) else {
+            continue;
+        };
+        let owner_uuid = charge.owner_uuid();
+        let Some(owner) = api.mobs.by_uuid(world, &owner_uuid) else {
+            continue;
+        };
+        let Some((pos, direction)) = ship::muzzle(
+            ship.kind,
+            slot,
+            view.position,
+            f64::from(view.yaw),
+            charge.yaw_offset,
+            charge.pitch,
+        ) else {
+            continue;
+        };
+        let velocities = ammo.velocities(direction, &mut rand::rng());
+        let mut shots = SHOTS.lock().unwrap();
+        if shots.len() + velocities.len() > 256 {
+            continue;
+        }
+        let mut spawned = Vec::with_capacity(velocities.len());
+        for velocity in velocities {
+            let Some(id) = api.mobs.spawn_controlled_projectile(
+                world,
+                "minecraft:snowball",
+                owner,
+                pos,
+                velocity,
+            ) else {
+                break;
+            };
+            spawned.push((id, velocity));
+        }
+        let complete = spawned.len() == if ammo == Ammo::Grape { 6 } else { 1 };
+        let old_deadline = data.guns[slot].next_fire;
+        if complete {
+            data.guns[slot].charge = None;
+            data.guns[slot].next_fire = now.saturating_add(75);
+        }
+        if !complete
+            || !fastnbt::to_bytes(&data).is_ok_and(|bytes| entity.set_data(CANNON_DATA, &bytes))
+        {
+            data.guns[slot].charge = Some(charge);
+            data.guns[slot].next_fire = old_deadline;
+            for (id, _) in spawned {
+                api.entities.with_entity(world, id, |p| p.discard());
+            }
+            continue;
+        }
+        for (id, velocity) in spawned {
+            shots.insert(
+                id,
+                Shot {
+                    dimension,
+                    owner,
+                    owner_uuid,
+                    ship: entity.id(),
+                    velocity,
+                    age: 0,
+                    ammo,
+                },
+            );
+        }
+    }
 }
 
 fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {

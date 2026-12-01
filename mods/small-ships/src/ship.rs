@@ -58,6 +58,61 @@ pub fn profile(kind: usize) -> Option<Profile> {
     })
 }
 
+/// Released gun mount pairs, in slot order (right then left).
+pub fn muzzle(
+    kind: usize,
+    slot: usize,
+    position: [f64; 3],
+    yaw: f64,
+    offset: f64,
+    pitch: f64,
+) -> Option<([f64; 3], [f64; 3])> {
+    let (mounts, height, height_offset): (&[[f64; 3]], _, _) = match kind {
+        0 => (&[[1.4, 0.2, 0.6], [-0.6, 0.2, 0.6]], 3.1, 0.5),
+        1 => (
+            &[[1.4, -0.1, 0.75], [-0.1, -0.1, 0.85], [-1.5, -0.1, 0.75]],
+            2.7,
+            -0.25,
+        ),
+        2 => (&[[-1.2, 0., 0.6]], 3.15, 0.25),
+        3 => (&[[1.4, 0.4, 0.6], [-0.6, 0.4, 0.6]], 2.5, 0.25),
+        5 => (&[[0.75, 0.46, 0.8], [-1.3, 0.46, 0.8]], 2.15, 0.25),
+        6 => (
+            &[
+                [0.7, 1., 1.5],
+                [-1.05, 1., 1.5],
+                [1.6, 0.1, 1.2],
+                [-0.2, 0.1, 1.5],
+                [-1.9, 0.1, 1.2],
+            ],
+            2.7,
+            0.25,
+        ),
+        _ => return None,
+    };
+    let [along, vertical, across] = *mounts.get(slot / 2)?;
+    let side = if slot % 2 == 0 { 1. } else { -1. };
+    let hull_yaw = yaw.to_radians();
+    let gun_yaw = (yaw + 90. * side + offset).to_radians();
+    let pitch = pitch.to_radians();
+    let direction = [
+        -gun_yaw.sin() * pitch.cos(),
+        -pitch.sin(),
+        gun_yaw.cos() * pitch.cos(),
+    ];
+    let pivot = [
+        position[0] + 1.3 * (hull_yaw.sin() * along - hull_yaw.cos() * across * side)
+            - gun_yaw.sin() * 0.195,
+        position[1] + height + 1.3 * (vertical - height_offset) - 0.63375,
+        position[2] - 1.3 * (hull_yaw.cos() * along + hull_yaw.sin() * across * side)
+            + gun_yaw.cos() * 0.195,
+    ];
+    Some((
+        std::array::from_fn(|i| pivot[i] + direction[i] * 1.0775),
+        direction,
+    ))
+}
+
 pub fn parse_item(item: &str) -> Option<(usize, usize)> {
     let (wood, kind) = item.strip_prefix("smallships:")?.rsplit_once('_')?;
     Some((
@@ -182,6 +237,24 @@ impl Ship {
 mod tests {
     use super::*;
     use moddedmc_api::abi::{PLAYER_INPUT_BACKWARD, PLAYER_INPUT_FORWARD};
+
+    #[test]
+    fn release_mounts_face_opposite_sides_and_follow_hull_heading() {
+        for kind in 0..TYPES.len() {
+            let capacity = usize::from(profile(kind).unwrap().cannons);
+            for slot in (0..capacity).step_by(2) {
+                let (right, right_dir) = muzzle(kind, slot, [0.; 3], 0., 0., 0.).unwrap();
+                let (left, left_dir) = muzzle(kind, slot + 1, [0.; 3], 0., 0., 0.).unwrap();
+                assert!(right[0] < 0. && left[0] > 0.);
+                assert!((right[0] + left[0]).abs() < 1e-9);
+                assert!((right[1] - left[1]).abs() < 1e-9);
+                assert!(right_dir[0] < -0.99 && left_dir[0] > 0.99);
+                let (_, turned) = muzzle(kind, slot, [0.; 3], 90., 0., -30.).unwrap();
+                assert!(turned[2] < -0.8 && turned[1] > 0.49);
+            }
+            assert!(muzzle(kind, capacity, [0.; 3], 0., 0., 0.).is_none());
+        }
+    }
 
     #[test]
     fn item_ids_cover_the_release_and_reject_unknown_woods() {
