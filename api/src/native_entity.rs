@@ -91,6 +91,28 @@ impl Actor<'_> {
         usize::try_from(unsafe { (table.passenger_seat)(self.raw, passenger_id) }).ok()
     }
 
+    pub fn switch_seat(self, passenger_id: i32, seat: usize) -> bool {
+        let Some(table) = SEATS.get() else {
+            return false;
+        };
+        // SAFETY: the actor is borrowed for this call.
+        unsafe { (table.switch_seat)(self.raw, passenger_id, seat) }
+    }
+
+    /// Set one exact dismount offset per seat, or clear the override with an empty slice.
+    pub fn set_seat_dismounts(self, offsets: &[[f64; 3]]) -> bool {
+        let Some(table) = SEATS.get() else {
+            return false;
+        };
+        // SAFETY: Vec3 has one repr(C) array field; the slice is borrowed for this call.
+        unsafe { (table.seat_dismounts)(self.raw, offsets.as_ptr().cast(), offsets.len()) }
+    }
+
+    /// Entity-relative hit in world axes, present during a positioned use callback.
+    pub fn clicked_hit(self) -> Option<[f64; 3]> {
+        Actors(self.table).clicked_hit(self.entity)
+    }
+
     pub fn data(self) -> Option<Vec<u8>> {
         Actors(self.table).data(self.entity)
     }
@@ -150,6 +172,14 @@ impl Actors {
         let table = unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;
         let _ = SEATS.set(table);
         Ok(())
+    }
+
+    /// Read the exact click in either an actor event or held-item use callback.
+    pub fn clicked_hit(self, actor: Entity<'_>) -> Option<[f64; 3]> {
+        let table = SEATS.get()?;
+        let mut hit = abi::Vec3::default();
+        // SAFETY: the entity and output are borrowed for this call.
+        unsafe { (table.clicked_hit)(actor.raw(), &raw mut hit) }.then_some(hit.0)
     }
 
     /// Read a native actor's saved payload from a borrowed entity, including in

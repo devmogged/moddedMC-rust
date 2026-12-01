@@ -907,6 +907,15 @@ Riders keep their indices when other passengers mount or dismount.
 `Actor::mount_seat` selects an explicit vacant index (occupied and out-of-range
 indices are rejected), while ordinary mounting uses the first vacant index.
 `Actor::passenger_seat` returns the assigned index for a direct passenger.
+`Actor::switch_seat` moves a mounted rider to a vacant seat without reordering
+passengers. `Actor::set_seat_dismounts` accepts one exact yaw-relative point per
+seat (or an empty slice to clear it); the host uses it if the standing rider's
+bounding box is collision-free and inside the world border, otherwise it uses
+the ordinary safe dismount candidates and vanilla fallback.
+`Actor::clicked_hit` (also `Actors::clicked_hit(entity)` in held-item
+callbacks) returns the finite client hit coordinates relative to the actor's
+origin in world axes, before yaw rotation. It returns none outside the
+positioned interaction, including interactions without a hit vector.
 
 `tests/scenarios/abi-native-entity.txt` covers use, chunk unload and load,
 clean restart, the two stock models, and permanent removal.
