@@ -30,6 +30,13 @@ returns to the parent page. Child identity initialization and the parent slot
 update are saved together. All child writes revalidate that exact parent slot
 and the parent's Inception upgrade. A carrier must contain exactly one backpack;
 malformed stacked carriers cannot open storage or be inserted as children.
+Hand use, key opening, nested selection and shaped tier crafting distinguish
+absent identity metadata from malformed metadata. Only absence permits a
+new identity; zero, empty, wrong-type or wrong-length identities are rejected
+without overwriting them. Key opening skips malformed carriers.
+Hand use reads the full stack through the existing interaction BlockUse
+extension. An explicitly removed custom-data component can be initialized
+without leaving a conflicting removal marker.
 Legacy invalid nested carriers can be extracted individually even when other
 invalid carriers remain; new insertions must still pass every nesting check.
 Previously corrupted bags containing descendants cannot be newly nested.

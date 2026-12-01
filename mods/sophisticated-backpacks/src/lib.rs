@@ -257,8 +257,8 @@ impl Store {
             return None;
         }
         let raw = root.items.get(parent.slot)?.clone()?;
-        let tier = single_bag_tier(&raw)?;
-        if let Some((id, _)) = stack_bag(&raw) {
+        let (tier, identity) = carrier(&raw)?;
+        if let Identity::Existing(id) = identity {
             return self
                 .accessible(id, tier, Some(parent))
                 .then_some((id, tier, parent, false));
@@ -314,12 +314,15 @@ impl Store {
             if !item_id(raw).is_some_and(|id| tier(&id).is_some()) {
                 continue;
             }
-            if !bag.has_inception() || single_bag_tier(raw).is_none() {
+            let Some((child_tier, identity)) = carrier(raw) else {
+                return false;
+            };
+            if !bag.has_inception() {
                 return false;
             }
             // An unopened bag has no identity yet. An initialized child must be
             // distinct, backed by saved data, and not itself an Inception bag.
-            if let Some((child, child_tier)) = stack_bag(raw) {
+            if let Identity::Existing(child) = identity {
                 if child == ctx.bag
                     || proposed.items.iter().enumerate().any(|(other, raw)| {
                         other != index
@@ -341,8 +344,6 @@ impl Store {
                 {
                     return false;
                 }
-            } else if custom_data(raw).is_some_and(|c| c.contains_key("moddedmc:data")) {
-                return false;
             }
         }
         true
@@ -499,6 +500,7 @@ fn item_id(bytes: &[u8]) -> Option<String> {
     Some(id)
 }
 fn stack_bag(bytes: &[u8]) -> Option<(u64, u8)> {
+    // Extract references even from invalid carriers, for duplicate detection.
     let tier = tier(&item_id(bytes)?)?;
     let Value::ByteArray(raw) = custom_data(bytes)?.remove("moddedmc:data")? else {
         return None;
@@ -519,12 +521,50 @@ fn single_item_id(bytes: &[u8]) -> Option<String> {
 fn single_bag_tier(bytes: &[u8]) -> Option<u8> {
     tier(&single_item_id(bytes)?)
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Identity {
+    Fresh,
+    Existing(u64),
+}
+// Absence alone permits initialization. Invalid metadata is not absence.
+fn carrier(bytes: &[u8]) -> Option<(u8, Identity)> {
+    let tier = single_bag_tier(bytes)?;
+    let fields = stack_fields(bytes)?;
+    let Some(components) = fields.get("components") else {
+        return Some((tier, Identity::Fresh));
+    };
+    let Value::Compound(components) = components else {
+        return None;
+    };
+    let custom = components.get("minecraft:custom_data");
+    if let Some(removed) = components.get("!minecraft:custom_data")
+        && (custom.is_some() || !matches!(removed, Value::Compound(fields) if fields.is_empty()))
+    {
+        return None;
+    }
+    let Some(custom) = custom else {
+        return Some((tier, Identity::Fresh));
+    };
+    let Value::Compound(custom) = custom else {
+        return None;
+    };
+    match custom.get("moddedmc:data") {
+        None => Some((tier, Identity::Fresh)),
+        Some(Value::ByteArray(raw)) => {
+            let data: Vec<u8> = raw.iter().map(|v| *v as u8).collect();
+            Some((tier, Identity::Existing(decode_id(&data)?)))
+        }
+        _ => None,
+    }
+}
 fn is_inception(bytes: &[u8]) -> bool {
     single_item_id(bytes).as_deref() == Some(INCEPTION)
 }
 fn single_bag(bytes: &[u8]) -> Option<(u64, u8)> {
-    single_bag_tier(bytes)?;
-    stack_bag(bytes)
+    let (tier, Identity::Existing(id)) = carrier(bytes)? else {
+        return None;
+    };
+    Some((id, tier))
 }
 fn custom_data(bytes: &[u8]) -> Option<HashMap<String, Value>> {
     let mut fields = stack_fields(bytes)?;
@@ -552,10 +592,8 @@ fn finish_tier(finish: &Finish<'_>) -> Option<Finished> {
         .filter(|s| item_id(s).is_some_and(|id| tier(&id).is_some()));
     let source = *inputs.next()?;
     if inputs.next().is_some()
-        || single_bag_tier(source) != Some(old)
-        || single_bag_tier(finish.result) != Some(new)
-        || custom_data(source).is_some_and(|c| c.contains_key("moddedmc:data"))
-            && stack_bag(source).is_none()
+        || carrier(source)?.0 != old
+        || carrier(finish.result) != Some((new, Identity::Fresh))
     {
         return None;
     }
@@ -672,7 +710,7 @@ fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
         // explicit exception governed by Inception.
         !id.strip_prefix("minecraft:")
             .is_some_and(|id| id == "shulker_box" || id.ends_with("_shulker_box"))
-            && (tier(&id).is_none() || (ctx.inception && single_bag_tier(stack).is_some()))
+            && (tier(&id).is_none() || (ctx.inception && carrier(stack).is_some()))
     }
 }
 fn route(context: &[u8], stack: &[u8]) -> u64 {
@@ -1016,15 +1054,18 @@ fn use_item(event: &mut UseItem<'_>) -> UseResult {
     let Some(owner) = Owner::capture(entity) else {
         return UseResult::Fail;
     };
-    if event.stack.count() != 1 {
+    let Some(raw) = event.stack.read() else {
+        return UseResult::Fail;
+    };
+    let Some((actual_tier, identity)) = carrier(&raw) else {
+        return UseResult::Fail;
+    };
+    if event.stack.count() != 1 || actual_tier != tier {
         return UseResult::Fail;
     }
-    let id = match event.stack.data() {
-        Some(data) if !data.is_empty() => match decode_id(&data) {
-            Some(id) => id,
-            None => return UseResult::Fail,
-        },
-        _ => {
+    let id = match identity {
+        Identity::Existing(id) => id,
+        Identity::Fresh => {
             let Some(id) = allocate(event.world, tier) else {
                 return UseResult::Fail;
             };
@@ -1043,7 +1084,7 @@ fn first_openable_bag<T>(at: impl FnMut(u32) -> Option<T>) -> Option<T> {
 }
 fn with_new_identity(raw: &[u8], id: u64) -> Option<Vec<u8>> {
     let mut fields = stack_fields(raw)?;
-    if id == 0 || fields.get("count") != Some(&Value::Int(1)) || tier(&item_id(raw)?).is_none() {
+    if id == 0 || carrier(raw)?.1 != Identity::Fresh {
         return None;
     }
     let Value::Compound(components) = fields
@@ -1052,15 +1093,14 @@ fn with_new_identity(raw: &[u8], id: u64) -> Option<Vec<u8>> {
     else {
         return None;
     };
+    // An explicit removal is replaced by the new custom data component.
+    components.remove("!minecraft:custom_data");
     let Value::Compound(custom) = components
         .entry("minecraft:custom_data".into())
         .or_insert_with(|| Value::Compound(HashMap::new()))
     else {
         return None;
     };
-    if custom.contains_key("moddedmc:data") {
-        return None;
-    }
     custom.insert(
         "moddedmc:data".into(),
         Value::ByteArray(fastnbt::ByteArray::new(
@@ -1076,14 +1116,14 @@ fn key_action(world: World<'_>, player: Entity<'_>, _: &str, phase: u8) {
     let Some(owner) = Owner::capture(player) else {
         return;
     };
-    let Some((slot, raw, tier)) = first_openable_bag(|slot| {
+    let Some((slot, raw, tier, identity)) = first_openable_bag(|slot| {
         let raw = player.player_inventory_stack(slot)?;
-        let tier = single_bag_tier(&raw)?;
-        Some((slot, raw, tier))
+        let (tier, identity) = carrier(&raw)?;
+        Some((slot, raw, tier, identity))
     }) else {
         return;
     };
-    if let Some((bag, _)) = stack_bag(&raw) {
+    if let Identity::Existing(bag) = identity {
         queue_root(world, owner, bag, tier);
         return;
     }
@@ -1095,9 +1135,6 @@ fn key_action(world: World<'_>, player: Entity<'_>, _: &str, phase: u8) {
         if let Some(player) = player.as_player() {
             player.action_bar("Open a new equipped backpack in your hand first.");
         }
-        return;
-    }
-    if with_new_identity(&raw, 1).is_none() {
         return;
     }
     let Some(bag) = allocate(world, tier) else {
@@ -1151,6 +1188,7 @@ impl Mod for Backpacks {
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
         interaction::require()?.require_extension(InteractionExtension::ImmediateItemUse)?;
+        interaction::require()?.require_extension(InteractionExtension::BlockUse)?;
         items::require_defaults()?;
         player_actions::require()?;
         let menus = inventory_menu::require_managed()?;
@@ -1323,6 +1361,139 @@ mod tests {
         assert!(with_new_identity(&marker("minecraft:stone").unwrap(), 43).is_none());
         fields.insert("count".into(), Value::Int(2));
         assert!(with_new_identity(&fastnbt::to_bytes(&fields).unwrap(), 43).is_none());
+    }
+    #[test]
+    fn malformed_identity_cannot_be_opened_nested_or_crafted() {
+        let id = "sophisticatedbackpacks:backpack";
+        let child = identified(id, 2);
+        let output = marker("sophisticatedbackpacks:copper_backpack").unwrap();
+        let mut root = Bag::new(0);
+        root.upgrades[0] = marker(INCEPTION);
+        let mut store = Store::default();
+        store.bags.insert(1, root);
+        store.bags.insert(2, Bag::new(0));
+        let ctx = Context {
+            bag: 1,
+            owner: owner(7),
+            tier: 0,
+            page: 0,
+            menu: 1,
+            slots: 27,
+            inception: true,
+            parent: None,
+        };
+        let selector = Context {
+            page: SELECTOR,
+            ..ctx
+        };
+        let mut invalid = Vec::new();
+        for data in [
+            Value::ByteArray(fastnbt::ByteArray::new(vec![])),
+            Value::ByteArray(fastnbt::ByteArray::new(vec![0; 8])),
+            Value::ByteArray(fastnbt::ByteArray::new(vec![1; 7])),
+            Value::ByteArray(fastnbt::ByteArray::new(vec![1; 9])),
+            Value::String("not an identity".into()),
+        ] {
+            let mut fields = stack_fields(&child).unwrap();
+            let Value::Compound(components) = fields.get_mut("components").unwrap() else {
+                panic!("missing components");
+            };
+            let Value::Compound(custom) = components.get_mut("minecraft:custom_data").unwrap()
+            else {
+                panic!("missing custom data");
+            };
+            custom.insert("moddedmc:data".into(), data);
+            invalid.push(fastnbt::to_bytes(&fields).unwrap());
+        }
+        let mut fields = stack_fields(&child).unwrap();
+        fields.insert("components".into(), Value::Int(1));
+        invalid.push(fastnbt::to_bytes(&fields).unwrap());
+        let mut fields = stack_fields(&child).unwrap();
+        let Value::Compound(components) = fields.get_mut("components").unwrap() else {
+            panic!("missing components");
+        };
+        components.insert("minecraft:custom_data".into(), Value::Int(1));
+        invalid.push(fastnbt::to_bytes(&fields).unwrap());
+        let mut fields = stack_fields(&child).unwrap();
+        let Value::Compound(components) = fields.get_mut("components").unwrap() else {
+            panic!("missing components");
+        };
+        components.insert(
+            "!minecraft:custom_data".into(),
+            Value::Compound(HashMap::new()),
+        );
+        let conflicting = fastnbt::to_bytes(&fields).unwrap();
+        assert_eq!(stack_bag(&conflicting), Some((2, 0)));
+        assert!(!unique_carrier([child.clone(), conflicting.clone()], 2, 0));
+        invalid.push(conflicting);
+        for raw in invalid {
+            assert_eq!(carrier(&raw), None);
+            assert_eq!(
+                first_openable_bag(|slot| match slot {
+                    38 => carrier(&raw),
+                    40 => carrier(&child),
+                    _ => None,
+                }),
+                Some((0, Identity::Existing(2)))
+            );
+            assert!(with_new_identity(&raw, 3).is_none());
+            assert!(!accepts_item(ctx, 0, &raw));
+            assert!(
+                finish_tier(&Finish {
+                    recipe: TIER_RECIPES[0],
+                    grid: vec![&raw],
+                    result: &output,
+                })
+                .is_none()
+            );
+            let mut page = vec![None; 27];
+            page[0] = Some(raw.clone());
+            assert!(!store.valid_change(ctx, &page));
+            store.bags.get_mut(&1).unwrap().items[0] = Some(raw);
+            let before = serde_json::to_vec(&store).unwrap();
+            assert!(store.select_child(selector, 0).is_none());
+            assert_eq!(serde_json::to_vec(&store).unwrap(), before);
+            page[0] = None;
+            assert!(store.valid_change(ctx, &page));
+            store.bags.get_mut(&1).unwrap().items[0] = None;
+        }
+        assert_eq!(carrier(&child), Some((0, Identity::Existing(2))));
+        let fresh = marker(id).unwrap();
+        assert_eq!(carrier(&fresh), Some((0, Identity::Fresh)));
+        let finished = finish_tier(&Finish {
+            recipe: TIER_RECIPES[0],
+            grid: vec![&fresh],
+            result: &output,
+        })
+        .unwrap();
+        assert_eq!(carrier(&finished.result), Some((1, Identity::Fresh)));
+    }
+    #[test]
+    fn initializing_explicitly_removed_custom_data_replaces_only_that_patch() {
+        let mut fields = stack_fields(&marker("sophisticatedbackpacks:backpack").unwrap()).unwrap();
+        fields.insert(
+            "components".into(),
+            Value::Compound(HashMap::from([
+                (
+                    "!minecraft:custom_data".into(),
+                    Value::Compound(HashMap::new()),
+                ),
+                ("minecraft:repair_cost".into(), Value::Int(7)),
+            ])),
+        );
+        let raw = fastnbt::to_bytes(&fields).unwrap();
+        assert_eq!(carrier(&raw), Some((0, Identity::Fresh)));
+        let replacement = with_new_identity(&raw, 5).unwrap();
+        assert_eq!(carrier(&replacement), Some((0, Identity::Existing(5))));
+        let mut fields = stack_fields(&replacement).unwrap();
+        let Value::Compound(components) = fields.remove("components").unwrap() else {
+            panic!("missing components");
+        };
+        assert!(!components.contains_key("!minecraft:custom_data"));
+        assert_eq!(
+            components.get("minecraft:repair_cost"),
+            Some(&Value::Int(7))
+        );
     }
     #[test]
     fn stacked_carriers_cannot_authorize_root_or_nested_storage() {
