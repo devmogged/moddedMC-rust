@@ -56,6 +56,26 @@ all placed states and the furnace output after restart. The first run exposed
 a legacy loot predicate and overly broad regex; both were corrected before
 this passing run.
 
+### Decorative slabs
+
+All six released slab IDs have their complete six-state layouts, including
+top, bottom, double and waterlogged variants. The source JAR supplies 16
+additional recipes and six loot tables (57 recipes and 25 block IDs total).
+The released loot tables return one slab even for a double; this unusual
+behavior is preserved. The exact artifact audit checks the three model
+references per family, recipes, loot and mining tags against release 2.2.4.
+
+`legendary-monsters-slabs.txt` passed at source commit `ac908148`,
+server cache `690f7e68c198`, debug MMC SHA-256
+`F245162EDA63B43E0505AC02176111E715A7E7BC527C8BB47813921A062F3696`
+(595310 bytes), port 25720, seed 20261126. All six IDs registered; the
+bot placed and merged two Enderstone slabs in survival, found zero
+remaining held slabs, verified one source loot drop from the double,
+placed a waterlogged upper Ancient Dripstone Tile slab, unlocked two
+released recipes, and verified both states after restart.
+Actual client textures, sounds, map color and mining timing remain to be
+compared with the original; stairs, walls and custom blocks remain separate.
+
 The Ancient Sandstone Shard drop, Corrupted Soul and both Somber Key parts
 now preserve their original English hover text through vanilla item lore.
 The source's rich gray/italic styling needs a richer text-component path in
