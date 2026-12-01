@@ -173,7 +173,20 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     tnt_explosion,
     fall_block,
     filtered_outline,
+    biome_water_color,
 };
+
+unsafe extern "C" fn biome_water_color(raw: WorldRef, pos: Pos) -> i32 {
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return -1;
+    };
+    world
+        .get_biome_if_loaded(&block_pos(pos))
+        .and_then(|biome| biome.water_color)
+        .and_then(|rgb| i32::try_from(rgb).ok())
+        .unwrap_or(-1)
+}
 
 unsafe extern "C" fn set_door_open(raw: WorldRef, pos: Pos, open: bool) -> bool {
     use pumpkin_core::block::blocks::doors::DoorBlock;

@@ -25,7 +25,7 @@ use moddedmc_api::{
 };
 use serde_json::Value as Json;
 
-use crate::rolling_mill::{MISSING_RECIPE_RETRY, OUTPUT_SLOTS, ROLLING_DURATION, RollingMill};
+use crate::rolling_mill::{MISSING_RECIPE_RETRY, OUTPUT_SLOTS, RollingMill};
 
 pub const ID: &str = "createaddition:rolling_mill";
 const FACES: [&str; 4] = ["north", "south", "west", "east"];
@@ -98,7 +98,11 @@ fn axis(face: u8) -> u8 {
     if face < 4 { 2 } else { 0 }
 }
 fn drive(face: u8) -> Drive {
-    Drive::consumer(axis(face), 3 << (face & !1), 8.0)
+    Drive::consumer(
+        axis(face),
+        3 << (face & !1),
+        crate::config::get().rolling_stress as f32,
+    )
 }
 
 pub fn placement(args: Placement<'_>, kinetics: Kinetics) -> Option<u32> {
@@ -511,7 +515,7 @@ impl Mill {
             return false;
         };
         self.timer = if book.find(input).is_some() {
-            ROLLING_DURATION
+            crate::config::get().rolling_duration
         } else {
             MISSING_RECIPE_RETRY
         };
