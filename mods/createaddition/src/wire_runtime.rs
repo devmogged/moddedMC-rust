@@ -21,7 +21,8 @@ use moddedmc_api::{
     stacks::{self, ItemStacks},
 };
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, hash_map::RandomState},
+    hash::BuildHasher,
     sync::{Mutex, OnceLock, PoisonError},
 };
 
@@ -836,14 +837,31 @@ fn disconnect(world: World<'_>, p: BlockPos) -> Option<Vec<WireType>> {
     });
     Some(ep.vertex.slots.values().map(|end| end.wire).collect())
 }
-fn cut(world: World<'_>, p: BlockPos, drop: bool) {
-    if let Some(wires) = disconnect(world, p)
-        && drop
-    {
+fn cut(world: World<'_>, p: BlockPos, drop: bool) -> bool {
+    let Some(wires) = disconnect(world, p) else {
+        return false;
+    };
+    let connected = !wires.is_empty();
+    if drop {
         for wire in wires {
             let (id, n) = wire.wire_drop();
             drop_item(world, p, id, i32::from(n));
         }
+    }
+    connected
+}
+
+fn cut_sound(world: World<'_>, p: Pos, sound: &str, base_pitch: f32) {
+    if let Some(effects) = EFFECTS.get() {
+        let jitter = ((RandomState::new().hash_one([p.x, p.y, p.z]) >> 48) as u16) as f32 / 65536.0;
+        effects.play_sound(
+            world,
+            [p.x as f64 + 0.5, p.y as f64 + 0.5, p.z as f64 + 0.5],
+            sound,
+            SOUND_BLOCKS,
+            1.0,
+            base_pitch + 0.1 * jitter,
+        );
     }
 }
 
@@ -919,8 +937,16 @@ fn wrench_pickup(world: World<'_>, player: Entity<'_>, position: Pos, creative: 
     true
 }
 fn player_destroy(args: &PlayerWillDestroy<'_>) {
-    if states().contains_key(&args.state) {
-        cut(args.world, bp(args.position), !args.creative);
+    if let Some(spec) = states().get(&args.state)
+        && cut(args.world, bp(args.position), !args.creative)
+        && spec.block != 3
+    {
+        cut_sound(
+            args.world,
+            args.position,
+            "minecraft:block.chain.break",
+            2.0,
+        );
     }
 }
 pub fn replaced(world: World<'_>, event: &ContentEvent) {
@@ -945,7 +971,20 @@ pub fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
     };
     match data.get("id") {
         Some(Value::String(id)) if id == "minecraft:shears" && s.block != 3 => {
-            cut(args.world, bp(args.position), !args.creative);
+            if cut(args.world, bp(args.position), !args.creative) {
+                cut_sound(
+                    args.world,
+                    args.position,
+                    "minecraft:block.chain.break",
+                    2.0,
+                );
+                cut_sound(
+                    args.world,
+                    args.position,
+                    "minecraft:entity.sheep.shear",
+                    1.0,
+                );
+            }
             BlockUseResult::Success
         }
         Some(Value::String(id)) if id == "create:wrench" && !args.sneaking && s.block != 3 => {

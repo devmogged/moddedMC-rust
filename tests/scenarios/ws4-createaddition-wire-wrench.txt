@@ -124,6 +124,35 @@ await-cmd 5 nodes=0 healthy=true && createaddition_wire 1025 100 1025
 await-cmd 5 No items were found && clear tester createaddition:redstone_relay 0
 await-cmd 5 No items were found && clear tester createaddition:copper_spool 0
 await-cmd 5 No items were found && clear tester createaddition:copper_wire 0
+# Ordinary shears disconnect without removing the block; survival drops raw wires.
+cmd setblock 1028 100 1025 createaddition:connector[facing=east,mode=push,variant=default,rotation=none]
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with createaddition:copper_spool
+wait 0.5
+bot use 1025 100 1025
+wait 0.5
+bot use 1028 100 1025
+await-cmd 5 nodes=1 healthy=true && createaddition_wire 1028 100 1025
+cmd item replace entity tester weapon.mainhand with minecraft:shears
+wait 0.5
+bot use 1025 100 1025
+await 5 \[bot\] sound: block\.chain\.break
+await 5 \[bot\] sound: entity\.sheep\.shear
+await-cmd 5 nodes=0 healthy=true && createaddition_wire 1025 100 1025
+await-cmd 5 nodes=0 healthy=true && createaddition_wire 1028 100 1025
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,x=1025.5,y=100.5,z=1025.5,distance=..3,nbt={Item:{id:"createaddition:copper_wire",count:4}}]
+# Player destruction plays the release chain-break sound only for connected connectors.
+cmd gamemode creative tester
+cmd item replace entity tester weapon.mainhand with createaddition:copper_spool
+wait 0.5
+bot use 1025 100 1025
+wait 0.5
+bot use 1028 100 1025
+await-cmd 5 nodes=1 healthy=true && createaddition_wire 1028 100 1025
+bot break 1025 100 1025
+await 5 \[bot\] sound: block\.chain\.break
+await-cmd 5 Test passed && execute if block 1025 100 1025 minecraft:air
+await-cmd 5 nodes=0 healthy=true && createaddition_wire 1028 100 1025
 reject (?i)panicked|trapped|wire endpoint rollback failed|failed to register|dependencies missing
 bot quit
 stop

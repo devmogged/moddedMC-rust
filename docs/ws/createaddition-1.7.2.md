@@ -410,3 +410,11 @@ Additions SHA-256 `d1252d315647e1a43b52552fbf034daf035fe2a4aef4ddfb041a00afaa683
 Strict focused Clippy and 299 Create, 56 API and 60 Additions unit tests passed.
 No new states. Multi-entity graph/inventory updates remain non-crash-atomic;
 client wire rendering and exact pickup audio remain to verify.
+
+Wire cut audio follow-up: V4 adds survival shearing (both released chain-break
+and sheep-shear packets, one four-wire ground stack, reciprocal unlink) and
+connected creative player break (chain-break packet, no retained remote link).
+All V3 assertions also passed. Log `run/additions-wire-wrench-v4/scenario.log`;
+Additions SHA-256 `4812fde75de1cdf5ce6a65dd093b25b1f0cc00a65d420c535c5b55d418a44242`.
+60 focused tests and strict Clippy passed; no added states. Sound pitch is
+sampled within the source range, not from the Java world's random stream.
