@@ -32,5 +32,38 @@
     "layers": [],
     "controls": [],
     "input": {"x": 12, "y": 18, "width": 196, "height": 16, "maxLength": 25}
+  },
+  "display_label": {
+    "version": 2,
+    "title": "Display Link Label",
+    "width": 235,
+    "height": 162,
+    "texture": "textures/gui/display_link.png",
+    "textureWidth": 256,
+    "textureHeight": 256,
+    "backgroundHeight": 162,
+    "color": -1,
+    "atlases": {},
+    "tabs": [],
+    "lists": [
+      {
+        "source": "rows",
+        "x": 18,
+        "y": 113,
+        "width": 190,
+        "count": 2,
+        "spacing": 15,
+        "field": "label",
+        "actionField": "action",
+        "inputActionField": "typed",
+        "closeField": "close"
+      }
+    ],
+    "labels": [
+      {"field": "current", "x": 18, "y": 65, "width": 190, "lines": 1}
+    ],
+    "layers": [],
+    "controls": [],
+    "input": {"x": 18, "y": 84, "width": 190, "height": 16, "maxLength": 32}
   }
 }
