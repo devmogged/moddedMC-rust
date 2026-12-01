@@ -1554,6 +1554,15 @@ pub unsafe extern "C" fn start_riding(raw: abi::EntityRef, vehicle: i32, force: 
     let Some(base) = (unsafe { entity(raw) }) else {
         return false;
     };
+    start_riding_in_seat(base, vehicle, force, None)
+}
+
+pub(crate) fn start_riding_in_seat(
+    base: &dyn EntityBase,
+    vehicle: i32,
+    force: bool,
+    seat: Option<usize>,
+) -> bool {
     let rider = base.get_entity();
     let world = rider.world.load();
     let (Some(rider_arc), Some(vehicle)) = (
@@ -1587,7 +1596,7 @@ pub unsafe extern "C" fn start_riding(raw: abi::EntityRef, vehicle: i32, force: 
     {
         return false;
     }
-    target.add_passenger_with_force(vehicle.clone(), rider_arc, force) && rides_target(rider)
+    target.add_passenger_in_seat(vehicle.clone(), rider_arc, force, seat) && rides_target(rider)
 }
 
 pub unsafe extern "C" fn stop_riding(raw: abi::EntityRef) -> bool {

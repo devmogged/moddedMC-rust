@@ -903,6 +903,10 @@ ordered dismount candidates, all finite and within 64 blocks per axis.
 The seat count is a hard passenger limit, including forced mounts. Dismount
 candidates are checked against the world by Pumpkin before use. Reapply the
 configuration in `Loaded`; it is not part of the saved opaque actor payload.
+Riders keep their indices when other passengers mount or dismount.
+`Actor::mount_seat` selects an explicit vacant index (occupied and out-of-range
+indices are rejected), while ordinary mounting uses the first vacant index.
+`Actor::passenger_seat` returns the assigned index for a direct passenger.
 
 `tests/scenarios/abi-native-entity.txt` covers use, chunk unload and load,
 clean restart, the two stock models, and permanent removal.

@@ -60,6 +60,8 @@ pub static NATIVE_ENTITIES: abi::NativeEntitiesV1Seats = abi::NativeEntitiesV1Se
         show_sleeping: crate::actor_visual::show_sleeping,
     },
     configure_seats,
+    mount_seat,
+    passenger_seat,
 };
 
 unsafe extern "C" fn configure_seats(
@@ -105,14 +107,7 @@ unsafe extern "C" fn configure_seats(
     {
         return false;
     }
-    if carrier
-        .entity
-        .passengers
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .len()
-        > count
-    {
+    if !carrier.entity.configure_stable_seats(count) {
         return false;
     }
     for (index, offset) in seats.iter().enumerate() {
@@ -123,6 +118,50 @@ unsafe extern "C" fn configure_seats(
         .set_custom_dismount(dismounts.iter().map(|v| v.0).collect());
     carrier.set_passenger_limit(count);
     true
+}
+
+fn seated_carrier(base: &dyn EntityBase) -> Option<&InteractionEntity> {
+    base.cast_any()
+        .downcast_ref::<InteractionEntity>()
+        .filter(|carrier| {
+            !carrier.entity.is_removed()
+                && carrier.forced_passenger_limit().is_some()
+                && matches!(
+                    carrier.entity.get_custom_data(DATA_NAMESPACE, OWNER_KEY),
+                    Some(NbtTag::String(_))
+                )
+        })
+}
+
+unsafe extern "C" fn mount_seat(
+    raw: abi::EntityRef,
+    rider: abi::EntityRef,
+    seat: usize,
+    force: bool,
+) -> bool {
+    // SAFETY: both handles are borrowed by the callback.
+    let (Some(carrier), Some(rider)) = (
+        (unsafe { content::entity(raw) }).and_then(seated_carrier),
+        unsafe { content::entity(rider) },
+    ) else {
+        return false;
+    };
+    if !Arc::ptr_eq(
+        &carrier.entity.world.load(),
+        &rider.get_entity().world.load(),
+    ) {
+        return false;
+    }
+    crate::entities::start_riding_in_seat(rider, carrier.entity.entity_id, force, Some(seat))
+}
+
+unsafe extern "C" fn passenger_seat(raw: abi::EntityRef, rider: i32) -> i32 {
+    // SAFETY: the entity is borrowed during the callback.
+    (unsafe { content::entity(raw) })
+        .and_then(seated_carrier)
+        .and_then(|carrier| carrier.entity.passenger_seat(rider))
+        .and_then(|seat| i32::try_from(seat).ok())
+        .unwrap_or(-1)
 }
 
 unsafe extern "C" fn stage(reg: Reg, callback: abi::NativeEntityCallback, out: *mut u64) -> i32 {

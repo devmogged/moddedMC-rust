@@ -3196,6 +3196,10 @@ pub struct NativeEntitiesV1Seats {
     /// Configure local passenger offsets and ordered safe dismount candidates.
     pub configure_seats:
         unsafe extern "C" fn(EntityRef, *const Vec3, usize, *const Vec3, usize) -> bool,
+    /// Mount the rider in a specific vacant seat.
+    pub mount_seat: unsafe extern "C" fn(EntityRef, EntityRef, usize, bool) -> bool,
+    /// Assigned seat index, or -1 if the entity is not a seated passenger.
+    pub passenger_seat: unsafe extern "C" fn(EntityRef, i32) -> i32,
 }
 
 pub const INVENTORY_MENU: &str = "moddedmc:inventory_menu";

@@ -63,7 +63,7 @@ impl Actor<'_> {
         let Some(table) = SEATS.get() else {
             return false;
         };
-        // SAFETY: Vec3 is transparent over [f64; 3]; both slices are borrowed for the call.
+        // SAFETY: Vec3 is a repr(C) single array field; both slices are borrowed for the call.
         unsafe {
             (table.configure_seats)(
                 self.raw,
@@ -73,6 +73,22 @@ impl Actor<'_> {
                 dismounts.len(),
             )
         }
+    }
+
+    /// Mount a rider in the specified vacant seat.
+    pub fn mount_seat(self, rider: Entity<'_>, seat: usize, force: bool) -> bool {
+        let Some(table) = SEATS.get() else {
+            return false;
+        };
+        // SAFETY: both handles are borrowed for this call.
+        unsafe { (table.mount_seat)(self.raw, rider.raw(), seat, force) }
+    }
+
+    /// Return the assigned seat index for a direct passenger.
+    pub fn passenger_seat(self, passenger_id: i32) -> Option<usize> {
+        let table = SEATS.get()?;
+        // SAFETY: the actor is borrowed for this call.
+        usize::try_from(unsafe { (table.passenger_seat)(self.raw, passenger_id) }).ok()
     }
 
     pub fn data(self) -> Option<Vec<u8>> {
