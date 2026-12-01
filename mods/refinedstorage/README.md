@@ -273,7 +273,7 @@ Open monitors refresh task status every ten ticks. Removed tasks leave their
 published slots empty until explicit navigation, so a stale click cannot
 select or cancel a replacement task. If the selected task disappears, select
 another task explicitly; the stock menu cannot send the source's task-ID packet.
-Processing items do not name the machine.
+Processing item tooltips name the last machine tried by the pattern, including after restart. The stock menu presents the name as lore rather than drawing a separate machine icon.
 The Crafting Grid result is a button, so crafted items go to the inventory
 rather than the cursor. The crafting
 fuzzy mode is missing.

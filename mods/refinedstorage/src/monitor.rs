@@ -293,6 +293,9 @@ fn render(
                 task::ItemType::Locked => Some("Autocrafter is locked"),
             };
             lines.extend(error.map(str::to_owned));
+            if let Some(details) = &item.details {
+                lines.push(details.name.clone());
+            }
             let count = [
                 item.extracting,
                 item.stored,

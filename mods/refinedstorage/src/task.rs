@@ -549,6 +549,12 @@ pub enum SinkResult {
     Locked,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SinkDetails<K> {
+    pub name: String,
+    pub stack: K,
+}
+
 /// `ExternalPatternSinkProvider`: the sinks (Autocrafters) holding a layout.
 pub trait Sinks<K> {
     fn count(&mut self, layout: &Layout<K>) -> usize;
@@ -560,6 +566,9 @@ pub trait Sinks<K> {
         simulate: bool,
     ) -> SinkResult;
     fn id(&mut self, layout: &Layout<K>, sink: usize) -> u64;
+    fn details(&mut self, _layout: &Layout<K>, _sink: usize) -> Option<SinkDetails<K>> {
+        None
+    }
     /// `TaskListener.receivedExternalIteration`.
     fn received(&mut self, layout: &Layout<K>, sink: u64);
 }
@@ -580,6 +589,7 @@ pub struct External<K> {
     pub intercepted_anything: bool,
     pub intercepted_iteration: bool,
     pub last_sink_result: Option<SinkResult>,
+    pub last_sink_details: Option<SinkDetails<K>>,
     pub pending_sinks: Vec<u64>,
     pub sink_index: usize,
     /// One iteration's inputs, fixed when the task starts, for its status.
@@ -615,6 +625,7 @@ impl<K: Clone + PartialEq> TaskPattern<K> {
                 intercepted_anything: false,
                 intercepted_iteration: false,
                 last_sink_result: None,
+                last_sink_details: None,
                 pending_sinks: Vec::new(),
                 sink_index: 0,
                 simulated_inputs: List::default(),
@@ -661,7 +672,9 @@ impl<K: Clone + PartialEq> TaskPattern<K> {
                 let processing = sent.saturating_sub(state.iterations_received);
                 if processing > 0 {
                     for (input, amount) in state.simulated_inputs.entries() {
-                        status.get(input).processing += amount.saturating_mul(processing);
+                        let item = status.get(input);
+                        item.processing += amount.saturating_mul(processing);
+                        item.details = state.last_sink_details.clone();
                     }
                 }
                 let kind = match state.last_sink_result {
@@ -847,6 +860,7 @@ impl<K: Clone + PartialEq> TaskPattern<K> {
         while state.sink_index < count {
             let result = sinks.insert(&self.layout, state.sink_index, simulated.entries(), true);
             state.last_sink_result = Some(result);
+            state.last_sink_details = sinks.details(&self.layout, state.sink_index);
             let sink = state.sink_index;
             state.sink_index += 1;
             if result == SinkResult::Accepted {
@@ -964,6 +978,7 @@ pub enum ItemType {
 pub struct StatusItem<K> {
     pub resource: K,
     pub kind: ItemType,
+    pub details: Option<SinkDetails<K>>,
     pub stored: u64,
     pub extracting: u64,
     pub processing: u64,
@@ -990,6 +1005,7 @@ impl<K: Clone + PartialEq> StatusBuilder<K> {
                 self.0.push(StatusItem {
                     resource: resource.clone(),
                     kind: ItemType::Normal,
+                    details: None,
                     stored: 0,
                     extracting: 0,
                     processing: 0,
@@ -1298,6 +1314,16 @@ mod tests {
         fn id(&mut self, _: &Layout<&'static str>, _: usize) -> u64 {
             7
         }
+        fn details(
+            &mut self,
+            _: &Layout<&'static str>,
+            _: usize,
+        ) -> Option<SinkDetails<&'static str>> {
+            Some(SinkDetails {
+                name: "Smelter".into(),
+                stack: "furnace",
+            })
+        }
         fn received(&mut self, _: &Layout<&'static str>, sink: u64) {
             assert_eq!(sink, 7);
             self.received += 1;
@@ -1425,6 +1451,13 @@ mod tests {
         task.step(&mut network, &mut furnace, &mut one);
         let status = task.status();
         assert_eq!(item(&status, "ore").processing, 2);
+        assert_eq!(
+            item(&status, "ore").details,
+            Some(SinkDetails {
+                name: "Smelter".into(),
+                stack: "furnace"
+            })
+        );
         assert!(status.items.iter().all(|item| item.resource != "ingot"));
         // An external pattern weighs what it has left to send, so only the plate counts.
         assert_eq!(status.percentage_completed, 0.0);

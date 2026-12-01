@@ -105,6 +105,12 @@ expect has the following block data: 1$
 cmd data get block 1025 102 1025 refinedstorage_autocrafting.locked
 wait 0.5
 expect has the following block data: 1b$
+cmd data get block 1025 101 1025 refinedstorage_autocrafting.tasks[0].patterns[0].progress.lastSinkDetails.name
+wait 0.5
+expect has the following block data: "Barrel"$
+cmd data get block 1025 101 1025 refinedstorage_autocrafting.tasks[0].patterns[0].progress.lastSinkDetails.stack.id
+wait 0.5
+expect has the following block data: "minecraft:barrel"$
 bot quit
 stop
 start
@@ -119,6 +125,12 @@ expect has the following block data: 1b$
 cmd data get block 1025 103 1025 Items[0].count
 wait 0.5
 expect has the following block data: 1$
+cmd data get block 1025 101 1025 refinedstorage_autocrafting.tasks[0].patterns[0].progress.lastSinkDetails.name
+wait 0.5
+expect has the following block data: "Barrel"$
+cmd data get block 1025 101 1025 refinedstorage_autocrafting.tasks[0].patterns[0].progress.lastSinkDetails.stack.id
+wait 0.5
+expect has the following block data: "minecraft:barrel"$
 # Simulate the machine consuming its input and returning its output.
 cmd item replace block 1025 103 1025 container.0 with minecraft:air
 cmd item replace entity tester hotbar.0 with minecraft:stone 1
