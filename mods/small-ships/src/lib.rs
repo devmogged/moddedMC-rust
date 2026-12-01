@@ -462,12 +462,18 @@ fn actor_event(event: Event<'_>) -> bool {
             return player
                 .with_entity_context(|_, rider| {
                     let passengers = api.mobs.passengers(actor.entity);
-                    let Some(uuid) = api.mobs.uuid(rider) else {
+                    let Some(uuid) = api.mobs.uuid(rider).filter(|uuid| *uuid != [0; 16]) else {
                         return false;
                     };
-                    let (mut seats, driver) =
-                        current_seats(api, event.world, actor.entity, &passengers);
+                    let Some((mut seats, driver)) =
+                        current_seats(api, event.world, actor.entity, &passengers)
+                    else {
+                        return false;
+                    };
                     if rider.vehicle() == Some(id) {
+                        if !passengers.contains(&rider.id()) {
+                            return false;
+                        }
                         if driver == Some(rider.id()) {
                             ship.toggle_sail();
                             if let Ok(bytes) = serde_json::to_vec(&ship) {
@@ -479,6 +485,7 @@ fn actor_event(event: Event<'_>) -> bool {
                         return seats.assign_driver(uuid) && save_seats(actor.entity, &seats);
                     }
                     if rider.vehicle().is_some()
+                        || passengers.contains(&rider.id())
                         || passengers.len() >= pr.seats.saturating_sub(usize::from(guns.installed))
                         || api
                             .mobs
@@ -500,7 +507,8 @@ fn actor_event(event: Event<'_>) -> bool {
         }
         Phase::Tick => {
             let passengers = api.mobs.passengers(actor.entity);
-            let (_, driver) = current_seats(api, event.world, actor.entity, &passengers);
+            let driver = current_seats(api, event.world, actor.entity, &passengers)
+                .and_then(|(_, driver)| driver);
             let input = driver
                 .filter(|_| !dockyard::working(event.world, actor.entity))
                 .and_then(|rider| {
@@ -554,13 +562,6 @@ fn actor_event(event: Event<'_>) -> bool {
     true
 }
 
-fn saved_seats(entity: Entity<'_>) -> Seats {
-    entity
-        .data(SEAT_DATA)
-        .and_then(|data| fastnbt::from_bytes(&data).ok())
-        .unwrap_or_default()
-}
-
 fn save_seats(entity: Entity<'_>, seats: &Seats) -> bool {
     fastnbt::to_bytes(seats).is_ok_and(|bytes| entity.set_data(SEAT_DATA, &bytes))
 }
@@ -570,27 +571,30 @@ fn current_seats(
     world: World<'_>,
     entity: Entity<'_>,
     passengers: &[i32],
-) -> (Seats, Option<i32>) {
-    let mut seats = saved_seats(entity);
+) -> Option<(Seats, Option<i32>)> {
+    let mut seats = Seats::decode(entity.data(SEAT_DATA).as_deref())?;
     let driver = if seats.vacant() {
         None
     } else {
-        passengers.iter().copied().find(|&id| {
-            api.entities
-                .with_entity(world, id, |rider| {
-                    rider.vehicle() == Some(entity.id())
-                        && api
-                            .mobs
-                            .uuid(rider)
-                            .is_some_and(|uuid| seats.is_driver(uuid))
-                })
-                .unwrap_or(false)
-        })
+        let mut found = None;
+        for &id in passengers {
+            // An unresolved passenger is not proof that the saved driver left.
+            let present = api.entities.with_entity(world, id, |rider| {
+                api.mobs
+                    .uuid(rider)
+                    .map(|uuid| rider.vehicle() == Some(entity.id()) && seats.is_driver(uuid))
+            })??;
+            if present {
+                found = Some(id);
+                break;
+            }
+        }
+        found
     };
-    if seats.clear_absent_driver(driver.is_some()) {
-        save_seats(entity, &seats);
+    if seats.clear_absent_driver(driver.is_some()) && !save_seats(entity, &seats) {
+        return None;
     }
-    (seats, driver)
+    Some((seats, driver))
 }
 
 fn draw(api: &Interfaces, world: World<'_>, ship: &Ship, position: [f64; 3], live: &mut Live) {
@@ -677,7 +681,9 @@ fn cannon_use(ctx: &ItemUse<'_>, player: Entity<'_>) -> u32 {
                 return 0;
             }
             let passengers = api.mobs.passengers(entity);
-            let (_, driver) = current_seats(api, ctx.world, entity, &passengers);
+            let Some((_, driver)) = current_seats(api, ctx.world, entity, &passengers) else {
+                return 0;
+            };
             if driver != Some(player.id()) {
                 return 0;
             }

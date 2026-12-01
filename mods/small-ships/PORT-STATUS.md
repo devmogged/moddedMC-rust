@@ -192,3 +192,16 @@ reservation pinning and repair rounding; the dockyard scenario covers
 two real hulls, fresh candidate search, replaced-yard rejection and no
 item debit. Existing launch fixture closes the new stock dialog.
 All runtime acceptance remains pending.
+
+### Helm acceptance
+
+The release's `Ship.java:712-740,759-770,1464-1483,1514-1524` and
+`Seatable.java:93-134` tie helm authority to a real assigned passenger.
+Missing seat state is vacant; malformed seat state, unresolved passengers
+while validating an occupied helm and failed stale-assignment writes now
+reject new authority rather than clearing it optimistically. An already
+mounted requester must appear in the passenger list, and an inconsistent
+vehicle/passenger pair cannot board again. The regression fixture adds
+an explicit guest interaction with an occupied helm before checking that
+no ammunition was spent. Fixed seat click geometry, empty-hand seat
+switching and non-player boarding still require host support.
