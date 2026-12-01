@@ -34,6 +34,7 @@ struct State {
     love: i32,
     love_cause: Option<[i32; 4]>,
     courtship: i32,
+    courtship_partner: Option<[i32; 4]>,
     thrown: bool,
     landed: i32,
     panic: i32,
@@ -51,15 +52,16 @@ impl State {
     fn clear_love(&mut self) {
         self.love = 0;
         self.love_cause = None;
+        self.clear_courtship();
+    }
+
+    fn clear_courtship(&mut self) {
         self.courtship = 0;
+        self.courtship_partner = None;
     }
 
     fn cause(self) -> Option<[u8; 16]> {
-        let mut uuid = [0; 16];
-        for (chunk, word) in uuid.as_chunks_mut::<4>().0.iter_mut().zip(self.love_cause?) {
-            chunk.copy_from_slice(&word.to_be_bytes());
-        }
-        Some(uuid)
+        self.love_cause.map(uuid_bytes)
     }
 
     fn tick(&mut self) -> bool {
@@ -73,6 +75,18 @@ impl State {
         self.panic = (self.panic - 1).max(0);
         baby && !self.baby()
     }
+}
+
+fn uuid_bytes(words: [i32; 4]) -> [u8; 16] {
+    let mut uuid = [0; 16];
+    for (chunk, word) in uuid.as_chunks_mut::<4>().0.iter_mut().zip(words) {
+        chunk.copy_from_slice(&word.to_be_bytes());
+    }
+    uuid
+}
+
+fn uuid_words(uuid: [u8; 16]) -> [i32; 4] {
+    std::array::from_fn(|i| i32::from_be_bytes(uuid.as_chunks::<4>().0[i]))
 }
 
 fn state(mob: Entity<'_>) -> State {
@@ -323,9 +337,7 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
         s.love = LOVE_TICKS;
         s.love_cause = click.player.and_then(|player| {
             let uuid = MOBS.get()?.uuid(player)?;
-            Some(std::array::from_fn(|i| {
-                i32::from_be_bytes(uuid.as_chunks::<4>().0[i])
-            }))
+            Some(uuid_words(uuid))
         });
     } else {
         return UseResult::Fail;
@@ -428,6 +440,22 @@ fn mate(world: World<'_>, mob: Entity<'_>, at: [f64; 3]) -> Option<(i32, [f64; 3
         .min_by(|a, b| distance(a.1, at).total_cmp(&distance(b.1, at)))
 }
 
+// BreedGoal selects one partner at start and never transfers courtship to a
+// different animal. Resolve by UUID because a carrier ID can change on load.
+fn courting(world: World<'_>, s: State) -> Option<(i32, [f64; 3])> {
+    let mobs = MOBS.get()?;
+    let id = mobs.by_uuid(world, &uuid_bytes(s.courtship_partner?))?;
+    ENTITIES.get()?.with_entity(world, id, |partner| {
+        if mobs.kind(partner) != Some(KIND)
+            || partner.flags() & ENTITY_ALIVE == 0
+            || !state(partner).ready()
+        {
+            return None;
+        }
+        Some((id, partner.view()?.position))
+    })?
+}
+
 /// The released vanilla FloatGoal, PanicGoal, BreedGoal and WaterAvoidingRandomStrollGoal.
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Some(ai), Some(view)) = (MOB_AI.get(), mob.view()) else {
@@ -469,17 +497,29 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             _ => false,
         },
         BREED => match phase {
-            goal_phase::CAN_START | goal_phase::CONTINUE => {
-                s.ready() && mate(world, mob, view.position).is_some()
+            goal_phase::CAN_START => s.ready() && mate(world, mob, view.position).is_some(),
+            goal_phase::START => {
+                // Native BreedGoal's loveTime is transient across goal starts and reloads.
+                s.clear_courtship();
+                s.courtship_partner = mate(world, mob, view.position)
+                    .and_then(|(id, _)| {
+                        ENTITIES
+                            .get()?
+                            .with_entity(world, id, |partner| MOBS.get()?.uuid(partner))?
+                    })
+                    .map(uuid_words);
+                save(mob, s);
+                false
             }
+            goal_phase::CONTINUE => s.ready() && s.courtship < 60 && courting(world, s).is_some(),
             goal_phase::STOP => {
-                s.courtship = 0;
+                s.clear_courtship();
                 save(mob, s);
                 ai.stop(mob);
                 false
             }
             goal_phase::TICK if s.ready() => {
-                if let Some((id, at)) = mate(world, mob, view.position) {
+                if let Some((id, at)) = courting(world, s) {
                     ai.look_at(mob, at);
                     ai.walk_to(mob, at, 1.0);
                     s.courtship += 1;
@@ -549,8 +589,6 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                             }
                         }
                         return false;
-                    } else if s.courtship >= 60 {
-                        s.courtship = 0;
                     }
                     save(mob, s);
                 }
@@ -633,6 +671,7 @@ mod tests {
             love: LOVE_TICKS,
             love_cause: Some([0x1020304, -1, 0, 7]),
             courtship: 45,
+            courtship_partner: Some([1, 2, 3, 4]),
             ..State::default()
         };
         let saved = fastnbt::to_bytes(&s).unwrap();
@@ -645,6 +684,7 @@ mod tests {
         s.clear_love();
         assert!(!s.ready());
         assert_eq!(s.courtship, 0);
+        assert_eq!(s.courtship_partner, None);
         assert_eq!(s.cause(), None);
     }
 }

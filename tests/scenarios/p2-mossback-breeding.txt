@@ -30,6 +30,16 @@ cmd item replace entity tester weapon.mainhand with minecraft:pufferfish 8
 await 5 Replaced a slot on tester
 bot use-entity wolf 1024.5 105 1027.5 main
 await-cmd 10 has the following entity data: [1-6][0-9][0-9]$ && data get entity @e[tag=mossback_parent_a,limit=1] data."saintsdragons:mossback".love
+# Animal's feeder and remaining love time survive a restart.
+bot quit
+stop
+start
+botstart tester
+wait 4
+cmd data get entity @e[tag=mossback_parent_a,limit=1] data."saintsdragons:mossback".love
+await 10 Wolf has the following entity data: [1-6][0-9][0-9]$
+cmd data get entity @e[tag=mossback_parent_a,limit=1] data."saintsdragons:mossback".love_cause
+await 10 Wolf has the following entity data: \[
 cmd damage @e[tag=mossback_parent_a,limit=1] 1 minecraft:generic
 await 5 Applied 1 damage to Wolf
 await-cmd 10 has the following entity data: 0$ && data get entity @e[tag=mossback_parent_a,limit=1] data."saintsdragons:mossback".love
@@ -47,6 +57,24 @@ cmd data get entity @e[type=minecraft:wolf,tag=!mossback_parent_a,tag=!mossback_
 await 5 Wolf has the following entity data: 1(?:\.0)?f$
 await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:experience_orb,x=1025,y=105,z=1027,distance=..8]
 await-cmd 10 ^Test passed && execute if entity @a[name=tester,advancements={minecraft:husbandry/breed_an_animal=true}]
+# Capture the actual offspring, rather than a command-created baby item.
+cmd tag @e[type=minecraft:wolf,tag=!mossback_parent_a,tag=!mossback_parent_b,nbt={data:{moddedmc:{mob:"saintsdragons:mossback"}}},x=1025,y=105,z=1027,distance=..8,limit=1] add mossback_child
+await 5 Added tag
+cmd tp @e[tag=mossback_parent_a,limit=1] 1016.5 105 1027.5
+await 5 Teleported Wolf
+cmd tp @e[tag=mossback_parent_b,limit=1] 1034.5 105 1027.5
+await 5 Teleported Wolf
+cmd data merge entity @e[tag=mossback_child,limit=1] {NoAI:1b}
+await 5 Modified entity data
+cmd tp @e[tag=mossback_child,limit=1] 1025.5 105 1027.5
+await 5 Teleported Wolf
+cmd gamemode creative tester
+cmd tp tester 1025.5 105 1025.5
+cmd item replace entity tester weapon.mainhand with minecraft:air
+await 5 Replaced a slot on tester
+bot use-entity wolf 1025.5 105 1027.5 main
+await-cmd 10 tester has the following entity data: 1b$ && data get entity tester Inventory[{id:"saintsdragons:mossback"}].components."minecraft:custom_data".BabyMossback
+await-cmd 10 ^Test passed && execute unless entity @e[tag=mossback_child]
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop
