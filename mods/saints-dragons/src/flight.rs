@@ -41,6 +41,7 @@ struct FlightState {
     last_landing: u64,
     pending: Option<raevyx::Cruise>,
     cindervane_weather: Option<(bool, bool)>,
+    space: raevyx::FlightSpace,
 }
 
 static FLIGHTS: Mutex<Option<HashMap<i32, FlightState>>> = Mutex::new(None);
