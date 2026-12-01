@@ -52,6 +52,28 @@ pub enum Redstone {
 }
 
 impl Redstone {
+    pub fn from_id(id: i8) -> Option<Self> {
+        match id {
+            0 => Some(Self::Ignore),
+            1 => Some(Self::High),
+            2 => Some(Self::Low),
+            _ => None,
+        }
+    }
+    pub fn id(self) -> i8 {
+        match self {
+            Self::Ignore => 0,
+            Self::High => 1,
+            Self::Low => 2,
+        }
+    }
+    pub fn icon(self) -> &'static str {
+        match self {
+            Self::Ignore => "minecraft:lever",
+            Self::High => "minecraft:redstone_torch",
+            Self::Low => "minecraft:redstone",
+        }
+    }
     pub fn next(self) -> Self {
         match self {
             Self::Ignore => Self::High,

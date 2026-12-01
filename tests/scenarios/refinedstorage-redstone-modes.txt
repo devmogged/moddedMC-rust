@@ -1,0 +1,76 @@
+# Low signal mode gates real port transfers and survives a server restart.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1020 100 1020 1033 105 1031 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1020 99 1020 1033 99 1031 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+cmd setblock 1026 100 1025 refinedstorage:cable
+cmd setblock 1027 100 1025 refinedstorage:external_storage[facing=east]
+cmd setblock 1028 100 1025 minecraft:barrel
+cmd setblock 1025 100 1026 refinedstorage:importer[facing=south]
+cmd setblock 1025 100 1027 minecraft:barrel
+wait 1
+bot use 1025 100 1026
+wait 0.5
+bot expect slot 49 minecraft:lever 1
+bot inventory-click 49 left
+wait 0.5
+bot expect slot 49 minecraft:redstone_torch 1
+bot inventory-click 49 left
+wait 0.5
+bot expect slot 49 minecraft:redstone 1
+bot inventory-close
+bot use 1027 100 1025
+wait 0.5
+bot inventory-click 50 left
+wait 0.5
+bot inventory-click 50 left
+wait 0.5
+bot expect slot 50 minecraft:redstone 1
+bot inventory-close
+cmd setblock 1025 101 1026 minecraft:redstone_block
+cmd item replace block 1025 100 1027 container.0 with minecraft:diamond 3
+wait 2
+cmd data get block 1025 100 1027 Items[0].count
+wait 0.5
+expect 3$
+cmd setblock 1025 101 1026 minecraft:air
+await-cmd 12 block data: 3$ && data get block 1028 100 1025 Items[0].count
+cmd setblock 1027 101 1025 minecraft:redstone_block
+cmd item replace block 1025 100 1027 container.0 with minecraft:emerald 2
+wait 2
+cmd data get block 1025 100 1027 Items[0].count
+wait 0.5
+expect 2$
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+wait 2
+bot use 1025 100 1026
+wait 0.5
+bot expect slot 49 minecraft:redstone 1
+bot inventory-close
+bot use 1027 100 1025
+wait 0.5
+bot expect slot 50 minecraft:redstone 1
+bot inventory-close
+cmd data get block 1025 100 1027 Items[0].count
+wait 0.5
+expect 2$
+cmd setblock 1027 101 1025 minecraft:air
+await-cmd 12 block data: 2$ && data get block 1028 100 1025 Items[1].count
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop

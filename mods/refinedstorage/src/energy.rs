@@ -148,7 +148,7 @@ impl Usage {
             }
             Role::Destructor => {
                 let config = destructor::load(world, pos)?;
-                if config.needs_signal && !world.has_neighbor_signal(pos) {
+                if !config.redstone.active(world.has_neighbor_signal(pos)) {
                     return None;
                 }
                 c[10].saturating_add(self.upgrade_cost(&config.upgrades))
