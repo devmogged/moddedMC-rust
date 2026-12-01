@@ -34,7 +34,7 @@ use pumpkin_protocol::{
         data_component::data_to_proto_sound, item_stack_seralizer::ItemStackTemplateSerializer,
     },
     java::client::play::{
-        BosseventAction, CBossEvent, CCustomPayload, CEntitySoundEffect, CParticle,
+        BosseventAction, CBossEvent, CCustomPayload, CEntitySoundEffect, CParticle, CSoundEffect,
     },
 };
 use pumpkin_util::{
@@ -681,6 +681,39 @@ unsafe extern "C" fn play_entity_sound(
         get_seed() as i64,
     );
     world.send_to_tracking_players_and_self(source, &packet);
+    true
+}
+
+unsafe extern "C" fn play_player_sound(
+    raw: abi::EntityRef,
+    position: abi::Vec3,
+    sound: Str,
+    source: u8,
+    volume: f32,
+    pitch: f32,
+) -> bool {
+    // SAFETY: the entity and sound ID are borrowed for this call.
+    let (Some(player), name) = (
+        (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_player),
+        unsafe { sound.str() },
+    ) else {
+        return false;
+    };
+    let (Some(&category), Some(position)) = (SOURCES.get(usize::from(source)), finite(position))
+    else {
+        return false;
+    };
+    if name.is_empty() || !volume.is_finite() || !pitch.is_finite() {
+        return false;
+    }
+    player.try_send_client_packet(&CSoundEffect::new(
+        data_to_proto_sound(&sound_event(name)),
+        category,
+        &position,
+        volume,
+        pitch,
+        get_seed() as i64,
+    ));
     true
 }
 
@@ -1429,6 +1462,7 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     effect_instance: crate::custom_effects::instance,
     emit_game_event,
     mob_sounds: crate::mobs::mob_sounds,
+    play_player_sound,
 };
 
 #[cfg(test)]

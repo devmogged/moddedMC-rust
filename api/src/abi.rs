@@ -2145,6 +2145,8 @@ pub struct EffectsV1 {
     pub emit_game_event: unsafe extern "C" fn(WorldRef, Str, Vec3, i32) -> bool,
     /// Replace a staged mob's ambient, hurt, death and step sounds. Empty keys suppress.
     pub mob_sounds: unsafe extern "C" fn(Reg, Str, Str, Str, Str, Str) -> i32,
+    /// A positional sound packet delivered only to the named live player.
+    pub play_player_sound: unsafe extern "C" fn(EntityRef, Vec3, Str, u8, f32, f32) -> bool,
 }
 
 #[repr(C)]
@@ -2217,7 +2219,8 @@ fn effects_v1_layout() {
     assert_eq!(offset_of!(EffectsV1, effect_instance), 248);
     assert_eq!(offset_of!(EffectsV1, emit_game_event), 256);
     assert_eq!(offset_of!(EffectsV1, mob_sounds), 264);
-    assert_eq!(size_of::<EffectsV1>(), 272);
+    assert_eq!(offset_of!(EffectsV1, play_player_sound), offset_of!(EffectsV1, mob_sounds) + size_of::<usize>());
+    assert_eq!(size_of::<EffectsV1>(), offset_of!(EffectsV1, play_player_sound) + size_of::<usize>());
     assert_eq!(size_of::<EffectInstance>(), 8);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);

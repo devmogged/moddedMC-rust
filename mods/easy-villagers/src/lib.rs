@@ -7,6 +7,7 @@
 
 pub mod capsule;
 mod config;
+mod sound;
 pub mod station;
 pub mod trading;
 pub mod utility;
@@ -50,6 +51,7 @@ struct Runtime {
     tags: moddedmc_api::tags::Tags,
     loot: moddedmc_api::container_loot::ContainerLoot,
     worldgen: Option<WorldgenLookup>,
+    effects: moddedmc_api::effects::Effects,
 }
 
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
@@ -102,6 +104,7 @@ impl Mod for EasyVillagers {
         entities.require_extension(EntitiesExtension::Carriers)?;
         entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::Player)?;
+        entities.require_extension(EntitiesExtension::Players)?;
         entities.require_extension(EntitiesExtension::GlobalLookup)?;
         entities.require_extension(EntitiesExtension::PlayerInventory)?;
         entities.require_extension(EntitiesExtension::PlayerFlight)?;
@@ -119,6 +122,8 @@ impl Mod for EasyVillagers {
         stacks.require_extension(moddedmc_api::stacks::StacksExtension::Component)?;
         let loot = moddedmc_api::container_loot::require()?;
         loot.require_explicit_rolls()?;
+        let effects = moddedmc_api::effects::require()?;
+        effects.require_player_sound()?;
         let runtime = Runtime {
             interaction,
             defaults: items::require_defaults()?,
@@ -134,6 +139,7 @@ impl Mod for EasyVillagers {
             tags: moddedmc_api::tags::require()?,
             loot,
             worldgen: worldgen_lookup::require().ok(),
+            effects,
         };
         let _ = RUNTIME.set(runtime);
         Ok(())
@@ -227,6 +233,7 @@ fn used_station(ctx: &mut interaction::UseBlock<'_>) -> interaction::BlockUseRes
 fn tick_stations(world: content::World<'_>, tick: u64, events: &[content::ContentEvent]) {
     station::on_tick(world, tick, events);
     utility::on_tick(world, tick, events);
+    sound::inventory(world);
 }
 
 fn replaced_station(world: content::World<'_>, event: &content::ContentEvent) {
