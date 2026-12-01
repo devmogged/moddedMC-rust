@@ -1,0 +1,70 @@
+# Pre-create run/<run-name>/config/quark/renewable-spore-blossoms.json with {"boneMealChance":1.0}; run without -Fresh in that new directory.
+mods target/mods/quark.mmc
+start
+botstart tester
+await 10 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 1028.5 105 1028.5 180 0
+await 10 \[bot\] teleported to .*1028\.5.*1028\.5
+wait 2
+cmd fill 1024 105 1024 1035 110 1035 minecraft:air
+cmd fill 1024 104 1024 1035 104 1035 minecraft:stone
+cmd setblock 1027 107 1027 minecraft:stone
+cmd setblock 1027 106 1027 minecraft:spore_blossom
+cmd setblock 1029 105 1027 minecraft:stone
+cmd tp tester 1030.5 105 1027.5 90 0
+wait 0.5
+cmd gamemode survival tester
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:bone_meal 3
+wait 0.5
+bot use 1027 106 1027 down
+wait 0.75
+cmd clear tester minecraft:bone_meal 0
+await 5 Found 2 matching item
+cmd execute if block 1027 106 1027 minecraft:spore_blossom
+await 5 Test passed
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,x=1027.5,y=105,z=1027.5,distance=..4,nbt={Item:{id:"minecraft:spore_blossom",count:1}}]
+cmd kill @e[type=minecraft:item,x=1027.5,y=105,z=1027.5,distance=..4,nbt={Item:{id:"minecraft:spore_blossom"}}]
+cmd clear tester minecraft:spore_blossom
+bot use 1029 105 1027 up
+wait 0.5
+cmd clear tester minecraft:bone_meal 0
+await 5 Found 2 matching item
+cmd gamemode creative tester
+bot use 1027 106 1027 down
+wait 0.75
+cmd clear tester minecraft:bone_meal 0
+await 5 Found 2 matching item
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,x=1027.5,y=105,z=1027.5,distance=..4,nbt={Item:{id:"minecraft:spore_blossom",count:1}}]
+cmd kill @e[type=minecraft:item,x=1027.5,y=105,z=1027.5,distance=..4,nbt={Item:{id:"minecraft:spore_blossom"}}]
+cmd clear tester
+cmd gamemode survival tester
+cmd item replace entity tester weapon.offhand with minecraft:bone_meal 2
+wait 0.5
+bot use 1027 106 1027 down off
+wait 0.75
+cmd clear tester minecraft:bone_meal 0
+await 5 Found 1 matching item
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,x=1027.5,y=105,z=1027.5,distance=..4,nbt={Item:{id:"minecraft:spore_blossom",count:1}}]
+cmd kill @e[type=minecraft:item,x=1027.5,y=105,z=1027.5,distance=..4,nbt={Item:{id:"minecraft:spore_blossom"}}]
+cmd clear tester minecraft:spore_blossom
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 10 \[bot\] joined as tester
+wait 2
+cmd execute if block 1027 106 1027 minecraft:spore_blossom
+await 5 Test passed
+bot use 1027 106 1027 down off
+wait 0.75
+cmd clear tester minecraft:bone_meal 0
+await 5 No items were found
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,x=1027.5,y=105,z=1027.5,distance=..4,nbt={Item:{id:"minecraft:spore_blossom",count:1}}]
+reject (?i)panicked|trapped|failed to register|invalid renewable-spore|cannot read renewable-spore|\[bot\] error
+bot quit
+stop

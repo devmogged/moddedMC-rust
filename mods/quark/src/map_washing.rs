@@ -25,11 +25,14 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     Ok(())
 }
 
-pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+pub fn register(
+    reg: &mut Registry<'_>,
+    callback: interaction::Use,
+) -> Result<(), RegistrationError> {
     INTERACTION
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?
-        .on_vanilla_use_on_block(reg, wash)
+        .on_vanilla_use_on_block(reg, callback)
 }
 
 fn states() -> Option<&'static [u32; 4]> {
@@ -59,7 +62,7 @@ fn blank_maps(count: u32) -> Option<Vec<u8>> {
     fastnbt::to_bytes(&fastnbt::nbt!({"id": "minecraft:map", "count": count as i32})).ok()
 }
 
-fn wash(args: &mut UseOnBlock<'_>) -> UseResult {
+pub(crate) fn wash(args: &mut UseOnBlock<'_>) -> UseResult {
     if args.sneaking || !matches!(args.item, "filled_map" | "minecraft:filled_map") {
         return UseResult::Pass;
     }
