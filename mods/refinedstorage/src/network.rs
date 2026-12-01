@@ -361,6 +361,36 @@ mod tests {
         );
     }
     #[test]
+    fn bridges_join_both_directions_and_require_active_endpoints() {
+        let mut blocks = HashMap::from([
+            (p(0, 0), n(Role::Controller)),
+            (p(1, 0), n(Role::NetworkTransmitter)),
+            (p(20, 0), n(Role::NetworkReceiver)),
+            (p(21, 0), n(Role::Storage)),
+        ]);
+        let links = [(p(1, 0), p(20, 0))];
+        for start in [p(0, 0), p(21, 0)] {
+            let net =
+                discover_with_bridges(|pos| Ok(blocks.get(&pos).copied()), start, &links).unwrap();
+            assert_eq!(net.controller, p(0, 0));
+            assert_eq!(net.storage_blocks, vec![p(21, 0)]);
+            let mut active = net
+                .nodes
+                .keys()
+                .copied()
+                .collect::<std::collections::HashSet<_>>();
+            assert!(reachable_with_active_bridges(&net, &active).contains(&p(21, 0)));
+            active.remove(&p(1, 0));
+            assert!(!reachable_with_active_bridges(&net, &active).contains(&p(21, 0)));
+        }
+        blocks.insert(p(22, 0), n(Role::Controller));
+        assert_eq!(
+            discover_with_bridges(|pos| Ok(blocks.get(&pos).copied()), p(0, 0), &links)
+                .unwrap_err(),
+            Error::MultipleControllers
+        );
+    }
+    #[test]
     fn two_controllers_and_unloaded_world_fail_closed() {
         let blocks = HashMap::from([
             (p(0, 0), n(Role::Controller)),
