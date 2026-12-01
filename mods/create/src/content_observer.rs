@@ -235,6 +235,39 @@ impl Observer {
             .collect()
     }
 
+    pub(crate) fn display_package_address(
+        &self,
+        world: World<'_>,
+        kinetics: &Kinetics,
+        pos: Pos,
+        state: ObserverState,
+    ) -> String {
+        let target = shift(pos, state.mount.target);
+        let matches = |stack: &Value| {
+            item_id(stack).is_some_and(crate::logistics_package::is_package)
+                && belt_inventory::count(stack) > 0
+                && self.data.filter.matches(stack)
+        };
+        if let Some(container) = crate::CONTAINERS
+            .get()
+            .and_then(|containers| containers.at(world, target, NO_FACE))
+        {
+            return (0..container.slots().unwrap_or_default())
+                .filter_map(|slot| fastnbt::from_bytes::<Value>(&container.stack(slot)?).ok())
+                .find(matches)
+                .map_or_else(String::new, |item| {
+                    crate::logistics_package::address(&item).into()
+                });
+        }
+        kinetics
+            .get(target)
+            .and_then(|node| node.conveyor.as_deref())
+            .and_then(|conveyor| conveyor.looping_items().find(|item| matches(item)))
+            .map_or_else(String::new, |item| {
+                crate::logistics_package::address(item).into()
+            })
+    }
+
     fn detects_block(&mut self, id: u32) -> bool {
         if self.data.filter.stack.is_none() {
             return false;

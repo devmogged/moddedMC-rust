@@ -409,6 +409,7 @@ fn source_choices(source: &str) -> &'static [SourceChoice] {
         "create:count_items" => &[
             ("create:count_items", 0, "Count Items"),
             ("create:count_fluids", 0, "Fluid Amount"),
+            ("create:read_package_address", 0, "Read Package Address"),
             ("create:list_items", 0, "List Items - Shortened"),
             ("create:list_items", 1, "List Items - Full Number"),
             ("create:list_fluids", 0, "List Fluids - Shortened"),
@@ -643,6 +644,7 @@ fn allows_label(id: &str, nixie_target: bool) -> bool {
             | "create:count_items"
             | "create:count_fluids"
             | "create:item_names"
+            | "create:read_package_address"
     ) || id == "create:nixie_tube" && !nixie_target
 }
 
@@ -770,6 +772,14 @@ fn source_text(
                 _ => String::new(),
             };
             serde_json::to_string(&format!("{label}{value}")).ok()
+        }
+        "create:read_package_address" => {
+            let state = *states.observers.get(&read(world, pos))?;
+            let address = kinetics
+                .content_observers
+                .get(&pos)?
+                .display_package_address(world, kinetics, pos, state);
+            prepend_label(serde_json::to_string(&address).ok()?, label(source))
         }
         "create:fill_level" => {
             let level = kinetics.threshold_switches.get(&pos)?.fill_level();

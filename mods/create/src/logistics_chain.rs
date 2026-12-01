@@ -197,6 +197,15 @@ impl Conveyor {
         )
     }
 
+    /// Display links on Smart Observers inspect packages looping around this
+    /// wheel, not packages travelling along a connection.
+    pub(super) fn looping_items(&self) -> impl Iterator<Item = &Value> {
+        self.data
+            .looping_packages
+            .iter()
+            .map(|package| &package.item)
+    }
+
     fn can_accept(&self) -> bool {
         self.data.looping_packages.len() + self.data.travelling_packages.len() < CAPACITY
     }
