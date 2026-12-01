@@ -315,6 +315,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             | pack3::ELEPHANT_MELEE
             | pack3::KANGAROO_MELEE
             | pack3::RIDE_PARENT
+            | pack3::KANGAROO_FOLLOW
     ) {
         return pack3::goal(phase, key, world, mob);
     }
@@ -834,6 +835,7 @@ mod tests {
             pack3::ELEPHANT_MELEE,
             pack3::KANGAROO_MELEE,
             pack3::RIDE_PARENT,
+            pack3::KANGAROO_FOLLOW,
             pack3_emu::MELEE,
             pack3_capuchin::FOLLOW,
             pack3_capuchin_combat::MELEE,

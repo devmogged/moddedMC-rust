@@ -179,6 +179,17 @@ pub fn ride_tick(world: World<'_>, mob: Entity<'_>) {
 }
 
 pub fn follow(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    follow_owner(phase, world, mob, Tricks::load(mob).command == 1, 100., 1.)
+}
+
+pub(super) fn follow_owner(
+    phase: u32,
+    world: World<'_>,
+    mob: Entity<'_>,
+    enabled: bool,
+    start_distance_squared: f64,
+    speed: f64,
+) -> bool {
     let (Ok(mobs), Ok(ai), Ok(entities), Some(owner), Some(view)) = (
         mobs::require(),
         mob_ai::require(),
@@ -192,7 +203,7 @@ pub fn follow(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         ai.stop(mob);
         return false;
     }
-    if Tricks::load(mob).command != 1 || mob.vehicle().is_some() || ai.target(mob).is_some() {
+    if !enabled || mob.vehicle().is_some() || ai.target(mob).is_some() {
         return false;
     }
     let Some(id) = mobs.by_uuid(world, &owner) else {
@@ -213,11 +224,11 @@ pub fn follow(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 .map(|(a, b)| (a - b).powi(2))
                 .sum();
             match phase {
-                goal_phase::CAN_START => distance >= 100.,
+                goal_phase::CAN_START => distance >= start_distance_squared,
                 goal_phase::CONTINUE => distance > 4.,
                 goal_phase::TICK => {
                     ai.look_at(mob, target.position);
-                    ai.walk_to(mob, target.position, 1.);
+                    ai.walk_to(mob, target.position, speed);
                     true
                 }
                 _ => true,

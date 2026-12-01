@@ -27,6 +27,8 @@ pub const GORILLA_MELEE: u64 = 3001;
 pub const ELEPHANT_MELEE: u64 = 3002;
 pub const KANGAROO_MELEE: u64 = 3003;
 pub const RIDE_PARENT: u64 = 3009;
+pub const KANGAROO_FOLLOW: u64 = 3010;
+const KANGAROO_COMMAND: &str = "alexsmobs:kangaroo_command";
 const PARENT_TARGET: &str = "alexsmobs:pack3_parent";
 const KANGAROO_ATTACK: &str = "alexsmobs:kangaroo_attack";
 const ELEPHANT_ATTACK: &str = "alexsmobs:elephant_attack";
@@ -92,7 +94,7 @@ fn kangaroo_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         ai.stop(mob);
         return false;
     }
-    if lifecycle.age(mob).is_none_or(|age| age < 0) {
+    if lifecycle.age(mob).is_none_or(|age| age < 0) || ordered_sit(mob) {
         ai.set_target(world, mob, None);
         return false;
     }
@@ -426,10 +428,26 @@ fn gorilla_sitting(mob: Entity<'_>) -> bool {
     read_state(mob, GORILLA_SIT).is_some_and(|s| s.get("Sitting") == Some(&Value::Byte(1)))
 }
 
+fn kangaroo_command(bytes: &[u8]) -> u8 {
+    match bytes {
+        [command @ 0..=2] => *command,
+        _ => 0,
+    }
+}
+
+fn kangaroo_mode(mob: Entity<'_>) -> u8 {
+    kangaroo_command(&mob.data(KANGAROO_COMMAND).unwrap_or_default())
+}
+
+fn next_kangaroo_command(command: u8) -> u8 {
+    (command + 1) % 3
+}
+
 pub(super) fn ordered_sit(mob: Entity<'_>) -> bool {
     match mobs::require().ok().and_then(|m| m.kind(mob)) {
         Some(GORILLA) => gorilla_sitting(mob),
         Some(CAPUCHIN) => super::pack3_capuchin::sitting(mob),
+        Some(KANGAROO) => kangaroo_mode(mob) == 2,
         _ => false,
     }
 }
@@ -438,6 +456,7 @@ pub(super) fn lifecycle_travel(mob: Entity<'_>) -> Option<[f64; 3]> {
     match mobs::require().ok()?.kind(mob)? {
         GORILLA if gorilla_sitting(mob) => Some([0.; 3]),
         CAPUCHIN if super::pack3_capuchin::sitting(mob) => Some([0.; 3]),
+        KANGAROO if kangaroo_mode(mob) == 2 => Some([0.; 3]),
         _ => None,
     }
 }
@@ -926,7 +945,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         let pose = if kind == CAPUCHIN {
             let combat = super::pack3_capuchin_combat::pose(world, mob);
             if !combat.is_empty() { combat } else if mob.vehicle().is_some() { "ride" } else if super::pack3_capuchin::sitting(mob) { "sit" } else { "" }
-        } else if (kind == CAPUCHIN && super::pack3_capuchin::sitting(mob)) || (kind == GORILLA && gorilla_sitting(mob)) {
+        } else if ordered_sit(mob) {
             "sit"
         } else if kind == GORILLA && read_state(mob, GORILLA_ATTACK).is_some_and(|s| {
             matches!(s.get("Start"), Some(Value::Long(start)) if world.game_time().is_some_and(|now| (0..20).contains(&now.saturating_sub(*start))))
@@ -1264,6 +1283,16 @@ fn find_food(world: World<'_>, mob: Entity<'_>, kind: &str) -> Option<super::Mob
 }
 
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if key == KANGAROO_FOLLOW {
+        return super::pack3_capuchin::follow_owner(
+            phase,
+            world,
+            mob,
+            kangaroo_mode(mob) == 1,
+            25.,
+            1.2,
+        );
+    }
     if key == RIDE_PARENT {
         return ride_parent(phase, world, mob);
     }
@@ -1474,10 +1503,28 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
             };
         }
         if kind == KANGAROO
-            && click.sneaking
             && item != "minecraft:name_tag"
             && state.owner.is_some_and(|id| mobs.uuid(player) == Some(id))
         {
+            if !click.sneaking {
+                let command = next_kangaroo_command(kangaroo_mode(mob));
+                if !mob.set_data(KANGAROO_COMMAND, &[command]) {
+                    return UseResult::Fail;
+                }
+                if command == 2
+                    && let Ok(ai) = mob_ai::require()
+                {
+                    ai.stop(mob);
+                    ai.set_target(click.world, mob, None);
+                }
+                mobs.message(
+                    player,
+                    ["Kangaroo: wander", "Kangaroo: follow", "Kangaroo: stay"]
+                        [usize::from(command)],
+                    true,
+                );
+                return UseResult::Success;
+            }
             if mobs::require_lifecycle()
                 .ok()
                 .and_then(|l| l.age(mob))
@@ -1772,7 +1819,16 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         KANGAROO,
         0,
         Some(super::pack5::lifecycle_tick),
-        None,
+        Some(super::pack5::lifecycle_travel),
+    )?;
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: KANGAROO,
+            key: KANGAROO_FOLLOW,
+            priority: 2,
+            controls: goal_control::MOVE | goal_control::LOOK,
+        },
     )?;
     ai.add_goal(
         reg,
@@ -2225,6 +2281,17 @@ mod tests {
         assert!(kangaroo_tame(11, true));
         assert!(!kangaroo_tame(15, false));
         assert!(kangaroo_tame(16, false));
+    }
+
+    #[test]
+    fn kangaroo_commands_cycle_and_invalid_saved_values_default_to_wander() {
+        let mut command = kangaroo_command(&[]);
+        for expected in [1, 2, 0] {
+            command = next_kangaroo_command(command);
+            assert_eq!(kangaroo_command(&[command]), expected);
+        }
+        assert_eq!(kangaroo_command(&[3]), 0);
+        assert_eq!(kangaroo_command(&[2, 1]), 0);
     }
 
     #[test]

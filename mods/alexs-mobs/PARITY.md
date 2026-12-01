@@ -122,6 +122,8 @@ Pack 3 combat motion: capuchin scratch uses the released frame-ten lunge, target
 
 Juvenile riding: kangaroo and gorilla juveniles select the nearest unoccupied adult of the same logical species in the released 8/4/8 inflated box, approach at 1.25, ride at close range, follow the parent's body yaw and dismount on maturation (AnimalAIRideParent.java:19–86; EntityKangaroo.java:414–420,572–581; EntityGorilla.java:233–254,432–440). Seat height uses the source formulas against carrier geometry. The movement goal claims MOVE to avoid conflicting carrier navigation; exact animated seat, adult pose and the pouch-open admission lock require additional host/menu lifecycle support. Runtime validation pending.
 
+Kangaroo owner commands: ordinary non-food owner interaction cycles saved wander, follow and stay states; stay stops travel and combat targeting, follow uses the released priority 2, speed 1.2 and 5/2-block thresholds (EntityKangaroo.java:246–270,402). Sneaking still opens the adult pouch. Random sitting, non-meat food healing and native teleport following remain pending.
+
 ### am-pack-4 (5 primary creatures)
 
 - Creatures: `hummingbird`, `fly`, `crimson_mosquito`, `cockroach`, `leafcutter_ant`.
