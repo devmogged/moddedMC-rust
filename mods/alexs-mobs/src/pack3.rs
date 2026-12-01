@@ -22,6 +22,108 @@ const EMU: &str = "alexsmobs:emu";
 const CAPUCHIN: &str = "alexsmobs:capuchin_monkey";
 pub const EAT: u64 = 17;
 pub const PICK_UP_FOOD: u64 = 18;
+pub const GORILLA_MELEE: u64 = 3001;
+const GORILLA_ATTACK: &str = "alexsmobs:gorilla_attack";
+const GORILLA_SIT: &str = "alexsmobs:gorilla_sit";
+
+fn gorilla_sitting(mob: Entity<'_>) -> bool {
+    read_state(mob, GORILLA_SIT).is_some_and(|s| s.get("Sitting") == Some(&Value::Byte(1)))
+}
+
+pub(super) fn lifecycle_travel(mob: Entity<'_>) -> Option<[f64; 3]> {
+    (mobs::require().ok()?.kind(mob) == Some(GORILLA) && gorilla_sitting(mob)).then_some([0.; 3])
+}
+
+fn gorilla_hit_tick(elapsed: u64) -> bool {
+    elapsed == 10
+}
+
+fn gorilla_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Ok(ai), Ok(entities), Ok(mobs), Some(now), Some(view)) = (
+        mob_ai::require(),
+        entities::require(),
+        mobs::require(),
+        world.game_time(),
+        mob.view(),
+    ) else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        ai.stop(mob);
+        mob.set_data(GORILLA_ATTACK, &[]);
+        return false;
+    }
+    if gorilla_sitting(mob) {
+        return false;
+    }
+    let Some(target) = ai.target(mob) else {
+        return false;
+    };
+    let Some((uuid, position)) = entities
+        .with_entity(world, target, |other| {
+            if mobs.health(other).is_none_or(|(health, _)| health <= 0.) {
+                return None;
+            }
+            Some((mobs.uuid(other)?, other.view()?.position))
+        })
+        .flatten()
+    else {
+        return false;
+    };
+    if owner(mob).is_some_and(|id| id == uuid) {
+        return false;
+    }
+    let distance = view
+        .position
+        .into_iter()
+        .zip(position)
+        .map(|(a, b)| (a - b).powi(2))
+        .sum::<f64>();
+    match phase {
+        goal_phase::CAN_START | goal_phase::CONTINUE => true,
+        goal_phase::TICK => {
+            ai.look_at(mob, position);
+            let state = read_state(mob, GORILLA_ATTACK).unwrap_or_default();
+            let started = match state.get("Start") {
+                Some(Value::Long(t)) => u64::try_from(*t).ok(),
+                _ => None,
+            };
+            if let Some(start) = started.filter(|t| now.saturating_sub(*t) < 20) {
+                if gorilla_hit_tick(now.saturating_sub(start))
+                    && state.get("Hit") != Some(&Value::Byte(1))
+                {
+                    let mut hit = state;
+                    hit.insert("Hit".into(), Value::Byte(1));
+                    if !write_state(mob, GORILLA_ATTACK, &hit) {
+                        return false;
+                    }
+                    let damage = mobs::require_lifecycle()
+                        .ok()
+                        .and_then(|l| l.attribute_base(mob, "minecraft:attack_damage"))
+                        .unwrap_or(7.) as f32;
+                    ai.attack(world, mob, target, damage);
+                }
+            } else if distance <= 2.5_f64.powi(2)
+                && mob_ai::require_goal_control().is_ok_and(|goals| {
+                    goals.target_predicates(mob, target)
+                        & mob_ai::native_target_predicate::LINE_OF_SIGHT
+                        != 0
+                })
+            {
+                ai.stop(mob);
+                write_state(
+                    mob,
+                    GORILLA_ATTACK,
+                    &HashMap::from([("Start".into(), Value::Long(now as i64))]),
+                );
+            } else {
+                ai.walk_to(mob, position, 1.2);
+            }
+            true
+        }
+        _ => true,
+    }
+}
 
 #[derive(Default)]
 struct Taming {
@@ -77,6 +179,7 @@ pub fn owner(mob: Entity<'_>) -> Option<[u8; 16]> {
 // mitigation. The Java check is against the causing entity, not the direct
 // projectile; a player's arrows therefore keep their original damage.
 pub fn gorilla_hurt(world: World<'_>, mob: Entity<'_>, amount: f32) {
+    mob.set_data(GORILLA_SIT, &[]);
     if owner(mob).is_none() {
         return;
     }
@@ -271,6 +374,21 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         }
     }
     let baby = lifecycle.age(mob).is_some_and(|age| age < 0);
+    if kind == GORILLA
+        && mob.age() == Some(1)
+        && let Ok(goals) = mob_ai::require_goal_control()
+    {
+        use mob_ai::native_goal_kind as native;
+        for goal in [
+            native::MELEE_ATTACK,
+            native::LEAP_AT_TARGET,
+            native::ACTIVE_TARGET,
+        ] {
+            goals.remove(mob, goal, None);
+        }
+        goals.remove(mob, native::REVENGE, None);
+        goals.add(mob, native::REVENGE, 1, 1., "");
+    }
     if kind == GORILLA && !baby {
         let silverback = variant(mob, "Silverback") != 0;
         let applied = variant(mob, "SilverbackAttributes") != 0;
@@ -303,7 +421,16 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
             },
             _ => "",
         };
-        presentation.set(world, mob, "", name);
+        let pose = if kind == GORILLA && gorilla_sitting(mob) {
+            "sit"
+        } else if kind == GORILLA && read_state(mob, GORILLA_ATTACK).is_some_and(|s| {
+            matches!(s.get("Start"), Some(Value::Long(start)) if world.game_time().is_some_and(|now| now.saturating_sub(*start as u64) < 20))
+        }) {
+            "attack"
+        } else {
+            ""
+        };
+        presentation.set(world, mob, pose, name);
     }
 }
 
@@ -431,6 +558,9 @@ fn find_food(world: World<'_>, mob: Entity<'_>, kind: &str) -> Option<super::Mob
 }
 
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if key == GORILLA_MELEE {
+        return gorilla_melee(phase, world, mob);
+    }
     let (Ok(mobs), Ok(ai), Ok(entities), Ok(stacks), Ok(tags), Some(now)) = (
         mobs::require(),
         mob_ai::require(),
@@ -543,7 +673,7 @@ fn use_mob(click: &mut UseMob<'_>) -> UseResult {
     let Some(kind) = mobs.kind(mob) else {
         return UseResult::Pass;
     };
-    let Some(item) = click
+    let item = click
         .stack
         .read()
         .and_then(|bytes| fastnbt::from_bytes::<HashMap<String, Value>>(&bytes).ok())
@@ -551,9 +681,7 @@ fn use_mob(click: &mut UseMob<'_>) -> UseResult {
             Some(Value::String(id)) => Some(id),
             _ => None,
         })
-    else {
-        return UseResult::Pass;
-    };
+        .unwrap_or_default();
     let tag = match kind {
         "alexsmobs:kangaroo" => Some("alexsmobs:kangaroo_tameables"),
         "alexsmobs:capuchin_monkey" => Some("alexsmobs:capuchin_monkey_tameables"),
@@ -601,6 +729,24 @@ fn use_mob(click: &mut UseMob<'_>) -> UseResult {
             || (kind == "alexsmobs:capuchin_monkey" && item == "minecraft:bone")
         {
             return UseResult::Fail;
+        }
+        if kind == GORILLA
+            && item != "minecraft:name_tag"
+            && owner(mob).is_some_and(|id| mobs.uuid(player) == Some(id))
+        {
+            let sitting = !gorilla_sitting(mob);
+            if !write_state(
+                mob,
+                GORILLA_SIT,
+                &HashMap::from([("Sitting".into(), Value::Byte(sitting as i8))]),
+            ) {
+                return UseResult::Fail;
+            }
+            if sitting && let Ok(ai) = mob_ai::require() {
+                ai.stop(mob);
+                ai.set_target(click.world, mob, None);
+            }
+            return UseResult::Success;
         }
         return UseResult::Pass;
     }
@@ -791,6 +937,15 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let interaction = interaction::require().map_err(missing)?;
     let ai = mob_ai::require().map_err(missing)?;
     ai.on_hurt(reg, GORILLA, super::hurt_veto)?;
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: GORILLA,
+            key: GORILLA_MELEE,
+            priority: 2,
+            controls: goal_control::MOVE | goal_control::LOOK,
+        },
+    )?;
     for (kind, priority) in [(ELEPHANT, 4), (GORILLA, 1)] {
         ai.add_goal(
             reg,
@@ -834,7 +989,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 0
             },
             Some(super::pack5::lifecycle_tick),
-            None,
+            if kind == GORILLA {
+                Some(super::pack5::lifecycle_travel)
+            } else {
+                None
+            },
         )?;
     }
     for (kind, weight, min_count, max_count, base, extra, carrier_rules) in [
@@ -1079,6 +1238,16 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gorilla_strike_occurs_only_on_animation_tick_ten() {
+        assert_eq!(
+            (0..20)
+                .filter(|tick| gorilla_hit_tick(*tick))
+                .collect::<Vec<_>>(),
+            vec![10]
+        );
+    }
 
     #[test]
     fn emu_natural_variant_rare_roll_takes_precedence() {

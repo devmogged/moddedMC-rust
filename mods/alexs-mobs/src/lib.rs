@@ -273,7 +273,7 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
-    if matches!(key, pack3::EAT | pack3::PICK_UP_FOOD) {
+    if matches!(key, pack3::EAT | pack3::PICK_UP_FOOD | pack3::GORILLA_MELEE) {
         return pack3::goal(phase, key, world, mob);
     }
     if matches!(key, feeder::SIP | feeder::COOLDOWNS) {
@@ -772,6 +772,7 @@ mod tests {
             feeder::COOLDOWNS,
             pack3::EAT,
             pack3::PICK_UP_FOOD,
+            pack3::GORILLA_MELEE,
             pack6a::SUNBIRD_TICK,
             pack6a::ENDERGRADE_TICK,
             pack6a_combat::TARGET,

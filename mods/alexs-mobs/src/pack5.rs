@@ -964,7 +964,11 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
     }
 }
 
-fn lifecycle_travel(_world: World<'_>, mob: Entity<'_>, _input: [f64; 3]) -> Option<[f64; 3]> {
+pub(super) fn lifecycle_travel(
+    _world: World<'_>,
+    mob: Entity<'_>,
+    _input: [f64; 3],
+) -> Option<[f64; 3]> {
     let mobs = mobs::require().ok()?;
     match mobs.kind(mob)? {
         ANACONDA
@@ -977,7 +981,7 @@ fn lifecycle_travel(_world: World<'_>, mob: Entity<'_>, _input: [f64; 3]) -> Opt
         KOMODO if pet(mob).is_some_and(|p| p.command == 2) && mobs.passengers(mob).is_empty() => {
             Some([0.; 3])
         }
-        _ => None,
+        _ => super::pack3::lifecycle_travel(mob),
     }
 }
 

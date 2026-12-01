@@ -81,6 +81,8 @@ Gorilla incoming damage now uses the release's pre-mitigation `(amount + 1) / 2`
 
 Lifecycle variant checkpoint: command/spawn-egg carriers with missing variant state initialize once, while natural groups and bred offspring retain explicit state. Adult gorillas apply and revert silverback attributes at the release age boundary; visual variant names are published through mob presentation. Emu chicken flutter is suppressed while egg laying remains enabled. Dynamic variant-specific geometry and exact pre-insertion initialization for non-natural spawns remain outstanding.
 
+Gorilla combat checkpoint: the logical melee goal begins a 20-tick attack and strikes on tick 10 with the base attack attribute. Native polar-bear melee and unrelated active targets are removed on initialization; retaliation is installed. Owner interaction toggles saved sitting, stops navigation, suppresses travel and clears on incoming damage. Dedicated knockback, owner defense goals, exact source reach, caravan and juvenile riding remain outstanding. The timing unit test covers the attack window; integrated behavior still needs coordinator validation.
+
 ### am-pack-4 (5 primary creatures)
 
 - Creatures: `hummingbird`, `fly`, `crimson_mosquito`, `cockroach`, `leafcutter_ant`.
