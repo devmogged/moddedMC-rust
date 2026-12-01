@@ -11,7 +11,7 @@ use moddedmc_api::{
 use std::collections::HashMap;
 
 pub const TEMPT: u64 = 6;
-const COOLDOWN: &str = "alexsmobs:tempt";
+const STATE: &str = "alexsmobs:tempt";
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     items::require_defaults()?;
@@ -112,7 +112,48 @@ fn food_tag(kind: &str) -> Option<&'static str> {
     }
 }
 
-fn nearest(world: World<'_>, mob: Entity<'_>) -> Option<(f64, [f64; 3], [f64; 3])> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Target {
+    id: i32,
+    uuid: [u8; 16],
+}
+
+impl Target {
+    fn encode(self) -> super::MobNbt {
+        HashMap::from([
+            ("Target".into(), Value::Int(self.id)),
+            (
+                "Uuid".into(),
+                Value::ByteArray(fastnbt::ByteArray::new(
+                    self.uuid.into_iter().map(|b| b as i8).collect(),
+                )),
+            ),
+        ])
+    }
+
+    fn decode(state: &super::MobNbt) -> Option<Self> {
+        let (Some(Value::Int(id)), Some(Value::ByteArray(uuid))) =
+            (state.get("Target"), state.get("Uuid"))
+        else {
+            return None;
+        };
+        let uuid: [i8; 16] = uuid[..].try_into().ok()?;
+        Some(Self {
+            id: *id,
+            uuid: uuid.map(|b| b as u8),
+        })
+    }
+}
+
+fn distance_squared(origin: [f64; 3], position: [f64; 3]) -> f64 {
+    origin
+        .into_iter()
+        .zip(position)
+        .map(|(a, b)| (a - b).powi(2))
+        .sum()
+}
+
+fn nearest(world: World<'_>, mob: Entity<'_>) -> Option<Target> {
     let (entities, mobs, tags) = (
         entities::require().ok()?,
         mobs::require().ok()?,
@@ -132,11 +173,7 @@ fn nearest(world: World<'_>, mob: Entity<'_>) -> Option<(f64, [f64; 3], [f64; 3]
                         return None;
                     }
                     let position = player.view()?.position;
-                    let distance = origin
-                        .into_iter()
-                        .zip(position)
-                        .map(|(a, b)| (a - b).powi(2))
-                        .sum::<f64>();
+                    let distance = distance_squared(origin, position);
                     if distance > 100. {
                         return None;
                     }
@@ -148,13 +185,21 @@ fn nearest(world: World<'_>, mob: Entity<'_>) -> Option<(f64, [f64; 3], [f64; 3]
                                 .player_inventory_item(slot)
                                 .is_some_and(|item| tags.contains("item", tag, &item))
                         });
-                    let mut eyes = position;
-                    eyes[1] += player.eye_height().unwrap_or(1.62);
-                    held.then_some((distance, position, eyes))
+                    if !held {
+                        return None;
+                    }
+                    Some((
+                        distance,
+                        Target {
+                            id,
+                            uuid: mobs.uuid(player)?,
+                        },
+                    ))
                 })
                 .flatten()
         })
         .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, target)| target)
 }
 
 pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
@@ -165,31 +210,64 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         ai.stop(mob);
         let state = HashMap::from([("Next".to_owned(), Value::Long(now + 100))]);
         if let Ok(bytes) = fastnbt::to_bytes(&state) {
-            mob.set_data(COOLDOWN, &bytes);
+            mob.set_data(STATE, &bytes);
         }
         return false;
     }
-    if phase == goal_phase::CAN_START
-        && mob
-            .data(COOLDOWN)
-            .and_then(|bytes| fastnbt::from_bytes::<super::MobNbt>(&bytes).ok())
-            .is_some_and(
-                |state| matches!(state.get("Next"), Some(Value::Long(next)) if *next > now),
-            )
-    {
-        return false;
-    }
-    let Some((distance, position, eyes)) = nearest(world, mob) else {
-        return false;
-    };
     match phase {
-        goal_phase::CAN_START | goal_phase::CONTINUE => true,
+        goal_phase::CAN_START | goal_phase::CONTINUE => {
+            let state = mob
+                .data(STATE)
+                .and_then(|bytes| fastnbt::from_bytes::<super::MobNbt>(&bytes).ok());
+            if phase == goal_phase::CAN_START
+                && state.as_ref().is_some_and(
+                    |state| matches!(state.get("Next"), Some(Value::Long(next)) if *next > now),
+                )
+            {
+                return false;
+            }
+            // TemptGoal.canContinueToUse calls canUse again when canScare is false.
+            // Re-select here, but movement ticks must use the selected player.
+            let Some(target) = nearest(world, mob) else {
+                return false;
+            };
+            if state.as_ref().and_then(Target::decode) == Some(target) {
+                return true;
+            }
+            fastnbt::to_bytes(&target.encode()).is_ok_and(|bytes| mob.set_data(STATE, &bytes))
+        }
         goal_phase::TICK => {
-            ai.look_at(mob, eyes);
-            if distance < 6.25 {
+            let selected = mob
+                .data(STATE)
+                .and_then(|bytes| fastnbt::from_bytes::<super::MobNbt>(&bytes).ok())
+                .and_then(|state| Target::decode(&state));
+            let (Some(target), Ok(entities), Ok(mobs), Some(view)) =
+                (selected, entities::require(), mobs::require(), mob.view())
+            else {
                 ai.stop(mob);
-            } else {
-                ai.walk_to(mob, position, 1.1);
+                return false;
+            };
+            let reached = entities.with_entity(world, target.id, |player| {
+                if mobs.uuid(player) != Some(target.uuid)
+                    || player.flags() & entities::ENTITY_ALIVE == 0
+                {
+                    return false;
+                }
+                let Some(position) = player.view().map(|view| view.position) else {
+                    return false;
+                };
+                let mut eyes = position;
+                eyes[1] += player.eye_height().unwrap_or(1.62);
+                ai.look_at(mob, eyes);
+                if distance_squared(view.position, position) < 6.25 {
+                    ai.stop(mob);
+                } else {
+                    ai.walk_to(mob, position, 1.1);
+                }
+                true
+            });
+            if reached != Some(true) {
+                ai.stop(mob);
             }
             false
         }
@@ -212,5 +290,26 @@ mod tests {
             Some("alexsmobs:roadrunner_breedables")
         );
         assert_eq!(food_tag(super::super::desert::RATTLESNAKE), None);
+    }
+
+    #[test]
+    fn selected_player_round_trips_and_rejects_cooldown_or_bad_uuid() {
+        let target = Target {
+            id: 42,
+            uuid: [0xff; 16],
+        };
+        let bytes = fastnbt::to_bytes(&target.encode()).unwrap();
+        let state = fastnbt::from_bytes::<super::super::MobNbt>(&bytes).unwrap();
+        assert_eq!(Target::decode(&state), Some(target));
+        assert_eq!(
+            Target::decode(&HashMap::from([("Next".into(), Value::Long(100))])),
+            None
+        );
+        let mut malformed = state;
+        malformed.insert(
+            "Uuid".into(),
+            Value::ByteArray(fastnbt::ByteArray::new(vec![0; 15])),
+        );
+        assert_eq!(Target::decode(&malformed), None);
     }
 }

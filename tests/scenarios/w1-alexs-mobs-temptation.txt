@@ -16,6 +16,19 @@ cmd item replace entity tester weapon.mainhand with alexsmobs:acacia_blossom
 cmd alexsmobs gazelle 1025 105 1026
 await 10 Gazelle spawned
 await-cmd 25 Test passed && execute if entity @e[type=minecraft:sheep,nbt={data:{moddedmc:{mob:"alexsmobs:gazelle"}}},x=1025.5,y=105,z=1033.5,distance=..3]
+# TemptGoal reselects on continuation: removing the first player's food can
+# hand the running goal to another eligible player without starting cooldown.
+botstart witness
+await 15 \[bot\] joined as witness
+cmd gamemode creative witness
+cmd tp witness 1025.5 105 1025.5
+cmd item replace entity witness weapon.mainhand with alexsmobs:acacia_blossom
+cmd item replace entity tester weapon.mainhand with minecraft:air
+await-cmd 25 Test passed && execute if entity @e[type=minecraft:sheep,nbt={data:{moddedmc:{mob:"alexsmobs:gazelle"}}},x=1025.5,y=105,z=1025.5,distance=..3]
+cmd item replace entity witness weapon.mainhand with minecraft:air
+await-cmd 5 following entity data: .*Next:.* && data get entity @e[type=minecraft:sheep,nbt={data:{moddedmc:{mob:"alexsmobs:gazelle"}}},limit=1] data."alexsmobs:tempt"
+bot quit
+botselect tester
 cmd kill @e[type=minecraft:sheep,nbt={data:{moddedmc:{mob:"alexsmobs:gazelle"}}}]
 cmd item replace entity tester weapon.mainhand with minecraft:air
 cmd item replace entity tester weapon.offhand with alexsmobs:mosquito_larva
