@@ -153,7 +153,7 @@ impl Ship {
             && profile(self.kind).is_some_and(|p| {
                 self.health > 0.
                     && self.health <= p.health
-                    && self.speed.abs() <= p.speed + 0.1
+                    && self.speed.abs() <= p.speed * 6. + 0.1
                     && self.rudder.abs() <= p.turn
             })
             && self.yaw.is_finite()
@@ -171,6 +171,7 @@ impl Ship {
             installed_cannons,
             0.,
             crate::wind::Wind::CALM,
+            None,
             &crate::config::Config::default(),
         )
     }
@@ -181,6 +182,7 @@ impl Ship {
         installed_cannons: u8,
         cargo_fill: f64,
         wind: crate::wind::Wind,
+        water_color: Option<u32>,
         config: &crate::config::Config,
     ) -> [f64; 3] {
         let p = profile(self.kind).expect("validated ship");
@@ -206,6 +208,7 @@ impl Ship {
             } else {
                 1. - cargo_fill.clamp(0., 1.) * 0.1
             };
+        let max_speed = max_speed * config.biome_speed_factor(self.kind, water_color);
         let target = if self.sail > 0 {
             (max_speed * f64::from(self.sail) / 4.
                 * wind.sail_factor(self.kind, f64::from(self.yaw), self.sail))
@@ -384,17 +387,17 @@ mod tests {
         let mut galleon = Ship::new(0, 6, 0.).unwrap();
         galleon.sail = 4;
         for _ in 0..200 {
-            galleon.advance_with_cargo(Some(0), 0, 0., head, &config);
+            galleon.advance_with_cargo(Some(0), 0, 0., head, None, &config);
         }
         assert_eq!(galleon.speed, 0.);
         for _ in 0..200 {
-            galleon.advance_with_cargo(Some(0), 0, 0., tail, &config);
+            galleon.advance_with_cargo(Some(0), 0, 0., tail, None, &config);
         }
         assert_eq!(galleon.speed, profile(6).unwrap().speed);
         let mut galley = Ship::new(0, 2, 0.).unwrap();
         galley.sail = 4;
         for _ in 0..200 {
-            galley.advance_with_cargo(Some(PLAYER_INPUT_FORWARD), 0, 0., head, &config);
+            galley.advance_with_cargo(Some(PLAYER_INPUT_FORWARD), 0, 0., head, None, &config);
         }
         let p = profile(2).unwrap();
         assert!((galley.speed - p.speed * p.oars).abs() < 1e-9);
@@ -404,9 +407,31 @@ mod tests {
             ship_general_sail_cooldown: 1000,
             ..config
         };
-        cog.advance_with_cargo(Some(PLAYER_INPUT_FORWARD), 0, 0., Wind::CALM, &config);
+        cog.advance_with_cargo(Some(PLAYER_INPUT_FORWARD), 0, 0., Wind::CALM, None, &config);
         assert_eq!(cog.sail, 2);
         assert_eq!(cog.sail_cooldown, 1000);
+    }
+
+    #[test]
+    fn biome_boost_and_penalty_survive_state_validation() {
+        let config = crate::config::Config::default();
+        let mut cog = Ship::new(0, 0, 0.).unwrap();
+        cog.sail = 4;
+        let base = profile(0).unwrap().speed;
+        for (color, factor) in [(4_099_999, 1.2), (4_300_001, 0.8)] {
+            for _ in 0..400 {
+                cog.advance_with_cargo(
+                    Some(0),
+                    2,
+                    0.5,
+                    crate::wind::Wind::CALM,
+                    Some(color),
+                    &config,
+                );
+                assert!(cog.valid());
+            }
+            assert!((cog.speed - base * 0.95 * 0.95 * factor).abs() < 1e-9);
+        }
     }
 
     #[test]

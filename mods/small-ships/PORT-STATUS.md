@@ -349,3 +349,21 @@ including hull-specific modifiers and client options, remain outstanding.
 The launch fixture sets a calm wind and waits for the actual command state;
 unit tests cover weather floors, heading zones, oars, persisted transition
 and validated configuration.
+
+### Biome-dependent propulsion
+
+Ship.java:836-878,1160-1185 and SmallShipsConfig.java:285-287,390-579
+define the biome speed product and each hull's configurable affinity. The
+port reads the native biome water RGB at the ship's truncated block
+coordinates, including datapack colors, then applies the release's exact
+cold/neutral/warm thresholds and percentage before wind and oars. Missing
+loaded biome data gives no bonus or penalty. Server JSON accepts
+`shipGeneralBiomeModifier` (0–500, default 20) and the seven
+`shipModifier{Hull}Biome` enum settings (NONE, COLD, NEUTRAL, WARM).
+State validation admits the maximum configured biome boost. Unit fixtures
+cover both boundaries, all hull defaults, overrides and combined penalties;
+coordinator runtime verification remains outstanding.
+
+The released dockyard block loot table now returns the custom dockyard
+item with the vanilla explosion-survival condition; runtime verification
+of custom item resolution and explosion handling remains coordinator-owned.

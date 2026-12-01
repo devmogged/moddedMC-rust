@@ -108,6 +108,7 @@ impl Mod for SmallShips {
             WorldExtension::GameTime,
             WorldExtension::WeatherState,
             WorldExtension::Raycast,
+            WorldExtension::BiomeWaterColor,
             WorldExtension::ContentEntityTransaction,
         ] {
             content.require_extension(extension)?;
@@ -557,14 +558,23 @@ fn actor_event(event: Event<'_>) -> bool {
             let installed = cannons(actor.entity)
                 .filter(|data| data.installed <= pr.cannons)
                 .map_or(0, |data| data.installed);
+            let view = actor.entity.view();
+            let water_color = view.as_ref().and_then(|view| {
+                event.world.biome_water_color(Pos {
+                    x: view.position[0] as i32,
+                    y: view.position[1] as i32,
+                    z: view.position[2] as i32,
+                })
+            });
             let motion = ship.advance_with_cargo(
                 input,
                 installed,
                 cargo_fill,
                 wind::current(event.world),
+                water_color,
                 config::get(),
             );
-            if let Some(view) = actor.entity.view() {
+            if let Some(view) = view {
                 let next = std::array::from_fn(|i| view.position[i] + motion[i]);
                 if clear_hull(event.world, &ship, next) {
                     actor.entity.change(&EntityChange {
@@ -980,6 +990,22 @@ mod content_tests {
     use super::*;
     use serde_json::Value;
     use std::{collections::BTreeMap, fs, path::Path};
+
+    #[test]
+    fn dockyard_loot_returns_the_registered_item() {
+        let loot: Value = serde_json::from_str(include_str!(
+            "../resources/data/smallships/loot_table/blocks/dockyard.json"
+        ))
+        .unwrap();
+        assert_eq!(loot["type"], "minecraft:block");
+        let pool = &loot["pools"][0];
+        assert_eq!(pool["rolls"], 1);
+        assert_eq!(pool["entries"][0]["name"], "smallships:dockyard");
+        assert_eq!(
+            pool["conditions"][0]["condition"],
+            "minecraft:survives_explosion"
+        );
+    }
 
     #[test]
     fn released_crafting_outputs_and_material_costs() {
