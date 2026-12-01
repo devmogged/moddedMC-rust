@@ -61,6 +61,8 @@ The release registers 116 entity types (90 primary creatures, including the spec
 - Spawn eggs: `spawn_egg_gorilla`, `spawn_egg_capuchin_monkey`, `spawn_egg_elephant`, `spawn_egg_emu`, `spawn_egg_kangaroo`.
 - Blocks and matching block items: `banana_peel`.
 
+Pack 3 work in progress: five adult carrier registrations, their release attribute overrides and spawn eggs, default spawn weights/group sizes (30/3–5 elephant, 25/7–7 gorilla, 25/3–5 kangaroo, 20/2–5 emu, 28/9–16 capuchin), source floor/light checks and spawn biome lists. Vanilla jungle membership is expanded to exclude bamboo jungle; dynamic modded biome tag intersections remain a host limitation. All five death tables are translated, including empty elephant/gorilla/capuchin tables and kangaroo fire-smelting/looting. Food and spawn tags, cooking/crafting recipes for the registered ingredients, emu leggings (135 durability, 4 armor, 0.5 toughness, 20 enchantability, feather repair) and the four non-scared priority-4 temptation goals use the release definitions. Exact carrier suppression, breeding, taming, inventory, charge, riding, caravan, emu projectile dodging/egg laying, capuchin scared temptation and ranged attacks, supporting actors, banana peel and remaining recipes/interactions are not complete. Original wearable visuals remain withheld. Scenario execution is assigned to the coordinator.
+
 ### am-pack-4 (5 primary creatures)
 
 - Creatures: `hummingbird`, `fly`, `crimson_mosquito`, `cockroach`, `leafcutter_ant`.

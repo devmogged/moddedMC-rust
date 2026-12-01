@@ -375,6 +375,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if matches!(check.kind, desert::ROADRUNNER | desert::RATTLESNAKE) {
         return desert::spawn_rule(world, check);
     }
+    if pack3::SPECIES.iter().any(|species| species.0 == check.kind) {
+        return pack3::spawn_rule(world, check);
+    }
     // Animal.checkAnimalSpawnRules is supplied by the sheep carrier. Gazelle's
     // default config roll is zero, so it adds no random rejection.
     true
@@ -394,6 +397,7 @@ impl Mod for AlexsMobs {
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::NaturalSpawns)?;
         mobs.require_extension(MobsExtension::Taming)?;
+        mobs.require_extension(MobsExtension::PetsSeats)?;
         mobs::require_health()?.require_attributes()?;
         let ai = mob_ai::require()?;
         ai.require_extension(MobAiExtension::Combat)?;
@@ -491,9 +495,18 @@ impl Mod for AlexsMobs {
                 .on_damage_accepted(reg, kind, hurt)?;
         }
         let mut nodes = Vec::new();
-        for (index, species) in ["gazelle", "roadrunner", "rattlesnake", "elephant", "gorilla", "kangaroo", "emu", "capuchin_monkey"]
-            .into_iter()
-            .enumerate()
+        for (index, species) in [
+            "gazelle",
+            "roadrunner",
+            "rattlesnake",
+            "elephant",
+            "gorilla",
+            "kangaroo",
+            "emu",
+            "capuchin_monkey",
+        ]
+        .into_iter()
+        .enumerate()
         {
             let base = nodes.len() as u32;
             nodes.push(Node {
@@ -529,7 +542,10 @@ impl Mod for AlexsMobs {
             1 => (GAZELLE, "Gazelle"),
             2 => (desert::ROADRUNNER, "Roadrunner"),
             3 => (desert::RATTLESNAKE, "Rattlesnake"),
-            4..=8 => { let (id, name, _, _) = pack3::SPECIES[(tag - 4) as usize]; (id, name) },
+            4..=8 => {
+                let (id, name, _, _) = pack3::SPECIES[(tag - 4) as usize];
+                (id, name)
+            }
             _ => return 0,
         };
         let (Ok(commands), Ok(content), Ok(mobs)) =

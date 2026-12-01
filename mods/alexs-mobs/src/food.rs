@@ -1,4 +1,4 @@
-//! Released gazelle/roadrunner TemptGoal and its item tags.
+//! Released non-scared TemptGoal variants and their item tags.
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
@@ -95,7 +95,14 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         &bytes,
     )?;
     let ai = mob_ai::require().map_err(missing)?;
-    for kind in [super::GAZELLE, super::desert::ROADRUNNER] {
+    for kind in [
+        super::GAZELLE,
+        super::desert::ROADRUNNER,
+        "alexsmobs:elephant",
+        "alexsmobs:gorilla",
+        "alexsmobs:kangaroo",
+        "alexsmobs:emu",
+    ] {
         ai.add_goal(
             reg,
             &Goal {
@@ -113,7 +120,19 @@ fn food_tag(kind: &str) -> Option<&'static str> {
     match kind {
         super::GAZELLE => Some("alexsmobs:gazelle_breedables"),
         super::desert::ROADRUNNER => Some("alexsmobs:roadrunner_breedables"),
+        "alexsmobs:elephant" => Some("alexsmobs:elephant_tameables"),
+        "alexsmobs:gorilla" => Some("alexsmobs:gorilla_tameables"),
+        "alexsmobs:kangaroo" => Some("alexsmobs:kangaroo_tameables"),
+        "alexsmobs:emu" => Some("alexsmobs:emu_breedables"),
         _ => None,
+    }
+}
+
+fn speed(kind: &str) -> f64 {
+    match kind {
+        "alexsmobs:elephant" => 1.,
+        "alexsmobs:kangaroo" => 1.2,
+        _ => 1.1,
     }
 }
 
@@ -164,7 +183,12 @@ fn nearest(world: World<'_>, mob: Entity<'_>) -> Option<Target> {
         mobs::require().ok()?,
         tags::require().ok()?,
     );
-    let tag = food_tag(mobs.kind(mob)?)?;
+    let kind = mobs.kind(mob)?;
+    // Gorilla uses TameableAITempt, which only runs before taming.
+    if kind == "alexsmobs:gorilla" && mobs.pet_owner(mob).is_some() {
+        return None;
+    }
+    let tag = food_tag(kind)?;
     let origin = mob.view()?.position;
     entities
         .players(world)
@@ -267,7 +291,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 if distance_squared(view.position, position) < 6.25 {
                     ai.stop(mob);
                 } else {
-                    ai.walk_to(mob, position, 1.1);
+                    ai.walk_to(mob, position, speed(mobs.kind(mob).unwrap_or_default()));
                 }
                 true
             });
@@ -285,7 +309,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_the_two_released_tempt_goals_use_food_tags() {
+    fn non_scared_tempt_goals_use_released_food_tags_and_speeds() {
         assert_eq!(
             food_tag(super::super::GAZELLE),
             Some("alexsmobs:gazelle_breedables")
@@ -295,6 +319,22 @@ mod tests {
             Some("alexsmobs:roadrunner_breedables")
         );
         assert_eq!(food_tag(super::super::desert::RATTLESNAKE), None);
+        assert_eq!(
+            food_tag("alexsmobs:elephant"),
+            Some("alexsmobs:elephant_tameables")
+        );
+        assert_eq!(
+            food_tag("alexsmobs:gorilla"),
+            Some("alexsmobs:gorilla_tameables")
+        );
+        assert_eq!(
+            food_tag("alexsmobs:kangaroo"),
+            Some("alexsmobs:kangaroo_tameables")
+        );
+        assert_eq!(food_tag("alexsmobs:emu"), Some("alexsmobs:emu_breedables"));
+        assert_eq!(food_tag("alexsmobs:capuchin_monkey"), None);
+        assert_eq!(speed("alexsmobs:elephant"), 1.);
+        assert_eq!(speed("alexsmobs:kangaroo"), 1.2);
     }
 
     #[test]
