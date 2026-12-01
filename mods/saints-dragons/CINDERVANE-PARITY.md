@@ -166,6 +166,12 @@ Regression: `abilities::tests::bite_outputs_are_once_only_and_double_bite_has_re
   refreshes the 18-tick commitment without spending a tick; only visible
   distant pursuit consumes it. Ground target motion history is sampled
   during committed attacks as well.
+- [x] Ground goal shutdown ends Fire Body but leaves the primary ability
+  to finish through the entity's ambient callback; air shutdown ends both.
+  Primary outputs are guarded against a duplicate callback in the same tick.
+  Fire Body counts behavior updates, including committed attacks and takeoff,
+  but not accepted landing or surface pass phases without a ranged callback.
+  The intrinsic expiry remains independent of the behavior counter.
 - [x] Targeting excludes village defenders; surface bombardment measures
   the actual target position rather than the adjusted water surface.
 - [ ] Exact passive hunt target identity requires shared hunt/target-source
@@ -185,6 +191,8 @@ Regression: `abilities::tests::prey_bite_observes_intrinsic_cooldown_and_committ
 `interrupted_attacks_start_intrinsic_cooldown_and_global_recovery_at_end`,
 `prey_transition_preserves_double_bite_and_overlay_but_interrupts_non_bites`,
 `decision_history_resets_without_erasing_attack_telemetry_or_cooldowns`,
+`ground_goal_stop_preserves_primary_but_air_stop_ends_it`,
+`ai_fire_respects_medium_duration_and_committed_attack`,
 `combat::tests::ground_chase_only_counts_down_on_visible_distant_chase`,
 `combat::cinder_air::tests::air_decisions_restart_on_entry_and_surface_exit_but_not_retarget`.
 

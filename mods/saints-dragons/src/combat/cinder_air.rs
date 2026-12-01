@@ -147,6 +147,7 @@ impl Course {
         }
         if self.launch_until.is_some() {
             if self.launching(now) && launch_lift(world, mob, view) {
+                abilities.update_ai_fire(now, gap, visible, wet, true);
                 return true;
             }
             self.launch_until = None;
@@ -171,7 +172,6 @@ impl Course {
         let prey = super::bite_only_prey(world, mob, id);
         if surface {
             self.grounded_since = None;
-            abilities.update_ai_fire(now, gap, visible, wet, true);
             let course = self.surface.get_or_insert_with(|| {
                 SurfaceCourse::new(now, if crate::ai::random(2) == 0 { 1.0 } else { -1.0 })
             });
@@ -216,7 +216,6 @@ impl Course {
             if now.saturating_sub(since) >= 30 && landing_available(world, mob, view, feet) {
                 self.landing = true;
                 self.diving = false;
-                abilities.end_ai_fire(now);
                 air::land(world, mob, view, feet, 0.45);
                 return true;
             }
@@ -454,6 +453,7 @@ impl SurfaceCourse {
         let origin = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
         let facing = aim_dot(view.head_yaw, view.pitch, offset(center, origin));
         if self.phase == SurfacePhase::Reposition {
+            abilities.update_ai_fire(now, gap, true, false, true);
             let delta = offset(target, view.position);
             let mut ranged = abilities.active() == Some(crate::abilities::Attack::MagmaVolley);
             if !ranged && now >= *next_bomb {

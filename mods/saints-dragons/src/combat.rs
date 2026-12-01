@@ -54,6 +54,7 @@ struct Combat {
     repath: i32,
     chase_commit: i32,
     previous_gap: Option<f64>,
+    goal_running: bool,
     abilities: Abilities,
     slash_mode: bool,
     flex_until: u64,
@@ -511,24 +512,29 @@ pub fn ground_combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         goal_phase::CAN_START => in_range,
         goal_phase::CONTINUE => in_range || with_combat(mob, |c| c.abilities.busy()),
         goal_phase::START => {
-            with_combat(mob, Combat::start_ground_decisions);
+            with_combat(mob, |c| {
+                c.goal_running = true;
+                c.start_ground_decisions();
+            });
             false
         }
         goal_phase::STOP => {
-            let flying = with_combat(mob, |c| std::mem::take(&mut c.air).active());
+            let flying = with_combat(mob, |c| {
+                c.goal_running = false;
+                std::mem::take(&mut c.air).active()
+            });
             if flying {
                 air::stop(mob);
                 crate::landing::forget(mob.id());
             }
             let mut attacks = with_combat(mob, |c| std::mem::take(&mut c.abilities));
-            if !attacks.rider_attack() {
-                attacks.cancel(world, mob);
-            }
+            attacks.stop_ai_goal(moddedmc_api::tick_count(), flying);
             with_combat(mob, |c| c.abilities = attacks);
             ai.stop(mob);
             false
         }
         goal_phase::TICK => {
+            with_combat(mob, |c| c.goal_running = true);
             tick(world, mob, view.position, view.yaw, target);
             false
         }
@@ -547,6 +553,7 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
     }
     let wet = mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0 || air::water(world, position);
     let now = moddedmc_api::tick_count();
+    let target = target.filter(|(_, (at, _))| distance(*at, position) <= FOLLOW_RANGE);
     if wet || target.is_none() {
         attacks.end_ai_fire(now);
     }
@@ -554,7 +561,7 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
     // flight medium is lost. Do this before the busy fast path can hover
     // a grounded or submerged carrier.
     let grounded = mob.view().is_some_and(|v| v.on_ground);
-    let target_lost = target.is_none_or(|(_, (at, _))| distance(at, position) > FOLLOW_RANGE);
+    let target_lost = target.is_none();
     let stop_air = with_combat(mob, |c| {
         if c.air.active() && (wet || target_lost || (grounded && attacks.busy())) {
             c.air = Default::default();
@@ -565,7 +572,7 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
         }
     });
     if stop_air {
-        attacks.cancel(world, mob);
+        attacks.stop_ai_goal(now, true);
         attacks.reset_decision_history();
         air::stop(mob);
         crate::landing::forget(mob.id());
@@ -583,14 +590,34 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
         }
     }
     if attacks.busy() {
-        if let Some((_, (at, width))) = target {
+        if let Some((id, (at, width))) = target {
             ai.look_at(mob, [at[0], at[1] + 1.0, at[2]]);
-            with_combat(mob, |c| {
-                if !c.air.active() {
-                    c.previous_gap =
-                        Some((distance(at, position) - (WIDTH + width) * 0.5).max(0.0));
+            let gap = (distance(at, position) - (WIDTH + width) * 0.5).max(0.0);
+            let (airborne, update_fire) = with_combat(mob, |c| {
+                let airborne = c.air.active();
+                if !airborne {
+                    c.previous_gap = Some(gap);
                 }
+                (
+                    airborne,
+                    !c.air.surface_active() && c.air.phase(now) != Some(FlightPhase::Landing),
+                )
             });
+            if update_fire && attacks.fire_active() {
+                let visible = ENTITIES
+                    .get()
+                    .and_then(|entities| entities.with_entity(world, id, |e| e.body()).flatten())
+                    .is_some_and(|body| {
+                        let center = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
+                        let origin = mob.body().map_or(position, |b| {
+                            std::array::from_fn(|i| (b.min[i] + b.max[i]) * 0.5)
+                        });
+                        world
+                            .raycast(origin, center, Some(mob.id()))
+                            .is_some_and(|(block, _)| block.is_none())
+                    });
+                attacks.update_ai_fire(now, gap, visible, wet, airborne);
+            }
         }
         attacks.tick_attack(world, mob);
         let surface_active = with_combat(mob, |c| {
@@ -820,12 +847,23 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) {
     let rider = controlling_rider(world, mob);
     let mut abilities = with_combat(mob, |c| std::mem::take(&mut c.abilities));
     // Fire Body must stop in water even if the combat goal is between ticks.
-    if mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0
+    if !abilities.fire_active()
+        || mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0
         || mob.view().is_some_and(|v| air::water(world, v.position))
     {
         abilities.end_ai_fire(moddedmc_api::tick_count());
     }
     abilities.rider_tick(world, mob, rider);
+    // Ground behavior shutdown does not end an entity-owned primary ability.
+    // Continue its outputs even when another movement goal owns this tick.
+    if abilities.busy() && !abilities.rider_attack() && !with_combat(mob, |c| c.goal_running) {
+        if let Some(target) = MOB_AI.get().and_then(|ai| ai.target(mob))
+            && bite_only_prey(world, mob, target)
+        {
+            abilities.enforce_prey_bite(moddedmc_api::tick_count());
+        }
+        abilities.tick_attack(world, mob);
+    }
     crate::audio::fire_body_loop(world, mob, abilities.fire_active());
     with_combat(mob, |c| {
         c.abilities = abilities;

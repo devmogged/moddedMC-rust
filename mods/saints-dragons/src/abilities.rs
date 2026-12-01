@@ -128,6 +128,7 @@ impl CombatSnapshot {
 #[derive(Default)]
 pub struct Abilities {
     running: Option<Running>,
+    last_attack_tick: Option<u64>,
     cooldown: [u64; 4],
     ai_cooldown: [u64; 4],
     recovery_until: u64,
@@ -137,6 +138,7 @@ pub struct Abilities {
     fire_cooldown: u64,
     ai_fire_cooldown: u64,
     ai_fire_started: Option<u64>,
+    ai_fire_ticks: u16,
     rider_fire: Option<i32>,
     crash_height: Option<f64>,
     shots: Vec<Shot>,
@@ -223,6 +225,7 @@ impl Abilities {
     pub fn suppress_fire(&mut self) {
         self.fire_until = 0;
         self.ai_fire_started = None;
+        self.ai_fire_ticks = 0;
         self.rider_fire = None;
         self.crash_height = None;
         self.fire_cooldown = self.fire_cooldown.max(tick_count() + 100);
@@ -301,6 +304,7 @@ impl Abilities {
     pub(super) fn reset_fire_decision_age(&mut self, now: u64) {
         if self.ai_fire_started.is_some() {
             self.ai_fire_started = Some(now);
+            self.ai_fire_ticks = 0;
         }
     }
 
@@ -359,6 +363,7 @@ impl Abilities {
             return false;
         }
         self.ai_fire_started = Some(now);
+        self.ai_fire_ticks = 0;
         self.fire_until = now + 1001;
         self.ai_fire_cooldown = now + 240;
         self.cadence = now + 10;
@@ -369,6 +374,7 @@ impl Abilities {
     pub(crate) fn end_ai_fire(&mut self, now: u64) {
         if self.ai_fire_started.take().is_some() {
             self.fire_until = 0;
+            self.ai_fire_ticks = 0;
             self.fire_cooldown = self.fire_cooldown.max(now + 40);
         }
     }
@@ -382,8 +388,9 @@ impl Abilities {
         wet: bool,
         airborne: bool,
     ) {
-        if let Some(start) = self.ai_fire_started {
-            let age = now.saturating_sub(start);
+        if self.ai_fire_started.is_some() {
+            self.ai_fire_ticks = self.ai_fire_ticks.saturating_add(1);
+            let age = self.ai_fire_ticks;
             let max_age = if airborne { 160 } else { 180 };
             if wet || !self.busy() && (age >= max_age || age >= 60 && (gap > 11.0 || !visible)) {
                 self.end_ai_fire(now);
@@ -472,9 +479,10 @@ impl Abilities {
         }
     }
 
-    pub fn cancel(&mut self, _world: World<'_>, _mob: Entity<'_>) {
-        let now = tick_count();
-        self.end_attack(now);
+    pub(super) fn stop_ai_goal(&mut self, now: u64, airborne: bool) {
+        if airborne && !self.rider_attack() {
+            self.end_attack(now);
+        }
         self.end_ai_fire(now);
     }
 
@@ -611,9 +619,13 @@ impl Abilities {
 
     pub fn tick_attack(&mut self, world: World<'_>, mob: Entity<'_>) {
         let now = tick_count();
+        if self.last_attack_tick == Some(now) {
+            return;
+        }
         let Some(action) = self.running.as_mut() else {
             return;
         };
+        self.last_attack_tick = Some(now);
         let age = now.saturating_sub(action.start);
         if action.kind == Attack::SlashGrab {
             tick_slash(world, mob, action, age);
@@ -1441,20 +1453,26 @@ mod tests {
         let mut ground = Abilities::default();
         assert!(ground.ground_fire(10, 3.0, 1));
         assert_eq!(ground.cadence, 20);
-        ground.update_ai_fire(69, 20.0, false, false, false);
+        for now in 11..70 {
+            ground.update_ai_fire(now, 20.0, false, false, false);
+        }
         assert_eq!(ground.ai_fire_started, Some(10));
         ground.update_ai_fire(70, 20.0, false, false, false);
         assert_eq!(ground.ai_fire_started, None);
         assert!(!ground.ground_fire(249, 3.0, 1));
         assert!(ground.ground_fire(250, 5.0, 2));
-        ground.update_ai_fire(429, 2.0, true, false, false);
+        for now in 251..430 {
+            ground.update_ai_fire(now, 2.0, true, false, false);
+        }
         assert_eq!(ground.ai_fire_started, Some(250));
         ground.update_ai_fire(430, 2.0, true, false, false);
         assert_eq!(ground.ai_fire_started, None);
 
         let mut air = Abilities::default();
         assert!(air.air_fire(10, 3.5, false));
-        air.update_ai_fire(169, 2.0, true, false, true);
+        for now in 11..170 {
+            air.update_ai_fire(now, 2.0, true, false, true);
+        }
         assert_eq!(air.ai_fire_started, Some(10));
         assert!(air.air_attack(169, 1, 2.0, true, false, false));
         air.update_ai_fire(170, 2.0, true, false, true);
@@ -1465,13 +1483,39 @@ mod tests {
         let mut surface = Abilities::default();
         assert!(surface.air_fire(10, 3.5, false));
         let expiration = surface.fire_until;
+        // The surface helper calls the overlay update only while repositioning.
+        surface.update_ai_fire(80, 2.0, true, false, true);
+        assert_eq!(surface.ai_fire_ticks, 1);
         surface.reset_fire_decision_age(100);
         assert_eq!(surface.fire_until, expiration);
         assert_eq!(surface.ai_fire_cooldown, 250);
-        surface.update_ai_fire(259, 2.0, true, false, true);
+        for now in 101..260 {
+            surface.update_ai_fire(now, 2.0, true, false, true);
+        }
         assert_eq!(surface.ai_fire_started, Some(100));
         surface.update_ai_fire(260, 2.0, true, false, true);
         assert_eq!(surface.ai_fire_started, None);
+    }
+
+    #[test]
+    fn ground_goal_stop_preserves_primary_but_air_stop_ends_it() {
+        let mut state = Abilities::default();
+        assert!(state.ground_fire(10, 3.0, 1));
+        assert!(state.air_attack(20, 1, 2.0, true, false, false));
+        state.stop_ai_goal(25, false);
+        assert_eq!(state.active(), Some(Attack::DoubleBite));
+        assert_eq!(state.ai_fire_started, None);
+        assert_eq!(state.fire_cooldown, 65);
+        assert_eq!(state.recovery_until, 0);
+        state.stop_ai_goal(26, true);
+        assert!(!state.busy());
+        assert_eq!(state.recovery_until, 36);
+        assert_eq!(state.fire_cooldown, 65);
+
+        let mut ridden = Abilities::default();
+        assert!(ridden.start_rider(10, 1, Attack::Bite));
+        ridden.stop_ai_goal(12, true);
+        assert_eq!(ridden.active(), Some(Attack::Bite));
     }
 
     #[test]
