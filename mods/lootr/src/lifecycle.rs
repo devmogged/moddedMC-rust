@@ -61,6 +61,7 @@ pub(crate) struct Config {
     pub refresh: Policy,
     pub decay: Policy,
     pub replace_when_decayed: bool,
+    pub disable_conversion: bool,
     pub restrictions: Restrictions,
 }
 
@@ -123,6 +124,10 @@ impl Config {
             }
             if key == "replace_when_decayed" {
                 config.replace_when_decayed = parse_bool(value)?;
+                continue;
+            }
+            if key == "disable" {
+                config.disable_conversion = parse_bool(value)?;
                 continue;
             }
             let restrictions = &mut config.restrictions;
@@ -281,6 +286,15 @@ impl Schedule {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn conversion_disable_defaults_off_and_is_strict() {
+        assert!(!Config::default().disable_conversion);
+        assert!(Config::parse("disable=true").unwrap().disable_conversion);
+        assert!(!Config::parse("disable=false").unwrap().disable_conversion);
+        assert!(Config::parse("disable=yes").is_none());
+        assert!(Config::parse("disable=true\ndisable=false").is_none());
+    }
 
     #[test]
     fn conversion_restrictions_match_release_precedence() {
