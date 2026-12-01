@@ -524,8 +524,7 @@ pub fn ground_combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 std::mem::take(&mut c.air).active()
             });
             if flying {
-                air::stop(mob);
-                crate::landing::forget(mob.id());
+                finish_air(world, mob, !in_range);
             }
             let mut attacks = with_combat(mob, |c| std::mem::take(&mut c.abilities));
             attacks.stop_ai_goal(moddedmc_api::tick_count(), flying);
@@ -543,6 +542,29 @@ pub fn ground_combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 type Located = (i32, ([f64; 3], f64));
+
+/// DragonAirCombatHelper requests a ground transition when the air goal
+/// loses its target. Hand movement to the existing released-flight landing
+/// goal, which searches for a dry site and yields to higher-priority goals.
+fn finish_air(world: World<'_>, mob: Entity<'_>, target_lost: bool) {
+    air::stop(mob);
+    crate::landing::forget(mob.id());
+    if !target_lost {
+        return;
+    }
+    if let Some(ai) = MOB_AI.get() {
+        ai.set_target(world, mob, None);
+    }
+    if crate::senses::free(mob)
+        && !crate::senses::rescue_active(mob.id())
+        && mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER == 0
+        && mob
+            .view()
+            .is_some_and(|v| !v.on_ground && !air::water(world, v.position))
+    {
+        crate::flight::released(mob);
+    }
+}
 
 fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target: Option<Located>) {
     let Some(ai) = MOB_AI.get() else { return };
@@ -574,8 +596,7 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
     if stop_air {
         attacks.stop_ai_goal(now, true);
         attacks.reset_decision_history();
-        air::stop(mob);
-        crate::landing::forget(mob.id());
+        finish_air(world, mob, target_lost);
         with_combat(mob, |c| c.abilities = attacks);
         return;
     }
@@ -590,20 +611,21 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
         }
     }
     if attacks.busy() {
+        let mut course_owns_movement = false;
         if let Some((id, (at, width))) = target {
             ai.look_at(mob, [at[0], at[1] + 1.0, at[2]]);
             let gap = (distance(at, position) - (WIDTH + width) * 0.5).max(0.0);
-            let (airborne, update_fire) = with_combat(mob, |c| {
+            let airborne = with_combat(mob, |c| {
                 let airborne = c.air.active();
                 if !airborne {
                     c.previous_gap = Some(gap);
                 }
-                (
-                    airborne,
-                    !c.air.surface_active() && c.air.phase(now) != Some(FlightPhase::Landing),
-                )
+                airborne
             });
-            if update_fire && attacks.fire_active() {
+            let target_surface =
+                airborne && crate::combat_volitans::water::anchor(world, id).is_some_and(|a| a.wet);
+            course_owns_movement = with_combat(mob, |c| c.air.busy_uses_course(target_surface));
+            if !course_owns_movement && attacks.fire_active() {
                 let visible = ENTITIES
                     .get()
                     .and_then(|entities| entities.with_entity(world, id, |e| e.body()).flatten())
@@ -620,14 +642,13 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
             }
         }
         attacks.tick_attack(world, mob);
-        let surface_active = with_combat(mob, |c| {
+        with_combat(mob, |c| {
             if !attacks.busy() {
                 c.chase_commit = c.chase_commit.max(8);
                 c.air.attack_finished(moddedmc_api::tick_count());
             }
-            c.air.surface_active()
         });
-        if !surface_active {
+        if !course_owns_movement {
             with_combat(mob, |c| c.abilities = attacks);
             ai.stop(mob);
             if with_combat(mob, |c| c.air.active()) {
@@ -635,7 +656,8 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
             }
             return;
         }
-        // Surface passes keep their movement intent while the ability plays.
+        // Surface entry, exit and accepted landings are dispatched before
+        // the ordinary committed-attack hold, including on retarget.
     }
     with_combat(mob, |c| c.abilities = attacks);
     let Some((target, (at, width))) = target else {

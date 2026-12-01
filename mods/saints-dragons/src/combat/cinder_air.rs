@@ -30,7 +30,7 @@ pub(super) struct Course {
     was_busy: bool,
     grounded_since: Option<u64>,
     launch_until: Option<u64>,
-    landing: bool,
+    landing: Option<air::Point>,
     diving: bool,
     surface: Option<SurfaceCourse>,
 }
@@ -40,15 +40,15 @@ impl Course {
         self.target.is_some()
     }
 
-    pub(super) fn surface_active(&self) -> bool {
-        self.surface.is_some()
+    pub(super) fn busy_uses_course(&self, target_surface: bool) -> bool {
+        self.active() && (target_surface || self.surface.is_some() || self.landing.is_some())
     }
 
     pub(super) fn phase(&self, now: u64) -> Option<FlightPhase> {
         self.active().then_some({
             if self.launching(now) {
                 FlightPhase::Launch
-            } else if self.landing {
+            } else if self.landing.is_some() {
                 FlightPhase::Landing
             } else if self.diving {
                 FlightPhase::Dive
@@ -85,6 +85,21 @@ impl Course {
         }
         // A valid replacement target does not restart the released behavior.
         self.target = Some(id);
+    }
+
+    // The shared surface helper is scoped to the attack target, independently
+    // of the outer combat goal and its attack pacing.
+    fn reset_surface_target(
+        &mut self,
+        now: u64,
+        target: SurfaceTarget,
+        side: impl FnOnce() -> f64,
+    ) -> bool {
+        if self.surface.as_ref().is_some_and(|s| s.target == target) {
+            return false;
+        }
+        self.surface = Some(SurfaceCourse::new(now, target, side()));
+        true
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -132,7 +147,7 @@ impl Course {
             && air::takeoff_clear(world, mob, view)
             && air::prefers_air(false, true, gap, false);
         let now = tick_count();
-        if wet || (view.on_ground && !takeoff) {
+        if wet || (view.on_ground && (!takeoff || self.landing.is_some())) {
             if self.active() {
                 air::stop(mob);
                 crate::landing::forget(mob.id());
@@ -159,12 +174,12 @@ impl Course {
         }
         // Once a landing has been accepted, the flight handoff owns movement.
         // No new attack or Fire Body activation may interrupt the descent.
-        if self.landing {
-            if !target_air && !surface && landing_available(world, mob, view, feet) {
-                air::land(world, mob, view, feet, 0.45);
+        if let Some(landing_anchor) = self.landing {
+            if landing_available(world, mob, view, landing_anchor) {
+                air::land(world, mob, view, landing_anchor, 0.45);
                 return true;
             }
-            self.landing = false;
+            self.landing = None;
             self.grounded_since = None;
             crate::landing::forget(mob.id());
         }
@@ -172,9 +187,17 @@ impl Course {
         let prey = super::bite_only_prey(world, mob, id);
         if surface {
             self.grounded_since = None;
-            let course = self.surface.get_or_insert_with(|| {
-                SurfaceCourse::new(now, if crate::ai::random(2) == 0 { 1.0 } else { -1.0 })
-            });
+            let target = ENTITIES
+                .get()
+                .and_then(|e| e.with_entity(world, id, |t| crate::MOBS.get()?.uuid(t)))
+                .flatten()
+                .map_or(SurfaceTarget::Entity(id), SurfaceTarget::Uuid);
+            if self.reset_surface_target(now, target, || {
+                if crate::ai::random(2) == 0 { 1.0 } else { -1.0 }
+            }) {
+                crate::flight_route::forget(mob.id());
+            }
+            let course = self.surface.as_mut().expect("surface target initialized");
             if visible {
                 course.tick(
                     world,
@@ -214,7 +237,7 @@ impl Course {
         if visible && !target_air && !surface && !takeoff {
             let since = *self.grounded_since.get_or_insert(now);
             if now.saturating_sub(since) >= 30 && landing_available(world, mob, view, feet) {
-                self.landing = true;
+                self.landing = Some(feet);
                 self.diving = false;
                 air::land(world, mob, view, feet, 0.45);
                 return true;
@@ -306,7 +329,14 @@ impl SurfacePass {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SurfaceTarget {
+    Uuid([u8; 16]),
+    Entity(i32),
+}
+
 struct SurfaceCourse {
+    target: SurfaceTarget,
     phase: SurfacePhase,
     phase_since: u64,
     next_bite: u64,
@@ -319,8 +349,9 @@ struct SurfaceCourse {
 }
 
 impl SurfaceCourse {
-    fn new(now: u64, side: f64) -> Self {
+    fn new(now: u64, target: SurfaceTarget, side: f64) -> Self {
         Self {
+            target,
             phase: SurfacePhase::Reposition,
             phase_since: now,
             next_bite: now + 20,
@@ -696,7 +727,7 @@ mod tests {
 
     #[test]
     fn surface_pass_keeps_entry_strike_and_exit_with_one_bite() {
-        let mut course = SurfaceCourse::new(100, 1.0);
+        let mut course = SurfaceCourse::new(100, SurfaceTarget::Entity(1), 1.0);
         assert_eq!(course.next_bite, 120);
         let pass = SurfacePass::plan([-20.0, 8.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
         assert_eq!(pass.entry, [-12.0, 6.75, 0.0]);
@@ -727,7 +758,7 @@ mod tests {
 
     #[test]
     fn surface_pass_expires_on_phase_timeout_or_target_movement() {
-        let mut course = SurfaceCourse::new(0, 1.0);
+        let mut course = SurfaceCourse::new(0, SurfaceTarget::Entity(1), 1.0);
         let focus = [0.0; 3];
         course.begin(
             20,
@@ -818,7 +849,7 @@ mod tests {
         assert_eq!(course.phase(123), Some(FlightPhase::Cruise));
         course.diving = true;
         assert_eq!(course.phase(124), Some(FlightPhase::Dive));
-        course.landing = true;
+        course.landing = Some([0.0; 3]);
         assert_eq!(course.phase(125), Some(FlightPhase::Landing));
         course.attack_finished(130);
         assert_eq!(course.next_chase, 138);
@@ -849,5 +880,54 @@ mod tests {
         assert_eq!(course.next_chase, 0);
         assert!(!course.was_busy);
         assert!(abilities.busy());
+    }
+
+    #[test]
+    fn surface_retarget_discards_pass_before_visibility_without_resetting_air_pacing() {
+        let mut abilities = Abilities::default();
+        let mut course = Course::default();
+        course.engage(100, 1, &mut abilities);
+        let first = SurfaceTarget::Uuid([1; 16]);
+        let replacement = SurfaceTarget::Uuid([2; 16]);
+        assert!(course.reset_surface_target(100, first, || 1.0));
+        let pass = SurfacePass::plan([-20.0, 8.0, 0.0], [0.0; 3], [0.0, 0.0, 1.0]);
+        let surface = course.surface.as_mut().unwrap();
+        surface.begin(120, pass);
+        surface.advance(121, pass.entry, || true);
+        assert!(surface.bitten);
+        assert!(!course.reset_surface_target(122, first, || panic!("same target")));
+        assert_eq!(course.surface.as_ref().unwrap().phase, SurfacePhase::Strike);
+        course.decision = 150;
+        course.next_chase = 160;
+        course.engage(123, 2, &mut abilities);
+        assert!(course.reset_surface_target(123, replacement, || -1.0));
+        let surface = course.surface.as_ref().unwrap();
+        assert_eq!(surface.target, replacement);
+        assert_eq!(surface.phase, SurfacePhase::Reposition);
+        assert_eq!(surface.phase_since, 123);
+        assert_eq!(surface.next_bite, 143);
+        assert_eq!(surface.next_position, 0);
+        assert_eq!(surface.next_validation, 0);
+        assert_eq!(surface.side, -1.0);
+        assert!(surface.destination.is_none() && surface.pass.is_none() && !surface.bitten);
+        assert_eq!(course.next_bomb, 260);
+        assert_eq!(course.decision, 150);
+        assert_eq!(course.next_chase, 160);
+    }
+
+    #[test]
+    fn busy_flight_runs_surface_entry_exit_and_accepted_landing() {
+        let mut course = Course::default();
+        assert!(!course.busy_uses_course(true));
+        course.target = Some(1);
+        assert!(!course.busy_uses_course(false));
+        assert!(course.busy_uses_course(true));
+        course.reset_surface_target(100, SurfaceTarget::Entity(1), || 1.0);
+        assert!(course.busy_uses_course(false));
+        course.surface = None;
+        course.landing = Some([1.0, 2.0, 3.0]);
+        assert!(course.busy_uses_course(false));
+        course.engage(101, 2, &mut Abilities::default());
+        assert_eq!(course.landing, Some([1.0, 2.0, 3.0]));
     }
 }

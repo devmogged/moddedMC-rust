@@ -34,6 +34,10 @@ Regression: `audio::tests::fire_body_loop_starts_and_stops_once_per_activation`,
 - [x] Accepted landing owns movement and blocks new abilities; invalidated
   landing returns to pursuit. Existing dry touchdown recovery lasts 34 ticks
   and is registered once for Cindervane.
+- [x] An accepted landing keeps its original search anchor across target
+  changes. Losing an invalid or out-of-range target ends air combat, clears
+  the target and hands dry airborne movement to the existing released-flight
+  landing goal, subject to higher-priority movement goals.
 - [x] Committed ability exit resumes pursuit with the 8-tick chase delay.
   Loss of the flight medium cancels the airborne ability and clears the route.
 - [x] Launch cue fires at the start of combat takeoff, not again on liftoff;
@@ -45,7 +49,7 @@ Regression: `audio::tests::fire_body_loop_starts_and_stops_once_per_activation`,
   Repeat with target loss, water entry, a blocked landing, and a target taking
   off again during descent. Check sound and clips from two clients.
 
-Source: `DragonTakeoff.java`, `DragonAirCombatHelper.java:234-252`,
+Source: `DragonTakeoff.java`, `DragonAirCombatHelper.java:151-204,234-252`,
 `CindervaneAirCombatMovementBehaviour.java:84-109,154-167`,
 `AirCombatMovementBehaviour.java:71-83,117-143`,
 `CindervaneAnimationHandler.java:194-209`.
@@ -208,9 +212,16 @@ Regression: `abilities::tests::prey_bite_observes_intrinsic_cooldown_and_committ
   moving during ability playback. Reposition permits the opportunistic
   downward volley, with a 160-tick initial wait and 100-tick retry.
   Pass-through steering uses the explicit 1.5-block arrival tolerance.
+- [x] A new target UUID (entity ID fallback when unavailable) discards the
+  surface phase, destination, pass, bite flag and validation deadlines even
+  before visibility returns. Its first bite is due after 20 ticks; outer
+  attack pacing stays intact. Entering or exiting surface combat during a
+  committed ability is dispatched through the air course.
 - [ ] Live: observe approach, strike and pull-away against a visible swimmer,
   then obstruct the path, submerge the target and move it out of the planned
-  corridor. Verify the bite, ranged opportunity and continued movement
+  corridor. Retarget during approach, strike and egress (including an unseen
+  replacement), and switch between dry and wet targets during a primary
+  attack. Verify the bite, ranged opportunity and continued movement
   against the reference. Native collision checks, eye-height fallback, and
   route arrival remain unverified on the integrated host.
 
@@ -219,4 +230,6 @@ Source: `DragonSurfaceAttackFlight.java:45-169`,
 `AirCombatMovementBehaviour.java:105-113`,
 `CindervaneAirCombatMovementBehaviour.java:172-196`.
 Regression: `combat::cinder_air::tests::surface_pass_keeps_entry_strike_and_exit_with_one_bite`,
-`surface_pass_expires_on_phase_timeout_or_target_movement`.
+`surface_pass_expires_on_phase_timeout_or_target_movement`,
+`surface_retarget_discards_pass_before_visibility_without_resetting_air_pacing`,
+`busy_flight_runs_surface_entry_exit_and_accepted_landing`.
