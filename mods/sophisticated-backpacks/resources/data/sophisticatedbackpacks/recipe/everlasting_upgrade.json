@@ -1,0 +1,17 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "pattern":  [
+                    "CSC",
+                    "SBS",
+                    "CSC"
+                ],
+    "key":  {
+                "B":  "sophisticatedbackpacks:upgrade_base",
+                "C":  "minecraft:end_crystal",
+                "S":  "minecraft:nether_star"
+            },
+    "result":  {
+                   "id":  "sophisticatedbackpacks:everlasting_upgrade",
+                   "count":  1
+               }
+}

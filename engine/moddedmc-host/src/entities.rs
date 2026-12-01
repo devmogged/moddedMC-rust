@@ -53,9 +53,14 @@ pub unsafe extern "C" fn air_supply(raw: abi::EntityRef, out: *mut i32) -> bool 
 
 pub unsafe extern "C" fn set_air_supply(raw: abi::EntityRef, air: i32) -> bool {
     // SAFETY: entity is borrowed for the callback.
-    let Some(base) = (unsafe { entity(raw) }) else { return false };
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return false;
+    };
     if let Some(player) = base.get_player() {
-        player.breath_manager.air_supply.store(air.clamp(0, 300), Ordering::Relaxed);
+        player
+            .breath_manager
+            .air_supply
+            .store(air.clamp(0, 300), Ordering::Relaxed);
         player.breath_manager.send_air_supply(player);
     } else if let Some(living) = base.get_living_entity() {
         living.entity.set_air_supply(air);
@@ -65,7 +70,10 @@ pub unsafe extern "C" fn set_air_supply(raw: abi::EntityRef, air: i32) -> bool {
     true
 }
 
-pub unsafe extern "C" fn navigation_state(raw: abi::EntityRef, out: *mut abi::NavigationState) -> bool {
+pub unsafe extern "C" fn navigation_state(
+    raw: abi::EntityRef,
+    out: *mut abi::NavigationState,
+) -> bool {
     // SAFETY: entity and output are borrowed for this call.
     let (Some(mob), Some(out)) = (
         (unsafe { entity(raw) }).and_then(EntityBase::get_mob),
@@ -73,7 +81,11 @@ pub unsafe extern "C" fn navigation_state(raw: abi::EntityRef, out: *mut abi::Na
     ) else {
         return false;
     };
-    let nav = mob.get_mob_entity().navigator.lock().unwrap_or_else(PoisonError::into_inner);
+    let nav = mob
+        .get_mob_entity()
+        .navigator
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
     let path = nav.get_path();
     *out = abi::NavigationState {
         done: nav.is_done(),
@@ -327,8 +339,7 @@ pub unsafe extern "C" fn remove_effect(raw: abi::EntityRef, effect: Str) -> bool
     let (Some(base), name) = (unsafe { entity(raw) }, unsafe { effect.str() }) else {
         return false;
     };
-    let Some(effect) = pumpkin_core::entity::effect::resolve_status_effect(name)
-    else {
+    let Some(effect) = pumpkin_core::entity::effect::resolve_status_effect(name) else {
         return false;
     };
     base.get_player().map_or_else(
@@ -449,6 +460,10 @@ pub unsafe extern "C" fn spawn_controlled_projectile(
     unsafe { spawn_projectile_inner(raw, kind, owner, -1, position, velocity, true) }
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "Keep projectile validation and spawning together."
+)]
 unsafe fn spawn_projectile_inner(
     raw: WorldRef,
     kind: Str,
@@ -459,7 +474,11 @@ unsafe fn spawn_projectile_inner(
     controlled: bool,
 ) -> i32 {
     use pumpkin_core::entity::{
-        mob::shulker::Axis, projectile::{arrow::{ArrowEntity, ArrowPickup, custom_arrow_ammo}, shulker_bullet::ShulkerBulletEntity},
+        mob::shulker::Axis,
+        projectile::{
+            arrow::{ArrowEntity, ArrowPickup, custom_arrow_ammo},
+            shulker_bullet::ShulkerBulletEntity,
+        },
     };
     // SAFETY: the world and kind are borrowed for this call.
     let (Some(world), Some(position), Some(velocity)) = (
@@ -479,27 +498,32 @@ unsafe fn spawn_projectile_inner(
     if controlled && !matches!(name, "fireball" | "snowball" | "arrow") {
         return -1;
     }
-    if ammo.is_none() && !matches!(
-        name,
-        "arrow"
-            | "spectral_arrow"
-            | "trident"
-            | "fireball"
-            | "small_fireball"
-            | "dragon_fireball"
-            | "wither_skull"
-            | "shulker_bullet"
-            | "snowball"
-            | "egg"
-            | "ender_pearl"
-            | "experience_bottle"
-            | "llama_spit"
-            | "wind_charge"
-            | "breeze_wind_charge"
-    ) {
+    if ammo.is_none()
+        && !matches!(
+            name,
+            "arrow"
+                | "spectral_arrow"
+                | "trident"
+                | "fireball"
+                | "small_fireball"
+                | "dragon_fireball"
+                | "wither_skull"
+                | "shulker_bullet"
+                | "snowball"
+                | "egg"
+                | "ender_pearl"
+                | "experience_bottle"
+                | "llama_spit"
+                | "wind_charge"
+                | "breeze_wind_charge"
+        )
+    {
         return -1;
     }
-    let Some(kind) = ammo.map(|_| &EntityType::ARROW).or_else(|| EntityType::from_name(name)) else {
+    let Some(kind) = ammo
+        .map(|_| &EntityType::ARROW)
+        .or_else(|| EntityType::from_name(name))
+    else {
         return -1;
     };
     let Some(owner) = world.get_entity_by_id(owner) else {
@@ -563,7 +587,15 @@ pub unsafe extern "C" fn step_controlled_projectile(
 ) -> i32 {
     // SAFETY: the original ABI borrows the same inputs and does not request hit details.
     unsafe {
-        step_controlled_projectile_hit(raw, velocity, context, filter, out, std::ptr::null_mut(), std::ptr::null_mut())
+        step_controlled_projectile_hit(
+            raw,
+            velocity,
+            context,
+            filter,
+            out,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
     }
 }
 
@@ -612,7 +644,9 @@ pub unsafe extern "C" fn step_controlled_projectile_hit(
     match hit {
         None => 0,
         Some(ProjectileHit::Block { .. }) => 1,
-        Some(ProjectileHit::Entity { entity, multiplier, .. }) => {
+        Some(ProjectileHit::Entity {
+            entity, multiplier, ..
+        }) => {
             // SAFETY: optional outputs are supplied by the caller for this call.
             unsafe {
                 if !target.is_null() {
@@ -977,20 +1011,28 @@ pub unsafe extern "C" fn collision_box_clear(
     max: abi::Vec3,
 ) -> bool {
     // SAFETY: entity is borrowed for this call.
-    let (Some(base), Some(anchor), Some(min), Some(max)) =
-        (unsafe { entity(raw) }, finite(anchor), finite(min), finite(max))
-    else {
+    let (Some(base), Some(anchor), Some(min), Some(max)) = (
+        unsafe { entity(raw) },
+        finite(anchor),
+        finite(min),
+        finite(max),
+    ) else {
         return false;
     };
     if min.x >= max.x || min.y >= max.y || min.z >= max.z {
         return false;
     }
     let world = base.get_entity().world.load();
-    if !world.level.is_chunk_loaded(&BlockPos::floored_v(anchor).chunk_position()) {
+    if !world
+        .level
+        .is_chunk_loaded(&BlockPos::floored_v(anchor).chunk_position())
+    {
         return false;
     }
     let bounds = BoundingBox::new(min, max);
-    let inside_border = world.worldborder.lock()
+    let inside_border = world
+        .worldborder
+        .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .collision_shape_contains(&bounds);
     inside_border && world.no_collision(base, bounds)
@@ -1323,9 +1365,7 @@ pub unsafe extern "C" fn add_effect_with_flags(
     let (Some(base), name) = (unsafe { entity(raw) }, unsafe { effect.str() }) else {
         return false;
     };
-    let Some(effect_type) =
-        pumpkin_core::entity::effect::resolve_status_effect(name)
-    else {
+    let Some(effect_type) = pumpkin_core::entity::effect::resolve_status_effect(name) else {
         return false;
     };
     let effect = Effect {
@@ -1352,8 +1392,7 @@ pub unsafe extern "C" fn has_effect(raw: abi::EntityRef, effect: Str) -> bool {
     let (Some(base), name) = (unsafe { entity(raw) }, unsafe { effect.str() }) else {
         return false;
     };
-    let Some(effect) = pumpkin_core::entity::effect::resolve_status_effect(name)
-    else {
+    let Some(effect) = pumpkin_core::entity::effect::resolve_status_effect(name) else {
         return false;
     };
     base.get_player().map_or_else(

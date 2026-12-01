@@ -58,6 +58,61 @@ pub fn profile(kind: usize) -> Option<Profile> {
     })
 }
 
+/// Released gun mount pairs, in slot order (right then left).
+pub fn muzzle(
+    kind: usize,
+    slot: usize,
+    position: [f64; 3],
+    yaw: f64,
+    offset: f64,
+    pitch: f64,
+) -> Option<([f64; 3], [f64; 3])> {
+    let (mounts, height, height_offset): (&[[f64; 3]], _, _) = match kind {
+        0 => (&[[1.4, 0.2, 0.6], [-0.6, 0.2, 0.6]], 3.1, 0.5),
+        1 => (
+            &[[1.4, -0.1, 0.75], [-0.1, -0.1, 0.85], [-1.5, -0.1, 0.75]],
+            2.7,
+            -0.25,
+        ),
+        2 => (&[[-1.2, 0., 0.6]], 3.15, 0.25),
+        3 => (&[[1.4, 0.4, 0.6], [-0.6, 0.4, 0.6]], 2.5, 0.25),
+        5 => (&[[0.75, 0.46, 0.8], [-1.3, 0.46, 0.8]], 2.15, 0.25),
+        6 => (
+            &[
+                [0.7, 1., 1.5],
+                [-1.05, 1., 1.5],
+                [1.6, 0.1, 1.2],
+                [-0.2, 0.1, 1.5],
+                [-1.9, 0.1, 1.2],
+            ],
+            2.7,
+            0.25,
+        ),
+        _ => return None,
+    };
+    let [along, vertical, across] = *mounts.get(slot / 2)?;
+    let side = if slot.is_multiple_of(2) { 1. } else { -1. };
+    let hull_yaw = yaw.to_radians();
+    let gun_yaw = (yaw + 90. * side + offset).to_radians();
+    let pitch = pitch.to_radians();
+    let direction = [
+        -gun_yaw.sin() * pitch.cos(),
+        -pitch.sin(),
+        gun_yaw.cos() * pitch.cos(),
+    ];
+    let pivot = [
+        position[0] + 1.3 * (hull_yaw.sin() * along - hull_yaw.cos() * across * side)
+            - gun_yaw.sin() * 0.195,
+        position[1] + height + 1.3 * (vertical - height_offset) - 0.63375,
+        position[2] - 1.3 * (hull_yaw.cos() * along + hull_yaw.sin() * across * side)
+            + gun_yaw.cos() * 0.195,
+    ];
+    Some((
+        std::array::from_fn(|i| pivot[i] + direction[i] * 1.0775),
+        direction,
+    ))
+}
+
 pub fn parse_item(item: &str) -> Option<(usize, usize)> {
     let (wood, kind) = item.strip_prefix("smallships:")?.rsplit_once('_')?;
     Some((
@@ -74,7 +129,7 @@ pub struct Ship {
     pub speed: f64,
     pub rudder: f64,
     pub sail: u8,
-    pub sail_cooldown: u8,
+    pub sail_cooldown: u16,
     pub health: f32,
 }
 
@@ -109,7 +164,25 @@ impl Ship {
         self.sail = if self.sail == 0 { 1 } else { 0 };
     }
 
+    #[cfg(test)]
     pub fn advance(&mut self, input: Option<i32>, installed_cannons: u8) -> [f64; 3] {
+        self.advance_with_cargo(
+            input,
+            installed_cannons,
+            0.,
+            crate::wind::Wind::CALM,
+            &crate::config::Config::default(),
+        )
+    }
+
+    pub fn advance_with_cargo(
+        &mut self,
+        input: Option<i32>,
+        installed_cannons: u8,
+        cargo_fill: f64,
+        wind: crate::wind::Wind,
+        config: &crate::config::Config,
+    ) -> [f64; 3] {
         let p = profile(self.kind).expect("validated ship");
         use moddedmc_api::abi::{
             PLAYER_INPUT_BACKWARD as BACK, PLAYER_INPUT_FORWARD as FORWARD,
@@ -126,12 +199,22 @@ impl Ship {
         } else {
             p.speed * (1. - f64::from(installed_cannons.min(p.cannons)) * 0.025)
         };
+        // Released default hold modifier is 10% at full capacity; dhows are exempt.
+        let max_speed = max_speed
+            * if self.kind == 3 {
+                1.
+            } else {
+                1. - cargo_fill.clamp(0., 1.) * 0.1
+            };
         let target = if self.sail > 0 {
-            (max_speed * f64::from(self.sail) / 4.).max(if keys & FORWARD != 0 {
+            (max_speed * f64::from(self.sail) / 4.
+                * wind.sail_factor(self.kind, f64::from(self.yaw), self.sail))
+            .max(if keys & FORWARD != 0 {
                 max_speed * p.oars
             } else {
                 0.
             })
+            .min(max_speed)
         } else if keys & BACK != 0 {
             -0.03
         } else if keys & FORWARD != 0 {
@@ -170,7 +253,7 @@ impl Ship {
             };
             if next != self.sail {
                 self.sail = next;
-                self.sail_cooldown = 30;
+                self.sail_cooldown = config.ship_general_sail_cooldown;
             }
         }
         let yaw = f64::from(self.yaw).to_radians();
@@ -182,6 +265,24 @@ impl Ship {
 mod tests {
     use super::*;
     use moddedmc_api::abi::{PLAYER_INPUT_BACKWARD, PLAYER_INPUT_FORWARD};
+
+    #[test]
+    fn release_mounts_face_opposite_sides_and_follow_hull_heading() {
+        for kind in 0..TYPES.len() {
+            let capacity = usize::from(profile(kind).unwrap().cannons);
+            for slot in (0..capacity).step_by(2) {
+                let (right, right_dir) = muzzle(kind, slot, [0.; 3], 0., 0., 0.).unwrap();
+                let (left, left_dir) = muzzle(kind, slot + 1, [0.; 3], 0., 0., 0.).unwrap();
+                assert!(right[0] < 0. && left[0] > 0.);
+                assert!((right[0] + left[0]).abs() < 1e-9);
+                assert!((right[1] - left[1]).abs() < 1e-9);
+                assert!(right_dir[0] < -0.99 && left_dir[0] > 0.99);
+                let (_, turned) = muzzle(kind, slot, [0.; 3], 90., 0., -30.).unwrap();
+                assert!(turned[2] < -0.8 && turned[1] > 0.49);
+            }
+            assert!(muzzle(kind, capacity, [0.; 3], 0., 0., 0.).is_none());
+        }
+    }
 
     #[test]
     fn item_ids_cover_the_release_and_reject_unknown_woods() {
@@ -266,6 +367,46 @@ mod tests {
             };
             assert!((ship.speed - p.speed * factor).abs() < 1e-8);
         }
+    }
+
+    #[test]
+    fn wind_limits_canvas_but_oars_still_propel_the_hull() {
+        use crate::{config::Config, wind::Wind};
+        let config = Config::default();
+        let head = Wind {
+            direction: -180.,
+            strength: 1.,
+        };
+        let tail = Wind {
+            direction: 0.,
+            strength: 1.,
+        };
+        let mut galleon = Ship::new(0, 6, 0.).unwrap();
+        galleon.sail = 4;
+        for _ in 0..200 {
+            galleon.advance_with_cargo(Some(0), 0, 0., head, &config);
+        }
+        assert_eq!(galleon.speed, 0.);
+        for _ in 0..200 {
+            galleon.advance_with_cargo(Some(0), 0, 0., tail, &config);
+        }
+        assert_eq!(galleon.speed, profile(6).unwrap().speed);
+        let mut galley = Ship::new(0, 2, 0.).unwrap();
+        galley.sail = 4;
+        for _ in 0..200 {
+            galley.advance_with_cargo(Some(PLAYER_INPUT_FORWARD), 0, 0., head, &config);
+        }
+        let p = profile(2).unwrap();
+        assert!((galley.speed - p.speed * p.oars).abs() < 1e-9);
+        let mut cog = Ship::new(0, 0, 0.).unwrap();
+        cog.sail = 1;
+        let config = Config {
+            ship_general_sail_cooldown: 1000,
+            ..config
+        };
+        cog.advance_with_cargo(Some(PLAYER_INPUT_FORWARD), 0, 0., Wind::CALM, &config);
+        assert_eq!(cog.sail, 2);
+        assert_eq!(cog.sail_cooldown, 1000);
     }
 
     #[test]

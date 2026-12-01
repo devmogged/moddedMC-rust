@@ -103,18 +103,22 @@ bot use 1026 100 1025
 wait 0.5
 bot inventory-click 82 left
 wait 0.3
-bot inventory-click 9 left
+bot inventory-click 16 left
 wait 0.3
 bot inventory-click 82 left
 wait 0.3
-bot expect slot 9 minecraft:diamond_sword 1
+bot expect slot 16 minecraft:diamond_sword 1
+bot expect slot 9 minecraft:air 0
 bot inventory-close
-bot expect slot 37 minecraft:diamond_sword 1
+wait 0.5
+cmd data get entity tester Inventory
+await tester has the following entity data: .*Slot: 1b.*minecraft:damage: 2.*count: 1.*minecraft:diamond_sword
 cmd clear tester
 wait 0.5
 bot use 1026 100 1025
 wait 0.5
-bot expect slot 9 minecraft:diamond_sword 1
+bot expect slot 16 minecraft:diamond_sword 1
+bot expect slot 9 minecraft:air 0
 bot inventory-click 45 left
 wait 0.5
 bot inventory-click 46 left
@@ -167,7 +171,8 @@ wait 2
 bot hotbar 0
 bot use 1026 100 1025
 wait 0.5
-bot expect slot 9 minecraft:diamond_sword 1
+bot expect slot 16 minecraft:diamond_sword 1
+bot expect slot 9 minecraft:air 0
 bot expect slot 45 minecraft:lime_dye 1
 bot expect slot 46 minecraft:chest 1
 bot expect slot 47 minecraft:lime_dye 1

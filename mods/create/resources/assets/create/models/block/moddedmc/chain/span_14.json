@@ -1,0 +1,1 @@
+{"ambientocclusion":false,"textures":{"chain":"minecraft:block/iron_chain","particle":"#chain"},"elements":[{"from":[8,1,6.5],"to":[8,15,9.5],"faces":{"east":{"uv":[0,0,3,14],"texture":"#chain"},"west":{"uv":[0,0,3,14],"texture":"#chain"}}},{"from":[6.5,1,8],"to":[9.5,15,8],"faces":{"north":{"uv":[3,0,6,14],"texture":"#chain"},"south":{"uv":[3,0,6,14],"texture":"#chain"}}}]}

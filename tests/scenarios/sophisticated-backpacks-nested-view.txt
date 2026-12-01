@@ -1,0 +1,81 @@
+# Initialize a child in its parent, edit its contents, restart, and extract it.
+mods target\mods\sophisticated-backpacks.mmc
+start
+expect sophisticated_backpacks ready
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:iron_backpack
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:inception_upgrade
+cmd item replace entity tester hotbar.2 with sophisticatedbackpacks:copper_backpack
+cmd item replace entity tester hotbar.3 with minecraft:diamond 7
+cmd item replace entity tester hotbar.4 with sophisticatedbackpacks:inception_upgrade
+bot hotbar 0
+wait 0.5
+bot use-item main
+wait 1
+bot inventory-click 49 left
+wait 1
+bot inventory-click 82 shift-left
+wait 0.5
+bot expect slot 0 minecraft:paper 1
+bot inventory-click 45 left
+wait 1
+bot inventory-click 83 shift-left
+wait 0.5
+bot expect slot 0 minecraft:paper 1
+bot inventory-click 47 left
+wait 1
+bot expect slot 0 minecraft:paper 1
+bot inventory-click 0 left
+wait 1
+bot expect slot 0 minecraft:air 0
+bot inventory-click 84 shift-left
+wait 0.5
+bot expect slot 0 minecraft:diamond 7
+bot inventory-click 49 left
+wait 1
+bot inventory-click 85 shift-left
+wait 0.5
+bot expect slot 0 minecraft:air 0
+bot expect slot 85 minecraft:paper 1
+bot inventory-click 47 left
+wait 1
+bot expect slot 0 minecraft:paper 1
+bot inventory-close
+wait 0.5
+bot quit
+stop
+start
+expect sophisticated_backpacks ready
+botstart tester
+wait 3
+bot action sophisticatedbackpacks:open_backpack pressed
+wait 1
+bot expect slot 0 minecraft:paper 1
+bot inventory-click 47 left
+wait 1
+bot inventory-click 0 left
+wait 1
+bot expect slot 0 minecraft:diamond 7
+bot inventory-click 47 left
+wait 1
+bot inventory-click 0 left
+wait 0.5
+bot inventory-click 83 left
+wait 0.5
+bot expect slot 0 minecraft:air 0
+bot inventory-close
+wait 0.5
+cmd clear tester sophisticatedbackpacks:copper_backpack 0
+await 5 Found 1 matching item
+bot hotbar 2
+wait 0.5
+bot use-item main
+wait 1
+bot expect slot 0 minecraft:diamond 7
+bot inventory-close
+wait 0.5
+bot quit
+reject (?i)panicked|failed to register|cannot finish recipe|\[bot\] error
+stop

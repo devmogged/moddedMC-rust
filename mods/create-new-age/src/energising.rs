@@ -240,10 +240,6 @@ fn completion(world: World<'_>, pos: Pos) {
         2.0,
     );
 }
-pub fn receive(content: Content, world: World<'_>, pos: Pos, amount: i64) -> i64 {
-    transfer_energy(content, world, pos, amount, true, false)
-}
-
 pub(crate) fn transfer_energy(
     content: Content,
     world: World<'_>,

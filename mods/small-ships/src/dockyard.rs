@@ -1,0 +1,794 @@
+//! Dockyard discovery and ship-side service reservation state. Job mutations
+//! stay disabled until a durable coordinator transaction can own the debits.
+use crate::{
+    API, LIVE,
+    ammo::AmmoStock,
+    cannons, cargo, construction,
+    ship::{TYPES, WOODS, profile},
+};
+use moddedmc_api::{
+    Menu, MenuButton, Player, Pos, RegistrationError, Registry,
+    content::{Block, BlockMaterial, Content, Placement, State, World},
+    entities::Entity,
+    interaction::{BlockUseResult, UseBlock},
+};
+use serde::{Deserialize, Serialize};
+
+const ID: &str = "smallships:dockyard";
+const FACING: [&str; 4] = ["north", "east", "south", "west"];
+const CLAIM_KEY: &str = "smallships:service";
+const RANGE: f64 = 16.;
+const LEASE_TICKS: i64 = 40;
+
+/// A single actor-side record, scoped to a dockyard and a job, never a player.
+/// Expiration permits another reservation; it does not authorize a refund or
+/// prove that a previously paid job completed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Reservation {
+    dimension: String,
+    yard: [i32; 3],
+    job: [i32; 4],
+    refreshed: i64,
+}
+
+impl Reservation {
+    fn valid(&self) -> bool {
+        !self.dimension.is_empty() && self.job != [0; 4] && self.refreshed >= 0
+    }
+
+    fn active(&self, now: i64) -> bool {
+        // A clock rollback must not let another dockyard steal an active job.
+        now.saturating_sub(self.refreshed) < LEASE_TICKS
+    }
+
+    fn belongs_to(&self, dimension: &str, yard: Pos) -> bool {
+        self.dimension == dimension && self.yard == [yard.x, yard.y, yard.z]
+    }
+}
+
+fn active_reservation(world: World<'_>, ship: Entity<'_>) -> Result<Option<Reservation>, ()> {
+    let Some(bytes) = ship.data(CLAIM_KEY) else {
+        return Ok(None);
+    };
+    let claim: Reservation = fastnbt::from_bytes(&bytes).map_err(|_| ())?;
+    if !claim.valid() {
+        return Err(());
+    }
+    let now = world.game_time().ok_or(())?;
+    Ok(claim.active(now).then_some(claim))
+}
+
+/// Fail closed if a reservation exists but cannot be decoded or timed.
+pub fn working(world: World<'_>, ship: Entity<'_>) -> bool {
+    !matches!(active_reservation(world, ship), Ok(None))
+}
+
+pub fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let properties = FACING.map(|face| format!("facing={face}"));
+    let physical = FACING.map(|face| format!("minecraft:barrel[facing={face},open=false]"));
+    let states: Vec<_> = (0..4)
+        .map(|i| State {
+            properties: &properties[i],
+            physical: &physical[i],
+            model: "minecraft:block/barrel",
+            rotating_model: "",
+            x: 90,
+            y: i as i16 * 90,
+            orientation: [0., 0., 0., 1.],
+            shape: &[],
+        })
+        .collect();
+    content.add_block(
+        reg,
+        &Block {
+            id: ID,
+            display_name: "Dockyard",
+            entity: ID,
+            item_model: "minecraft:item/barrel",
+            states: &states,
+        },
+        Some(placed),
+    )?;
+    content.set_block_material(
+        reg,
+        ID,
+        &BlockMaterial {
+            template: "minecraft:barrel",
+            hardness: Some(3.5),
+            map_color: None,
+        },
+    )
+}
+
+fn placed(ctx: Placement<'_>) -> Option<u32> {
+    let facing = FACING[((ctx.yaw / 90. + 0.5).floor() as i32 & 3) as usize];
+    API.get()?.content.state(&format!("{ID}[facing={facing}]"))
+}
+
+// Square hull part footprints, expressed as (fore, vertical, lateral, width,
+// height). Release hull dimensions exclude mast definitions.
+pub(crate) fn hull_parts(kind: usize) -> &'static [[f64; 5]] {
+    match kind {
+        0 => &[
+            [-2.1, 0., 0., 2.8, 1.6],
+            [-3.4, 0., 0., 2.35, 2.7],
+            [0., 0., 0., 2.3, 1.6],
+            [1.5, 0., 0., 2.3, 1.6],
+            [3., 1., 0., 0.75, 1.5],
+        ],
+        1 => &[
+            [0., -0.4, 0., 3.25, 2.1],
+            [-2.5, -0.4, 0., 3.2, 2.1],
+            [2.5, -0.4, 0., 3., 2.1],
+        ],
+        2 => &[
+            [-2.65, 0., 0., 2.8, 1.6],
+            [2.65, 0., 0., 2.5, 1.6],
+            [0., 0., 0., 3., 1.6],
+            [4.35, 0.75, 0., 1.25, 1.],
+        ],
+        3 => &[
+            [-4., 1., 0., 2., 0.6],
+            [-2.5, 0., 0., 2.5, 1.6],
+            [2.5, 0., 0., 2.5, 1.6],
+            [0., 0., 0., 3.5, 1.6],
+            [3.5, 0., 0., 2., 1.6],
+        ],
+        4 => &[
+            [-2.3, 0., 0., 2.8, 1.6],
+            [2.65, 0., 0., 2.5, 1.6],
+            [0., 0., 0., 3., 1.6],
+            [3.8, 0., 0., 2.5, 1.6],
+            [4.75, 1.5, 0., 0.75, 3.],
+            [-3.5, 1.5, 0., 0.75, 3.],
+        ],
+        5 => &[
+            [-4., 0., 0., 2., 1.25],
+            [-4., 0.85, 0., 2., 1.25],
+            [-2.5, 0., 0., 2.5, 1.25],
+            [-3., 0.85, 0., 2.5, 1.25],
+            [2.5, 0., 0., 2.5, 1.25],
+            [3.5, 0., 0., 2., 1.25],
+            [4.5, 1., 0., 0.75, 1.6],
+        ],
+        6 => &[
+            [1.75, -1.5, 0., 5., 4.],
+            [-1.75, -1.5, 0., 5., 4.],
+            [0., -1.5, 0., 5., 4.],
+            [-4.5, -1.5, 1., 2.5, 4.5],
+            [-4.5, -1.5, -1., 2.5, 4.5],
+            [4.8, -1.5, 1., 2.5, 4.5],
+            [4.8, -1.5, -1., 2.5, 4.5],
+            [6.5, 0., 0., 1., 3.],
+        ],
+        _ => &[],
+    }
+}
+
+fn hull_distance(kind: usize, ship: [f64; 3], yaw: f32, center: [f64; 3]) -> Option<f64> {
+    if !yaw.is_finite() || !ship.iter().chain(&center).all(|v| v.is_finite()) {
+        return None;
+    }
+    let angle = f64::from(yaw).to_radians();
+    let (sin, cos) = angle.sin_cos();
+    hull_parts(kind)
+        .iter()
+        .filter_map(|&[fore, vertical, lateral, width, height]| {
+            let p = [
+                ship[0] - fore * sin - lateral * cos,
+                ship[1] + vertical,
+                ship[2] + fore * cos - lateral * sin,
+            ];
+            let half = width / 2.;
+            let min = [p[0] - half, p[1], p[2] - half];
+            let max = [p[0] + half, p[1] + height, p[2] + half];
+            // The dockyard searches a block AABB inflated by 16; the hull carrier
+            // is smaller than the release's multipart ship, so test its parts.
+            if (0..3)
+                .any(|i| min[i] >= center[i] + RANGE + 0.5 || max[i] <= center[i] - RANGE - 0.5)
+            {
+                return None;
+            }
+            Some(
+                (0..3)
+                    .map(|i| (min[i] - center[i]).max(center[i] - max[i]).max(0.).powi(2))
+                    .sum::<f64>(),
+            )
+        })
+        .min_by(f64::total_cmp)
+}
+
+fn center(pos: Pos) -> [f64; 3] {
+    [
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y) + 0.5,
+        f64::from(pos.z) + 0.5,
+    ]
+}
+
+#[derive(Debug)]
+struct Candidate {
+    distance: f64,
+    uuid: [u8; 16],
+    kind: usize,
+    wood: usize,
+    health: f32,
+    mounts: u16,
+    capacity: u8,
+    working: bool,
+}
+
+#[derive(Default)]
+struct Discovery {
+    ships: Vec<Candidate>,
+    // A visible same-yard claim locks work navigation even if its hull
+    // cannot be quoted (e.g. malformed mount data or drift out of range).
+    working: bool,
+}
+
+impl Discovery {
+    fn selection(&self, previous: Option<[u8; 16]>, direction: i32) -> Option<usize> {
+        if self.working {
+            self.ships.iter().position(|ship| ship.working)
+        } else {
+            selected(&self.ships, previous, direction)
+        }
+    }
+}
+
+fn candidates(world: World<'_>, yard: Pos, except: i32) -> Discovery {
+    let Some(api) = API.get() else {
+        return Discovery::default();
+    };
+    let Some(dimension) = world.dimension_id() else {
+        return Discovery::default();
+    };
+    let center = center(yard);
+    // Expand the query to cover a hull whose stern/bow is in range but whose
+    // stock interaction carrier is not. Check exact actor UUID in this world.
+    let candidates = api.entities.entities_in(
+        world,
+        center.map(|v| v - 25.),
+        center.map(|v| v + 25.),
+        except,
+    );
+    let mut working = false;
+    let mut ships: Vec<_> = candidates
+        .into_iter()
+        .filter_map(|id| {
+            let (kind, uuid, wood, health) = LIVE
+                .lock()
+                .unwrap()
+                .get(&id)
+                .map(|l| (l.kind, l.uuid, l.wood, l.health))?;
+            api.entities
+                .with_entity(world, id, |ship| {
+                    if api.mobs.uuid(ship) != Some(uuid) {
+                        return None;
+                    }
+                    let claim = active_reservation(world, ship).ok()?;
+                    if claim
+                        .as_ref()
+                        .is_some_and(|claim| !claim.belongs_to(dimension, yard))
+                    {
+                        return None;
+                    }
+                    working |= claim.is_some();
+                    let view = ship.view()?;
+                    let distance = hull_distance(kind, view.position, view.yaw, center)?;
+                    let capacity = profile(kind)?.cannons;
+                    let mut guns = cannons(ship)?;
+                    if !guns.normalize(capacity) {
+                        return None;
+                    }
+                    let mounts = guns.guns.iter().fold(0u16, |mask, gun| {
+                        mask | (1u16 << gun.slot.expect("normalized mount"))
+                    });
+                    Some(Candidate {
+                        distance,
+                        uuid,
+                        kind,
+                        wood,
+                        health,
+                        mounts,
+                        capacity,
+                        working: claim.is_some(),
+                    })
+                })
+                .flatten()
+        })
+        .collect();
+    ships.sort_by(|a, b| {
+        a.distance
+            .total_cmp(&b.distance)
+            .then_with(|| a.uuid.cmp(&b.uuid))
+    });
+    Discovery { ships, working }
+}
+
+// Source cycleShip: search afresh, wrap, fall back to nearest if selection
+// vanished, and never cycle away from the yard's active job.
+fn selected(ships: &[Candidate], previous: Option<[u8; 16]>, direction: i32) -> Option<usize> {
+    if ships.is_empty() {
+        return None;
+    }
+    if let Some(index) = ships.iter().position(|s| s.working) {
+        return Some(index);
+    }
+    let index = previous.and_then(|uuid| ships.iter().position(|s| s.uuid == uuid));
+    Some(index.map_or(0, |i| {
+        (i as i32 + direction).rem_euclid(ships.len() as i32) as usize
+    }))
+}
+
+// Released default per-hull material prices: iron, cotton, copper.
+fn upgrade_costs(kind: usize) -> Option<[u32; 3]> {
+    [
+        [4, 1, 4],
+        [12, 4, 8],
+        [5, 1, 4],
+        [3, 2, 3],
+        [5, 1, 5],
+        [5, 2, 4],
+        [16, 8, 12],
+    ]
+    .get(kind)
+    .copied()
+}
+
+fn hull_repair(health: f32, max: f32) -> Option<(u32, u32, u32)> {
+    if !health.is_finite() || !max.is_finite() || max <= 0. || health <= 0. || health >= max {
+        return None;
+    }
+    let missing = max - health;
+    let units = (missing / 10.).ceil() as u32;
+    let fraction = missing / max;
+    Some((units * 4, units, ((8. + 16. * fraction) * 20.) as u32))
+}
+
+fn summary(ship: &Candidate) -> String {
+    format!(
+        "Dockyard: {} ({}/{} cannons). Work unavailable.",
+        TYPES[ship.kind],
+        ship.mounts.count_ones(),
+        ship.capacity
+    )
+}
+
+fn preview(ship: &Candidate) -> String {
+    let mut body = summary(ship);
+    if ship.working {
+        body.push_str("\nService reservation active; selection locked.");
+    }
+    if ship.capacity > 0 {
+        let slots = (0..ship.capacity)
+            .map(|slot| {
+                format!(
+                    "{} {}",
+                    slot + 1,
+                    if ship.mounts & (1u16 << slot) != 0 {
+                        "mounted"
+                    } else {
+                        "empty"
+                    }
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        body.push_str(&format!(
+            "\nCarriages: {slots}. Each mount costs 1 cannon, removal returns 1; 10s per job."
+        ));
+    } else {
+        body.push_str("\nNo cannon carriages.");
+    }
+    if let Some([iron, cotton, copper]) = upgrade_costs(ship.kind) {
+        body.push_str(&format!("\nDefault upgrade quotes (not affordability): iron scantlings x{iron} (45s, +100% hull HP), cotton sails x{cotton} (30s, +10% speed), copper plating x{copper} (30s, +20% turning)."));
+    }
+    if let Some(pr) = profile(ship.kind) {
+        body.push_str(&format!("\nHull HP: {}/{}.", ship.health, pr.health));
+        if let Some((planks, nuggets, ticks)) = hull_repair(ship.health, pr.health) {
+            body.push_str(&format!(
+                " Repair quote: {planks} {} planks, {nuggets} iron nuggets, {ticks} ticks.",
+                WOODS[ship.wood]
+            ));
+        } else {
+            body.push_str(" No hull repair needed.");
+        }
+    }
+    body.push_str("\nSail damage, installed upgrades and paid jobs are not implemented.");
+    body
+}
+
+fn is_yard(state: u32) -> bool {
+    API.get().is_some_and(|api| {
+        FACING
+            .iter()
+            .any(|face| api.content.state(&format!("{ID}[facing={face}]")) == Some(state))
+    })
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn quote_action(yard: Pos, incarnation: u64, dimension: &str, selection: usize) -> String {
+    format!(
+        "smallships:dockyard/{}/{}/{}/{incarnation}/{}/{}/{}",
+        yard.x,
+        yard.y,
+        yard.z,
+        hex(dimension.as_bytes()),
+        hex(&[0; 16]),
+        selection + 2
+    )
+}
+
+fn construction_preview(
+    player: &Player<'_>,
+    world: World<'_>,
+    rider: Entity<'_>,
+    yard: Pos,
+    incarnation: u64,
+    wood: usize,
+) {
+    let Some(api) = API.get() else { return };
+    let Some(dimension) = world.dimension_id() else {
+        return;
+    };
+    let Some(mode) = api.mobs.game_mode(rider) else {
+        player.action_bar("Construction preview unavailable; game mode unknown.");
+        return;
+    };
+    let Some(stock) = construction::snapshot(rider) else {
+        player.action_bar("Construction preview unavailable; inventory unreadable.");
+        return;
+    };
+    let creative = mode == 1;
+    // Like the release picker, revert a Nether wood that is no longer carried.
+    let wood = if construction::selectable(wood, creative, &stock) {
+        wood
+    } else {
+        0
+    };
+    let Some(body) = construction::quote(wood, creative, &stock) else {
+        return;
+    };
+    let mut buttons = vec![MenuButton {
+        label: "Close".into(),
+        tooltip: String::new(),
+        action: "smallships:dockyard/close".into(),
+    }];
+    for (index, name) in WOODS.iter().enumerate() {
+        if index != wood && construction::selectable(index, creative, &stock) {
+            buttons.push(MenuButton {
+                label: format!("{name} quotes"),
+                tooltip: String::new(),
+                action: quote_action(yard, incarnation, dimension, index),
+            });
+        }
+    }
+    for (kind, name) in TYPES.iter().enumerate() {
+        buttons.push(MenuButton {
+            label: format!("{name} water site"),
+            tooltip: "Inspect loaded water, overhead air and observed vessels.".into(),
+            action: quote_action(yard, incarnation, dimension, WOODS.len() + kind),
+        });
+    }
+    player.show_menu(&Menu {
+        title: "Construction preview".into(),
+        body,
+        buttons,
+    });
+}
+
+// All navigation is read-only. Bind the clicked yard incarnation and dimension
+// into the action, not a global selection that another viewer could overwrite.
+fn show(
+    player: &Player<'_>,
+    world: World<'_>,
+    yard: Pos,
+    incarnation: u64,
+    discovery: &Discovery,
+    index: Option<usize>,
+) {
+    let ships = &discovery.ships;
+    let mut buttons = vec![MenuButton {
+        label: "Close".into(),
+        tooltip: String::new(),
+        action: "smallships:dockyard/close".into(),
+    }];
+    let body = if let Some(i) = index {
+        let ship = &ships[i];
+        if !discovery.working {
+            let Some(dimension) = world.dimension_id() else {
+                return;
+            };
+            for (label, direction) in [("Previous ship", -1), ("Next ship", 1), ("Ammo preview", 0)]
+            {
+                buttons.push(MenuButton {
+                    label: label.into(),
+                    tooltip: String::new(),
+                    action: format!(
+                        "smallships:dockyard/{}/{}/{}/{incarnation}/{}/{}/{direction}",
+                        yard.x,
+                        yard.y,
+                        yard.z,
+                        hex(dimension.as_bytes()),
+                        hex(&ship.uuid)
+                    ),
+                });
+            }
+        }
+        format!("{}\nShip {} of {}", preview(ship), i + 1, ships.len())
+    } else if discovery.working {
+        "Dockyard: service reservation active; ship preview unavailable.".into()
+    } else {
+        "Dockyard: no serviceable ship in range. Work unavailable.".into()
+    };
+    if !discovery.working
+        && let Some(dimension) = world.dimension_id()
+    {
+        buttons.push(MenuButton {
+            label: "Construction quotes".into(),
+            tooltip: String::new(),
+            action: quote_action(yard, incarnation, dimension, 0),
+        });
+    }
+    player.show_menu(&Menu {
+        title: "Dockyard".into(),
+        body,
+        buttons,
+    });
+}
+
+pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
+    if !ctx.main_hand || !is_yard(ctx.state) {
+        return BlockUseResult::Pass;
+    }
+    let Some(rider) = ctx.player else {
+        return BlockUseResult::Fail;
+    };
+    let Some(player) = rider.as_player() else {
+        return BlockUseResult::Fail;
+    };
+    let Some(snapshot) = ctx.world.entity_snapshot(ctx.position) else {
+        return BlockUseResult::Fail;
+    };
+    if snapshot.state != ctx.state {
+        return BlockUseResult::Fail;
+    }
+    let discovery = candidates(ctx.world, ctx.position, rider.id());
+    let index = discovery.selection(None, 0);
+    if let Some(i) = index {
+        ctx.action_bar(&summary(&discovery.ships[i]));
+    } else if discovery.working {
+        ctx.action_bar("Dockyard: service reservation active.");
+    } else {
+        ctx.action_bar("Dockyard: no serviceable ship in range.");
+    }
+    show(
+        &player,
+        ctx.world,
+        ctx.position,
+        snapshot.incarnation,
+        &discovery,
+        index,
+    );
+    BlockUseResult::Consume
+}
+
+pub fn click(player: Player<'_>, action: &str) {
+    let Some(path) = action.strip_prefix("smallships:dockyard/") else {
+        return;
+    };
+    if path == "close" {
+        return;
+    }
+    let mut parts = path.split('/');
+    let (
+        Some(x),
+        Some(y),
+        Some(z),
+        Some(incarnation),
+        Some(dimension),
+        Some(uuid),
+        Some(direction),
+        None,
+    ) = (
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+    )
+    else {
+        return;
+    };
+    let (Ok(x), Ok(y), Ok(z), Ok(incarnation), Ok(uuid), Ok(direction)) = (
+        x.parse(),
+        y.parse(),
+        z.parse(),
+        incarnation.parse::<u64>(),
+        u128::from_str_radix(uuid, 16),
+        direction.parse::<i32>(),
+    ) else {
+        return;
+    };
+    if !(-1..(2 + (WOODS.len() + TYPES.len()) as i32)).contains(&direction) {
+        return;
+    }
+    if direction >= 2 && uuid != 0 {
+        return;
+    }
+    let yard = Pos { x, y, z };
+    player.with_entity_context(|world, rider| {
+        let valid = world
+            .dimension_id()
+            .is_some_and(|d| hex(d.as_bytes()) == dimension)
+            && rider.view().is_some_and(|v| {
+                v.position
+                    .iter()
+                    .zip(center(yard))
+                    .map(|(a, b)| (a - b).powi(2))
+                    .sum::<f64>()
+                    <= 64.
+            })
+            && world
+                .entity_snapshot(yard)
+                .is_some_and(|s| s.incarnation == incarnation && is_yard(s.state));
+        if !valid {
+            player.action_bar("Dockyard changed or out of range.");
+            return;
+        }
+        let discovery = candidates(world, yard, rider.id());
+        if discovery.working {
+            player.action_bar("Dockyard service reservation active.");
+            return;
+        }
+        if direction >= 2 {
+            let selection = (direction - 2) as usize;
+            if selection >= WOODS.len() {
+                player.show_menu(&Menu {
+                    title: "Water site preview".into(),
+                    body: crate::water_site::preview(
+                        world,
+                        yard,
+                        selection - WOODS.len(),
+                        rider.id(),
+                    ),
+                    buttons: vec![MenuButton {
+                        label: "Close".into(),
+                        tooltip: String::new(),
+                        action: "smallships:dockyard/close".into(),
+                    }],
+                });
+                return;
+            }
+            construction_preview(&player, world, rider, yard, incarnation, selection);
+            return;
+        }
+        if direction == 0 {
+            let body = discovery
+                .ships
+                .iter()
+                .find(|ship| ship.uuid == uuid.to_be_bytes() && !ship.working)
+                .and_then(|ship| ammo_preview(world, rider, ship))
+                .unwrap_or_else(|| "Ammo preview unavailable; ship or inventory changed.".into());
+            player.show_menu(&Menu {
+                title: "Ammo preview".into(),
+                body,
+                buttons: vec![MenuButton {
+                    label: "Close".into(),
+                    tooltip: String::new(),
+                    action: "smallships:dockyard/close".into(),
+                }],
+            });
+            return;
+        }
+        let index = discovery.selection(Some(uuid.to_be_bytes()), direction);
+        show(&player, world, yard, incarnation, &discovery, index);
+    });
+}
+
+/// The release searches PlayerInventory.items, excluding armor and offhand.
+/// This is a sequential observation, not a consistent cross-record preimage.
+fn ammo_preview(world: World<'_>, rider: Entity<'_>, candidate: &Candidate) -> Option<String> {
+    let api = API.get()?;
+    let shooter = (0..36)
+        .map(|slot| match rider.player_inventory_stack(slot) {
+            Some(bytes) => AmmoStock::from_stack(&fastnbt::from_bytes(&bytes).ok()?),
+            None if rider.player_inventory_item(slot).is_none() => Some(None),
+            None => None,
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let id = api.mobs.by_uuid(world, &candidate.uuid)?;
+    api.entities.with_entity(world, id, |ship| {
+        if api.mobs.uuid(ship) != Some(candidate.uuid) || working(world, ship) {
+            return None;
+        }
+        let mut guns = cannons(ship)?;
+        if !guns.normalize(candidate.capacity) {
+            return None;
+        }
+        let hold = cargo::ammo_snapshot(ship, candidate.kind)?;
+        Some(guns.preview(world.game_time()?, &hold, &shooter))
+    })?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reservation_expires_and_is_scoped_to_the_yard_and_job() {
+        let claim = Reservation {
+            dimension: "minecraft:overworld".into(),
+            yard: [3, 4, 5],
+            job: [1, 2, 3, 4],
+            refreshed: 100,
+        };
+        let restored: Reservation =
+            fastnbt::from_bytes(&fastnbt::to_bytes(&claim).unwrap()).unwrap();
+        assert_eq!(claim, restored);
+        assert!(restored.valid());
+        assert!(restored.active(99));
+        assert!(restored.active(139));
+        assert!(!restored.active(140));
+        assert!(restored.belongs_to("minecraft:overworld", Pos { x: 3, y: 4, z: 5 }));
+        assert!(!restored.belongs_to("minecraft:the_nether", Pos { x: 3, y: 4, z: 5 }));
+        assert!(!restored.belongs_to("minecraft:overworld", Pos { x: 4, y: 4, z: 5 }));
+    }
+
+    #[test]
+    fn selection_uses_the_hull_instead_of_its_center() {
+        let yard = [0., 0., 0.];
+        // A galleon's bow enters the search volume while its center does not.
+        assert!(hull_distance(6, [0., 0., -22.], 0., yard).is_some());
+        assert!(hull_distance(6, [0., 0., -22.], 90., yard).is_none());
+        assert!(hull_distance(6, [0., 0., -30.], 0., yard).is_none());
+        for kind in 0..7 {
+            assert!(hull_distance(kind, yard, 0., yard).is_some());
+        }
+    }
+
+    #[test]
+    fn cycling_wraps_and_missing_selection_returns_to_nearest() {
+        let ship = |id, working| Candidate {
+            distance: 0.,
+            uuid: [id; 16],
+            kind: 0,
+            wood: 0,
+            health: 400.,
+            mounts: 0,
+            capacity: 4,
+            working,
+        };
+        let mut ships = [ship(1, false), ship(2, false), ship(3, false)];
+        assert_eq!(selected(&ships, None, 0), Some(0));
+        assert_eq!(selected(&ships, Some([1; 16]), -1), Some(2));
+        assert_eq!(selected(&ships, Some([3; 16]), 1), Some(0));
+        assert_eq!(selected(&ships, Some([9; 16]), 1), Some(0));
+        ships[1].working = true;
+        assert_eq!(selected(&ships, Some([3; 16]), 1), Some(1));
+        assert_eq!(selected(&[], None, 0), None);
+        let discovery = Discovery {
+            ships: vec![ship(1, false)],
+            working: true,
+        };
+        assert_eq!(discovery.selection(None, 0), None);
+        assert_eq!(discovery.selection(Some([1; 16]), 1), None);
+    }
+
+    #[test]
+    fn default_service_quotes_are_read_only_and_round_up_missing_hp() {
+        assert_eq!(upgrade_costs(6), Some([16, 8, 12]));
+        assert_eq!(upgrade_costs(7), None);
+        assert_eq!(hull_repair(400., 400.), None);
+        assert_eq!(hull_repair(389., 400.), Some((8, 2, 168)));
+        assert_eq!(hull_repair(200., 400.), Some((80, 20, 320)));
+        assert_eq!(hull_repair(f32::NAN, 400.), None);
+    }
+}

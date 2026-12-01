@@ -567,3 +567,176 @@ Additions SHA-256
 `52759218f6ee4419369de477a5c73bd52914efa0535c1444ac37651e86cc064c`.
 No new states. Native placement emits individual placement sounds; exact
 batch sound suppression and connected textures remain client parity gaps.
+
+Seed oil, biomass and bioethanol: restored all ten released processing
+recipes (seed-oil compacting, eight heated biomass mixes and bioethanol
+mixing), their exact Additions plant/item/fluid tags, and the common crop
+and seed tag hierarchy from the release's NeoForge 21.1.248 dependency.
+`ws4-createaddition-biofuel-processing.txt` V2 passes the actual native
+press/basin/pump/mixer/burner chain: two wheat seeds produce 200 mB oil;
+all oil persists and transfers after restart; unheated biomass mixing
+rejects the recipe, then heated mixing consumes two honeycomb and all
+200 mB to make two biomass. The player withdraws those two actual items
+and reinserts them with sugar and cinder flour to produce 125 mB
+bioethanol. After restart a pipe delivers it to the liquid burner,
+which consumes 100 mB and becomes superheated, with 25 mB retained
+through another restart. V1 issued pump commands before kinetic entities
+loaded and used a bot inventory assertion that only recognizes vanilla
+IDs; V2 awaits the exact motor and pump coordinates and uses native
+inventory checks. Server 690f7e68c198, seed 20261126, port 25610.
+Log `run/ca-biofuel-processing-v2/scenario.log`; Create SHA-256
+`00edccd1ed406ae6cdee43110c6c4f047841587f73cd9f9e0b64691a6165731e`;
+Additions SHA-256
+`081c2fd91c5ae0d40c27068bcc188922a1fe7a10f26c116a3cebca01cee4c470`.
+No new block states. Native
+source/flowing world-fluid registration and custom bucket interactions
+still require #406.
+
+Full recipe variant acceptance: `ws4-createaddition-biomass-variants.txt`
+V1 processed two seeds of each of the five common seed families (wheat,
+beetroot, melon, pumpkin and torchflower), exactly 200 mB per family.
+All 1000 mB persisted across restart and transferred to the mixer. All
+eight biomass ingredient families passed independently (wheat, dandelion,
+honeycomb, oak leaves, apple, vine, oak sapling and sticks) with the release
+input counts and exactly 100 mB per output. Eight biomass and the remaining
+200 mB survived a second restart. Same artifacts, engine, seed and port
+as the full biofuel chain above. Log `run/ca-biomass-variants-v1/scenario.log`.
+
+Generic item FE charging: the release checks the held stack's energy
+capability before recipe matching. SDK #516 resolves optional providers by
+canonical item namespace. Tesla and the electrum amulet now simulate and
+propose transfers through that provider, preserve item identity/count, and
+commit only accepted FE. Fresh/restart `ws4-createaddition-wireless-charge.txt`
+passed with Create, Additions and Refined Storage: grid 50 -> 450 -> 1000 FE,
+monitor 50 -> 1000 FE, exact 1 FE remainder in both coils, unchanged creative
+grid/1000 FE coil, preserved markers, and offhand amulet charging the mainhand
+grid from 950 to 1000 FE. All persisted through the second restart. Base
+62902475, server 690f7e68c198, port 25610, seed 20261126; log
+`run/ca-wireless-charge-v1/scenario.log`. Create SHA-256
+`2748a112d8f8fb4b99a3e8d39a2fb50da2fc927ba3c44109ace3d9d7114cb538`;
+Additions SHA-256
+`a32ddaf0064e712295592bf58a4ece1cb64df4701e5a7308a40bfca90584d9b0`;
+Refined Storage SHA-256
+`0dbf491e1d8b3772c4798189e4b34de2416c049a3dc9202e52697835b1e91856`.
+All 72 Additions tests and the full workspace gate passed. No new states.
+Standalone capacitor (depot and belt), amulet (both hands and non-held
+exclusion), and recipe (two-item conversion, transient restart progress and
+belt delivery) regressions all passed without Refined Storage installed.
+Logs `run/ca-generic-charge-tesla-capacitor-v1/scenario.log`,
+`run/ca-generic-charge-electrum-amulet-v1/scenario.log`,
+`run/ca-generic-charge-tesla-recipes-v1/scenario.log`.
+Cross-entity crash atomicity and real-client battery presentation remain open.
+
+External Tesla sequenced assembly: the released ChargingRecipe implements
+IAssemblyRecipe and Tesla.find checks matching assembly stages before ordinary
+recipes. Declare createaddition:charging with Create's existing recipe-only
+service, read energy and max_charge_rate from the stage, and re-query its
+authoritative output at completion. The reservation includes stage metadata,
+input components, recipe generation and machine incarnation; a stale result
+cannot commit the final debit. The original accumulator resets on process
+restart while the item's actual assembly step persists. The synthetic
+datapack fixture in `ws4-createaddition-charging-assembly.txt` exercises
+two stages on a shared transitional item: 1000 FE produces step 1, 500 FE
+partial payment resets on restart, 2000 FE produces two diamonds with
+exactly 1 FE left, and a second restart preserves both outputs and FE.
+The stage takes priority over the released gold-nugget charging recipe.
+Base f5db1e15, server 690f7e68c198, port 25610, seed 20261126.
+Create SHA-256 `633024cf09aeab1a58f7aa6a8634fedf6209056ba8a9894e2dcd0193f4a1239d`;
+Additions SHA-256 `0feafc797ed898da796aa325cbe8b43eca3ae6290170cd05738e31eeefd6c635`;
+Refined Storage SHA-256 `83a11be61afd239e66f3c7a41e9326233ba3e43861603142a9e630f26dca7bee`.
+Log `run/ca-charging-assembly-v1/scenario.log`. All 74 Additions tests,
+strict Clippy and full workspace gate passed. No new states or host ABI
+changes. The released Additions archive contains no built-in sequenced
+assembly using charging, so the fixture is a test-only datapack.
+The same packages also passed standalone Tesla recipe, capacitor and
+wireless charging regressions on 690f7e68c198. The complete assembly fixture
+passed again on the exact f5db1e15 shared engine e8c79b994504, including both
+restarts (log `run/ca-charging-assembly-exact-base-v2/scenario.log`).
+Actual client assembly presentation remains pending.
+
+Material parity: the released barbed wire uses COBWEB with strength(4.0)
+and requires a correct tool. Register that explicit physics override for
+all wet/dry states, retaining the existing state carriers. The portable
+energy interface and liquid burner inherit Create's soft-metal material;
+use the gold-block template independently of their rendering/light states.
+Restore the released map colors for electrum (terracotta yellow), biomass
+pellet block (green), and the liquid burner (gray). Fresh/restart
+`ws4-createaddition-material-physics.txt` verified server-side hardness and
+blast resistance: dry and wet wire 4/4; portable interface, burner and
+electrum 3/6; biomass pellet block 0.5/2.5. A separate survival scenario,
+`ws4-createaddition-barbed-wire-mining.txt`, verified that a wooden shovel
+breaks wire without drops while an iron pickaxe yields exactly one wire,
+which survives restart. V1 left a delayed break pending before switching
+tools, contaminating the drop count; V2 uses a dry elevated platform and
+haste for the wrong-tool break, verifies removal before changing tools, and
+separates the two targets. Log `run/ca-barbed-wire-mining-v2/scenario.log`.
+Map colors still need client checks beyond these numeric assertions.
+Base b1b2e5a3, engine 917b8e6f54a1, port 25610, seed 20261126.
+Create SHA-256 `1bcbcd7918e4c938ba9facf6c92787729538cacf959f53b6498ee3dc7945bd9a`;
+Additions SHA-256 `58ccb3bec3ea457c23fb606555ba11215beb89ae600a217cdc7c0ccf21562f22`.
+Log `run/ca-material-physics-v1/scenario.log`. All 74 Additions tests
+and strict Clippy passed, as did the full workspace gate. No new states.
+After rebase onto 049275c8 (including identified stationary energy #526),
+both physics and harvest scenarios passed again on engine 917b8e6f54a1.
+Logs `run/ca-material-physics-rebased-v3/scenario.log` and
+`run/ca-barbed-wire-mining-rebased-v3/scenario.log`.
+Create SHA-256 `f60d79e11b6ea7bb2c174bd9715ae6d5e62ecb2533963c86da17d1c63f4d84af`;
+Additions SHA-256 `1d630a0546a45c150cfae404cf006bf4d63722183ad65108a50de9575e0bdbce`.
+
+Charging refresh: the merged generic charging and external assembly
+scenarios both passed on the subsequent 917b8e6f54a1 engine; logs
+`run/ca-charging-assembly-current-engine-v2/scenario.log` and
+`run/ca-wireless-charge-current-engine-v2/scenario.log`.
+
+Cross-owner wire settlement: active pull and push now invoke the shared
+stationary FE settlement service outside the Additions graph lock. Preserve
+the push demand accounting and direct local connector transfers. A finite
+New Age energiser delivers all 5000 FE through two distinct Additions graphs
+and a New Age copper link into a Tesla coil, with zero FE left in the source
+or either graph, including after restart. The pre-fix package stalls with
+20 FE in each source buffer (`run/ca-foreign-wire-baseline-v1/scenario.log`).
+The mounted-store fixture also verifies that two dock aliases quote only
+1500 FE in total, debit exactly 1500 from a 5000 FE source, and disassemble
+to one full 2000000 FE accumulator after restart. Base ebd25c06, shared
+server 3ee0ee25c315, port 25610, seed 20261126. Fresh/restart logs
+`run/ca-foreign-wire-route-rebased-v1/scenario.log` and
+`run/ca-mounted-energy-quote-rebased-v1/scenario.log`. Create SHA-256
+`25dec0bbea6e79d41c3279ebedf7b7b35aee0be2adf3436834706bf20c390897`;
+Additions SHA-256 `f7ec4b33050db90b1bcd403f705fd5c03da65de2b878ff2c255c7023af3b1674`;
+New Age SHA-256 `6c72211b6d9573325c0bb3c0d996f73821d187ae600d0c52fc7f2467d05383e9`.
+All 74 Additions tests and the full workspace gate passed. No new states.
+Foreign active pull requires an owner settlement extractor; New Age carbon
+brushes currently push with their own reservation but do not register one
+(requested on #68). Real-client wire presentation and cross-save crash
+atomicity remain separate acceptance requirements.
+
+Machine common configuration: the native startup reads the release's
+general, electric_motor, electric_pump, alternator and rolling_mill keys from
+`config/createaddition/createaddition-common.toml`, seeds released defaults,
+and validates the original ranges. Servo storage and rate share motor
+settings. Fresh/restart `ws4-createaddition-machine-config.txt` uses a
+non-default fixture: 1200 FE motor capacity, 240 FE/t at -64 RPM, 2048 SU
+capacity and 256 SU mill load, four copper rods, 900 FE alternator capacity,
+and 320 FE pump capacity with 30/45 FE/t at 32/48 RPM. An attempted pump
+setting of 64 is rejected; the saved 48 RPM survives restart. V1 incorrectly
+expected full storage after consumption; corrected V2 and rebased V1 pass.
+Base 01ebfa1e, shared server 2cbfa99f1f73, seed 20261126, port 25610;
+log `run/ca-machine-config-rebased-v1/scenario.log`. Create SHA-256
+`8d35c079cd23ee92436a7548059255ed3a59cfeda72346947f6e5a9c8b0b2347`;
+Additions SHA-256 `488aee118c96462ce3fd3184738360ffbb5c558e4969867e96deb081d785328b`.
+75 Additions tests and the full rebased root gate passed. No added states.
+The remaining common/client configuration categories and graphical controls
+are separate work; this does not claim live hot reload.
+
+Recipe acquisition: restored 25 unconditional advancement JSON definitions
+from the exact 1.7.2 jar, each with its original criteria and existing recipe
+reward. The 26th definition is conditional on ComputerCraft, which is not
+present; it and its recipe remain excluded. Fresh/restart
+`ws4-createaddition-recipe-advancements.txt` V2 passed all 25 using real item
+pickups, without command-granted criteria. This verifies at least one source
+criterion per advancement; datapack-only tag acquisition is still tracked by
+#543. Base 7f826cab, shared engine 2cbfa99f1f73, port 25610, seed 20261126.
+Create SHA-256 `0a1888456d4dbbd41ec00ff1e05fb720b289ae3030e0266741d782b03690811d`;
+Additions SHA-256 `a0d99a7b6aa6112a94d81ff0d70486997bbe1b11ab3dde9f4c017ef1942d874e`.
+Log `run/ca-recipe-advancements-rebased-v2/scenario.log`. Full rebased
+workspace gate passed; no runtime state changes.

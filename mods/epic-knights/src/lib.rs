@@ -155,6 +155,31 @@ fn heavy_shield(item: &str) -> bool {
         && (kind == "pavese" || (tier == "netherite" && kind == "rondache"))
 }
 
+fn jousting_armor(slot: u32, item: &str) -> bool {
+    matches!(
+        (slot, item),
+        (36, "magistuarmory:jousting_boots")
+            | (37, "magistuarmory:jousting_leggings")
+            | (38, "magistuarmory:jousting_chestplate")
+            | (39, "magistuarmory:stechhelm")
+    )
+}
+
+fn armor_color(path: &str) -> Option<i32> {
+    Some(match path {
+        "stechhelm" | "jousting_boots" | "jousting_leggings" | "jousting_chestplate" => 0xf5f5f5,
+        "greathelm" => 0xd3d3d3,
+        "crusader_chestplate" | "crusader_boots" | "flowercrown_decoration" => 0xffffff,
+        "coif" | "gambeson_chestplate" | "gambeson_boots" => -4280691,
+        "pantyhose" => 0x22462c,
+        "brigandine_chestplate" => 10511680,
+        "norman_helmet" => 0xf1f1f1,
+        "cuirassier_chestplate" | "cuirassier_leggings" => -5465480,
+        "crown_decoration" => 5013401,
+        _ => return None,
+    })
+}
+
 fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
     let Some(entities) = ENTITIES.get() else {
         return;
@@ -168,8 +193,16 @@ fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                 || player
                     .player_inventory_item(40)
                     .is_some_and(|item| heavy_shield(&item));
+            let jousting = (36..=39).any(|slot| {
+                player
+                    .player_inventory_item(slot)
+                    .is_some_and(|item| jousting_armor(slot, &item))
+            });
             if heavy {
                 player.add_effect("minecraft:slowness", 40, 0, false, false);
+            }
+            if jousting {
+                player.add_effect("minecraft:slowness", 40, 1, false, false);
             }
         });
     }
@@ -255,9 +288,21 @@ impl Mod for EpicKnights {
             .filter(|(_, amount)| *amount != 0.0)
             .map(|(attribute, amount)| modifier(&id, attribute, amount, armor.slot))
             .collect();
-            let components =
+            let mut components =
                 equipment_components(armor.durability, armor.enchant, armor.repair, attributes);
+            if let Some(color) = armor_color(armor.id) {
+                components.insert("minecraft:dyed_color".into(), Value::Int(color));
+            }
             register_equipment(reg, armor.id, &label(armor.id), armor.carrier, components)?;
+        }
+        for path in catalog::DECORATIONS {
+            register_equipment(
+                reg,
+                path,
+                &label(path),
+                "paper",
+                HashMap::from([("minecraft:max_stack_size".into(), Value::Int(1))]),
+            )?;
         }
         // Range charging/speed and lance collision remain vanilla until the appropriate generic hooks exist.
         for (path, carrier, durability) in
@@ -322,6 +367,9 @@ mod tests {
         for (id, _) in catalog::MATERIALS {
             assert!(ids.insert((*id).to_owned()));
         }
+        for id in catalog::DECORATIONS {
+            assert!(ids.insert((*id).to_owned()));
+        }
         for id in ["corruptedroundshield", "longbow", "heavy_crossbow"] {
             assert!(ids.insert(id.to_owned()));
         }
@@ -334,5 +382,23 @@ mod tests {
         assert!(!heavy_shield("magistuarmory:diamond_rondache"));
         assert!(!heavy_shield("magistuarmory:netherite_kiteshield"));
         assert!(!heavy_shield("other:wood_pavese"));
+    }
+
+    #[test]
+    fn jousting_effect_requires_correct_equipment_slot() {
+        assert!(jousting_armor(39, "magistuarmory:stechhelm"));
+        assert!(jousting_armor(36, "magistuarmory:jousting_boots"));
+        assert!(!jousting_armor(0, "magistuarmory:jousting_boots"));
+        assert!(!jousting_armor(38, "magistuarmory:knight_chestplate"));
+        assert!(!jousting_armor(39, "other:stechhelm"));
+    }
+
+    #[test]
+    fn only_source_dyeable_armor_has_default_color() {
+        assert_eq!(armor_color("coif"), Some(-4280691));
+        assert_eq!(armor_color("stechhelm"), Some(0xf5f5f5));
+        assert_eq!(armor_color("crown_decoration"), Some(5013401));
+        assert_eq!(armor_color("armet"), None);
+        assert_eq!(armor_color("knight_boots"), None);
     }
 }

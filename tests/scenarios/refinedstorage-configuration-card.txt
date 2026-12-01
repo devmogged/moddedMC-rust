@@ -1,0 +1,92 @@
+# Card templates preserve exact components and never duplicate installed upgrades.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1021 100 1021 1031 105 1030 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1031 99 1030 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+await Changed the block
+cmd setblock 1026 100 1025 refinedstorage:importer[facing=east]
+await Changed the block
+cmd setblock 1024 100 1025 refinedstorage:importer[facing=west]
+await Changed the block
+cmd setblock 1025 100 1024 refinedstorage:exporter[facing=north]
+await Changed the block
+cmd item replace entity tester hotbar.0 with minecraft:diamond
+await Replaced a slot on tester
+bot hotbar 0
+bot use 1026 100 1025
+wait 0.5
+expect Filter ghost item configured
+cmd item replace entity tester hotbar.0 with refinedstorage:speed_upgrade[minecraft:custom_data={Marker:42}]
+await Replaced a slot on tester
+bot use 1026 100 1025
+wait 0.5
+expect Transfer speed upgraded
+bot expect slot 36 minecraft:air 0
+bot use 1026 100 1025
+wait 0.5
+bot inventory-click 45 left
+wait 0.5
+bot inventory-click 51 left
+wait 0.5
+bot inventory-close
+cmd item replace entity tester hotbar.0 with refinedstorage:configuration_card
+await Replaced a slot on tester
+bot use 1026 100 1025
+wait 0.5
+expect Copied configuration: Importer
+await-cmd 5 following entity data: "refinedstorage:importer"$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:configuration_card".kind
+bot use 1025 100 1024
+wait 0.5
+expect Configuration card is configured for a different block type
+bot use 1024 100 1025
+wait 0.5
+expect Applied configuration
+await-cmd 5 following block data: 1b$ && data get block 1024 100 1025 refinedstorage_port.allow
+await-cmd 5 following block data: 1b$ && data get block 1024 100 1025 refinedstorage_port.fuzzy
+await-cmd 5 following block data: \[\]$ && data get block 1024 100 1025 refinedstorage_port.upgrades
+cmd item replace entity tester hotbar.1 with refinedstorage:speed_upgrade[minecraft:custom_data={Marker:42}] 2
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.2 with refinedstorage:speed_upgrade[minecraft:custom_data={Marker:77}]
+await Replaced a slot on tester
+bot use 1024 100 1025
+wait 0.5
+expect Applied configuration
+await-cmd 5 following block data: 42$ && data get block 1024 100 1025 refinedstorage_port.upgrades[0].components."minecraft:custom_data".Marker
+await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:1b}].count
+await-cmd 5 following entity data: 77$ && data get entity tester Inventory[{Slot:2b}].components."minecraft:custom_data".Marker
+await-cmd 5 following block data: 42$ && data get block 1026 100 1025 refinedstorage_port.upgrades[0].components."minecraft:custom_data".Marker
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+await-cmd 5 following entity data: "refinedstorage:importer"$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:configuration_card".kind
+await-cmd 5 following block data: 42$ && data get block 1024 100 1025 refinedstorage_port.upgrades[0].components."minecraft:custom_data".Marker
+bot hotbar 0
+bot input sneak
+wait 0.5
+bot use-item main
+wait 0.5
+expect Cleared configuration
+bot input none
+wait 0.5
+bot use 1025 100 1024
+wait 0.5
+expect Copied configuration: Exporter
+await-cmd 5 following entity data: "refinedstorage:exporter"$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:configuration_card".kind
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop

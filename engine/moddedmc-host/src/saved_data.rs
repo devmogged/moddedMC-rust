@@ -19,13 +19,14 @@ use std::{
 use moddedmc_api::abi::{self, Reg, Sink, Str, WorldRef, code};
 use pumpkin_nbt::{Nbt, compound::NbtCompound, deserializer::NbtReadHelperJava, tag::NbtTag};
 
-use crate::menu_checkpoint::{self, Journal, Pending};
+use crate::menu_checkpoint::{self, DropPlan, Journal, Pending};
 use crate::{content, native};
 use pumpkin_core::data::player_server::ServerPlayerData;
 use pumpkin_world::data::player_data::PlayerDataError;
 use uuid::Uuid;
 
-pub(crate) const CHECKPOINT_PREFIX: &str = "@menu/";
+const CHECKPOINT_PREFIX: &str = "@menu/";
+const DROP_PREFIX: &str = "@drop/";
 
 const MAX_TOTAL_BYTES: usize = 64 << 20;
 const MAX_KEYS: usize = 4096;
@@ -99,6 +100,13 @@ impl Transaction {
         }
     }
 
+    /// External participants cannot atomically own a queued world drop.
+    pub fn has_world_drops(&self) -> bool {
+        self.checkpoint
+            .as_ref()
+            .is_some_and(|pending| !pending.drops.is_empty())
+    }
+
     pub unsafe extern "C" fn before_slots(
         transaction: *mut c_void,
         out: *mut Str,
@@ -156,6 +164,7 @@ impl Transaction {
             transaction.checkpoint_committed = result;
             result
         } else {
+            // SAFETY: the transaction borrows the live world and value for this synchronous write.
             unsafe { write_value(transaction.world, key, value, Some(transaction.owner), true) }
         };
         transaction.committed
@@ -180,7 +189,7 @@ fn valid_name(name: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"_.-/".contains(&c))
 }
 
-pub(crate) fn valid_checkpoint_participant(name: &str) -> bool {
+pub fn valid_checkpoint_participant(name: &str) -> bool {
     name.split_once(':')
         .is_some_and(|(owner, name)| crate::valid_namespace(owner) && valid_name(name))
 }
@@ -427,6 +436,99 @@ fn checkpoint_key(player: Uuid) -> String {
     format!("{CHECKPOINT_PREFIX}{player}")
 }
 
+fn drop_key(id: Uuid) -> String {
+    format!("{DROP_PREFIX}{id}")
+}
+
+fn retire_checkpoint(
+    values: &HashMap<String, Vec<u8>>,
+    key: &str,
+    pending: &Pending,
+) -> Option<HashMap<String, Vec<u8>>> {
+    let mut values = values.clone();
+    values.remove(key)?;
+    for drop in &pending.drops {
+        let id = drop.id()?;
+        let encoded = drop.encode()?;
+        DropPlan::decode(id, &encoded)?;
+        if values.insert(drop_key(id), encoded).is_some() {
+            return None;
+        }
+    }
+    (values.len() <= MAX_KEYS && encoded_size(&values) <= MAX_TOTAL_BYTES).then_some(values)
+}
+
+fn world_save_path(world: &pumpkin_core::world::World) -> PathBuf {
+    world
+        .level
+        .level_folder
+        .root_folder
+        .join("moddedmc")
+        .join("saved_data.nbt")
+}
+
+/// Called during entity activation. An unreadable archive is never evidence
+/// that a publication was acknowledged.
+pub fn drop_pending(world: &pumpkin_core::world::World, id: Uuid) -> bool {
+    let path = world_save_path(world);
+    let mut all = saves();
+    match get_or_load(&mut all, &path) {
+        Loaded::Ready(save) => save.values.contains_key(&drop_key(id)),
+        Loaded::Failed => true,
+    }
+}
+
+fn acknowledge_drop(path: &Path, key: &str, expected: &[u8]) -> bool {
+    crash_at("host_after_drop_entity_persist");
+    let _flush = FLUSH.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut all = saves();
+    let Loaded::Ready(save) = get_or_load(&mut all, path) else {
+        return false;
+    };
+    if save.values.get(key).is_none_or(|bytes| bytes != expected) {
+        return false;
+    }
+    let mut values = save.values.clone();
+    values.remove(key);
+    if !replace_values(save, path, values) {
+        return false;
+    }
+    crash_at("host_after_drop_retirement");
+    true
+}
+
+/// Publish only decisions whose player/participant checkpoint has already
+/// been acknowledged. Never hold archive locks while awaiting world I/O.
+pub async fn publish_drops(server: &pumpkin_core::server::Server) {
+    for world in server.worlds.load_full().iter() {
+        let Some(dimension) = menu_checkpoint::dimension_key(world) else {
+            continue;
+        };
+        let path = world_save_path(world);
+        let pending = {
+            let mut all = saves();
+            let Loaded::Ready(save) = get_or_load(&mut all, &path) else {
+                continue;
+            };
+            save.values
+                .iter()
+                .filter_map(|(key, bytes)| {
+                    let id = Uuid::parse_str(key.strip_prefix(DROP_PREFIX)?).ok()?;
+                    let drop = DropPlan::decode(id, bytes)?;
+                    (drop.dimension == dimension).then(|| (key.clone(), bytes.clone(), drop))
+                })
+                .take(8)
+                .collect::<Vec<_>>()
+        };
+        for (key, bytes, drop) in pending {
+            crash_at("host_before_drop_entity_persist");
+            world
+                .publish_durable_entity(&drop.record, || acknowledge_drop(&path, &key, &bytes))
+                .await;
+        }
+    }
+}
+
 fn participant_available(values: &HashMap<String, Vec<u8>>, key: &str) -> bool {
     values
         .iter()
@@ -469,6 +571,7 @@ fn fail_stop(reason: &str) -> ! {
     std::process::abort()
 }
 
+#[allow(clippy::too_many_lines)] // Keep the durable commit and acknowledgement sequence together.
 pub fn commit_menu(raw: WorldRef, pending: &Pending, participant: Option<(String, &[u8])>) -> bool {
     let Some(path) = data_path(raw) else {
         return false;
@@ -520,6 +623,7 @@ pub fn commit_menu(raw: WorldRef, pending: &Pending, participant: Option<(String
             nbt: pending.nbt.clone(),
             before_nbt: None,
             trial: pending.trial.clone(),
+            drops: pending.drops.clone(),
         },
         participant,
     };
@@ -530,7 +634,10 @@ pub fn commit_menu(raw: WorldRef, pending: &Pending, participant: Option<(String
         return false;
     }
     values.insert(key.clone(), encoded);
-    if values.len() > MAX_KEYS || encoded_size(&values) > MAX_TOTAL_BYTES {
+    if values.len() > MAX_KEYS
+        || encoded_size(&values) > MAX_TOTAL_BYTES
+        || retire_checkpoint(&values, &key, pending).is_none()
+    {
         return false;
     }
     let Some(before) = pending.before_nbt.clone() else {
@@ -566,8 +673,9 @@ pub fn commit_menu(raw: WorldRef, pending: &Pending, participant: Option<(String
         fail_stop("player file does not acknowledge the committed after-image");
     }
     crash_at("host_before_checkpoint_retirement");
-    let mut values = save.values.clone();
-    values.remove(&key);
+    let Some(values) = retire_checkpoint(&save.values, &key, pending) else {
+        fail_stop("cannot transfer acknowledged world drops");
+    };
     if !replace_values(save, &path, values) {
         fail_stop("cannot retire acknowledged checkpoint");
     }
@@ -621,8 +729,7 @@ pub fn recover_menu(
         }
         saved
     };
-    let mut values = save.values.clone();
-    values.remove(&key);
+    let values = retire_checkpoint(&save.values, &key, &journal.pending).ok_or_else(invalid)?;
     if !replace_values(save, &path, values) {
         return Err(invalid());
     }
@@ -792,6 +899,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::unwrap_used,
+        reason = "unexpected recovery or fixture failure must fail the test"
+    )]
     fn shared_archive_is_fenced_until_exact_player_recovery_and_retirement() -> std::io::Result<()>
     {
         let root = std::env::temp_dir().join(format!("mmc-menu-recovery-{}", uuid::Uuid::new_v4()));
@@ -835,6 +946,51 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(recovered, repeated);
+        saves().remove(&path);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
+    #[expect(
+        clippy::unwrap_used,
+        reason = "invalid recovery fixture must fail the test"
+    )]
+    fn recovering_a_drop_moves_ownership_to_one_durable_publication() -> std::io::Result<()> {
+        let root = std::env::temp_dir().join(format!("mmc-drop-recovery-{}", uuid::Uuid::new_v4()));
+        let path = root.join("moddedmc").join("saved_data.nbt");
+        let storage = pumpkin_core::data::player_server::ServerPlayerData::new(
+            root.join("players").join("data"),
+            std::time::Duration::from_secs(60),
+            true,
+        );
+        let player = uuid::Uuid::new_v4();
+        let (journal, before, id) = crate::menu_checkpoint::fixture_drop_journal(player);
+        let key = "fixture:shared";
+        let values = HashMap::from([
+            (key.to_owned(), b"remaining".to_vec()),
+            (checkpoint_key(player), journal.encode().unwrap()),
+        ]);
+        persist(&path, &values)?;
+        let recovered = recover_menu(&storage, &root, &player, Some(before))
+            .unwrap()
+            .unwrap();
+        assert!(journal.acknowledges(&recovered));
+        let final_values = decode(&std::fs::read(&path)?).unwrap();
+        let drop_key = super::drop_key(id);
+        let pending = final_values.get(&drop_key).unwrap();
+        assert_eq!(final_values.len(), 2);
+        assert!(super::DropPlan::decode(id, pending).is_some());
+        assert!(participant_available(&final_values, key));
+        recover_menu(&storage, &root, &player, Some(recovered)).unwrap();
+        assert_eq!(decode(&std::fs::read(&path)?).unwrap(), final_values);
+        assert!(!super::acknowledge_drop(&path, &drop_key, b"wrong record"));
+        assert!(super::acknowledge_drop(&path, &drop_key, pending));
+        assert!(!super::acknowledge_drop(&path, &drop_key, pending));
+        assert_eq!(
+            decode(&std::fs::read(&path)?).unwrap(),
+            HashMap::from([(key.to_owned(), b"remaining".to_vec())])
+        );
         saves().remove(&path);
         std::fs::remove_dir_all(root)?;
         Ok(())

@@ -1,7 +1,7 @@
 //! `moddedmc:interaction`: item uses on blocks.
 
 use std::{
-    cell::Cell,
+    cell::{Cell, RefCell},
     ptr,
     sync::{Arc, Mutex},
 };
@@ -63,6 +63,7 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     on_brewed_potion,
     on_pre_use_on_block: crate::content::on_pre_use_on_block,
     on_player_destroyed: crate::content::on_player_destroyed,
+    on_use_actor: crate::native_entity::on_use_actor,
 };
 
 static BREWED_POTION_CALLBACKS: Mutex<Vec<abi::BrewedPotionFn>> = Mutex::new(Vec::new());
@@ -418,14 +419,14 @@ impl ItemBehaviour for ItemUse {
             pitch,
         };
         // SAFETY: the stack is a local copy and the world, player and context outlive the call.
-        let result = unsafe {
+        let result = with_borrowed_hand(player, || unsafe {
             callback(
                 ptr::from_ref(world.as_ref()).cast(),
                 ptr::from_ref(&entity).cast(),
                 ptr::from_mut(&mut stack).cast(),
                 &raw const context,
             )
-        };
+        });
         if matches!(result, abi::USE_SUCCESS | abi::USE_CONSUME) {
             inventory.set_stack_in_hand(hand, stack);
         }
@@ -503,7 +504,7 @@ impl ItemBehaviour for ItemUse {
         };
         let entity: &dyn EntityBase = player;
         // SAFETY: both stacks are disjoint locals and the other values are borrowed for this call.
-        let result = unsafe {
+        let result = with_borrowed_hand(player, || unsafe {
             callback(
                 ptr::from_ref(world.as_ref()).cast(),
                 ptr::from_ref(&entity).cast(),
@@ -511,7 +512,7 @@ impl ItemBehaviour for ItemUse {
                 ptr::from_mut(&mut other).cast(),
                 &raw const context,
             )
-        };
+        });
         if result == 0 {
             return false;
         }
@@ -628,14 +629,14 @@ fn dispatch_use_on_block(
     let entity: &dyn EntityBase = player;
     for callback in callbacks {
         // SAFETY: the world, player, stack and context outlive this synchronous callback.
-        let result = unsafe {
+        let result = with_borrowed_hand(player, || unsafe {
             callback(
                 ptr::from_ref(world.as_ref()).cast(),
                 ptr::from_ref(&entity).cast(),
                 ptr::from_mut(item).cast(),
                 &raw const context,
             )
-        };
+        });
         match result {
             abi::USE_SUCCESS => return BlockActionResult::Success,
             abi::USE_CONSUME => return BlockActionResult::Consume,
@@ -814,6 +815,35 @@ struct HandUse {
 
 thread_local! {
     static HAND_USE: Cell<Option<HandUse>> = const { Cell::new(None) };
+    // Track every pending hand writeback, including callbacks that do not
+    // use the offer-or-drop hand-copy bridge and nested callbacks.
+    static BORROWED_HANDS: RefCell<Vec<*const Player>> = const { RefCell::new(Vec::new()) };
+}
+
+struct BorrowedHandGuard;
+
+impl BorrowedHandGuard {
+    fn new(player: &Player) -> Self {
+        BORROWED_HANDS.with_borrow_mut(|hands| hands.push(ptr::from_ref(player)));
+        Self
+    }
+}
+
+impl Drop for BorrowedHandGuard {
+    fn drop(&mut self) {
+        BORROWED_HANDS.with_borrow_mut(|hands| {
+            let _ = hands.pop();
+        });
+    }
+}
+
+fn with_borrowed_hand<R>(player: &Player, callback: impl FnOnce() -> R) -> R {
+    let _guard = BorrowedHandGuard::new(player);
+    callback()
+}
+
+pub fn has_staged_hand_use(player: &Player) -> bool {
+    BORROWED_HANDS.with_borrow(|hands| hands.contains(&ptr::from_ref(player)))
 }
 
 unsafe extern "C" fn place_held_block(raw: abi::EntityRef, clicked: abi::Pos, face: u8) -> bool {
@@ -903,6 +933,7 @@ pub fn use_block(
 ) -> i32 {
     let entity: &dyn EntityBase = player;
     let stack = ptr::from_mut(stack);
+    let _guard = hand.map(|_| BorrowedHandGuard::new(player));
     let previous = HAND_USE.replace(hand.map(|hand| HandUse {
         player: ptr::from_ref(player),
         hand,
@@ -933,6 +964,7 @@ pub fn use_mob(
 ) -> i32 {
     let entity: &dyn EntityBase = player;
     let stack = ptr::from_mut(stack);
+    let _guard = BorrowedHandGuard::new(player);
     let previous = HAND_USE.replace(Some(HandUse {
         player: ptr::from_ref(player),
         hand,

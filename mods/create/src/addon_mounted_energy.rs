@@ -9,7 +9,11 @@ use fastnbt::{IntArray, Value};
 use moddedmc_api::{
     Pos, RegistrationError, Registry, abi,
     content::World,
-    services::{self, create_mounted_energy::*},
+    services::{
+        self,
+        create_mounted_energy::*,
+        stationary_energy::{SinkCallback, StoreQuote, checked_amount},
+    },
 };
 
 use crate::{
@@ -19,11 +23,15 @@ use crate::{
 type Tag = HashMap<String, Value>;
 type Placements = HashMap<Pos, (u32, Vec<u8>)>;
 type PlacementPlan = Vec<(Pos, String, Tag, bool, bool)>;
-static TABLE: Table = Table {
-    size: size_of::<Table>(),
-    declare_storage,
-    declare_interface,
-    transfer,
+static TABLE: IdentifiedTable = IdentifiedTable {
+    base: Table {
+        size: size_of::<IdentifiedTable>(),
+        declare_storage,
+        declare_interface,
+        transfer,
+    },
+    quote,
+    extract_to,
 };
 static STORAGE: Mutex<Option<HashMap<String, StorageSpec>>> = Mutex::new(None);
 static INTERFACES: Mutex<Option<HashSet<String>>> = Mutex::new(None);
@@ -229,6 +237,66 @@ pub(crate) fn move_energy(blocks: &mut Blocks, amount: i32, receive: bool, simul
     initial - left
 }
 
+pub(crate) fn available(blocks: &Blocks, receive: bool) -> Option<i64> {
+    let mounted = Mounted::read(blocks)?;
+    Some(
+        mounted
+            .groups
+            .iter()
+            .map(|(_, _, _, group)| {
+                i64::from(if receive {
+                    group.capacity - group.energy
+                } else {
+                    group.energy
+                })
+            })
+            .sum(),
+    )
+}
+
+/// Refund only the unaccepted suffix of the extraction, preserving the exact
+/// original distribution across independent mounted accumulator controllers.
+pub(crate) fn refund_extraction(
+    blocks: &mut Blocks,
+    before: &Blocks,
+    reserved: i32,
+    accepted: i32,
+) -> bool {
+    if !(0..=reserved).contains(&accepted) {
+        return false;
+    }
+    let mut expected = before.clone();
+    if move_energy(&mut expected, reserved, false, false) != reserved {
+        return false;
+    }
+    let (Some(current), Some(expected_groups)) = (Mounted::read(blocks), Mounted::read(&expected))
+    else {
+        return false;
+    };
+    if current.groups != expected_groups.groups {
+        return false;
+    }
+    let mut desired = before.clone();
+    if move_energy(&mut desired, accepted, false, false) != accepted {
+        return false;
+    }
+    let Some(desired) = Mounted::read(&desired) else {
+        return false;
+    };
+    let replacements: HashMap<_, _> = current
+        .groups
+        .iter()
+        .zip(desired.groups)
+        .filter_map(|(current, desired)| (current.3 != desired.3).then_some((desired.0, desired.3)))
+        .collect();
+    for block in &mut blocks.block_list {
+        if let Some(group) = replacements.get(&pos(block.local_pos())) {
+            group.write(block.nbt.as_mut().expect("validated mounted controller"));
+        }
+    }
+    true
+}
+
 pub(crate) fn transfer_body(
     blocks: &mut Blocks,
     world: World<'_>,
@@ -271,6 +339,48 @@ unsafe extern "C" fn transfer(
         unsafe { out.write(moved) };
         true
     })
+}
+
+unsafe extern "C" fn quote(
+    raw: abi::WorldRef,
+    target: Pos,
+    receive: bool,
+    out: *mut StoreQuote,
+) -> bool {
+    if out.is_null() {
+        return false;
+    }
+    crate::addon_kinetics::guarded(raw, |world| {
+        let Some(value) = crate::addon_bearings::energy_quote(world, target, receive) else {
+            return false;
+        };
+        // SAFETY: caller supplies writable output for this call.
+        unsafe { out.write(value) };
+        true
+    })
+}
+
+unsafe extern "C" fn extract_to(
+    raw: abi::WorldRef,
+    target: Pos,
+    amount: i32,
+    sink: SinkCallback,
+    context: *mut std::ffi::c_void,
+) -> i64 {
+    if amount <= 0 || context.is_null() {
+        return 0;
+    }
+    let mut accepted = 0;
+    crate::addon_kinetics::guarded(raw, |world| {
+        accepted = crate::addon_bearings::extract_to(world, target, amount, |reserved| {
+            // SAFETY: dispatcher lends a single-use callback for this synchronous route.
+            checked_amount(i64::from(reserved), unsafe {
+                sink(context, i64::from(reserved))
+            }) as i32
+        });
+        true
+    });
+    i64::from(accepted)
 }
 
 pub(crate) fn publish(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -680,6 +790,40 @@ mod tests {
         assert_eq!(energy(&blocks), 7_500_000);
         blocks.block_list.pop();
         assert_eq!(move_energy(&mut blocks, 1, false, false), 0);
+    }
+
+    #[test]
+    fn partial_extraction_refunds_the_original_group_distribution() {
+        let mut blocks = fixture();
+        let mut palette = HashMap::new();
+        let root = pos([4, 0, 0]);
+        let group = Group {
+            width: 1,
+            height: 1,
+            energy: 5000,
+            capacity: 2_000_000,
+        };
+        blocks.push(root, PaletteEntry::parse(ID), &mut palette).nbt =
+            Some(placed_tag(Tag::new(), root, root, group));
+        // Make the first controller insufficient so both groups are debited.
+        let first = pos([0, 0, 0]);
+        for block in &mut blocks.block_list {
+            if pos(block.local_pos()) == first {
+                let tag = block.nbt.as_mut().unwrap();
+                let mut group = Group::read(tag, SPEC).unwrap();
+                group.energy = 1000;
+                group.write(tag);
+            }
+        }
+        let before = blocks.clone();
+        assert_eq!(available(&blocks, false), Some(6000));
+        assert_eq!(move_energy(&mut blocks, 5000, false, false), 5000);
+        assert!(refund_extraction(&mut blocks, &before, 5000, 1500));
+        let groups = Mounted::read(&blocks).unwrap().groups;
+        assert_eq!(groups[0].3.energy, 0);
+        assert_eq!(groups[1].3.energy, 4500);
+        assert_eq!(available(&blocks, false), Some(4500));
+        assert!(!refund_extraction(&mut blocks, &before, 5000, 1500));
     }
 
     #[test]

@@ -58,18 +58,11 @@ pub struct SleepingVisual<'a> {
 
 impl Actor<'_> {
     pub fn data(self) -> Option<Vec<u8>> {
-        let mut data = Vec::new();
-        let sink = abi::Sink {
-            ctx: (&raw mut data).cast(),
-            put: content::bytes,
-        };
-        // SAFETY: the actor and sink are borrowed for the call.
-        unsafe { (self.table.data)(self.raw, sink) }.then_some(data)
+        Actors(self.table).data(self.entity)
     }
 
     pub fn set_data(self, data: &[u8]) -> bool {
-        // SAFETY: the host copies these bytes before returning.
-        unsafe { (self.table.set_data)(self.raw, abi::Str::new(data)) }
+        Actors(self.table).set_data(self.entity, data)
     }
 
     /// Show an unsaved stock-client model at this actor's current position.
@@ -117,6 +110,24 @@ pub fn require() -> Result<Actors, InterfaceUnavailable> {
 }
 
 impl Actors {
+    /// Read a native actor's saved payload from a borrowed entity, including in
+    /// `Interaction::on_use_actor` callbacks.
+    pub fn data(self, actor: Entity<'_>) -> Option<Vec<u8>> {
+        let mut data = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut data).cast(),
+            put: content::bytes,
+        };
+        // SAFETY: the entity and sink are borrowed for this call.
+        unsafe { (self.0.data)(actor.raw(), sink) }.then_some(data)
+    }
+
+    /// Replace a native actor's saved payload from a borrowed entity.
+    pub fn set_data(self, actor: Entity<'_>, data: &[u8]) -> bool {
+        // SAFETY: the entity is borrowed and the host copies the bytes before returning.
+        unsafe { (self.0.set_data)(actor.raw(), abi::Str::new(data)) }
+    }
+
     /// Require the stock visual functions added after actor registration first shipped.
     pub fn require_visual(self) -> Result<(), InterfaceUnavailable> {
         // SAFETY: this table starts with NativeEntitiesV1 and includes the visual extension.
