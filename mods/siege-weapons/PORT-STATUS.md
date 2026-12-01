@@ -31,6 +31,13 @@ The local BUJA copy is 0.2.3 and is not treated as the parity reference. The exa
 
 ## Known parity work remaining
 
+The reconciled queue branch passes strict Clippy and 41 unit tests. See
+[PARITY.md](PARITY.md) for the release registration inventory, implemented
+startup configuration, sound aliases and concrete queue dependencies. The two
+revised automated scenarios still require the coordinator's integration run.
+Statements below about pending compilation refer to the historical handoff;
+they do not override this branch's successful unit checks.
+
 - The upstream cart entities are registered in `ModEntityTypes` but no cart items are registered in upstream `ModItems`. This port adds independent cart items and placement. The small-horse-cart menu substitutes a stock 54-slot chest screen for the original GUI.
 - The native port uses stock vanilla block-display assemblies for visuals, including catapult arm movement. Original 3D models, sounds, trajectory preview and client GUI are not included.
 - A dedicated cobblestone-shot item wraps the upstream vanilla cobblestone ammunition so the native item-use hook can load it onto a nearby catapult.

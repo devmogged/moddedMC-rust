@@ -2,6 +2,7 @@
 //! Upstream is ARR; this crate contains independently authored mechanics and
 //! uses only vanilla client models and the published moddedMC ABI.
 
+mod audio;
 mod cart_inventory;
 mod config;
 mod physics;
@@ -21,6 +22,7 @@ use moddedmc_api::{
     },
     block_displays::{self, BlockDisplay, BlockDisplays},
     content::{self, Block, BlockMaterial, Content, State, World, WorldExtension},
+    effects::{self, Effects},
     entities::{self, Entities, EntitiesExtension},
     interaction::{
         self, Interaction, InteractionExtension, ItemUse, ItemUsePhase, ItemUseResult, UseOnBlock,
@@ -61,6 +63,7 @@ static VISUALS: OnceLock<Mutex<BTreeMap<[u8; 16], VisualSet>>> = OnceLock::new()
 #[derive(Clone, Copy)]
 struct Apis {
     content: Content,
+    effects: Effects,
     interaction: Interaction,
     items: Items,
     mobs: Mobs,
@@ -150,6 +153,7 @@ impl Mod for SiegeWeapons {
         let saved = saved_data::require()?;
         let _ = APIS.set(Apis {
             content,
+            effects: effects::require()?,
             interaction,
             items: items::require()?,
             mobs,
@@ -475,7 +479,11 @@ fn on_actor(event: Event<'_>) -> bool {
                         };
                         let origin = [position[0], position[1] + launch_height, position[2]];
                         let was_ready = machine.ready_for_ammunition();
+                        let before_weapon = machine.weapon.clone();
+                        let before_cooldown = machine.cooldown;
                         let shots = machine.tick_with_input(trigger, origin, shooter);
+                        let draw_sound =
+                            audio::draw(&before_weapon, &machine.weapon, before_cooldown);
                         let draw_finished = !was_ready && machine.ready_for_ammunition();
                         let mut record = MachineRecord {
                             dimension,
@@ -493,6 +501,15 @@ fn on_actor(event: Event<'_>) -> bool {
                         };
                         let actor_saved = encode_actor(&ActorData::Machine(record.machine.clone()))
                             .is_some_and(|data| event.actor.set_data(&data));
+                        if let Some(sound) = draw_sound {
+                            play_sound(
+                                runtime,
+                                event.world,
+                                [position[0], position[1] + 4.0, position[2]],
+                                &sound,
+                                5.3,
+                            );
+                        }
                         if !shots.is_empty() {
                             let count = shots.len();
                             // Publish consumption before spawning anything. A
@@ -528,10 +545,14 @@ fn on_actor(event: Event<'_>) -> bool {
                                         },
                                     );
                                 }
-                            } else if accepted < count {
-                                moddedmc_api::warn(
-                                    "siegeweapons: partial cluster launch; round spent",
-                                );
+                            } else {
+                                let (sound, volume) = audio::shot(record.machine.kind());
+                                play_sound(runtime, event.world, position, sound, volume);
+                                if accepted < count {
+                                    moddedmc_api::warn(
+                                        "siegeweapons: partial cluster launch; round spent",
+                                    );
+                                }
                             }
                         }
                         if draw_finished && let Some(driver) = driver {
@@ -1039,6 +1060,10 @@ fn use_siege_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
         ctx.action_bar("Weapon state could not be saved; item was not consumed.");
         return ItemUseResult::Handled;
     }
+    if !repair {
+        let (sound, volume) = audio::loaded(records[&key].machine.kind());
+        play_sound(runtime, ctx.world, position, sound, volume);
+    }
     cache_replace(records);
     if !ctx.creative {
         ctx.stack.shrink(1);
@@ -1053,6 +1078,26 @@ fn use_siege_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
 
 fn squared_distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
+}
+
+fn play_sound(runtime: Runtime, world: World<'_>, position: [f64; 3], sound: &str, volume: f32) {
+    let pitch = rand::random_range(0.8..1.2);
+    let pitch = if matches!(
+        sound,
+        "siegeweapons:ballista_shot" | "siegeweapons:ballista_loaded"
+    ) {
+        1.0 / pitch
+    } else {
+        pitch
+    };
+    let _ = runtime.apis.effects.play_sound(
+        world,
+        position,
+        sound,
+        moddedmc_api::abi::SOUND_NEUTRAL,
+        volume,
+        pitch,
+    );
 }
 
 struct VisualPart {
@@ -2050,6 +2095,16 @@ fn damage_machine_direct(runtime: Runtime, world: World<'_>, key: &str, damage: 
     let _ = record.machine.damage(damage);
     if record.machine.health == before {
         return false;
+    }
+    if damage > 10.0 {
+        let [x, y, z] = record.position;
+        play_sound(
+            runtime,
+            world,
+            [x, y + 4.0, z],
+            "siegeweapons:siegeweapon_hit",
+            3.3,
+        );
     }
     cache_replace(records.clone());
     if !write_machines(runtime, world, &records) {
