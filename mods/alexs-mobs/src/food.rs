@@ -43,6 +43,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             "minecraft:item/string",
         ),
         (
+            "alexsmobs:mosquito_proboscis",
+            "Mosquito Proboscis",
+            "minecraft:item/stick",
+        ),
+        (
             "alexsmobs:leafcutter_ant_pupa",
             "Leafcutter Ant Pupa",
             "minecraft:item/cocoa_beans",
