@@ -258,6 +258,13 @@ Do not report any tests run until their actual output is inspected.
   not independently prove the enchantment's statistical effect.
   Automatic weapon switching in `RecruitMeleeAttackGoal` (78-94) still
   needs the remaining recruit inventory slots.
+- `recruits-crossbow-elevated.txt` and its fixture exercise an eight-emerald
+  Crossbowman hire, held position, elevated target protected by a collision
+  wall for longer than the reload/aim cycle, damage after wall removal, and
+  return of the worn crossbow when equipping an axe. Source:
+  `RecruitRangedCrossbowAttackGoal` (93-112, 172-230) and `IRangedRecruit`
+  (40-72). The scenario is authored, not executed; exact shot timing and
+  height-dependent hit behavior still require integrated validation.
 - Companion promotion: `RecruitEvents.promoteRecruit` (64-100) replaces
   the entity and `ICompanion.applyRecruitValues` (43-84) carries ownership,
   progression, orders, inventory and group, restores health and adds 20

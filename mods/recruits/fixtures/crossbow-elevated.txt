@@ -1,0 +1,67 @@
+# Crossbowman: source reload/aim, elevated line of sight and native weapon wear.
+# Runtime validation requires the integrated host and freshly packaged mod.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1036 1036
+wait 2
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd fill 1020 101 1020 1036 110 1036 minecraft:air
+cmd fill 1020 100 1020 1036 100 1036 minecraft:stone
+cmd setblock 1027 101 1025 recruits:crossbowman_block
+botstart alice
+wait 3
+cmd gamemode survival alice
+cmd clear alice
+cmd tp alice 1024.5 101 1024.5
+wait 1
+cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:none",level:1}}
+await 15 Summoned new Villager
+cmd item replace entity alice hotbar.0 with minecraft:emerald 8
+wait 1
+bot hotbar 0
+bot use 1027 101 1025
+await 15 Recruited a recruits:crossbowman for 8 emeralds
+wait 1
+bot expect slot 36 minecraft:air 0
+await 10 \[bot\] did: expect slot 36 minecraft:air 0
+cmd setblock 1027 101 1025 minecraft:air
+bot cmd recruits hold
+await 15 Order hold: updated 1/1
+bot cmd recruits passive
+await 15 Order passive: updated 1/1
+# A narrow pedestal supports the target without blocking the approach ray.
+cmd fill 1033 101 1025 1033 103 1025 minecraft:stone
+cmd fill 1029 101 1020 1029 109 1036 minecraft:stone
+cmd summon minecraft:zombie 1033.5 104 1025.5 {NoAI:1b,Tags:["crossbow_elevated"],PersistenceRequired:1b,Health:40.0f,attributes:[{id:"minecraft:max_health",base:40.0}]}
+await 15 Summoned new Zombie
+bot cmd recruits aggressive
+await 15 Order aggressive: updated 1/1
+# Wait longer than one unblocked reload/aim cycle.
+wait 6
+cmd data get entity @e[tag=crossbow_elevated,limit=1] Health
+await 15 following entity data: 40f$
+cmd execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:crossbowman"}}},distance=..1.5,limit=1] Pos
+await 15 following entity data: \[
+cmd fill 1029 101 1020 1029 109 1036 minecraft:air
+await 15 Successfully filled 153 block\(s\)
+# The target is beyond melee reach in both horizontal and vertical axes.
+await-cmd 25 following entity data: [1-3][0-9](?:\.\d+)?f$ && data get entity @e[tag=crossbow_elevated,limit=1] Health
+cmd execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:crossbowman"}}},distance=..1.5,limit=1] Pos
+await 15 following entity data: \[
+bot cmd recruits passive
+await 15 Order passive: updated 1/1
+# Return the actual fired stack; an axe is a valid melee replacement.
+cmd item replace entity alice hotbar.0 with minecraft:iron_axe
+wait 1
+bot use-entity villager 1025.5 101 1025.5 main
+await 15 Equipped minecraft:iron_axe
+await-cmd 15 following entity data: [1-9][0-9]*$ && data get entity alice Inventory[{id:"minecraft:crossbow"}].components."minecraft:damage"
+cmd save-all flush
+await 4 Saved the game
+bot quit
+reject (?i)panic|panicked|damage through unloaded chunk
+stop
