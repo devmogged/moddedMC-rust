@@ -58,7 +58,7 @@ fn collect(
 }
 
 /// The flattened tag, `None` for an unknown registry or tag.
-fn resolve(registry: Str, tag: Str) -> Option<BTreeSet<String>> {
+pub(crate) fn resolve(registry: Str, tag: Str) -> Option<BTreeSet<String>> {
     // SAFETY: the caller borrows both strings for this call.
     let (registry, tag) = unsafe { (registry.str(), tag.str()) };
     let registry = registry.strip_prefix("minecraft:").unwrap_or(registry);

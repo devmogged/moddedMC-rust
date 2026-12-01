@@ -1,0 +1,27 @@
+# Tag filter, outline vs fluid, exact endpoint and vanilla interaction override.
+mods target\fixtures\host_filtered_outline_fixture.dll
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3202.5 300 3202.5
+wait 4
+cmd fill 3199 299 3199 3206 299 3206 minecraft:stone
+cmd fill 3199 300 3199 3206 302 3206 minecraft:air
+cmd setblock 3201 300 3200 minecraft:stone
+cmd setblock 3203 300 3200 minecraft:oak_log
+cmd setblock 3203 300 3202 minecraft:oak_slab[type=bottom,waterlogged=true]
+cmd setblock 3203 300 3204 minecraft:cauldron
+await 30 Changed the block at 3203, 300, 3204
+bot cmd abi_outline_check
+await abi outline passed=true
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+wait 4
+bot cmd abi_outline_check
+await abi outline passed=true
+reject (?i)panicked|trapped|\[bot\] error
+stop
