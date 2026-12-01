@@ -310,7 +310,9 @@ replacing a missing Receiver at the saved location restores the connection.
 The Configuration Card copies the Transmitter's redstone mode without copying
 or replacing its installed card. The topology scenario seeds an installed
 card to test connectivity, redstone and restart independently of paid held-item
-installation; the latter remains gated on the staged-hand CAS fix (#273).
+installation. With the staged-hand CAS fix (#614), the survival scenario also
+binds, installs and retrieves the exact card, deposits items across the bridge,
+and verifies remote access after restart.
 The native world handle cannot look up another dimension, so interdimensional
 links remain unsupported. Original block status models and menu layout require
 client verification.
