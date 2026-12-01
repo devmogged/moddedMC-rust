@@ -17,19 +17,21 @@ cmd fill 1007 128 1007 1051 135 1057 minecraft:air
 await 30 Successfully filled|No blocks were filled
 cmd time set midnight
 cmd saintsdragons spawn nulljaw 1025 120 1025
+cmd tag @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}},limit=1] add nulljaw_ally_probe
 cmd summon minecraft:iron_golem 1025.5 120 1028.5 {NoAI:1b,Tags:["nulljaw_ally"]}
 wait 1
-cmd damage @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}},limit=1] 1 minecraft:mob_attack by @e[tag=nulljaw_ally,limit=1]
+cmd damage @e[tag=nulljaw_ally_probe,limit=1] 1 minecraft:mob_attack by @e[tag=nulljaw_ally,limit=1]
 wait 8
 cmd data get entity @e[tag=nulljaw_ally,limit=1] Health
 wait 0.5
 expect Iron Golem has the following entity data: 100\.0f
 cmd kill @e[tag=nulljaw_ally]
-cmd kill @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}},limit=1]
+cmd kill @e[tag=nulljaw_ally_probe,limit=1]
 cmd saintsdragons spawn nulljaw 1025 120 1025
+cmd tag @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}},tag=!nulljaw_ally_probe,limit=1] add nulljaw_attack_probe
 cmd summon minecraft:ravager 1025.5 120 1028.5 {NoAI:1b,Tags:["nulljaw_target"]}
 wait 1
-cmd damage @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}},limit=1] 1 minecraft:mob_attack by @e[tag=nulljaw_target,limit=1]
+cmd damage @e[tag=nulljaw_attack_probe,limit=1] 1 minecraft:mob_attack by @e[tag=nulljaw_target,limit=1]
 wait 8
 cmd data get entity @e[tag=nulljaw_target,limit=1] Health
 wait 0.5
@@ -37,7 +39,7 @@ expect Ravager has the following entity data: (?:[0-9]{1,2})(?:\.[0-9]+)?f
 # Seed the saved cloak after its rider has dismounted: a headless bot cannot
 # send companion key actions. The rider's long invisibility must disappear early.
 cmd kill @e[tag=nulljaw_target]
-cmd tag @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}},limit=1] add cloak_probe
+cmd tag @e[tag=nulljaw_attack_probe,limit=1] add cloak_probe
 cmd effect give tester minecraft:invisibility 300 0 true
 cmd data get entity tester active_effects
 wait 0.5
@@ -93,6 +95,11 @@ expect \[bot\] expect riding ok none
 # base damage scaled by hunger, with a 17-tick track and 12-tick cooldown.
 # Place a ravager and village defender inside the body-facing sweep. Expect the
 # ravager to take damage and the defender to remain unharmed, even if attacked first.
+# Manual route regression: place a two-block-high wall between a wild Nulljaw
+# and its assigned ravager. Expect it to route through free air around/above
+# the wall without repeatedly climbing straight up or moving into the wall.
+# A shulker outside its vision or behind an opaque wall must not be selected
+# until recognized by its vision sensor.
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop

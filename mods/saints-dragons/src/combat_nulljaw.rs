@@ -512,18 +512,12 @@ fn near(world: World<'_>, at: Point, radius: f64, except: i32) -> Vec<i32> {
     })
 }
 
-/// Conservative loaded-block ray test (the host has no entity sensing raycast).
-fn visible(world: World<'_>, from: Point, to: Point) -> bool {
-    let delta = flight::offset(to, from);
-    let steps = (flight::length_squared(delta).sqrt() * 4.0).ceil() as usize;
-    (1..steps).all(|i| {
-        world
-            .collision_shape(flight::cell(flight::add(
-                from,
-                scale(delta, i as f64 / steps as f64),
-            )))
-            .is_some_and(|shape| shape.is_empty())
-    })
+/// Sensing.hasLineOfSight: use the native block ray rather than treating
+/// every nonempty collision shape as a full cube.
+fn visible(world: World<'_>, mob: Entity<'_>, from: Point, to: Point) -> bool {
+    world
+        .raycast(from, to, Some(mob.id()))
+        .is_some_and(|(block, _)| block.is_none())
 }
 
 fn leave(s: &mut State, id: i32) {
@@ -665,7 +659,6 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }) {
         return false;
     }
-    let eye = flight::add(view.position, [0.0, 0.6, 0.0]);
     let nearest = near(world, view.position, 16.0, mob.id())
         .into_iter()
         .filter_map(|id| {
@@ -676,7 +669,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     (e.type_id().trim_start_matches("minecraft:") == "shulker"
                         && enemy(world, mob, e)
                         && d <= 256.0
-                        && visible(world, eye, flight::add(v.position, [0.0, 0.5, 0.0])))
+                        && crate::senses::recognizes(mob, e))
                     .then_some((id, d))
                 })
                 .flatten()
@@ -897,18 +890,17 @@ fn sound(world: World<'_>, mob: Entity<'_>, original: &str, fallback: &str) {
     }
 }
 
-/// Direct air steering, with a collision check. shortcut: strict-air A* needs a host
-/// flying navigation interface; use an upward detour when the direct route is blocked.
-fn fly(world: World<'_>, mob: Entity<'_>, at: Point, waypoint: Point, speed: f64) {
+/// Strict-air tactical intent, backed by the same bounded route planner
+/// as ordinary Nulljaw movement. Pending routes still check local motion.
+fn fly(world: World<'_>, mob: Entity<'_>, at: Point, target: Point, speed: f64) {
     let Some(body) = mob.body() else { return };
+    let waypoint = crate::flight_route::waypoint(world, mob, at, target, false);
     let delta = flight::offset(waypoint, at);
     let length = flight::length_squared(delta).sqrt();
-    let mut motion = scale(delta, speed / length.max(speed));
-    if !flight::clear_body(world, body, motion) {
-        motion = [0.0, speed, 0.0];
-        if !flight::clear_body(world, body, motion) {
-            motion = [0.0; 3];
-        }
+    let mut motion = scale(delta, speed / length.max(speed).max(1.0e-8));
+    if !crate::flight_route::motion_clear(world, mob, body, at, motion) {
+        crate::flight_route::blocked(mob.id());
+        motion = [0.0; 3];
     }
     let yaw = if delta[0].hypot(delta[2]) > 0.01 {
         delta[2].atan2(delta[0]).to_degrees() as f32 - 90.0
@@ -924,6 +916,15 @@ fn fly(world: World<'_>, mob: Entity<'_>, at: Point, waypoint: Point, speed: f64
         ..EntityChange::default()
     });
     mob.reset_fall_distance();
+}
+
+fn stop_flight(mob: Entity<'_>) {
+    crate::flight_route::forget(mob.id());
+    mob.change(&EntityChange {
+        mask: SET_MOTION,
+        motion: [0.0; 3],
+        ..Default::default()
+    });
 }
 
 fn start_bite(world: World<'_>, mob: Entity<'_>, now: u64) -> bool {
@@ -1026,6 +1027,10 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     let now = tick_count();
+    let flight_speed = mob
+        .attribute_value("minecraft:flying_speed")
+        .unwrap_or(FLIGHT)
+        .max(0.0);
     let can = eligible(mob);
     let bullet = if can
         && matches!(
@@ -1058,6 +1063,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         goal_phase::STOP => {
             state(|s| leave(s, mob.id()));
             ai.stop(mob);
+            stop_flight(mob);
             false
         }
         goal_phase::TICK => {
@@ -1072,6 +1078,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                             own.min[i] - 1.25 <= body.max[i] && own.max[i] + 1.25 >= body.min[i]
                         })
                     {
+                        stop_flight(mob);
                         entities.with_entity(world, id, |e| e.discard());
                         brain(mob.id(), |b| {
                             b.projectile = None;
@@ -1087,7 +1094,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         let time = intercept_time(
                             flight::offset(center, view.position),
                             v.motion,
-                            FLIGHT * 1.35,
+                            (flight_speed * 1.35).max(0.1),
                         )
                         .clamp(1.5, 10.0);
                         fly(
@@ -1095,13 +1102,16 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                             mob,
                             view.position,
                             flight::add(center, scale(v.motion, time)),
-                            FLIGHT * 1.35,
+                            flight_speed * 1.35,
                         );
                     }
+                } else {
+                    stop_flight(mob);
                 }
                 return false;
             }
             let Some((id, v, body)) = target else {
+                stop_flight(mob);
                 return false;
             };
             let center = flight::add(
@@ -1155,7 +1165,12 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         body.max[0] - body.min[0],
                     )
                     .powi(2)
-                && visible(world, flight::add(view.position, [0.0, 0.6, 0.0]), center)
+                && visible(
+                    world,
+                    mob,
+                    flight::add(view.position, [0.0, mob.eye_height().unwrap_or(0.6), 0.0]),
+                    flight::add(v.position, [0.0, (body.max[1] - body.min[1]) * 0.85, 0.0]),
+                )
                 && start_bite(world, mob, now)
             {
                 state(|s| {
@@ -1174,7 +1189,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 Phase::Dive => 1.4,
                 Phase::Egress => 1.3,
             };
-            fly(world, mob, view.position, waypoint, FLIGHT * speed);
+            fly(world, mob, view.position, waypoint, flight_speed * speed);
             ai.look_at(mob, center);
             false
         }

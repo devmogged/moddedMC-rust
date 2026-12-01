@@ -36,6 +36,20 @@ Source: `DragonPackFollowBehaviour.followInAir/airTarget`,
 `NulljawFollowOwnerBehaviour.tick`, `NulljawFloatWanderBehaviour.stop`.
 Implemented; compile and scenario verification pending.
 
+Nulljaw tactical combat uses bounded strict-air routes and native swept
+collision checks, rather than the former upward-only detour. Shulker hunting
+requires recognized vision contacts, and AI bite startup uses native block
+raycast visibility. See the manual route and vision checks in
+[Nulljaw combat](../tests/scenarios/p2c-nulljaw-combat.txt).
+Source: `NulljawTacticalCombatBehaviour`, `NulljawTargetingBehaviour`,
+`DragonVision.nearest`. The shared route budget/refresh cadence and exact
+upstream projectile velocity smoothing still need live comparison.
+The default direct-melee multiplier matrix and five Worldroot tool IDs were
+rechecked against `DragonWeaponDamage` and the generated `worldroot_tools` tag;
+the existing [melee regression](../tests/scenarios/p2q-saints-dragons-melee.txt)
+remains intact. Configurable ToolsArmorConfig overrides are not implemented.
+Static implementation and source audit only; compile and live checks pending.
+
 | Area | Current P2 coverage | Remaining parity work |
 | --- | --- | --- |
 | Adult creature roster | Fourteen creature types with carriers, saved identity, spawn eggs and released adult base attribute values. The Draconian Swarm egg spawns a Latcher, Winged and Whettled together. Swarm weighted 26-neighbor flight route search with Pellucida exclusion, target selection, retaliation and species-specific combat with bite, pull, dive, claw and horn charge. Ivy trades from the released table, has persistent companion inventory, recruited melee and dash attacks, inventory totem self-rescue, lethal-hit downed entry, dialogue resumption after trading, saved downed/revival counters, owner offense targeting, passive cooked-food recovery, portable binder aura and named-tag refusal; four flying dragon species have a falling-owner interception and mount controller; juveniles and Ivy scan for actively playing jukeboxes | Ivy's original inventory UI, combat retreat and milk recovery, water clutch and projectile combat, carrier-specific flight movement collision, carrier-independent spawn predicates and attribute presence; exact rescue flight and landing, exact Ivy dance eligibility and Ivy chatter (see ranked gaps below) |
