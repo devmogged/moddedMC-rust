@@ -1,16 +1,27 @@
 //! Guarded player inventory edits with an optional custom entity participant.
 use std::sync::{Mutex, MutexGuard, RwLockWriteGuard};
 
+use crate::menu_checkpoint::{
+    self, Image,
+    transfer::{
+        Edit as TransferEdit, Target, Transfer,
+        entity::{self, LiveEntityStorage},
+    },
+};
+use crate::saved_data::{self, ExternalCheckpoint, TransferOutcome};
 use moddedmc_api::abi::{self, EntityRef, Str, WorldRef};
+use pumpkin_core::entity::{Entity, player::Player};
 use pumpkin_core::{
     entity::{EntityBase, interaction::InteractionEntity},
     world::World,
 };
 use pumpkin_data::{BlockStateId, data_component_impl::EquippableImpl, item_stack::ItemStack};
+use pumpkin_inventory::native_menu::MenuSave;
 use pumpkin_inventory::{
     entity_equipment::EntityEquipment, player::player_inventory::PlayerInventory,
 };
 use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
+use uuid::Uuid;
 
 static PICKUP: Mutex<Vec<abi::ItemPickupFn>> = Mutex::new(Vec::new());
 static BLOCK_PICK: Mutex<Vec<abi::BlockPickFn>> = Mutex::new(Vec::new());
@@ -335,6 +346,24 @@ fn prepare<'a>(inventory: &'a PlayerInventory, edits: &[Edit]) -> Option<Prepare
 }
 
 impl Prepared<'_> {
+    fn matches_image(&self, image: &Image) -> bool {
+        image.selected == self.inventory.get_selected_slot()
+            && image.slots.len() == 41
+            && self
+                .main
+                .iter()
+                .zip(&image.slots)
+                .all(|(live, saved)| same(live, saved))
+            && (36..41).all(|slot| {
+                self.inventory
+                    .equipment_slots
+                    .get(&slot)
+                    .is_some_and(|equipment| {
+                        same(&self.equipment.get(equipment), &image.slots[slot])
+                    })
+            })
+    }
+
     // All indices, counts, preimages and equipment mappings are validated.
     // No fallible work after the block entity commits.
     fn commit(mut self, edits: &[Edit]) {
@@ -449,6 +478,190 @@ fn commit_actor(saved: &mut NbtCompound, payload: Option<(NbtTag, NbtTag)>, edit
             saved.child_tags.remove(edit.key.as_str());
         }
     }
+}
+
+fn actor_record_after(
+    record: &NbtCompound,
+    current: &NbtCompound,
+    replacement: &NbtCompound,
+) -> Option<NbtCompound> {
+    if record.get_compound("data") != Some(current)
+        || record
+            .get_list("Passengers")
+            .is_some_and(|list| !list.is_empty())
+    {
+        return None;
+    }
+    let mut after = record.clone();
+    after.put_compound("data", replacement.clone());
+    Some(after)
+}
+
+fn direct_player_checkpoint(
+    player: &Player,
+    prepared: &Prepared<'_>,
+    save: &MenuSave<'_>,
+    slots: &[Edit],
+    path: std::path::PathBuf,
+) -> Option<(ExternalCheckpoint, (i64, [u8; 32]))> {
+    let mut image = Image::from_nbt(player.gameprofile.id, &save.nbt)?;
+    if !prepared.matches_image(&image) || menu_checkpoint::metadata(&save.nbt)? != save.predecessor
+    {
+        return None;
+    }
+    let before = image.encode()?;
+    for edit in slots {
+        image.slots[edit.slot] = edit.replacement.clone();
+    }
+    image.revision = image.revision.checked_add(1)?;
+    let after = image.encode()?;
+    let mut nbt = save.nbt.clone();
+    image.write_nbt(&mut nbt)?;
+    Some((
+        ExternalCheckpoint {
+            path,
+            player: player.gameprofile.id,
+            before_order: save.before_order,
+            before_nbt: save.nbt.clone(),
+            before,
+            after,
+        },
+        menu_checkpoint::metadata(&nbt)?,
+    ))
+}
+
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+fn durable_actor_compare(
+    world: &World,
+    actor: &Entity,
+    player: Option<&Player>,
+    slots: &[Edit],
+    payload: Option<(NbtTag, NbtTag)>,
+    edits: Vec<DataEdit>,
+    save: Option<&MenuSave<'_>>,
+    external: Option<ExternalCheckpoint>,
+) -> Option<()> {
+    let server = world.server.upgrade()?;
+    let gate = world.try_entity_checkpoint()?;
+    let _mutation = actor.try_checkpoint_mutation()?;
+    if actor.is_removed()
+        || !std::ptr::eq(world, actor.world.load().as_ref())
+        || actor.get_vehicle().is_some()
+    {
+        return None;
+    }
+    let id = actor.entity_uuid;
+    let pos = actor.chunk_pos.load();
+    let root = &world.level.level_folder.root_folder;
+    for candidate in server
+        .worlds
+        .load()
+        .iter()
+        .filter(|candidate| candidate.level.level_folder.root_folder == *root)
+    {
+        let (live, dormant) = candidate.entity_uuid_locations(id)?;
+        if !dormant.is_empty()
+            || if std::ptr::eq(world, candidate.as_ref()) {
+                live.as_slice() != [pos]
+            } else {
+                !live.is_empty()
+            }
+        {
+            return None;
+        }
+    }
+    menu_checkpoint::transfer::block::wait(&server, world.flush_entity_checkpoint(&gate, pos))
+        .ok()?;
+    let record = world.checkpointed_entity_record(&gate, pos, id)?;
+    let (mut saved, prepared) = prepare_actor(
+        &actor.custom_data,
+        player.map(|player| player.inventory().as_ref()),
+        slots,
+        payload.as_ref(),
+        &edits,
+        || actor.is_removed(),
+    )?;
+    let mut replacement = saved.clone();
+    commit_actor(&mut replacement, payload, edits);
+    let after_record = actor_record_after(&record, &saved, &replacement)?;
+    // A changed managed inventory must have a changed backing record; an
+    // actor no-op cannot acknowledge a menu transfer on its own.
+    if external.is_some() && record == after_record {
+        return None;
+    }
+    let dimension = menu_checkpoint::dimension_key(world)?;
+    let path = saved_data::world_save_path(world);
+    let mut transfer = Transfer {
+        id: Uuid::new_v4(),
+        edits: Vec::new(),
+    };
+    if record != after_record {
+        transfer.edits.push(TransferEdit {
+            target: Target::Entity(id),
+            before: Some(entity::encode(&dimension, id, &record)?),
+            after: Some(entity::encode(&dimension, id, &after_record)?),
+        });
+    }
+    let external_call = external.is_some();
+    let (checkpoint, metadata) =
+        if let (Some(player), Some(prepared), Some(save)) = (player, prepared.as_ref(), save) {
+            let (checkpoint, metadata) =
+                direct_player_checkpoint(player, prepared, save, path.clone())?;
+            (Some(checkpoint), Some(metadata))
+        } else {
+            (external, None)
+        };
+    if let Some(checkpoint) = checkpoint {
+        if checkpoint.path != path || server.player_data_storage.save_root()? != root {
+            return None;
+        }
+        // The caller owns the inventory/cursor and save fences. Flush the exact
+        // preimage before recording a decision involving either participant.
+        let before = server
+            .player_data_storage
+            .save_menu_preimage(
+                &checkpoint.player,
+                checkpoint.before_order,
+                checkpoint.before_nbt,
+            )
+            .ok()?;
+        if Image::from_nbt(checkpoint.player, &before)?.encode()? != checkpoint.before {
+            return None;
+        }
+        transfer.edits.push(TransferEdit {
+            target: Target::Player(checkpoint.player),
+            before: Some(checkpoint.before),
+            after: Some(checkpoint.after),
+        });
+    }
+    if !transfer.edits.is_empty() {
+        let mut storage = LiveEntityStorage {
+            server: &server,
+            world,
+            gate: &gate,
+            pos,
+            id,
+            dimension,
+        };
+        match saved_data::commit_transfer(&path, &transfer, &mut storage) {
+            TransferOutcome::Rejected(_) => return None,
+            TransferOutcome::CommittedPending(_) => {
+                saved_data::fail_stop("actor transfer requires recovery")
+            }
+            TransferOutcome::Applied => {}
+        }
+    }
+    if external_call {
+        saved_data::acknowledge_external_checkpoint();
+    }
+    *saved = replacement;
+    if let Some(prepared) = prepared {
+        prepared.commit(slots);
+    }
+    if let (Some(player), Some(metadata)) = (player, metadata) {
+        player.menu_checkpoint.store(metadata);
+    }
+    Some(())
 }
 
 type PreparedActor<'a> = (MutexGuard<'a, NbtCompound>, Option<Prepared<'a>>);
@@ -585,9 +798,58 @@ unsafe extern "C" fn compare_actor_with_block(
         }
         Some(player)
     };
-    // Reject contention with entity movement, removal or a checkpoint before
-    // taking any participant data locks. This CAS remains in-memory until the
-    // live durable adapters can publish the same exact images.
+    let external = saved_data::external_checkpoint();
+    if external
+        .as_ref()
+        .is_some_and(|(_, committed)| *committed || player.is_some() || !block.is_null())
+    {
+        return false;
+    }
+    if block.is_null() {
+        let result = if let Some(player) = player {
+            let Some(server) = world.server.upgrade() else {
+                return false;
+            };
+            server
+                .player_data_storage
+                .with_transfer_save(player, |save| {
+                    durable_actor_compare(
+                        world,
+                        actor,
+                        Some(player),
+                        &slots,
+                        payload,
+                        edits,
+                        Some(save),
+                        None,
+                    )
+                })
+        } else {
+            durable_actor_compare(
+                world,
+                actor,
+                None,
+                &slots,
+                payload,
+                edits,
+                None,
+                external.map(|(checkpoint, _)| checkpoint),
+            )
+        };
+        if result.is_some() {
+            if let Some(player) = player {
+                for edit in slots {
+                    if !same(&edit.expected, &edit.replacement) {
+                        player.sync_hand_slot(edit.slot, edit.replacement);
+                    }
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+    // The block participant still uses the in-memory CAS. Reject contention
+    // before taking any participant data locks.
     let Some(_actor_mutation) = actor.try_checkpoint_mutation() else {
         return false;
     };
@@ -745,6 +1007,22 @@ mod tests {
         let mut nbt = NbtCompound::new();
         nbt.put("count", NbtTag::Int(count));
         NbtTag::Compound(nbt)
+    }
+
+    #[test]
+    fn actor_record_replaces_only_exact_custom_data() {
+        let current = actor_data();
+        let mut replacement = current.clone();
+        replacement.put("test:hold/0", page(7));
+        let mut record = NbtCompound::new();
+        record.put_uuid("UUID", Uuid::new_v4());
+        record.put_int("Unrelated", 42);
+        record.put_compound("data", current.clone());
+        let after = actor_record_after(&record, &current, &replacement).unwrap();
+        assert_eq!(after.get_compound("data"), Some(&replacement));
+        assert_eq!(after.get_int("Unrelated"), Some(42));
+        assert!(actor_record_after(&record, &replacement, &current).is_none());
+        assert_eq!(record.get_compound("data"), Some(&current));
     }
 
     #[test]
