@@ -4,8 +4,9 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, World},
     effects,
+    entities::{self, Entity, EntityChange, SET_MOTION},
     items::{self, Item},
-    mob_ai,
+    mob_ai::{self, Goal, goal_control, goal_phase},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
     tags,
 };
@@ -15,6 +16,314 @@ pub const KOMODO: &str = "alexsmobs:komodo_dragon";
 pub const TOAD: &str = "alexsmobs:warped_toad";
 pub const HAWK: &str = "alexsmobs:tarantula_hawk";
 pub const SERPENT: &str = "alexsmobs:bone_serpent";
+pub const ANACONDA_MELEE: u64 = 5001;
+pub const ANACONDA_PREY: u64 = 5002;
+pub const ANACONDA_RETALIATION: u64 = 5003;
+
+// Target identity is persisted with the timer so a reused runtime ID cannot
+// inherit a constriction or an unfinished targeting decision.
+#[derive(Clone, Copy, Default)]
+struct AttackState {
+    victim: Option<[u8; 16]>,
+    started: i64,
+    next_bite: i64,
+    last_damage_tick: i64,
+}
+
+impl AttackState {
+    fn decode(bytes: &[u8]) -> Self {
+        if bytes.len() != 41 || bytes[0] > 1 {
+            return Self::default();
+        }
+        Self {
+            victim: (bytes[0] == 1).then(|| bytes[1..17].try_into().unwrap()),
+            started: i64::from_le_bytes(bytes[17..25].try_into().unwrap()),
+            next_bite: i64::from_le_bytes(bytes[25..33].try_into().unwrap()),
+            last_damage_tick: i64::from_le_bytes(bytes[33..41].try_into().unwrap()),
+        }
+    }
+
+    fn encode(self) -> [u8; 41] {
+        let mut bytes = [0; 41];
+        if let Some(victim) = self.victim {
+            bytes[0] = 1;
+            bytes[1..17].copy_from_slice(&victim);
+        }
+        bytes[17..25].copy_from_slice(&self.started.to_le_bytes());
+        bytes[25..33].copy_from_slice(&self.next_bite.to_le_bytes());
+        bytes[33..41].copy_from_slice(&self.last_damage_tick.to_le_bytes());
+        bytes
+    }
+
+    fn clear(&mut self) {
+        self.victim = None;
+        self.started = 0;
+        self.last_damage_tick = 0;
+    }
+}
+
+fn constriction_damage(max_health: f32) -> f32 {
+    (0.25 * max_health.clamp(4., 50.)).max(4.)
+}
+
+fn constriction_due(state: &AttackState, now: i64) -> bool {
+    let elapsed = now.saturating_sub(state.started);
+    elapsed >= 40 && elapsed % 20 == 0 && state.last_damage_tick != now
+}
+
+fn motion(entity: Entity<'_>, motion: [f64; 3]) {
+    entity.change(&EntityChange {
+        mask: SET_MOTION,
+        motion,
+        ..Default::default()
+    });
+}
+
+fn valid_target(mobs: mobs::Mobs, mob: Entity<'_>, target: Entity<'_>) -> bool {
+    target.is_attackable() == Some(true)
+        && !matches!(mobs.game_mode(target), Some(1 | 3))
+        && !mobs.allied(mob, target)
+}
+
+fn read_bytes(mob: Entity<'_>, key: &str) -> Option<Vec<u8>> {
+    let data: super::MobNbt = fastnbt::from_bytes(&mob.data(key)?).ok()?;
+    match data.get("Bytes")? {
+        fastnbt::Value::ByteArray(bytes) => Some(bytes.iter().map(|b| *b as u8).collect()),
+        _ => None,
+    }
+}
+
+fn write_bytes(mob: Entity<'_>, key: &str, bytes: &[u8]) -> bool {
+    let data = super::MobNbt::from([(
+        "Bytes".into(),
+        fastnbt::Value::ByteArray(fastnbt::ByteArray::new(
+            bytes.iter().map(|b| *b as i8).collect(),
+        )),
+    )]);
+    fastnbt::to_bytes(&data).is_ok_and(|nbt| mob.set_data(key, &nbt))
+}
+
+fn anaconda_combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Ok(mobs), Ok(ai), Ok(entities)) =
+        (mobs::require(), mob_ai::require(), entities::require())
+    else {
+        return false;
+    };
+    let mut state = mobs
+        .state(mob)
+        .map_or_else(AttackState::default, |b| AttackState::decode(&b));
+    if phase == goal_phase::STOP {
+        ai.stop(mob);
+        mobs.set_no_gravity(mob, false);
+        state.clear();
+        mobs.set_state(mob, &state.encode());
+        return false;
+    }
+    let (Some(id), Some(view), Some(now)) = (ai.target(mob), mob.view(), world.game_time()) else {
+        if state.victim.is_some() {
+            state.clear();
+            mobs.set_no_gravity(mob, false);
+            mobs.set_state(mob, &state.encode());
+        }
+        return false;
+    };
+    let result = entities.with_entity(world, id, |target| {
+        if !valid_target(mobs, mob, target) {
+            return false;
+        }
+        let (Some(target_view), Some(body), Some(uuid)) =
+            (target.view(), target.body(), mobs.uuid(target))
+        else {
+            return false;
+        };
+        if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) {
+            return true;
+        }
+        if phase != goal_phase::TICK {
+            return false;
+        }
+        let width = body.max[0] - body.min[0];
+        let delta = std::array::from_fn::<_, 3, _>(|i| target_view.position[i] - view.position[i]);
+        let distance = delta.iter().map(|d| d * d).sum::<f64>().sqrt();
+        if state.victim != Some(uuid) && state.victim.is_some() {
+            state.clear();
+            mobs.set_no_gravity(mob, false);
+        }
+        if state.victim.is_none() && now >= state.next_bite && distance < 1. + width {
+            ai.attack(world, mob, id, 4.);
+            state.next_bite = now + 5 + super::random(5) as i64;
+            if width <= 2.
+                && mobs.kind(target) != Some(ANACONDA)
+                && target.flags() & entities::ENTITY_ALIVE != 0
+            {
+                state.victim = Some(uuid);
+                state.started = now;
+            }
+        }
+        if state.victim.is_some() {
+            ai.stop(mob);
+            let angle = f64::from(target_view.body_yaw - 45.).to_radians();
+            let radius = -0.5 * width;
+            motion(
+                mob,
+                [
+                    delta[0] + radius * (std::f64::consts::PI + angle).sin(),
+                    body.max[1] - view.position[1],
+                    delta[2] + radius * angle.cos(),
+                ],
+            );
+            motion(
+                target,
+                [0., if target_view.on_ground { 0. } else { -0.08 }, 0.],
+            );
+            mob.reset_fall_distance();
+            mobs.set_no_gravity(mob, true);
+            if constriction_due(&state, now)
+                && let Some((_, max)) = mobs.health(target)
+            {
+                ai.attack(world, mob, id, constriction_damage(max));
+                state.last_damage_tick = now;
+            }
+            if target.flags() & entities::ENTITY_ALIVE == 0 {
+                state.clear();
+                mobs.set_no_gravity(mob, false);
+            }
+        } else {
+            ai.walk_to(mob, target_view.position, 1.3);
+        }
+        mobs.set_state(mob, &state.encode());
+        false
+    });
+    result.unwrap_or(false)
+}
+
+// The prey goal uses the release tag (including cross-mod species), without a
+// visibility requirement. Player targeting waits for native difficulty/love
+// and the food interaction's passive timer.
+fn anaconda_target(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Ok(mobs), Ok(ai), Ok(entities), Some(view)) = (
+        mobs::require(),
+        mob_ai::require(),
+        entities::require(),
+        mob.view(),
+    ) else {
+        return false;
+    };
+    let pending_key = if key == ANACONDA_PREY {
+        "alexsmobs:anaconda_prey"
+    } else {
+        "alexsmobs:anaconda_retaliation"
+    };
+    let range = mob.attribute_value("minecraft:follow_range").unwrap_or(32.);
+    if phase == goal_phase::CAN_START {
+        let candidate = if key == ANACONDA_PREY {
+            if super::random(100) != 0 {
+                return false;
+            }
+            let Ok(tags) = tags::require() else {
+                return false;
+            };
+            let mut nearest = None;
+            let mut distance = range * range;
+            for id in entities.entities_matching(
+                world,
+                view.position.map(|v| v - range),
+                view.position.map(|v| v + range),
+                mob.id(),
+                0,
+            ) {
+                entities.with_entity(world, id, |target| {
+                    let kind = mobs.kind(target).unwrap_or_else(|| target.type_id());
+                    if !valid_target(mobs, mob, target)
+                        || !tags.contains("entity_type", "alexsmobs:anaconda_targets", kind)
+                    {
+                        return;
+                    }
+                    if let Some(other) = target.view() {
+                        let d = view
+                            .position
+                            .into_iter()
+                            .zip(other.position)
+                            .map(|(a, b)| (a - b) * (a - b))
+                            .sum::<f64>();
+                        if d < distance {
+                            distance = d;
+                            nearest = Some(id);
+                        }
+                    }
+                });
+            }
+            nearest.map(|id| (id, -1))
+        } else {
+            ai.last_hurt_by(mob).filter(|(_, tick)| {
+                let last = read_bytes(mob, "alexsmobs:anaconda_last_hit")
+                    .and_then(|b| <[u8; 4]>::try_from(b).ok())
+                    .map(i32::from_le_bytes);
+                last != Some(*tick)
+                    && mob
+                        .age()
+                        .is_some_and(|age| age.saturating_sub(*tick) <= 100)
+            })
+        };
+        let Some((id, hit)) = candidate else {
+            return false;
+        };
+        let Some(uuid) = entities
+            .with_entity(world, id, |target| {
+                valid_target(mobs, mob, target)
+                    .then(|| mobs.uuid(target))
+                    .flatten()
+            })
+            .flatten()
+        else {
+            return false;
+        };
+        let mut bytes = [0; 24];
+        bytes[..4].copy_from_slice(&id.to_le_bytes());
+        bytes[4..20].copy_from_slice(&uuid);
+        bytes[20..].copy_from_slice(&hit.to_le_bytes());
+        return write_bytes(mob, pending_key, &bytes);
+    }
+    let Some(bytes) = read_bytes(mob, pending_key).filter(|b| b.len() == 24) else {
+        return false;
+    };
+    let id = i32::from_le_bytes(bytes[..4].try_into().unwrap());
+    let uuid: [u8; 16] = bytes[4..20].try_into().unwrap();
+    let hit = i32::from_le_bytes(bytes[20..].try_into().unwrap());
+    if phase == goal_phase::STOP {
+        if ai.target(mob) == Some(id) {
+            ai.set_target(world, mob, None);
+        }
+        mob.set_data(pending_key, &[]);
+        return false;
+    }
+    let valid = entities
+        .with_entity(world, id, |target| {
+            valid_target(mobs, mob, target)
+                && mobs.uuid(target) == Some(uuid)
+                && target.view().is_some_and(|other| {
+                    view.position
+                        .into_iter()
+                        .zip(other.position)
+                        .map(|(a, b)| (a - b) * (a - b))
+                        .sum::<f64>()
+                        <= range * range
+                })
+        })
+        .unwrap_or(false);
+    if phase == goal_phase::START && valid && ai.set_target(world, mob, Some(id)) && hit >= 0 {
+        write_bytes(mob, "alexsmobs:anaconda_last_hit", &hit.to_le_bytes());
+    }
+    phase == goal_phase::CONTINUE && valid && ai.target(mob) == Some(id)
+}
+
+pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    match key {
+        ANACONDA_MELEE => anaconda_combat(phase, world, mob),
+        ANACONDA_PREY | ANACONDA_RETALIATION => anaconda_target(phase, key, world, mob),
+        _ => false,
+    }
+}
 
 const SWAMPS: &[&str] = &[
     "minecraft:swamp",
@@ -308,6 +617,21 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     effects.on_effect(reg, KOMODO, super::effect_veto)?;
     effects.on_effect(reg, SERPENT, super::effect_veto)?;
     let ai = mob_ai::require().map_err(missing)?;
+    for (key, priority, controls) in [
+        (ANACONDA_MELEE, 2, goal_control::MOVE | goal_control::LOOK),
+        (ANACONDA_PREY, 1, goal_control::TARGET),
+        (ANACONDA_RETALIATION, 3, goal_control::TARGET),
+    ] {
+        ai.add_goal(
+            reg,
+            &Goal {
+                kind: ANACONDA,
+                key,
+                priority,
+                controls,
+            },
+        )?;
+    }
     for kind in [TOAD, SERPENT] {
         ai.on_hurt(reg, kind, super::hurt_veto)?;
     }
@@ -317,6 +641,27 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn constriction_obeys_grace_period_and_health_caps() {
+        let mut state = AttackState {
+            victim: Some([3; 16]),
+            started: 100,
+            ..Default::default()
+        };
+        assert!(!constriction_due(&state, 139));
+        assert!(constriction_due(&state, 140));
+        state.last_damage_tick = 140;
+        assert!(!constriction_due(&state, 140));
+        assert!(!constriction_due(&state, 159));
+        assert!(constriction_due(&state, 160));
+        assert_eq!(constriction_damage(1.), 4.);
+        assert_eq!(constriction_damage(40.), 10.);
+        assert_eq!(constriction_damage(100.), 12.5);
+        assert_eq!(AttackState::decode(&state.encode()).victim, state.victim);
+        state.clear();
+        assert!(state.victim.is_none());
+    }
 
     #[test]
     fn release_spawn_pool_defaults() {

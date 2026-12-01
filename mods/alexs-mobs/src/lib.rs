@@ -251,6 +251,12 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if matches!(
+        key,
+        pack5::ANACONDA_MELEE | pack5::ANACONDA_PREY | pack5::ANACONDA_RETALIATION
+    ) {
+        return pack5::goal(phase, key, world, mob);
+    }
     if key == food::TEMPT {
         return food::goal(phase, world, mob);
     }
@@ -427,6 +433,7 @@ impl Mod for AlexsMobs {
         entities.require_extension(EntitiesExtension::Carriers)?;
         entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::DamageAccepted)?;
+        entities.require_extension(EntitiesExtension::Data)?;
         commands::require()?;
         desert::require()?;
         Ok(())
