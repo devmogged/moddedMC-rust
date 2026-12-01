@@ -2,7 +2,7 @@
 use moddedmc_api::{
     RegistrationError, Registry,
     block_physics::BlockPhysics,
-    content::{Block, Content, Placement, State},
+    content::{Block, BlockMaterial, Content, Placement, State},
 };
 
 // These are RotatedPillarBlock constructors in the released ModBlocks bytecode,
@@ -479,7 +479,42 @@ pub fn register(
         )?;
     }
     register_slabs(content, physics, registry)?;
-    register_stairs_and_walls(content, physics, registry)
+    register_stairs_and_walls(content, physics, registry)?;
+    // The release copies netherite's material, changes its sound to stone,
+    // and overrides piston reaction to BLOCK. Obsidian supplies that reaction
+    // with identical full-cube shape, opacity and resistance; the separate
+    // material restores netherite's instrument and other mining settings.
+    let id = "legendary_monsters:indestructible_block";
+    content.add_block(
+        registry,
+        &Block {
+            id,
+            display_name: "Indestructible Block",
+            entity: "",
+            item_model: "legendary_monsters:item/indestructible_block",
+            states: &[State {
+                properties: "",
+                physical: "minecraft:obsidian",
+                model: "legendary_monsters:block/indestructible_block",
+                rotating_model: "",
+                x: 0,
+                y: 0,
+                orientation: [0., 0., 0., 1.],
+                shape: &[],
+            }],
+        },
+        None,
+    )?;
+    content.set_block_material(
+        registry,
+        id,
+        &BlockMaterial {
+            template: "minecraft:netherite_block",
+            hardness: None,
+            map_color: None,
+        },
+    )?;
+    physics.set(registry, id, 50.0, 1200.0, true, "minecraft:stone")
 }
 
 #[cfg(test)]
