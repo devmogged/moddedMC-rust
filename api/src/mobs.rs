@@ -147,6 +147,27 @@ impl FishBuckets {
 }
 
 #[derive(Clone, Copy)]
+pub struct SpawnEggs(&'static abi::SpawnEggsV1);
+
+pub fn require_spawn_eggs() -> Result<SpawnEggs, InterfaceUnavailable> {
+    // SAFETY: this is the published table type for moddedmc:spawn_eggs v1.
+    unsafe { crate::require_interface(abi::SPAWN_EGGS, 1) }.map(SpawnEggs)
+}
+
+impl SpawnEggs {
+    /// Bind a custom spawn egg to a mob staged in the same registration.
+    pub fn bind(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        mob: &str,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: registration and both identifiers are borrowed for this call.
+        RegistrationError::from_code(unsafe { (self.0.bind)(reg.reg, s(item), s(mob)) })
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct MobHealth(InterfacePrefix<abi::MobHealthV1>);
 
 pub fn require_health() -> Result<MobHealth, InterfaceUnavailable> {

@@ -517,6 +517,24 @@ and the handler receives the item id. Require the table with
 
 `bind(reg, item, mob)` associates an item carried by `minecraft:cod_bucket` with a custom mob carried by cod, salmon, tropical fish, or pufferfish. Both definitions must already be staged by the same mod. Each item and mob can participate in one binding. Pumpkin handles water-bucket pickup, release, and the carrier's bucket data, including health, name and persistent flags. The item and released fish keep their registered mod identities.
 
+## Spawn eggs (`moddedmc:spawn_eggs` v1)
+
+Require `mobs::require_spawn_eggs()` during startup. `bind(reg, item, mob)`
+associates an already staged custom item, carried by a vanilla spawn egg, with
+an already staged custom mob from the same registration. An item can be bound
+only once. The mob's own carrier determines native spawn behavior.
+
+Pumpkin handles block use, source-fluid raycasts, dispensers, and ordinary and
+trial spawners. It consumes the egg according to native rules, with creative
+hand use exempt. Entity use only spawns offspring of the exact registered kind
+when its carrier supports a baby form; mobs sharing a carrier remain distinct.
+Custom spawners save the vanilla display carrier and the registered kind in
+`SpawnData.entity."pumpkin:custom_spawn_kind"` (trial spawners store the same
+field in their spawn potentials). A missing mod kind never silently becomes
+a vanilla carrier. Replacing the spawner with a vanilla egg clears the custom
+kind. Custom baby geometry beyond the carrier's own age support requires the
+age/dimensions extension.
+
 ## Structure mobs (`moddedmc:structure_mobs` v1)
 
 Structure templates can name any registered mob by its namespaced id. The host creates
