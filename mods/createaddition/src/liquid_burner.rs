@@ -403,9 +403,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         reg,
         ID,
         &content::BlockMaterial {
-            template: "minecraft:copper_block",
+            template: "minecraft:gold_block",
             hardness: None,
-            map_color: None,
+            map_color: Some("color_gray"),
         },
     )?;
     for spec in specs {

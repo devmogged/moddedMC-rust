@@ -682,6 +682,13 @@ barbed wire horizontal/vertical and wet/dry placement, contact damage and
 movement multipliers. Handheld sandpaper restart was verified with the full
 packages; the remaining checks are pending.
 
+Material parity: compare wet/dry barbed-wire mining and correct-tool drops,
+portable interface and liquid burner mining/sounds, and filled-map colors
+for electrum (terracotta yellow), biomass (green) and burner (gray).
+Fresh/restart headless checks verify hardness, blast resistance and
+wrong-tool/no-drop versus pickaxe/one-drop behavior; actual map presentation
+and mining feedback remain client checks.
+
 Accumulator layer placement: extend a formed 2x2 accumulator upwards and
 downwards, including insufficient items, obstruction and player collision.
 Compare connected textures, goggles and the release's quieter extra placement

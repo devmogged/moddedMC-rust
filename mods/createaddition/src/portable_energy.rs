@@ -103,6 +103,15 @@ pub(crate) fn register(
         },
         Some(place),
     )?;
+    api.set_block_material(
+        reg,
+        ID,
+        &content::BlockMaterial {
+            template: "minecraft:gold_block",
+            hardness: None,
+            map_color: None,
+        },
+    )?;
     if !MOUNTED
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?

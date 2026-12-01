@@ -441,6 +441,8 @@ static WORLDS: Mutex<Option<HashMap<usize, Machines>>> = Mutex::new(None);
 pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     api.require_extension(content::WorldExtension::NeighborSignal)?;
     api.require_extension(content::WorldExtension::ContentEntityTransaction)?;
+    api.require_extension(content::WorldExtension::Survival)?;
+    api.require_extension(content::WorldExtension::BlastResistance)?;
     let _ = CONTENT.set(api);
     let _ = KINETICS.set(create_kinetics::require()?);
     let _ = PUMPS.set(create_fluid_pumps::require()?);
@@ -974,6 +976,20 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 number(None, "x", -30_000_000, 30_000_000, None),
                 number(Some(0), "y", -2048, 2047, None),
                 number(Some(1), "z", -30_000_000, 30_000_000, Some(2)),
+            ],
+        )?;
+    COMMANDS
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?
+        .add(
+            registry,
+            "createaddition_material",
+            "Inspect loaded block hardness and blast resistance",
+            2,
+            &[
+                number(None, "x", -30_000_000, 30_000_000, None),
+                number(Some(0), "y", -2048, 2047, None),
+                number(Some(1), "z", -30_000_000, 30_000_000, Some(3)),
             ],
         )
 }
@@ -1666,6 +1682,17 @@ pub fn command(tag: u64, command: Command<'_>) -> i32 {
     let pos = Pos { x, y, z };
     if tag == 2 {
         return crate::wire_runtime::inspect(world, pos, &command);
+    }
+    if tag == 3 {
+        let (Some(hardness), Some(resistance)) =
+            (world.destroy_speed(pos), world.blast_resistance(pos))
+        else {
+            return 0;
+        };
+        command.reply(&format!(
+            "createaddition_material {x} {y} {z} hardness={hardness} resistance={resistance}"
+        ));
+        return 1;
     }
     with_world(world, |machines| {
         let Some(machine) = machines.by_pos.get_mut(&pos) else {
