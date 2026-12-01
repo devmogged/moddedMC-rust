@@ -32,6 +32,7 @@ await 15 Summoned new Rabbit
 cmd alexsmobs rattlesnake 1025 105 1026
 await 15 Rattlesnake spawned:
 await-cmd 20 following entity data: .*minecraft:poison.* && data get entity @e[tag=rabbit_target,limit=1] active_effects
+expect \[bot\] sound: alexsmobs:rattlesnake_attack
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop

@@ -1,0 +1,65 @@
+# Released custom food tags, including nested insects and offhand temptation.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 1025.5 105 1033.5
+cmd forceload add 1025 1030
+wait 3
+cmd fill 1019 104 1019 1031 104 1038 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1019 105 1019 1031 110 1038 minecraft:air
+await 15 Successfully filled|No blocks were filled
+# The released insect food recipe uses one maggot and one mosquito proboscis.
+cmd setblock 1025 105 1032 minecraft:crafting_table
+await 15 Changed the block
+cmd gamemode survival tester
+cmd recipe give tester alexsmobs:mosquito_larva
+await 10 Unlocked 1 recipe
+cmd item replace entity tester hotbar.0 with alexsmobs:maggot
+cmd item replace entity tester hotbar.1 with alexsmobs:mosquito_proboscis
+wait 1
+bot use 1025 105 1032 south
+wait 1
+bot inventory-click 37 left
+bot inventory-click 1 left
+bot inventory-click 38 left
+bot inventory-click 2 left
+wait 1
+bot inventory-click 0 left
+bot inventory-click 37 left
+bot inventory-close
+await-cmd 10 Found 1 matching item && clear tester alexsmobs:mosquito_larva 0
+await-cmd 10 No items were found on player tester && clear tester alexsmobs:maggot 0
+await-cmd 10 No items were found on player tester && clear tester alexsmobs:mosquito_proboscis 0
+cmd gamemode creative tester
+cmd setblock 1025 105 1032 minecraft:air
+await 15 Changed the block
+cmd item replace entity tester weapon.mainhand with alexsmobs:acacia_blossom
+cmd alexsmobs gazelle 1025 105 1026
+await 10 Gazelle spawned
+await-cmd 25 Test passed && execute if entity @e[type=minecraft:sheep,nbt={data:{moddedmc:{mob:"alexsmobs:gazelle"}}},x=1025.5,y=105,z=1033.5,distance=..3]
+# TemptGoal reselects on continuation: removing the first player's food can
+# hand the running goal to another eligible player without starting cooldown.
+botstart witness
+await 15 \[bot\] joined as witness
+cmd gamemode creative witness
+cmd tp witness 1025.5 105 1025.5
+cmd item replace entity witness weapon.mainhand with alexsmobs:acacia_blossom
+cmd item replace entity tester weapon.mainhand with minecraft:air
+await-cmd 25 Test passed && execute if entity @e[type=minecraft:sheep,nbt={data:{moddedmc:{mob:"alexsmobs:gazelle"}}},x=1025.5,y=105,z=1025.5,distance=..3]
+cmd item replace entity witness weapon.mainhand with minecraft:air
+await-cmd 5 following entity data: .*Next:.* && data get entity @e[type=minecraft:sheep,nbt={data:{moddedmc:{mob:"alexsmobs:gazelle"}}},limit=1] data."alexsmobs:tempt"
+bot quit
+botselect tester
+cmd kill @e[type=minecraft:sheep,nbt={data:{moddedmc:{mob:"alexsmobs:gazelle"}}}]
+cmd item replace entity tester weapon.mainhand with minecraft:air
+cmd item replace entity tester weapon.offhand with alexsmobs:mosquito_larva
+cmd alexsmobs roadrunner 1025 105 1026
+await 10 Roadrunner spawned
+await-cmd 25 Test passed && execute if entity @e[type=minecraft:chicken,nbt={data:{moddedmc:{mob:"alexsmobs:roadrunner"}}},x=1025.5,y=105,z=1033.5,distance=..3]
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop
