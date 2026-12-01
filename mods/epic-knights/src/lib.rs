@@ -8,6 +8,7 @@ use moddedmc_api::{
     content::{self, Content, ContentEvent, World},
     entities::{self, Entities, EntitiesExtension},
     items::{self, Item, ItemDefaults, Items},
+    mobs::{self, AttributeModifiers, AttributeOperation},
 };
 use std::{collections::HashMap, sync::OnceLock};
 
@@ -15,6 +16,7 @@ static ITEMS: OnceLock<Items> = OnceLock::new();
 static DEFAULTS: OnceLock<ItemDefaults> = OnceLock::new();
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static ENTITIES: OnceLock<Entities> = OnceLock::new();
+static ATTRIBUTES: OnceLock<AttributeModifiers> = OnceLock::new();
 
 struct EpicKnights;
 
@@ -156,6 +158,61 @@ fn heavy_shield(item: &str) -> bool {
         && (kind == "pavese" || (tier == "netherite" && kind == "rondache"))
 }
 
+// Release 10.18 distinguishes the speed-only penalty (level 1) from
+// the damage and speed penalty (level 2).
+fn two_handed_level(kind: &str) -> u8 {
+    match kind {
+        "pike" | "ahlspiess" | "claymore" | "zweihander" | "flamebladedsword"
+        | "concavehalberd" => 2,
+        "ranseur"
+        | "bastardsword"
+        | "estoc"
+        | "lochaberaxe"
+        | "lucernhammer"
+        | "guisarme"
+        | "noble_sword"
+        | "rusted_bastardsword"
+        | "club" => 1,
+        _ => 0,
+    }
+}
+
+fn two_handed_delta(item: &str, occupied_offhand: bool) -> (f64, f64) {
+    if !occupied_offhand {
+        return (0.0, 0.0);
+    }
+    let Some(path) = item.strip_prefix("magistuarmory:") else {
+        return (0.0, 0.0);
+    };
+    let profile = catalog::SPECIAL_WEAPONS
+        .iter()
+        .find(|(weapon, _)| weapon.id == path)
+        .map(|(weapon, tier)| (*weapon, catalog::TIERS[*tier]))
+        .or_else(|| {
+            let (material, kind) = path.split_once('_')?;
+            let tier = catalog::TIERS.iter().find(|tier| tier.id == material)?;
+            let weapon = catalog::WEAPONS.iter().find(|weapon| weapon.id == kind)?;
+            Some((*weapon, *tier))
+        });
+    let Some((weapon, tier)) = profile else {
+        return (0.0, 0.0);
+    };
+    let level = two_handed_level(weapon.id);
+    if level == 0 {
+        return (0.0, 0.0);
+    }
+    let damage = weapon.damage(tier);
+    let speed = weapon.speed(tier);
+    let level = f32::from(level);
+    let damage_delta = if level > 1.0 {
+        14.0 * damage / (3.0 * level + 12.0) - damage
+    } else {
+        0.0
+    };
+    let speed_delta = 14.0 * (speed + 4.0) / (5.0 * level + 10.0) - 4.0 - speed;
+    (f64::from(damage_delta), f64::from(speed_delta))
+}
+
 fn jousting_armor(slot: u32, item: &str) -> bool {
     matches!(
         (slot, item),
@@ -187,13 +244,41 @@ fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
     };
     for id in entities.players(world) {
         entities.with_entity(world, id, |player| {
-            let heavy = player
+            let main = player
                 .player_selected_slot()
-                .and_then(|slot| player.player_inventory_item(slot))
-                .is_some_and(|item| heavy_shield(&item))
-                || player
-                    .player_inventory_item(40)
-                    .is_some_and(|item| heavy_shield(&item));
+                .and_then(|slot| player.player_inventory_item(slot));
+            let offhand = player.player_inventory_item(40);
+            let heavy = main.as_deref().is_some_and(heavy_shield)
+                || offhand.as_deref().is_some_and(heavy_shield);
+            if let Some(attributes) = ATTRIBUTES.get() {
+                let (damage, speed) =
+                    two_handed_delta(main.as_deref().unwrap_or(""), offhand.is_some());
+                for (attribute, id, delta) in [
+                    (
+                        "minecraft:attack_damage",
+                        "magistuarmory:two_handed_damage",
+                        damage,
+                    ),
+                    (
+                        "minecraft:attack_speed",
+                        "magistuarmory:two_handed_speed",
+                        speed,
+                    ),
+                ] {
+                    if delta == 0.0 {
+                        attributes.remove(player, attribute, id);
+                    } else {
+                        attributes.set(
+                            player,
+                            attribute,
+                            id,
+                            delta,
+                            AttributeOperation::AddValue,
+                            false,
+                        );
+                    }
+                }
+            }
             let jousting = (36..=39).any(|slot| {
                 player
                     .player_inventory_item(slot)
@@ -213,6 +298,7 @@ impl Mod for EpicKnights {
         moddedmc_api::container_loot::require()?.require_tables()?;
         let _ = ITEMS.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
+        let _ = ATTRIBUTES.set(mobs::require_attribute_modifiers()?);
         let entities = entities::require()?;
         for extension in [
             EntitiesExtension::Movement,
@@ -387,6 +473,30 @@ mod tests {
         assert!(!heavy_shield("magistuarmory:diamond_rondache"));
         assert!(!heavy_shield("magistuarmory:netherite_kiteshield"));
         assert!(!heavy_shield("other:wood_pavese"));
+    }
+
+    #[test]
+    fn occupied_offhand_applies_release_penalties_only_to_registered_weapons() {
+        let (damage, speed) = two_handed_delta("magistuarmory:steel_pike", true);
+        assert!((damage - (6.418803 * 14.0 / 18.0 - 6.418803)).abs() < 0.00001);
+        assert!((speed - (1.17 * 14.0 / 20.0 - 1.17)).abs() < 0.00001);
+        let (damage, speed) = two_handed_delta("magistuarmory:iron_bastardsword", true);
+        assert_eq!(damage, 0.0);
+        assert!(speed < 0.0);
+        assert!(two_handed_delta("magistuarmory:club", true).1 < 0.0);
+        assert_eq!(
+            two_handed_delta("magistuarmory:steel_pike", false),
+            (0.0, 0.0)
+        );
+        assert_eq!(
+            two_handed_delta("magistuarmory:steel_stylet", true),
+            (0.0, 0.0)
+        );
+        assert_eq!(
+            two_handed_delta("magistuarmory:fake_pike", true),
+            (0.0, 0.0)
+        );
+        assert_eq!(two_handed_delta("other:steel_pike", true), (0.0, 0.0));
     }
 
     #[test]
