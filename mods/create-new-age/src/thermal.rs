@@ -235,6 +235,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::SkyLight)?;
     content.require_extension(WorldExtension::BlastResistance)?;
     content.require_extension(WorldExtension::TntExplosion)?;
+    content.require_extension(WorldExtension::FallingBlock)?;
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::PlayerDestroyed)?;
     let _ = INTERACTION.set(interaction);
@@ -602,7 +603,6 @@ impl Saved {
             .is_ok_and(|bytes| world.compare_entity(self.pos, &self.snapshot, &bytes))
     }
 }
-// Falling-block transitions are implemented separately.
 fn corium_tick(world: World<'_>, pos: Pos, state: u32) {
     let Some(&content) = CONTENT.get() else {
         return;
@@ -1159,6 +1159,49 @@ struct Loaded {
 }
 type WorldHeat = BTreeMap<(i32, i32, i32), Loaded>;
 static WORLDS: LazyLock<Mutex<HashMap<usize, WorldHeat>>> = LazyLock::new(Mutex::default);
+// FallingBlock schedules a two-tick check on placement and neighbor updates.
+// Schedule once per position, not every tick for every supported corium block.
+type FallChecks = HashMap<usize, BTreeMap<(i32, i32, i32), u64>>;
+static FALL_CHECKS: LazyLock<Mutex<FallChecks>> = LazyLock::new(Mutex::default);
+
+fn tick_falling(content: Content, world: World<'_>, time: u64, events: &[ContentEvent]) {
+    let Some(corium) = content.state(CORIUM) else {
+        return;
+    };
+    let due = {
+        let mut checks = FALL_CHECKS.lock().unwrap_or_else(PoisonError::into_inner);
+        let pending = checks.entry(world.id()).or_default();
+        for event in events {
+            let pos = key(event.position);
+            if event.reason == content::UNLOADED || event.state != corium {
+                pending.remove(&pos);
+            } else if matches!(
+                event.reason,
+                content::LOADED
+                    | content::STATE_CHANGED
+                    | content::MOVED_STATE_CHANGED
+                    | content::NEIGHBOR_CHANGED
+            ) {
+                pending.entry(pos).or_insert(time.saturating_add(2));
+            }
+        }
+        let mut due = Vec::new();
+        pending.retain(|&(x, y, z), deadline| {
+            if *deadline <= time {
+                due.push(Pos { x, y, z });
+                false
+            } else {
+                true
+            }
+        });
+        due
+    };
+    for pos in due {
+        // Host verifies exact state, loaded support and vanilla free-space
+        // rules atomically. It owns the falling entity and landing state.
+        world.fall_block(pos, corium);
+    }
+}
 // Release HeatPipeBlock.getTicker captures massPipe, then increments modulo 20.
 // Share the allocation across worlds, rather than hashing block coordinates.
 static PIPE_PHASE: Mutex<u8> = Mutex::new(0);
@@ -1311,6 +1354,7 @@ fn process(
     }
 }
 pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEvent]) {
+    tick_falling(content, world, time, events);
     drop_fuel(world);
     let Some(&kinetics) = KINETICS.get() else {
         return;
