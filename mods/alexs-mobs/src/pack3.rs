@@ -146,15 +146,23 @@ fn variant(mob: Entity<'_>, key: &str) -> i32 {
 }
 
 fn set_variant(mob: Entity<'_>, key: &str, value: Value) {
-    write_state(mob, VARIANT_STATE, &HashMap::from([(key.into(), value)]));
+    let mut state = read_state(mob, VARIANT_STATE).unwrap_or_default();
+    state.insert(key.into(), value);
+    write_state(mob, VARIANT_STATE, &state);
 }
 
 fn set_tusked(mob: Entity<'_>, tusked: bool) {
     set_variant(mob, "Tusked", Value::Byte(i8::from(tusked)));
-    if tusked && let Ok(health) = mobs::require_health() {
-        health.set_attribute(mob, "minecraft:max_health", 110.0);
-        health.set_attribute(mob, "minecraft:attack_damage", 15.0);
-        health.set(mob, 110.0);
+    if let Ok(health) = mobs::require_health() {
+        health.set_attribute(mob, "minecraft:max_health", if tusked { 110. } else { 85. });
+        health.set_attribute(
+            mob,
+            "minecraft:attack_damage",
+            if tusked { 15. } else { 10. },
+        );
+        if tusked {
+            health.set(mob, 110.0);
+        }
     }
 }
 
@@ -218,11 +226,6 @@ fn spawned(_world: World<'_>, mob: Entity<'_>, _reason: u8, group: u64, claimed:
         Some(GORILLA) => {
             let silverback = !claimed && super::random(2) == 0;
             set_variant(mob, "Silverback", Value::Byte(i8::from(silverback)));
-            if silverback && let Ok(health) = mobs::require_health() {
-                health.set_attribute(mob, "minecraft:max_health", 50.0);
-                health.set_attribute(mob, "minecraft:attack_damage", 10.0);
-                health.set(mob, 50.0);
-            }
         }
         Some(EMU) => set_variant(
             mob,
@@ -241,6 +244,67 @@ fn spawned(_world: World<'_>, mob: Entity<'_>, _reason: u8, group: u64, claimed:
         _ => return false,
     }
     true
+}
+
+// Natural and bred entities already have explicit saved state. Spawn eggs,
+// commands and older saves without that state receive a standalone roll once.
+pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
+    let (Ok(mobs), Ok(lifecycle)) = (mobs::require(), mobs::require_lifecycle()) else {
+        return;
+    };
+    let Some(kind) = mobs.kind(mob) else { return };
+    if read_state(mob, VARIANT_STATE).is_none() {
+        match kind {
+            ELEPHANT => set_tusked(mob, super::random(2) == 0),
+            GORILLA => set_variant(
+                mob,
+                "Silverback",
+                Value::Byte((super::random(2) == 0) as i8),
+            ),
+            EMU => set_variant(
+                mob,
+                "Variant",
+                Value::Int(emu_variant(super::random(200), super::random(3))),
+            ),
+            CAPUCHIN => set_variant(mob, "Variant", Value::Int(super::random(4) as i32)),
+            _ => return,
+        }
+    }
+    let baby = lifecycle.age(mob).is_some_and(|age| age < 0);
+    if kind == GORILLA && !baby {
+        let silverback = variant(mob, "Silverback") != 0;
+        let applied = variant(mob, "SilverbackAttributes") != 0;
+        if silverback != applied
+            && let Ok(health) = mobs::require_health()
+        {
+            health.set_attribute(
+                mob,
+                "minecraft:max_health",
+                if silverback { 50. } else { 30. },
+            );
+            health.set_attribute(
+                mob,
+                "minecraft:attack_damage",
+                if silverback { 10. } else { 8. },
+            );
+            mobs.heal(mob, if silverback { 50. } else { 30. });
+            set_variant(mob, "SilverbackAttributes", Value::Byte(silverback as i8));
+        }
+    }
+    if let Ok(presentation) = mobs::require_presentation() {
+        let name = match kind {
+            ELEPHANT if variant(mob, "Tusked") != 0 => "tusked",
+            GORILLA if variant(mob, "Silverback") != 0 && !baby => "silverback",
+            EMU | CAPUCHIN => match variant(mob, "Variant") {
+                1 => "1",
+                2 => "2",
+                3 => "3",
+                _ => "0",
+            },
+            _ => "",
+        };
+        presentation.set(world, mob, "", name);
+    }
 }
 
 fn uuid_value(uuid: [u8; 16]) -> Value {
@@ -465,6 +529,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require()?.require_extension(mobs::MobsExtension::EggLaying)?;
     mobs::require()?.require_extension(mobs::MobsExtension::SuccessfulSpawns)?;
     mobs::require()?.require_extension(mobs::MobsExtension::OffspringInitialization)?;
+    mobs::require_lifecycle()?;
+    mobs::require_presentation()?;
     Ok(())
 }
 
@@ -759,6 +825,17 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     for kind in [ELEPHANT, GORILLA, EMU, CAPUCHIN] {
         mobs.on_spawned(reg, kind, spawned)?;
         mobs.on_bred(reg, kind, bred)?;
+        mobs::require_lifecycle().map_err(missing)?.configure(
+            reg,
+            kind,
+            if kind == EMU {
+                mobs::carrier_behavior::FLUTTER
+            } else {
+                0
+            },
+            Some(super::pack5::lifecycle_tick),
+            None,
+        )?;
     }
     for (kind, weight, min_count, max_count, base, extra, carrier_rules) in [
         (

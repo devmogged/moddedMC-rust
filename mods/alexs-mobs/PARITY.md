@@ -79,6 +79,8 @@ Variant checkpoint: native natural spawns assign tusks, silverback state, emu va
 
 Gorilla incoming damage now uses the release's pre-mitigation `(amount + 1) / 2` formula when tamed and the causing entity is neither a player nor an arrow (EntityGorilla.java:133–143). The damage scenario distinguishes wild, tamed, and player damage. Ordered-to-sit cancellation and outgoing combat remain outstanding; runtime validation is pending.
 
+Lifecycle variant checkpoint: command/spawn-egg carriers with missing variant state initialize once, while natural groups and bred offspring retain explicit state. Adult gorillas apply and revert silverback attributes at the release age boundary; visual variant names are published through mob presentation. Emu chicken flutter is suppressed while egg laying remains enabled. Dynamic variant-specific geometry and exact pre-insertion initialization for non-natural spawns remain outstanding.
+
 ### am-pack-4 (5 primary creatures)
 
 - Creatures: `hummingbird`, `fly`, `crimson_mosquito`, `cockroach`, `leafcutter_ant`.

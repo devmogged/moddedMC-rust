@@ -937,7 +937,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 
-fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
+pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
     let Ok(mobs) = mobs::require() else {
         return;
     };
@@ -960,7 +960,7 @@ fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
             spit_tick(world, mob);
         }
         Some(TOAD) => mob.set_step_height(1.),
-        _ => {}
+        _ => super::pack3::lifecycle_tick(world, mob),
     }
 }
 
