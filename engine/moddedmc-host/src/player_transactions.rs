@@ -447,6 +447,15 @@ unsafe extern "C" fn compare_actor_with_block(
         }
         Some(player)
     };
+    // Reject contention with entity movement, removal or a checkpoint before
+    // taking any participant data locks. This CAS remains in-memory until the
+    // live durable adapters can publish the same exact images.
+    let Some(_actor_mutation) = actor.try_checkpoint_mutation() else {
+        return false;
+    };
+    if actor.is_removed() || !std::ptr::eq(world, actor.world.load().as_ref()) {
+        return false;
+    }
     // The block CAS validates its incarnation and NBT first. Prepare the other
     // participants without waiting or modifying either one, and retain their
     // locks until the block commit has succeeded.
