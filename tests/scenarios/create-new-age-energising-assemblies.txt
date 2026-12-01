@@ -1,0 +1,138 @@
+# Released reactor casing and three-loop diamond-wire assembly using native machines.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2792.5 301 2790.5
+await-cmd 30 ^Test passed && execute if loaded 2787 300 2787 if loaded 2799 305 2799
+wait 3
+cmd fill 2787 300 2787 2799 300 2799 minecraft:stone
+cmd fill 2787 301 2787 2799 305 2799 minecraft:air
+wait 2
+cmd setblock 2790 301 2792 create:depot
+cmd setblock 2790 303 2792 create_new_age:reinforced_energiser[facing=east]
+cmd setblock 2789 303 2792 create:creative_motor[facing=east]
+cmd setblock 2794 301 2792 create:depot
+cmd setblock 2794 303 2792 create:deployer[axis_along_first=true,facing=down]
+cmd setblock 2793 303 2792 create:creative_motor[facing=east]
+cmd setblock 2790 301 2795 create:depot
+cmd setblock 2790 303 2795 create:mechanical_press[facing=east]
+cmd setblock 2789 303 2795 create:creative_motor[facing=east]
+cmd setblock 2794 301 2795 create:creative_motor[facing=east]
+cmd setblock 2795 301 2795 create:mechanical_saw[axis_along_first=true,facing=up,flipped=false]
+cmd setblock 2795 301 2794 create:depot
+cmd setblock 2795 303 2794 create_new_age:reinforced_energiser[facing=east]
+cmd setblock 2794 303 2794 create:creative_motor[facing=east]
+await-cmd 15 ^create:creative_motor.*2794 303 2794 Speed= && kinetics 2794 303 2794
+cmd kinetics 2789 303 2792 128
+cmd kinetics 2793 303 2792 128
+cmd kinetics 2789 303 2795 128
+cmd kinetics 2794 301 2795 128
+cmd kinetics 2794 303 2794 128
+await-cmd 10 new_age_kinetics 2790 303 2792 rpm=-?128(?:\.0)? .*overstressed=false && new_age_state 2790 303 2792
+await-cmd 10 ^create:deployer.*Speed=128 && kinetics 2794 303 2792
+await-cmd 10 ^create:mechanical_press.*Speed=128 && kinetics 2790 303 2795
+await-cmd 10 ^create:mechanical_saw.*Speed=128 && kinetics 2795 301 2795
+await-cmd 10 new_age_kinetics 2795 303 2794 rpm=-?128(?:\.0)? .*overstressed=false && new_age_state 2795 303 2794
+# Bricks require 500 FE, an iron plate and a press. Interrupt at 250 FE.
+cmd gamemode survival tester
+cmd clear tester
+cmd data merge block 2790 303 2792 {Energy:250L}
+cmd item replace entity tester weapon.mainhand with minecraft:bricks 1
+await 10 Replaced a slot on tester
+bot use 2790 301 2792
+await-cmd 10 block data: 250L$ && data get block 2790 303 2792 charged
+await-cmd 5 block data: 500L$ && data get block 2790 303 2792 needed
+await-cmd 5 block data: "minecraft:bricks"$ && data get block 2790 301 2792 HeldItem.Item.id
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 10 block data: 250L$ && data get block 2790 303 2792 charged
+await-cmd 10 new_age_kinetics 2790 303 2792 rpm=-?128(?:\.0)? .*overstressed=false && new_age_state 2790 303 2792
+cmd data merge block 2790 303 2792 {Energy:251L}
+await-cmd 10 block data: "create_new_age:incomplete_reactor_casing"$ && data get block 2790 301 2792 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2790 301 2792 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+await-cmd 5 block data: "create_new_age:sequenced_assembly/reactor_casing"$ && data get block 2790 301 2792 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".id
+await-cmd 5 block data: 1L$ && data get block 2790 303 2792 Energy
+bot use 2790 301 2792
+await-cmd 5 Found 1 matching item && clear tester create_new_age:incomplete_reactor_casing 0
+bot use 2794 301 2792
+await-cmd 5 block data: 1$ && data get block 2794 301 2792 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+cmd item replace entity tester weapon.mainhand with create:iron_sheet 1
+await 10 Replaced a slot on tester
+bot use 2794 303 2792 down
+await-cmd 15 block data: 2$ && data get block 2794 301 2792 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+await-cmd 5 No items were found && clear tester create:iron_sheet 0
+bot use 2794 301 2792
+await-cmd 5 Found 1 matching item && clear tester create_new_age:incomplete_reactor_casing 0
+cmd tp tester 2790.5 301 2793.5
+bot use 2790 301 2795
+await-cmd 15 block data: "create_new_age:reactor_casing"$ && data get block 2790 301 2795 HeldItem.Item.id
+await-cmd 5 block data: 4$ && data get block 2790 301 2795 HeldItem.Item.count
+cmd data get block 2790 301 2795 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly"
+await 5 Found no elements matching
+bot use 2790 301 2795
+await-cmd 5 Found 4 matching item && clear tester create_new_age:reactor_casing 0
+# Native saw and energiser alternate three times, with exact saved identity.
+cmd clear tester create_new_age:reactor_casing
+cmd tp tester 2795.5 301 2792.5
+cmd data merge block 2795 303 2794 {Energy:0L}
+cmd summon minecraft:item 2795.5 302.25 2795.5 {Item:{id:"create_new_age:overcharged_diamond",count:1},PickupDelay:32767s}
+await-cmd 15 block data: 1$ && data get block 2795 301 2794 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+await-cmd 5 block data: 100L$ && data get block 2795 303 2794 needed
+cmd data merge block 2795 303 2794 {Energy:101L}
+await-cmd 10 block data: 2$ && data get block 2795 301 2794 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+await-cmd 5 block data: 1L$ && data get block 2795 303 2794 Energy
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 10 block data: 2$ && data get block 2795 301 2794 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+cmd data merge block 2795 303 2794 {Energy:0L}
+cmd tp tester 2795.5 301 2792.5
+bot use 2795 301 2794
+await-cmd 5 Found 1 matching item && clear tester create_new_age:incomplete_wire 0
+cmd tp tester 2795.5 303 2795.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 2795.5 301 2792.5
+await-cmd 5 No items were found && clear tester create_new_age:incomplete_wire 0
+await-cmd 15 block data: 3$ && data get block 2795 301 2794 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+await-cmd 5 block data: 100L$ && data get block 2795 303 2794 needed
+cmd data merge block 2795 303 2794 {Energy:101L}
+await-cmd 10 block data: 4$ && data get block 2795 301 2794 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+await-cmd 5 block data: 1L$ && data get block 2795 303 2794 Energy
+cmd data merge block 2795 303 2794 {Energy:0L}
+cmd tp tester 2795.5 301 2792.5
+bot use 2795 301 2794
+await-cmd 5 Found 1 matching item && clear tester create_new_age:incomplete_wire 0
+cmd tp tester 2795.5 303 2795.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 2795.5 301 2792.5
+await-cmd 5 No items were found && clear tester create_new_age:incomplete_wire 0
+await-cmd 15 block data: 5$ && data get block 2795 301 2794 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+await-cmd 5 block data: 100L$ && data get block 2795 303 2794 needed
+cmd data merge block 2795 303 2794 {Energy:101L}
+await-cmd 10 block data: "create_new_age:overcharged_diamond_wire"$ && data get block 2795 301 2794 HeldItem.Item.id
+await-cmd 5 block data: 2$ && data get block 2795 301 2794 HeldItem.Item.count
+await-cmd 5 block data: 1L$ && data get block 2795 303 2794 Energy
+cmd data get block 2795 301 2794 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly"
+await 5 Found no elements matching
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 10 block data: "create_new_age:overcharged_diamond_wire"$ && data get block 2795 301 2794 HeldItem.Item.id
+await-cmd 5 block data: 2$ && data get block 2795 301 2794 HeldItem.Item.count
+await-cmd 5 block data: 1L$ && data get block 2795 303 2794 Energy
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop

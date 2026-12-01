@@ -13,11 +13,11 @@ pub struct Recipe {
     pub results: Vec<Value>,
 }
 
-impl Recipe {
-    pub fn required_energy(&self, count: i32) -> i64 {
-        i64::from(self.energy) * i64::from(count)
-    }
+pub fn required_energy(energy: i32, count: i32) -> i64 {
+    i64::from(energy) * i64::from(count)
+}
 
+impl Recipe {
     /// The released energiser rolls each result once, then multiplies its
     /// count by the entire transported input stack. Preserve components.
     pub fn roll_stack(&self, count: i32, mut roll: impl FnMut() -> f32) -> Option<Vec<Value>> {
@@ -161,7 +161,7 @@ mod tests {
             ],
         };
         let mut rolls = [0.1, 0.9].into_iter();
-        assert_eq!(recipe.required_energy(8), 8000);
+        assert_eq!(required_energy(recipe.energy, 8), 8000);
         assert_eq!(
             recipe.roll_stack(8, || rolls.next().unwrap()).unwrap(),
             vec![serde_json::json!({"id":"minecraft:iron_ingot","count":16})]
