@@ -109,6 +109,7 @@ pub fn configure(
 ) -> io::Result<HashMap<u32, OverlayModel>> {
     let mut pack = Pack::default();
     pack.action_translations();
+    pack.mob_assets();
     if blocks.is_empty() && items.is_empty() && pack.files.is_empty() {
         return Ok(HashMap::new());
     }
@@ -696,6 +697,73 @@ impl Pack {
             self.files.insert(CREATIVE_CATALOG.to_owned(), catalog);
         }
         Ok(())
+    }
+
+    /// Deliver only models for registered mobs, with their complete texture sets.
+    fn mob_assets(&mut self) {
+        let kinds = crate::mobs::registered_kinds();
+        let namespaces: BTreeSet<_> = kinds
+            .iter()
+            .filter_map(|id| id.split_once(':').map(|(namespace, _)| namespace))
+            .collect();
+        for namespace in namespaces {
+            self.sounds(namespace);
+        }
+        for kind in kinds {
+            if !valid_model(kind) {
+                continue;
+            }
+            let Some((namespace, name)) = kind.split_once(':') else {
+                continue;
+            };
+            let path = format!("assets/{namespace}/moddedmc/mob_models/{name}.json");
+            let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file))
+            else {
+                continue;
+            };
+            let Ok(model) = serde_json::from_slice::<Value>(&bytes) else {
+                tracing::warn!("moddedmc: invalid mob model {path}");
+                continue;
+            };
+            let Some(textures) = model.get("textures").and_then(Value::as_array) else {
+                continue;
+            };
+            if model.get("version").and_then(Value::as_u64) != Some(1)
+                || textures.is_empty()
+                || textures.len() > 64
+            {
+                continue;
+            }
+            let mut assets = Vec::new();
+            let complete = textures.iter().all(|value| {
+                let Some((source, texture)) = value
+                    .as_str()
+                    .filter(|id| valid_model(id))
+                    .and_then(|id| id.split_once(':'))
+                else {
+                    return false;
+                };
+                if !texture.starts_with("textures/entity/")
+                    || std::path::Path::new(texture)
+                        .extension()
+                        .and_then(|ext| ext.to_str())
+                        != Some("png")
+                {
+                    return false;
+                }
+                let key = format!("assets/{source}/{texture}");
+                let Some(data) = self.read_asset(source, &key) else {
+                    tracing::warn!("moddedmc: missing mob texture {key}");
+                    return false;
+                };
+                assets.push((key, data));
+                true
+            });
+            if complete {
+                self.files.extend(assets);
+                self.files.insert(path, bytes);
+            }
+        }
     }
 
     /// Worn armor definitions are keyed by set and reference the pack's released models/textures.

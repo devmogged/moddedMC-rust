@@ -849,6 +849,26 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 mod tests {
     use super::*;
     #[test]
+    fn presentation_preserves_attack_windows_and_variants() {
+        let mut state = State {
+            next_attack: 120,
+            meep: true,
+            ..State::default()
+        };
+        assert_eq!(visual_state(ROADRUNNER, state, 99), ("", "meep"));
+        assert_eq!(visual_state(ROADRUNNER, state, 100), ("bite", "meep"));
+        assert_eq!(visual_state(ROADRUNNER, state, 109), ("bite", "meep"));
+        assert_eq!(visual_state(ROADRUNNER, state, 110), ("", "meep"));
+        state.curl.mode = WARNING;
+        assert_eq!(visual_state(RATTLESNAKE, state, 119), ("bite", ""));
+        assert_eq!(visual_state(RATTLESNAKE, state, 120), ("rattle", ""));
+        state.curl.mode = CURLED;
+        assert_eq!(visual_state(RATTLESNAKE, state, 121), ("curl", ""));
+        state.curl.mode = 0;
+        assert_eq!(visual_state(RATTLESNAKE, state, 122), ("", ""));
+    }
+
+    #[test]
     fn desert_combat_matches_release_exceptions() {
         assert_eq!(bite(ROADRUNNER, Some(RATTLESNAKE), false, 9.), (2., None));
         assert_eq!(bite(RATTLESNAKE, Some(ROADRUNNER), true, 9.), (1., None));

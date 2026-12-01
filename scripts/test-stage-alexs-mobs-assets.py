@@ -16,6 +16,45 @@ spec.loader.exec_module(assets)
 
 
 class StageAssetsTest(unittest.TestCase):
+    def test_model_extraction_preserves_hierarchy_planes_mirror_and_keyframes(self):
+        source = """
+        public ModelExample() {
+            texWidth = 64;
+            texHeight = 32;
+            root = new AdvancedModelBox(this, "root");
+            root.setPos(0.0F, 24.0F, 0.0F);
+            child = new AdvancedModelBox(this, "child");
+            root.addChild(child);
+            child.setRotationPoint(1F, -2F, 3F);
+            setRotationAngle(child, 0.25F, 0F, -0.5F);
+            child.setTextureOffset(3, 4).addBox(-1F, -2F, 0F, 2F, 4F, 0F, 0F, true);
+            this.updateDefaultPose();
+        }
+        public void animate(IAnimatedEntity entity) {
+            animator.update(entity);
+            animator.setAnimation(EntityExample.ANIMATION_BITE);
+            animator.startKeyframe(5);
+            animator.rotate(child, Maths.rad(90), 0, 0);
+            animator.endKeyframe();
+            animator.resetKeyframe(3);
+        }
+        """
+        model = assets.model_data(source, "Example", ("example",))
+        self.assertEqual(model["texture_size"], [64, 32])
+        child = model["parts"][1]
+        self.assertEqual(child["parent"], "root")
+        self.assertEqual(child["pivot"], [1, -2, 3])
+        self.assertEqual(child["rotation"], [0.25, 0, -0.5])
+        self.assertEqual(child["cubes"][0]["size"], [2, 4, 0])
+        self.assertTrue(child["cubes"][0]["mirror"])
+        frames = model["keyframes"]["bite"]
+        self.assertEqual([frame["ticks"] for frame in frames], [5, 3])
+        self.assertAlmostEqual(frames[0]["transforms"][0]["value"][0], 1.57079632679)
+        self.assertEqual(frames[1]["transforms"], [])
+        with self.assertRaises(ValueError):
+            assets.model_data(source.replace("this.updateDefaultPose();", "unsupported();"),
+                              "Example", ("example",))
+
     def fixture(self, directory, *, missing=False, malicious=False):
         jar = directory / assets.RELEASE
         prefix = assets.PREFIX

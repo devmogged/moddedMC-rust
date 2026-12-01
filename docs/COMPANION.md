@@ -179,14 +179,14 @@ An optional `report_bone` names an animated bone whose world position is sent by
 
 An `.mmc` can supply the descriptor and its referenced files under `assets/`. The host finds rigs for registered standalone item model IDs and adds the descriptor and its geometry, animations and texture to the generated server resource pack. This uses the same pack acceptance and hashed asset cache as stock models.
 
-### Alex's Mobs release audio
+### Alex's Mobs release assets
 
 The original Alex's Mobs 1.22.9 uses Citadel Java models rather than GeckoLib
-geometry. Its original audio can be staged separately from the Rust port:
+geometry. Its original audio and model data can be staged separately from the Rust port:
 
 ```powershell
-python scripts/stage-alexs-mobs-assets.py --jar cache/alexsmobs-1.22.9.jar --out target/alexsmobs-audio.zip
-scripts/pack-mod.ps1 -Crate alexs-mobs -AssetPack target/alexsmobs-audio.zip
+python scripts/stage-alexs-mobs-assets.py --jar cache/alexsmobs-1.22.9.jar --source cache/alexs-mobs-1.22.9-src --out target/alexsmobs-assets.zip
+scripts/pack-mod.ps1 -Crate alexs-mobs -AssetPack target/alexsmobs-assets.zip
 ```
 
 Run this locally only with assets you have permission to distribute to the
@@ -194,8 +194,20 @@ players on your server. The staging tool selects the seven gazelle, roadrunner
 and rattlesnake sound events and copies their referenced OGG files unchanged,
 with their available subtitle translations. It does not bundle the original
 JAR or any source assets in the repository. The existing host sound pack
-loader serves these definitions; native carrier sound selection and release
-animation state still need their respective runtime hooks.
+loader serves these definitions. With the matching source checkout, the tool
+also extracts exact cuboids, local pivots, parent links, UV offsets, mirror
+flags, four release textures, and explicit Citadel animation keyframes. It
+rejects unsupported constructor or keyframe statements rather than silently
+dropping them. Omit `--source` for audio only.
+
+The host includes `assets/<namespace>/moddedmc/mob_models/<mob-path>.json`
+for registered mob kinds only, with all referenced entity PNGs. Version 1
+preserves the Citadel pixel and radian coordinate convention; parts have
+`name`, optional `parent`, `pivot`, `rotation`, and `cubes`, each with
+`uv`, `origin`, `size`, `inflate`, and `mirror`. `keyframes` holds named
+animation sequences of tick durations and ordered move/rotate transforms.
+Procedural locomotion, visibility, age scaling and the living-entity
+rendering path are not implemented by this asset format alone.
 
 ### Native mob presentation state
 
