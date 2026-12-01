@@ -7,6 +7,7 @@ use crate::{
     network::{self, Network},
     settings::{self, Compound, Settings},
     stack::Stack,
+    storage_policy::Redstone,
 };
 use fastnbt::Value;
 use moddedmc_api::{
@@ -62,7 +63,7 @@ pub struct Destructor {
     /// The source's filter mode; `Filter` defaults to `BLOCK`.
     pub allowlist: bool,
     pub filters: Vec<Stack>,
-    pub needs_signal: bool,
+    pub redstone: Redstone,
     pub pickup: bool,
     pub upgrades: Vec<Stack>,
 }
@@ -180,7 +181,10 @@ impl Settings for Destructor {
         let mut decoded = Self {
             allowlist: flag("allow")?,
             filters: Vec::with_capacity(filters.len()),
-            needs_signal: flag("signal")?,
+            redstone: match saved.get("signal") {
+                Some(Value::Byte(id)) => Redstone::from_id(*id)?,
+                _ => return None,
+            },
             pickup: flag("pickup")?,
             upgrades: Vec::with_capacity(upgrades.len()),
         };
@@ -221,7 +225,7 @@ impl Settings for Destructor {
             KEY.into(),
             Value::Compound(Compound::from([
                 ("allow".into(), Value::Byte(i8::from(self.allowlist))),
-                ("signal".into(), Value::Byte(i8::from(self.needs_signal))),
+                ("signal".into(), Value::Byte(self.redstone.id())),
                 ("pickup".into(), Value::Byte(i8::from(self.pickup))),
                 ("filters".into(), Value::List(filters)),
                 ("upgrades".into(), Value::List(upgrades)),
@@ -361,6 +365,19 @@ fn center(pos: Pos) -> [f64; 3] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn redstone_modes_preserve_legacy_values_and_low() {
+        for redstone in [Redstone::Ignore, Redstone::High, Redstone::Low] {
+            let state = Destructor {
+                redstone,
+                ..Destructor::default()
+            };
+            let mut root = Compound::new();
+            state.encode(&mut root).unwrap();
+            assert_eq!(Destructor::decode(&root).unwrap().redstone, redstone);
+        }
+    }
 
     #[test]
     fn upgrades_follow_the_destination_limits_and_pick_the_tool() {

@@ -1,0 +1,151 @@
+# Exact four-loop enchanted golden apple assembly: 8M FE and eight gold blocks.
+# Each 2M FE stage requires two physical refills of the 1M FE reinforced energiser.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2792.5 301 2790.5
+await-cmd 30 ^Test passed && execute if loaded 2787 300 2787 if loaded 2797 305 2794
+wait 3
+cmd fill 2787 300 2787 2797 300 2794 minecraft:stone
+cmd fill 2787 301 2787 2797 305 2794 minecraft:air
+wait 2
+cmd setblock 2790 301 2792 create:depot
+cmd setblock 2790 303 2792 create_new_age:reinforced_energiser[facing=east]
+cmd setblock 2789 303 2792 create:creative_motor[facing=east]
+cmd setblock 2794 301 2792 create:depot
+cmd setblock 2794 303 2792 create:deployer[axis_along_first=true,facing=down]
+cmd setblock 2793 303 2792 create:creative_motor[facing=east]
+await-cmd 15 ^create:creative_motor.*2793 303 2792 Speed= && kinetics 2793 303 2792
+cmd kinetics 2789 303 2792 256
+cmd kinetics 2793 303 2792 128
+await-cmd 10 new_age_kinetics 2790 303 2792 rpm=-?256(?:\.0)? .*overstressed=false && new_age_state 2790 303 2792
+await-cmd 10 ^create:deployer.*Speed=128 && kinetics 2794 303 2792
+cmd gamemode survival tester
+cmd clear tester
+cmd item replace entity tester weapon.mainhand with minecraft:apple 1
+await 10 Replaced a slot on tester
+bot use 2790 301 2792
+# Energising stage 1.
+await-cmd 10 block data: 2000000L$ && data get block 2790 303 2792 needed
+cmd data merge block 2790 303 2792 {Energy:1000000L}
+cmd tick sprint 650t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 10 block data: 1000000L$ && data get block 2790 303 2792 charged
+await-cmd 5 block data: 0L$ && data get block 2790 303 2792 Energy
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 10 block data: 1000000L$ && data get block 2790 303 2792 charged
+await-cmd 10 new_age_kinetics 2790 303 2792 rpm=-?256(?:\.0)? .*overstressed=false && new_age_state 2790 303 2792
+cmd data merge block 2790 303 2792 {Energy:1000000L}
+cmd tick sprint 650t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 15 block data: 1$ && data get block 2790 301 2792 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+await-cmd 5 block data: 0L$ && data get block 2790 303 2792 Energy
+await-cmd 5 block data: 0L$ && data get block 2790 303 2792 charged
+bot use 2790 301 2792
+await-cmd 5 Found 1 matching item && clear tester create_new_age:incomplete_enchanted_golden_apple 0
+bot use 2794 301 2792
+await-cmd 5 block data: 1$ && data get block 2794 301 2792 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+cmd item replace entity tester weapon.mainhand with minecraft:gold_block 2
+await 10 Replaced a slot on tester
+bot use 2794 303 2792 down
+await-cmd 15 block data: 3$ && data get block 2794 301 2792 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+await-cmd 5 No items were found && clear tester minecraft:gold_block 0
+bot use 2794 301 2792
+await-cmd 5 Found 1 matching item && clear tester create_new_age:incomplete_enchanted_golden_apple 0
+bot use 2790 301 2792
+await-cmd 5 block data: 3$ && data get block 2790 301 2792 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+# Energising stage 2.
+await-cmd 10 block data: 2000000L$ && data get block 2790 303 2792 needed
+cmd data merge block 2790 303 2792 {Energy:1000000L}
+cmd tick sprint 650t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 10 block data: 1000000L$ && data get block 2790 303 2792 charged
+await-cmd 5 block data: 0L$ && data get block 2790 303 2792 Energy
+cmd data merge block 2790 303 2792 {Energy:1000000L}
+cmd tick sprint 650t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 15 block data: 4$ && data get block 2790 301 2792 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+await-cmd 5 block data: 0L$ && data get block 2790 303 2792 Energy
+await-cmd 5 block data: 0L$ && data get block 2790 303 2792 charged
+bot use 2790 301 2792
+await-cmd 5 Found 1 matching item && clear tester create_new_age:incomplete_enchanted_golden_apple 0
+bot use 2794 301 2792
+await-cmd 5 block data: 4$ && data get block 2794 301 2792 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+cmd item replace entity tester weapon.mainhand with minecraft:gold_block 2
+await 10 Replaced a slot on tester
+bot use 2794 303 2792 down
+await-cmd 15 block data: 6$ && data get block 2794 301 2792 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+await-cmd 5 No items were found && clear tester minecraft:gold_block 0
+bot use 2794 301 2792
+await-cmd 5 Found 1 matching item && clear tester create_new_age:incomplete_enchanted_golden_apple 0
+bot use 2790 301 2792
+await-cmd 5 block data: 6$ && data get block 2790 301 2792 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+# Energising stage 3.
+await-cmd 10 block data: 2000000L$ && data get block 2790 303 2792 needed
+cmd data merge block 2790 303 2792 {Energy:1000000L}
+cmd tick sprint 650t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 10 block data: 1000000L$ && data get block 2790 303 2792 charged
+await-cmd 5 block data: 0L$ && data get block 2790 303 2792 Energy
+cmd data merge block 2790 303 2792 {Energy:1000000L}
+cmd tick sprint 650t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 15 block data: 7$ && data get block 2790 301 2792 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+await-cmd 5 block data: 0L$ && data get block 2790 303 2792 Energy
+await-cmd 5 block data: 0L$ && data get block 2790 303 2792 charged
+bot use 2790 301 2792
+await-cmd 5 Found 1 matching item && clear tester create_new_age:incomplete_enchanted_golden_apple 0
+bot use 2794 301 2792
+await-cmd 5 block data: 7$ && data get block 2794 301 2792 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+cmd item replace entity tester weapon.mainhand with minecraft:gold_block 2
+await 10 Replaced a slot on tester
+bot use 2794 303 2792 down
+await-cmd 15 block data: 9$ && data get block 2794 301 2792 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+await-cmd 5 No items were found && clear tester minecraft:gold_block 0
+bot use 2794 301 2792
+await-cmd 5 Found 1 matching item && clear tester create_new_age:incomplete_enchanted_golden_apple 0
+bot use 2790 301 2792
+await-cmd 5 block data: 9$ && data get block 2790 301 2792 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+# Energising stage 4.
+await-cmd 10 block data: 2000000L$ && data get block 2790 303 2792 needed
+cmd data merge block 2790 303 2792 {Energy:1000000L}
+cmd tick sprint 650t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 10 block data: 1000000L$ && data get block 2790 303 2792 charged
+await-cmd 5 block data: 0L$ && data get block 2790 303 2792 Energy
+cmd data merge block 2790 303 2792 {Energy:1000000L}
+cmd tick sprint 650t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 15 block data: 10$ && data get block 2790 301 2792 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+await-cmd 5 block data: 0L$ && data get block 2790 303 2792 Energy
+await-cmd 5 block data: 0L$ && data get block 2790 303 2792 charged
+bot use 2790 301 2792
+await-cmd 5 Found 1 matching item && clear tester create_new_age:incomplete_enchanted_golden_apple 0
+bot use 2794 301 2792
+await-cmd 5 block data: 10$ && data get block 2794 301 2792 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+cmd item replace entity tester weapon.mainhand with minecraft:gold_block 2
+await 10 Replaced a slot on tester
+bot use 2794 303 2792 down
+await-cmd 15 block data: "minecraft:enchanted_golden_apple"$ && data get block 2794 301 2792 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2794 301 2792 HeldItem.Item.count
+cmd data get block 2794 301 2792 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly"
+await 5 Found no elements matching
+bot use 2794 301 2792
+await-cmd 5 Found 1 matching item && clear tester minecraft:enchanted_golden_apple 0
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 10 Found 1 matching item && clear tester minecraft:enchanted_golden_apple 0
+await-cmd 5 No items were found && clear tester create_new_age:incomplete_enchanted_golden_apple 0
+await-cmd 5 No items were found && clear tester minecraft:gold_block 0
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop

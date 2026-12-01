@@ -9,6 +9,7 @@ use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
     content::{self, Content, ContentEvent, EntitySnapshot, World},
     entities::{self, ENTITY_ALIVE, Entity},
+    item_input::{self, ItemInput},
     services,
     stacks::{self, ItemStacks},
 };
@@ -23,6 +24,7 @@ const XP: &str = "create_enchantment_industry:experience";
 const CAPACITY: u32 = 1000;
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static CONTENT: OnceLock<Content> = OnceLock::new();
+static ITEM_INPUT: OnceLock<ItemInput> = OnceLock::new();
 type Offer = unsafe extern "C" fn(abi::Str, abi::Str, u8, abi::Sink) -> u32;
 
 // Matches Create's create:direct_item_input v1 service. A callback only
@@ -50,6 +52,7 @@ pub fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_replaced()?;
     let _ = STACKS.set(stacks::require()?);
     let _ = CONTENT.set(content);
+    let _ = ITEM_INPUT.set(item_input::require()?);
     // SAFETY: the service name and version identify this immutable C table.
     let _ = DIRECT_INPUT.set(unsafe { services::require("create:direct_item_input", 1)? });
     // SAFETY: the service name/version identify this immutable C table.
@@ -77,6 +80,14 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
     entities::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .on_entity_inside(registry, landed)?;
+    ITEM_INPUT
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?
+        .register(
+            registry,
+            &["create_enchantment_industry:grindstone_drain"],
+            receive_native,
+        )?;
     content.on_replaced(registry, replaced)
 }
 
@@ -162,6 +173,32 @@ fn admit(data: &mut Compound, mut one: Compound) -> bool {
     data.remove(TIMER);
     data.insert(INPUT.into(), Value::Compound(one));
     true
+}
+
+/// The Fabric processing inventory accepts a single item on non-bottom
+/// faces. Vanilla hopper/dropper simulation must leave saved NBT untouched.
+fn receive_native(offer: item_input::Offer<'_>) -> u32 {
+    if !(1..6).contains(&offer.face)
+        || !STACKS
+            .get()
+            .and_then(|stacks| stacks.info(offer.stack))
+            .is_some_and(|info| info.count > 0)
+    {
+        return 0;
+    }
+    let Some((old, mut data)) = load(offer.world, offer.position) else {
+        return 0;
+    };
+    if old.state != offer.state {
+        return 0;
+    }
+    let Ok(item) = fastnbt::from_bytes::<Compound>(offer.stack) else {
+        return 0;
+    };
+    u32::from(
+        admit(&mut data, item)
+            && (offer.simulate || save(offer.world, offer.position, &old, &data)),
+    )
 }
 
 unsafe extern "C" fn offer(saved: abi::Str, item: abi::Str, face: u8, sink: abi::Sink) -> u32 {
