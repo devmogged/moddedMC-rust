@@ -389,6 +389,9 @@ fn source_id(world: World<'_>, states: &StateIds, pos: Pos) -> Option<&'static s
     if desc.split('[').next() == Some("minecraft:target") {
         return Some("create:redstone_power");
     }
+    if desc.split('[').next() == Some("minecraft:enchanting_table") {
+        return Some("create:enchant_power");
+    }
     None
 }
 
@@ -402,6 +405,7 @@ fn source_choices(source: &str) -> &'static [SourceChoice] {
         ],
         "create:nixie_tube" => &[("create:nixie_tube", 0, "Nixie Tube")],
         "create:item_names" => &[("create:item_names", 0, "Combine Item Names")],
+        "create:enchant_power" => &[("create:enchant_power", 0, "Max Enchanting Cost")],
         "create:fill_level" => &[
             ("create:fill_level", 0, "Fill Level - Percent"),
             ("create:fill_level", 1, "Fill Level - Progress Bar"),
@@ -645,6 +649,7 @@ fn allows_label(id: &str, nixie_target: bool) -> bool {
             | "create:count_fluids"
             | "create:item_names"
             | "create:read_package_address"
+            | "create:enchant_power"
     ) || id == "create:nixie_tube" && !nixie_target
 }
 
@@ -705,6 +710,46 @@ fn redstone_text(
     } else {
         format!("{label} {power}")
     }
+}
+
+// EnchantingTableBlock.BOOKSHELF_OFFSETS: the outer ring at both heights.
+// Each provider requires a transmitting block at its halved horizontal offset
+// and the same vertical offset. Vanilla's cost calculation caps power at 15.
+fn enchant_power(mut tagged: impl FnMut([i32; 3], &str) -> bool) -> u32 {
+    let mut count = 0;
+    for y in 0..=1 {
+        for x in -2i32..=2 {
+            for z in -2i32..=2 {
+                if x.abs().max(z.abs()) != 2 {
+                    continue;
+                }
+                if tagged([x, y, z], "minecraft:enchantment_power_provider")
+                    && tagged([x / 2, y, z / 2], "minecraft:enchantment_power_transmitter")
+                {
+                    count += 1;
+                }
+            }
+        }
+    }
+    count.min(15)
+}
+
+fn max_enchanting_cost(power: u32, mut roll: impl FnMut(u32) -> i32) -> i32 {
+    let power = power.min(15);
+    let level = roll(8) + 1 + (power as i32 >> 1) + roll(power + 1);
+    level.max(2 * power as i32)
+}
+
+fn enchanting_cost(world: World<'_>, pos: Pos) -> Option<i32> {
+    let content = CONTENT.get()?;
+    let tags = crate::TAGS.get()?;
+    let power = enchant_power(|offset, tag| {
+        content
+            .describe_state(read(world, crate::kinetics::offset(pos, offset)))
+            .and_then(|state| state.split('[').next().map(str::to_owned))
+            .is_some_and(|block| tags.contains("block", tag, &block))
+    });
+    Some(max_enchanting_cost(power, crate::belt_inventory::next_int))
 }
 
 fn source_text(
@@ -781,6 +826,10 @@ fn source_text(
                 .display_package_address(world, kinetics, pos, state);
             prepend_label(serde_json::to_string(&address).ok()?, label(source))
         }
+        "create:enchant_power" => prepend_label(
+            serde_json::to_string(&enchanting_cost(world, pos)?.to_string()).ok()?,
+            label(source),
+        ),
         "create:fill_level" => {
             let level = kinetics.threshold_switches.get(&pos)?.fill_level();
             let (columns, scale) = progress_width(world, states, dest);
@@ -1334,6 +1383,24 @@ mod tests {
         assert_eq!(centered_name_item(&items[..1], 2), None);
         assert_eq!(centered_name_item(&items[3..], 2), None);
         assert_eq!(centered_name_item(&items, 1), None);
+    }
+    #[test]
+    fn enchanting_power_uses_both_rings_and_matching_height_transmitters() {
+        let provider = "minecraft:enchantment_power_provider";
+        let shelves = [[2, 0, 0], [2, 1, 0], [-2, 0, -1], [1, 0, 1]];
+        let count = enchant_power(|pos, tag| {
+            if tag == provider {
+                shelves.contains(&pos)
+            } else {
+                pos != [1, 0, 0]
+            }
+        });
+        assert_eq!(count, 2);
+        assert_eq!(enchant_power(|_, _| true), 15);
+        assert_eq!(max_enchanting_cost(15, |bound| bound as i32 - 1), 30);
+        assert_eq!(max_enchanting_cost(15, |_| 0), 30);
+        assert_eq!(max_enchanting_cost(0, |_| 0), 1);
+        assert_eq!(max_enchanting_cost(0, |bound| bound as i32 - 1), 8);
     }
     #[test]
     fn depot_item_names_keep_custom_and_default_components() {

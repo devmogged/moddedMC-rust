@@ -1,0 +1,54 @@
+# Enchanting table display source uses the released third-slot cost and valid shelves.
+mods target\mods\create.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3000.5 205 3002.5
+wait 3
+cmd fill 2990 197 2990 3010 210 3010 minecraft:air
+cmd fill 2990 199 2990 3010 199 3010 minecraft:stone
+cmd setblock 2996 200 3000 create:nixie_tube[double_face=floor,facing=north,waterlogged=false]
+# Place against a non-interactive temporary source: #480 tracks the host
+# pre-use bypass needed to place directly against an interactive table.
+cmd setblock 3000 200 3000 minecraft:target
+cmd tp tester 2998.5 200 2998.5
+wait 2
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:display_link
+bot hotbar 0
+wait 0.5
+bot use 2996 200 3000 north
+wait 0.5
+bot use 3000 200 3000 up
+await-cmd 5 Test passed && execute if block 3000 201 3000 create:display_link[facing=up]
+cmd setblock 3000 200 3000 minecraft:enchanting_table
+bot hotbar 1
+wait 0.5
+bot use 3000 201 3000 north
+wait 0.5
+bot click-label Max Enchanting Cost
+await-cmd 8 following block data: "create:enchant_power" && data get block 3000 201 3000 Source.Id
+await-cmd 8 following block data: "[\\]["][1-8][\\]["]"$ && data get block 2996 200 3000 RawCustomText
+cmd fill 2998 200 2998 3002 200 2998 minecraft:bookshelf
+cmd fill 2998 200 3002 3002 200 3002 minecraft:bookshelf
+cmd fill 2998 200 2999 2998 200 3001 minecraft:bookshelf
+cmd fill 3002 200 2999 3002 200 3001 minecraft:bookshelf
+await-cmd 8 following block data: .*30.* && data get block 2996 200 3000 RawCustomText
+cmd setblock 3001 200 3000 minecraft:stone
+# The three shelves sharing this transmitter are blocked: 13 remain, cost 26 or 27.
+await-cmd 8 following block data: .*2[67].* && data get block 2996 200 3000 RawCustomText
+cmd setblock 3001 200 3000 minecraft:air
+await-cmd 8 following block data: .*30.* && data get block 2996 200 3000 RawCustomText
+stop
+start
+botstart tester
+wait 4
+await-cmd 8 following block data: .*30.* && data get block 2996 200 3000 RawCustomText
+cmd fill 2998 200 2998 3002 200 2998 minecraft:air
+cmd fill 2998 200 3002 3002 200 3002 minecraft:air
+cmd fill 2998 200 2999 2998 200 3001 minecraft:air
+cmd fill 3002 200 2999 3002 200 3001 minecraft:air
+await-cmd 8 following block data: "[\\]["][1-8][\\]["]"$ && data get block 2996 200 3000 RawCustomText
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop
