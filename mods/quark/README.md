@@ -743,6 +743,23 @@ shards `-408-retry8fc9`
 framed `-408-retry8fc9`
 (`1345BBBB2A6BA48DD63CCA319C45F9D151A871D9589B29C79A3E67FD68F5D5A8`).
 
+All four fresh scenarios passed on root `7148c74b`, rebased onto `b021d1d7`,
+and Pumpkin `9ce1f5a8040eb0e818433474b5318b867a3b0832` after integration of the
+live hand-slot fix. Root `scripts/check.ps1` printed `check: passed`;
+engine format check and debug server/bot build passed. Both mods were
+rebuilt and repacked from the rebased checkout. SHA-256:
+server `67B6E188233EEBC0348D8D55F6E0DB57D7F865BCB4F0D95E4DB565893FB1F49D`,
+bot `B15D7E18390359CFFBD686225FA0D74A478986329AE4C5D2151B35AFA9FE1FD2`,
+Quark MMC `F769878A8D342615906414AB21C63E1C84230786F57EF2449CF72197D86523BB`,
+Polymorph MMC `55FD29DB6D7FBC59B211C88AF4FF35E65BBD5CD9AF482C6965FDE079EBEFA000`.
+Logs under `run/` with suffix `-408-engine9ce1/scenario.log`:
+additive `405737351DA2A36ACC311747C467B7CD43778920C8E6D485ED4F172E1B6CE87D`,
+overlap `D1DB0DA6BEA0F399B9DB79426751864AC22C4EAEDDE9D70DA1D6C8808F081066`,
+shards `CCF36CF841722E24E9FAC280B7FCA1031110A64346E13E1212B24F3A8CD70189`,
+framed `DF2489CD67E10CA5E2C7A05671A6E42E5F13309398340390D63CB7375BD3E7C2`.
+All four reported `all checks passed`. Official-client rendering and live
+explosion checks remain pending.
+
 ## Thatch building family
 
 `ThatchModule` adds a full cube, six slab states and eighty stair states.
