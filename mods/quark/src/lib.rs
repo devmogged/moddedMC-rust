@@ -280,6 +280,29 @@ const BLOCKS: [BlockSpec; 19] = [
     },
 ];
 
+// CelebratoryLampsModule uses full-copy stone properties and default light 15.
+// Froglight's physical flags match the full solid stone cube with emitted light;
+// the independent material and physics override restore stone instrument and tool requirements.
+const STONE_LAMP: BlockSpec = BlockSpec {
+    path: "stone_lamp",
+    display_name: "Stone Lamp",
+    physical: "minecraft:ochre_froglight",
+    material_template: "minecraft:stone",
+    sound_from: "minecraft:stone",
+    map_color: "stone",
+    hardness: 1.5,
+    blast_resistance: 6.0,
+    tool_required: true,
+    pillar: false,
+};
+
+const STONE_BRICK_LAMP: BlockSpec = BlockSpec {
+    path: "stone_brick_lamp",
+    display_name: "Stone Brick Lamp",
+    material_template: "minecraft:stone_bricks",
+    ..STONE_LAMP
+};
+
 struct Quark;
 
 impl Mod for Quark {
@@ -327,7 +350,9 @@ impl Mod for Quark {
         }
         vertical_planks::register(content, registry)?;
         stone_palette::register(content, physics, registry)?;
-        paper_decor::register(content, physics, registry)
+        paper_decor::register(content, physics, registry)?;
+        register_solid(content, physics, registry, &STONE_LAMP)?;
+        register_solid(content, physics, registry, &STONE_BRICK_LAMP)
     }
 }
 
