@@ -215,7 +215,14 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   on SHA-256 `22A21225B7A8538BE2B86C401A7F1A508E954924C5FD7BDFA32131F3EFADE668`;
   a stopped chain retained all items, ordinary items and locally addressed
   packages stayed in the source chest, and both chest and Packager shipments
-  reached the destination. Still missing: full animation and anticipation,
+  reached the destination. Frogport catches now retain the exact stack in
+  `AnimatedPackage` for ten ticks, prevent concurrent catches/pulls/exports,
+  and resume the saved catch after reload. The `create-logistics-frogport-catch.txt`
+  scenario freezes at nine ticks remaining with an empty inventory, saves,
+  restarts, and delivers exactly one package containing 17 diamonds (SHA-256
+  `F5DD3210497526FD664A46BF4A4A3FC0CE5CE0EF06A720F21B232C8E0D8E3807`).
+  Overflow and mid-catch filter changes are unit-tested. Still missing:
+  outbound deposit timing, full visual animation and anticipation,
   rendered chains/packages, riding, general custom inventory interoperability
   and physical package entities. No crash-atomic claim is made.
 - Stock gameplay slice: 56 additional states (350/1,200 total), persisted
