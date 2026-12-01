@@ -175,7 +175,7 @@ impl Usage {
                 }
                 c[15]
                     .saturating_add(c[16].saturating_mul(state.patterns.len() as i64))
-                    .saturating_add(c[19].saturating_mul(i64::from(state.speed_upgrades)))
+                    .saturating_add(c[19].saturating_mul(i64::from(state.speed_upgrades())))
             }
             Role::Monitor => c[17],
             Role::Wireless => {
