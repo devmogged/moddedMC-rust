@@ -2,6 +2,7 @@
 mod desert;
 mod eggs;
 mod equipment;
+mod feeder;
 mod food;
 mod insects;
 use moddedmc_api::{
@@ -423,6 +424,7 @@ impl Mod for AlexsMobs {
         commands::require()?;
         desert::require()?;
         insects::require()?;
+        feeder::require()?;
         Ok(())
     }
 
@@ -483,6 +485,7 @@ impl Mod for AlexsMobs {
         ai.on_goal(goal)?;
         desert::register(reg)?;
         insects::register(reg)?;
+        feeder::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
         equipment::register(reg)?;
