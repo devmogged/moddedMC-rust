@@ -43,7 +43,7 @@ impl Attack {
     pub fn timers(self) -> (u64, u64, u64) {
         match self {
             Self::Bite => (12, 20, 24),
-            Self::DoubleBite => (16, 28, 80),
+            Self::DoubleBite => (20, 28, 80),
             Self::SlashGrab => (40, 40, 140),
             Self::MagmaVolley => (29, 55, magma_cooldown()),
         }
@@ -147,7 +147,7 @@ struct Running {
     strike_target: Option<i32>,
     start: u64,
     held: bool,
-    slash_hits: u8,
+    applied_hits: u8,
     rider: Option<i32>,
     first_hits: Vec<i32>,
 }
@@ -252,7 +252,7 @@ impl Abilities {
             strike_target: None,
             start: now,
             held: false,
-            slash_hits: 0,
+            applied_hits: 0,
             rider: None,
             first_hits: Vec::new(),
         });
@@ -406,7 +406,7 @@ impl Abilities {
             strike_target: None,
             start: now,
             held: false,
-            slash_hits: 0,
+            applied_hits: 0,
             rider: None,
             first_hits: Vec::new(),
         });
@@ -435,7 +435,7 @@ impl Abilities {
             strike_target: None,
             start: now,
             held: false,
-            slash_hits: 0,
+            applied_hits: 0,
             rider: Some(rider),
             first_hits: Vec::new(),
         });
@@ -553,24 +553,29 @@ impl Abilities {
             }
             return;
         }
+        if matches!(action.kind, Attack::Bite | Attack::DoubleBite) {
+            let damage = match action.kind {
+                Attack::Bite => configured_damage("bite", 12.0),
+                _ => configured_damage("double_bite", 15.0),
+            };
+            let outputs = bite_outputs(action.kind, age, &mut action.applied_hits);
+            for index in 0..2 {
+                if outputs & (1 << index) == 0 {
+                    continue;
+                }
+                if action.rider.is_some() {
+                    rider_bite(world, mob, damage, &mut action.first_hits, index == 1);
+                } else {
+                    ai_bite(world, mob, damage, &mut action.first_hits, index == 1);
+                }
+            }
+            if age >= action.kind.timers().0 {
+                self.running = None;
+            }
+            return;
+        }
         if let Some(rider) = action.rider {
             match (action.kind, age) {
-                (Attack::Bite, 5) => {
-                    rider_bite(
-                        world,
-                        mob,
-                        configured_damage("bite", 12.0),
-                        &mut action.first_hits,
-                        false,
-                    );
-                }
-                (Attack::DoubleBite, 4 | 11) => rider_bite(
-                    world,
-                    mob,
-                    configured_damage("double_bite", 15.0),
-                    &mut action.first_hits,
-                    age == 11,
-                ),
                 (Attack::MagmaVolley, age) if volley_due(age) => {
                     self.shots.extend(volley(world, mob, Some(rider)));
                     crate::audio::volley(world, mob);
@@ -583,22 +588,6 @@ impl Abilities {
             return;
         }
         match (action.kind, age) {
-            (Attack::Bite, 5) => melee(
-                world,
-                mob,
-                action.target,
-                configured_damage("bite", 12.0),
-                4.5,
-                false,
-            ),
-            (Attack::DoubleBite, 4 | 11) => melee(
-                world,
-                mob,
-                action.target,
-                configured_damage("double_bite", 15.0),
-                4.75,
-                age == 11,
-            ),
             (Attack::MagmaVolley, age) if volley_due(age) => {
                 let shots = volley(world, mob, None);
                 if !shots.is_empty() {
@@ -656,6 +645,31 @@ fn rider_timers(kind: Attack) -> (u64, u64) {
     }
 }
 
+// Bite emits once during its active section; Double Bite emits each
+// outstanding output during startup, then has four ticks of recovery.
+fn bite_outputs(kind: Attack, age: u64, applied: &mut u8) -> u8 {
+    let due = match kind {
+        Attack::Bite if (5..7).contains(&age) => 1,
+        Attack::DoubleBite if (4..16).contains(&age) => {
+            if age >= 11 {
+                3
+            } else {
+                1
+            }
+        }
+        _ => 0,
+    };
+    let pending = due & !*applied;
+    *applied |= pending;
+    pending
+}
+
+fn melee_candidate(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
+    enemy(world, mob, target)
+        && !village_defender(target.type_id())
+        && target.is_attackable() == Some(true)
+}
+
 fn rider_bite(
     world: World<'_>,
     mob: Entity<'_>,
@@ -663,61 +677,52 @@ fn rider_bite(
     first_hits: &mut Vec<i32>,
     repeat: bool,
 ) {
-    let (Some(entities), Some(ai), Some(mobs), Some(view)) =
-        (ENTITIES.get(), MOB_AI.get(), MOBS.get(), mob.view())
-    else {
+    let (Some(entities), Some(body), Some(view)) = (ENTITIES.get(), mob.body(), mob.view()) else {
         return;
     };
     let (sin, cos) = f64::from(view.body_yaw).to_radians().sin_cos();
     let range = if view.on_ground { 4.0 } else { 4.6 };
     // CindervaneBiteAbility.selectTargets: body-forward swept box, using the released width.
-    let origin = add(view.position, [-sin * 5.875, 1.3, cos * 5.875]);
+    let forward = 5.0 + (body.max[0] - body.min[0]) * 0.35;
+    let height = (body.max[1] - body.min[1]) * 0.52;
+    let origin = add(view.position, [-sin * forward, height, cos * forward]);
     let end = add(origin, [-sin * range, 0.0, cos * range]);
     let min = std::array::from_fn(|i| origin[i].min(end[i]) - range);
     let max = std::array::from_fn(|i| origin[i].max(end[i]) + range);
     crate::debug::ability_box(world, mob, min, max, 0xFF5533);
     for id in entities.entities_in(world, min, max, mob.id()) {
         entities.with_entity(world, id, |target| {
-            if !enemy(world, mob, target) {
-                return;
-            }
-            if repeat && first_hits.contains(&id) {
-                mobs.reset_hurt_cooldown(target);
-            }
-            if ai.attack(
-                world,
-                mob,
-                id,
-                damage * crate::hunger::melee_multiplier(mob),
-            ) && !repeat
-            {
-                first_hits.push(id);
-            }
-            if let Some(at) = target.view() {
-                target.change(&EntityChange {
-                    mask: SET_MOTION,
-                    motion: add(
-                        at.motion,
-                        [
-                            -sin * 0.3,
-                            if view.on_ground { 0.05 } else { 0.15 },
-                            cos * 0.3,
-                        ],
-                    ),
-                    ..EntityChange::default()
-                });
+            if melee_candidate(world, mob, target) {
+                bite_hit(world, mob, target, damage, first_hits, repeat);
             }
         });
     }
 }
 
+fn look(yaw: f32, pitch: f32) -> [f64; 3] {
+    let (sy, cy) = f64::from(yaw).to_radians().sin_cos();
+    let (sp, cp) = f64::from(pitch).to_radians().sin_cos();
+    [-sy * cp, -sp, cy * cp]
+}
+
+fn slash_point(
+    position: [f64; 3],
+    yaw: f32,
+    pitch: f32,
+    side: f64,
+    forward: f64,
+    height: f64,
+) -> [f64; 3] {
+    let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
+    add(
+        add(position, [-cos * side, height, -sin * side]),
+        look(yaw, pitch).map(|v| v * forward),
+    )
+}
+
 fn rider_grab_candidate(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
     let (entities, mobs, view) = (ENTITIES.get()?, MOBS.get()?, mob.view()?);
-    let (sin, cos) = f64::from(view.yaw).to_radians().sin_cos();
-    let center = add(
-        view.position,
-        [-sin * 5.25 - cos * 1.6, 1.15, cos * 5.25 - sin * 1.6],
-    );
+    let center = slash_point(view.position, view.yaw, view.pitch, 1.6, 5.25, 1.15);
     let width =
         crate::dragon_config::extra("cindervane", "slash_grab_max_target_width", 4.3).max(0.1);
     let height =
@@ -735,7 +740,7 @@ fn rider_grab_candidate(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
                 .with_entity(world, id, |target| {
                     let body = target.body()?;
                     let at = target.view()?;
-                    (enemy(world, mob, target)
+                    (melee_candidate(world, mob, target)
                         && target.vehicle().is_none()
                         && mobs.passengers(target).is_empty()
                         && !mobs
@@ -756,10 +761,9 @@ fn hold_rider_grab(world: World<'_>, mob: Entity<'_>, id: i32) {
     let (Some(entities), Some(view)) = (ENTITIES.get(), mob.view()) else {
         return;
     };
-    let (sin, cos) = f64::from(view.yaw).to_radians().sin_cos();
     // Java holdGrabbedTarget uses the controlling owner's animated locator, with this
     // neutral anchor when a fresh sample is unavailable.
-    let fallback = add(view.position, [-cos * 1.2 - sin, 1.0, -sin * 1.2 + cos]);
+    let fallback = slash_point(view.position, view.yaw, view.pitch, 1.2, 1.0, 1.0);
     let hold = grab_bone(mob).unwrap_or(fallback);
     entities.with_entity(world, id, |target| {
         if let Some(at) = target.view() {
@@ -819,16 +823,16 @@ fn tick_slash(world: World<'_>, mob: Entity<'_>, action: &mut Running, age: u64)
     } else {
         action.strike_target.unwrap_or(-1)
     };
-    if age >= hit && action.slash_hits & 1 == 0 {
+    if age >= hit && action.applied_hits & 1 == 0 {
         rider_slash(
             world,
             mob,
             primary,
             configured_damage("slash_grab_hit1", 5.0),
         );
-        action.slash_hits |= 1;
+        action.applied_hits |= 1;
     }
-    if age >= dismount && action.slash_hits & 2 == 0 {
+    if age >= dismount && action.applied_hits & 2 == 0 {
         rider_slash(
             world,
             mob,
@@ -847,14 +851,14 @@ fn tick_slash(world: World<'_>, mob: Entity<'_>, action: &mut Running, age: u64)
             });
         }
         action.held = false;
-        action.slash_hits |= 2;
+        action.applied_hits |= 2;
     }
 }
 
 fn rider_slash(world: World<'_>, mob: Entity<'_>, primary: i32, damage: f32) {
     if let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get()) {
         entities.with_entity(world, primary, |target| {
-            if enemy(world, mob, target) {
+            if enemy(world, mob, target) && !village_defender(target.type_id()) {
                 ai.attack(
                     world,
                     mob,
@@ -1170,55 +1174,79 @@ fn fire_crash(world: World<'_>, mob: Entity<'_>, pos: [f64; 3]) {
     terrain::crash_ignite(world, pos);
 }
 
-fn melee(world: World<'_>, mob: Entity<'_>, id: i32, damage: f32, reach: f64, repeat: bool) {
-    let (Some(ai), Some(mobs), Some(entities), Some(view)) =
-        (MOB_AI.get(), MOBS.get(), ENTITIES.get(), mob.view())
-    else {
+fn ai_bite(
+    world: World<'_>,
+    mob: Entity<'_>,
+    damage: f32,
+    first_hits: &mut Vec<i32>,
+    repeat: bool,
+) {
+    let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get()) else {
         return;
     };
-    entities.with_entity(world, id, |target| {
-        let (Some(at), Some(body)) = (target.view(), target.body()) else {
-            return;
-        };
-        let gap = length_squared(offset(at.position, view.position)).sqrt()
-            - (2.5 + body.max[0] - body.min[0]) * 0.5;
-        if !enemy(world, mob, target) || gap > reach {
-            return;
-        }
-        if repeat {
-            mobs.reset_hurt_cooldown(target);
-        }
-        if ai.attack(
-            world,
-            mob,
-            id,
-            damage * crate::hunger::melee_multiplier(mob),
-        ) {
-            let angle = f64::from(view.yaw).to_radians();
-            target.change(&EntityChange {
-                mask: SET_MOTION,
-                motion: add(at.motion, [-angle.sin() * 0.3, 0.05, angle.cos() * 0.3]),
-                ..EntityChange::default()
-            });
-        }
-    });
+    // The release resolves the current AI target at each output tick,
+    // including after it moves out of the initial selection range.
+    if let Some(id) = ai.target(mob) {
+        entities.with_entity(world, id, |target| {
+            bite_hit(world, mob, target, damage, first_hits, repeat);
+        });
+    }
+}
+
+fn bite_hit(
+    world: World<'_>,
+    mob: Entity<'_>,
+    target: Entity<'_>,
+    damage: f32,
+    first_hits: &mut Vec<i32>,
+    repeat: bool,
+) {
+    let (Some(ai), Some(mobs), Some(view)) = (MOB_AI.get(), MOBS.get(), mob.view()) else {
+        return;
+    };
+    if !enemy(world, mob, target) || village_defender(target.type_id()) {
+        return;
+    }
+    let id = target.id();
+    if repeat && first_hits.contains(&id) {
+        mobs.reset_hurt_cooldown(target);
+    }
+    if ai.attack(
+        world,
+        mob,
+        id,
+        damage * crate::hunger::melee_multiplier(mob),
+    ) && !repeat
+    {
+        first_hits.push(id);
+    }
+    // Java applies the push even when damage is rejected.
+    if let Some(at) = target.view() {
+        let [x, _, z] = look(view.yaw, view.pitch);
+        target.change(&EntityChange {
+            mask: SET_MOTION,
+            motion: add(
+                at.motion,
+                [x * 0.3, if view.on_ground { 0.05 } else { 0.15 }, z * 0.3],
+            ),
+            ..EntityChange::default()
+        });
+    }
 }
 
 fn strike_alive(world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
     ENTITIES.get().is_some_and(|entities| {
         entities.with_entity(world, id, |target| {
-            enemy(world, mob, target) && target.vehicle().is_none()
+            enemy(world, mob, target)
+                && !village_defender(target.type_id())
+                && target.vehicle().is_none()
         }) == Some(true)
     })
 }
 
 fn strike_candidate(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
     let (entities, view) = (ENTITIES.get()?, mob.view()?);
-    let (sin, cos) = f64::from(view.yaw).to_radians().sin_cos();
-    let center = add(
-        view.position,
-        [-sin * 5.25 - cos * 1.6, 1.15, cos * 5.25 - sin * 1.6],
-    );
+    let center = slash_point(view.position, view.yaw, view.pitch, 1.6, 5.25, 1.15);
     entities
         .entities_in(
             world,
@@ -1231,7 +1259,7 @@ fn strike_candidate(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
             entities
                 .with_entity(world, id, |target| {
                     let at = target.view()?;
-                    (enemy(world, mob, target) && target.vehicle().is_none())
+                    (melee_candidate(world, mob, target) && target.vehicle().is_none())
                         .then_some((id, length_squared(offset(at.position, center))))
                 })
                 .flatten()
@@ -1244,11 +1272,7 @@ fn slash(world: World<'_>, mob: Entity<'_>, primary: i32, damage: f32) {
     let (Some(ai), Some(entities), Some(view)) = (MOB_AI.get(), ENTITIES.get(), mob.view()) else {
         return;
     };
-    let (sin, cos) = f64::from(view.yaw).to_radians().sin_cos();
-    let center = add(
-        view.position,
-        [-sin * 5.25 - cos * 1.6, 1.15, cos * 5.25 - sin * 1.6],
-    );
+    let center = slash_point(view.position, view.yaw, view.pitch, 1.6, 5.25, 1.15);
     for id in entities.entities_in(
         world,
         add(center, [-3.0; 3]),
@@ -1259,7 +1283,7 @@ fn slash(world: World<'_>, mob: Entity<'_>, primary: i32, damage: f32) {
             continue;
         }
         entities.with_entity(world, id, |target| {
-            if !enemy(world, mob, target) || target.vehicle().is_some() {
+            if !melee_candidate(world, mob, target) || target.vehicle().is_some() {
                 return;
             }
             ai.attack(
@@ -1289,6 +1313,38 @@ pub fn effects(world: World<'_>, mob: Entity<'_>, shots: &mut Vec<Shot>, fire: b
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bite_outputs_are_once_only_and_double_bite_has_recovery() {
+        let mut applied = 0;
+        assert_eq!(bite_outputs(Attack::Bite, 4, &mut applied), 0);
+        assert_eq!(bite_outputs(Attack::Bite, 6, &mut applied), 1);
+        assert_eq!(bite_outputs(Attack::Bite, 6, &mut applied), 0);
+        assert_eq!(bite_outputs(Attack::Bite, 7, &mut 0), 0);
+        let mut applied = 0;
+        assert_eq!(bite_outputs(Attack::DoubleBite, 3, &mut applied), 0);
+        assert_eq!(bite_outputs(Attack::DoubleBite, 4, &mut applied), 1);
+        assert_eq!(bite_outputs(Attack::DoubleBite, 10, &mut applied), 0);
+        assert_eq!(bite_outputs(Attack::DoubleBite, 11, &mut applied), 2);
+        assert_eq!(bite_outputs(Attack::DoubleBite, 15, &mut applied), 0);
+        assert_eq!(bite_outputs(Attack::DoubleBite, 12, &mut 0), 3);
+        assert_eq!(bite_outputs(Attack::DoubleBite, 16, &mut 0), 0);
+        assert_eq!(Attack::DoubleBite.timers().0, 20);
+        assert_eq!(rider_timers(Attack::DoubleBite).0, 20);
+    }
+
+    #[test]
+    fn slash_search_and_fallback_follow_pitch() {
+        let origin = [10.0, 20.0, 30.0];
+        let flat = slash_point(origin, 0.0, 0.0, 1.6, 5.25, 1.15);
+        assert_eq!(flat, [8.4, 21.15, 35.25]);
+        let down = slash_point(origin, 0.0, 30.0, 1.6, 5.25, 1.15);
+        assert!((down[1] - (21.15 - 2.625)).abs() < 1e-9);
+        assert!(down[2] < flat[2]);
+        let up = slash_point(origin, 90.0, -30.0, 1.2, 1.0, 1.0);
+        assert!((up[1] - 21.5).abs() < 1e-9);
+        assert!((up[2] - 28.8).abs() < 1e-9);
+    }
 
     #[test]
     fn volley_bursts_and_shared_major_lock_have_release_boundaries() {

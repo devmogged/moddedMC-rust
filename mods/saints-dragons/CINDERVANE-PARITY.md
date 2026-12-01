@@ -80,3 +80,29 @@ Source: `DragonAiCombatPacingComponent.java:41-103`,
 `CindervaneFireballMouthRenderer.java:28-80`.
 Regression: `abilities::tests::volley_bursts_and_shared_major_lock_have_release_boundaries`,
 `magma_volley_uses_release_mouth_offsets_and_downward_velocity`.
+
+## Bite and Slash Grab output
+
+- [x] Bite emits once in its two-tick active section; Double Bite emits at
+  ages 4 and 11 during startup and retains all four recovery ticks in AI and
+  rider modes. A repeated callback cannot emit another hit.
+- [x] AI bites resolve the current hostile target at each output without
+  an extra range veto. Only a target successfully damaged by the first
+  bite has its hurt cooldown reset on the second. Both modes apply the
+  released look-directed push even if damage is rejected.
+- [x] Rider sweep uses actual body dimensions; Slash Grab strike search,
+  grab search and fallback hold use the pitched look direction. Melee
+  damage and grabs exclude village defenders.
+- [ ] Live: check both bite outputs and recovery, a target retreating or
+  changing during Double Bite, first-hit immunity, and pitched rider
+  sweeps/grabs with a protected village defender nearby. Verify that the
+  native attack result and motion match the release. Ground contact is
+  still used as the available proxy for the flight-dependent bite variant.
+
+Source: `CindervaneBiteAbility.java:33-43,63-131`,
+`CindervaneDoubleBiteAbility.java:23-39,64-98`,
+`DragonMeleeGeometry.java:34-55,91-118`,
+`CindervaneSlashGrabAbility.java:164-221,287-307`,
+`DragonEntity.java:2425-2448`.
+Regression: `abilities::tests::bite_outputs_are_once_only_and_double_bite_has_recovery`,
+`abilities::tests::slash_search_and_fallback_follow_pitch`.
