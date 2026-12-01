@@ -9,7 +9,7 @@ use uuid::Uuid;
 use super::block::{wait, world_for};
 use super::{Edit, ReplayError, Storage, Target, valid_dimension};
 
-pub(super) fn encode(dimension: &str, id: Uuid, record: &NbtCompound) -> Option<Vec<u8>> {
+pub(crate) fn encode(dimension: &str, id: Uuid, record: &NbtCompound) -> Option<Vec<u8>> {
     if !valid_dimension(dimension)
         || record.get_uuid("UUID") != Some(id)
         || record.get_string("id")?.is_empty()
@@ -33,6 +33,67 @@ pub(super) fn decode(id: Uuid, bytes: &[u8]) -> Option<(String, NbtCompound)> {
 pub struct EntityStorage<'a> {
     pub server: &'a Server,
     pub root: &'a Path,
+}
+
+/// A live root record, with its lifecycle and mutation fences held by the caller.
+pub struct LiveEntityStorage<'a, 'g> {
+    pub server: &'a Server,
+    pub world: &'a pumpkin_core::world::World,
+    pub gate: &'g tokio::sync::MutexGuard<'a, ()>,
+    pub pos: pumpkin_util::math::vector2::Vector2<i32>,
+    pub id: Uuid,
+    pub dimension: String,
+}
+
+impl Storage for LiveEntityStorage<'_, '_> {
+    fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+        match target {
+            Target::Player(_) => {
+                super::player::PlayerStorage(&self.server.player_data_storage).read(target)
+            }
+            Target::Entity(id) if *id == self.id => {
+                let record = self
+                    .world
+                    .checkpointed_root_record(self.gate, self.pos, *id)
+                    .map_err(|_| ReplayError::Unavailable)?;
+                record
+                    .as_ref()
+                    .map(|record| encode(&self.dimension, *id, record).ok_or(ReplayError::Stale))
+                    .transpose()
+            }
+            _ => Err(ReplayError::Unavailable),
+        }
+    }
+
+    fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError> {
+        if matches!(edit.target, Target::Player(_)) {
+            return super::player::PlayerStorage(&self.server.player_data_storage).apply(edit);
+        }
+        if edit.target != Target::Entity(self.id) {
+            return Err(ReplayError::Unavailable);
+        }
+        let parse = |image: &Option<Vec<u8>>| {
+            let (dimension, record) = decode(self.id, image.as_deref()?)?;
+            (dimension == self.dimension).then_some(record)
+        };
+        let before = parse(&edit.before).ok_or(ReplayError::Stale)?;
+        let after = edit
+            .after
+            .as_ref()
+            .map(|_| parse(&edit.after).ok_or(ReplayError::Stale))
+            .transpose()?;
+        wait(
+            self.server,
+            self.world.replace_checkpointed_root_record(
+                self.gate,
+                self.pos,
+                self.id,
+                &before,
+                after.as_ref(),
+            ),
+        )
+        .map_err(|_| ReplayError::Unavailable)
+    }
 }
 
 impl Storage for EntityStorage<'_> {
