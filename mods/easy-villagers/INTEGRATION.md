@@ -170,3 +170,44 @@ persisted contents and their one-shot withdrawal after restart.
 Do not report exact Java-mod parity or runtime verification until the new
 source passes targeted Cargo and the corresponding survival scenarios. Avoid
 other agents' build/runtime processes and working-tree changes.
+
+## Automation and lifecycle coverage (2026-12-01, static wave)
+
+Cross-checked the seven source capability registrations in
+`ModTileEntities.java:47–53` and each tile entity's handler construction in the
+cached 1.1.49 release. Faces are ignored by the source. The native host still
+registers a rejecting input callback on output-only/manual machines to prevent
+the physical barrel stand-in from becoming an unintended vanilla inventory.
+An extraction hopper normally pulls from the block above it; side-facing
+insertion is tested separately. No claim is made that a vanilla hopper can
+pull horizontally.
+
+| Machine | Source automation and progression | Authored scenario / static regression | Runtime check still required |
+| --- | --- | --- | --- |
+| Auto Trader | Any face, 4 input / 4 output; one trade per 20 ticks; input, uses, XP and full result commit together; matching workstation restocks after 1,200–3,599 ticks. | `utility-automation` (top + west inputs, full receiving hopper, unblock one slot, bottom output, restart); `auto-trader*`; trading full-output rollback tests. | Run all three auto-trader fixtures and automation; fill all four station output slots, verify a fifth trade does not spend inputs or increment uses/XP, drain one slot, verify exactly one retry and restart. |
+| Trader | No item capability; manual trade and matching-workstation restock; novice profession assignment; full demand pricing. | `utility-trader-survival` now checks blocked top input and bottom extraction, two manual offers, XP/level/gossip after release. | Verify diamond remains in upper hopper, both output items reach player, restart and restored XP/level/gossip. Real merchant menu, fresh career offers, Hero discount and dynamic POI registry remain host dependencies. |
+| Breeder | 4 food-only inputs / 4 capsule outputs; two adult residents installed manually; 24 nutrition per baby, every 1,200 game ticks; transaction aborts when output full. | `utility-breeder-farmer` manual birth plus west hopper food, invalid stone rejection, lower capsule output and restart; expanded full-bank rollback/reload regression. | Verify exact food consumption, unique baby UUID and Age -24000 before aging, no food/parent loss while output full, next scheduled cycle after freeing one slot, and hopper capsule persistence. |
+| Incubator | 4 capsule inputs / 4 capsule outputs, +2 age per baby tick and >20 adult threshold; finished adult waits in resident slot when output full. | `utility-incubator`, `utility-automation` now uses a real hopper menu, stone rejection and lower output; full-bank/reload regression. | Verify actual hopper insertion through menu, stone rejection, advance baby to adult, full-output wait and retry after restart, same UUID on release. |
+| Converter | 4 typed inputs / 4 capsule outputs, one apple + one weakness-component carrier + one capsule; 6,180 ticks to finalization, online owner and free output required. | `utility-converter-iron`, `utility-automation` now routes the capsule through a real hopper menu and uses long-weakness tipped arrows; regression covers distinct ingredient consumption, offline/full output/restart. | Verify hopper menu slot 32 transfer, pending ownerless cure at 6,180, empty-hand ownership claim, exactly one cure, one arrow retained, original UUID/XP and owner gossip, no repeat after restart. |
+| Farmer | 4 output-only slots; seed installed manually; crop grows without resident, harvest needs adult farmer; 1 in 10 chance per 20 ticks; source discards newly generated overflow and resets. | `utility-breeder-farmer`, `utility-automation` checks blocked seed hopper and harvested wheat; full/partial output cycle regressions. | Verify seed remains in feeder, correct farmer profession and crop reset, full bank retains existing contents, next harvest only after new growth. Datapack crop tags/loot and blacklist configuration require host support. |
+| Iron Farm | 4 output-only slots; any resident advances 4,800-tick timer; source commits fitting golem loot and resets even when bank full. | `utility-converter-iron` now covers rejected top input, lower iron output and restart; full/partial bank regressions. | Verify 3–5 ingots per cycle, 0–2 poppies, stone feeder unchanged, existing full bank unchanged and timer reset, no retroactive loot after restart. Datapack golem loot evaluation requires host support. |
+| Inventory Viewer | Eight ordinary inventory slots available on all faces, armor excluded; resident age is frozen; no hopper install of a resident. | `utility-inventory-viewer` now tests full player inventory retry, side hopper boots in ordinary slot, lower hopper extraction, retained helmet, UUID and equipment after restart/release. | Verify all extracted stacks exactly (7 diamonds, 2 carrots, 1 boots), helmet never extracted, released UUID and equipment match. Editable GUI, dynamic equipment registry, live menu invalidation require host support. |
+
+For every machine with a full destination, verify the receiving hopper cannot
+void the source item, then free a slot and verify the same component-bearing
+stack is transferred exactly once. Breeder, incubator, converter and trader
+transactions retain inputs/residents and all existing outputs until a complete
+result fits. Farmer and Iron Farm intentionally match the source's different
+rule: only *newly generated* overflow is discarded; no already stored output
+is overwritten. The player withdrawal path retains entire stacks if inventory
+space is insufficient.
+
+All fixtures in this section are authored and statically reviewed, not executed.
+The coordinator must run the exact-commit locked crate test and Clippy,
+package the verified binary, and run scenarios on fresh dedicated ports.
+For all eight machines, also test breaking/replacing an occupied station,
+unload/reload and concurrent player/hopper transfers; verify each resident
+UUID and item component/count on the authoritative destination. The generic
+durable cross-participant journal and unloaded UUID ledger are still required
+for guarantees against arbitrary process termination. Real-client animations,
+sounds and original interactive screens remain separate acceptance checks.
