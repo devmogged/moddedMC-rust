@@ -1,73 +1,65 @@
-# Ordered swept hit, shielded target, embedded bolt restart and survival pickup.
+# Ordered swept hit, shielded target, exact embedded bolt restart and survival pickup.
 mods target\mods\siege-weapons.mmc
 start
 botstart tester
 await 15 \[bot\] joined as tester
 cmd gamemode creative tester
 await 15 Set tester's game mode to Creative Mode
-cmd tp tester 1025.5 302 1023.5 0 40
-await 15 \[bot\] teleported to .*1025\.5.*302\.0.*1023\.5
-cmd forceload add 1020 1020
-await 15 Marked chunk \[63, 63\]
-cmd forceload add 1020 1030
-await 15 Marked chunk \[63, 64\]
-cmd forceload add 1030 1020
-await 15 Marked chunk \[64, 63\]
-cmd forceload add 1030 1030
+cmd tp tester 1029.5 302 1027.5 0 40
+await 15 \[bot\] teleported to .*1029\.5.*302\.0.*1027\.5
+# Keep the fixture and both targets inside one loaded chunk.
+cmd forceload add 1024 1024
 await 15 Marked chunk \[64, 64\]
-await-cmd 60 ^Test passed$ && execute if loaded 1020 299 1020 if loaded 1020 299 1030 if loaded 1030 299 1020 if loaded 1030 299 1030
-cmd fill 1020 299 1020 1030 299 1030 minecraft:stone
+await-cmd 60 ^Test passed$ && execute if loaded 1024 299 1024 if loaded 1034 299 1034
+cmd fill 1024 299 1024 1034 299 1034 minecraft:stone
 await 30 Successfully filled|No blocks were filled
-await-cmd 15 ^Test passed$ && execute if block 1020 299 1020 minecraft:stone if block 1020 299 1030 minecraft:stone if block 1030 299 1020 minecraft:stone if block 1030 299 1030 minecraft:stone if block 1025 299 1025 minecraft:stone if block 1025 299 1023 minecraft:stone
-cmd fill 1020 300 1020 1030 306 1030 minecraft:air
+await-cmd 15 ^Test passed$ && execute if block 1024 299 1024 minecraft:stone if block 1034 299 1034 minecraft:stone if block 1029 299 1029 minecraft:stone if block 1029 299 1027 minecraft:stone
+cmd fill 1024 300 1024 1034 306 1034 minecraft:air
 await 30 Successfully filled|No blocks were filled
-cmd tp tester 1025.5 300 1023.5 0 40
-await 15 \[bot\] teleported to .*1025\.5.*300\.0.*1023\.5
+await-cmd 15 ^Test passed$ && execute if block 1029 300 1029 minecraft:air unless entity @e[type=minecraft:interaction,x=1029.5,y=300,z=1029.5,distance=..0.5]
+cmd tp tester 1029.5 300 1027.5 0 40
+await 15 \[bot\] teleported to .*1029\.5.*300\.0.*1027\.5
 cmd gamemode survival tester
 await 15 Set tester's game mode to Survival Mode
 cmd item replace entity tester weapon.mainhand with siegeweapons:ballista_item
 await 15 Replaced a slot on tester with \[Ballista\]
-wait 1
-bot use 1025 299 1025 up
+await-cmd 15 Found 1 matching item && clear tester siegeweapons:ballista_item 0
+bot use 1029 299 1029 up
 await 15 Siege vehicle placed
 await-cmd 15 No items were found && clear tester siegeweapons:ballista_item 0
-bot use-entity interaction 1025.5 300 1025.5 main
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:interaction,x=1029.5,y=300,z=1029.5,distance=..0.5]
+cmd tag @e[type=minecraft:interaction,x=1029.5,y=300,z=1029.5,distance=..0.5] add siege_ballista_probe
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:interaction,tag=siege_ballista_probe]
+bot use-entity interaction 1029.5 300 1029.5 main
 await 15 Mounted\.
 bot look 0 0
 # Placement starts already drawn in the pinned release.
 cmd item replace entity tester weapon.mainhand with siegeweapons:ballista_projectile_item
 await 15 Replaced a slot on tester with \[Ballista Bolt\]
-wait 0.5
+await-cmd 15 Found 1 matching item && clear tester siegeweapons:ballista_projectile_item 0
 bot use-item main
 await 15 Ammunition loaded\.
 await-cmd 15 No items were found && clear tester siegeweapons:ballista_projectile_item 0
-cmd fill 1025 300 1028 1025 302 1028 minecraft:stone
+cmd fill 1029 300 1032 1029 302 1032 minecraft:stone
 await 15 Successfully filled|No blocks were filled
-await-cmd 15 ^Test passed$ && execute if block 1025 300 1028 minecraft:stone if block 1025 301 1028 minecraft:stone if block 1025 302 1028 minecraft:stone
-cmd summon minecraft:cow 1025.5 300 1027 {NoAI:1b,PersistenceRequired:1b}
+await-cmd 15 ^Test passed$ && execute if block 1029 300 1032 minecraft:stone if block 1029 301 1032 minecraft:stone if block 1029 302 1032 minecraft:stone
+cmd summon minecraft:cow 1029.5 300 1031 {NoAI:1b,PersistenceRequired:1b,Tags:["siege_front_target"]}
 await 15 Summoned new Cow
-cmd summon minecraft:cow 1025.5 300 1029.5 {NoAI:1b,PersistenceRequired:1b}
+cmd summon minecraft:cow 1029.5 300 1033.5 {NoAI:1b,PersistenceRequired:1b,Tags:["siege_shielded_target"]}
 await 15 Summoned new Cow
-wait 0.5
-bot expect entity minecraft:cow near 1025.5 300 1027 within 0.5 count 1
-await 15 \[bot\] expect entity ok
-bot expect entity minecraft:cow near 1025.5 300 1029.5 within 0.5 count 1
-await 15 \[bot\] expect entity ok
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,tag=siege_front_target]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,tag=siege_shielded_target]
 bot look 0 0
 bot input jump
-# Keep the trigger held until the first shot has time to finish.
-wait 3
+# Wait for the actual impact; do not advance based on a wall-clock estimate.
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:interaction,tag=!siege_ballista_probe,x=1029.5,y=301.3,z=1031.95,distance=..0.5]
 bot input none
-wait 2
-bot expect entity minecraft:cow near 1025.5 300 1027 within 0.5 count 0
-wait 0.5
-expect \[bot\] expect entity ok
-bot expect entity minecraft:cow near 1025.5 300 1029.5 within 0.5 count 1
-wait 0.5
-expect \[bot\] expect entity ok
-bot expect entity minecraft:interaction near 1025.5 301.3 1027.95 within 0.5 count 1
-wait 0.5
-expect \[bot\] expect entity ok
+cmd tag @e[type=minecraft:interaction,tag=!siege_ballista_probe,x=1029.5,y=301.3,z=1031.95,distance=..0.5] add siege_embedded_bolt
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:interaction,tag=siege_embedded_bolt]
+await-cmd 15 ^Test passed$ && execute unless entity @e[type=minecraft:cow,tag=siege_front_target]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,tag=siege_shielded_target]
+bot expect entity minecraft:interaction near 1029.5 301.3 1031.95 within 0.5 count 1
+await 15 \[bot\] expect entity ok
 # A fired weapon must redraw for 100 authoritative ticks before another bolt.
 bot input jump
 await 30 Siege weapon ready for ammunition\.
@@ -77,18 +69,18 @@ stop
 start
 cmd forceload add 1024 1024
 botstart tester
-wait 4
-cmd tp tester 1025.5 300 1023.5
-wait 1
-bot expect entity minecraft:interaction near 1025.5 301.3 1027.95 within 0.5 count 1
-wait 0.5
-expect \[bot\] expect entity ok
+await 15 \[bot\] joined as tester
+cmd tp tester 1029.5 300 1027.5
+await 15 \[bot\] teleported to .*1029\.5.*300\.0.*1027\.5
+await-cmd 60 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:interaction,tag=siege_embedded_bolt,x=1029.5,y=301.3,z=1031.95,distance=..0.5]
+bot expect entity minecraft:interaction near 1029.5 301.3 1031.95 within 0.5 count 1
+await 15 \[bot\] expect entity ok
 await-cmd 15 No items were found && clear tester siegeweapons:ballista_projectile_item 0
-cmd tp tester 1025.5 300 1027.5
-await 15 \[bot\] teleported to .*1025\.5.*300\.0.*1027\.5
+cmd tp tester 1029.5 300 1031.5
+await 15 \[bot\] teleported to .*1029\.5.*300\.0.*1031\.5
 await-cmd 15 Found 1 matching item && clear tester siegeweapons:ballista_projectile_item 0
-bot expect entity minecraft:interaction near 1025.5 301.3 1027.95 within 0.5 count 0
-wait 0.5
-expect \[bot\] expect entity ok
+await-cmd 15 ^Test passed$ && execute unless entity @e[type=minecraft:interaction,tag=siege_embedded_bolt]
+bot expect entity minecraft:interaction near 1029.5 301.3 1031.95 within 0.5 count 0
+await 15 \[bot\] expect entity ok
 bot quit
 stop

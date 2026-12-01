@@ -89,19 +89,116 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     replace_trade_offers,
     movement_collided,
     step_controlled_projectile_hit: crate::entities::step_controlled_projectile_hit,
+    age,
+    set_age,
+    love_ticks,
+    set_love_ticks,
+    is_breeding_food,
 };
+
+unsafe extern "C" fn age(raw: EntityRef, out: *mut i32) -> bool {
+    if out.is_null() {
+        return false;
+    }
+    // SAFETY: the entity is borrowed for this call.
+    let Some(ageable) = (unsafe { entity(raw) })
+        .and_then(EntityBase::get_mob)
+        .and_then(|mob| mob.as_ageable())
+    else {
+        return false;
+    };
+    // SAFETY: the caller provides a writable output for this call.
+    unsafe { out.write(ageable.get_age()) };
+    true
+}
+
+unsafe extern "C" fn set_age(raw: EntityRef, age: i32) -> bool {
+    // SAFETY: the entity is borrowed for this call.
+    let Some(ageable) = (unsafe { entity(raw) })
+        .and_then(EntityBase::get_mob)
+        .and_then(|mob| mob.as_ageable())
+    else {
+        return false;
+    };
+    if age < 0 && !ageable.can_be_a_baby() {
+        return false;
+    }
+    ageable.set_age(age);
+    true
+}
+
+unsafe extern "C" fn love_ticks(raw: EntityRef, out: *mut i32) -> bool {
+    if out.is_null() {
+        return false;
+    }
+    // SAFETY: the entity is borrowed for this call.
+    let Some(animal) = (unsafe { entity(raw) })
+        .and_then(EntityBase::get_mob)
+        .and_then(|mob| mob.as_animal())
+    else {
+        return false;
+    };
+    // SAFETY: the caller provides a writable output for this call.
+    unsafe { out.write(animal.get_mob_entity().love_ticks.load(Ordering::Relaxed)) };
+    true
+}
+
+unsafe extern "C" fn set_love_ticks(raw: EntityRef, ticks: i32) -> bool {
+    if ticks < 0 {
+        return false;
+    }
+    // SAFETY: the entity is borrowed for this call.
+    let Some(animal) = (unsafe { entity(raw) })
+        .and_then(EntityBase::get_mob)
+        .and_then(|mob| mob.as_animal())
+    else {
+        return false;
+    };
+    if ticks > 0
+        && animal
+            .as_ageable()
+            .is_some_and(|ageable| ageable.get_age() != 0)
+    {
+        return false;
+    }
+    animal.get_mob_entity().set_love_ticks(ticks, None);
+    true
+}
+
+unsafe extern "C" fn is_breeding_food(raw: EntityRef, item: Str) -> bool {
+    // SAFETY: the entity and item ID are borrowed for this call.
+    let Some(animal) = (unsafe { entity(raw) })
+        .and_then(EntityBase::get_mob)
+        .and_then(|mob| mob.as_animal())
+    else {
+        return false;
+    };
+    // SAFETY: the item identifier is borrowed for the call.
+    let Some(item) = pumpkin_data::item::Item::from_registry_key(unsafe { item.str() }) else {
+        return false;
+    };
+    animal.is_food(&pumpkin_data::item_stack::ItemStack::new(1, item))
+}
 
 unsafe extern "C" fn movement_collided(raw: EntityRef) -> bool {
     // SAFETY: the entity is borrowed for this call.
-    let Some(mob) = (unsafe { entity(raw) }) else { return false };
+    let Some(mob) = (unsafe { entity(raw) }) else {
+        return false;
+    };
     let base = mob.get_entity();
     base.horizontal_collision.load(Ordering::Relaxed)
         || base.vertical_collision.load(Ordering::Relaxed)
 }
 
-unsafe extern "C" fn set_multipart_regions(raw: EntityRef, regions: *const abi::MultipartRegion, len: usize) -> bool {
+unsafe extern "C" fn set_multipart_regions(
+    raw: EntityRef,
+    regions: *const abi::MultipartRegion,
+    len: usize,
+) -> bool {
     // SAFETY: the entity and region slice are borrowed from the SDK for this call.
-    let Some(mob) = (unsafe { entity(raw) }) else { return false };
+    let Some(mob) = (unsafe { entity(raw) }) else {
+        return false;
+    };
     if registered_kind(mob).is_none() || len > 64 || (len != 0 && regions.is_null()) {
         return false;
     }
@@ -113,22 +210,36 @@ unsafe extern "C" fn set_multipart_regions(raw: EntityRef, regions: *const abi::
     };
     let mut bounds = Vec::with_capacity(len);
     for region in regions {
-        if !(0.0..=16.0).contains(&region.damage_multiplier) ||
-            !(0..3).all(|i| region.min[i].is_finite() && region.max[i].is_finite() &&
-                region.min[i] >= -64.0 && region.max[i] <= 64.0 && region.min[i] < region.max[i]) {
+        if !(0.0..=16.0).contains(&region.damage_multiplier)
+            || !(0..3).all(|i| {
+                region.min[i].is_finite()
+                    && region.max[i].is_finite()
+                    && region.min[i] >= -64.0
+                    && region.max[i] <= 64.0
+                    && region.min[i] < region.max[i]
+            })
+        {
             return false;
         }
-        bounds.push((pumpkin_util::math::boundingbox::BoundingBox {
-            min: Vector3::new(region.min[0], region.min[1], region.min[2]),
-            max: Vector3::new(region.max[0], region.max[1], region.max[2]),
-        }, region.damage_multiplier));
+        bounds.push((
+            pumpkin_util::math::boundingbox::BoundingBox {
+                min: Vector3::new(region.min[0], region.min[1], region.min[2]),
+                max: Vector3::new(region.max[0], region.max[1], region.max[2]),
+            },
+            region.damage_multiplier,
+        ));
     }
     let base = mob.get_entity();
-    let mut old = base.multipart_regions.write().unwrap_or_else(PoisonError::into_inner);
+    let mut old = base
+        .multipart_regions
+        .write()
+        .unwrap_or_else(PoisonError::into_inner);
     let changed = !old.is_empty() || !bounds.is_empty();
     *old = bounds;
     drop(old);
-    base.world.load().track_multipart_entity(base.entity_id, len != 0);
+    base.world
+        .load()
+        .track_multipart_entity(base.entity_id, len != 0);
     if changed {
         crate::player_actions::multipart_regions(mob, regions);
     }
@@ -640,7 +751,10 @@ pub fn death_name(base: &dyn EntityBase) -> Option<TextComponent> {
         return Some(name);
     }
     let (namespace, path) = kind.split_once(':')?;
-    Some(TextComponent::translate(format!("entity.{namespace}.{path}"), []))
+    Some(TextComponent::translate(
+        format!("entity.{namespace}.{path}"),
+        [],
+    ))
 }
 const STATE_KEY: &str = "state";
 
@@ -786,6 +900,19 @@ pub fn staged_fish(staged: &[Registration], kind: &str) -> bool {
                 &EntityType::PUFFERFISH,
             ]
             .contains(&mob.carrier)
+    })
+}
+
+pub fn staged_mob(staged: &[Registration], kind: &str) -> bool {
+    staged.iter().any(|mob| mob.id == kind)
+}
+
+pub fn egg_target(kind: &str) -> Option<pumpkin_core::item::items::spawn_egg::CustomEggTarget> {
+    let types = types();
+    let entry = types.get(kind)?;
+    Some(pumpkin_core::item::items::spawn_egg::CustomEggTarget {
+        kind: entry.id,
+        carrier: entry.carrier,
     })
 }
 
@@ -1181,10 +1308,13 @@ pub fn registered_kind(base: &dyn EntityBase) -> Option<&'static str> {
 }
 
 /// The registered mod kind or the explicitly supported vanilla villager.
-pub(crate) fn storage_kind(base: &dyn EntityBase) -> Option<&'static str> {
+pub fn storage_kind(base: &dyn EntityBase) -> Option<&'static str> {
     registered_kind(base).or_else(|| {
         (base.get_entity().entity_type == &EntityType::VILLAGER
-            && base.get_entity().get_custom_data(NAMESPACE, TYPE_KEY).is_none())
+            && base
+                .get_entity()
+                .get_custom_data(NAMESPACE, TYPE_KEY)
+                .is_none())
         .then_some("minecraft:villager")
     })
 }

@@ -1,0 +1,19 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "pattern":  [
+                    " P ",
+                    "IBI",
+                    "RCR"
+                ],
+    "key":  {
+                "B":  "sophisticatedbackpacks:upgrade_base",
+                "C":  "#c:chests",
+                "I":  "minecraft:iron_ingot",
+                "P":  "minecraft:piston",
+                "R":  "minecraft:redstone"
+            },
+    "result":  {
+                   "id":  "sophisticatedbackpacks:deposit_upgrade",
+                   "count":  1
+               }
+}

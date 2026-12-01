@@ -1,0 +1,157 @@
+# All four filter menus copy exact items without consuming the cursor.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1021 100 1021 1031 105 1030 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1031 99 1030 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+await Changed the block
+cmd setblock 1025 100 1026 refinedstorage:importer[facing=south]
+await Changed the block
+cmd setblock 1025 100 1024 refinedstorage:exporter[facing=north]
+await Changed the block
+cmd setblock 1026 100 1025 refinedstorage:external_storage[facing=east]
+await Changed the block
+cmd setblock 1024 100 1025 refinedstorage:detector[facing=up,powered=false]
+await Changed the block
+cmd item replace entity tester hotbar.1 with minecraft:diamond_sword[minecraft:damage=3] 1
+await Replaced a slot on tester
+bot hotbar 8
+bot use 1025 100 1026
+wait 0.5
+bot inventory-click 82 left
+wait 0.3
+bot expect cursor minecraft:diamond_sword 1
+bot inventory-click 7 left
+wait 0.3
+bot expect cursor minecraft:diamond_sword 1
+bot inventory-click 82 left
+wait 0.5
+bot expect cursor minecraft:air 0
+bot expect slot 82 minecraft:diamond_sword 1
+bot expect slot 7 minecraft:diamond_sword 1
+bot expect slot 0 minecraft:air 0
+bot inventory-close
+wait 0.5
+cmd data get block 1025 100 1026 refinedstorage_port.filters[7].components
+await following block data: .*minecraft:damage: 3
+bot use 1025 100 1024
+wait 0.5
+bot inventory-click 82 left
+wait 0.3
+bot expect cursor minecraft:diamond_sword 1
+bot inventory-click 7 left
+wait 0.3
+bot expect cursor minecraft:diamond_sword 1
+bot inventory-click 82 left
+wait 0.5
+bot expect cursor minecraft:air 0
+bot expect slot 82 minecraft:diamond_sword 1
+bot expect slot 7 minecraft:diamond_sword 1
+bot expect slot 0 minecraft:air 0
+bot inventory-close
+wait 0.5
+cmd data get block 1025 100 1024 refinedstorage_port.filters[7].components
+await following block data: .*minecraft:damage: 3
+bot use 1026 100 1025
+wait 0.5
+bot inventory-click 82 left
+wait 0.3
+bot expect cursor minecraft:diamond_sword 1
+bot inventory-click 7 left
+wait 0.3
+bot expect cursor minecraft:diamond_sword 1
+bot inventory-click 82 left
+wait 0.5
+bot expect cursor minecraft:air 0
+bot expect slot 82 minecraft:diamond_sword 1
+bot expect slot 7 minecraft:diamond_sword 1
+bot expect slot 0 minecraft:air 0
+bot inventory-close
+wait 0.5
+cmd data get block 1026 100 1025 refinedstorage_external.filters[7].components
+await following block data: .*minecraft:damage: 3
+bot use 1024 100 1025
+wait 0.5
+bot inventory-click 82 left
+wait 0.3
+bot expect cursor minecraft:diamond_sword 1
+bot inventory-click 0 left
+wait 0.3
+bot expect cursor minecraft:diamond_sword 1
+bot inventory-click 82 left
+wait 0.5
+bot expect cursor minecraft:air 0
+bot expect slot 82 minecraft:diamond_sword 1
+bot expect slot 0 minecraft:diamond_sword 1
+bot inventory-close
+wait 0.5
+cmd data get block 1024 100 1025 refinedstorage_detector.filter.components
+await following block data: .*minecraft:damage: 3
+cmd data get entity tester Inventory
+await tester has the following entity data: .*Slot: 1b.*minecraft:damage: 3.*count: 1.*minecraft:diamond_sword
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+bot hotbar 8
+cmd data get block 1025 100 1026 refinedstorage_port.filters[7].components
+await following block data: .*minecraft:damage: 3
+bot use 1025 100 1026
+wait 0.5
+bot expect slot 7 minecraft:diamond_sword 1
+bot expect slot 0 minecraft:air 0
+bot inventory-click 7 left
+wait 0.5
+bot expect slot 7 minecraft:air 0
+bot inventory-close
+wait 0.5
+cmd data get block 1025 100 1024 refinedstorage_port.filters[7].components
+await following block data: .*minecraft:damage: 3
+bot use 1025 100 1024
+wait 0.5
+bot expect slot 7 minecraft:diamond_sword 1
+bot expect slot 0 minecraft:air 0
+bot inventory-click 7 left
+wait 0.5
+bot expect slot 7 minecraft:air 0
+bot inventory-close
+wait 0.5
+cmd data get block 1026 100 1025 refinedstorage_external.filters[7].components
+await following block data: .*minecraft:damage: 3
+bot use 1026 100 1025
+wait 0.5
+bot expect slot 7 minecraft:diamond_sword 1
+bot expect slot 0 minecraft:air 0
+bot inventory-click 7 left
+wait 0.5
+bot expect slot 7 minecraft:air 0
+bot inventory-close
+wait 0.5
+cmd data get block 1024 100 1025 refinedstorage_detector.filter.components
+await following block data: .*minecraft:damage: 3
+bot use 1024 100 1025
+wait 0.5
+bot expect slot 0 minecraft:diamond_sword 1
+bot inventory-click 0 left
+wait 0.5
+bot expect slot 0 minecraft:air 0
+bot inventory-close
+wait 0.5
+cmd data get entity tester Inventory
+await tester has the following entity data: .*Slot: 1b.*minecraft:damage: 3.*count: 1.*minecraft:diamond_sword
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop

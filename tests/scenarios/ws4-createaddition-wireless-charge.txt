@@ -1,0 +1,66 @@
+# Release 1.7.2 Tesla charges any item FE capability before matching a recipe.
+# Both ordinary RS batteries are optional foreign providers; creative is not.
+mods target/mods/create.mmc target/mods/createaddition.mmc target/mods/refinedstorage.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2162.5 101 2152.5
+await-cmd 30 ^Test passed && execute if loaded 2156 99 2148 if loaded 2168 104 2159
+cmd fill 2156 99 2148 2168 99 2159 minecraft:stone
+cmd fill 2156 100 2148 2168 104 2159 minecraft:air
+cmd setblock 2161 100 2152 create:depot
+cmd setblock 2161 102 2152 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2161 102 2152 {energy:400}
+cmd summon minecraft:item 2161.5 101.5 2152.5 {Item:{id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":50L,Marker:7}}},PickupDelay:32767s}
+await-cmd 10 block data: 450L$ && data get block 2161 100 2152 HeldItem.Item.components."minecraft:custom_data"."refinedstorage:energy"
+await-cmd 5 block data: 0$ && data get block 2161 102 2152 energy
+await-cmd 5 block data: 7$ && data get block 2161 100 2152 HeldItem.Item.components."minecraft:custom_data".Marker
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 2162.5 101 2152.5
+await-cmd 10 block data: 450L$ && data get block 2161 100 2152 HeldItem.Item.components."minecraft:custom_data"."refinedstorage:energy"
+cmd data merge block 2161 102 2152 {energy:551}
+await-cmd 10 block data: 1000L$ && data get block 2161 100 2152 HeldItem.Item.components."minecraft:custom_data"."refinedstorage:energy"
+await-cmd 5 block data: 1$ && data get block 2161 102 2152 energy
+await-cmd 5 block data: 7$ && data get block 2161 100 2152 HeldItem.Item.components."minecraft:custom_data".Marker
+await-cmd 5 block data: 1$ && data get block 2161 100 2152 HeldItem.Item.count
+cmd setblock 2163 100 2152 create:depot
+cmd setblock 2163 102 2152 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2163 102 2152 {energy:951}
+cmd summon minecraft:item 2163.5 101.5 2152.5 {Item:{id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":50L,Marker:9}}},PickupDelay:32767s}
+await-cmd 10 block data: 1000L$ && data get block 2163 100 2152 HeldItem.Item.components."minecraft:custom_data"."refinedstorage:energy"
+await-cmd 5 block data: 1$ && data get block 2163 102 2152 energy
+await-cmd 5 block data: 9$ && data get block 2163 100 2152 HeldItem.Item.components."minecraft:custom_data".Marker
+cmd setblock 2165 100 2152 create:depot
+cmd setblock 2165 102 2152 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2165 102 2152 {energy:1000}
+cmd summon minecraft:item 2165.5 101.5 2152.5 {Item:{id:"refinedstorage:creative_wireless_grid",count:1,components:{"minecraft:custom_data":{Marker:11}}},PickupDelay:32767s}
+await-cmd 10 block data: 11$ && data get block 2165 100 2152 HeldItem.Item.components."minecraft:custom_data".Marker
+wait 2
+await-cmd 5 block data: 1000$ && data get block 2165 102 2152 energy
+# Amulet uses the same capability in either hand, at most 600 FE per opportunity.
+cmd item replace entity tester hotbar.0 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":950L,Marker:13}]
+cmd item replace entity tester weapon.offhand with createaddition:electrum_amulet
+bot hotbar 0
+cmd tick sprint 6000t
+await 120 \[bot\].*commands.tick.sprint.report
+await-cmd 5 following entity data: 1000L$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:energy"
+await-cmd 5 following entity data: 13$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+await-cmd 10 block data: 1000L$ && data get block 2161 100 2152 HeldItem.Item.components."minecraft:custom_data"."refinedstorage:energy"
+await-cmd 5 block data: 1$ && data get block 2161 102 2152 energy
+await-cmd 5 block data: 1000L$ && data get block 2163 100 2152 HeldItem.Item.components."minecraft:custom_data"."refinedstorage:energy"
+await-cmd 5 block data: 1$ && data get block 2163 102 2152 energy
+await-cmd 5 block data: 1000$ && data get block 2165 102 2152 energy
+await-cmd 5 following entity data: 1000L$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:energy"
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop

@@ -1,5 +1,6 @@
 //! Persistent 18-slot package port inventories and server-authoritative menus.
 //! The transport target is independent of the inventory. No implicit global routing.
+mod frog_visual;
 mod visual;
 use crate::{
     CONTAINERS, CONTENT, DIRECTIONS, STACKS, StateIds,
@@ -270,6 +271,12 @@ struct Port {
     inventory: Inventory,
     failed_last_export: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
+    animated_package: Option<Value>,
+    animation_ticks: u8,
+    deposit: bool,
+    placed_yaw: f32,
+    goggles: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     target: Option<ChainTarget>,
     /// Persistent identity, independent of the host's live entity incarnation.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -292,6 +299,11 @@ impl Default for Port {
             address_filter: String::new(),
             inventory: Inventory::default(),
             failed_last_export: false,
+            animated_package: None,
+            animation_ticks: 0,
+            deposit: false,
+            placed_yaw: 0.,
+            goggles: false,
             target: None,
             mail_id: None,
         }
@@ -303,6 +315,70 @@ fn valid_box(item: &Value) -> bool {
         && package::contents(item).is_some()
 }
 impl Port {
+    fn busy(&self) -> bool {
+        self.animation_ticks != 0 || self.animated_package.is_some()
+    }
+
+    fn begin_catch(&mut self, item: &Value) -> bool {
+        if self.busy()
+            || !self.inbound(item)
+            || !self
+                .slots()
+                .is_some_and(|slots| slots.iter().any(Option::is_none))
+        {
+            return false;
+        }
+        self.animated_package = Some(item.clone());
+        self.animation_ticks = 10;
+        self.deposit = false;
+        true
+    }
+
+    fn begin_deposit(&mut self, item: Value) -> bool {
+        if self.busy() || !valid_box(&item) {
+            return false;
+        }
+        self.animated_package = Some(item);
+        self.animation_ticks = 10;
+        self.deposit = true;
+        true
+    }
+
+    fn deposit_ready(&self) -> bool {
+        self.deposit && self.animation_ticks <= 4 && self.animated_package.is_some()
+    }
+
+    fn advance_deposit(&mut self) {
+        // The sixth tick is the released export point (> 0.5 progress).
+        // Keep ownership until the conveyor tick commits the handoff.
+        if !self.deposit_ready() {
+            self.animation_ticks = self.animation_ticks.saturating_sub(1);
+        }
+        if !self.busy() {
+            self.deposit = false;
+        }
+    }
+
+    /// Completing a catch does not reapply the address filter: the package
+    /// was accepted at the catch point, before any subsequent configuration.
+    fn advance_catch(&mut self) -> Option<Value> {
+        self.animated_package.as_ref()?;
+        self.animation_ticks = self.animation_ticks.saturating_sub(1);
+        if self.animation_ticks != 0 {
+            return None;
+        }
+        let item = self.animated_package.take()?;
+        if let Some(mut slots) = self.slots()
+            && let Some(empty) = slots.iter_mut().find(|s| s.is_none())
+        {
+            *empty = Some(item.clone());
+            if self.update(slots) {
+                return None;
+            }
+        }
+        Some(item)
+    }
+
     fn station_target(&self, position: Pos) -> Option<Pos> {
         let target = self.target.as_ref()?;
         if target.kind != "create:train_station" {
@@ -451,6 +527,13 @@ fn raw_snapshot(world: World<'_>, pos: Pos) -> Option<(EntitySnapshot, Port)> {
     state(before.state)?;
     let port: Port = fastnbt::from_bytes(&before.nbt).ok()?;
     port.slots()?;
+    if port
+        .animated_package
+        .as_ref()
+        .is_some_and(|item| !valid_box(item))
+    {
+        return None;
+    }
     Some((before, port))
 }
 fn snapshot(world: World<'_>, pos: Pos) -> Option<(EntitySnapshot, Port)> {
@@ -464,6 +547,9 @@ fn replacement(before: &EntitySnapshot, port: &Port) -> Option<Vec<u8>> {
     let mut fields: HashMap<String, Value> = fastnbt::from_bytes(&before.nbt).ok()?;
     let update: HashMap<String, Value> =
         fastnbt::from_bytes(&fastnbt::to_bytes(port).ok()?).ok()?;
+    // The optional animation payload is owned by exactly one location.
+    // Merging the new NBT must remove the old payload when the catch ends.
+    fields.remove("AnimatedPackage");
     fields.extend(update);
     let bytes = fastnbt::to_bytes(&fields).ok()?;
     (bytes.len() <= 60_000).then_some(bytes)
@@ -561,6 +647,117 @@ pub(crate) fn extract_batch(
 
 type LoadedPorts = HashMap<usize, HashSet<Pos>>;
 static LOADED: Mutex<Option<LoadedPorts>> = Mutex::new(None);
+static ANIMATIONS: Mutex<Option<LoadedPorts>> = Mutex::new(None);
+
+fn track_animation(world: World<'_>, pos: Pos) {
+    ANIMATIONS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get_or_insert_with(HashMap::new)
+        .entry(world.id())
+        .or_default()
+        .insert(pos);
+    frog_visual::notify(world, pos);
+}
+
+fn tick_animations(world: World<'_>, events: &[ContentEvent]) {
+    let positions = {
+        let mut active = ANIMATIONS.lock().unwrap_or_else(PoisonError::into_inner);
+        let active = active
+            .get_or_insert_with(HashMap::new)
+            .entry(world.id())
+            .or_default();
+        for event in events {
+            if event.reason == content::UNLOADED
+                || !state(event.state).is_some_and(|s| s.block == FROG)
+            {
+                active.remove(&event.position);
+            } else if raw_snapshot(world, event.position).is_some_and(|(_, p)| p.busy()) {
+                active.insert(event.position);
+            }
+        }
+        active.iter().copied().collect::<Vec<_>>()
+    };
+    for pos in positions {
+        let mut finished = true;
+        if let Some((before, mut port)) = snapshot(world, pos)
+            && state(before.state).is_some_and(|s| s.block == FROG)
+            && port.busy()
+        {
+            let overflow = if port.deposit {
+                port.advance_deposit();
+                None
+            } else {
+                port.advance_catch()
+            };
+            if mutate(world, pos, &before, &port) {
+                finished = !port.busy();
+                if let Some(item) = overflow {
+                    drop_package(world, pos, &item);
+                }
+            } else {
+                finished = false;
+            }
+        }
+        if finished {
+            ANIMATIONS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get_or_insert_with(HashMap::new)
+                .entry(world.id())
+                .or_default()
+                .remove(&pos);
+        }
+    }
+}
+
+pub(super) fn ready_deposits(world: World<'_>) -> HashSet<Pos> {
+    let positions = ANIMATIONS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|m| m.get(&world.id()))
+        .cloned()
+        .unwrap_or_default();
+    positions
+        .into_iter()
+        .filter(|&pos| snapshot(world, pos).is_some_and(|(_, p)| p.deposit_ready()))
+        .collect()
+}
+
+/// Consumes only the persisted package at the sixth animation tick. A failed
+/// compare leaves it owned by the Frogport for retry.
+pub(super) fn take_ready_deposit(world: World<'_>, pos: Pos) -> Option<Value> {
+    let (before, mut port) = snapshot(world, pos)?;
+    if !port.deposit_ready() {
+        return None;
+    }
+    let item = port.animated_package.take()?;
+    mutate(world, pos, &before, &port).then_some(item)
+}
+
+pub(super) fn drop_ready_deposit(world: World<'_>, pos: Pos) {
+    if let Some(item) = take_ready_deposit(world, pos) {
+        drop_package(world, pos, &item);
+    }
+}
+
+fn drop_package(world: World<'_>, pos: Pos, item: &Value) {
+    if let Some(stacks) = STACKS.get()
+        && let Ok(bytes) = fastnbt::to_bytes(item)
+    {
+        let _ = stacks.spawn(
+            world,
+            [
+                f64::from(pos.x) + 0.5,
+                f64::from(pos.y) + 0.5,
+                f64::from(pos.z) + 0.5,
+            ],
+            [0.; 3],
+            &bytes,
+        );
+    }
+}
 // Stock clients cannot send the release's target-placement packet. Keep the
 // two-click selection server-side, scoped to the player and station incarnation.
 type StationSelections = HashMap<(usize, i32), (Pos, u64, u64)>;
@@ -625,6 +822,19 @@ pub(crate) fn player_placed(
     pos: Pos,
     id: u32,
 ) {
+    if state(id).is_some_and(|s| s.block == FROG) {
+        if let Some(player) = player.as_player()
+            && let Some((before, mut port)) = snapshot(world, pos)
+        {
+            let p = player.position();
+            let dx = f64::from(pos.x) + 0.5 - p.x;
+            let dz = f64::from(pos.z) + 0.5 - p.z;
+            port.placed_yaw = ((dx.atan2(dz).to_degrees() / 11.25).round() * 11.25) as f32;
+            let _ = mutate(world, pos, &before, &port);
+        }
+        frog_visual::notify(world, pos);
+        return;
+    }
     if !state(id).is_some_and(|s| s.block != FROG) {
         return;
     }
@@ -668,6 +878,9 @@ fn export_received(world: World<'_>, pos: Pos) {
     let Some((_, initial)) = snapshot(world, pos) else {
         return;
     };
+    if initial.busy() {
+        return;
+    }
     let Some(slots) = initial.slots() else {
         return;
     };
@@ -760,6 +973,8 @@ fn export_received(world: World<'_>, pos: Pos) {
 }
 
 pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    tick_animations(world, events);
+    frog_visual::tick(world, time, events);
     visual::tick(world, time, events);
     let positions = {
         let mut loaded = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
@@ -1022,10 +1237,25 @@ pub(super) fn receive_from_chain(world: World<'_>, pos: Pos, item: &Value) -> bo
     let Some((before, mut port)) = snapshot(world, pos) else {
         return false;
     };
-    if port.failed_last_export || !port.insert(item.clone(), true) {
+    if !state(before.state).is_some_and(|s| s.block == FROG)
+        || !port.begin_catch(item)
+        || !mutate(world, pos, &before, &port)
+    {
         return false;
     }
-    mutate(world, pos, &before, &port)
+    track_animation(world, pos);
+    true
+}
+
+pub(super) fn anticipate_chain(world: World<'_>, pos: Pos) {
+    if raw_snapshot(world, pos).is_some_and(|(_, port)| {
+        !port.busy()
+            && port
+                .slots()
+                .is_some_and(|slots| slots.iter().any(Option::is_none))
+    }) {
+        frog_visual::anticipate(world, pos);
+    }
 }
 
 fn targets_station(port: &Port, position: Pos, station: Pos) -> bool {
@@ -1442,15 +1672,22 @@ pub(crate) fn plan_mail(
     })
 }
 
-pub(super) fn take_outbound(world: World<'_>, pos: Pos) -> Option<Value> {
+pub(super) fn begin_outbound(world: World<'_>, pos: Pos) -> Option<()> {
     let (before, mut port) = snapshot(world, pos)?;
+    if port.busy() {
+        return None;
+    }
     let mut slots = port.slots()?;
     if let Some(slot) = slots
         .iter_mut()
         .find(|s| s.as_ref().is_some_and(|item| !port.inbound(item)))
     {
         let item = slot.take()?;
-        return (port.update(slots) && mutate(world, pos, &before, &port)).then_some(item);
+        if port.update(slots) && port.begin_deposit(item) && mutate(world, pos, &before, &port) {
+            track_animation(world, pos);
+            return Some(());
+        }
+        return None;
     }
     // Frogports pull from the inventory below only after their own outbound
     // slots. Packager outputs bypass the address filter, as in Create.
@@ -1460,7 +1697,15 @@ pub(super) fn take_outbound(world: World<'_>, pos: Pos) -> Option<Value> {
         return None;
     }
     if crate::logistics_packager::is_package_machine(below_state) {
-        return crate::logistics_packager::take_held_package(world, below);
+        let item = crate::logistics_packager::take_held_package(world, below)?;
+        if port.begin_deposit(item.clone()) && mutate(world, pos, &before, &port) {
+            track_animation(world, pos);
+            return Some(());
+        }
+        // The adjacent machine has already relinquished ownership. Do not
+        // silently lose the stack if the destination preimage changed.
+        drop_package(world, below, &item);
+        return None;
     }
     let container = CONTAINERS.get()?.at(world, below, 1)?;
     for slot in 0..container.slots()? {
@@ -1476,8 +1721,12 @@ pub(super) fn take_outbound(world: World<'_>, pos: Pos) -> Option<Value> {
         let Some(actual) = container.extract(slot, 1, false) else {
             continue;
         };
-        if fastnbt::from_bytes::<Value>(&actual).ok().as_ref() == Some(&item) {
-            return Some(item);
+        if fastnbt::from_bytes::<Value>(&actual).ok().as_ref() == Some(&item)
+            && port.begin_deposit(item)
+            && mutate(world, pos, &before, &port)
+        {
+            track_animation(world, pos);
+            return Some(());
         }
         // A changed extraction must not publish the simulated stack. Restore
         // the actual extracted contents, dropping only a rejected remainder.
@@ -1553,7 +1802,7 @@ pub(crate) fn replaced(world: World<'_>, event: &ContentEvent) {
     let Some(slots) = data.slots() else {
         return;
     };
-    for item in slots.into_iter().flatten() {
+    for item in slots.into_iter().flatten().chain(data.animated_package) {
         if let Ok(bytes) = fastnbt::to_bytes(&item) {
             let _ = stacks.spawn(
                 world,
@@ -1577,6 +1826,78 @@ mod tests {
             address,
         )
         .unwrap()
+    }
+    #[test]
+    fn catch_owns_package_until_tenth_tick_and_survives_save() {
+        let mut port = Port {
+            address_filter: "Depot".into(),
+            ..Port::default()
+        };
+        let item = box_item("Depot");
+        assert!(!port.begin_catch(&box_item("Elsewhere")));
+        assert!(port.begin_catch(&item));
+        assert!(!port.begin_catch(&item));
+        for _ in 0..4 {
+            assert!(port.advance_catch().is_none());
+        }
+        port = fastnbt::from_bytes(&fastnbt::to_bytes(&port).unwrap()).unwrap();
+        assert_eq!(port.animation_ticks, 6);
+        assert!(port.slots().unwrap().iter().all(Option::is_none));
+        port.address_filter = "Changed".into();
+        for _ in 0..5 {
+            assert!(port.advance_catch().is_none());
+            assert!(port.slots().unwrap().iter().all(Option::is_none));
+        }
+        assert!(port.advance_catch().is_none());
+        assert_eq!(port.slots().unwrap()[0], Some(item));
+        assert!(port.animated_package.is_none());
+    }
+
+    #[test]
+    fn catch_returns_exact_overflow_if_inventory_filled_during_animation() {
+        let mut port = Port {
+            address_filter: "Depot".into(),
+            ..Port::default()
+        };
+        let item = box_item("Depot");
+        assert!(port.begin_catch(&item));
+        for _ in 0..SLOTS {
+            assert!(port.insert(box_item("Outbound"), false));
+        }
+        for _ in 0..9 {
+            assert!(port.advance_catch().is_none());
+        }
+        assert_eq!(port.advance_catch(), Some(item));
+        assert!(port.animated_package.is_none());
+        assert!(!port.begin_catch(&box_item("Depot")));
+    }
+
+    #[test]
+    fn deposit_exports_on_sixth_tick_but_remains_busy_for_ten() {
+        let mut port = Port::default();
+        let item = box_item("Depot");
+        assert!(port.begin_deposit(item.clone()));
+        for _ in 0..5 {
+            port.advance_deposit();
+            assert!(!port.deposit_ready());
+        }
+        port = fastnbt::from_bytes(&fastnbt::to_bytes(&port).unwrap()).unwrap();
+        port.advance_deposit();
+        assert!(port.deposit_ready());
+        assert_eq!(port.animation_ticks, 4);
+        // A failed target CAS must not lose ownership or progress past export.
+        port.advance_deposit();
+        assert_eq!(port.animation_ticks, 4);
+        assert_eq!(port.animated_package.take(), Some(item.clone()));
+        for _ in 0..3 {
+            port.advance_deposit();
+            assert!(port.busy());
+            assert!(!port.begin_deposit(item.clone()));
+        }
+        port.advance_deposit();
+        assert!(!port.busy());
+        assert!(!port.deposit);
+        assert!(port.begin_deposit(item));
     }
     #[test]
     fn all_release_states() {

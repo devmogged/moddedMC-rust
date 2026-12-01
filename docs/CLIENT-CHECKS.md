@@ -175,8 +175,24 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   Expect two chains consumed and the remote conveyor to turn at the source
   RPM. Select a conveyor with a Frogport item, then place the port nearby.
   Address a package to the receiving port and check delivery into the chest
-  below it. Verify wheel model, orientation and selection feedback; moving
-  package models, rendered chain links and riding are not yet implemented.
+  below it. The ten-tick catch holds the package outside the inventory and
+  survives restart (bot-verified while frozen at nine ticks remaining).
+  The outbound deposit is held in the Frogport until its sixth tick; breaking
+  its destination mid-deposit drops one exact package (both bot-verified).
+  Check the actual hinged head, tongue extension, package and rigging motion,
+  approach anticipation, catch/deposit sounds and particle effects against
+  Create 6.0.10. The server-side display identities, delivery, restart
+  reconstruction and break cleanup are scenario-verified; the graphical
+  client check is pending. Manual opening and goggles application remain.
+  Verify wheel model, orientation and selection feedback. Compare looping
+  and travelling package bodies, rigging, rotation and sway with the release;
+  ensure stopping/restart restores them and delivery removes the displays.
+  The server-side package projection and cleanup are scenario-verified.
+  Compare both rendered chain strands and endpoint guards, including a sloped
+  connection, motor reversal and removal. The server-side span/guard geometry,
+  restart reconstruction and cleanup are scenario-verified. The guard uses a
+  cuboid approximation of the released OBJ; scrolling chain UVs and real
+  graphical verification remain pending. Riding is not implemented.
   Select both connected endpoints with the Frogport item and place it under
   the straight segment. Send an addressed package from each direction after
   reversing the motor; confirm the target and delivered items survive restart.
@@ -185,7 +201,7 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   addressed to that port and a package for the remote port. Only the remote
   package should leave, and only while the conveyor runs. Replace the chest
   with a Packager and check its finished output is collected; compare the
-  tongue and package animation with the release (animation remains pending).
+  tongue and package animation with the release (graphical check pending).
   Click both connected conveyors with a wrench to disconnect them; check the
   survival chain refund, intact travelling package drops, and that a repeated
   attempt cannot refund the same link. The release uses mid-span targeting;
@@ -206,6 +222,11 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   panels drop two gauges and the loaded peer loses its connection, including
   after restart. Plain wrench clicks cycle the four arrow path modes (bot-tested
   across restart); verify the actual arrow geometry and feedback in the client.
+  Connect two panels to a Display Link on the same surface. Check ordered status
+  rows, absence of gauge inhibition when the Display Link receives redstone,
+  and removal of connections on either endpoint's destruction. The ordered
+  connection state, passive redstone, restart and cleanup pass the bot scenario;
+  the actual status display is tracked under #71.
   Wall/ceiling placement, real-client visual checks and dynamic
   shapes remain pending. Connect a satisfied gauge to a
   transmitting Redstone Link and a receiving link to another gauge; expect the
@@ -443,6 +464,7 @@ Clipboard checklist (pending real-client execution): copy an inverted diode with
 - Configure Max Enchanting Cost on a Display Link attached to an enchanting table. With no shelves expect a random third-slot cost of 1–8; with 15 or more transmitting shelves expect 30. Obstruct the gap to three shelves and confirm the reduced cost, restore the gap and restart. Check the label and glyphs in a real client. Direct placement against the interactive table depends on #480; the server fixture isolates the source calculation. [Scenario](../tests/scenarios/create-display-enchanting.txt)
 - Attach a Display Link to a non-controller Fluid Tank member of a formed boiler. Select Boiler Status on a driven 2×2 Display Board; verify its header and three labelled wide-pixel bars, heat changes and restart, then remove a board row and verify the two-line insufficient-space message. Inspect the actual flap glyphs and gap between labels and bars in a real client. [Scenario](../tests/scenarios/create-display-boiler.txt)
 - Assemble a three-floor elevator with a Display Link attached to a lower contact and a sign or Nixie target. Choose Current Floor; call the top and observe 0, 1, 2 while travelling, restart and call the lower floor to observe 2, 1, 0. Check the actual text and update timing. [Scenario](../tests/scenarios/create-display-elevator-floor.txt)
+- Bind separate Display Links on Andesite and Brass Tunnels to signs and choose Accumulate Items. Send a five-item stack through both; restart, power one link, send three more items, then remove power. The server verifies counts 5/5, 5/8 and 0/8 and unchanged delivery. Check labels, visible digits, pulse timing and link inhibition in a real client. [Scenario](../tests/scenarios/create-display-tunnel-count.txt)
 - Bind a Smart Observer watching a hopper to a powered 2x2 Display Board; choose List Items - Full Number. Put 25 and 20 identically named iron ingots and 40 differently named ingots in separate slots. Confirm descending merged counts, manual final row and a second link on line 3; restart, remove the second link and shrink the list. Replace hopper with a filled fluid tank and switch between shortened and full-number fluid lists. Server scenario checks persisted components, stale-row clearing and reservation behavior; verify numeric layout, actual glyphs, sign localization and Nixie rendering with a real client. [Scenario](../tests/scenarios/create-display-lists.txt)
 - Build a 2×2 Display Board, drive it using an adjacent small cog at 64 RPM, name a line with a name tag, dye it blue, and use glow ink. Link a Target block to the board and change its signal. Verify the board frame and mounting, then stop the drive and split the bottom row. The server scenario verifies controller selection, speed gating, line data and restart persistence; flap glyph rendering remains a client gap. [Scenario](../tests/scenarios/create-display-board.txt)
 - Use a written clipboard with multiple entries and newline-separated text on the second line of the powered board. Expect the last-viewed page to fill successive lines without overwriting the first line or consuming the clipboard; overflow is ignored. Repeat while stopped and after restart. The server scenario verifies literal multiline import; translated/dynamic text and visual glyphs remain unverified. [Scenario](../tests/scenarios/create-display-board-clipboard.txt)
@@ -478,6 +500,7 @@ Clipboard checklist (pending real-client execution): copy an inverted diode with
 
 ## Create: New Age wiring and street lights
 
+- Before checking appearance, set `MODDEDMC_ASSET_JARS` to both the exact Create 6.0.10 and New Age 1.2.0 release JARs using the platform path separator, start the combined server and accept its pack. The headless asset-loading check fetched a pack without placeholder warnings when both JARs were supplied. Carrier fallbacks and the approximated models still need real-client inspection.
 - With the companion and exact 1.2.0 release assets, place an Electrical Connector facing all six directions and each wire-storage block along all three axes. Verify the original models, collision and item appearances. A wrench must switch inert/pull mode without losing a wire.
 - Connect two connectors, then a Street Light. Headless checks verify one group of transient wire displays per reciprocal connection, exact copper and diamond model identities and segment counts, reconstruction after restart, and cleanup after endpoint removal. The resource pack contains all four original wire textures and generated segment models. Compare sag, connector center and street-light 1/16-block anchors, texture orientation and thickness against NeoForge; stock-client displays approximate the released mesh with two segments per block and uniform scaling. Check across chunk boundaries and with many connections. Held-wire preview now uses viewer-only colored dust sampled on the release curve, main hand before offhand, red at the configured limit and absent beyond twice that limit. Check first-person aiming, snapping to a free connector, suppression on source/already-connected target, occlusion, other-player invisibility, slot switches and restart. Exact outline/reach, camera-mode suppression and textured mesh remain pending #394. Headless fresh/restart checks also cover selected-wire unbinding when its endpoint disappears or the player exceeds the release distance threshold, preserving stack count and unrelated custom data; repeat in a real companion client and verify the distant-unbind sound and action bar.
 - With energy present, compare street-light levels 1, 5, 10 and 15 and the original brightness model ranges. Verify the wrench scroll-value control when its client integration is implemented. [Issue #68](https://github.com/devmogged/moddedMC-rust/issues/68)
@@ -503,6 +526,8 @@ The combined server now starts after #192, and automated gameplay/restart scenar
 - Wiring controls: test mode indicator and sound when toggling a connected electrical connector, street-light normal wrench no-op, lamp-post arm toggling and sneak pickup of all three. Verify wire refund once and visible link removal. Headless fresh/restart checks passed; real-client wire rendering remains pending.
 
 - Value controls: empty main hand, click the left/right halves of eligible motor/extension faces or a street-light horizontal face to decrement/increment; sneak changes motor/extension values faster. Check action-bar values, signs, limits and orientation against the released board. Headless fresh/restart output verified; actual wrench-gated scroll board, clipboard and goggles remain pending.
+
+- Recipe book: pick up thorium, copper ingot, heat pipe and Create copper sheet in survival; compare the corresponding recipe unlock notifications and recipe-book entries with the release, then reconnect after a server restart. All 33 valid released advancement definitions register; the first three pickup paths and persisted criteria are headless verified. Automatic copper-sheet tag acquisition remains blocked by #543; the two heat-pipe criteria were explicitly awarded in the current scenario.
 
 ## Standalone Fabric companion (`8b75fdad`)
 
@@ -652,16 +677,42 @@ selected endpoint, shows festive colors and stops emitting when deselected.
 It is a particle approximation rather than the original interpolated mesh.
 Unloaded-end rendering remains pending.
 
+Cross-owner energy: link an Additions pull/push graph through a New Age
+copper wire to a separate Additions graph feeding a Tesla. Compare connector
+mode textures and wire attachment on both networks, including after restart.
+The bot checks exact delivery of 5000 FE and empty source/buffers; it does
+not establish the graphical presentation.
+
 Tesla audio: hear one loud zap per pulse with an exposed living target and
 occasional little zaps during sustained power; compare volume and the released
 audio assets. The bot verified both event packets and restart; audible playback
 and continuous client ambience remain pending.
+
+Tesla and electrum amulet item FE: charge Refined Storage wireless grid and
+monitor stacks, observe their energy tooltips and the Tesla powered animation,
+then hold an amulet opposite a partly charged battery. Compare the charging
+sound, particles and Shocking effect to the release; creative batteries must
+remain unchanged. Headless fresh/restart checks verify exact energy and stack
+component preservation, not the graphical or audible presentation.
+
+Tesla sequenced assembly: load the test-only charging assembly datapack and
+compare the intermediate item progress tooltip, coil powered animation,
+charging feedback and final result against a matching Java installation.
+Headless tests establish both stages, FE debit and restart behavior; actual
+client tooltips, JEI/recipe presentation and audio are still pending.
 
 Also compare diamond grit sandpaper handheld and deployer animation, release
 and final-use breakage; biomass storage block appearance and furnace duration;
 barbed wire horizontal/vertical and wet/dry placement, contact damage and
 movement multipliers. Handheld sandpaper restart was verified with the full
 packages; the remaining checks are pending.
+
+Material parity: compare wet/dry barbed-wire mining and correct-tool drops,
+portable interface and liquid burner mining/sounds, and filled-map colors
+for electrum (terracotta yellow), biomass (green) and burner (gray).
+Fresh/restart headless checks verify hardness, blast resistance and
+wrong-tool/no-drop versus pickaxe/one-drop behavior; actual map presentation
+and mining feedback remain client checks.
 
 Accumulator layer placement: extend a formed 2x2 accumulator upwards and
 downwards, including insufficient items, obstruction and player collision.
@@ -732,6 +783,10 @@ value-box appearance and feedback sounds remain client checks.
 
 ## Create Enchantment Industry 2.5.4 (issue #69; pending)
 
+- Experience hatch: attach to a Create fluid tank, deposit 15 XP with a ten-point cap, restart, sneak-withdraw ten and then the remainder with unlimited count. Bot verified exact XP/fluid conservation across two restarts. Check horizontal placement, waterlogging, appearance, wrenching, scroll/filter controls and other fluid endpoints in the official client; the latter mechanics are not yet fully implemented.
+- Experience hatch unsided endpoints: repeat the empty-hand deposit and sneak-withdraw on a spout and a grindstone drain, including the drain's normally inaccessible shaft side; on an ordinary item drain, confirm deposit refuses and withdrawal succeeds. Bot verified exact amounts and restart. Check appearance and interaction feedback in the official client.
+- Experience hatch basin: attach to basin containing ordinary XP in output and input and water in another input. Deposit into input and sneak-withdraw XP across both groups without touching water; verify client fluid visuals and feedback. Bot verified conservation and both restarts.
+- Experience hatch settings: click the low filter plate with three experience bottles; expect the ghost sample without consuming a bottle. Try a water bucket; expect rejection without changing the filter. Empty-hand click the plate, select the 10–100 XP range and then 10 XP; deposit 15 points through the upper opening and expect five left. Restart, confirm the saved sample and cap, clear the filter and select All XP, then sneak-withdraw through the opening. Bot verified the dialog actions, replay rejection, exact counts and restart. Check the plate hit area, actual ghost rendering and dialog usability with the companion client; the original hold/scroll board and super-experience filter remain pending. [Scenario](../tests/scenarios/cei-hatch-controls.txt)
 - With the exact release assets loaded, place a mechanical grindstone on each axis. Apply a second grindstone to an empty Create Item Drain from each horizontal direction. Expect the released drain model facing opposite the player, one grindstone consumed in survival, and the shaft connection only on its facing side. Power it, restart, and check the model and orientation again. Break the drain with a pickaxe and check that it drops the grindstone and Item Drain. The bot verifies conversion, consumption and kinetic persistence; rendering, loot and processing interactions need further checks.
 - Assemble aligned, independently powered counter-rotating grindstones and drop the four XP materials into the gap. Check visible item handling, fluid level/animation, sound and effects; stop or reverse one shaft, restart, and check stored input. Bot verifies exact material yields, rotation gating, restart and input recovery; rendering and fluid output remain pending.
 - With a stored item in the drain and the wheel above it, click the wheel empty-handed while stopped and while running at 64 RPM. Check that the item appears in the clicking hand, the powered survival pickup causes two damage, and creative pickup does not hurt. Repeat after restart and click again with an empty drain. Bot verifies survival retrieval, restart, exact damage and no duplicate; client visuals, creative and offhand interactions remain pending.
@@ -752,10 +807,19 @@ value-box appearance and feedback sounds remain client checks.
 - With three Java 26.3 clients connected to the same private chest, have each open it, take a different stack and deposit a named item. Each view must show only its owner's changes. Close and reopen, then restart and repeat. Compare the released unopened/opened chest models, open/close animation and sound, cursor corrections, shift-click and tooltip components. The protocol scenarios cover three independent claims, successive clicks, replacement and reload with a held cursor, and orderly restart conservation.
 - Enable tick-managed refresh, open a claim with a stack on the cursor and let the timer expire. Expect the screen to close, the stack to return exactly once and the next opening to show refreshed loot. With open-only refresh, the screen remains usable until reopened. Have an operator reset the timer while another player keeps the screen open; the reset must extend the current deadline. Check the visual refresh/decay markers and source status feedback manually.
 - Deposit two separately named stacks of the same item, split one with right-click, merge it back and restart before withdrawing both. The exact-preimage protocol regression preserves both custom data markers and all ten diamonds; inspect the actual names and cursor prediction with an official client.
-- On a disposable test world, reconnect after a native-menu checkpoint crash and inspect the split stack on the cursor, the remaining chest stack and the other player's fenced claim. The protocol scenarios pass all four crash boundaries, interrupted recovery and the archive fence with exact component/count assertions; official-client cursor rendering remains unchecked. World-item throws are separately gated on #484.
+- On a disposable test world, reconnect after a native-menu checkpoint crash and inspect the split stack on the cursor, the remaining chest stack and the other player's fenced claim. The protocol scenarios pass all four crash boundaries, interrupted recovery and the archive fence with exact component/count assertions; official-client cursor rendering remains unchecked. For world-item throws, see the native-menu checks below.
+
+## Durable native-menu world drops (#484; pending graphical client)
+
+- Use the `abi_inventory_menu` fixture on a disposable world with two survival players and a solid landing platform. Fill the source player's inventory. Open the saved menu, hover its seven custom-data-marked diamonds and press Ctrl+Q to throw the stack. Confirm the slot empties, the correct item model and stack appear in the world, and another player can pick up exactly seven.
+- Reopen the managed menu with a fresh claim, right-click the seven diamonds to hold four, and click outside the window. Confirm the cursor empties, three remain in the menu, and exactly four appear in the world. Repeat the outside-window right-click to throw one item, and verify normal client cursor correction, pickup animation, sound, and stack tooltips.
+- Repeat the full-stack throw with forced process termination before entity persistence, after entity persistence, after outbox retirement, and after source commit. Before source recovery, a second player must not see the item or alter the fenced claim. After recovery and another restart, the second player must see one exact entity, pick it up once, and retain that stack after restart without a resurrected world entity.
+- Automated evidence: all four crash scenarios pass, including the managed outside-window cursor throw, exact NBT, second-player pickup and repeated restarts. The six checkpoint, Corpse and Refined Storage regressions also pass. These tests do not establish official-client rendering, sound, or cursor animation.
 
 ## Legendary Monsters 2.2.4 (#35; pending graphical client)
 
+- Compare all six stair and wall families with the released models. Check upper/lower stairs, all corner rotations, waterlogged shapes, wall post suppression and low/tall arms beside vanilla and custom blocks, inventory models and collision. The bot verified representative stair and wall state transitions, wall display packets, recipe unlocks, loot and restart; actual textures, stonecutter selection and mining timing remain unverified.
+- Craft and stonecut all six released slab families. Place lower and upper halves, merge matching slabs, place a single slab into water and verify collision, textures, sounds, map color and restart. The source loot tables return one slab even from a double; compare actual survival mining with that behavior. The bot verified representative placement, consumption, loot-table output and persistence, while graphical rendering and stonecutter selection remain pending.
 - Supply the legally obtained original asset pack. Compare the original models, sounds, localized names and tooltip styles for the ported materials, equipment, blocks and thirteen spawn eggs. Place eggs in survival and creative, including obstructed spaces; check exact species, carrier-independent appearance, collision, stack consumption and saved state after reconnect. The native protocol scenarios check identity and gameplay; original models, animations, hitboxes and egg tints are not established by them.
 - Insert each of the three released music discs into a jukebox, listen for its own track, inspect the localized title and epic rarity, eject it and restart with a disc still inserted. Compare playback and comparator behavior with the source. The bot verified exact record IDs, survival consumption, strength 15 and persistence; it cannot hear audio or inspect the graphical tooltip.
 - Fight the ported Ambusher, Spiky Bug, Bomber, Chorusling, Wandering Eye, Warped Fungussus, Fractured, Fractured Apostle, Flameborn Warrior, Flameborn Guard, Dune Sentinel, Haunted Guard and Haunted Knight. Compare attack telegraphs, movement, knockback, targeting, models, collision, sounds, particles and death animation with the source. Test two players and a reconnect mid-attack. Spawn Bomber naturally in desert and Chorusling in the End, and compare the negative-control placements. Refer to the mod's INTEGRATION.md for the missing generic APIs and server-side regression evidence; do not treat these manual checks as completed.
@@ -801,6 +865,8 @@ value-box appearance and feedback sounds remain client checks.
 - Refined Storage digital storage configuration: open a Disk Drive or Storage Block, copy a damaged sword into a ghost filter, and verify the cursor stack is retained. Toggle fuzzy matching, insertion and extraction priorities, access mode, redstone mode and allow-list overflow voiding. Check the slot tooltips and actual routing through the Grid, including visibility of insert-only storage and unchanged inventory on refusal. Restart and confirm the saved choices. Protocol scenarios cover routing, cursor contents, redstone, direct deposits and restart; check the stock-client presentation manually.
 - Refined Storage redstone modes: cycle the Importer, Exporter, External Storage, Destructor and Autocrafter through ignore (lever), high (redstone torch) and low (redstone dust), then return to ignore. In low mode, apply a neighboring redstone block and confirm operation pauses; remove it to resume. The protocol scenario verifies the Importer and External Storage low-mode transfer and saved selections across restart. Check the device menus and icons in the graphical client. [Scenario](../tests/scenarios/refinedstorage-redstone-modes.txt)
 - Refined Storage Destructor ghost slots: pick up a damaged sword in the menu, click filter slot 7, and return the sword to the inventory. The filter must retain its damage component and leave slot 0 empty. Restart, then clear slot 7 with an empty cursor. The protocol scenario verifies cursor and inventory conservation, exact saved components and position across restart; graphical-client presentation remains unchecked. [Scenario](../tests/scenarios/refinedstorage-destructor-ghost-restart.txt)
+- Refined Storage port and Detector filters: repeat the same non-consuming cursor operation in Importer, Exporter, External Storage and Detector menus (slot 7 for ports, slot 0 for Detector). For Drive and Storage Block menus, use filter slot 16 and verify slot 9 remains empty. Check each survives restart and that clearing a ghost leaves the real sword unchanged. Protocol coverage is in [port ghost restart](../tests/scenarios/refinedstorage-port-ghost-restart.txt) and [digital policy restart](../tests/scenarios/refinedstorage-digital-policy-restart.txt); official-client presentation remains unchecked.
+- Refined Storage Configuration Card: copy an Importer with a marked speed upgrade and configured filter, reject an Exporter, then apply to another Importer with and without matching inventory upgrades. Confirm only matching upgrades are consumed, the card survives restart and sneak-use in air clears it. Verify the actual item and messages in a stock client. Autocrafter upgrades must retain their components through indexed removal, full-inventory refusal, restart and mining. [Card scenario](../tests/scenarios/refinedstorage-configuration-card.txt), [upgrade scenario](../tests/scenarios/refinedstorage-autocrafter-speed.txt).
 - Refined Storage clear-to-inventory: put seven diamonds in a Crafting Grid cell, fill the inventory, and click the chest in slot 35. Nothing should move while inventory is full. Free four spaces in an existing diamond stack, click again, and expect three diamonds to remain in the cell. Restart, free another slot, and click to receive the final three. Protocol checks cover the exact counts and restart; check menu synchronization and tooltip in a real client.
 - Refined Storage last-modified sorting: deposit emeralds into a drive, then diamonds into a Storage Block. Cycle the sorting type to the clock and check that ascending shows emeralds first; withdraw part of the emeralds and check that their timestamp moves them last. Reverse sorting, eject and reinstall the disk, then restart and verify the order and preference. The bot verifies order, player tracking NBT and restart. Check the clock tooltip in the stock client.
 

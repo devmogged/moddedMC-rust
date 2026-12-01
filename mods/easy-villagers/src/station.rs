@@ -19,9 +19,6 @@ use crate::{RUNTIME, trading::Machine};
 
 pub const BLOCK: &str = "easy_villagers:auto_trader";
 const FIELD: &str = "EasyVillagers";
-const INTERVAL: u64 = 20;
-const RESTOCK_MIN: i64 = 20 * 60;
-const RESTOCK_SPREAD: i64 = 20 * 60 * 2;
 // A captured villager alone may use 64 KiB; allow additional bank/workstation
 // state inside the host's 2 MiB atomic block-entity transaction ceiling.
 const MAX_STATE: usize = 256 * 1024;
@@ -71,8 +68,12 @@ fn next_restock(now: i64, pos: Pos) -> i64 {
         ^ (pos.x as i64 as u64).wrapping_mul(0xBF58_476D_1CE4_E5B9)
         ^ (pos.y as i64 as u64).wrapping_mul(0x94D0_49BB_1331_11EB)
         ^ (pos.z as i64 as u64);
-    now.saturating_add(RESTOCK_MIN)
-        .saturating_add((seed % RESTOCK_SPREAD as u64) as i64)
+    let settings = crate::config::get();
+    now.saturating_add(crate::config::restock_delay(
+        seed,
+        settings.auto_trader_restock_min_time,
+        settings.auto_trader_restock_max_time,
+    ))
 }
 
 fn from_blob(value: &Value) -> Option<Vec<u8>> {
@@ -240,13 +241,17 @@ impl Station {
         if now < 0 || self.machine.villager.is_empty() {
             return false;
         }
-        let mut changed = crate::utility::advance_age(&mut self.machine.villager, INTERVAL as i32);
+        let settings = crate::config::get();
+        let mut changed =
+            crate::utility::advance_age(&mut self.machine.villager, settings.auto_step() as i32);
         if self.can_restock() && now >= self.next_restock {
             let _ = self.machine.restock();
             self.next_restock = next_restock(now, pos);
             changed = true;
         }
-        changed |= self.machine.trade_once_with_limits(max_count).is_ok();
+        if (now as u64 % settings.auto_trader_cooldown) < settings.auto_step() {
+            changed |= self.machine.trade_once_with_limits(max_count).is_ok();
+        }
         changed
     }
 
@@ -412,10 +417,9 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         let Some(bytes) = station.write(ctx.position) else {
             return BlockUseResult::Fail;
         };
-        if !ctx.world.compare_entity(ctx.position, &snapshot, &bytes) {
+        if !crate::utility::deposit_held(ctx, &snapshot, &stack, accepted, &bytes) {
             return BlockUseResult::Fail;
         }
-        ctx.stack.shrink(accepted);
         return BlockUseResult::Success;
     }
 
@@ -439,44 +443,7 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(bytes) = station.write(ctx.position) else {
         return BlockUseResult::Fail;
     };
-    if !ctx.world.compare_entity(ctx.position, &snapshot, &bytes) {
-        return BlockUseResult::Fail;
-    }
-    // Vanilla Inventory.placeItemBackInInventory may drop overflow nearby.
-    // If that operation fails synchronously, restore the exact prior station
-    // state only while nobody else has mutated this incarnation. Otherwise
-    // drop this one extracted item at the player's feet, never fabricating an
-    // extra output stack or overwriting a concurrent interaction.
-    if !ctx.give(&item) {
-        if let Some(after) = ctx.world.entity_snapshot(ctx.position)
-            && after.state == snapshot.state
-            && after.nbt == bytes
-            && ctx
-                .world
-                .compare_entity(ctx.position, &after, &snapshot.nbt)
-        {
-            return BlockUseResult::Fail;
-        }
-        let pos = ctx.position;
-        if !runtime.stacks.is_some_and(|stacks| {
-            stacks
-                .spawn(
-                    ctx.world,
-                    [
-                        f64::from(pos.x) + 0.5,
-                        f64::from(pos.y) + 1.0,
-                        f64::from(pos.z) + 0.5,
-                    ],
-                    [0.0, 0.2, 0.0],
-                    &item,
-                )
-                .is_some()
-        }) {
-            moddedmc_api::error("easy_villagers: failed to refund committed extraction");
-        }
-        return BlockUseResult::Fail;
-    }
-    BlockUseResult::Success
+    crate::utility::withdraw_to_player(ctx, &snapshot, &bytes, &item)
 }
 
 fn stack_id(stack: &[u8]) -> Option<String> {
@@ -519,7 +486,7 @@ pub fn on_tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                 sites.insert(event.position);
             }
         }
-        if !tick.is_multiple_of(INTERVAL) {
+        if !tick.is_multiple_of(crate::config::get().auto_step()) {
             return;
         }
         sites.iter().copied().collect::<Vec<_>>()

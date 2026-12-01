@@ -4,6 +4,7 @@ Source: ewewukek/mc-musketmod, NeoForge 1.21.1 tag 1.21.1-1.5.4, commit 3b2c2687
 
 Implemented in code:
 - Seven items, five gun durability values, bayonet attributes, nine source recipes, enchantment and gameplay data.
+- Native weapon/tool components charge one durability for successful melee hits and nonzero-hardness mining, or two for the scoped musket; firing still costs one. Mining uses ordinary item speed and allows creative block breaking.
 - Timed reload using source Quick Charge durations (30/27/24/14 ticks), offhand cartridge debit, Infinity/creative exemptions, persistent loaded state, fluid restrictions and pistol hand arbitration.
 - Owned native controlled projectiles: view-direction dispersion, per-tick gravity/drag, water attenuation, swept collisions, tagged headshots, nine-pellet blunderbuss, Power/Flame, one wear per shot and smoke/sound feedback. Partial spawn failures discard their carriers before returning.
 - Confirmed block collisions apply upstream tagged no-drop destruction or resource drops using the existing collider raycast and block destruction interface. TNT priming is still unavailable.

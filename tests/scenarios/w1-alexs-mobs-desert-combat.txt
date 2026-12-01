@@ -2,12 +2,12 @@
 mods target\mods\alexs-mobs.mmc
 start
 botstart tester
-wait 3
+await 15 \[bot\] joined as tester
 cmd gamemode creative tester
 cmd gamerule minecraft:spawn_mobs false
 cmd tp tester 1025.5 105 1025.5
-cmd forceload add 1025 1025
-wait 3
+cmd forceload add 1017 1017 1033 1033
+await-cmd 30 ^Test passed && execute if loaded 1017 104 1017 if loaded 1017 104 1033 if loaded 1033 104 1017 if loaded 1033 104 1033
 # Sand falls through air. Keep the entire arena supported before spawning prey.
 cmd fill 1017 103 1017 1033 103 1033 minecraft:sandstone
 await 15 Successfully filled|No blocks were filled
@@ -24,13 +24,16 @@ cmd data merge entity @e[tag=snake_target,limit=1] {NoAI:1b}
 await 15 Modified entity data of Rabbit
 cmd alexsmobs roadrunner 1025 105 1026
 await 15 Roadrunner spawned:
+cmd tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:roadrunner"}}},limit=1] add road_attacker
+await 15 Added tag 'road_attacker'
 await-cmd 45 following entity data: [246](?:\.0)?f && data get entity @e[tag=snake_target,limit=1] Health
-cmd kill @e[nbt={data:{moddedmc:{mob:"alexsmobs:roadrunner"}}}]
+cmd kill @e[tag=road_attacker,limit=1]
 cmd kill @e[tag=snake_target]
 cmd summon minecraft:rabbit 1026.5 105 1026.5 {NoAI:1b,Tags:["rabbit_target"]}
 await 15 Summoned new Rabbit
 cmd alexsmobs rattlesnake 1025 105 1026
 await 15 Rattlesnake spawned:
+await 10 \[bot\] sound: alexsmobs:rattlesnake_attack
 await-cmd 20 following entity data: .*minecraft:poison.* && data get entity @e[tag=rabbit_target,limit=1] active_effects
 reject (?i)panic|panicked|\[bot\] error
 bot quit

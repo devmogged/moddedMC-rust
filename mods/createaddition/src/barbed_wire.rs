@@ -34,6 +34,7 @@ fn variants() -> impl Iterator<Item = (usize, bool, bool)> {
 pub fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::FluidId)?;
     content.require_block_material()?;
+    moddedmc_api::block_physics::require()?;
     let _ = CONTENT.set(content);
     let _ = EFFECTS.set(effects::require()?);
     entities::require()?;
@@ -115,6 +116,10 @@ pub fn register(reg: &mut Registry<'_>, placement: Place) -> Result<(), Registra
             map_color: None,
         },
     )?;
+    // CABlocks starts from COBWEB, requires a correct tool and sets strength(4).
+    moddedmc_api::block_physics::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .set(reg, ID, 4.0, 4.0, true, "minecraft:cobweb")?;
     entities::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .on_entity_inside(reg, inside)

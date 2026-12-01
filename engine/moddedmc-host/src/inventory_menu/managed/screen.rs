@@ -353,6 +353,10 @@ impl ScreenHandler for ManagedScreen {
         }
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "Keep the complete click transaction and its commit order together."
+    )]
     fn on_slot_click(
         &mut self,
         slot: i32,
@@ -420,7 +424,7 @@ impl ScreenHandler for ManagedScreen {
             .iter()
             .filter_map(|effect| match effect {
                 SlotClickEffect::Drop(stack, _) => Some(stack.clone()),
-                _ => None,
+                SlotClickEffect::Equipment(..) => None,
             })
             .collect();
         let player_changed = !before.same_state(&after)
@@ -457,6 +461,12 @@ impl ScreenHandler for ManagedScreen {
         drop(view);
         if committed {
             for effect in effects {
+                if save.is_some()
+                    && let SlotClickEffect::Drop(stack, _) = &effect
+                {
+                    player.record_durable_menu_drop(stack);
+                    continue;
+                }
                 effect.apply(player);
             }
         } else {

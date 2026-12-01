@@ -10,7 +10,9 @@ use moddedmc_api::{
         self, Access, Action, Control, Managed, ManagedChange, ManagedSlots, MenuKind, Validity,
     },
     items::{self, Item},
+    mobs::{self, Mobs, MobsExtension},
     player_actions,
+    player_transactions::{self, SlotEdit},
     saved_data::{self, Key, SavedData},
 };
 use serde::{Deserialize, Serialize};
@@ -25,12 +27,122 @@ const RECIPE_NS: &str = "sophisticated-backpacks:";
 const PAGE_SIZE: usize = 45;
 const SLOTS: usize = 54;
 const UPGRADES: u8 = 3;
+const SELECTOR: u8 = 4;
+const RETURN_PARENT: u64 = 8;
+const OPEN_CHILD: u64 = 16;
 const TIER_RECIPES: &[&str] = &[
     "sophisticated-backpacks:copper_backpack",
     "sophisticated-backpacks:iron_backpack",
     "sophisticated-backpacks:iron_backpack_from_copper",
     "sophisticated-backpacks:gold_backpack",
     "sophisticated-backpacks:diamond_backpack",
+];
+// The core's next-tier recipes carry the source upgrade's component patch.
+// Entries are (recipe, input upgrade, output upgrade), without namespaces.
+const UPGRADE_TRANSITIONS: &[(&str, &str, &str)] = &[
+    (
+        "advanced_alchemy_upgrade",
+        "alchemy_upgrade",
+        "advanced_alchemy_upgrade",
+    ),
+    (
+        "advanced_compacting_upgrade",
+        "compacting_upgrade",
+        "advanced_compacting_upgrade",
+    ),
+    (
+        "advanced_deposit_upgrade",
+        "deposit_upgrade",
+        "advanced_deposit_upgrade",
+    ),
+    (
+        "advanced_feeding_upgrade",
+        "feeding_upgrade",
+        "advanced_feeding_upgrade",
+    ),
+    (
+        "advanced_filter_upgrade",
+        "filter_upgrade",
+        "advanced_filter_upgrade",
+    ),
+    (
+        "advanced_jukebox_upgrade",
+        "jukebox_upgrade",
+        "advanced_jukebox_upgrade",
+    ),
+    (
+        "advanced_magnet_upgrade",
+        "advanced_pickup_upgrade",
+        "advanced_magnet_upgrade",
+    ),
+    (
+        "advanced_magnet_upgrade_from_basic",
+        "magnet_upgrade",
+        "advanced_magnet_upgrade",
+    ),
+    (
+        "advanced_mob_catcher_upgrade",
+        "mob_catcher_upgrade",
+        "advanced_mob_catcher_upgrade",
+    ),
+    (
+        "advanced_pickup_upgrade",
+        "pickup_upgrade",
+        "advanced_pickup_upgrade",
+    ),
+    (
+        "advanced_pump_upgrade",
+        "pump_upgrade",
+        "advanced_pump_upgrade",
+    ),
+    (
+        "advanced_refill_upgrade",
+        "refill_upgrade",
+        "advanced_refill_upgrade",
+    ),
+    (
+        "advanced_restock_upgrade",
+        "restock_upgrade",
+        "advanced_restock_upgrade",
+    ),
+    (
+        "advanced_tool_swapper_upgrade",
+        "tool_swapper_upgrade",
+        "advanced_tool_swapper_upgrade",
+    ),
+    (
+        "advanced_void_upgrade",
+        "void_upgrade",
+        "advanced_void_upgrade",
+    ),
+    (
+        "auto_blasting_upgrade",
+        "blasting_upgrade",
+        "auto_blasting_upgrade",
+    ),
+    (
+        "auto_smelting_upgrade",
+        "smelting_upgrade",
+        "auto_smelting_upgrade",
+    ),
+    (
+        "auto_smoking_upgrade",
+        "smoking_upgrade",
+        "auto_smoking_upgrade",
+    ),
+    ("magnet_upgrade", "pickup_upgrade", "magnet_upgrade"),
+];
+const CONVERSION_ITEMS: &[&str] = &[
+    "stack_upgrade_starter_tier_to_tier_1_conversion",
+    "stack_upgrade_starter_tier_to_tier_2_conversion",
+    "stack_upgrade_starter_tier_to_tier_3_conversion",
+    "stack_upgrade_starter_tier_to_tier_4_conversion",
+    "stack_upgrade_tier_1_to_tier_2_conversion",
+    "stack_upgrade_tier_1_to_tier_3_conversion",
+    "stack_upgrade_tier_1_to_tier_4_conversion",
+    "stack_upgrade_tier_2_to_tier_3_conversion",
+    "stack_upgrade_tier_2_to_tier_4_conversion",
+    "stack_upgrade_tier_3_to_tier_4_conversion",
 ];
 const INCEPTION: &str = "sophisticatedbackpacks:inception_upgrade";
 const TIERS: [(&str, &str, usize, usize); 6] = [
@@ -133,10 +245,22 @@ impl Bag {
         true
     }
     fn has_inception(&self) -> bool {
-        self.upgrades
+        self.upgrades.iter().flatten().any(|s| is_inception(s))
+    }
+    fn has_children(&self) -> bool {
+        self.items
             .iter()
+            .chain(&self.upgrades)
             .flatten()
-            .any(|s| item_id(s).as_deref() == Some(INCEPTION))
+            .any(|s| item_id(s).is_some_and(|id| tier(&id).is_some()))
+    }
+    fn references(&self) -> impl Iterator<Item = u64> + '_ {
+        // Include misplaced carriers in legacy upgrade slots as well.
+        self.items
+            .iter()
+            .chain(&self.upgrades)
+            .flatten()
+            .filter_map(|raw| stack_bag(raw).map(|(id, _)| id))
     }
     fn count(&self, page: u8) -> usize {
         if page == UPGRADES {
@@ -175,21 +299,167 @@ struct Store {
     bags: BTreeMap<u64, Bag>,
 }
 impl Store {
+    fn decode(bytes: &[u8]) -> Option<Self> {
+        let mut store: Self = serde_json::from_slice(bytes).ok()?;
+        // Persist the observed watermark with the next successful write, even
+        // if that write extracts the last dangling carrier from storage.
+        store.next = store.highest_observed_id();
+        Some(store)
+    }
+    fn highest_observed_id(&self) -> u64 {
+        let last = self.bags.last_key_value().map_or(0, |(&id, _)| id);
+        self.bags
+            .values()
+            .flat_map(Bag::references)
+            .fold(self.next.max(last), u64::max)
+    }
+    fn next_id(&self) -> Option<u64> {
+        self.highest_observed_id().checked_add(1)
+    }
+    fn reserve(&mut self, tier: u8) -> Option<u64> {
+        let id = self.next_id()?;
+        self.next = id;
+        self.bags.insert(id, Bag::new(tier));
+        Some(id)
+    }
+
     fn nested(&self, id: u64) -> bool {
-        self.bags.values().any(|bag| {
-            bag.items
-                .iter()
-                .flatten()
-                .any(|s| stack_bag(s).is_some_and(|(child, _)| child == id))
+        self.bags
+            .values()
+            .any(|bag| bag.references().any(|child| child == id))
+    }
+    fn record_lockout(&self, id: u64, tier: u8) -> Option<&'static str> {
+        let Some(bag) = self.bags.get(&id) else {
+            return Some("Backpack storage record is missing or unavailable.");
+        };
+        if !bag.valid() {
+            return Some("Backpack storage record is invalid.");
+        }
+        if bag.tier > tier {
+            return Some("Backpack tier is lower than its saved storage tier.");
+        }
+        None
+    }
+    fn root_lockout(&self, id: u64, tier: u8) -> Option<&'static str> {
+        if let Some(message) = self.record_lockout(id, tier) {
+            return Some(message);
+        }
+        // A self-reference or a cycle is also an incoming carrier.
+        // Opening it would let a second physical carrier escape.
+        self.nested(id)
+            .then_some("Backpack storage is referenced by another stored carrier.")
+    }
+    fn lockout(&self, id: u64, tier: u8, parent: Option<Parent>) -> Option<&'static str> {
+        parent.map_or_else(
+            || self.root_lockout(id, tier),
+            |parent| self.child_lockout(id, tier, parent),
+        )
+    }
+    #[cfg(test)]
+    fn accessible(&self, id: u64, tier: u8, parent: Option<Parent>) -> bool {
+        self.lockout(id, tier, parent).is_none()
+    }
+    fn child_lockout(&self, id: u64, tier: u8, parent: Parent) -> Option<&'static str> {
+        if let Some(message) = self.record_lockout(id, tier) {
+            return Some(message);
+        }
+        if id == parent.bag || self.root_lockout(parent.bag, parent.tier).is_some() {
+            return Some("Nested backpack parent storage is inaccessible.");
+        }
+        let root = &self.bags[&parent.bag];
+        if root.tier != parent.tier || !root.has_inception() {
+            return Some("Nested backpack parent tier or Inception upgrade changed.");
+        }
+        if root
+            .items
+            .get(parent.slot)
+            .and_then(Option::as_deref)
+            .and_then(single_bag)
+            != Some((id, tier))
+        {
+            return Some("Nested backpack carrier changed or is missing.");
+        }
+        if self.bags[&id].has_inception() {
+            return Some("Nested backpack cannot have an Inception upgrade.");
+        }
+        // A nested view is tied to a single parent slot; duplicated carriers
+        // must never expose independent editable views of the same contents.
+        (self
+            .bags
+            .values()
+            .flat_map(Bag::references)
+            .filter(|&child| child == id)
+            .count()
+            != 1)
+            .then_some("Nested backpack storage is referenced by multiple stored carriers.")
+    }
+    fn valid_context(&self, ctx: Context) -> bool {
+        self.context_lockout(ctx).is_none()
+    }
+    fn context_lockout(&self, ctx: Context) -> Option<&'static str> {
+        let lockout = self.lockout(ctx.bag, ctx.tier, ctx.parent);
+        lockout.or_else(|| {
+            (self.bags[&ctx.bag].tier != ctx.tier)
+                .then_some("Backpack storage tier changed. Reopen the backpack.")
         })
     }
-    fn valid_change(&self, ctx: Context, slots: &[Stack]) -> bool {
-        let Some(bag) = self.bags.get(&ctx.bag) else {
-            return false;
+    fn select_child(
+        &mut self,
+        ctx: Context,
+        slot: usize,
+        expected: &Stack,
+    ) -> Result<(u64, u8, Parent, bool), &'static str> {
+        let page = ctx
+            .selector_page()
+            .ok_or("Nested backpack selector is no longer valid.")?;
+        if ctx.parent.is_some() || slot >= ctx.slots || !self.valid_context(ctx) {
+            return Err("Nested backpack parent storage changed or is inaccessible.");
+        }
+        let parent = Parent {
+            bag: ctx.bag,
+            tier: ctx.tier,
+            slot: usize::from(page) * PAGE_SIZE + slot,
         };
-        if self.nested(ctx.bag) || !bag.valid() || bag.tier != ctx.tier {
+        let root = &self.bags[&parent.bag];
+        if !root.has_inception() {
+            return Err("Nested backpack parent no longer has Inception.");
+        }
+        let current = root
+            .items
+            .get(parent.slot)
+            .ok_or("Nested backpack slot is no longer valid.")?;
+        if !same_stack(current, expected) {
+            return Err("Nested backpack carrier changed or is missing.");
+        }
+        let raw = current
+            .clone()
+            .ok_or("Nested backpack carrier changed or is missing.")?;
+        let (tier, identity) =
+            carrier(&raw).ok_or("Nested backpack carrier is malformed or invalid.")?;
+        if let Identity::Existing(id) = identity {
+            return match self.child_lockout(id, tier, parent) {
+                Some(message) => Err(message),
+                None => Ok((id, tier, parent, false)),
+            };
+        }
+        let id = self
+            .next_id()
+            .ok_or("Nested backpack identity could not be reserved.")?;
+        let replacement = with_new_identity(&raw, id)
+            .ok_or("Nested backpack carrier could not be initialized.")?;
+        self.reserve(tier)
+            .ok_or("Nested backpack identity could not be reserved.")?;
+        self.bags
+            .get_mut(&parent.bag)
+            .ok_or("Nested backpack parent storage is inaccessible.")?
+            .items[parent.slot] = Some(replacement);
+        Ok((id, tier, parent, true))
+    }
+    fn valid_change(&self, ctx: Context, slots: &[Stack]) -> bool {
+        if ctx.selector_page().is_some() || !self.valid_context(ctx) {
             return false;
         }
+        let bag = &self.bags[&ctx.bag];
         let Some(previous) = bag.page(ctx.page) else {
             return false;
         };
@@ -200,7 +470,7 @@ impl Store {
                 .zip(previous)
                 .enumerate()
                 .any(|(i, (new, old))| {
-                    new != old
+                    !same_stack(new, old)
                         && new
                             .as_ref()
                             .is_some_and(|stack| !accepts_item(ctx, i as u8, stack))
@@ -210,48 +480,55 @@ impl Store {
         }
         if ctx.page == UPGRADES {
             return valid_upgrades(previous, slots)
-                && (slots
-                    .iter()
-                    .flatten()
-                    .any(|s| item_id(s).as_deref() == Some(INCEPTION))
-                    || !bag
-                        .items
-                        .iter()
-                        .flatten()
-                        .any(|s| item_id(s).is_some_and(|id| tier(&id).is_some())));
+                && (!bag.has_inception()
+                    || slots.iter().flatten().any(|s| is_inception(s))
+                    || !bag.has_children());
         }
         let mut proposed = bag.clone();
         if !proposed.replace_page(ctx.page, slots) {
             return false;
         }
-        let mut children = std::collections::HashSet::new();
-        for raw in proposed.items.iter().flatten() {
+        for (index, (new, old)) in proposed.items.iter().zip(&bag.items).enumerate() {
+            // Legacy invalid contents must remain extractable one at a time.
+            // Only new or replaced carriers need to pass insertion checks.
+            if same_stack(new, old) {
+                continue;
+            }
+            let Some(raw) = new else {
+                continue;
+            };
             if !item_id(raw).is_some_and(|id| tier(&id).is_some()) {
                 continue;
             }
+            let Some((child_tier, identity)) = carrier(raw) else {
+                return false;
+            };
             if !bag.has_inception() {
                 return false;
             }
             // An unopened bag has no identity yet. An initialized child must be
             // distinct, backed by saved data, and not itself an Inception bag.
-            if let Some((child, child_tier)) = stack_bag(raw) {
-                if child == ctx.bag
-                    || !children.insert(child)
-                    || !self
-                        .bags
-                        .get(&child)
-                        .is_some_and(|b| b.valid() && b.tier <= child_tier && !b.has_inception())
-                    || self.bags.iter().any(|(&id, b)| {
-                        id != ctx.bag
-                            && b.items
-                                .iter()
-                                .flatten()
-                                .any(|s| stack_bag(s).is_some_and(|(nested, _)| nested == child))
+            if let Identity::Existing(child) = identity
+                && (child == ctx.bag
+                    || proposed.items.iter().enumerate().any(|(other, raw)| {
+                        other != index
+                            && raw
+                                .as_deref()
+                                .and_then(stack_bag)
+                                .is_some_and(|(id, _)| id == child)
                     })
-                {
-                    return false;
-                }
-            } else if custom_data(raw).is_some_and(|c| c.contains_key("moddedmc:data")) {
+                    || !self.bags.get(&child).is_some_and(|b| {
+                        b.valid() && b.tier <= child_tier && !b.has_inception() && !b.has_children()
+                    })
+                    || proposed
+                        .upgrades
+                        .iter()
+                        .flatten()
+                        .any(|raw| stack_bag(raw).is_some_and(|(id, _)| id == child))
+                    || self.bags.iter().any(|(&id, b)| {
+                        id != ctx.bag && b.references().any(|nested| nested == child)
+                    }))
+            {
                 return false;
             }
         }
@@ -259,17 +536,56 @@ impl Store {
     }
 }
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+struct Parent {
+    bag: u64,
+    tier: u8,
+    slot: usize,
+}
+#[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+struct Owner {
+    entity: i32,
+    uuid: [u8; 16],
+}
+impl Owner {
+    fn capture(entity: Entity<'_>) -> Option<Self> {
+        entity.as_player()?;
+        Some(Self {
+            entity: entity.id(),
+            uuid: HOST.get()?.mobs.uuid(entity)?,
+        })
+    }
+    fn matches(self, entity: Entity<'_>) -> bool {
+        Self::capture(entity) == Some(self)
+    }
+}
+#[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 struct Context {
     bag: u64,
-    entity: i32,
+    owner: Owner,
     tier: u8,
     page: u8,
     menu: u64,
     slots: usize,
     inception: bool,
+    parent: Option<Parent>,
+}
+impl Context {
+    fn owns_change(self, inventory: u64, player_uuid: [u8; 16]) -> bool {
+        self.menu == inventory && self.owner.uuid == player_uuid
+    }
+    fn root(self) -> (u64, u8) {
+        self.parent
+            .map_or((self.bag, self.tier), |p| (p.bag, p.tier))
+    }
+    fn selector_page(self) -> Option<u8> {
+        (SELECTOR..SELECTOR + UPGRADES)
+            .contains(&self.page)
+            .then(|| self.page - SELECTOR)
+    }
 }
 struct Host {
     entities: Entities,
+    mobs: Mobs,
     menus: Managed,
     saved: SavedData,
 }
@@ -279,9 +595,38 @@ static KIND: OnceLock<MenuKind> = OnceLock::new();
 // Serialize read/modify/write operations across dimensions. Menu validity never takes this lock.
 static STORE_LOCK: Mutex<()> = Mutex::new(());
 static NEXT_MENU: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-static ACTIVE: LazyLock<Mutex<HashMap<u64, Context>>> =
+struct ActiveView {
+    context: Context,
+    selector: Option<Vec<Stack>>,
+}
+impl ActiveView {
+    fn displayed_child(&self, context: Context, slot: usize) -> Option<&Stack> {
+        if self.context != context {
+            return None;
+        }
+        self.selector.as_ref()?.get(slot)
+    }
+}
+static ACTIVE: LazyLock<Mutex<HashMap<u64, ActiveView>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
-type Pending = HashMap<(usize, i32), (u64, u8)>;
+#[derive(Clone, Copy)]
+enum Destination {
+    Page(u8),
+    Child(usize),
+    Parent,
+}
+#[derive(Clone, Copy)]
+enum OpenRequest {
+    Root {
+        bag: u64,
+        tier: u8,
+    },
+    From {
+        context: Context,
+        destination: Destination,
+    },
+}
+type Pending = HashMap<(usize, i32), (Owner, OpenRequest)>;
 static PENDING: LazyLock<Mutex<Pending>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 fn tier(id: &str) -> Option<u8> {
@@ -294,14 +639,17 @@ fn upgrade(id: &str) -> bool {
     id.strip_prefix(NS)
         .is_some_and(|id| UPGRADE_ITEMS.contains(&id))
 }
-fn upgrade_counts(slots: &[Stack]) -> Option<[usize; 7]> {
+fn upgrade_counts(slots: &[Stack]) -> [usize; 7] {
     let mut groups = [0; 7];
     for stack in slots.iter().flatten() {
-        let id = item_id(stack)?;
-        let id = id.strip_prefix(NS)?;
-        if !UPGRADE_ITEMS.contains(&id) {
-            return None;
-        }
+        // Unknown legacy items have no upgrade family. The insertion predicate
+        // rejects new invalid items; counting them here would trap them.
+        let Some(id) = item_id(stack) else {
+            continue;
+        };
+        let Some(id) = id.strip_prefix(NS).filter(|id| UPGRADE_ITEMS.contains(id)) else {
+            continue;
+        };
         let group = match id {
             id if id.starts_with("stack_upgrade_") || id.starts_with("stack_downgrade_") => 0,
             "smelting_upgrade"
@@ -319,12 +667,10 @@ fn upgrade_counts(slots: &[Stack]) -> Option<[usize; 7]> {
         };
         groups[group] += 1;
     }
-    Some(groups)
+    groups
 }
 fn valid_upgrades(previous: &[Stack], slots: &[Stack]) -> bool {
-    let (Some(old), Some(new)) = (upgrade_counts(previous), upgrade_counts(slots)) else {
-        return false;
-    };
+    let (old, new) = (upgrade_counts(previous), upgrade_counts(slots));
     // Existing worlds may contain upgrades installed before all conflicts were enforced.
     // Allow taking them out, but never increase an over-limit group.
     new.into_iter()
@@ -335,6 +681,16 @@ fn valid_upgrades(previous: &[Stack], slots: &[Stack]) -> bool {
 fn stack_fields(bytes: &[u8]) -> Option<HashMap<String, Value>> {
     fastnbt::from_bytes(bytes).ok()
 }
+// The host canonicalizes NBT, while locally initialized carriers may have
+// been serialized in a different compound key order.
+fn same_stack(a: &Stack, b: &Stack) -> bool {
+    a == b
+        || match (a, b) {
+            (Some(a), Some(b)) => stack_fields(a)
+                .is_some_and(|fields| stack_fields(b).is_some_and(|other| fields == other)),
+            _ => false,
+        }
+}
 fn item_id(bytes: &[u8]) -> Option<String> {
     let Value::String(id) = stack_fields(bytes)?.remove("id")? else {
         return None;
@@ -342,12 +698,71 @@ fn item_id(bytes: &[u8]) -> Option<String> {
     Some(id)
 }
 fn stack_bag(bytes: &[u8]) -> Option<(u64, u8)> {
+    // Extract references even from invalid carriers, for duplicate detection.
     let tier = tier(&item_id(bytes)?)?;
     let Value::ByteArray(raw) = custom_data(bytes)?.remove("moddedmc:data")? else {
         return None;
     };
     let data: Vec<u8> = raw.iter().map(|v| *v as u8).collect();
     Some((decode_id(&data)?, tier))
+}
+fn single_item_id(bytes: &[u8]) -> Option<String> {
+    let mut fields = stack_fields(bytes)?;
+    if fields.get("count") != Some(&Value::Int(1)) {
+        return None;
+    }
+    let Value::String(id) = fields.remove("id")? else {
+        return None;
+    };
+    Some(id)
+}
+fn single_bag_tier(bytes: &[u8]) -> Option<u8> {
+    tier(&single_item_id(bytes)?)
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Identity {
+    Fresh,
+    Existing(u64),
+}
+// Absence alone permits initialization. Invalid metadata is not absence.
+fn carrier(bytes: &[u8]) -> Option<(u8, Identity)> {
+    let tier = single_bag_tier(bytes)?;
+    let fields = stack_fields(bytes)?;
+    let Some(components) = fields.get("components") else {
+        return Some((tier, Identity::Fresh));
+    };
+    let Value::Compound(components) = components else {
+        return None;
+    };
+    let custom = components.get("minecraft:custom_data");
+    if let Some(removed) = components.get("!minecraft:custom_data")
+        && (custom.is_some() || !matches!(removed, Value::Compound(fields) if fields.is_empty()))
+    {
+        return None;
+    }
+    let Some(custom) = custom else {
+        return Some((tier, Identity::Fresh));
+    };
+    let Value::Compound(custom) = custom else {
+        return None;
+    };
+    match custom.get("moddedmc:data") {
+        None => Some((tier, Identity::Fresh)),
+        Some(Value::ByteArray(raw)) => {
+            let data: Vec<u8> = raw.iter().map(|v| *v as u8).collect();
+            Some((tier, Identity::Existing(decode_id(&data)?)))
+        }
+        _ => None,
+    }
+}
+fn is_inception(bytes: &[u8]) -> bool {
+    single_item_id(bytes).as_deref() == Some(INCEPTION)
+}
+fn single_bag(bytes: &[u8]) -> Option<(u64, u8)> {
+    let (tier, Identity::Existing(id)) = carrier(bytes)? else {
+        return None;
+    };
+    Some((id, tier))
 }
 fn custom_data(bytes: &[u8]) -> Option<HashMap<String, Value>> {
     let mut fields = stack_fields(bytes)?;
@@ -375,10 +790,8 @@ fn finish_tier(finish: &Finish<'_>) -> Option<Finished> {
         .filter(|s| item_id(s).is_some_and(|id| tier(&id).is_some()));
     let source = *inputs.next()?;
     if inputs.next().is_some()
-        || tier(&item_id(source)?) != Some(old)
-        || tier(&item_id(finish.result)?) != Some(new)
-        || custom_data(source).is_some_and(|c| c.contains_key("moddedmc:data"))
-            && stack_bag(source).is_none()
+        || carrier(source)?.0 != old
+        || carrier(finish.result) != Some((new, Identity::Fresh))
     {
         return None;
     }
@@ -388,6 +801,35 @@ fn finish_tier(finish: &Finish<'_>) -> Option<Finished> {
     }
     Some(Finished {
         result: fastnbt::to_bytes(&output).ok()?,
+        remainders: Vec::new(),
+    })
+}
+fn finish_recipe(finish: &Finish<'_>) -> Option<Finished> {
+    if TIER_RECIPES.contains(&finish.recipe) {
+        return finish_tier(finish);
+    }
+    let name = finish.recipe.strip_prefix(RECIPE_NS)?;
+    let &(_, input, output) = UPGRADE_TRANSITIONS.iter().find(|entry| entry.0 == name)?;
+    let mut sources = finish
+        .grid
+        .iter()
+        .filter(|raw| item_id(raw).is_some_and(|id| upgrade(&id)));
+    let source = *sources.next()?;
+    if sources.next().is_some()
+        || single_item_id(source)?.strip_prefix(NS) != Some(input)
+        || single_item_id(finish.result)?.strip_prefix(NS) != Some(output)
+    {
+        return None;
+    }
+    let mut result = stack_fields(finish.result)?;
+    if let Some(components) = stack_fields(source)?.remove("components") {
+        if !matches!(components, Value::Compound(_)) {
+            return None;
+        }
+        result.insert("components".into(), components);
+    }
+    Some(Finished {
+        result: fastnbt::to_bytes(&result).ok()?,
         remainders: Vec::new(),
     })
 }
@@ -406,7 +848,7 @@ fn read(world: World<'_>) -> Option<Store> {
     let host = HOST.get()?;
     let key = *KEY.get()?;
     match host.saved.read(&world, key) {
-        Some(bytes) => serde_json::from_slice(&bytes).ok(),
+        Some(bytes) => Store::decode(&bytes),
         None => Some(Store::default()),
     }
 }
@@ -417,34 +859,55 @@ fn write(world: World<'_>, store: &Store) -> bool {
     let Some(&key) = KEY.get() else {
         return false;
     };
-    serde_json::to_vec(store).is_ok_and(|bytes| host.saved.write(&world, key, &bytes))
+    serde_json::to_vec(store).is_ok_and(|bytes| {
+        host.saved
+            .commit(&world, key, &bytes)
+            .unwrap_or_else(|| host.saved.write(&world, key, &bytes))
+    })
 }
-fn allocate(world: World<'_>, tier: u8) -> Option<u64> {
-    let _lock = STORE_LOCK.lock().ok()?;
-    let mut store = read(world)?;
-    let id = store.next.checked_add(1)?;
-    store.next = id;
-    store.bags.insert(id, Bag::new(tier));
-    write(world, &store).then_some(id)
+fn allocate(world: World<'_>, tier: u8) -> Result<u64, &'static str> {
+    let _lock = STORE_LOCK
+        .lock()
+        .ok()
+        .ok_or("Backpack storage is unavailable.")?;
+    let mut store = read(world).ok_or("Backpack storage is unavailable.")?;
+    let id = store
+        .reserve(tier)
+        .ok_or("Backpack storage identity limit reached.")?;
+    // Persist the reservation before exposing its identity on a carrier.
+    // A failed carrier write can leave an empty reservation, never a reused ID.
+    write(world, &store)
+        .then_some(id)
+        .ok_or("Backpack storage could not be saved.")
 }
 fn has_bag(entity: Entity<'_>, id: u64, tier: u8) -> bool {
-    (0..=40)
-        .filter(|&slot| {
-            entity
-                .player_inventory_item(slot)
-                .is_some_and(|item| crate::tier(&item) == Some(tier))
-                && entity
-                    .player_inventory_stack(slot)
-                    .and_then(|bytes| stack_bag(&bytes))
-                    == Some((id, tier))
-        })
-        .count()
-        == 1
+    unique_carrier(
+        (0..=40).filter_map(|slot| {
+            crate::tier(&entity.player_inventory_item(slot)?)?;
+            entity.player_inventory_stack(slot)
+        }),
+        id,
+        tier,
+    )
+}
+fn unique_carrier(stacks: impl IntoIterator<Item = Vec<u8>>, id: u64, tier: u8) -> bool {
+    // Count even malformed duplicates, but never authorize one as the carrier.
+    let mut matching = stacks
+        .into_iter()
+        .filter(|raw| stack_bag(raw).is_some_and(|(bag, _)| bag == id));
+    matching.next().as_deref().and_then(single_bag) == Some((id, tier)) && matching.next().is_none()
 }
 fn active(context: Context) -> bool {
-    ACTIVE
-        .lock()
-        .is_ok_and(|active| active.get(&context.bag) == Some(&context))
+    ACTIVE.lock().is_ok_and(|active| {
+        active
+            .get(&context.root().0)
+            .is_some_and(|view| view.context == context)
+    })
+}
+fn displayed_child(context: Context, slot: usize) -> Option<Stack> {
+    let active = ACTIVE.lock().ok()?;
+    let view = active.get(&context.root().0)?;
+    view.displayed_child(context, slot).cloned()
 }
 fn valid(event: Validity<'_>) -> bool {
     let Ok(context) = serde_json::from_slice::<Context>(event.context) else {
@@ -456,11 +919,12 @@ fn valid(event: Validity<'_>) -> bool {
     HOST.get()
         .and_then(|h| {
             h.entities
-                .with_entity(event.world, context.entity, |entity| {
-                    entity
-                        .as_player()
-                        .is_some_and(|player| player.name() == event.player.name())
-                        && has_bag(entity, context.bag, context.tier)
+                .with_entity(event.world, context.owner.entity, |entity| {
+                    context.owner.matches(entity)
+                        && entity
+                            .as_player()
+                            .is_some_and(|player| player.name() == event.player.name())
+                        && has_bag(entity, context.root().0, context.root().1)
                 })
         })
         .unwrap_or(false)
@@ -472,21 +936,22 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
     accepts_item(ctx, slot, stack)
 }
 fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
-    if usize::from(slot) >= ctx.slots {
+    if ctx.selector_page().is_some() || usize::from(slot) >= ctx.slots {
         return false;
     }
-    let Some(id) = item_id(stack) else {
-        return false;
-    };
     if ctx.page == UPGRADES {
-        upgrade(&id)
+        single_item_id(stack)
+            .is_some_and(|id| upgrade(&id) && (ctx.parent.is_none() || id != INCEPTION))
     } else {
+        let Some(id) = item_id(stack) else {
+            return false;
+        };
         // The release disallows container items that cannot fit inside containers
         // by default. Vanilla shulker boxes are such items; backpacks are the
         // explicit exception governed by Inception.
         !id.strip_prefix("minecraft:")
             .is_some_and(|id| id == "shulker_box" || id.ends_with("_shulker_box"))
-            && (tier(&id).is_none() || ctx.inception)
+            && (tier(&id).is_none() || (ctx.inception && carrier(stack).is_some()))
     }
 }
 fn route(context: &[u8], stack: &[u8]) -> u64 {
@@ -502,7 +967,10 @@ fn changed(mut event: ManagedChange<'_>) {
     let Ok(ctx) = serde_json::from_slice::<Context>(event.context) else {
         return;
     };
-    if event.change.inventory != ctx.menu || !active(ctx) || ctx.slots > PAGE_SIZE {
+    if !ctx.owns_change(event.change.inventory, event.change.player_uuid)
+        || !active(ctx)
+        || ctx.slots > PAGE_SIZE
+    {
         return;
     }
     let proposed: Vec<_> = event.change.slots().collect();
@@ -539,45 +1007,124 @@ fn changed(mut event: ManagedChange<'_>) {
         event.change.commit(key, &bytes);
     }
 }
-fn open(world: World<'_>, entity: Entity<'_>, bag_id: u64, tier: u8, page: u8) -> bool {
+fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest) -> bool {
+    if !owner.matches(entity) {
+        return false;
+    }
     let (Some(host), Some(&kind), Some(player)) = (HOST.get(), KIND.get(), entity.as_player())
     else {
         return false;
     };
-    if !has_bag(entity, bag_id, tier) {
+    let (root_id, root_tier) = match request {
+        OpenRequest::Root { bag, tier } => (bag, tier),
+        OpenRequest::From { context, .. } => context.root(),
+    };
+    if let OpenRequest::From { context, .. } = request
+        && context.owner != owner
+    {
         return false;
     }
-    let Ok(store_lock) = STORE_LOCK.lock() else {
+    if !has_bag(entity, root_id, root_tier) {
+        player.action_bar("Backpack carrier changed, is missing, or is duplicated.");
+        return false;
+    }
+    let Some(store_lock) = STORE_LOCK.lock().ok() else {
+        player.action_bar("Backpack storage is unavailable.");
         return false;
     };
     let Some(mut store) = read(world) else {
+        drop(store_lock);
+        player.action_bar("Backpack storage is unavailable.");
         return false;
     };
-    if store.nested(bag_id) {
+    let selected = (|| match request {
+        OpenRequest::Root { bag, tier } => Ok((bag, tier, 0, None, false)),
+        OpenRequest::From {
+            context,
+            destination,
+        } => {
+            if !active(context) {
+                return Err("Backpack menu is no longer active.");
+            }
+            if let Some(message) = store.context_lockout(context) {
+                return Err(message);
+            }
+            match destination {
+                Destination::Page(page) => {
+                    Ok((context.bag, context.tier, page, context.parent, false))
+                }
+                Destination::Parent => {
+                    let Some(parent) = context.parent else {
+                        return Err("Nested backpack parent is no longer available.");
+                    };
+                    Ok((
+                        parent.bag,
+                        parent.tier,
+                        (parent.slot / PAGE_SIZE) as u8,
+                        None,
+                        false,
+                    ))
+                }
+                Destination::Child(slot) => {
+                    let expected = displayed_child(context, slot)
+                        .ok_or("Nested backpack selector is no longer active.")?;
+                    let (id, tier, parent, initialized) =
+                        store.select_child(context, slot, &expected)?;
+                    Ok((id, tier, 0, Some(parent), initialized))
+                }
+            }
+        }
+    })();
+    let (bag_id, tier, page, parent, initialized) = match selected {
+        Ok(selected) => selected,
+        Err(message) => {
+            drop(store_lock);
+            player.action_bar(message);
+            return false;
+        }
+    };
+    if let Some(message) = store.lockout(bag_id, tier, parent) {
+        drop(store_lock);
+        player.action_bar(message);
+        return false;
+    }
+    let selector = (SELECTOR..SELECTOR + UPGRADES).contains(&page);
+    let storage_page = if selector { page - SELECTOR } else { page };
+    if page > UPGRADES && !selector {
         return false;
     }
     let Some(bag) = store.bags.get_mut(&bag_id) else {
         return false;
     };
     let grew = bag.tier != tier;
-    if !bag.grow(tier) || bag.count(page) == 0 {
+    if selector && (parent.is_some() || !bag.has_inception()) {
+        drop(store_lock);
+        player.action_bar("Nested backpack selector requires a parent with Inception.");
+        return false;
+    }
+    if !bag.grow(tier) || bag.count(storage_page) == 0 {
+        drop(store_lock);
+        player.action_bar("Backpack storage page is no longer available. Reopen the backpack.");
         return false;
     }
     let bag = bag.clone();
-    if grew && !write(world, &store) {
+    if (grew || initialized) && !write(world, &store) {
+        drop(store_lock);
+        player.action_bar("Backpack storage could not be saved.");
         return false;
     }
-    let Some(contents) = bag.page(page) else {
+    let Some(contents) = bag.page(storage_page) else {
         return false;
     };
     let ctx = Context {
         bag: bag_id,
-        entity: entity.id(),
+        owner,
         tier,
         page,
         menu: NEXT_MENU.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         slots: contents.len(),
         inception: bag.has_inception(),
+        parent,
     };
     let Ok(context) = serde_json::to_vec(&ctx) else {
         return false;
@@ -589,43 +1136,82 @@ fn open(world: World<'_>, entity: Entity<'_>, bag_id: u64, tier: u8, page: u8) -
         };
         SLOTS
     ];
-    access[..ctx.slots].fill(Access {
-        take: true,
-        insert: true,
-    });
     let mut stacks = vec![None; SLOTS];
-    stacks[..ctx.slots].clone_from_slice(contents);
     let mut controls = Vec::new();
-    let mut control = |slot: u8, target: u8, icon: &str| {
-        controls.push(Control {
-            slot,
-            tag: u64::from(target),
+    if selector {
+        for (slot, raw) in contents.iter().enumerate() {
+            if let Some(id) = raw.as_deref().and_then(item_id)
+                && crate::tier(&id).is_some()
+            {
+                stacks[slot] = marker(&id);
+                controls.push(Control {
+                    slot: slot as u8,
+                    tag: OPEN_CHILD + slot as u64,
+                });
+            }
+        }
+    } else {
+        access[..ctx.slots].fill(Access {
+            take: true,
+            insert: true,
         });
+        stacks[..ctx.slots].clone_from_slice(contents);
+    }
+    let mut control = |slot: u8, target: u64, icon: &str| {
+        controls.push(Control { slot, tag: target });
         stacks[usize::from(slot)] = marker(icon);
     };
-    if page == UPGRADES {
+    if selector {
+        control(45, u64::from(storage_page), "minecraft:arrow");
+    } else if page == UPGRADES {
         control(45, 0, "minecraft:arrow");
     } else {
         if page > 0 {
-            control(45, page - 1, "minecraft:arrow");
+            control(45, u64::from(page - 1), "minecraft:arrow");
         }
         if bag.count(page + 1) > 0 && page + 1 < UPGRADES {
-            control(53, page + 1, "minecraft:arrow");
+            control(53, u64::from(page + 1), "minecraft:arrow");
         }
-        control(49, UPGRADES, "minecraft:smithing_table");
+        control(49, u64::from(UPGRADES), "minecraft:smithing_table");
+        if ctx.inception && parent.is_none() {
+            control(47, u64::from(SELECTOR + page), "minecraft:bundle");
+        }
     }
-    let title = if page == UPGRADES {
-        format!("{} - Upgrades", TIERS[usize::from(tier)].1)
+    if parent.is_some() {
+        control(47, RETURN_PARENT, "minecraft:arrow");
+    }
+    let prefix = if parent.is_some() { "Nested " } else { "" };
+    let title = if selector {
+        format!(
+            "Choose nested backpack ({}/{})",
+            storage_page + 1,
+            bag.items.len().div_ceil(PAGE_SIZE)
+        )
+    } else if page == UPGRADES {
+        format!("{prefix}{} - Upgrades", TIERS[usize::from(tier)].1)
     } else {
         format!(
-            "{} ({}/{})",
+            "{prefix}{} ({}/{})",
             TIERS[usize::from(tier)].1,
             page + 1,
             bag.items.len().div_ceil(PAGE_SIZE)
         )
     };
     if let Ok(mut active) = ACTIVE.lock() {
-        active.insert(bag_id, ctx);
+        active.insert(
+            root_id,
+            ActiveView {
+                context: ctx,
+                // Keep preimages only for displayed child markers.
+                selector: selector.then(|| {
+                    contents
+                        .iter()
+                        .zip(&stacks)
+                        .map(|(raw, marker)| marker.as_ref().and(raw.as_ref()).cloned())
+                        .collect()
+                }),
+            },
+        );
     } else {
         return false;
     }
@@ -650,20 +1236,19 @@ fn open(world: World<'_>, entity: Entity<'_>, bag_id: u64, tier: u8, page: u8) -
     );
     if !result
         && let Ok(mut active) = ACTIVE.lock()
-        && active.get(&bag_id) == Some(&ctx)
+        && active.get(&root_id).is_some_and(|view| view.context == ctx)
     {
-        active.remove(&bag_id);
+        active.remove(&root_id);
     }
     result
 }
 fn action(event: Action<'_>) {
-    let Ok(page) = u8::try_from(event.tag) else {
-        return;
-    };
-    let ctx = ACTIVE
-        .lock()
-        .ok()
-        .and_then(|active| active.values().find(|c| c.menu == event.inventory).copied());
+    let ctx = ACTIVE.lock().ok().and_then(|active| {
+        active
+            .values()
+            .find(|view| view.context.menu == event.inventory)
+            .map(|view| view.context)
+    });
     let Some(ctx) = ctx else {
         return;
     };
@@ -673,19 +1258,56 @@ fn action(event: Action<'_>) {
     // Schedule next screen on the tick, after the existing menu's action callback has returned.
     let valid = host
         .entities
-        .with_entity(event.world, ctx.entity, |e| {
-            e.as_player()
-                .is_some_and(|p| p.name() == event.player.name())
-                && has_bag(e, ctx.bag, ctx.tier)
+        .with_entity(event.world, ctx.owner.entity, |e| {
+            ctx.owner.matches(e)
+                && e.as_player()
+                    .is_some_and(|p| p.name() == event.player.name())
+                && has_bag(e, ctx.root().0, ctx.root().1)
         })
         .unwrap_or(false);
-    if valid && page <= UPGRADES {
-        queue(event.world, ctx.entity, ctx.bag, ctx.tier, page);
+    if !valid {
+        return;
     }
+    let destination = if let Some(page) = ctx.selector_page() {
+        if event.tag == u64::from(page) {
+            Destination::Page(page)
+        } else if let Some(slot) = event
+            .tag
+            .checked_sub(OPEN_CHILD)
+            .and_then(|slot| usize::try_from(slot).ok())
+            && slot < ctx.slots
+        {
+            Destination::Child(slot)
+        } else {
+            return;
+        }
+    } else if event.tag == RETURN_PARENT && ctx.parent.is_some() {
+        Destination::Parent
+    } else if event.tag <= u64::from(UPGRADES)
+        || (ctx.parent.is_none()
+            && ctx.inception
+            && ctx.page < UPGRADES
+            && event.tag == u64::from(SELECTOR + ctx.page))
+    {
+        Destination::Page(event.tag as u8)
+    } else {
+        return;
+    };
+    queue(
+        event.world,
+        ctx.owner,
+        OpenRequest::From {
+            context: ctx,
+            destination,
+        },
+    );
 }
-fn queue(world: World<'_>, entity: i32, bag: u64, tier: u8, page: u8) {
+fn queue_root(world: World<'_>, owner: Owner, bag: u64, tier: u8) {
+    queue(world, owner, OpenRequest::Root { bag, tier });
+}
+fn queue(world: World<'_>, owner: Owner, request: OpenRequest) {
     if let Ok(mut pending) = PENDING.lock() {
-        pending.insert((world.id(), entity), (bag, tier * 4 + page));
+        pending.insert((world.id(), owner.entity), (owner, request));
     }
 }
 fn tick(world: World<'_>, _: u64, _: &[content::ContentEvent]) {
@@ -696,16 +1318,15 @@ fn tick(world: World<'_>, _: u64, _: &[content::ContentEvent]) {
             .copied()
             .collect();
         keys.into_iter()
-            .filter_map(|key| pending.remove(&key).map(|data| (key.1, data)))
+            .filter_map(|key| pending.remove(&key))
             .collect::<Vec<_>>()
     } else {
         return;
     };
     if let Some(host) = HOST.get() {
-        for (entity, (bag, encoded)) in jobs {
-            host.entities.with_entity(world, entity, |e| {
-                open(world, e, bag, encoded / 4, encoded % 4)
-            });
+        for (owner, request) in jobs {
+            host.entities
+                .with_entity(world, owner.entity, |e| open(world, e, owner, request));
         }
     }
 }
@@ -716,50 +1337,146 @@ fn use_item(event: &mut UseItem<'_>) -> UseResult {
     let Some(entity) = event.player else {
         return UseResult::Fail;
     };
-    if event.stack.count() != 1 {
+    let Some(owner) = Owner::capture(entity) else {
+        return UseResult::Fail;
+    };
+    let Some(player) = entity.as_player() else {
+        return UseResult::Fail;
+    };
+    let Some(raw) = event.stack.read() else {
+        player.action_bar("Backpack carrier could not be read.");
+        return UseResult::Fail;
+    };
+    let Some((actual_tier, identity)) = carrier(&raw) else {
+        player.action_bar("Backpack carrier is malformed.");
+        return UseResult::Fail;
+    };
+    if event.stack.count() != 1 || actual_tier != tier {
+        player.action_bar("Backpack carrier is malformed.");
         return UseResult::Fail;
     }
-    let id = match event.stack.data() {
-        Some(data) if !data.is_empty() => match decode_id(&data) {
-            Some(id) => id,
-            None => return UseResult::Fail,
-        },
-        _ => {
-            let Some(id) = allocate(event.world, tier) else {
-                return UseResult::Fail;
+    let id = match identity {
+        Identity::Existing(id) => id,
+        Identity::Fresh => {
+            let id = match allocate(event.world, tier) {
+                Ok(id) => id,
+                Err(message) => {
+                    player.action_bar(message);
+                    return UseResult::Fail;
+                }
             };
             if !event.stack.set_data(&id.to_le_bytes()) {
+                player.action_bar("Backpack carrier could not be initialized.");
                 return UseResult::Fail;
             }
             id
         }
     };
-    queue(event.world, entity.id(), id, tier, 0);
+    queue_root(event.world, owner, id, tier);
     UseResult::Success
 }
-fn first_openable_bag(at: impl FnMut(u32) -> Option<(u64, u8)>) -> Option<(u64, u8)> {
+fn first_openable_bag<T>(at: impl FnMut(u32) -> Option<T>) -> Option<T> {
     // PlayerInventoryProvider prepends handlers: armor, offhand, then main.
     [38, 40].into_iter().chain(0..36).find_map(at)
+}
+fn with_new_identity(raw: &[u8], id: u64) -> Option<Vec<u8>> {
+    let mut fields = stack_fields(raw)?;
+    if id == 0 || carrier(raw)?.1 != Identity::Fresh {
+        return None;
+    }
+    let Value::Compound(components) = fields
+        .entry("components".into())
+        .or_insert_with(|| Value::Compound(HashMap::new()))
+    else {
+        return None;
+    };
+    // An explicit removal is replaced by the new custom data component.
+    components.remove("!minecraft:custom_data");
+    let Value::Compound(custom) = components
+        .entry("minecraft:custom_data".into())
+        .or_insert_with(|| Value::Compound(HashMap::new()))
+    else {
+        return None;
+    };
+    custom.insert(
+        "moddedmc:data".into(),
+        Value::ByteArray(fastnbt::ByteArray::new(
+            id.to_le_bytes().map(|b| b as i8).to_vec(),
+        )),
+    );
+    fastnbt::to_bytes(&fields).ok()
 }
 fn key_action(world: World<'_>, player: Entity<'_>, _: &str, phase: u8) {
     if phase != player_actions::ACTION_PRESSED {
         return;
     }
-    // Uninitialized bags must first be opened in hand (the host cannot initialize a specific slot).
-    if let Some((bag, tier)) = first_openable_bag(|slot| {
-        player
-            .player_inventory_stack(slot)
-            .and_then(|s| stack_bag(&s))
-    }) {
-        queue(world, player.id(), bag, tier, 0);
+    let Some(owner) = Owner::capture(player) else {
+        return;
+    };
+    let Some((slot, raw, tier, identity)) = first_openable_bag(|slot| {
+        let raw = player.player_inventory_stack(slot)?;
+        let (tier, identity) = carrier(&raw)?;
+        Some((slot, raw, tier, identity))
+    }) else {
+        return;
+    };
+    if let Identity::Existing(bag) = identity {
+        queue_root(world, owner, bag, tier);
         return;
     }
-    if let Some(player) = player.as_player() {
-        player.action_bar("Open a new backpack in your hand first.");
+    let Some(requester) = player.as_player() else {
+        return;
+    };
+    // The live player transaction covers main inventory and offhand, not armor.
+    if slot == 38 {
+        requester.action_bar("Open a new equipped backpack in your hand first.");
+        return;
+    }
+    let Ok(transactions) = player_transactions::require() else {
+        requester.action_bar("Backpack carrier initialization is unavailable.");
+        return;
+    };
+    let bag = match allocate(world, tier) {
+        Ok(bag) => bag,
+        Err(message) => {
+            requester.action_bar(message);
+            return;
+        }
+    };
+    let Some(replacement) = with_new_identity(&raw, bag) else {
+        requester.action_bar("Backpack carrier could not be initialized.");
+        return;
+    };
+    if transactions.compare(
+        world,
+        player,
+        &[SlotEdit {
+            slot,
+            expected: &raw,
+            replacement: &replacement,
+        }],
+        None,
+    ) {
+        queue_root(world, owner, bag, tier);
+    } else {
+        requester.action_bar("Backpack carrier could not be updated. Try opening it again.");
     }
 }
-fn defaults(carrier: &str, equippable: bool) -> Result<Vec<u8>, RegistrationError> {
+fn defaults(
+    carrier: &str,
+    equippable: bool,
+    fire_resistant: bool,
+) -> Result<Vec<u8>, RegistrationError> {
     let mut components = HashMap::from([("minecraft:max_stack_size".to_string(), Value::Int(1))]);
+    if fire_resistant {
+        components.insert(
+            "minecraft:damage_resistant".into(),
+            Value::Compound(HashMap::from([(
+                "types".into(),
+                Value::String("#minecraft:is_fire".into()),
+            )])),
+        );
+    }
     if equippable {
         components.insert(
             "minecraft:equippable".into(),
@@ -787,13 +1504,17 @@ impl Mod for Backpacks {
         entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::Player)?;
         entities.require_extension(EntitiesExtension::PlayerInventory)?;
+        let mobs = mobs::require()?;
+        mobs.require_extension(MobsExtension::Taming)?;
         interaction::require()?.require_extension(InteractionExtension::ImmediateItemUse)?;
+        interaction::require()?.require_extension(InteractionExtension::BlockUse)?;
         items::require_defaults()?;
         player_actions::require()?;
         let menus = inventory_menu::require_managed()?;
         menus.require_limits()?;
         let _ = HOST.set(Host {
             entities,
+            mobs,
             menus,
             saved: saved_data::require()?,
         });
@@ -808,8 +1529,9 @@ impl Mod for Backpacks {
         );
         let item_defaults =
             items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
-        let bag_defaults = defaults("minecraft:paper", true)?;
-        let upgrade_defaults = defaults("minecraft:paper", false)?;
+        let bag_defaults = defaults("minecraft:paper", true, false)?;
+        let netherite_defaults = defaults("minecraft:paper", true, true)?;
+        let upgrade_defaults = defaults("minecraft:paper", false, false)?;
         let base_defaults = fastnbt::to_bytes(&HashMap::from([
             ("id", Value::String("minecraft:paper".into())),
             (
@@ -831,9 +1553,18 @@ impl Mod for Backpacks {
             },
             &base_defaults,
         )?;
+        let upgrade_recipes: Vec<_> = UPGRADE_TRANSITIONS
+            .iter()
+            .map(|entry| format!("{RECIPE_NS}{}", entry.0))
+            .collect();
+        let recipe_ids: Vec<_> = TIER_RECIPES
+            .iter()
+            .copied()
+            .chain(upgrade_recipes.iter().map(String::as_str))
+            .collect();
         crafting::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
-            .finish_recipes(reg, TIER_RECIPES, finish_tier)?;
+            .finish_recipes(reg, &recipe_ids, finish_recipe)?;
         for (id, name, _, _) in TIERS {
             item_defaults.add_item(
                 reg,
@@ -843,7 +1574,11 @@ impl Mod for Backpacks {
                     carrier: "minecraft:paper",
                     model: "minecraft:item/bundle",
                 },
-                &bag_defaults,
+                if id == "netherite_backpack" {
+                    &netherite_defaults
+                } else {
+                    &bag_defaults
+                },
             )?;
         }
         for id in UPGRADE_ITEMS {
@@ -857,6 +1592,18 @@ impl Mod for Backpacks {
                     model: "minecraft:item/paper",
                 },
                 &upgrade_defaults,
+            )?;
+        }
+        let plain_items = items::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+        for id in CONVERSION_ITEMS {
+            plain_items.add_item(
+                reg,
+                &Item {
+                    id: &format!("{NS}{id}"),
+                    display_name: &id.replace('_', " "),
+                    carrier: "minecraft:paper",
+                    model: "minecraft:item/paper",
+                },
             )?;
         }
         content::require()
@@ -885,6 +1632,178 @@ moddedmc_api::export_mod!(Backpacks);
 mod tests {
     use super::*;
     #[test]
+    fn upgrade_recipe_transitions_keep_components_and_match_resource_ids() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("resources/data/sophisticated-backpacks/recipe");
+        for &(recipe, input, output) in UPGRADE_TRANSITIONS {
+            let source_id = format!("{NS}{input}");
+            let result_id = format!("{NS}{output}");
+            let recipe_id = format!("{RECIPE_NS}{recipe}");
+            let resource: serde_json::Value = serde_json::from_slice(
+                &std::fs::read(root.join(format!("{recipe}.json"))).unwrap(),
+            )
+            .unwrap();
+            assert_eq!(resource["type"], "minecraft:crafting_shaped");
+            assert_eq!(resource["result"]["id"], result_id);
+            assert!(
+                resource["key"]
+                    .as_object()
+                    .unwrap()
+                    .values()
+                    .any(|value| value == &source_id)
+            );
+            assert!(upgrade(&source_id) && upgrade(&result_id));
+            let mut source = stack_fields(&marker(&source_id).unwrap()).unwrap();
+            let patch = Value::Compound(HashMap::from([(
+                "minecraft:custom_data".into(),
+                Value::Compound(HashMap::from([("settings".into(), Value::Int(17))])),
+            )]));
+            source.insert("components".into(), patch.clone());
+            let source = fastnbt::to_bytes(&source).unwrap();
+            let result = marker(&result_id).unwrap();
+            let finished = finish_recipe(&Finish {
+                recipe: &recipe_id,
+                grid: vec![&source],
+                result: &result,
+            })
+            .unwrap();
+            assert_eq!(
+                single_item_id(&finished.result).as_deref(),
+                Some(result_id.as_str())
+            );
+            assert_eq!(
+                stack_fields(&finished.result).unwrap().get("components"),
+                Some(&patch)
+            );
+            assert!(
+                finish_recipe(&Finish {
+                    recipe: &recipe_id,
+                    grid: vec![&source, &source],
+                    result: &result,
+                })
+                .is_none()
+            );
+            assert!(
+                finish_recipe(&Finish {
+                    recipe: &recipe_id,
+                    grid: vec![&result],
+                    result: &result,
+                })
+                .is_none()
+            );
+        }
+    }
+    #[test]
+    fn all_shipped_recipe_outputs_and_mod_ingredients_are_registered() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/data");
+        let registered = |id: &str| {
+            tier(id).is_some()
+                || upgrade(id)
+                || id == "sophisticatedbackpacks:upgrade_base"
+                || id
+                    .strip_prefix(NS)
+                    .is_some_and(|name| CONVERSION_ITEMS.contains(&name))
+        };
+        let mut names = std::collections::HashSet::new();
+        for namespace in ["sophisticated-backpacks", "sophisticatedbackpacks"] {
+            for entry in std::fs::read_dir(root.join(namespace).join("recipe")).unwrap() {
+                let path = entry.unwrap().path();
+                if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
+                    continue;
+                }
+                assert!(
+                    names.insert(path.file_stem().unwrap().to_owned()),
+                    "duplicate recipe {path:?}"
+                );
+                let recipe: serde_json::Value =
+                    serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+                assert!(
+                    registered(recipe["result"]["id"].as_str().unwrap()),
+                    "{path:?}"
+                );
+                for id in recipe["key"]
+                    .as_object()
+                    .into_iter()
+                    .flat_map(|key| key.values())
+                    .filter_map(serde_json::Value::as_str)
+                {
+                    if id.starts_with(NS) {
+                        assert!(registered(id), "unregistered ingredient {id} in {path:?}");
+                    }
+                }
+            }
+        }
+        assert_eq!(names.len(), 76);
+        for item in CONVERSION_ITEMS {
+            assert!(!upgrade(&format!("{NS}{item}")));
+            assert!(names.contains(std::ffi::OsStr::new(item)));
+        }
+    }
+    #[test]
+    fn netherite_defaults_preserve_equipment_and_add_fire_resistance() {
+        let ordinary = stack_fields(&defaults("minecraft:paper", true, false).unwrap()).unwrap();
+        let resistant = stack_fields(&defaults("minecraft:paper", true, true).unwrap()).unwrap();
+        let Value::Compound(mut components) = resistant["components"].clone() else {
+            panic!("missing components");
+        };
+        assert_eq!(
+            components.remove("minecraft:damage_resistant"),
+            Some(Value::Compound(HashMap::from([(
+                "types".into(),
+                Value::String("#minecraft:is_fire".into())
+            )])))
+        );
+        assert_eq!(ordinary["components"], Value::Compound(components));
+    }
+    fn select_current_child(
+        store: &mut Store,
+        ctx: Context,
+        slot: usize,
+    ) -> Result<(u64, u8, Parent, bool), &'static str> {
+        let expected = store
+            .bags
+            .get(&ctx.bag)
+            .and_then(|bag| {
+                bag.items
+                    .get(usize::from(ctx.selector_page().unwrap()) * PAGE_SIZE + slot)
+            })
+            .cloned()
+            .flatten();
+        store.select_child(ctx, slot, &expected)
+    }
+    fn owner(entity: i32) -> Owner {
+        Owner {
+            entity,
+            uuid: [7; 16],
+        }
+    }
+    #[test]
+    fn stale_owner_cannot_reuse_menu_identity() {
+        let ctx = Context {
+            bag: 1,
+            owner: owner(7),
+            tier: 0,
+            page: 0,
+            menu: 9,
+            slots: 27,
+            inception: false,
+            parent: None,
+        };
+        let decoded: Context = serde_json::from_slice(&serde_json::to_vec(&ctx).unwrap()).unwrap();
+        assert!(decoded == ctx);
+        assert!(ctx.owns_change(9, [7; 16]));
+        assert!(!ctx.owns_change(9, [8; 16]));
+        assert!(!ctx.owns_change(10, [7; 16]));
+        assert!(
+            ctx.owner
+                != Owner {
+                    entity: 7,
+                    uuid: [8; 16]
+                }
+        );
+        assert!(ctx.owner != owner(8));
+    }
+    #[test]
     fn key_open_prioritizes_chest_then_offhand_then_main_inventory() {
         let mut carried = HashMap::from([(0, (1, 0)), (40, (2, 1)), (38, (3, 2))]);
         assert_eq!(
@@ -903,6 +1822,378 @@ mod tests {
         );
         carried.remove(&0);
         assert_eq!(first_openable_bag(|slot| carried.get(&slot).copied()), None);
+    }
+    #[test]
+    fn new_identity_preserves_components_and_never_replaces_existing_identity() {
+        let id = "sophisticatedbackpacks:copper_backpack";
+        let mut fields = stack_fields(&identified(id, 42)).unwrap();
+        let Value::Compound(components) = fields.get_mut("components").unwrap() else {
+            panic!("missing components");
+        };
+        let Value::Compound(custom) = components.get_mut("minecraft:custom_data").unwrap() else {
+            panic!("missing custom data");
+        };
+        custom.remove("moddedmc:data");
+        let raw = fastnbt::to_bytes(&fields).unwrap();
+        let replacement = with_new_identity(&raw, 43).unwrap();
+        assert_eq!(stack_bag(&replacement), Some((43, 1)));
+        assert_eq!(
+            custom_data(&replacement).unwrap().get("other"),
+            Some(&Value::Int(42))
+        );
+        assert!(with_new_identity(&replacement, 44).is_none());
+        assert!(with_new_identity(&raw, 0).is_none());
+        assert!(with_new_identity(&marker("minecraft:stone").unwrap(), 43).is_none());
+        fields.insert("count".into(), Value::Int(2));
+        assert!(with_new_identity(&fastnbt::to_bytes(&fields).unwrap(), 43).is_none());
+    }
+    #[test]
+    fn malformed_identity_cannot_be_opened_nested_or_crafted() {
+        let id = "sophisticatedbackpacks:backpack";
+        let child = identified(id, 2);
+        let output = marker("sophisticatedbackpacks:copper_backpack").unwrap();
+        let mut root = Bag::new(0);
+        root.upgrades[0] = marker(INCEPTION);
+        let mut store = Store::default();
+        store.bags.insert(1, root);
+        store.bags.insert(2, Bag::new(0));
+        let ctx = Context {
+            bag: 1,
+            owner: owner(7),
+            tier: 0,
+            page: 0,
+            menu: 1,
+            slots: 27,
+            inception: true,
+            parent: None,
+        };
+        let selector = Context {
+            page: SELECTOR,
+            ..ctx
+        };
+        let mut invalid = Vec::new();
+        for data in [
+            Value::ByteArray(fastnbt::ByteArray::new(vec![])),
+            Value::ByteArray(fastnbt::ByteArray::new(vec![0; 8])),
+            Value::ByteArray(fastnbt::ByteArray::new(vec![1; 7])),
+            Value::ByteArray(fastnbt::ByteArray::new(vec![1; 9])),
+            Value::String("not an identity".into()),
+        ] {
+            let mut fields = stack_fields(&child).unwrap();
+            let Value::Compound(components) = fields.get_mut("components").unwrap() else {
+                panic!("missing components");
+            };
+            let Value::Compound(custom) = components.get_mut("minecraft:custom_data").unwrap()
+            else {
+                panic!("missing custom data");
+            };
+            custom.insert("moddedmc:data".into(), data);
+            invalid.push(fastnbt::to_bytes(&fields).unwrap());
+        }
+        let mut fields = stack_fields(&child).unwrap();
+        fields.insert("components".into(), Value::Int(1));
+        invalid.push(fastnbt::to_bytes(&fields).unwrap());
+        let mut fields = stack_fields(&child).unwrap();
+        let Value::Compound(components) = fields.get_mut("components").unwrap() else {
+            panic!("missing components");
+        };
+        components.insert("minecraft:custom_data".into(), Value::Int(1));
+        invalid.push(fastnbt::to_bytes(&fields).unwrap());
+        let mut fields = stack_fields(&child).unwrap();
+        let Value::Compound(components) = fields.get_mut("components").unwrap() else {
+            panic!("missing components");
+        };
+        components.insert(
+            "!minecraft:custom_data".into(),
+            Value::Compound(HashMap::new()),
+        );
+        let conflicting = fastnbt::to_bytes(&fields).unwrap();
+        assert_eq!(stack_bag(&conflicting), Some((2, 0)));
+        assert!(!unique_carrier([child.clone(), conflicting.clone()], 2, 0));
+        invalid.push(conflicting);
+        for raw in invalid {
+            assert_eq!(carrier(&raw), None);
+            assert_eq!(
+                first_openable_bag(|slot| match slot {
+                    38 => carrier(&raw),
+                    40 => carrier(&child),
+                    _ => None,
+                }),
+                Some((0, Identity::Existing(2)))
+            );
+            assert!(with_new_identity(&raw, 3).is_none());
+            assert!(!accepts_item(ctx, 0, &raw));
+            assert!(
+                finish_tier(&Finish {
+                    recipe: TIER_RECIPES[0],
+                    grid: vec![&raw],
+                    result: &output,
+                })
+                .is_none()
+            );
+            let mut page = vec![None; 27];
+            page[0] = Some(raw.clone());
+            assert!(!store.valid_change(ctx, &page));
+            store.bags.get_mut(&1).unwrap().items[0] = Some(raw);
+            let before = serde_json::to_vec(&store).unwrap();
+            assert!(select_current_child(&mut store, selector, 0).is_err());
+            assert_eq!(serde_json::to_vec(&store).unwrap(), before);
+            page[0] = None;
+            assert!(store.valid_change(ctx, &page));
+            store.bags.get_mut(&1).unwrap().items[0] = None;
+        }
+        assert_eq!(carrier(&child), Some((0, Identity::Existing(2))));
+        let fresh = marker(id).unwrap();
+        assert_eq!(carrier(&fresh), Some((0, Identity::Fresh)));
+        let finished = finish_tier(&Finish {
+            recipe: TIER_RECIPES[0],
+            grid: vec![&fresh],
+            result: &output,
+        })
+        .unwrap();
+        assert_eq!(carrier(&finished.result), Some((1, Identity::Fresh)));
+    }
+    #[test]
+    fn initializing_explicitly_removed_custom_data_replaces_only_that_patch() {
+        let mut fields = stack_fields(&marker("sophisticatedbackpacks:backpack").unwrap()).unwrap();
+        fields.insert(
+            "components".into(),
+            Value::Compound(HashMap::from([
+                (
+                    "!minecraft:custom_data".into(),
+                    Value::Compound(HashMap::new()),
+                ),
+                ("minecraft:repair_cost".into(), Value::Int(7)),
+            ])),
+        );
+        let raw = fastnbt::to_bytes(&fields).unwrap();
+        assert_eq!(carrier(&raw), Some((0, Identity::Fresh)));
+        let replacement = with_new_identity(&raw, 5).unwrap();
+        assert_eq!(carrier(&replacement), Some((0, Identity::Existing(5))));
+        let mut fields = stack_fields(&replacement).unwrap();
+        let Value::Compound(components) = fields.remove("components").unwrap() else {
+            panic!("missing components");
+        };
+        assert!(!components.contains_key("!minecraft:custom_data"));
+        assert_eq!(
+            components.get("minecraft:repair_cost"),
+            Some(&Value::Int(7))
+        );
+    }
+    #[test]
+    fn stacked_carriers_cannot_authorize_root_or_nested_storage() {
+        let child = identified("sophisticatedbackpacks:backpack", 2);
+        let mut fields = stack_fields(&child).unwrap();
+        fields.insert("count".into(), Value::Int(2));
+        let stacked = fastnbt::to_bytes(&fields).unwrap();
+        assert_eq!(stack_bag(&stacked), Some((2, 0)));
+        assert_eq!(single_bag(&stacked), None);
+        assert!(unique_carrier([child.clone()], 2, 0));
+        assert!(!unique_carrier([stacked.clone()], 2, 0));
+        assert!(!unique_carrier([child.clone(), stacked.clone()], 2, 0));
+        assert!(!unique_carrier([stacked.clone(), child], 2, 0));
+
+        let mut store = Store::default();
+        let mut root = Bag::new(0);
+        root.upgrades[0] = marker(INCEPTION);
+        store.bags.insert(1, root);
+        store.bags.insert(2, Bag::new(0));
+        let ctx = Context {
+            bag: 1,
+            owner: owner(7),
+            tier: 0,
+            page: 0,
+            menu: 1,
+            slots: 27,
+            inception: true,
+            parent: None,
+        };
+        let mut proposed = vec![None; 27];
+        proposed[0] = Some(stacked.clone());
+        assert!(!store.valid_change(ctx, &proposed));
+        store.bags.get_mut(&1).unwrap().items[0] = Some(stacked);
+        let selector = Context {
+            page: SELECTOR,
+            ..ctx
+        };
+        assert!(select_current_child(&mut store, selector, 0).is_err());
+        let parent = Parent {
+            bag: 1,
+            tier: 0,
+            slot: 0,
+        };
+        assert!(!store.accessible(2, 0, Some(parent)));
+        assert!(!store.accessible(2, 0, None));
+        // Existing malformed contents can still be removed.
+        proposed[0] = None;
+        assert!(store.valid_change(ctx, &proposed));
+    }
+    #[test]
+    fn reservation_does_not_overwrite_saved_identity_after_reload() {
+        let mut store = Store::default();
+        let mut existing = Bag::new(0);
+        existing.items[0] = marker("minecraft:diamond");
+        store.bags.insert(9, existing);
+        store.next = 2;
+        let encoded = serde_json::to_vec(&store).unwrap();
+        let mut restored: Store = serde_json::from_slice(&encoded).unwrap();
+        assert_eq!(restored.reserve(1), Some(10));
+        assert_eq!(restored.reserve(2), Some(11));
+        assert_eq!(restored.bags[&9].items[0], store.bags[&9].items[0]);
+        assert!(restored.bags[&10].items.iter().all(Option::is_none));
+        restored.next = u64::MAX;
+        assert_eq!(restored.reserve(0), None);
+    }
+    #[test]
+    fn dangling_references_survive_extraction_as_reserved_ids() {
+        let mut store = Store::default();
+        let mut root = Bag::new(3);
+        root.upgrades[0] = marker(INCEPTION);
+        root.items[45] = Some(identified("sophisticatedbackpacks:backpack", 40));
+        let mut malformed =
+            stack_fields(&identified("sophisticatedbackpacks:backpack", 50)).unwrap();
+        malformed.insert("count".into(), Value::Int(2));
+        root.upgrades[1] = Some(fastnbt::to_bytes(&malformed).unwrap());
+        root.items[46] = marker("sophisticatedbackpacks:backpack");
+        store.bags.insert(1, root);
+        assert_eq!(store.next_id(), Some(51));
+        let mut store = Store::decode(&serde_json::to_vec(&store).unwrap()).unwrap();
+        assert_eq!(store.next, 50);
+        let ctx = Context {
+            bag: 1,
+            owner: owner(1),
+            tier: 3,
+            page: SELECTOR + 1,
+            menu: 1,
+            slots: 36,
+            inception: true,
+            parent: None,
+        };
+        assert!(select_current_child(&mut store, ctx, 0).is_err());
+        // Remove both dangling carriers before allocating any identity.
+        for (page, slot) in [(1, 0), (UPGRADES, 1)] {
+            let mut slots = store.bags[&1].page(page).unwrap().to_vec();
+            slots[slot] = None;
+            assert!(store.valid_change(
+                Context {
+                    page,
+                    slots: slots.len(),
+                    ..ctx
+                },
+                &slots
+            ));
+            assert!(store.bags.get_mut(&1).unwrap().replace_page(page, &slots));
+        }
+        let mut store = Store::decode(&serde_json::to_vec(&store).unwrap()).unwrap();
+        let (id, _, _, created) = select_current_child(&mut store, ctx, 1).unwrap();
+        assert!(created);
+        assert_eq!(id, 51);
+        assert!(!store.bags.contains_key(&40));
+        assert!(!store.bags.contains_key(&50));
+        store.bags.get_mut(&1).unwrap().items[0] =
+            Some(identified("sophisticatedbackpacks:backpack", u64::MAX));
+        assert_eq!(store.reserve(0), None);
+        assert!(!store.bags.contains_key(&u64::MAX));
+    }
+    #[test]
+    fn root_lockout_explains_denials_without_changing_storage() {
+        let mut store = Store::default();
+        store.bags.insert(1, Bag::new(2));
+        let mut invalid = Bag::new(0);
+        invalid.items.pop();
+        store.bags.insert(2, invalid);
+        let mut parent = Bag::new(3);
+        parent.upgrades[0] = marker(INCEPTION);
+        parent.items[0] = Some(identified("sophisticatedbackpacks:backpack", 4));
+        parent.items[1] = parent.items[0].clone();
+        store.bags.insert(3, parent);
+        store.bags.insert(4, Bag::new(0));
+        let store = Store::decode(&serde_json::to_vec(&store).unwrap()).unwrap();
+        let before = serde_json::to_vec(&store).unwrap();
+        for (id, tier, expected) in [
+            (
+                99,
+                0,
+                Some("Backpack storage record is missing or unavailable."),
+            ),
+            (2, 0, Some("Backpack storage record is invalid.")),
+            (
+                1,
+                0,
+                Some("Backpack tier is lower than its saved storage tier."),
+            ),
+            (
+                4,
+                0,
+                Some("Backpack storage is referenced by another stored carrier."),
+            ),
+            (1, 2, None),
+            (1, 5, None),
+            (3, 3, None),
+        ] {
+            assert_eq!(store.root_lockout(id, tier), expected);
+            assert_eq!(store.accessible(id, tier, None), expected.is_none());
+        }
+        assert_eq!(serde_json::to_vec(&store).unwrap(), before);
+    }
+    #[test]
+    fn legacy_self_and_mutual_references_stay_locked_without_mutation() {
+        let mut store = Store::default();
+        let mut root = Bag::new(0);
+        root.upgrades[0] = marker(INCEPTION);
+        root.items[0] = Some(identified("sophisticatedbackpacks:backpack", 1));
+        root.items[1] = marker("minecraft:diamond");
+        store.bags.insert(1, root);
+        let ctx = Context {
+            bag: 1,
+            owner: owner(1),
+            tier: 0,
+            page: 0,
+            menu: 1,
+            slots: 27,
+            inception: true,
+            parent: None,
+        };
+        let mut store = Store::decode(&serde_json::to_vec(&store).unwrap()).unwrap();
+        let before = serde_json::to_vec(&store).unwrap();
+        assert!(store.root_lockout(1, 0).is_some());
+        assert!(!store.accessible(1, 0, None));
+        assert!(!store.valid_change(ctx, &vec![None; 27]));
+        assert!(
+            select_current_child(
+                &mut store,
+                Context {
+                    page: SELECTOR,
+                    ..ctx
+                },
+                0
+            )
+            .is_err()
+        );
+        assert_eq!(serde_json::to_vec(&store).unwrap(), before);
+
+        // A misplaced carrier in an upgrade slot can close a mutual cycle.
+        let mut other = Bag::new(0);
+        other.upgrades[0] = Some(identified("sophisticatedbackpacks:backpack", 1));
+        store.bags.insert(2, other);
+        store.bags.get_mut(&1).unwrap().items[0] =
+            Some(identified("sophisticatedbackpacks:backpack", 2));
+        let before = serde_json::to_vec(&store).unwrap();
+        assert!(store.root_lockout(1, 0).is_some());
+        assert!(store.root_lockout(2, 0).is_some());
+        assert!(!store.accessible(1, 0, None));
+        assert!(!store.accessible(2, 0, None));
+        assert!(!store.accessible(
+            2,
+            0,
+            Some(Parent {
+                bag: 1,
+                tier: 0,
+                slot: 0
+            })
+        ));
+        assert!(!store.valid_change(ctx, &vec![None; 27]));
+        assert_eq!(serde_json::to_vec(&store).unwrap(), before);
     }
     #[test]
     fn capacities_and_pages_match_release() {
@@ -933,12 +2224,13 @@ mod tests {
     fn backpack_cannot_be_nested_and_upgrades_only_fit_upgrade_slots() {
         let mut ctx = Context {
             bag: 1,
-            entity: 2,
+            owner: owner(2),
             tier: 0,
             page: 0,
             menu: 1,
             slots: 27,
             inception: false,
+            parent: None,
         };
         let bag = marker("sophisticatedbackpacks:backpack").unwrap();
         let upgrade = marker("sophisticatedbackpacks:pickup_upgrade").unwrap();
@@ -998,6 +2290,32 @@ mod tests {
             assert_eq!(stack_bag(&finished.result), Some((42, new as u8)));
             assert_eq!(custom_data(&finished.result), custom_data(&source));
             assert!(finished.remainders.is_empty());
+            // A malformed stacked input would leave the same identity on
+            // both the consumed result and the remainder of the source.
+            for count in [0, 2] {
+                let mut fields = stack_fields(&source).unwrap();
+                fields.insert("count".into(), Value::Int(count));
+                let malformed = fastnbt::to_bytes(&fields).unwrap();
+                assert!(
+                    finish_tier(&Finish {
+                        recipe,
+                        grid: vec![&malformed],
+                        result: &output,
+                    })
+                    .is_none()
+                );
+                let mut fields = stack_fields(&output).unwrap();
+                fields.insert("count".into(), Value::Int(count));
+                let malformed = fastnbt::to_bytes(&fields).unwrap();
+                assert!(
+                    finish_tier(&Finish {
+                        recipe,
+                        grid: vec![&source],
+                        result: &malformed,
+                    })
+                    .is_none()
+                );
+            }
         }
         let mut bag = Bag::new(0);
         let diamond = marker("minecraft:diamond");
@@ -1021,12 +2339,13 @@ mod tests {
         store.bags.insert(2, Bag::new(0));
         let mut ctx = Context {
             bag: 1,
-            entity: 1,
+            owner: owner(1),
             tier: 2,
             page: 0,
             menu: 1,
             slots: 45,
             inception: true,
+            parent: None,
         };
         let mut slots = vec![None; 45];
         slots[0] = Some(identified("sophisticatedbackpacks:backpack", 2));
@@ -1044,6 +2363,203 @@ mod tests {
         assert!(!store.valid_change(ctx, &[None, None]));
         assert!(!store.valid_change(ctx, &[marker(INCEPTION), marker(INCEPTION)]));
         assert!(store.valid_change(ctx, &[marker(INCEPTION), None]));
+    }
+    #[test]
+    fn selector_lockouts_preserve_storage_and_bind_displayed_child_to_owner() {
+        let mut store = Store::default();
+        let child = Some(identified("sophisticatedbackpacks:backpack", 2));
+        let fresh = marker("sophisticatedbackpacks:backpack");
+        let mut root = Bag::new(0);
+        root.upgrades[0] = marker(INCEPTION);
+        root.items[0] = child.clone();
+        store.bags.insert(1, root);
+        store.bags.insert(2, Bag::new(0));
+        let ctx = Context {
+            bag: 1,
+            owner: owner(7),
+            tier: 0,
+            page: SELECTOR,
+            menu: 9,
+            slots: 27,
+            inception: true,
+            parent: None,
+        };
+        let view = ActiveView {
+            context: ctx,
+            selector: Some(store.bags[&1].items.clone()),
+        };
+        assert_eq!(view.displayed_child(ctx, 0), Some(&child));
+        assert!(
+            view.displayed_child(
+                Context {
+                    owner: owner(8),
+                    ..ctx
+                },
+                0
+            )
+            .is_none()
+        );
+        assert!(
+            view.displayed_child(Context { menu: 10, ..ctx }, 0)
+                .is_none()
+        );
+        assert!(
+            view.displayed_child(
+                Context {
+                    owner: Owner {
+                        uuid: [8; 16],
+                        ..ctx.owner
+                    },
+                    ..ctx
+                },
+                0
+            )
+            .is_none()
+        );
+        assert!(view.displayed_child(ctx, 27).is_none());
+        let deny = |store: &mut Store, expected: &Stack, reason: &str| {
+            let before = serde_json::to_vec(store).unwrap();
+            assert_eq!(store.select_child(ctx, 0, expected).err(), Some(reason));
+            assert_eq!(serde_json::to_vec(store).unwrap(), before);
+        };
+        // A different (including uninitialized) carrier cannot replace the
+        // displayed target, and no reservation is made for that replacement.
+        store.bags.get_mut(&1).unwrap().items[0] = fresh;
+        deny(
+            &mut store,
+            &child,
+            "Nested backpack carrier changed or is missing.",
+        );
+        store.bags.get_mut(&1).unwrap().items[0] = child.clone();
+        store.bags.remove(&2);
+        deny(
+            &mut store,
+            &child,
+            "Backpack storage record is missing or unavailable.",
+        );
+        let mut invalid = Bag::new(0);
+        invalid.items.pop();
+        store.bags.insert(2, invalid);
+        deny(&mut store, &child, "Backpack storage record is invalid.");
+        store.bags.insert(2, Bag::new(1));
+        deny(
+            &mut store,
+            &child,
+            "Backpack tier is lower than its saved storage tier.",
+        );
+        store.bags.insert(2, Bag::new(0));
+        store.bags.get_mut(&1).unwrap().items[1] = child.clone();
+        deny(
+            &mut store,
+            &child,
+            "Nested backpack storage is referenced by multiple stored carriers.",
+        );
+        store.bags.get_mut(&1).unwrap().items[1] = None;
+        store.bags.get_mut(&2).unwrap().upgrades[0] = marker(INCEPTION);
+        deny(
+            &mut store,
+            &child,
+            "Nested backpack cannot have an Inception upgrade.",
+        );
+        store.bags.get_mut(&2).unwrap().upgrades[0] = None;
+        store.bags.get_mut(&1).unwrap().upgrades[0] = None;
+        deny(
+            &mut store,
+            &child,
+            "Nested backpack parent no longer has Inception.",
+        );
+        store.bags.get_mut(&1).unwrap().upgrades[0] = marker(INCEPTION);
+        let malformed = Some(identified("sophisticatedbackpacks:backpack", 0));
+        store.bags.get_mut(&1).unwrap().items[0] = malformed.clone();
+        deny(
+            &mut store,
+            &malformed,
+            "Nested backpack carrier is malformed or invalid.",
+        );
+        store.bags.get_mut(&1).unwrap().items[0] = child.clone();
+        let (id, tier, parent, created) = store.select_child(ctx, 0, &child).unwrap();
+        assert_eq!((id, tier, created), (2, 0, false));
+        store.bags.get_mut(&1).unwrap().items[0] = None;
+        assert_eq!(
+            store.child_lockout(id, tier, parent),
+            Some("Nested backpack carrier changed or is missing.")
+        );
+    }
+    #[test]
+    fn nested_selection_reserves_once_and_revalidates_parent_after_reload() {
+        let mut store = Store::default();
+        let mut root = Bag::new(3);
+        root.upgrades[0] = marker(INCEPTION);
+        root.items[47] = marker("sophisticatedbackpacks:copper_backpack");
+        store.bags.insert(1, root);
+        let selector = Context {
+            bag: 1,
+            owner: owner(7),
+            tier: 3,
+            page: SELECTOR + 1,
+            menu: 1,
+            slots: 36,
+            inception: true,
+            parent: None,
+        };
+        assert!(!store.valid_change(selector, &vec![None; 36]));
+        assert!(select_current_child(&mut store, selector, 0).is_err());
+        let (id, tier, parent, created) = select_current_child(&mut store, selector, 2).unwrap();
+        assert!(created);
+        assert_eq!(parent.slot, 47);
+        assert_eq!(
+            stack_bag(store.bags[&1].items[47].as_deref().unwrap()),
+            Some((id, tier))
+        );
+        let ctx = Context {
+            bag: id,
+            owner: owner(7),
+            tier,
+            page: 0,
+            menu: 2,
+            slots: 45,
+            inception: false,
+            parent: Some(parent),
+        };
+        let mut proposed = vec![None; 45];
+        proposed[0] = marker("minecraft:diamond");
+        assert!(store.valid_change(ctx, &proposed));
+        assert!(!store.valid_change(
+            Context {
+                parent: None,
+                ..ctx
+            },
+            &proposed
+        ));
+        assert!(!store.valid_change(
+            Context {
+                page: UPGRADES,
+                slots: 1,
+                ..ctx
+            },
+            &[marker(INCEPTION)],
+        ));
+        assert!(store.bags.get_mut(&id).unwrap().replace_page(0, &proposed));
+        let mut store: Store =
+            serde_json::from_slice(&serde_json::to_vec(&store).unwrap()).unwrap();
+        let (again, _, _, created) = select_current_child(&mut store, selector, 2).unwrap();
+        assert_eq!(again, id);
+        assert!(!created);
+        assert_eq!(store.bags[&id].items[0], proposed[0]);
+        let duplicate = store.bags[&1].items[47].clone();
+        store.bags.get_mut(&1).unwrap().items[48] = duplicate;
+        assert!(!store.valid_context(ctx));
+        store.bags.get_mut(&1).unwrap().items[48] = None;
+        assert!(store.valid_context(ctx));
+        store.bags.get_mut(&1).unwrap().items[47] = None;
+        assert!(!store.valid_change(ctx, &proposed));
+        assert!(store.valid_change(
+            Context {
+                parent: None,
+                ..ctx
+            },
+            &proposed
+        ));
     }
     #[test]
     fn default_upgrade_group_caps_apply_across_variants() {
@@ -1082,12 +2598,13 @@ mod tests {
         store.bags.insert(1, bag);
         let ctx = Context {
             bag: 1,
-            entity: 1,
+            owner: owner(1),
             tier: 0,
             page: 0,
             menu: 1,
             slots: 27,
             inception: false,
+            parent: None,
         };
         assert!(!accepts_item(ctx, 2, shulker.as_deref().unwrap()));
         assert!(!accepts_item(ctx, 2, colored.as_deref().unwrap()));
@@ -1119,12 +2636,13 @@ mod tests {
         let mut store: Store = serde_json::from_slice(&bytes).unwrap();
         let ctx = Context {
             bag: 1,
-            entity: 1,
+            owner: owner(1),
             tier: 3,
             page: 1,
             menu: 1,
             slots: 36,
             inception: true,
+            parent: None,
         };
         let mut proposed = vec![None; 36];
         proposed[0] = Some(child.clone());
@@ -1149,5 +2667,164 @@ mod tests {
         assert!(store.bags.get_mut(&1).unwrap().replace_page(0, &first_page));
         assert!(!store.nested(2));
         assert_eq!(store.bags[&2].items[0], diamond);
+    }
+    #[test]
+    fn legacy_nested_conflicts_can_be_extracted_one_at_a_time() {
+        let mut store = Store::default();
+        let mut root = Bag::new(3);
+        root.upgrades[0] = marker(INCEPTION);
+        let child = identified("sophisticatedbackpacks:backpack", 2);
+        root.items[0] = Some(child.clone());
+        root.items[45] = Some(child.clone());
+        root.items[46] = Some(child.clone());
+        let mut malformed = stack_fields(&child).unwrap();
+        malformed.insert("count".into(), Value::Int(2));
+        root.items[47] = Some(fastnbt::to_bytes(&malformed).unwrap());
+        store.bags.insert(1, root);
+        store.bags.insert(2, Bag::new(0));
+        let mut store: Store =
+            serde_json::from_slice(&serde_json::to_vec(&store).unwrap()).unwrap();
+        let ctx = Context {
+            bag: 1,
+            owner: owner(1),
+            tier: 3,
+            page: 1,
+            menu: 1,
+            slots: 36,
+            inception: true,
+            parent: None,
+        };
+        let mut page = store.bags[&1].page(1).unwrap().to_vec();
+        // New duplicates still fail, even when the existing ones are invalid.
+        page[3] = Some(child.clone());
+        assert!(!store.valid_change(ctx, &page));
+        page[3] = None;
+        // Moving a malformed carrier to a new slot is not an extraction.
+        page[3] = page[2].take();
+        assert!(!store.valid_change(ctx, &page));
+        page = store.bags[&1].page(1).unwrap().to_vec();
+        for slot in 0..3 {
+            page[slot] = None;
+            assert!(store.valid_change(ctx, &page));
+            assert!(store.bags.get_mut(&1).unwrap().replace_page(1, &page));
+        }
+        let parent = Parent {
+            bag: 1,
+            tier: 3,
+            slot: 0,
+        };
+        assert!(store.accessible(2, 0, Some(parent)));
+        assert!(!store.accessible(2, 0, None));
+        // Even a legacy parent lacking Inception can remove unrelated upgrades
+        // and extract children; it cannot add new ones.
+        let root = store.bags.get_mut(&1).unwrap();
+        root.upgrades[0] = marker("sophisticatedbackpacks:pickup_upgrade");
+        let ctx = Context {
+            inception: false,
+            ..ctx
+        };
+        assert!(store.valid_change(
+            Context {
+                page: UPGRADES,
+                slots: 3,
+                ..ctx
+            },
+            &[None, None, None],
+        ));
+        page[0] = Some(child);
+        assert!(!store.valid_change(ctx, &page));
+        let first = Context {
+            page: 0,
+            slots: 45,
+            ..ctx
+        };
+        let mut page = store.bags[&1].page(0).unwrap().to_vec();
+        page[0] = None;
+        assert!(store.valid_change(first, &page));
+    }
+    #[test]
+    fn legacy_upgrade_slots_are_recoverable_without_authorizing_inception() {
+        let mut store = Store::default();
+        let mut root = Bag::new(3);
+        let mut fields = stack_fields(&marker(INCEPTION).unwrap()).unwrap();
+        fields.insert("count".into(), Value::Int(2));
+        let malformed = Some(fastnbt::to_bytes(&fields).unwrap());
+        root.upgrades[0] = malformed.clone();
+        root.upgrades[1] = marker("minecraft:stone");
+        root.upgrades[2] = marker("minecraft:dirt");
+        root.items[0] = marker("sophisticatedbackpacks:backpack");
+        assert!(!root.has_inception());
+        store.bags.insert(1, root);
+        let ctx = Context {
+            bag: 1,
+            owner: owner(1),
+            tier: 3,
+            page: UPGRADES,
+            menu: 1,
+            slots: 3,
+            inception: false,
+            parent: None,
+        };
+        let mut page = store.bags[&1].upgrades.clone();
+        page[1] = malformed;
+        assert!(!store.valid_change(ctx, &page));
+        page[1] = None;
+        assert!(store.valid_change(ctx, &page));
+        assert!(
+            store
+                .bags
+                .get_mut(&1)
+                .unwrap()
+                .replace_page(UPGRADES, &page)
+        );
+        page[2] = None;
+        assert!(store.valid_change(ctx, &page));
+        assert!(
+            store
+                .bags
+                .get_mut(&1)
+                .unwrap()
+                .replace_page(UPGRADES, &page)
+        );
+        page[0] = marker(INCEPTION);
+        assert!(store.valid_change(ctx, &page));
+        assert!(
+            store
+                .bags
+                .get_mut(&1)
+                .unwrap()
+                .replace_page(UPGRADES, &page)
+        );
+        assert!(store.bags[&1].has_inception());
+        page[0] = None;
+        assert!(!store.valid_change(ctx, &page));
+    }
+    #[test]
+    fn child_with_legacy_descendants_cannot_be_inserted_again() {
+        let mut store = Store::default();
+        let mut root = Bag::new(0);
+        root.upgrades[0] = marker(INCEPTION);
+        let mut child = Bag::new(0);
+        child.items[0] = marker("sophisticatedbackpacks:backpack");
+        store.bags.insert(1, root);
+        store.bags.insert(2, child);
+        let ctx = Context {
+            bag: 1,
+            owner: owner(1),
+            tier: 0,
+            page: 0,
+            menu: 1,
+            slots: 27,
+            inception: true,
+            parent: None,
+        };
+        let mut page = vec![None; 27];
+        page[0] = Some(identified("sophisticatedbackpacks:backpack", 2));
+        assert!(!store.valid_change(ctx, &page));
+        store.bags.get_mut(&2).unwrap().items[0] = None;
+        store.bags.get_mut(&2).unwrap().upgrades[0] = marker("sophisticatedbackpacks:backpack");
+        assert!(!store.valid_change(ctx, &page));
+        store.bags.get_mut(&2).unwrap().upgrades[0] = None;
+        assert!(store.valid_change(ctx, &page));
     }
 }

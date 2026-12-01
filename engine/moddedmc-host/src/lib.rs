@@ -170,13 +170,13 @@ pub struct Staging<'a> {
     brewed_potion: Option<abi::BrewedPotionFn>,
     projectile_impact: Option<abi::ProjectileImpactFn>,
     inventory_menu: inventory_menu::Registration,
-    native_actor: Option<(u64, abi::NativeEntityCallback)>,
+    native_actor: Option<native_entity::Registration>,
     services: Vec<services::Registration>,
     player_actions: Vec<player_actions::Registration>,
     equipment: Vec<(String, equipment::Hook)>,
     item_destroyed: Option<abi::ItemDestroyedFn>,
     disabled_structure_sets: Vec<String>,
-    loot_pools: Option<abi::LootPoolsFn>,
+    loot_pools: Option<container_loot::PoolCallback>,
     crafting_finishers: Vec<(String, abi::CraftingFinishFn)>,
     custom_effects: Vec<custom_effects::Registration>,
 }
@@ -246,9 +246,14 @@ pub fn load_mods() {
 
 /// Hooks the host into the server's tick and block events and loads the mods in `mods/`.
 /// Call before the server starts ticking.
+#[allow(
+    clippy::too_many_lines,
+    reason = "Keep the ordered server hook registration in one place."
+)]
 pub fn attach(server: &Arc<Server>) {
     let _ = native::SERVER.set(server.clone());
     let _ = pumpkin_core::data::player_server::install_menu_recovery(saved_data::recover_menu);
+    let _ = pumpkin_core::world::install_durable_entity_pending_hook(saved_data::drop_pending);
     companion::attach(server, HAS_MODS.load(Ordering::Relaxed));
     player_actions::attach(server);
     let _ = pumpkin_core::entity::item::install_item_destroyed_hook(entities::item_destroyed);
@@ -521,6 +526,7 @@ impl EventRwHandler<ServerTickStartEvent> for TickHandler {
                 register_legacy_mods(server);
             }
             console::run_queued(server);
+            saved_data::publish_drops(server).await;
             if event.tick % DISCOVERY_INTERVAL == 0 {
                 let started = Instant::now();
                 discover(server);
