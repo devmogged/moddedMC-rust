@@ -15,7 +15,7 @@ cmd fill 1022 100 1022 1040 105 1034 minecraft:air
 await (Successfully filled|No blocks were filled)
 cmd fill 1022 99 1022 1040 99 1034 minecraft:stone
 await (Successfully filled|No blocks were filled)
-cmd setblock 1025 100 1025 refinedstorage:controller
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
 await Changed the block
 cmd setblock 1025 100 1026 refinedstorage:wireless_transmitter[facing=north]
 await Changed the block

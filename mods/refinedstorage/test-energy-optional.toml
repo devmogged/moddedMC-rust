@@ -1,0 +1,4 @@
+# Explicit source configuration for the energy-optional regression scenario.
+requireEnergy = false
+[grid]
+energyUsage = 21

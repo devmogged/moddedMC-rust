@@ -755,7 +755,7 @@ fn within_reach(player: &Player<'_>, dim: &str, at: Pos) -> bool {
         + (player.z - f64::from(at.z) - 0.5).powi(2);
     squared.is_finite() && squared <= 64.0
 }
-fn graph(api: Runtime, world: World<'_>, start: Pos) -> Result<Network, network::Error> {
+fn raw_graph(api: Runtime, world: World<'_>, start: Pos) -> Result<Network, network::Error> {
     network::discover(
         |at| {
             let mut state = [content::UNLOADED_STATE];
@@ -766,6 +766,10 @@ fn graph(api: Runtime, world: World<'_>, start: Pos) -> Result<Network, network:
         },
         start,
     )
+}
+
+fn graph(api: Runtime, world: World<'_>, start: Pos) -> Result<Network, network::Error> {
+    energy::usable(api, world, raw_graph(api, world, start)?, start)
 }
 
 fn wireless_access(api: Runtime, world: World<'_>, player: &Player<'_>, root: Pos) -> bool {
@@ -1926,6 +1930,10 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             BlockUseResult::Success
         }
         Role::Grid | Role::CraftingGrid | Role::PatternGrid => {
+            if graph(api, ctx.world, ctx.position).is_err() {
+                ctx.action_bar("Grid unavailable: exactly one controller is required and the device must have power");
+                return BlockUseResult::Success;
+            }
             if let Some(item) = held {
                 if role == Role::PatternGrid && item.id == "refinedstorage:pattern" && !ctx.sneaking
                 {
@@ -2750,6 +2758,13 @@ fn action(ctx: Action<'_>) {
         || snapshot.incarnation != session.incarnation
         || !same_view(session.block, &session.snapshot, &snapshot.nbt)
         || !current_block(api, ctx.world, session.site, session.block)
+    {
+        return;
+    }
+    if matches!(
+        session.role,
+        Role::Grid | Role::CraftingGrid | Role::PatternGrid | Role::Monitor
+    ) && graph(api, ctx.world, session.site).is_err()
     {
         return;
     }
@@ -4498,6 +4513,11 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
     let Some(dim) = world.dimension_id() else {
         return;
     };
+    tick_work(api, world, dim, now, events);
+    energy::tick(api, world, dim, events);
+}
+
+fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[ContentEvent]) {
     matrix_menu::tick(api, world, dim);
     monitor::tick(api, world, dim, now);
     let sites = {
