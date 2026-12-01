@@ -163,8 +163,16 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   an unattended train collected nine lapis and delivered seventeen diamonds
   while the station was unloaded, the pending buffer survived a restart,
   and subsequent loading, disassembly and restart preserved exact contents.
-  Schedule fetch/deliver instructions, other mounted inventory types,
-  crash-atomic exchange and flag/particle rendering remain pending. Total
+  Dynamic mail schedules select a reachable station from the actual outbound
+  Postbox inventory or matching mounted train cargo, including unloaded
+  stations. The interim schedule editor supports retrieval, delivery and
+  retrieval followed by delivery with an optional address filter; instruction
+  and selected destination survive restart. Both dedicated train schedule
+  scenarios passed on the initial package and the delivery scenario passed on
+  the tightened routing package (`34A8D49A896021EDF475BB2046BE98640F9880F75C76DF2F2ADCF85E3020384E`).
+  The general released timetable editor, arbitrary instruction sequences and
+  conditions, other mounted inventory types, crash-atomic exchange and
+  flag/particle rendering remain pending. Total
   logistics state allocation in the initial port slice: 293 of 1,200.
 - Chain Conveyor gameplay slice: one additional state (294/1,200 total).
   Reciprocal links consume chains according to distance and propagate real signed
