@@ -1,0 +1,60 @@
+# CEI finished output waits for a full depot, including a restart, and transfers exactly once.
+mods target\mods\create.mmc target\mods\create-enchantment-industry.mmc
+start
+botstart tester
+wait 4
+cmd tp tester 1025.5 101 1022.5
+wait 3
+cmd fill 1020 99 1020 1030 99 1030 minecraft:stone
+cmd fill 1020 100 1020 1030 106 1030 minecraft:air
+cmd clear tester
+cmd setblock 1025 100 1025 create_enchantment_industry:grindstone_drain[facing=north]
+cmd setblock 1024 100 1025 create:depot
+cmd setblock 1026 100 1025 create:depot
+cmd summon minecraft:item 1024.5 101.5 1025.5 {Item:{id:"minecraft:gold_ingot",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 1026.5 101.5 1025.5 {Item:{id:"minecraft:gold_ingot",count:1},PickupDelay:32767s}
+await-cmd 10 block data: "minecraft:gold_ingot" && data get block 1024 100 1025 HeldItem.Item.id
+await-cmd 10 block data: "minecraft:gold_ingot" && data get block 1026 100 1025 HeldItem.Item.id
+cmd summon minecraft:item 1025.5 101.5 1025.5 {Item:{id:"create:rose_quartz",count:1},PickupDelay:32767s}
+await-cmd 10 block data: "create:rose_quartz" && data get block 1025 100 1025 CEIGrindingInput.id
+cmd setblock 1025 101 1025 create_enchantment_industry:mechanical_grindstone[axis=z]
+cmd setblock 1025 100 1024 create:creative_motor[facing=south]
+cmd setblock 1025 101 1024 create:creative_motor[facing=south]
+wait 1
+cmd kinetics 1025 100 1024 64
+cmd kinetics 1025 101 1024 -64
+await-cmd 10 block data: "create:polished_rose_quartz" && data get block 1025 100 1025 CEIGrindingOutput.id
+wait 2
+await-cmd 5 block data: 0f$ && data get block 1025 100 1025 CEIGrindingTime
+bot quit
+stop
+start
+botstart tester
+wait 4
+cmd tp tester 1025.5 101 1022.5
+wait 3
+await-cmd 5 block data: "create:polished_rose_quartz" && data get block 1025 100 1025 CEIGrindingOutput.id
+# Empty the west depot with an explicitly empty hand and top-face interaction.
+cmd tp tester 1025.5 101 1024.5
+cmd clear tester
+wait 1
+bot use 1024 100 1025 up
+await-cmd 10 block data: "create:polished_rose_quartz" && data get block 1024 100 1025 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 1024 100 1025 HeldItem.Item.count
+await-cmd 5 block data: "minecraft:gold_ingot" && data get block 1026 100 1025 HeldItem.Item.id
+await-cmd 10 Found no elements matching CEIGrindingOutput && data get block 1025 100 1025 CEIGrindingOutput
+await-cmd 5 Test failed && execute if entity @e[type=minecraft:item,x=1025.5,y=101,z=1025.5,distance=..4,nbt={Item:{id:"create:polished_rose_quartz"}}]
+bot quit
+stop
+start
+botstart tester
+wait 4
+cmd tp tester 1025.5 101 1022.5
+wait 3
+await-cmd 5 Found no elements matching CEIGrindingOutput && data get block 1025 100 1025 CEIGrindingOutput
+await-cmd 5 block data: "create:polished_rose_quartz" && data get block 1024 100 1025 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 1024 100 1025 HeldItem.Item.count
+await-cmd 5 block data: "minecraft:gold_ingot" && data get block 1026 100 1025 HeldItem.Item.id
+reject (?i)panicked|trapped|failed to register|dependencies missing
+bot quit
+stop
