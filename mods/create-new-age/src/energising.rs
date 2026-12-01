@@ -33,7 +33,8 @@ const IMPACTS: [f32; 3] = [4., 8., 32.];
 static KINETICS: OnceLock<Kinetics> = OnceLock::new();
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static TRANSPORT: OnceLock<Transport> = OnceLock::new();
-static ITEM_ENERGY: OnceLock<Option<ItemEnergy>> = OnceLock::new();
+static ADDITIONS_ENERGY: OnceLock<Option<ItemEnergy>> = OnceLock::new();
+static RS_ENERGY: OnceLock<Option<ItemEnergy>> = OnceLock::new();
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
 static BLOCK_DISPLAYS: OnceLock<BlockDisplays> = OnceLock::new();
 static PHYSICS: OnceLock<BlockPhysics> = OnceLock::new();
@@ -341,6 +342,18 @@ fn reset_reservation(tag: &mut Tag, cap: i64) {
     tag.remove(HELD_REFRESH);
 }
 
+fn item_energy_provider(id: &str) -> Option<ItemEnergy> {
+    // Resolve the registered v1 provider by the exact item owner. Do not
+    // probe a foreign provider with another owner's stack. Optional services
+    // are looked up after all modules have registered, at first processing.
+    let (cache, service) = match id.split_once(':')?.0 {
+        "createaddition" => (&ADDITIONS_ENERGY, "createaddition:item_energy"),
+        "refinedstorage" => (&RS_ENERGY, "refinedstorage:item_energy"),
+        _ => return None,
+    };
+    *cache.get_or_init(|| item_energy::require(service).ok())
+}
+
 fn process_transport(offer: Offer<'_>) -> Proposal {
     if offer.rpm == 0. {
         return Proposal::Pass;
@@ -357,10 +370,9 @@ fn process_transport(offer: Offer<'_>) -> Proposal {
     let Some(Value::String(id)) = stack.get("id") else {
         return Proposal::Pass;
     };
-    // Optional cross-mod service, resolved after all modules have registered.
-    // New Age remains usable without Crafts & Additions installed.
-    if let Some(service) =
-        *ITEM_ENERGY.get_or_init(|| item_energy::require("createaddition:item_energy").ok())
+    // The release checks chargeable item storage before normal recipes.
+    // New Age remains usable without either optional provider installed.
+    if let Some(service) = item_energy_provider(id)
         && let Some(energy) = service.inspect(offer.stack)
         && energy.can_receive
         && energy.stored < energy.capacity

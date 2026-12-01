@@ -1,0 +1,64 @@
+# Actual wrench pickup must return loaded fuel in both game modes; only
+# survival grants the acceptor block itself. Check metadata and restart.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2490.5 101 2488.5
+await-cmd 30 ^Test passed && execute if loaded 2486 98 2486 if loaded 2496 105 2496
+cmd fill 2486 99 2486 2496 105 2496 minecraft:air
+cmd fill 2486 99 2486 2496 99 2496 minecraft:stone
+cmd setblock 2490 100 2490 create_new_age:reactor_fuel_acceptor[facing=east]
+cmd setblock 2490 101 2490 minecraft:hopper[facing=down]
+cmd item replace block 2490 101 2490 container.0 with create_new_age:nuclear_fuel[minecraft:custom_data={Marker:7}] 3
+await-cmd 8 2490, 100, 2490 has the following block data: 3$ && data get block 2490 100 2490 contents[0].count
+await-cmd 5 block data: 7$ && data get block 2490 100 2490 contents[0].components."minecraft:custom_data".Marker
+cmd setblock 2490 101 2490 minecraft:air
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 2490.5 100 2488.5
+await-cmd 5 2490, 100, 2490 has the following block data: 3$ && data get block 2490 100 2490 contents[0].count
+cmd gamemode survival tester
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create:wrench
+bot hotbar 0
+wait 1
+bot input sneak
+wait 0.5
+bot use 2490 100 2490 north
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 minecraft:air
+bot input none
+await-cmd 5 Found 1 matching item && clear tester create_new_age:reactor_fuel_acceptor 0
+cmd tp tester 2490.5 100 2490.5
+await-cmd 10 Found 3 matching item && clear tester create_new_age:nuclear_fuel 0
+await-cmd 5 following entity data: 7$ && data get entity tester Inventory[{components:{"minecraft:custom_data":{Marker:7}}}].components."minecraft:custom_data".Marker
+cmd gamemode creative tester
+cmd setblock 2493 100 2490 create_new_age:reactor_fuel_acceptor[facing=east]
+cmd setblock 2493 101 2490 minecraft:hopper[facing=down]
+cmd item replace block 2493 101 2490 container.0 with create_new_age:nuclear_fuel[minecraft:custom_data={Marker:7}] 2
+await-cmd 8 2493, 100, 2490 has the following block data: 2$ && data get block 2493 100 2490 contents[0].count
+cmd setblock 2493 101 2490 minecraft:air
+cmd tp tester 2493.5 100 2488.5
+bot input sneak
+wait 0.5
+bot use 2493 100 2490 north
+await-cmd 5 ^Test passed && execute if block 2493 100 2490 minecraft:air
+bot input none
+cmd tp tester 2493.5 100 2490.5
+await-cmd 10 Found 5 matching item && clear tester create_new_age:nuclear_fuel 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:reactor_fuel_acceptor 0
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 5 Found 5 matching item && clear tester create_new_age:nuclear_fuel 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:reactor_fuel_acceptor 0
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 minecraft:air if block 2493 100 2490 minecraft:air
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop
