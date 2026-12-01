@@ -35,14 +35,18 @@ unsafe extern "C" fn target_changed(
 /// Require the appended host goal-control table without reading past older hosts.
 pub fn require_goal_control() -> Result<GoalControl, InterfaceUnavailable> {
     let unavailable = InterfaceUnavailable { name: "moddedmc:mob_goal_control", version: 1 };
+    let host = crate::HOST.load(std::sync::atomic::Ordering::Acquire);
+    if host.is_null() {
+        return Err(unavailable);
+    }
     // SAFETY: the size field is part of every supported host prefix.
-    if unsafe { host_field!(size) } < std::mem::offset_of!(abi::HostApi, mob_goal_control)
+    if unsafe { (&raw const (*host).size).read() } < std::mem::offset_of!(abi::HostApi, mob_goal_control)
         + std::mem::size_of::<usize>()
     {
         return Err(unavailable);
     }
     // SAFETY: the size check includes the appended pointer; it is process-lifetime.
-    let ptr = unsafe { host_field!(mob_goal_control) };
+    let ptr = unsafe { (&raw const (*host).mob_goal_control).read() };
     if ptr.is_null() || unsafe { ptr.cast::<usize>().read() } < std::mem::size_of::<abi::MobGoalControlV1>() {
         return Err(unavailable);
     }
