@@ -1,5 +1,11 @@
 # WS-4: Create addons (P5)
 
+W1 food/movement milestone: both flavored cakes, 500 mB filling recipes,
+biomass block fuel and native barbed wire slowdown are implemented. Five
+fresh/restart scenarios and the rebased workspace gate passed; 378/400
+runtime states. See the [release acceptance ledger](createaddition-1.7.2.md)
+for hashes, logs and remaining host/client dependencies.
+
 Branch: `ws/create-addons`. Survey date: 2026-11-20. The target server is Java 26.3; versions below are the **mod's own latest available releases**, even when built for another Minecraft version. Work in a separate `.mmc` crate for each addon. The Create host is provided by `mods/create`, and WS-0 owns the shared ABI and inter-mod services.
 
 ## M0: addon inventory and dependencies
