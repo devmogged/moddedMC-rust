@@ -176,7 +176,9 @@ impl<T> InterfacePrefix<T> {
     ) -> Result<Self, InterfaceUnavailable> {
         let unavailable = InterfaceUnavailable { name, version };
         // SAFETY: size is part of the checked ABI 1 prefix.
-        if unsafe { host_field!(size) } < size_of::<HostApi>() {
+        if unsafe { host_field!(size) }
+            < std::mem::offset_of!(HostApi, get_interface) + size_of::<usize>()
+        {
             return Err(unavailable);
         }
         // SAFETY: the size check includes get_interface and the name is borrowed for the call.

@@ -8,7 +8,91 @@ use crate::{
     entities::Entity, guard, s,
 };
 
-pub use abi::{goal_control, goal_phase};
+pub use abi::{goal_control, goal_phase, native_goal_kind};
+
+/// Native carrier goals and committed attack targets.
+#[derive(Clone, Copy)]
+pub struct GoalControl(&'static abi::MobGoalControlV1);
+
+pub type TargetChangedHandler = fn(World<'_>, Entity<'_>, Option<i32>, Option<i32>);
+static TARGET_CHANGED: OnceLock<TargetChangedHandler> = OnceLock::new();
+
+unsafe extern "C" fn target_changed(
+    world: abi::WorldRef,
+    mob: abi::EntityRef,
+    old: i32,
+    new: i32,
+) {
+    guard("target changed", (), || {
+        if let (Some(handler), Some(world), Some(mob)) =
+            (TARGET_CHANGED.get(), World::borrowed(world), Entity::borrowed(mob))
+        {
+            handler(world, mob, (old >= 0).then_some(old), (new >= 0).then_some(new));
+        }
+    });
+}
+
+/// Require the appended host goal-control table without reading past older hosts.
+pub fn require_goal_control() -> Result<GoalControl, InterfaceUnavailable> {
+    let unavailable = InterfaceUnavailable { name: "moddedmc:mob_goal_control", version: 1 };
+    // SAFETY: the size field is part of every supported host prefix.
+    if unsafe { host_field!(size) } < std::mem::offset_of!(abi::HostApi, mob_goal_control)
+        + std::mem::size_of::<usize>()
+    {
+        return Err(unavailable);
+    }
+    // SAFETY: the size check includes the appended pointer; it is process-lifetime.
+    let ptr = unsafe { host_field!(mob_goal_control) };
+    if ptr.is_null() || unsafe { ptr.cast::<usize>().read() } < std::mem::size_of::<abi::MobGoalControlV1>() {
+        return Err(unavailable);
+    }
+    // SAFETY: the checked table contains every field and is immutable.
+    Ok(GoalControl(unsafe { &*ptr }))
+}
+
+impl GoalControl {
+    /// Add the native class at the specified priority. Speed is used for movement goals;
+    /// target_type is used for ACTIVE_TARGET.
+    pub fn add(self, mob: Entity<'_>, kind: u32, priority: u8, speed: f64, target_type: &str) -> bool {
+        // SAFETY: the entity and string are borrowed for the call.
+        unsafe { (self.0.add)(mob.raw(), kind, priority, speed, s(target_type)) }
+    }
+
+    /// Remove native registrations of one class, optionally restricted to one priority.
+    pub fn remove(self, mob: Entity<'_>, kind: u32, priority: Option<u8>) -> usize {
+        // SAFETY: the entity is borrowed for the call.
+        unsafe { (self.0.remove)(mob.raw(), kind, priority.map_or(-1, i32::from)) }
+    }
+
+    /// Clear native goals in the selected selector, keeping mod callback goals.
+    pub fn clear(self, mob: Entity<'_>, targets: bool) -> usize {
+        // SAFETY: the entity is borrowed for the call.
+        unsafe { (self.0.clear)(mob.raw(), targets) }
+    }
+
+    pub fn set_target(self, world: World<'_>, mob: Entity<'_>, target: Option<i32>) -> bool {
+        // SAFETY: the world and entity are borrowed for the call.
+        unsafe { (self.0.set_target)(world.raw(), mob.raw(), target.unwrap_or(-1)) }
+    }
+
+    pub fn target(self, mob: Entity<'_>) -> Option<i32> {
+        // SAFETY: the entity is borrowed for the call.
+        let id = unsafe { (self.0.target)(mob.raw()) };
+        (id >= 0).then_some(id)
+    }
+
+    pub fn set_target_changed_handler(self, handler: TargetChangedHandler) -> Result<(), RegistrationError> {
+        TARGET_CHANGED.set(handler).map_err(|_| RegistrationError::DuplicateId)
+    }
+
+    pub fn on_target_changed(self, reg: &mut Registry<'_>, kind: &str) -> Result<(), RegistrationError> {
+        if TARGET_CHANGED.get().is_none() {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: registration and the kind are borrowed for the call.
+        RegistrationError::from_code(unsafe { (self.0.on_target_changed)(reg.reg, s(kind), target_changed) })
+    }
+}
 
 /// Answers a goal phase (`goal_phase`) for one mob; the answer counts for `CAN_START` and
 /// `CONTINUE`. `key` is the goal's.
