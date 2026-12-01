@@ -129,7 +129,7 @@ pub struct Ship {
     pub speed: f64,
     pub rudder: f64,
     pub sail: u8,
-    pub sail_cooldown: u8,
+    pub sail_cooldown: u16,
     pub health: f32,
 }
 
@@ -166,7 +166,13 @@ impl Ship {
 
     #[cfg(test)]
     pub fn advance(&mut self, input: Option<i32>, installed_cannons: u8) -> [f64; 3] {
-        self.advance_with_cargo(input, installed_cannons, 0.)
+        self.advance_with_cargo(
+            input,
+            installed_cannons,
+            0.,
+            crate::wind::Wind::CALM,
+            &crate::config::Config::default(),
+        )
     }
 
     pub fn advance_with_cargo(
@@ -174,6 +180,8 @@ impl Ship {
         input: Option<i32>,
         installed_cannons: u8,
         cargo_fill: f64,
+        wind: crate::wind::Wind,
+        config: &crate::config::Config,
     ) -> [f64; 3] {
         let p = profile(self.kind).expect("validated ship");
         use moddedmc_api::abi::{
@@ -199,11 +207,14 @@ impl Ship {
                 1. - cargo_fill.clamp(0., 1.) * 0.1
             };
         let target = if self.sail > 0 {
-            (max_speed * f64::from(self.sail) / 4.).max(if keys & FORWARD != 0 {
+            (max_speed * f64::from(self.sail) / 4.
+                * wind.sail_factor(self.kind, f64::from(self.yaw), self.sail))
+            .max(if keys & FORWARD != 0 {
                 max_speed * p.oars
             } else {
                 0.
             })
+            .min(max_speed)
         } else if keys & BACK != 0 {
             -0.03
         } else if keys & FORWARD != 0 {
@@ -242,7 +253,7 @@ impl Ship {
             };
             if next != self.sail {
                 self.sail = next;
-                self.sail_cooldown = 30;
+                self.sail_cooldown = config.ship_general_sail_cooldown;
             }
         }
         let yaw = f64::from(self.yaw).to_radians();
@@ -356,6 +367,46 @@ mod tests {
             };
             assert!((ship.speed - p.speed * factor).abs() < 1e-8);
         }
+    }
+
+    #[test]
+    fn wind_limits_canvas_but_oars_still_propel_the_hull() {
+        use crate::{config::Config, wind::Wind};
+        let config = Config::default();
+        let head = Wind {
+            direction: -180.,
+            strength: 1.,
+        };
+        let tail = Wind {
+            direction: 0.,
+            strength: 1.,
+        };
+        let mut galleon = Ship::new(0, 6, 0.).unwrap();
+        galleon.sail = 4;
+        for _ in 0..200 {
+            galleon.advance_with_cargo(Some(0), 0, 0., head, &config);
+        }
+        assert_eq!(galleon.speed, 0.);
+        for _ in 0..200 {
+            galleon.advance_with_cargo(Some(0), 0, 0., tail, &config);
+        }
+        assert_eq!(galleon.speed, profile(6).unwrap().speed);
+        let mut galley = Ship::new(0, 2, 0.).unwrap();
+        galley.sail = 4;
+        for _ in 0..200 {
+            galley.advance_with_cargo(Some(PLAYER_INPUT_FORWARD), 0, 0., head, &config);
+        }
+        let p = profile(2).unwrap();
+        assert!((galley.speed - p.speed * p.oars).abs() < 1e-9);
+        let mut cog = Ship::new(0, 0, 0.).unwrap();
+        cog.sail = 1;
+        let config = Config {
+            ship_general_sail_cooldown: 1000,
+            ..config
+        };
+        cog.advance_with_cargo(Some(PLAYER_INPUT_FORWARD), 0, 0., Wind::CALM, &config);
+        assert_eq!(cog.sail, 2);
+        assert_eq!(cog.sail_cooldown, 1000);
     }
 
     #[test]

@@ -327,3 +327,25 @@ The discharge uses the stock explosion as an approximation of the
 release's ARR cannon shot asset; the custom sail, hull and cannon audio
 requires an authorized source-asset loader. Launch and ammo scenarios
 assert the new sound packets; live execution is coordinator-owned.
+
+### Wind and server configuration
+
+WindManager.java:67-119 and Ship.java:942-1013 define the per-dimension
+wind countdown, shortest-angle interpolation, weather strength floors and
+head/side/tail profiles. The wind state is stored in save-global data keyed
+by dimension, including unfinished transitions and the next change timer.
+Sail propulsion is adjusted before the oar floor and hull speed cap.
+The host's stock command tree supports the released wind info, setDirection
+and setStrength syntax; all branches require operator level 2 because the
+host exposes permission only at the command root. The original client HUD,
+wind particles and synchronized companion packets remain unavailable.
+
+Optional config/small-ships/server.json accepts windEnable,
+windChangeIntervalMin, windChangeIntervalMax, windTransitionTime (seconds),
+windRainMinStrength, windStormMinStrength, shipGeneralSailCooldown (ticks)
+and shipGeneralCannonDamage. Missing fields retain the release defaults;
+invalid files log a warning and use defaults. Other upstream config fields,
+including hull-specific modifiers and client options, remain outstanding.
+The launch fixture sets a calm wind and waits for the actual command state;
+unit tests cover weather floors, heading zones, oars, persisted transition
+and validated configuration.

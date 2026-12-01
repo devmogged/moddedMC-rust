@@ -1,11 +1,13 @@
 //! Independent server-side implementation of Small Ships 2.0.2.
 mod ammo;
 mod cargo;
+mod config;
 mod construction;
 mod dockyard;
 mod seats;
 mod ship;
 mod water_site;
+mod wind;
 
 use ammo::{Ammo, CannonData, Charge, broadside, next_velocity};
 use moddedmc_api::{
@@ -92,6 +94,8 @@ const MATERIAL_ITEMS: [(&str, &str, &str, i32); 8] = [
 struct SmallShips;
 impl Mod for SmallShips {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        config::load();
+        wind::start()?;
         cargo::start()?;
         let content = content::require()?;
         content.require_block_material()?;
@@ -102,6 +106,7 @@ impl Mod for SmallShips {
             WorldExtension::CollisionShape,
             WorldExtension::Dimension,
             WorldExtension::GameTime,
+            WorldExtension::WeatherState,
             WorldExtension::Raycast,
             WorldExtension::ContentEntityTransaction,
         ] {
@@ -175,6 +180,7 @@ impl Mod for SmallShips {
         let _ = KIND.set(api.actors.register(registry, actor_event)?);
         cargo::register(registry)?;
         dockyard::register(api.content, registry)?;
+        wind::register(registry)?;
         api.interaction.on_use_block(registry, dockyard::used)?;
         api.interaction.on_item_use(registry, item_use)?;
         api.interaction.on_use_on_block(registry, use_on_block)?;
@@ -188,6 +194,10 @@ impl Mod for SmallShips {
         } else {
             cargo::click(player, action);
         }
+    }
+
+    fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
+        wind::command(tag, &command)
     }
 }
 
@@ -547,7 +557,13 @@ fn actor_event(event: Event<'_>) -> bool {
             let installed = cannons(actor.entity)
                 .filter(|data| data.installed <= pr.cannons)
                 .map_or(0, |data| data.installed);
-            let motion = ship.advance_with_cargo(input, installed, cargo_fill);
+            let motion = ship.advance_with_cargo(
+                input,
+                installed,
+                cargo_fill,
+                wind::current(event.world),
+                config::get(),
+            );
             if let Some(view) = actor.entity.view() {
                 let next = std::array::from_fn(|i| view.position[i] + motion[i]);
                 if clear_hull(event.world, &ship, next) {
@@ -911,6 +927,7 @@ fn discharge(api: &Interfaces, world: World<'_>, entity: Entity<'_>, ship: &Ship
 }
 
 fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
+    wind::tick(world);
     let (Some(api), Some(dimension)) = (API.get(), world.dimension_id()) else {
         return;
     };

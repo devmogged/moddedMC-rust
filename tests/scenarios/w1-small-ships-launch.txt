@@ -117,6 +117,11 @@ wait 1
 bot expect slot 36 minecraft:air 0
 await 15 \[bot\] expect inventory ok slot 36 air 0
 # The actual movement is driven by the pilot's input packets.
+cmd smallships wind setDirection 180
+await 15 Wind degrees set to 180\.00
+cmd smallships wind setStrength 0
+await 15 Wind strength set to 0\.00
+await-cmd 15 Wind: 180 degrees, strength 0\.00 && smallships wind info
 bot input jump
 wait 1
 bot input forward

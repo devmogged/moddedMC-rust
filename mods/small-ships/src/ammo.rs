@@ -125,11 +125,12 @@ impl Ammo {
     }
 
     pub fn damage(self) -> f32 {
-        25. * match self {
-            Self::Ball => 1.5,
-            Self::Chain => 1.,
-            Self::Grape => 0.6,
-        }
+        crate::config::get().ship_general_cannon_damage
+            * match self {
+                Self::Ball => 1.5,
+                Self::Chain => 1.,
+                Self::Grape => 0.6,
+            }
     }
 
     fn speed(self) -> f64 {
