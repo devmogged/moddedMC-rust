@@ -252,16 +252,15 @@ const ALERT: &str = "alexsmobs:roadrunner_alert";
 // The released HurtByTargetGoal.setAlertOthers calls idle members of the same
 // species. Keep the pending alert separate from the feather/attack state.
 fn alert_others(world: World<'_>, mob: Entity<'_>, attacker: i32) {
-    let (Ok(entities), Ok(mobs), Ok(ai), Some(view), Some(now)) = (
+    let (Ok(entities), Ok(mobs), Ok(ai), Some(body), Some(now)) = (
         entities::require(),
         mobs::require(),
         mob_ai::require(),
-        mob.view(),
+        mob.body(),
         world.game_time(),
     ) else {
         return;
     };
-    let [x, y, z] = view.position;
     let range = follow_range(mob, ROADRUNNER);
     entities.with_entity(world, attacker, |target| {
         let Some(uuid) = mobs.uuid(target) else {
@@ -282,8 +281,8 @@ fn alert_others(world: World<'_>, mob: Entity<'_>, attacker: i32) {
         };
         for id in entities.entities_matching(
             world,
-            [x - range, y - 10., z - range],
-            [x + range + 1., y + 11., z + range + 1.],
+            [body.min[0] - range, body.min[1] - 10., body.min[2] - range],
+            [body.max[0] + range, body.max[1] + 10., body.max[2] + range],
             mob.id(),
             0,
         ) {
