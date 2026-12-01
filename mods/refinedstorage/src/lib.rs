@@ -1321,7 +1321,7 @@ fn show_view(
                 return false;
             };
             for (index, item) in config.filters.iter().enumerate() {
-                slots[index] = item.with_count(1);
+                slots[index] = item.as_ref().and_then(|item| item.with_count(1));
                 controls.push(Control {
                     slot: index as u8,
                     tag: REMOVE_FILTER + index as u64,
@@ -2034,6 +2034,9 @@ fn show_view(
                 || (STONECUTTER_INPUT..PATTERN_EDITOR_CLEAR).contains(&control.tag)
                 || (STORAGE_REMOVE..STORAGE_REMOVE + storage_policy::SLOTS as u64)
                     .contains(&control.tag)
+                || (role == Role::Destructor
+                    && (REMOVE_FILTER..REMOVE_FILTER + destructor::FILTER_SLOTS as u64)
+                        .contains(&control.tag))
         })
         .fold(0u64, |mask, control| mask | 1 << control.slot);
     if ghost_slots != 0 && !api.cursor.accept(player, api.kind, id, ghost_slots) {
@@ -2416,15 +2419,12 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             if let Some(item) = held {
                 if ctx.sneaking {
                     let removed = destructor::update(ctx.world, ctx.position, |config| {
-                        let Some(index) = config
-                            .filters
-                            .iter()
-                            .position(|entry| entry.same_item(&item))
-                        else {
+                        let Some(index) = config.filters.iter().position(|entry| {
+                            entry.as_ref().is_some_and(|entry| entry.same_item(&item))
+                        }) else {
                             return false;
                         };
-                        config.filters.remove(index);
-                        true
+                        config.set_filter(index, None)
                     });
                     ctx.action_bar(if removed {
                         "Removed filter"
@@ -3753,16 +3753,17 @@ fn action(ctx: Action<'_>) {
                     true
                 }),
                 PORT_CLEAR => destructor::update(ctx.world, session.site, |config| {
-                    !std::mem::take(&mut config.filters).is_empty()
+                    std::mem::take(&mut config.filters)
+                        .iter()
+                        .any(Option::is_some)
                 }),
-                tag if (REMOVE_FILTER..REMOVE_FILTER + 9).contains(&tag) => {
-                    destructor::update(ctx.world, session.site, |config| {
-                        let index = (tag - REMOVE_FILTER) as usize;
-                        if index >= config.filters.len() {
-                            return false;
-                        }
-                        config.filters.remove(index);
-                        true
+                tag if (REMOVE_FILTER..REMOVE_FILTER + destructor::FILTER_SLOTS as u64)
+                    .contains(&tag) =>
+                {
+                    cursor_ghost(&api, &ctx).is_some_and(|held| {
+                        destructor::update(ctx.world, session.site, |config| {
+                            config.set_filter((tag - REMOVE_FILTER) as usize, held.as_ref())
+                        })
                     })
                 }
                 tag if (REMOVE_UPGRADE..REMOVE_UPGRADE + destructor::UPGRADE_SLOTS as u64)
