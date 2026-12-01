@@ -679,7 +679,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         interfaces::register_stopping(callback);
     }
     content::register(mod_idx, definitions, content_items, content_hooks);
-    mobs::register(mobs);
+    mobs::register(module.id, mobs);
     mob_ai::register(ai);
     saved_data::register(module.id, saved_keys);
     player_death::register(module.id, player_death_callback);

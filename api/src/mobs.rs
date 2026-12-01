@@ -468,7 +468,9 @@ impl SpawnCategory {
 /// A biome spawn pool entry for a mob type this mod registered.
 pub struct Spawn<'a> {
     pub kind: &'a str,
-    /// A biome id, or `#` and a biome tag.
+    /// A biome id or `#tag`. Hosts supporting biome expressions also accept
+    /// alternatives separated by `|`, intersections by `&`, and excluded terms
+    /// prefixed by `!`.
     pub biomes: &'a str,
     pub category: SpawnCategory,
     pub weight: i32,

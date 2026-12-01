@@ -1,4 +1,5 @@
 //! Alex's Mobs 1.22.9: savanna and desert species.
+pub mod config;
 mod desert;
 mod eggs;
 mod equipment;
@@ -371,6 +372,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
+    if !config::spawn_allowed(check.kind) {
+        return false;
+    }
     if matches!(check.kind, desert::ROADRUNNER | desert::RATTLESNAKE) {
         return desert::spawn_rule(world, check);
     }
@@ -383,6 +387,7 @@ struct AlexsMobs;
 
 impl Mod for AlexsMobs {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        moddedmc_api::resources::require()?;
         items::require()?;
         let content = content::require()?;
         content.require_extension(WorldExtension::GameTime)?;
