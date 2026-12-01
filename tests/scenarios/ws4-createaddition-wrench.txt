@@ -1,0 +1,61 @@
+# Stationary kinetic wrench orientation, real shaft sign and settings persistence.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1025.5 101 1025.5
+await-cmd 30 Test passed && execute if loaded 1021 99 1021 if loaded 1033 108 1033
+cmd fill 1021 100 1021 1033 108 1033 minecraft:air
+cmd fill 1021 99 1021 1033 99 1033 minecraft:stone
+cmd setblock 1025 100 1024 createaddition:electric_motor[facing=north,powered=false]
+cmd setblock 1024 100 1024 createaddition:creative_energy
+cmd setblock 1027 100 1025 createaddition:alternator[facing=east]
+cmd setblock 1025 100 1027 createaddition:electric_pump[facing=north,powered=false,waterlogged=false]
+cmd setblock 1024 100 1027 createaddition:creative_energy
+await-cmd 8 active=true set_rpm=32 rpm=-32 && createaddition_energy 1025 100 1024
+cmd createaddition_energy 1025 100 1024 64
+await-cmd 8 active=true set_rpm=64 rpm=-64 && createaddition_energy 1025 100 1024
+await-cmd 8 active=true set_rpm=32 rpm=32 && createaddition_energy 1025 100 1027
+cmd createaddition_energy 1025 100 1027 128
+await-cmd 8 active=true set_rpm=128 rpm=128 && createaddition_energy 1025 100 1027
+cmd item replace entity tester hotbar.0 with create:wrench
+bot hotbar 0
+bot use 1025 100 1024 up
+await-cmd 8 Test passed && execute if block 1025 100 1024 createaddition:electric_motor[facing=east,powered=false]
+await-cmd 8 active=true set_rpm=64 rpm=64 && createaddition_energy 1025 100 1024
+bot use 1025 100 1024 east
+await-cmd 8 Test passed && execute if block 1025 100 1024 createaddition:electric_motor[facing=east,powered=false]
+bot use 1027 100 1025 up
+await-cmd 8 Test passed && execute if block 1027 100 1025 createaddition:alternator[facing=south]
+bot use 1025 100 1027 up
+await-cmd 8 Test passed && execute if block 1025 100 1027 createaddition:electric_pump[facing=south,powered=false,waterlogged=false]
+await-cmd 8 active=true set_rpm=128 rpm=128 && createaddition_energy 1025 100 1027
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1025.5
+await-cmd 8 Test passed && execute if block 1025 100 1024 createaddition:electric_motor[facing=east,powered=false] if block 1027 100 1025 createaddition:alternator[facing=south] if block 1025 100 1027 createaddition:electric_pump[facing=south,powered=false,waterlogged=false]
+await-cmd 8 active=true set_rpm=64 rpm=64 && createaddition_energy 1025 100 1024
+await-cmd 8 active=true set_rpm=128 rpm=128 && createaddition_energy 1025 100 1027
+cmd gamemode survival tester
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create:wrench
+bot hotbar 0
+bot input sneak
+wait 0.5
+bot use 1025 100 1024 up
+wait 0.5
+bot use 1027 100 1025 up
+wait 0.5
+bot use 1025 100 1027 up
+bot input none
+await-cmd 8 Test passed && execute if block 1025 100 1024 minecraft:air if block 1027 100 1025 minecraft:air if block 1025 100 1027 minecraft:air
+await-cmd 5 Found 1 matching && clear tester createaddition:electric_motor 0
+await-cmd 5 Found 1 matching && clear tester createaddition:alternator 0
+await-cmd 5 Found 1 matching && clear tester createaddition:electric_pump 0
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop

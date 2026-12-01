@@ -1,8 +1,9 @@
-//! Live, exact-preimage delivery from one digital storage entity to a player.
+//! Live, exact-preimage transfers between digital storage and a player.
 use crate::{Runtime, stack::Stack};
 use moddedmc_api::{
     Player, Pos,
     content::{EntitySnapshot, World},
+    entities::Entity,
     interaction::UseBlock,
     player_transactions::{BlockEntityEdit, SlotEdit},
 };
@@ -25,53 +26,92 @@ pub(crate) fn debit_held(
     snapshot: &EntitySnapshot,
     replacement: &[u8],
 ) -> bool {
-    let Some(player) = ctx.player else {
-        return false;
-    };
-    let Some(slot) = player.player_selected_slot().filter(|slot| *slot < 9) else {
-        return false;
-    };
-    let Some(before) = player.player_inventory_stack(slot) else {
-        return false;
-    };
-    let Some(current) = Stack::parse(&before) else {
-        return false;
-    };
-    if !ctx.main_hand
-        || !current.same_item(item)
-        || current.count != item.count
-        || amount == 0
-        || amount > current.count
-    {
-        return false;
-    }
-    let after = if ctx.creative {
-        before.clone()
-    } else if current.count == amount {
-        Vec::new()
-    } else {
-        let Some(bytes) = current.with_count(current.count - amount) else {
-            return false;
-        };
-        bytes
-    };
-    if player.player_selected_slot() != Some(slot) {
-        return false;
-    }
-    api.player_transactions.compare(
-        ctx.world,
-        player,
-        &[SlotEdit {
+    HeldDebit::new(ctx, item)
+        .is_some_and(|mut held| held.commit(api, site, snapshot, replacement, amount))
+}
+
+/// A sequence of independently atomic transfers from the same physical slot.
+/// After each successful transaction, the exact replacement becomes the next
+/// preimage. A selection change or rejected CAS stops the remaining transfers.
+pub(crate) struct HeldDebit<'a> {
+    player: Entity<'a>,
+    world: World<'a>,
+    slot: u32,
+    before: Vec<u8>,
+    item: Stack,
+    remaining: u32,
+    creative: bool,
+}
+
+impl<'a> HeldDebit<'a> {
+    pub(crate) fn new(ctx: &UseBlock<'a>, item: &Stack) -> Option<Self> {
+        let player = ctx.player?;
+        let slot = player.player_selected_slot().filter(|slot| *slot < 9)?;
+        let before = player.player_inventory_stack(slot)?;
+        let current = Stack::parse(&before)?;
+        if !ctx.main_hand || !current.same_item(item) || current.count != item.count {
+            return None;
+        }
+        Some(Self {
+            player,
+            world: ctx.world,
             slot,
-            expected: &before,
-            replacement: &after,
-        }],
-        Some(BlockEntityEdit {
-            position: site,
-            expected: snapshot,
-            replacement,
-        }),
-    )
+            before,
+            item: current,
+            remaining: item.count,
+            creative: ctx.creative,
+        })
+    }
+
+    pub(crate) fn remaining(&self) -> u32 {
+        self.remaining
+    }
+
+    pub(crate) fn commit(
+        &mut self,
+        api: Runtime,
+        site: Pos,
+        snapshot: &EntitySnapshot,
+        replacement: &[u8],
+        amount: u32,
+    ) -> bool {
+        if amount == 0
+            || amount > self.remaining
+            || self.player.player_selected_slot() != Some(self.slot)
+        {
+            return false;
+        }
+        let left = self.remaining - amount;
+        let after = if self.creative {
+            self.before.clone()
+        } else if left == 0 {
+            Vec::new()
+        } else {
+            let Some(bytes) = self.item.with_count(left) else {
+                return false;
+            };
+            bytes
+        };
+        if !api.player_transactions.compare(
+            self.world,
+            self.player,
+            &[SlotEdit {
+                slot: self.slot,
+                expected: &self.before,
+                replacement: &after,
+            }],
+            Some(BlockEntityEdit {
+                position: site,
+                expected: snapshot,
+                replacement,
+            }),
+        ) {
+            return false;
+        }
+        self.before = after;
+        self.remaining = left;
+        true
+    }
 }
 
 /// Plan delivery into matching stacks first, then empty main-inventory slots.

@@ -281,3 +281,15 @@ log `run/additions-crushing-v2/scenario.log`. Create SHA-256
 Additions SHA-256 `f668c4f564a5f0173c1d2537324274ed7b31fc86effe7129988da2d6757b8518`.
 The tuff result is a sample of a chance recipe, not a proof of its distribution;
 the other override inputs, fan interaction and servo loot need separate tests.
+
+Stationary wrench checkpoint: release motor and alternator inherit directional
+axis rotation; Create 6.0.10 PumpBlock bytecode explicitly reverses facing.
+The full-package `ws4-createaddition-wrench.txt` scenario passed motor north
+to east (-64 to +64 actual RPM), same-axis no-op, alternator east to south,
+pump north to south at 128 RPM, restart and one-item survival sneak pickup
+for all three. No new states. Log `run/additions-wrench-v1/scenario.log`;
+Additions SHA-256 `3e41e4c6a9f7675538ff17f96bb231e1fb377463fc7bc5df7dde8089ae1650f8`,
+Create SHA-256 `4c08fdff9e447da27540e5617e306e6402b80e207c3458d767aeaf380d31ff6d`.
+The fixture used the previous Create package, not the newer display-only
+changes. Exact wrench audio, wet pump reversal and live reverse flow remain
+to verify, as do player-facing RPM controls.

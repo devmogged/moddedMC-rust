@@ -923,6 +923,9 @@ pub struct BlockWorldV1 {
     /// False for invalid coordinates, unloaded center, or power outside (0, 64].
     pub tnt_explosion:
         unsafe extern "C" fn(world: WorldRef, center: Vec3, power: f32, fire: bool) -> bool,
+    /// Atomically replace an exact unsupported loaded block with a native falling entity.
+    /// Returns the entity ID, or -1 if no transition occurred.
+    pub fall_block: unsafe extern "C" fn(world: WorldRef, pos: Pos, expected: u32) -> i32,
 }
 
 pub const PISTON_REACTION_NORMAL: u8 = 0;
@@ -1004,7 +1007,8 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, sky_darken), 400);
         assert_eq!(offset_of!(BlockWorldV1, blast_resistance), 408);
         assert_eq!(offset_of!(BlockWorldV1, tnt_explosion), 416);
-        assert_eq!(size_of::<BlockWorldV1>(), 424);
+        assert_eq!(offset_of!(BlockWorldV1, fall_block), 424);
+        assert_eq!(size_of::<BlockWorldV1>(), 432);
         assert_eq!(size_of::<BlockMovementProperties>(), 3);
         assert_eq!(size_of::<WeatherState>(), 16);
         assert_eq!(size_of::<DayTime>(), 16);
