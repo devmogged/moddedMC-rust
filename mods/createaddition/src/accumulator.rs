@@ -764,11 +764,17 @@ pub fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             if is_accumulator(world, other) {
                 continue;
             }
-            let demand = crate::machines::connector_receive(world, other, MAX_IO, true);
+            let face = if side < 0 { 1 } else { 0 };
+            let demand = crate::machines::endpoint_transfer(world, other, face, MAX_IO, true, true);
             if demand > 0 {
                 let n = transfer(world, p, demand, false, false);
                 if n > 0 {
-                    crate::machines::connector_receive(world, other, n, false);
+                    let accepted =
+                        crate::machines::endpoint_transfer(world, other, face, n, true, false);
+                    if accepted < n && transfer(world, p, n - accepted, true, false) != n - accepted
+                    {
+                        moddedmc_api::error("createaddition accumulator reservation refund failed");
+                    }
                 }
             }
         }
