@@ -7,6 +7,62 @@ pub enum Ammo {
     Grape,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct AmmoStock {
+    ammo: Ammo,
+    count: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AmmoSource {
+    Hold(usize),
+    Shooter(usize),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct PlannedRound {
+    source: AmmoSource,
+    ammo: Ammo,
+}
+
+/// Plan against copies of the two inventories, in their original slot order.
+/// A plan is not a reservation: neither inventory is modified here.
+fn plan_rounds(
+    preferred: Ammo,
+    hold: &[Option<AmmoStock>],
+    shooter: &[Option<AmmoStock>],
+    limit: usize,
+) -> Vec<PlannedRound> {
+    fn find(stocks: &[Option<AmmoStock>], preferred: Option<Ammo>) -> Option<usize> {
+        stocks.iter().position(|stock| {
+            stock.is_some_and(|s| s.count > 0 && preferred.is_none_or(|ammo| s.ammo == ammo))
+        })
+    }
+    let mut hold = hold.to_vec();
+    let mut shooter = shooter.to_vec();
+    let mut plan = Vec::with_capacity(limit);
+    for _ in 0..limit {
+        // Exhaust the preferred type in BOTH sources before falling back.
+        let source = find(&hold, Some(preferred))
+            .map(AmmoSource::Hold)
+            .or_else(|| find(&shooter, Some(preferred)).map(AmmoSource::Shooter))
+            .or_else(|| find(&hold, None).map(AmmoSource::Hold))
+            .or_else(|| find(&shooter, None).map(AmmoSource::Shooter));
+        let Some(source) = source else { break };
+        let stock = match source {
+            AmmoSource::Hold(slot) => &mut hold[slot],
+            AmmoSource::Shooter(slot) => &mut shooter[slot],
+        };
+        let Some(stock) = stock.as_mut() else { break };
+        stock.count -= 1;
+        plan.push(PlannedRound {
+            source,
+            ammo: stock.ammo,
+        });
+    }
+    plan
+}
+
 impl Ammo {
     pub fn code(self) -> u8 {
         match self {
@@ -187,29 +243,41 @@ impl CannonData {
         true
     }
 
+    /// Stock item-use can debit only its borrowed stack. Keep planning
+    /// separate from admission so no hold or other inventory slot is charged.
     pub fn ignite(
         &mut self,
         capacity: u8,
         right: bool,
         now: i64,
+        preferred: Ammo,
         available: u32,
-        mut charge: impl FnMut() -> Charge,
+        mut charge: impl FnMut(Ammo) -> Charge,
     ) -> u32 {
         if !self.normalize(capacity) {
             return 0;
         }
-        let mut used = 0;
-        for gun in &mut self.guns {
-            if used == available {
-                break;
-            }
-            if gun.slot.is_some_and(|slot| (slot % 2 == 0) == right)
+        let ready = |gun: &Gun| {
+            gun.slot.is_some_and(|slot| (slot % 2 == 0) == right)
                 && gun.charge.is_none()
                 && now >= gun.next_fire
-            {
-                gun.charge = Some(charge());
-                used += 1;
+        };
+        let plan = plan_rounds(
+            preferred,
+            &[],
+            &[Some(AmmoStock {
+                ammo: preferred,
+                count: available,
+            })],
+            self.guns.iter().filter(|gun| ready(gun)).count(),
+        );
+        let mut used = 0;
+        for (gun, round) in self.guns.iter_mut().filter(|gun| ready(gun)).zip(plan) {
+            if round.source != AmmoSource::Shooter(0) {
+                break;
             }
+            gun.charge = Some(charge(round.ammo));
+            used += 1;
         }
         used
     }
@@ -229,6 +297,37 @@ pub fn broadside(ship_yaw: f64, look_yaw: f64, pitch: f64) -> (bool, f64, f64) {
 mod tests {
     use super::*;
     use rand::{SeedableRng, rngs::StdRng};
+
+    #[test]
+    fn ammo_plan_exhausts_preference_across_both_sources_before_fallback() {
+        let stack = |ammo, count| Some(AmmoStock { ammo, count });
+        let hold = [stack(Ammo::Ball, 2), None, stack(Ammo::Chain, 1)];
+        let shooter = [
+            stack(Ammo::Chain, 0),
+            stack(Ammo::Grape, 1),
+            stack(Ammo::Chain, 2),
+        ];
+        let plan = plan_rounds(Ammo::Chain, &hold, &shooter, 8);
+        let picks: Vec<_> = plan
+            .iter()
+            .map(|round| (round.source, round.ammo))
+            .collect();
+        assert_eq!(
+            picks,
+            [
+                (AmmoSource::Hold(2), Ammo::Chain),
+                (AmmoSource::Shooter(2), Ammo::Chain),
+                (AmmoSource::Shooter(2), Ammo::Chain),
+                (AmmoSource::Hold(0), Ammo::Ball),
+                (AmmoSource::Hold(0), Ammo::Ball),
+                (AmmoSource::Shooter(1), Ammo::Grape),
+            ]
+        );
+        assert_eq!(plan_rounds(Ammo::Chain, &hold, &shooter, 2), plan[..2]);
+        assert_eq!(hold[2], stack(Ammo::Chain, 1));
+        assert_eq!(shooter[2], stack(Ammo::Chain, 2));
+        assert!(plan_rounds(Ammo::Ball, &[], &[stack(Ammo::Ball, 0)], 1).is_empty());
+    }
 
     #[test]
     fn release_ammo_damage_and_pellet_spread() {
@@ -279,16 +378,16 @@ mod tests {
             assert!(data.install(4));
         }
         assert!(!data.install(4));
-        let charge = || Charge {
-            ammo: 0,
+        let charge = |ammo: Ammo| Charge {
+            ammo: ammo.code(),
             owner: [1, 2, 3, 4],
             due: 110,
             yaw_offset: 0.,
             pitch: 0.,
         };
-        assert_eq!(data.ignite(4, true, 100, 2, charge), 2);
-        assert_eq!(data.ignite(4, true, 100, 2, charge), 0);
-        assert_eq!(data.ignite(4, false, 100, 1, charge), 1);
+        assert_eq!(data.ignite(4, true, 100, Ammo::Ball, 2, charge), 2);
+        assert_eq!(data.ignite(4, true, 100, Ammo::Chain, 2, charge), 0);
+        assert_eq!(data.ignite(4, false, 100, Ammo::Grape, 1, charge), 1);
         let bytes = fastnbt::to_bytes(&data).unwrap();
         let mut restored: CannonData = fastnbt::from_bytes(&bytes).unwrap();
         assert_eq!(restored.installed, 4);
@@ -296,9 +395,43 @@ mod tests {
         assert!(restored.guns[3].charge.is_none());
         restored.guns[0].charge = None;
         restored.guns[0].next_fire = 185;
-        assert_eq!(restored.ignite(4, true, 184, 1, charge), 0);
-        assert_eq!(restored.ignite(4, true, 185, 1, charge), 1);
-        assert_eq!(restored.ignite(1, false, 185, 1, charge), 0);
+        assert_eq!(
+            restored.guns[1].charge.as_ref().unwrap().ammo,
+            Ammo::Grape.code()
+        );
+        assert_eq!(restored.ignite(4, true, 184, Ammo::Chain, 1, charge), 0);
+        assert_eq!(restored.ignite(4, true, 185, Ammo::Chain, 1, charge), 1);
+        assert_eq!(
+            restored.guns[0].charge.as_ref().unwrap().ammo,
+            Ammo::Chain.code()
+        );
+        assert_eq!(restored.ignite(1, false, 185, Ammo::Ball, 1, charge), 0);
+    }
+
+    #[test]
+    fn held_round_limit_applies_only_to_ready_mounts() {
+        let mut data = CannonData::default();
+        for _ in 0..4 {
+            assert!(data.install(4));
+        }
+        let charge = |ammo: Ammo| Charge {
+            ammo: ammo.code(),
+            owner: [1, 2, 3, 4],
+            due: 110,
+            yaw_offset: 0.,
+            pitch: 0.,
+        };
+        assert_eq!(data.ignite(4, true, 100, Ammo::Chain, 0, charge), 0);
+        assert_eq!(data.ignite(4, true, 100, Ammo::Chain, 1, charge), 1);
+        assert!(data.guns[0].charge.is_some());
+        assert!(data.guns[2].charge.is_none());
+        assert_eq!(data.ignite(4, true, 100, Ammo::Grape, 1, charge), 1);
+        assert_eq!(
+            data.guns[2].charge.as_ref().unwrap().ammo,
+            Ammo::Grape.code()
+        );
+        assert!(data.guns[1].charge.is_none());
+        assert!(data.guns[3].charge.is_none());
     }
 
     #[test]
@@ -324,8 +457,8 @@ mod tests {
         assert!(data.install_at(6, 2));
         assert!(!data.install_at(6, 5));
         assert!(!data.install_at(6, 6));
-        let charge = || Charge {
-            ammo: 0,
+        let charge = |ammo: Ammo| Charge {
+            ammo: ammo.code(),
             owner: [1, 2, 3, 4],
             due: 110,
             yaw_offset: 0.,
@@ -333,7 +466,7 @@ mod tests {
         };
         let bytes = fastnbt::to_bytes(&data).unwrap();
         let mut restored: CannonData = fastnbt::from_bytes(&bytes).unwrap();
-        assert_eq!(restored.ignite(6, false, 100, 3, charge), 1);
+        assert_eq!(restored.ignite(6, false, 100, Ammo::Ball, 3, charge), 1);
         assert_eq!(restored.guns[0].slot, Some(2));
         assert!(restored.guns[0].charge.is_none());
         assert_eq!(restored.guns[1].slot, Some(5));
@@ -357,6 +490,6 @@ mod tests {
         assert_eq!(legacy.guns[1].next_fire, 185);
         legacy.guns[1].slot = Some(0);
         assert!(!legacy.normalize(6));
-        assert_eq!(legacy.ignite(6, true, 200, 1, charge), 0);
+        assert_eq!(legacy.ignite(6, true, 200, Ammo::Ball, 1, charge), 0);
     }
 }

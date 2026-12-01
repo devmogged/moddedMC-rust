@@ -725,7 +725,7 @@ fn cannon_use(ctx: &ItemUse<'_>, player: Entity<'_>) -> u32 {
             } else {
                 ctx.stack.count()
             };
-            let used = data.ignite(pr.cannons, right, now, available, || Charge {
+            let used = data.ignite(pr.cannons, right, now, ammo, available, |ammo| Charge {
                 ammo: ammo.code(),
                 owner,
                 due: now.saturating_add(rand::random_range(10..20)),

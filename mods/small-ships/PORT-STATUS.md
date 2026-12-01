@@ -205,3 +205,20 @@ vehicle/passenger pair cannot board again. The regression fixture adds
 an explicit guest interaction with an occupied helm before checking that
 no ammunition was spent. Fixed seat click geometry, empty-hand seat
 switching and non-player boarding still require host support.
+
+### Ammunition eligibility and planning
+
+`CannonAmmoSelection.java:51-114` and `Cannonable.java:280-308,376-386`
+resolve the preferred type across both sources before trying any other
+type, taking the first eligible slot in hold order, then shooter order
+on each pass. The pure round planner retains those slot identities and
+decrements only a copy of the supplied counts, so later guns cannot plan
+against the same last round. It is not a reservation or debit. The stock
+held-item path supplies only its borrowed stack, uses its item type as
+the preference, and plans for the selected side's ready mounts only.
+No other inventory source is admitted to ignition yet. The fixture adds
+a one-round shortage with two ready starboard guns; unit cases cover
+preference before fallback, depletion, empty slots and ready mount limits.
+The actual hold/shooter inventory snapshots, per-shooter preference input,
+powder consumption and durable cross-record admission remain outstanding.
+All new fixtures are authored but not executed in the static-only wave.
