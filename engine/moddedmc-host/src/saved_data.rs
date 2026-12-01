@@ -571,6 +571,7 @@ fn fail_stop(reason: &str) -> ! {
     std::process::abort()
 }
 
+#[allow(clippy::too_many_lines)] // Keep the durable commit and acknowledgement sequence together.
 pub fn commit_menu(raw: WorldRef, pending: &Pending, participant: Option<(String, &[u8])>) -> bool {
     let Some(path) = data_path(raw) else {
         return false;
