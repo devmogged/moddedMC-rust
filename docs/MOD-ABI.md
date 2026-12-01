@@ -872,6 +872,15 @@ Call `inventory_menu::require_durable_checkpoint()` during startup when
 joint saved-data/player recovery is mandatory; it requires both the appended
 field and checkpoint version 1 or later.
 
+The infinity extension appends `gamemaster` at offset 128 (136 bytes total).
+`Managed::require_infinity()` gates `open_infinite` and `mutate_infinite`.
+Infinite managed slots expose a native-sized extraction stack but preserve
+their exact saved seed across successful clicks. Occupied slots reject
+insertion. Survival slots permit anyone to seed empty slots; admin slots
+require the player's live gamemaster permission to seed them. Both allow
+extraction by ordinary players. Mods must separately enforce upgrade removal
+and backing inventory access. The host rejects infinity flags on legacy menus.
+
 The entities table appends `with_entity_uuid` at offset 488. Require
 `EntitiesExtension::GlobalLookup` to visit a loaded entity by UUID in any
 dimension, with its actual world. The mob storage table appends `transfer`:

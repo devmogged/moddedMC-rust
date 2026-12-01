@@ -271,6 +271,7 @@ impl Crafting {
         self.anvil_call(player, base, addition, name, true, commit)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn anvil_call<F: FnOnce(AnvilResult) -> bool>(
         self,
         player: Player<'_>,

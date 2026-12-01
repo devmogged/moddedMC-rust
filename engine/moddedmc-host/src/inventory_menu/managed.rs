@@ -10,6 +10,18 @@ use super::{
 mod screen;
 use screen::{ManagedScreen, Route, Rule, State, View};
 
+fn decode_managed_access(value: u8) -> Option<(super::SlotAccess, u8)> {
+    let policy = value & (abi::MENU_INFINITE | abi::MENU_INFINITE_ADMIN);
+    if policy == (abi::MENU_INFINITE | abi::MENU_INFINITE_ADMIN) {
+        return None;
+    }
+    let access = decode_access(value & !policy)?;
+    if policy != 0 && !access.take {
+        return None;
+    }
+    Some((access, policy))
+}
+
 type WeakView = Weak<Mutex<Option<State>>>;
 static VIEWS: LazyLock<Mutex<HashMap<InventoryId, WeakView>>> = LazyLock::new(Mutex::default);
 
@@ -118,11 +130,11 @@ fn open_impl(raw: *const abi::InventoryMenuManagedOpen, limits: *const u8) -> bo
     }
     let id = (world.uuid, request.kind, request.inventory);
     // SAFETY: the validated count covers the borrowed access array.
-    let Some(access): Option<Vec<_>> =
+    let Some((access, policies)): Option<(Vec<_>, Vec<_>)> =
         (unsafe { std::slice::from_raw_parts(request.access, request.count) })
             .iter()
             .copied()
-            .map(decode_access)
+            .map(decode_managed_access)
             .collect()
     else {
         return false;
@@ -153,6 +165,7 @@ fn open_impl(raw: *const abi::InventoryMenuManagedOpen, limits: *const u8) -> bo
             *current = Some(State {
                 stacks,
                 access,
+                policies,
                 controls: control_mask,
             });
         }
@@ -227,11 +240,11 @@ pub(super) unsafe extern "C" fn mutate(raw: *const abi::InventoryMenuMutation) -
         return false;
     };
     // SAFETY: validated arrays are borrowed for this call.
-    let Some(access): Option<Vec<_>> =
+    let Some((access, policies)): Option<(Vec<_>, Vec<_>)> =
         (unsafe { std::slice::from_raw_parts(raw.access, raw.count) })
             .iter()
             .copied()
-            .map(decode_access)
+            .map(decode_managed_access)
             .collect()
     else {
         return false;
@@ -253,7 +266,7 @@ pub(super) unsafe extern "C" fn mutate(raw: *const abi::InventoryMenuMutation) -
         return false;
     };
     let view = view((world.uuid, raw.kind, raw.inventory));
-    apply_mutation(&view, stacks, access, || {
+    apply_mutation(&view, stacks, access, policies, || {
         // SAFETY: the mod supplies a synchronous guarded write with a live callback context.
         invoke_callback(|| unsafe { (raw.persist)(raw.persist_context) })
     })
@@ -263,6 +276,7 @@ fn apply_mutation(
     view: &View,
     stacks: Vec<ItemStack>,
     access: Vec<super::SlotAccess>,
+    policies: Vec<u8>,
     persist: impl FnOnce() -> bool,
 ) -> bool {
     let mut current = lock(view);
@@ -278,6 +292,7 @@ fn apply_mutation(
     if let Some(state) = current.as_mut() {
         state.stacks = stacks;
         state.access = access;
+        state.policies = policies;
     }
     true
 }
@@ -380,6 +395,7 @@ mod tests {
         let view: View = Arc::new(Mutex::new(Some(State {
             stacks: vec![ItemStack::EMPTY.clone(); 9],
             access: vec![closed; 9],
+            policies: vec![0; 9],
             controls: 1 << 8,
         })));
         let witness = Arc::clone(&view);
@@ -390,6 +406,7 @@ mod tests {
             &view,
             slots.clone(),
             permissions.clone(),
+            vec![0; 9],
             || false
         ));
         assert!(
@@ -397,10 +414,20 @@ mod tests {
                 .as_ref()
                 .is_some_and(|state| state.access[0] == closed)
         );
-        assert!(!apply_mutation(&view, slots.clone(), vec![open; 9], || {
-            false
-        }));
-        assert!(apply_mutation(&view, slots, permissions, || true));
+        assert!(!apply_mutation(
+            &view,
+            slots.clone(),
+            vec![open; 9],
+            vec![0; 9],
+            || { false }
+        ));
+        assert!(apply_mutation(
+            &view,
+            slots,
+            permissions,
+            vec![0; 9],
+            || true
+        ));
         assert!(
             lock(&witness)
                 .as_ref()
@@ -411,6 +438,7 @@ mod tests {
             &empty,
             vec![ItemStack::EMPTY.clone(); 9],
             vec![closed; 9],
+            vec![0; 9],
             || true
         ));
         assert!(lock(&empty).is_none());

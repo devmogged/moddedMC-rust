@@ -3453,6 +3453,10 @@ pub struct NativeEntitiesV1Visual {
 pub const INVENTORY_MENU: &str = "moddedmc:inventory_menu";
 pub const MENU_TAKE: u8 = 1;
 pub const MENU_INSERT: u8 = 2;
+/// Managed-only slots that retain their occupied seed when extracted.
+pub const MENU_INFINITE: u8 = 4;
+/// Like MENU_INFINITE, but only a gamemaster may seed an empty slot.
+pub const MENU_INFINITE_ADMIN: u8 = 8;
 pub const MENU_ANY_SLOT: u8 = u8::MAX;
 
 #[repr(C)]
@@ -3622,6 +3626,13 @@ pub struct InventoryMenuV1Checkpoint {
     pub checkpoint_version: usize,
 }
 
+#[repr(C)]
+pub struct InventoryMenuV1Infinity {
+    pub base: InventoryMenuV1Checkpoint,
+    /// Live gamemaster permission, for admin-only inventory configuration.
+    pub gamemaster: unsafe extern "C" fn(PlayerRef) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn inventory_menu_v1_managed_layout() {
@@ -3644,6 +3655,8 @@ fn inventory_menu_v1_managed_layout() {
         120
     );
     assert_eq!(size_of::<InventoryMenuV1Checkpoint>(), 128);
+    assert_eq!(offset_of!(InventoryMenuV1Infinity, gamemaster), 128);
+    assert_eq!(size_of::<InventoryMenuV1Infinity>(), 136);
     assert_eq!(
         offset_of!(InventoryMenuManagedChange, context),
         size_of::<InventoryMenuChange>()
