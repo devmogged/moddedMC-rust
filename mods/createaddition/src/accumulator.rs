@@ -847,12 +847,11 @@ pub fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             }
             if is_accumulator(world, event.position) {
                 r.loaded.insert(event.position);
-                if event.reason == content::LOADED {
-                    // A saved controller can outlive an operator's capacity setting.
-                    // Normalize existing controller metadata once on load, preserving
-                    // unrelated NBT and leaving uninitialized cells for formation.
+                if event.reason == content::LOADED || !states().contains(&event.previous) {
+                    // Initialize standalone cells and normalize saved controllers
+                    // after a capacity setting change. Members have a Controller
+                    // tag and cannot be decoded as standalone accumulators.
                     if let Some((s, mut tag)) = snapshot(world, event.position)
-                        && tag.contains_key("EnergyCapacity")
                         && let Some(a) = Accumulator::from_tag(&tag)
                     {
                         let original = tag.clone();

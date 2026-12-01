@@ -20,9 +20,11 @@ cmd item replace entity tester weapon.mainhand with createaddition:copper_spool
 cmd tp tester 1026.5 100 1023.5
 wait 1
 bot use 1025 100 1025
+await 5 \[bot\] chat: Wire endpoint selected
 cmd tp tester 1044.5 100 1023.5
 wait 1
 bot use 1045 100 1025
+await 5 \[bot\] chat: Wire linked
 await-cmd 8 nodes=1 healthy=true && createaddition_wire 1025 100 1025
 
 # Large connectors are 40 blocks apart; the configured reach is 48.
@@ -34,9 +36,11 @@ cmd item replace entity tester weapon.mainhand with createaddition:gold_spool
 cmd tp tester 1026.5 100 1028.5
 wait 1
 bot use 1025 100 1030
+await 5 \[bot\] chat: Wire endpoint selected
 cmd tp tester 1064.5 100 1028.5
 wait 1
 bot use 1065 100 1030
+await 5 \[bot\] chat: Wire linked
 await-cmd 8 nodes=1 healthy=true && createaddition_wire 1025 100 1030
 
 # With face checks enabled, a glass-pane support cannot hold a connector.
