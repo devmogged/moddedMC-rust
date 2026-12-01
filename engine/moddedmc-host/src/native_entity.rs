@@ -52,23 +52,23 @@ static KINDS: LazyLock<Mutex<KindMap>> = LazyLock::new(Mutex::default);
 
 pub static NATIVE_ENTITIES: abi::NativeEntitiesV1Combat = abi::NativeEntitiesV1Combat {
     base: abi::NativeEntitiesV1Seats {
-    visual: abi::NativeEntitiesV1Visual {
-        base: abi::NativeEntitiesV1 {
-            size: size_of::<abi::NativeEntitiesV1Combat>(),
-            register: stage,
-            spawn,
-            data,
-            set_data,
+        visual: abi::NativeEntitiesV1Visual {
+            base: abi::NativeEntitiesV1 {
+                size: size_of::<abi::NativeEntitiesV1Combat>(),
+                register: stage,
+                spawn,
+                data,
+                set_data,
+            },
+            player_profile: crate::actor_visual::player_profile,
+            show_sleeping: crate::actor_visual::show_sleeping,
         },
-        player_profile: crate::actor_visual::player_profile,
-        show_sleeping: crate::actor_visual::show_sleeping,
-    },
-    configure_seats,
-    mount_seat,
-    passenger_seat,
-    switch_seat,
-    seat_dismounts,
-    clicked_hit,
+        configure_seats,
+        mount_seat,
+        passenger_seat,
+        switch_seat,
+        seat_dismounts,
+        clicked_hit,
     },
     on_damage,
 };

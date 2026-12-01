@@ -283,54 +283,77 @@ pub unsafe extern "C" fn take_one(raw: EntityRef, expected: Str, out: Sink) -> b
 fn effective_components_equal(a: &ItemStack, b: &ItemStack) -> bool {
     // Compare the effective maps, not the serialized patches. Explicit removal
     // of DAMAGE still changes map membership, even though its value is ignored.
-    a.item.components.iter().map(|(id, _)| *id)
+    a.item
+        .components
+        .iter()
+        .map(|(id, _)| *id)
         .chain(a.patch.iter().map(|(id, _)| *id))
         .chain(b.item.components.iter().map(|(id, _)| *id))
         .chain(b.patch.iter().map(|(id, _)| *id))
-        .all(|id| match (a.get_data_component_by_id(id), b.get_data_component_by_id(id)) {
-            (None, None) => true,
-            (Some(a), Some(b)) => id == DataComponent::Damage || a.equal(b),
-            _ => false,
+        .all(|id| {
+            match (
+                a.get_data_component_by_id(id),
+                b.get_data_component_by_id(id),
+            ) {
+                (None, None) => true,
+                (Some(a), Some(b)) => id == DataComponent::Damage || a.equal(b),
+                _ => false,
+            }
         })
 }
 
 unsafe extern "C" fn match_components(a: Str, b: Str, components: bool, damage: bool) -> i32 {
-    let (Some(a), Some(b)) = (read_stack(a), read_stack(b)) else { return -1; };
-    if a.is_empty() || b.is_empty() { return -1; }
-    i32::from((!damage || a.get_damage() == b.get_damage()) &&
-        (!components || effective_components_equal(&a, &b)))
+    let (Some(a), Some(b)) = (read_stack(a), read_stack(b)) else {
+        return -1;
+    };
+    if a.is_empty() || b.is_empty() {
+        return -1;
+    }
+    i32::from(
+        (!damage || a.get_damage() == b.get_damage())
+            && (!components || effective_components_equal(&a, &b)),
+    )
 }
 
 unsafe extern "C" fn in_tag(stack: Str, tag: Str) -> i32 {
     use pumpkin_data::tag::Taggable;
-    let Some(stack) = read_stack(stack) else { return -1; };
-    if stack.is_empty() { return -1; }
+    let Some(stack) = read_stack(stack) else {
+        return -1;
+    };
+    if stack.is_empty() {
+        return -1;
+    }
     // SAFETY: the tag string is borrowed for this call.
-    i32::from(stack.item.is_tagged_with(unsafe { tag.str() }).unwrap_or(false))
+    i32::from(
+        stack
+            .item
+            .is_tagged_with(unsafe { tag.str() })
+            .unwrap_or(false),
+    )
 }
 
 pub static ITEM_STACKS: abi::ItemStacksV1Match = abi::ItemStacksV1Match {
     base: abi::ItemStacksV1Pickup {
-    base: abi::ItemStacksV1Damage {
-        base: abi::ItemStacksV1MaxEnchantment {
-            base: abi::ItemStacksV1Fuel {
-                base: abi::ItemStacksV1 {
-                    size: size_of::<abi::ItemStacksV1Match>(),
-                    entity_stack,
-                    set_entity_stack,
-                    spawn,
-                    info,
-                    component,
+        base: abi::ItemStacksV1Damage {
+            base: abi::ItemStacksV1MaxEnchantment {
+                base: abi::ItemStacksV1Fuel {
+                    base: abi::ItemStacksV1 {
+                        size: size_of::<abi::ItemStacksV1Match>(),
+                        entity_stack,
+                        set_entity_stack,
+                        spawn,
+                        info,
+                        component,
+                    },
+                    fuel,
                 },
-                fuel,
+                has_maxed_enchantment,
             },
-            has_maxed_enchantment,
+            damage,
         },
-        damage,
-    },
-    portable_block_entity,
-    thrower,
-    take_one,
+        portable_block_entity,
+        thrower,
+        take_one,
     },
     match_components,
     in_tag,

@@ -47,8 +47,10 @@ impl ItemStacks {
             put: crate::content::bytes,
         };
         // SAFETY: the size check covers the field; stack and sink are borrowed for the call.
-        unsafe { ((&raw const (*table).base.base.damage).read())(abi::Str::new(stack), amount, sink) }
-            .then_some(data)
+        unsafe {
+            ((&raw const (*table).base.base.damage).read())(abi::Str::new(stack), amount, sink)
+        }
+        .then_some(data)
     }
 
     pub fn require_pickup(self) -> Result<(), InterfaceUnavailable> {
@@ -75,7 +77,11 @@ impl ItemStacks {
         };
         // SAFETY: the entity, expected bytes and sink are borrowed for the call.
         unsafe {
-            ((&raw const (*table).base.take_one).read())(entity.raw(), abi::Str::new(expected), sink)
+            ((&raw const (*table).base.take_one).read())(
+                entity.raw(),
+                abi::Str::new(expected),
+                sink,
+            )
         }
         .then_some(data)
     }
@@ -230,7 +236,9 @@ impl ItemStacks {
     pub fn has_maxed_enchantment(self, stack: &[u8]) -> bool {
         // SAFETY: the size check covers the field; the stack is borrowed for the call.
         self.0.upto(MAX_ENCHANTMENT).is_some_and(|table| unsafe {
-            ((&raw const (*table).base.base.base.has_maxed_enchantment).read())(abi::Str::new(stack))
+            ((&raw const (*table).base.base.base.has_maxed_enchantment).read())(abi::Str::new(
+                stack,
+            ))
         })
     }
 

@@ -2160,7 +2160,13 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                     return BlockUseResult::Fail;
                 };
                 machine.invalidate_viewer();
-                return give_extracted(ctx, &snapshot, &machine, &item, Some(crate::sound::CELEBRATE));
+                return give_extracted(
+                    ctx,
+                    &snapshot,
+                    &machine,
+                    &item,
+                    Some(crate::sound::CELEBRATE),
+                );
             }
             return open_viewer(ctx, &snapshot, &machine);
         }

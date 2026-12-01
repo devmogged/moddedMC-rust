@@ -1291,8 +1291,14 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, fall_block), 424);
         assert_eq!(offset_of!(BlockWorldV1, filtered_outline), 432);
         assert_eq!(offset_of!(BlockWorldV1, biome_water_color), 440);
-        assert_eq!(offset_of!(BlockWorldV1, mob_explosion_from), offset_of!(BlockWorldV1, biome_water_color) + size_of::<usize>());
-        assert_eq!(size_of::<BlockWorldV1>(), offset_of!(BlockWorldV1, mob_explosion_from) + size_of::<usize>());
+        assert_eq!(
+            offset_of!(BlockWorldV1, mob_explosion_from),
+            offset_of!(BlockWorldV1, biome_water_color) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<BlockWorldV1>(),
+            offset_of!(BlockWorldV1, mob_explosion_from) + size_of::<usize>()
+        );
         assert_eq!(size_of::<OutlineHit>(), 40);
         assert_eq!(size_of::<BlockMovementProperties>(), 3);
         assert_eq!(size_of::<WeatherState>(), 16);
@@ -2223,8 +2229,14 @@ fn effects_v1_layout() {
     assert_eq!(offset_of!(EffectsV1, effect_instance), 248);
     assert_eq!(offset_of!(EffectsV1, emit_game_event), 256);
     assert_eq!(offset_of!(EffectsV1, mob_sounds), 264);
-    assert_eq!(offset_of!(EffectsV1, play_player_sound), offset_of!(EffectsV1, mob_sounds) + size_of::<usize>());
-    assert_eq!(size_of::<EffectsV1>(), offset_of!(EffectsV1, play_player_sound) + size_of::<usize>());
+    assert_eq!(
+        offset_of!(EffectsV1, play_player_sound),
+        offset_of!(EffectsV1, mob_sounds) + size_of::<usize>()
+    );
+    assert_eq!(
+        size_of::<EffectsV1>(),
+        offset_of!(EffectsV1, play_player_sound) + size_of::<usize>()
+    );
     assert_eq!(size_of::<EffectInstance>(), 8);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);
@@ -3419,8 +3431,14 @@ mod mobs_layout {
         assert_eq!(offset_of!(MobsV1, feed_breeding), 488);
         assert_eq!(offset_of!(MobsV1, set_egg_lay_table), 496);
         assert_eq!(offset_of!(MobsV1, on_bred), 504);
-        assert_eq!(offset_of!(MobsV1, step_controlled_projectile_contact), offset_of!(MobsV1, on_bred) + size_of::<usize>());
-        assert_eq!(size_of::<MobsV1>(), offset_of!(MobsV1, step_controlled_projectile_contact) + size_of::<usize>());
+        assert_eq!(
+            offset_of!(MobsV1, step_controlled_projectile_contact),
+            offset_of!(MobsV1, on_bred) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, step_controlled_projectile_contact) + size_of::<usize>()
+        );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);
         assert_eq!(size_of::<ControlledProjectileContact>(), 56);
@@ -3759,8 +3777,14 @@ fn native_actor_combat_preserves_original_table_prefix() {
     assert_eq!(offset_of!(NativeEntitiesV1Visual, player_profile), 40);
     assert_eq!(offset_of!(NativeEntitiesV1Visual, show_sleeping), 48);
     assert_eq!(offset_of!(NativeEntitiesV1Combat, base), 0);
-    assert_eq!(offset_of!(NativeEntitiesV1Combat, on_damage), size_of::<NativeEntitiesV1Seats>());
-    assert_eq!(size_of::<NativeEntitiesV1Combat>(), offset_of!(NativeEntitiesV1Combat, on_damage) + size_of::<usize>());
+    assert_eq!(
+        offset_of!(NativeEntitiesV1Combat, on_damage),
+        size_of::<NativeEntitiesV1Seats>()
+    );
+    assert_eq!(
+        size_of::<NativeEntitiesV1Combat>(),
+        offset_of!(NativeEntitiesV1Combat, on_damage) + size_of::<usize>()
+    );
     assert_eq!(offset_of!(NativeEntityDamage, amount), 40);
     assert_eq!(offset_of!(NativeEntityDamage, message_id), 48);
     assert_eq!(size_of::<NativeEntityDamage>(), 64);
