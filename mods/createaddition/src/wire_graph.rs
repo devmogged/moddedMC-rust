@@ -758,6 +758,28 @@ impl WireGraph {
         self.networks.get_mut(&key)
     }
 
+    // Both endpoints belong to this graph. Resolve them here rather than
+    // recursively entering the stationary-energy provider under its lock.
+    pub fn transfer_between(
+        &mut self,
+        source: Port,
+        target: Port,
+        limit: i32,
+        demand: bool,
+    ) -> i32 {
+        let (Some(source), Some(target)) = (self.network_key(source), self.network_key(target))
+        else {
+            return 0;
+        };
+        let accepted = self.networks.get_mut(&target).unwrap().push(limit, true);
+        let source = self.networks.get_mut(&source).unwrap();
+        if demand {
+            source.demand(accepted);
+        }
+        let amount = source.pull(accepted, false);
+        self.networks.get_mut(&target).unwrap().push(amount, false)
+    }
+
     pub fn relay_throughput(&self, pos: BlockPos) -> Option<i32> {
         self.vertices
             .get(&pos)
@@ -1013,6 +1035,25 @@ mod tests {
         assert_eq!(n.reported_buffer(), 420);
         g.tick();
         assert_eq!(g.network(port(0)).unwrap().stored(), (320, 0));
+    }
+
+    #[test]
+    fn adjacent_connector_transfer_respects_capacity_and_preserves_energy() {
+        let mut g = graph(&[0, 1, 2, 3]);
+        g.connect(p(0), 0, p(1), 0, WireType::Copper).unwrap();
+        g.connect(p(2), 0, p(3), 0, WireType::Copper).unwrap();
+        let source = g.network(port(0)).unwrap();
+        source.demand(100);
+        assert_eq!(source.push(100, false), 100);
+        g.tick();
+        assert_eq!(g.transfer_between(port(1), port(2), 15, true), 15);
+        assert_eq!(g.transfer_between(port(1), port(2), 100, false), 5);
+        assert_eq!(g.transfer_between(port(1), port(2), 100, false), 0);
+        assert_eq!(g.network(port(0)).unwrap().stored(), (0, 80));
+        assert_eq!(g.network(port(3)).unwrap().stored(), (20, 0));
+        let mut restored = WireGraph::load(&g.save().unwrap()).unwrap();
+        assert_eq!(restored.network(port(0)).unwrap().stored(), (0, 80));
+        assert_eq!(restored.network(port(3)).unwrap().stored(), (20, 0));
     }
 
     #[test]

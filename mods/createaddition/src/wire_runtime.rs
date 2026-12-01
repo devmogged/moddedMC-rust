@@ -1315,6 +1315,28 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                 }
             }
             let adjacent = offset(pos(p), s.face);
+            if matches!(s.mode, 1 | 2)
+                && let Some(other) = actual(world, adjacent).and_then(|id| states().get(&id))
+                && other.block != 3
+            {
+                // Adjacent connectors share the same runtime lock. Their
+                // passive capability must be serviced directly by the graph.
+                if other.face == s.face ^ 1 {
+                    let here = Port(p, 0);
+                    let there = Port(bp(adjacent), 0);
+                    let limit = s.limit().min(other.limit());
+                    match (s.mode, other.mode) {
+                        (1, 2) => {
+                            r.graph.transfer_between(there, here, limit, false);
+                        }
+                        (2, 1) => {
+                            r.graph.transfer_between(here, there, limit, true);
+                        }
+                        _ => {}
+                    }
+                }
+                continue;
+            }
             match s.mode {
                 1 => {
                     let request = net.push(s.limit(), true);
