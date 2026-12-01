@@ -332,21 +332,22 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 };
                 let mut next = target.encode();
                 let mut stored = current;
-                if phase == goal_phase::CONTINUE {
-                    if let Some((previous_target, previous)) = state.as_ref().and_then(|state| {
+                if phase == goal_phase::CONTINUE
+                    && let Some((previous_target, previous)) = state.as_ref().and_then(|state| {
                         Some((Target::decode(state)?, ScareSample::decode(state)?))
-                    }) {
-                        if previous_target == target {
-                            if previous.scared(current, view.position) {
-                                return false;
-                            }
-                            // Vanilla retains the position anchor inside six blocks,
-                            // but updates its rotation on each continuation.
-                            if distance_squared(view.position, current.position) < 36. {
-                                stored.position = previous.position;
-                            }
-                        }
+                    })
+                    && let Some(previous_current) = sample(world, previous_target)
+                {
+                    if previous.scared(previous_current, view.position) {
+                        return false;
                     }
+                    // Vanilla retains the position anchor inside six blocks,
+                    // but updates its rotation on each continuation.
+                    if distance_squared(view.position, previous_current.position) < 36. {
+                        stored.position = previous.position;
+                    }
+                    stored.yaw = previous_current.yaw;
+                    stored.pitch = previous_current.pitch;
                 }
                 stored.encode(&mut next);
                 return fastnbt::to_bytes(&next).is_ok_and(|bytes| mob.set_data(STATE, &bytes));
