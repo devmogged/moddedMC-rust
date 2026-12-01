@@ -1,0 +1,16 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "pattern":  [
+                    "GGG",
+                    "GBG",
+                    "GGG"
+                ],
+    "key":  {
+                "B":  "sophisticatedbackpacks:upgrade_base",
+                "G":  "#c:glass_blocks"
+            },
+    "result":  {
+                   "id":  "sophisticatedbackpacks:tank_upgrade",
+                   "count":  1
+               }
+}
