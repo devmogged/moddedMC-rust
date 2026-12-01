@@ -6,6 +6,7 @@ mod audio;
 mod cart_inventory;
 mod config;
 mod physics;
+pub mod siege_table;
 
 use std::{
     collections::BTreeMap,
