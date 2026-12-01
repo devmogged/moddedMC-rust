@@ -73,6 +73,10 @@ impl Mod for EnchantmentIndustry {
         crate::hand_polishing::require()?;
         moddedmc_api::entities::require()?
             .require_extension(moddedmc_api::entities::EntitiesExtension::PlayerInventory)?;
+        moddedmc_api::entities::require()?
+            .require_extension(moddedmc_api::entities::EntitiesExtension::Player)?;
+        moddedmc_api::entities::require()?
+            .require_extension(moddedmc_api::entities::EntitiesExtension::MayBuild)?;
         crate::disenchant::require()?;
         let _ = ITEMS_API.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
@@ -143,6 +147,10 @@ impl Mod for EnchantmentIndustry {
             .ok_or(RegistrationError::InvalidDefinition)?
             .on_use_block(registry, use_block)?;
         Ok(())
+    }
+
+    fn menu_click(&self, player: moddedmc_api::Player<'_>, action: &str) {
+        crate::hatch_controls::click(&player, action);
     }
 }
 
