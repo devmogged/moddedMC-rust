@@ -6,8 +6,10 @@ all rights reserved; this crate contains independently written Rust and
 uses vanilla item models.
 
 Right-click a backpack in hand to initialize and open it. The companion
-B action opens an initialized backpack, checking the chest, offhand and then
-main inventory. New backpacks must first be opened in hand. The chest
+B action checks the chest, offhand and then main inventory. On hosts with
+player slot transactions it also initializes a new backpack in the offhand
+or main inventory using a compare-and-replace of the exact stack. A new
+equipped backpack must still be opened in hand first. The chest
 equipment slot accepts backpacks. Stock inventory screens expose 45
 storage slots per page, with previous/next arrows and a smithing table
 button for the upgrade slots. The tier capacities are 27/45/54/81/108/120
@@ -42,5 +44,19 @@ rendering, the dedicated companion screen, placed backpacks, entity backpack
 spawns and loot are also missing. No blocks are added.
 The saved-data map is serialized as a whole, so large inventories may
 reach the host saved-data size limit; abandoned identities are retained.
+New identities are reserved in the saved-data map before they are published
+on a stack, using synchronous persistence when supported by the host. A
+failed slot comparison may leave an empty reservation; its ID is never reused.
+
+Release parity checklist (source and static checks only for the latest change):
+- [x] Tier capacities, identity-preserving tier recipes and storage pages.
+- [x] One-level Inception storage and upgrade installation constraints.
+- [x] First-open key initialization for main/offhand; armor CAS is pending.
+- [ ] Nested screen selection and nested upgrade execution.
+- [ ] Pickup/filter: pre-pickup interception and a transaction including the
+  item entity and saved storage (CommonEventHandler.java:310–338).
+- [ ] Refill: persistent filter slots, target selection and atomic transfer
+  between player slots and saved storage (RefillUpgradeWrapper.java:105–149).
+- [ ] Runtime verification of the new key-initialization scenario.
 
 Scenarios: `tests/scenarios/sophisticated-backpacks*.txt`.

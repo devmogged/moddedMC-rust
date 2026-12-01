@@ -11,6 +11,7 @@ use moddedmc_api::{
     },
     items::{self, Item},
     player_actions,
+    player_transactions::{self, SlotEdit},
     saved_data::{self, Key, SavedData},
 };
 use serde::{Deserialize, Serialize};
@@ -175,6 +176,14 @@ struct Store {
     bags: BTreeMap<u64, Bag>,
 }
 impl Store {
+    fn reserve(&mut self, tier: u8) -> Option<u64> {
+        let last = self.bags.last_key_value().map_or(0, |(&id, _)| id);
+        let id = self.next.max(last).checked_add(1)?;
+        self.next = id;
+        self.bags.insert(id, Bag::new(tier));
+        Some(id)
+    }
+
     fn nested(&self, id: u64) -> bool {
         self.bags.values().any(|bag| {
             bag.items
@@ -422,10 +431,16 @@ fn write(world: World<'_>, store: &Store) -> bool {
 fn allocate(world: World<'_>, tier: u8) -> Option<u64> {
     let _lock = STORE_LOCK.lock().ok()?;
     let mut store = read(world)?;
-    let id = store.next.checked_add(1)?;
-    store.next = id;
-    store.bags.insert(id, Bag::new(tier));
-    write(world, &store).then_some(id)
+    let id = store.reserve(tier)?;
+    let host = HOST.get()?;
+    let key = *KEY.get()?;
+    let bytes = serde_json::to_vec(&store).ok()?;
+    // Persist the reservation before exposing its identity on a carrier.
+    // A failed carrier write can leave an empty reservation, never a reused ID.
+    host.saved
+        .commit(&world, key, &bytes)
+        .unwrap_or_else(|| host.saved.write(&world, key, &bytes))
+        .then_some(id)
 }
 fn has_bag(entity: Entity<'_>, id: u64, tier: u8) -> bool {
     (0..=40)
@@ -737,25 +752,83 @@ fn use_item(event: &mut UseItem<'_>) -> UseResult {
     queue(event.world, entity.id(), id, tier, 0);
     UseResult::Success
 }
-fn first_openable_bag(at: impl FnMut(u32) -> Option<(u64, u8)>) -> Option<(u64, u8)> {
+fn first_openable_bag<T>(at: impl FnMut(u32) -> Option<T>) -> Option<T> {
     // PlayerInventoryProvider prepends handlers: armor, offhand, then main.
     [38, 40].into_iter().chain(0..36).find_map(at)
+}
+fn with_new_identity(raw: &[u8], id: u64) -> Option<Vec<u8>> {
+    let mut fields = stack_fields(raw)?;
+    if id == 0 || fields.get("count") != Some(&Value::Int(1)) || tier(&item_id(raw)?).is_none() {
+        return None;
+    }
+    let Value::Compound(components) = fields
+        .entry("components".into())
+        .or_insert_with(|| Value::Compound(HashMap::new()))
+    else {
+        return None;
+    };
+    let Value::Compound(custom) = components
+        .entry("minecraft:custom_data".into())
+        .or_insert_with(|| Value::Compound(HashMap::new()))
+    else {
+        return None;
+    };
+    if custom.contains_key("moddedmc:data") {
+        return None;
+    }
+    custom.insert(
+        "moddedmc:data".into(),
+        Value::ByteArray(fastnbt::ByteArray::new(
+            id.to_le_bytes().map(|b| b as i8).to_vec(),
+        )),
+    );
+    fastnbt::to_bytes(&fields).ok()
 }
 fn key_action(world: World<'_>, player: Entity<'_>, _: &str, phase: u8) {
     if phase != player_actions::ACTION_PRESSED {
         return;
     }
-    // Uninitialized bags must first be opened in hand (the host cannot initialize a specific slot).
-    if let Some((bag, tier)) = first_openable_bag(|slot| {
-        player
-            .player_inventory_stack(slot)
-            .and_then(|s| stack_bag(&s))
-    }) {
+    let Some((slot, raw, tier)) = first_openable_bag(|slot| {
+        let raw = player.player_inventory_stack(slot)?;
+        let tier = tier(&item_id(&raw)?)?;
+        Some((slot, raw, tier))
+    }) else {
+        return;
+    };
+    if let Some((bag, _)) = stack_bag(&raw) {
         queue(world, player.id(), bag, tier, 0);
         return;
     }
-    if let Some(player) = player.as_player() {
-        player.action_bar("Open a new backpack in your hand first.");
+    // The live player transaction covers main inventory and offhand, not armor.
+    let Ok(transactions) = player_transactions::require() else {
+        return;
+    };
+    if slot == 38 {
+        if let Some(player) = player.as_player() {
+            player.action_bar("Open a new equipped backpack in your hand first.");
+        }
+        return;
+    }
+    if with_new_identity(&raw, 1).is_none() {
+        return;
+    }
+    let Some(bag) = allocate(world, tier) else {
+        return;
+    };
+    let Some(replacement) = with_new_identity(&raw, bag) else {
+        return;
+    };
+    if transactions.compare(
+        world,
+        player,
+        &[SlotEdit {
+            slot,
+            expected: &raw,
+            replacement: &replacement,
+        }],
+        None,
+    ) {
+        queue(world, player.id(), bag, tier, 0);
     }
 }
 fn defaults(carrier: &str, equippable: bool) -> Result<Vec<u8>, RegistrationError> {
@@ -903,6 +976,46 @@ mod tests {
         );
         carried.remove(&0);
         assert_eq!(first_openable_bag(|slot| carried.get(&slot).copied()), None);
+    }
+    #[test]
+    fn new_identity_preserves_components_and_never_replaces_existing_identity() {
+        let id = "sophisticatedbackpacks:copper_backpack";
+        let mut fields = stack_fields(&identified(id, 42)).unwrap();
+        let Value::Compound(components) = fields.get_mut("components").unwrap() else {
+            panic!("missing components");
+        };
+        let Value::Compound(custom) = components.get_mut("minecraft:custom_data").unwrap() else {
+            panic!("missing custom data");
+        };
+        custom.remove("moddedmc:data");
+        let raw = fastnbt::to_bytes(&fields).unwrap();
+        let replacement = with_new_identity(&raw, 43).unwrap();
+        assert_eq!(stack_bag(&replacement), Some((43, 1)));
+        assert_eq!(
+            custom_data(&replacement).unwrap().get("other"),
+            Some(&Value::Int(42))
+        );
+        assert!(with_new_identity(&replacement, 44).is_none());
+        assert!(with_new_identity(&raw, 0).is_none());
+        assert!(with_new_identity(&marker("minecraft:stone").unwrap(), 43).is_none());
+        fields.insert("count".into(), Value::Int(2));
+        assert!(with_new_identity(&fastnbt::to_bytes(&fields).unwrap(), 43).is_none());
+    }
+    #[test]
+    fn reservation_does_not_overwrite_saved_identity_after_reload() {
+        let mut store = Store::default();
+        let mut existing = Bag::new(0);
+        existing.items[0] = marker("minecraft:diamond");
+        store.bags.insert(9, existing);
+        store.next = 2;
+        let encoded = serde_json::to_vec(&store).unwrap();
+        let mut restored: Store = serde_json::from_slice(&encoded).unwrap();
+        assert_eq!(restored.reserve(1), Some(10));
+        assert_eq!(restored.reserve(2), Some(11));
+        assert_eq!(restored.bags[&9].items[0], store.bags[&9].items[0]);
+        assert!(restored.bags[&10].items.iter().all(Option::is_none));
+        restored.next = u64::MAX;
+        assert_eq!(restored.reserve(0), None);
     }
     #[test]
     fn capacities_and_pages_match_release() {
