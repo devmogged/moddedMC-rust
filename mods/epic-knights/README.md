@@ -39,7 +39,7 @@ coordinator owns packaging and live scenario execution.
   generic combat and held-stack APIs. They are not represented as completed.
 - Imported standard shaped, blasting and smithing transform recipes are available
   as local datapack resources. Tag ingredients use the object format accepted by
-  Pumpkin's dynamic recipe loader. Dye and custom heraldry/decoration serializers
+  Pumpkin's dynamic recipe loader. Dye recipes accept one target and multiple dyes, preserving saved components. Custom heraldry/decoration serializers
   remain omitted pending support; no custom blocks are added.
 - The eight source loot tables are appended to their matching vanilla chests
   through native nested evaluation (same seeded random stream, weighted

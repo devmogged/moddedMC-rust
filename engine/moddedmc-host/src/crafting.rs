@@ -57,6 +57,9 @@ fn recipe_definition(recipe: GenericRecipe<'_>) -> (Option<String>, &'static str
         GenericRecipe::Dynamic(OwnedCraftingRecipe::Shaped { recipe_id, .. }) => {
             return (recipe_id.clone(), "minecraft:crafting_shaped");
         }
+        GenericRecipe::Dynamic(OwnedCraftingRecipe::Dye { recipe_id, .. }) => {
+            return (recipe_id.clone(), "minecraft:crafting_dye");
+        }
         GenericRecipe::Dynamic(OwnedCraftingRecipe::Shapeless { recipe_id, .. }) => {
             return (recipe_id.clone(), "minecraft:crafting_shapeless");
         }
