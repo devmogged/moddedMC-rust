@@ -336,3 +336,15 @@ log `run/additions-pump-reverse-v1/scenario.log`. Create SHA-256
 Additions SHA-256 `54973cc16abd184e24733d1906ce66ceba025d6e96acfc4d55e334d3eb51578e`.
 This build was taken from the base before the speed-control patch, which does
 not change wrench rotation. Client sound and visual checks remain.
+
+Additional wrench checkpoint: `ws4-createaddition-extra-wrench.txt` passed
+portable interface and Tesla directional rotation, horizontal rolling mill,
+barbed wire and liquid burner rotation, and accumulator/digital adapter no-op.
+Tesla FE 1234, accumulator FE 123456 and two rolling mill copper inputs
+survived rotation and restart. Survival sneak-wrench returned one of each
+applicable block and the original blaze burner plus straw for the liquid
+burner. No new states. Log `run/additions-extra-wrench-v1/scenario.log`;
+shared engine ef6410af9d14, port 25610, seed 20261126, base da04d967.
+Additions SHA-256 `8b90b27d68f97d1fe534da14fbef0d521b7a61ffd84bf6ffcac91b027d30d2a2`;
+Create SHA-256 `0c1cd341df66fc33a56f9de0ba97dfcf08ab5eea6a071f57022e843d67aa281a`.
+Connector/relay custom wire refunds and client sound fidelity remain separate.

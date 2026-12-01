@@ -556,6 +556,12 @@ fn take(args: Take<'_>) -> Option<Vec<u8>> {
 }
 
 fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
+    if let Some(result) = CONTENT
+        .get()
+        .and_then(|&api| crate::wrench::use_block(api, args))
+    {
+        return result;
+    }
     let burner = crate::liquid_burner::use_block(args);
     if burner != BlockUseResult::Pass {
         return burner;

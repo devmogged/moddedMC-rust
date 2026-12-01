@@ -19,5 +19,6 @@ mod shocking;
 mod tesla;
 pub mod wire_graph;
 mod wire_runtime;
+mod wrench;
 
 moddedmc_api::export_mod!(content::CreateAddition);
