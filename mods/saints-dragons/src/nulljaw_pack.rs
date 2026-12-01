@@ -54,8 +54,14 @@ type Point = [f64; 3];
 #[derive(Default)]
 struct Wander {
     target: Option<Point>,
+    pending_intent: bool,
     retry: u64,
     touched: u64,
+}
+impl Wander {
+    fn can_continue(&self, allowed: bool, interrupted: bool, pathing: bool) -> bool {
+        self.target.is_some() && allowed && !interrupted && (pathing || self.pending_intent)
+    }
 }
 static WANDERS: LazyLock<Mutex<HashMap<i32, Wander>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -452,8 +458,11 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         return false;
     }
-    if ai.target(mob).is_some()
-        || !mobs.passengers(mob).is_empty()
+    if ai.target(mob).is_some_and(|id| {
+        entities.with_entity(world, id, |e| {
+            pack_target_valid(e.flags() & ENTITY_ALIVE != 0, mobs.game_mode(e))
+        }) == Some(true)
+    }) || !mobs.passengers(mob).is_empty()
         || mob.vehicle().is_some()
         || crate::breed::in_love(mob)
         || crate::family::protecting(mob.id())
@@ -885,6 +894,12 @@ pub fn hover(world: World<'_>, mob: Entity<'_>) {
     }
 }
 
+// DragonEntity.isTargetValid is narrower than canTarget: alliance, range and
+// line of sight are not part of the ordinary pack-follow interruption gate.
+fn pack_target_valid(alive: bool, game_mode: Option<i32>) -> bool {
+    alive && !matches!(game_mode, Some(1 | 3))
+}
+
 fn wander_allowed(world: World<'_>, mob: Entity<'_>, at: Point) -> bool {
     let (Some(mobs), Some(ai), Some(entities)) = (MOBS.get(), MOB_AI.get(), ENTITIES.get()) else {
         return false;
@@ -893,9 +908,9 @@ fn wander_allowed(world: World<'_>, mob: Entity<'_>, at: Point) -> bool {
         || crate::taming::order_name(mob) == "stay"
         || !mobs.passengers(mob).is_empty()
         || mob.vehicle().is_some()
-        || ai.target(mob).is_some()
-        || crate::breed::in_love(mob)
-        || (tick_count().is_multiple_of(4) && tempting_player(world, mob).is_some())
+        || ai.target(mob).is_some_and(|id| {
+            entities.with_entity(world, id, |e| e.flags() & ENTITY_ALIVE != 0) == Some(true)
+        })
     {
         return false;
     }
@@ -908,6 +923,20 @@ fn wander_allowed(world: World<'_>, mob: Entity<'_>, at: Point) -> bool {
     {
         return false;
     }
+    true
+}
+
+// NulljawFloatWanderBehaviour checks these interruptions only after start.
+// The owner-distance interruption is already covered by canFloatWander.
+fn wander_interrupted(world: World<'_>, mob: Entity<'_>, at: Point) -> bool {
+    if crate::breed::in_love(mob)
+        || (tick_count().is_multiple_of(4) && tempting_player(world, mob).is_some())
+    {
+        return true;
+    }
+    let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get()) else {
+        return true;
+    };
     let leader = mobs.uuid(mob).and_then(|uuid| {
         ASSIGNMENTS
             .lock()
@@ -917,12 +946,13 @@ fn wander_allowed(world: World<'_>, mob: Entity<'_>, at: Point) -> bool {
             .and_then(|a| a.leader)
             .filter(|leader| *leader != uuid)
     });
-    !leader
+    leader
         .and_then(|uuid| mobs.by_uuid(world, &uuid))
         .is_some_and(|id| {
             entities.with_entity(world, id, |e| {
-                e.view()
-                    .is_some_and(|v| length_squared(offset(v.position, at)) > 81.0)
+                mobs.kind(e) == Some(KIND)
+                    && e.view()
+                        .is_some_and(|v| length_squared(offset(v.position, at)) > 81.0)
             }) == Some(true)
         })
 }
@@ -1010,24 +1040,37 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     state.touched = now;
     match phase {
         goal_phase::CAN_START => {
-            if now < state.retry || !wander_allowed(world, mob, v.position) {
+            state.target = None;
+            state.pending_intent = false;
+            if now < state.retry
+                || !wander_allowed(world, mob, v.position)
+                || crate::flight_route::is_pathing(mob.id(), v.position)
+            {
                 return false;
             }
             state.target = wander_target(world, mob, v.position, v.yaw, v.pitch);
             state.target.is_some()
         }
         goal_phase::START => {
+            state.pending_intent = state.target.is_some();
+            crate::flight_route::forget(mob.id());
             ai.stop(mob);
             false
         }
         goal_phase::CONTINUE => {
-            wander_allowed(world, mob, v.position)
-                && state.target.is_some_and(|target| {
-                    length_squared(offset(target, v.position)) > 1.0
-                        && !crate::flight_route::exhausted(mob.id(), target)
-                })
+            // Direct routes can retain their endpoint in the planner. Use its
+            // local arrival radius as well as its pending/active path state.
+            state.can_continue(
+                wander_allowed(world, mob, v.position),
+                wander_interrupted(world, mob, v.position),
+                crate::flight_route::is_pathing(mob.id(), v.position)
+                    && state
+                        .target
+                        .is_some_and(|target| length_squared(offset(target, v.position)) > 0.64),
+            )
         }
         goal_phase::TICK => {
+            state.pending_intent = false;
             if let (Some(target), Some(body)) = (state.target, mob.body()) {
                 let waypoint = crate::flight_route::waypoint(world, mob, v.position, target, false);
                 let delta = offset(waypoint, v.position);
@@ -1056,6 +1099,7 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         goal_phase::STOP => {
             state.target = None;
+            state.pending_intent = false;
             state.retry = now + 20 + crate::ai::random(41);
             crate::flight_route::forget(mob.id());
             ai.stop(mob);
@@ -1073,6 +1117,32 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn wander_continues_only_with_pending_intent_or_active_route() {
+        let mut state = Wander {
+            target: Some([10.0, 5.0, 0.0]),
+            pending_intent: true,
+            ..Default::default()
+        };
+        assert!(state.can_continue(true, false, false));
+        assert!(!state.can_continue(true, true, true));
+        assert!(!state.can_continue(false, false, true));
+        state.pending_intent = false;
+        assert!(state.can_continue(true, false, true));
+        assert!(!state.can_continue(true, false, false));
+        state.target = None;
+        assert!(!state.can_continue(true, false, true));
+    }
+
+    #[test]
+    fn pack_target_validity_excludes_dead_creative_and_spectator_targets() {
+        assert!(pack_target_valid(true, None));
+        assert!(pack_target_valid(true, Some(0)));
+        assert!(pack_target_valid(true, Some(2)));
+        assert!(!pack_target_valid(true, Some(1)));
+        assert!(!pack_target_valid(true, Some(3)));
+        assert!(!pack_target_valid(false, None));
+    }
     #[test]
     fn temptation_refresh_pauses_inside_stop_radius_and_resumes_without_stale_intent() {
         let mut state = Tempt {
