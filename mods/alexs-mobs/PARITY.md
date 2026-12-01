@@ -83,6 +83,8 @@ Lifecycle variant checkpoint: command/spawn-egg carriers with missing variant st
 
 Gorilla combat checkpoint: the logical melee goal begins a 20-tick attack and strikes on tick 10 with the base attack attribute. Native polar-bear melee and unrelated active targets are removed on initialization; retaliation is installed. Owner interaction toggles saved sitting, stops navigation, suppresses travel and clears on incoming damage. Dedicated knockback, owner defense goals, exact source reach, caravan and juvenile riding remain outstanding. The timing unit test covers the attack window; integrated behavior still needs coordinator validation.
 
+Elephant melee checkpoint: logical melee chooses fling (tick 15 of 25) or stomp (tick 17 of 20), checks the source 4.5-block strike distance and applies the base attack attribute once. Native retaliation is installed. Charge, launch velocity, rider-assisted reach and attack, and exact combat navigation still need implementation.
+
 ### am-pack-4 (5 primary creatures)
 
 - Creatures: `hummingbird`, `fly`, `crimson_mosquito`, `cockroach`, `leafcutter_ant`.

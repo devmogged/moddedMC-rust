@@ -23,6 +23,93 @@ const CAPUCHIN: &str = "alexsmobs:capuchin_monkey";
 pub const EAT: u64 = 17;
 pub const PICK_UP_FOOD: u64 = 18;
 pub const GORILLA_MELEE: u64 = 3001;
+pub const ELEPHANT_MELEE: u64 = 3002;
+const ELEPHANT_ATTACK: &str = "alexsmobs:elephant_attack";
+
+fn elephant_attack_window(fling: bool) -> (i64, i64) {
+    if fling { (15, 25) } else { (17, 20) }
+}
+
+fn elephant_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Ok(ai), Ok(entities), Ok(mobs), Some(now), Some(view)) = (
+        mob_ai::require(),
+        entities::require(),
+        mobs::require(),
+        world.game_time(),
+        mob.view(),
+    ) else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        mob.set_data(ELEPHANT_ATTACK, &[]);
+        ai.stop(mob);
+        return false;
+    }
+    let Some(target) = ai.target(mob) else {
+        return false;
+    };
+    let Some(position) = entities
+        .with_entity(world, target, |other| {
+            if mobs.health(other).is_none_or(|(h, _)| h <= 0.)
+                || owner(mob).is_some_and(|uuid| mobs.uuid(other) == Some(uuid))
+            {
+                return None;
+            }
+            Some(other.view()?.position)
+        })
+        .flatten()
+    else {
+        return false;
+    };
+    if phase != goal_phase::TICK {
+        return true;
+    }
+    let distance = view
+        .position
+        .into_iter()
+        .zip(position)
+        .map(|(a, b)| (a - b).powi(2))
+        .sum::<f64>()
+        .sqrt();
+    ai.look_at(mob, position);
+    let mut state = read_state(mob, ELEPHANT_ATTACK).unwrap_or_default();
+    let fling = state.get("Fling") == Some(&Value::Byte(1));
+    let (strike, duration) = elephant_attack_window(fling);
+    let elapsed = match state.get("Start") {
+        Some(Value::Long(start)) => now.checked_sub(*start),
+        _ => None,
+    };
+    if let Some(elapsed) = elapsed.filter(|t| (0..duration).contains(t)) {
+        if elapsed == strike && state.get("Hit") != Some(&Value::Byte(1)) {
+            state.insert("Hit".into(), Value::Byte(1));
+            if write_state(mob, ELEPHANT_ATTACK, &state) && distance < 4.5 {
+                let damage = mobs::require_lifecycle()
+                    .ok()
+                    .and_then(|l| l.attribute_base(mob, "minecraft:attack_damage"))
+                    .unwrap_or(10.) as f32;
+                ai.attack(world, mob, target, damage);
+            }
+        }
+    } else if distance < 4.5
+        && mob_ai::require_goal_control().is_ok_and(|goals| {
+            goals.target_predicates(mob, target) & mob_ai::native_target_predicate::LINE_OF_SIGHT
+                != 0
+        })
+    {
+        ai.stop(mob);
+        write_state(
+            mob,
+            ELEPHANT_ATTACK,
+            &HashMap::from([
+                ("Start".into(), Value::Long(now)),
+                ("Fling".into(), Value::Byte((super::random(2) == 0) as i8)),
+            ]),
+        );
+    } else {
+        ai.walk_to(mob, position, 1.);
+    }
+    true
+}
 const GORILLA_ATTACK: &str = "alexsmobs:gorilla_attack";
 const GORILLA_SIT: &str = "alexsmobs:gorilla_sit";
 
@@ -34,7 +121,7 @@ pub(super) fn lifecycle_travel(mob: Entity<'_>) -> Option<[f64; 3]> {
     (mobs::require().ok()?.kind(mob) == Some(GORILLA) && gorilla_sitting(mob)).then_some([0.; 3])
 }
 
-fn gorilla_hit_tick(elapsed: u64) -> bool {
+fn gorilla_hit_tick(elapsed: i64) -> bool {
     elapsed == 10
 }
 
@@ -85,10 +172,10 @@ fn gorilla_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             ai.look_at(mob, position);
             let state = read_state(mob, GORILLA_ATTACK).unwrap_or_default();
             let started = match state.get("Start") {
-                Some(Value::Long(t)) => u64::try_from(*t).ok(),
+                Some(Value::Long(t)) => Some(*t),
                 _ => None,
             };
-            if let Some(start) = started.filter(|t| now.saturating_sub(*t) < 20) {
+            if let Some(start) = started.filter(|t| (0..20).contains(&now.saturating_sub(*t))) {
                 if gorilla_hit_tick(now.saturating_sub(start))
                     && state.get("Hit") != Some(&Value::Byte(1))
                 {
@@ -114,7 +201,7 @@ fn gorilla_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 write_state(
                     mob,
                     GORILLA_ATTACK,
-                    &HashMap::from([("Start".into(), Value::Long(now as i64))]),
+                    &HashMap::from([("Start".into(), Value::Long(now))]),
                 );
             } else {
                 ai.walk_to(mob, position, 1.2);
@@ -374,7 +461,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         }
     }
     let baby = lifecycle.age(mob).is_some_and(|age| age < 0);
-    if kind == GORILLA
+    if matches!(kind, GORILLA | ELEPHANT)
         && mob.age() == Some(1)
         && let Ok(goals) = mob_ai::require_goal_control()
     {
@@ -424,9 +511,17 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         let pose = if kind == GORILLA && gorilla_sitting(mob) {
             "sit"
         } else if kind == GORILLA && read_state(mob, GORILLA_ATTACK).is_some_and(|s| {
-            matches!(s.get("Start"), Some(Value::Long(start)) if world.game_time().is_some_and(|now| now.saturating_sub(*start as u64) < 20))
+            matches!(s.get("Start"), Some(Value::Long(start)) if world.game_time().is_some_and(|now| (0..20).contains(&now.saturating_sub(*start))))
         }) {
             "attack"
+        } else if kind == ELEPHANT {
+            read_state(mob, ELEPHANT_ATTACK).and_then(|s| {
+                let fling = s.get("Fling") == Some(&Value::Byte(1));
+                match s.get("Start") {
+                    Some(Value::Long(start)) if world.game_time().is_some_and(|now| (0..elephant_attack_window(fling).1).contains(&now.saturating_sub(*start))) => Some(if fling { "fling" } else { "stomp" }),
+                    _ => None,
+                }
+            }).unwrap_or("")
         } else {
             ""
         };
@@ -560,6 +655,9 @@ fn find_food(world: World<'_>, mob: Entity<'_>, kind: &str) -> Option<super::Mob
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if key == GORILLA_MELEE {
         return gorilla_melee(phase, world, mob);
+    }
+    if key == ELEPHANT_MELEE {
+        return elephant_melee(phase, world, mob);
     }
     let (Ok(mobs), Ok(ai), Ok(entities), Ok(stacks), Ok(tags), Some(now)) = (
         mobs::require(),
@@ -940,6 +1038,15 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     ai.add_goal(
         reg,
         &Goal {
+            kind: ELEPHANT,
+            key: ELEPHANT_MELEE,
+            priority: 2,
+            controls: goal_control::MOVE | goal_control::LOOK,
+        },
+    )?;
+    ai.add_goal(
+        reg,
+        &Goal {
             kind: GORILLA,
             key: GORILLA_MELEE,
             priority: 2,
@@ -1238,6 +1345,12 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn elephant_attack_windows_match_release() {
+        assert_eq!(elephant_attack_window(true), (15, 25));
+        assert_eq!(elephant_attack_window(false), (17, 20));
+    }
 
     #[test]
     fn gorilla_strike_occurs_only_on_animation_tick_ten() {
