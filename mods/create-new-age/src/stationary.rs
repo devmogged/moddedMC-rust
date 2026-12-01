@@ -1,0 +1,130 @@
+//! Released stationary FE capabilities, routed via Create's shared service.
+//! The leaf stores never recurse into another provider. Each callback owns
+//! only its block's guarded state change (brush storage is transient).
+use std::sync::OnceLock;
+
+use moddedmc_api::{
+    InterfaceUnavailable, Pos, RegistrationError,
+    content::{self, Content, World},
+    services::stationary_energy::{self, BOTH, EXTRACT, RECEIVE, StationaryEnergy},
+};
+
+static SERVICE: OnceLock<StationaryEnergy> = OnceLock::new();
+static CONTENT: OnceLock<Content> = OnceLock::new();
+
+const LEAVES: [&str; 8] = [
+    "create_new_age:basic_motor",
+    "create_new_age:advanced_motor",
+    "create_new_age:reinforced_motor",
+    "create_new_age:basic_energiser",
+    "create_new_age:advanced_energiser",
+    "create_new_age:reinforced_energiser",
+    "create_new_age:street_light",
+    "create_new_age:carbon_brushes",
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Leaf {
+    Motor,
+    Energiser,
+    Light,
+    Brush,
+}
+
+impl Leaf {
+    fn flags(self) -> u8 {
+        match self {
+            Self::Motor | Self::Light => RECEIVE,
+            Self::Energiser => BOTH,
+            Self::Brush => EXTRACT,
+        }
+    }
+}
+
+fn leaf(world: World<'_>, pos: Pos) -> Option<(Content, Leaf)> {
+    let &content = CONTENT.get()?;
+    let mut states = [content::UNLOADED_STATE];
+    if !world.read(&[pos], &mut states) {
+        return None;
+    }
+    let state = states[0];
+    let leaf = if crate::motors::is_motor(content, state) {
+        Leaf::Motor
+    } else if crate::energising::is_block(content, state) {
+        Leaf::Energiser
+    } else if crate::machines::is_brush(content, state) {
+        Leaf::Brush
+    } else if crate::wiring::connector_kind(state) == Some("create_new_age:street_light") {
+        Leaf::Light
+    } else {
+        return None;
+    };
+    Some((content, leaf))
+}
+
+pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    let _ = SERVICE.set(stationary_energy::require()?);
+    let _ = CONTENT.set(content::require()?);
+    Ok(())
+}
+
+pub(crate) fn register() -> Result<(), RegistrationError> {
+    let service = SERVICE.get().ok_or(RegistrationError::InvalidDefinition)?;
+    for id in LEAVES {
+        if !service.declare(id, access, transfer) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+    }
+    Ok(())
+}
+
+fn access(world: World<'_>, pos: Pos, face: u8) -> u8 {
+    if face >= 6 {
+        return 0;
+    }
+    leaf(world, pos).map_or(0, |(_, leaf)| leaf.flags())
+}
+
+fn transfer(
+    world: World<'_>,
+    pos: Pos,
+    face: u8,
+    amount: i64,
+    receive: bool,
+    simulate: bool,
+) -> i64 {
+    if face >= 6 || amount <= 0 {
+        return 0;
+    }
+    let Some((content, leaf)) = leaf(world, pos) else {
+        return 0;
+    };
+    match (leaf, receive) {
+        (Leaf::Motor, true) => crate::motors::receive_energy(content, world, pos, amount, simulate),
+        (Leaf::Light, true) => crate::wiring::receive_light_energy(world, pos, amount, simulate),
+        (Leaf::Energiser, _) => {
+            crate::energising::transfer_energy(content, world, pos, amount, receive, simulate)
+        }
+        (Leaf::Brush, false) => {
+            crate::machines::extract_brush(content, world, pos, amount, simulate)
+        }
+        _ => 0,
+    }
+}
+
+pub(crate) fn service() -> Option<StationaryEnergy> {
+    SERVICE.get().copied()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn release_leaf_capability_directions() {
+        assert_eq!(Leaf::Motor.flags(), RECEIVE);
+        assert_eq!(Leaf::Light.flags(), RECEIVE);
+        assert_eq!(Leaf::Energiser.flags(), BOTH);
+        assert_eq!(Leaf::Brush.flags(), EXTRACT);
+        assert_eq!(LEAVES.len(), 8);
+    }
+}

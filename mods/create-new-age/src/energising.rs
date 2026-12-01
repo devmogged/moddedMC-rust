@@ -229,6 +229,17 @@ fn completion(world: World<'_>, pos: Pos) {
     );
 }
 pub fn receive(content: Content, world: World<'_>, pos: Pos, amount: i64) -> i64 {
+    transfer_energy(content, world, pos, amount, true, false)
+}
+
+pub(crate) fn transfer_energy(
+    content: Content,
+    world: World<'_>,
+    pos: Pos,
+    amount: i64,
+    receive: bool,
+    simulate: bool,
+) -> i64 {
     let Some(s) = world.entity_snapshot(pos) else {
         return 0;
     };
@@ -239,11 +250,21 @@ pub fn receive(content: Content, world: World<'_>, pos: Pos, amount: i64) -> i64
         return 0;
     };
     let stored = long(&tag, "Energy").clamp(0, CAPS[k.tier]);
-    let n = amount.clamp(0, CAPS[k.tier] - stored);
-    if n == 0 {
-        return 0;
+    let n = amount.clamp(
+        0,
+        if receive {
+            CAPS[k.tier] - stored
+        } else {
+            stored
+        },
+    );
+    if n == 0 || simulate {
+        return n;
     }
-    tag.insert("Energy".into(), Value::Long(stored + n));
+    tag.insert(
+        "Energy".into(),
+        Value::Long(if receive { stored + n } else { stored - n }),
+    );
     if fastnbt::to_bytes(&tag).is_ok_and(|b| world.compare_entity(pos, &s, &b)) {
         n
     } else {

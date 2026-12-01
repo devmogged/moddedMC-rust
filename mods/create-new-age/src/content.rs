@@ -158,6 +158,7 @@ impl Mod for CreateNewAge {
         crate::thermal::require()?;
         crate::energising::require()?;
         crate::radiation::require()?;
+        crate::stationary::require()?;
         Ok(())
     }
 
@@ -257,6 +258,7 @@ impl Mod for CreateNewAge {
             physics.set(registry, &id, hardness, hardness, true, sound)?;
         }
         crate::wiring::register(*items, *content, registry)?;
+        crate::stationary::register()?;
         // CNABlocks copies the respective vanilla properties, then overrides
         // sounds. The connector starts from Registrate's default properties
         // and uses strength(0.4) without requiring a correct tool.
@@ -397,6 +399,16 @@ impl Mod for CreateNewAge {
         command.reply(&format!("new_age_state {x} {y} {z} {state}"));
         if let Some(resistance) = world.blast_resistance(pos) {
             command.reply(&format!("new_age_resistance {x} {y} {z} {resistance}"));
+        }
+        if let Some(service) = crate::stationary::service() {
+            let access = service.access(world, pos, 0);
+            if access != 0 {
+                let receive = service.transfer(world, pos, 0, i64::MAX, true, true);
+                let extract = service.transfer(world, pos, 0, i64::MAX, false, true);
+                command.reply(&format!(
+                    "new_age_fe {x} {y} {z} access={access} receive={receive} extract={extract}"
+                ));
+            }
         }
         if let Some(r) = kinetics.read(world, pos) {
             command.reply(&format!("new_age_kinetics {x} {y} {z} rpm={} theoretical={} stress={} capacity={} overstressed={} faces={}", r.rpm, r.theoretical_rpm, r.stress, r.capacity, r.overstressed, kinetics.shaft_faces(world,pos)));
