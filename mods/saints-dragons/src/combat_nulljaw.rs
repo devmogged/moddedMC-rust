@@ -42,6 +42,7 @@ struct GroupKey {
 #[derive(Default)]
 struct Brain {
     last_hurt: Option<i32>,
+    player_target: Option<(i32, i32)>,
     next_scan: u64,
     group: Option<GroupKey>,
     formation_leader: Option<Uuid>,
@@ -649,16 +650,100 @@ fn village_defender(entity_type: &str, kind: Option<&str>) -> bool {
 fn retaliation_enemy(world: World<'_>, mob: Entity<'_>, other: Entity<'_>) -> bool {
     // Nulljaw.isValidRetaliationTarget is distinct from tactical acquisition:
     // damage alerts do not require the attacker to be attackable.
+    valid_target_source(world, mob, other)
+        && MOBS.get().is_some_and(|m| m.kind(other) != Some(KIND))
+}
+
+fn valid_target_source(world: World<'_>, mob: Entity<'_>, other: Entity<'_>) -> bool {
     other.id() != mob.id()
         && other.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
         && other.flags() & ENTITY_ALIVE != 0
         && !crate::allies::is_ally(world, mob, other)
         && MOBS.get().is_some_and(|m| {
-            m.kind(other) != Some(KIND)
-                && !matches!(m.game_mode(other), Some(1 | 3))
+            !matches!(m.game_mode(other), Some(1 | 3))
                 && !village_defender(other.type_id(), m.kind(other))
                 && !(taming::owner(mob).is_some() && taming::owner(mob) == taming::owner(other))
         })
+}
+
+// DragonTargetingHelper.combatTarget keeps the outermost *living* vehicle,
+// even when a nonliving vehicle occurs further up the passenger chain.
+fn living_mount(source: i32, mut vehicle: impl FnMut(i32) -> Option<(i32, bool)>) -> i32 {
+    let mut anchor = source;
+    let mut current = source;
+    for _ in 0..16 {
+        let Some((parent, living)) = vehicle(current) else {
+            break;
+        };
+        if parent == current || parent == source {
+            break;
+        }
+        if living {
+            anchor = parent;
+        }
+        current = parent;
+    }
+    anchor
+}
+
+fn normalized_target(world: World<'_>, mob: Entity<'_>, source: i32) -> Option<(i32, bool)> {
+    let entities = ENTITIES.get()?;
+    let player = entities.with_entity(world, source, |e| {
+        valid_target_source(world, mob, e)
+            .then(|| e.view().is_some_and(|v| v.kind & ENTITY_PLAYER != 0))
+    })??;
+    let anchor = if player {
+        living_mount(source, |id| {
+            let parent = entities.with_entity(world, id, |e| e.vehicle())??;
+            let living = entities.with_entity(world, parent, |e| {
+                e.flags() & ENTITY_ALIVE != 0
+                    && e.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
+            })?;
+            Some((parent, living))
+        })
+    } else {
+        source
+    };
+    entities
+        .with_entity(world, anchor, |e| valid_target_source(world, mob, e))
+        .filter(|valid| *valid)?;
+    Some((anchor, player))
+}
+
+fn set_combat_target(world: World<'_>, mob: Entity<'_>, source: Option<i32>) {
+    let Some(ai) = MOB_AI.get() else {
+        return;
+    };
+    let normalized = source.and_then(|id| normalized_target(world, mob, id));
+    let target = normalized.map(|(id, _)| id);
+    let previous = ai.target(mob);
+    if !ai.set_target(world, mob, target) {
+        return;
+    }
+    brain(mob.id(), |b| {
+        b.player_target = normalized
+            .filter(|(_, player)| *player)
+            .and_then(|(anchor, _)| source.map(|id| (id, anchor)));
+    });
+    if previous != target {
+        state(|s| leave(s, mob.id(), formation_tick(world)));
+        if target.is_some() {
+            ai.stop(mob);
+            stop_flight(mob);
+        }
+    }
+}
+
+fn refresh_player_target(world: World<'_>, mob: Entity<'_>, current: Option<i32>) {
+    let Some((source, anchor)) = brain(mob.id(), |b| b.player_target) else {
+        return;
+    };
+    if current != Some(anchor) {
+        // Another goal or native operation replaced this target.
+        brain(mob.id(), |b| b.player_target = None);
+    } else if normalized_target(world, mob, source).map(|(id, _)| id) != current {
+        set_combat_target(world, mob, Some(source));
+    }
 }
 
 fn near(world: World<'_>, at: Point, radius: f64, except: i32) -> Vec<i32> {
@@ -705,7 +790,7 @@ fn assign(s: &mut State, id: i32, key: GroupKey, now: u64) -> &mut Group {
 /// Nulljaw.alertNearbyNulljaws: a wild dragon alerts squads of at most four;
 /// a tamed dragon retaliates alone.
 fn retaliate(world: World<'_>, mob: Entity<'_>, attacker: i32, at: Point) {
-    let (Some(entities), Some(mobs), Some(ai)) = (ENTITIES.get(), MOBS.get(), MOB_AI.get()) else {
+    let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
         return;
     };
     // An accepted hit can alert the pack even if the hurt adult is seated,
@@ -747,7 +832,10 @@ fn retaliate(world: World<'_>, mob: Entity<'_>, attacker: i32, at: Point) {
             .find(|(_, id)| *id == leader_id)
             .map_or(squad[0].0, |(uuid, _)| *uuid);
         for &(_, id) in squad {
-            entities.with_entity(world, id, |e| ai.set_target(world, e, Some(attacker)));
+            entities.with_entity(world, id, |e| {
+                set_combat_target(world, e, Some(attacker));
+                mobs.set_no_gravity(e, true);
+            });
             brain(id, |b| b.formation_leader = Some(leader));
         }
     }
@@ -785,7 +873,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     sense_projectile(world, mob, view.position);
     if !eligible(mob) {
-        ai.set_target(world, mob, None);
+        set_combat_target(world, mob, None);
         return false;
     }
     if let Some((attacker, timestamp)) = ai.last_hurt_by(mob)
@@ -795,6 +883,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     {
         retaliate(world, mob, attacker, view.position);
     }
+    refresh_player_target(world, mob, ai.target(mob));
     if let Some(id) = ai.target(mob) {
         let range = follow_range_squared(mob.attribute_value("minecraft:follow_range"));
         if entities
@@ -807,8 +896,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         {
             return false;
         }
-        ai.set_target(world, mob, None);
-        state(|s| leave(s, mob.id(), formation_tick(world)));
+        set_combat_target(world, mob, None);
     }
     let now = tick_count();
     if !brain(mob.id(), |b| {
@@ -837,7 +925,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         })
         .min_by(|a, b| a.1.total_cmp(&b.1));
     if let Some((id, _)) = nearest {
-        ai.set_target(world, mob, Some(id));
+        set_combat_target(world, mob, Some(id));
     }
     false
 }
@@ -1547,6 +1635,18 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn mounted_combat_uses_outermost_living_mount_and_follows_dismount() {
+        let mut chain = HashMap::from([(1, (2, true)), (2, (3, false)), (3, (4, true))]);
+        assert_eq!(living_mount(1, |id| chain.get(&id).copied()), 4);
+        chain.insert(3, (4, false));
+        assert_eq!(living_mount(1, |id| chain.get(&id).copied()), 2);
+        chain.remove(&1);
+        assert_eq!(living_mount(1, |id| chain.get(&id).copied()), 1);
+        chain.insert(1, (5, false));
+        assert_eq!(living_mount(1, |id| chain.get(&id).copied()), 1);
+    }
+
     #[test]
     fn projectile_sensor_tracks_and_cools_down_only_with_eligible_owner() {
         let mut brain = Brain::default();
