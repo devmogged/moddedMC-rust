@@ -33,6 +33,38 @@
     "controls": [],
     "input": {"x": 12, "y": 18, "width": 196, "height": 16, "maxLength": 25}
   },
+  "clipboard_editor": {
+    "version": 2,
+    "title": "Clipboard",
+    "width": 256,
+    "height": 256,
+    "texture": "textures/gui/clipboard.png",
+    "textureWidth": 256,
+    "textureHeight": 256,
+    "color": -13559296,
+    "atlases": {},
+    "tabs": [],
+    "lists": [
+      {
+        "source": "rows",
+        "x": 46,
+        "y": 42,
+        "width": 182,
+        "count": 18,
+        "spacing": 10,
+        "field": "label",
+        "actionField": "action",
+        "inputActionField": "typed",
+        "closeField": "close"
+      }
+    ],
+    "labels": [
+      {"field": "page", "x": 46, "y": 8, "width": 182, "lines": 1}
+    ],
+    "layers": [],
+    "controls": [],
+    "input": {"x": 46, "y": 22, "width": 182, "height": 16, "maxLength": 64}
+  },
   "display_label": {
     "version": 2,
     "title": "Display Link Label",

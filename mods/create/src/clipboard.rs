@@ -23,6 +23,12 @@ use crate::{
 
 pub(crate) const ID: &str = "create:clipboard";
 const KEY: &str = "create:clipboard_content";
+#[path = "clipboard_editor.rs"]
+mod editor;
+
+pub(crate) fn click(player: &moddedmc_api::Player<'_>, action: &str) {
+    editor::click(player, action);
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Clipboard {
@@ -215,8 +221,13 @@ pub(crate) struct Active {
 
 pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>, states: &StateIds) -> UseResult {
     if !context.sneaking {
-        context.action_bar("Clipboard editor requires the Create client screen");
-        return UseResult::Success;
+        return if context.player.is_some_and(|player| {
+            editor::held(context.world, player, context.stack.read().as_deref())
+        }) {
+            UseResult::Success
+        } else {
+            UseResult::Pass
+        };
     }
     let Some(player) = context.player.filter(|player| player.may_build()) else {
         return UseResult::Fail;
@@ -253,8 +264,13 @@ pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>, states: &StateIds) -> U
 
 pub(crate) fn use_item(context: &mut ItemUse<'_>) -> ItemUseResult {
     if context.main_hand && matches!(context.phase, ItemUsePhase::Start) {
-        context.action_bar("Clipboard editor requires the Create client screen");
-        ItemUseResult::Handled
+        if context.player.is_some_and(|player| {
+            editor::held(context.world, player, context.stack.read().as_deref())
+        }) {
+            ItemUseResult::Handled
+        } else {
+            ItemUseResult::Pass
+        }
     } else {
         ItemUseResult::Pass
     }
@@ -602,9 +618,15 @@ pub(crate) fn use_block(context: &mut UseBlock<'_>, state: Clipboard) -> BlockUs
         return BlockUseResult::TryEmptyHand;
     }
     if !context.sneaking {
-        context.action_bar("Clipboard editor requires the Create client screen");
-        return BlockUseResult::Success;
-    } // release editor requires a client screen
+        return if context
+            .player
+            .is_some_and(|player| editor::placed(context.world, player, context.position))
+        {
+            BlockUseResult::Success
+        } else {
+            BlockUseResult::Fail
+        };
+    }
     if !context.player.is_some_and(|p| p.may_build()) {
         return BlockUseResult::Fail;
     }

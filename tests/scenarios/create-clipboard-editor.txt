@@ -1,0 +1,65 @@
+# Held and placed clipboard edits through the companion screen, with restart persistence.
+mods target\mods\create.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3002.5 104 3005.5
+wait 3
+cmd fill 2995 97 2995 3009 109 3011 minecraft:air
+cmd fill 2995 98 2995 3009 99 3011 minecraft:stone
+cmd tp tester 3002.5 100 3005.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:clipboard
+bot hotbar 0
+bot screen-enable
+wait 0.5
+bot use-item main
+wait 1
+bot screen-click add First
+wait 1
+bot screen-click next
+wait 1
+bot screen-click add Second
+wait 1
+bot screen-click edit_0 Updated
+wait 1
+bot screen-click toggle_0
+wait 1
+bot screen-click close
+wait 0.5
+bot input sneak
+wait 0.5
+bot use 3000 99 3005 up
+wait 1
+bot input none
+await-cmd 5 Test passed && execute if block 3000 100 3005 create:clipboard[written=true]
+await-cmd 8 following block data: "First"$ && data get block 3000 100 3005 Clipboard.components."minecraft:custom_data"."create:clipboard_content".pages[0][0].text
+await-cmd 8 following block data: "Updated"$ && data get block 3000 100 3005 Clipboard.components."minecraft:custom_data"."create:clipboard_content".pages[1][0].text
+await-cmd 8 following block data: 1b$ && data get block 3000 100 3005 Clipboard.components."minecraft:custom_data"."create:clipboard_content".pages[1][0].checked
+await-cmd 8 following block data: 1$ && data get block 3000 100 3005 Clipboard.components."minecraft:custom_data"."create:clipboard_content".previously_opened_page
+bot use 3000 100 3005 up
+wait 1
+bot screen-click erase
+wait 1
+bot screen-click add Placed
+wait 1
+bot screen-click close
+await-cmd 8 following block data: "Placed"$ && data get block 3000 100 3005 Clipboard.components."minecraft:custom_data"."create:clipboard_content".pages[0][1].text
+await-cmd 8 following block data: 0$ && data get block 3000 100 3005 Clipboard.components."minecraft:custom_data"."create:clipboard_content".previously_opened_page
+stop
+start
+botstart tester
+wait 4
+await-cmd 8 following block data: "First"$ && data get block 3000 100 3005 Clipboard.components."minecraft:custom_data"."create:clipboard_content".pages[0][0].text
+await-cmd 8 following block data: "Placed"$ && data get block 3000 100 3005 Clipboard.components."minecraft:custom_data"."create:clipboard_content".pages[0][1].text
+bot screen-enable
+wait 0.5
+bot use 3000 100 3005 up
+wait 1
+bot screen-click toggle_1
+wait 1
+bot screen-click close
+await-cmd 8 following block data: 1b$ && data get block 3000 100 3005 Clipboard.components."minecraft:custom_data"."create:clipboard_content".pages[0][1].checked
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop
