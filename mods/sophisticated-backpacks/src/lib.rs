@@ -1029,14 +1029,28 @@ fn changed(mut event: ManagedChange<'_>) {
     let Some(&key) = KEY.get() else {
         return;
     };
+    let mut trial = bag.clone();
+    let auto = ctx.page != UPGRADES && processing::automatic_compaction(world, &mut trial);
     if let Ok(bytes) = serde_json::to_vec(&store)
         && event.change.commit(key, &bytes)
-        && ctx.page == processing::PAGE
-        && let Ok(mut views) = ACTIVE.lock()
-        && let Some(view) = views.get_mut(&ctx.root().0)
-        && view.context == ctx
     {
-        view.processing_slots = Some(slots);
+        if auto {
+            queue(
+                world,
+                ctx.owner,
+                OpenRequest::From {
+                    context: ctx,
+                    destination: Destination::Page(ctx.page),
+                },
+            );
+        }
+        if ctx.page == processing::PAGE
+            && let Ok(mut views) = ACTIVE.lock()
+            && let Some(view) = views.get_mut(&ctx.root().0)
+            && view.context == ctx
+        {
+            view.processing_slots = Some(slots);
+        }
     }
 }
 fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest) -> bool {
@@ -1177,8 +1191,9 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
         player.action_bar("Backpack storage page is no longer available. Reopen the backpack.");
         return false;
     }
+    let compacted = page != UPGRADES && !selector && processing::automatic_compaction(world, bag);
     let bag = bag.clone();
-    if (grew || initialized) && !write(world, &store) {
+    if (grew || initialized || compacted) && !write(world, &store) {
         drop(store_lock);
         player.action_bar("Backpack storage could not be saved.");
         return false;

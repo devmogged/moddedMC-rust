@@ -244,7 +244,17 @@ fn compact_plan(
     matches: impl Fn(u8, &[Vec<u8>]) -> Option<crafting::RecipeMatch>,
     remainder: impl Fn(&[u8]) -> Option<Vec<u8>>,
 ) -> Option<Plan> {
-    let input = items.first()?.as_deref()?;
+    compact_at(items, 0, side, matches, remainder)
+}
+
+fn compact_at(
+    items: &[Stack],
+    slot: usize,
+    side: u8,
+    matches: impl Fn(u8, &[Vec<u8>]) -> Option<crafting::RecipeMatch>,
+    remainder: impl Fn(&[u8]) -> Option<Vec<u8>>,
+) -> Option<Plan> {
+    let input = items.get(slot)?.as_deref()?;
     if !safe_stack(input) {
         return None;
     }
@@ -283,6 +293,37 @@ fn compact_plan(
         outputs.extend(std::iter::repeat_n(rest, count as usize));
     }
     Some(Plan { debits, outputs })
+}
+
+/// Compact eligible storage contents in bounded batches. Each conversion
+/// must fit in its entirety, including every native crafting remainder.
+pub fn automatic_compaction(world: World<'_>, bag: &mut Bag) -> bool {
+    if !Operation::Compact.enabled(bag) {
+        return false;
+    }
+    let (Ok(craft), Ok(stacks)) = (crafting::require(), stacks::require()) else {
+        return false;
+    };
+    let advanced = bag.upgrades.iter().flatten().any(|raw| {
+        single_item_id(raw).as_deref() == Some("sophisticatedbackpacks:advanced_compacting_upgrade")
+    });
+    let lookup = |side, grid: &[Vec<u8>]| craft.match_recipe(world, side, side, grid);
+    let remainder = |raw: &[u8]| craft.remainder(raw);
+    let max = |raw: &[u8]| stacks.info(raw).map(|i| i.max_count);
+    let mut changed = false;
+    for _ in 0..64 {
+        let next = (0..bag.items.len()).find_map(|slot| {
+            let apply = |side| {
+                compact_at(&bag.items, slot, side, lookup, remainder)
+                    .and_then(|plan| plan.apply(&bag.items, max))
+            };
+            (if advanced { apply(3) } else { None }).or_else(|| apply(2))
+        });
+        let Some(next) = next else { break };
+        bag.items = next;
+        changed = true;
+    }
+    changed
 }
 
 fn craft_plan(
