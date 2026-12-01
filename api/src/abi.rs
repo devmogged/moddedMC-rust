@@ -464,6 +464,10 @@ mod layout {
             size_of::<ItemStacksV1MaxEnchantment>()
         );
         assert_eq!(
+            offset_of!(ItemStacksV1Portable, portable_block_entity),
+            size_of::<ItemStacksV1Damage>()
+        );
+        assert_eq!(
             offset_of!(MobStorageV1Transfer, transfer),
             size_of::<MobStorageV1>()
         );
@@ -2012,6 +2016,13 @@ pub struct ItemStacksV1Damage {
     pub base: ItemStacksV1MaxEnchantment,
     /// Apply native durability damage; a successful empty output means the stack broke.
     pub damage: unsafe extern "C" fn(Str, i32, Sink) -> bool,
+}
+
+#[repr(C)]
+pub struct ItemStacksV1Portable {
+    pub base: ItemStacksV1Damage,
+    /// Attach a full saved custom block entity to its matching single block item.
+    pub portable_block_entity: unsafe extern "C" fn(Str, Str, Sink) -> bool,
 }
 
 #[repr(C)]

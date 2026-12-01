@@ -722,6 +722,17 @@ destination, then discard the source; a rejected destination leaves the source
 intact. `ItemStacksV1Damage` appends native durability wear, which returns
 an updated saved stack or an empty result when it breaks.
 
+`ItemStacksV1Portable` appends `portable_block_entity`. Require it at startup
+with `ItemStacks::require_portable_block_entity`. It attaches full saved
+custom block entity NBT to a matching single block item, preserves other
+custom data, removes the old coordinates and makes the result nonstackable.
+Normal placement validates the entity type and publishes the destination block
+and relocated entity together before placement callbacks. Invalid data, an
+unloaded destination, or a changed destination state rejects placement.
+The operation returns no stack if it exceeds the 64 KiB saved-stack limit.
+It does not remove the source block or provide cross-file crash durability;
+the caller must coordinate pickup and item delivery.
+
 The entities table appends `set_incoming_damage` at offset 496. Require
 `EntitiesExtension::IncomingDamage` for raw damage changes within a synchronous
 mob hurt callback. Negative and non-finite amounts or calls outside that
