@@ -12,10 +12,10 @@ use moddedmc_api::{
     mobs, stacks, tags,
 };
 
-const TARGET: u64 = 12;
-const CIRCLE: u64 = 13;
-const PINCH: u64 = 14;
-const ORCA_MELEE: u64 = 16;
+pub(super) const TARGET: u64 = 20;
+pub(super) const CIRCLE: u64 = 21;
+pub(super) const PINCH: u64 = 22;
+pub(super) const ORCA_MELEE: u64 = 16;
 
 pub fn owns(key: u64) -> bool {
     matches!(key, TARGET | CIRCLE | PINCH | ORCA_MELEE)

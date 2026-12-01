@@ -20,8 +20,8 @@ const ELEPHANT: &str = "alexsmobs:elephant";
 const GORILLA: &str = "alexsmobs:gorilla";
 const EMU: &str = "alexsmobs:emu";
 const CAPUCHIN: &str = "alexsmobs:capuchin_monkey";
-pub const EAT: u64 = 11;
-pub const PICK_UP_FOOD: u64 = 12;
+pub const EAT: u64 = 17;
+pub const PICK_UP_FOOD: u64 = 18;
 
 #[derive(Default)]
 struct Taming {

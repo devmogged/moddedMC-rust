@@ -735,6 +735,24 @@ moddedmc_api::export_mod!(AlexsMobs);
 mod tests {
     use super::*;
     #[test]
+    fn goal_keys_are_unique_across_packs() {
+        let keys = [
+            PANIC, RUNNING, desert::COMBAT, desert::FEATHERS, desert::CURL,
+            food::TEMPT, desert::PREY_TARGET, desert::JERBOA_TARGET,
+            desert::RETALIATION_TARGET, desert::PLAYER_TARGET,
+            insects::ROACH_TICK, insects::FLY_TICK, feeder::SIP, feeder::COOLDOWNS,
+            pack3::EAT, pack3::PICK_UP_FOOD, pack6a::SUNBIRD_TICK,
+            pack6a::ENDERGRADE_TICK, pack6a_combat::TARGET, pack6a_combat::CIRCLE,
+            pack6a_combat::PINCH, pack6a_combat::ORCA_MELEE,
+            pack5::ANACONDA_MELEE, pack5::ANACONDA_PREY, pack5::ANACONDA_RETALIATION,
+            pack5::TOAD_TONGUE, pack5::TOAD_PREY, pack5::TOAD_RETALIATION,
+            pack5::KOMODO_BREED, pack5::KOMODO_SIT, pack5::KOMODO_FOLLOW, pack5::TOAD_LEAP,
+        ];
+        let unique: std::collections::HashSet<_> = keys.into_iter().collect();
+        assert_eq!(unique.len(), keys.len());
+    }
+
+    #[test]
     fn panic_state_round_trip_and_reject_truncated_data() {
         let state = PanicState {
             until: 249,
