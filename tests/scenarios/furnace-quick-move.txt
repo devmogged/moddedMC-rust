@@ -1,0 +1,116 @@
+# Seed 42. Datapack ingredients must route to the matching cooking input.
+datapack tests/scenarios/furnace-quick-move-fixture quick-move
+start
+cmd datapack enable "file/quick-move" last
+wait 1
+expect Loaded datapack 'quick-move'
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await 5 \[bot\] did: physics manual
+cmd gamemode creative tester
+cmd tp tester 1025.5 301 1023.5
+await 15 \[bot\] teleported to .*1025\.5.*1023\.5
+wait 5
+cmd fill 1022 300 1022 1029 300 1028 minecraft:stone
+cmd setblock 1024 301 1025 minecraft:furnace
+cmd setblock 1025 301 1025 minecraft:blast_furnace
+cmd setblock 1026 301 1025 minecraft:smoker
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:emerald 2
+cmd item replace entity tester hotbar.1 with minecraft:coal 1
+wait 1
+bot use 1024 301 1025 north
+wait 1
+bot expect slot 30 minecraft:emerald 2
+bot inventory-click 30 shift-left
+wait 1
+bot expect slot 0 minecraft:emerald 2
+bot expect slot 30 minecraft:air 0
+bot inventory-click 31 shift-left
+await-cmd 60 block data: 2$ && data get block 1024 301 1025 Items[{Slot:2b}].count
+wait 1
+bot expect slot 2 minecraft:diamond 2
+bot inventory-click 2 shift-left
+await-cmd 30 Found 2 matching item && clear tester minecraft:diamond 0
+wait 1
+bot expect slot 2 minecraft:air 0
+bot inventory-close
+# A smoking-only ingredient cannot be quick-moved into the furnace input.
+cmd item replace entity tester hotbar.0 with minecraft:beetroot 2
+wait 1
+bot use 1024 301 1025 north
+wait 1
+bot inventory-click 30 shift-left
+wait 1
+bot expect slot 0 minecraft:air 0
+bot inventory-close
+cmd clear tester minecraft:beetroot 0
+await 5 Found 2 matching item
+cmd clear tester minecraft:beetroot
+cmd item replace entity tester hotbar.0 with minecraft:amethyst_shard 2
+cmd item replace entity tester hotbar.1 with minecraft:coal 1
+wait 1
+bot use 1025 301 1025 north
+wait 1
+bot expect slot 30 minecraft:amethyst_shard 2
+bot inventory-click 30 shift-left
+wait 1
+bot expect slot 0 minecraft:amethyst_shard 2
+bot expect slot 30 minecraft:air 0
+bot inventory-click 31 shift-left
+await-cmd 60 block data: 2$ && data get block 1025 301 1025 Items[{Slot:2b}].count
+wait 1
+bot expect slot 2 minecraft:gold_nugget 2
+bot inventory-click 2 shift-left
+await-cmd 30 Found 2 matching item && clear tester minecraft:gold_nugget 0
+wait 1
+bot expect slot 2 minecraft:air 0
+bot inventory-close
+cmd item replace entity tester hotbar.0 with minecraft:beetroot 2
+cmd item replace entity tester hotbar.1 with minecraft:coal 1
+wait 1
+bot use 1026 301 1025 north
+wait 1
+bot expect slot 30 minecraft:beetroot 2
+bot inventory-click 30 shift-left
+wait 1
+bot expect slot 0 minecraft:beetroot 2
+bot expect slot 30 minecraft:air 0
+bot inventory-click 31 shift-left
+await-cmd 60 block data: 2$ && data get block 1026 301 1025 Items[{Slot:2b}].count
+wait 1
+bot expect slot 2 minecraft:cooked_beef 2
+bot inventory-click 2 shift-left
+await-cmd 30 Found 2 matching item && clear tester minecraft:cooked_beef 0
+wait 1
+bot expect slot 2 minecraft:air 0
+bot inventory-close
+# Removing a recipe must immediately restore ordinary inventory routing.
+cmd datapack disable "file/quick-move"
+wait 1
+cmd setblock 1024 301 1025 minecraft:air
+cmd setblock 1024 301 1025 minecraft:furnace
+cmd item replace entity tester hotbar.0 with minecraft:emerald 2
+cmd item replace entity tester hotbar.1 with minecraft:raw_iron 2
+cmd item replace entity tester hotbar.2 with minecraft:coal 1
+wait 1
+bot use 1024 301 1025 north
+wait 1
+bot inventory-click 30 shift-left
+wait 1
+bot expect slot 0 minecraft:air 0
+bot inventory-click 31 shift-left
+wait 1
+bot expect slot 0 minecraft:raw_iron 2
+bot expect slot 31 minecraft:air 0
+bot inventory-click 32 shift-left
+wait 1
+bot expect slot 32 minecraft:air 0
+bot inventory-close
+cmd clear tester minecraft:emerald 0
+# The initial emerald stack was consumed; the second remains after recipe removal.
+await 5 Found 2 matching item
+reject \[bot\] error:|panicked
+stop
