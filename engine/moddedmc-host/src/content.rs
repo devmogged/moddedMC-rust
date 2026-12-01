@@ -848,9 +848,7 @@ pub(crate) fn staged_item(reg: &crate::Staging<'_>, id: &str) -> bool {
 }
 
 pub(crate) fn known_item(reg: &crate::Staging<'_>, id: &str) -> bool {
-    if Item::from_registry_key(id).is_some_and(|item| item != &Item::AIR)
-        || staged_item(reg, id)
-    {
+    if Item::from_registry_key(id).is_some_and(|item| item != &Item::AIR) || staged_item(reg, id) {
         return true;
     }
     let pending = lock(&PENDING);
@@ -1427,15 +1425,24 @@ pub unsafe extern "C" fn bind_arrow_lifecycle(
     code::OK
 }
 
-unsafe extern "C" fn bind_arrow_post_hit(reg: Reg, item: Str, callback: abi::ArrowPostHitFn) -> i32 {
+unsafe extern "C" fn bind_arrow_post_hit(
+    reg: Reg,
+    item: Str,
+    callback: abi::ArrowPostHitFn,
+) -> i32 {
     // SAFETY: staging and item are borrowed for registration.
     let (staging, item) = unsafe { (native::staging(reg), item.str()) };
-    let Some(arrow) = staging.content_items.iter_mut()
+    let Some(arrow) = staging
+        .content_items
+        .iter_mut()
         .find(|entry| entry.id == item)
-        .and_then(|entry| entry.arrow.as_mut()) else {
+        .and_then(|entry| entry.arrow.as_mut())
+    else {
         return code::INVALID_DEFINITION;
     };
-    if arrow.post_hit.is_some() { return code::DUPLICATE_ID; }
+    if arrow.post_hit.is_some() {
+        return code::DUPLICATE_ID;
+    }
     arrow.post_hit = Some(callback);
     code::OK
 }
@@ -1496,11 +1503,21 @@ fn install_arrow_ammo(bindings: Vec<(String, ArrowRegistration)>) -> io::Result<
                         as Box<pumpkin_core::entity::projectile::arrow::ArrowImpact>
                 }),
                 post_hit: definition.post_hit.map(|callback| {
-                    Box::new(move |target: &dyn EntityBase, base_damage, breathes_underwater| {
-                        // SAFETY: target and the registered item identifier live for this call.
-                        let effects = unsafe { callback(Str::from(item.registry_key), ptr::from_ref(&target).cast(), base_damage, breathes_underwater) };
-                        (effects.bonus_damage, effects.blocking_item_damage)
-                    }) as Box<pumpkin_core::entity::projectile::arrow::ArrowPostHit>
+                    Box::new(
+                        move |target: &dyn EntityBase, base_damage, breathes_underwater| {
+                            // SAFETY: target and the registered item identifier live for this call.
+                            let effects = unsafe {
+                                callback(
+                                    Str::from(item.registry_key),
+                                    ptr::from_ref(&target).cast(),
+                                    base_damage,
+                                    breathes_underwater,
+                                )
+                            };
+                            (effects.bonus_damage, effects.blocking_item_damage)
+                        },
+                    )
+                        as Box<pumpkin_core::entity::projectile::arrow::ArrowPostHit>
                 }),
             },
         );

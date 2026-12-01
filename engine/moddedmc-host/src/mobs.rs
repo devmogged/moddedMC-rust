@@ -13,9 +13,9 @@ use pumpkin_core::{
     entity::mob::spawn::EntitySpawnReason,
     entity::{
         EntityBase,
+        ai::goal::breed::{EmbedderBreeding, install_embedder_breeding},
         attributes::ModifierOperation,
         sound_overrides::{MobSoundOverrides, SoundOverride},
-        ai::goal::breed::{EmbedderBreeding, install_embedder_breeding},
         r#type::{from_type, load_entity},
     },
     world::{
@@ -1925,7 +1925,9 @@ pub fn registered_kind(base: &dyn EntityBase) -> Option<&'static str> {
     registered_native_kind(base.get_entity())
 }
 
-pub(crate) fn registered_native_kind(entity: &pumpkin_core::entity::Entity) -> Option<&'static str> {
+pub(crate) fn registered_native_kind(
+    entity: &pumpkin_core::entity::Entity,
+) -> Option<&'static str> {
     let NbtTag::String(name) = entity.get_custom_data(NAMESPACE, TYPE_KEY)? else {
         return None;
     };

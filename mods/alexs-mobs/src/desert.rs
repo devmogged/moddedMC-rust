@@ -221,7 +221,12 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             controls: goal_control::MOVE | goal_control::LOOK,
         },
     )?;
-    for kind in [ROADRUNNER, super::pack2::CROCODILE, super::pack2::BEAR, super::pack2::CROW] {
+    for kind in [
+        ROADRUNNER,
+        super::pack2::CROCODILE,
+        super::pack2::BEAR,
+        super::pack2::CROW,
+    ] {
         ai.on_hurt(reg, kind, super::hurt_veto)?;
     }
     effects::require()

@@ -4,11 +4,11 @@ mod eggs;
 mod equipment;
 mod feeder;
 mod food;
+mod insects;
+mod jerboa;
 mod pack2;
 mod pack3;
-mod insects;
 mod pack5;
-mod jerboa;
 mod pack6_food;
 mod pack6_ingredients;
 mod pack6a;
@@ -471,7 +471,14 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
         Some(desert::ROADRUNNER) => !desert::roadrunner_immune(damage),
         Some(jerboa::JERBOA | pack6a::ENDERGRADE) => damage != "minecraft:fall",
         Some(pack6a::LOBSTER) => damage != "minecraft:dry_out",
-        Some(pack6a::SUNBIRD) => !matches!(damage, "minecraft:fall" | "minecraft:in_fire" | "minecraft:on_fire" | "minecraft:lava" | "minecraft:hot_floor"),
+        Some(pack6a::SUNBIRD) => !matches!(
+            damage,
+            "minecraft:fall"
+                | "minecraft:in_fire"
+                | "minecraft:on_fire"
+                | "minecraft:lava"
+                | "minecraft:hot_floor"
+        ),
         Some(pack5::TOAD | pack5::SERPENT) => !matches!(
             damage,
             "minecraft:in_fire" | "minecraft:on_fire" | "minecraft:lava" | "minecraft:hot_floor"
@@ -744,16 +751,39 @@ mod tests {
     #[test]
     fn goal_keys_are_unique_across_packs() {
         let keys = [
-            PANIC, RUNNING, desert::COMBAT, desert::FEATHERS, desert::CURL, desert::PRESENTATION,
-            food::TEMPT, desert::PREY_TARGET, desert::JERBOA_TARGET,
-            desert::RETALIATION_TARGET, desert::PLAYER_TARGET,
-            insects::ROACH_TICK, insects::FLY_TICK, feeder::SIP, feeder::COOLDOWNS,
-            pack3::EAT, pack3::PICK_UP_FOOD, pack6a::SUNBIRD_TICK,
-            pack6a::ENDERGRADE_TICK, pack6a_combat::TARGET, pack6a_combat::CIRCLE,
-            pack6a_combat::PINCH, pack6a_combat::ORCA_MELEE,
-            pack5::ANACONDA_MELEE, pack5::ANACONDA_PREY, pack5::ANACONDA_RETALIATION,
-            pack5::TOAD_TONGUE, pack5::TOAD_PREY, pack5::TOAD_RETALIATION,
-            pack5::KOMODO_BREED, pack5::KOMODO_SIT, pack5::KOMODO_FOLLOW, pack5::TOAD_LEAP,
+            PANIC,
+            RUNNING,
+            desert::COMBAT,
+            desert::FEATHERS,
+            desert::CURL,
+            desert::PRESENTATION,
+            food::TEMPT,
+            desert::PREY_TARGET,
+            desert::JERBOA_TARGET,
+            desert::RETALIATION_TARGET,
+            desert::PLAYER_TARGET,
+            insects::ROACH_TICK,
+            insects::FLY_TICK,
+            feeder::SIP,
+            feeder::COOLDOWNS,
+            pack3::EAT,
+            pack3::PICK_UP_FOOD,
+            pack6a::SUNBIRD_TICK,
+            pack6a::ENDERGRADE_TICK,
+            pack6a_combat::TARGET,
+            pack6a_combat::CIRCLE,
+            pack6a_combat::PINCH,
+            pack6a_combat::ORCA_MELEE,
+            pack5::ANACONDA_MELEE,
+            pack5::ANACONDA_PREY,
+            pack5::ANACONDA_RETALIATION,
+            pack5::TOAD_TONGUE,
+            pack5::TOAD_PREY,
+            pack5::TOAD_RETALIATION,
+            pack5::KOMODO_BREED,
+            pack5::KOMODO_SIT,
+            pack5::KOMODO_FOLLOW,
+            pack5::TOAD_LEAP,
         ];
         let unique: std::collections::HashSet<_> = keys.into_iter().collect();
         assert_eq!(unique.len(), keys.len());
