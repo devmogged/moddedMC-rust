@@ -175,7 +175,7 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>) {
     };
     let flee = 100 + super::random(5) as i64;
     let direct = mobs.last_hurt_by_mob(mob).is_some();
-    let cooldown = |animal, duration| {
+    let cooldown = |animal: Entity<'_>, duration| {
         save(
             animal,
             REVENGE,
