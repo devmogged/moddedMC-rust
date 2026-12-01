@@ -1,7 +1,7 @@
 //! Released Fabric Controller's receive-only external FE storage. The network
 //! consumption policy is separate from the external capability.
 use crate::{
-    RUNTIME, Role, current_block,
+    RUNTIME, Runtime, blocks,
     settings::{self, Compound, Settings},
 };
 use fastnbt::Value;
@@ -13,6 +13,8 @@ use moddedmc_api::{
 use std::sync::OnceLock;
 
 const DEFAULT_CAPACITY: i64 = 1000;
+const CONTROLLER: &str = "refinedstorage:controller";
+const CREATIVE: &str = "refinedstorage:creative_controller";
 static CAPACITY: OnceLock<i64> = OnceLock::new();
 
 fn parse_capacity(text: &str) -> Result<i64, String> {
@@ -90,12 +92,31 @@ impl Settings for Buffer {
     }
 }
 
+fn ordinary_state(api: Runtime, state: u32) -> bool {
+    blocks::kind(api.content, state).is_some_and(|(definition, _)| definition.id == CONTROLLER)
+}
+
+/// Source CreativeEnergyStorage is infinite and does not expose an external
+/// capability. Keep its energy independent of any ordinary-controller NBT.
+pub fn status(api: Runtime, world: World<'_>, site: Pos) -> Option<(i64, i64)> {
+    let before = world.entity_snapshot(site)?;
+    let (definition, _) = blocks::kind(api.content, before.state)?;
+    match definition.id {
+        CREATIVE => Some((i64::MAX, i64::MAX)),
+        CONTROLLER => {
+            let buffer = Buffer::decode(&fastnbt::from_bytes(&before.nbt).ok()?)?;
+            Some((buffer.stored, buffer.capacity))
+        }
+        _ => None,
+    }
+}
+
 fn access(world: World<'_>, site: Pos, face: u8) -> u8 {
     if face < 6
-        && RUNTIME
-            .get()
-            .copied()
-            .is_some_and(|api| current_block(api, world, site, Role::Controller))
+        && RUNTIME.get().copied().is_some_and(|api| {
+            let mut state = [moddedmc_api::content::UNLOADED_STATE];
+            world.read(&[site], &mut state) && ordinary_state(api, state[0])
+        })
     {
         RECEIVE
     } else {
@@ -126,7 +147,12 @@ fn transfer(
     else {
         return 0;
     };
-    if world.compare_entity(site, &before, &replacement) {
+    if RUNTIME
+        .get()
+        .copied()
+        .is_some_and(|api| ordinary_state(api, before.state))
+        && world.compare_entity(site, &before, &replacement)
+    {
         accepted
     } else {
         0
@@ -137,7 +163,7 @@ fn transfer(
 /// pack Create is registered eagerly as a dependency of its add-ons.
 pub fn register() -> Result<(), RegistrationError> {
     if let Ok(service) = stationary_energy::require() {
-        if !service.declare("refinedstorage:controller", access, transfer) {
+        if !service.declare(CONTROLLER, access, transfer) {
             return Err(RegistrationError::InvalidDefinition);
         }
         moddedmc_api::info("refinedstorage: stationary controller FE endpoint registered");
