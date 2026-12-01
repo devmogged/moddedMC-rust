@@ -30,13 +30,21 @@ const BITE_DURATION: u64 = 17;
 const BITE_COOLDOWN: u64 = 12;
 
 type Point = [f64; 3];
-type GroupKey = (i32, i32);
+type Uuid = [u8; 16];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct GroupKey {
+    dimension: &'static str,
+    leader: Uuid,
+    target: Uuid,
+}
 
 #[derive(Default)]
 struct Brain {
     last_hurt: Option<i32>,
     next_scan: u64,
     group: Option<GroupKey>,
+    formation_leader: Option<Uuid>,
     bite: Option<Bite>,
     ready: u64,
     teleport_ready: u64,
@@ -222,7 +230,7 @@ struct Run {
 #[derive(Default)]
 struct Group {
     members: Vec<i32>,
-    member_seen: HashMap<i32, u64>,
+    next_membership_refresh: u64,
     runs: HashMap<i32, Run>,
     next_attack: u64,
     next_slot: usize,
@@ -248,6 +256,7 @@ pub fn debug_snapshot(mob: Entity<'_>) -> serde_json::Value {
         return serde_json::Value::Null;
     };
     let now = moddedmc_api::tick_count();
+    let group = brain.group.and_then(|key| state.groups.get(&key));
     serde_json::json!({
         "ability":brain.bite.map(|_|"bite"),"age":brain.bite.map(|bite| now.saturating_sub(bite.start)),
         "cooldowns":{"bite":brain.ready.saturating_sub(now),"teleport":brain.teleport_ready.saturating_sub(now)},
@@ -259,6 +268,9 @@ pub fn debug_snapshot(mob: Entity<'_>) -> serde_json::Value {
         }),
         "move_refresh":brain.movement.map(|m| m.refresh_at.saturating_sub(now)),
         "waypoint":brain.movement.map(|m| m.waypoint),
+        "formation_slot":group.map(|g| g.formation(mob.id()).0),
+        "formation_size":group.map(|g| g.formation(mob.id()).1),
+        "attack_reserved":group.is_some_and(|g| g.runs.contains_key(&mob.id())),
         "projectile_route":brain.movement.map_or("none", |m| match m.mode {
             MovementMode::Projectile(_, true) => "tracking",
             MovementMode::Projectile(_, false) => "pathing",
@@ -289,6 +301,13 @@ fn follow_range_squared(attribute: Option<f64>) -> f64 {
 }
 fn radial(angle: f64) -> Point {
     [angle.cos(), 0.0, angle.sin()]
+}
+
+fn formation_tick(world: World<'_>) -> u64 {
+    world
+        .game_time()
+        .and_then(|time| u64::try_from(time).ok())
+        .unwrap_or_else(tick_count)
 }
 
 const CLOAK_DATA: &str = "saintsdragons:nulljaw_cloak";
@@ -630,32 +649,25 @@ fn visible(world: World<'_>, mob: Entity<'_>, from: Point, to: Point) -> bool {
         .is_some_and(|(block, _)| block.is_none())
 }
 
-fn leave(s: &mut State, id: i32) {
+fn leave(s: &mut State, id: i32, now: u64) {
     if let Some(key) = s.brains.entry(id).or_default().group.take()
         && let Some(group) = s.groups.get_mut(&key)
+        && group.remove_member(id, now)
     {
-        group.members.retain(|&member| member != id);
-        group.member_seen.remove(&id);
-        if group.runs.remove(&id).is_some() && group.runs.is_empty() {
-            group.next_attack = tick_count() + 32 + group.members.len().max(1) as u64 * 5;
-        }
+        s.groups.remove(&key);
     }
 }
 
-fn assign(s: &mut State, id: i32, key: GroupKey) {
-    if s.brains.entry(id).or_default().group == Some(key) {
-        return;
+fn assign(s: &mut State, id: i32, key: GroupKey, now: u64) -> &mut Group {
+    if s.brains.entry(id).or_default().group != Some(key) {
+        leave(s, id, now);
+        s.brains.entry(id).or_default().group = Some(key);
     }
-    leave(s, id);
-    s.brains.entry(id).or_default().group = Some(key);
-    let group = s.groups.entry(key).or_insert_with(|| Group {
-        next_attack: tick_count() + 20,
+    s.groups.entry(key).or_insert_with(|| Group {
+        next_attack: now + 20,
+        seen: now,
         ..Group::default()
-    });
-    if !group.members.contains(&id) {
-        group.members.push(id);
-    }
-    group.member_seen.insert(id, tick_count());
+    })
 }
 
 /// Nulljaw.alertNearbyNulljaws: a wild dragon alerts squads of at most four;
@@ -695,10 +707,14 @@ fn retaliate(world: World<'_>, mob: Entity<'_>, attacker: i32, at: Point) {
     }
     responders.sort_unstable();
     for squad in responders.chunks(4) {
-        let key = (crate::nulljaw_pack::combat_leader(world, squad), attacker);
+        let leader_id = crate::nulljaw_pack::combat_leader(world, squad);
+        let leader = squad
+            .iter()
+            .find(|(_, id)| *id == leader_id)
+            .map_or(squad[0].0, |(uuid, _)| *uuid);
         for &(_, id) in squad {
             entities.with_entity(world, id, |e| ai.set_target(world, e, Some(attacker)));
-            state(|s| assign(s, id, key));
+            brain(id, |b| b.formation_leader = Some(leader));
         }
     }
 }
@@ -757,7 +773,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             return false;
         }
         ai.set_target(world, mob, None);
-        state(|s| leave(s, mob.id()));
+        state(|s| leave(s, mob.id(), formation_tick(world)));
     }
     let now = tick_count();
     if !brain(mob.id(), |b| {
@@ -792,6 +808,37 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 impl Group {
+    fn needs_refresh(&self, requester: i32, now: u64) -> bool {
+        now >= self.next_membership_refresh || !self.members.contains(&requester)
+    }
+
+    fn replace_members(&mut self, mut candidates: Vec<(Uuid, i32)>, now: u64) {
+        let was_empty = self.members.is_empty();
+        candidates.sort_unstable();
+        candidates.dedup_by_key(|(uuid, _)| *uuid);
+        self.members = candidates.into_iter().take(4).map(|(_, id)| id).collect();
+        self.runs.retain(|id, _| self.members.contains(id));
+        self.next_membership_refresh = now + 10;
+        if was_empty && self.members.len() == 1 {
+            self.next_attack = now;
+        }
+    }
+
+    fn formation(&self, id: i32) -> (usize, usize) {
+        self.members
+            .iter()
+            .position(|&m| m == id)
+            .map_or((0, 1), |slot| (slot, self.members.len()))
+    }
+
+    fn remove_member(&mut self, id: i32, now: u64) -> bool {
+        self.members.retain(|&member| member != id);
+        if self.runs.remove(&id).is_some() && self.runs.is_empty() {
+            self.next_attack = now + 32 + self.members.len().max(1) as u64 * 5;
+        }
+        self.members.is_empty()
+    }
+
     fn directive(
         &mut self,
         id: i32,
@@ -802,8 +849,9 @@ impl Group {
     ) -> (Phase, Point, bool) {
         self.seen = now;
         let count = self.members.len().max(1);
-        let slot = self.members.iter().position(|&m| m == id).unwrap_or(0);
-        let slot_angle = |n: usize| angle + n as f64 * std::f64::consts::TAU / count as f64;
+        let (slot, formation_size) = self.formation(id);
+        let slot_angle =
+            |n: usize, size: usize| angle + n as f64 * std::f64::consts::TAU / size as f64;
         if self.runs.is_empty() && now >= self.next_attack {
             let primary = self.next_slot % count;
             self.next_slot += 1;
@@ -814,7 +862,7 @@ impl Group {
                         Run {
                             phase: Phase::Stage,
                             start: now + delay,
-                            direction: radial(slot_angle(n)),
+                            direction: radial(slot_angle(n, count)),
                             bite: None,
                             exit: None,
                         },
@@ -872,7 +920,10 @@ impl Group {
         let point = flight::add(
             flight::add(
                 center,
-                scale(radial(slot_angle(slot)), 8.5 + (slot % 2) as f64 * 1.25),
+                scale(
+                    radial(slot_angle(slot, formation_size)),
+                    8.5 + (slot % 2) as f64 * 1.25,
+                ),
             ),
             [0.0, height, 0.0],
         );
@@ -1195,7 +1246,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             false
         }
         goal_phase::STOP => {
-            state(|s| leave(s, mob.id()));
+            state(|s| leave(s, mob.id(), formation_tick(world)));
             brain(mob.id(), |b| {
                 b.projectile_track = ProjectileTrack::default()
             });
@@ -1205,7 +1256,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         goal_phase::TICK => {
             if let Some(id) = bullet {
-                state(|s| leave(s, mob.id()));
+                state(|s| leave(s, mob.id(), formation_tick(world)));
                 if let Some(Some((v, body))) =
                     entities.with_entity(world, id, |e| Some((e.view()?, e.body()?)))
                 {
@@ -1272,6 +1323,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 }
             });
             let Some((id, v, body)) = target else {
+                state(|s| leave(s, mob.id(), formation_tick(world)));
                 stop_flight(mob);
                 return false;
             };
@@ -1279,44 +1331,71 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 scale(flight::add(body.min, body.max), 0.5),
                 scale(v.motion, 2.0),
             );
-            let reverse = entities
-                .with_entity(world, id, |e| mobs.uuid(e))
-                .flatten()
-                .is_some_and(|uuid| uuid[15] & 1 != 0);
-            let (key, mode, waypoint, may_bite) = state(|s| {
-                s.groups
-                    .retain(|_, g| now.saturating_sub(g.seen) <= 200 || g.seen == 0);
-                let key = s
-                    .brains
-                    .entry(mob.id())
-                    .or_default()
-                    .group
-                    .filter(|k| k.1 == id)
-                    .unwrap_or((mob.id(), id));
-                if !s.groups.contains_key(&key) {
-                    s.brains.entry(mob.id()).or_default().group = None;
+            let (Some(dimension), Some(own_uuid), Some(target_uuid)) = (
+                world.dimension_id(),
+                mobs.uuid(mob),
+                entities.with_entity(world, id, |e| mobs.uuid(e)).flatten(),
+            ) else {
+                stop_flight(mob);
+                return false;
+            };
+            let leader = brain(mob.id(), |b| *b.formation_leader.get_or_insert(own_uuid));
+            let key = GroupKey {
+                dimension,
+                leader,
+                target: target_uuid,
+            };
+            let formation_now = formation_tick(world);
+            let refresh = state(|s| {
+                if formation_now.is_multiple_of(100) {
+                    s.groups.retain(|k, g| {
+                        k.dimension != dimension || formation_now.saturating_sub(g.seen) <= 200
+                    });
                 }
-                assign(s, mob.id(), key);
-                let group = s.groups.get_mut(&key).expect("assigned group");
-                group.member_seen.insert(mob.id(), now);
-                // Members whose goals stopped ticking (unloaded or dead) cannot reserve a wave.
-                group.members.retain(|id| {
-                    group
-                        .member_seen
-                        .get(id)
-                        .is_some_and(|seen| now.saturating_sub(*seen) <= 20)
-                });
-                group.runs.retain(|id, _| group.members.contains(id));
-                if !group.members.contains(&mob.id()) {
-                    group.members.push(mob.id());
+                assign(s, mob.id(), key, formation_now).needs_refresh(mob.id(), formation_now)
+            });
+            // Java refreshes membership around the target, independently of
+            // whether each other member's tactical goal has ticked yet.
+            let candidates = refresh.then(|| {
+                let radius = mob
+                    .attribute_value("minecraft:follow_range")
+                    .unwrap_or(FOLLOW)
+                    .max(28.0);
+                let mut candidates = vec![(own_uuid, mob.id())];
+                for member in entities.entities_in(
+                    world,
+                    body.min.map(|x| x - radius),
+                    body.max.map(|x| x + radius),
+                    mob.id(),
+                ) {
+                    let same_leader = state(|s| {
+                        s.brains.get(&member).and_then(|b| b.formation_leader) == Some(leader)
+                    });
+                    if same_leader
+                        && let Some(Some(uuid)) = entities.with_entity(world, member, |e| {
+                            (mobs.kind(e) == Some(KIND)
+                                && e.flags() & ENTITY_ALIVE != 0
+                                && !crate::eggs::is_juvenile(e)
+                                && mobs.passengers(e).is_empty()
+                                && ai.target(e) == Some(id))
+                            .then(|| mobs.uuid(e))
+                            .flatten()
+                        })
+                    {
+                        candidates.push((uuid, member));
+                    }
                 }
-                if group.members.len() == 1 && group.seen == 0 {
-                    group.next_attack = now;
+                candidates
+            });
+            let (mode, waypoint, may_bite) = state(|s| {
+                let group = assign(s, mob.id(), key, formation_now);
+                if let Some(candidates) = candidates {
+                    group.replace_members(candidates, formation_now);
                 }
-                let angle = now as f64 * 0.035 * if reverse { -1.0 } else { 1.0 };
-                let (mode, waypoint, may_bite) =
-                    group.directive(mob.id(), now, view.position, center, angle);
-                (key, mode, waypoint, may_bite)
+                let angle = formation_now as f64
+                    * 0.035
+                    * if target_uuid[15] & 1 != 0 { -1.0 } else { 1.0 };
+                group.directive(mob.id(), formation_now, view.position, center, angle)
             });
             if may_bite
                 && distance2(view.position, v.position)
@@ -1340,7 +1419,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         .get_mut(&key)
                         .and_then(|g| g.runs.get_mut(&mob.id()))
                     {
-                        run.bite = Some(now);
+                        run.bite = Some(formation_now);
                     }
                 });
             }
@@ -1556,5 +1635,69 @@ mod tests {
         );
         group.runs.get_mut(&1).unwrap().bite = Some(11);
         assert_eq!(group.directive(1, 18, center, center, 0.0).0, Phase::Egress);
+    }
+    #[test]
+    fn formation_refresh_uses_uuid_slots_warmup_and_live_membership() {
+        let mut group = Group {
+            next_attack: 120,
+            ..Group::default()
+        };
+        let center = [0.0; 3];
+        let candidates = vec![
+            ([4; 16], 14),
+            ([2; 16], 12),
+            ([5; 16], 15),
+            ([1; 16], 11),
+            ([3; 16], 13),
+        ];
+        group.replace_members(candidates, 100);
+        assert_eq!(group.members, [11, 12, 13, 14]);
+        assert_eq!(group.formation(13), (2, 4));
+        assert_eq!(group.formation(15), (0, 1));
+        assert!(!group.needs_refresh(13, 109));
+        assert!(group.needs_refresh(13, 110));
+        assert!(group.needs_refresh(15, 101));
+        assert_eq!(
+            group.directive(11, 119, [10.0, 3.5, 0.0], center, 0.0).0,
+            Phase::Orbit
+        );
+        assert_eq!(
+            group.directive(11, 120, [10.0, 3.5, 0.0], center, 0.0).0,
+            Phase::Dive
+        );
+        assert!(group.runs.contains_key(&13));
+        assert_eq!(
+            group.directive(13, 125, [-10.0, 3.5, 0.0], center, 0.0).0,
+            Phase::Orbit
+        );
+        group.replace_members(vec![([1; 16], 11), ([2; 16], 12)], 130);
+        assert!(!group.runs.contains_key(&13));
+        assert!(!group.remove_member(11, 131));
+        assert_eq!(group.next_attack, 168);
+        assert!(group.remove_member(12, 132));
+        let mut solo = Group {
+            next_attack: 220,
+            ..Group::default()
+        };
+        solo.replace_members(vec![([1; 16], 11)], 200);
+        assert_eq!(solo.next_attack, 200);
+    }
+    #[test]
+    fn attack_run_uses_exact_timeouts_and_keeps_committed_exit() {
+        let mut group = Group {
+            members: vec![1],
+            ..Group::default()
+        };
+        let center = [0.0; 3];
+        let far = [30.0, 30.0, 30.0];
+        assert_eq!(group.directive(1, 10, far, center, 0.0).0, Phase::Stage);
+        assert_eq!(group.directive(1, 64, far, center, 0.0).0, Phase::Stage);
+        assert_eq!(group.directive(1, 65, far, center, 0.0).0, Phase::Dive);
+        assert_eq!(group.directive(1, 99, far, center, 0.0).0, Phase::Dive);
+        let exit = group.directive(1, 100, far, center, 0.0);
+        assert_eq!(exit, (Phase::Egress, [-11.0, 3.0, 0.0], false));
+        assert_eq!(group.directive(1, 154, far, [5.0, 0.0, 0.0], 1.0), exit);
+        assert_eq!(group.directive(1, 155, far, center, 0.0).0, Phase::Orbit);
+        assert_eq!(group.next_attack, 192);
     }
 }

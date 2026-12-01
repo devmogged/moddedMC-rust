@@ -1,0 +1,45 @@
+# A retaliation pack must continue attacking after losing the original victim.
+mods target\mods\saints-dragons-roosts\saints-dragons.mmc
+start
+botstart tester
+await 60 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty normal
+cmd tp tester 1029.5 121 1033.5
+cmd forceload add 1007 1007 1051 1057
+wait 12
+cmd fill 1007 119 1007 1051 119 1057 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1007 120 1007 1051 127 1057 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 1007 128 1007 1051 135 1057 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd saintsdragons spawn nulljaw 1019 121 1021
+await 30 saintsdragons:nulljaw: spawned
+cmd tag @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}},limit=1] add formation_victim
+await 10 Added tag
+cmd saintsdragons spawn nulljaw 1023 121 1021
+await 30 saintsdragons:nulljaw: spawned
+cmd saintsdragons spawn nulljaw 1027 121 1021
+await 30 saintsdragons:nulljaw: spawned
+cmd saintsdragons spawn nulljaw 1031 121 1021
+await 30 saintsdragons:nulljaw: spawned
+cmd tag @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}},tag=!formation_victim] add formation_survivor
+await-cmd 10 ^Test passed\. Count: 3$ && execute if entity @e[tag=formation_survivor]
+cmd summon minecraft:ravager 1025.5 120 1037.5 {NoAI:1b,Tags:["formation_target"]}
+await-cmd 10 Ravager has the following entity data: 100\.0f && data get entity @e[tag=formation_target,limit=1] Health
+cmd damage @e[tag=formation_victim,limit=1] 1 minecraft:mob_attack by @e[tag=formation_target,limit=1]
+cmd kill @e[tag=formation_victim,limit=1]
+# Verify the initial victim is gone before the surviving pack damages the target.
+await-cmd 10 ^Test passed$ && execute unless entity @e[tag=formation_victim]
+await-cmd 10 Ravager has the following entity data: 100\.0f && data get entity @e[tag=formation_target,limit=1] Health
+await-cmd 35 Ravager has the following entity data: (?:[0-9]{1,2})(?:\.[0-9]+)?f && data get entity @e[tag=formation_target,limit=1] Health
+await-cmd 10 ^Test passed\. Count: 3$ && execute if entity @e[tag=formation_survivor]
+# Exact tick boundaries are deterministic unit fixtures in combat_nulljaw.rs;
+# companion dragonvision exposes phase, formation_slot, formation_size,
+# attack_reserved, move_refresh and waypoint for the Java trace comparison.
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop
