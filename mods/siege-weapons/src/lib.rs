@@ -1509,14 +1509,8 @@ fn tick_projectile(
             }
             return true;
         }
-        if hurt != Some(true) {
+        if !projectile.record_entity_contact(target_id, hurt) {
             continue;
-        }
-        let _ = projectile.mark_hit(target_id);
-        if projectile.ammunition == Ammunition::BallistaBolt {
-            projectile.hit_count = projectile.hit_count.saturating_add(1);
-        } else {
-            let _ = projectile.damage_for_next_hit();
         }
         if projectile.hit_count >= 64
             || (projectile.ammunition == Ammunition::BallistaBolt && projectile.hit_count >= 2)

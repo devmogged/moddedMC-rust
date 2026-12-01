@@ -923,6 +923,24 @@ impl Projectile {
         damage
     }
 
+    /// Catapult hits halve damage and explosion power even when hurt returns
+    /// false. A missing target/owner call is not a contact; rejected bolts
+    /// instead bounce without spending their pierce budget.
+    pub fn record_entity_contact(&mut self, uuid: [u8; 16], hurt: Option<bool>) -> bool {
+        if hurt.is_none()
+            || (self.ammunition == Ammunition::BallistaBolt && hurt != Some(true))
+            || !self.mark_hit(uuid)
+        {
+            return false;
+        }
+        if self.ammunition == Ammunition::BallistaBolt {
+            self.hit_count = self.hit_count.saturating_add(1);
+        } else {
+            let _ = self.damage_for_next_hit();
+        }
+        true
+    }
+
     pub fn mark_hit(&mut self, uuid: [u8; 16]) -> bool {
         if uuid == [0; 16] || self.hit_entities.len() >= 64 || self.hit_entities.contains(&uuid) {
             return false;
@@ -1444,6 +1462,49 @@ mod tests {
         assert!(projectile.advance(false));
         assert_eq!(projectile.position, [18.5, 6.0, 0.0]);
         assert_eq!(projectile.age, 2);
+    }
+
+    #[test]
+    fn rejected_catapult_contact_decays_damage_once_even_after_restart() {
+        let shot = Shot {
+            ammunition: Ammunition::Cobble,
+            origin: [0.0; 3],
+            velocity: [3.0, 0.0, 0.0],
+            owner: OWNER,
+            team_owner: OWNER,
+            pellet_index: 0,
+            pellet_count: 1,
+        };
+        for ammunition in [
+            Ammunition::Cobble,
+            Ammunition::Cluster,
+            Ammunition::FirePot,
+            Ammunition::ExplosivePot,
+        ] {
+            let mut projectile = Projectile::new(Shot { ammunition, ..shot }).unwrap();
+            assert!(!projectile.record_entity_contact([8; 16], None));
+            assert_eq!(projectile.damage, ammunition.damage());
+            assert!(projectile.record_entity_contact([8; 16], Some(false)));
+            let mut restored = Projectile::decode(&projectile.encode().unwrap()).unwrap();
+            assert_eq!(restored.damage, ammunition.damage() * 0.5);
+            assert_eq!(restored.blast_power, ammunition.blast_power() * 0.5);
+            assert_eq!(restored.hit_count, 1);
+            assert!(!restored.record_entity_contact([8; 16], Some(false)));
+            assert!(restored.record_entity_contact([9; 16], Some(true)));
+            assert_eq!(restored.damage, ammunition.damage() * 0.25);
+            assert_eq!(restored.blast_power, ammunition.blast_power() * 0.25);
+            assert_eq!(restored.hit_count, 2);
+        }
+        let mut bolt = Projectile::new(Shot {
+            ammunition: Ammunition::BallistaBolt,
+            ..shot
+        })
+        .unwrap();
+        assert!(!bolt.record_entity_contact([8; 16], Some(false)));
+        assert!(bolt.hit_entities.is_empty());
+        assert_eq!(bolt.hit_count, 0);
+        assert!(bolt.record_entity_contact([9; 16], Some(true)));
+        assert_eq!(bolt.hit_count, 1);
     }
 
     #[test]
