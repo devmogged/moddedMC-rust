@@ -49,6 +49,7 @@ struct Contact {
     checked: u64,
     seen: u64,
     at: [f64; 3],
+    center: [f64; 3],
     awareness: f64,
     clear: bool,
     recognized: bool,
@@ -160,6 +161,26 @@ struct Memory {
 }
 
 impl Memory {
+    /// DragonTargetMemory.observeVisible uses the center at the actual
+    /// sighting. Reusing a cached ray must not refresh a hidden target's
+    /// position, sight timestamp or investigation lifetime.
+    fn record_sight(&mut self, uuid: [u8; 16], contact: Contact) {
+        if self.last_sight == Some((uuid, contact.seen)) {
+            return;
+        }
+        self.last_sight = Some((uuid, contact.seen));
+        self.track = Some(Track {
+            source: Some(uuid),
+            at: contact.center,
+            kind: None,
+            observed: contact.seen,
+            expires: contact.seen + 240,
+            confidence: 1.0,
+            hostile: true,
+            assess_until: contact.seen,
+        });
+    }
+
     fn clear_combat(&mut self) {
         self.last_sight = None;
         self.heard_target = None;
@@ -779,6 +800,7 @@ fn sample_contact(
     contact.clear = seen.is_some();
     if let Some(at) = seen {
         contact.at = at;
+        contact.center = center;
         contact.seen = now;
         let delta = flight::offset(at, origin);
         let d = flight::length_squared(delta).sqrt();
@@ -1479,28 +1501,12 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     if let Some(id) = ai_api.target(mob) {
         let observation = entities
             .with_entity(world, id, |target| {
-                Some((
-                    mobs.uuid(target)?,
-                    target.view()?.position,
-                    visible(world, mob, target),
-                ))
+                Some((mobs.uuid(target)?, visual_contact(mob, target)))
             })
             .flatten();
-        if let Some((uuid, at, true)) = observation {
-            memory(mob.id(), |m| {
-                m.last_sight = Some((uuid, now));
-                m.track = Some(Track {
-                    source: Some(uuid),
-                    at,
-                    kind: None,
-                    observed: now,
-                    expires: now + 240,
-                    confidence: 1.0,
-                    hostile: true,
-                    assess_until: now,
-                })
-            });
-        } else if observation.is_some_and(|(uuid, _, _)| {
+        if let Some((uuid, Some(contact))) = observation {
+            memory(mob.id(), |m| m.record_sight(uuid, contact));
+        } else if observation.is_some_and(|(uuid, _)| {
             memory(mob.id(), |m| {
                 m.track.is_some_and(|t| t.hostile && t.source == Some(uuid))
                     && !m.last_sight.is_some_and(|(seen, tick)| seen == uuid && now.saturating_sub(tick) < 8)
@@ -2166,6 +2172,40 @@ fn swept_catch(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cached_visibility_does_not_refresh_last_sighting() {
+        let uuid = [2; 16];
+        let mut m = Memory::default();
+        let contact = Contact {
+            seen: 10,
+            at: [2.0, 4.0, 6.0],
+            center: [2.0, 3.0, 6.0],
+            ..Default::default()
+        };
+        m.record_sight(uuid, contact);
+        let track = m.track.unwrap();
+        assert_eq!(track.at, contact.center);
+        assert_eq!(track.expires, 250);
+        // A newer sound observation can update the track between vision samples.
+        let mut heard = track;
+        heard.observed = 12;
+        heard.at = [8.0, 3.0, 6.0];
+        m.track = Some(heard);
+        m.record_sight(uuid, contact);
+        assert_eq!(m.last_sight, Some((uuid, 10)));
+        assert_eq!(m.track.unwrap().at, heard.at);
+        m.record_sight(
+            uuid,
+            Contact {
+                seen: 14,
+                ..contact
+            },
+        );
+        assert_eq!(m.last_sight, Some((uuid, 14)));
+        assert_eq!(m.track.unwrap().at, contact.center);
+        assert_eq!(m.track.unwrap().expires, 254);
+    }
+
     #[test]
     fn rider_handoff_discards_pursuit_but_keeps_consumed_owner_events() {
         let source = [2; 16];

@@ -579,6 +579,13 @@ passenger admission; restoration when another passenger occupies seat zero
 and exact collision-safe dismount placement still need host/Java oracle
 verification. The new reconnect case is pending coordinator execution.
 
+Shared perception retains the bounding-box center and time of the actual
+clear vision sample (release `DragonTargetMemory.observeVisible`); a cached
+contact no longer refreshes the last-known position or overwrites newer
+hearing evidence. The [sensing scenario](../tests/scenarios/p2-senses.txt)
+also exercises overlapping invisibility and occlusion before reacquisition.
+The new regression unit and scenario are pending coordinator execution.
+
 Nulljaw juveniles accept chorus fruit, with a one-in-five wild taming roll and
 no wild feeding cooldown or hunger reward. Once tame, chorus fruit advances
 growth by 2,400 ticks and adds 10 hunger; raw moop stunts growth for the owner.
