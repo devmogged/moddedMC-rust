@@ -1563,31 +1563,12 @@ fn tick_projectile(
         min,
         max,
         actor.entity.id(),
-        ENTITY_NO_PHYSICS | ENTITY_PUSH_IGNORED,
+        ENTITY_NO_PHYSICS,
     );
-    let dimension = world.dimension_id().unwrap_or("minecraft:overworld");
-    let machine_hits = machine_hits(
-        &MACHINE_CACHE
-            .get_or_init(|| Mutex::new(BTreeMap::new()))
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()),
-        dimension,
-        projectile,
-        previous,
-        end,
-        block_t,
-    );
-    let mut hits = machine_hits
-        .into_iter()
-        .filter(|(_, uuid, _)| runtime.apis.mobs.by_uuid(world, uuid).is_some())
-        .map(|(t, uuid, key)| (t, uuid, ProjectileTarget::Machine(key)))
-        .collect::<Vec<_>>();
+    let mut hits = Vec::new();
     for id in ids {
         if let Some(Some((t, target_id))) = runtime.apis.entities.with_entity(world, id, |target| {
-            let view = target.view()?;
-            if view.kind & (ENTITY_PLAYER | ENTITY_LIVING) == 0
-                || target.flags() & ENTITY_ALIVE == 0
-            {
+            if target.flags() & ENTITY_ALIVE == 0 {
                 return None;
             }
             if !runtime.apis.effects.projectile_can_hit(
@@ -1603,29 +1584,27 @@ fn tick_projectile(
                 .mobs
                 .uuid(target)
                 .unwrap_or_else(|| (target.id() as u128).to_le_bytes());
-            if projectile.is_launch_crew(target_id) || projectile.hit_entities.contains(&target_id)
-            {
-                return None;
-            }
             let body = target.body()?;
-            let t = segment_aabb_hit(previous, end, body.min, body.max, 0.15)?;
-            (t < block_t).then_some((t, target_id))
+            let t = target_hit(
+                projectile,
+                target_id,
+                target.type_id() == "minecraft:interaction",
+                previous,
+                end,
+                body,
+                block_t,
+            )?;
+            Some((t, target_id))
         }) {
-            hits.push((t, target_id, ProjectileTarget::Living(id)));
+            hits.push((t, target_id, id));
         }
     }
     // Collision order must depend on geometry, not the host's entity iteration order.
     hits.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-    for (fraction, target_id, target) in hits {
+    for (fraction, target_id, target_entity) in hits {
         // Both release entity-hit overrides return early when their owner
         // cannot be resolved. This also applies to nonliving siege targets.
         let Some(shooter) = causing else { break };
-        let Some(target_entity) = (match &target {
-            ProjectileTarget::Machine(_) => runtime.apis.mobs.by_uuid(world, &target_id),
-            ProjectileTarget::Living(id) => Some(*id),
-        }) else {
-            continue;
-        };
         if !runtime
             .apis
             .effects
@@ -1639,30 +1618,25 @@ fn tick_projectile(
         } else {
             "minecraft:mob_projectile"
         };
-        let hurt = match target {
-            ProjectileTarget::Machine(key) => {
-                damage_machine_direct(runtime, world, &key, damage).then_some(true)
-            }
-            ProjectileTarget::Living(id) => runtime
-                .apis
-                .entities
-                .with_entity(world, shooter, |owner| {
-                    runtime
-                        .apis
-                        .entities
-                        .with_entity(world, id, |target| {
-                            runtime.apis.mobs.hurt_from(
-                                target,
-                                actor.entity,
-                                owner,
-                                damage_type,
-                                damage,
-                            )
-                        })
-                        .flatten()
-                })
-                .flatten(),
-        };
+        let hurt = runtime
+            .apis
+            .entities
+            .with_entity(world, shooter, |owner| {
+                runtime
+                    .apis
+                    .entities
+                    .with_entity(world, target_entity, |target| {
+                        runtime.apis.mobs.hurt_from(
+                            target,
+                            actor.entity,
+                            owner,
+                            damage_type,
+                            damage,
+                        )
+                    })
+                    .flatten()
+            })
+            .flatten();
         if hurt == Some(false) && projectile.ammunition == Ammunition::BallistaBolt {
             if !projectile.bounce(previous, incoming, fraction) {
                 if let Some(stack) = bolt_stack() {
@@ -1910,23 +1884,12 @@ fn projectile_impact(
             .apis
             .mobs
             .by_uuid(world, &projectile.causing_owner());
-        if !runtime.apis.effects.mob_explosion(
+        let _ = runtime.apis.effects.mob_explosion(
             world,
             center,
             projectile.blast_power,
             projectile.ammunition == Ammunition::FirePot,
             causing,
-        ) {
-            return;
-        }
-        // shortcut: interaction-carrier weapons still have separate health until native
-        // actor combat is integrated.
-        damage_nearby_machines(
-            runtime,
-            world,
-            center,
-            projectile.blast_power,
-            projectile.blast_power,
         );
     }
 }
@@ -2030,104 +1993,22 @@ fn ignite_area(runtime: Runtime, world: World<'_>, center: Pos, radius: u8) {
     }
 }
 
-fn damage_nearby_machines(
-    runtime: Runtime,
-    world: World<'_>,
-    center: [f64; 3],
-    damage: f32,
-    radius: f32,
-) {
-    let mut records = cache_snapshot();
-    let dimension = world.dimension_id().unwrap_or("minecraft:overworld");
-    let mut changed = false;
-    for record in records.values_mut() {
-        if record.dimension != dimension {
-            continue;
-        }
-        let distance = ((record.position[0] - center[0]).powi(2)
-            + (record.position[1] - center[1]).powi(2)
-            + (record.position[2] - center[2]).powi(2))
-        .sqrt();
-        if distance <= f64::from(radius) {
-            let falloff = (1.0 - distance / f64::from(radius.max(0.1))).max(0.15) as f32;
-            let amount = damage * falloff;
-            let before = record.machine.health;
-            let _ = record.machine.damage(amount);
-            changed |= record.machine.health < before;
-        }
-    }
-    if changed {
-        cache_replace(records.clone());
-        if !write_machines(runtime, world, &records) {
-            moddedmc_api::warn("siegeweapons: failed to persist blast damage to the weapon index");
-        }
-    }
-}
-
-enum ProjectileTarget {
-    Living(i32),
-    Machine(String),
-}
-
-fn machine_hits(
-    records: &BTreeMap<String, MachineRecord>,
-    dimension: &str,
+fn target_hit(
     projectile: &Projectile,
+    uuid: [u8; 16],
+    actor: bool,
     from: [f64; 3],
     to: [f64; 3],
+    body: moddedmc_api::abi::EntityBody,
     block_t: f64,
-) -> Vec<(f64, [u8; 16], String)> {
-    records
-        .iter()
-        .filter(|(_, record)| record.dimension == dimension && record.machine.health > 0.0)
-        .filter_map(|(key, record)| {
-            let uuid = u128::from_str_radix(key, 16).ok()?.to_be_bytes();
-            if projectile.is_launch_crew(uuid) || projectile.hit_entities.contains(&uuid) {
-                return None;
-            }
-            let (width, height) = record.machine.kind().dimensions();
-            let half = f64::from(width) / 2.0;
-            let [x, y, z] = record.position;
-            let t = segment_aabb_hit(
-                from,
-                to,
-                [x - half, y, z - half],
-                [x + half, y + f64::from(height), z + half],
-                0.15,
-            )?;
-            // Old saved projectiles lack a launcher identity. Avoid a retroactive
-            // self-hit if one was saved inside the launching weapon.
-            (t < block_t && (t > 0.0 || projectile.source_machine.is_some()))
-                .then(|| (t, uuid, key.clone()))
-        })
-        .collect()
-}
-
-fn damage_machine_direct(runtime: Runtime, world: World<'_>, key: &str, damage: f32) -> bool {
-    let mut records = cache_snapshot();
-    let Some(record) = records.get_mut(key) else {
-        return false;
-    };
-    let before = record.machine.health;
-    let _ = record.machine.damage(damage);
-    if record.machine.health == before {
-        return false;
+) -> Option<f64> {
+    if projectile.is_launch_crew(uuid) || projectile.hit_entities.contains(&uuid) {
+        return None;
     }
-    if damage > 10.0 {
-        let [x, y, z] = record.position;
-        play_sound(
-            runtime,
-            world,
-            [x, y + 4.0, z],
-            "siegeweapons:siegeweapon_hit",
-            3.3,
-        );
-    }
-    cache_replace(records.clone());
-    if !write_machines(runtime, world, &records) {
-        moddedmc_api::warn("siegeweapons: failed to persist direct weapon damage to the index");
-    }
-    true
+    let t = segment_aabb_hit(from, to, body.min, body.max, 0.15)?;
+    // Legacy saved projectiles lack a launcher UUID; avoid hitting a vehicle
+    // already surrounding the shot at the beginning of the sweep.
+    (t < block_t && (!actor || t > 0.0 || projectile.source_machine.is_some())).then_some(t)
 }
 
 /// Return the first intersection fraction along the closed segment.
@@ -2539,22 +2420,11 @@ mod tests {
         let near = [2; 16];
         let far = [3; 16];
         let owner = [7; 16];
-        let dimension = "minecraft:overworld";
-        let mut records = BTreeMap::new();
-        for (uuid, kind, position) in [
+        let targets = [
             (launcher, WeaponKind::Ballista, [0.0, 0.0, 0.0]),
             (near, WeaponKind::Ballista, [0.0, 0.0, 3.0]),
             (far, WeaponKind::Catapult, [0.0, 0.0, 7.0]),
-        ] {
-            records.insert(
-                uuid_key(&uuid),
-                MachineRecord {
-                    dimension: dimension.into(),
-                    position,
-                    machine: Machine::new(kind, owner, 0.0).unwrap(),
-                },
-            );
-        }
+        ];
         let mut projectile = Projectile::new(Shot {
             ammunition: Ammunition::BallistaBolt,
             origin: [0.0, 1.3, 0.0],
@@ -2570,28 +2440,33 @@ mod tests {
         assert_eq!(projectile.source_machine, Some(launcher));
         let from = projectile.position;
         let end = [0.0, 1.3, 8.0];
-        let mut hits = machine_hits(&records, dimension, &projectile, from, end, 1.0);
+        let sweep = |projectile: &Projectile, from, end, block_t| {
+            targets
+                .iter()
+                .filter_map(|&(uuid, kind, [x, y, z])| {
+                    let (width, height) = kind.dimensions();
+                    let half = f64::from(width) / 2.0;
+                    let body = moddedmc_api::abi::EntityBody {
+                        min: [x - half, y, z - half],
+                        max: [x + half, y + f64::from(height), z + half],
+                        ..Default::default()
+                    };
+                    target_hit(projectile, uuid, true, from, end, body, block_t).map(|t| (t, uuid))
+                })
+                .collect::<Vec<_>>()
+        };
+        let mut hits = sweep(&projectile, from, end, 1.0);
         hits.sort_by(|a, b| a.0.total_cmp(&b.0));
         assert_eq!(
             hits.iter().map(|hit| hit.1).collect::<Vec<_>>(),
             [near, far]
         );
-        assert_eq!(
-            machine_hits(&records, dimension, &projectile, from, end, 0.5).len(),
-            1
-        );
+        assert_eq!(sweep(&projectile, from, end, 0.5).len(), 1);
         assert!(projectile.mark_hit(near));
-        let hits = machine_hits(&records, dimension, &projectile, from, end, 1.0);
+        let hits = sweep(&projectile, from, end, 1.0);
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].1, far);
-        let high = machine_hits(
-            &records,
-            dimension,
-            &projectile,
-            [0.0, 3.75, 0.0],
-            [0.0, 3.75, 8.0],
-            1.0,
-        );
+        let high = sweep(&projectile, [0.0, 3.75, 0.0], [0.0, 3.75, 8.0], 1.0);
         assert_eq!(high.len(), 1);
         assert_eq!(high[0].1, far);
     }
