@@ -1041,6 +1041,16 @@ sink may not be retained or called asynchronously. `move_to` returns only
 the accepted FE, not the reserved amount. This is synchronous conservation,
 not a cross-owner durable transaction.
 
+The mounted energy v1 service also offers an additive identified suffix:
+`quote` identifies the unique live external-bearing body, aggregating all
+its validated accumulator groups rather than identifying the dock block.
+All docks of the same body quote the bearing position and reserved slot
+`u32::MAX`. `extract_to` forwards the same single-use sink to Create, which
+owns the mounted NBT, releases its bearing mutex before delivery and restores
+the unaccepted extraction to the original group distribution. Ambiguous or
+pending-save bodies reject read-only quotes. The original mounted-energy
+table prefix remains unchanged.
+
 ### Create heat v1
 
 The typed `moddedmc_api::services::create_heat` table is provided by Create.

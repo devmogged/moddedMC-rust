@@ -954,6 +954,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
             ALTERNATOR
                 | CREATIVE
                 | "createaddition:modular_accumulator"
+                | "createaddition:portable_energy_interface"
                 | "createaddition:connector"
                 | "createaddition:small_light_connector"
                 | "createaddition:large_connector"
@@ -1540,9 +1541,7 @@ fn energy_quote(world: World<'_>, pos: Pos, face: u8, receive: bool) -> Option<S
     } else if crate::tesla::is_coil(world, pos) {
         (pos, crate::tesla::energy_quote(world, pos)?)
     } else if crate::portable_energy::is_interface(world, pos) {
-        // The mounted body can have several stationary docks. Until its
-        // owner exposes a canonical body quote, reject composite access.
-        return None;
+        return crate::portable_energy::quote(world, pos, receive);
     } else {
         let worlds = WORLDS.try_lock().ok()?;
         let machine = worlds.as_ref()?.get(&world.id())?.by_pos.get(&pos)?;
@@ -1586,6 +1585,9 @@ fn extract_to(world: World<'_>, pos: Pos, face: u8, amount: i64, sink: Sink<'_>)
     }
     if crate::accumulator::is_accumulator(world, pos) {
         return crate::accumulator::extract_to(world, pos, amount, sink);
+    }
+    if crate::portable_energy::is_interface(world, pos) {
+        return crate::portable_energy::extract_to(world, pos, amount, sink);
     }
     let Some(snapshot) = world.entity_snapshot(pos) else {
         return 0;

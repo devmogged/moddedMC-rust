@@ -88,6 +88,9 @@ pub struct Sink<'a> {
 }
 
 impl Sink<'_> {
+    pub(crate) fn into_raw(self) -> (SinkCallback, *mut std::ffi::c_void) {
+        (self.callback, self.context)
+    }
     pub fn accept(self, reserved: i64) -> i64 {
         if reserved <= 0 {
             return 0;

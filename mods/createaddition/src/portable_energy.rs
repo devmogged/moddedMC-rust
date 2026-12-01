@@ -40,6 +40,23 @@ pub(crate) fn transfer(
         .get()
         .map_or(0, |m| m.transfer(world, pos, amount, receive, simulate))
 }
+pub(crate) fn quote(
+    world: World<'_>,
+    pos: Pos,
+    receive: bool,
+) -> Option<moddedmc_api::services::stationary_energy::StoreQuote> {
+    MOUNTED.get()?.quote(world, pos, receive)
+}
+pub(crate) fn extract_to(
+    world: World<'_>,
+    pos: Pos,
+    amount: i32,
+    sink: moddedmc_api::services::stationary_energy::Sink<'_>,
+) -> i64 {
+    MOUNTED
+        .get()
+        .map_or(0, |m| m.extract_to(world, pos, amount, sink))
+}
 pub(crate) fn place(args: Placement<'_>, look: u8) -> Option<u32> {
     CONTENT
         .get()?
