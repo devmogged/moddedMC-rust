@@ -669,15 +669,16 @@ fn dispatch_use_on_block(
     };
     let entity: &dyn EntityBase = player;
     for callback in callbacks {
+        let _guard = BorrowedHandGuard::item_on_block(player);
         // SAFETY: the world, player, stack and context outlive this synchronous callback.
-        let result = with_borrowed_hand(player, || unsafe {
+        let result = unsafe {
             callback(
                 ptr::from_ref(world.as_ref()).cast(),
                 ptr::from_ref(&entity).cast(),
                 ptr::from_mut(item).cast(),
                 &raw const context,
             )
-        });
+        };
         match result {
             abi::USE_SUCCESS => return BlockActionResult::Success,
             abi::USE_CONSUME => return BlockActionResult::Consume,
@@ -910,14 +911,34 @@ thread_local! {
     static HAND_USE: Cell<Option<HandUse>> = const { Cell::new(None) };
     // Track every pending hand writeback, including callbacks that do not
     // use the offer-or-drop hand-copy bridge and nested callbacks.
-    static BORROWED_HANDS: RefCell<Vec<*const Player>> = const { RefCell::new(Vec::new()) };
+    static BORROWED_HANDS: RefCell<Vec<BorrowedHand>> = const { RefCell::new(Vec::new()) };
+}
+
+struct BorrowedHand {
+    player: *const Player,
+    disjoint_selected: Option<usize>,
 }
 
 struct BorrowedHandGuard;
 
 impl BorrowedHandGuard {
     fn new(player: &Player) -> Self {
-        BORROWED_HANDS.with_borrow_mut(|hands| hands.push(ptr::from_ref(player)));
+        BORROWED_HANDS.with_borrow_mut(|hands| {
+            hands.push(BorrowedHand {
+                player: ptr::from_ref(player),
+                disjoint_selected: None,
+            })
+        });
+        Self
+    }
+
+    fn item_on_block(player: &Player) -> Self {
+        BORROWED_HANDS.with_borrow_mut(|hands| {
+            hands.push(BorrowedHand {
+                player: ptr::from_ref(player),
+                disjoint_selected: Some(usize::from(player.inventory().get_selected_slot())),
+            })
+        });
         Self
     }
 }
@@ -936,24 +957,56 @@ fn with_borrowed_hand<R>(player: &Player, callback: impl FnOnce() -> R) -> R {
 }
 
 pub fn has_staged_hand_use(player: &Player) -> bool {
-    BORROWED_HANDS.with_borrow(|hands| hands.contains(&ptr::from_ref(player)))
+    BORROWED_HANDS.with_borrow(|hands| hands.iter().any(|hand| ptr::eq(hand.player, player)))
 }
 
-/// Only the innermost, non-nested block-use hand supports exact slot CAS.
-/// Other copy-based callback phases retain their existing fail-closed policy.
-pub(crate) fn transaction_hand(player: &Player) -> Result<Option<TransactionHand>, ()> {
-    let count = BORROWED_HANDS
-        .with_borrow(|hands| hands.iter().filter(|raw| ptr::eq(**raw, player)).count());
-    match count {
-        0 => Ok(None),
-        1 => HAND_USE
+pub(crate) enum TransactionAccess {
+    Live,
+    Block(TransactionHand),
+    Disjoint(usize),
+}
+
+impl TransactionAccess {
+    pub(crate) fn matches(&self, player: &Player, slot: usize, expected: &ItemStack) -> bool {
+        match self {
+            Self::Live => true,
+            Self::Block(hand) => hand.matches(player, slot, expected),
+            Self::Disjoint(selected) => usize::from(player.inventory().get_selected_slot())
+                == *selected
+                && slot != *selected
+                && slot
+                    != pumpkin_inventory::player::player_inventory::PlayerInventory::OFF_HAND_SLOT,
+        }
+    }
+
+    pub(crate) fn mirror(&self, slot: usize, replacement: &ItemStack) {
+        if let Self::Block(hand) = self {
+            hand.mirror(slot, replacement);
+        }
+    }
+}
+
+/// A single block-use callback can edit its staged hand. Item-on-block
+/// callbacks lack hand identity, so only slots disjoint from both hands qualify.
+pub(crate) fn transaction_hand(player: &Player) -> Result<TransactionAccess, ()> {
+    BORROWED_HANDS.with_borrow(|hands| {
+        let mut matching = hands.iter().filter(|hand| ptr::eq(hand.player, player));
+        let Some(hand) = matching.next() else {
+            return Ok(TransactionAccess::Live);
+        };
+        if matching.next().is_some() {
+            return Err(());
+        }
+        if let Some(selected) = hand.disjoint_selected {
+            return Ok(TransactionAccess::Disjoint(selected));
+        }
+        HAND_USE
             .get()
             .filter(|used| ptr::eq(used.player, player))
             .and_then(|used| used.transaction)
-            .map(Some)
-            .ok_or(()),
-        _ => Err(()),
-    }
+            .map(TransactionAccess::Block)
+            .ok_or(())
+    })
 }
 
 fn committed_stack(raw: abi::StackRef) -> bool {

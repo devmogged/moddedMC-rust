@@ -3,7 +3,8 @@ use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     content::{self, Block, EntitySnapshot, State, World, WorldExtension},
     entities::{self, EntitiesExtension, Entity},
-    interaction::{self, BlockUseResult, InteractionExtension, UseBlock},
+    interaction::{self, BlockUseResult, InteractionExtension, UseBlock, UseOnBlock, UseResult},
+    items::{self, Item},
     player_transactions::{self, BlockEntityEdit, SlotEdit},
 };
 use std::collections::HashMap;
@@ -25,6 +26,8 @@ impl Mod for Fixture {
         entities.require_extension(EntitiesExtension::Player)?;
         entities.require_extension(EntitiesExtension::PlayerInventory)?;
         interaction::require()?.require_extension(InteractionExtension::BlockUse)?;
+        interaction::require()?.require_extension(InteractionExtension::PreBlockUse)?;
+        items::require()?;
         player_transactions::require()?;
         Ok(())
     }
@@ -57,6 +60,27 @@ impl Mod for Fixture {
         interaction::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .on_use_block(reg, staged_use)?;
+        items::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .add_item(
+                reg,
+                &Item {
+                    id: "abi_player_tx:probe",
+                    display_name: "Transaction Probe",
+                    carrier: "minecraft:stick",
+                    model: "minecraft:item/stick",
+                },
+            )?;
+        let interaction =
+            interaction::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+        interaction.on_pre_use_on_block(reg, |args| {
+            if args.sneaking {
+                disjoint_use(args, "pre")
+            } else {
+                UseResult::Pass
+            }
+        })?;
+        interaction.on_use_on_block(reg, |args| disjoint_use(args, "post"))?;
         reg.add_command("abi_atomic_give_run", "Test all-or-nothing insertion", 2)
     }
 
@@ -115,6 +139,60 @@ fn staged_use(args: &mut UseBlock<'_>) -> BlockUseResult {
     ));
     // Even PASS after a successful transaction must consume the old action.
     BlockUseResult::Pass
+}
+
+fn disjoint_use(args: &mut UseOnBlock<'_>, phase: &str) -> UseResult {
+    let passed = check_disjoint_use(args).unwrap_or(false);
+    moddedmc_api::info(&format!("abi disjoint tx phase={phase} passed={passed}"));
+    UseResult::Consume
+}
+
+fn check_disjoint_use(args: &mut UseOnBlock<'_>) -> Option<bool> {
+    let player = args.player?;
+    let selected = player.player_selected_slot()?;
+    let source = player.player_inventory_stack(0)?;
+    let main = player.player_inventory_stack(selected)?;
+    let off = player.player_inventory_stack(40)?;
+    let stack = read(&source)?;
+    let amount = count(&stack)?;
+    if selected != 1 || amount < 2 || args.stack.count() != 1 {
+        return Some(false);
+    }
+    let remaining = encode(&with_count(&stack, amount - 1))?;
+    let edit = SlotEdit {
+        slot: 0,
+        expected: &source,
+        replacement: &remaining,
+    };
+    let tx = player_transactions::require().ok()?;
+    for (slot, expected) in [(selected, &main), (40, &off)] {
+        if tx.compare(
+            args.world,
+            player,
+            &[
+                SlotEdit {
+                    slot: edit.slot,
+                    expected: edit.expected,
+                    replacement: edit.replacement,
+                },
+                SlotEdit {
+                    slot,
+                    expected,
+                    replacement: &[],
+                },
+            ],
+            None,
+        ) || player.player_inventory_stack(0)? != source
+        {
+            return Some(false);
+        }
+    }
+    Some(
+        tx.compare(args.world, player, &[edit], None)
+            && exact_diamond(&read(&player.player_inventory_stack(0)?)?, amount - 1, 13)
+            && player.player_inventory_stack(selected)? == main
+            && player.player_inventory_stack(40)? == off,
+    )
 }
 
 fn check_staged_use(args: &mut UseBlock<'_>) -> Option<bool> {

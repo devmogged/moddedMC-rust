@@ -458,8 +458,10 @@ slot commit, the callback stack reflects the committed replacement, the action
 is consumed, and the engine does not write back a stale copy. Further changes
 to that hand in the callback must use another exact transaction; direct stack
 mutation, held-block placement and the callback's give helper are refused.
-Other borrowed-hand callback phases (including item and mob use), nested hand
-callbacks, `atomic_give` and actor transactions retain their fail-closed policy.
+Item-on-block callbacks (including pre-use) may edit slots disjoint from both
+hands, provided the selected slot has not changed. Other borrowed-hand phases,
+nested hand callbacks, `atomic_give` and actor transactions retain their
+fail-closed policy.
 
 ## Copper weathering (`moddedmc:weathering_copper` v1)
 

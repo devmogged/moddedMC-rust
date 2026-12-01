@@ -597,11 +597,10 @@ fn compare_impl(
     };
     let prepare_player = || {
         let prepared = prepare(player.inventory(), &edits)?;
-        if staged.is_some_and(|hand| {
-            edits
-                .iter()
-                .any(|edit| !hand.matches(player, edit.slot, &edit.expected))
-        }) {
+        if edits
+            .iter()
+            .any(|edit| !staged.matches(player, edit.slot, &edit.expected))
+        {
             return None;
         }
         Some(prepared)
@@ -616,11 +615,9 @@ fn compare_impl(
     prepared.commit(&edits);
     // Both participants are now committed. Mirror any changed staged slot
     // before notifying the client; the outer callback suppresses its writeback.
-    if let Some(hand) = staged {
-        for edit in &edits {
-            if !same(&edit.expected, &edit.replacement) {
-                hand.mirror(edit.slot, &edit.replacement);
-            }
+    for edit in &edits {
+        if !same(&edit.expected, &edit.replacement) {
+            staged.mirror(edit.slot, &edit.replacement);
         }
     }
     for edit in edits {
