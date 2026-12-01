@@ -606,7 +606,8 @@ mod combat_history_tests {
 
     #[test]
     fn logical_breeding_requires_both_appended_fields() {
-        for size in [440, 448, 456] {
+        let end = std::mem::offset_of!(abi::MobsV1, feed_breeding) + size_of::<usize>();
+        for size in [end - 16, end - 8, end] {
             let mobs = Mobs(InterfacePrefix {
                 ptr: std::ptr::null(),
                 size,
@@ -614,21 +615,22 @@ mod combat_history_tests {
             assert_eq!(
                 mobs.require_extension(MobsExtension::LogicalBreeding)
                     .is_ok(),
-                size == 456
+                size == end
             );
         }
     }
 
     #[test]
     fn egg_laying_requires_appended_field() {
-        for size in [456, 464] {
+        let end = std::mem::offset_of!(abi::MobsV1, set_egg_lay_table) + size_of::<usize>();
+        for size in [end - 8, end] {
             let mobs = Mobs(InterfacePrefix {
                 ptr: std::ptr::null(),
                 size,
             });
             assert_eq!(
                 mobs.require_extension(MobsExtension::EggLaying).is_ok(),
-                size == 464
+                size == end
             );
         }
     }
@@ -650,7 +652,10 @@ mod combat_history_tests {
 
     #[test]
     fn villager_merchant_requires_complete_prefix() {
-        for size in [400, 408, 416, 424, 432, 440] {
+        let merchant =
+            std::mem::offset_of!(abi::MobsV1, villager_cycle_offers) + size_of::<usize>();
+        let saved = std::mem::offset_of!(abi::MobsV1, villager_saved_update) + size_of::<usize>();
+        for size in [merchant - 8, merchant, saved - 8, saved] {
             let mobs = Mobs(InterfacePrefix {
                 ptr: std::ptr::null(),
                 size,
@@ -658,12 +663,12 @@ mod combat_history_tests {
             assert_eq!(
                 mobs.require_extension(MobsExtension::VillagerMerchant)
                     .is_ok(),
-                size >= 432
+                size >= merchant
             );
             assert_eq!(
                 mobs.require_extension(MobsExtension::VillagerSavedMerchant)
                     .is_ok(),
-                size >= 440
+                size >= saved
             );
         }
     }
