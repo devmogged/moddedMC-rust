@@ -278,6 +278,7 @@ impl Mod for Create {
         let _ = COMMANDS.set(commands::require()?);
         let _ = ITEMS.set(items::require()?);
         experience_materials::require()?;
+        large_bells::require()?;
         linked_controller::require()?;
         toolbox::require()?;
         logistics_package::require()?;
