@@ -653,10 +653,12 @@ translucency and internal-face suppression depend on #400. The 18 uniform
 2x2 recipes, dirty glass loot table, shard tag and two silica tags match the
 release data. Ordinary dirty glass loot yields 2–4 shards, Fortune increases
 the count subject to the cap of four, and Silk Touch yields the intact cube.
-The mixed-shard exclusion recipe and additive vanilla glass shard loot
-modifiers are not enabled yet (#408); this slice does not provide the full
-survival acquisition loop. Dirty glass pane and its recipe need #354, and
-the brown beacon beam multiplier needs #409.
+The mixed-shard exclusion recipe and all seventeen additive vanilla glass
+shard loot modifiers are enabled by #408. They retain the vanilla and other
+datapack pools, apply the released tool, Fortune and explosion conditions,
+and exclude all eighteen uniform recipes from mixed-shard matching.
+Dirty glass pane registration and its recipe remain outstanding, as do
+the brown beacon beam multiplier (#409) and exact glass rendering (#400).
 
 `quark-glass-shards.txt` passed fresh/restart on base `5f30052b`, engine
 `ef6410af9d14ec0cbf1998b1d612147a59abdef0`: clear/red/dirty uniform recipes,
@@ -680,6 +682,35 @@ scenario `74FE1743A612DA6F5FCB323C658142516C02377AB9CEC4B38DB6E7FC340E8D12`,
 shard log `1EEF59D58977E269838088EA4083A19B008E3A71CF8634AA846C78754BB33C2B`,
 framed-glass log `6586A5B25B2D32AC76B3A486AC51404C65DF8D6EFE896A8822C394683A48752B`.
 Rebase to `706b89d4` did not change the Quark, API, engine or scenario inputs.
+
+### Additive vanilla glass loot and mixed shard recipe
+
+The generic datapack implementation honors global modifier ordering,
+definition replacement, list replacement and reload. Additions use the
+root loot context and RNG, without replacing vanilla tables. Recipe
+exclusions are applied before exposing matching crafting recipes to
+Polymorph. The integrated debug engine at `bb2eefc708d42ca2cee0835e37cbb626069e7ec9`
+passed all four scenarios: vanilla clear/red shard acquisition, Fortune,
+Silk Touch, uniform/mixed crafting with exactly one matching recipe,
+independent additive packs and override/replace/disable behavior, dirty
+glass and framed glass crafting, placement, loot, and restart.
+
+SHA-256: server `6D8E0AAFA7897C7643DF8673A638630A959C4AC9D3DE82B551BC92A9BA9B75C8`,
+bot `C9C871B8DB5E077ACB9C56118B6E5F3EC35E73823A91E256410B13D7658AC7BA`,
+Quark MMC `23BCD7799A54E14453699FBCDE3C3ABF669C15ADDCCE77F4E2F18D1A8F520E4C`,
+Polymorph MMC `81E38369C80BFCDB901DBE0F0A409CB53E6E427BED560552942945CEEFA13703`.
+Passed logs under `run/`: `quark-glass-shards-additive-408-rebased-v2/scenario.log`
+`0223DE3966521473FDE696E065253274FDA4EFB97B6D6DEA06237EAF8454C02C`,
+`quark-glass-loot-overlap-408-rebased-v2/scenario.log`
+`818EFBC6D00B49EC7A71B68C052DBC8C0360C35A9E90548D31F7FC6F57F980E5`,
+`quark-glass-shards-408-rebased-v3/scenario.log`
+`227479FED621F8E0854E597E07842B2AB1F8359A72A2AC68F889C4F2EEC09574`,
+`quark-framed-glass-408-rebased-v4/scenario.log`
+`615E4C5DEBE78D1C61DCDE4DEB594FC9CDFB97625FC3F1065A0420CDE74564B6`.
+Earlier failed runs exposed unloaded chunks and inventory-packet timing;
+the scenarios now wait for chunk readiness and verify cursor transitions.
+Explosion-decay uses the released function, but has not been independently
+exercised by a live explosion scenario. Real-client checklist remains pending.
 
 ## Thatch building family
 
