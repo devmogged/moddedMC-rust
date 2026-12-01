@@ -926,25 +926,60 @@ fn use_siege_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
         records = read_machines(runtime, ctx.world);
         cache_replace(records.clone());
     }
-    let nearest = records
+    let nearby: Vec<_> = records
         .iter()
         .filter(|(_, record)| record.dimension == dimension)
         .filter(|(_, record)| record.machine.health > 0.0)
         .filter_map(|(key, record)| {
-            let dx = record.position[0] - view.position[0];
-            let dy = record.position[1] - view.position[1];
-            let dz = record.position[2] - view.position[2];
-            let distance = dx * dx + dy * dy + dz * dz;
-            (distance <= 36.0).then_some((key.clone(), distance))
+            // The index also contains unloaded weapons. Resolve the carrier
+            // before spending ammunition and use its actual current position.
+            let cached_distance = squared_distance(record.position, view.position);
+            if cached_distance > 64.0 {
+                return None;
+            }
+            let uuid = u128::from_str_radix(key, 16).ok()?.to_be_bytes();
+            let id = runtime.apis.mobs.by_uuid(ctx.world, &uuid)?;
+            let position = runtime
+                .apis
+                .entities
+                .with_entity(ctx.world, id, |actor| {
+                    (actor.type_id() == "minecraft:interaction")
+                        .then(|| actor.view())
+                        .flatten()
+                        .map(|view| view.position)
+                })
+                .flatten()?;
+            let distance = squared_distance(position, view.position);
+            (distance <= 36.0).then_some((key.clone(), distance, position))
         })
-        .min_by(|a, b| a.1.total_cmp(&b.1));
-    let Some((key, _)) = nearest else {
+        .collect();
+    if nearby.is_empty() {
         ctx.action_bar("No siege weapon within six blocks.");
+        return ItemUseResult::Handled;
+    }
+    let nearest = nearby
+        .into_iter()
+        .filter(|(key, _, _)| {
+            let machine = &records[key].machine;
+            if let Some(ammunition) = ammo {
+                ammunition.valid_for(machine.kind()) && machine.ready_for_ammunition()
+            } else {
+                machine.health < machine.kind().max_health()
+            }
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
+    let Some((key, _, position)) = nearest else {
+        ctx.action_bar(if repair {
+            "This weapon cannot be repaired further."
+        } else {
+            "This ammunition does not fit the weapon or it is not ready to load."
+        });
         return ItemUseResult::Handled;
     };
     let Some(record) = records.get_mut(&key) else {
         return ItemUseResult::Handled;
     };
+    record.position = position;
     let changed = if let Some(ammunition) = ammo {
         record.machine.load_ammunition(ammunition)
     } else {
@@ -973,6 +1008,10 @@ fn use_siege_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
         "Ammunition loaded."
     });
     ItemUseResult::Handled
+}
+
+fn squared_distance(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
 }
 
 struct VisualPart {
