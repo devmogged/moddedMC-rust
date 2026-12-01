@@ -37,6 +37,7 @@ const TIER_RECIPES: &[&str] = &[
     "sophisticated-backpacks:gold_backpack",
     "sophisticated-backpacks:diamond_backpack",
 ];
+const NETHERITE_RECIPE: &str = "sophisticated-backpacks:netherite_backpack";
 // The core's next-tier recipes carry the source upgrade's component patch.
 // Entries are (recipe, input upgrade, output upgrade), without namespaces.
 const UPGRADE_TRANSITIONS: &[(&str, &str, &str)] = &[
@@ -805,6 +806,26 @@ fn finish_tier(finish: &Finish<'_>) -> Option<Finished> {
     })
 }
 fn finish_recipe(finish: &Finish<'_>) -> Option<Finished> {
+    if finish.recipe == NETHERITE_RECIPE {
+        let [template, base, addition] = finish.grid.as_slice() else {
+            return None;
+        };
+        if item_id(template).as_deref() != Some("minecraft:netherite_upgrade_smithing_template")
+            || item_id(addition).as_deref() != Some("minecraft:netherite_ingot")
+        {
+            return None;
+        }
+        let (4, identity) = carrier(base)? else {
+            return None;
+        };
+        if carrier(finish.result) != Some((5, identity)) {
+            return None;
+        }
+        return Some(Finished {
+            result: finish.result.to_vec(),
+            remainders: Vec::new(),
+        });
+    }
     if TIER_RECIPES.contains(&finish.recipe) {
         return finish_tier(finish);
     }
@@ -889,6 +910,27 @@ fn has_bag(entity: Entity<'_>, id: u64, tier: u8) -> bool {
         id,
         tier,
     )
+}
+
+fn everlasting(store: &Store, raw: &[u8]) -> bool {
+    let Some((id, tier)) = single_bag(raw) else {
+        return false;
+    };
+    store.bags.get(&id).is_some_and(|bag| {
+        bag.valid()
+            && bag.tier <= tier
+            && bag.upgrades.iter().flatten().any(|stack| {
+                single_item_id(stack).as_deref()
+                    == Some("sophisticatedbackpacks:everlasting_upgrade")
+            })
+    })
+}
+
+fn item_loss(world: World<'_>, raw: &[u8], _cause: &str) -> bool {
+    if single_bag(raw).is_none() {
+        return false;
+    }
+    read(world).is_some_and(|store| everlasting(&store, raw))
 }
 fn unique_carrier(stacks: impl IntoIterator<Item = Vec<u8>>, id: u64, tier: u8) -> bool {
     // Count even malformed duplicates, but never authorize one as the carrier.
@@ -1427,11 +1469,6 @@ fn key_action(world: World<'_>, player: Entity<'_>, _: &str, phase: u8) {
     let Some(requester) = player.as_player() else {
         return;
     };
-    // The live player transaction covers main inventory and offhand, not armor.
-    if slot == 38 {
-        requester.action_bar("Open a new equipped backpack in your hand first.");
-        return;
-    }
     let Ok(transactions) = player_transactions::require() else {
         requester.action_bar("Backpack carrier initialization is unavailable.");
         return;
@@ -1447,7 +1484,7 @@ fn key_action(world: World<'_>, player: Entity<'_>, _: &str, phase: u8) {
         requester.action_bar("Backpack carrier could not be initialized.");
         return;
     };
-    if transactions.compare(
+    if transactions.compare_equipped(
         world,
         player,
         &[SlotEdit {
@@ -1504,12 +1541,14 @@ impl Mod for Backpacks {
         entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::Player)?;
         entities.require_extension(EntitiesExtension::PlayerInventory)?;
+        entities.require_extension(EntitiesExtension::ItemLoss)?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
         interaction::require()?.require_extension(InteractionExtension::ImmediateItemUse)?;
         interaction::require()?.require_extension(InteractionExtension::BlockUse)?;
         items::require_defaults()?;
         player_actions::require()?;
+        player_transactions::require()?.require_equipment()?;
         let menus = inventory_menu::require_managed()?;
         menus.require_limits()?;
         let _ = HOST.set(Host {
@@ -1523,6 +1562,7 @@ impl Mod for Backpacks {
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
         let _ = KEY.set(host.saved.register(reg, "backpacks")?);
+        host.entities.on_item_loss(reg, item_loss)?;
         let _ = KIND.set(
             host.menus
                 .register(reg, changed, action, valid, accepts, route)?,
@@ -1560,6 +1600,7 @@ impl Mod for Backpacks {
         let recipe_ids: Vec<_> = TIER_RECIPES
             .iter()
             .copied()
+            .chain(std::iter::once(NETHERITE_RECIPE))
             .chain(upgrade_recipes.iter().map(String::as_str))
             .collect();
         crafting::require()
@@ -1631,6 +1672,53 @@ moddedmc_api::export_mod!(Backpacks);
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn smithing_rejects_malformed_or_stacked_carriers_and_preserves_identity() {
+        let template = marker("minecraft:netherite_upgrade_smithing_template").unwrap();
+        let ingot = marker("minecraft:netherite_ingot").unwrap();
+        let base = identified("sophisticatedbackpacks:diamond_backpack", 7);
+        let result = identified("sophisticatedbackpacks:netherite_backpack", 7);
+        let changed = identified("sophisticatedbackpacks:netherite_backpack", 8);
+        let finish = |base: &[u8], result: &[u8]| {
+            finish_recipe(&Finish {
+                recipe: NETHERITE_RECIPE,
+                grid: vec![&template, base, &ingot],
+                result,
+            })
+        };
+        assert_eq!(finish(&base, &result).unwrap().result, result);
+        assert!(finish(&base, &changed).is_none());
+        let mut fields = stack_fields(&base).unwrap();
+        fields.insert("count".into(), Value::Int(2));
+        assert!(finish(&fastnbt::to_bytes(&fields).unwrap(), &result).is_none());
+        let fresh = marker("sophisticatedbackpacks:diamond_backpack").unwrap();
+        let fresh_out = marker("sophisticatedbackpacks:netherite_backpack").unwrap();
+        assert!(finish(&fresh, &fresh_out).is_some());
+        assert!(finish(&fresh, &result).is_none());
+    }
+    #[test]
+    fn everlasting_requires_a_valid_identified_bag_with_the_upgrade() {
+        let mut store = Store::default();
+        let raw = identified("sophisticatedbackpacks:backpack", 1);
+        store.bags.insert(1, Bag::new(0));
+        assert!(!everlasting(&store, &raw));
+        store.bags.get_mut(&1).unwrap().upgrades[0] =
+            marker("sophisticatedbackpacks:everlasting_upgrade");
+        assert!(everlasting(&store, &raw));
+        assert!(!everlasting(
+            &store,
+            &identified("sophisticatedbackpacks:backpack", 2)
+        ));
+        assert!(!everlasting(
+            &store,
+            &marker("sophisticatedbackpacks:backpack").unwrap()
+        ));
+        let mut fields = stack_fields(&raw).unwrap();
+        fields.insert("count".into(), Value::Int(2));
+        assert!(!everlasting(&store, &fastnbt::to_bytes(&fields).unwrap()));
+        store.bags.get_mut(&1).unwrap().upgrades.clear();
+        assert!(!everlasting(&store, &raw));
+    }
     #[test]
     fn upgrade_recipe_transitions_keep_components_and_match_resource_ids() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

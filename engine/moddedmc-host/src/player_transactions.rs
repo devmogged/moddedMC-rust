@@ -3,7 +3,7 @@ use std::sync::{MutexGuard, RwLockWriteGuard};
 
 use moddedmc_api::abi::{self, EntityRef, Str, WorldRef};
 use pumpkin_core::entity::EntityBase;
-use pumpkin_data::{BlockStateId, data_component_impl::EquipmentSlot, item_stack::ItemStack};
+use pumpkin_data::{BlockStateId, data_component_impl::EquippableImpl, item_stack::ItemStack};
 use pumpkin_inventory::{
     entity_equipment::EntityEquipment, player::player_inventory::PlayerInventory,
 };
@@ -11,6 +11,7 @@ use pumpkin_inventory::{
 pub static TRANSACTIONS: abi::PlayerItemTransactionV1 = abi::PlayerItemTransactionV1 {
     size: size_of::<abi::PlayerItemTransactionV1>(),
     compare,
+    compare_equipped,
 };
 
 pub static ATOMIC_GIVE: abi::AtomicGiveV1 = abi::AtomicGiveV1 {
@@ -35,12 +36,14 @@ fn parse_stack(data: Str) -> Option<ItemStack> {
     (!stack.is_empty()).then_some(stack)
 }
 
-fn parse_edits(edits: &[abi::PlayerSlotEdit]) -> Option<Vec<Edit>> {
+fn parse_edits(edits: &[abi::PlayerSlotEdit], armor: bool) -> Option<Vec<Edit>> {
     let mut used = 0u64;
     let mut result = Vec::with_capacity(edits.len());
     for edit in edits {
         let slot = usize::try_from(edit.slot).ok()?;
-        if !(slot < PlayerInventory::MAIN_SIZE || slot == PlayerInventory::OFF_HAND_SLOT)
+        if !(slot < PlayerInventory::MAIN_SIZE
+            || slot == PlayerInventory::OFF_HAND_SLOT
+            || (armor && (36..=39).contains(&slot)))
             || used & (1 << slot) != 0
         {
             return None;
@@ -168,7 +171,7 @@ unsafe extern "C" fn atomic_give(raw: WorldRef, player: EntityRef, source: Str) 
 struct Prepared<'a> {
     equipment: MutexGuard<'a, EntityEquipment>,
     main: RwLockWriteGuard<'a, [ItemStack; PlayerInventory::MAIN_SIZE]>,
-    offhand: EquipmentSlot,
+    inventory: &'a PlayerInventory,
 }
 
 fn prepare<'a>(inventory: &'a PlayerInventory, edits: &[Edit]) -> Option<Prepared<'a>> {
@@ -176,13 +179,26 @@ fn prepare<'a>(inventory: &'a PlayerInventory, edits: &[Edit]) -> Option<Prepare
     // Take equipment before main inventory, like PlayerInventory::swap_item.
     let equipment = inventory.entity_equipment.try_lock().ok()?;
     let main = inventory.main_inventory.try_write().ok()?;
-    let offhand = inventory
-        .equipment_slots
-        .get(&PlayerInventory::OFF_HAND_SLOT)?
-        .clone();
     for edit in edits {
-        if edit.slot == PlayerInventory::OFF_HAND_SLOT {
-            if !same(&equipment.get(&offhand), &edit.expected) {
+        if edit.slot >= PlayerInventory::MAIN_SIZE {
+            let slot = inventory.equipment_slots.get(&edit.slot)?;
+            if !same(&equipment.get(slot), &edit.expected) {
+                return None;
+            }
+            if edit.slot != PlayerInventory::OFF_HAND_SLOT
+                && !edit.replacement.is_empty()
+                && !same(&edit.expected, &edit.replacement)
+                && (edit.replacement.item_count != 1
+                    || !edit
+                        .replacement
+                        .get_data_component::<EquippableImpl>()
+                        .is_some_and(|eq| {
+                            std::mem::discriminant(eq.slot) == std::mem::discriminant(slot)
+                                && eq.allowed_entities.as_ref().is_none_or(|allowed| {
+                                    allowed.contains(&pumpkin_data::entity::EntityType::PLAYER)
+                                })
+                        }))
+            {
                 return None;
             }
         } else if !same(&main[edit.slot], &edit.expected) {
@@ -192,17 +208,20 @@ fn prepare<'a>(inventory: &'a PlayerInventory, edits: &[Edit]) -> Option<Prepare
     Some(Prepared {
         equipment,
         main,
-        offhand,
+        inventory,
     })
 }
 
 impl Prepared<'_> {
-    // All indices, counts, preimages and the offhand mapping are validated.
+    // All indices, counts, preimages and equipment mappings are validated.
     // No fallible work after the block entity commits.
     fn commit(mut self, edits: &[Edit]) {
         for edit in edits {
-            if edit.slot == PlayerInventory::OFF_HAND_SLOT {
-                self.equipment.put(&self.offhand, edit.replacement.clone());
+            if edit.slot >= PlayerInventory::MAIN_SIZE {
+                self.equipment.put(
+                    &self.inventory.equipment_slots[&edit.slot],
+                    edit.replacement.clone(),
+                );
             } else {
                 self.main[edit.slot] = edit.replacement.clone();
             }
@@ -217,7 +236,28 @@ unsafe extern "C" fn compare(
     count: usize,
     entity: *const abi::ContentEntityEdit,
 ) -> bool {
-    if !(1..=37).contains(&count) || slots.is_null() {
+    compare_impl(raw, player, slots, count, entity, false)
+}
+
+unsafe extern "C" fn compare_equipped(
+    raw: WorldRef,
+    player: EntityRef,
+    slots: *const abi::PlayerSlotEdit,
+    count: usize,
+    entity: *const abi::ContentEntityEdit,
+) -> bool {
+    compare_impl(raw, player, slots, count, entity, true)
+}
+
+fn compare_impl(
+    raw: WorldRef,
+    player: EntityRef,
+    slots: *const abi::PlayerSlotEdit,
+    count: usize,
+    entity: *const abi::ContentEntityEdit,
+    armor: bool,
+) -> bool {
+    if !(1..=if armor { 41 } else { 37 }).contains(&count) || slots.is_null() {
         return false;
     }
     // SAFETY: handles and array are borrowed by the caller for this call.
@@ -227,11 +267,14 @@ unsafe extern "C" fn compare(
     ) else {
         return false;
     };
-    if !std::ptr::eq(world, player.world().as_ref()) {
+    if !std::ptr::eq(world, player.world().as_ref())
+        || crate::interaction::has_staged_hand_use(player)
+    {
         return false;
     }
     // SAFETY: the caller borrows count entries for this call.
-    let Some(edits) = parse_edits(unsafe { std::slice::from_raw_parts(slots, count) }) else {
+    let Some(edits) = parse_edits(unsafe { std::slice::from_raw_parts(slots, count) }, armor)
+    else {
         return false;
     };
     let prepare_player = || prepare(player.inventory(), &edits);
@@ -379,14 +422,15 @@ mod tests {
             expected: Str::new(&expected),
             replacement: Str::EMPTY,
         };
-        assert!(parse_edits(&[edit, edit]).is_none());
+        assert!(parse_edits(&[edit, edit], false).is_none());
         edit.slot = 36;
-        assert!(parse_edits(&[edit]).is_none());
+        assert!(parse_edits(&[edit], false).is_none());
+        assert!(parse_edits(&[edit], true).is_some());
         edit.slot = 0;
         edit.replacement = Str::new(&oversized);
-        assert!(parse_edits(&[edit]).is_none());
+        assert!(parse_edits(&[edit], false).is_none());
         edit.replacement = Str::new(b"not nbt");
-        assert!(parse_edits(&[edit]).is_none());
+        assert!(parse_edits(&[edit], false).is_none());
     }
 
     #[test]
@@ -419,5 +463,42 @@ mod tests {
         prepared.commit(&edits);
         assert_eq!(inv.main_inventory.read().unwrap()[0].item_count, 2);
         assert!(inv.off_hand_item().is_empty());
+    }
+
+    #[test]
+    fn equipped_compare_validates_preimage_and_armor_slot() {
+        let inv = inventory();
+        let chest = ItemStack::new(1, &Item::IRON_CHESTPLATE);
+        inv.entity_equipment
+            .lock()
+            .unwrap()
+            .put(&inv.equipment_slots[&38], chest.clone());
+        let mut edits = [
+            Edit {
+                slot: 0,
+                expected: ItemStack::EMPTY.clone(),
+                replacement: stack(1),
+            },
+            Edit {
+                slot: 38,
+                expected: ItemStack::EMPTY.clone(),
+                replacement: ItemStack::EMPTY.clone(),
+            },
+        ];
+        assert!(prepare(&inv, &edits).is_none());
+        edits[1].expected = chest.clone();
+        edits[1].replacement = stack(1);
+        assert!(prepare(&inv, &edits).is_none());
+        assert!(inv.main_inventory.read().unwrap()[0].is_empty());
+        edits[1].replacement = ItemStack::new(1, &Item::DIAMOND_CHESTPLATE);
+        prepare(&inv, &edits).unwrap().commit(&edits);
+        assert!(same(&inv.main_inventory.read().unwrap()[0], &stack(1)));
+        assert!(same(
+            &inv.entity_equipment
+                .lock()
+                .unwrap()
+                .get(&inv.equipment_slots[&38]),
+            &edits[1].replacement
+        ));
     }
 }

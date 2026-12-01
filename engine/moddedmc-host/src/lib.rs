@@ -180,6 +180,7 @@ pub struct Staging<'a> {
     player_actions: Vec<player_actions::Registration>,
     equipment: Vec<(String, equipment::Hook)>,
     item_destroyed: Option<abi::ItemDestroyedFn>,
+    item_loss: Option<abi::ItemLossFn>,
     disabled_structure_sets: Vec<String>,
     loot_pools: Option<container_loot::PoolCallback>,
     crafting_finishers: Vec<(String, abi::CraftingFinishFn)>,
@@ -263,6 +264,7 @@ pub fn attach(server: &Arc<Server>) {
     companion::attach(server, HAS_MODS.load(Ordering::Relaxed));
     player_actions::attach(server);
     let _ = pumpkin_core::entity::item::install_item_destroyed_hook(entities::item_destroyed);
+    let _ = pumpkin_core::entity::item::install_item_loss_veto(entities::item_loss);
     let _ = pumpkin_core::entity::living::install_armor_wear_hook(mob_ai::armor_wear);
     let _ = pumpkin_core::entity::mob::install_target_change_hook(mob_ai::target_changed);
     let _ = pumpkin_core::entity::effect::install_custom_effect_tick(custom_effects::tick);
@@ -596,6 +598,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         player_actions,
         equipment_hooks,
         item_destroyed,
+        item_loss,
         disabled_structure_sets,
         loot_pools,
         crafting_finishers,
@@ -626,6 +629,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             player_actions: Vec::new(),
             equipment: Vec::new(),
             item_destroyed: None,
+            item_loss: None,
             disabled_structure_sets: Vec::new(),
             loot_pools: None,
             crafting_finishers: Vec::new(),
@@ -655,6 +659,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.player_actions,
             staging.equipment,
             staging.item_destroyed,
+            staging.item_loss,
             staging.disabled_structure_sets,
             staging.loot_pools,
             staging.crafting_finishers,
@@ -704,6 +709,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     player_actions::commit(player_actions);
     equipment::register(equipment_hooks);
     entities::register_item_destroyed(item_destroyed);
+    entities::register_item_loss(item_loss);
     for id in disabled_structure_sets {
         pumpkin_world::generation::generator::disable_structure_set(&id);
     }

@@ -181,7 +181,9 @@ fn collect_choices(
 
 impl Crafting {
     /// Finish these datapack crafting recipes of this mod after they match, like a Java
-    /// recipe overriding `assemble` and `getRemainingItems`. All share one function.
+    /// recipe overriding `assemble` and `getRemainingItems`. On hosts supporting
+    /// smithing finishers, dynamic smithing transforms also use this callback with
+    /// template, base and addition in order; they cannot return remainders.
     pub fn finish_recipes(
         self,
         registry: &mut Registry<'_>,

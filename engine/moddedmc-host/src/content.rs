@@ -4074,6 +4074,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     on_damage_rejected: crate::mob_ai::on_damage_rejected,
     perception_state: crate::entities::perception_state,
     water_contact: entity_water_contact,
+    on_item_loss: crate::entities::on_item_loss,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {

@@ -194,7 +194,11 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   and travelling package bodies, rigging, rotation and sway with the release;
   ensure stopping/restart restores them and delivery removes the displays.
   The server-side package projection and cleanup are scenario-verified.
-  Rendered chain links and riding are not yet implemented.
+  Compare both rendered chain strands and endpoint guards, including a sloped
+  connection, motor reversal and removal. The server-side span/guard geometry,
+  restart reconstruction and cleanup are scenario-verified. The guard uses a
+  cuboid approximation of the released OBJ; scrolling chain UVs and real
+  graphical verification remain pending. Riding is not implemented.
   Select both connected endpoints with the Frogport item and place it under
   the straight segment. Send an addressed package from each direction after
   reversing the motor; confirm the target and delivered items survive restart.
