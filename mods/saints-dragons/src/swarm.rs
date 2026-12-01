@@ -633,10 +633,9 @@ fn move_direct(world: World<'_>, mob: Entity<'_>, view: EntityView, at: [f64; 3]
     let delta = offset(at, view.position);
     let distance = length_squared(delta).sqrt();
     let desired = unit(delta).map(|v| v * speed.min(distance));
-    let motion = if mob
-        .body()
-        .is_some_and(|body| clear_body(world, body, desired))
-    {
+    let motion = if mob.body().is_some_and(|body| {
+        crate::flight_route::swarm_motion_clear(world, mob, body, view.position, desired)
+    }) {
         desired
     } else {
         crate::flight_route::blocked(mob.id());
@@ -1259,10 +1258,9 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         (waypoint == course.at).then_some(distance),
         arrival,
     );
-    if !mob
-        .body()
-        .is_some_and(|body| clear_body(world, body, motion))
-    {
+    if !mob.body().is_some_and(|body| {
+        crate::flight_route::swarm_motion_clear(world, mob, body, view.position, motion)
+    }) {
         crate::flight_route::blocked(mob.id());
         mob.change(&EntityChange {
             mask: SET_MOTION,

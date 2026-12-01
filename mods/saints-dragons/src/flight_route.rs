@@ -160,6 +160,22 @@ fn block_collision(pos: Pos, b: Bounds, movement: Point, shapes: Option<&[Collis
     }
 }
 
+fn swept_blocks_clear(
+    bounds: Bounds,
+    movement: Point,
+    mut shapes: impl FnMut(Pos) -> Option<Vec<CollisionBox>>,
+    mut ignore: impl FnMut(Pos) -> bool,
+) -> bool {
+    sweep(bounds, movement, |pos, b, movement| {
+        let shapes = shapes(pos);
+        if shapes.as_ref().is_some_and(|shapes| !shapes.is_empty()) && ignore(pos) {
+            return Ok(false);
+        }
+        Ok(block_collision(pos, b, movement, shapes.as_deref()))
+    })
+    .unwrap_or(false)
+}
+
 /// Native box clearance, with the block-only fallback for an older host.
 pub(crate) fn box_clear(
     world: World<'_>,
@@ -185,19 +201,49 @@ pub(crate) fn motion_clear(
     at: Point,
     movement: Point,
 ) -> bool {
+    motion_clear_filtered(world, mob, body, at, movement, false)
+}
+
+pub(crate) fn swarm_motion_clear(
+    world: World<'_>,
+    mob: Entity<'_>,
+    body: moddedmc_api::entities::EntityBody,
+    at: Point,
+    movement: Point,
+) -> bool {
+    motion_clear_filtered(world, mob, body, at, movement, true)
+}
+
+fn motion_clear_filtered(
+    world: World<'_>,
+    mob: Entity<'_>,
+    body: moddedmc_api::entities::EntityBody,
+    at: Point,
+    movement: Point,
+    swarm: bool,
+) -> bool {
     let bounds = Bounds {
         min: body.min.map(|v| v + 1.0e-4),
         max: body.max.map(|v| v - 1.0e-4),
     };
-    let blocks_clear = sweep(bounds, movement, |pos, b, movement| {
-        Ok(block_collision(
-            pos,
-            b,
-            movement,
-            world.collision_shape(pos).as_deref(),
-        ))
-    })
-    .unwrap_or(false);
+    let pellucida = swarm
+        .then(|| {
+            crate::CONTENT
+                .get()?
+                .state("saintsdragons:draconian_pellucida")
+        })
+        .flatten();
+    let blocks_clear = swept_blocks_clear(
+        bounds,
+        movement,
+        |pos| world.collision_shape(pos),
+        |pos| {
+            pellucida.is_some_and(|id| {
+                let mut state = [moddedmc_api::content::UNLOADED_STATE];
+                world.read(&[pos], &mut state) && state[0] == id
+            })
+        },
+    );
     if !blocks_clear {
         return false;
     }
@@ -996,6 +1042,34 @@ mod tests {
         assert!(!route.reached);
         assert_eq!(route.points.back(), Some(&[128.5, 0.5, 0.5]));
         assert_eq!(search.visited, 0);
+    }
+
+    #[test]
+    fn swept_swarm_clearance_passes_ignored_block_but_not_thin_obstacles() {
+        let body = Bounds {
+            min: [0.0; 3],
+            max: [0.5; 3],
+        };
+        let movement = [4.0, 0.0, 0.0];
+        let pane = Pos { x: 2, y: 0, z: 0 };
+        let shapes = |pos| {
+            Some(if pos == pane {
+                vec![CollisionBox {
+                    min: [0.45, 0.0, 0.0],
+                    max: [0.55, 1.0, 1.0],
+                }]
+            } else {
+                Vec::new()
+            })
+        };
+        assert!(!swept_blocks_clear(body, movement, shapes, |_| false));
+        assert!(swept_blocks_clear(body, movement, shapes, |pos| pos == pane));
+        assert!(!swept_blocks_clear(
+            body,
+            movement,
+            |pos| { if pos == pane { None } else { shapes(pos) } },
+            |pos| pos == pane
+        ));
     }
 
     #[test]
