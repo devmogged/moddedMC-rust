@@ -9,6 +9,9 @@ use fastnbt::{IntArray, Value};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{self, Block, BlockUpdate, Content, ContentEvent, EntitySnapshot, State, World},
+    effects::{self, Effects},
+    entities::{self, EntitiesExtension},
+    interaction::{self, BlockUseResult, InteractionExtension, UseBlock},
     saved_data::{self, Key, SavedData},
 };
 use serde::{Deserialize, Serialize};
@@ -24,6 +27,7 @@ const MAX_WIDTH: u8 = 3;
 const MAX_HEIGHT: u8 = 5;
 type Tag = HashMap<String, Value>;
 static CONTENT: OnceLock<Content> = OnceLock::new();
+static EFFECTS: OnceLock<Effects> = OnceLock::new();
 static STATES: OnceLock<HashSet<u32>> = OnceLock::new();
 static DATA: OnceLock<SavedData> = OnceLock::new();
 static MOUNTED: OnceLock<moddedmc_api::services::create_mounted_energy::MountedEnergy> =
@@ -204,9 +208,118 @@ fn canonical(world: World<'_>, p: Pos) -> Option<(Pos, EntitySnapshot, Tag, Accu
     contains(owner, a, p).then_some((owner, s, tag, a))
 }
 
+/// Released ModularAccumulatorBlockItem.tryMultiPlace: extend a complete
+/// top/bottom layer if the remaining cells are replaceable and affordable.
+/// Otherwise let vanilla place the originally clicked block only.
+fn layer_origin(owner: Pos, a: Accumulator, clicked: Pos, face: u8) -> Option<(Pos, i32)> {
+    let step = match face {
+        0 => -1,
+        1 => 1,
+        _ => return None,
+    };
+    if a.width == 1 || !contains(owner, a, clicked) {
+        return None;
+    }
+    let y = if step < 0 {
+        owner.y - 1
+    } else {
+        owner.y + i32::from(a.height)
+    };
+    (clicked.y + step == y).then_some((Pos { y, ..owner }, step))
+}
+
+pub(crate) fn use_block(args: &mut UseBlock<'_>) -> Option<BlockUseResult> {
+    if !states().contains(&args.state) || !args.with_item {
+        return None;
+    }
+    let data: Tag = fastnbt::from_bytes(&args.stack.read()?).ok()?;
+    if !matches!(data.get("id"), Some(Value::String(id)) if id == ID) {
+        return None;
+    }
+    let fallback = BlockUseResult::TryEmptyHand;
+    let Some(player) = args.player else {
+        return Some(fallback);
+    };
+    if args.sneaking
+        || !player.may_build()
+        || (0..9).any(|slot| {
+            player.player_inventory_item(slot).as_deref() == Some("create:wand_of_symmetry")
+        })
+    {
+        return Some(fallback);
+    }
+    let world = args.world;
+    let Some((owner, _, _, a)) = canonical(world, args.position) else {
+        return Some(fallback);
+    };
+    if blocked(world, owner) {
+        return Some(fallback);
+    }
+    let Some((layer, step)) = layer_origin(owner, a, args.position, args.face) else {
+        return Some(fallback);
+    };
+    let destination = offset(args.position, 0, step, 0);
+    let positions: Vec<_> = parts(layer, a.width, 1).collect();
+    let mut current = vec![content::UNLOADED_STATE; positions.len()];
+    if !world.read(&positions, &mut current) {
+        return Some(fallback);
+    }
+    let mut missing = Vec::new();
+    for (p, state) in positions.into_iter().zip(current) {
+        if states().contains(&state) {
+            if p == destination {
+                return Some(fallback);
+            }
+            continue;
+        }
+        if !world
+            .block_movement_properties(p)
+            .is_some_and(|p| p.replaceable)
+        {
+            return Some(fallback);
+        }
+        missing.push(p);
+    }
+    if !args.creative && args.stack.count() < missing.len() as u32 {
+        return Some(fallback);
+    }
+    if !args.place_held_block(args.position, args.face) {
+        return Some(BlockUseResult::Fail);
+    }
+    if !args.creative {
+        args.stack.shrink(1);
+    }
+    for p in missing.into_iter().filter(|p| *p != destination) {
+        // The native placement path checks collision, border and permissions.
+        // Spend only a block that the host actually placed.
+        if args.place_held_block(offset(p, 0, -step, 0), args.face) && !args.creative {
+            args.stack.shrink(1);
+        }
+    }
+    if let Some(effects) = EFFECTS.get() {
+        effects.play_sound(
+            world,
+            [
+                f64::from(destination.x) + 0.5,
+                f64::from(destination.y) + 0.5,
+                f64::from(destination.z) + 0.5,
+            ],
+            "minecraft:block.metal.place",
+            moddedmc_api::abi::SOUND_BLOCKS,
+            1.0,
+            1.2,
+        );
+    }
+    Some(BlockUseResult::Success)
+}
+
 pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     api.require_extension(content::WorldExtension::ContentEntityTransaction)?;
     api.require_extension(content::WorldExtension::Dimension)?;
+    api.require_extension(content::WorldExtension::MovementProperties)?;
+    interaction::require()?.require_extension(InteractionExtension::PlaceHeldBlock)?;
+    entities::require()?.require_extension(EntitiesExtension::PlayerInventory)?;
+    let _ = EFFECTS.set(effects::require()?);
     let _ = CONTENT.set(api);
     let _ = DATA.set(saved_data::require()?);
     let _ = MOUNTED.set(moddedmc_api::services::create_mounted_energy::require()?);
@@ -807,6 +920,27 @@ pub(crate) fn transfer(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn layer_placement_only_on_outer_vertical_faces() {
+        let owner = pos([10, 64, -2]);
+        let a = Accumulator {
+            width: 2,
+            height: 3,
+            energy: 0,
+        };
+        assert_eq!(
+            layer_origin(owner, a, offset(owner, 1, 2, 1), 1),
+            Some((offset(owner, 0, 3, 0), 1))
+        );
+        assert_eq!(
+            layer_origin(owner, a, offset(owner, 1, 0, 1), 0),
+            Some((offset(owner, 0, -1, 0), -1))
+        );
+        assert_eq!(layer_origin(owner, a, owner, 1), None);
+        assert_eq!(layer_origin(owner, a, owner, 2), None);
+        assert_eq!(layer_origin(owner, a, offset(owner, 2, 0, 0), 0), None);
+        assert_eq!(layer_origin(owner, Accumulator::single(0), owner, 1), None);
+    }
     #[test]
     fn capacity_and_transfer_are_per_controller_not_per_member() {
         let mut a = Accumulator {

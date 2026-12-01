@@ -550,3 +550,20 @@ log `run/ca-cake-filling-v1/scenario.log`. Create SHA-256
 Additions SHA-256
 `caf34bb794f75e7a1a142de207e9e2f5ce5fdaa5286f8e3499322673dc812772`.
 No new states; chocolate and honey cakes still need native block behavior.
+
+Accumulator multi-placement: native held-block placement extends the outer
+vertical layer of a formed accumulator, checking replaceability and stack
+count first; failed placements do not debit items. Scenario
+`ws4-createaddition-accumulator-multiplace.txt` V3 verifies collision
+rejection, 8M -> 16M -> 24M FE capacity, exactly four items spent on
+each extension, insufficient-stock single-block fallback and conservation
+of 7,500,000 FE through two restarts. V1/V2 misread the uninitialized
+single-block capacity and the host's terminal execute-unless-data response;
+V3 separately verifies the block and absence of a controller. All 71 tests
+and strict Clippy passed. Server 690f7e68c198, port 25610, seed 20261126;
+log `run/ca-accumulator-multiplace-v3/scenario.log`. Create SHA-256
+`00edccd1ed406ae6cdee43110c6c4f047841587f73cd9f9e0b64691a6165731e`;
+Additions SHA-256
+`52759218f6ee4419369de477a5c73bd52914efa0535c1444ac37651e86cc064c`.
+No new states. Native placement emits individual placement sounds; exact
+batch sound suppression and connected textures remain client parity gaps.

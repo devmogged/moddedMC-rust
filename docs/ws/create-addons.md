@@ -214,6 +214,11 @@ grit sandpaper pass their 1024-use limit across restart; the native furnace
 and smoker consume a pellet at 6400/3200 burn ticks and finish the released
 cake-base smoking recipe across restart. See release ledger for logs/hashes.
 
+W1 milk filling and accumulator layer placement: one baked base plus 1000 mB
+milk makes one vanilla cake. The 2x2 accumulator extends a layer for four
+items, falls back to single placement with insufficient stock, rejects player
+collision and preserves 7.5M FE through two restarts. See release ledger.
+
 W1 wire wrench: Create publishes the generic `create:wrench_pickup` v1
 preparation service, used by all four wire-node block identities. The source
 mode cycle keeps reciprocal links; sneak pickup exchanges an inventory empty
