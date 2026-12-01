@@ -67,6 +67,42 @@ pub struct IdentifiedTable {
     pub refund_simulated: unsafe extern "C" fn(*const BudgetEntry, usize, i64),
 }
 
+pub type SinkCallback = unsafe extern "C" fn(*mut std::ffi::c_void, i64) -> i64;
+pub type ExtractCallback =
+    unsafe extern "C" fn(abi::WorldRef, Pos, u8, i64, SinkCallback, *mut std::ffi::c_void) -> i64;
+
+/// Additive owner-settled extraction. The provider must reserve its own FE,
+/// release owner locks, invoke the sink exactly once, and refund rejection
+/// to the original physical store (even for extract-only capabilities).
+#[repr(C)]
+pub struct ExtractionTable {
+    pub base: IdentifiedTable,
+    pub declare_extractor: unsafe extern "C" fn(abi::Str, ExtractCallback) -> bool,
+    pub move_to: unsafe extern "C" fn(abi::WorldRef, Pos, u8, Pos, u8, i64) -> i64,
+}
+
+pub struct Sink<'a> {
+    callback: SinkCallback,
+    context: *mut std::ffi::c_void,
+    _borrow: std::marker::PhantomData<&'a mut ()>,
+}
+
+impl Sink<'_> {
+    pub(crate) fn into_raw(self) -> (SinkCallback, *mut std::ffi::c_void) {
+        (self.callback, self.context)
+    }
+    pub fn accept(self, reserved: i64) -> i64 {
+        if reserved <= 0 {
+            return 0;
+        }
+        // SAFETY: the dispatcher lends this single-use callback synchronously.
+        checked_amount(reserved, unsafe { (self.callback)(self.context, reserved) })
+    }
+}
+
+pub type Extractor = fn(World<'_>, Pos, u8, i64, Sink<'_>) -> i64;
+static EXTRACTOR: OnceLock<Extractor> = OnceLock::new();
+
 pub type Quote = fn(World<'_>, Pos, u8, bool) -> Option<StoreQuote>;
 static QUOTE: OnceLock<Quote> = OnceLock::new();
 
@@ -79,6 +115,7 @@ pub struct StationaryEnergy(
     &'static Table,
     Option<&'static RoutingTable>,
     Option<&'static IdentifiedTable>,
+    Option<&'static ExtractionTable>,
 );
 
 pub fn require() -> Result<StationaryEnergy, InterfaceUnavailable> {
@@ -86,7 +123,8 @@ pub fn require() -> Result<StationaryEnergy, InterfaceUnavailable> {
     let base = unsafe { services::require(NAME, VERSION) }?;
     let routing = unsafe { services::require(NAME, VERSION) }.ok();
     let identified = unsafe { services::require(NAME, VERSION) }.ok();
-    Ok(StationaryEnergy(base, routing, identified))
+    let extraction = unsafe { services::require(NAME, VERSION) }.ok();
+    Ok(StationaryEnergy(base, routing, identified, extraction))
 }
 
 /// Composite providers require the full capacity and bandwidth accounting
@@ -94,6 +132,18 @@ pub fn require() -> Result<StationaryEnergy, InterfaceUnavailable> {
 pub fn require_accounting() -> Result<StationaryEnergy, InterfaceUnavailable> {
     let service = require()?;
     if service.2.is_some() {
+        Ok(service)
+    } else {
+        Err(InterfaceUnavailable {
+            name: NAME,
+            version: VERSION,
+        })
+    }
+}
+
+pub fn require_extraction() -> Result<StationaryEnergy, InterfaceUnavailable> {
+    let service = require_accounting()?;
+    if service.3.is_some() {
         Ok(service)
     } else {
         Err(InterfaceUnavailable {
@@ -171,6 +221,47 @@ impl StationaryEnergy {
         }
     }
 
+    /// Opt an identified source into owner-settled extraction. Older Create
+    /// versions retain direct transfers but cannot initiate this operation.
+    pub fn declare_extractor(self, block: &str, extractor: Extractor) -> bool {
+        let Some(table) = self.3 else {
+            return true;
+        };
+        if !std::ptr::fn_addr_eq(*EXTRACTOR.get_or_init(|| extractor), extractor) {
+            return false;
+        }
+        // SAFETY: the name is borrowed and the trampoline is static.
+        unsafe { (table.declare_extractor)(abi::Str::from(block), extract_callback) }
+    }
+
+    pub fn move_to(
+        self,
+        world: World<'_>,
+        source: Pos,
+        source_face: u8,
+        target: Pos,
+        target_face: u8,
+        amount: i64,
+    ) -> i64 {
+        let Some(table) = self.3 else {
+            return 0;
+        };
+        if source_face >= 6 || target_face >= 6 || amount <= 0 {
+            return 0;
+        }
+        // SAFETY: the world is borrowed synchronously for the complete route.
+        checked_amount(amount, unsafe {
+            (table.move_to)(
+                world.raw(),
+                source,
+                source_face,
+                target,
+                target_face,
+                amount,
+            )
+        })
+    }
+
     /// Reserve every edge in a simulated path without changing live state.
     /// Only valid inside a composite simulation callback. The dispatcher
     /// scopes the overlay to the outermost simulated call and owning DLL.
@@ -218,6 +309,81 @@ impl StationaryEnergy {
             unsafe { (self.0.transfer)(world.raw(), pos, face, amount, receive, simulate) };
         checked_amount(amount, accepted)
     }
+}
+
+unsafe extern "C" fn extract_callback(
+    raw: abi::WorldRef,
+    pos: Pos,
+    face: u8,
+    amount: i64,
+    callback: SinkCallback,
+    context: *mut std::ffi::c_void,
+) -> i64 {
+    catch_unwind(AssertUnwindSafe(|| {
+        let Some(extractor) = EXTRACTOR.get() else {
+            return 0;
+        };
+        if face >= 6 || amount <= 0 || context.is_null() {
+            return 0;
+        }
+        // SAFETY: the dispatcher lends the world and sink until this call returns.
+        unsafe {
+            services::with_borrowed_world(raw, |world| {
+                checked_amount(
+                    amount,
+                    extractor(
+                        world,
+                        pos,
+                        face,
+                        amount,
+                        Sink {
+                            callback,
+                            context,
+                            _borrow: std::marker::PhantomData,
+                        },
+                    ),
+                )
+            })
+        }
+        .unwrap_or(0)
+    }))
+    .unwrap_or(0)
+}
+
+/// # Safety
+/// The registered provider implements the extraction contract and must not
+/// retain the world or sink. The sink may be invoked only synchronously.
+pub unsafe fn invoke_extractor<F: FnOnce(i64) -> i64>(
+    callback: ExtractCallback,
+    world: World<'_>,
+    pos: Pos,
+    face: u8,
+    amount: i64,
+    sink: F,
+) -> i64 {
+    unsafe extern "C" fn accept<F: FnOnce(i64) -> i64>(raw: *mut std::ffi::c_void, n: i64) -> i64 {
+        catch_unwind(AssertUnwindSafe(|| {
+            if raw.is_null() || n <= 0 {
+                return 0;
+            }
+            // SAFETY: the caller lends a live Option<F> for this call only.
+            let sink = unsafe { &mut *raw.cast::<Option<F>>() };
+            sink.take().map_or(0, |f| checked_amount(n, f(n)))
+        }))
+        .unwrap_or(0)
+    }
+    let mut sink = Some(sink);
+    // SAFETY: the context and world remain valid until the callback returns.
+    checked_amount(amount, unsafe {
+        callback(
+            world.raw(),
+            pos,
+            face,
+            amount,
+            accept::<F>,
+            (&raw mut sink).cast(),
+        )
+    })
 }
 
 /// # Safety

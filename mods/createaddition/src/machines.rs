@@ -14,7 +14,9 @@ use moddedmc_api::{
     content::{self, Block, BlockUpdate, Content, ContentEvent, Placement, ShapeBox, State, World},
     services::create_fluid_pumps::{self, Pumps},
     services::create_kinetics::{self, Drive, Kinetics},
-    services::stationary_energy::{self, BOTH, EXTRACT, RECEIVE, StationaryEnergy, StoreQuote},
+    services::stationary_energy::{
+        self, BOTH, EXTRACT, RECEIVE, Sink, StationaryEnergy, StoreQuote,
+    },
 };
 
 use crate::{
@@ -947,6 +949,22 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         ) {
             return Err(RegistrationError::InvalidDefinition);
         }
+        if matches!(
+            block,
+            ALTERNATOR
+                | CREATIVE
+                | "createaddition:modular_accumulator"
+                | "createaddition:portable_energy_interface"
+                | "createaddition:connector"
+                | "createaddition:small_light_connector"
+                | "createaddition:large_connector"
+        ) && !STATIONARY
+            .get()
+            .unwrap()
+            .declare_extractor(block, extract_to)
+        {
+            return Err(RegistrationError::InvalidDefinition);
+        }
     }
     content.on_tick(registry, tick)?;
     COMMANDS
@@ -1523,9 +1541,7 @@ fn energy_quote(world: World<'_>, pos: Pos, face: u8, receive: bool) -> Option<S
     } else if crate::tesla::is_coil(world, pos) {
         (pos, crate::tesla::energy_quote(world, pos)?)
     } else if crate::portable_energy::is_interface(world, pos) {
-        // The mounted body can have several stationary docks. Until its
-        // owner exposes a canonical body quote, reject composite access.
-        return None;
+        return crate::portable_energy::quote(world, pos, receive);
     } else {
         let worlds = WORLDS.try_lock().ok()?;
         let machine = worlds.as_ref()?.get(&world.id())?.by_pos.get(&pos)?;
@@ -1557,6 +1573,67 @@ fn energy_quote(world: World<'_>, pos: Pos, face: u8, receive: bool) -> Option<S
         slot: 0,
         available,
     })
+}
+
+fn extract_to(world: World<'_>, pos: Pos, face: u8, amount: i64, sink: Sink<'_>) -> i64 {
+    if energy_access(world, pos, face) & EXTRACT == 0 {
+        return 0;
+    }
+    let amount = amount.min(i64::from(i32::MAX)) as i32;
+    if crate::wire_runtime::passive_access(world, pos, face).is_some() {
+        return crate::wire_runtime::extract_to(world, pos, face, amount, sink);
+    }
+    if crate::accumulator::is_accumulator(world, pos) {
+        return crate::accumulator::extract_to(world, pos, amount, sink);
+    }
+    if crate::portable_energy::is_interface(world, pos) {
+        return crate::portable_energy::extract_to(world, pos, amount, sink);
+    }
+    let Some(snapshot) = world.entity_snapshot(pos) else {
+        return 0;
+    };
+    let Some(kind) = states().get(&snapshot.state).copied() else {
+        return 0;
+    };
+    if kind == Kind::Creative {
+        return sink.accept(i64::from(amount));
+    }
+    if !matches!(kind, Kind::Alternator { .. }) {
+        return 0;
+    }
+    let reserved = transfer_machine(world, pos, amount, false, false);
+    if reserved <= 0 {
+        return 0;
+    }
+    let accepted = sink.accept(i64::from(reserved));
+    let refund = reserved - accepted as i32;
+    if refund > 0 {
+        let restored = with_world(world, |machines| {
+            let Some(machine) = machines.by_pos.get_mut(&pos) else {
+                return false;
+            };
+            if machine.incarnation != snapshot.incarnation
+                || !matches!(machine.kind, Kind::Alternator { .. })
+            {
+                return false;
+            }
+            let previous = machine.energy;
+            let dirty = machine.dirty;
+            if machine.energy.produce_internal(refund) == refund {
+                machine.dirty = true;
+                if flush_checked(world, pos, machine) {
+                    return true;
+                }
+            }
+            machine.energy = previous;
+            machine.dirty = dirty;
+            false
+        });
+        if !restored {
+            moddedmc_api::error("createaddition alternator extraction refund failed");
+        }
+    }
+    accepted
 }
 
 fn energy_transfer(

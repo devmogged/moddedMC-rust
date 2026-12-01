@@ -1028,6 +1028,29 @@ in the simulation overlay, then refund only the unaccepted part. Real routes
 must reserve and settle their own live edge budgets. Quotes and simulation
 must not modify any live state. This does not provide cross-owner crash atomicity.
 
+The additive `ExtractionTable` suffix enables `declare_extractor` for an
+identified leaf and `move_to` for a synchronous source-to-receiver route.
+The dispatcher checks the source capability and identity, quotes extraction,
+excludes every alias of the source physical store, and simulates receiver
+admission. The source callback reserves its own FE before invoking the
+single-use `Sink`; it must hold no owner lock across the sink invocation and
+refund any rejection directly to the original store. Extraction-only owners
+must not rely on their public receive capability for refunds. Legacy sources
+without an extractor fail closed; direct transfers remain unchanged. The
+sink may not be retained or called asynchronously. `move_to` returns only
+the accepted FE, not the reserved amount. This is synchronous conservation,
+not a cross-owner durable transaction.
+
+The mounted energy v1 service also offers an additive identified suffix:
+`quote` identifies the unique live external-bearing body, aggregating all
+its validated accumulator groups rather than identifying the dock block.
+All docks of the same body quote the bearing position and reserved slot
+`u32::MAX`. `extract_to` forwards the same single-use sink to Create, which
+owns the mounted NBT, releases its bearing mutex before delivery and restores
+the unaccepted extraction to the original group distribution. Ambiguous or
+pending-save bodies reject read-only quotes. The original mounted-energy
+table prefix remains unchanged.
+
 ### Create heat v1
 
 The typed `moddedmc_api::services::create_heat` table is provided by Create.

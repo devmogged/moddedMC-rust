@@ -710,6 +710,54 @@ pub(crate) fn passive_transfer(
     }
     accepted
 }
+pub(crate) fn extract_to(
+    world: World<'_>,
+    p: Pos,
+    face: u8,
+    amount: i32,
+    sink: moddedmc_api::services::stationary_energy::Sink<'_>,
+) -> i64 {
+    let Some((owner, slot, _)) = passive_quote(world, p, face, false) else {
+        return 0;
+    };
+    let Some(before) = world.entity_snapshot(p) else {
+        return 0;
+    };
+    let reserved = passive_transfer(world, p, face, amount, false, false);
+    if reserved <= 0 {
+        return 0;
+    }
+    let accepted = sink.accept(i64::from(reserved));
+    let refund = reserved - accepted as i32;
+    if refund > 0 {
+        let restored = (|| {
+            if world.entity_snapshot(p)?.incarnation != before.incarnation {
+                return None;
+            }
+            let (current_owner, current_slot, _) = passive_quote(world, p, face, false)?;
+            if (current_owner, current_slot) != (owner, slot) {
+                return None;
+            }
+            let mut worlds = WORLDS.try_lock().ok()?;
+            let r = worlds.as_mut()?.get_mut(&world.id())?;
+            let port = Port(bp(p), 0);
+            let net = r.graph.network(port)?;
+            let previous = net.clone();
+            if !net.refund_pull(refund) {
+                return None;
+            }
+            if !r.persist_checked(world) {
+                *r.graph.network(port)? = previous;
+                return None;
+            }
+            Some(())
+        })();
+        if restored.is_none() {
+            moddedmc_api::error("createaddition wire extraction refund failed");
+        }
+    }
+    accepted
+}
 fn stack(id: &str, count: i32) -> Vec<u8> {
     fastnbt::to_bytes(&Compound::from([
         ("id".into(), Value::String(id.into())),

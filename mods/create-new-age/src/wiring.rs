@@ -629,7 +629,7 @@ pub fn pulls_from(world: World<'_>, pos: Pos, facing: &str) -> bool {
 
 /// Released NetworkTicker also pulls from extraction-capable supporting
 /// machines. Brushes have their own transient reservation path in machines::tick.
-fn tick_pulls(content: Content, world: World<'_>) {
+fn tick_pulls(world: World<'_>) {
     let Some(service) = crate::stationary::service() else {
         return;
     };
@@ -655,38 +655,7 @@ fn tick_pulls(content: Content, world: World<'_>) {
             continue;
         };
         let source = crate::machines::relative(pos, face as u8 ^ 1);
-        if !world.read(&[source], &mut state) || !crate::energising::is_block(content, state[0]) {
-            continue;
-        }
-        let available =
-            crate::energising::transfer_energy(content, world, source, i64::MAX, false, true);
-        if available <= 0 {
-            continue;
-        }
-        let offered = service.transfer(world, pos, 0, available, true, true);
-        if offered <= 0 {
-            continue;
-        }
-        let Some(snapshot) = world.entity_snapshot(source) else {
-            continue;
-        };
-        let reserved =
-            crate::energising::transfer_energy(content, world, source, offered, false, false);
-        if reserved <= 0 {
-            continue;
-        }
-        let accepted = service.transfer(world, pos, 0, reserved, true, false);
-        if accepted < reserved {
-            let refund = reserved - accepted;
-            if !world
-                .entity_snapshot(source)
-                .is_some_and(|s| s.incarnation == snapshot.incarnation)
-                || crate::energising::transfer_energy(content, world, source, refund, true, false)
-                    != refund
-            {
-                moddedmc_api::error("New Age pull energy reservation refund failed");
-            }
-        }
+        service.move_to(world, source, face as u8, pos, 0, i64::MAX);
     }
 }
 
@@ -1603,7 +1572,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         crate::motors::tick(content, world, events);
         crate::energising::tick(content, world, events);
         crate::machines::tick(content, world, time, events);
-        tick_pulls(content, world);
+        tick_pulls(world);
     }
     tick_lights(world, time, events);
     tick_selected_wire(world);

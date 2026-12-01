@@ -5,7 +5,9 @@ use std::sync::OnceLock;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError,
     content::{self, Content, World},
-    services::stationary_energy::{self, BOTH, EXTRACT, RECEIVE, StationaryEnergy, StoreQuote},
+    services::stationary_energy::{
+        self, BOTH, EXTRACT, RECEIVE, Sink, StationaryEnergy, StoreQuote,
+    },
 };
 
 static SERVICE: OnceLock<StationaryEnergy> = OnceLock::new();
@@ -66,7 +68,7 @@ fn leaf(world: World<'_>, pos: Pos) -> Option<(Content, Leaf)> {
 }
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
-    let _ = SERVICE.set(stationary_energy::require_accounting()?);
+    let _ = SERVICE.set(stationary_energy::require_extraction()?);
     let _ = CONTENT.set(content::require()?);
     Ok(())
 }
@@ -82,8 +84,39 @@ pub(crate) fn register() -> Result<(), RegistrationError> {
         if !declared {
             return Err(RegistrationError::InvalidDefinition);
         }
+        if id.ends_with("_energiser") && !service.declare_extractor(id, extract_to) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
     }
     Ok(())
+}
+
+fn extract_to(world: World<'_>, pos: Pos, face: u8, amount: i64, sink: Sink<'_>) -> i64 {
+    let Some((content, Leaf::Energiser)) = leaf(world, pos) else {
+        return 0;
+    };
+    if face >= 6 || amount <= 0 {
+        return 0;
+    }
+    let Some(before) = world.entity_snapshot(pos) else {
+        return 0;
+    };
+    let reserved = crate::energising::transfer_energy(content, world, pos, amount, false, false);
+    if reserved <= 0 {
+        return 0;
+    }
+    let accepted = sink.accept(reserved);
+    let refund = reserved - accepted;
+    if refund > 0
+        && (!world
+            .entity_snapshot(pos)
+            .is_some_and(|s| s.incarnation == before.incarnation)
+            || crate::energising::transfer_energy(content, world, pos, refund, true, false)
+                != refund)
+    {
+        moddedmc_api::error("New Age energiser extraction refund failed");
+    }
+    accepted
 }
 
 fn quote(world: World<'_>, pos: Pos, face: u8, receive: bool) -> Option<StoreQuote> {
