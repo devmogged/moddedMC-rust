@@ -189,7 +189,7 @@ fn row_connects(
             .iter()
             .all(|&pos| same_row(world, states, shift(pos, dir), board.facing))
 }
-fn controller(world: World<'_>, states: &StateIds, mut pos: Pos) -> Option<Pos> {
+pub(crate) fn controller(world: World<'_>, states: &StateIds, mut pos: Pos) -> Option<Pos> {
     let facing = at(world, states, pos)?.facing;
     for _ in 0..64 {
         let s = at(world, states, pos).filter(|s| s.facing == facing)?;
@@ -485,6 +485,43 @@ pub(crate) fn display_from_link(
     if let Some(pos) = controller(world, states, pos) {
         update_line(world, pos, line, Some(text), false);
     }
+}
+pub(crate) fn display_list_from_link(
+    world: World<'_>,
+    states: &StateIds,
+    pos: Pos,
+    start: i32,
+    rows: &[String],
+    reserved: &[i32],
+) {
+    let Some(pos) = controller(world, states, pos) else {
+        return;
+    };
+    update_data(world, pos, |fields| {
+        let width = int(fields, "XSize", 1).clamp(1, MAX_DIM);
+        let height = int(fields, "YSize", 1).clamp(1, MAX_DIM);
+        if !flag(fields, "Controller")
+            || !flag(fields, "moddedmc:Running")
+            || !(0..height * 2).contains(&start)
+        {
+            return false;
+        }
+        let mut changed = false;
+        for line in start..height * 2 {
+            if line != start
+                && (reserved.contains(&line) || flag(fields, &format!("CustomLine{line}")))
+            {
+                break;
+            }
+            let key = format!("Display{line}");
+            let value = line_data(width, rows.get((line - start) as usize).map(String::as_str));
+            if fields.get(&key) != Some(&value) {
+                fields.insert(key, value);
+                changed = true;
+            }
+        }
+        changed
+    });
 }
 pub(crate) fn target_lines(world: World<'_>, states: &StateIds, pos: Pos) -> Option<i32> {
     let pos = controller(world, states, pos)?;

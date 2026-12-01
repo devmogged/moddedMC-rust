@@ -1,0 +1,111 @@
+# Smart Observer lists group exact components, rank counts and respect occupied display rows.
+mods target\mods\create.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3002.5 205 3005.5
+wait 3
+cmd fill 2995 197 2995 3010 210 3015 minecraft:air
+cmd fill 2995 199 2995 3010 199 3015 minecraft:stone
+cmd setblock 3002 201 3006 create:display_board[facing=north]
+cmd setblock 3001 201 3006 create:display_board[facing=north]
+cmd setblock 3002 200 3006 create:display_board[facing=north]
+cmd setblock 3001 200 3006 create:display_board[facing=north]
+await-cmd 5 following block data: 2$ && data get block 3002 201 3006 YSize
+cmd setblock 3003 201 3006 create:cogwheel[axis=z]
+cmd setblock 3003 201 3007 create:creative_motor[facing=north]
+await-cmd 5 ^create:creative_motor.*Speed= && kinetics 3003 201 3007
+cmd kinetics 3003 201 3007 64
+await-cmd 8 following block data: 1b$ && data get block 3002 201 3006 "moddedmc:Running"
+cmd setblock 3001 200 3004 minecraft:hopper[facing=down]
+cmd setblock 3000 200 3004 create:content_observer[facing=east,powered=false,target=wall]
+cmd tp tester 3002.5 200 3004.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:name_tag[minecraft:custom_name="KEEP"]
+bot hotbar 0
+wait 0.5
+bot use 3002 200 3006 north main 0.5 0.25 0.5
+await-cmd 5 following block data: .*KEEP && data get block 3002 201 3006 Display3.Sections[0].Text
+cmd item replace entity tester hotbar.0 with create:display_link
+wait 0.5
+bot use 3001 201 3006 north
+wait 0.5
+bot use 3000 200 3004 up
+await-cmd 5 Test passed && execute if block 3000 201 3004 create:display_link[facing=up]
+bot hotbar 1
+wait 0.5
+bot use 3000 201 3004 north
+wait 0.5
+bot click-label List Items - Full Number
+await-cmd 8 following block data: "create:list_items" && data get block 3000 201 3004 Source.Id
+await-cmd 5 following block data: 1$ && data get block 3000 201 3004 Source.Format
+cmd item replace block 3001 200 3004 container.0 with minecraft:iron_ingot[minecraft:custom_name="First"] 25
+cmd item replace block 3001 200 3004 container.1 with minecraft:iron_ingot[minecraft:custom_name="Second"] 40
+cmd item replace block 3001 200 3004 container.2 with minecraft:iron_ingot[minecraft:custom_name="First"] 20
+cmd item replace block 3001 200 3004 container.3 with minecraft:copper_ingot[minecraft:custom_name="Third"] 10
+cmd item replace block 3001 200 3004 container.4 with minecraft:gold_ingot[minecraft:custom_name="Fourth"] 5
+await-cmd 8 following block data: .*45.*First.* && data get block 3002 201 3006 Display0.Sections[0].Text
+await-cmd 5 following block data: .*40.*Second.* && data get block 3002 201 3006 Display1.Sections[0].Text
+await-cmd 5 following block data: .*10.*Third.* && data get block 3002 201 3006 Display2.Sections[0].Text
+await-cmd 5 following block data: .*KEEP && data get block 3002 201 3006 Display3.Sections[0].Text
+cmd setblock 3003 200 3004 minecraft:target[power=0]
+cmd item replace entity tester hotbar.0 with create:display_link
+bot hotbar 0
+wait 0.5
+bot use 3002 201 3006 north
+wait 0.5
+bot use 3003 200 3004 up
+await-cmd 5 Test passed && execute if block 3003 201 3004 create:display_link[facing=up]
+bot hotbar 1
+wait 0.5
+bot use 3003 201 3004 north
+wait 0.5
+bot click-label Redstone Power - Line 3
+await-cmd 5 following block data: "create:redstone_power" && data get block 3003 201 3004 Source.Id
+cmd setblock 3003 200 3004 minecraft:target[power=7]
+await-cmd 8 following block data: .*7.* && data get block 3002 201 3006 Display2.Sections[0].Text
+cmd setblock 3003 200 3004 minecraft:target[power=12]
+await-cmd 8 following block data: .*12.* && data get block 3002 201 3006 Display2.Sections[0].Text
+stop
+start
+botstart tester
+wait 4
+await-cmd 8 following block data: .*45.*First.* && data get block 3002 201 3006 Display0.Sections[0].Text
+await-cmd 8 following block data: .*12.* && data get block 3002 201 3006 Display2.Sections[0].Text
+cmd setblock 3003 201 3004 minecraft:air
+cmd item replace block 3001 200 3004 container.0 with minecraft:air
+cmd item replace block 3001 200 3004 container.3 with minecraft:air
+cmd item replace block 3001 200 3004 container.4 with minecraft:air
+await-cmd 8 following block data: .*40.*Second.* && data get block 3002 201 3006 Display0.Sections[0].Text
+await-cmd 5 following block data: .*20.*First.* && data get block 3002 201 3006 Display1.Sections[0].Text
+await-cmd 5 Found no elements matching && data get block 3002 201 3006 Display2.Sections[0].Text
+await-cmd 5 following block data: .*KEEP && data get block 3002 201 3006 Display3.Sections[0].Text
+cmd setblock 3001 200 3004 create:fluid_tank
+cmd gamemode creative tester
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+bot hotbar 0
+wait 0.5
+bot use 3001 200 3004 south
+await-cmd 5 Tank\(minecraft:water 1000/8000 mB\) && fluidpipe 3001 200 3004
+cmd gamemode survival tester
+bot hotbar 1
+wait 0.5
+bot use 3000 201 3004 north
+wait 0.5
+bot click-label List Fluids - Shortened
+await-cmd 8 following block data: "create:list_fluids" && data get block 3000 201 3004 Source.Id
+await-cmd 8 following block data: .*1\.0 B.*block.minecraft.water.* && data get block 3002 201 3006 Display0.Sections[0].Text
+await-cmd 5 Found no elements matching && data get block 3002 201 3006 Display1.Sections[0].Text
+stop
+start
+botstart tester
+wait 4
+await-cmd 8 following block data: .*1\.0 B.*block.minecraft.water.* && data get block 3002 201 3006 Display0.Sections[0].Text
+bot use 3000 201 3004 north
+wait 0.5
+bot click-label List Fluids - Full Number
+await-cmd 8 following block data: .*1000 mB.*block.minecraft.water.* && data get block 3002 201 3006 Display0.Sections[0].Text
+await-cmd 5 following block data: .*KEEP && data get block 3002 201 3006 Display3.Sections[0].Text
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop
