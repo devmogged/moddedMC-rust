@@ -27,7 +27,7 @@ static CONTROLLERS: LazyLock<Mutex<HashMap<String, HashSet<Pos>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// Keys and defaults from the released Fabric ConfigImpl and DefaultEnergyUsage.
-const COSTS: [(&str, &str, i64); 28] = [
+const COSTS: [(&str, &str, i64); 31] = [
     ("cable", "energyUsage", 0),
     ("importer", "energyUsage", 2),
     ("exporter", "energyUsage", 2),
@@ -56,6 +56,9 @@ const COSTS: [(&str, &str, i64); 28] = [
     ("upgrade", "rangeUpgradeEnergyUsage", 8),
     ("upgrade", "creativeRangeUpgradeEnergyUsage", 0),
     ("storageBlock", "creativeEnergyUsage", 16),
+    ("securityManager", "energyUsage", 16),
+    ("securityCard", "energyUsage", 2),
+    ("fallbackSecurityCard", "energyUsage", 4),
 ];
 
 struct Usage {
@@ -178,6 +181,16 @@ impl Usage {
                     .saturating_add(c[19].saturating_mul(i64::from(state.speed_upgrades())))
             }
             Role::Monitor => c[17],
+            Role::SecurityManager => {
+                let manager = settings::load::<crate::security_manager::Manager>(world, pos)?;
+                if !manager.redstone.active(world.has_neighbor_signal(pos)) {
+                    return None;
+                }
+                let (cards, fallback) = manager.installed();
+                c[28]
+                    .saturating_add(c[29].saturating_mul(cards))
+                    .saturating_add(if fallback { c[30] } else { 0 })
+            }
             Role::Wireless => {
                 c[18].saturating_add(self.upgrade_cost(&wireless::load(world, pos)?.upgrades))
             }
