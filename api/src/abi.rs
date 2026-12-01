@@ -1297,8 +1297,14 @@ mod block_world_layout {
             offset_of!(BlockWorldV1, mob_explosion_from),
             offset_of!(BlockWorldV1, biome_water_color) + size_of::<usize>()
         );
-        assert_eq!(offset_of!(BlockWorldV1, bonemeal), offset_of!(BlockWorldV1, mob_explosion_from) + size_of::<usize>());
-        assert_eq!(size_of::<BlockWorldV1>(), offset_of!(BlockWorldV1, bonemeal) + size_of::<usize>());
+        assert_eq!(
+            offset_of!(BlockWorldV1, bonemeal),
+            offset_of!(BlockWorldV1, mob_explosion_from) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<BlockWorldV1>(),
+            offset_of!(BlockWorldV1, bonemeal) + size_of::<usize>()
+        );
         assert_eq!(size_of::<OutlineHit>(), 40);
         assert_eq!(size_of::<BlockMovementProperties>(), 3);
         assert_eq!(size_of::<WeatherState>(), 16);
