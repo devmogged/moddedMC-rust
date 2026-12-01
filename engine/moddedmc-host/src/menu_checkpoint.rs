@@ -2,7 +2,7 @@
 
 use moddedmc_api::abi::{MAX_STACK_BYTES, Str};
 use pumpkin_core::entity::player::Player;
-use pumpkin_data::data_component_impl::EquipmentSlot;
+use pumpkin_data::data_component_impl::{BundleContentsImpl, EquipmentSlot};
 use pumpkin_data::item_stack::ItemStack;
 use pumpkin_inventory::native_menu::{MenuTransfer, PlayerSnapshot};
 use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
@@ -61,19 +61,44 @@ fn same_items<'a>(
     before: impl Iterator<Item = &'a ItemStack>,
     after: impl Iterator<Item = &'a ItemStack>,
 ) -> bool {
-    let mut counts: Vec<(&ItemStack, i32)> = Vec::new();
+    // Bundle clicks move contents into/out of the bundle component itself.
+    // Count the unchanged bundle shell and each exact nested stack separately.
+    // All other components remain part of the item identity.
+    fn add(
+        counts: &mut Vec<(ItemStack, i64)>,
+        stack: &ItemStack,
+        multiplier: i64,
+        depth: usize,
+    ) -> Option<()> {
+        if stack.is_empty() {
+            return Some(());
+        }
+        if depth > 16 {
+            return None;
+        }
+        let count = multiplier.checked_mul(i64::from(stack.item_count))?;
+        let mut identity = stack.copy_with_count(1);
+        if let Some(bundle) = stack.get_data_component::<BundleContentsImpl>() {
+            for nested in &bundle.items {
+                add(counts, nested, count, depth + 1)?;
+            }
+            identity.set_data_component(BundleContentsImpl::EMPTY);
+        }
+        if let Some((_, total)) = counts
+            .iter_mut()
+            .find(|(other, _)| identity.are_items_and_components_equal(other))
+        {
+            *total = total.checked_add(count)?;
+        } else {
+            counts.push((identity, count));
+        }
+        Some(())
+    }
+    let mut counts = Vec::new();
     for (sign, stacks) in [(1, before.collect::<Vec<_>>()), (-1, after.collect())] {
         for stack in stacks {
-            if stack.is_empty() {
-                continue;
-            }
-            if let Some((_, count)) = counts
-                .iter_mut()
-                .find(|(other, _)| stack.are_items_and_components_equal(other))
-            {
-                *count += sign * i32::from(stack.item_count);
-            } else {
-                counts.push((stack, sign * i32::from(stack.item_count)));
+            if add(&mut counts, stack, sign, 0).is_none() {
+                return false;
             }
         }
     }
@@ -206,9 +231,10 @@ impl Image {
                 },
                 None => return false,
             };
+            let mut stack_nbt = item.clone();
+            stack_nbt.child_tags.remove("Slot");
             if std::mem::replace(&mut seen[slot], true)
-                || !ItemStack::read_item_stack(item)
-                    .is_some_and(|stack| !stack.is_empty() && same_stack(&stack, &self.slots[slot]))
+                || !exact_stack_nbt(&stack_nbt, &self.slots[slot])
             {
                 return false;
             }
@@ -225,6 +251,14 @@ impl Image {
             if !matches_stack_tag(equipment, name, &self.slots[36 + index]) {
                 return false;
             }
+        }
+        if equipment.child_tags.len()
+            != self.slots[36..]
+                .iter()
+                .filter(|stack| !stack.is_empty())
+                .count()
+        {
+            return false;
         }
         matches_stack_tag(nbt, CURSOR, &self.cursor)
     }
@@ -277,8 +311,14 @@ fn matches_stack_tag(nbt: &NbtCompound, key: &str, expected: &ItemStack) -> bool
         return expected.is_empty();
     }
     nbt.get_compound(key)
-        .and_then(ItemStack::read_item_stack)
-        .is_some_and(|stack| !stack.is_empty() && same_stack(&stack, expected))
+        .is_some_and(|stack| exact_stack_nbt(stack, expected))
+}
+
+fn exact_stack_nbt(nbt: &NbtCompound, expected: &ItemStack) -> bool {
+    !expected.is_empty()
+        && expected.to_nbt().is_some_and(|expected| {
+            Nbt::from(expected).write_canonical() == Nbt::from(nbt.clone()).write_canonical()
+        })
 }
 
 pub fn digest(bytes: &[u8]) -> [u8; 32] {
@@ -305,6 +345,139 @@ pub struct Pending {
     pub after: Vec<u8>,
     pub nbt: NbtCompound,
     pub before_nbt: Option<NbtCompound>,
+    pub trial: Trial,
+}
+
+/// The opaque mod archive value is fenced by its host-owned key and digest.
+/// Preserve the native slots and the exact overflow decision as independent
+/// evidence in the journal, so recovery can recheck item conservation without
+/// calling any mod or reconstructing a menu.
+#[derive(Clone)]
+pub struct Trial {
+    before: Vec<ItemStack>,
+    after: Vec<ItemStack>,
+    overflow: Vec<ItemStack>,
+    drops: Vec<ItemStack>,
+    creative: bool,
+}
+
+impl Trial {
+    fn capture(transfer: &MenuTransfer<'_>, creative: bool) -> Self {
+        Self {
+            before: transfer.before_container.to_vec(),
+            after: transfer.after_container.to_vec(),
+            overflow: transfer.overflow.to_vec(),
+            drops: transfer.drops.to_vec(),
+            creative,
+        }
+    }
+
+    fn conserved(&self, before: &Image, after: &Image) -> bool {
+        self.before.len() == self.after.len()
+            && (self.creative
+                || same_items(
+                    before
+                        .slots
+                        .iter()
+                        .chain(std::iter::once(&before.cursor))
+                        .chain(&self.before),
+                    after
+                        .slots
+                        .iter()
+                        .chain(std::iter::once(&after.cursor))
+                        .chain(&self.after)
+                        .chain(&self.overflow)
+                        .chain(&self.drops),
+                ))
+    }
+
+    fn encode(&self) -> Option<NbtCompound> {
+        fn stacks(values: &[ItemStack], empty_allowed: bool) -> Option<NbtTag> {
+            if values.len() > 54 {
+                return None;
+            }
+            let mut list = Vec::with_capacity(values.len());
+            for stack in values {
+                let bytes = if stack.is_empty() {
+                    if !empty_allowed {
+                        return None;
+                    }
+                    Vec::new()
+                } else {
+                    let bytes = Nbt::from(stack.to_nbt()?).write_canonical();
+                    if bytes.len() > MAX_STACK_BYTES
+                        || stack.item_count > stack.get_max_stack_size()
+                        || !crate::stacks::read_stack(Str::new(&bytes))
+                            .is_some_and(|decoded| same_stack(stack, &decoded))
+                    {
+                        return None;
+                    }
+                    bytes.to_vec()
+                };
+                list.push(NbtTag::ByteArray(
+                    bytes
+                        .into_iter()
+                        .map(|b| b as i8)
+                        .collect::<Vec<_>>()
+                        .into(),
+                ));
+            }
+            Some(NbtTag::List(list))
+        }
+        let mut nbt = NbtCompound::new();
+        nbt.put("before", stacks(&self.before, true)?);
+        nbt.put("after", stacks(&self.after, true)?);
+        nbt.put("overflow", stacks(&self.overflow, false)?);
+        nbt.put("drops", stacks(&self.drops, false)?);
+        nbt.put_byte("creative", i8::from(self.creative));
+        Some(nbt)
+    }
+
+    fn decode(nbt: &NbtCompound) -> Option<Self> {
+        fn stacks(nbt: &NbtCompound, key: &str, empty_allowed: bool) -> Option<Vec<ItemStack>> {
+            let list = nbt.get_list(key)?;
+            if list.len() > 54 {
+                return None;
+            }
+            list.iter()
+                .map(|tag| {
+                    let NbtTag::ByteArray(bytes) = tag else {
+                        return None;
+                    };
+                    if bytes.is_empty() {
+                        return empty_allowed.then(|| ItemStack::EMPTY.clone());
+                    }
+                    if bytes.len() > MAX_STACK_BYTES {
+                        return None;
+                    }
+                    let bytes: Vec<u8> = bytes.iter().map(|b| *b as u8).collect();
+                    let stack = crate::stacks::read_stack(Str::new(&bytes))?;
+                    if stack.is_empty()
+                        || stack.item_count > stack.get_max_stack_size()
+                        || Nbt::from(stack.to_nbt()?).write_canonical().as_ref() != bytes
+                    {
+                        return None;
+                    }
+                    Some(stack)
+                })
+                .collect()
+        }
+        if nbt.child_tags.len() != 5 {
+            return None;
+        }
+        let creative = match nbt.get_byte("creative")? {
+            0 => false,
+            1 => true,
+            _ => return None,
+        };
+        Some(Self {
+            before: stacks(nbt, "before", true)?,
+            after: stacks(nbt, "after", true)?,
+            overflow: stacks(nbt, "overflow", false)?,
+            drops: stacks(nbt, "drops", false)?,
+            creative,
+        })
+    }
 }
 
 impl Pending {
@@ -335,6 +508,10 @@ impl Pending {
             transfer.after_player,
             transfer.after_cursor,
         );
+        let trial = Trial::capture(transfer, player.is_creative());
+        if !trial.conserved(&before, &after) {
+            return None;
+        }
         let mut nbt = save.nbt.clone();
         after.write_nbt(&mut nbt)?;
         Some(Self {
@@ -346,6 +523,7 @@ impl Pending {
             after: after.encode()?,
             nbt,
             before_nbt: Some(save.nbt.clone()),
+            trial,
         })
     }
 }
@@ -374,6 +552,7 @@ impl Journal {
         put_bytes(&mut nbt, "after", &p.after);
         put_bytes(&mut nbt, "predecessor", &p.predecessor.1);
         nbt.put_compound("player", p.nbt.clone());
+        nbt.put_compound("trial", p.trial.encode()?);
         if let Some((key, before, after)) = &self.participant {
             nbt.put_string("key", key.clone());
             if let Some(before) = before {
@@ -407,10 +586,19 @@ impl Journal {
         let after = bytes(&nbt, "after")?;
         let predecessor_image = Image::decode(player, &before)?;
         let after_image = Image::decode(player, &after)?;
+        let trial = Trial::decode(nbt.get_compound("trial")?)?;
+        // The current implementation never publishes world item entities.
+        // Reject a crafted journal that claims an unsupported world drop.
+        if !trial.drops.is_empty() || !trial.conserved(&predecessor_image, &after_image) {
+            return None;
+        }
         let predecessor = (
             predecessor_image.revision,
             bytes(&nbt, "predecessor")?.try_into().ok()?,
         );
+        if predecessor.0 == 0 && predecessor.1 != [0; 32] {
+            return None;
+        }
         let player_nbt = nbt.get_compound("player")?.clone();
         if predecessor.0.checked_add(1)? != after_image.revision
             || metadata(&player_nbt)?
@@ -423,7 +611,7 @@ impl Journal {
             return None;
         }
         let participant = if let Some(key) = nbt.get_string("key") {
-            if key.starts_with(super::saved_data::CHECKPOINT_PREFIX) || !key.contains(':') {
+            if !super::saved_data::valid_checkpoint_participant(key) {
                 return None;
             }
             let before = if nbt.get("participant_before").is_some() {
@@ -444,6 +632,14 @@ impl Journal {
         } else {
             return None;
         };
+        let expected_tags = match &participant {
+            None => 5,
+            Some((_, None, _)) => 7,
+            Some((_, Some(_), _)) => 8,
+        };
+        if nbt.child_tags.len() != expected_tags {
+            return None;
+        }
         Some(Self {
             pending: Pending {
                 player,
@@ -454,6 +650,7 @@ impl Journal {
                 after,
                 nbt: player_nbt,
                 before_nbt: None,
+                trial,
             },
             participant,
         })
@@ -502,6 +699,13 @@ pub(crate) fn fixture_journal(player: Uuid, key: &str, archive: &[u8]) -> (Journ
             after: before.encode().unwrap(),
             nbt: after_nbt,
             before_nbt: Some(before_nbt.clone()),
+            trial: Trial {
+                before: vec![ItemStack::new(4, &Item::DIAMOND)],
+                after: vec![ItemStack::EMPTY.clone()],
+                overflow: Vec::new(),
+                drops: Vec::new(),
+                creative: false,
+            },
         },
         participant: Some((key.to_owned(), Some(digest(b"old")), digest(archive))),
     };
@@ -586,5 +790,54 @@ mod tests {
         ];
         assert!(same_items(std::iter::once(&diamond), split.iter()));
         assert!(!same_items(std::iter::once(&diamond), split[..1].iter()));
+    }
+
+    #[test]
+    fn valid_checksum_is_not_enough_for_a_nonconserving_trial() {
+        let player = Uuid::new_v4();
+        let (mut journal, _) = fixture_journal(player, "fixture:shared", b"new");
+        journal.pending.trial.before[0] = ItemStack::new(3, &Item::DIAMOND);
+        let encoded = journal.encode().unwrap();
+        assert!(Journal::decode(player, &encoded).is_none());
+        let (mut journal, _) = fixture_journal(player, "fixture:shared", b"new");
+        journal
+            .pending
+            .trial
+            .overflow
+            .push(ItemStack::new(1, &Item::DIAMOND));
+        let encoded = journal.encode().unwrap();
+        assert!(Journal::decode(player, &encoded).is_none());
+    }
+
+    #[test]
+    fn bundle_moves_conserve_nested_stacks_and_shell_identity() {
+        let diamond = ItemStack::new(4, &Item::DIAMOND);
+        let mut filled = ItemStack::new(1, &Item::BUNDLE);
+        filled.set_data_component(BundleContentsImpl::new(vec![diamond.clone()]));
+        let empty = ItemStack::new(1, &Item::BUNDLE);
+        let before = [empty, diamond];
+        assert!(same_items(before.iter(), std::iter::once(&filled)));
+        assert!(!same_items(before[..1].iter(), std::iter::once(&filled)));
+    }
+
+    #[test]
+    fn overflow_is_a_distinct_exact_archive_decision() {
+        let player = Uuid::new_v4();
+        let mut before = image(player);
+        before.slots[39] = ItemStack::new(1, &Item::IRON_HELMET);
+        let mut after = image(player);
+        after.slots[39] = ItemStack::new(1, &Item::DIAMOND_HELMET);
+        let trial = Trial {
+            before: vec![ItemStack::new(1, &Item::DIAMOND_HELMET)],
+            after: vec![ItemStack::EMPTY.clone()],
+            overflow: vec![ItemStack::new(1, &Item::IRON_HELMET)],
+            drops: Vec::new(),
+            creative: false,
+        };
+        let encoded = trial.encode().unwrap();
+        let mut decoded = Trial::decode(&encoded).unwrap();
+        assert!(decoded.conserved(&before, &after));
+        decoded.overflow.clear();
+        assert!(!decoded.conserved(&before, &after));
     }
 }

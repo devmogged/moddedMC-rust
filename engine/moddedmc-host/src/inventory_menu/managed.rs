@@ -320,7 +320,7 @@ fn persist_managed(
         .collect();
     let mut transaction = Transaction::new(raw_world, kind.owner)
         .with_before_slots(before)
-        .with_checkpoint(checkpoint);
+        .with_checkpoint(checkpoint, player.requires_durable_menu_checkpoint());
     let change = abi::InventoryMenuManagedChange {
         base: abi::InventoryMenuChange {
             world: raw_world,

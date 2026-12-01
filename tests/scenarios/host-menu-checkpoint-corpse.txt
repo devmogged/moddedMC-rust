@@ -1,0 +1,87 @@
+# Full-inventory Corpse matching restore must commit displaced gear into the
+# archive and the equipped gear into the player file, even when the process
+# terminates before the player file is replaced.
+mods target/mods/corpse.mmc
+start
+expect moddedmc: loaded corpse
+cmd forceload add 1024 1024
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode spectator tester
+cmd tp tester 1025.5 300 1025.5
+wait 3
+cmd gamerule minecraft:keep_inventory false
+cmd fill 1024 299 1024 1030 299 1030 minecraft:quartz_block
+await Successfully filled 49 block
+cmd gamemode survival tester
+cmd tp tester 1025.5 300 1025.5
+wait 1
+cmd item replace entity tester armor.head with minecraft:diamond_helmet
+cmd item replace entity tester weapon.offhand with minecraft:shield
+cmd kill tester
+wait 1
+bot respawn
+wait 2
+cmd item replace entity tester armor.head with minecraft:iron_helmet
+cmd give tester minecraft:cobblestone 2304
+cmd tp tester 1025.5 300 1027.5 180 25
+wait 2
+bot quit
+stop
+start-crash player_before_save_replace
+expect moddedmc: loaded corpse
+cmd forceload add 1024 1024
+botstart tester
+await 15 \[bot\] joined as tester
+wait 3
+bot use-entity interaction 1025.5 300 1025.5 main
+wait 0.5
+bot expect slot 8 minecraft:hopper 1
+await expect inventory ok slot 8 hopper 1
+bot inventory-click 8 left
+await-crash
+expect injected process termination at player_before_save_replace
+start
+expect moddedmc: loaded corpse
+cmd forceload add 1024 1024
+botstart tester
+await 15 \[bot\] joined as tester
+wait 3
+cmd data get entity tester equipment.head.id
+await minecraft:diamond_helmet
+cmd data get entity tester equipment.offhand.id
+await minecraft:shield
+bot use-entity interaction 1025.5 300 1025.5 main
+wait 0.5
+bot expect slot 0 minecraft:iron_helmet 1
+await expect inventory ok slot 0 iron_helmet 1
+bot inventory-close
+wait 0.5
+bot quit
+stop
+start
+expect moddedmc: loaded corpse
+cmd forceload add 1024 1024
+botstart tester
+await 15 \[bot\] joined as tester
+wait 3
+bot use-entity interaction 1025.5 300 1025.5 main
+wait 0.5
+bot expect slot 0 minecraft:iron_helmet 1
+await expect inventory ok slot 0 iron_helmet 1
+cmd clear tester minecraft:cobblestone 64
+wait 0.5
+bot inventory-click 53 left
+wait 0.5
+bot expect slot 0 minecraft:air 0
+await expect inventory ok slot 0 air 0
+bot inventory-close
+wait 0.5
+cmd clear tester minecraft:diamond_helmet 0
+await Found 1 matching item
+cmd clear tester minecraft:shield 0
+await Found 1 matching item
+cmd clear tester minecraft:iron_helmet 0
+await Found 1 matching item
+bot quit
+stop

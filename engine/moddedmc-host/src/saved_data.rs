@@ -62,6 +62,7 @@ pub struct Transaction {
     pub committed: bool,
     before_slots: Option<Vec<Option<bytes::Bytes>>>,
     checkpoint: Option<Pending>,
+    checkpoint_required: bool,
     pub checkpoint_committed: bool,
 }
 
@@ -73,6 +74,7 @@ impl Transaction {
             committed: false,
             before_slots: None,
             checkpoint: None,
+            checkpoint_required: false,
             checkpoint_committed: false,
         }
     }
@@ -82,8 +84,9 @@ impl Transaction {
         self
     }
 
-    pub fn with_checkpoint(mut self, checkpoint: Option<Pending>) -> Self {
+    pub fn with_checkpoint(mut self, checkpoint: Option<Pending>, required: bool) -> Self {
         self.checkpoint = checkpoint;
+        self.checkpoint_required = required;
         self
     }
 
@@ -126,6 +129,9 @@ impl Transaction {
             return false;
         };
         if transaction.committed {
+            return false;
+        }
+        if transaction.checkpoint_required && transaction.checkpoint.is_none() {
             return false;
         }
         // SAFETY: world and bytes are live until the synchronous write returns.
@@ -172,6 +178,11 @@ fn valid_name(name: &str) -> bool {
         && name
             .bytes()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"_.-/".contains(&c))
+}
+
+pub(crate) fn valid_checkpoint_participant(name: &str) -> bool {
+    name.split_once(':')
+        .is_some_and(|(owner, name)| crate::valid_namespace(owner) && valid_name(name))
 }
 
 pub static SAVED_DATA: abi::SavedDataV1Commit = abi::SavedDataV1Commit {
@@ -467,6 +478,16 @@ pub fn commit_menu(raw: WorldRef, pending: &Pending, participant: Option<(String
     else {
         return false;
     };
+    // A custom independent world root has a separate archive but shares the
+    // server's player file directory. Do not create a checkpoint that login
+    // recovery cannot discover.
+    if server
+        .player_data_storage
+        .save_root()
+        .is_none_or(|root| root.join("moddedmc").join("saved_data.nbt") != path)
+    {
+        return false;
+    }
     let key = checkpoint_key(pending.player);
     let _flush = FLUSH.lock().unwrap_or_else(PoisonError::into_inner);
     let mut all = saves();
@@ -498,6 +519,7 @@ pub fn commit_menu(raw: WorldRef, pending: &Pending, participant: Option<(String
             after: pending.after.clone(),
             nbt: pending.nbt.clone(),
             before_nbt: None,
+            trial: pending.trial.clone(),
         },
         participant,
     };
@@ -505,6 +527,10 @@ pub fn commit_menu(raw: WorldRef, pending: &Pending, participant: Option<(String
         return false;
     };
     if Journal::decode(pending.player, &encoded).is_none() {
+        return false;
+    }
+    values.insert(key.clone(), encoded);
+    if values.len() > MAX_KEYS || encoded_size(&values) > MAX_TOTAL_BYTES {
         return false;
     }
     let Some(before) = pending.before_nbt.clone() else {
@@ -523,7 +549,6 @@ pub fn commit_menu(raw: WorldRef, pending: &Pending, participant: Option<(String
     if !journal.matches_preimage(&saved_before) {
         return false;
     }
-    values.insert(key.clone(), encoded);
     crash_at("host_before_durable_commit");
     if !replace_values(save, &path, values) {
         return false;
@@ -692,6 +717,16 @@ mod tests {
             assert!(output[1].bytes().is_empty());
             assert!(!Transaction::before_slots(ptr, std::ptr::null_mut(), 2));
         }
+    }
+
+    #[test]
+    fn a_required_checkpoint_cannot_fall_back_to_archive_only_commit() {
+        use super::{Str, Transaction};
+        let mut tx = Transaction::new(std::ptr::null(), "fixture").with_checkpoint(None, true);
+        // SAFETY: transaction is live, and a missing required checkpoint must
+        // be rejected before either the key or world pointer is inspected.
+        assert!(!unsafe { Transaction::commit((&raw mut tx).cast(), 0, Str::EMPTY) });
+        assert!(!tx.committed);
     }
 
     #[test]

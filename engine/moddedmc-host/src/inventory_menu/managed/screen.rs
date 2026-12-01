@@ -318,7 +318,13 @@ impl ScreenHandler for ManagedScreen {
         self.inner.quick_move(player, slot)
     }
     fn on_closed(&mut self, player: &dyn InventoryPlayer) {
-        pumpkin_inventory::native_menu::settle_cursor(player, &self.player_inventory, &self.trial_player, &self.inner.behaviour.cursor_stack, &*self.persist);
+        pumpkin_inventory::native_menu::settle_cursor(
+            player,
+            &self.player_inventory,
+            &self.trial_player,
+            &self.inner.behaviour.cursor_stack,
+            &*self.persist,
+        );
     }
     fn send_content_updates(&mut self) {
         self.refresh();

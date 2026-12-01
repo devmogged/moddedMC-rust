@@ -624,7 +624,7 @@ fn persist(
         .collect();
     let mut transaction = Transaction::new(raw_world, kind.owner)
         .with_before_slots(before)
-        .with_checkpoint(checkpoint);
+        .with_checkpoint(checkpoint, player.requires_durable_menu_checkpoint());
     let change = abi::InventoryMenuChange {
         world: raw_world,
         player_uuid: *player.gameprofile.id.as_bytes(),

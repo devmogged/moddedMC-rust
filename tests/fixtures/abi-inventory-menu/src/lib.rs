@@ -193,7 +193,10 @@ fn check_preimage(mut change: Change<'_>) {
             change.inventory
         ));
     } else {
-        moddedmc_api::info(&format!("abi_preimage id={} commit rejected", change.inventory));
+        moddedmc_api::info(&format!(
+            "abi_preimage id={} commit rejected",
+            change.inventory
+        ));
     }
 }
 
@@ -247,7 +250,11 @@ impl Mod for Fixture {
         )?);
         registry.add_command("abi_menu_preimage", "Open legacy preimage fixture", 6)?;
         registry.add_command("abi_menu_probe_fence", "Probe a pending archive write", 8)?;
-        registry.add_command("abi_menu_probe_items", "Count exact recovered diamond components", 9)?;
+        registry.add_command(
+            "abi_menu_probe_items",
+            "Count exact recovered diamond components",
+            9,
+        )?;
         registry.add_command(
             "abi_menu_preimage_managed",
             "Open managed preimage fixture",
@@ -289,15 +296,25 @@ impl Mod for Fixture {
             return i32::from(!opened);
         }
         if tag == 8 {
-            return i32::from(player.with_entity_context(|world, _| {
-                let Some(key) = preimage_key(6) else { return false; };
-                let Some(record) = preimage_record(&world, 6) else { return false; };
-                let Ok(save) = saved_data::require() else { return false; };
-                let write = save.write(&world, key, &record);
-                let commit = save.commit(&world, key, &record);
-                moddedmc_api::info(&format!("abi_preimage fence write={write} commit={commit:?}"));
-                true
-            }) == Some(true));
+            return i32::from(
+                player.with_entity_context(|world, _| {
+                    let Some(key) = preimage_key(6) else {
+                        return false;
+                    };
+                    let Some(record) = preimage_record(&world, 6) else {
+                        return false;
+                    };
+                    let Ok(save) = saved_data::require() else {
+                        return false;
+                    };
+                    let write = save.write(&world, key, &record);
+                    let commit = save.commit(&world, key, &record);
+                    moddedmc_api::info(&format!(
+                        "abi_preimage fence write={write} commit={commit:?}"
+                    ));
+                    true
+                }) == Some(true),
+            );
         }
         if tag == 9 {
             return i32::from(player.with_entity_context(|_, entity| {
