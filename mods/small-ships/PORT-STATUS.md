@@ -151,8 +151,8 @@ barrel-backed dockyard has four horizontal facings and wood hardness 3.5
 (`DockyardBlock.java:34-50,84-93`, Fabric `ModBlocksImpl.java:24-29`).
 Using it reports the nearest eligible hull and cannon occupancy; opening
 an idle yard never claims or changes the ship. The bounded host entity
-query can omit candidates in a very crowded area. The stock action bar
-stands in for the upstream GUI; selection cycling and recipes are absent.
+query can omit candidates in a very crowded area. The stock dialog and
+action bar stand in for the upstream GUI; recipes are absent.
 
 An actor-side reservation record holds dimension, yard position, nonzero
 job identity and last refresh tick. A 40-tick expiry follows the source's
@@ -165,3 +165,30 @@ alone proves neither completion nor eligibility for a refund. Added
 reservation/geometry unit fixtures and launch-scenario idle discovery,
 two-yard selection, reload and subsequent boarding assertions. All
 execution, including registration and wire acceptance, remains pending.
+
+### Read-only dockyard navigation and quotes
+
+`DockyardBlockEntity.java:188-273` selects the nearest eligible hull on
+opening, searches afresh on previous/next, wraps, and resets to nearest
+if the selected UUID vanished. The stock dialog now implements those
+rules per viewer; a same-yard active service reservation pins selection.
+Navigation rechecks dimension, range, loaded dockyard block and its
+process-local block entity incarnation. No selection or job state is
+written. The 8-block callback range is a conservative stock-menu guard,
+not the upstream GUI's exact container validity rule.
+
+`DockyardBlockEntity.java:444-452,551,624-672`, `ShipUpgrade.java:21-59,
+120-150`, each hull's upgrade cost table and `SmallShipsConfig.java:335-360`
+provide the read-only preview: occupied/empty carriage indices, one cannon
+to mount or return per removal and 200 ticks of work, default upgrade
+material costs and effects (including the actual configured 10% cotton
+speed bonus rather than the stale 25% enum comment), and base hull repair
+cost/time from missing HP. Wood and HP are cached from validated loaded
+actor state; the current port does not yet mutate health. Sail damage,
+installed-upgrade state, affordability, creative timing and recipe/config
+overrides are not implemented by these quotes. All paid actions remain
+disabled. Unit fixtures exercise selection wrap, missing selection,
+reservation pinning and repair rounding; the dockyard scenario covers
+two real hulls, fresh candidate search, replaced-yard rejection and no
+item debit. Existing launch fixture closes the new stock dialog.
+All runtime acceptance remains pending.

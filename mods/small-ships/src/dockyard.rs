@@ -2,10 +2,10 @@
 //! stay disabled until a durable coordinator transaction can own the debits.
 use crate::{
     API, LIVE, cannons,
-    ship::{TYPES, profile},
+    ship::{TYPES, WOODS, profile},
 };
 use moddedmc_api::{
-    Pos, RegistrationError, Registry,
+    Menu, MenuButton, Player, Pos, RegistrationError, Registry,
     content::{Block, BlockMaterial, Content, Placement, State, World},
     entities::Entity,
     interaction::{BlockUseResult, UseBlock},
@@ -164,6 +164,9 @@ fn hull_parts(kind: usize) -> &'static [[f64; 5]] {
 }
 
 fn hull_distance(kind: usize, ship: [f64; 3], yaw: f32, center: [f64; 3]) -> Option<f64> {
+    if !yaw.is_finite() || !ship.iter().chain(&center).all(|v| v.is_finite()) {
+        return None;
+    }
     let angle = f64::from(yaw).to_radians();
     let (sin, cos) = angle.sin_cos();
     hull_parts(kind)
@@ -193,45 +196,57 @@ fn hull_distance(kind: usize, ship: [f64; 3], yaw: f32, center: [f64; 3]) -> Opt
         .min_by(f64::total_cmp)
 }
 
-pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
-    let Some(api) = API.get() else {
-        return BlockUseResult::Fail;
+fn center(pos: Pos) -> [f64; 3] {
+    [
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y) + 0.5,
+        f64::from(pos.z) + 0.5,
+    ]
+}
+
+#[derive(Debug)]
+struct Candidate {
+    distance: f64,
+    uuid: [u8; 16],
+    kind: usize,
+    wood: usize,
+    health: f32,
+    mounts: u16,
+    capacity: u8,
+    working: bool,
+}
+
+fn candidates(world: World<'_>, yard: Pos, except: i32) -> Vec<Candidate> {
+    let Some(api) = API.get() else { return vec![] };
+    let Some(dimension) = world.dimension_id() else {
+        return vec![];
     };
-    if !ctx.main_hand
-        || !FACING
-            .iter()
-            .any(|face| api.content.state(&format!("{ID}[facing={face}]")) == Some(ctx.state))
-    {
-        return BlockUseResult::Pass;
-    }
-    let (Some(player), Some(dimension)) = (ctx.player, ctx.world.dimension_id()) else {
-        return BlockUseResult::Fail;
-    };
-    let center = [
-        f64::from(ctx.position.x) + 0.5,
-        f64::from(ctx.position.y) + 0.5,
-        f64::from(ctx.position.z) + 0.5,
-    ];
+    let center = center(yard);
     // Expand the query to cover a hull whose stern/bow is in range but whose
     // stock interaction carrier is not. Check exact actor UUID in this world.
     let candidates = api.entities.entities_in(
-        ctx.world,
+        world,
         center.map(|v| v - 25.),
         center.map(|v| v + 25.),
-        player.id(),
+        except,
     );
-    let nearest = candidates
+    let mut ships: Vec<_> = candidates
         .into_iter()
         .filter_map(|id| {
-            let (kind, uuid) = LIVE.lock().unwrap().get(&id).map(|l| (l.kind, l.uuid))?;
+            let (kind, uuid, wood, health) = LIVE
+                .lock()
+                .unwrap()
+                .get(&id)
+                .map(|l| (l.kind, l.uuid, l.wood, l.health))?;
             api.entities
-                .with_entity(ctx.world, id, |ship| {
+                .with_entity(world, id, |ship| {
                     if api.mobs.uuid(ship) != Some(uuid) {
                         return None;
                     }
-                    if active_reservation(ctx.world, ship)
-                        .ok()?
-                        .is_some_and(|claim| !claim.belongs_to(dimension, ctx.position))
+                    let claim = active_reservation(world, ship).ok()?;
+                    if claim
+                        .as_ref()
+                        .is_some_and(|claim| !claim.belongs_to(dimension, yard))
                     {
                         return None;
                     }
@@ -242,21 +257,284 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                     if !guns.normalize(capacity) {
                         return None;
                     }
-                    Some((distance, uuid, kind, guns.installed, capacity))
+                    let mounts = guns.guns.iter().fold(0u16, |mask, gun| {
+                        mask | (1u16 << gun.slot.expect("normalized mount"))
+                    });
+                    Some(Candidate {
+                        distance,
+                        uuid,
+                        kind,
+                        wood,
+                        health,
+                        mounts,
+                        capacity,
+                        working: claim.is_some(),
+                    })
                 })
                 .flatten()
         })
-        .min_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
-    if let Some((_, _, kind, installed, capacity)) = nearest {
-        ctx.action_bar(&format!(
-            "Dockyard: {} ({installed}/{capacity} cannons). Work unavailable.",
-            TYPES[kind]
+        .collect();
+    ships.sort_by(|a, b| {
+        a.distance
+            .total_cmp(&b.distance)
+            .then_with(|| a.uuid.cmp(&b.uuid))
+    });
+    ships
+}
+
+// Source cycleShip: search afresh, wrap, fall back to nearest if selection
+// vanished, and never cycle away from the yard's active job.
+fn selected(ships: &[Candidate], previous: Option<[u8; 16]>, direction: i32) -> Option<usize> {
+    if ships.is_empty() {
+        return None;
+    }
+    if let Some(index) = ships.iter().position(|s| s.working) {
+        return Some(index);
+    }
+    let index = previous.and_then(|uuid| ships.iter().position(|s| s.uuid == uuid));
+    Some(index.map_or(0, |i| {
+        (i as i32 + direction).rem_euclid(ships.len() as i32) as usize
+    }))
+}
+
+// Released default per-hull material prices: iron, cotton, copper.
+fn upgrade_costs(kind: usize) -> Option<[u32; 3]> {
+    [
+        [4, 1, 4],
+        [12, 4, 8],
+        [5, 1, 4],
+        [3, 2, 3],
+        [5, 1, 5],
+        [5, 2, 4],
+        [16, 8, 12],
+    ]
+    .get(kind)
+    .copied()
+}
+
+fn hull_repair(health: f32, max: f32) -> Option<(u32, u32, u32)> {
+    if !health.is_finite() || !max.is_finite() || max <= 0. || health <= 0. || health >= max {
+        return None;
+    }
+    let missing = max - health;
+    let units = (missing / 10.).ceil() as u32;
+    let fraction = missing / max;
+    Some((units * 4, units, ((8. + 16. * fraction) * 20.) as u32))
+}
+
+fn summary(ship: &Candidate) -> String {
+    format!(
+        "Dockyard: {} ({}/{} cannons). Work unavailable.",
+        TYPES[ship.kind],
+        ship.mounts.count_ones(),
+        ship.capacity
+    )
+}
+
+fn preview(ship: &Candidate) -> String {
+    let mut body = summary(ship);
+    if ship.working {
+        body.push_str("\nService reservation active; selection locked.");
+    }
+    if ship.capacity > 0 {
+        let slots = (0..ship.capacity)
+            .map(|slot| {
+                format!(
+                    "{} {}",
+                    slot + 1,
+                    if ship.mounts & (1u16 << slot) != 0 {
+                        "mounted"
+                    } else {
+                        "empty"
+                    }
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        body.push_str(&format!(
+            "\nCarriages: {slots}. Each mount costs 1 cannon, removal returns 1; 10s per job."
         ));
+    } else {
+        body.push_str("\nNo cannon carriages.");
+    }
+    if let Some([iron, cotton, copper]) = upgrade_costs(ship.kind) {
+        body.push_str(&format!("\nDefault upgrade quotes (not affordability): iron scantlings x{iron} (45s, +100% hull HP), cotton sails x{cotton} (30s, +10% speed), copper plating x{copper} (30s, +20% turning)."));
+    }
+    if let Some(pr) = profile(ship.kind) {
+        body.push_str(&format!("\nHull HP: {}/{}.", ship.health, pr.health));
+        if let Some((planks, nuggets, ticks)) = hull_repair(ship.health, pr.health) {
+            body.push_str(&format!(
+                " Repair quote: {planks} {} planks, {nuggets} iron nuggets, {ticks} ticks.",
+                WOODS[ship.wood]
+            ));
+        } else {
+            body.push_str(" No hull repair needed.");
+        }
+    }
+    body.push_str("\nSail damage, installed upgrades and paid jobs are not implemented.");
+    body
+}
+
+fn is_yard(state: u32) -> bool {
+    API.get().is_some_and(|api| {
+        FACING
+            .iter()
+            .any(|face| api.content.state(&format!("{ID}[facing={face}]")) == Some(state))
+    })
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+// All navigation is read-only. Bind the clicked yard incarnation and dimension
+// into the action, not a global selection that another viewer could overwrite.
+fn show(
+    player: &Player<'_>,
+    world: World<'_>,
+    yard: Pos,
+    incarnation: u64,
+    ships: &[Candidate],
+    index: Option<usize>,
+) {
+    let mut buttons = vec![MenuButton {
+        label: "Close".into(),
+        tooltip: String::new(),
+        action: "smallships:dockyard/close".into(),
+    }];
+    let body = if let Some(i) = index {
+        let ship = &ships[i];
+        if !ship.working {
+            let Some(dimension) = world.dimension_id() else {
+                return;
+            };
+            for (label, direction) in [("Previous ship", -1), ("Next ship", 1)] {
+                buttons.push(MenuButton {
+                    label: label.into(),
+                    tooltip: String::new(),
+                    action: format!(
+                        "smallships:dockyard/{}/{}/{}/{incarnation}/{}/{}/{direction}",
+                        yard.x,
+                        yard.y,
+                        yard.z,
+                        hex(dimension.as_bytes()),
+                        hex(&ship.uuid)
+                    ),
+                });
+            }
+        }
+        format!("{}\nShip {} of {}", preview(ship), i + 1, ships.len())
+    } else {
+        "Dockyard: no serviceable ship in range. Work unavailable.".into()
+    };
+    player.show_menu(&Menu {
+        title: "Dockyard".into(),
+        body,
+        buttons,
+    });
+}
+
+pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
+    if !ctx.main_hand || !is_yard(ctx.state) {
+        return BlockUseResult::Pass;
+    }
+    let Some(rider) = ctx.player else {
+        return BlockUseResult::Fail;
+    };
+    let Some(player) = rider.as_player() else {
+        return BlockUseResult::Fail;
+    };
+    let Some(snapshot) = ctx.world.entity_snapshot(ctx.position) else {
+        return BlockUseResult::Fail;
+    };
+    if snapshot.state != ctx.state {
+        return BlockUseResult::Fail;
+    }
+    let ships = candidates(ctx.world, ctx.position, rider.id());
+    let index = selected(&ships, None, 0);
+    if let Some(i) = index {
+        ctx.action_bar(&summary(&ships[i]));
     } else {
         ctx.action_bar("Dockyard: no serviceable ship in range.");
     }
-    // Selection is read-only; an idle dockyard never takes a service claim.
+    show(
+        &player,
+        ctx.world,
+        ctx.position,
+        snapshot.incarnation,
+        &ships,
+        index,
+    );
     BlockUseResult::Consume
+}
+
+pub fn click(player: Player<'_>, action: &str) {
+    let Some(path) = action.strip_prefix("smallships:dockyard/") else {
+        return;
+    };
+    if path == "close" {
+        return;
+    }
+    let mut parts = path.split('/');
+    let (
+        Some(x),
+        Some(y),
+        Some(z),
+        Some(incarnation),
+        Some(dimension),
+        Some(uuid),
+        Some(direction),
+        None,
+    ) = (
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+    )
+    else {
+        return;
+    };
+    let (Ok(x), Ok(y), Ok(z), Ok(incarnation), Ok(uuid), Ok(direction)) = (
+        x.parse(),
+        y.parse(),
+        z.parse(),
+        incarnation.parse::<u64>(),
+        u128::from_str_radix(uuid, 16),
+        direction.parse::<i32>(),
+    ) else {
+        return;
+    };
+    if !matches!(direction, -1 | 1) {
+        return;
+    }
+    let yard = Pos { x, y, z };
+    player.with_entity_context(|world, rider| {
+        let valid = world
+            .dimension_id()
+            .is_some_and(|d| hex(d.as_bytes()) == dimension)
+            && rider.view().is_some_and(|v| {
+                v.position
+                    .iter()
+                    .zip(center(yard))
+                    .map(|(a, b)| (a - b).powi(2))
+                    .sum::<f64>()
+                    <= 64.
+            })
+            && world
+                .entity_snapshot(yard)
+                .is_some_and(|s| s.incarnation == incarnation && is_yard(s.state));
+        if !valid {
+            player.action_bar("Dockyard changed or out of range.");
+            return;
+        }
+        let ships = candidates(world, yard, rider.id());
+        let index = selected(&ships, Some(uuid.to_be_bytes()), direction);
+        show(&player, world, yard, incarnation, &ships, index);
+    });
 }
 
 #[cfg(test)]
@@ -293,5 +571,37 @@ mod tests {
         for kind in 0..7 {
             assert!(hull_distance(kind, yard, 0., yard).is_some());
         }
+    }
+
+    #[test]
+    fn cycling_wraps_and_missing_selection_returns_to_nearest() {
+        let ship = |id, working| Candidate {
+            distance: 0.,
+            uuid: [id; 16],
+            kind: 0,
+            wood: 0,
+            health: 400.,
+            mounts: 0,
+            capacity: 4,
+            working,
+        };
+        let mut ships = [ship(1, false), ship(2, false), ship(3, false)];
+        assert_eq!(selected(&ships, None, 0), Some(0));
+        assert_eq!(selected(&ships, Some([1; 16]), -1), Some(2));
+        assert_eq!(selected(&ships, Some([3; 16]), 1), Some(0));
+        assert_eq!(selected(&ships, Some([9; 16]), 1), Some(0));
+        ships[1].working = true;
+        assert_eq!(selected(&ships, Some([3; 16]), 1), Some(1));
+        assert_eq!(selected(&[], None, 0), None);
+    }
+
+    #[test]
+    fn default_service_quotes_are_read_only_and_round_up_missing_hp() {
+        assert_eq!(upgrade_costs(6), Some([16, 8, 12]));
+        assert_eq!(upgrade_costs(7), None);
+        assert_eq!(hull_repair(400., 400.), None);
+        assert_eq!(hull_repair(389., 400.), Some((8, 2, 168)));
+        assert_eq!(hull_repair(200., 400.), Some((80, 20, 320)));
+        assert_eq!(hull_repair(f32::NAN, 400.), None);
     }
 }

@@ -43,6 +43,8 @@ static KIND: OnceLock<ActorKind> = OnceLock::new();
 struct Live {
     kind: usize,
     uuid: [u8; 16],
+    wood: usize,
+    health: f32,
     displays: [Option<i32>; 4],
     jump_held: bool,
     cargo_fills: [f64; 4],
@@ -67,6 +69,7 @@ impl Mod for SmallShips {
             WorldExtension::Dimension,
             WorldExtension::GameTime,
             WorldExtension::Raycast,
+            WorldExtension::ContentEntityTransaction,
         ] {
             content.require_extension(extension)?;
         }
@@ -172,7 +175,11 @@ impl Mod for SmallShips {
     }
 
     fn menu_click(&self, player: moddedmc_api::Player<'_>, action: &str) {
-        cargo::click(player, action);
+        if action.starts_with("smallships:dockyard/") {
+            dockyard::click(player, action);
+        } else {
+            cargo::click(player, action);
+        }
     }
 }
 
@@ -431,6 +438,8 @@ fn actor_event(event: Event<'_>) -> bool {
                 Live {
                     kind: ship.kind,
                     uuid: actor.uuid,
+                    wood: ship.wood,
+                    health: ship.health,
                     displays: [None; 4],
                     jump_held: false,
                     cargo_fills,

@@ -1,0 +1,77 @@
+# Idle dockyard navigation is read-only, re-evaluates candidates and rejects stale yard identity.
+mods target\mods\small-ships.mmc
+start
+botstart captain
+await 15 \[bot\] joined as captain
+cmd op captain
+await 15 Made captain a server operator
+cmd gamemode creative captain
+await 15 Set captain's game mode to Creative Mode
+cmd tp captain 1025.5 303 1020.5
+await 15 \[bot\] teleported to .*1025\.5.*303\.0.*1020\.5
+cmd forceload add 1008 1008
+await 15 Marked chunk \[63, 63\]
+cmd forceload add 1008 1024
+await 15 Marked chunk \[63, 64\]
+cmd forceload add 1024 1008
+await 15 Marked chunk \[64, 63\]
+cmd forceload add 1024 1024
+await 15 Marked chunk \[64, 64\]
+await-cmd 30 ^Test passed$ && execute if block 1016 300 1016 minecraft:air if block 1035 300 1035 minecraft:air
+cmd fill 1016 298 1016 1035 298 1035 minecraft:stone
+await 30 Successfully filled 400 block
+cmd fill 1016 299 1016 1035 299 1035 minecraft:water
+await 30 Successfully filled 400 block
+cmd setblock 1025 300 1020 minecraft:stone
+await 15 Changed the block at 1025, 300, 1020
+cmd setblock 1032 300 1020 minecraft:stone
+await 15 Changed the block at 1032, 300, 1020
+cmd setblock 1024 300 1020 smallships:dockyard[facing=north]
+await 15 Changed the block at 1024, 300, 1020
+cmd gamemode survival captain
+await 15 Set captain's game mode to Survival Mode
+cmd tp captain 1025.5 301 1020.5
+await 15 \[bot\] teleported to .*1025\.5.*301\.0.*1020\.5
+cmd item replace entity captain hotbar.0 with smallships:oak_cog 1
+await 15 Replaced a slot on captain with \[oak cog\]
+wait 1
+bot hotbar 0
+bot look 0 35
+bot use-item main
+await-cmd 15 No items were found on player captain && clear captain smallships:oak_cog 0
+cmd tp captain 1032.5 301 1020.5
+await 15 \[bot\] teleported to .*1032\.5.*301\.0.*1020\.5
+cmd item replace entity captain hotbar.0 with smallships:oak_galley 1
+await 15 Replaced a slot on captain with \[oak galley\]
+wait 1
+bot look 0 35
+bot use-item main
+await-cmd 15 No items were found on player captain && clear captain smallships:oak_galley 0
+cmd tp captain 1025.5 301 1020.5
+await 15 \[bot\] teleported to .*1025\.5.*301\.0.*1020\.5
+cmd item replace entity captain hotbar.0 with minecraft:diamond 7
+await 15 Replaced a slot on captain with
+wait 1
+bot use 1024 300 1020
+await 15 \[bot\] dialog: .*Dockyard: cog
+bot click-label Previous ship
+await 15 \[bot\] dialog: .*Dockyard: galley
+bot click-label Next ship
+await 15 \[bot\] dialog: .*Dockyard: cog
+# Remove the other ship while this dialog is open; the cycle searches afresh.
+cmd kill @e[type=minecraft:interaction,x=1032.5,y=299.99,z=1024.3,distance=..2,limit=1]
+wait 1
+bot click-label Next ship
+await 15 \[bot\] dialog: .*Dockyard: cog
+# Replacing the dockyard invalidates the previous block-entity incarnation.
+cmd setblock 1024 300 1020 minecraft:air
+await 15 Changed the block at 1024, 300, 1020
+cmd setblock 1024 300 1020 smallships:dockyard[facing=north]
+await 15 Changed the block at 1024, 300, 1020
+bot click-label Next ship
+await 15 \[bot\] chat: .*Dockyard changed or out of range
+bot expect slot 36 minecraft:diamond 7
+await 15 \[bot\] expect inventory ok slot 36 diamond 7
+bot quit
+reject (?i)\[bot\] error:
+stop
