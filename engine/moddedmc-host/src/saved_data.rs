@@ -1372,6 +1372,110 @@ mod tests {
 
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn item_routes_recover_at_each_external_publication_boundary() -> std::io::Result<()> {
+        // Each image starts with a resource count; a second player byte
+        // represents a checkpoint revision even for pickup-only transfers.
+        // Exercise the actual journal with the participant shapes used by
+        // refill, pickup (partial/full), and native actor inventory moves.
+        let player = Target::Player(uuid::Uuid::new_v4());
+        let actor = Target::Entity(uuid::Uuid::new_v4());
+        let archive = Target::Archive("fixture:backpack".into());
+        let edit = |target: &Target, before: &[u8], after: Option<&[u8]>| TransferEdit {
+            target: target.clone(),
+            before: Some(before.to_vec()),
+            after: after.map(<[u8]>::to_vec),
+        };
+        let routes = [
+            vec![
+                edit(&archive, &[10], Some(&[6])),
+                edit(&player, &[60, 0], Some(&[64, 1])),
+            ],
+            vec![
+                edit(&archive, &[60], Some(&[64])),
+                edit(&player, &[0, 0], Some(&[0, 1])),
+                edit(&actor, &[7], Some(&[3])),
+            ],
+            vec![
+                edit(&archive, &[0], Some(&[7])),
+                edit(&player, &[0, 0], Some(&[0, 1])),
+                edit(&actor, &[7], None),
+            ],
+            vec![
+                edit(&player, &[12, 0], Some(&[5, 1])),
+                edit(&actor, &[2], Some(&[9])),
+            ],
+            vec![
+                edit(&player, &[5, 0], Some(&[12, 1])),
+                edit(&actor, &[9], Some(&[2])),
+            ],
+        ];
+        for edits in routes {
+            let external_count = edits
+                .iter()
+                .filter(|edit| !matches!(edit.target, Target::Archive(_)))
+                .count();
+            let total: u32 = edits
+                .iter()
+                .map(|edit| u32::from(edit.before.as_ref().unwrap()[0]))
+                .sum();
+            for boundary in 0..external_count {
+                let root =
+                    std::env::temp_dir().join(format!("mmc-item-route-{}", uuid::Uuid::new_v4()));
+                let path = root.join("data.nbt");
+                let transfer = Transfer {
+                    id: uuid::Uuid::new_v4(),
+                    edits: edits.clone(),
+                };
+                let mut disk = DiskImages {
+                    fail_after: Some(boundary),
+                    ..DiskImages::default()
+                };
+                let mut initial = HashMap::new();
+                for edit in &edits {
+                    let before = edit.before.clone().unwrap();
+                    match &edit.target {
+                        Target::Archive(key) => {
+                            initial.insert(key.clone(), before);
+                        }
+                        target => {
+                            disk.values.insert(target.clone(), before);
+                        }
+                    }
+                }
+                persist(&path, &initial)?;
+                assert_eq!(
+                    super::commit_transfer(&path, &transfer, &mut disk),
+                    TransferOutcome::CommittedPending(ReplayError::Unavailable)
+                );
+                assert_eq!(disk.writes, boundary);
+                saves().remove(&path);
+                disk.fail_after = None;
+                assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+                let retired = decode(&std::fs::read(&path)?).unwrap();
+                assert!(!retired.contains_key(&super::transfer_key(transfer.id)));
+                let mut recovered_total = 0;
+                for edit in &edits {
+                    let actual = match &edit.target {
+                        Target::Archive(key) => retired.get(key).cloned(),
+                        target => disk.read(target).unwrap(),
+                    };
+                    assert_eq!(actual, edit.after);
+                    recovered_total += actual.as_ref().map_or(0, |image| u32::from(image[0]));
+                }
+                assert_eq!(recovered_total, total);
+                assert_eq!(disk.writes, external_count);
+                saves().remove(&path);
+                assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+                assert_eq!(disk.writes, external_count);
+                saves().remove(&path);
+                std::fs::remove_dir_all(root)?;
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn transfer_commit_retires_only_after_all_images_acknowledge() -> std::io::Result<()> {
         let root =
             std::env::temp_dir().join(format!("mmc-transfer-complete-{}", uuid::Uuid::new_v4()));
