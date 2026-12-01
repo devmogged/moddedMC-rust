@@ -98,6 +98,7 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     add_breeding_goal: crate::mob_ai::add_breeding_goal,
     feed_breeding,
     set_egg_lay_table,
+    on_bred,
 };
 
 unsafe extern "C" fn set_egg_lay_table(reg: Reg, kind: Str, table: Str) -> i32 {
@@ -823,6 +824,7 @@ pub struct Registration {
     effect_veto: Option<abi::EffectCallback>,
     spawns: Vec<NaturalSpawn>,
     spawned: Option<abi::MobSpawnedFn>,
+    bred: Option<abi::MobBredFn>,
     geometry: Option<Geometry>,
     egg_lay_table: Option<String>,
 }
@@ -1011,6 +1013,7 @@ unsafe extern "C" fn add_mob(reg: Reg, def: *const abi::MobDefinition) -> i32 {
         effect_veto: None,
         spawns: Vec::new(),
         spawned: None,
+        bred: None,
         geometry: None,
         egg_lay_table: None,
     });
@@ -1150,7 +1153,37 @@ pub fn install_breeding() -> bool {
             types().contains_key(kind).then_some(())?;
             create(kind, world, position)
         },
+        initialize: |world, parent, mate, baby| {
+            let Some(kind) = registered_kind(baby) else {
+                return;
+            };
+            let callback = types().get(kind).and_then(|entry| entry.bred);
+            if let Some(callback) = callback {
+                // SAFETY: all four references are borrowed for the synchronous callback.
+                unsafe {
+                    callback(
+                        ptr::from_ref::<World>(world).cast(),
+                        ptr::from_ref(&parent).cast(),
+                        ptr::from_ref(&mate).cast(),
+                        ptr::from_ref(&baby).cast(),
+                    );
+                }
+            }
+        },
     })
+}
+
+unsafe extern "C" fn on_bred(reg: Reg, kind: Str, callback: abi::MobBredFn) -> i32 {
+    // SAFETY: staging and the identifier are borrowed for registration.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
+        return code::INVALID_DEFINITION;
+    };
+    if mob.bred.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    mob.bred = Some(callback);
+    code::OK
 }
 
 unsafe extern "C" fn on_spawned(reg: Reg, kind: Str, callback: abi::MobSpawnedFn) -> i32 {

@@ -2684,6 +2684,8 @@ pub struct MobsV1 {
     pub feed_breeding: unsafe extern "C" fn(EntityRef, EntityRef, StackRef) -> bool,
     /// Override the native chicken carrier's egg laying loot table.
     pub set_egg_lay_table: unsafe extern "C" fn(Reg, Str, Str) -> i32,
+    /// Initialize a successfully bred logical offspring before it enters the world.
+    pub on_bred: unsafe extern "C" fn(Reg, Str, MobBredFn) -> i32,
 }
 
 #[repr(C)]
@@ -2696,6 +2698,7 @@ pub struct MultipartRegion {
 
 /// The callback may claim the current group; subsequent successful members see that flag.
 pub type MobSpawnedFn = unsafe extern "C" fn(WorldRef, EntityRef, u8, u64, bool) -> bool;
+pub type MobBredFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, EntityRef);
 
 pub mod natural_spawn_reason {
     pub const NATURAL: u8 = 0;
@@ -2910,7 +2913,8 @@ mod mobs_layout {
         assert_eq!(offset_of!(MobsV1, add_breeding_goal), 440);
         assert_eq!(offset_of!(MobsV1, feed_breeding), 448);
         assert_eq!(offset_of!(MobsV1, set_egg_lay_table), 456);
-        assert_eq!(size_of::<MobsV1>(), 464);
+        assert_eq!(offset_of!(MobsV1, on_bred), 464);
+        assert_eq!(size_of::<MobsV1>(), 472);
         assert_eq!(offset_of!(SpawnDefinition, weight), 48);
         assert_eq!(size_of::<SpawnDefinition>(), 64);
         assert_eq!(offset_of!(SpawnCheck, biome), 32);

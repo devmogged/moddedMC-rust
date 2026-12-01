@@ -259,6 +259,7 @@ pub enum MobsExtension {
     AgeAndBreeding,
     LogicalBreeding,
     EggLaying,
+    OffspringInitialization,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -508,6 +509,38 @@ static SPAWN_RULE: OnceLock<SpawnRule> = OnceLock::new();
 pub type SpawnedHandler = fn(World<'_>, Entity<'_>, u8, u64, bool) -> bool;
 static SPAWNED: Mutex<BTreeMap<String, SpawnedHandler>> = Mutex::new(BTreeMap::new());
 
+pub type BredHandler = fn(World<'_>, Entity<'_>, Entity<'_>, Entity<'_>);
+static BRED: Mutex<BTreeMap<String, BredHandler>> = Mutex::new(BTreeMap::new());
+
+unsafe extern "C" fn bred(
+    world: abi::WorldRef,
+    parent: abi::EntityRef,
+    mate: abi::EntityRef,
+    baby: abi::EntityRef,
+) {
+    guard("offspring initialization", (), || {
+        let (Some(world), Some(parent), Some(mate), Some(baby)) = (
+            World::borrowed(world),
+            Entity::borrowed(parent),
+            Entity::borrowed(mate),
+            Entity::borrowed(baby),
+        ) else {
+            return;
+        };
+        let Some(kind) = require().ok().and_then(|mobs| mobs.kind(baby)) else {
+            return;
+        };
+        let handler = BRED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(kind)
+            .copied();
+        if let Some(handler) = handler {
+            handler(world, parent, mate, baby);
+        }
+    });
+}
+
 unsafe extern "C" fn spawned(
     world: abi::WorldRef,
     mob: abi::EntityRef,
@@ -707,6 +740,10 @@ impl Mobs {
             MobsExtension::EggLaying => (
                 std::mem::offset_of!(abi::MobsV1, set_egg_lay_table),
                 "moddedmc:mobs.egg_laying",
+            ),
+            MobsExtension::OffspringInitialization => (
+                std::mem::offset_of!(abi::MobsV1, on_bred),
+                "moddedmc:mobs.offspring_initialization",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -1198,6 +1235,35 @@ impl Mobs {
             callbacks.remove(kind);
         }
         registered
+    }
+
+    /// Initialize a bred child before insertion, with the initiating parent first.
+    pub fn on_bred(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        handler: BredHandler,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self.0.upto(std::mem::offset_of!(abi::MobsV1, on_bred)) else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        {
+            let mut handlers = BRED.lock().unwrap_or_else(PoisonError::into_inner);
+            if handlers.contains_key(kind) {
+                return Err(RegistrationError::DuplicateId);
+            }
+            handlers.insert(kind.to_owned(), handler);
+        }
+        // SAFETY: registration is live and the trampoline is static.
+        let result = RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_bred).read())(reg.reg, s(kind), bred)
+        });
+        if result.is_err() {
+            BRED.lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(kind);
+        }
+        result
     }
 
     /// Hear a successfully inserted natural or chunk-generation mob of this kind.

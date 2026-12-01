@@ -69,6 +69,8 @@ Elephant and gorilla food checkpoint: the mod now accepts hand-fed elephant food
 
 Emu egg laying uses its native carrier's matching 6000–11999 tick saved timer, age gate and chicken egg sound, with a per-kind replacement loot table yielding one emu egg. The vanilla carrier egg is not emitted by this route. Native chicken jockey and game-event behavior still differs from the source. The adult/baby timer scenario is written and awaits integrated validation; throwing eggs and hatching offspring are still pending.
 
+Variant checkpoint: native natural spawns assign tusks, silverback state, emu variants and a shared capuchin group variant. The new offspring callback initializes logical babies before insertion: emus and capuchins inherit the initiating parent's variant, elephants choose tusks using nearby tusked elephants and the source coin roll, and gorillas start without silverback status. Tusked elephant and silverback attributes are applied, but exact geometry, visual models, growth transitions and non-natural spawn initialization remain outstanding. The emu breeding scenario now checks inherited variant data and still needs integrated validation.
+
 ### am-pack-4 (5 primary creatures)
 
 - Creatures: `hummingbird`, `fly`, `crimson_mosquito`, `cockroach`, `leafcutter_ant`.

@@ -15,8 +15,11 @@ use std::collections::HashMap;
 const TAME_STATE: &str = "alexsmobs:pack3_taming";
 const MEAL_STATE: &str = "alexsmobs:pack3_meal";
 const FOOD_TARGET: &str = "alexsmobs:pack3_food_target";
+const VARIANT_STATE: &str = "alexsmobs:pack3_variant";
 const ELEPHANT: &str = "alexsmobs:elephant";
 const GORILLA: &str = "alexsmobs:gorilla";
+const EMU: &str = "alexsmobs:emu";
+const CAPUCHIN: &str = "alexsmobs:capuchin_monkey";
 pub const EAT: u64 = 11;
 pub const PICK_UP_FOOD: u64 = 12;
 
@@ -102,6 +105,112 @@ fn write_state(mob: Entity<'_>, key: &str, state: &super::MobNbt) -> bool {
     fastnbt::to_bytes(state).is_ok_and(|bytes| mob.set_data(key, &bytes))
 }
 
+fn variant(mob: Entity<'_>, key: &str) -> i32 {
+    match read_state(mob, VARIANT_STATE).and_then(|data| data.get(key).cloned()) {
+        Some(Value::Int(value)) => value,
+        Some(Value::Byte(value)) => i32::from(value),
+        _ => 0,
+    }
+}
+
+fn set_variant(mob: Entity<'_>, key: &str, value: Value) {
+    write_state(mob, VARIANT_STATE, &HashMap::from([(key.into(), value)]));
+}
+
+fn set_tusked(mob: Entity<'_>, tusked: bool) {
+    set_variant(mob, "Tusked", Value::Byte(i8::from(tusked)));
+    if tusked && let Ok(health) = mobs::require_health() {
+        health.set_attribute(mob, "minecraft:max_health", 110.0);
+        health.set_attribute(mob, "minecraft:attack_damage", 15.0);
+        health.set(mob, 110.0);
+    }
+}
+
+fn nearby_tusked(world: World<'_>, parent: Entity<'_>) -> bool {
+    if variant(parent, "Tusked") != 0 {
+        return true;
+    }
+    let (Ok(entities), Ok(mobs), Some(view)) =
+        (entities::require(), mobs::require(), parent.view())
+    else {
+        return false;
+    };
+    let [x, y, z] = view.position;
+    entities
+        .entities_in(
+            world,
+            [x - 15.0, y - 7.5, z - 15.0],
+            [x + 15.0, y + 7.5, z + 15.0],
+            parent.id(),
+        )
+        .into_iter()
+        .any(|id| {
+            entities
+                .with_entity(world, id, |other| {
+                    mobs.kind(other) == Some(ELEPHANT) && variant(other, "Tusked") != 0
+                })
+                .unwrap_or(false)
+        })
+}
+
+fn emu_variant(rare_roll: u64, ordinary_roll: u64) -> i32 {
+    if rare_roll == 0 {
+        2
+    } else if ordinary_roll == 0 {
+        1
+    } else {
+        0
+    }
+}
+
+fn bred(world: World<'_>, parent: Entity<'_>, _mate: Entity<'_>, baby: Entity<'_>) {
+    let Ok(mobs) = mobs::require() else {
+        return;
+    };
+    match mobs.kind(baby) {
+        Some(ELEPHANT) => set_tusked(baby, !nearby_tusked(world, parent) || super::random(2) == 0),
+        Some(EMU | CAPUCHIN) => {
+            set_variant(baby, "Variant", Value::Int(variant(parent, "Variant")))
+        }
+        Some(GORILLA) => set_variant(baby, "Silverback", Value::Byte(0)),
+        _ => {}
+    }
+}
+
+fn spawned(_world: World<'_>, mob: Entity<'_>, _reason: u8, group: u64, claimed: bool) -> bool {
+    let Ok(mobs) = mobs::require() else {
+        return false;
+    };
+    match mobs.kind(mob) {
+        Some(ELEPHANT) => set_tusked(mob, !claimed && super::random(2) == 0),
+        Some(GORILLA) => {
+            let silverback = !claimed && super::random(2) == 0;
+            set_variant(mob, "Silverback", Value::Byte(i8::from(silverback)));
+            if silverback && let Ok(health) = mobs::require_health() {
+                health.set_attribute(mob, "minecraft:max_health", 50.0);
+                health.set_attribute(mob, "minecraft:attack_damage", 10.0);
+                health.set(mob, 50.0);
+            }
+        }
+        Some(EMU) => set_variant(
+            mob,
+            "Variant",
+            Value::Int(emu_variant(super::random(200), super::random(3))),
+        ),
+        Some(CAPUCHIN) => {
+            // A group has one shared variant. Hash its unique native group ID
+            // with a process seed so the result does not depend on spawn order.
+            static SEED: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+            let mut v = group ^ *SEED.get_or_init(|| super::random(u64::MAX));
+            v = (v ^ (v >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+            v = (v ^ (v >> 27)).wrapping_mul(0x94d049bb133111eb);
+            set_variant(mob, "Variant", Value::Int(((v ^ (v >> 31)) & 3) as i32));
+        }
+        _ => return false,
+    }
+    true
+}
+
 fn uuid_value(uuid: [u8; 16]) -> Value {
     Value::ByteArray(fastnbt::ByteArray::new(uuid.map(|b| b as i8).to_vec()))
 }
@@ -156,8 +265,7 @@ fn eat(world: World<'_>, mob: Entity<'_>, kind: &str, state: super::MobNbt) {
         return;
     }
     let mut taming = Taming::load(mob);
-    let tusked = read_state(mob, "alexsmobs:pack3_variant")
-        .is_some_and(|variant| matches!(variant.get("Tusked"), Some(Value::Byte(1))));
+    let tusked = variant(mob, "Tusked") != 0;
     let eligible =
         kind == GORILLA || elephant_tameable(tusked, mobs.age(mob).is_some_and(|age| age < 0));
     if taming.owner.is_none()
@@ -322,6 +430,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require()?.require_extension(mobs::MobsExtension::AgeAndBreeding)?;
     mobs::require()?.require_extension(mobs::MobsExtension::LogicalBreeding)?;
     mobs::require()?.require_extension(mobs::MobsExtension::EggLaying)?;
+    mobs::require()?.require_extension(mobs::MobsExtension::SuccessfulSpawns)?;
+    mobs::require()?.require_extension(mobs::MobsExtension::OffspringInitialization)?;
     Ok(())
 }
 
@@ -612,6 +722,10 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         mobs.add_breeding_goal(reg, kind, priority, 1.0)?;
     }
     mobs.set_egg_lay_table(reg, "alexsmobs:emu", "alexsmobs:gameplay/emu_lay")?;
+    for kind in [ELEPHANT, GORILLA, EMU, CAPUCHIN] {
+        mobs.on_spawned(reg, kind, spawned)?;
+        mobs.on_bred(reg, kind, bred)?;
+    }
     for (kind, weight, min_count, max_count, base, extra, carrier_rules) in [
         (
             "alexsmobs:elephant",
@@ -854,6 +968,14 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn emu_natural_variant_rare_roll_takes_precedence() {
+        assert_eq!(emu_variant(0, 0), 2);
+        assert_eq!(emu_variant(0, 2), 2);
+        assert_eq!(emu_variant(1, 0), 1);
+        assert_eq!(emu_variant(199, 2), 0);
+    }
 
     #[test]
     fn elephant_and_gorilla_eat_at_release_ticks() {

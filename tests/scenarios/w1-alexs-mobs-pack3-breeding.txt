@@ -17,7 +17,7 @@ cmd alexsmobs emu 1028 105 1028
 await 15 Emu spawned:
 cmd tag @e[x=1028.5,y=105,z=1028.5,distance=..3,nbt={data:{moddedmc:{mob:"alexsmobs:emu"}}},limit=1] add emu_a
 await 15 Added tag 'emu_a'
-cmd data merge entity @e[tag=emu_a,limit=1] {NoAI:1b,Age:0}
+cmd data merge entity @e[tag=emu_a,limit=1] {NoAI:1b,Age:0,data:{"alexsmobs:pack3_variant":{Variant:2}}}
 await 15 Modified entity data
 cmd tp @e[tag=emu_a,limit=1] 1028.5 105 1028.5
 cmd item replace entity tester weapon.mainhand with minecraft:wheat_seeds 2
@@ -42,7 +42,7 @@ cmd alexsmobs emu 1030 105 1028
 await 15 Emu spawned:
 cmd tag @e[tag=!emu_a,x=1030.5,y=105,z=1028.5,distance=..3,nbt={data:{moddedmc:{mob:"alexsmobs:emu"}}},limit=1] add emu_b
 await 15 Added tag 'emu_b'
-cmd data merge entity @e[tag=emu_b,limit=1] {NoAI:1b,Age:0}
+cmd data merge entity @e[tag=emu_b,limit=1] {NoAI:1b,Age:0,data:{"alexsmobs:pack3_variant":{Variant:2}}}
 await 15 Modified entity data
 cmd tp @e[tag=emu_b,limit=1] 1030.5 105 1028.5
 cmd tp tester 1030.5 105 1026.5
@@ -55,6 +55,7 @@ cmd data merge entity @e[tag=emu_b,limit=1] {NoAI:0b}
 await 15 Modified entity data
 await-cmd 20 ^Test passed && execute if entity @e[tag=!emu_a,tag=!emu_b,x=1028.5,y=105,z=1028.5,distance=..8,nbt={data:{moddedmc:{mob:"alexsmobs:emu"}}}]
 await-cmd 5 following entity data: -[0-9]+$ && data get entity @e[tag=!emu_a,tag=!emu_b,x=1028.5,y=105,z=1028.5,distance=..8,nbt={data:{moddedmc:{mob:"alexsmobs:emu"}}},limit=1] Age
+await-cmd 5 following entity data: 2$ && data get entity @e[tag=!emu_a,tag=!emu_b,x=1028.5,y=105,z=1028.5,distance=..8,nbt={data:{moddedmc:{mob:"alexsmobs:emu"}}},limit=1] data."alexsmobs:pack3_variant".Variant
 await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:chicken,x=1028.5,y=105,z=1028.5,distance=..8,nbt=!{data:{moddedmc:{mob:"alexsmobs:emu"}}}]
 reject (?i)panic|panicked|\[bot\] error
 bot quit
