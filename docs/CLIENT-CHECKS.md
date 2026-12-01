@@ -204,7 +204,9 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   floor placement, reciprocal links, restart, wrench removal and actual package
   restocking pass. Normal survival block breaking also passes: two installed
   panels drop two gauges and the loaded peer loses its connection, including
-  after restart. Wall/ceiling placement, real-client visual checks and dynamic
+  after restart. Plain wrench clicks cycle the four arrow path modes (bot-tested
+  across restart); verify the actual arrow geometry and feedback in the client.
+  Wall/ceiling placement, real-client visual checks and dynamic
   shapes remain pending. Connect a satisfied gauge to a
   transmitting Redstone Link and a receiving link to another gauge; expect the
   receiver to pause that gauge. Remove stock, restart and break the link; the
