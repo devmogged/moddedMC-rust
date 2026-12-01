@@ -1,7 +1,10 @@
 //! Exact, bounded player images for native menu transaction recovery.
 
 use moddedmc_api::abi::{MAX_STACK_BYTES, Str};
-use pumpkin_core::entity::player::Player;
+use pumpkin_core::{
+    entity::{EntityBase, player::Player},
+    world::{DURABLE_ENTITY_MARKER, World},
+};
 use pumpkin_data::data_component_impl::{BundleContentsImpl, EquipmentSlot};
 use pumpkin_data::item_stack::ItemStack;
 use pumpkin_inventory::native_menu::{MenuTransfer, PlayerSnapshot};
@@ -346,6 +349,142 @@ pub struct Pending {
     pub nbt: NbtCompound,
     pub before_nbt: Option<NbtCompound>,
     pub trial: Trial,
+    pub drops: Vec<DropPlan>,
+}
+
+/// The item entity's identity and full native record are decided before
+/// either the archive or the player inventory changes.
+#[derive(Clone)]
+pub struct DropPlan {
+    pub dimension: String,
+    pub record: NbtCompound,
+}
+
+pub fn dimension_key(world: &World) -> Option<String> {
+    let folder = &world.level.level_folder;
+    let relative = folder.dim_folder.strip_prefix(&folder.root_folder).ok()?;
+    relative
+        .components()
+        .map(|part| match part {
+            std::path::Component::Normal(name) => name.to_str(),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()
+        .map(|parts| parts.join("/"))
+}
+
+fn drop_id(player: Uuid, revision: i64, index: usize) -> Uuid {
+    let mut hasher = Sha256::new();
+    hasher.update(b"moddedmc:menu-drop-v1");
+    hasher.update(player.as_bytes());
+    hasher.update(revision.to_le_bytes());
+    hasher.update((index as u64).to_le_bytes());
+    let hash = hasher.finalize();
+    let mut id = [0; 16];
+    id.copy_from_slice(&hash[..16]);
+    id[6] = (id[6] & 0x0f) | 0x80;
+    id[8] = (id[8] & 0x3f) | 0x80;
+    Uuid::from_bytes(id)
+}
+
+impl DropPlan {
+    fn capture(player: &Player, revision: i64, index: usize, stack: &ItemStack) -> Option<Self> {
+        let world = player.world();
+        // A plugin cancellation cannot safely be replayed after the source
+        // transaction commits, and plugin callbacks may re-enter inventories.
+        // Keep this path fail-closed when such an external participant exists.
+        if world.server.upgrade()?.plugin_manager.has_handlers::<pumpkin_core::plugin::api::events::entity::entity_spawn::EntitySpawnEvent>() {
+            return None;
+        }
+        let id = drop_id(player.gameprofile.id, revision, index);
+        let entity = player.prepare_drop_entity(id, stack.clone());
+        let mut record = NbtCompound::new();
+        entity.write_nbt(&mut record);
+        record.put_bool(DURABLE_ENTITY_MARKER, true);
+        let plan = Self {
+            dimension: dimension_key(&world)?,
+            record,
+        };
+        plan.validates(id, Some(stack)).then_some(plan)
+    }
+
+    pub fn id(&self) -> Option<Uuid> {
+        self.record.get_uuid("UUID")
+    }
+
+    fn validates(&self, id: Uuid, expected: Option<&ItemStack>) -> bool {
+        if self.dimension.len() > 512
+            || (!self.dimension.is_empty() && self.dimension.split('/').any(|part| {
+                part.is_empty() || part == "." || part == ".." || part.contains(['\\', ':'])
+            }))
+            || self.id() != Some(id)
+            || self.record.get_string("id") != Some("minecraft:item")
+            || self.record.get_bool(DURABLE_ENTITY_MARKER) != Some(true)
+            || self.record.get_list("Pos").is_none_or(|pos| {
+                pos.len() != 3 || pos.iter().enumerate().any(|(axis, tag)| !matches!(tag, NbtTag::Double(v) if v.is_finite() && v.abs() <= if axis == 1 { 20_000_000.0 } else { 30_000_000.0 }))
+            })
+            || self.record.get("Passengers").is_some()
+        {
+            return false;
+        }
+        let Some(item) = self.record.get_compound("Item") else {
+            return false;
+        };
+        let bytes = Nbt::from(item.clone()).write_canonical();
+        bytes.len() <= MAX_STACK_BYTES
+            && crate::stacks::read_stack(Str::new(&bytes)).is_some_and(|stack| {
+                !stack.is_empty()
+                    && stack.item_count <= stack.get_max_stack_size()
+                    && expected.is_none_or(|expected| same_stack(&stack, expected))
+                    && stack
+                        .to_nbt()
+                        .is_some_and(|nbt| Nbt::from(nbt).write_canonical() == bytes)
+            })
+    }
+
+    fn compound(&self) -> NbtCompound {
+        let mut nbt = NbtCompound::new();
+        nbt.put_string("dimension", self.dimension.clone());
+        nbt.put_compound("entity", self.record.clone());
+        nbt
+    }
+
+    fn from_compound(nbt: &NbtCompound) -> Option<Self> {
+        if nbt.child_tags.len() != 2 {
+            return None;
+        }
+        Some(Self {
+            dimension: nbt.get_string("dimension")?.to_owned(),
+            record: nbt.get_compound("entity")?.clone(),
+        })
+    }
+
+    pub fn encode(&self) -> Option<Vec<u8>> {
+        let mut bytes = Nbt::from(self.compound()).write_canonical().to_vec();
+        bytes.extend_from_slice(&digest(&bytes));
+        (bytes.len() <= moddedmc_api::abi::MAX_SAVED_DATA_BYTES).then_some(bytes)
+    }
+
+    pub fn decode(id: Uuid, encoded: &[u8]) -> Option<Self> {
+        if encoded.len() > moddedmc_api::abi::MAX_SAVED_DATA_BYTES {
+            return None;
+        }
+        let (payload, checksum) = encoded.split_at_checked(encoded.len().checked_sub(32)?)?;
+        if digest(payload).as_slice() != checksum {
+            return None;
+        }
+        let mut cursor = std::io::Cursor::new(payload);
+        let nbt = Nbt::read(&mut pumpkin_nbt::deserializer::NbtReadHelperJava::new(
+            &mut cursor,
+        ))
+        .ok()?
+        .root_tag;
+        if cursor.position() != payload.len() as u64 {
+            return None;
+        }
+        let plan = Self::from_compound(&nbt)?;
+        plan.validates(id, None).then_some(plan)
+    }
 }
 
 /// The opaque mod archive value is fenced by its host-owned key and digest.
@@ -485,10 +624,8 @@ impl Pending {
         let save = transfer.player_save?;
         let uuid = player.gameprofile.id;
         let predecessor = save.predecessor;
-        // Item entities have a separate durability lifecycle. Reject before the
-        // callback rather than silently losing or duplicating a spawned entity.
         if metadata(&save.nbt)? != predecessor
-            || !transfer.drops.is_empty()
+            || transfer.drops.len() > 1
             || (!player.is_creative() && !conserved(transfer))
         {
             return None;
@@ -514,6 +651,12 @@ impl Pending {
         }
         let mut nbt = save.nbt.clone();
         after.write_nbt(&mut nbt)?;
+        let drops = transfer
+            .drops
+            .iter()
+            .enumerate()
+            .map(|(index, stack)| DropPlan::capture(player, after.revision, index, stack))
+            .collect::<Option<Vec<_>>>()?;
         Some(Self {
             player: uuid,
             before_order: save.before_order,
@@ -524,6 +667,7 @@ impl Pending {
             nbt,
             before_nbt: Some(save.nbt.clone()),
             trial,
+            drops,
         })
     }
 }
@@ -553,6 +697,17 @@ impl Journal {
         put_bytes(&mut nbt, "predecessor", &p.predecessor.1);
         nbt.put_compound("player", p.nbt.clone());
         nbt.put_compound("trial", p.trial.encode()?);
+        if !p.drops.is_empty() {
+            nbt.put(
+                "publication",
+                NbtTag::List(
+                    p.drops
+                        .iter()
+                        .map(|drop| NbtTag::Compound(drop.compound()))
+                        .collect(),
+                ),
+            );
+        }
         if let Some((key, before, after)) = &self.participant {
             nbt.put_string("key", key.clone());
             if let Some(before) = before {
@@ -565,6 +720,10 @@ impl Journal {
         (encoded.len() <= moddedmc_api::abi::MAX_SAVED_DATA_BYTES).then_some(encoded)
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "Validate the entire untrusted journal and conservation proof before constructing a recovery decision."
+    )]
     pub fn decode(player: Uuid, encoded: &[u8]) -> Option<Self> {
         if encoded.len() > moddedmc_api::abi::MAX_SAVED_DATA_BYTES {
             return None;
@@ -587,11 +746,32 @@ impl Journal {
         let predecessor_image = Image::decode(player, &before)?;
         let after_image = Image::decode(player, &after)?;
         let trial = Trial::decode(nbt.get_compound("trial")?)?;
-        // The current implementation never publishes world item entities.
-        // Reject a crafted journal that claims an unsupported world drop.
-        if !trial.drops.is_empty() || !trial.conserved(&predecessor_image, &after_image) {
+        if trial.drops.len() > 1 || !trial.conserved(&predecessor_image, &after_image) {
             return None;
         }
+        let drops = if trial.drops.is_empty() {
+            if nbt.get("publication").is_some() {
+                return None;
+            }
+            Vec::new()
+        } else {
+            let list = nbt.get_list("publication")?;
+            if list.len() != trial.drops.len() {
+                return None;
+            }
+            list.iter()
+                .zip(&trial.drops)
+                .enumerate()
+                .map(|(index, (tag, stack))| {
+                    let NbtTag::Compound(compound) = tag else {
+                        return None;
+                    };
+                    let plan = DropPlan::from_compound(compound)?;
+                    plan.validates(drop_id(player, after_image.revision, index), Some(stack))
+                        .then_some(plan)
+                })
+                .collect::<Option<Vec<_>>>()?
+        };
         let predecessor = (
             predecessor_image.revision,
             bytes(&nbt, "predecessor")?.try_into().ok()?,
@@ -647,7 +827,7 @@ impl Journal {
         {
             return None;
         }
-        if nbt.child_tags.len() != expected_tags {
+        if nbt.child_tags.len() != expected_tags + usize::from(!drops.is_empty()) {
             return None;
         }
         Some(Self {
@@ -661,6 +841,7 @@ impl Journal {
                 nbt: player_nbt,
                 before_nbt: None,
                 trial,
+                drops,
             },
             participant,
         })
@@ -720,10 +901,46 @@ pub fn fixture_journal(player: Uuid, key: &str, archive: &[u8]) -> (Journal, Nbt
                 drops: Vec::new(),
                 creative: false,
             },
+            drops: Vec::new(),
         },
         participant: Some((key.to_owned(), Some(digest(b"old")), digest(archive))),
     };
     (journal, before_nbt)
+}
+
+#[cfg(test)]
+#[expect(
+    clippy::unwrap_used,
+    reason = "unexpected fixture failures must fail the test"
+)]
+pub fn fixture_drop_journal(player: Uuid) -> (Journal, NbtCompound, Uuid) {
+    use pumpkin_data::item::Item;
+    let (mut journal, before) = fixture_journal(player, "fixture:shared", b"remaining");
+    let mut after = Image::decode(player, &journal.pending.after).unwrap();
+    let stack = ItemStack::new(4, &Item::DIAMOND);
+    after.cursor = ItemStack::EMPTY.clone();
+    after.write_nbt(&mut journal.pending.nbt).unwrap();
+    journal.pending.after = after.encode().unwrap();
+    journal.pending.trial.drops = vec![stack.clone()];
+    let id = drop_id(player, after.revision, 0);
+    let mut record = NbtCompound::new();
+    record.put_uuid("UUID", id);
+    record.put_string("id", "minecraft:item".to_owned());
+    record.put_bool(DURABLE_ENTITY_MARKER, true);
+    record.put(
+        "Pos",
+        NbtTag::List(vec![
+            NbtTag::Double(10.5),
+            NbtTag::Double(100.0),
+            NbtTag::Double(-20.5),
+        ]),
+    );
+    record.put_compound("Item", stack.to_nbt().unwrap());
+    journal.pending.drops = vec![DropPlan {
+        dimension: "dimensions/minecraft/overworld".to_owned(),
+        record,
+    }];
+    (journal, before, id)
 }
 
 #[cfg(test)]
@@ -825,6 +1042,33 @@ mod tests {
             .push(ItemStack::new(1, &Item::DIAMOND));
         let encoded = journal.encode().unwrap();
         assert!(Journal::decode(player, &encoded).is_none());
+    }
+
+    #[test]
+    fn world_drop_plan_binds_exact_stack_and_deterministic_identity() {
+        let player = Uuid::new_v4();
+        let (mut journal, _, id) = fixture_drop_journal(player);
+        let encoded = journal.encode().unwrap();
+        let decoded = Journal::decode(player, &encoded).unwrap();
+        assert_eq!(decoded.pending.drops[0].id(), Some(id));
+        let bytes = decoded.pending.drops[0].encode().unwrap();
+        assert!(DropPlan::decode(id, &bytes).is_some());
+        assert!(DropPlan::decode(Uuid::new_v4(), &bytes).is_none());
+        journal.pending.drops[0]
+            .record
+            .put_uuid("UUID", Uuid::new_v4());
+        assert!(Journal::decode(player, &journal.encode().unwrap()).is_none());
+        let (mut journal, _, _) = fixture_drop_journal(player);
+        journal.pending.drops[0]
+            .record
+            .put_compound("Item", ItemStack::new(3, &Item::DIAMOND).to_nbt().unwrap());
+        assert!(Journal::decode(player, &journal.encode().unwrap()).is_none());
+        let (mut journal, _, _) = fixture_drop_journal(player);
+        journal.pending.drops[0].dimension = "../other-save".to_owned();
+        assert!(Journal::decode(player, &journal.encode().unwrap()).is_none());
+        let (mut journal, _, _) = fixture_drop_journal(player);
+        journal.pending.drops.clear();
+        assert!(Journal::decode(player, &journal.encode().unwrap()).is_none());
     }
 
     #[test]

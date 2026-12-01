@@ -77,6 +77,8 @@ Source: Create `mc1.21.1-6.0.10`, commit `ac0c444d9828da3453ae8cc65338e8de063286
 
 Smart Observer's Read Package Address Display Link source is scenario-verified with the first matching visible container slot, wildcard address filtering, empty output when no package matches, unchanged package contents, and looping Chain Conveyor packages across restart. Travelling packages are excluded as in the release. Mod-owned container enumeration and actual client glyphs remain pending.
 
+Andesite and Brass Tunnel Accumulate Items sources count successful belt entries before lateral splitting, ignore blocked retries and powered links, persist counts and reset on falling redstone signals. Fresh/restart scenario verifies both materials, count 5, subsequent unpowered count 8, powered count held at 5 and reset to 0 on release. Throughput, exact passive refresh timing and visible glyphs remain pending.
+
 Max Enchanting Cost reads the enchanting table's two bookshelf rings, requires a transmitting block between each provider and the table, caps power at 15, and uses the release's random third-slot cost calculation. The fresh/restart scenario verifies no shelves, level 30, blocked shelves, restored shelves and removal. Direct placement against interactive source blocks requires #480; custom enchantment-power bonuses beyond the vanilla block tags and actual client glyphs remain pending.
 
 Boiler Status reads live tank-controller size, water supply and heat levels from any member of the tank. The fresh/restart board scenario verifies the four-line idle status, separate label and wide pixel sections, heat changes and insufficient-space fallback. Sign bar components and active/passive level formatting are unit-covered; actual client glyphs, localized text and lectern book targets remain pending.
@@ -213,8 +215,36 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   on SHA-256 `22A21225B7A8538BE2B86C401A7F1A508E954924C5FD7BDFA32131F3EFADE668`;
   a stopped chain retained all items, ordinary items and locally addressed
   packages stayed in the source chest, and both chest and Packager shipments
-  reached the destination. Still missing: full animation and anticipation,
-  rendered chains/packages, riding, general custom inventory interoperability
+  reached the destination. Frogport catches now retain the exact stack in
+  `AnimatedPackage` for ten ticks, prevent concurrent catches/pulls/exports,
+  and resume the saved catch after reload. The `create-logistics-frogport-catch.txt`
+  scenario freezes at nine ticks remaining with an empty inventory, saves,
+  restarts, and delivers exactly one package containing 17 diamonds (SHA-256
+  `F5DD3210497526FD664A46BF4A4A3FC0CE5CE0EF06A720F21B232C8E0D8E3807`).
+  Overflow and mid-catch filter changes are unit-tested. Outbound deposits
+  now own the extracted stack until the sixth tick and remain busy through
+  tick ten. A vanished target drops the exact payload. The fresh/restart
+  `create-logistics-frogport-deposit.txt` scenario confirms the empty chain
+  before export, one delivered package after restarting in flight, and one
+  11-emerald package dropped after breaking the target (SHA-256
+  `F2ADFA18517A50866F5E68DAB795BEAF86228B092614CC40CAADF9FAF38BD5A4`).
+  Frogport body, hinged head, length-quantized tongue, package and rigging
+  display projection, approach anticipation, and catch/deposit effects are
+  implemented. The fresh/restart `create-logistics-frogport-visual.txt` run
+  on SHA-256 `443BD24B3C7F42734FA50A59D22AFA7956C3EA50E16560A871A8B7363C353B1F`
+  observed the body/head, active tongue/package/rigging, exact 17-diamond
+  delivery, restart reconstruction and removal cleanup. The actual client
+  appearance, manual opening, goggles application and hover nameplate remain
+  unverified or unimplemented.
+  Chain packages now have independent transient body and rigging displays,
+  with release loop/straight positioning, spring sway, and reversed rigging.
+  Runtime identities follow packages between conveyors without changing the
+  saved item. `create-logistics-chain-package-visual.txt` passed fresh/restart
+  on SHA-256 `7A40DE1985373829E19A15DD045A4A1E0B60D9AC1B3BB056494A69F928ED1181`:
+  one looping and one travelling package reconstructed after restart at their
+  saved positions; delivery and removal cleared their respective displays.
+  Still missing:
+  rendered chain spans, guards, riding, general custom inventory interoperability
   and physical package entities. No crash-atomic claim is made.
 - Stock gameplay slice: 56 additional states (350/1,200 total), persisted
   network frequencies, tuned block items, linked Packager suppression of
@@ -255,7 +285,14 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   incoming connection, and both results survive restart. The wrench cycles all
   four outgoing arrow bend modes, preserving connections and the selected mode
   across restart (`create-logistics-factory-arrow.txt`, SHA-256
-  `7DBFD1BE084EA2F984B45AEC5FBD3D3DF73E301928549D11E56BDF13A0F37AE6`). Unloaded-peer
+  `7DBFD1BE084EA2F984B45AEC5FBD3D3DF73E301928549D11E56BDF13A0F37AE6`). Display
+  Links now participate in the same factory support connections as Redstone Links.
+  The ordered reciprocal links, passive powered state, restart, manual unlink and
+  destruction of either endpoint pass `create-logistics-factory-display-link.txt`
+  (SHA-256 `5FDFCD19F7D54EE6CD51B6DCCAFB73CB460AA515B6A0EF1309566817066F216D`).
+  `logistics_factory::linked_gauge_status` exposes ordered exact filter stacks,
+  quantities, demand, promises, satisfaction and release status colors to #71;
+  display formatting and official-client verification remain separate. Unloaded-peer
   cleanup, other mounting orientations, crafting UI, dynamic models
   and exact promise accounting across aliased inventories/unloads remain pending.
   Global table and stock observation performance need improvement; no crash-atomic claim.

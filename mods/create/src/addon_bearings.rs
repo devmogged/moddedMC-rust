@@ -7,6 +7,7 @@ use moddedmc_api::{
     services::{
         self, Services,
         create_bearings::{NAME, Table, VERSION},
+        stationary_energy::StoreQuote,
     },
 };
 use std::{
@@ -31,19 +32,7 @@ struct Entry {
     pending_save: bool,
 }
 
-pub(crate) fn transfer_energy(
-    world: World<'_>,
-    target: Pos,
-    amount: i32,
-    receive: bool,
-    simulate: bool,
-) -> i32 {
-    let mut lock = ENTRIES
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let Some(entries) = lock.as_mut() else {
-        return 0;
-    };
+fn docked_owner(entries: &mut Entries, world: World<'_>, target: Pos) -> Option<(usize, Pos)> {
     let mut found = None;
     for (&(id, pos), entry) in entries.iter_mut() {
         if id != world.id()
@@ -60,14 +49,48 @@ pub(crate) fn transfer_energy(
             .is_some_and(|body| crate::addon_mounted_energy::connected(body, world, target))
         {
             if found.is_some() {
-                return 0;
+                return None;
             }
             found = Some((id, pos));
         }
     }
-    let Some(key) = found else { return 0 };
+    found
+}
+
+pub(crate) fn energy_quote(world: World<'_>, target: Pos, receive: bool) -> Option<StoreQuote> {
+    let mut lock = ENTRIES.try_lock().ok()?;
+    let entries = lock.as_mut()?;
+    let key = docked_owner(entries, world, target)?;
+    let entry = entries.get_mut(&key)?;
+    if entry.pending_save {
+        return None;
+    }
+    let body = entry.bearing.data.mounted_blocks()?;
+    Some(StoreQuote {
+        pos: key.1,
+        slot: u32::MAX,
+        available: crate::addon_mounted_energy::available(body, receive)?,
+    })
+}
+
+pub(crate) fn transfer_energy(
+    world: World<'_>,
+    target: Pos,
+    amount: i32,
+    receive: bool,
+    simulate: bool,
+) -> i32 {
+    let mut lock = ENTRIES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some(entries) = lock.as_mut() else {
+        return 0;
+    };
+    let Some(key) = docked_owner(entries, world, target) else {
+        return 0;
+    };
     let entry = entries.get_mut(&key).unwrap();
-    if entry.pending_save && !flush(world, key.1, entry) {
+    if entry.pending_save && (simulate || !flush(world, key.1, entry)) {
         return 0;
     }
     let Some(body) = entry.bearing.data.mounted_blocks() else {
@@ -87,6 +110,66 @@ pub(crate) fn transfer_energy(
         return 0;
     }
     moved
+}
+
+pub(crate) fn extract_to(
+    world: World<'_>,
+    target: Pos,
+    amount: i32,
+    sink: impl FnOnce(i32) -> i32,
+) -> i32 {
+    let reservation = (|| {
+        let mut lock = ENTRIES.try_lock().ok()?;
+        let entries = lock.as_mut()?;
+        let key = docked_owner(entries, world, target)?;
+        let entry = entries.get_mut(&key)?;
+        if entry.pending_save && !flush(world, key.1, entry) {
+            return None;
+        }
+        let body = entry.bearing.data.mounted_blocks()?;
+        let before = body.clone();
+        let reserved =
+            crate::addon_mounted_energy::transfer_body(body, world, target, amount, false, false);
+        if reserved <= 0 {
+            return None;
+        }
+        if !flush(world, key.1, entry) {
+            *entry.bearing.data.mounted_blocks()? = before;
+            entry.pending_save = false;
+            return None;
+        }
+        Some((key, entry.incarnation, before, reserved))
+    })();
+    let Some((key, incarnation, before, reserved)) = reservation else {
+        return 0;
+    };
+    let accepted = sink(reserved).clamp(0, reserved);
+    if accepted < reserved {
+        let restored = (|| {
+            let mut lock = ENTRIES.try_lock().ok()?;
+            let entry = lock.as_mut()?.get_mut(&key)?;
+            if entry.incarnation != incarnation
+                || world.entity_snapshot(key.1)?.incarnation != incarnation
+            {
+                return None;
+            }
+            let body = entry.bearing.data.mounted_blocks()?;
+            let previous = body.clone();
+            if !crate::addon_mounted_energy::refund_extraction(body, &before, reserved, accepted) {
+                return None;
+            }
+            if !flush(world, key.1, entry) {
+                *entry.bearing.data.mounted_blocks()? = previous;
+                entry.pending_save = false;
+                return None;
+            }
+            Some(())
+        })();
+        if restored.is_none() {
+            moddedmc_api::error("mounted energy extraction refund failed");
+        }
+    }
+    accepted
 }
 type Entries = HashMap<(usize, Pos), Entry>;
 static ENTRIES: Mutex<Option<Entries>> = Mutex::new(None);

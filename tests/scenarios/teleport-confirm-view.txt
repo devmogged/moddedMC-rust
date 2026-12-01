@@ -1,0 +1,22 @@
+# Seed 42. A stationary Java client must receive distant chunks after /tp.
+# Manual physics disables the legacy changed-position heartbeat; no manual ticks are sent.
+start
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await 5 \[bot\] did: physics manual
+cmd gamemode creative tester
+cmd tp tester 1000.5 310 1000.5 0 0
+await 15 \[bot\] teleported to .*1000\.5.*1000\.5
+wait 15
+bot expect pos 1000.5 310 1000.5 within 0.01
+bot expect block 1000 319 1000 minecraft:air
+await 10 \[bot\] expect block ok 1000 319 1000
+cmd tp tester -1000.5 310 -1000.5 0 0
+await 15 \[bot\] teleported to .*-1000\.5.*-1000\.5
+wait 15
+bot expect pos -1000.5 310 -1000.5 within 0.01
+bot expect block -1001 319 -1001 minecraft:air
+await 10 \[bot\] expect block ok -1001 319 -1001
+reject \[bot\] error:|panicked
+stop

@@ -618,6 +618,39 @@ fn passive_flags(spec: Spec, face: u8) -> u8 {
         }
     }
 }
+pub(crate) fn passive_quote(
+    world: World<'_>,
+    p: Pos,
+    face: u8,
+    receive: bool,
+) -> Option<(Pos, u32, i64)> {
+    use moddedmc_api::services::stationary_energy::{EXTRACT, RECEIVE};
+    if passive_access(world, p, face)? != if receive { RECEIVE } else { EXTRACT } {
+        return None;
+    }
+    let ep = endpoint(world, bp(p))?;
+    let worlds = WORLDS.try_lock().ok()?;
+    let r = worlds.as_ref()?.get(&world.id())?;
+    if !r.healthy || r.loaded.get(&bp(p)) != Some(&ep.spec) {
+        return None;
+    }
+    let cached = r.graph.vertex(bp(p))?;
+    if cached.kind != ep.vertex.kind || cached.slots != ep.vertex.slots {
+        return None;
+    }
+    let (key, net) = r.graph.inspect_network(Port(bp(p), 0))?;
+    let (input, output) = net.stored();
+    let available = if receive {
+        net.max_buffer().wrapping_sub(input)
+    } else {
+        output
+    };
+    Some((
+        pos(key.0),
+        u32::from(key.1) + 1,
+        i64::from(available.max(0)),
+    ))
+}
 pub(crate) fn passive_transfer(
     world: World<'_>,
     p: Pos,
@@ -631,11 +664,22 @@ pub(crate) fn passive_transfer(
     if amount <= 0 || passive_access(world, p, face) != Some(required) {
         return 0;
     }
+    if simulate {
+        let Some((_, _, available)) = passive_quote(world, p, face, receive) else {
+            return 0;
+        };
+        let Some(ep) = endpoint(world, bp(p)) else {
+            return 0;
+        };
+        return amount
+            .min(ep.spec.limit())
+            .min(available.min(i64::from(i32::MAX)) as i32);
+    }
     let Some(ep) = endpoint(world, bp(p)) else {
         return 0;
     };
-    // An active connector may query an adjacent connector while holding the
-    // graph lock. Reject that reentrant path, never deadlock or duplicate FE.
+    // Reject concurrent graph mutation; active foreign routes release this
+    // lock before invoking the stationary service.
     let Ok(mut worlds) = WORLDS.try_lock() else {
         return 0;
     };
@@ -663,6 +707,54 @@ pub(crate) fn passive_transfer(
             *net = before;
         }
         return 0;
+    }
+    accepted
+}
+pub(crate) fn extract_to(
+    world: World<'_>,
+    p: Pos,
+    face: u8,
+    amount: i32,
+    sink: moddedmc_api::services::stationary_energy::Sink<'_>,
+) -> i64 {
+    let Some((owner, slot, _)) = passive_quote(world, p, face, false) else {
+        return 0;
+    };
+    let Some(before) = world.entity_snapshot(p) else {
+        return 0;
+    };
+    let reserved = passive_transfer(world, p, face, amount, false, false);
+    if reserved <= 0 {
+        return 0;
+    }
+    let accepted = sink.accept(i64::from(reserved));
+    let refund = reserved - accepted as i32;
+    if refund > 0 {
+        let restored = (|| {
+            if world.entity_snapshot(p)?.incarnation != before.incarnation {
+                return None;
+            }
+            let (current_owner, current_slot, _) = passive_quote(world, p, face, false)?;
+            if (current_owner, current_slot) != (owner, slot) {
+                return None;
+            }
+            let mut worlds = WORLDS.try_lock().ok()?;
+            let r = worlds.as_mut()?.get_mut(&world.id())?;
+            let port = Port(bp(p), 0);
+            let net = r.graph.network(port)?;
+            let previous = net.clone();
+            if !net.refund_pull(refund) {
+                return None;
+            }
+            if !r.persist_checked(world) {
+                *r.graph.network(port)? = previous;
+                return None;
+            }
+            Some(())
+        })();
+        if restored.is_none() {
+            moddedmc_api::error("createaddition wire extraction refund failed");
+        }
     }
     accepted
 }
@@ -1192,9 +1284,9 @@ fn redstone(world: World<'_>, p: Pos, s: Spec) -> bool {
     })
 }
 pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
-    with_runtime(world, |r| {
+    let loaded = with_runtime(world, |r| {
         if !r.healthy {
-            return;
+            return Vec::new();
         }
         for event in events {
             let p = bp(event.position);
@@ -1243,7 +1335,11 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             }
         }
         r.graph.tick();
-        for (&p, s) in &mut r.loaded {
+        r.loaded.keys().copied().collect::<Vec<_>>()
+    });
+    for p in loaded {
+        let active = with_runtime(world, |r| {
+            let s = r.loaded.get_mut(&p)?;
             if s.block == 3 {
                 let powered = redstone(world, pos(p), *s);
                 if powered != s.powered {
@@ -1266,11 +1362,9 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                 } else {
                     r.pending_relay.remove(&p);
                 }
-                continue;
+                return None;
             }
-            let Some(net) = r.graph.network(Port(p, 0)) else {
-                continue;
-            };
+            let net = r.graph.network(Port(p, 0))?;
             if s.block == 1 {
                 net.demand(1);
                 let has = net.pull(1, false) > 0;
@@ -1335,45 +1429,39 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                         _ => {}
                     }
                 }
-                continue;
+                return None;
             }
-            match s.mode {
-                1 => {
-                    let request = net.push(s.limit(), true);
-                    let amount = crate::machines::endpoint_transfer(
-                        world,
-                        adjacent,
-                        s.face ^ 1,
-                        request,
-                        false,
-                        false,
-                    );
-                    net.push(amount, false);
+            matches!(s.mode, 1 | 2).then_some((*s, adjacent))
+        });
+        let Some((s, adjacent)) = active else {
+            continue;
+        };
+        // The service can route back into a different network in this DLL.
+        // Never hold the graph lock across simulation or settlement.
+        if s.mode == 1 {
+            crate::machines::move_energy(world, adjacent, s.face ^ 1, pos(p), s.face, s.limit());
+        } else {
+            let demand = crate::machines::endpoint_transfer(
+                world,
+                adjacent,
+                s.face ^ 1,
+                s.limit(),
+                true,
+                true,
+            );
+            let amount = with_runtime(world, |r| {
+                if r.loaded.get(&p) != Some(&s) {
+                    return 0;
                 }
-                2 => {
-                    let demand = crate::machines::endpoint_transfer(
-                        world,
-                        adjacent,
-                        s.face ^ 1,
-                        s.limit(),
-                        true,
-                        true,
-                    );
+                r.graph.network(Port(p, 0)).map_or(0, |net| {
                     let requested = net.demand(demand);
-                    let amount = net.pull(requested, true);
-                    let committed = crate::machines::endpoint_transfer(
-                        world,
-                        adjacent,
-                        s.face ^ 1,
-                        amount,
-                        true,
-                        false,
-                    );
-                    net.pull(committed, false);
-                }
-                _ => {}
-            }
+                    net.pull(requested, true)
+                })
+            });
+            crate::machines::move_energy(world, pos(p), s.face, adjacent, s.face ^ 1, amount);
         }
+    }
+    with_runtime(world, |r| {
         r.persist(world);
         // The projection is not authoritative graph state. Reconcile at 2Hz
         // and never force unloaded chunks or draw unverified one-sided links.

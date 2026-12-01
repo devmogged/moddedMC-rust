@@ -253,6 +253,7 @@ pub fn load_mods() {
 pub fn attach(server: &Arc<Server>) {
     let _ = native::SERVER.set(server.clone());
     let _ = pumpkin_core::data::player_server::install_menu_recovery(saved_data::recover_menu);
+    let _ = pumpkin_core::world::install_durable_entity_pending_hook(saved_data::drop_pending);
     companion::attach(server, HAS_MODS.load(Ordering::Relaxed));
     player_actions::attach(server);
     let _ = pumpkin_core::entity::item::install_item_destroyed_hook(entities::item_destroyed);
@@ -525,6 +526,7 @@ impl EventRwHandler<ServerTickStartEvent> for TickHandler {
                 register_legacy_mods(server);
             }
             console::run_queued(server);
+            saved_data::publish_drops(server).await;
             if event.tick % DISCOVERY_INTERVAL == 0 {
                 let started = Instant::now();
                 discover(server);

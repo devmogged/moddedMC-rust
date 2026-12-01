@@ -842,13 +842,20 @@ The mod must still check the exact native preimage against its current record,
 hold its backing-record lock across validation and commit, and include all
 overflow in its proposed archive value.
 
-World item entities are not a participant in this journal: native-menu throws
-that would spawn them fail closed before changing inventory or archive.
-Full-inventory closes retain the cursor rather than spilling an unjournaled
+Native-menu slot throws and outside-window cursor throws use the same saved-data
+checkpoint. The host decides one entity UUID, exact native stack, dimension and
+position before committing the source. After the player file acknowledges that
+decision, retirement atomically transfers ownership to a pending publication.
+The entity record is fenced from activation, pickup and merging until its region
+write is durably acknowledged and the pending publication is retired. Recovery
+reuses the same UUID and record rather than generating another entity. Once
+published, the item follows ordinary world-entity persistence rules.
+Full-inventory closes still retain the cursor rather than spilling an unjournaled
 entity. `ManagedChange::commit_external` retains its live compare-and-write
-semantics, not this saved-data crash guarantee; external block/entity storage
-requires its own durable participant protocol. Checkpoints require persistent
-player data and the server's shared save root.
+semantics, not this saved-data crash guarantee; it cannot commit world drops.
+External block/entity storage and cancellable external spawn hooks require their
+own durable participant protocol. Checkpoints require persistent player data
+and the server's shared save root.
 
 `tests/scenarios/abi-inventory-menu.txt` exercises taking and quick moves,
 two viewers, rejected changes, and equipment restoration with overflow.
@@ -1010,9 +1017,43 @@ already on the active route (including through a different face), or exceed
 32 active endpoints. Access callbacks must remain leaf queries. A simulated
 transfer cannot initiate a committing nested transfer. The dispatcher does
 not hold the endpoint registry lock across provider callbacks. The composite
-provider is responsible for releasing its owner locks and accounting for
-shared leaf capacities and edge budgets. This does not provide cross-owner
-crash atomicity.
+provider is responsible for releasing its owner locks before invoking another
+endpoint. The additive `IdentifiedTable` suffix provides `declare_identified`,
+`reserve_simulated`, and `refund_simulated`. Composite consumers require this
+suffix with `require_accounting`. A leaf quote supplies the canonical physical
+store position and slot and its total available FE in the requested direction;
+the normal transfer callback still enforces the per-call limit. Aliased faces
+and multiblock members must quote the same identity. The dispatcher scopes a
+shared capacity ledger to the outermost simulated route, keyed by provider,
+physical identity and direction. Nested calls to unidentified legacy leaves
+fail closed; direct leaf dispatch remains compatible. Composite callbacks may
+reserve a nonempty path of distinct, provider-local edge IDs and available FE
+in the simulation overlay, then refund only the unaccepted part. Real routes
+must reserve and settle their own live edge budgets. Quotes and simulation
+must not modify any live state. This does not provide cross-owner crash atomicity.
+
+The additive `ExtractionTable` suffix enables `declare_extractor` for an
+identified leaf and `move_to` for a synchronous source-to-receiver route.
+The dispatcher checks the source capability and identity, quotes extraction,
+excludes every alias of the source physical store, and simulates receiver
+admission. The source callback reserves its own FE before invoking the
+single-use `Sink`; it must hold no owner lock across the sink invocation and
+refund any rejection directly to the original store. Extraction-only owners
+must not rely on their public receive capability for refunds. Legacy sources
+without an extractor fail closed; direct transfers remain unchanged. The
+sink may not be retained or called asynchronously. `move_to` returns only
+the accepted FE, not the reserved amount. This is synchronous conservation,
+not a cross-owner durable transaction.
+
+The mounted energy v1 service also offers an additive identified suffix:
+`quote` identifies the unique live external-bearing body, aggregating all
+its validated accumulator groups rather than identifying the dock block.
+All docks of the same body quote the bearing position and reserved slot
+`u32::MAX`. `extract_to` forwards the same single-use sink to Create, which
+owns the mounted NBT, releases its bearing mutex before delivery and restores
+the unaccepted extraction to the original group distribution. Ambiguous or
+pending-save bodies reject read-only quotes. The original mounted-energy
+table prefix remains unchanged.
 
 ### Create heat v1
 

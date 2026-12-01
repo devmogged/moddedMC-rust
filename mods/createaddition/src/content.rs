@@ -157,6 +157,7 @@ pub struct CreateAddition;
 
 impl Mod for CreateAddition {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        crate::config::load();
         let content = content::require()?;
         content.require_block_material()?;
         crate::machines::require(content)?;
@@ -321,6 +322,31 @@ impl Mod for CreateAddition {
                 },
                 None,
             )?;
+        for (id, template, color) in [
+            (
+                "createaddition:electrum_block",
+                "minecraft:gold_block",
+                "terracotta_yellow",
+            ),
+            (
+                "createaddition:biomass_pellet_block",
+                "minecraft:dried_kelp_block",
+                "color_green",
+            ),
+        ] {
+            CONTENT
+                .get()
+                .ok_or(RegistrationError::InvalidDefinition)?
+                .set_block_material(
+                    registry,
+                    id,
+                    &content::BlockMaterial {
+                        template,
+                        hardness: None,
+                        map_color: Some(color),
+                    },
+                )?;
+        }
         // The released adapter has no state properties or autonomous tick.
         // Its sixteen text lines are transient, initially empty, and are
         // populated by the optional ComputerCraft peripheral. Display Link

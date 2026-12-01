@@ -461,6 +461,12 @@ impl ScreenHandler for ManagedScreen {
         drop(view);
         if committed {
             for effect in effects {
+                if save.is_some()
+                    && let SlotClickEffect::Drop(stack, _) = &effect
+                {
+                    player.record_durable_menu_drop(stack);
+                    continue;
+                }
                 effect.apply(player);
             }
         } else {

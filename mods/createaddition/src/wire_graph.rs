@@ -326,6 +326,17 @@ impl EnergyNetwork {
         }
         n
     }
+    pub(crate) fn refund_pull(&mut self, amount: i32) -> bool {
+        if amount < 0 {
+            return false;
+        }
+        let Some(output) = self.output.checked_add(amount) else {
+            return false;
+        };
+        self.output = output;
+        self.pulled = self.pulled.wrapping_sub(amount);
+        true
+    }
     pub fn demand(&mut self, amount: i32) -> i32 {
         self.in_demand = self.in_demand.wrapping_add(amount);
         amount
@@ -756,6 +767,16 @@ impl WireGraph {
     pub fn network(&mut self, port: Port) -> Option<&mut EnergyNetwork> {
         let key = self.network_key(port)?;
         self.networks.get_mut(&key)
+    }
+
+    /// A read-only capability quote cannot rebuild or redistribute buffers.
+    /// If topology is dirty, wait for the authoritative graph tick.
+    pub(crate) fn inspect_network(&self, port: Port) -> Option<(Port, &EnergyNetwork)> {
+        if !self.dirty.is_empty() {
+            return None;
+        }
+        let key = *self.by_port.get(&port)?;
+        Some((key, self.networks.get(&key)?))
     }
 
     // Both endpoints belong to this graph. Resolve them here rather than
