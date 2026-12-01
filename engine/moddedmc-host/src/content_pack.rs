@@ -572,17 +572,34 @@ impl Pack {
         Ok(Some(ids))
     }
 
-    fn oriented_pane_model(&self, original: &str, y: i32) -> Option<Value> {
-        let read = |id: &str| {
+    fn oriented_pane_model(&mut self, original: &str, y: i32) -> Option<Value> {
+        let mut id = original.to_owned();
+        let mut visited = HashSet::new();
+        // Follow the model inheritance chain, including unnamespaced vanilla
+        // templates. Do not put the source vanilla model into the resource pack.
+        for _ in 0..32 {
+            if !id.contains(':') {
+                id = format!("minecraft:{id}");
+            }
+            if !valid_model(&id) || !visited.insert(id.clone()) {
+                return None;
+            }
             let (namespace, path) = id.split_once(':')?;
-            self.files
-                .get(&format!("assets/{namespace}/models/{path}.json"))
-                .and_then(|bytes| serde_json::from_slice::<Value>(bytes).ok())
-        };
-        let model = read(original)?;
-        let base = read(model.get("parent")?.as_str()?)?;
-        let elements = content_panes::orient_elements(base.get("elements")?.as_array()?, y)?;
-        Some(json!({"parent": original, "elements": elements}))
+            let key = format!("assets/{namespace}/models/{path}.json");
+            let model: Value = if let Some(bytes) = self.files.get(&key) {
+                serde_json::from_slice(bytes).ok()?
+            } else if namespace == "minecraft" {
+                serde_json::from_slice(&self.read_asset(namespace, &key)?).ok()?
+            } else {
+                return None;
+            };
+            if let Some(elements) = model.get("elements") {
+                let elements = content_panes::orient_elements(elements.as_array()?, y)?;
+                return Some(json!({"parent": original, "elements": elements}));
+            }
+            id = model.get("parent")?.as_str()?.to_owned();
+        }
+        None
     }
 
     fn wall_item(&mut self, namespace: &str, path: &str, post: &str) -> io::Result<String> {
@@ -1415,7 +1432,7 @@ fn open_jar(namespace: &str) -> Option<ZipArchive<File>> {
     }
     let prefix = format!("assets/{namespace}/");
     for path in candidates {
-        if let Some(zip) = File::open(&path)
+        if let Some(mut zip) = File::open(&path)
             .ok()
             .and_then(|file| ZipArchive::new(file).ok())
             && zip
@@ -1423,6 +1440,9 @@ fn open_jar(namespace: &str) -> Option<ZipArchive<File>> {
                 .flatten()
                 .any(|name| name.starts_with(&prefix))
         {
+            if namespace == "minecraft" && !matching_client_assets(&mut zip) {
+                continue;
+            }
             tracing::info!("moddedmc: using local {} resource assets", path.display());
             return Some(zip);
         }
@@ -1430,8 +1450,66 @@ fn open_jar(namespace: &str) -> Option<ZipArchive<File>> {
     None
 }
 
+fn matching_client_assets(zip: &mut ZipArchive<File>) -> bool {
+    if zip
+        .by_name("assets/minecraft/models/block/template_glass_pane_post.json")
+        .is_err()
+    {
+        return false;
+    }
+    let Ok(version) = zip.by_name("version.json") else {
+        return false;
+    };
+    let mut bytes = Vec::new();
+    if version.take(4097).read_to_end(&mut bytes).is_err() || bytes.len() > 4096 {
+        return false;
+    }
+    serde_json::from_slice::<Value>(&bytes).is_ok_and(|version| {
+        version["protocol_version"].as_i64()
+            == Some(i64::from(CURRENT_MC_VERSION.protocol_version()))
+    })
+}
+
 const PLACEHOLDER_PNG: &[u8] = &[
     137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0,
     0, 0, 144, 119, 83, 222, 0, 0, 0, 12, 73, 68, 65, 84, 120, 156, 99, 152, 213, 146, 10, 0, 3,
     63, 1, 132, 169, 23, 106, 243, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
 ];
+
+#[cfg(test)]
+mod pane_model_tests {
+    use super::{Pack, json};
+
+    #[test]
+    fn pane_inherits_unnamespaced_vanilla_geometry_and_rotates_it() -> std::io::Result<()> {
+        let mut pack = Pack::default();
+        pack.json(
+            "assets/test/models/block/pane.json",
+            &json!({"parent": "block/pane_template", "textures": {"pane": "test:block/pane"}}),
+        )?;
+        pack.json(
+            "assets/minecraft/models/block/pane_template.json",
+            &json!({"parent": "minecraft:block/pane_geometry"}),
+        )?;
+        pack.json(
+            "assets/minecraft/models/block/pane_geometry.json",
+            &json!({"elements": [{"from": [7, 0, 0], "to": [9, 16, 7], "faces": {
+                "north": {"texture": "#pane", "cullface": "north"}
+            }}]}),
+        )?;
+        let model = pack.oriented_pane_model("test:block/pane", 90);
+        assert_eq!(
+            model,
+            Some(json!({"parent": "test:block/pane", "elements": [{
+                "from": [9.0, 0.0, 7.0], "to": [16.0, 16.0, 9.0],
+                "faces": {"east": {"texture": "#pane"}}
+            }]}))
+        );
+        pack.json(
+            "assets/minecraft/models/block/pane_geometry.json",
+            &json!({"parent": "block/pane_template"}),
+        )?;
+        assert!(pack.oriented_pane_model("test:block/pane", 0).is_none());
+        Ok(())
+    }
+}

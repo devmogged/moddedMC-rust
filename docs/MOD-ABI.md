@@ -165,6 +165,8 @@ A `.mmc` is a zip with
 
 `scripts/pack-mod.ps1` writes the manifest and the build for the current machine. Builds for other platforms (from CI or cross-compiling) go into the same zip under their names.
 
+Pane multipart models may use boolean or string connection conditions. For overlays inheriting vanilla geometry, provide the matching Java client jar alongside the mod jars in `MODDEDMC_ASSET_JARS` (platform path separator) or as `cache/minecraft-26.3.jar`. The host checks the client protocol version and derives rotated elements from the installed templates. Native pane connectivity follows the registered physical pane state set, not a glass or bars recipe tag.
+
 Built-in mod datapacks can also add world generation features through `data/<namespace>/neoforge/biome_modifier/*.json`. The `neoforge:add_features` modifier takes biome IDs or a biome tag, placed feature IDs, and a generation step. It appends features to the selected biomes at world startup. Create uses this to generate its registered zinc ores in new Overworld chunks.
 
 To use the vanilla wall placement and neighbor rules, register the complete wall state set with matching vanilla wall physics templates. An opaque wall can use one `*_wall_post` model in every state and leave the rotating model empty. The host generates a multipart item model at `<namespace>:moddedmc/wall/<block_path>` and keeps the matching stock wall state for collision and water. The item model reads the post from custom model data flag 0 and the north, east, south and west arms from strings 0 through 3. The arm values are `none`, `low` and `tall`. A moving contraption can display that same item model with its captured selectors.

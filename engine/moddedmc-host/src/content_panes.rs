@@ -3,7 +3,7 @@ use serde_json::{Map, Value, json};
 
 use pumpkin_data::{
     Block, BlockStateId,
-    block_properties::{BlockProperties, OakFenceLikeProperties},
+    block_properties::OakFenceLikeProperties,
 };
 
 use crate::content::RegisteredState;
@@ -28,19 +28,11 @@ pub const SIDES: [&str; 4] = ["north", "east", "south", "west"];
 pub fn has_pane_shape(states: &[RegisteredState]) -> bool {
     states.len() == Block::GLASS_PANE.states.len()
         && states.iter().all(|state| {
-            let template = state.physical.id.to_block();
-            (template == &Block::GLASS_PANE || template == &Block::COPPER_BARS)
-                && state.shape.is_empty()
-                && state.properties.len() == 5
-                && OakFenceLikeProperties::from_state_id(state.physical.id)
-                    .to_props()
-                    .iter()
-                    .all(|prop| {
-                        state
-                            .properties
-                            .get(prop.key_str())
-                            .is_some_and(|value| value == prop.value_str())
-                    })
+            pumpkin_data::content::pane_state_template(
+                state.physical.id,
+                &state.properties,
+                state.shape.is_empty(),
+            )
         })
 }
 
@@ -73,7 +65,9 @@ impl PanePart {
         if let Some(condition) = part.get("when") {
             for (side, flag) in condition.as_object()? {
                 let side = SIDES.iter().position(|name| name == side)?;
-                let connected = flag.as_str()?.parse::<bool>().ok()?;
+                let connected = flag
+                    .as_bool()
+                    .or_else(|| flag.as_str()?.parse::<bool>().ok())?;
                 when.push((side, connected));
             }
         }
@@ -157,6 +151,28 @@ mod tests {
         assert!(part.as_ref().is_some_and(|cap| cap.visible(1)));
         assert!(part.as_ref().is_some_and(|cap| !cap.visible(3)));
         assert!(part.as_ref().is_some_and(|cap| !cap.visible(0)));
+    }
+
+    #[test]
+    fn multipart_conditions_accept_boolean_and_string_flags() {
+        let part = PanePart::read(&json!({
+            "when": {"north": true, "east": "false"},
+            "apply": {"model": "test:block/pane", "y": 90}
+        }));
+        assert!(part.as_ref().is_some_and(|p| p.y == 90));
+        for mask in 0..16 {
+            assert_eq!(
+                part.as_ref().is_some_and(|p| p.visible(mask)),
+                mask & 1 != 0 && mask & 2 == 0,
+            );
+        }
+        assert!(
+            PanePart::read(&json!({
+                "when": {"north": 1},
+                "apply": {"model": "test:block/pane"}
+            }))
+            .is_none()
+        );
     }
 
     #[test]
