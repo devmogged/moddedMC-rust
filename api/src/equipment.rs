@@ -179,6 +179,54 @@ impl Equipment {
         }
         decode_armor(&data)
     }
+
+    pub fn require_stack_slot(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, stack_slot))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.stack_slot",
+                version: 1,
+            })
+    }
+
+    /// Preferred slot of a saved stack, including effective component overrides.
+    pub fn stack_slot(self, stack: &[u8]) -> Option<Slot> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, stack_slot))?;
+        // SAFETY: the checked table contains this field; the stack is borrowed.
+        let index = unsafe { ((&raw const (*api).stack_slot).read())(abi::Str::new(stack)) };
+        Slot::from_index(index)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Slot {
+    MainHand,
+    Feet,
+    Legs,
+    Chest,
+    Head,
+    OffHand,
+    Body,
+    Saddle,
+}
+
+impl Slot {
+    fn from_index(index: i32) -> Option<Self> {
+        Some(match index {
+            0 => Self::MainHand,
+            1 => Self::Feet,
+            2 => Self::Legs,
+            3 => Self::Chest,
+            4 => Self::Head,
+            5 => Self::OffHand,
+            6 => Self::Body,
+            7 => Self::Saddle,
+            _ => return None,
+        })
+    }
 }
 
 fn decode_armor(data: &[u8]) -> Option<[String; 4]> {
@@ -334,5 +382,21 @@ mod tests {
         let equipment = Equipment(prefix);
         assert!(equipment.require_successful_weapon_hit().is_ok());
         assert!(equipment.require_living_armor().is_err());
+    }
+
+    #[test]
+    fn stack_slot_extension_is_size_checked_and_indices_are_stable() {
+        let equipment = Equipment(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::EquipmentV1, stack_slot),
+        });
+        assert!(equipment.require_living_armor().is_ok());
+        assert!(equipment.require_stack_slot().is_err());
+        assert_eq!(equipment.stack_slot(b"invalid"), None);
+        assert_eq!(Slot::from_index(0), Some(Slot::MainHand));
+        assert_eq!(Slot::from_index(4), Some(Slot::Head));
+        assert_eq!(Slot::from_index(7), Some(Slot::Saddle));
+        assert_eq!(Slot::from_index(-1), None);
+        assert_eq!(Slot::from_index(8), None);
     }
 }

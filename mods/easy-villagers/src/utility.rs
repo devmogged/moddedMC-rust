@@ -19,7 +19,7 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, Block, BlockMaterial, Content, ContentEvent, State, World},
     interaction::{BlockUseResult, UseBlock},
-    inventory_menu::{self, Access, Change, MenuKind},
+    inventory_menu::{self, Access, ManagedChange, ManagedSlots, MenuKind, Validity},
     item_input::{Offer, Take},
 };
 
@@ -41,13 +41,17 @@ static NEWBORN_COUNTER: AtomicU64 = AtomicU64::new(1);
 static VIEWER_MENU: OnceLock<MenuKind> = OnceLock::new();
 
 pub fn register_viewer_menu(
-    menus: inventory_menu::Menus,
+    menus: inventory_menu::Managed,
     reg: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
-    let kind = menus.register(reg, |_change: Change<'_>| {
-        // The stock menu is a read-only view of a villager NBT snapshot.
-        // No click may persist an arbitrary overwrite of a block entity.
-    })?;
+    let kind = menus.register(
+        reg,
+        viewer_changed,
+        |_| {},
+        viewer_valid,
+        viewer_accepts,
+        viewer_route,
+    )?;
     VIEWER_MENU
         .set(kind)
         .map_err(|_| RegistrationError::DuplicateId)
@@ -582,6 +586,9 @@ fn viewer_replace(villager: &[u8], slots: &[Option<Vec<u8>>]) -> Option<Vec<u8>>
     let mut items = Vec::new();
     for (index, saved) in slots.iter().enumerate() {
         let Some(saved) = saved.as_deref() else {
+            if !tagged {
+                items.push(Value::Compound(Compound::new()));
+            }
             continue;
         };
         let mut fields: Compound = fastnbt::from_bytes(saved).ok()?;
@@ -591,6 +598,11 @@ fn viewer_replace(villager: &[u8], slots: &[Option<Vec<u8>>]) -> Option<Vec<u8>>
             fields.insert("Slot".into(), Value::Byte(index as i8));
         }
         items.push(Value::Compound(fields));
+    }
+    if !tagged {
+        while matches!(items.last(), Some(Value::Compound(fields)) if fields.is_empty()) {
+            items.pop();
+        }
     }
     data.insert("Inventory".into(), Value::List(items));
     let updated = fastnbt::to_bytes(&data).ok()?;
@@ -688,7 +700,11 @@ fn viewer_put(villager: &mut Vec<u8>, incoming: &[u8], limit: u32) -> u32 {
     if let Some((_, id, count)) = stack_info(incoming)
         && count == 1
         && limit == 1
-        && let Some(slot) = armor_slot(&id)
+        && let Some(slot) = if RUNTIME.get().is_some() {
+            native_armor_slot(incoming)
+        } else {
+            armor_slot(&id)
+        }
         && let Some(mut armor) = viewer_armor(villager)
         && armor[slot].is_none()
     {
@@ -739,6 +755,200 @@ fn viewer_preview(villager: &[u8]) -> Option<Vec<Option<Vec<u8>>>> {
     slots.extend(viewer_armor(villager)?);
     slots.resize(18, None);
     Some(slots)
+}
+
+#[derive(Clone, Copy)]
+struct ViewerContext {
+    position: Pos,
+    incarnation: u64,
+    generation: u64,
+    farmer: bool,
+}
+
+impl ViewerContext {
+    fn encode(self) -> [u8; 29] {
+        let mut bytes = [0; 29];
+        bytes[0..4].copy_from_slice(&self.position.x.to_le_bytes());
+        bytes[4..8].copy_from_slice(&self.position.y.to_le_bytes());
+        bytes[8..12].copy_from_slice(&self.position.z.to_le_bytes());
+        bytes[12..20].copy_from_slice(&self.incarnation.to_le_bytes());
+        bytes[20..28].copy_from_slice(&self.generation.to_le_bytes());
+        bytes[28] = u8::from(self.farmer);
+        bytes
+    }
+
+    fn decode(bytes: &[u8]) -> Option<Self> {
+        if bytes.len() != 29 || bytes[28] > 1 {
+            return None;
+        }
+        Some(Self {
+            position: Pos {
+                x: i32::from_le_bytes(bytes[0..4].try_into().ok()?),
+                y: i32::from_le_bytes(bytes[4..8].try_into().ok()?),
+                z: i32::from_le_bytes(bytes[8..12].try_into().ok()?),
+            },
+            incarnation: u64::from_le_bytes(bytes[12..20].try_into().ok()?),
+            generation: u64::from_le_bytes(bytes[20..28].try_into().ok()?),
+            farmer: bytes[28] != 0,
+        })
+    }
+
+    fn snapshot(self, world: World<'_>) -> Option<(content::EntitySnapshot, Machine)> {
+        let snapshot = world.entity_snapshot(self.position)?;
+        if snapshot.incarnation != self.incarnation
+            || from_state(snapshot.state) != Some(Kind::InventoryViewer)
+        {
+            return None;
+        }
+        let machine = Machine::read(Kind::InventoryViewer, &snapshot.nbt)?;
+        if machine.viewer_generation != self.generation || machine.villagers[0].is_none() {
+            return None;
+        }
+        Some((snapshot, machine))
+    }
+}
+
+fn viewer_valid(event: Validity<'_>) -> bool {
+    let Some(context) = ViewerContext::decode(event.context) else {
+        return false;
+    };
+    let pos = event.player.position();
+    let distance = (pos.x - f64::from(context.position.x) - 0.5).powi(2)
+        + (pos.y - f64::from(context.position.y) - 0.5).powi(2)
+        + (pos.z - f64::from(context.position.z) - 0.5).powi(2);
+    distance <= 64.0 && context.snapshot(event.world).is_some()
+}
+
+fn native_armor_slot(bytes: &[u8]) -> Option<usize> {
+    use moddedmc_api::equipment::Slot;
+    match RUNTIME.get()?.equipment.stack_slot(bytes)? {
+        Slot::Feet => Some(0),
+        Slot::Legs => Some(1),
+        Slot::Chest => Some(2),
+        Slot::Head => Some(3),
+        _ => None,
+    }
+}
+
+fn viewer_accepts(context: &[u8], slot: u8, bytes: &[u8]) -> bool {
+    let (Some(context), Some(runtime), Some(id)) = (
+        ViewerContext::decode(context),
+        RUNTIME.get(),
+        stack_id(bytes),
+    ) else {
+        return false;
+    };
+    match slot {
+        0..=7 => {
+            runtime
+                .tags
+                .contains("item", "minecraft:villager_picks_up", &id)
+                || runtime.stacks.is_some_and(|stacks| {
+                    stacks.component(bytes, "minecraft:villager_food").is_some()
+                })
+                || context.farmer
+                    && matches!(
+                        id.as_str(),
+                        "minecraft:wheat"
+                            | "minecraft:wheat_seeds"
+                            | "minecraft:beetroot_seeds"
+                            | "minecraft:bone_meal"
+                    )
+        }
+        8..=11 => native_armor_slot(bytes) == Some(usize::from(slot - 8)),
+        _ => false,
+    }
+}
+
+fn viewer_route(context: &[u8], bytes: &[u8]) -> u64 {
+    let armor = native_armor_slot(bytes).map_or(0, |slot| 1 << (8 + slot));
+    if viewer_accepts(context, 0, bytes) {
+        armor | 0xff
+    } else {
+        armor
+    }
+}
+
+fn same_viewer_stack(a: Option<&[u8]>, b: Option<&[u8]>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => same_item(a, b) && stack_count(a) == stack_count(b),
+        _ => false,
+    }
+}
+
+fn viewer_changed(mut event: ManagedChange<'_>) {
+    let Some(context) = ViewerContext::decode(event.context) else {
+        return;
+    };
+    let world = event.change.world;
+    let Some((snapshot, mut machine)) = context.snapshot(world) else {
+        return;
+    };
+    let Some(villager) = machine.villagers[0].as_deref() else {
+        return;
+    };
+    let Some(current) = viewer_preview(villager) else {
+        return;
+    };
+    let Some(before) = event.change.before_slots() else {
+        return;
+    };
+    if before.len() != current.len()
+        || !before
+            .zip(&current)
+            .all(|(a, b)| same_viewer_stack(a, b.as_deref()))
+    {
+        return;
+    }
+    let next: Vec<_> = event
+        .change
+        .slots()
+        .map(|slot| slot.map(<[u8]>::to_vec))
+        .collect();
+    if next.len() != 18
+        || next[12..].iter().any(Option::is_some)
+        || event.change.overflow().len() != 0
+    {
+        return;
+    }
+    // The player mode is read at commit time, not captured when the menu opened.
+    let creative = RUNTIME.get().is_some_and(|runtime| {
+        runtime
+            .entities
+            .with_entity_uuid(world, event.change.player_uuid, |_, player| {
+                runtime.mobs.and_then(|mobs| mobs.game_mode(player))
+            })
+            .flatten()
+            == Some(1)
+    });
+    for index in 8..12 {
+        if same_viewer_stack(current[index].as_deref(), next[index].as_deref()) {
+            continue;
+        }
+        if !creative && current[index].as_deref().is_some_and(binding_curse) {
+            return;
+        }
+        if next[index].as_deref().is_some_and(|stack| {
+            stack_count(stack) != Some(1) || native_armor_slot(stack) != Some(index - 8)
+        }) {
+            return;
+        }
+    }
+    let Some(villager) = viewer_replace(villager, &next[..8]) else {
+        return;
+    };
+    let Ok(armor) = <&[Option<Vec<u8>>; 4]>::try_from(&next[8..12]) else {
+        return;
+    };
+    let Some(villager) = viewer_replace_armor(&villager, armor) else {
+        return;
+    };
+    machine.villagers[0] = Some(villager);
+    let Some(replacement) = machine.write(context.position) else {
+        return;
+    };
+    let _ = event.commit_block_entity(context.position, &snapshot, &replacement);
 }
 
 fn scramble(mut value: u64) -> u64 {
@@ -840,6 +1050,7 @@ struct Machine {
     selected: usize,
     last_tick: i64,
     owner: Option<[u8; 16]>,
+    viewer_generation: u64,
 }
 
 impl Machine {
@@ -857,6 +1068,7 @@ impl Machine {
             selected: 0,
             last_tick: 0,
             owner: None,
+            viewer_generation: 0,
         }
     }
 
@@ -951,6 +1163,11 @@ impl Machine {
             ),
             _ => return None,
         };
+        machine.viewer_generation = match fields.get("ViewerGeneration") {
+            None => 0,
+            Some(Value::Long(value)) => *value as u64,
+            _ => return None,
+        };
         Some(machine)
     }
 
@@ -1005,9 +1222,21 @@ impl Machine {
         if let Some(owner) = self.owner {
             record.insert("Owner".into(), blob(&owner));
         }
+        if self.kind == Kind::InventoryViewer {
+            record.insert(
+                "ViewerGeneration".into(),
+                Value::Long(self.viewer_generation as i64),
+            );
+        }
         base.insert(RECORD.into(), Value::Compound(record));
         let bytes = fastnbt::to_bytes(&base).ok()?;
         (bytes.len() <= MAX_STATE).then_some(bytes)
+    }
+
+    fn invalidate_viewer(&mut self) {
+        if self.kind == Kind::InventoryViewer {
+            self.viewer_generation = self.viewer_generation.wrapping_add(1);
+        }
     }
 
     /// A villager UUID may exist in exactly one logical storage location in a
@@ -1819,6 +2048,7 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                         ctx.action_bar("The selected villager inventory slot is empty");
                         return BlockUseResult::Success;
                     };
+                    machine.invalidate_viewer();
                     return give_extracted(ctx, &snapshot, &machine, &item);
                 }
                 _ => {}
@@ -1849,6 +2079,7 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             ctx.action_bar("This station cannot accept that item");
             return BlockUseResult::Success;
         }
+        machine.invalidate_viewer();
         let Some(next) = machine.write(ctx.position) else {
             return BlockUseResult::Fail;
         };
@@ -1872,21 +2103,30 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         let Some(contents) = viewer_preview(villager) else {
             return BlockUseResult::Fail;
         };
-        let dimension = ctx.world.dimension_id().unwrap_or_default();
-        let dimension_hash = dimension.bytes().fold(0u64, |value, byte| {
-            value.wrapping_mul(16777619) ^ u64::from(byte)
+        let context = ViewerContext {
+            position: ctx.position,
+            incarnation: snapshot.incarnation,
+            generation: machine.viewer_generation,
+            farmer: farmer_profession(villager),
+        };
+        let view = scramble(context.incarnation ^ scramble(context.generation));
+        let access = std::array::from_fn::<_, 18, _>(|slot| Access {
+            take: slot < 12,
+            insert: slot < 12,
         });
-        let view = random_seed(ctx.position, dimension_hash as i64);
-        let access = [Access {
-            take: false,
-            insert: false,
-        }; 18];
-        if runtime.menus.open(
+        let limits = std::array::from_fn::<_, 18, _>(|slot| u8::from((8..12).contains(&slot)));
+        if runtime.menus.open_limited(
             &player,
             menu_kind,
             view,
-            "Villager Inventory (inspect)",
-            &access,
+            "Villager Inventory",
+            ManagedSlots {
+                world: ctx.world,
+                access: &access,
+                controls: &[],
+                context: &context.encode(),
+            },
+            &limits,
             || Some(contents),
         ) {
             return BlockUseResult::Success;
@@ -1925,10 +2165,13 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             Kind::Farmer => "Farmer: insert a villager and plantable seed",
             Kind::IronFarm => "Iron Farm: insert a villager",
             Kind::Trader => "Trader: insert a villager and profession workstation",
-            Kind::InventoryViewer => "Inventory Viewer: insert a villager, inspect empty-handed, deposit items, cycle slots with clock and take with hopper",
+            Kind::InventoryViewer => {
+                "Inventory Viewer: insert a villager and open its inventory empty-handed"
+            }
         });
         return BlockUseResult::Success;
     };
+    machine.invalidate_viewer();
     give_extracted(ctx, &snapshot, &machine, &item)
 }
 
@@ -2003,6 +2246,7 @@ pub fn receive(offer: Offer<'_>) -> u32 {
     if accepted == 0 {
         return 0;
     }
+    machine.invalidate_viewer();
     let Some(next) = machine.write(offer.position) else {
         return 0;
     };
@@ -2022,6 +2266,7 @@ pub fn take(take: Take<'_>) -> Option<Vec<u8>> {
     let mut machine = Machine::read(kind, &snapshot.nbt)?;
     let result = machine.take_automation(take.slot as usize, take.expected)?;
     if take.expected.is_some() {
+        machine.invalidate_viewer();
         let next = machine.write(take.position)?;
         if !take.world.compare_entity(take.position, &snapshot, &next) {
             return None;
@@ -2922,5 +3167,36 @@ mod tests {
         let slots = viewer_items(&villager).unwrap();
         assert_eq!(stack_count(slots[0].as_deref().unwrap()), Some(3));
         assert_eq!(stack_count(slots[7].as_deref().unwrap()), Some(2));
+    }
+
+    #[test]
+    fn viewer_slot_holes_and_external_generation_survive_reload() {
+        let original = capsule::tests::sample();
+        let mut slots = vec![None; 8];
+        slots[5] = make_stack("minecraft:carrot", 3);
+        let updated = viewer_replace(&original, &slots).unwrap();
+        let restored = viewer_items(&updated).unwrap();
+        assert!(restored[..5].iter().all(Option::is_none));
+        assert!(same_viewer_stack(
+            restored[5].as_deref(),
+            slots[5].as_deref()
+        ));
+        let mut machine = Machine::empty(Kind::InventoryViewer);
+        machine.villagers[0] = Some(updated);
+        machine.invalidate_viewer();
+        let machine = Machine::read(Kind::InventoryViewer, &machine.write(POS).unwrap()).unwrap();
+        assert_eq!(machine.viewer_generation, 1);
+        let context = ViewerContext {
+            position: POS,
+            incarnation: 42,
+            generation: 1,
+            farmer: true,
+        };
+        let decoded = ViewerContext::decode(&context.encode()).unwrap();
+        assert_eq!(decoded.position, POS);
+        assert_eq!(decoded.incarnation, 42);
+        assert_eq!(decoded.generation, machine.viewer_generation);
+        assert!(decoded.farmer);
+        assert!(ViewerContext::decode(&context.encode()[..28]).is_none());
     }
 }

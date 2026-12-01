@@ -25,7 +25,18 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     worn_armor,
     on_successful_weapon_hit,
     living_armor,
+    stack_slot,
 };
+
+unsafe extern "C" fn stack_slot(raw: Str) -> i32 {
+    let Some(stack) = crate::stacks::read_stack(raw) else {
+        return -1;
+    };
+    if stack.is_empty() {
+        return -1;
+    }
+    pumpkin_core::entity::mob::equipment::get_equipment_slot_for_item(&stack).get_slot_index()
+}
 
 #[derive(Clone, Copy)]
 pub enum Hook {
