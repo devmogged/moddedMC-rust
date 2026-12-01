@@ -132,6 +132,8 @@ Kangaroo water retaliation: samples fifteen nearby columns for a water surface, 
 
 Gorilla caravans: priority-2 movement goal prefers existing open tails over free silverbacks in the released 15/7.5/15 search box, checks reciprocal UUID links and the eight-level silverback chain, follows at two-block spacing, accelerates beyond 26 blocks and releases after the source 40-evaluation grace (GorillaAIFollowCaravan.java). Saved links are checked against loaded entities and reconstructed when goals restart; exact native navigation and unload/rejoin timing remain provisional. Runtime verification pending.
 
+Gorilla stare display: wild silverbacks scan nonspectator players on the release 100–299 evaluation delay, test the distance-dependent eye-direction cone and occlusion, approach at 1.6, and stop the display goal at chest-pound tick ten. A separate 40-tick presentation state supports the source 1/800 idle display chance and 50-tick cooldown (GorillaAIChargeLooker.java; EntityGorilla.java:348–354,462–488). Native sprint/stand animation and exact selector cadence remain provisional; runtime verification pending.
+
 ### am-pack-4 (5 primary creatures)
 
 - Creatures: `hummingbird`, `fly`, `crimson_mosquito`, `cockroach`, `leafcutter_ant`.

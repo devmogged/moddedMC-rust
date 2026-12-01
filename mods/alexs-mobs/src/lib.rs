@@ -21,6 +21,7 @@ mod pack3_defense;
 mod pack3_elephant;
 mod pack3_emu;
 mod pack3_forage;
+mod pack3_looker;
 mod pack3_peel;
 mod pack3_pouch;
 mod pack5;
@@ -314,6 +315,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if key == pack3_caravan::FOLLOW {
         return pack3_caravan::goal(phase, world, mob);
+    }
+    if key == pack3_looker::CHARGE {
+        return pack3_looker::goal(phase, world, mob);
     }
     if matches!(
         key,
@@ -847,6 +851,7 @@ mod tests {
             pack3_emu::MELEE,
             pack3_forage::FORAGE,
             pack3_caravan::FOLLOW,
+            pack3_looker::CHARGE,
             pack3_capuchin::FOLLOW,
             pack3_capuchin_combat::MELEE,
             pack3_defense::DEFEND,

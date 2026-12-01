@@ -560,6 +560,16 @@ fn gorilla_sitting(mob: Entity<'_>) -> bool {
     read_state(mob, GORILLA_SIT).is_some_and(|s| s.get("Sitting") == Some(&Value::Byte(1)))
 }
 
+pub(super) fn clear_gorilla_sit(mob: Entity<'_>) {
+    if gorilla_sitting(mob) {
+        mob.set_data(GORILLA_SIT, &[]);
+    }
+}
+
+pub(super) fn gorilla_attacking(mob: Entity<'_>, now: i64) -> bool {
+    read_state(mob, GORILLA_ATTACK).is_some_and(|s| matches!(s.get("Start"), Some(Value::Long(start)) if (0..20).contains(&now.saturating_sub(*start))))
+}
+
 fn kangaroo_command(bytes: &[u8]) -> u8 {
     match bytes {
         [command @ 0..=2] => *command,
@@ -715,6 +725,7 @@ fn gorilla_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     ai.attack(world, mob, target, damage);
                 }
             } else if distance <= 2.5_f64.powi(2)
+                && !super::pack3_looker::pose(world, mob)
                 && mob_ai::require_goal_control().is_ok_and(|goals| {
                     goals.target_predicates(mob, target)
                         & mob_ai::native_target_predicate::LINE_OF_SIGHT
@@ -1016,6 +1027,9 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
     if kind == CAPUCHIN {
         super::pack3_capuchin::ride_tick(world, mob);
     }
+    if kind == GORILLA {
+        super::pack3_looker::tick(world, mob);
+    }
     if matches!(kind, GORILLA | ELEPHANT | KANGAROO | CAPUCHIN)
         && mob.age() == Some(1)
         && let Ok(goals) = mob_ai::require_goal_control()
@@ -1087,6 +1101,8 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
             matches!(s.get("Start"), Some(Value::Long(start)) if world.game_time().is_some_and(|now| (0..20).contains(&now.saturating_sub(*start))))
         }) {
             "attack"
+        } else if kind == GORILLA && super::pack3_looker::pose(world, mob) {
+            "pound_chest"
         } else if kind == ELEPHANT && read_state(mob, ELEPHANT_CHARGE).is_some_and(|s| matches!(s.get("Prepare"), Some(Value::Long(_)))) {
             "charge"
         } else if kind == ELEPHANT {
@@ -2012,6 +2028,15 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             key: super::pack3_caravan::FOLLOW,
             priority: 2,
             controls: goal_control::MOVE,
+        },
+    )?;
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: GORILLA,
+            key: super::pack3_looker::CHARGE,
+            priority: 3,
+            controls: goal_control::MOVE | goal_control::LOOK,
         },
     )?;
     ai.add_goal(
