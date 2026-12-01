@@ -395,10 +395,6 @@ fn support_panels(world: World<'_>, pos: Pos) -> Option<Vec<PanelPosition>> {
 
 /// Ordered read-only projection of FactoryPanelSupportBehaviour.getLinkedPanels.
 /// The display source consumes this without editing factory or network state.
-#[allow(
-    dead_code,
-    reason = "Display Link gauge_status consumer is implemented in issue #71"
-)]
 pub(crate) struct GaugeStatus {
     pub(crate) position: Pos,
     pub(crate) slot: usize,
@@ -410,10 +406,6 @@ pub(crate) struct GaugeStatus {
     pub(crate) color: u32,
 }
 
-#[allow(
-    dead_code,
-    reason = "Display Link gauge_status consumer is implemented in issue #71"
-)]
 pub(crate) fn linked_gauge_status(world: World<'_>, pos: Pos) -> Vec<GaugeStatus> {
     if !support_state(read(world, pos)).is_some_and(SupportState::is_display) {
         return Vec::new();
