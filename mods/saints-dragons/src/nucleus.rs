@@ -376,24 +376,26 @@ fn stop_display(world: World<'_>, pos: Pos) {
     }
 }
 
+fn activation_bounds(pos: Pos) -> ([f64; 3], [f64; 3]) {
+    let at = center(pos);
+    (at.map(|v| v - 20.5), at.map(|v| v + 20.5))
+}
+
 fn survival_near(world: World<'_>, pos: Pos) -> bool {
     let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
         return false;
     };
-    let at = center(pos);
-    entities
-        .entities_in(world, at.map(|v| v - 20.0), at.map(|v| v + 20.0), -1)
-        .into_iter()
-        .any(|id| {
-            entities.with_entity(world, id, |e| {
-                e.flags() & ENTITY_ALIVE != 0
-                    && e.view().is_some_and(|v| v.kind & ENTITY_PLAYER != 0)
-                    && mobs.game_mode(e) == Some(0)
-                    && e.view().is_some_and(|v| {
-                        flight::length_squared(flight::offset(at, v.position)) <= 400.0
-                    })
-            }) == Some(true)
-        })
+    let (min, max) = activation_bounds(pos);
+    entities.players(world).into_iter().any(|id| {
+        entities.with_entity(world, id, |e| {
+            e.flags() & ENTITY_ALIVE != 0
+                && e.view().is_some_and(|v| v.kind & ENTITY_PLAYER != 0)
+                && mobs.game_mode(e) == Some(0)
+                && e.body().is_some_and(|body| {
+                    (0..3).all(|i| body.min[i] < max[i] && body.max[i] > min[i])
+                })
+        }) == Some(true)
+    })
 }
 
 pub fn tick(world: World<'_>, _time: u64, events: &[ContentEvent]) {
@@ -724,6 +726,14 @@ pub fn use_on_block(click: &UseOnBlock<'_>) -> Option<UseResult> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn activation_area_inflates_the_whole_block_by_twenty() {
+        assert_eq!(
+            activation_bounds(Pos { x: 5, y: 70, z: -5 }),
+            ([-15.0, 50.0, -25.0], [26.0, 91.0, 16.0])
+        );
+    }
 
     #[test]
     fn encounter_nbt_round_trips_owner_and_active_members() {
