@@ -459,3 +459,19 @@ cursor returned to her inventory, a repeated clear reported no inventories,
 and Bob's four emeralds remained in his own claim after restart. Both cleared
 chests reopened empty. Log: `run/w9-lootr-cclear-v1/scenario.log`.
 Graphical menu-close and cursor correction remain manual client checks.
+
+### Comparator configuration (2026-12-02)
+
+`power_comparators` in `config/lootr/lifecycle.txt` defaults to `true`.
+The released API returns strength 1 when enabled and its supplied default
+(0 for every registered variant) otherwise. Both configurations retain
+analog-output support and register the appropriate strength for every state.
+On shared server `3c624f9697de`, the fresh gated debug package (565922 bytes,
+SHA-256 `4FDE1362C4A8A3C317568AE42B5373DA417EFEB472A3AF45CA6704681FF85103`)
+passed the default and disabled comparator scenarios with all seven block
+types before and after restart. The scenarios place the comparator first,
+then its input block, to trigger a neighbor update; placing the comparator
+last in the initial fixture left the final comparator stale. That separate
+engine placement behavior is not claimed fixed here. Logs:
+`run/w9-lootr-comparators-default-v2/scenario.log` and
+`run/w9-lootr-comparators-disabled-v2/scenario.log`.
