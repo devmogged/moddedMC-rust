@@ -630,6 +630,21 @@ const MUD_LATTICE: BlockSpec = BlockSpec {
 const MIDORI: BlockSpec = stone("midori_block", "Midori Block", "color_light_green", false);
 const MIDORI_PILLAR: BlockSpec = stone("midori_pillar", "Midori Pillar", "color_light_green", true);
 
+// ThatchBlock has ordinary full-cube geometry and grass sounds. Do not borrow
+// hay's fall-damage behavior: Thatch has its own configurable multiplier (#396).
+const THATCH: BlockSpec = BlockSpec {
+    path: "thatch",
+    display_name: "Thatch",
+    physical: "minecraft:moss_block",
+    material_template: "minecraft:moss_block",
+    sound_from: "minecraft:grass_block",
+    map_color: "color_yellow",
+    hardness: 0.5,
+    blast_resistance: 0.5,
+    tool_required: false,
+    pillar: false,
+};
+
 pub(crate) fn register(
     content: Content,
     physics: BlockPhysics,
@@ -766,6 +781,14 @@ pub(crate) fn register(
         material: &MIDORI,
         name: "Midori",
         double_model: "quark:block/midori_block",
+    };
+    register_slab(content, physics, registry, &shape)?;
+    register_stairs(content, physics, registry, &shape)?;
+    register_solid(content, physics, registry, &THATCH)?;
+    let shape = ShapeBase {
+        material: &THATCH,
+        name: "Thatch",
+        double_model: "quark:block/thatch",
     };
     register_slab(content, physics, registry, &shape)?;
     register_stairs(content, physics, registry, &shape)?;
