@@ -516,6 +516,11 @@ fn unit(v: [f64; 3]) -> [f64; 3] {
     }
 }
 
+fn pull_direction(center: [f64; 3], target: [f64; 3]) -> Option<[f64; 3]> {
+    let delta = offset(center, target);
+    (length_squared(delta) >= 1.0e-4).then(|| unit(delta))
+}
+
 fn dive_horizontal(v: [f64; 3], view: EntityView, reverse: bool) -> [f64; 3] {
     if length_squared(v) >= 1.0e-4 {
         return v;
@@ -852,14 +857,9 @@ fn tick_fight(
                 }
                 if hit && member == Member::Winged {
                     f.pulls = (f.pulls + 1).min(2);
-                    impulse(
-                        world,
-                        id,
-                        unit(offset(center, target.center)),
-                        0.25,
-                        0.85,
-                        0.0,
-                    );
+                    if let Some(direction) = pull_direction(center, target.center) {
+                        impulse(world, id, direction, 0.25, 0.85, 0.0);
+                    }
                 }
                 if hit && member != Member::Latcher {
                     release(mob.id());
@@ -1221,6 +1221,16 @@ fn destination(world: World<'_>, mob: Entity<'_>, from: [f64; 3], yaw: f32) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn winged_pull_preserves_motion_when_centers_nearly_overlap() {
+        assert_eq!(pull_direction([0.0; 3], [0.0; 3]), None);
+        assert_eq!(pull_direction([0.005, 0.0, 0.0], [0.0; 3]), None);
+        assert_eq!(
+            pull_direction([0.0, 3.0, 4.0], [0.0; 3]),
+            Some([0.0, 0.6, 0.8])
+        );
+    }
 
     #[test]
     fn dive_alignment_falls_back_to_look_in_each_phase() {
