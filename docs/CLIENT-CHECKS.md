@@ -611,7 +611,12 @@ between differently oriented connectors and relay ports. Compare the sag,
 endpoint attachment, apparent thickness, colors and seven festive bulbs with
 the 1.7.2 renderer. Restart, then cut and remove links. Headless checks verify
 model IDs, stable counts and cleanup, not actual graphical appearance.
-Held-spool preview and unloaded-end rendering remain pending.
+Held-spool preview uses targeted colored dust packets: select a connector
+with a filled spool, move and switch away/back, then finish or reject the
+link. Check the preview appears only to the holding player, follows the
+selected endpoint, shows festive colors and stops emitting when deselected.
+It is a particle approximation rather than the original interpolated mesh.
+Unloaded-end rendering remains pending.
 
 Tesla audio: hear one loud zap per pulse with an exposed living target and
 occasional little zaps during sustained power; compare volume and the released
