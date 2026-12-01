@@ -2847,6 +2847,15 @@ mod mobs_layout {
     use std::mem::offset_of;
 
     #[test]
+    fn mob_lifecycle_v1() {
+        assert_eq!(offset_of!(MobLifecycleV1, configure), 8);
+        assert_eq!(offset_of!(MobLifecycleV1, age), 16);
+        assert_eq!(offset_of!(MobLifecycleV1, name), 24);
+        assert_eq!(offset_of!(MobLifecycleV1, attribute_base), 32);
+        assert_eq!(std::mem::size_of::<MobLifecycleV1>(), 40);
+    }
+
+    #[test]
     fn mob_health_v1() {
         assert_eq!(offset_of!(MobHealthV1, set_health), 8);
         assert_eq!(offset_of!(MobHealthV1, set_attribute_base), 16);

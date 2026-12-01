@@ -560,7 +560,8 @@ This independent size-prefixed table is available through
 callbacks to a mob type staged in the same registration. Each type may be
 configured once; unsupported suppression bits or unstaged types are rejected.
 The SDK uses one tick and one travel handler per library; handlers may dispatch
-using `Mobs::kind`.
+using `Mobs::kind`. Require the content and entities interfaces during startup
+to receive typed world and entity handles in callbacks.
 
 - `tick(world, mob)` runs once after the native mob tick for each living,
   nonremoved managed mob. Registration applies again on chunk load.
