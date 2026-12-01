@@ -1880,7 +1880,7 @@ fn spawn_generation() -> u64 {
         .map_or(0, |server| server.datapack_manager.generation())
 }
 
-fn location_ref(location: &SpawnLocation) -> &'static SpawnLocation {
+const fn location_ref(location: &SpawnLocation) -> &'static SpawnLocation {
     match location {
         SpawnLocation::Unrestricted => &SpawnLocation::Unrestricted,
         SpawnLocation::OnGround => &SpawnLocation::OnGround,
@@ -2010,16 +2010,17 @@ fn biome_expressions_combine_alternatives_intersections_and_exclusions() {
 pub fn in_biomes(biomes: &str, biome: &Biome) -> bool {
     let id = full_id(biome.registry_id);
     matches_biomes(biomes, |term| {
-        if let Some(tag) = term.strip_prefix('#') {
-            if native::SERVER.get().is_some() {
-                crate::tags::resolve(Str::from("worldgen/biome"), Str::from(tag))
-                    .is_some_and(|ids| ids.contains(&id))
-            } else {
-                biome_tag(tag).is_some_and(|ids| ids.contains(&u16::from(biome.id)))
-            }
-        } else {
-            full_id(term) == id
-        }
+        term.strip_prefix('#').map_or_else(
+            || full_id(term) == id,
+            |tag| {
+                if native::SERVER.get().is_some() {
+                    crate::tags::resolve(Str::from("worldgen/biome"), Str::from(tag))
+                        .is_some_and(|ids| ids.contains(&id))
+                } else {
+                    biome_tag(tag).is_some_and(|ids| ids.contains(&u16::from(biome.id)))
+                }
+            },
+        )
     })
 }
 

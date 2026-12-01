@@ -94,6 +94,7 @@ pub(super) unsafe extern "C" fn open_wide(
     open_impl(raw, ptr::null(), limits)
 }
 
+#[expect(clippy::too_many_lines, reason = "one checked open transaction")]
 fn open_impl(
     raw: *const abi::InventoryMenuManagedOpen,
     limits: *const u8,
