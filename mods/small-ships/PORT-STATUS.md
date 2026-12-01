@@ -36,6 +36,12 @@ uses stock Minecraft item models and block displays, not upstream code or assets
   acceleration by 0.05. Solid/chain shots have a bounded 202-tick lifetime
   even out of water to avoid retaining abandoned controlled carriers.
 * Mounted cannons reduce maximum speed by 2.5% each, except on galleons.
+* Sneak-use or use a full ship to open its persistent cargo. All seven hull
+  capacities use equal pages of at most 54 slots; multi-page holds use the
+  stock menu chooser. Managed inventory commits preserve stack components
+  and reject stale UUIDs, out-of-range players, and failed actor NBT writes.
+  Destructive removal drops cargo; ordinary unload does not. Hold fullness
+  reduces speed by up to 10%, with the released dhow exemption.
 * Four stock block displays reconstruct the hull after load.
 
 ## Remaining parity
@@ -46,8 +52,8 @@ offset API; it also supports only 16 offsets while some hulls have more seats.
 The projectile sweep only targets living entities, preventing native actor hull
 damage. There are no companion models or custom key bindings yet. Hull dimensions
 and sampled collision are approximations, water-only placement omits vanilla
-land launch and full buoyancy; wind, biome/cargo speed penalties, automatic
-mob boarding, fixed seats, seat switching, cargo menus, individual gunner stations,
+land launch and full buoyancy; wind, biome speed penalties, automatic
+mob boarding, fixed seats, seat switching, individual gunner stations,
 hold-first ammo selection, hull/mast-specific ammo impacts, block destruction, fine-grain powder,
 ground cannons, sail dyes/banners/shields, sails/hull damage and repair,
 leashing, ship upgrades, dockyard, recipes, loot, sounds and animations remain.
@@ -82,6 +88,18 @@ with prior field installation. That is not a crash-atomic cross-inventory
 transaction; the block-entity player transaction interface does not cover
 native actors. A committed charge remains pending until the original shooter
 UUID resolves in the ship's world, including after restart. Full gunner
-seat assignments, docking and cargo remain dependent on generic support.
+seat assignments and docking remain incomplete.
+
+Cargo source evidence: `ContainerShip.java:132-139,232-300,356-360,415-418`
+and the default hull capacities in `SmallShipsConfig.java`; `DhowEntity.java:46`
+exempts the dhow from the hold speed modifier. Stock pages use the existing
+managed inventory interface rather than the upstream custom paging UI.
+`w1-small-ships-cargo.txt` deposits seven diamonds into a galley hold,
+restarts, then recovers the exact count. Multi-page selection, concurrent
+viewers, destruction drops and speed remain pending live validation.
+The host caps each named actor NBT value at 64 KiB; an oversized page write
+rejects the transaction, and no player items should be lost. Destructive
+removal drops through the host's ordinary item spawn path (spawn failure
+cannot be retried once the actor is destroyed).
 
 No ABI fields or engine changes in this slice.

@@ -1,5 +1,6 @@
 //! Independent server-side implementation of Small Ships 2.0.2.
 mod ammo;
+mod cargo;
 mod seats;
 mod ship;
 
@@ -39,6 +40,7 @@ struct Live {
     uuid: [u8; 16],
     displays: [Option<i32>; 4],
     jump_held: bool,
+    cargo_fills: [f64; 4],
 }
 static LIVE: LazyLock<Mutex<HashMap<i32, Live>>> = LazyLock::new(Mutex::default);
 static SHOTS: LazyLock<Mutex<HashMap<i32, Shot>>> = LazyLock::new(Mutex::default);
@@ -49,6 +51,7 @@ const SEAT_DATA: &str = "smallships:seats";
 struct SmallShips;
 impl Mod for SmallShips {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        cargo::start()?;
         let content = content::require()?;
         for extension in [
             WorldExtension::FluidId,
@@ -139,10 +142,15 @@ impl Mod for SmallShips {
             )?;
         }
         let _ = KIND.set(api.actors.register(registry, actor_event)?);
+        cargo::register(registry)?;
         api.interaction.on_item_use(registry, item_use)?;
         api.interaction.on_use_on_block(registry, use_on_block)?;
         api.content.on_tick(registry, tick_shots)?;
         Ok(())
+    }
+
+    fn menu_click(&self, player: moddedmc_api::Player<'_>, action: &str) {
+        cargo::click(player, action);
     }
 }
 
@@ -325,11 +333,40 @@ fn actor_event(event: Event<'_>) -> bool {
     if matches!(event.phase, Phase::Removed | Phase::Unloaded) {
         let live = LIVE.lock().unwrap().remove(&id);
         if let Some(live) = live {
+            if matches!(event.phase, Phase::Removed) {
+                cargo::drop_contents(event.world, actor.entity, live.kind);
+            }
             for display in live.displays.into_iter().flatten() {
                 api.displays.remove(event.world, display);
             }
         }
         return true;
+    }
+    // Opening a managed inventory can acquire the host menu lock. Do so
+    // outside the ship action lock used for movement and helm changes.
+    if matches!(event.phase, Phase::Used) {
+        if let Some(player) = event.player.as_ref() {
+            let kind = LIVE.lock().unwrap().get(&id).map(|live| live.kind);
+            if let Some(kind) = kind {
+                let wants_hold = player
+                    .with_entity_context(|_, rider| {
+                        api.mobs
+                            .player_input(rider)
+                            .is_some_and(|i| i & PLAYER_INPUT_SNEAK != 0)
+                            || (rider.vehicle() != Some(id)
+                                && profile(kind).is_some_and(|pr| {
+                                    api.mobs.passengers(actor.entity).len()
+                                        >= pr.seats.saturating_sub(usize::from(
+                                            cannons(actor.entity).installed,
+                                        ))
+                                }))
+                    })
+                    .unwrap_or(false);
+                if wants_hold {
+                    return cargo::choose(player, event.world, actor.entity, actor.uuid, kind);
+                }
+            }
+        }
     }
     // A boarding request and a world tick can both change the saved helm and sail.
     let _guard = SHIP_ACTION_LOCK.lock().unwrap();
@@ -345,6 +382,7 @@ fn actor_event(event: Event<'_>) -> bool {
     };
     match event.phase {
         Phase::Loaded => {
+            let cargo_fills = cargo::page_fills(actor.entity, ship.kind);
             LIVE.lock().unwrap().insert(
                 id,
                 Live {
@@ -352,6 +390,7 @@ fn actor_event(event: Event<'_>) -> bool {
                     uuid: actor.uuid,
                     displays: [None; 4],
                     jump_held: false,
+                    cargo_fills,
                 },
             );
         }
@@ -410,13 +449,16 @@ fn actor_event(event: Event<'_>) -> bool {
                     .flatten()
             });
             let jumping = input.is_some_and(|bits| bits & PLAYER_INPUT_JUMP != 0);
+            let mut cargo_fill = 0.;
             if let Some(live) = LIVE.lock().unwrap().get_mut(&id) {
                 if jumping && !live.jump_held {
                     ship.toggle_sail();
                 }
                 live.jump_held = jumping;
+                cargo_fill = cargo::fill_fraction(ship.kind, live.cargo_fills);
             }
-            let motion = ship.advance(input, cannons(actor.entity).installed);
+            let motion =
+                ship.advance_with_cargo(input, cannons(actor.entity).installed, cargo_fill);
             if let Some(view) = actor.entity.view() {
                 let next = std::array::from_fn(|i| view.position[i] + motion[i]);
                 if clear_hull(event.world, &ship, next) {

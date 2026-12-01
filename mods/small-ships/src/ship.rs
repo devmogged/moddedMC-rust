@@ -164,7 +164,17 @@ impl Ship {
         self.sail = if self.sail == 0 { 1 } else { 0 };
     }
 
+    #[cfg(test)]
     pub fn advance(&mut self, input: Option<i32>, installed_cannons: u8) -> [f64; 3] {
+        self.advance_with_cargo(input, installed_cannons, 0.)
+    }
+
+    pub fn advance_with_cargo(
+        &mut self,
+        input: Option<i32>,
+        installed_cannons: u8,
+        cargo_fill: f64,
+    ) -> [f64; 3] {
         let p = profile(self.kind).expect("validated ship");
         use moddedmc_api::abi::{
             PLAYER_INPUT_BACKWARD as BACK, PLAYER_INPUT_FORWARD as FORWARD,
@@ -181,6 +191,13 @@ impl Ship {
         } else {
             p.speed * (1. - f64::from(installed_cannons.min(p.cannons)) * 0.025)
         };
+        // Released default hold modifier is 10% at full capacity; dhows are exempt.
+        let max_speed = max_speed
+            * if self.kind == 3 {
+                1.
+            } else {
+                1. - cargo_fill.clamp(0., 1.) * 0.1
+            };
         let target = if self.sail > 0 {
             (max_speed * f64::from(self.sail) / 4.).max(if keys & FORWARD != 0 {
                 max_speed * p.oars
