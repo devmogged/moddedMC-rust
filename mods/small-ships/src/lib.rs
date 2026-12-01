@@ -1,6 +1,7 @@
 //! Independent server-side implementation of Small Ships 2.0.2.
 mod ammo;
 mod cargo;
+mod construction;
 mod dockyard;
 mod seats;
 mod ship;

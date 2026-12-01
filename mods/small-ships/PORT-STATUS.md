@@ -265,3 +265,30 @@ parity is made. Existing quotes use the release defaults. Config file
 overrides, dockyard construction and authoritative affordability remain
 outstanding. Verify registration, tag matching, crafting and custom
 ingredient identity on the coordinator's fresh artifact.
+
+### Default construction quotes and work eligibility
+
+The seven released `data/smallships/dockyard_recipes/*.json` recipes are
+quoted in a separate read-only dialog, including material counts, iron
+units and default duration. `DockyardRecipe.java:123-145,185-212,235-247,
+288-295` narrows the planks tag to the selected wood, checks only main
+inventory, and restricts Nether wood selection to matching planks in
+survival (all woods in creative). `DockyardBlockEntity.java:283-377`
+uses zero work ticks and no material cost in creative. Quotes read
+canonical item identities and counts from slots 0–35 and compare
+each recipe independently. These sequential reads are advisory, not
+an atomic affordability check. No water-site check, datapack override,
+debit, reservation issuance or construction completion is enabled.
+
+Construction is accessible even without a nearby hull. Every navigation
+action rechecks the yard incarnation, dimension and range. A discovered
+active same-yard claim now locks navigation independently of whether
+its cannon state can be quoted or its hull still intersects the search
+area; stale ammo/construction clicks cannot bypass that lock. Discovery
+is bounded and cannot prove a yard is idle when a ship is unloaded.
+The release disables helm eligibility while working
+(`Ship.java:723-771,1132-1158`) and furls uncrewed sails
+(`Sailable.java:33-43`); existing tick input suppression and furling
+match this within the port's motion approximation. Existing paid-job
+and multi-record debit prerequisites remain. Unit and dockyard scenario
+fixtures are authored, pending coordinator execution.

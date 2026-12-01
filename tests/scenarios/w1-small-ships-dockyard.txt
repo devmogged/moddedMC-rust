@@ -32,6 +32,36 @@ cmd gamemode survival captain
 await 15 Set captain's game mode to Survival Mode
 cmd tp captain 1025.5 301 1020.5
 await 15 \[bot\] teleported to .*1025\.5.*301\.0.*1020\.5
+# A yard with no nearby hull can still quote construction. Mixed woods and
+# offhand stock must not be counted as the selected main-inventory planks.
+cmd item replace entity captain hotbar.2 with minecraft:oak_planks 64
+await 15 Replaced a slot on captain with
+cmd item replace entity captain hotbar.3 with minecraft:warped_planks 1
+await 15 Replaced a slot on captain with
+cmd item replace entity captain hotbar.4 with minecraft:oak_planks 32
+await 15 Replaced a slot on captain with
+cmd item replace entity captain hotbar.5 with minecraft:white_wool 24
+await 15 Replaced a slot on captain with
+cmd item replace entity captain hotbar.6 with minecraft:string 12
+await 15 Replaced a slot on captain with
+cmd item replace entity captain hotbar.7 with minecraft:iron_nugget 18
+await 15 Replaced a slot on captain with
+cmd item replace entity captain weapon.offhand with minecraft:crimson_planks 64
+await 15 Replaced a slot on captain with
+wait 1
+bot use 1024 300 1020
+await 15 \[bot\] dialog: .*Dockyard: no serviceable ship
+bot click-label Construction quotes
+await 15 \[bot\] dialog: .*Default construction quotes: oak\. Main inventory: 96 planks.*galley: 96 oak planks, 24 white wool, 12 string, 18 iron nuggets; 2400 ticks \(materials available\).*cog: 192 oak planks, 24 white wool, 12 string, 48 iron nuggets; 3600 ticks \(materials missing\).*galleon: 336 oak planks, 72 white wool, 36 string, 12 iron ingots; 5400 ticks
+bot click-label warped quotes
+await 15 \[bot\] dialog: .*Default construction quotes: warped\. Main inventory: 1 planks
+bot click-label Close
+await-cmd 15 Found 96 matching item && clear captain minecraft:oak_planks 0
+await-cmd 15 Found 1 matching item && clear captain minecraft:warped_planks 0
+await-cmd 15 Found 64 matching item && clear captain minecraft:crimson_planks 0
+await-cmd 15 Found 24 matching item && clear captain minecraft:white_wool 0
+await-cmd 15 Found 12 matching item && clear captain minecraft:string 0
+await-cmd 15 Found 18 matching item && clear captain minecraft:iron_nugget 0
 cmd item replace entity captain hotbar.0 with smallships:oak_cog 1
 await 15 Replaced a slot on captain with \[oak cog\]
 wait 1
