@@ -106,6 +106,7 @@ mod logistics_factory;
 mod logistics_network;
 mod logistics_order;
 mod logistics_package;
+mod logistics_package_entity;
 mod logistics_packager;
 mod logistics_port;
 mod logistics_shop;
@@ -275,6 +276,7 @@ impl Mod for Create {
         linked_controller::require()?;
         toolbox::require()?;
         logistics_package::require()?;
+        logistics_package_entity::require()?;
         logistics_config::require()?;
         logistics_network::require()?;
         logistics_checkout::require()?;
@@ -536,6 +538,7 @@ impl Mod for Create {
         linked_controller::register(registry)?;
         attribute_filter::register(registry)?;
         logistics_package::register(registry)?;
+        logistics_package_entity::register(registry)?;
         interaction.on_vanilla_use_on_block(registry, manual_application::use_on_block)?;
         interaction.on_use_block(registry, use_block)?;
         interaction.on_redstone(registry, redstone_signal, redstone_connects)?;
@@ -2754,6 +2757,9 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
     }
     if let Some(result) = logistics_factory::use_item_on(context) {
         return result;
+    }
+    if logistics_package::is_package(context.item) {
+        return logistics_package_entity::use_on_block(context);
     }
     if context.item == clipboard::ID {
         return states().map_or(UseResult::Fail, |states| {
