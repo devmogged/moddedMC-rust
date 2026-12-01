@@ -31,6 +31,7 @@ pub const KANGAROO_FOLLOW: u64 = 3010;
 const KANGAROO_COMMAND: &str = "alexsmobs:kangaroo_command";
 const PARENT_TARGET: &str = "alexsmobs:pack3_parent";
 const KANGAROO_ATTACK: &str = "alexsmobs:kangaroo_attack";
+const KANGAROO_WATER: &str = "alexsmobs:kangaroo_water";
 const ELEPHANT_ATTACK: &str = "alexsmobs:elephant_attack";
 const ELEPHANT_CHARGE: &str = "alexsmobs:elephant_charge";
 
@@ -66,6 +67,101 @@ pub(super) fn kangaroo_knockback(
     ]
 }
 
+// The source samples fifteen columns and retains the last water surface found.
+fn kangaroo_water_surface(
+    mut pos: Pos,
+    mut is_air: impl FnMut(Pos) -> Option<bool>,
+    mut is_water: impl FnMut(Pos) -> bool,
+) -> Option<Pos> {
+    while pos.y > 1 && is_air(pos)? {
+        pos.y -= 1;
+    }
+    is_water(pos).then_some(pos)
+}
+
+fn kangaroo_water_speed(distance_squared: f64) -> f64 {
+    (distance_squared * 0.5).clamp(1., 2.3)
+}
+
+fn kangaroo_drowning_contact(distance: f64, width: f64, in_water: bool) -> bool {
+    in_water && distance < (width + 1.).powi(2)
+}
+
+fn kangaroo_water_lure(
+    world: World<'_>,
+    mob: Entity<'_>,
+    origin: [f64; 3],
+    in_water: bool,
+) -> Option<([f64; 3], f64)> {
+    let content = content::require().ok()?;
+    let is_water = |pos| {
+        matches!(
+            world.fluid_id(pos).as_deref(),
+            Some("minecraft:water" | "minecraft:flowing_water")
+        )
+    };
+    let mut state = read_state(mob, KANGAROO_WATER).unwrap_or_default();
+    let timeout = match state.get("Ticks") {
+        Some(Value::Int(ticks)) => *ticks,
+        _ => 0,
+    };
+    let pos = match state.get("Position") {
+        Some(Value::IntArray(coords)) if coords.len() == 3 => Some(Pos {
+            x: coords[0],
+            y: coords[1],
+            z: coords[2],
+        }),
+        _ => None,
+    };
+    if let Some(pos) = pos.filter(|pos| is_water(*pos)) {
+        let ticks = timeout.saturating_add(i32::from(in_water));
+        if ticks != timeout {
+            state.insert("Ticks".into(), Value::Int(ticks));
+            write_state(mob, KANGAROO_WATER, &state);
+        }
+        let target = [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)];
+        return (ticks < 1400).then_some((
+            target,
+            kangaroo_water_speed(distance_squared(origin, target)),
+        ));
+    }
+    let [x, y, z] = origin.map(|v| v.floor() as i32);
+    let mut selected = None;
+    for _ in 0..15 {
+        let pos = Pos {
+            x: x + super::random(15) as i32 - 7,
+            y: y + 3,
+            z: z + super::random(15) as i32 - 7,
+        };
+        if let Some(surface) = kangaroo_water_surface(
+            pos,
+            |at| {
+                let mut states = [content::UNLOADED_STATE];
+                if !world.read(&[at], &mut states) || states[0] == content::UNLOADED_STATE {
+                    return None;
+                }
+                content.describe_state(states[0]).map(|name| {
+                    matches!(
+                        name.as_str(),
+                        "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+                    )
+                })
+            },
+            is_water,
+        ) {
+            selected = Some(surface);
+        }
+    }
+    if let Some(pos) = selected {
+        state.insert(
+            "Position".into(),
+            Value::IntArray(fastnbt::IntArray::new(vec![pos.x, pos.y, pos.z])),
+        );
+        write_state(mob, KANGAROO_WATER, &state);
+    }
+    None
+}
+
 fn kangaroo_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let (
         Ok(ai),
@@ -91,6 +187,7 @@ fn kangaroo_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     if phase == goal_phase::STOP {
         mob.set_data(KANGAROO_ATTACK, &[]);
+        mob.set_data(KANGAROO_WATER, &[]);
         ai.stop(mob);
         return false;
     }
@@ -127,6 +224,39 @@ fn kangaroo_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     ai.look_at(mob, position);
     let own_width = body.max[0] - body.min[0];
     let distance = distance_squared(view.position, position);
+    let mut water_lure = None;
+    if mobs
+        .last_hurt_by_mob(mob)
+        .is_some_and(|(attacker, _)| attacker == target)
+    {
+        entities.with_entity(world, target, |other| {
+            if mobs.uuid(other) == Some(uuid)
+                && kangaroo_drowning_contact(
+                    distance,
+                    own_width,
+                    other.water_contact().is_some_and(|(wet, _, _)| wet),
+                )
+                && let Some(other_view) = other.view()
+            {
+                let mut motion = other_view.motion;
+                motion[1] -= 0.09;
+                other.change(&entities::EntityChange {
+                    mask: entities::SET_MOTION,
+                    motion,
+                    ..Default::default()
+                });
+                if let Some(air) = other.air_supply() {
+                    other.set_air_supply(air.saturating_sub(30));
+                }
+            }
+        });
+        water_lure = kangaroo_water_lure(
+            world,
+            mob,
+            view.position,
+            mob.water_contact().is_some_and(|(wet, _, _)| wet),
+        );
+    }
     let visible =
         goals.target_predicates(mob, target) & mob_ai::native_target_predicate::LINE_OF_SIGHT != 0;
     let state = read_state(mob, KANGAROO_ATTACK).unwrap_or_default();
@@ -192,7 +322,9 @@ fn kangaroo_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             ]),
         );
     }
-    if distance > (width + own_width + 1.).powi(2) {
+    if let Some((water, speed)) = water_lure {
+        ai.walk_to(mob, water, speed);
+    } else if distance > (width + own_width + 1.).powi(2) {
         ai.walk_to(mob, position, 1.2);
     } else {
         ai.stop(mob);
@@ -1412,6 +1544,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(EntitiesExtension::Movement)?;
     entities::require()?.require_extension(EntitiesExtension::IncomingDamage)?;
     entities::require()?.require_extension(EntitiesExtension::CombatEffects)?;
+    entities::require()?.require_extension(EntitiesExtension::NativeMotion)?;
+    entities::require()?.require_extension(EntitiesExtension::WaterContact)?;
     stacks::require()?.require_pickup()?;
     stacks::require()?.require_damage()?;
     mobs::require()?.require_extension(mobs::MobsExtension::AgeAndBreeding)?;
@@ -2242,6 +2376,27 @@ mod tests {
         assert!((punch[0] + 0.425).abs() < 1e-12);
         assert_eq!(punch[1], 0.);
         assert!(punch[2].abs() < 1e-12);
+    }
+
+    #[test]
+    fn kangaroo_water_lure_uses_source_surface_speed_and_contact() {
+        let start = Pos { x: 4, y: 8, z: -2 };
+        let water = Pos { y: 5, ..start };
+        assert_eq!(
+            kangaroo_water_surface(start, |p| Some(p.y > 5), |p| p == water),
+            Some(water)
+        );
+        assert_eq!(kangaroo_water_surface(start, |_| None, |_| true), None);
+        assert_eq!(
+            kangaroo_water_surface(start, |p| Some(p.y > 6), |p| p == water),
+            None
+        );
+        assert_eq!(kangaroo_water_speed(0.), 1.);
+        assert_eq!(kangaroo_water_speed(4.), 2.);
+        assert_eq!(kangaroo_water_speed(20.), 2.3);
+        assert!(kangaroo_drowning_contact(3.99, 1., true));
+        assert!(!kangaroo_drowning_contact(4., 1., true));
+        assert!(!kangaroo_drowning_contact(1., 1., false));
     }
 
     #[test]

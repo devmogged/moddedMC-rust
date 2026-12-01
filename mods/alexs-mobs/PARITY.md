@@ -128,6 +128,8 @@ Gorilla foraging: adults without a pending meal seek loaded tagged leaves/bamboo
 
 Banana compost/trade: native registration gives banana 65% and peel 100% compost chances and adds the default rare trader offer of two peels for one emerald, one use, one XP and 0.05 price multiplier (AMItemRegistry.java:406–407; ServerEvents.java:322; ItemsForEmeraldsTrade.java:32–46). The source wandering-trader config switch is pending; native hand/hopper/trader validation belongs to the coordinator.
 
+Kangaroo water retaliation: samples fifteen nearby columns for a water surface, moves toward it at the released distance-scaled speed for up to 1400 submerged ticks, and pushes the last living attacker downward by 0.09 while subtracting 30 air at the source's close-range water contact (KangarooAIMelee.java:29–104). Uses loaded block queries and native air/motion; direct move-control, water path malus, standing pose and the extra water attack lunge remain pending. Runtime verification belongs to the coordinator.
+
 ### am-pack-4 (5 primary creatures)
 
 - Creatures: `hummingbird`, `fly`, `crimson_mosquito`, `cockroach`, `leafcutter_ant`.
