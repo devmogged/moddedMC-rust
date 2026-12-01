@@ -32,6 +32,7 @@ wait 0.5
 bot use 1025 100 1025
 wait 0.5
 bot use 1028 100 1025
+await 5 \[bot\] sound: block\.note_block\.xylophone
 wait 1
 cmd clear tester createaddition:copper_spool 0
 wait 0.5
@@ -46,6 +47,7 @@ await-cmd 8 active=true set_rpm=32 rpm=32 && createaddition_energy 1029 100 1025
 bot use 1025 100 1025
 wait 0.5
 bot use 1028 100 1025
+await 5 \[bot\] sound: block\.note_block\.didgeridoo
 wait 0.5
 cmd clear tester createaddition:copper_spool 0
 wait 0.5
@@ -68,6 +70,7 @@ wait 0.5
 bot use 1025 100 1025
 wait 0.5
 bot use 1028 100 1025
+await 5 \[bot\] sound: block\.note_block\.xylophone
 wait 5
 cmd clear tester createaddition:copper_spool 0
 wait 0.5
@@ -79,6 +82,11 @@ cmd data get block 1028 100 1025 nodes
 wait 0.5
 expect \[\]
 await-cmd 8 energy=0 active=false set_rpm=32 rpm=0 && createaddition_energy 1029 100 1025
+# Empty remover must reject the disconnected node without consuming the item.
+cmd item replace entity tester weapon.mainhand with createaddition:spool
+bot use 1025 100 1025
+await 5 \[bot\] sound: block\.note_block\.didgeridoo
+await-cmd 5 Found 1 matching && clear tester createaddition:spool 0
 reject (?i)panicked|trapped|wire endpoint rollback failed|failed to register|dependencies missing
 bot quit
 stop

@@ -348,3 +348,19 @@ shared engine ef6410af9d14, port 25610, seed 20261126, base da04d967.
 Additions SHA-256 `8b90b27d68f97d1fe534da14fbef0d521b7a61ffd84bf6ffcac91b027d30d2a2`;
 Create SHA-256 `0c1cd341df66fc33a56f9de0ba97dfcf08ab5eea6a071f57022e843d67aa281a`.
 Connector/relay custom wire refunds and client sound fidelity remain separate.
+
+Wire audio checkpoint: the released 1.7.2 WireSpool bytecode selects
+xylophone at pitch 1.0 for link, 0.5 for remove, and didgeridoo for rejection
+(volume 0.7). The native server sound API delivers the equivalent nearby
+stock-client packets instead of the original local-client-only call. The
+`ws4-createaddition-wires.txt` fresh/restart scenario passed link, duplicate
+rejection, remove and empty-remover rejection audio with the original
+survival spool/refund and energy-network checks. The first fixture had an
+incorrect namespace in the bot's vanilla sound log; corrected V2 passed.
+Log `run/additions-wire-audio-v2/scenario.log`; shared engine ef6410af9d14,
+port 25610, seed 20261126. Additions SHA-256
+`dbb662d333c5d766d5288bccac9d8774430d76638a3a4b2deba541f37c0955e8`,
+Create SHA-256 `0c1cd341df66fc33a56f9de0ba97dfcf08ab5eea6a071f57022e843d67aa281a`.
+No new states. The release has no automatic selected-spool unbinding tick;
+do not import New Age's distinct behavior. Real-client sound locality,
+volume/pitch and wire geometry remain to verify.

@@ -8,6 +8,7 @@ use moddedmc_api::{
         self, Block, BlockUpdate, Content, ContentEvent, EntitySnapshot, Placement, ShapeBox,
         State, World,
     },
+    effects::{self, Effects, SOUND_BLOCKS},
     interaction::{
         self, BlockUseResult, Interaction, InteractionExtension, PlayerWillDestroy, UseBlock,
         UseOnBlock, UseResult,
@@ -48,6 +49,7 @@ const DIR: [[i32; 3]; 6] = [
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static INTERACTION: OnceLock<Interaction> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
+static EFFECTS: OnceLock<Effects> = OnceLock::new();
 static DATA: OnceLock<SavedData> = OnceLock::new();
 static KEY: OnceLock<Key> = OnceLock::new();
 static STATES: OnceLock<HashMap<u32, Spec>> = OnceLock::new();
@@ -293,6 +295,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     let _ = CONTENT.set(api);
     let _ = INTERACTION.set(interaction);
     let _ = STACKS.set(stacks::require()?);
+    let _ = EFFECTS.set(effects::require()?);
     let _ = DATA.set(saved_data::require()?);
     Ok(())
 }
@@ -632,6 +635,31 @@ fn message(e: ConnectError) -> &'static str {
         ConnectError::NoConnection => "No wire connection",
     }
 }
+#[derive(Clone, Copy)]
+enum WireSound {
+    Linked,
+    Removed,
+    Rejected,
+}
+fn play_result(world: World<'_>, pos: BlockPos, result: WireSound) {
+    let (id, pitch) = match result {
+        WireSound::Linked => ("minecraft:block.note_block.xylophone", 1.0),
+        WireSound::Removed => ("minecraft:block.note_block.xylophone", 0.5),
+        WireSound::Rejected => ("minecraft:block.note_block.didgeridoo", 1.0),
+    };
+    // The release uses a client-local sound at the clicked block; the server
+    // emits its stock-client equivalent through the native block sound API.
+    if let Some(effects) = EFFECTS.get() {
+        effects.play_sound(
+            world,
+            [f64::from(pos.0), f64::from(pos.1), f64::from(pos.2)],
+            id,
+            SOUND_BLOCKS,
+            0.7,
+            pitch,
+        );
+    }
+}
 fn use_spool(args: &mut UseOnBlock<'_>) -> UseResult {
     let Some(wire) = spool_type(args.item) else {
         return UseResult::Pass;
@@ -653,6 +681,7 @@ fn use_spool(args: &mut UseOnBlock<'_>) -> UseResult {
     if selected.is_none() {
         if wire.is_none() && eb.vertex.slots.is_empty() {
             args.action_bar("No wire connection");
+            play_result(args.world, b, WireSound::Rejected);
             return UseResult::Consume;
         }
         let Some(slot) = eb.spec.available(&eb.vertex, args.hit) else {
@@ -683,6 +712,7 @@ fn use_spool(args: &mut UseOnBlock<'_>) -> UseResult {
     }
     let Some(ea) = endpoint(args.world, a) else {
         args.action_bar("Invalid wire endpoint");
+        play_result(args.world, b, WireSound::Rejected);
         return UseResult::Consume;
     };
     let mut pair = WireGraph::default();
@@ -704,6 +734,7 @@ fn use_spool(args: &mut UseOnBlock<'_>) -> UseResult {
         Ok(id) => id,
         Err(e) => {
             args.action_bar(message(e));
+            play_result(args.world, b, WireSound::Rejected);
             return UseResult::Consume;
         }
     };
@@ -711,6 +742,7 @@ fn use_spool(args: &mut UseOnBlock<'_>) -> UseResult {
     let vb = pair.vertex(b).unwrap();
     if !commit(args.world, a, &ea, va) {
         args.action_bar("Wire endpoint changed");
+        play_result(args.world, b, WireSound::Rejected);
         return UseResult::Consume;
     }
     if !commit(args.world, b, &eb, vb) {
@@ -718,6 +750,7 @@ fn use_spool(args: &mut UseOnBlock<'_>) -> UseResult {
             moddedmc_api::error("createaddition wire endpoint rollback failed");
         }
         args.action_bar("Wire endpoint changed");
+        play_result(args.world, b, WireSound::Rejected);
         return UseResult::Consume;
     }
     if !args.creative {
@@ -740,6 +773,15 @@ fn use_spool(args: &mut UseOnBlock<'_>) -> UseResult {
     } else {
         "Wire removed"
     });
+    play_result(
+        args.world,
+        b,
+        if wire.is_some() {
+            WireSound::Linked
+        } else {
+            WireSound::Removed
+        },
+    );
     UseResult::Consume
 }
 fn cut(world: World<'_>, p: BlockPos, drop: bool) {

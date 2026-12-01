@@ -199,6 +199,11 @@ rolling mill, barbed wire and liquid burner rotation, accumulator/digital
 adapter no-op, restart with stored FE and inventory, and survival pickup
 passed. Liquid burner returns the original burner and straw. No new states.
 
+W1 wire audio: release link/remove/reject sound events are emitted via the
+native stock-client block sound API; fresh/restart wire scenario verifies
+all three paths and unchanged survival refunds and energy transfer. See
+release ledger for hashes and local-client sound caveat. No new states.
+
 ### M2 preparation: New Age generator coil (logic only)
 
 - Source: New Age `1.2.0+mc1.21.1` NeoForge release, public 1.21.1 source `GeneratorCoilBlockEntity`, `RelativeBlockPos` and `ServerConfig` at `57f66eb`. The generator `tick()` bytecode was cross-checked using `javap -c -p` directly on the released jar, including the float multiplication before applying the double `suToEnergy` conversion.
