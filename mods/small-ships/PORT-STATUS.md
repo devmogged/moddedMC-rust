@@ -23,7 +23,7 @@ require the durable transfer journal and block-entity coordination.
 * Water-directed kit placement with loaded-cell checks and consumption only on
   successful native actor creation. Hull state persists on the actor.
 * Stock-client boarding, persistent helm UUID (never automatically promoted
-  from passenger order), jump edge or helm interaction to toggle sail,
+  from passenger order), companion sail action (R by default) to toggle sail,
   forward/back to adjust propulsion, left/right to steer. A guest can take a
   vacant helm by deliberately boarding again.
 * Temporary cannon installation using the held cannon while at the helm;
@@ -58,7 +58,7 @@ This is a starter slice, not a full port. Live scenarios must be run by the
 coordinator. Existing actor carriers cannot use the registered-mob custom seat
 offset API; it also supports only 16 offsets while some hulls have more seats.
 The projectile sweep only targets living entities, preventing native actor hull
-damage. There are no companion models or custom key bindings yet. Hull dimensions
+damage. Optional companion hull models are described below. Hull dimensions
 and sampled collision are approximations, water-only placement omits vanilla
 land launch and full buoyancy; wind, biome speed penalties, automatic
 mob boarding, fixed seats, seat switching, individual gunner stations,
@@ -331,10 +331,85 @@ but not executed in this static-only wave.
 The launch, accepted ignition and three-ticks-before-ready reload cues now
 use the vanilla sounds from ShipItem.java:102-103 and Cannon.java:153-154,
 210-223. They follow successful placement or committed cannon state.
-The discharge uses the stock explosion as an approximation of the
-release's ARR cannon shot asset; the custom sail, hull and cannon audio
-requires an authorized source-asset loader. Launch and ammo scenarios
-assert the new sound packets; live execution is coordinator-owned.
+The optional local audio importer stages the six release sound events and all
+22 Ogg variants, preserving streaming definitions and available subtitles.
+No upstream asset is committed. Small Ships 2.0.2 is ARR; obtain permission
+to use and serve the original audio before building an asset-enabled pack.
+For the Fabric release JAR from Modrinth, from the repository root:
+
+```powershell
+python scripts/stage-small-ships-assets.py cache/smallships-2.0.2-fabric-1.20.1.jar target/small-ships-audio.zip --authorized
+scripts/pack-mod.ps1 -Crate small-ships -AssetPack target/small-ships-audio.zip -ServerAssetCopies @{'assets/smallships/sounds.json'='data/smallships/client_audio/sounds'}
+```
+
+The server-side copy is an installation manifest, read once after datapacks
+load. Keep it paired with the staged client assets; an ordinary pack retains
+the stock cannon explosion. A complete manifest enables the original cannon
+shot (volume 10, pitch 1) and the release sail move/pull cues on successful
+state changes (Sailable.java:126-128). Hull and sail impact audio is staged
+but still needs the corresponding combat and damage hooks. Launch and ammo
+scenarios retain their stock fallback assertions; verify original cannon and
+sail sound packets and audible playback with the authorized pack installed.
+Damage overlays, banners, further animations, HUD, gunner and
+ground cannon controls and wind particles remain outstanding. Live execution
+is coordinator-owned.
+
+For original inventory artwork, append `--item-art` to the importer command
+and `-Features original-assets` to the pack command. This imports all 77
+registered ship kit models and eight material models, together with their
+referenced textures. The default build continues to register vanilla models;
+the feature requires the staged artwork (missing files otherwise use the host's
+placeholder).
+
+### Optional deployed ship rigs
+
+With permission for the release geometry as well as textures, pass
+`--rigs-source cache/smallships-2.0.2-src` to the importer (source reference
+628cb82e). It converts the fourteen release Java hull/sail model builders to
+the existing companion GeckoLib format, including their nested pivots, rotations,
+mirroring, cube UV origins, render scale and per-hull render height. The five
+release cargo stages and five sail stages are generated from the source visibility
+conditions. The local generated pack also contains the eleven hull wood textures
+and all sixteen sail colors with their torn variants. None are committed.
+
+Enable the independent `original-rigs` feature and add the generated manifest
+to the server asset copies when packing:
+
+```powershell
+python scripts/stage-small-ships-assets.py cache/smallships-2.0.2-fabric-1.20.1.jar target/small-ships-client.zip --authorized --item-art --rigs-source cache/smallships-2.0.2-src
+scripts/pack-mod.ps1 -Crate small-ships -AssetPack target/small-ships-client.zip -Features original-assets,original-rigs -ServerAssetCopies @{'assets/smallships/sounds.json'='data/smallships/client_audio/sounds'; 'assets/smallships/moddedmc/small_ships_rigs.json'='data/smallships/client_rigs/manifest'}
+```
+
+The server drives two transient item displays from the loaded actor's position,
+yaw, wood, cargo fill and sail stage. Unload/removal deletes the displays; a
+failed spawn restores the stock hull path. Without the feature or manifest,
+the normal stock block displays remain active. The enabled rig pack requires
+the companion and GeckoLib for faithful rendering; without them the displays
+show their stock item models. The coordinator must inspect all hull families
+and stages in a real client, including UV orientation, hull alignment, stage
+switching, lifecycle and fallback. Rudder, cannon, paddle, wave and sinking
+animation, sail dye/damage state, heraldry and HUD remain outstanding.
+
+The rig metadata publishes the mounted actor UUID and actual helm entity ID.
+The companion validates both IDs before applying the release camera behavior:
+automatic third-person on taking the helm, restoration on leaving, centering
+the third-person pivot horizontally on the ship, and scroll zoom within the
+release's default 5–20 range. Collision clipping uses the adjusted zoom input.
+Client configuration and aim-camera behavior remain outstanding; live camera
+verification is coordinator-owned.
+
+### Companion sail key
+
+ModGameOptions.java and KeyEvent.java bind sail toggling to R, independently
+of the jump/fire key. The companion catalog now advertises the rebindable
+`smallships:ship_sail` pressed action. The server resolves the rider's live
+vehicle and UUID, verifies the passenger list and saved helm ownership, and
+commits the state before playing audio. Holding R, releasing it, pressing it
+as a guest or while unmounted, and pressing Space no longer toggle canvas.
+The release's leash restriction requires the vessel-motion hook. Gunner and
+helm firing with Space require the seat and atomic ammunition transaction
+hooks; the temporary held-item cannon route remains until those are integrated.
+The launch scenario sends the companion action instead of a jump packet.
 
 ### Wind and server configuration
 
