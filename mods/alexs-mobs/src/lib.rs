@@ -7,6 +7,7 @@ mod jerboa;
 mod pack6_food;
 mod pack6_ingredients;
 mod pack6a;
+mod pack6a_combat;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     commands::{self, Argument, Node},
@@ -258,6 +259,9 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if pack6a_combat::owns(key) {
+        return pack6a_combat::goal(phase, key, world, mob);
+    }
     if key == pack6a::SUNBIRD_TICK {
         return pack6a::sunbird_goal(phase, world, mob);
     }
@@ -483,6 +487,7 @@ impl Mod for AlexsMobs {
         desert::register(reg)?;
         jerboa::register(reg)?;
         pack6a::register(reg)?;
+        pack6a_combat::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
         pack6_food::register(reg)?;

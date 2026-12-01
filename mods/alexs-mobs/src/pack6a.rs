@@ -446,6 +446,8 @@ pub fn sunbird_goal(phase: u32, world: World<'_>, bird: Entity<'_>) -> bool {
         }
         if scan && state[0] == 0 && target {
             state[0] = 1;
+            mobs.set_state(bird, &state);
+            return true;
         }
     }
     if state[0] != 0 {
