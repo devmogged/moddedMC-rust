@@ -35,7 +35,7 @@ impl ItemStacks {
     /// The original table, which every host has.
     fn base(self) -> *const abi::ItemStacksV1 {
         // SAFETY: the base table starts the allocation and `require` checked its size.
-        unsafe { &raw const (*self.0.ptr).base.base.base.base }
+        unsafe { &raw const (*self.0.ptr).base.base.base.base.base }
     }
 
     /// Apply vanilla durability wear, including Unbreaking. Empty bytes indicate a broken stack.
@@ -47,7 +47,7 @@ impl ItemStacks {
             put: crate::content::bytes,
         };
         // SAFETY: the size check covers the field; stack and sink are borrowed for the call.
-        unsafe { ((&raw const (*table).base.damage).read())(abi::Str::new(stack), amount, sink) }
+        unsafe { ((&raw const (*table).base.base.damage).read())(abi::Str::new(stack), amount, sink) }
             .then_some(data)
     }
 
@@ -201,7 +201,7 @@ impl ItemStacks {
         // SAFETY: the size check covers the appended field; the inputs are borrowed and the
         // sink collects into the local Vec for the call.
         unsafe {
-            ((&raw const (*table).base.base.base.base.component).read())(
+            ((&raw const (*table).base.base.base.base.base.component).read())(
                 abi::Str::new(stack),
                 abi::Str::new(component.as_bytes()),
                 sink,
@@ -220,7 +220,7 @@ impl ItemStacks {
         };
         // SAFETY: the size check covers the field; stack and sink are borrowed for the call.
         let ticks = unsafe {
-            ((&raw const (*table).base.base.base.fuel).read())(abi::Str::new(stack), sink)
+            ((&raw const (*table).base.base.base.base.fuel).read())(abi::Str::new(stack), sink)
         };
         (ticks > 0).then_some((ticks, data))
     }
@@ -230,7 +230,7 @@ impl ItemStacks {
     pub fn has_maxed_enchantment(self, stack: &[u8]) -> bool {
         // SAFETY: the size check covers the field; the stack is borrowed for the call.
         self.0.upto(MAX_ENCHANTMENT).is_some_and(|table| unsafe {
-            ((&raw const (*table).base.base.has_maxed_enchantment).read())(abi::Str::new(stack))
+            ((&raw const (*table).base.base.base.has_maxed_enchantment).read())(abi::Str::new(stack))
         })
     }
 
