@@ -1,4 +1,5 @@
 //! Independent implementation of the observable backpack item behavior.
+pub mod dye;
 mod filters;
 mod jukebox;
 mod linked;
