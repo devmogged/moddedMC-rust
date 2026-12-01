@@ -173,6 +173,9 @@ fn commit(
     selected_after: Option<u8>,
     item: Option<DroppedItemEdit<'_>>,
 ) -> Option<bool> {
+    if snapshot.slots.len() != 41 || replacement.len() != 41 {
+        return None;
+    }
     let bytes = serde_json::to_vec(store).ok()?;
     let slots: Vec<_> = snapshot
         .slots
@@ -273,6 +276,63 @@ pub(super) fn block_pick(world: World<'_>, player: Entity<'_>, raw: &[u8]) -> bo
     pick_inner(world, player, raw).unwrap_or(false)
 }
 
+fn pick_slot(snapshot: &InventorySnapshot) -> Option<usize> {
+    let selected = usize::from(snapshot.selected);
+    if selected >= 9 || snapshot.slots.len() != 41 {
+        return None;
+    }
+    Some(
+        (0..9)
+            .map(|offset| (selected + offset) % 9)
+            .find(|&index| snapshot.slots[index].is_empty())
+            .unwrap_or(selected),
+    )
+}
+
+/// Relocate the displaced stack into main inventory without touching the
+/// destination slot. Commit only if its entire count fits, including merges.
+fn relocate_main(
+    slots: &mut [Vec<u8>],
+    selected: usize,
+    limit: u32,
+    native: &impl filters::Native,
+) -> Option<bool> {
+    let raw = slots.get(selected)?.clone();
+    if raw.is_empty() {
+        return Some(true);
+    }
+    if limit == 0 || slots.len() != 41 || selected >= 9 {
+        return None;
+    }
+    let mut remaining = amount(&raw)?;
+    let mut trial = slots.to_vec();
+    for empty in [false, true] {
+        for (index, dest) in trial.iter_mut().take(36).enumerate() {
+            if index == selected || dest.is_empty() != empty {
+                continue;
+            }
+            let current = if empty {
+                0
+            } else if equal_resource(dest, &raw, native) {
+                amount(dest)?
+            } else {
+                continue;
+            };
+            let moved = remaining.min(limit.saturating_sub(current));
+            if moved > 0 {
+                *dest = counted(if empty { &raw } else { dest }, current + moved)?;
+                remaining -= moved;
+            }
+            if remaining == 0 {
+                trial[selected].clear();
+                slots.clone_from_slice(&trial);
+                return Some(true);
+            }
+        }
+    }
+    Some(false)
+}
+
 fn pick_inner(world: World<'_>, player: Entity<'_>, raw: &[u8]) -> Option<bool> {
     if !ordinary(raw) {
         return None;
@@ -285,9 +345,15 @@ fn pick_inner(world: World<'_>, player: Entity<'_>, raw: &[u8]) -> Option<bool> 
     let snapshot = host.transfers.snapshot(player)?;
     let ids = candidates(&store, &snapshot)?;
     let limit = host.stacks.info(raw)?.max_count;
-    let selected = (0..9)
-        .find(|&index| snapshot.slots[index].is_empty())
-        .unwrap_or(snapshot.selected as usize);
+    let selected = pick_slot(&snapshot)?;
+    // Native inventory selection takes precedence, even if a matching
+    // stack appeared between the native check and our snapshot.
+    if snapshot.slots[..36]
+        .iter()
+        .any(|stack| equal_resource(stack, raw, &host.stacks))
+    {
+        return Some(false);
+    }
     for id in ids {
         let bag = store.bags.get_mut(&id)?;
         if !bag.upgrades.iter().flatten().any(|upgrade| {
@@ -317,11 +383,12 @@ fn pick_inner(world: World<'_>, player: Entity<'_>, raw: &[u8]) -> Option<bool> 
                 )? == 0;
             if stashed {
                 trial = stash;
-            } else if let Some(empty) =
-                (0..36).find(|&index| index != selected && slots[index].is_empty())
-            {
-                slots[empty] = previous.clone();
-            } else {
+            } else if !relocate_main(
+                &mut slots,
+                selected,
+                host.stacks.info(previous)?.max_count,
+                &host.stacks,
+            )? {
                 continue;
             }
         }
@@ -542,5 +609,39 @@ mod tests {
             Some(0)
         );
         assert_eq!(amount(bag.items[0].as_deref().unwrap()), Some(8));
+    }
+
+    #[test]
+    fn block_pick_relocates_by_merging_and_rejects_partial_fit() {
+        let stone = marker("minecraft:stone").unwrap();
+        let diamond = marker("minecraft:diamond").unwrap();
+        let mut slots = vec![counted(&stone, 64).unwrap(); 41];
+        slots[3] = counted(&diamond, 7).unwrap();
+        slots[10] = counted(&diamond, 60).unwrap();
+        slots[11] = counted(&diamond, 62).unwrap();
+        let before = slots.clone();
+        assert_eq!(relocate_main(&mut slots, 3, 64, &Exact), Some(false));
+        assert_eq!(slots, before);
+        slots[11] = counted(&diamond, 61).unwrap();
+        assert_eq!(relocate_main(&mut slots, 3, 64, &Exact), Some(true));
+        assert!(slots[3].is_empty());
+        assert_eq!(amount(&slots[10]), Some(64));
+        assert_eq!(amount(&slots[11]), Some(64));
+        assert_eq!(&slots[36..], &before[36..]);
+    }
+
+    #[test]
+    fn block_pick_scans_hotbar_from_current_selection() {
+        let raw = marker("minecraft:stone").unwrap();
+        let mut snapshot = InventorySnapshot {
+            slots: vec![raw; 41],
+            cursor: Vec::new(),
+            selected: 6,
+        };
+        snapshot.slots[1].clear();
+        snapshot.slots[8].clear();
+        assert_eq!(pick_slot(&snapshot), Some(8));
+        snapshot.selected = 9;
+        assert_eq!(pick_slot(&snapshot), None);
     }
 }
