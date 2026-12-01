@@ -493,3 +493,21 @@ the corrected v2 fixtures use power 3 for the default and resistant controls,
 and power 12 for immune. These are block survival checks, not validation of
 private-inventory drop or player-break policy. Logs: `run/w9-lootr-blast-none-v2/`,
 `run/w9-lootr-blast-resistant-v2/`, and `run/w9-lootr-blast-immune-v2/`.
+
+### Unresolved loot table notifications (2026-12-02)
+
+`report_unresolved_tables` in `config/lootr/lifecycle.txt` defaults to true,
+matching the release. If the host cannot resolve or generate a table for a
+new claim, the server logs its name, dimension and position; the player
+receives a plain system message unless notifications are disabled. Unlike
+the release's empty-table fallback, the native port deliberately fails closed
+without claiming an empty inventory, so a repaired datapack can still supply
+the intended loot. The host does not distinguish unresolved tables from other
+generation/encoding errors, and the message therefore avoids claiming that a
+table is definitely missing. The gated debug package (571710 bytes, SHA-256
+`C8C8D7901632BDEBB3E6364FB20097EA5BCCEA8200A84320E3E0C21BDB725965`)
+passed both v2 scenarios on `3c624f9697de`: enabled chat, disabled chat with
+server warning, successful repair, single sword withdrawal and persistence of
+the emptied slot after restart. Logs `run/w9-lootr-unresolved-notification-v2/`
+and `run/w9-lootr-unresolved-silent-v2/`. Localized/styled feedback and source
+empty-table claim parity are not asserted.
