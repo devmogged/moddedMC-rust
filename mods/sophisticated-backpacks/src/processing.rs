@@ -122,6 +122,7 @@ pub const STONECUT: u64 = 92;
 pub const SMITH: u64 = 93;
 pub const VOID_FILTER: u64 = 94;
 pub const ANVIL: u64 = 95;
+pub const COOK: u64 = 96;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Operation {
@@ -131,6 +132,7 @@ pub enum Operation {
     Smith,
     VoidFilter,
     Anvil,
+    Cook,
 }
 
 impl Operation {
@@ -142,11 +144,15 @@ impl Operation {
             SMITH => Self::Smith,
             VOID_FILTER => Self::VoidFilter,
             ANVIL => Self::Anvil,
+            COOK => Self::Cook,
             _ => return None,
         })
     }
 
     fn enabled(self, bag: &Bag) -> bool {
+        if self == Self::Cook {
+            return cooking_upgrade(bag).is_some();
+        }
         bag.upgrades.iter().flatten().any(|raw| {
             let id = single_item_id(raw);
             matches!(
@@ -175,6 +181,7 @@ pub fn enabled(bag: &Bag) -> bool {
         Operation::Smith,
         Operation::VoidFilter,
         Operation::Anvil,
+        Operation::Cook,
     ]
     .into_iter()
     .any(|op| op.enabled(bag))
@@ -223,6 +230,13 @@ pub fn controls(bag: &Bag) -> impl Iterator<Item = (u8, u64, &'static str, &'sta
             ANVIL,
             "minecraft:anvil",
             "Anvil slots 1-2; costs native experience levels",
+        ),
+        (
+            Operation::Cook,
+            49,
+            COOK,
+            "minecraft:furnace",
+            "Start cooking slot 1 with fuel in slot 2",
         ),
     ]
     .into_iter()
@@ -538,6 +552,157 @@ fn validate_operation(bag: &Bag, op: Operation, expected: &[Stack]) -> Result<()
     Ok(())
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+pub struct Cooking {
+    fuel: u32,
+    job: Option<CookJob>,
+    experience: f32,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct CookJob {
+    result: Vec<u8>,
+    remaining: u32,
+    experience: f32,
+}
+
+impl Cooking {
+    pub fn busy(&self) -> bool {
+        self.job.is_some()
+    }
+}
+
+fn cooking_upgrade(bag: &Bag) -> Option<(crafting::CookingKind, bool)> {
+    use crafting::CookingKind::{Blasting, Smelting, Smoking};
+    bag.upgrades.iter().flatten().find_map(|raw| {
+        Some(match single_item_id(raw)?.strip_prefix(NS)? {
+            "smelting_upgrade" => (Smelting, false),
+            "auto_smelting_upgrade" => (Smelting, true),
+            "smoking_upgrade" => (Smoking, false),
+            "auto_smoking_upgrade" => (Smoking, true),
+            "blasting_upgrade" => (Blasting, false),
+            "auto_blasting_upgrade" => (Blasting, true),
+            _ => return None,
+        })
+    })
+}
+
+pub fn same_cooking_upgrade(old: &Bag, new: &[Stack]) -> bool {
+    let mut trial = old.clone();
+    trial.upgrades.clone_from_slice(new);
+    cooking_upgrade(old) == cooking_upgrade(&trial)
+}
+
+fn cooking_start(world: World<'_>, bag: &mut Bag, automatic: bool) -> bool {
+    let Some((kind, auto)) = cooking_upgrade(bag) else {
+        return false;
+    };
+    if bag.cooking.busy() || bag.infinity() != 0 || automatic && !auto {
+        return false;
+    }
+    let (Ok(craft), Ok(stacks)) = (crafting::require(), stacks::require()) else {
+        return false;
+    };
+    let max = |raw: &[u8]| stacks.info(raw).map(|i| i.max_count);
+    let candidates = if automatic { bag.items.len() } else { 1 };
+    for input_slot in 0..candidates {
+        let Some(input) = bag
+            .items
+            .get(input_slot)
+            .and_then(Option::as_deref)
+            .filter(|raw| safe_stack(raw))
+        else {
+            continue;
+        };
+        let Some(one) = with_amount(input, 1) else {
+            continue;
+        };
+        let Some(recipe) = craft
+            .cooking_recipe(world, kind, &one)
+            .filter(|recipe| safe_stack(&recipe.result))
+        else {
+            continue;
+        };
+        let mut fuel = bag.cooking.fuel;
+        let mut debits = vec![(input_slot, 1)];
+        let mut outputs = Vec::new();
+        for (slot, raw) in bag.items.iter().enumerate() {
+            if fuel >= recipe.ticks {
+                break;
+            }
+            if slot == input_slot || !automatic && slot != 1 {
+                continue;
+            }
+            let Some(raw) = raw.as_deref().filter(|raw| safe_stack(raw)) else {
+                continue;
+            };
+            let Some(one) = with_amount(raw, 1) else {
+                continue;
+            };
+            let Some((burn, remainder)) = craft.cooking_fuel(kind, &one) else {
+                continue;
+            };
+            let Some(count) = amount(raw) else { continue };
+            let take = count.min((recipe.ticks - fuel).div_ceil(burn));
+            fuel = fuel.saturating_add(take.saturating_mul(burn));
+            debits.push((slot, take));
+            if !remainder.is_empty() {
+                outputs.extend(std::iter::repeat_n(remainder, take as usize));
+            }
+        }
+        if fuel < recipe.ticks {
+            continue;
+        }
+        let Some(next) = (Plan { debits, outputs }).apply(&bag.items, max) else {
+            continue;
+        };
+        // Reserve the complete input and native fuel budget in the same saved
+        // record; a blocked output stays in the job until there is room.
+        bag.items = next;
+        bag.cooking.fuel = fuel - recipe.ticks;
+        bag.cooking.job = Some(CookJob {
+            result: recipe.result,
+            remaining: recipe.ticks,
+            experience: recipe.experience,
+        });
+        return true;
+    }
+    false
+}
+
+/// Advance only while carried and loaded. Returns whether a durable save is
+/// necessary and the whole experience points earned by a completed result.
+pub fn cooking_tick(world: World<'_>, bag: &mut Bag, ticks: u32) -> (bool, u32) {
+    if bag.cooking.job.is_none() {
+        return (cooking_start(world, bag, true), 0);
+    }
+    let Some(job) = bag.cooking.job.as_mut() else {
+        return (false, 0);
+    };
+    let old = job.remaining;
+    job.remaining = old.saturating_sub(ticks);
+    if job.remaining != 0 {
+        return (true, 0);
+    }
+    let Ok(stacks) = stacks::require() else {
+        return (old != 0, 0);
+    };
+    let mut items = bag.items.clone();
+    if insert(&mut items, &job.result, |raw| {
+        stacks.info(raw).map(|i| i.max_count)
+    })
+    .is_none()
+    {
+        return (old != 0, 0);
+    }
+    bag.items = items;
+    bag.cooking.experience += job.experience;
+    let xp = bag.cooking.experience.floor() as u32;
+    bag.cooking.experience -= xp as f32;
+    bag.cooking.job = None;
+    (true, xp)
+}
+
 pub fn execute_anvil(
     world: World<'_>,
     player: moddedmc_api::Player<'_>,
@@ -604,6 +769,11 @@ pub fn execute(
     expected: &[Stack],
 ) -> Result<(), &'static str> {
     validate_operation(bag, op, expected)?;
+    if op == Operation::Cook {
+        return cooking_start(world, bag, false)
+            .then_some(())
+            .ok_or("Cooking needs a valid input, enough native fuel, and an idle upgrade.");
+    }
     if op == Operation::VoidFilter {
         bag.void_filter = match bag.items.first().and_then(Option::as_deref) {
             None => None,
@@ -665,7 +835,7 @@ pub fn execute(
                 outputs: vec![result],
             })
         })(),
-        Operation::VoidFilter | Operation::Anvil => unreachable!(),
+        Operation::VoidFilter | Operation::Anvil | Operation::Cook => unreachable!(),
     }
     .ok_or("No supported recipe for these inputs (stonecutting needs one unambiguous result).")?;
     bag.items = plan

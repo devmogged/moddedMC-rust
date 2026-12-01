@@ -221,6 +221,8 @@ struct Bag {
     upgrades: Vec<Stack>,
     #[serde(default)]
     void_filter: Stack,
+    #[serde(default)]
+    cooking: processing::Cooking,
 }
 impl Bag {
     fn new(tier: u8) -> Self {
@@ -230,6 +232,7 @@ impl Bag {
             items: vec![None; slots],
             upgrades: vec![None; upgrades],
             void_filter: None,
+            cooking: processing::Cooking::default(),
         }
     }
     fn valid(&self) -> bool {
@@ -493,6 +496,9 @@ impl Store {
             return false;
         }
         if ctx.page == UPGRADES {
+            if bag.cooking.busy() && !processing::same_cooking_upgrade(bag, slots) {
+                return false;
+            }
             if !ctx.admin
                 && previous.iter().zip(slots).any(|(old, new)| {
                     old.as_deref().is_some_and(admin_infinity) && !same_stack(old, new)
@@ -635,6 +641,7 @@ struct ActiveView {
     selector: Option<Vec<Stack>>,
     processing_slots: Option<Vec<Stack>>,
     choices: Option<Vec<processing::Choice>>,
+    projection: Vec<Stack>,
 }
 impl ActiveView {
     fn displayed_child(&self, context: Context, slot: usize) -> Option<&Stack> {
@@ -1117,12 +1124,14 @@ fn changed(mut event: ManagedChange<'_>) {
                 },
             );
         }
-        if ctx.page == processing::PAGE
-            && let Ok(mut views) = ACTIVE.lock()
+        if let Ok(mut views) = ACTIVE.lock()
             && let Some(view) = views.get_mut(&ctx.root().0)
             && view.context == ctx
         {
-            view.processing_slots = Some(slots);
+            view.projection[..ctx.slots].clone_from_slice(&slots);
+            if ctx.page == processing::PAGE {
+                view.processing_slots = Some(slots);
+            }
         }
     }
 }
@@ -1443,6 +1452,7 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
                 processing_slots: (page == processing::PAGE || choice_page)
                     .then(|| contents.to_vec()),
                 choices,
+                projection: stacks.clone(),
                 // Keep preimages only for displayed child markers.
                 selector: selector.then(|| {
                     contents
@@ -1595,7 +1605,157 @@ fn queue(world: World<'_>, owner: Owner, request: OpenRequest) {
         pending.insert((world.id(), owner.entity), (owner, request));
     }
 }
-fn tick(world: World<'_>, _: u64, _: &[content::ContentEvent]) {
+fn tick_cooking(world: World<'_>, host: &Host, owner: Owner, id: u64, tier: u8) -> u32 {
+    let Some(&key) = KEY.get() else { return 0 };
+    let Some(lock) = STORE_LOCK.lock().ok() else {
+        return 0;
+    };
+    let Some(before) = host.saved.read(&world, key) else {
+        return 0;
+    };
+    let Some(mut store) = Store::decode(&before) else {
+        return 0;
+    };
+    if store.root_lockout(id, tier).is_some() {
+        return 0;
+    }
+    let Some(bag) = store.bags.get_mut(&id) else {
+        return 0;
+    };
+    if bag.infinity() != 0 {
+        return 0;
+    }
+    let (changed, xp) = processing::cooking_tick(world, bag, 20);
+    if !changed {
+        return 0;
+    }
+    let (context, projection) = {
+        let Ok(mut views) = ACTIVE.lock() else {
+            return 0;
+        };
+        if views
+            .get(&id)
+            .is_some_and(|view| view.context.owner != owner)
+        {
+            views.remove(&id);
+        }
+        let context = views.get(&id).map(|view| view.context);
+        let projection = views.get(&id).and_then(|view| {
+            let ctx = view.context;
+            if ctx.bag != id
+                || ctx.page == UPGRADES
+                || ctx.selector_page().is_some()
+                || processing::is_choice_page(ctx.page)
+            {
+                return None;
+            }
+            let page = bag.page(ctx.page)?;
+            if page.len() != ctx.slots || view.projection.len() != SLOTS {
+                return None;
+            }
+            let mut projection = view.projection.clone();
+            projection[..ctx.slots].clone_from_slice(page);
+            Some(projection)
+        });
+        (context, projection)
+    };
+    drop(lock);
+    // The native managed view lock precedes STORE_LOCK, as it does for click
+    // transactions. Compare the exact backing preimage again inside the callback.
+    let persist = || {
+        let Ok(_lock) = STORE_LOCK.lock() else {
+            return false;
+        };
+        let Ok(mut views) = ACTIVE.lock() else {
+            return false;
+        };
+        if views.get(&id).map(|view| view.context) != context
+            || host.saved.read(&world, key).as_deref() != Some(before.as_slice())
+            || !write(world, &store)
+        {
+            return false;
+        }
+        if let Some(view) = views.get_mut(&id)
+            && let Some(projection) = &projection
+        {
+            view.projection.clone_from(projection);
+            if view.context.page == processing::PAGE {
+                view.processing_slots = Some(projection[..view.context.slots].to_vec());
+            }
+        }
+        true
+    };
+    let committed =
+        if let (Some(ctx), Some(projection), Some(&kind)) = (context, &projection, KIND.get()) {
+            let mut access = vec![
+                Access {
+                    take: false,
+                    insert: false
+                };
+                SLOTS
+            ];
+            access[..ctx.slots].fill(Access {
+                take: true,
+                insert: true,
+            });
+            host.menus
+                .mutate(world, kind, ctx.menu, &access, projection, persist)
+        } else {
+            persist()
+        };
+    if committed { xp } else { 0 }
+}
+
+fn carried_cooking(world: World<'_>, host: &Host) {
+    let mut carriers = HashMap::<u64, Option<(Owner, u8)>>::new();
+    for entity_id in host.entities.players(world) {
+        host.entities.with_entity(world, entity_id, |entity| {
+            let Some(owner) = Owner::capture(entity) else {
+                return;
+            };
+            for slot in 0..=40 {
+                if entity
+                    .player_inventory_item(slot)
+                    .as_deref()
+                    .and_then(tier)
+                    .is_none()
+                {
+                    continue;
+                }
+                let Some(raw) = entity.player_inventory_stack(slot) else {
+                    continue;
+                };
+                let Some((id, _)) = stack_bag(&raw) else {
+                    continue;
+                };
+                let candidate = single_bag(&raw).map(|(_, tier)| (owner, tier));
+                carriers
+                    .entry(id)
+                    .and_modify(|value| *value = None)
+                    .or_insert(candidate);
+            }
+        });
+    }
+    for (id, candidate) in carriers {
+        let Some((owner, tier)) = candidate else {
+            continue;
+        };
+        host.entities.with_entity(world, owner.entity, |entity| {
+            if !owner.matches(entity) || !has_bag(entity, id, tier) {
+                return;
+            }
+            let xp = tick_cooking(world, host, owner, id, tier);
+            if xp > 0
+                && let Some(player) = entity.as_player()
+            {
+                let p = player.position();
+                let _ = host.mobs.award_experience(world, [p.x, p.y, p.z], xp);
+            }
+        });
+    }
+}
+
+fn tick(world: World<'_>, time: u64, _: &[content::ContentEvent]) {
     let jobs = if let Ok(mut pending) = PENDING.lock() {
         let keys: Vec<_> = pending
             .keys()
@@ -1612,6 +1772,9 @@ fn tick(world: World<'_>, _: u64, _: &[content::ContentEvent]) {
         for (owner, request) in jobs {
             host.entities
                 .with_entity(world, owner.entity, |e| open(world, e, owner, request));
+        }
+        if time.is_multiple_of(20) {
+            carried_cooking(world, host);
         }
     }
 }
@@ -1785,10 +1948,12 @@ impl Mod for Backpacks {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         content::require()?;
         crafting::require()?.require_anvil()?;
+        crafting::require()?.require_cooking()?;
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::Player)?;
         entities.require_extension(EntitiesExtension::PlayerInventory)?;
+        entities.require_extension(EntitiesExtension::Players)?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
         interaction::require()?.require_extension(InteractionExtension::ImmediateItemUse)?;
@@ -2692,6 +2857,7 @@ mod tests {
             selector: Some(store.bags[&1].items.clone()),
             processing_slots: None,
             choices: None,
+            projection: vec![None; SLOTS],
         };
         assert_eq!(view.displayed_child(ctx, 0), Some(&child));
         assert!(
