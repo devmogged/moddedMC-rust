@@ -1,0 +1,61 @@
+# Craft the released Nether Salad, then eat it at less than full hunger.
+mods target\mods\farmersdelight.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 30 \[bot\] joined as tester
+wait 2
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1025.5
+wait 2
+cmd fill 1020 105 1020 1030 109 1030 minecraft:air
+cmd fill 1020 104 1020 1030 104 1030 minecraft:stone
+cmd setblock 1025 105 1027 minecraft:crafting_table
+cmd item replace entity tester hotbar.0 with minecraft:crimson_fungus
+cmd item replace entity tester hotbar.1 with minecraft:warped_fungus
+cmd item replace entity tester hotbar.2 with minecraft:bowl
+wait 0.5
+bot use 1025 105 1027
+wait 0.5
+bot inventory-click 37 left
+bot inventory-click 1 left
+bot inventory-click 38 left
+bot inventory-click 2 left
+wait 0.5
+bot expect slot 0 minecraft:air 0
+await 5 \[bot\] expect inventory ok slot 0 air 0
+bot inventory-click 39 left
+bot inventory-click 3 left
+wait 0.5
+bot inventory-click 0 left
+bot inventory-click 37 left
+bot inventory-close
+wait 0.5
+await-cmd 5 tester has the following entity data: "farmersdelight:nether_salad" && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 5 No items were found on player tester && clear tester minecraft:crimson_fungus 0
+await-cmd 5 No items were found on player tester && clear tester minecraft:warped_fungus 0
+await-cmd 5 No items were found on player tester && clear tester minecraft:bowl 0
+
+bot use-item main
+wait 2
+await-cmd 5 tester has the following entity data: "farmersdelight:nether_salad" && data get entity tester Inventory[{Slot:0b}].id
+cmd effect give tester minecraft:hunger 60 255 true
+await-cmd 35 tester has the following entity data: 0$ && data get entity tester foodLevel
+await-cmd 5 tester has the following entity data: 0f$ && data get entity tester foodSaturationLevel
+cmd effect clear tester minecraft:hunger
+bot use-item main
+await-cmd 15 tester has the following entity data: 5$ && data get entity tester foodLevel
+await-cmd 5 tester has the following entity data: 4f$ && data get entity tester foodSaturationLevel
+await-cmd 5 tester has the following entity data: "minecraft:bowl" && data get entity tester Inventory[{Slot:0b}].id
+
+cmd clear tester minecraft:bowl
+cmd item replace entity tester hotbar.0 with farmersdelight:nether_salad 2
+cmd effect give tester minecraft:hunger 60 255 true
+await-cmd 35 tester has the following entity data: 0$ && data get entity tester foodLevel
+cmd effect clear tester minecraft:hunger
+bot use-item main
+await-cmd 5 tester has the following entity data: "farmersdelight:nether_salad" && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 5 tester has the following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 5 Found 1 matching item && clear tester minecraft:bowl 0
+bot quit
+stop
