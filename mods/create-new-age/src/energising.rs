@@ -8,6 +8,7 @@ use moddedmc_api::{
     },
     services::create_kinetics::{self, Drive, Kinetics},
     services::create_transport::{self, Offer, Proposal, Transport},
+    services::item_energy::{self, Energy, ItemEnergy},
 };
 use std::{
     collections::HashMap,
@@ -29,6 +30,7 @@ const IMPACTS: [f32; 3] = [4., 8., 32.];
 static KINETICS: OnceLock<Kinetics> = OnceLock::new();
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static TRANSPORT: OnceLock<Transport> = OnceLock::new();
+static ITEM_ENERGY: OnceLock<Option<ItemEnergy>> = OnceLock::new();
 const HELD_INPUT: &str = "HeldRecipeInput";
 const HELD_RECIPE: &str = "HeldRecipeId";
 const HELD_REFRESH: &str = "HeldRecipeRefresh";
@@ -286,6 +288,24 @@ fn process_transport(offer: Offer<'_>) -> Proposal {
     let Some(Value::String(id)) = stack.get("id") else {
         return Proposal::Pass;
     };
+    // Optional cross-mod service, resolved after all modules have registered.
+    // New Age remains usable without Crafts & Additions installed.
+    if let Some(service) =
+        *ITEM_ENERGY.get_or_init(|| item_energy::require("createaddition:item_energy").ok())
+        && let Some(energy) = service.inspect(offer.stack)
+        && energy.can_receive
+        && energy.stored < energy.capacity
+    {
+        return capacitor_proposal(
+            offer.held,
+            k.tier,
+            tag,
+            &stack,
+            energy,
+            rate(k.tier, offer.rpm, crate::config::get().energiser_speed),
+            |budget| service.transfer(offer.stack, budget, true, false),
+        );
+    }
     let Some(book) = crate::energising_recipes::current() else {
         return Proposal::Pass;
     };
@@ -293,6 +313,81 @@ fn process_transport(offer: Offer<'_>) -> Proposal {
         return Proposal::Pass;
     };
     recipe_proposal(offer.held, k.tier, tag, stack, recipe)
+}
+
+/// A capacitor is charged in-place, not consumed or converted into a new item.
+/// Its displayed progress belongs to the item and must never be refunded to
+/// the machine when the belt releases it, including after a restart.
+fn capacitor_proposal(
+    held: bool,
+    tier: usize,
+    mut tag: Tag,
+    stack: &Tag,
+    energy: Energy,
+    budget: i64,
+    transfer: impl FnOnce(i32) -> Option<(i32, Option<Vec<u8>>)>,
+) -> Proposal {
+    if !energy.can_receive || !(0..energy.capacity).contains(&energy.stored) {
+        return Proposal::Pass;
+    }
+    if !held || !matches!(tag.get("capacitorMode"), Some(Value::Byte(v)) if *v != 0) {
+        reset_reservation(&mut tag, CAPS[tier]);
+    }
+    tag.insert("capacitorMode".into(), Value::Byte(1));
+    tag.insert("charged".into(), Value::Long(i64::from(energy.stored)));
+    tag.insert("needed".into(), Value::Long(i64::from(energy.capacity)));
+    tag.insert(HELD_REFRESH.into(), Value::Byte(1));
+    if !held {
+        return Proposal::Hold {
+            entity: fastnbt::to_bytes(&tag).ok(),
+        };
+    }
+    let stored = long(&tag, "Energy").clamp(0, CAPS[tier]);
+    let budget = stored
+        .min(budget.max(0))
+        .min(i64::from(energy.capacity - energy.stored)) as i32;
+    if budget == 0 {
+        return Proposal::Hold {
+            entity: fastnbt::to_bytes(&tag).ok(),
+        };
+    }
+    let Some((moved, replacement)) = transfer(budget) else {
+        return Proposal::Hold {
+            entity: fastnbt::to_bytes(&tag).ok(),
+        };
+    };
+    if moved == 0 && replacement.is_none() {
+        return Proposal::Hold {
+            entity: fastnbt::to_bytes(&tag).ok(),
+        };
+    }
+    let Some(replacement) = replacement.filter(|_| (1..=budget).contains(&moved)) else {
+        return Proposal::Pass;
+    };
+    let Ok(next) = fastnbt::from_bytes::<Tag>(&replacement) else {
+        return Proposal::Pass;
+    };
+    if next.get("id") != stack.get("id") || next.get("count") != stack.get("count") {
+        return Proposal::Pass;
+    }
+    tag.insert("Energy".into(), Value::Long(stored - i64::from(moved)));
+    let charged = energy.stored + moved;
+    if charged == energy.capacity {
+        // Commit the last increment with the replacement, then release on
+        // the next callback. Unlike the Java early-return transaction bug,
+        // the last increment cannot escape its matching machine debit.
+        reset_reservation(&mut tag, CAPS[tier]);
+        tag.insert("shouldCreateParticles".into(), Value::Byte(1));
+    } else {
+        tag.insert("charged".into(), Value::Long(i64::from(charged)));
+    }
+    let Ok(entity) = fastnbt::to_bytes(&tag) else {
+        return Proposal::Pass;
+    };
+    Proposal::Replace {
+        entity,
+        stack: replacement,
+    }
 }
 
 fn recipe_proposal(
@@ -596,5 +691,69 @@ mod tests {
             progress(100, 950, 1000, 64, 10000, false, true),
             (100, 0, 0)
         );
+    }
+
+    #[test]
+    fn capacitor_proposal_charges_only_accepted_energy_and_commits_last_increment() {
+        let mut stack = Tag::from([
+            (
+                "id".into(),
+                Value::String("createaddition:capacitor".into()),
+            ),
+            ("count".into(), Value::Int(1)),
+        ]);
+        let tag = Tag::from([
+            ("Energy".into(), Value::Long(1001)),
+            ("charged".into(), Value::Long(50)),
+            ("needed".into(), Value::Long(100)),
+        ]);
+        let mut energy = Energy {
+            stored: 4500,
+            capacity: 5000,
+            can_receive: true,
+            can_extract: true,
+        };
+        let Proposal::Hold {
+            entity: Some(bytes),
+        } = capacitor_proposal(false, 0, tag, &stack, energy, 768, |_| {
+            panic!("arrival cannot transfer")
+        })
+        else {
+            panic!("arrival must hold")
+        };
+        let tag: Tag = fastnbt::from_bytes(&bytes).unwrap();
+        assert_eq!(long(&tag, "Energy"), 1051);
+        assert_eq!(long(&tag, "charged"), 4500);
+        let mut updated = stack.clone();
+        updated.insert("test_marker".into(), Value::Int(4800));
+        let Proposal::Replace {
+            entity,
+            stack: bytes,
+        } = capacitor_proposal(true, 0, tag, &stack, energy, 768, |budget| {
+            assert_eq!(budget, 500);
+            Some((300, Some(fastnbt::to_bytes(&updated).unwrap())))
+        })
+        else {
+            panic!("partial charge must replace held stack")
+        };
+        let tag: Tag = fastnbt::from_bytes(&entity).unwrap();
+        stack = fastnbt::from_bytes(&bytes).unwrap();
+        assert_eq!(long(&tag, "Energy"), 751);
+        assert_eq!(long(&tag, "charged"), 4800);
+        energy.stored = 4800;
+        updated.insert("test_marker".into(), Value::Int(5000));
+        let Proposal::Replace { entity, .. } =
+            capacitor_proposal(true, 0, tag, &stack, energy, 768, |budget| {
+                assert_eq!(budget, 200);
+                Some((200, Some(fastnbt::to_bytes(&updated).unwrap())))
+            })
+        else {
+            panic!("last charge must replace held stack")
+        };
+        let tag: Tag = fastnbt::from_bytes(&entity).unwrap();
+        assert_eq!(long(&tag, "Energy"), 551);
+        assert_eq!(long(&tag, "charged"), 0);
+        assert_eq!(long(&tag, "needed"), 0);
+        assert_eq!(tag["capacitorMode"], Value::Byte(0));
     }
 }
