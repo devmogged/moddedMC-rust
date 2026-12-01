@@ -126,3 +126,9 @@ The Survival scenario cooked two eggs, confirmed bread and one Fried Egg were in
 The released 1.21.1-1.3.4 Honey Cookie and Sweet Berry Cookie recipes produce eight items each. Both use the original shared food profile of 2 hunger and 0.4 saturation. The 1.21.1 food builder uses 0.8 seconds for its fast setting and 1.6 seconds for ordinary foods. The shipped models, textures, recipes, unlocks and cookie tag match the release bytes.
 
 The Survival scenario confirmed exact wheat and flavor ingredient consumption, the glass bottle remainder and the Sweet Berry Cookie food values. In Fabric 26.3, manual crafting showed both named cookie textures and their eight-item stacks. The honey craft left an empty bottle in the grid that could be moved to the player inventory.
+
+## M2m Farmer's Delight Melon Juice
+
+The released Melon Juice takes four melon slices, sugar and a glass bottle. It stacks to 16 and takes 32 ticks to drink. The finished drink heals exactly 2 health regardless of hunger. Survival returns one glass bottle per drink, and Creative keeps the juice and adds no bottle.
+
+The Survival scenario verified crafting, an interrupted drink, the one-heart heal at full hunger, and both single and stacked bottle returns. The Creative check also healed one heart with no item change. The Java 26.3 Fabric client rendered the original mug, animated drinking and showed the health increase and bottle. The final package includes the original shared mug model and four Melon Juice files.

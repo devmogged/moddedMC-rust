@@ -25,6 +25,8 @@ green foliage and red fruit are visible on the port's block carrier.
   and adds 12.8 saturation before the normal saturation cap.
 - Honey Cookies and Sweet Berry Cookies craft in batches of eight and eat in
   0.8 seconds. The honey recipe returns the glass bottle.
+- Melon Juice uses the released recipe. Drinking it takes 1.6 seconds,
+  heals one heart at full hunger, and returns an empty bottle in Survival.
 - Plant onions and cabbage seeds in farmland, rice in source water over soil,
   and tomato seeds in farmland. The crops use scheduled random ticks and raw
   light, with rice forming a second block and budding tomatoes becoming a
