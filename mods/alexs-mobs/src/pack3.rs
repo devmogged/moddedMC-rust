@@ -39,7 +39,7 @@ fn kangaroo_attack_window(attack: i32) -> (i64, i64, f64, f32) {
     }
 }
 
-fn kangaroo_knockback(
+pub(super) fn kangaroo_knockback(
     motion: [f64; 3],
     yaw: f32,
     strength: f64,
@@ -771,6 +771,9 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         }
     }
     let baby = lifecycle.age(mob).is_some_and(|age| age < 0);
+    if kind == EMU {
+        super::pack3_emu::tick(world, mob);
+    }
     if matches!(kind, GORILLA | ELEPHANT | KANGAROO)
         && mob.age() == Some(1)
         && let Ok(goals) = mob_ai::require_goal_control()
@@ -843,6 +846,8 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
                     _ => None,
                 }
             }).unwrap_or("")
+        } else if kind == EMU {
+            super::pack3_emu::pose(world, mob)
         } else {
             ""
         };
@@ -1082,6 +1087,9 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require()?.require_extension(mobs::MobsExtension::EggLaying)?;
     mobs::require()?.require_extension(mobs::MobsExtension::SuccessfulSpawns)?;
     mobs::require()?.require_extension(mobs::MobsExtension::OffspringInitialization)?;
+    mobs::require()?.require_extension(mobs::MobsExtension::ProjectileImpacts)?;
+    mobs::require()?.require_extension(mobs::MobsExtension::MovementCollision)?;
+    mobs::require()?.require_extension(mobs::MobsExtension::CombatHistory)?;
     mobs::require_lifecycle()?;
     mobs::require_presentation()?;
     Ok(())
@@ -1378,6 +1386,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     }
     let interaction = interaction::require().map_err(missing)?;
     let ai = mob_ai::require().map_err(missing)?;
+    super::pack3_emu::register(reg)?;
     ai.on_hurt(reg, GORILLA, super::hurt_veto)?;
     ai.add_goal(
         reg,

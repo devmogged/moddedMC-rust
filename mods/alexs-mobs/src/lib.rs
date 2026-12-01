@@ -8,6 +8,7 @@ mod insects;
 mod jerboa;
 mod pack2;
 mod pack3;
+mod pack3_emu;
 mod pack3_pouch;
 mod pack5;
 mod pack6_food;
@@ -159,6 +160,10 @@ fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
         pack6a::sunbird_hurt(world);
         return;
     }
+    if kind == pack3_emu::KIND {
+        pack3_emu::hurt(world, mob);
+        return;
+    }
     if kind != GAZELLE {
         return;
     }
@@ -274,6 +279,9 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if key == pack3_emu::MELEE {
+        return pack3_emu::goal(phase, world, mob);
+    }
     if matches!(
         key,
         pack3::EAT
@@ -645,6 +653,7 @@ impl Mod for AlexsMobs {
             desert::RATTLESNAKE,
             "alexsmobs:cockroach",
             pack6a::SUNBIRD,
+            pack3_emu::KIND,
         ] {
             entities::require()
                 .map_err(missing)?
@@ -783,6 +792,7 @@ mod tests {
             pack3::GORILLA_MELEE,
             pack3::ELEPHANT_MELEE,
             pack3::KANGAROO_MELEE,
+            pack3_emu::MELEE,
             pack6a::SUNBIRD_TICK,
             pack6a::ENDERGRADE_TICK,
             pack6a_combat::TARGET,

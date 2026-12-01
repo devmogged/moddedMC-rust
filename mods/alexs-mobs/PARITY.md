@@ -91,6 +91,8 @@ Kangaroo combat checkpoint: source adult retaliation, kick (tick 8 of 15), left/
 
 Kangaroo pouch checkpoint: sneaking owner opens a nine-slot adult-only inventory and ejects passengers. Slots persist on the animal and drop on death. Managed menu callbacks validate owner, range, UUID and the click's exact stack preimage before applying a change (EntityKangaroo.java:186–219,246–253). Native dispenser layout, automatic equipment selection, juvenile pouch riding, open/close pose and crash-atomic external entity/player checkpoint remain pending.
 
+Emu combat checkpoint: projectile impacts initiate a ten-tick sideways dodge, cancel impacts during ticks 0–6, and apply the source lateral impulse. Adult scratch hits at ticks 8 and 15 of 20, with base damage and four-block range; skeleton variants and pillagers are targets. Accepted damage propagates the 100–104 tick herd cooldown, with the shorter direct-attacker cooldown (EntityEmu.java:103–159,187–191,236–240; ServerEvents.java:243–280). Native arrow piercing reset, dodge advancement, exact herd panic navigation, and effective knockback modifiers remain pending.
+
 ### am-pack-4 (5 primary creatures)
 
 - Creatures: `hummingbird`, `fly`, `crimson_mosquito`, `cockroach`, `leafcutter_ant`.
