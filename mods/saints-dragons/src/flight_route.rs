@@ -142,6 +142,47 @@ fn block_collision(pos: Pos, b: Bounds, movement: Point, shapes: Option<&[Collis
     }
 }
 
+/// Swarm controller's local swept block clearance; the released swarm
+/// collision context ignores Pellucida. Keep other flight callers unchanged.
+pub(crate) fn swarm_segment_clear(
+    world: World<'_>,
+    body: moddedmc_api::entities::EntityBody,
+    movement: Point,
+) -> bool {
+    let pellucida = crate::CONTENT
+        .get()
+        .and_then(|c| c.state("saintsdragons:draconian_pellucida"));
+    swarm_segment_clear_with(
+        body,
+        movement,
+        pellucida,
+        |pos| world.collision_shape(pos),
+        |pos| {
+            let mut state = [moddedmc_api::content::UNLOADED_STATE];
+            world.read(&[pos], &mut state).then_some(state[0])
+        },
+    )
+}
+
+fn swarm_segment_clear_with(
+    body: moddedmc_api::entities::EntityBody,
+    movement: Point,
+    pellucida: Option<u32>,
+    mut shapes: impl FnMut(Pos) -> Option<Vec<CollisionBox>>,
+    mut state: impl FnMut(Pos) -> Option<u32>,
+) -> bool {
+    let bounds = Bounds {
+        min: body.min,
+        max: body.max,
+    };
+    sweep(bounds, movement, |pos, b, delta| {
+        let shapes = shapes(pos);
+        let blocked = block_collision(pos, b, delta, shapes.as_deref());
+        Ok(blocked && !(shapes.is_some() && pellucida.is_some_and(|id| state(pos) == Some(id))))
+    })
+    .unwrap_or(false)
+}
+
 /// Native box clearance, with the block-only fallback for an older host.
 pub(crate) fn box_clear(
     world: World<'_>,
@@ -840,6 +881,66 @@ fn advance(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn swarm_local_sweep_rejects_intermediate_wall_but_ignores_pellucida() {
+        let body = moddedmc_api::entities::EntityBody {
+            min: [0.25, 0.5, 0.25],
+            max: [0.75, 1.5, 0.75],
+            ..Default::default()
+        };
+        let wall = Pos { x: 2, y: 0, z: 0 };
+        let full = CollisionBox {
+            min: [0.0; 3],
+            max: [1.0; 3],
+        };
+        let shapes = |pos| Some(if pos == wall { vec![full] } else { vec![] });
+        let state = |pos| Some(if pos == wall { 42 } else { 43 });
+        assert!(!swarm_segment_clear_with(
+            body,
+            [4.0, 0.0, 0.0],
+            None,
+            shapes,
+            state
+        ));
+        assert!(swarm_segment_clear_with(
+            body,
+            [4.0, 0.0, 0.0],
+            Some(42),
+            shapes,
+            state
+        ));
+        assert!(!swarm_segment_clear_with(
+            body,
+            [4.0, 0.0, 0.0],
+            Some(43),
+            shapes,
+            state
+        ));
+        assert!(swarm_segment_clear_with(
+            body,
+            [4.0, 0.0, 0.0],
+            None,
+            |pos| {
+                Some(if pos == wall {
+                    vec![CollisionBox {
+                        min: [0.0; 3],
+                        max: [1.0, 0.5, 1.0],
+                    }]
+                } else {
+                    vec![]
+                })
+            },
+            state
+        ));
+        assert!(!swarm_segment_clear_with(
+            body,
+            [4.0, 0.0, 0.0],
+            Some(42),
+            |pos| (pos != wall).then(Vec::new),
+            state
+        ));
+    }
 
     #[test]
     fn eight_dragon_tick_cost() {

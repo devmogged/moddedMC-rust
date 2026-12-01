@@ -28,7 +28,7 @@ pub const TARGETING: u64 = 15;
 pub const COMBAT: u64 = 16;
 pub const MEMBERS: [(&str, f64); 3] = [("latcher", 4.0), ("winged", 1.5), ("whettled", 4.0)];
 const WANDER_INTERVAL: u64 = 32;
-const ARRIVAL: f64 = 0.6;
+const LOOK_AHEAD: f64 = 4.0;
 
 /// AsyncDragonPathfinder.calculateSwarmFlyingPathAsync ignores Pellucida.
 /// Native geometry already exempts Pellucida from swarm collision; empty-context
@@ -86,6 +86,33 @@ struct Course {
 
 static COURSES: Mutex<Option<HashMap<i32, Course>>> = Mutex::new(None);
 
+#[derive(Clone, Copy, Default)]
+struct FlightMotion {
+    velocity: [f64; 3],
+    direction: [f64; 3],
+}
+
+static MOTIONS: Mutex<Option<HashMap<i32, FlightMotion>>> = Mutex::new(None);
+
+fn with_motion<T>(id: i32, f: impl FnOnce(&mut FlightMotion) -> T) -> T {
+    f(MOTIONS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get_or_insert_default()
+        .entry(id)
+        .or_default())
+}
+
+fn forget_motion(id: i32) {
+    if let Some(motions) = MOTIONS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_mut()
+    {
+        motions.remove(&id);
+    }
+}
+
 pub fn damage(name: &str) -> Option<f64> {
     MEMBERS
         .iter()
@@ -94,6 +121,7 @@ pub fn damage(name: &str) -> Option<f64> {
 
 pub fn forget(id: i32) {
     forget_course(id);
+    forget_motion(id);
     let mut all = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(fights) = all.as_mut() {
         fights.remove(&id);
@@ -122,17 +150,15 @@ pub fn hover(mob: Entity<'_>, motion: [f64; 3]) {
         .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
         .is_some_and(|courses| courses.contains_key(&mob.id()));
-    if !active && MOB_AI.get().and_then(|ai| ai.target(mob)).is_none() && motion != [0.0; 3] {
-        let motion = if length_squared(motion) < 0.0001 {
-            [0.0; 3]
-        } else {
-            motion.map(|speed| speed * 0.86)
-        };
-        mob.change(&EntityChange {
-            mask: SET_MOTION,
-            motion,
-            ..EntityChange::default()
-        });
+    if !active && MOB_AI.get().and_then(|ai| ai.target(mob)).is_none() {
+        let desired = with_motion(mob.id(), FlightMotion::idle);
+        if desired != motion {
+            mob.change(&EntityChange {
+                mask: SET_MOTION,
+                motion: desired,
+                ..EntityChange::default()
+            });
+        }
     }
 }
 
@@ -494,6 +520,7 @@ fn cancel_action(f: &mut Fight, now: u64) {
 }
 
 fn stop_motion(mob: Entity<'_>) {
+    forget_motion(mob.id());
     mob.change(&EntityChange {
         mask: SET_MOTION,
         motion: [0.0; 3],
@@ -504,6 +531,7 @@ fn stop_motion(mob: Entity<'_>) {
 /// Clear the attack window, reservation and waypoint as soon as the target is lost.
 fn clear_combat(id: i32, now: u64) {
     crate::flight_route::forget(id);
+    forget_motion(id);
     if let Some(f) = FIGHTS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -674,33 +702,171 @@ fn predicted_approach(member: Member, feet: [f64; 3], height: f64, velocity: [f6
     )
 }
 
-fn move_toward(world: World<'_>, mob: Entity<'_>, view: EntityView, at: [f64; 3], speed: f64) {
-    let at = if speed > 0.0 {
-        crate::flight_route::waypoint(world, mob, view.position, at, true)
+fn arrival_distance(body: EntityBody) -> f64 {
+    (0.8 * (body.max[0] - body.min[0])).max(1.0)
+}
+
+fn look_ahead(delta: [f64; 3]) -> [f64; 3] {
+    let distance = length_squared(delta).sqrt();
+    if distance > LOOK_AHEAD {
+        delta.map(|v| v * LOOK_AHEAD / distance)
     } else {
-        at
-    };
-    move_direct(world, mob, view, at, speed);
+        delta
+    }
+}
+
+fn angle_step(current: f32, target: f32, step: f32) -> f32 {
+    current + ((target - current + 180.0).rem_euclid(360.0) - 180.0).clamp(-step, step)
+}
+
+impl FlightMotion {
+    fn idle(&mut self) -> [f64; 3] {
+        self.velocity = if length_squared(self.velocity) <= 1.0e-4 {
+            [0.0; 3]
+        } else {
+            self.velocity.map(|v| v * 0.86)
+        };
+        self.velocity
+    }
+
+    fn steer(
+        &mut self,
+        native: [f64; 3],
+        delta: [f64; 3],
+        speed: f64,
+        final_distance: f64,
+        arrival: f64,
+        final_target: bool,
+    ) -> [f64; 3] {
+        let speed = speed.max(0.0)
+            * if final_target {
+                (final_distance / (arrival * 2.5)).clamp(0.25, 1.0)
+            } else {
+                1.0
+            };
+        let target = normalized(delta).map(|v| v * speed);
+        let baseline = if length_squared(self.velocity) > 1.0e-4 {
+            self.velocity
+        } else {
+            native
+        };
+        self.velocity = std::array::from_fn(|axis| {
+            let weight = if axis == 1 { 0.12 } else { 0.16 };
+            baseline[axis] + weight * (target[axis] - baseline[axis])
+        });
+        self.velocity
+    }
+
+    fn rotation(&mut self, yaw: f32, pitch: f32) -> (f32, f32) {
+        if length_squared(self.velocity) < 1.0e-4 {
+            return (yaw, pitch);
+        }
+        let horizontal = horizontal(self.velocity);
+        let yaw = if length_squared(horizontal) > 1.0e-4 {
+            let heading = normalized(horizontal);
+            self.direction = if length_squared(self.direction) < 1.0e-4 {
+                heading
+            } else {
+                normalized(add(
+                    self.direction.map(|v| v * 0.84),
+                    heading.map(|v| v * 0.16),
+                ))
+            };
+            angle_step(
+                yaw,
+                -self.direction[0].atan2(self.direction[2]).to_degrees() as f32,
+                7.0,
+            )
+        } else {
+            yaw
+        };
+        let desired_pitch = -self.velocity[1]
+            .atan2(self.velocity[0].hypot(self.velocity[2]))
+            .to_degrees() as f32;
+        (yaw, angle_step(pitch, desired_pitch, 4.0))
+    }
+}
+
+fn move_toward(world: World<'_>, mob: Entity<'_>, view: EntityView, at: [f64; 3], speed: f64) {
+    let waypoint = crate::flight_route::waypoint(world, mob, view.position, at, true);
+    execute_movement(world, mob, view, waypoint, at, speed, true);
 }
 
 fn move_direct(world: World<'_>, mob: Entity<'_>, view: EntityView, at: [f64; 3], speed: f64) {
-    let delta = offset(at, view.position);
-    let distance = length_squared(delta).sqrt();
-    let desired = unit(delta).map(|v| v * speed.min(distance));
-    let motion = if mob
-        .body()
-        .is_some_and(|body| clear_body(world, body, desired))
-    {
-        desired
-    } else {
-        crate::flight_route::blocked(mob.id());
-        [0.0; 3]
-    };
+    crate::flight_route::forget(mob.id());
+    execute_movement(world, mob, view, at, at, speed, false);
+}
+
+fn idle_movement(world: World<'_>, mob: Entity<'_>, body: EntityBody) {
+    let motion = with_motion(mob.id(), FlightMotion::idle);
+    if !crate::flight_route::swarm_segment_clear(world, body, motion) {
+        stop_motion(mob);
+        return;
+    }
     mob.change(&EntityChange {
         mask: SET_MOTION,
         motion,
         ..EntityChange::default()
     });
+}
+
+fn execute_movement(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+    waypoint: [f64; 3],
+    target: [f64; 3],
+    speed: f64,
+    routed: bool,
+) {
+    let Some(body) = mob.body() else {
+        stop_motion(mob);
+        return;
+    };
+    let arrival = arrival_distance(body);
+    let distance = length_squared(offset(target, view.position)).sqrt();
+    if distance <= arrival {
+        crate::flight_route::forget(mob.id());
+        idle_movement(world, mob, body);
+        return;
+    }
+    let delta = look_ahead(offset(waypoint, view.position));
+    if length_squared(delta) < 0.01 || !crate::flight_route::swarm_segment_clear(world, body, delta)
+    {
+        if routed && length_squared(delta) >= 0.01 {
+            crate::flight_route::blocked(mob.id());
+        }
+        idle_movement(world, mob, body);
+        return;
+    }
+    let motion = with_motion(mob.id(), |state| {
+        state.steer(
+            view.motion,
+            delta,
+            speed,
+            distance,
+            arrival,
+            waypoint == target,
+        )
+    });
+    // The native carrier can drift sideways while steering; check the actual
+    // smoothed velocity too, rather than crossing a corner on the clear ray.
+    if !crate::flight_route::swarm_segment_clear(world, body, motion) {
+        if routed {
+            crate::flight_route::blocked(mob.id());
+        }
+        stop_motion(mob);
+        return;
+    }
+    let (yaw, pitch) = with_motion(mob.id(), |state| state.rotation(view.yaw, view.pitch));
+    mob.change(&EntityChange {
+        mask: SET_MOTION | SET_YAW | SET_BODY_YAW,
+        motion,
+        yaw,
+        body_yaw: yaw,
+        ..EntityChange::default()
+    });
+    mob.set_pitch(pitch);
 }
 
 fn inflated_body(body: EntityBody, radius: f64) -> ([f64; 3], [f64; 3]) {
@@ -1123,8 +1289,10 @@ fn tick_fight(
                 return;
             };
             let difference = offset(target.center, center);
+            let mut view = view;
             let mut curve = curve.unwrap_or_else(|| {
                 stop_motion(mob);
+                view.motion = [0.0; 3];
                 start_clip(world, mob, f, "attack2", now + DIVE_CLIP_TICKS, None);
                 DiveCurve::new(difference, look)
             });
@@ -1263,21 +1431,11 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     let distance = length_squared(offset(course.at, view.position)).sqrt();
+    let arrival = mob.body().map_or(1.0, arrival_distance);
     if phase == goal_phase::CONTINUE {
-        return course.until > now && distance > ARRIVAL && (leash.is_none() || course.returning);
+        return course.until > now && distance > arrival && (leash.is_none() || course.returning);
     }
-    if phase != goal_phase::TICK || distance <= ARRIVAL {
-        return false;
-    }
-    let waypoint = crate::flight_route::waypoint(world, mob, view.position, course.at, true);
-    let delta = offset(waypoint, view.position);
-    let distance = length_squared(delta).sqrt();
-    if distance < 1.0e-5 {
-        mob.change(&EntityChange {
-            mask: SET_MOTION,
-            motion: [0.0; 3],
-            ..EntityChange::default()
-        });
+    if phase != goal_phase::TICK || distance <= arrival {
         return false;
     }
     let speed = if course.returning {
@@ -1288,34 +1446,8 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             Member::Winged => 0.43,
             Member::Whettled => 0.38,
         }
-    } * (distance / (ARRIVAL * 2.5)).clamp(0.25, 1.0);
-    let motion = std::array::from_fn(|axis| {
-        let weight = if axis == 1 { 0.12 } else { 0.16 };
-        view.motion[axis] + weight * (delta[axis] * speed / distance - view.motion[axis])
-    });
-    if !mob
-        .body()
-        .is_some_and(|body| clear_body(world, body, motion))
-    {
-        crate::flight_route::blocked(mob.id());
-        mob.change(&EntityChange {
-            mask: SET_MOTION,
-            motion: [0.0; 3],
-            ..EntityChange::default()
-        });
-        return false;
-    }
-    let heading = -motion[0].atan2(motion[2]).to_degrees() as f32;
-    let turn = (heading - view.yaw + 180.0).rem_euclid(360.0) - 180.0;
-    let yaw = view.yaw + turn.clamp(-7.0, 7.0);
-    mob.change(&EntityChange {
-        mask: SET_MOTION | SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
-        motion,
-        yaw,
-        body_yaw: yaw,
-        head_yaw: yaw,
-        ..EntityChange::default()
-    });
+    };
+    move_toward(world, mob, view, course.at, speed);
     true
 }
 
@@ -1368,6 +1500,75 @@ fn destination(world: World<'_>, mob: Entity<'_>, from: [f64; 3], yaw: f32) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn assert_vec_close(actual: [f64; 3], expected: [f64; 3]) {
+        for (a, b) in actual.into_iter().zip(expected) {
+            assert!((a - b).abs() < 1.0e-9, "{actual:?} != {expected:?}");
+        }
+    }
+
+    #[test]
+    fn flight_smoothing_retains_velocity_and_brakes_with_released_weights() {
+        let mut motion = FlightMotion::default();
+        assert_vec_close(
+            motion.steer([0.0; 3], [1.0, 0.0, 0.0], 1.5, 10.0, 1.0, true),
+            [0.24, 0.0, 0.0],
+        );
+        assert_vec_close(
+            motion.steer([9.0; 3], [0.0, 1.0, 0.0], 1.0, 10.0, 1.0, true),
+            [0.2016, 0.12, 0.0],
+        );
+        assert_vec_close(motion.idle(), [0.2016 * 0.86, 0.12 * 0.86, 0.0]);
+        motion.velocity = [0.001; 3];
+        assert_eq!(motion.idle(), [0.0; 3]);
+        assert_vec_close(
+            motion.steer([0.5, 0.0, 0.0], [1.0, 0.0, 0.0], 1.0, 1.25, 1.0, true),
+            [0.5, 0.0, 0.0],
+        );
+        let mut routed = FlightMotion::default();
+        assert_vec_close(
+            routed.steer([0.0; 3], [1.0, 0.0, 0.0], 1.0, 1.25, 1.0, false),
+            [0.16, 0.0, 0.0],
+        );
+    }
+
+    #[test]
+    fn flight_rotation_arrival_and_look_ahead_match_release() {
+        let mut state = FlightMotion {
+            velocity: [1.0, 1.0, 0.0],
+            ..FlightMotion::default()
+        };
+        assert_eq!(state.rotation(0.0, 0.0), (-7.0, -4.0));
+        assert_eq!(state.direction, [1.0, 0.0, 0.0]);
+        state.velocity = [0.0, 0.0, 1.0];
+        state.rotation(-7.0, -4.0);
+        assert_vec_close(state.direction, normalized([0.84, 0.0, 0.16]));
+        assert_eq!(angle_step(179.0, -179.0, 7.0), 181.0);
+        let body = EntityBody {
+            min: [0.0; 3],
+            max: [1.75, 2.0, 1.75],
+            ..EntityBody::default()
+        };
+        assert!((arrival_distance(body) - 1.4).abs() < 1.0e-9);
+        assert_eq!(arrival_distance(EntityBody::default()), 1.0);
+        assert_vec_close(look_ahead([6.0, 8.0, 0.0]), [2.4, 3.2, 0.0]);
+        assert_eq!(look_ahead([0.0, 1.0, 0.0]), [0.0, 1.0, 0.0]);
+    }
+
+    #[test]
+    fn clearing_combat_discards_executor_velocity_and_direction() {
+        let id = -410;
+        with_motion(id, |state| {
+            state.velocity = [1.0; 3];
+            state.direction = [1.0, 0.0, 0.0];
+        });
+        clear_combat(id, 0);
+        with_motion(id, |state| {
+            assert_eq!(state.velocity, [0.0; 3]);
+            assert_eq!(state.direction, [0.0; 3]);
+        });
+        forget(id);
+    }
 
     #[test]
     fn swarm_clearance_ignores_only_pellucida_in_shifted_body() {

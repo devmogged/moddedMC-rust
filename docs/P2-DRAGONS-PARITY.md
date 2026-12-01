@@ -312,7 +312,13 @@ the 24 active impact ticks, and the horn clip and sound wait for forward motion
 of at least 0.22 blocks/tick or a successful impact, once per charge.
 Winged tracks for eight goal ticks, commits a 21-tick dive curve using the
 released look-direction fallback at overlap, and steers only during its early
-55%; a missed dive returns to orbit. Winged and
+55%; a missed dive returns to orbit. Combat and wandering share a transient
+flight executor with the released 0.16/0.12 horizontal/vertical velocity lerp,
+0.86 idle drag, width-based arrival and final-waypoint slowdown, smoothed
+heading, and 7/4-degree yaw/pitch steps. Direct and routed movement check
+the next four blocks with swept block shapes (excluding Pellucida), plus
+the actual smoothed displacement for native carrier safety. Horn charge
+retains its locked facing. Winged and
 Whettled retreat after accepted surviving hits, using the released body-center
 direction, reverse-look fallback and direct retreat waypoint. Idle encounter
 members beyond 20 blocks return toward the nucleus. Static implementation;
