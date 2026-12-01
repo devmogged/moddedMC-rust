@@ -114,6 +114,17 @@ Do not report any tests run until their actual output is inspected.
   also clears invalid targets and checks visibility every ten phased ticks.
   The 256-entity query cap, conservative visibility filter during acquisition
   and deterministic choice instead of Java's random stream remain differences.
+  The three combat-history goals use independent consumed hit timestamps in
+  source priority order (AbstractRecruitEntity 368–371,
+  RecruitOwnerHurtByTargetGoal 22–44, RecruitHurtByTargetGoal 25–50,
+  RecruitOwnerHurtTargetGoal 22–44). Idle scans now also assist when the
+  owner attacks an eligible target. The existing CombatHistory and GameTime
+  extensions provide a common clock; history older than 100 ticks is
+  rejected to avoid reacquiring stale outgoing hits after load. A hit is
+  consumed only after target assignment succeeds, with range and visibility
+  checks and the same passive/ownership/friendly restrictions as area scans.
+  Immediate preemption of active targets, same-class ally alerts and the
+  source's longer unseen retaliation memory are not implemented.
   The default target blacklist (config 95–96) excludes creepers, ghasts,
   endermen, zombified piglins, corpses and armor stands. Ranged goals stop
   below 5 blocks, approach at squared distance 3500, drop at 4500

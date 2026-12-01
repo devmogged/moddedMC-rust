@@ -60,6 +60,7 @@ impl Mod for Recruits {
         mobs.require_extension(MobsExtension::Taming)?;
         mobs.require_extension(MobsExtension::ControlledProjectiles)?;
         mobs.require_extension(MobsExtension::ControlledProjectileHit)?;
+        mobs.require_extension(MobsExtension::CombatHistory)?;
         let entities = entities::require()?;
         for extension in [
             EntitiesExtension::Movement,
@@ -76,6 +77,7 @@ impl Mod for Recruits {
         content.require_block_material()?;
         content.require_extension(WorldExtension::CollisionShape)?;
         content.require_extension(WorldExtension::Dimension)?;
+        content.require_extension(WorldExtension::GameTime)?;
         let ai = mob_ai::require()?;
         ai.require_extension(MobAiExtension::Combat)?;
         let mob_health = mobs::require_health()?;

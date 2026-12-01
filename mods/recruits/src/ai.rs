@@ -42,6 +42,24 @@ const MAX_ATTACK_INTERVAL: u64 = 20;
 static LAST_ATTACK: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
 static DRAWS: OnceLock<Mutex<HashMap<i32, crate::ranged::Draw>>> = OnceLock::new();
 static WANDER_MEMORY: OnceLock<Mutex<HashMap<i32, WanderMemory>>> = OnceLock::new();
+static RETALIATION: OnceLock<Mutex<HashMap<i32, Retaliation>>> = OnceLock::new();
+
+// Separate event cursors for owner hurt, self hurt and owner attack, matching
+// the three upstream goal timestamps. History is transient, not saved orders.
+#[derive(Clone, Copy, Default)]
+struct Retaliation {
+    seen: [Option<(i32, i64)>; 3],
+}
+
+impl Retaliation {
+    fn pending(&self, channel: usize, event: (i32, i64), now: i64) -> bool {
+        self.seen[channel] != Some(event)
+            && event.1 >= 0
+            && now
+                .checked_sub(event.1)
+                .is_some_and(|age| (0..=100).contains(&age))
+    }
+}
 
 struct WanderMemory {
     home: [f64; 3],
@@ -100,6 +118,11 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
 
 pub fn clear(id: i32) {
     clear_draw(id);
+    if let Some(map) = RETALIATION.get() {
+        map.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
+    }
     if let Some(map) = LAST_ATTACK.get() {
         map.lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -358,41 +381,14 @@ fn nearest_target(candidates: &mut [(i32, f64)], id: i32, now: u64) -> Option<i3
     Some(candidates[(seed % pool as u64) as usize].0)
 }
 
-fn target_candidate(
-    world: World<'_>,
-    mob: Entity<'_>,
-    state: &Recruit,
-    engaged: bool,
-    now: u64,
-) -> Option<i32> {
-    let (Some(entities), Some(ai)) = (ENTITIES.get(), MOB_AI.get()) else {
+fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit, now: u64) -> Option<i32> {
+    let Some(entities) = ENTITIES.get() else {
         return None;
     };
     let center = mob.view()?.position;
 
-    // An owned recruit defends its captain and self when harmed, even in the
-    // neutral state. Passive units never retaliate or seek targets.
     if state.aggression == Aggression::Passive || state.owner.is_none() {
         return None;
-    }
-    if !engaged
-        && let Some((attacker, _)) = ai.last_hurt_by(mob)
-        && can_attack(state, world, attacker)
-        && visible_target(world, mob, attacker)
-    {
-        return Some(attacker);
-    }
-    if !engaged
-        && let Some(owner) = state.owner
-        && let Some(mobs) = MOBS.get()
-        && let Some(owner_id) = mobs.by_uuid(world, &owner)
-        && let Some(attacker) = entities
-            .with_entity(world, owner_id, |e| ai.last_hurt_by(e).map(|(id, _)| id))
-            .flatten()
-        && can_attack(state, world, attacker)
-        && visible_target(world, mob, attacker)
-    {
-        return Some(attacker);
     }
     // Source AbstractRecruitEntity.shouldAttackOnNeutral includes monsters;
     // neutral is not passive, even outside the Protect order.
@@ -414,6 +410,69 @@ fn target_candidate(
         .map(|(id, pos)| (id, distance_squared(center, pos)))
         .collect::<Vec<_>>();
     nearest_target(&mut candidates, mob.id(), now)
+}
+
+fn retaliate(world: World<'_>, mob: Entity<'_>, state: &Recruit, ai: MobAi) -> bool {
+    let (Some(mobs), Some(entities), Some(now), Some(center)) = (
+        MOBS.get(),
+        ENTITIES.get(),
+        world.game_time(),
+        mob.view().map(|v| v.position),
+    ) else {
+        return false;
+    };
+    let (owner_hurt, owner_attack) = state
+        .owner
+        .and_then(|owner| mobs.by_uuid(world, &owner))
+        .and_then(|id| {
+            entities.with_entity(world, id, |owner| {
+                if owner.flags() & ENTITY_ALIVE == 0 || mobs.game_mode(owner) == Some(3) {
+                    return (None, None);
+                }
+                (mobs.last_hurt_by_mob(owner), mobs.last_hurt_mob(owner))
+            })
+        })
+        .unwrap_or_default();
+    let memory = RETALIATION.get_or_init(|| Mutex::new(HashMap::new()));
+    let seen = memory
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&mob.id())
+        .copied()
+        .unwrap_or_default();
+    // Source priorities 2, 3 and 4: owner hurt, self hurt, owner attack.
+    for (channel, event) in [owner_hurt, mobs.last_hurt_by_mob(mob), owner_attack]
+        .into_iter()
+        .enumerate()
+    {
+        let Some(event) = event else { continue };
+        let target = event.0;
+        if !seen.pending(channel, event, now) || !can_attack(state, world, target) {
+            continue;
+        }
+        let Some(position) = entities
+            .with_entity(world, target, |enemy| enemy.view().map(|v| v.position))
+            .flatten()
+        else {
+            continue;
+        };
+        if !within_engagement(state, distance_squared(center, position))
+            || !visible_target(world, mob, target)
+        {
+            continue;
+        }
+        if ai.set_target(world, mob, Some(target)) {
+            memory
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .entry(mob.id())
+                .or_default()
+                .seen[channel] = Some(event);
+            clear_draw(mob.id());
+            return true;
+        }
+    }
+    false
 }
 
 fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
@@ -482,7 +541,10 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
             // The release staggers scans by ID, slowing live-target scans to
             // every 60 ticks. An empty scan leaves a still-valid target alone.
             if target_scan_due(now, mob.id(), existing.is_some()) {
-                let next = target_candidate(world, mob, state, existing.is_some(), now);
+                if existing.is_none() && retaliate(world, mob, state, *ai) {
+                    return false;
+                }
+                let next = target_candidate(world, mob, state, now);
                 if let Some(next) = next
                     && Some(next) != existing
                     && ai.set_target(world, mob, Some(next))
@@ -851,6 +913,22 @@ mod tests {
         let melee = Recruit::new(Class::Recruit, [0., 64., 0.]);
         assert!(within_engagement(&melee, 32.0_f64.powi(2)));
         assert!(!within_engagement(&melee, 33.0_f64.powi(2)));
+    }
+
+    #[test]
+    fn retaliation_consumes_each_fresh_event_independently() {
+        let mut memory = Retaliation::default();
+        let hit = (42, 1000);
+        assert!(memory.pending(0, hit, 1000));
+        assert!(memory.pending(0, hit, 1100));
+        assert!(!memory.pending(0, hit, 1101));
+        assert!(!memory.pending(0, hit, 999));
+        assert!(!memory.pending(0, (42, -1), 0));
+        memory.seen[0] = Some(hit);
+        assert!(!memory.pending(0, hit, 1001));
+        assert!(memory.pending(1, hit, 1001));
+        assert!(memory.pending(2, hit, 1001));
+        assert!(memory.pending(0, (42, 1001), 1001));
     }
 
     #[test]
