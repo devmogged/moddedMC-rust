@@ -73,6 +73,10 @@ await-cmd 5 following entity data: 19f$ && data get entity @e[tag=pack6a_sunbird
 await-cmd 5 ^Test passed && execute if entity @a[name=tester,nbt={active_effects:[{id:"alexsmobs:sunbird_curse",amplifier:0b}]}]
 cmd tick unfreeze
 await-cmd 10 following entity data: 1b$ && data get entity @e[tag=pack6a_endergrade,limit=1] NoGravity
+cmd effect give tester alexsmobs:orcas_might 60 0
+await-cmd 5 ^Test passed && execute if entity @a[name=tester,nbt={active_effects:[{id:"alexsmobs:orcas_might",amplifier:0b}]}]
+cmd damage @e[tag=pack6a_orca,limit=1] 1 minecraft:player_attack by tester
+await-cmd 10 ^Test passed && execute unless entity @a[name=tester,nbt={active_effects:[{id:"alexsmobs:orcas_might",amplifier:0b}]}]
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop

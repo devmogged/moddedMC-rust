@@ -1,22 +1,24 @@
 //! Hammerhead hunting and lobster retaliation from the 1.22.9 entities.
 use super::{
-    pack6a::{LOBSTER, SHARK},
+    pack6a::{LOBSTER, ORCA, SHARK},
     random,
 };
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::World,
+    effects,
     entities::{self, Entity},
     mob_ai::{self, Goal, goal_control, goal_phase},
-    mobs, stacks,
+    mobs, stacks, tags,
 };
 
 const TARGET: u64 = 12;
 const CIRCLE: u64 = 13;
 const PINCH: u64 = 14;
+const ORCA_MELEE: u64 = 16;
 
 pub fn owns(key: u64) -> bool {
-    matches!(key, TARGET | CIRCLE | PINCH)
+    matches!(key, TARGET | CIRCLE | PINCH | ORCA_MELEE)
 }
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -24,8 +26,10 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     for (kind, key, priority, controls) in [
         (SHARK, TARGET, 1, goal_control::TARGET),
         (LOBSTER, TARGET, 1, goal_control::TARGET),
+        (ORCA, TARGET, 1, goal_control::TARGET),
         (SHARK, CIRCLE, 1, goal_control::MOVE | goal_control::LOOK),
         (LOBSTER, PINCH, 0, 0),
+        (ORCA, ORCA_MELEE, 6, goal_control::MOVE | goal_control::LOOK),
     ] {
         ai.add_goal(
             reg,
@@ -174,6 +178,34 @@ fn select_target(world: World<'_>, hunter: Entity<'_>, state: &mut State) {
     {
         return;
     }
+    if selected.is_none() && mobs.kind(hunter) == Some(ORCA) && random(200) == 0 {
+        let [x, y, z] = view.position;
+        let mut best = range;
+        if let Ok(tags) = tags::require() {
+            for id in entities.entities_matching(
+                world,
+                [x - range, y - range, z - range],
+                [x + range, y + range, z + range],
+                hunter.id(),
+                0,
+            ) {
+                let Some(Some((uuid, pos))) = entities.with_entity(world, id, |target| {
+                    let kind = mobs.kind(target).unwrap_or_else(|| target.type_id());
+                    if !tags.contains("entity_type", "alexsmobs:orca_targets", kind) {
+                        return None;
+                    }
+                    candidate(mobs, hunter, target)
+                }) else {
+                    continue;
+                };
+                let dist = distance(view.position, pos);
+                if dist < best {
+                    best = dist;
+                    selected = Some((id, uuid));
+                }
+            }
+        }
+    }
     if selected.is_none() && mobs.kind(hunter) == Some(SHARK) {
         // The four independent NearestAttackableTargetGoal rolls preserve
         // source priority and registration order for simultaneous candidates.
@@ -235,7 +267,13 @@ fn select_target(world: World<'_>, hunter: Entity<'_>, state: &mut State) {
         if ai.set_target(world, hunter, Some(id)) {
             state.target = id;
             state.uuid = uuid;
-            state.begin_circle();
+            if mobs.kind(hunter) == Some(ORCA) {
+                state.elapsed = 0;
+                state.limit = 0;
+                state.cooldown = 0;
+            } else {
+                state.begin_circle();
+            }
         }
     } else if state.target != -1 {
         if ai.target(hunter) == Some(state.target) {
@@ -333,6 +371,104 @@ fn pinch(world: World<'_>, lobster: Entity<'_>, state: &mut State) {
     }
 }
 
+// EntityOrca's bite and tail swing inflict damage on animation ticks 4 and 6.
+// shortcut: the separate breach goal still needs its own jump state.
+fn orca_melee(world: World<'_>, orca: Entity<'_>, state: &mut State) {
+    let (Ok(ai), Ok(entities), Some(view), Some(body), Some(pos)) = (
+        mob_ai::require(),
+        entities::require(),
+        orca.view(),
+        orca.body(),
+        active_target(world, orca, *state),
+    ) else {
+        return;
+    };
+    state.cooldown = state.cooldown.saturating_sub(1);
+    ai.look_at(orca, pos);
+    ai.walk_to(orca, pos, 1.2);
+    entities.with_entity(world, state.target, |target| {
+        let Some(target_body) = target.body() else {
+            return;
+        };
+        if target
+            .view()
+            .is_some_and(|v| v.kind & entities::ENTITY_PLAYER != 0)
+        {
+            target.remove_effect("alexsmobs:orcas_might");
+        }
+        let range = body.max[0] - body.min[0] + target_body.max[0] - target_body.min[0] + 2.0;
+        let near = distance(view.position, pos) < range;
+        if state.limit == 0 && state.cooldown == 0 && near {
+            let water = world
+                .fluid_id(Pos {
+                    x: view.position[0].floor() as i32,
+                    y: view.position[1].floor() as i32,
+                    z: view.position[2].floor() as i32,
+                })
+                .is_some_and(|id| {
+                    matches!(id.as_str(), "minecraft:water" | "minecraft:flowing_water")
+                });
+            state.limit = if water && random(2) == 0 { 20 } else { 8 };
+            state.elapsed = 0;
+            state.cooldown = 20;
+        }
+        if state.limit == 0 {
+            return;
+        }
+        let tail = state.limit == 20;
+        if near && state.elapsed == if tail { 6 } else { 4 } {
+            let mut damage = orca
+                .attribute_value("minecraft:attack_damage")
+                .unwrap_or(10.0)
+                .trunc() as f32;
+            if matches!(target.type_id(), "minecraft:drowned" | "minecraft:guardian") {
+                damage *= 2.0;
+            }
+            if ai.attack(world, orca, state.target, damage)
+                && let Ok(effects) = effects::require()
+            {
+                effects.play_sound(
+                    world,
+                    view.position,
+                    "minecraft:entity.dolphin.attack",
+                    effects::SOUND_NEUTRAL,
+                    1.0,
+                    1.0,
+                );
+            }
+            if tail && let Some(target_view) = target.view() {
+                let yaw = f64::from(view.yaw).to_radians();
+                let resistance = target
+                    .attribute_value("minecraft:knockback_resistance")
+                    .unwrap_or(0.0)
+                    .clamp(0.0, 1.0);
+                let lift = (1.0
+                    - orca
+                        .attribute_value("minecraft:knockback_resistance")
+                        .unwrap_or(0.0))
+                .clamp(0.0, 1.0)
+                    * 0.4;
+                let strength = 1.0 - resistance;
+                let motion = [
+                    target_view.motion[0] * 0.5 - yaw.sin() * strength,
+                    target_view.motion[1] + lift,
+                    target_view.motion[2] * 0.5 + yaw.cos() * strength,
+                ];
+                target.change(&entities::EntityChange {
+                    mask: entities::SET_MOTION,
+                    motion,
+                    ..Default::default()
+                });
+            }
+        }
+        state.elapsed += 1;
+        if state.elapsed >= state.limit {
+            state.elapsed = 0;
+            state.limit = 0;
+        }
+    });
+}
+
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let Ok(mobs) = mobs::require() else {
         return false;
@@ -340,7 +476,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let mut state = State::read(mobs, mob);
     match (key, phase) {
         (TARGET | PINCH, goal_phase::CAN_START | goal_phase::CONTINUE) => return true,
-        (CIRCLE, goal_phase::CAN_START | goal_phase::CONTINUE) => {
+        (CIRCLE | ORCA_MELEE, goal_phase::CAN_START | goal_phase::CONTINUE) => {
             return active_target(world, mob, state).is_some();
         }
         (TARGET, goal_phase::TICK) => select_target(world, mob, &mut state),
@@ -357,6 +493,12 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             }
         }
         (PINCH, goal_phase::TICK) => pinch(world, mob, &mut state),
+        (ORCA_MELEE, goal_phase::TICK) => orca_melee(world, mob, &mut state),
+        (ORCA_MELEE, goal_phase::STOP) => {
+            if let Ok(ai) = mob_ai::require() {
+                ai.stop(mob);
+            }
+        }
         _ => return false,
     }
     state.save(mobs, mob);
