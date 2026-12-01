@@ -151,6 +151,20 @@ single-tank states and sided access with guarded NBT updates. The full-package
 scenario passed capacity, bidirectional water flow, restart and pumped lava
 burning (600 mB consumed, 400 mB retained). No additional states.
 
+W1 liquid burner configuration: the released `liquid_blaze_burner` settings
+now load `liquid_blaze_burner_max_liquid_capacity` (default 1000 mB, minimum
+100 mB) and `liquid_blaze_burner_max_heat_capacity` (default 10,000 ticks,
+minimum zero). Bucket insertion requires 1000 mB of free capacity and a
+matching fluid; it never partially drains a bucket. Existing saved fluid is
+retained if an operator later lowers the configured capacity. The focused
+Create Additions suite passes 80 tests and strict Clippy. The fresh/restart
+scenario `ws4-createaddition-liquid-burner-config.txt` passed with a 2500 mB
+capacity and zero heat threshold: two buckets produced 1900 mB after the
+first 100 mB burn, and both fluid and remaining burn time survived restart.
+Full root formatting, Clippy and test gates also passed after rebase. Artifact
+SHA-256 `8DB664520B63F8AC56DEC2C4C6250B0DE0844C0CE6EB87753171A56AFDDA0587`;
+scenario log `run/additions-liquid-burner-config-20261202-v5/scenario.log`.
+
 W1 Tesla discharge: full chainmail protects any living entity (#316). The
 original loud and periodic quiet zap sound packets passed the full-package
 fresh/restart scenario along with damage, energy and powered-state decay.
