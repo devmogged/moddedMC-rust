@@ -3,6 +3,7 @@ mod desert;
 mod eggs;
 mod equipment;
 mod food;
+mod pack2;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     commands::{self, Argument, Node},
@@ -371,6 +372,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
+    if pack2::owns(check.kind) {
+        return pack2::spawn_rule(world, check);
+    }
     if matches!(check.kind, desert::ROADRUNNER | desert::RATTLESNAKE) {
         return desert::spawn_rule(world, check);
     }
@@ -390,6 +394,7 @@ impl Mod for AlexsMobs {
         eggs::require()?;
         food::require()?;
         equipment::require()?;
+        pack2::require()?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::NaturalSpawns)?;
         mobs.require_extension(MobsExtension::Taming)?;
@@ -461,6 +466,7 @@ impl Mod for AlexsMobs {
         }
         let ai = mob_ai::require().map_err(missing)?;
         ai.on_goal(goal)?;
+        pack2::register(reg)?;
         desert::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
@@ -489,7 +495,7 @@ impl Mod for AlexsMobs {
                 .on_damage_accepted(reg, kind, hurt)?;
         }
         let mut nodes = Vec::new();
-        for (index, species) in ["gazelle", "roadrunner", "rattlesnake"]
+        for (index, species) in ["gazelle", "roadrunner", "rattlesnake", "crocodile", "mimic_octopus", "grizzly_bear", "raccoon", "crow"]
             .into_iter()
             .enumerate()
         {
@@ -527,6 +533,11 @@ impl Mod for AlexsMobs {
             1 => (GAZELLE, "Gazelle"),
             2 => (desert::ROADRUNNER, "Roadrunner"),
             3 => (desert::RATTLESNAKE, "Rattlesnake"),
+            4 => (pack2::CROCODILE, "Crocodile"),
+            5 => (pack2::OCTOPUS, "Mimic Octopus"),
+            6 => (pack2::BEAR, "Grizzly Bear"),
+            7 => (pack2::RACCOON, "Raccoon"),
+            8 => (pack2::CROW, "Crow"),
             _ => return 0,
         };
         let (Ok(commands), Ok(content), Ok(mobs)) =
