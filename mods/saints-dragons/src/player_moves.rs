@@ -245,10 +245,9 @@ pub fn tick(world: World<'_>, now: u64) {
                 }
                 if view.on_ground {
                     stop_flight(player, s);
-                    landing = s
-                        .peak
-                        .take()
-                        .is_some_and(|peak| peak - view.position[1] >= 4.0);
+                    landing = s.peak.take().is_some_and(|peak| {
+                        peak - view.position[1] >= crate::config::dragonlord_landing().minimum_drop
+                    });
                 } else {
                     if s.flight {
                         player.set_player_fall_flying(true);
@@ -617,23 +616,25 @@ fn shockwave(world: World<'_>, player: Entity<'_>, at: [f64; 3]) {
     let Some(entities) = crate::ENTITIES.get() else {
         return;
     };
+    let settings = crate::config::dragonlord_landing();
+    let radius = settings.radius;
     for id in entities.entities_in(
         world,
-        [at[0] - 7.5, at[1] - 5.0, at[2] - 7.5],
-        [at[0] + 7.5, at[1] + 5.0, at[2] + 7.5],
+        [at[0] - radius, at[1] - 5.0, at[2] - radius],
+        [at[0] + radius, at[1] + 5.0, at[2] + radius],
         player.id(),
     ) {
         entities.with_entity(world, id, |target| {
             let Some(view) = target.view() else { return };
             if !sword_target(player, target)
                 || (view.position[0] - at[0]).powi(2) + (view.position[2] - at[2]).powi(2)
-                    > 7.5_f64.powi(2)
+                    > radius.powi(2)
             {
                 return;
             }
-            target.hurt_by(player.id(), "minecraft:player_attack", 20.0);
+            target.hurt_by(player.id(), "minecraft:player_attack", settings.damage);
             let mut velocity = view.motion;
-            velocity[1] += 0.75;
+            velocity[1] += settings.knock_up;
             motion(target, velocity);
         });
     }

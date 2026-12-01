@@ -116,6 +116,37 @@ fn dragonlord_jump_velocity_from(root: Option<&Value>) -> f64 {
         .unwrap_or(0.85)
 }
 
+#[derive(Debug, PartialEq)]
+pub struct DragonlordLanding {
+    pub minimum_drop: f64,
+    pub radius: f64,
+    pub knock_up: f64,
+    pub damage: f32,
+}
+
+pub fn dragonlord_landing() -> DragonlordLanding {
+    dragonlord_landing_from(
+        SETTINGS
+            .get()
+            .and_then(|s| s.tools_armor.as_ref()?.get("dragonlord")),
+    )
+}
+
+fn dragonlord_landing_from(root: Option<&Value>) -> DragonlordLanding {
+    let decimal = |key: &str, default: f64, max: f64| {
+        root.and_then(|root| root.get(key))
+            .and_then(|v| v.as_float().or_else(|| v.as_integer().map(|n| n as f64)))
+            .filter(|v| (0.0..=max).contains(v))
+            .unwrap_or(default)
+    };
+    DragonlordLanding {
+        minimum_drop: decimal("dragonlordLandingMinimumDrop", 4.0, 1000.0),
+        radius: decimal("dragonlordLandingShockwaveRadius", 7.5, 100.0),
+        knock_up: decimal("dragonlordLandingKnockUpStrength", 0.75, 100.0),
+        damage: decimal("dragonlordLandingImpactDamage", 20.0, 100000.0) as f32,
+    }
+}
+
 fn fissure_settings_from(root: Option<&Value>) -> Option<(f32, f64, u32)> {
     if !boolean(root, "dragonlordLavaFissureEnabled", true) {
         return None;
@@ -167,6 +198,29 @@ fn spawn_settings_from(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dragonlord_landing_uses_released_configuration() {
+        assert_eq!(
+            dragonlord_landing_from(None),
+            DragonlordLanding {
+                minimum_drop: 4.0,
+                radius: 7.5,
+                knock_up: 0.75,
+                damage: 20.0
+            }
+        );
+        let root: Value = toml::from_str("dragonlordLandingMinimumDrop = 0\ndragonlordLandingShockwaveRadius = 12.5\ndragonlordLandingKnockUpStrength = 2\ndragonlordLandingImpactDamage = 100001").unwrap();
+        assert_eq!(
+            dragonlord_landing_from(Some(&root)),
+            DragonlordLanding {
+                minimum_drop: 0.0,
+                radius: 12.5,
+                knock_up: 2.0,
+                damage: 20.0
+            }
+        );
+    }
 
     #[test]
     fn dragonlord_flight_enabled_by_default_and_can_be_disabled() {
