@@ -33,6 +33,8 @@ pub struct Cart {
     pub steering: f32,
     pub horse_attached: bool,
     pub revision: u64,
+    #[serde(default)]
+    pub custom_name: Option<String>,
 }
 
 impl Cart {
@@ -50,6 +52,7 @@ impl Cart {
             steering: 0.0,
             horse_attached: false,
             revision: 0,
+            custom_name: None,
         };
         (owner != [0; 16] && yaw.is_finite()).then_some(cart)
     }
@@ -66,6 +69,7 @@ impl Cart {
             && self.steering.is_finite()
             && (-30.0..=30.0).contains(&self.steering)
             && (self.kind == CartKind::SmallHorse || !self.horse_attached)
+            && valid_custom_name(self.custom_name.as_deref())
     }
 
     pub const fn max_health(&self) -> f32 {
@@ -329,6 +333,8 @@ pub struct Machine {
     pub unmanned_ticks: u8,
     #[serde(default)]
     pub last_operator: Option<[u8; 16]>,
+    #[serde(default)]
+    pub custom_name: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -385,6 +391,7 @@ impl Machine {
             triggering: false,
             unmanned_ticks: 0,
             last_operator: None,
+            custom_name: None,
         })
     }
 
@@ -422,6 +429,7 @@ impl Machine {
             || !self.speed.is_finite()
             || self.speed.abs() > self.max_speed()
             || self.unmanned_ticks > 20
+            || !valid_custom_name(self.custom_name.as_deref())
             || self
                 .last_operator
                 .is_some_and(|operator| operator == [0; 16])
@@ -886,6 +894,12 @@ impl Machine {
         }
         repaired
     }
+}
+
+fn valid_custom_name(name: Option<&str>) -> bool {
+    name.is_none_or(|name| {
+        name.len() <= 4096 && serde_json::from_str::<serde_json::Value>(name).is_ok()
+    })
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

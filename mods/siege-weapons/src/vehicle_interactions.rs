@@ -147,16 +147,64 @@ fn debit_one(bytes: &[u8]) -> Option<Vec<u8>> {
     }
 }
 
+fn name_component(value: &Value, depth: u8) -> Option<serde_json::Value> {
+    if depth > 32 {
+        return None;
+    }
+    Some(match value {
+        Value::String(text) => serde_json::Value::String(text.clone()),
+        Value::Compound(fields) => {
+            let mut result = serde_json::Map::new();
+            for (key, value) in fields {
+                let child = match (key.as_str(), value) {
+                    (
+                        "bold" | "italic" | "underlined" | "strikethrough" | "obfuscated",
+                        Value::Byte(flag),
+                    ) => serde_json::Value::Bool(*flag != 0),
+                    _ => name_component(value, depth + 1)?,
+                };
+                result.insert(key.clone(), child);
+            }
+            serde_json::Value::Object(result)
+        }
+        Value::List(values) => serde_json::Value::Array(
+            values
+                .iter()
+                .map(|v| name_component(v, depth + 1))
+                .collect::<Option<Vec<_>>>()?,
+        ),
+        Value::Byte(n) => serde_json::json!(n),
+        Value::Short(n) => serde_json::json!(n),
+        Value::Int(n) => serde_json::json!(n),
+        Value::Long(n) => serde_json::json!(n),
+        Value::Float(n) => serde_json::json!(n),
+        Value::Double(n) => serde_json::json!(n),
+        _ => return None,
+    })
+}
+
+fn tag_name(bytes: &[u8]) -> Option<String> {
+    let tag: BTreeMap<String, Value> = fastnbt::from_bytes(bytes).ok()?;
+    let Value::Compound(components) = tag.get("components")? else {
+        return None;
+    };
+    let value = components.get("minecraft:custom_name")?;
+    if !matches!(
+        value,
+        Value::String(_) | Value::Compound(_) | Value::List(_)
+    ) {
+        return None;
+    }
+    let name = serde_json::to_string(&name_component(value, 0)?).ok()?;
+    (name.len() <= 4096).then_some(name)
+}
+
 pub(super) fn use_vehicle(ctx: &mut UseMob<'_>) -> UseResult {
     let (Some(runtime), Some(player), Some(actor)) = (RUNTIME.get().copied(), ctx.player, ctx.mob)
     else {
         return UseResult::Pass;
     };
-    // The release checks the selected main-hand item even when an offhand
-    // interaction packet arrives. Let an empty/offhand click follow mounting.
-    if !ctx.main_hand {
-        return UseResult::Pass;
-    }
+    // The release always checks the selected main-hand item.
     let Some(slot) = player.player_selected_slot().filter(|slot| *slot < 9) else {
         return UseResult::Pass;
     };
@@ -165,11 +213,12 @@ pub(super) fn use_vehicle(ctx: &mut UseMob<'_>) -> UseResult {
     };
     let ammo = ammunition(&item);
     let repair = item == "minecraft:iron_nugget" || item == REPAIR_KIT;
-    if ammo.is_none() && !repair {
+    let rename = item == "minecraft:name_tag";
+    if ammo.is_none() && !repair && !rename {
         return UseResult::Pass;
     }
     let (Some(held), Some(expected), Some(uuid), Some(view)) = (
-        ctx.stack.read(),
+        player.player_inventory_stack(slot),
         runtime.apis.actors.data(actor),
         runtime.apis.mobs.uuid(actor),
         actor.view(),
@@ -178,6 +227,17 @@ pub(super) fn use_vehicle(ctx: &mut UseMob<'_>) -> UseResult {
     };
     let Ok(mut data) = serde_json::from_slice::<ActorData>(&expected) else {
         return UseResult::Pass;
+    };
+    if ctx.main_hand && ctx.stack.read().as_deref() != Some(held.as_slice()) {
+        return UseResult::Fail;
+    }
+    let name = if rename {
+        let Some(name) = tag_name(&held) else {
+            return UseResult::Pass;
+        };
+        Some(name)
+    } else {
+        None
     };
     let key = uuid_key(&uuid);
     if let ActorData::Machine(machine) = &mut data
@@ -201,8 +261,12 @@ pub(super) fn use_vehicle(ctx: &mut UseMob<'_>) -> UseResult {
     }
     let mut loaded = None;
     let changed = match &mut data {
-        ActorData::Machine(machine) if machine.validate() => {
-            if let Some(ammo) = ammo {
+        ActorData::Machine(machine) if machine.validate() && machine.health > 0.0 => {
+            if let Some(name) = &name {
+                machine.custom_name = Some(name.clone());
+                machine.revision = machine.revision.saturating_add(1);
+                true
+            } else if let Some(ammo) = ammo {
                 if machine.load_ammunition(ammo) {
                     loaded = Some(machine.kind());
                     true
@@ -214,9 +278,17 @@ pub(super) fn use_vehicle(ctx: &mut UseMob<'_>) -> UseResult {
                 machine.repair(amount) > 0
             }
         }
-        ActorData::Cart(cart) if repair => {
-            let amount = (cart.max_health() * 0.05) as u32 + rand::random_range(0..5);
-            cart.repair(amount)
+        ActorData::Cart(cart) if cart.validate() && cart.health > 0.0 => {
+            if let Some(name) = &name {
+                cart.custom_name = Some(name.clone());
+                cart.revision = cart.revision.saturating_add(1);
+                true
+            } else if repair {
+                let amount = (cart.max_health() * 0.05) as u32 + rand::random_range(0..5);
+                cart.repair(amount)
+            } else {
+                false
+            }
         }
         _ => false,
     };
@@ -229,7 +301,7 @@ pub(super) fn use_vehicle(ctx: &mut UseMob<'_>) -> UseResult {
     // The source consumes ammunition even for creative players, while repair
     // exempts creative players from both debits.
     let mut owned = Vec::new();
-    if !repair || !ctx.creative {
+    if (!repair && !rename) || !ctx.creative {
         let Some(after) = debit_one(&held) else {
             return UseResult::Fail;
         };
@@ -284,12 +356,27 @@ pub(super) fn use_vehicle(ctx: &mut UseMob<'_>) -> UseResult {
         let (sound, volume) = audio::loaded(kind);
         play_sound(runtime, ctx.world, view.position, sound, volume);
     }
+    if let Some(name) = name {
+        let _ = actor.set_custom_name(&name);
+    }
     UseResult::Consume
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn name_tags_preserve_text_and_boolean_style() {
+        let stack = fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": "minecraft:name_tag", "count": 1i32,
+            "components": {"minecraft:custom_name": {"text": "Ram", "bold": 1i8}}
+        }))
+        .unwrap();
+        let name: serde_json::Value = serde_json::from_str(&tag_name(&stack).unwrap()).unwrap();
+        assert_eq!(name, serde_json::json!({"text": "Ram", "bold": true}));
+        assert!(tag_name(&debit_one(&stack).unwrap()).is_none());
+    }
 
     #[test]
     fn weapon_seats_match_release_local_offsets() {

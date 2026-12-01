@@ -145,6 +145,7 @@ impl Mod for SiegeWeapons {
             EntitiesExtension::MayBuild,
             EntitiesExtension::Damage,
             EntitiesExtension::PlayerInventory,
+            EntitiesExtension::EntityEvents,
         ] {
             entities.require_extension(extension)?;
         }
@@ -382,6 +383,9 @@ fn on_actor(event: Event<'_>) -> bool {
                         }
                         machine.apply_health_config(runtime.config);
                         vehicle_interactions::configure_machine_seat(event.actor, &machine);
+                        if let Some(name) = &machine.custom_name {
+                            let _ = event.actor.entity.set_custom_name(name);
+                        }
                         let record = MachineRecord {
                             dimension,
                             position,
@@ -617,6 +621,9 @@ fn on_actor(event: Event<'_>) -> bool {
                     }
                     if event.phase == Phase::Loaded {
                         vehicle_interactions::configure_cart_seats(event.actor, &cart);
+                        if let Some(name) = &cart.custom_name {
+                            let _ = event.actor.entity.set_custom_name(name);
+                        }
                         if cart.kind == CartKind::SmallHorse {
                             cart_inventory::loaded(event.world, event.actor.uuid);
                         }
