@@ -44,6 +44,7 @@ struct Brain {
     projectile: Option<i32>,
     next_projectile_scan: u64,
     projectile_track: ProjectileTrack,
+    movement: Option<MovementIntent>,
 }
 
 /// Per-intercept tracking, reset when the bullet or tactical mode changes.
@@ -152,6 +153,64 @@ enum Phase {
     Egress,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MovementMode {
+    Combat(i32, Phase),
+    Projectile(i32, bool),
+}
+
+impl MovementMode {
+    fn refresh_ticks(self) -> u64 {
+        match self {
+            Self::Combat(_, Phase::Orbit) => 8,
+            Self::Combat(_, Phase::Stage | Phase::Egress) => 5,
+            Self::Combat(_, Phase::Dive) => 2,
+            Self::Projectile(_, false) => 5,
+            Self::Projectile(_, true) => 0,
+        }
+    }
+
+    fn retarget_distance_squared(self) -> f64 {
+        match self {
+            Self::Combat(..) => 16.0,
+            Self::Projectile(..) => 9.0,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct MovementIntent {
+    mode: MovementMode,
+    waypoint: Point,
+    refresh_at: u64,
+}
+
+/// Refresh the Java tactical intent independently of the asynchronous planner.
+/// The returned waypoint remains stable between intent updates.
+fn movement_intent(
+    last: &mut Option<MovementIntent>,
+    mode: MovementMode,
+    waypoint: Point,
+    now: u64,
+    pathing: bool,
+) -> (Point, bool) {
+    let changed = last.is_none_or(|intent| intent.mode != mode);
+    if changed
+        || !pathing
+        || last.is_some_and(|intent| {
+            now >= intent.refresh_at
+                || distance2(intent.waypoint, waypoint) >= mode.retarget_distance_squared()
+        })
+    {
+        *last = Some(MovementIntent {
+            mode,
+            waypoint,
+            refresh_at: now + mode.refresh_ticks(),
+        });
+    }
+    (last.map_or(waypoint, |intent| intent.waypoint), changed)
+}
+
 struct Run {
     phase: Phase,
     start: u64,
@@ -189,16 +248,22 @@ pub fn debug_snapshot(mob: Entity<'_>) -> serde_json::Value {
         return serde_json::Value::Null;
     };
     let now = moddedmc_api::tick_count();
-    let run = brain
-        .group
-        .and_then(|key| state.groups.get(&key))
-        .and_then(|group| group.runs.get(&mob.id()));
     serde_json::json!({
         "ability":brain.bite.map(|_|"bite"),"age":brain.bite.map(|bite| now.saturating_sub(bite.start)),
         "cooldowns":{"bite":brain.ready.saturating_sub(now),"teleport":brain.teleport_ready.saturating_sub(now)},
         "decision":brain.next_scan.saturating_sub(now),"projectile":brain.projectile,
         "projectile_lead":brain.projectile_track.lead,
-        "phase":run.map(|r| format!("{:?}",r.phase))
+        "phase":brain.movement.and_then(|m| match m.mode {
+            MovementMode::Combat(_, phase) => Some(format!("{phase:?}")),
+            _ => None,
+        }),
+        "move_refresh":brain.movement.map(|m| m.refresh_at.saturating_sub(now)),
+        "waypoint":brain.movement.map(|m| m.waypoint),
+        "projectile_route":brain.movement.map_or("none", |m| match m.mode {
+            MovementMode::Projectile(_, true) => "tracking",
+            MovementMode::Projectile(_, false) => "pathing",
+            _ => "none",
+        })
     })
 }
 
@@ -964,12 +1029,32 @@ fn fly(world: World<'_>, mob: Entity<'_>, at: Point, target: Point, speed: f64) 
 }
 
 fn stop_flight(mob: Entity<'_>) {
+    brain(mob.id(), |b| b.movement = None);
     crate::flight_route::forget(mob.id());
     mob.change(&EntityChange {
         mask: SET_MOTION,
         motion: [0.0; 3],
         ..Default::default()
     });
+}
+
+fn tactical_fly(
+    world: World<'_>,
+    mob: Entity<'_>,
+    at: Point,
+    mode: MovementMode,
+    target: Point,
+    speed: f64,
+    now: u64,
+) {
+    let pathing = crate::flight_route::is_pathing(mob.id(), at);
+    let (waypoint, changed) = brain(mob.id(), |b| {
+        movement_intent(&mut b.movement, mode, target, now, pathing)
+    });
+    if changed {
+        crate::flight_route::forget(mob.id());
+    }
+    fly(world, mob, at, waypoint, speed);
 }
 
 fn start_bite(world: World<'_>, mob: Entity<'_>, now: u64) -> bool {
@@ -1103,6 +1188,10 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         goal_phase::START => {
             ai.stop(mob);
             mobs.set_no_gravity(mob, true);
+            brain(mob.id(), |b| {
+                b.movement = None;
+                b.projectile_track = ProjectileTrack::default();
+            });
             false
         }
         goal_phase::STOP => {
@@ -1152,7 +1241,22 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                                 flight_speed * 1.35,
                             )
                         });
-                        fly(world, mob, view.position, intercept, flight_speed * 1.35);
+                        let tracking = visible(
+                            world,
+                            mob,
+                            flight::add(view.position, [0.0, mob.eye_height().unwrap_or(0.6), 0.0]),
+                            center,
+                        );
+                        tactical_fly(
+                            world,
+                            mob,
+                            view.position,
+                            MovementMode::Projectile(id, tracking),
+                            intercept,
+                            flight_speed * 1.35,
+                            now,
+                        );
+                        ai.look_at(mob, center);
                     }
                 } else {
                     brain(mob.id(), |b| {
@@ -1246,7 +1350,15 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 Phase::Dive => 1.4,
                 Phase::Egress => 1.3,
             };
-            fly(world, mob, view.position, waypoint, flight_speed * speed);
+            tactical_fly(
+                world,
+                mob,
+                view.position,
+                MovementMode::Combat(id, mode),
+                waypoint,
+                flight_speed * speed,
+                now,
+            );
             ai.look_at(mob, center);
             false
         }
@@ -1364,6 +1476,64 @@ mod tests {
         assert_eq!(point, [0.0, 20.0, 0.0]);
         track.predict(2, [0.0, 0.1, 0.0], [0.0; 3], [0.0; 3], 1.0);
         assert_eq!(track.lead, 1.5);
+    }
+    #[test]
+    fn tactical_intent_refreshes_at_phase_cadence_and_on_route_or_target_change() {
+        let mut intent = None;
+        let zero = [0.0; 3];
+        let near = [1.0, 0.0, 0.0];
+        for (phase, interval) in [
+            (Phase::Orbit, 8),
+            (Phase::Stage, 5),
+            (Phase::Dive, 2),
+            (Phase::Egress, 5),
+        ] {
+            let mode = MovementMode::Combat(7, phase);
+            assert_eq!(
+                movement_intent(&mut intent, mode, zero, 10, true),
+                (zero, true)
+            );
+            assert_eq!(
+                movement_intent(&mut intent, mode, near, 10 + interval - 1, true),
+                (zero, false)
+            );
+            assert_eq!(
+                movement_intent(&mut intent, mode, near, 10 + interval, true),
+                (near, false)
+            );
+        }
+        let mode = MovementMode::Combat(7, Phase::Egress);
+        assert_eq!(
+            movement_intent(&mut intent, mode, [5.0, 0.0, 0.0], 16, true).0,
+            [5.0, 0.0, 0.0]
+        );
+        assert_eq!(movement_intent(&mut intent, mode, zero, 17, false).0, zero);
+        assert!(
+            movement_intent(
+                &mut intent,
+                MovementMode::Combat(8, Phase::Egress),
+                zero,
+                18,
+                true
+            )
+            .1
+        );
+        let blocked = MovementMode::Projectile(9, false);
+        assert!(movement_intent(&mut intent, blocked, zero, 20, true).1);
+        assert_eq!(
+            movement_intent(&mut intent, blocked, near, 24, true).0,
+            zero
+        );
+        assert_eq!(
+            movement_intent(&mut intent, blocked, [3.0, 0.0, 0.0], 24, true).0,
+            [3.0, 0.0, 0.0]
+        );
+        let tracking = MovementMode::Projectile(9, true);
+        assert!(movement_intent(&mut intent, tracking, zero, 25, true).1);
+        assert_eq!(
+            movement_intent(&mut intent, tracking, near, 26, true).0,
+            near
+        );
     }
     #[test]
     fn pincer_is_staggered_and_committed_bite_exits() {

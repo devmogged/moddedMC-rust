@@ -566,6 +566,18 @@ pub(crate) fn exhausted(id: i32, target: Point) -> bool {
     })
 }
 
+/// A pending request or a route with movement still to perform. Tactical
+/// intent refresh must not mistake an asynchronous search for a stopped path.
+pub(crate) fn is_pathing(id: i32, at: Point) -> bool {
+    let planner = PLANNER.lock().unwrap_or_else(PoisonError::into_inner);
+    planner.requests.get(&id).is_some_and(|r| {
+        r.search.is_some()
+            || r.route.as_ref().is_some_and(|p| {
+                !p.points.is_empty() || (p.reached && distance(at, r.target) > 0.8)
+            })
+    })
+}
+
 /// Water routes use the same bounded search queue, but never cross a dry route cell.
 pub fn swim_waypoint(world: World<'_>, mob: Entity<'_>, at: Point, target: Point) -> Point {
     route_waypoint(world, mob, at, target, false, true)
