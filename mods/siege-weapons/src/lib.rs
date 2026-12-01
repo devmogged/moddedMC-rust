@@ -19,7 +19,8 @@ use moddedmc_api::{
     abi::{
         BlockUpdate, ENTITY_ALIVE, ENTITY_LIVING, ENTITY_NO_PHYSICS, ENTITY_PLAYER,
         ENTITY_PUSH_IGNORED, PLAYER_INPUT_BACKWARD, PLAYER_INPUT_FORWARD, PLAYER_INPUT_JUMP,
-        PLAYER_INPUT_LEFT, PLAYER_INPUT_RIGHT, PLAYER_INPUT_SNEAK, UPDATE_ALL,
+        PLAYER_INPUT_LEFT, PLAYER_INPUT_RIGHT, PLAYER_INPUT_SNEAK, UNLOADED_STATE, UPDATE_ALL,
+        UPDATE_FROM_NEIGHBOR_SHAPES,
     },
     block_displays::{self, BlockDisplay, BlockDisplays},
     content::{self, Block, BlockMaterial, Content, State, World, WorldExtension},
@@ -117,11 +118,15 @@ impl Mod for SiegeWeapons {
         content.require_block_material()?;
         for extension in [
             WorldExtension::CollisionShape,
+            WorldExtension::CompareState,
+            WorldExtension::DescribeState,
             WorldExtension::Destroy,
             WorldExtension::Dimension,
             WorldExtension::FaceSturdy,
             WorldExtension::FluidId,
             WorldExtension::GameTime,
+            WorldExtension::MovementProperties,
+            WorldExtension::NeighborShapes,
             WorldExtension::Survival,
         ] {
             content.require_extension(extension)?;
@@ -1764,10 +1769,36 @@ fn projectile_impact(
     }
 }
 
+/// Return the same vanilla candle/campfire state with only its lit property changed.
+fn lit_fire_target(selector: &str) -> Option<String> {
+    let (name, properties) = selector.split_once('[')?;
+    let name = name.strip_prefix("minecraft:")?;
+    if !matches!(
+        name,
+        "campfire" | "soul_campfire" | "candle" | "candle_cake"
+    ) && !name.ends_with("_candle")
+        && !name.ends_with("_candle_cake")
+    {
+        return None;
+    }
+    let properties = properties.strip_suffix(']')?;
+    if !properties.split(',').any(|p| p == "lit=false")
+        || properties.split(',').any(|p| p == "waterlogged=true")
+    {
+        return None;
+    }
+    Some(selector.replace("lit=false", "lit=true"))
+}
+
 fn ignite_area(runtime: Runtime, world: World<'_>, center: Pos, radius: u8) {
-    let Some(fire) = runtime.apis.content.state("minecraft:fire[age=0]") else {
+    let Some(fire) = runtime.apis.content.state("minecraft:fire") else {
         return;
     };
+    let soul_fire = runtime.apis.content.state("minecraft:soul_fire");
+    let air_states = ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"]
+        .into_iter()
+        .filter_map(|name| runtime.apis.content.state(name))
+        .collect::<Vec<_>>();
     let radius = i32::from(radius);
     for dx in -radius..=radius {
         for dz in -radius..=radius {
@@ -1777,14 +1808,67 @@ fn ignite_area(runtime: Runtime, world: World<'_>, center: Pos, radius: u8) {
                     y: center.y + dy,
                     z: center.z + dz,
                 };
+                let mut state = [UNLOADED_STATE];
+                if !world.read(&[pos], &mut state) || state[0] == UNLOADED_STATE {
+                    continue;
+                }
+                if let Some(lit) = runtime
+                    .apis
+                    .content
+                    .describe_state(state[0])
+                    .and_then(|selector| lit_fire_target(&selector))
+                {
+                    if let Some(next) = runtime.apis.content.state(&lit) {
+                        let _ = world.compare_state(pos, state[0], next);
+                    }
+                    continue;
+                }
+                // Match the release's ordered adjacent placement search. Use
+                // native survival and neighbor-shape checks, never collision
+                // emptiness alone as permission to overwrite a block.
+                for [x, y, z] in [
+                    [0, -1, 0],
+                    [0, 1, 0],
+                    [0, 0, -1],
+                    [0, 0, 1],
+                    [-1, 0, 0],
+                    [1, 0, 0],
+                ] {
+                    let adjacent = Pos {
+                        x: pos.x + x,
+                        y: pos.y + y,
+                        z: pos.z + z,
+                    };
+                    let mut adjacent_state = [UNLOADED_STATE];
+                    if !world.read(&[adjacent], &mut adjacent_state)
+                        || !air_states.contains(&adjacent_state[0])
+                    {
+                        continue;
+                    }
+                    let next = soul_fire
+                        .filter(|&soul| world.can_survive(adjacent, soul) == Some(true))
+                        .unwrap_or(fire);
+                    if world.can_survive(adjacent, next) == Some(true)
+                        && world.write_with_neighbor_shapes(&[BlockUpdate {
+                            position: adjacent,
+                            state: next,
+                            flags: UPDATE_ALL | UPDATE_FROM_NEIGHBOR_SHAPES,
+                        }]) == 1
+                    {
+                        break;
+                    }
+                }
                 let below = Pos {
                     x: pos.x,
                     y: pos.y - 1,
                     z: pos.z,
                 };
                 if world
-                    .collision_shape(pos)
-                    .is_some_and(|shape| shape.is_empty())
+                    .block_movement_properties(pos)
+                    .is_some_and(|properties| {
+                        properties.replaceable && !properties.has_block_entity
+                    })
+                    && world.fluid_id(pos).as_deref() == Some("minecraft:empty")
                     && world.face_sturdy(below, 1)
                     && world.can_survive(pos, fire) == Some(true)
                 {
@@ -2082,6 +2166,44 @@ moddedmc_api::export_mod!(SiegeWeapons);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fire_pot_lights_dry_vanilla_fixtures_without_changing_other_properties() {
+        for (before, after) in [
+            (
+                "minecraft:campfire[facing=west,lit=false,signal_fire=true,waterlogged=false]",
+                "minecraft:campfire[facing=west,lit=true,signal_fire=true,waterlogged=false]",
+            ),
+            (
+                "minecraft:soul_campfire[lit=false,waterlogged=false]",
+                "minecraft:soul_campfire[lit=true,waterlogged=false]",
+            ),
+            (
+                "minecraft:red_candle[candles=4,lit=false,waterlogged=false]",
+                "minecraft:red_candle[candles=4,lit=true,waterlogged=false]",
+            ),
+            (
+                "minecraft:candle_cake[lit=false]",
+                "minecraft:candle_cake[lit=true]",
+            ),
+            (
+                "minecraft:blue_candle_cake[lit=false]",
+                "minecraft:blue_candle_cake[lit=true]",
+            ),
+        ] {
+            assert_eq!(lit_fire_target(before).as_deref(), Some(after));
+        }
+        for state in [
+            "minecraft:campfire[lit=false,waterlogged=true]",
+            "minecraft:candle[candles=1,lit=true,waterlogged=false]",
+            "minecraft:redstone_lamp[lit=false]",
+            "minecraft:furnace[facing=north,lit=false]",
+            "other:red_candle[lit=false]",
+            "minecraft:air",
+        ] {
+            assert!(lit_fire_target(state).is_none());
+        }
+    }
 
     #[test]
     fn machine_registry_keys_are_stable_and_distinguish_placements() {
