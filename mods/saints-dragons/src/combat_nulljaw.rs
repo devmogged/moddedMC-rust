@@ -50,7 +50,7 @@ struct Brain {
     teleport_ready: u64,
     eat_until: u64,
     projectile: Option<i32>,
-    next_projectile_scan: u64,
+    projectile_scan_cooldown: u8,
     projectile_track: ProjectileTrack,
     movement: Option<MovementIntent>,
 }
@@ -105,6 +105,25 @@ struct Bite {
 }
 
 impl Brain {
+    // NulljawShulkerBulletSensorBehaviour checks remembered threats every
+    // CORE tick. The countdown freezes while no eligible owner exists.
+    fn projectile_scan_due(&mut self, defended: bool, remembered_valid: bool) -> bool {
+        if remembered_valid && defended {
+            self.projectile_scan_cooldown = self.projectile_scan_cooldown.saturating_sub(1);
+            return false;
+        }
+        self.projectile = None;
+        if !defended {
+            return false;
+        }
+        if self.projectile_scan_cooldown > 0 {
+            self.projectile_scan_cooldown -= 1;
+            return false;
+        }
+        self.projectile_scan_cooldown = 4;
+        true
+    }
+
     fn begin_bite(&mut self, now: u64) -> bool {
         if self.bite.is_some() || now < self.ready {
             return false;
@@ -261,6 +280,7 @@ pub fn debug_snapshot(mob: Entity<'_>) -> serde_json::Value {
         "ability":brain.bite.map(|_|"bite"),"age":brain.bite.map(|bite| now.saturating_sub(bite.start)),
         "cooldowns":{"bite":brain.ready.saturating_sub(now),"teleport":brain.teleport_ready.saturating_sub(now)},
         "decision":brain.next_scan.saturating_sub(now),"projectile":brain.projectile,
+        "projectile_scan_cooldown":brain.projectile_scan_cooldown,
         "projectile_lead":brain.projectile_track.lead,
         "phase":brain.movement.and_then(|m| match m.mode {
             MovementMode::Combat(_, phase) => Some(format!("{phase:?}")),
@@ -749,6 +769,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Some(ai), Some(entities), Some(view)) = (MOB_AI.get(), ENTITIES.get(), mob.view()) else {
         return false;
     };
+    sense_projectile(world, mob, view.position);
     if !eligible(mob) {
         ai.set_target(world, mob, None);
         return false;
@@ -963,17 +984,21 @@ fn intercept_time(relative: Point, velocity: Point, speed: f64) -> f64 {
     .unwrap_or(fallback)
 }
 
-fn projectile(world: World<'_>, mob: Entity<'_>, at: Point, now: u64) -> Option<i32> {
-    let (entities, mobs) = (ENTITIES.get()?, MOBS.get()?);
-    let owner = mobs.by_uuid(world, &taming::owner(mob)?)?;
-    let (owner_at, owner_body) = entities.with_entity(world, owner, |e| {
-        (e.flags() & ENTITY_ALIVE != 0).then_some((e.view()?.position, e.body()?))
-    })??;
-    if distance2(at, owner_at) > 48.0 * 48.0 {
+fn defended_owner(world: World<'_>, mob: Entity<'_>, at: Point) -> Option<(i32, Point)> {
+    let owner_uuid = taming::owner(mob)?;
+    if !eligible(mob) {
         return None;
     }
-    let previous = brain(mob.id(), |b| b.projectile);
-    let valid = |id| {
+    let (entities, mobs) = (ENTITIES.get()?, MOBS.get()?);
+    let owner = mobs.by_uuid(world, &owner_uuid)?;
+    let owner_at = entities.with_entity(world, owner, |e| {
+        (e.flags() & ENTITY_ALIVE != 0).then_some(e.view()?.position)
+    })??;
+    (distance2(at, owner_at) <= 48.0 * 48.0).then_some((owner, owner_at))
+}
+
+fn valid_projectile(world: World<'_>, id: i32, owner_at: Point) -> bool {
+    ENTITIES.get().is_some_and(|entities| {
         entities
             .with_entity(world, id, |e| {
                 e.type_id().trim_start_matches("minecraft:") == "shulker_bullet"
@@ -987,20 +1012,39 @@ fn projectile(world: World<'_>, mob: Entity<'_>, at: Point, now: u64) -> Option<
                         .is_some_and(|v| distance2(v.position, owner_at) <= 1600.0)
             })
             .unwrap_or(false)
+    })
+}
+
+fn remembered_projectile(world: World<'_>, mob: Entity<'_>, at: Point) -> Option<i32> {
+    let id = brain(mob.id(), |b| b.projectile)?;
+    let (_, owner_at) = defended_owner(world, mob, at)?;
+    valid_projectile(world, id, owner_at).then_some(id)
+}
+
+pub(crate) fn has_intercept(world: World<'_>, mob: Entity<'_>, at: Point) -> bool {
+    remembered_projectile(world, mob, at).is_some()
+}
+
+// Called by the always-running targeting goal, even when idle, following
+// the owner, mounted, or sitting. Combat only consumes valid sensor memory.
+fn sense_projectile(world: World<'_>, mob: Entity<'_>, at: Point) {
+    let defended = defended_owner(world, mob, at);
+    let previous = brain(mob.id(), |b| b.projectile);
+    let remembered_valid = defended.is_some_and(|(_, owner_at)| {
+        previous.is_some_and(|id| valid_projectile(world, id, owner_at))
+    });
+    let due = brain(mob.id(), |b| {
+        b.projectile_scan_due(defended.is_some(), remembered_valid)
+    });
+    if !due {
+        return;
+    }
+    let (Some(entities), Some((owner, owner_at))) = (ENTITIES.get(), defended) else {
+        return;
     };
-    if let Some(id) = previous.filter(|&id| valid(id)) {
-        return Some(id);
-    }
-    if !brain(mob.id(), |b| {
-        b.projectile = None;
-        if now < b.next_projectile_scan {
-            return false;
-        }
-        b.next_projectile_scan = now + 5;
-        true
-    }) {
-        return None;
-    }
+    let Some(owner_body) = entities.with_entity(world, owner, |e| e.body()).flatten() else {
+        return;
+    };
     let owner_center = scale(flight::add(owner_body.min, owner_body.max), 0.5);
     let selected = entities
         .entities_matching(
@@ -1012,7 +1056,7 @@ fn projectile(world: World<'_>, mob: Entity<'_>, at: Point, now: u64) -> Option<
         )
         .into_iter()
         .filter_map(|id| {
-            if !valid(id) {
+            if !valid_projectile(world, id, owner_at) {
                 return None;
             }
             entities
@@ -1032,7 +1076,6 @@ fn projectile(world: World<'_>, mob: Entity<'_>, at: Point, now: u64) -> Option<
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(id, _)| id);
     brain(mob.id(), |b| b.projectile = selected);
-    selected
 }
 
 fn approaching_owner(delta: Point, motion: Point) -> bool {
@@ -1218,7 +1261,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             phase,
             goal_phase::CAN_START | goal_phase::CONTINUE | goal_phase::TICK
         ) {
-        projectile(world, mob, view.position, now)
+        remembered_projectile(world, mob, view.position)
     } else {
         None
     };
@@ -1448,6 +1491,33 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn projectile_sensor_tracks_and_cools_down_only_with_eligible_owner() {
+        let mut brain = Brain::default();
+        assert!(brain.projectile_scan_due(true, false));
+        assert_eq!(brain.projectile_scan_cooldown, 4);
+        brain.projectile = Some(7);
+        assert!(!brain.projectile_scan_due(true, true));
+        assert_eq!(brain.projectile, Some(7));
+        assert_eq!(brain.projectile_scan_cooldown, 3);
+        // Mount, sit or move beyond the defender range: erase memory and
+        // preserve cooldown until an owner can be defended again.
+        assert!(!brain.projectile_scan_due(false, false));
+        assert_eq!(brain.projectile, None);
+        assert_eq!(brain.projectile_scan_cooldown, 3);
+        for expected in [2, 1, 0] {
+            assert!(!brain.projectile_scan_due(true, false));
+            assert_eq!(brain.projectile_scan_cooldown, expected);
+        }
+        assert!(brain.projectile_scan_due(true, false));
+        brain.projectile = Some(8);
+        for _ in 0..5 {
+            assert!(!brain.projectile_scan_due(true, true));
+        }
+        assert_eq!(brain.projectile, Some(8));
+        assert!(brain.projectile_scan_due(true, false));
+        assert_eq!(brain.projectile, None);
+    }
     #[test]
     fn bite_target_is_selected_at_active_section_and_cooldown_survives_transition() {
         let mut brain = Brain::default();

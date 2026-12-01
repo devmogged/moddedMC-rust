@@ -659,6 +659,7 @@ pub fn follow_owner(phase: u32, world: World<'_>, mob: Entity<'_>, owner: Uuid) 
         || !mobs.passengers(mob).is_empty()
         || mob.vehicle().is_some()
         || ai.target(mob).is_some()
+        || crate::combat_nulljaw::has_intercept(world, mob, v.position)
     {
         return false;
     }
