@@ -292,3 +292,51 @@ unstackable vanilla wooden swords. It is not an upstream loot table.
 The full-chest fill removes slot-placement randomness from these assertions;
 it does not test Java/Rust RNG sequence equivalence. The scenarios need
 the host's container loot and validated-menu interfaces.
+
+### 2026-12-01 lifecycle and archive validation checkpoint
+
+Source: Fabric 26.3 release 1.25.42.124. Implementation checkpoint
+`1e1d517f4862175d761d3c57f910da0fa5f7e39f`, engine gitlink
+`34c69e9e89bdcc71befec3ac2bc46c44e721120c` (engine tree `10ad761367ca`).
+The gated workspace check passed, including all 54 Lootr unit tests.
+The incremental debug `target/mods/lootr.mmc` had SHA-256
+`25340f4fe43b2d2ca0a46bbc65af603494c63bbb67d029f8a429a767e1a7bced`
+and was exercised by Java protocol bots on the cached 26.3 server.
+
+- `lootr-refresh-live-reset`, `lootr-refresh-restart` and
+  `lootr-refresh-permission` passed: reset a live deadline from a separate
+  operator, deposit after the superseded deadline, then refresh at the new
+  deadline; preserve held cursor and enforce open-only policy and permission.
+- Negative metadata, malformed identity, unknown table, variants, chest
+  states, personal chest, three-player claims/restart and reload with held
+  cursor passed. Logs are `run/w9-lootr-<scenario>-v2/scenario.log`.
+- The seed-42 unopened desert-pyramid chest is at `-1366 61 -1748` on
+  this engine. An independent no-mod fresh generation confirmed its exact
+  `minecraft:chests/desert_pyramid` loot table and signed seed
+  `-8773423429453596889`. The fresh Lootr world had the identical table and
+  seed, converted block, and stable identity on restart. Run
+  `lootr-worldgen-baseline-exact` and `lootr-worldgen-conversion` with
+  `-Seed 42`; logs end in `-v3/scenario.log`. The initial `-v2` runs failed
+  at an obsolete y=64 coordinate, including without the mod; the new
+  position and seed were recovered from the no-mod region NBT.
+- `lootr-decay-stale-guard` passed the stale-incarnation, changed-NBT,
+  fresh replacement and no-drop assertions on the same engine. The debug
+  ABI fixture hash was
+  `08d4e574c3c4abc6fb657577873beb84adf98ba2bf3b8f061f4330cea6914a69`.
+- `lootr-decay-replace` passed the corrected complete regression, including
+  the exact closed barrel state after restart, held stick conservation,
+  copper replacement and the untouched unclaimed neighbor.
+  Log: `run/w9-lootr-decay-replace-v2/scenario.log`.
+- The synthetic v1 migration archive (2,913 bytes, SHA-256
+  `8d017727fbeaa951a3a50bd1ec819811cb6e55f826412da7d771166ea4f531b8`)
+  passed `lootr-migration-after`: Alice's exhausted and partial claims,
+  Bob's different claim and exact item counts persisted after migration and
+  another restart. The fixture derives and checks vanilla offline UUIDs.
+  Log: `run/lootr-migration-fixture/scenario.log`. This is a schema-derived
+  fixture, not a successful historical-DLL upgrade.
+
+This checkpoint establishes orderly restart and lifecycle behavior; the
+host-backed exact trial preimage and forced-termination recovery scenarios
+remain outstanding under #407. The filesystem journal tests are not evidence
+of a live atomic player-inventory checkpoint. Graphical client checks are
+listed in `docs/CLIENT-CHECKS.md`.

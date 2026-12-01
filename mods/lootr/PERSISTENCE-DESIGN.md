@@ -140,8 +140,8 @@ remain required.
   `next_id` / `records` schema described by the existing migration unit
   test, the saved-data host envelope, and native stack NBT. It encodes
   Alice's empty claim and seven deposited diamonds, and Bob's 26 remaining
-  swords after one was taken. The native UUIDs were observed in the
-  passing `run/lootr-v2-personal-uuid/world/players` save. Run these steps
+  swords after one was taken. The fixture derives the current vanilla
+  offline-player UUIDs and checks the saved native IDs. Run these steps
   sequentially with a stopped server between them:
 
   ```powershell
@@ -232,7 +232,8 @@ cross-file durability requires the host's shared journal or checkpoint
 transaction. The explicit no-drop replacement policy now has a source
 implementation requiring the new extension. Compilation, pure tests and
 both runtime swaps succeeded at `48c875d`; the corrected complete decay
-regression and independent stale-snapshot fixture remain pending.
+regression and independent stale-snapshot fixture both passed on the
+2026-12-01 checkpoint documented in README.md.
 Do not enable the drop-producing policy; due identities
 without guarded replacement continue to deny new claims.
 

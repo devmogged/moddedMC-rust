@@ -20,9 +20,10 @@ verify it, and land it in that job's own PR. Never merge the snapshot as a whole
    The Constructor needs engine work first: Pumpkin's `OnPlaceArgs` requires a connected
    `Player` and there is no fake player, so `BlockItem.place` from a block has no path.
 3. **Finish the merged ports.** Lootr, Legendary Monsters and Polymorph have unlanded
-   changes in the snapshot. ~~Chunky (#160).~~ One mod per PR. As of 2026-11-30:
-   Lootr's snapshot is crash-recovery work waiting on a host checkpoint fix; Legendary
-   Monsters has W9's uncommitted edits in `.wt/q3-merged-ports` (#35); Polymorph is in
+   changes in the snapshot. ~~Chunky (#160).~~ One mod per PR. As of 2026-12-01:
+   Lootr (#36) lifecycle, archive validation and orderly restart regressions pass;
+   forced-termination recovery waits on the shared host checkpoint contract (#407, W7).
+   Legendary Monsters has W9's committed encounter work on `feat/merged-legendary-q3` (#35); Polymorph is in
    `N:/mmc-wt/63-polymorph` (#63).
 4. **Block-state budget.** With Create loaded, only 4,730 of the 65,536 runtime block-state IDs
    are free (docs/ws/create-gaps.md), and the big ports still need thousands. Measure what each
