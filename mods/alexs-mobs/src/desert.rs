@@ -210,6 +210,20 @@ fn distance_sq(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
 }
 
+fn follow_range(mob: Entity<'_>, kind: &str) -> f64 {
+    mob.attribute_value("minecraft:follow_range")
+        .unwrap_or(if kind == ROADRUNNER { 10. } else { 16. })
+}
+
+fn visible(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> Option<bool> {
+    let mut from = mob.view()?.position;
+    from[1] += mob.eye_height()?;
+    let mut to = target.view()?.position;
+    to[1] += target.eye_height()?;
+    let (block, hit) = world.raycast(from, to, Some(mob.id()))?;
+    Some(block.is_none() || hit == Some(target.id()))
+}
+
 const ALERT: &str = "alexsmobs:roadrunner_alert";
 
 // The released HurtByTargetGoal.setAlertOthers calls idle members of the same
@@ -225,6 +239,7 @@ fn alert_others(world: World<'_>, mob: Entity<'_>, attacker: i32) {
         return;
     };
     let [x, y, z] = view.position;
+    let range = follow_range(mob, ROADRUNNER);
     entities.with_entity(world, attacker, |target| {
         let Some(uuid) = mobs.uuid(target) else {
             return;
@@ -244,8 +259,8 @@ fn alert_others(world: World<'_>, mob: Entity<'_>, attacker: i32) {
         };
         for id in entities.entities_matching(
             world,
-            [x - 10., y - 10., z - 10.],
-            [x + 11., y + 11., z + 11.],
+            [x - range, y - 10., z - range],
+            [x + range + 1., y + 11., z + range + 1.],
             mob.id(),
             0,
         ) {
@@ -294,7 +309,6 @@ struct TargetSearch {
     prey: bool,
     jerboa: bool,
     player: bool,
-    retaliator: Option<i32>,
 }
 
 impl TargetSearch {
@@ -305,27 +319,56 @@ impl TargetSearch {
         carrier: &str,
         player: bool,
         distance: f64,
-        id: i32,
     ) -> Option<u8> {
         if kind == ROADRUNNER {
-            if other == Some(RATTLESNAKE) {
-                return self.prey.then_some(1);
-            }
-            // HurtByTargetGoal excludes rattlesnakes and players in the release.
-            return (carrier != "minecraft:player" && self.retaliator == Some(id)).then_some(2);
+            return (self.prey && other == Some(RATTLESNAKE)).then_some(1);
         }
         if self.prey && other.is_none() && carrier == "minecraft:rabbit" {
             Some(1)
         } else if self.jerboa && other == Some("alexsmobs:jerboa") {
             Some(2)
-        } else if self.retaliator == Some(id) {
-            Some(3)
         } else if self.player && player && distance < 4. {
             Some(4)
         } else {
             None
         }
     }
+}
+
+fn retaliation_priority(kind: &str, other: Option<&str>, carrier: &str) -> Option<u8> {
+    if kind == ROADRUNNER {
+        (other != Some(RATTLESNAKE) && carrier != "minecraft:player").then_some(2)
+    } else {
+        Some(3)
+    }
+}
+
+// HurtByTargetGoal uses an unrestricted combat condition with sight and
+// invisibility testing disabled. It does not search a nearby entity box.
+fn retaliation_candidate(
+    world: World<'_>,
+    mob: Entity<'_>,
+    kind: &str,
+    id: i32,
+) -> Option<(i32, u8)> {
+    let (entities, mobs) = (entities::require().ok()?, mobs::require().ok()?);
+    if id == mob.id() {
+        return None;
+    }
+    entities
+        .with_entity(world, id, |target| {
+            if target.is_attackable() != Some(true)
+                || matches!(mobs.game_mode(target), Some(1 | 3))
+                || mobs.allied(mob, target)
+            {
+                return None;
+            }
+            Some((
+                id,
+                retaliation_priority(kind, mobs.kind(target), target.type_id())?,
+            ))
+        })
+        .flatten()
 }
 
 fn choose_target(
@@ -339,7 +382,7 @@ fn choose_target(
         return None;
     };
     let [x, y, z] = view.position;
-    let range = if kind == ROADRUNNER { 10. } else { 16. };
+    let range = follow_range(mob, kind);
     let mut best = None;
     let mut best_dist = range * range;
     let mut best_priority = u8::MAX;
@@ -360,20 +403,14 @@ fn choose_target(
                 }
                 let player = matches!(mode, Some(0 | 2));
                 let other_kind = mobs.kind(target);
-                if target.is_attackable() != Some(true) {
+                if target.is_attackable() != Some(true) || mobs.allied(mob, target) {
                     return None;
                 }
-                let priority =
-                    search.priority(kind, other_kind, target.type_id(), player, dist, id)?;
+                let priority = search.priority(kind, other_kind, target.type_id(), player, dist)?;
                 if priority == 4 && baby(mob) {
                     return None;
                 }
-                let mut from = view.position;
-                from[1] += mob.eye_height()?;
-                let mut to = other.position;
-                to[1] += target.eye_height()?;
-                let (block, hit) = world.raycast(from, to, Some(mob.id()))?;
-                (block.is_none() || hit == Some(id)).then_some((priority, dist))
+                (visible(world, mob, target) == Some(true)).then_some((priority, dist))
             })
             .flatten();
         if let Some((priority, dist)) = candidate
@@ -401,6 +438,26 @@ struct State {
     curl: CurlState,
     rattle_ticks: u8,
     short_target: bool,
+    last_hit: i32,
+    pending_hit: Option<i32>,
+    retaliating: bool,
+    unseen: u16,
+}
+
+impl State {
+    fn fresh_hit(&self, hit: i32) -> bool {
+        self.last_hit != hit
+    }
+
+    fn remember_visibility(&mut self, seen: bool) -> bool {
+        self.unseen = if seen {
+            0
+        } else {
+            self.unseen.saturating_add(1)
+        };
+        // TargetGoal compares against reducedTickDelay(300/60).
+        self.unseen <= if self.retaliating { 150 } else { 30 }
+    }
 }
 
 // Warning keeps the snake curled; after the threat leaves it remains curled
@@ -449,7 +506,7 @@ impl CurlState {
 }
 impl State {
     fn decode(bytes: &[u8]) -> Self {
-        if !matches!(bytes.len(), 20 | 24 | 37 | 54 | 56) {
+        if !matches!(bytes.len(), 20 | 24 | 37 | 54 | 56 | 67) {
             return Self::default();
         }
         Self {
@@ -482,10 +539,21 @@ impl State {
             },
             rattle_ticks: bytes.get(54).copied().filter(|n| *n <= 50).unwrap_or(0),
             short_target: bytes.get(55) == Some(&1),
+            last_hit: bytes
+                .get(56..60)
+                .map_or(0, |v| i32::from_le_bytes(v.try_into().unwrap())),
+            pending_hit: bytes
+                .get(60..64)
+                .map(|v| i32::from_le_bytes(v.try_into().unwrap()))
+                .filter(|v| *v >= 0),
+            retaliating: bytes.get(64) == Some(&1),
+            unseen: bytes
+                .get(65..67)
+                .map_or(0, |v| u16::from_le_bytes(v.try_into().unwrap())),
         }
     }
-    fn encode(self) -> [u8; 56] {
-        let mut bytes = [0; 56];
+    fn encode(self) -> [u8; 67] {
+        let mut bytes = [0; 67];
         bytes[..4].copy_from_slice(&self.feathers.to_le_bytes());
         bytes[4..12].copy_from_slice(&self.attack_at.to_le_bytes());
         bytes[12..20].copy_from_slice(&self.next_attack.to_le_bytes());
@@ -499,6 +567,10 @@ impl State {
         bytes[50..54].copy_from_slice(&self.curl.duration.to_le_bytes());
         bytes[54] = self.rattle_ticks;
         bytes[55] = u8::from(self.short_target);
+        bytes[56..60].copy_from_slice(&self.last_hit.to_le_bytes());
+        bytes[60..64].copy_from_slice(&self.pending_hit.unwrap_or(-1).to_le_bytes());
+        bytes[64] = u8::from(self.retaliating);
+        bytes[65..67].copy_from_slice(&self.unseen.to_le_bytes());
         bytes
     }
 }
@@ -840,8 +912,13 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         // because the selector evaluates new goals every other tick.
         let direct = ai
             .last_hurt_by(mob)
-            .filter(|(_, hit)| mob.age().is_some_and(|age| age.saturating_sub(*hit) < 100))
-            .map(|(id, _)| id);
+            .filter(|(_, hit)| {
+                state.fresh_hit(*hit)
+                    && mob.age().is_some_and(|age| age.saturating_sub(*hit) <= 100)
+            })
+            .and_then(|(id, hit)| {
+                retaliation_candidate(world, mob, kind, id).map(|candidate| (candidate, hit))
+            });
         let alert = if kind == ROADRUNNER {
             alerted_target(world, mob)
         } else {
@@ -851,31 +928,48 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             prey: random(if kind == ROADRUNNER { 28 } else { 8 }) == 0,
             jerboa: kind == RATTLESNAKE && random(8) == 0,
             player: kind == RATTLESNAKE && random(2) == 0,
-            retaliator: direct.or(alert),
         };
-        if !search.prey && !search.jerboa && !search.player && search.retaliator.is_none() {
-            return false;
-        }
-        let Some((target, priority)) = choose_target(world, mob, kind, search) else {
+        let proactive = (search.prey || search.jerboa || search.player)
+            .then(|| choose_target(world, mob, kind, search))
+            .flatten();
+        let retaliation = direct
+            .map(|(candidate, _)| candidate)
+            .or_else(|| alert.and_then(|id| retaliation_candidate(world, mob, kind, id)));
+        let Some((target, priority)) = proactive
+            .into_iter()
+            .chain(retaliation)
+            .min_by_key(|(_, priority)| *priority)
+        else {
             return false;
         };
         // START uses the candidate selected by this evaluation, so a second
         // ungated search cannot change which target won.
         state.pending_target = Some(target);
         state.short_target = priority == 4;
-        if kind == ROADRUNNER && priority == 2 {
-            if direct == Some(target) {
-                alert_others(world, mob, target);
-            }
-            if alert == Some(target) {
-                mob.set_data(ALERT, &[]);
-            }
-        }
+        state.retaliating = retaliation == Some((target, priority));
+        state.pending_hit = direct
+            .filter(|(candidate, _)| *candidate == (target, priority))
+            .map(|(_, hit)| hit);
         mobs.set_state(mob, &state.encode());
         return true;
     }
     if phase == goal_phase::START {
-        ai.set_target(world, mob, state.pending_target.take());
+        let target = state.pending_target.take();
+        let hit = state.pending_hit.take();
+        if ai.set_target(world, mob, target) {
+            if let Some(hit) = hit {
+                state.last_hit = hit;
+                if kind == ROADRUNNER
+                    && let Some(target) = target
+                {
+                    alert_others(world, mob, target);
+                }
+            }
+            if kind == ROADRUNNER && state.retaliating {
+                mob.set_data(ALERT, &[]);
+            }
+        }
+        state.unseen = 0;
         state.attack_at = 0;
         state.next_attack = 0;
         mobs.set_state(mob, &state.encode());
@@ -886,7 +980,10 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         ai.set_target(world, mob, None);
         state.attack_at = 0;
         state.pending_target = None;
+        state.pending_hit = None;
         state.short_target = false;
+        state.retaliating = false;
+        state.unseen = 0;
         mobs.set_state(mob, &state.encode());
         return false;
     }
@@ -895,22 +992,39 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     let target = entities
         .with_entity(world, id, |target| {
-            (target.is_attackable() == Some(true))
-                .then(|| target.view())
-                .flatten()
-                .map(|v| (v.position, mobs.kind(target)))
+            (target.is_attackable() == Some(true)
+                && !matches!(mobs.game_mode(target), Some(1 | 3))
+                && !mobs.allied(mob, target))
+            .then(|| target.view())
+            .flatten()
+            .map(|v| {
+                (
+                    v.position,
+                    mobs.kind(target),
+                    phase != goal_phase::CONTINUE || visible(world, mob, target) == Some(true),
+                )
+            })
         })
         .flatten();
-    let Some((position, target_kind)) = target else {
+    let Some((position, target_kind, seen)) = target else {
         return false;
     };
     let dist = distance_sq(view.position, position);
     if phase == goal_phase::CONTINUE {
-        return if state.short_target {
-            dist <= 4.
+        let range = if state.short_target {
+            2.
         } else {
-            dist < if kind == ROADRUNNER { 100. } else { 256. }
+            follow_range(mob, kind)
         };
+        if dist > range * range {
+            return false;
+        }
+        let before = state.unseen;
+        let keep = state.remember_visibility(seen);
+        if state.unseen != before {
+            mobs.set_state(mob, &state.encode());
+        }
+        return keep;
     }
     if phase != goal_phase::TICK {
         return false;
@@ -977,7 +1091,6 @@ mod tests {
             prey: true,
             jerboa: true,
             player: true,
-            retaliator: Some(7),
         };
         assert_eq!(
             search.priority(
@@ -985,21 +1098,20 @@ mod tests {
                 Some(RATTLESNAKE),
                 "minecraft:rabbit",
                 false,
-                10.,
-                7
+                10.
             ),
             Some(1)
         );
         assert_eq!(
-            search.priority(ROADRUNNER, None, "minecraft:rabbit", false, 1., 8),
+            search.priority(ROADRUNNER, None, "minecraft:rabbit", false, 1.),
             None
         );
         assert_eq!(
-            search.priority(ROADRUNNER, None, "minecraft:zombie", false, 1., 7),
+            retaliation_priority(ROADRUNNER, None, "minecraft:zombie"),
             Some(2)
         );
         assert_eq!(
-            search.priority(ROADRUNNER, None, "minecraft:player", true, 1., 7),
+            search.priority(ROADRUNNER, None, "minecraft:player", true, 1.),
             None
         );
         assert_eq!(
@@ -1008,13 +1120,12 @@ mod tests {
                 Some(RATTLESNAKE),
                 "minecraft:rabbit",
                 false,
-                1.,
-                8
+                1.
             ),
             None
         );
         assert_eq!(
-            search.priority(RATTLESNAKE, None, "minecraft:rabbit", false, 1., 7),
+            search.priority(RATTLESNAKE, None, "minecraft:rabbit", false, 1.),
             Some(1)
         );
         assert_eq!(
@@ -1023,21 +1134,20 @@ mod tests {
                 Some("alexsmobs:jerboa"),
                 "minecraft:rabbit",
                 false,
-                1.,
-                7
+                1.
             ),
             Some(2)
         );
         assert_eq!(
-            search.priority(RATTLESNAKE, None, "minecraft:player", true, 4., 8),
+            search.priority(RATTLESNAKE, None, "minecraft:player", true, 4.),
             None
         );
         assert_eq!(
-            search.priority(RATTLESNAKE, None, "minecraft:player", true, 3.99, 8),
+            search.priority(RATTLESNAKE, None, "minecraft:player", true, 3.99),
             Some(4)
         );
         assert_eq!(
-            search.priority(RATTLESNAKE, None, "minecraft:player", true, 3.99, 7),
+            retaliation_priority(RATTLESNAKE, None, "minecraft:player"),
             Some(3)
         );
         let player_only = TargetSearch {
@@ -1045,11 +1155,11 @@ mod tests {
             ..TargetSearch::default()
         };
         assert_eq!(
-            player_only.priority(RATTLESNAKE, None, "minecraft:rabbit", false, 1., 8),
+            player_only.priority(RATTLESNAKE, None, "minecraft:rabbit", false, 1.),
             None
         );
         assert_eq!(
-            player_only.priority(RATTLESNAKE, None, "minecraft:player", true, 1., 8),
+            player_only.priority(RATTLESNAKE, None, "minecraft:player", true, 1.),
             Some(4)
         );
     }
@@ -1097,6 +1207,10 @@ mod tests {
             },
             rattle_ticks: 23,
             short_target: true,
+            last_hit: 42,
+            pending_hit: Some(43),
+            retaliating: true,
+            unseen: 50,
         };
         assert_eq!(State::decode(&state.encode()).encode(), state.encode());
         let legacy = State::decode(&state.encode()[..20]);
@@ -1114,6 +1228,11 @@ mod tests {
         let prior = State::decode(&state.encode()[..54]);
         assert_eq!(prior.rattle_ticks, 0);
         assert!(!prior.short_target);
+        let prior = State::decode(&state.encode()[..56]);
+        assert_eq!(prior.last_hit, 0);
+        assert_eq!(prior.pending_hit, None);
+        assert!(!prior.retaliating);
+        assert_eq!(prior.unseen, 0);
         assert_eq!(State::decode(&[1, 2]).encode(), State::default().encode());
         for _ in 0..1000 {
             assert!((24000..48000).contains(&feather_interval()));
@@ -1122,6 +1241,42 @@ mod tests {
         assert!(roadrunner_immune("minecraft:falling_anvil"));
         assert!(roadrunner_immune("minecraft:fall"));
         assert!(!roadrunner_immune("minecraft:mob_attack"));
+    }
+
+    #[test]
+    fn retaliation_consumes_only_started_hits_and_remembers_obscured_targets() {
+        let mut state = State {
+            retaliating: true,
+            pending_hit: Some(42),
+            ..State::default()
+        };
+        assert!(state.fresh_hit(42));
+        state.last_hit = state.pending_hit.take().unwrap();
+        assert!(!state.fresh_hit(42));
+        assert!(state.fresh_hit(43));
+        for _ in 0..150 {
+            assert!(state.remember_visibility(false));
+        }
+        assert!(!state.remember_visibility(false));
+        assert!(state.remember_visibility(true));
+        assert_eq!(state.unseen, 0);
+        state.retaliating = false;
+        for _ in 0..30 {
+            assert!(state.remember_visibility(false));
+        }
+        assert!(!state.remember_visibility(false));
+        assert_eq!(
+            retaliation_priority(ROADRUNNER, Some(RATTLESNAKE), "minecraft:rabbit"),
+            None
+        );
+        assert_eq!(
+            retaliation_priority(ROADRUNNER, None, "minecraft:player"),
+            None
+        );
+        assert_eq!(
+            retaliation_priority(RATTLESNAKE, None, "minecraft:player"),
+            Some(3)
+        );
     }
 
     #[test]
