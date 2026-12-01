@@ -150,6 +150,25 @@ mod extension_tests {
             ..api
         }));
     }
+
+    #[test]
+    fn biome_water_color_requires_appended_field() {
+        let api = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::BlockWorldV1, biome_water_color),
+        };
+        let world = World {
+            raw: std::ptr::null(),
+            api,
+            scope: PhantomData,
+        };
+        assert!(!WorldExtension::BiomeWaterColor.available(api));
+        assert_eq!(world.biome_water_color(Pos::default()), None);
+        assert!(WorldExtension::BiomeWaterColor.available(InterfacePrefix {
+            size: size_of::<abi::BlockWorldV1>(),
+            ..api
+        }));
+    }
 }
 
 /// The state, process-local identity and complete saved NBT of a custom block entity.
@@ -234,6 +253,7 @@ pub enum WorldExtension {
     TntExplosion,
     FallingBlock,
     FilteredOutline,
+    BiomeWaterColor,
 }
 
 impl WorldExtension {
@@ -390,6 +410,10 @@ impl WorldExtension {
             Self::FilteredOutline => (
                 std::mem::offset_of!(abi::BlockWorldV1, filtered_outline),
                 "moddedmc:block_world.filtered_outline",
+            ),
+            Self::BiomeWaterColor => (
+                std::mem::offset_of!(abi::BlockWorldV1, biome_water_color),
+                "moddedmc:block_world.biome_water_color",
             ),
         }
     }
@@ -1449,6 +1473,16 @@ impl World<'_> {
             1 => Some(true),
             _ => None,
         }
+    }
+
+    /// Loaded biome water color as packed 0xRRGGBB, or None if unavailable.
+    pub fn biome_water_color(self, pos: Pos) -> Option<u32> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, biome_water_color))?;
+        // SAFETY: the field is size-checked and the world is borrowed for the call.
+        let rgb = unsafe { ((&raw const (*api).biome_water_color).read())(self.raw, pos) };
+        u32::try_from(rgb).ok().filter(|rgb| *rgb <= 0xff_ffff)
     }
 
     /// Vanilla `Level.getHeight` for an [`abi::heightmap`] type; `None` when unloaded.
