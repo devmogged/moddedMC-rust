@@ -378,6 +378,11 @@ impl Mod for RefinedStorage {
                 "minecraft:music_disc_chirp",
             ),
             (
+                "refinedstorage:creative_storage_disk",
+                "Creative Storage Disk",
+                "minecraft:music_disc_far",
+            ),
+            (
                 "refinedstorage:1k_storage_part",
                 "1k Storage Part",
                 "minecraft:quartz",
@@ -984,24 +989,15 @@ fn stored(
     Some(())
 }
 
-fn visible_stacks(api: Runtime, world: World<'_>, net: &Network) -> Option<Vec<Stack>> {
+fn visible_stacks(api: Runtime, world: World<'_>, net: &Network) -> Option<Vec<(Stack, u64)>> {
     let mut result = Vec::new();
     let mut complete = true;
     stored(api, world, net, |sample, count| {
-        let mut left = count;
-        while left > 0 {
-            let amount = left.min(99 * 64) as u32;
-            let Some(stack) = sample.with_count(amount).and_then(|raw| Stack::parse(&raw)) else {
-                complete = false;
-                return false;
-            };
-            result.push(stack);
-            left -= u64::from(amount);
-            if result.len() > 5000 {
-                complete = false;
-                return false;
-            }
+        if result.len() >= 5000 {
+            complete = false;
+            return false;
         }
+        result.push((sample.clone(), count));
         true
     })?;
     complete.then_some(result)
@@ -1155,7 +1151,11 @@ fn show_view(
             format!(
                 "Disk Drive - {} / {} items",
                 storage.used(),
-                storage.capacity()
+                if storage.capacity() == u64::MAX {
+                    "Unlimited".to_string()
+                } else {
+                    storage.capacity().to_string()
+                }
             )
         }
         Role::Storage => {
@@ -1171,7 +1171,7 @@ fn show_view(
             format!(
                 "Storage Block - {} / {} items",
                 storage.used(),
-                tier.capacity()
+                tier.capacity_label()
             )
         }
         Role::Importer | Role::Exporter => {
@@ -1610,7 +1610,7 @@ fn show_view(
             let Some(stacks) = visible_stacks(api, world, &net) else {
                 return false;
             };
-            requests = stack::aggregate(stacks);
+            requests = stack::aggregate_counts(stacks);
             // The Grid also lists what the network's patterns make, stored or not.
             let craftable = craftable(api, world, &net);
             for output in &craftable {

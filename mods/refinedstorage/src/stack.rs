@@ -241,17 +241,25 @@ pub fn sort_requests(requests: &mut [Request], sort: Sort, direction: Direction)
 
 /// Item identity groups preserve component distinctions. Sorted output is stable independent of
 /// the order in which link cables and chests were discovered.
+#[cfg(test)]
 pub fn aggregate(stacks: impl IntoIterator<Item = Stack>) -> Vec<Request> {
+    aggregate_counts(stacks.into_iter().map(|stack| {
+        let count = u64::from(stack.count);
+        (stack, count)
+    }))
+}
+
+pub fn aggregate_counts(stacks: impl IntoIterator<Item = (Stack, u64)>) -> Vec<Request> {
     // Different item IDs can never match, so avoid a global quadratic scan for a catalogue
     // spanning many modded item types. Compare component NBT only inside the matching ID bucket.
     let mut by_id: HashMap<String, Vec<Request>> = HashMap::new();
-    for stack in stacks {
+    for (stack, count) in stacks {
         let bucket = by_id.entry(stack.id.clone()).or_default();
         if let Some(entry) = bucket.iter_mut().find(|e| e.sample.same_item(&stack)) {
-            entry.total = entry.total.saturating_add(u64::from(stack.count));
+            entry.total = entry.total.saturating_add(count);
         } else {
             bucket.push(Request {
-                total: u64::from(stack.count),
+                total: count,
                 sample: stack,
                 last_modified: 0,
             });
@@ -270,6 +278,14 @@ pub fn aggregate(stacks: impl IntoIterator<Item = Stack>) -> Vec<Request> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn aggregate_large_record_without_expanding_into_stacks() {
+        let sample = Stack::of("minecraft:iron_ingot").unwrap();
+        let requests = aggregate_counts([(sample.clone(), 100_000_000), (sample, 12)]);
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].total, 100_000_012);
+    }
 
     fn encoded(id: &str, count: i32, damage: i32) -> Vec<u8> {
         fastnbt::to_bytes(&Compound::from([
