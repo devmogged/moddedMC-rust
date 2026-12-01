@@ -2,11 +2,106 @@
 //! stack's custom data, not multiplied by its count. The host-side item
 //! component override represents the source's dynamic getMaxStackSize.
 use fastnbt::Value;
+use moddedmc_api::{
+    InterfaceUnavailable, RegistrationError, Registry, abi,
+    services::{
+        self,
+        item_energy::{self, Energy, Table},
+    },
+};
 use std::collections::HashMap;
+use std::sync::OnceLock;
 pub const ID: &str = "createaddition:capacitor";
 pub const CAPACITY: i32 = 5000;
 pub const CHARGE_RATE: i32 = 500;
 type Tag = HashMap<String, Value>;
+const SERVICE: &str = "createaddition:item_energy";
+static HOST: OnceLock<services::Services> = OnceLock::new();
+static TABLE: Table = Table {
+    size: size_of::<Table>(),
+    inspect,
+    transfer: propose,
+};
+
+pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    let _ = HOST.set(services::require_host()?);
+    Ok(())
+}
+
+pub(crate) fn publish(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
+    // SAFETY: immutable process-lifetime v1 service table.
+    unsafe {
+        host.publish(
+            reg,
+            SERVICE,
+            item_energy::VERSION,
+            (&raw const TABLE).cast(),
+        )
+    }
+}
+
+fn valid_stack(bytes: &[u8]) -> Option<Tag> {
+    if bytes.is_empty() || bytes.len() > abi::MAX_STACK_BYTES {
+        return None;
+    }
+    let stack = fastnbt::from_bytes::<Tag>(bytes).ok()?;
+    if !matches!(stack.get("count"), Some(Value::Int(n)) if (1..=16).contains(n)) {
+        return None;
+    }
+    let stored = energy(&stack)?;
+    (0..=CAPACITY).contains(&stored).then_some(stack)
+}
+
+unsafe extern "C" fn inspect(raw: abi::Str, out: *mut Energy) -> bool {
+    if raw.len > abi::MAX_STACK_BYTES || out.is_null() {
+        return false;
+    }
+    std::panic::catch_unwind(|| {
+        let Some(stack) = valid_stack(unsafe { raw.bytes() }) else {
+            return false;
+        };
+        unsafe {
+            out.write(Energy {
+                stored: energy(&stack).unwrap_or_default(),
+                capacity: CAPACITY,
+                can_receive: true,
+                can_extract: true,
+            })
+        };
+        true
+    })
+    .unwrap_or(false)
+}
+
+unsafe extern "C" fn propose(
+    raw: abi::Str,
+    amount: i32,
+    receive: bool,
+    simulate: bool,
+    sink: abi::Sink,
+) -> i32 {
+    if raw.len > abi::MAX_STACK_BYTES || amount <= 0 {
+        return 0;
+    }
+    std::panic::catch_unwind(|| {
+        let Some(mut stack) = valid_stack(unsafe { raw.bytes() }) else {
+            return 0;
+        };
+        let accepted = transfer(&mut stack, amount, receive, simulate);
+        if accepted > 0 && !simulate {
+            let Ok(replacement) = fastnbt::to_bytes(&stack) else {
+                return 0;
+            };
+            if replacement.len() > abi::MAX_STACK_BYTES {
+                return 0;
+            }
+            unsafe { (sink.put)(sink.ctx, 0, abi::Str::new(&replacement)) };
+        }
+        accepted
+    })
+    .unwrap_or(0)
+}
 pub fn energy(stack: &Tag) -> Option<i32> {
     if !matches!(stack.get("id"),Some(Value::String(id)) if id==ID) {
         return None;
@@ -86,6 +181,59 @@ pub fn transfer(stack: &mut Tag, requested: i32, receive: bool, simulate: bool) 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn published_provider_proposes_without_mutating_original() {
+        let stack = Tag::from([
+            ("id".into(), Value::String(ID.into())),
+            ("count".into(), Value::Int(3)),
+        ]);
+        let bytes = fastnbt::to_bytes(&stack).unwrap();
+        let mut info = Energy::default();
+        assert!(unsafe { (TABLE.inspect)(abi::Str::new(&bytes), &raw mut info) });
+        assert_eq!(
+            info,
+            Energy {
+                stored: 0,
+                capacity: 5000,
+                can_receive: true,
+                can_extract: true
+            }
+        );
+        let mut outputs: Vec<Vec<u8>> = Vec::new();
+        unsafe extern "C" fn capture(ctx: *mut std::ffi::c_void, key: u64, data: abi::Str) {
+            assert_eq!(key, 0);
+            unsafe { (&mut *ctx.cast::<Vec<Vec<u8>>>()).push(data.bytes().to_vec()) };
+        }
+        let sink = abi::Sink {
+            ctx: (&raw mut outputs).cast(),
+            put: capture,
+        };
+        assert_eq!(
+            unsafe {
+                (TABLE.transfer)(
+                    abi::Str::new(&bytes),
+                    600,
+                    true,
+                    true,
+                    abi::Sink {
+                        ctx: sink.ctx,
+                        put: sink.put,
+                    },
+                )
+            },
+            500
+        );
+        assert!(outputs.is_empty());
+        assert_eq!(
+            unsafe { (TABLE.transfer)(abi::Str::new(&bytes), 600, true, false, sink) },
+            500
+        );
+        let next = fastnbt::from_bytes::<Tag>(&outputs[0]).unwrap();
+        assert_eq!(energy(&next), Some(500));
+        assert_eq!(next["count"], Value::Int(3));
+        assert_eq!(fastnbt::from_bytes::<Tag>(&bytes).unwrap(), stack);
+        assert!(!unsafe { (TABLE.inspect)(abi::Str::new(b"bad"), &raw mut info) });
+    }
     #[test]
     fn source_charge_rate_capacity_and_metadata_roundtrip() {
         let mut stack = Tag::from([
