@@ -41,6 +41,8 @@ pub(crate) struct HeldDebit<'a> {
     item: Stack,
     remaining: u32,
     creative: bool,
+    require_selected: bool,
+    charge: Option<crate::wireless_energy::Charge>,
 }
 
 impl<'a> HeldDebit<'a> {
@@ -60,6 +62,38 @@ impl<'a> HeldDebit<'a> {
             item: current,
             remaining: item.count,
             creative: ctx.creative,
+            require_selected: true,
+            charge: None,
+        })
+    }
+
+    /// A menu deposit owns the displayed physical slot, independent of the
+    /// player's current hotbar selection. Never debit the opening remote itself.
+    pub(crate) fn from_slot(
+        player: Entity<'a>,
+        world: World<'a>,
+        slot: u32,
+        shown: &Stack,
+        charge: crate::wireless_energy::Charge,
+    ) -> Option<Self> {
+        if slot >= 36 || slot == charge.slot {
+            return None;
+        }
+        let before = player.player_inventory_stack(slot)?;
+        let current = Stack::parse(&before)?;
+        if !current.same_item(shown) || current.count != shown.count {
+            return None;
+        }
+        Some(Self {
+            player,
+            world,
+            slot,
+            before,
+            remaining: current.count,
+            item: current,
+            creative: false,
+            require_selected: false,
+            charge: Some(charge),
         })
     }
 
@@ -77,7 +111,7 @@ impl<'a> HeldDebit<'a> {
     ) -> bool {
         if amount == 0
             || amount > self.remaining
-            || self.player.player_selected_slot() != Some(self.slot)
+            || (self.require_selected && self.player.player_selected_slot() != Some(self.slot))
         {
             return false;
         }
@@ -92,14 +126,22 @@ impl<'a> HeldDebit<'a> {
             };
             bytes
         };
+        let mut slots = vec![SlotEdit {
+            slot: self.slot,
+            expected: &self.before,
+            replacement: &after,
+        }];
+        if let Some(charge) = &self.charge {
+            slots.push(SlotEdit {
+                slot: charge.slot,
+                expected: &charge.before,
+                replacement: &charge.after,
+            });
+        }
         if !api.player_transactions.compare(
             self.world,
             self.player,
-            &[SlotEdit {
-                slot: self.slot,
-                expected: &self.before,
-                replacement: &after,
-            }],
+            &slots,
             Some(BlockEntityEdit {
                 position: site,
                 expected: snapshot,
@@ -110,6 +152,11 @@ impl<'a> HeldDebit<'a> {
         }
         self.before = after;
         self.remaining = left;
+        // The operation pays once, even when it crosses several storage targets.
+        // Subsequent commits still guard the original remote's new preimage.
+        if let Some(charge) = &mut self.charge {
+            charge.before.clone_from(&charge.after);
+        }
         true
     }
 }

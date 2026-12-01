@@ -1,3 +1,4 @@
+use fastnbt::Value;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{
@@ -344,6 +345,8 @@ pub struct ElevatorMotion {
     pub arrived: bool,
     #[serde(default)]
     pub(crate) door_moved: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_reported_floor: Option<i32>,
 }
 
 impl ElevatorMotion {
@@ -367,6 +370,7 @@ impl ElevatorMotion {
             target: contact.y,
             arrived: true,
             door_moved: false,
+            last_reported_floor: None,
         })
     }
 
@@ -395,6 +399,102 @@ impl ElevatorMotion {
             }
             self.floors.push(y);
         }
+        self.init_floor_names(world, states);
+    }
+
+    fn contact_data(
+        &self,
+        world: World<'_>,
+        states: &StateIds,
+        y: i32,
+    ) -> Option<(content::EntitySnapshot, crate::filtering::Compound)> {
+        let pos = self.at(y);
+        let before = world.entity_snapshot(pos)?;
+        let contact = states.contacts.get(&before.state)?;
+        if !contact.elevator || contact.facing != self.side {
+            return None;
+        }
+        let fields = fastnbt::from_bytes(&before.nbt).ok()?;
+        Some((before, fields))
+    }
+
+    fn init_floor_names(&self, world: World<'_>, states: &StateIds) {
+        let contacts: Vec<_> = self
+            .floors
+            .iter()
+            .map(|&y| self.contact_data(world, states, y))
+            .collect();
+        let mut names: Vec<_> = contacts
+            .iter()
+            .map(|contact| {
+                let (_, fields) = contact.as_ref()?;
+                Some(match fields.get("ShortName") {
+                    Some(Value::String(name)) => name.clone(),
+                    _ => String::new(),
+                })
+            })
+            .collect();
+        if !names.iter().flatten().any(|name| name.trim().is_empty()) {
+            return;
+        }
+        init_names(&mut names);
+        for ((&y, contact), name) in self.floors.iter().zip(contacts).zip(names) {
+            let (Some((before, mut fields)), Some(name)) = (contact, name) else {
+                continue;
+            };
+            let name = Value::String(name);
+            if fields.get("ShortName") == Some(&name) {
+                continue;
+            }
+            fields.insert("ShortName".into(), name);
+            fields
+                .entry("LongName".into())
+                .or_insert_with(|| Value::String(String::new()));
+            if let Ok(bytes) = fastnbt::to_bytes(&fields) {
+                world.compare_entity(self.at(y), &before, &bytes);
+            }
+        }
+    }
+
+    /// Broadcast the name of the visited floor to every contact in this column.
+    /// Intermediate floors are reported too, not just the requested destination.
+    pub(crate) fn report_floor(
+        &mut self,
+        world: World<'_>,
+        states: &StateIds,
+        y: i32,
+        links: &mut crate::display_link::Active,
+    ) -> bool {
+        if self.last_reported_floor == Some(y) || !self.floors.contains(&y) {
+            return false;
+        }
+        if self.last_reported_floor.is_none() {
+            self.init_floor_names(world, states);
+        }
+        let Some((_, fields)) = self.contact_data(world, states, y) else {
+            return false;
+        };
+        let Some(Value::String(name)) = fields.get("ShortName") else {
+            return false;
+        };
+        let name = Value::String(name.clone());
+        for &floor in &self.floors {
+            let Some((before, mut fields)) = self.contact_data(world, states, floor) else {
+                continue;
+            };
+            if fields.get("LastReportedCurrentFloor") == Some(&name) {
+                continue;
+            }
+            fields.insert("LastReportedCurrentFloor".into(), name.clone());
+            let pos = self.at(floor);
+            if fastnbt::to_bytes(&fields)
+                .is_ok_and(|bytes| world.compare_entity(pos, &before, &bytes))
+            {
+                links.notify_source(world, states, pos);
+            }
+        }
+        self.last_reported_floor = Some(y);
+        true
     }
 
     pub fn update_calls(&mut self, world: World<'_>, states: &StateIds) {
@@ -459,6 +559,43 @@ impl ElevatorMotion {
     }
 }
 
+/// ElevatorColumn.initNames: number blank contacts from the nearest numeric
+/// names, retain nonnumeric labels, and clear a conflicting later numeric name.
+fn init_names(names: &mut [Option<String>]) {
+    let mut previous: Option<i32> = None;
+    for i in 0..names.len() {
+        let Some(name) = &names[i] else {
+            continue;
+        };
+        let mut current = if name.trim().is_empty() {
+            None
+        } else {
+            let Ok(level) = name.parse::<i32>() else {
+                continue;
+            };
+            Some(level)
+        };
+        if let Some(level) = previous {
+            current = Some(level.wrapping_add(1));
+        }
+        let mut next = None;
+        for name in &mut names[i + 1..] {
+            let Some(level) = name.as_ref().and_then(|name| name.parse::<i32>().ok()) else {
+                continue;
+            };
+            if current.is_some_and(|current| current >= level) {
+                *name = Some(String::new());
+                break;
+            }
+            next = Some(level);
+            break;
+        }
+        let level = current.unwrap_or_else(|| next.map_or(0, |level| level.wrapping_sub(1)));
+        names[i] = Some(level.to_string());
+        previous = Some(level);
+    }
+}
+
 /// ElevatorPulleyBlockEntity.getMovementSpeed.
 pub fn movement_speed(rpm: f32, diff: f32, previous: f32) -> f32 {
     let limit = (rpm * 2.0 / 512.0).abs().min(1.99);
@@ -476,6 +613,25 @@ pub const fn shaft_axis(facing: u8) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn floor_names_follow_the_released_numeric_and_named_contact_rules() {
+        let mut names = ["", "", "Lobby", "", ""].map(|s| Some(s.to_owned()));
+        init_names(&mut names);
+        assert_eq!(
+            names,
+            ["0", "1", "Lobby", "2", "3"].map(|s| Some(s.to_owned()))
+        );
+        let mut names = ["", "4", "2", "", "Roof"].map(|s| Some(s.to_owned()));
+        init_names(&mut names);
+        assert_eq!(
+            names,
+            ["3", "4", "5", "6", "Roof"].map(|s| Some(s.to_owned()))
+        );
+        let mut missing = [None, Some(String::new()), Some("-2".into())];
+        init_names(&mut missing);
+        assert_eq!(missing, [None, Some("-3".into()), Some("-2".into())]);
+    }
 
     #[test]
     fn elevator_speeds_up_then_brakes_at_the_requested_floor() {

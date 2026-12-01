@@ -249,7 +249,7 @@ The corresponding `creative_wireless_grid` and `creative_wireless_autocrafting_m
 are separate registered items with their own menu names. All four wireless items
 have the released single-item stack limit. Ordinary wireless items have their
 own persistent FE battery, defaulting to 1000 FE. Opening costs 5 FE, a successful
-Grid withdrawal costs 5 FE, and successful Monitor cancellation costs 5 FE
+Grid deposit or withdrawal costs 5 FE, and successful Monitor cancellation costs 5 FE
 (including Cancel All once); these costs and capacities use the Fabric TOML
 fields. Creative variants have no battery cost. A connected `wireless_transmitter` reaches 16 blocks from its position plus 8 per consumed
 `range_upgrade`, up to four, the source's default config. The
@@ -262,7 +262,12 @@ item's saved data. Remote menu actions revalidate controller ownership,
 transmitter connection, player range, original physical inventory slot, binding
 and per-open token at click time. Rebinding preserves charge and invalidates old
 tokens; withdrawal commits the battery debit with the item delivery and digital
-storage preimage. A wireless Monitor's first cancelled provider commits the
+storage preimage. The Grid's Deposit from inventory button opens a read-only
+selection of the player's physical inventory slots, excluding the opening remote.
+Click a stack to deposit it; its exact displayed preimage must still match.
+The first accepted transfer commits the battery debit with the stack and storage
+preimages; further destinations guard the updated battery without charging again.
+A full network or stale selection costs nothing. A wireless Monitor's first cancelled provider commits the
 debit with its task changes; other providers commit independently.
 An empty ordinary battery refuses a menu opening (the original screen can
 display an inactive view). The receive-only `refinedstorage:item_energy` v1
@@ -296,7 +301,8 @@ fuzzy mode is missing.
 Source Refined Storage 2.x is a much larger system. In particular, the native
 port does not yet implement fluid disks,
 full 3×3 native graphics and advanced filter variants,
-wireless Grid insertion and its FE debit, full charging-machine integration, security
+direct cursor-based Grid insertion gestures (the stock deposit selector is supported),
+full charging-machine integration, security
 manager, interdimensional network bridges, disk interfaces, the Constructor,
 Destructor fluid pickup, fuzzy ore normalization or multi-disk transactions.
 The Constructor needs a block placement path without a connected player, which
