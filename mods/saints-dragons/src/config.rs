@@ -89,6 +89,18 @@ pub fn fissure_settings() -> Option<(f32, f64, u32)> {
     )
 }
 
+pub fn dragonlord_flight_enabled() -> bool {
+    dragonlord_flight_enabled_from(
+        SETTINGS
+            .get()
+            .and_then(|s| s.tools_armor.as_ref()?.get("dragonlord")),
+    )
+}
+
+fn dragonlord_flight_enabled_from(root: Option<&Value>) -> bool {
+    boolean(root, "dragonlordFlightEnabled", true)
+}
+
 fn fissure_settings_from(root: Option<&Value>) -> Option<(f32, f64, u32)> {
     if !boolean(root, "dragonlordLavaFissureEnabled", true) {
         return None;
@@ -140,6 +152,13 @@ fn spawn_settings_from(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dragonlord_flight_enabled_by_default_and_can_be_disabled() {
+        assert!(dragonlord_flight_enabled_from(None));
+        let disabled: Value = toml::from_str("dragonlordFlightEnabled = false").unwrap();
+        assert!(!dragonlord_flight_enabled_from(Some(&disabled)));
+    }
 
     #[test]
     fn fissure_settings_validate_and_disable() {

@@ -109,6 +109,10 @@ fn try_jump(world: World<'_>, player: Entity<'_>, view: EntityView, state: &mut 
         return;
     }
     if state.flight || state.peak.is_some() {
+        if !crate::config::dragonlord_flight_enabled() {
+            stop_flight(player, state);
+            return;
+        }
         if !state.flight {
             if !player.set_player_fall_flying(true) {
                 return;
@@ -234,6 +238,9 @@ pub fn tick(world: World<'_>, now: u64) {
             }
             let mut landing = false;
             if dragonlord && can_move {
+                if !crate::config::dragonlord_flight_enabled() {
+                    stop_flight(player, s);
+                }
                 if view.on_ground {
                     stop_flight(player, s);
                     landing = s
