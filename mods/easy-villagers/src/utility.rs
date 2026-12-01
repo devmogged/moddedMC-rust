@@ -2974,6 +2974,78 @@ mod tests {
     }
 
     #[test]
+    fn producer_hopper_stale_peek_cannot_take_a_replacement_output() {
+        let first_mob = capsule::tests::sample();
+        let mut second_mob: Compound = fastnbt::from_bytes(&first_mob).unwrap();
+        second_mob.insert(
+            "UUID".into(),
+            Value::IntArray(IntArray::new(vec![5, 6, 7, 8])),
+        );
+        let second_mob = fastnbt::to_bytes(&second_mob).unwrap();
+        let marked = |id, marker| {
+            let mut item: Compound = fastnbt::from_bytes(&make_stack(id, 3).unwrap()).unwrap();
+            item.insert(
+                "components".into(),
+                Value::Compound(Compound::from([(
+                    "minecraft:custom_data".into(),
+                    Value::Compound(Compound::from([("Marker".into(), Value::Int(marker))])),
+                )])),
+            );
+            fastnbt::to_bytes(&item).unwrap()
+        };
+        for kind in [
+            Kind::Breeder,
+            Kind::Incubator,
+            Kind::Converter,
+            Kind::Farmer,
+            Kind::IronFarm,
+        ] {
+            let (first, second, count) = match kind {
+                Kind::Farmer => (
+                    marked("minecraft:wheat", 1),
+                    marked("minecraft:wheat", 2),
+                    3,
+                ),
+                Kind::IronFarm => (
+                    marked("minecraft:iron_ingot", 1),
+                    marked("minecraft:iron_ingot", 2),
+                    3,
+                ),
+                _ => (
+                    capsule::encode_item(&first_mob).unwrap(),
+                    capsule::encode_item(&second_mob).unwrap(),
+                    1,
+                ),
+            };
+            let mut machine = Machine::empty(kind);
+            machine.output[0] = Some(first.clone());
+            let stale = machine.take_automation(0, None).unwrap();
+            assert_same_nbt(&machine.extract(false).unwrap(), &first);
+            assert!(machine.take_automation(0, Some(&stale)).is_none());
+            // A newly produced result occupies the now-free slot. The old
+            // hopper observation must not consume its different components.
+            machine.output[0] = Some(second.clone());
+            let mut machine = Machine::read(kind, &machine.write(POS).unwrap()).unwrap();
+            assert!(machine.take_automation(0, Some(&stale)).is_none());
+            assert_same_nbt(machine.output[0].as_deref().unwrap(), &second);
+            let next = machine.take_automation(0, None).unwrap();
+            let moved = machine.take_automation(0, Some(&next)).unwrap();
+            assert_same_nbt(&moved, &with_count(&second, 1).unwrap());
+            let dropped = machine.drops();
+            if count == 1 {
+                assert!(dropped.is_empty());
+                assert_eq!(
+                    capsule::validate_mob(&capsule::decode_item(&moved).unwrap()).unwrap(),
+                    [5, 6, 7, 8]
+                );
+            } else {
+                assert_eq!(dropped.len(), 1);
+                assert_same_nbt(&dropped[0], &with_count(&second, count - 1).unwrap());
+            }
+        }
+    }
+
+    #[test]
     fn inventory_viewer_accepts_registry_confirmed_ninety_nine_stacks() {
         let mut viewer = Machine::empty(Kind::InventoryViewer);
         viewer.villagers[0] = Some(capsule::tests::sample());

@@ -41,6 +41,24 @@ cmd data get block 1026 101 1025 EasyVillagers.Villager
 await 5 3b, 0b, 4b, 117b, 115b, 101b, 115b, 0b, 0b, 0b, 4b
 cmd data get block 1026 101 1025 EasyVillagers.Villager
 await 5 3b, 0b, 2b, 88b, 112b, 0b, 0b, 0b, 120b
+# Confirm the occupied chunk actually unloads before the cold restart.
+cmd gamemode spectator alice
+cmd tp alice 2048.5 300 2048.5
+cmd forceload remove 1020 1020 1033 1033
+await-cmd 45 ^Test passed$ && execute unless loaded 1026 101 1025
+cmd forceload add 1020 1020 1033 1033
+await-cmd 30 ^Test passed$ && execute if loaded 1026 101 1025
+cmd tp alice 1023.5 101 1024.5
+wait 2
+cmd gamemode survival alice
+cmd data get block 1026 101 1025 EasyVillagers.Output
+await 5 \[\[B; 10b[^\]]+\], \[B; 10b[^\]]+\], \[B; 10b[^\]]+\], \[B; 10b[^\]]+\]\]$
+cmd data get block 1026 101 1025 EasyVillagers.Input[0]
+await 5 3b, 0b, 5b, 99b, 111b, 117b, 110b, 116b, 0b, 0b, 0b, 1b
+cmd data get block 1026 101 1025 EasyVillagers.Villager
+await 5 3b, 0b, 4b, 117b, 115b, 101b, 115b, 0b, 0b, 0b, 4b
+cmd data get block 1026 101 1025 EasyVillagers.Villager
+await 5 3b, 0b, 2b, 88b, 112b, 0b, 0b, 0b, 120b
 cmd save-all flush
 await 4 Saved the game
 bot quit

@@ -259,6 +259,20 @@ original UUID and XP; the farmer must retain its assigned profession.
 These checks exercise the port's loose-drop behavior, not upstream portable
 station items. The fixtures are statically reviewed and runtime pending.
 
+All five remaining station families now have confirmed chunk-unload/reload
+steps in their existing acceptance fixtures, with a separate cold restart.
+The four producing stations retain their full bank and pending state
+(Auto Trader uses/XP and emerald, Breeder food and parents, Incubator adult
+and empty input bank, Converter owner UUID, timer and reserve ingredients).
+The manual Trader retains its selected offer and pending iron result across
+unload, then recovers its lectern and original resident from an occupied
+replacement after restart. Its receiving hopper is locked for loose-drop
+recovery; the input hopper retains its original diamond. A new producer
+regression stages a hopper peek, removes the output by player extraction,
+refills the slot with a different component-bearing item or villager UUID,
+reloads the state and rejects the stale transfer. It then checks one-item
+hopper transfer and exact remaining drop contents. These remain unexecuted.
+
 For the other machines, also test breaking/replacing an occupied station,
 unload/reload and competing player/hopper transfers; verify each resident
 UUID and item component/count on the authoritative destination. The generic
