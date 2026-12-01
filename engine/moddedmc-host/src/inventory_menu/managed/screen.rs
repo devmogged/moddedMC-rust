@@ -14,22 +14,44 @@ use pumpkin_inventory::{
     SimpleInventory,
     entity_equipment::EntityEquipment,
     inventory::Inventory,
-    native_menu::{MenuTransfer, PersistMenu, PlayerSnapshot, SlotAccess, ValidateMenu},
+    native_menu::{MenuTransfer, PlayerSnapshot, SlotAccess, ValidateMenu},
     player::player_inventory::PlayerInventory,
     screen_handler::{
         InventoryPlayer, MenuAction, ScreenHandler, ScreenHandlerBehaviour, SlotClickEffect,
         SlotClickEffects,
     },
     slot::{NormalSlot, Slot},
+    wide_stack::WideStack,
 };
 use pumpkin_protocol::java::server::play::SlotActionType;
 
 use crate::lock;
 
+mod wide;
+
+#[derive(Clone)]
+pub(super) struct WideState {
+    pub slots: Vec<WideStack>,
+    pub limits: Vec<u32>,
+}
+
+impl WideState {
+    pub fn project(&self) -> Vec<ItemStack> {
+        self.slots.iter().map(WideStack::project).collect()
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        self.limits == other.limits
+            && self.slots.len() == other.slots.len()
+            && self.slots.iter().zip(&other.slots).all(|(a, b)| a.same(b))
+    }
+}
+
 pub(super) struct State {
     pub stacks: Vec<ItemStack>,
     pub access: Vec<SlotAccess>,
     pub controls: u64,
+    pub wide: Option<WideState>,
 }
 pub(super) type View = Arc<Mutex<Option<State>>>;
 pub(super) type Rule = dyn Fn(u8, &ItemStack) -> bool + Send + Sync;
@@ -80,6 +102,7 @@ struct TrialScreen {
     behaviour: ScreenHandlerBehaviour,
     count: usize,
     route: Arc<Route>,
+    wide_drag: Option<(i32, ItemStack)>,
 }
 
 impl TrialScreen {
@@ -204,8 +227,16 @@ pub(super) struct ManagedScreen {
     validity: Arc<ValidateMenu>,
     actions: Vec<(usize, MenuAction)>,
     pending_action: Option<MenuAction>,
-    persist: Arc<PersistMenu>,
+    persist: Arc<PersistManaged>,
+    seen_wide: Mutex<Option<WideState>>,
+    send_counts: Arc<SendCounts>,
+    last_counts: Option<Vec<u32>>,
 }
+
+type SendCounts = dyn Fn(u8, &[u32]) -> bool + Send + Sync;
+pub(super) type PersistManaged = dyn Fn(&dyn InventoryPlayer, &MenuTransfer<'_>, Option<(&[WideStack], &[WideStack])>) -> bool
+    + Send
+    + Sync;
 
 impl ManagedScreen {
     #[allow(clippy::too_many_arguments)]
@@ -218,7 +249,8 @@ impl ManagedScreen {
         accepts: &Arc<Rule>,
         route: Arc<Route>,
         limits: &[u8],
-        persist: Arc<PersistMenu>,
+        persist: Arc<PersistManaged>,
+        send_counts: Arc<SendCounts>,
     ) -> Option<Self> {
         let count = lock(&view).as_ref()?.stacks.len();
         let window = match count / 9 {
@@ -241,6 +273,7 @@ impl ManagedScreen {
             behaviour: ScreenHandlerBehaviour::new(sync_id, Some(window)),
             count,
             route,
+            wide_drag: None,
         };
         inner.behaviour.container_slots = count;
         for index in 0..count {
@@ -265,6 +298,9 @@ impl ManagedScreen {
             actions,
             pending_action: None,
             persist,
+            seen_wide: Mutex::new(None),
+            send_counts,
+            last_counts: None,
         };
         menu.refresh();
         Some(menu)
@@ -272,6 +308,7 @@ impl ManagedScreen {
 
     fn project(&self, state: &State) {
         lock(&self.access).clone_from(&state.access);
+        lock(&self.seen_wide).clone_from(&state.wide);
         let mut slots = self
             .trial_inventory
             .stacks
@@ -292,6 +329,21 @@ impl ManagedScreen {
             self.project(state);
         }
         PlayerSnapshot::capture(&self.player_inventory).project(&self.trial_player);
+    }
+
+    fn send_exact_counts(&mut self) {
+        if self.inner.behaviour.sync_handler.is_none() {
+            return;
+        }
+        let counts = lock(&self.seen_wide)
+            .as_ref()
+            .map(|state| state.slots.iter().map(WideStack::count).collect::<Vec<_>>());
+        if let Some(counts) = counts
+            && self.last_counts.as_ref() != Some(&counts)
+            && (self.send_counts)(self.inner.behaviour.sync_id, &counts)
+        {
+            self.last_counts = Some(counts);
+        }
     }
 }
 
@@ -315,20 +367,31 @@ impl ScreenHandler for ManagedScreen {
         (self.validity)(player)
     }
     fn quick_move(&mut self, player: &dyn InventoryPlayer, slot: i32) -> ItemStack {
+        if lock(&self.seen_wide).is_some() {
+            return ItemStack::EMPTY.clone();
+        }
         self.inner.quick_move(player, slot)
     }
     fn on_closed(&mut self, player: &dyn InventoryPlayer) {
+        let persist = Arc::clone(&self.persist);
         pumpkin_inventory::native_menu::settle_cursor(
             player,
             &self.player_inventory,
             &self.trial_player,
             &self.inner.behaviour.cursor_stack,
-            &*self.persist,
+            &move |player, transfer| persist(player, transfer, None),
         );
     }
     fn send_content_updates(&mut self) {
         self.refresh();
         self.inner.send_content_updates();
+        self.send_exact_counts();
+    }
+
+    fn sync_state(&mut self) {
+        self.refresh();
+        self.inner.sync_state();
+        self.send_exact_counts();
     }
 
     fn set_selected_bundle_item_index(&mut self, slot_index: i32, selected_item_index: i32) {
@@ -382,7 +445,13 @@ impl ScreenHandler for ManagedScreen {
         let Some(state) = view.as_mut() else {
             return;
         };
+        let stale_wide = match (&*lock(&self.seen_wide), &state.wide) {
+            (None, None) => false,
+            (Some(a), Some(b)) => !a.same(b),
+            _ => true,
+        };
         if *lock(&self.access) != state.access
+            || stale_wide
             || !same_stacks(
                 &state.stacks,
                 &self
@@ -392,6 +461,8 @@ impl ScreenHandler for ManagedScreen {
                     .unwrap_or_else(std::sync::PoisonError::into_inner),
             )
         {
+            self.inner.wide_drag = None;
+            self.inner.behaviour.drag_slots.clear();
             self.project(state);
             self.inner.sync_state();
             return;
@@ -401,22 +472,44 @@ impl ScreenHandler for ManagedScreen {
         let cursor = self.inner.behaviour.cursor_stack.clone();
         let old_cursor = lock(&cursor).clone();
         let mut effects = Vec::new();
-        self.inner.on_slot_click_with_effects(
-            slot,
-            button,
-            action,
-            player,
-            &mut SlotClickEffects::Staged {
-                inventory: &self.trial_player,
-                effects: &mut effects,
-            },
-        );
+        let mut wide = state.wide.clone();
+        if let Some(wide) = wide.as_mut() {
+            self.inner.wide_click(
+                slot,
+                button,
+                action,
+                player,
+                &self.trial_player,
+                wide,
+                &mut effects,
+            );
+            self.trial_inventory
+                .stacks
+                .write()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .clone_from(&wide.project());
+        } else {
+            self.inner.on_slot_click_with_effects(
+                slot,
+                button,
+                action,
+                player,
+                &mut SlotClickEffects::Staged {
+                    inventory: &self.trial_player,
+                    effects: &mut effects,
+                },
+            );
+        }
         let proposed = self
             .trial_inventory
             .stacks
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let changed = !same_stacks(&state.stacks, &proposed);
+        let changed = if let (Some(before), Some(after)) = (&state.wide, &wide) {
+            !before.same(after)
+        } else {
+            !same_stacks(&state.stacks, &proposed)
+        };
         let after = PlayerSnapshot::capture(&self.trial_player);
         after.record_equipment_changes(&before, &self.player_inventory, &mut effects);
         let new_cursor = lock(&cursor).clone();
@@ -448,11 +541,18 @@ impl ScreenHandler for ManagedScreen {
                         drops: &drops,
                         player_save: save.as_ref(),
                     },
+                    state
+                        .wide
+                        .as_ref()
+                        .zip(wide.as_ref())
+                        .map(|(before, after)| (before.slots.as_slice(), after.slots.as_slice())),
                 )
         });
         if committed {
             if changed {
                 state.stacks.clone_from(&proposed);
+                state.wide = wide;
+                lock(&self.seen_wide).clone_from(&state.wide);
             }
         } else {
             *lock(&cursor) = old_cursor;

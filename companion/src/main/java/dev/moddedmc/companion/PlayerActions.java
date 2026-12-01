@@ -70,6 +70,7 @@ public final class PlayerActions {
         ClientConfigurationConnectionEvents.INIT.register((listener, client) -> enabled = false);
         ClientPlayConnectionEvents.JOIN.register((listener, sender, client) -> {
             MultipartTargeting.clear();
+            WideMenuCounts.clear();
             clearBindings(client);
             resetMounted();
             boostTicks = 0;
@@ -79,6 +80,7 @@ public final class PlayerActions {
         });
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> {
             MultipartTargeting.clear();
+            WideMenuCounts.clear();
             clearBindings(client);
             resetMounted();
             boostTicks = 0;
@@ -86,6 +88,12 @@ public final class PlayerActions {
         });
         ClientPlayNetworking.registerGlobalReceiver(Packet.TYPE, (packet, context) -> {
             byte[] bytes = packet.bytes();
+            if (bytes.length >= 2 && bytes[0] == VERSION && bytes[1] == 32) {
+                context.client().execute(() -> {
+                    if (enabled) WideMenuCounts.receive(context.client(), bytes);
+                });
+                return;
+            }
             if (bytes.length >= 23 && bytes[0] == VERSION && bytes[1] == 7) {
                 context.client().execute(() -> {
                     if (enabled) MultipartTargeting.receive(context.client(), bytes);

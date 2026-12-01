@@ -63,33 +63,37 @@ fn invoke_callback<T>(call: impl FnOnce() -> T) -> T {
     result
 }
 
-pub static INVENTORY_MENU: abi::InventoryMenuV1Checkpoint = abi::InventoryMenuV1Checkpoint {
-    base: abi::InventoryMenuV1BeforeSlots {
-        base: abi::InventoryMenuV1Managed {
-            base: abi::InventoryMenuV1Validity {
-                base: abi::InventoryMenuV1Actions {
-                    base: abi::InventoryMenuV1 {
-                        size: size_of::<abi::InventoryMenuV1Checkpoint>(),
-                        register: stage_kind,
-                        open,
-                        restore_matching,
+pub static INVENTORY_MENU: abi::InventoryMenuV1Wide = abi::InventoryMenuV1Wide {
+    base: abi::InventoryMenuV1Checkpoint {
+        base: abi::InventoryMenuV1BeforeSlots {
+            base: abi::InventoryMenuV1Managed {
+                base: abi::InventoryMenuV1Validity {
+                    base: abi::InventoryMenuV1Actions {
+                        base: abi::InventoryMenuV1 {
+                            size: size_of::<abi::InventoryMenuV1Wide>(),
+                            register: stage_kind,
+                            open,
+                            restore_matching,
+                        },
+                        on_action: stage_action,
+                        open_with_actions,
                     },
-                    on_action: stage_action,
-                    open_with_actions,
+                    open_validated,
                 },
-                open_validated,
+                register_managed: stage_managed,
+                open_managed: managed::open,
+                mutate: managed::mutate,
+                open_limited: managed::open_limited,
+                accept_cursor,
+                cursor,
+                replace_cursor,
             },
-            register_managed: stage_managed,
-            open_managed: managed::open,
-            mutate: managed::mutate,
-            open_limited: managed::open_limited,
-            accept_cursor,
-            cursor,
-            replace_cursor,
+            before_slots: Transaction::before_slots,
         },
-        before_slots: Transaction::before_slots,
+        checkpoint_version: abi::MENU_CHECKPOINT_VERSION,
     },
-    checkpoint_version: abi::MENU_CHECKPOINT_VERSION,
+    open_wide: managed::open_wide,
+    mutate_wide: managed::mutate_wide,
 };
 
 unsafe extern "C" fn stage_kind(
@@ -368,7 +372,7 @@ fn initialize_inventory(request: &abi::InventoryMenuOpen) -> Option<MenuInventor
     MenuInventory::new(initialize_stacks(request)?)
 }
 
-fn initialize_stacks(request: &abi::InventoryMenuOpen) -> Option<Vec<ItemStack>> {
+fn initialize_descriptors(request: &abi::InventoryMenuOpen) -> Option<Vec<Str>> {
     let mut initial = vec![Str::EMPTY; request.count];
     // SAFETY: the caller keeps its initializer alive until open returns.
     if !invoke_callback(|| unsafe {
@@ -380,7 +384,11 @@ fn initialize_stacks(request: &abi::InventoryMenuOpen) -> Option<Vec<ItemStack>>
     }) {
         return None;
     }
-    initial
+    Some(initial)
+}
+
+fn initialize_stacks(request: &abi::InventoryMenuOpen) -> Option<Vec<ItemStack>> {
+    initialize_descriptors(request)?
         .into_iter()
         .map(|stack| {
             if stack.len == 0 {

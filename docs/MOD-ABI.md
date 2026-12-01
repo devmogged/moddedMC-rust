@@ -738,6 +738,36 @@ Call `inventory_menu::require_durable_checkpoint()` during startup when
 joint saved-data/player recovery is mandatory; it requires both the appended
 field and checkpoint version 1 or later.
 
+The wide-storage extension appends `open_wide` at byte 128 and
+`mutate_wide` at byte 136 (144 bytes total). Call
+`Managed::require_wide()`. These operations take one u32 logical capacity
+per container slot; zero uses the candidate item's native maximum. Control
+slots must have zero capacity overrides. The initializer and change callbacks
+use exact saved stack identity/components and a positive NBT int `count`
+(long if greater than i32::MAX); an empty descriptor means zero items.
+Only wide storage accepts these oversized counts, never player slots,
+cursor stacks, item entities or the vanilla wire codec. Compare the exact
+preimage and commit the complete backing record with `Change::commit`;
+the saved-data journal checks the full logical count, including nested
+bundle contents. The ordinary menu interfaces remain unchanged.
+
+Wide views share logical contents and limits; a guarded `mutate_wide` can
+replace them only if all proposed counts fit. Opening with different limits
+or mixing wide and native views of the same inventory fails. The server
+projects at most one native-sized stack to vanilla clients. Pickup, drag,
+shift, hotbar swaps, double-click collection and drops operate on the logical
+contents; withdrawals into native destinations are capped at the item
+maximum. A whole-stack swap that cannot fit the native destination is
+refused; a throw-all click drops at most one native stack. Custom bundle
+component interactions within wide slots are not yet implemented.
+
+Negotiated companions receive a read-only play payload on
+`moddedmc:player_actions`: version 1, opcode 32, one unsigned screen id,
+one unsigned slot count (9 through 54, multiple of nine), then that many
+big-endian u32 quantities. It follows the vanilla slot projection; the
+companion binds it to the current chest menu and renders exact counts
+without creating oversized client-side item stacks.
+
 The entities table appends `with_entity_uuid` at offset 488. Require
 `EntitiesExtension::GlobalLookup` to visit a loaded entity by UUID in any
 dimension, with its actual world. The mob storage table appends `transfer`:
