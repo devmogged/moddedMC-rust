@@ -927,41 +927,74 @@ fn wander_allowed(world: World<'_>, mob: Entity<'_>, at: Point) -> bool {
         })
 }
 
-fn wander_target(world: World<'_>, mob: Entity<'_>, at: Point, yaw: f32) -> Option<Point> {
-    let body = mob.body()?;
-    // HoverRandomPos (16 horizontal, 8 vertical, 4–6 above solid ground),
-    // followed by the AirAndWaterRandomPos fallback (vertical 6, bias -4).
-    // Native terrain sampling approximates vanilla's random-position scoring.
+fn select_wander_target(
+    mut hover: impl FnMut() -> Option<Point>,
+    mut fallback: impl FnMut() -> Option<Point>,
+    mut usable: impl FnMut(Point) -> bool,
+) -> Option<Point> {
     for _ in 0..8 {
-        for hovering in [true, false] {
-            let angle =
-                f64::from(yaw).to_radians() + (crate::ai::random(181) as f64 - 90.0).to_radians();
-            let radius = (crate::ai::random(17) as f64).max(1.0);
-            let vertical = if hovering {
-                crate::ai::random(17) as f64 - 8.0
-            } else {
-                crate::ai::random(13) as f64 - 10.0
-            };
-            let mut target = add(at, [-angle.sin() * radius, vertical, angle.cos() * radius]);
-            if hovering {
-                let mut floor = cell(target);
-                for _ in 0..=8 {
-                    if world.face_sturdy(floor, 1) {
-                        target[1] = f64::from(floor.y) + 1.0 + (4 + crate::ai::random(3)) as f64;
-                        break;
-                    }
-                    floor.y -= 1;
-                }
-            }
-            if length_squared(offset(target, at)) > 1.0
-                && world.fluid_id(cell(target)).as_deref() == Some("minecraft:empty")
-                && crate::flight_route::box_clear(world, mob, body, at, offset(target, at))
-            {
-                return Some(target);
-            }
+        // A non-null hover candidate consumes this attempt even if the
+        // dragon's final collision/fluid check rejects it.
+        if let Some(candidate) = hover().or_else(&mut fallback)
+            && usable(candidate)
+        {
+            return Some(candidate);
         }
     }
     None
+}
+
+fn sample_wander_candidate(
+    world: World<'_>,
+    at: Point,
+    heading: f64,
+    hovering: bool,
+) -> Option<Point> {
+    let angle = heading + (crate::ai::random(181) as f64 - 90.0).to_radians();
+    let radius = (crate::ai::random(17) as f64).max(1.0);
+    let vertical = if hovering {
+        crate::ai::random(17) as f64 - 8.0
+    } else {
+        crate::ai::random(13) as f64 - 10.0
+    };
+    let mut target = add(at, [-angle.sin() * radius, vertical, angle.cos() * radius]);
+    if hovering {
+        let mut floor = cell(target);
+        for _ in 0..=8 {
+            if world.face_sturdy(floor, 1) {
+                target[1] = f64::from(floor.y) + 1.0 + (4 + crate::ai::random(3)) as f64;
+                return Some(target);
+            }
+            floor.y -= 1;
+        }
+        return None;
+    }
+    Some(target)
+}
+
+fn wander_target(
+    world: World<'_>,
+    mob: Entity<'_>,
+    at: Point,
+    yaw: f32,
+    pitch: f32,
+) -> Option<Point> {
+    let body = mob.body()?;
+    // HoverRandomPos uses the view vector; AirAndWaterRandomPos receives
+    // position + view. Terrain sampling still approximates vanilla scoring.
+    let heading = f64::from(yaw).to_radians();
+    let horizontal = f64::from(pitch).to_radians().cos();
+    let forward_x = at[0] - heading.sin() * horizontal;
+    let forward_z = at[2] + heading.cos() * horizontal;
+    let fallback_heading = (-forward_x).atan2(forward_z);
+    select_wander_target(
+        || sample_wander_candidate(world, at, heading, true),
+        || sample_wander_candidate(world, at, fallback_heading, false),
+        |target| {
+            world.fluid_id(cell(target)).as_deref() == Some("minecraft:empty")
+                && crate::flight_route::box_clear(world, mob, body, at, offset(target, at))
+        },
+    )
 }
 
 pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
@@ -980,7 +1013,7 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             if now < state.retry || !wander_allowed(world, mob, v.position) {
                 return false;
             }
-            state.target = wander_target(world, mob, v.position, v.yaw);
+            state.target = wander_target(world, mob, v.position, v.yaw, v.pitch);
             state.target.is_some()
         }
         goal_phase::START => {
@@ -1224,5 +1257,41 @@ mod tests {
         assert!(state.live_at(800));
         assert!(!state.live_at(801));
         assert!(!state.touch_if_live(801));
+    }
+
+    #[test]
+    fn wander_fallback_runs_only_for_missing_hover_candidate() {
+        let mut hover_calls = 0;
+        let mut fallback_calls = 0;
+        let result = select_wander_target(
+            || {
+                hover_calls += 1;
+                match hover_calls {
+                    1 => Some([1.0, 0.0, 0.0]),
+                    _ => None,
+                }
+            },
+            || {
+                fallback_calls += 1;
+                Some([2.0, 0.0, 0.0])
+            },
+            |target| target[0] == 2.0,
+        );
+        assert_eq!(result, Some([2.0, 0.0, 0.0]));
+        assert_eq!(hover_calls, 2);
+        assert_eq!(fallback_calls, 1);
+        let mut attempts = 0;
+        assert_eq!(
+            select_wander_target(
+                || {
+                    attempts += 1;
+                    Some([1.0, 0.0, 0.0])
+                },
+                || panic!("fallback must not run for rejected hover candidates"),
+                |_| false,
+            ),
+            None
+        );
+        assert_eq!(attempts, 8);
     }
 }
