@@ -326,6 +326,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     api.require_extension(content::WorldExtension::Dimension)?;
     api.require_extension(content::WorldExtension::Signal)?;
     api.require_extension(content::WorldExtension::FaceSturdy)?;
+    api.require_extension(content::WorldExtension::Destroy)?;
     api.require_extension(content::WorldExtension::DescribeState)?;
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::BlockUse)?;
@@ -1327,7 +1328,49 @@ fn redstone(world: World<'_>, p: Pos, s: Spec) -> bool {
                 })
     })
 }
+// A loaded air block cannot provide either the release's connector arm
+// support or relay center support. Do not mistake an unloaded neighbor
+// or a partial support shape for air; exact support geometry is #389.
+fn support_lost(world: World<'_>, p: Pos, spec: Spec) -> bool {
+    if spec.block != 3 && crate::config::get().connector_ignore_face_check {
+        return false;
+    }
+    let support = if spec.block == 3 && !spec.vertical {
+        0
+    } else {
+        spec.face
+    };
+    actual(world, offset(p, support))
+        .and_then(|id| CONTENT.get()?.describe_state(id))
+        .is_some_and(|name| {
+            matches!(
+                name.split('[').next(),
+                Some("minecraft:air" | "minecraft:cave_air" | "minecraft:void_air")
+            )
+        })
+}
 pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
+    // Destruction invokes replacement and disconnect callbacks, so do this
+    // before taking the wire graph lock.
+    for event in events {
+        if event.reason != content::NEIGHBOR_CHANGED {
+            continue;
+        }
+        if let Some(state) = actual(world, event.position)
+            && let Some(spec) = states().get(&state).copied()
+            && support_lost(world, event.position, spec)
+        {
+            // Like the release, unlink while the old block entity is still
+            // addressable. The replacement callback sees no remaining wires.
+            if let Some(wires) = disconnect(world, bp(event.position)) {
+                for wire in wires {
+                    let (id, count) = wire.wire_drop();
+                    drop_item(world, bp(event.position), id, i32::from(count));
+                }
+                world.destroy(event.position, true);
+            }
+        }
+    }
     let loaded = with_runtime(world, |r| {
         if !r.healthy {
             return Vec::new();
