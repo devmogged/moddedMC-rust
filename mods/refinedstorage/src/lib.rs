@@ -3,6 +3,7 @@
 //! and host-mediated atomic external inventory automation.
 mod autocrafting;
 mod blocks;
+mod configuration_card;
 mod craft;
 mod destructor;
 mod detector;
@@ -324,6 +325,8 @@ impl Mod for RefinedStorage {
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::PlayerWillDestroy)?;
         interaction.require_extension(InteractionExtension::ItemUse)?;
+        interaction.require_extension(InteractionExtension::ImmediateItemUse)?;
+        interaction.require_extension(InteractionExtension::PreBlockUse)?;
         interaction.require_extension(InteractionExtension::Redstone)?;
         content.require_extension(WorldExtension::CompareState)?;
         let entities = entities::require()?;
@@ -535,6 +538,11 @@ impl Mod for RefinedStorage {
                 "Fortune III Upgrade",
                 "minecraft:enchanted_book",
             ),
+            (
+                configuration_card::ID,
+                "Configuration Card",
+                "minecraft:compass",
+            ),
         ] {
             let item = Item {
                 id,
@@ -542,7 +550,9 @@ impl Mod for RefinedStorage {
                 carrier,
                 model: "minecraft:item/compass",
             };
-            if Opened::item(id, wireless_energy::Remote::default()).is_some() {
+            if id == configuration_card::ID
+                || Opened::item(id, wireless_energy::Remote::default()).is_some()
+            {
                 let defaults =
                     wireless::item_defaults().ok_or(RegistrationError::InvalidDefinition)?;
                 early.item_defaults.add_item(reg, &item, &defaults)?;
@@ -562,6 +572,12 @@ impl Mod for RefinedStorage {
         )?;
         early.interaction.on_use_block(reg, used)?;
         early.interaction.on_item_use(reg, use_wireless)?;
+        early
+            .interaction
+            .on_pre_use_on_block(reg, configuration_card::use_on)?;
+        early
+            .interaction
+            .on_use_item(reg, configuration_card::use_item)?;
         early.interaction.on_player_will_destroy(reg, destroyed)?;
         early
             .interaction
@@ -659,8 +675,8 @@ fn storage_controls(
     let Some(policy) = storage_policy::load(world, site) else {
         return false;
     };
-    for index in 0..storage_policy::SLOTS {
-        slots[9 + index] = policy.filters.get(index).map(|filter| filter.raw.clone());
+    for (index, filter) in policy.filters.iter().enumerate() {
+        slots[9 + index] = filter.as_ref().map(|filter| filter.raw.clone());
         controls.push(Control {
             slot: (9 + index) as u8,
             tag: STORAGE_REMOVE + index as u64,
@@ -800,7 +816,7 @@ fn storage_action(api: Runtime, ctx: &Action<'_>, site: Pos) -> bool {
             STORAGE_EXTRACT_DOWN => {
                 policy.extract_priority = policy.extract_priority.saturating_sub(1)
             }
-            STORAGE_CLEAR => return !std::mem::take(&mut policy.filters).is_empty(),
+            STORAGE_CLEAR => return policy.filters.clear(),
             _ => return false,
         }
         true
@@ -1179,7 +1195,7 @@ fn show_view(
                 return false;
             };
             for (index, item) in policy.filters.iter().enumerate() {
-                slots[index] = item.with_count(1);
+                slots[index] = item.as_ref().and_then(|item| item.with_count(1));
                 controls.push(Control {
                     slot: index as u8,
                     tag: REMOVE_FILTER + index as u64,
@@ -1263,11 +1279,11 @@ fn show_view(
             };
             if let Some(filter) = &config.filter {
                 slots[0] = filter.with_count(1);
-                controls.push(Control {
-                    slot: 0,
-                    tag: REMOVE_FILTER,
-                });
             }
+            controls.push(Control {
+                slot: 0,
+                tag: REMOVE_FILTER,
+            });
             slots[45] = Stack::of("minecraft:comparator")
                 .and_then(|icon| decorated(&icon, Some(config.mode.name()), &[], false));
             controls.push(Control {
@@ -1321,7 +1337,7 @@ fn show_view(
                 return false;
             };
             for (index, item) in config.filters.iter().enumerate() {
-                slots[index] = item.with_count(1);
+                slots[index] = item.as_ref().and_then(|item| item.with_count(1));
                 controls.push(Control {
                     slot: index as u8,
                     tag: REMOVE_FILTER + index as u64,
@@ -1381,7 +1397,7 @@ fn show_view(
                 return false;
             };
             for (index, item) in policy.filters.iter().enumerate() {
-                slots[index] = item.with_count(1);
+                slots[index] = item.as_ref().and_then(|item| item.with_count(1));
                 controls.push(Control {
                     slot: index as u8,
                     tag: REMOVE_FILTER + index as u64,
@@ -1520,15 +1536,11 @@ fn show_view(
                     tag: AUTO_LOCK_MODE,
                 });
             }
-            for (slot, upgrade) in slots[45..]
-                .iter_mut()
-                .take(usize::from(state.speed_upgrades))
-                .enumerate()
-            {
-                *upgrade = indicator("refinedstorage:speed_upgrade");
+            for (slot, upgrade) in state.upgrades.iter().enumerate() {
+                slots[45 + slot] = Some(upgrade.raw.clone());
                 controls.push(Control {
                     slot: 45 + slot as u8,
-                    tag: AUTO_REMOVE_UPGRADE,
+                    tag: AUTO_REMOVE_UPGRADE + slot as u64,
                 });
             }
             for (index, pattern) in state.patterns.iter().enumerate() {
@@ -2034,6 +2046,15 @@ fn show_view(
                 || (STONECUTTER_INPUT..PATTERN_EDITOR_CLEAR).contains(&control.tag)
                 || (STORAGE_REMOVE..STORAGE_REMOVE + storage_policy::SLOTS as u64)
                     .contains(&control.tag)
+                || (matches!(
+                    role,
+                    Role::Destructor
+                        | Role::Importer
+                        | Role::Exporter
+                        | Role::External
+                        | Role::Detector
+                ) && (REMOVE_FILTER..REMOVE_FILTER + transfer::FILTER_SLOTS as u64)
+                    .contains(&control.tag))
         })
         .fold(0u64, |mask, control| mask | 1 << control.slot);
     if ghost_slots != 0 && !api.cursor.accept(player, api.kind, id, ghost_slots) {
@@ -2252,9 +2273,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             if let Some(item) = held {
                 if item.id == "refinedstorage:speed_upgrade" {
                     let prepared = autocrafting::prepare_update(ctx.world, ctx.position, |state| {
-                        (state.speed_upgrades < autocrafting::MAX_SPEED_UPGRADES).then(|| {
-                            state.speed_upgrades += 1;
-                        })
+                        state.install_upgrade(&item).then_some(())
                     });
                     ctx.action_bar(match prepared {
                         Some((snapshot, replacement, ())) => {
@@ -2341,13 +2360,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                 let exporter = role == Role::Exporter;
                 if ctx.sneaking {
                     let result = transfer::update(ctx.world, ctx.position, exporter, |port| {
-                        let Some(index) =
-                            port.filters.iter().position(|entry| entry.same_item(&item))
-                        else {
-                            return false;
-                        };
-                        port.filters.remove(index);
-                        true
+                        port.filters.remove(&item)
                     });
                     ctx.action_bar(if result {
                         "Removed transfer filter"
@@ -2416,15 +2429,12 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             if let Some(item) = held {
                 if ctx.sneaking {
                     let removed = destructor::update(ctx.world, ctx.position, |config| {
-                        let Some(index) = config
-                            .filters
-                            .iter()
-                            .position(|entry| entry.same_item(&item))
-                        else {
+                        let Some(index) = config.filters.iter().position(|entry| {
+                            entry.as_ref().is_some_and(|entry| entry.same_item(&item))
+                        }) else {
                             return false;
                         };
-                        config.filters.remove(index);
-                        true
+                        config.set_filter(index, None)
                     });
                     ctx.action_bar(if removed {
                         "Removed filter"
@@ -2511,15 +2521,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             if let Some(item) = held {
                 let changed = transfer::update_external(ctx.world, ctx.position, |policy| {
                     if ctx.sneaking {
-                        let Some(index) = policy
-                            .filters
-                            .iter()
-                            .position(|entry| entry.same_item(&item))
-                        else {
-                            return false;
-                        };
-                        policy.filters.remove(index);
-                        true
+                        policy.filters.remove(&item)
                     } else {
                         policy.add(&item)
                     }
@@ -2816,29 +2818,27 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
         // Like the source, breaking drops the patterns and upgrades; its tasks
         // go with it.
         let Some((patterns, upgrades)) = autocrafting::update(ctx.world, ctx.position, |state| {
-            if state.patterns.is_empty() && state.speed_upgrades == 0 {
+            if state.patterns.is_empty() && state.upgrades.is_empty() {
                 return None;
             }
             Some((
                 std::mem::take(&mut state.patterns),
-                std::mem::take(&mut state.speed_upgrades),
+                std::mem::take(&mut state.upgrades),
             ))
         }) else {
             return;
         };
-        for _ in 0..upgrades {
-            let dropped = indicator("refinedstorage:speed_upgrade").and_then(|bytes| {
-                api.stacks.spawn(
-                    ctx.world,
-                    [
-                        f64::from(ctx.position.x) + 0.5,
-                        f64::from(ctx.position.y) + 0.5,
-                        f64::from(ctx.position.z) + 0.5,
-                    ],
-                    [0.0, 0.05, 0.0],
-                    &bytes,
-                )
-            });
+        for upgrade in upgrades {
+            let dropped = api.stacks.spawn(
+                ctx.world,
+                [
+                    f64::from(ctx.position.x) + 0.5,
+                    f64::from(ctx.position.y) + 0.5,
+                    f64::from(ctx.position.z) + 0.5,
+                ],
+                [0.0, 0.05, 0.0],
+                &upgrade.raw,
+            );
             if dropped.is_none() {
                 moddedmc_api::error("refinedstorage: upgrade could not be dropped");
             }
@@ -3550,23 +3550,24 @@ fn action(ctx: Action<'_>) {
                 .action_bar("No extractable digital storage has this item");
         }
         Role::Autocrafter => {
-            if ctx.tag == AUTO_REMOVE_UPGRADE {
+            if (AUTO_REMOVE_UPGRADE
+                ..AUTO_REMOVE_UPGRADE + u64::from(autocrafting::MAX_SPEED_UPGRADES))
+                .contains(&ctx.tag)
+            {
+                let index = (ctx.tag - AUTO_REMOVE_UPGRADE) as usize;
                 let removed = autocrafting::prepare_update(ctx.world, session.site, |state| {
-                    state.speed_upgrades = state.speed_upgrades.checked_sub(1)?;
-                    Some(())
+                    (index < state.upgrades.len()).then(|| state.upgrades.remove(index))
                 });
-                if let Some((snapshot, replacement, ())) = removed {
-                    if !indicator("refinedstorage:speed_upgrade").is_some_and(|bytes| {
-                        player_storage::receive(
-                            api,
-                            &ctx.player,
-                            ctx.world,
-                            session.site,
-                            &snapshot,
-                            &replacement,
-                            &bytes,
-                        )
-                    }) {
+                if let Some((snapshot, replacement, upgrade)) = removed {
+                    if !player_storage::receive(
+                        api,
+                        &ctx.player,
+                        ctx.world,
+                        session.site,
+                        &snapshot,
+                        &replacement,
+                        &upgrade.raw,
+                    ) {
                         ctx.player
                             .action_bar("Upgrade delivery unavailable; Autocrafter unchanged");
                         return;
@@ -3691,20 +3692,16 @@ fn action(ctx: Action<'_>) {
                     true
                 }),
                 PORT_CLEAR => transfer::update(ctx.world, session.site, exporter, |port| {
-                    if port.filters.is_empty() {
-                        return false;
-                    }
-                    port.filters.clear();
-                    true
+                    port.filters.clear()
                 }),
-                tag if (REMOVE_FILTER..REMOVE_FILTER + 9).contains(&tag) => {
-                    transfer::update(ctx.world, session.site, exporter, |port| {
-                        let index = (tag - REMOVE_FILTER) as usize;
-                        if index >= port.filters.len() {
-                            return false;
-                        }
-                        port.filters.remove(index);
-                        true
+                tag if (REMOVE_FILTER..REMOVE_FILTER + transfer::FILTER_SLOTS as u64)
+                    .contains(&tag) =>
+                {
+                    cursor_ghost(&api, &ctx).is_some_and(|held| {
+                        transfer::update(ctx.world, session.site, exporter, |port| {
+                            port.filters
+                                .set((tag - REMOVE_FILTER) as usize, held.as_ref())
+                        })
                     })
                 }
                 _ => false,
@@ -3723,8 +3720,11 @@ fn action(ctx: Action<'_>) {
                     config.fuzzy = !config.fuzzy;
                     true
                 }),
-                REMOVE_FILTER => detector::update(ctx.world, session.site, |config| {
-                    config.filter.take().is_some()
+                REMOVE_FILTER => cursor_ghost(&api, &ctx).is_some_and(|held| {
+                    detector::update(ctx.world, session.site, |config| match held.as_ref() {
+                        Some(item) => config.set_filter(item),
+                        None => config.filter.take().is_some(),
+                    })
                 }),
                 tag if (DETECTOR_STEP..DETECTOR_STEP + detector::STEPS.len() as u64)
                     .contains(&tag) =>
@@ -3753,16 +3753,17 @@ fn action(ctx: Action<'_>) {
                     true
                 }),
                 PORT_CLEAR => destructor::update(ctx.world, session.site, |config| {
-                    !std::mem::take(&mut config.filters).is_empty()
+                    std::mem::take(&mut config.filters)
+                        .iter()
+                        .any(Option::is_some)
                 }),
-                tag if (REMOVE_FILTER..REMOVE_FILTER + 9).contains(&tag) => {
-                    destructor::update(ctx.world, session.site, |config| {
-                        let index = (tag - REMOVE_FILTER) as usize;
-                        if index >= config.filters.len() {
-                            return false;
-                        }
-                        config.filters.remove(index);
-                        true
+                tag if (REMOVE_FILTER..REMOVE_FILTER + destructor::FILTER_SLOTS as u64)
+                    .contains(&tag) =>
+                {
+                    cursor_ghost(&api, &ctx).is_some_and(|held| {
+                        destructor::update(ctx.world, session.site, |config| {
+                            config.set_filter((tag - REMOVE_FILTER) as usize, held.as_ref())
+                        })
                     })
                 }
                 tag if (REMOVE_UPGRADE..REMOVE_UPGRADE + destructor::UPGRADE_SLOTS as u64)
@@ -3865,20 +3866,17 @@ fn action(ctx: Action<'_>) {
                     true
                 }),
                 EXTERNAL_CLEAR => transfer::update_external(ctx.world, session.site, |policy| {
-                    if policy.filters.is_empty() {
-                        return false;
-                    }
-                    policy.filters.clear();
-                    true
+                    policy.filters.clear()
                 }),
-                tag if (REMOVE_FILTER..REMOVE_FILTER + 9).contains(&tag) => {
-                    transfer::update_external(ctx.world, session.site, |policy| {
-                        let index = (tag - REMOVE_FILTER) as usize;
-                        if index >= policy.filters.len() {
-                            return false;
-                        }
-                        policy.filters.remove(index);
-                        true
+                tag if (REMOVE_FILTER..REMOVE_FILTER + transfer::FILTER_SLOTS as u64)
+                    .contains(&tag) =>
+                {
+                    cursor_ghost(&api, &ctx).is_some_and(|held| {
+                        transfer::update_external(ctx.world, session.site, |policy| {
+                            policy
+                                .filters
+                                .set((tag - REMOVE_FILTER) as usize, held.as_ref())
+                        })
                     })
                 }
                 _ => false,

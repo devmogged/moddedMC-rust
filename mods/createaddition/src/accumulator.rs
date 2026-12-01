@@ -893,6 +893,60 @@ pub fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         }
     }
 }
+pub(crate) fn energy_quote(world: World<'_>, p: Pos, receive: bool) -> Option<(Pos, i64)> {
+    let (owner, _, _, a) = canonical(world, p)?;
+    if blocked(world, owner) {
+        return None;
+    }
+    let available = if receive {
+        a.capacity().saturating_sub(a.energy)
+    } else {
+        a.energy
+    };
+    Some((owner, i64::from(available.max(0))))
+}
+
+pub(crate) fn extract_to(
+    world: World<'_>,
+    p: Pos,
+    amount: i32,
+    sink: moddedmc_api::services::stationary_energy::Sink<'_>,
+) -> i64 {
+    let Some((owner, before, _, original)) = canonical(world, p) else {
+        return 0;
+    };
+    let reserved = transfer(world, p, amount, false, false);
+    if reserved <= 0 {
+        return 0;
+    }
+    let accepted = sink.accept(i64::from(reserved));
+    let refund = reserved - accepted as i32;
+    if refund > 0 {
+        let restored = (|| {
+            let (current_owner, snapshot, mut tag, mut a) = canonical(world, p)?;
+            if current_owner != owner
+                || snapshot.incarnation != before.incarnation
+                || a.width != original.width
+                || a.height != original.height
+                || blocked(world, owner)
+            {
+                return None;
+            }
+            a.energy = a.energy.checked_add(refund)?;
+            if a.energy > original.energy {
+                return None;
+            }
+            a.write(&mut tag);
+            let bytes = fastnbt::to_bytes(&tag).ok()?;
+            world.compare_entity(owner, &snapshot, &bytes).then_some(())
+        })();
+        if restored.is_none() {
+            moddedmc_api::error("createaddition accumulator extraction refund failed");
+        }
+    }
+    accepted
+}
+
 pub(crate) fn transfer(
     world: World<'_>,
     p: Pos,

@@ -1,9 +1,11 @@
 //! Native Create 6.0.10 chain conveyor. The kinetic entity is the sole owner
 //! of its relative links and packages; routes are rebuilt from live ports.
+mod visual;
 use std::{
     collections::HashMap,
     sync::{LazyLock, Mutex, PoisonError},
 };
+pub(crate) use visual::PackageVisuals;
 
 use fastnbt::{IntArray, Value};
 use moddedmc_api::{
@@ -122,6 +124,8 @@ pub(super) struct ChainPackage {
     item: Value,
     #[serde(skip)]
     just_flipped: bool,
+    #[serde(skip)]
+    visual_id: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -257,6 +261,63 @@ fn stats(step: Offset, reverse: bool) -> Stats {
         opposite,
         length: (dx * dx + dy * dy + dz * dz).sqrt(),
     }
+}
+
+/// Released ChainConveyorBlockEntity.getPackagePosition, shared by the port
+/// render projection. It uses the persisted signed target after reversal.
+pub(super) fn visual_target_position(
+    world: World<'_>,
+    port: Pos,
+    target: &crate::logistics_port::ChainTarget,
+) -> Option<[f64; 3]> {
+    let [dx, dy, dz] = <Offset>::try_from(&target.relative_pos[..]).ok()?;
+    let from = Pos {
+        x: port.x.checked_add(dx)?,
+        y: port.y.checked_add(dy)?,
+        z: port.z.checked_add(dz)?,
+    };
+    if crate::states()?.kind(read(world, from)) != Some(Kind::ChainConveyor)
+        || !target.chain_pos.is_finite()
+    {
+        return None;
+    }
+    let step = match target.connection.as_ref() {
+        Some(connection) => Some(decode(connection)?),
+        None => None,
+    };
+    Some(package_position(from, target.chain_pos, step, target.flipped).0)
+}
+
+/// The released loop/straight position and yaw, shared by ports and packages.
+fn package_position(
+    from: Pos,
+    position: f32,
+    step: Option<Offset>,
+    reverse: bool,
+) -> ([f64; 3], f32) {
+    let mut base = [
+        f64::from(from.x) + 0.5,
+        f64::from(from.y) + 0.375,
+        f64::from(from.z) + 0.5,
+    ];
+    let yaw = if let Some(step) = step {
+        let geometry = stats(step, reverse);
+        let (sx, sz) = geometry.tangent.to_radians().sin_cos();
+        let (ex, ez) = geometry.opposite.to_radians().sin_cos();
+        let dx = step[0] as f32 + 1.25 * (ex - sx);
+        let dz = step[2] as f32 + 1.25 * (ez - sz);
+        let t = (position / geometry.length).clamp(0., 1.);
+        base[0] += f64::from(1.25 * sx + t * dx);
+        base[1] += f64::from(t * step[1] as f32);
+        base[2] += f64::from(1.25 * sz + t * dz);
+        dx.atan2(dz).to_degrees() - 90.
+    } else {
+        let (x, z) = position.to_radians().sin_cos();
+        base[0] += f64::from(0.875 * x);
+        base[2] += f64::from(0.875 * z);
+        position + if reverse { 180. } else { 0. }
+    };
+    (base, yaw)
 }
 
 /// Nearest point on the released straight-chain geometry, in blocks along
@@ -676,6 +737,7 @@ pub(super) fn use_block(ctx: &mut UseBlock<'_>, states: &'static StateIds) -> Bl
             item,
             position: angle,
             just_flipped: false,
+            visual_id: 0,
         });
         be.dirty = true;
         crate::flush(ctx.world, kinetics);
@@ -695,6 +757,7 @@ pub(super) fn use_block(ctx: &mut UseBlock<'_>, states: &'static StateIds) -> Bl
 // after kinetic propagation. A port is accepted only on threshold crossing.
 pub(super) fn tick(world: World<'_>, kinetics: &mut Kinetics) {
     let positions = kinetics.positions(|k| k == Kind::ChainConveyor);
+    let mut ready = crate::logistics_port::ready_deposits(world);
     let mut ports: HashMap<Pos, Vec<(Pos, f32, Option<String>)>> = HashMap::new();
     type TravelPort = (Pos, Offset, f32, Option<String>);
     let mut travel_ports: HashMap<Pos, Vec<TravelPort>> = HashMap::new();
@@ -762,7 +825,7 @@ pub(super) fn tick(world: World<'_>, kinetics: &mut Kinetics) {
                 .push((pos, wrap(target.chain_pos), filter));
         }
     }
-    for pos in positions {
+    for &pos in &positions {
         let Some((rpm, mut conveyor)) = kinetics
             .get_mut(pos)
             .and_then(|be| Some((be.get_speed(), be.conveyor.take()?)))
@@ -793,6 +856,39 @@ pub(super) fn tick(world: World<'_>, kinetics: &mut Kinetics) {
             .get(&pos)
             .map(Vec::as_slice)
             .unwrap_or_default();
+        // A deposit already in flight is committed at its sixth tick, even
+        // if the motor has stopped. The release only checks the actual target
+        // and connection at commit; speed/capacity gate the initial pull.
+        for (port, angle, _) in connected_ports {
+            if ready.remove(port)
+                && let Some(item) = crate::logistics_port::take_ready_deposit(world, *port)
+            {
+                conveyor.add_loop(ChainPackage {
+                    position: *angle,
+                    item,
+                    just_flipped: false,
+                    visual_id: 0,
+                });
+                changed = true;
+            }
+        }
+        for (port, step, distance, _) in connected_travel_ports {
+            if connections.contains(step)
+                && ready.remove(port)
+                && let Some(item) = crate::logistics_port::take_ready_deposit(world, *port)
+            {
+                conveyor.add_travel(
+                    *step,
+                    ChainPackage {
+                        position: *distance,
+                        item,
+                        just_flipped: false,
+                        visual_id: 0,
+                    },
+                );
+                changed = true;
+            }
+        }
         for (_, _, filter) in connected_ports {
             if let Some(filter) = filter {
                 conveyor.routes.receive_port(filter, [0; 3]);
@@ -870,15 +966,23 @@ pub(super) fn tick(world: World<'_>, kinetics: &mut Kinetics) {
                     if connected_travel_ports
                         .iter()
                         .any(|(port, connection, threshold, filter)| {
-                            *connection == step
-                                && previous <= *threshold
-                                && item.position >= *threshold
-                                && filter.as_ref().is_some_and(|f| {
+                            if *connection != step
+                                || previous > *threshold
+                                || !filter.as_ref().is_some_and(|f| {
                                     package::match_address(package::address(&item.item), f)
                                 })
-                                && crate::logistics_port::receive_from_chain(
+                            {
+                                return false;
+                            }
+                            if item.position >= *threshold {
+                                return crate::logistics_port::receive_from_chain(
                                     world, *port, &item.item,
-                                )
+                                );
+                            }
+                            if (item.position + distance * 4.).min(stats.length) >= *threshold {
+                                crate::logistics_port::anticipate_chain(world, *port);
+                            }
+                            false
                         })
                     {
                         changed = true;
@@ -906,11 +1010,19 @@ pub(super) fn tick(world: World<'_>, kinetics: &mut Kinetics) {
                 item.position = wrap(before + degrees);
                 changed |= before != item.position;
                 if connected_ports.iter().any(|(port, angle, filter)| {
-                    filter
+                    if !filter
                         .as_ref()
                         .is_some_and(|f| package::match_address(package::address(&item.item), f))
-                        && crossed(before, item.position, *angle, reverse)
-                        && crate::logistics_port::receive_from_chain(world, *port, &item.item)
+                    {
+                        return false;
+                    }
+                    if crossed(before, item.position, *angle, reverse) {
+                        return crate::logistics_port::receive_from_chain(world, *port, &item.item);
+                    }
+                    if crossed(before, wrap(item.position + degrees * 4.), *angle, reverse) {
+                        crate::logistics_port::anticipate_chain(world, *port);
+                    }
+                    false
                 }) {
                     changed = true;
                     continue;
@@ -930,20 +1042,13 @@ pub(super) fn tick(world: World<'_>, kinetics: &mut Kinetics) {
                 }
             }
             if moddedmc_api::tick_count().is_multiple_of(11) {
-                for (port, angle, _) in connected_ports {
+                for (port, _, _) in connected_ports {
                     if !conveyor.can_accept() {
                         break;
                     }
-                    if let Some(item) = crate::logistics_port::take_outbound(world, *port) {
-                        conveyor.add_loop(ChainPackage {
-                            position: *angle,
-                            item,
-                            just_flipped: false,
-                        });
-                        changed = true;
-                    }
+                    let _ = crate::logistics_port::begin_outbound(world, *port);
                 }
-                for (port, step, distance, _) in connected_travel_ports {
+                for (port, step, _, _) in connected_travel_ports {
                     if !connections.contains(step)
                         || !kinetics
                             .get(offset(pos, *step))
@@ -952,17 +1057,7 @@ pub(super) fn tick(world: World<'_>, kinetics: &mut Kinetics) {
                     {
                         continue;
                     }
-                    if let Some(item) = crate::logistics_port::take_outbound(world, *port) {
-                        conveyor.add_travel(
-                            *step,
-                            ChainPackage {
-                                position: *distance,
-                                item,
-                                just_flipped: false,
-                            },
-                        );
-                        changed = true;
-                    }
+                    let _ = crate::logistics_port::begin_outbound(world, *port);
                 }
             }
         }
@@ -971,6 +1066,14 @@ pub(super) fn tick(world: World<'_>, kinetics: &mut Kinetics) {
             be.dirty |= changed;
         }
     }
+    // A missing or disconnected destination fails the released export and
+    // drops the original package at the port rather than silently losing it.
+    for port in ready {
+        crate::logistics_port::drop_ready_deposit(world, port);
+    }
+    let mut visuals = std::mem::take(&mut kinetics.chain_package_visuals);
+    visuals.tick(world, kinetics, &positions);
+    kinetics.chain_package_visuals = visuals;
 }
 
 #[cfg(test)]
@@ -1011,6 +1114,7 @@ mod tests {
                 position: 2.25,
                 item: item.clone(),
                 just_flipped: false,
+                visual_id: 0,
             },
         );
         let bytes = fastnbt::to_bytes(&conveyor.data).unwrap();

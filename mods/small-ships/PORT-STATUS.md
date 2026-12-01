@@ -18,9 +18,17 @@ uses stock Minecraft item models and block displays, not upstream code or assets
   from passenger order), jump edge or helm interaction to toggle sail,
   forward/back to adjust propulsion, left/right to steer. A guest can take a
   vacant helm by deliberately boarding again.
-* Cannon installation using the held cannon while at the helm; solid, chained
-  and grape ammunition fire controlled projectiles. Installed count and shared
-  reload deadline persist. Swept living impacts use the release's damage
+* Temporary cannon installation using the held cannon while at the helm;
+  occupied slots alternate starboard and port in release order. The helm's
+  held ammunition lights all ready guns on the aimed side, limited by the
+  held count. A round is committed per gun, with a 10–19 game tick fuse
+  and independent 75-tick reload after discharge. Legacy shared deadlines
+  migrate to every previously installed slot. Pending rounds and deadlines
+  persist; a missing shooter or failed spawn retains the charge for retry
+  without another inventory debit. The stock aim is captured when ignited
+  and applied relative to the hull at discharge (no companion aim packets).
+  Solid, chained and grape ammunition fire from the release's mount and
+  barrel geometry. Swept living impacts use the release's damage
   (37.5, 25, 15 per pellet respectively), speeds (2.6, 1.95, 1.56),
   drag (0.99), gravity (0.06) and reload time (75 ticks). Grape fires six
   pellets with wider spread on the five secondary pellets. The pellets expire
@@ -28,6 +36,12 @@ uses stock Minecraft item models and block displays, not upstream code or assets
   acceleration by 0.05. Solid/chain shots have a bounded 202-tick lifetime
   even out of water to avoid retaining abandoned controlled carriers.
 * Mounted cannons reduce maximum speed by 2.5% each, except on galleons.
+* Sneak-use or use a full ship to open its persistent cargo. All seven hull
+  capacities use equal pages of at most 54 slots; multi-page holds use the
+  stock menu chooser. Managed inventory commits preserve stack components
+  and reject stale UUIDs, out-of-range players, and failed actor NBT writes.
+  Destructive removal drops cargo; ordinary unload does not. Hold fullness
+  reduces speed by up to 10%, with the released dhow exemption.
 * Four stock block displays reconstruct the hull after load.
 
 ## Remaining parity
@@ -38,14 +52,300 @@ offset API; it also supports only 16 offsets while some hulls have more seats.
 The projectile sweep only targets living entities, preventing native actor hull
 damage. There are no companion models or custom key bindings yet. Hull dimensions
 and sampled collision are approximations, water-only placement omits vanilla
-land launch and full buoyancy; wind, biome/cargo speed penalties, automatic
-mob boarding, fixed seats, seat switching, cargo menus, individual cannon stations,
-fuse timing, hull/mast-specific ammo impacts, block destruction, fine-grain powder,
+land launch and full buoyancy; wind, biome speed penalties, automatic
+mob boarding, fixed seats, seat switching, individual gunner stations,
+hold-first ammo selection, hull/mast-specific ammo impacts, block destruction, fine-grain powder,
 ground cannons, sail dyes/banners/shields, sails/hull damage and repair,
-leashing, ship upgrades, dockyard, recipes, loot, sounds and animations remain.
+leashing, ship upgrades, dockyard jobs, dockyard ship construction, loot,
+sounds and animations remain.
 The release mounts cannons through dockyard work; field installation is a
 temporary shortcut until that system exists. Dyeing an actor needs a held-stack
 interaction with the actual hand, which the native actor callback lacks.
 The hull health field is persisted but does not yet implement a damage system.
 
+## December 1 static verification slice
+
+Release evidence: `Cannonable.java:49-96,188-233` defines slot occupancy,
+alternating hull slot layouts and driver volleys; `ShipCannon.java:68-109,123-157,205-215`
+defines broadside direction, mount origin and one round per ignition;
+`Cannon.java:158-192` sets fuse and reload; `CannonGeometry.java:19-38,64-100`
+defines scale and muzzle. The six armed hull classes supply the mount pairs
+and heights. Ammo, hull and seat scenarios aim at the installed right gun;
+ammo also asserts an empty broadside consumes nothing, two ready right guns
+consume exactly two rounds, and the left gun can fire during right reload.
+Rust formatting and scenario syntax only this wave; build/live evidence pending.
+
+Multiplayer blocker: the host's `start_riding` in `engine/moddedmc-host/src/entities.rs`
+passes `force` through its preliminary checks but calls Pumpkin's non-forced
+`add_passenger`. Pumpkin's `EntityBase::max_passengers` defaults to one and
+the Interaction carrier has no override. The generic forced-passenger path
+must be honored, or carrier capacity made explicit; the mod still enforces
+its own hull capacity. The seat scenario checks both real bots are mounted
+before testing the guest's lack of implicit helm authority. Static trace
+only; fresh multiplayer reproduction requires the coordinator's runtime wave.
+
+The charge is saved before the held-stack callback shrinks ammunition, as
+with prior field installation. That is not a crash-atomic cross-inventory
+transaction; the block-entity player transaction interface does not cover
+native actors. A committed charge remains pending until the original shooter
+UUID resolves in the ship's world, including after restart. Full gunner
+seat assignments and docking remain incomplete.
+
+Cargo source evidence: `ContainerShip.java:132-139,232-300,356-360,415-418`
+and the default hull capacities in `SmallShipsConfig.java`; `DhowEntity.java:46`
+exempts the dhow from the hold speed modifier. Stock pages use the existing
+managed inventory interface rather than the upstream custom paging UI.
+`w1-small-ships-cargo.txt` deposits seven diamonds into a galley hold,
+restarts, then recovers the exact count. Multi-page selection, concurrent
+viewers, destruction drops and speed remain pending live validation.
+The host caps each named actor NBT value at 64 KiB; an oversized page write
+rejects the transaction, and no player items should be lost. Destructive
+removal drops through the host's ordinary item spawn path (spawn failure
+cannot be retried once the actor is destroyed).
+
+Dockyard and ammunition follow-up: `DockyardBlockEntity.java:205-273`
+selects the nearest eligible hull within a 16-block expanded area;
+`390-611,678-759,807-852,929+` covers debiting, timed work, applying
+upgrades/repairs and restoring jobs. `Ship.java:1017-1044,1532-1543`
+uses a position-scoped service claim refreshed every second and expiring
+after 40 ticks, not permanent player ownership. `Ship.java:414-420,723-735,1196-1198`
+also disables boarding and interaction during work. The port now registers
+the dockyard and reads a ship-side service reservation; job issuance and
+completion remain disabled. Do not substitute permanent player ownership
+for that claim.
+
+The existing `player_transactions.rs:16-43` can reserve items against a
+custom block-entity preimage but cannot update a native ship actor in the
+same transaction. `inventory_menu.rs:391-430` supports replacing one live
+hold page with its backing NBT write, not a transaction spanning several
+pages, held ammunition and cannon state. A complete dockyard needs a
+persisted reservation/job identifier and idempotent actor completion
+(including expired claims, missing targets and refund recovery); hold-first
+ammo needs a comparable reservation or a generic multi-record transaction.
+These are unresolved implementation and verification tasks, not evidence
+that the existing temporary held-item cannon route has dockyard parity.
+
 No ABI fields or engine changes in this slice.
+
+Explicit mount identities: the release's `Cannonable.java:49-64,188-233`
+stores occupied carriage indices independently of the cannon count. Saved
+guns now retain those indices across reload, including sparse slots, and
+broadside selection and muzzle position use the actual mount. Existing
+contiguous gun records and older shared deadlines migrate in slot order.
+Duplicate, mixed legacy/explicit or out-of-range slot records reject ignition
+and installation; malformed NBT is not replaced by a new empty cannon record.
+The held-item shortcut still installs the first vacant slot. No dockyard
+debit/removal/refund is enabled by this state change. Added sparse-slot,
+legacy migration and invalid-slot regression cases; execution pending.
+
+Fabric `ModItemsImpl.java:73-77` sets the cannon stack limit to one and
+all three ammunition limits to 16. The existing item-defaults interface
+now supplies these components while preserving the vanilla carrier models.
+The ammo and hull fixtures install single cannons one at a time and retain
+the exact-count assertions for rejected installation and broadside use.
+Native inventory merge and wire component acceptance remain runtime pending.
+
+Dockyard discovery uses the release's non-mast hull-part dimensions
+(`ShipPartEntity.java:133-138,687-706` and the seven hull entity classes),
+rather than distance to the stock interaction carrier's center. The stock
+barrel-backed dockyard has four horizontal facings and wood hardness 3.5
+(`DockyardBlock.java:34-50,84-93`, Fabric `ModBlocksImpl.java:24-29`).
+Using it reports the nearest eligible hull and cannon occupancy; opening
+an idle yard never claims or changes the ship. The bounded host entity
+query can omit candidates in a very crowded area. The stock dialog and
+action bar stand in for the upstream GUI; ship construction is absent.
+
+An actor-side reservation record holds dimension, yard position, nonzero
+job identity and last refresh tick. A 40-tick expiry follows the source's
+exclusive service claim; malformed records and unavailable clocks fail
+closed. Active claims prevent new boarding, helm input, cannon ignition
+and cargo opening/commits; an already committed charge is not discarded.
+There is deliberately no producer or refresher for the record until
+durable job admission, completion and refunds can be coordinated. Expiry
+alone proves neither completion nor eligibility for a refund. Added
+reservation/geometry unit fixtures and launch-scenario idle discovery,
+two-yard selection, reload and subsequent boarding assertions. All
+execution, including registration and wire acceptance, remains pending.
+
+### Read-only dockyard navigation and quotes
+
+`DockyardBlockEntity.java:188-273` selects the nearest eligible hull on
+opening, searches afresh on previous/next, wraps, and resets to nearest
+if the selected UUID vanished. The stock dialog now implements those
+rules per viewer; a same-yard active service reservation pins selection.
+Navigation rechecks dimension, range, loaded dockyard block and its
+process-local block entity incarnation. No selection or job state is
+written. The 8-block callback range is a conservative stock-menu guard,
+not the upstream GUI's exact container validity rule.
+
+`DockyardBlockEntity.java:444-452,551,624-672`, `ShipUpgrade.java:21-59,
+120-150`, each hull's upgrade cost table and `SmallShipsConfig.java:335-360`
+provide the read-only preview: occupied/empty carriage indices, one cannon
+to mount or return per removal and 200 ticks of work, default upgrade
+material costs and effects (including the actual configured 10% cotton
+speed bonus rather than the stale 25% enum comment), and base hull repair
+cost/time from missing HP. Wood and HP are cached from validated loaded
+actor state; the current port does not yet mutate health. Sail damage,
+installed-upgrade state, affordability, creative timing and recipe/config
+overrides are not implemented by these quotes. All paid actions remain
+disabled. Unit fixtures exercise selection wrap, missing selection,
+reservation pinning and repair rounding; the dockyard scenario covers
+two real hulls, fresh candidate search, replaced-yard rejection and no
+item debit. Existing launch fixture closes the new stock dialog.
+All runtime acceptance remains pending.
+
+### Helm acceptance
+
+The release's `Ship.java:712-740,759-770,1464-1483,1514-1524` and
+`Seatable.java:93-134` tie helm authority to a real assigned passenger.
+Missing seat state is vacant; malformed seat state, unresolved passengers
+while validating an occupied helm and failed stale-assignment writes now
+reject new authority rather than clearing it optimistically. An already
+mounted requester must appear in the passenger list, and an inconsistent
+vehicle/passenger pair cannot board again. The regression fixture adds
+an explicit guest interaction with an occupied helm before checking that
+no ammunition was spent. Fixed seat click geometry, empty-hand seat
+switching and non-player boarding still require host support.
+
+### Ammunition eligibility and planning
+
+`CannonAmmoSelection.java:51-114` and `Cannonable.java:280-308,376-386`
+resolve the preferred type across both sources before trying any other
+type, taking the first eligible slot in hold order, then shooter order
+on each pass. The pure round planner retains those slot identities and
+decrements only a copy of the supplied counts, so later guns cannot plan
+against the same last round. It is not a reservation or debit. The stock
+held-item path supplies only its borrowed stack, uses its item type as
+the preference, and plans for the selected side's ready mounts only.
+No other inventory source is admitted to ignition yet. The fixture adds
+a one-round shortage with two ready starboard guns; unit cases cover
+preference before fallback, depletion, empty slots and ready mount limits.
+The dockyard's read-only Ammo preview now samples the selected hull's
+persisted hold pages in slot order and the viewer's main inventory slots
+0–35 (the release's `PlayerInventory.items`). It uses saved custom IDs and
+counts, not vanilla carrier IDs, and simulates each preference independently
+for each ready broadside. The viewer is a hypothetical shooter, not granted
+helm authority. The preview uses fresh yard/ship identity and rejects a
+working ship. Sequential slot and page reads are advisory, not a coherent
+transaction snapshot; concurrent edits can invalidate them. The cargo
+fixture exercises persisted hold ammo, player ammo, exclusion of offhand,
+and exact conservation across preview and recovery.
+
+`ShipCannon.java:123-157`, `Cannon.java:158-192`, and
+`Cannonable.java:155-184` gate ignition on reload/fuze and bound aim.
+Malformed saved charges (invalid type, owner, deadline or aim) are retained
+but cannot fire; invalid clock/aim/owner inputs cannot create a new charge.
+Discharge rechecks the resolved player's exact UUID and finite hull pose.
+This does not establish a durable ammo debit or a crash-safe refund.
+Per-shooter preference input, powder consumption and durable cross-record
+admission remain outstanding.
+All new fixtures are authored but not executed in the static-only wave.
+
+### Content registration and configuration audit
+
+Fabric `ModItemsImpl.java:73-83` registers eight non-block items plus the
+dockyard. The missing powder and three upgrade materials now have their
+released stack limits (64 for powder, one each for upgrades) and inert
+vanilla item carriers. The existing 77 ship kits use single-stack boat
+carriers, matching `ShipItems.java:69-74`. Nine ordinary crafting recipes
+reproduce the released ingredient layouts and output counts via the
+existing datapack loader; chain shot uses the target's renamed iron_chain
+item and cannon construction retains the logs tag. Regression fixtures
+check material counts, registered outputs and stack limits. The seven
+separate dockyard construction recipes require paid job admission and are
+not exposed as ordinary crafting recipes. Powder and upgrade materials
+can be crafted but have no new use or debit behavior yet.
+
+`SmallShipsConfig.java:239-243,297-315,331-360` defaults to a mob mount
+blacklist, recruits captains as permitted non-player drivers, all registered
+ship types eligible for construction, and enabled upgrades. The existing
+player-only boarding path does not admit blacklisted mobs or other
+non-player drivers; no claim of mob boarding or configurable policy
+parity is made. Existing quotes use the release defaults. Config file
+overrides, dockyard construction and authoritative affordability remain
+outstanding. Verify registration, tag matching, crafting and custom
+ingredient identity on the coordinator's fresh artifact.
+
+### Default construction quotes and work eligibility
+
+The seven released `data/smallships/dockyard_recipes/*.json` recipes are
+quoted in a separate read-only dialog, including material counts, iron
+units and default duration. `DockyardRecipe.java:123-145,185-212,235-247,
+288-295` narrows the planks tag to the selected wood, checks only main
+inventory, and restricts Nether wood selection to matching planks in
+survival (all woods in creative). `DockyardBlockEntity.java:283-377`
+uses zero work ticks and no material cost in creative. Quotes read
+canonical item identities and counts from slots 0–35 and compare
+each recipe independently. These sequential reads are advisory, not
+an atomic affordability check. No water-site check, datapack override,
+debit, reservation issuance or construction completion is enabled.
+
+Construction is accessible even without a nearby hull. Every navigation
+action rechecks the yard incarnation, dimension and range. A discovered
+active same-yard claim now locks navigation independently of whether
+its cannon state can be quoted or its hull still intersects the search
+area; stale ammo/construction clicks cannot bypass that lock. Discovery
+is bounded and cannot prove a yard is idle when a ship is unloaded.
+The release disables helm eligibility while working
+(`Ship.java:723-771,1132-1158`) and furls uncrewed sails
+(`Sailable.java:33-43`); existing tick input suppression and furling
+match this within the port's motion approximation. Existing paid-job
+and multi-record debit prerequisites remain. Unit and dockyard scenario
+fixtures are authored, pending coordinator execution.
+
+### Loaded terrain site preview
+
+The construction dialog exposes a separate water-site inspection for each
+hull. Pinned `WaterSpawnFinder.java:73-149,182-195` supplies keel depth
+(1 for most hulls, 2 for brigg, 3 for galleon), the outward square-ring
+order (24 blocks horizontally, ±4 vertically), and three air blocks
+above every column of the rotated non-mast hull footprint. The center
+must also be a water surface. This uses the existing hull definitions,
+loaded fluid IDs and loaded block-state reads, with a per-click budget
+of 4096 cached column checks. Missing cells and budget exhaustion cannot
+establish a negative result. The preview is advisory and only reports a
+terrain candidate; it neither loads chunks nor changes blocks or items.
+
+`WaterSpawnFinder.java:162-175` also requires hull-versus-hull/vanilla
+boat clearance with a 0.5-block margin. The preview takes one bounded
+snapshot of nearby entities, reconstructs observed Small Ships hull boxes
+from UUID-verified live actors and uses vanilla boat/raft body boxes.
+Known overlaps are skipped and counted; the search continues in release
+ring order. The capped query and sequential poses cannot establish
+complete occupancy, so the dialog remains explicitly advisory.
+Final admission needs a complete occupancy
+query and revalidation at both debit and completion; a terrain preview
+does not reserve the location. Unit and scenario fixtures are authored
+but not executed in this static-only wave.
+
+### Launch and cannon audio
+
+The launch, accepted ignition and three-ticks-before-ready reload cues now
+use the vanilla sounds from ShipItem.java:102-103 and Cannon.java:153-154,
+210-223. They follow successful placement or committed cannon state.
+The discharge uses the stock explosion as an approximation of the
+release's ARR cannon shot asset; the custom sail, hull and cannon audio
+requires an authorized source-asset loader. Launch and ammo scenarios
+assert the new sound packets; live execution is coordinator-owned.
+
+### Wind and server configuration
+
+WindManager.java:67-119 and Ship.java:942-1013 define the per-dimension
+wind countdown, shortest-angle interpolation, weather strength floors and
+head/side/tail profiles. The wind state is stored in save-global data keyed
+by dimension, including unfinished transitions and the next change timer.
+Sail propulsion is adjusted before the oar floor and hull speed cap.
+The host's stock command tree supports the released wind info, setDirection
+and setStrength syntax; all branches require operator level 2 because the
+host exposes permission only at the command root. The original client HUD,
+wind particles and synchronized companion packets remain unavailable.
+
+Optional config/small-ships/server.json accepts windEnable,
+windChangeIntervalMin, windChangeIntervalMax, windTransitionTime (seconds),
+windRainMinStrength, windStormMinStrength, shipGeneralSailCooldown (ticks)
+and shipGeneralCannonDamage. Missing fields retain the release defaults;
+invalid files log a warning and use defaults. Other upstream config fields,
+including hull-specific modifiers and client options, remain outstanding.
+The launch fixture sets a calm wind and waits for the actual command state;
+unit tests cover weather floors, heading zones, oars, persisted transition
+and validated configuration.

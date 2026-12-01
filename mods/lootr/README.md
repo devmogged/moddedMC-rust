@@ -184,15 +184,19 @@ The host journals the player inventory and cursor with the one-shard archive
 after-image, fences that archive until the checkpoint is acknowledged, and
 recovers an interrupted commit on login. Nonparticipating save roots and
 unsafe transactions fail closed. This guarantee applies to native menu clicks,
-not arbitrary world/block-entity replacement or world-item spawning.
+including journaled world-item throws (#484), not arbitrary world/block-entity
+replacement or world-item spawning outside a native menu transaction.
 Every inventory click compares all occupied and empty slots with the current
 private archive record under its mutation lock. Unavailable, stale or malformed
 preimages reject the entire click, including its proposed player/cursor changes.
 The comparator preserves all item components, treating only NBT compound order
 and absent versus empty component compounds as equivalent. Exact preimages
 alone would not establish crash-atomic transfers; the joint host journal is
-required as well. The release's world-item throw/drop behavior still depends
-on the host's separate world-entity transaction work (#484).
+required as well. The host's world-entity transaction path (#484) journals
+native-menu throws before publishing their exact item entities; the host
+scenarios cover slot and outside-window cursor throws, injected termination,
+and repeated recovery. Lootr-specific release parity and graphical checks
+remain separate.
 
 ## Scenarios
 

@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "NNN",
+    "NGN",
+    "NNN"
+  ],
+  "key": {
+    "N": "minecraft:iron_nugget",
+    "G": "minecraft:gunpowder"
+  },
+  "result": {
+    "id": "smallships:grape_shot",
+    "count": 1
+  }
+}

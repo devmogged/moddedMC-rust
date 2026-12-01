@@ -13,11 +13,12 @@ use moddedmc_api::abi::{self, BlockUpdate, ContentEvent, Pos, Reg, Sink, Str, Wo
 use pumpkin_config::AdvancedConfiguration;
 use pumpkin_core::{
     block::{
-        BlockBehaviour, BlockHitResult, BrokenArgs, CanPlaceAtArgs, CanUpdateAtArgs, EmitsRedstonePowerArgs,
-        ExplodeArgs, GetComparatorOutputArgs, GetRedstonePowerArgs, GetStateForNeighborUpdateArgs,
-        ItemInputArgs, ItemOutputArgs, NormalUseArgs, OnEntityCollisionArgs, OnNeighborUpdateArgs,
-        OnPlaceArgs, OnScheduledTickArgs, PathComputationType, PlacedArgs, PlayerPlacedArgs,
-        PlayerWillDestroyArgs, RandomTickArgs, UseWithItemArgs,
+        BlockBehaviour, BlockHitResult, BrokenArgs, CanPlaceAtArgs, CanUpdateAtArgs,
+        EmitsRedstonePowerArgs, ExplodeArgs, GetComparatorOutputArgs, GetRedstonePowerArgs,
+        GetStateForNeighborUpdateArgs, ItemInputArgs, ItemOutputArgs, NormalUseArgs,
+        OnEntityCollisionArgs, OnNeighborUpdateArgs, OnPlaceArgs, OnScheduledTickArgs,
+        PathComputationType, PlacedArgs, PlayerPlacedArgs, PlayerWillDestroyArgs, RandomTickArgs,
+        UseWithItemArgs,
         blocks::{
             iron_bars::IronBarsBlock,
             ladder::LadderBlock,
@@ -41,6 +42,7 @@ use pumpkin_core::{
         projectile::arrow::{CustomArrowAmmo, install_custom_arrow_ammo},
     },
     item::items::bucket::{CustomFishBuckets, install_custom_fish_buckets},
+    item::items::spawn_egg::{CustomEggTarget, CustomSpawnEggs, install_custom_spawn_eggs},
     server::Server,
     world::{World, container_conversion, install_entity_added_hook, loot::LootContextParameters},
 };
@@ -109,6 +111,10 @@ pub static ARROW_AMMO: abi::ArrowAmmoV1 = abi::ArrowAmmoV1 {
 pub static FISH_BUCKETS: abi::FishBucketsV1 = abi::FishBucketsV1 {
     size: size_of::<abi::FishBucketsV1>(),
     bind: bind_fish_bucket,
+};
+pub static SPAWN_EGGS: abi::SpawnEggsV1 = abi::SpawnEggsV1 {
+    size: size_of::<abi::SpawnEggsV1>(),
+    bind: bind_spawn_egg,
 };
 pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     size: size_of::<abi::BlockWorldV1>(),
@@ -190,10 +196,22 @@ unsafe extern "C" fn set_door_open(raw: WorldRef, pos: Pos, open: bool) -> bool 
 unsafe extern "C" fn playing_jukebox_nearby(raw: WorldRef, center: Pos, radius: i32) -> bool {
     use pumpkin_core::block::entities::jukebox::JukeboxBlockEntity;
     // SAFETY: the world handle is borrowed for this call.
-    let Some(world) = (unsafe { world(raw) }) else { return false; };
-    if !(0..=32).contains(&radius) { return false; }
-    let min = [center.x.saturating_sub(radius), center.y.saturating_sub(radius), center.z.saturating_sub(radius)];
-    let max = [center.x.saturating_add(radius), center.y.saturating_add(radius), center.z.saturating_add(radius)];
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    if !(0..=32).contains(&radius) {
+        return false;
+    }
+    let min = [
+        center.x.saturating_sub(radius),
+        center.y.saturating_sub(radius),
+        center.z.saturating_sub(radius),
+    ];
+    let max = [
+        center.x.saturating_add(radius),
+        center.y.saturating_add(radius),
+        center.z.saturating_add(radius),
+    ];
     let contains = |pos: &BlockPos| {
         (min[0]..=max[0]).contains(&pos.0.x)
             && (min[1]..=max[1]).contains(&pos.0.y)
@@ -201,22 +219,44 @@ unsafe extern "C" fn playing_jukebox_nearby(raw: WorldRef, center: Pos, radius: 
     };
     for x in min[0].div_euclid(16)..=max[0].div_euclid(16) {
         for z in min[2].div_euclid(16)..=max[2].div_euclid(16) {
-            let chunk = block_pos(Pos { x: x * 16, y: 0, z: z * 16 }).chunk_position();
+            let chunk = block_pos(Pos {
+                x: x * 16,
+                y: 0,
+                z: z * 16,
+            })
+            .chunk_position();
             // Pending NBT can still exist after a chunk has loaded; gather those
             // positions without holding the chunk lock while publishing an entity.
             let Some(pending) = world.level.read_chunk_sync(&chunk, |chunk| {
-                lock(&chunk.pending_block_entities).iter()
-                    .filter(|(pos, nbt)| contains(pos) && nbt.get_string("id") == Some("minecraft:jukebox"))
-                    .map(|(pos, _)| *pos).collect::<Vec<_>>()
-            }) else { continue; };
+                lock(&chunk.pending_block_entities)
+                    .iter()
+                    .filter(|(pos, nbt)| {
+                        contains(pos) && nbt.get_string("id") == Some("minecraft:jukebox")
+                    })
+                    .map(|(pos, _)| *pos)
+                    .collect::<Vec<_>>()
+            }) else {
+                continue;
+            };
             if let Some(live) = world.block_entities.get(&chunk)
-                && live.iter().any(|(pos, entity)| contains(pos)
-                    && entity.as_any().downcast_ref::<JukeboxBlockEntity>().is_some_and(JukeboxBlockEntity::is_playing))
+                && live.iter().any(|(pos, entity)| {
+                    contains(pos)
+                        && entity
+                            .as_any()
+                            .downcast_ref::<JukeboxBlockEntity>()
+                            .is_some_and(JukeboxBlockEntity::is_playing)
+                })
             {
                 return true;
             }
-            if pending.iter().any(|pos| world.get_block_entity(pos).is_some_and(|entity|
-                entity.as_any().downcast_ref::<JukeboxBlockEntity>().is_some_and(JukeboxBlockEntity::is_playing))) {
+            if pending.iter().any(|pos| {
+                world.get_block_entity(pos).is_some_and(|entity| {
+                    entity
+                        .as_any()
+                        .downcast_ref::<JukeboxBlockEntity>()
+                        .is_some_and(JukeboxBlockEntity::is_playing)
+                })
+            }) {
                 return true;
             }
         }
@@ -534,10 +574,10 @@ unsafe extern "C" fn filtered_outline(
         .map(|b| b.id)
         .collect();
     let read = |pos: &BlockPos| {
-        if !world.is_in_height_limit(pos.0.y) {
-            Some(Block::AIR.default_state)
-        } else {
+        if world.is_in_height_limit(pos.0.y) {
             world.get_block_state_if_loaded(pos)
+        } else {
+            Some(Block::AIR.default_state)
         }
     };
     let mut unavailable = false;
@@ -681,6 +721,7 @@ pub struct ItemRegistration {
     max_damage: Option<u16>,
     components: Vec<(DataComponent, Box<dyn DataComponentImpl>)>,
     bucket_mob: Option<String>,
+    egg_mob: Option<String>,
     arrow: Option<ArrowRegistration>,
 }
 
@@ -1277,6 +1318,7 @@ unsafe extern "C" fn add_item(reg: Reg, def: *const abi::ContentItemDefinition) 
         max_damage: None,
         components: Vec::new(),
         bucket_mob: None,
+        egg_mob: None,
         arrow: None,
     });
     code::OK
@@ -1343,15 +1385,25 @@ unsafe extern "C" fn bind_arrow_ammo(
     code::OK
 }
 
-pub unsafe extern "C" fn bind_arrow_lifecycle(reg: Reg, item: Str, tick: abi::ArrowTickFn, impact: abi::ArrowImpactFn) -> i32 {
+pub unsafe extern "C" fn bind_arrow_lifecycle(
+    reg: Reg,
+    item: Str,
+    tick: abi::ArrowTickFn,
+    impact: abi::ArrowImpactFn,
+) -> i32 {
     // SAFETY: the host owns staging and the item id is borrowed.
     let (staging, item) = unsafe { (native::staging(reg), item.str()) };
-    let Some(arrow) = staging.content_items.iter_mut()
+    let Some(arrow) = staging
+        .content_items
+        .iter_mut()
         .find(|entry| entry.id == item)
-        .and_then(|entry| entry.arrow.as_mut()) else {
+        .and_then(|entry| entry.arrow.as_mut())
+    else {
         return code::INVALID_DEFINITION;
     };
-    if arrow.lifecycle.is_some() { return code::DUPLICATE_ID; }
+    if arrow.lifecycle.is_some() {
+        return code::DUPLICATE_ID;
+    }
     arrow.lifecycle = Some((tick, impact));
     code::OK
 }
@@ -1382,16 +1434,34 @@ fn install_arrow_ammo(bindings: Vec<(String, ArrowRegistration)>) -> io::Result<
                     Box::new(move |arrow: &dyn EntityBase, impacted| {
                         let world = arrow.get_entity().world.load();
                         // SAFETY: all handles are borrowed for the synchronous callback.
-                        unsafe { tick(ptr::from_ref(world.as_ref()).cast(), ptr::from_ref(&arrow).cast(), impacted) };
-                    }) as Box<pumpkin_core::entity::projectile::arrow::ArrowTick>
+                        unsafe {
+                            tick(
+                                ptr::from_ref(world.as_ref()).cast(),
+                                ptr::from_ref(&arrow).cast(),
+                                impacted,
+                            );
+                        };
+                    })
+                        as Box<pumpkin_core::entity::projectile::arrow::ArrowTick>
                 }),
                 before_impact: definition.lifecycle.map(|(_, impact)| {
-                    Box::new(move |arrow: &dyn EntityBase, target: Option<&dyn EntityBase>| {
-                        let world = arrow.get_entity().world.load();
-                        let target_raw = target.as_ref().map_or(ptr::null(), |target| ptr::from_ref(target).cast());
-                        // SAFETY: all handles are borrowed for the synchronous callback.
-                        unsafe { impact(ptr::from_ref(world.as_ref()).cast(), ptr::from_ref(&arrow).cast(), target_raw) }
-                    }) as Box<pumpkin_core::entity::projectile::arrow::ArrowImpact>
+                    Box::new(
+                        move |arrow: &dyn EntityBase, target: Option<&dyn EntityBase>| {
+                            let world = arrow.get_entity().world.load();
+                            let target_raw = target
+                                .as_ref()
+                                .map_or(ptr::null(), |target| ptr::from_ref(target).cast());
+                            // SAFETY: all handles are borrowed for the synchronous callback.
+                            unsafe {
+                                impact(
+                                    ptr::from_ref(world.as_ref()).cast(),
+                                    ptr::from_ref(&arrow).cast(),
+                                    target_raw,
+                                )
+                            }
+                        },
+                    )
+                        as Box<pumpkin_core::entity::projectile::arrow::ArrowImpact>
                 }),
             },
         );
@@ -1452,6 +1522,59 @@ impl CustomFishBuckets for FishBucketRegistry {
     ) -> Option<Arc<dyn EntityBase>> {
         crate::mobs::create(self.by_item.get(&item.id)?, world, position)
     }
+}
+
+unsafe extern "C" fn bind_spawn_egg(reg: Reg, item: Str, mob: Str) -> i32 {
+    // SAFETY: the host owns staging and the identifiers are borrowed for this call.
+    let (staging, item, mob) = unsafe { (native::staging(reg), item.str(), mob.str()) };
+    if !crate::mobs::staged_mob(&staging.mobs, mob) {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(entry) = staging.content_items.iter_mut().find(|entry| {
+        entry.id == item && pumpkin_data::entity::entity_from_egg(entry.carrier.id).is_some()
+    }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if entry.egg_mob.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    entry.egg_mob = Some(mob.to_owned());
+    code::OK
+}
+
+struct SpawnEggRegistry(HashMap<u16, String>);
+
+impl CustomSpawnEggs for SpawnEggRegistry {
+    fn target(&self, item: &Item) -> Option<CustomEggTarget> {
+        crate::mobs::egg_target(self.0.get(&item.id)?)
+    }
+
+    fn kind(&self, entity: &dyn EntityBase) -> Option<&'static str> {
+        crate::mobs::registered_kind(entity)
+    }
+
+    fn create(
+        &self,
+        kind: &str,
+        world: &Arc<World>,
+        position: Vector3<f64>,
+    ) -> Option<Arc<dyn EntityBase>> {
+        crate::mobs::egg_target(kind)?;
+        crate::mobs::create(kind, world, position)
+    }
+}
+
+fn install_spawn_eggs(bindings: Vec<(String, String)>) -> io::Result<()> {
+    let mut eggs = HashMap::new();
+    for (item, mob) in bindings {
+        let item = Item::from_registry_key(&item)
+            .ok_or_else(|| io::Error::other("spawn egg missing after registration"))?;
+        eggs.insert(item.id, mob);
+    }
+    if !install_custom_spawn_eggs(Box::new(SpawnEggRegistry(eggs))) {
+        return Err(io::Error::other("spawn egg hooks already installed"));
+    }
+    Ok(())
 }
 
 fn install_fish_buckets(bindings: Vec<(String, String)>) -> io::Result<()> {
@@ -2045,6 +2168,10 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         .iter_mut()
         .filter_map(|(_, item)| item.bucket_mob.take().map(|mob| (item.id.clone(), mob)))
         .collect();
+    let spawn_eggs = items
+        .iter_mut()
+        .filter_map(|(_, item)| item.egg_mob.take().map(|mob| (item.id.clone(), mob)))
+        .collect();
     let arrow_ammo = items
         .iter_mut()
         .filter_map(|(_, item)| item.arrow.take().map(|arrow| (item.id.clone(), arrow)))
@@ -2111,6 +2238,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     }
     registry.install()?;
     install_fish_buckets(fish_buckets)?;
+    install_spawn_eggs(spawn_eggs)?;
     install_arrow_ammo(arrow_ammo)?;
     runtime.item_owners = owners
         .into_iter()
@@ -2745,9 +2873,9 @@ fn queue(world: &World, pos: BlockPos, old: BlockStateId, state: BlockStateId, r
             .and_then(|runtime| runtime.replaced.get(&owner))
         && Block::from_state_id(old) != Block::from_state_id(state)
     {
-        // SAFETY: the world and event are borrowed for this synchronous callback.
         let raw = ptr::from_ref(world).cast();
         let previous = REPLACED_ENTITY.with(|current| current.replace(Some((raw, pos))));
+        // SAFETY: the world and event are borrowed for this synchronous callback.
         unsafe { callback(raw, &raw const event) };
         REPLACED_ENTITY.with(|current| current.set(previous));
     }
@@ -3966,11 +4094,17 @@ unsafe extern "C" fn entity_eye_height(raw: abi::EntityRef) -> f64 {
 
 unsafe extern "C" fn entity_water_contact(raw: abi::EntityRef) -> i32 {
     // SAFETY: the entity is borrowed for this synchronous call.
-    let Some(base) = (unsafe { entity(raw) }) else { return -1 };
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return -1;
+    };
     let entity = base.get_entity();
     i32::from(entity.is_in_water())
         | (i32::from(entity.is_under_water()) << 1)
-        | (i32::from(entity.touching_lava.load(std::sync::atomic::Ordering::Relaxed)) << 2)
+        | (i32::from(
+            entity
+                .touching_lava
+                .load(std::sync::atomic::Ordering::Relaxed),
+        ) << 2)
 }
 
 unsafe extern "C" fn entity_type_id(raw: abi::EntityRef) -> Str {
@@ -4098,10 +4232,7 @@ pub unsafe extern "C" fn on_player_will_destroy(
     code::OK
 }
 
-pub unsafe extern "C" fn on_player_destroyed(
-    reg: Reg,
-    callback: abi::PlayerWillDestroyFn,
-) -> i32 {
+pub unsafe extern "C" fn on_player_destroyed(reg: Reg, callback: abi::PlayerWillDestroyFn) -> i32 {
     if RUNTIME.get().is_some() {
         return code::INVALID_DEFINITION;
     }

@@ -73,12 +73,17 @@ impl Mod for EnchantmentIndustry {
         crate::hand_polishing::require()?;
         moddedmc_api::entities::require()?
             .require_extension(moddedmc_api::entities::EntitiesExtension::PlayerInventory)?;
+        moddedmc_api::entities::require()?
+            .require_extension(moddedmc_api::entities::EntitiesExtension::Player)?;
+        moddedmc_api::entities::require()?
+            .require_extension(moddedmc_api::entities::EntitiesExtension::MayBuild)?;
         crate::disenchant::require()?;
         let _ = ITEMS_API.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
         let content = content::require()?;
         content.require_block_material()?;
         crate::grindstone_machine::require(content)?;
+        crate::experience_hatch::require(content)?;
         let _ = CONTENT.set(content);
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::ItemUse)?;
@@ -125,6 +130,10 @@ impl Mod for EnchantmentIndustry {
             *CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?,
             registry,
         )?;
+        crate::experience_hatch::register(
+            *CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?,
+            registry,
+        )?;
         INTERACTION
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?
@@ -136,8 +145,19 @@ impl Mod for EnchantmentIndustry {
         INTERACTION
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?
-            .on_use_block(registry, crate::grindstone_machine::use_block)?;
+            .on_use_block(registry, use_block)?;
         Ok(())
+    }
+
+    fn menu_click(&self, player: moddedmc_api::Player<'_>, action: &str) {
+        crate::hatch_controls::click(&player, action);
+    }
+}
+
+fn use_block(context: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResult {
+    match crate::experience_hatch::use_block(context) {
+        interaction::BlockUseResult::Pass => crate::grindstone_machine::use_block(context),
+        result => result,
     }
 }
 

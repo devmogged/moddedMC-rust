@@ -1,0 +1,17 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "pattern":  [
+                    "III",
+                    "ISI",
+                    "TTT"
+                ],
+    "key":  {
+                "I":  "minecraft:iron_ingot",
+                "S":  "sophisticatedbackpacks:smelting_upgrade",
+                "T":  "minecraft:smooth_stone"
+            },
+    "result":  {
+                   "id":  "sophisticatedbackpacks:blasting_upgrade",
+                   "count":  1
+               }
+}

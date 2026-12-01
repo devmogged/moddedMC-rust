@@ -1,4 +1,4 @@
-# Stock-client survival placement, consumption and persisted actor.
+# Survival placement, exact actor identity and persistence in a single loaded chunk.
 mods target\mods\siege-weapons.mmc
 start
 expect registered content block siegeweapons:siege_table_block
@@ -6,34 +6,34 @@ botstart tester
 await 15 \[bot\] joined as tester
 cmd gamemode creative tester
 await 15 Set tester's game mode to Creative Mode
-cmd tp tester 1025.5 302 1027.5 180 40
-await 15 \[bot\] teleported to .*1025\.5.*302\.0.*1027\.5
-# All four chunks touched by the arena must be loaded before /fill.
-cmd forceload add 1020 1020
-await 15 Marked chunk \[63, 63\]
-cmd forceload add 1020 1030
-await 15 Marked chunk \[63, 64\]
-cmd forceload add 1030 1020
-await 15 Marked chunk \[64, 63\]
-cmd forceload add 1030 1030
+cmd tp tester 1029.5 302 1031.5 180 40
+await 15 \[bot\] teleported to .*1029\.5.*302\.0.*1031\.5
+# Keep the entire arena, including the 4-wide catapult, inside chunk [64,64].
+cmd forceload add 1024 1024
 await 15 Marked chunk \[64, 64\]
-await-cmd 60 ^Test passed$ && execute if loaded 1020 299 1020 if loaded 1020 299 1030 if loaded 1030 299 1020 if loaded 1030 299 1030
-cmd fill 1020 299 1020 1030 299 1030 minecraft:stone
+await-cmd 60 ^Test passed$ && execute if loaded 1024 299 1024 if loaded 1034 299 1034
+cmd fill 1024 299 1024 1034 299 1034 minecraft:stone
 await 30 Successfully filled|No blocks were filled
-await-cmd 15 ^Test passed$ && execute if block 1020 299 1020 minecraft:stone if block 1020 299 1030 minecraft:stone if block 1030 299 1020 minecraft:stone if block 1030 299 1030 minecraft:stone if block 1025 299 1025 minecraft:stone if block 1025 299 1027 minecraft:stone
-cmd fill 1020 300 1020 1030 306 1030 minecraft:air
+await-cmd 15 ^Test passed$ && execute if block 1024 299 1024 minecraft:stone if block 1034 299 1034 minecraft:stone if block 1029 299 1029 minecraft:stone if block 1029 299 1031 minecraft:stone
+cmd fill 1024 300 1024 1034 306 1034 minecraft:air
 await 30 Successfully filled|No blocks were filled
-cmd tp tester 1025.5 300 1027.5 180 40
-await 15 \[bot\] teleported to .*1025\.5.*300\.0.*1027\.5
+await-cmd 15 ^Test passed$ && execute if block 1029 300 1029 minecraft:air unless entity @e[type=minecraft:interaction,x=1029.5,y=300,z=1029.5,distance=..0.5]
+cmd tp tester 1029.5 300 1031.5 180 40
+await 15 \[bot\] teleported to .*1029\.5.*300\.0.*1031\.5
 cmd gamemode survival tester
 await 15 Set tester's game mode to Survival Mode
-cmd item replace entity tester weapon.mainhand with siegeweapons:catapult_item 2
+cmd item replace entity tester weapon.mainhand with siegeweapons:catapult_item 1
 await 15 Replaced a slot on tester with \[Catapult\]
-wait 1
-bot use 1025 299 1025 up
+cmd item replace entity tester hotbar.1 with siegeweapons:catapult_item 1
+await 15 Replaced a slot on tester with \[Catapult\]
+await-cmd 15 Found 2 matching items && clear tester siegeweapons:catapult_item 0
+bot use 1029 299 1029 up
 await 15 Siege vehicle placed
 await-cmd 15 Found 1 matching item && clear tester siegeweapons:catapult_item 0
-bot expect entity minecraft:interaction near 1025.5 300 1025.5 within 0.5 count 1
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:interaction,x=1029.5,y=300,z=1029.5,distance=..0.5]
+cmd tag @e[type=minecraft:interaction,x=1029.5,y=300,z=1029.5,distance=..0.5] add siege_catapult_probe
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:interaction,tag=siege_catapult_probe]
+bot expect entity minecraft:interaction near 1029.5 300 1029.5 within 0.5 count 1
 await 15 \[bot\] expect entity ok
 bot quit
 stop
@@ -41,10 +41,11 @@ start
 cmd forceload add 1024 1024
 botstart tester
 await 15 \[bot\] joined as tester
-cmd tp tester 1025.5 300 1027.5
-await 15 \[bot\] teleported to .*1025\.5.*300\.0.*1027\.5
-wait 3
-bot expect entity minecraft:interaction near 1025.5 300 1025.5 within 0.5 count 1
+cmd tp tester 1029.5 300 1031.5
+await 15 \[bot\] teleported to .*1029\.5.*300\.0.*1031\.5
+await-cmd 60 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:interaction,tag=siege_catapult_probe,x=1029.5,y=300,z=1029.5,distance=..0.5]
+bot expect entity minecraft:interaction near 1029.5 300 1029.5 within 0.5 count 1
 await 15 \[bot\] expect entity ok
+await-cmd 15 Found 1 matching item && clear tester siegeweapons:catapult_item 0
 bot quit
 stop

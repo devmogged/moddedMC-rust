@@ -26,6 +26,28 @@ expect following entity data: "sleeping"
 cmd data get entity @e[type=minecraft:mannequin,limit=1] profile.name
 wait 0.5
 expect following entity data: "tester"
+# Held use consumes the selected hand's dye and leaves the legacy counter alone.
+cmd item replace entity tester weapon.mainhand with minecraft:red_dye 3
+cmd item replace entity tester weapon.offhand with minecraft:red_dye 2
+await-cmd 5 Found 5 matching item && clear tester minecraft:red_dye 0
+bot use-entity mannequin 1025.5 300 1025.5 main
+await 5 abi_native_entity dye main=true creative=false count=3
+await-cmd 5 Found 4 matching item && clear tester minecraft:red_dye 0
+await-cmd 5 following entity data: 2$ && data get entity tester equipment.offhand.count
+bot use-entity interaction 1025.5 300 1025.5 off
+await 5 abi_native_entity dye main=false creative=false count=2
+await-cmd 5 Found 3 matching item && clear tester minecraft:red_dye 0
+await-cmd 5 following entity data: 1$ && data get entity tester equipment.offhand.count
+cmd gamemode creative tester
+await 5 creative
+bot use-entity interaction 1025.5 300 1025.5 off
+await 5 abi_native_entity dye main=false creative=true count=1
+await-cmd 5 Found 3 matching item && clear tester minecraft:red_dye 0
+await-cmd 5 following entity data: 1$ && data get entity tester equipment.offhand.count
+reject abi_native_entity used
+cmd gamemode survival tester
+cmd clear tester minecraft:red_dye
+await-cmd 5 No items were found && clear tester minecraft:red_dye 0
 bot use-entity mannequin 1025.5 300 1025.5 main
 wait 0.5
 expect abi_native_entity used 1

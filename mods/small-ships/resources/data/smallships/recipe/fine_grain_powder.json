@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "minecraft:bone_meal",
+    "minecraft:gunpowder",
+    "minecraft:charcoal"
+  ],
+  "result": {
+    "id": "smallships:fine_grain_powder",
+    "count": 3
+  }
+}

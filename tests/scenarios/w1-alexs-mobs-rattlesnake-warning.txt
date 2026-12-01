@@ -29,6 +29,7 @@ cmd gamemode survival tester
 await 15 Set tester's game mode to Survival Mode
 # The stock client has no snake animation; inspect the port's actual warning state.
 await-cmd 15 following entity data: 2b$ && data get entity @e[tag=warning_probe,limit=1] data.moddedmc.state[37]
+await 10 \[bot\] sound: alexsmobs:rattlesnake_loop
 cmd tp tester 1020.5 105 1029.5
 await 15 \[bot\] teleported to .*1020\.5.*105\.0.*1029\.5
 await-cmd 5 following entity data: 1b$ && data get entity @e[tag=warning_probe,limit=1] data.moddedmc.state[37]

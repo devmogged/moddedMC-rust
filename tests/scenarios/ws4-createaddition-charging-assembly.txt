@@ -1,0 +1,51 @@
+# A datapack uses the released Tesla IAssemblyRecipe codec. Its first step
+# must take precedence over the built-in gold-nugget charging recipe.
+# Two consecutive stages share the same intermediate ID but differ in cost.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+datapack tests/fixtures/createaddition-charging-assembly tesla-assembly
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2162.5 101 2152.5
+await-cmd 30 ^Test passed && execute if loaded 2156 99 2148 if loaded 2168 104 2159
+cmd fill 2156 99 2148 2168 99 2159 minecraft:stone
+cmd fill 2156 100 2148 2168 104 2159 minecraft:air
+cmd setblock 2161 100 2152 create:depot
+cmd setblock 2161 102 2152 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2161 102 2152 {energy:1000}
+cmd summon minecraft:item 2161.5 101.5 2152.5 {Item:{id:"minecraft:gold_nugget",count:1},PickupDelay:32767s}
+await-cmd 15 block data: "createaddition:electrum_ingot"$ && data get block 2161 100 2152 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2161 100 2152 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+await-cmd 5 block data: "tesla_test:charging_assembly"$ && data get block 2161 100 2152 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".id
+await-cmd 5 block data: 0$ && data get block 2161 102 2152 energy
+# The next stage must be paid independently, with partial progress reset
+# on restart just like the Java machine's transient charge accumulator.
+cmd data merge block 2161 102 2152 {energy:500}
+await-cmd 10 block data: 500$ && data get block 2161 102 2152 ChargingProgress.Paid
+await-cmd 5 block data: 0$ && data get block 2161 102 2152 energy
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 2162.5 101 2152.5
+await-cmd 10 block data: 1$ && data get block 2161 100 2152 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+await-cmd 10 block data: 0$ && data get block 2161 102 2152 ChargingProgress.Paid
+cmd data merge block 2161 102 2152 {energy:2001}
+await-cmd 15 block data: "minecraft:diamond"$ && data get block 2161 100 2152 HeldItem.Item.id
+await-cmd 5 block data: 2$ && data get block 2161 100 2152 HeldItem.Item.count
+await-cmd 5 block data: 1$ && data get block 2161 102 2152 energy
+cmd data get block 2161 100 2152 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly"
+await 5 Found no elements matching
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+await-cmd 10 block data: "minecraft:diamond"$ && data get block 2161 100 2152 HeldItem.Item.id
+await-cmd 5 block data: 2$ && data get block 2161 100 2152 HeldItem.Item.count
+await-cmd 5 block data: 1$ && data get block 2161 102 2152 energy
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop

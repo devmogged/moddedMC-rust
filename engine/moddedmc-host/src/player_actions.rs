@@ -189,14 +189,26 @@ pub fn flight_boost(player: &Player, ticks: u32) -> bool {
 pub fn multipart_regions(mob: &dyn EntityBase, regions: &[abi::MultipartRegion]) {
     let base = mob.get_entity();
     let world = base.world.load_full();
-    let Some(server) = world.server.upgrade() else { return };
-    let Some(tracker) = world.entity_tracker.get_tracked_entity(base.entity_id) else { return };
+    let Some(server) = world.server.upgrade() else {
+        return;
+    };
+    let Some(tracker) = world.entity_tracker.get_tracked_entity(base.entity_id) else {
+        return;
+    };
     let clients = lock(&CLIENTS);
-    let players: Vec<_> = world.players.load().iter().filter(|player| {
-        clients.contains_key(&player.entity_id()) && tracker.is_seen_by(&player.gameprofile.id)
-    }).cloned().collect();
+    let players: Vec<_> = world
+        .players
+        .load()
+        .iter()
+        .filter(|player| {
+            clients.contains_key(&player.entity_id()) && tracker.is_seen_by(&player.gameprofile.id)
+        })
+        .cloned()
+        .collect();
     drop(clients);
-    if players.is_empty() { return; }
+    if players.is_empty() {
+        return;
+    }
     let mut packet = vec![VERSION, 7];
     packet.extend_from_slice(&base.entity_id.to_be_bytes());
     packet.extend_from_slice(base.entity_uuid.as_bytes());
@@ -208,7 +220,9 @@ pub fn multipart_regions(mob: &dyn EntityBase, regions: &[abi::MultipartRegion])
     }
     server.spawn_task(async move {
         for player in players {
-            JavaPlayer(&player).send_custom_payload(CHANNEL, &packet).await;
+            JavaPlayer(&player)
+                .send_custom_payload(CHANNEL, &packet)
+                .await;
         }
     });
 }
@@ -476,8 +490,9 @@ fn handle_multipart(server: &Server, player: &Player, data: &[u8]) -> bool {
     if uuid.len() != 16
         || !server.advanced_config.pvp.enabled
         || !player.has_client_loaded()
-        || !lock(&CLIENTS).get_mut(&player.entity_id()).is_some_and(|client|
-            client.permit("\0multipart", abi::ACTION_PRESSED, Instant::now()))
+        || !lock(&CLIENTS)
+            .get_mut(&player.entity_id())
+            .is_some_and(|client| client.permit("\0multipart", abi::ACTION_PRESSED, Instant::now()))
     {
         return true;
     }
@@ -486,7 +501,9 @@ fn handle_multipart(server: &Server, player: &Player, data: &[u8]) -> bool {
     if let Some(target) = world.get_entity_by_id(id)
         && target.get_entity().entity_uuid.as_bytes() == uuid
         && crate::mobs::registered_kind(target.as_ref()).is_some()
-        && world.entity_tracker.get_tracked_entity(id)
+        && world
+            .entity_tracker
+            .get_tracked_entity(id)
             .is_some_and(|tracker| tracker.is_seen_by(&player.gameprofile.id))
     {
         player.attack_multipart(&target);
