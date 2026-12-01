@@ -23,7 +23,7 @@ use crate::{
 };
 
 pub const ID: &str = "create:item_drain";
-const CAPACITY: u32 = 1_500;
+pub(super) const CAPACITY: u32 = 1_500;
 const FILLING_TIME: i32 = 20;
 const EMPTY_TICK: i32 = 5;
 const MOVEMENT: f32 = 1.0 / 8.0;

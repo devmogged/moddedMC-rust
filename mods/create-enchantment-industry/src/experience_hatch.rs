@@ -141,10 +141,13 @@ fn proposal(
     let service = EXCHANGE.get()?;
     let member = world.entity_snapshot(pos)?;
     let data = fastnbt::from_bytes::<HashMap<String, Value>>(&member.nbt).ok()?;
-    if !matches!(data.get("id"), Some(Value::String(id)) if id == "create:fluid_tank") {
-        return None;
-    }
-    let owner = match data.get("Controller") {
+    let controller = if matches!(data.get("id"), Some(Value::String(id)) if id == "create:fluid_tank")
+    {
+        data.get("Controller")
+    } else {
+        None
+    };
+    let owner = match controller {
         None => pos,
         Some(Value::IntArray(array)) => {
             let &[x, y, z] = array.as_ref() else {

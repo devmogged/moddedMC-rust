@@ -1,7 +1,18 @@
 //! Unsided, guarded fluid-tank exchange for add-on attachments.
 use moddedmc_api::{Pos, RegistrationError, Registry, abi, services};
 
-use super::{network::FluidHandler, pipe_connection::FluidStack, tank_runtime};
+use super::{
+    cei_drain, flow_runtime::EndpointKind, item_drain, network::FluidHandler,
+    pipe_connection::FluidStack, runtime, smart_tank, spout, tank::TankInventory, tank_runtime,
+};
+
+fn transfer(tank: &mut TankInventory, request: &FluidStack, drain: bool) -> u32 {
+    if drain {
+        tank.drain(request, false).map_or(0, |stack| stack.amount)
+    } else {
+        tank.fill(request, false)
+    }
+}
 
 #[repr(C)]
 struct Table {
@@ -31,35 +42,56 @@ unsafe extern "C" fn exchange(
         let Ok(id) = std::str::from_utf8(unsafe { fluid.bytes() }) else {
             return 0;
         };
-        if !super::runtime::is_tank(state) {
-            return 0;
-        }
-        let Ok(data) = fastnbt::from_bytes(unsafe { saved.bytes() }) else {
+        let Some(kind) = runtime::endpoint_kind(state) else {
             return 0;
         };
-        if tank_runtime::controller_from_tag(&data, owner) != Some(owner) {
-            return 0;
-        }
-        let Some(mut tank) = tank_runtime::from_tag(&data) else {
+        let Ok(mut data) = fastnbt::from_bytes(unsafe { saved.bytes() }) else {
             return 0;
         };
-        if !tank_runtime::contains(owner, &tank, attached) {
-            return 0;
-        }
         let request = FluidStack {
             id: id.into(),
             amount,
             components: None,
         };
-        let moved = if drain {
-            tank.drain(&request, false).map_or(0, |stack| stack.amount)
+        let moved = if kind == EndpointKind::Tank {
+            if tank_runtime::controller_from_tag(&data, owner) != Some(owner) {
+                return 0;
+            }
+            let Some(mut tank) = tank_runtime::from_tag(&data) else {
+                return 0;
+            };
+            if !tank_runtime::contains(owner, &tank, attached) {
+                return 0;
+            }
+            let moved = transfer(&mut tank, &request, drain);
+            data = tank_runtime::controller_tag(data, &tank);
+            moved
         } else {
-            tank.fill(&request, false)
+            if attached != owner {
+                return 0;
+            }
+            // Unsided access is distinct from a pipe face. The released item
+            // drain capability permits extraction only; CEI's drain and the
+            // spout both expose their single tank for unsided access.
+            let capacity = match kind {
+                EndpointKind::ItemDrain if drain => item_drain::CAPACITY,
+                EndpointKind::CeiDrain(_) => cei_drain::CAPACITY,
+                EndpointKind::Spout => spout::TANK_CAPACITY,
+                _ => return 0,
+            };
+            let Some(mut tank) = smart_tank::load(&data, capacity) else {
+                return 0;
+            };
+            let moved = transfer(&mut tank, &request, drain);
+            if moved > 0 && !smart_tank::store(&mut data, &tank) {
+                return 0;
+            }
+            moved
         };
         if moved == 0 {
             return 0;
         }
-        let Ok(next) = fastnbt::to_bytes(&tank_runtime::controller_tag(data, &tank)) else {
+        let Ok(next) = fastnbt::to_bytes(&data) else {
             return 0;
         };
         // SAFETY: the synchronous sink copies the proposed bytes.
