@@ -1,5 +1,6 @@
 //! Independent implementation of the observable backpack item behavior.
 use fastnbt::Value;
+mod stack_effects;
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
     content::{self, World},
@@ -991,12 +992,40 @@ fn changed(mut event: ManagedChange<'_>) {
     let Some(mut store) = read(world) else {
         return;
     };
+    let Some(before) = event.change.before_slots() else {
+        return;
+    };
+    let before: Vec<_> = before
+        .take(ctx.slots)
+        .map(|s| s.map(<[u8]>::to_vec))
+        .collect();
+    if !store
+        .bags
+        .get(&ctx.bag)
+        .and_then(|bag| bag.page(ctx.page))
+        .is_some_and(|current| {
+            current.len() == before.len()
+                && current.iter().zip(&before).all(|(a, b)| same_stack(a, b))
+        })
+    {
+        return;
+    }
     if !store.valid_change(ctx, &slots) {
         return;
     }
     let Some(bag) = store.bags.get_mut(&ctx.bag) else {
         return;
     };
+    if ctx.page == UPGRADES
+        && !stack_effects::permits_upgrade_change(bag, &slots, |raw| {
+            moddedmc_api::stacks::require()
+                .ok()?
+                .info(raw)
+                .map(|info| info.max_count)
+        })
+    {
+        return;
+    }
     if !bag.valid() || bag.tier != ctx.tier || !bag.replace_page(ctx.page, &slots) {
         return;
     }
@@ -1126,7 +1155,11 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
         inception: bag.has_inception(),
         parent,
     };
-    let Ok(context) = serde_json::to_vec(&ctx) else {
+    let Ok(mut context) = serde_json::to_value(ctx) else {
+        return false;
+    };
+    context["base_slot_limit"] = serde_json::json!(stack_effects::base_limit(&bag.upgrades));
+    let Ok(context) = serde_json::to_vec(&context) else {
         return false;
     };
     let mut access = vec![
@@ -1220,7 +1253,7 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
     if page == UPGRADES {
         limits[..ctx.slots].fill(1);
     }
-    let result = host.menus.open_limited(
+    let result = host.menus.open_conversion(
         &player,
         kind,
         ctx.menu,
@@ -1232,6 +1265,8 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
             context: &context,
         },
         &limits,
+        stack_effects::capacity,
+        stack_effects::convert_click,
         || Some(stacks),
     );
     if !result
@@ -1511,7 +1546,9 @@ impl Mod for Backpacks {
         items::require_defaults()?;
         player_actions::require()?;
         let menus = inventory_menu::require_managed()?;
-        menus.require_limits()?;
+        menus.require_conversion()?;
+        inventory_menu::require_before_slots()?;
+        inventory_menu::require_durable_checkpoint()?;
         let _ = HOST.set(Host {
             entities,
             mobs,

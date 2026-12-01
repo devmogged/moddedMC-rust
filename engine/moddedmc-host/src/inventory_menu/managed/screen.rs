@@ -33,15 +33,28 @@ mod wide;
 pub(super) struct WideState {
     pub slots: Vec<WideStack>,
     pub limits: Vec<u32>,
+    pub capacity: Option<Arc<CapacityRule>>,
 }
 
+pub(super) type CapacityRule = dyn Fn(usize, &ItemStack) -> u32 + Send + Sync;
+
 impl WideState {
+    pub fn limit(&self, slot: usize, item: &ItemStack) -> u32 {
+        self.capacity
+            .as_ref()
+            .map_or(self.limits[slot], |f| f(slot, item))
+    }
     pub fn project(&self) -> Vec<ItemStack> {
         self.slots.iter().map(WideStack::project).collect()
     }
 
     fn same(&self, other: &Self) -> bool {
         self.limits == other.limits
+            && match (&self.capacity, &other.capacity) {
+                (None, None) => true,
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                _ => false,
+            }
             && self.slots.len() == other.slots.len()
             && self.slots.iter().zip(&other.slots).all(|(a, b)| a.same(b))
     }
@@ -231,10 +244,18 @@ pub(super) struct ManagedScreen {
     seen_wide: Mutex<Option<WideState>>,
     send_counts: Arc<SendCounts>,
     last_counts: Option<Vec<u32>>,
+    conversion: Option<Arc<ConversionRule>>,
 }
 
 type SendCounts = dyn Fn(u8, &[u32]) -> bool + Send + Sync;
-pub(super) type PersistManaged = dyn Fn(&dyn InventoryPlayer, &MenuTransfer<'_>, Option<(&[WideStack], &[WideStack])>) -> bool
+pub(super) type ConversionRule =
+    dyn Fn(usize, &ItemStack, &ItemStack) -> Option<ItemStack> + Send + Sync;
+pub(super) type PersistManaged = dyn Fn(
+        &dyn InventoryPlayer,
+        &MenuTransfer<'_>,
+        Option<(&[WideStack], &[WideStack])>,
+        Option<usize>,
+    ) -> bool
     + Send
     + Sync;
 
@@ -251,6 +272,7 @@ impl ManagedScreen {
         limits: &[u8],
         persist: Arc<PersistManaged>,
         send_counts: Arc<SendCounts>,
+        conversion: Option<Arc<ConversionRule>>,
     ) -> Option<Self> {
         let count = lock(&view).as_ref()?.stacks.len();
         let window = match count / 9 {
@@ -301,6 +323,7 @@ impl ManagedScreen {
             seen_wide: Mutex::new(None),
             send_counts,
             last_counts: None,
+            conversion,
         };
         menu.refresh();
         Some(menu)
@@ -379,7 +402,7 @@ impl ScreenHandler for ManagedScreen {
             &self.player_inventory,
             &self.trial_player,
             &self.inner.behaviour.cursor_stack,
-            &move |player, transfer| persist(player, transfer, None),
+            &move |player, transfer| persist(player, transfer, None, None),
         );
     }
     fn send_content_updates(&mut self) {
@@ -473,16 +496,44 @@ impl ScreenHandler for ManagedScreen {
         let old_cursor = lock(&cursor).clone();
         let mut effects = Vec::new();
         let mut wide = state.wide.clone();
+        let mut converted = None;
         if let Some(wide) = wide.as_mut() {
-            self.inner.wide_click(
-                slot,
-                button,
-                action,
-                player,
-                &self.trial_player,
-                wide,
-                &mut effects,
-            );
+            if action == SlotActionType::Pickup
+                && button == 1
+                && let Some(conversion) = &self.conversion
+                && let Ok(index) = usize::try_from(slot)
+                && let Some(old) = wide.slots.get(index)
+                && old.count() == 1
+                && !old_cursor.is_empty()
+                && self.inner.behaviour.slots[index].can_take_items(player)
+                && let Some(target) = conversion(index, old.template(), &old_cursor)
+                && !old.matches(&target)
+                && self.inner.behaviour.slots[index].can_insert(&target)
+                && let Some(replacement) = WideStack::new(&target, 1)
+                && replacement.fits(wide.limit(index, &target))
+            {
+                self.inner.wide_drag = None;
+                self.inner.behaviour.drag_slots.clear();
+                wide.slots[index] = replacement;
+                if !player.has_infinite_materials() {
+                    let mut held = lock(&cursor);
+                    held.decrement(1);
+                    if held.is_empty() {
+                        *held = ItemStack::EMPTY.clone();
+                    }
+                }
+                converted = Some(index);
+            } else {
+                self.inner.wide_click(
+                    slot,
+                    button,
+                    action,
+                    player,
+                    &self.trial_player,
+                    wide,
+                    &mut effects,
+                );
+            }
             self.trial_inventory
                 .stacks
                 .write()
@@ -546,6 +597,7 @@ impl ScreenHandler for ManagedScreen {
                         .as_ref()
                         .zip(wide.as_ref())
                         .map(|(before, after)| (before.slots.as_slice(), after.slots.as_slice())),
+                    converted,
                 )
         });
         if committed {

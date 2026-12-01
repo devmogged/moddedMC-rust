@@ -39,6 +39,7 @@ impl TrialScreen {
                 let Some(i) = index else { return };
                 let native = &self.behaviour.slots[i];
                 let mut cursor = lock(&cursor);
+                let limit = wide.limit(i, &cursor);
                 let stack = &mut wide.slots[i];
                 let can_take = native.can_take_items(player);
                 let can_insert = !cursor.is_empty() && native.can_insert(&cursor);
@@ -54,7 +55,7 @@ impl TrialScreen {
                 } else if stack.is_empty() || stack.matches(&cursor) {
                     if can_insert {
                         let amount = if button == 0 { cursor.item_count } else { 1 };
-                        stack.insert(&mut cursor, amount, wide.limits[i]);
+                        stack.insert(&mut cursor, amount, limit);
                     } else if can_take && stack.matches(&cursor) {
                         let room = cursor
                             .get_max_stack_size()
@@ -63,7 +64,7 @@ impl TrialScreen {
                         cursor.increment(taken.item_count);
                     }
                 } else if can_take && can_insert {
-                    stack.swap_native(&mut cursor, wide.limits[i]);
+                    stack.swap_native(&mut cursor, limit);
                 }
             }
             SlotActionType::Swap
@@ -72,8 +73,9 @@ impl TrialScreen {
             {
                 let Some(i) = index else { return };
                 let native = &self.behaviour.slots[i];
-                let stack = &mut wide.slots[i];
                 let mut held = trial_player.get_stack(button as usize);
+                let limit = wide.limit(i, &held);
+                let stack = &mut wide.slots[i];
                 if held.is_empty() {
                     if native.can_take_items(player) {
                         held = stack.take(u32::MAX);
@@ -81,9 +83,9 @@ impl TrialScreen {
                 } else if native.can_insert(&held) {
                     if stack.is_empty() {
                         let amount = held.item_count;
-                        stack.insert(&mut held, amount, wide.limits[i]);
+                        stack.insert(&mut held, amount, limit);
                     } else if native.can_take_items(player) {
-                        stack.swap_native(&mut held, wide.limits[i]);
+                        stack.swap_native(&mut held, limit);
                     }
                 }
                 trial_player.set_stack(button as usize, held);
@@ -166,16 +168,18 @@ impl TrialScreen {
         let route = (self.route)(&stack);
         // Matching destinations before empty slots, as for native quick moves.
         for empty in [false, true] {
-            for (i, target) in wide.slots.iter_mut().enumerate() {
+            for i in 0..wide.slots.len() {
                 if stack.is_empty() {
                     break;
                 }
+                let limit = wide.limit(i, &stack);
+                let target = &mut wide.slots[i];
                 if target.is_empty() == empty
                     && route & (1 << i) != 0
                     && self.behaviour.slots[i].can_insert(&stack)
                 {
                     let amount = stack.item_count;
-                    target.insert(&mut stack, amount, wide.limits[i]);
+                    target.insert(&mut stack, amount, limit);
                 }
             }
         }
@@ -265,12 +269,13 @@ impl TrialScreen {
             }
             let room = if i < self.count {
                 let stack = &wide.slots[i];
+                let limit = wide.limit(i, &cursor);
                 (stack.is_empty() || stack.matches(&cursor))
                     && stack.count()
-                        < if wide.limits[i] == 0 {
+                        < if limit == 0 {
                             u32::from(cursor.get_max_stack_size())
                         } else {
-                            wide.limits[i]
+                            limit
                         }
             } else {
                 let stack = target.get_stack();
@@ -310,7 +315,8 @@ impl TrialScreen {
                 cursor.clone()
             };
             if i < self.count {
-                wide.slots[i].insert(&mut offered, amount, wide.limits[i]);
+                let limit = wide.limit(i, &offered);
+                wide.slots[i].insert(&mut offered, amount, limit);
             } else {
                 let mut stack = target.get_stack();
                 if !stack.is_empty() && !stack.are_items_and_components_equal(&offered) {

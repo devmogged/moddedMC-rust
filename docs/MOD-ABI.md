@@ -761,6 +761,25 @@ maximum. A whole-stack swap that cannot fit the native destination is
 refused; a throw-all click drops at most one native stack. Custom bundle
 component interactions within wide slots are not yet implemented.
 
+The candidate capacity extension appends `open_capacity` (offset 144,
+152-byte table). It opens an exclusive wide view with a pure synchronous
+callback receiving immutable view context, slot index, one-item saved NBT,
+and effective native maximum. Return the exact logical capacity, or zero
+for the native maximum. The callback applies to initialization, pickup,
+swap, quick move and drag. Control slots always keep native limits.
+Dynamic-capacity views cannot be externally mutated or shared; reopen with
+new context after capacity policy changes.
+
+The conversion extension appends `open_conversion` (offset 152, table
+size 160). A pure mod callback may return one replacement native stack
+for an installed single item and a cursor token on right click. Slot
+access and candidate capacity are enforced; survival consumes exactly
+one cursor token, creative retains it. The durable journal records the
+converted slot and verifies unchanged player inventory, every other
+logical slot, cursor debit and absence of overflow/drops. Rejected
+persistence rolls back the complete click. No conversion is allowed
+without a durable player checkpoint.
+
 Negotiated companions receive a read-only play payload on
 `moddedmc:player_actions`: version 1, opcode 32, one unsigned screen id,
 one unsigned slot count (9 through 54, multiple of nine), then that many

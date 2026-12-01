@@ -102,8 +102,10 @@ Limitations: Inception does not yet run nested upgrades. Other upgrade effects
 compacting/void, refill/restock/deposit, cooking and crafting tools, tank/pump,
 XP, battery, mob catcher, jukebox, everlasting, alchemy and infinity) are
 unimplemented. Crafting an upgrade does not imply its effect is available.
-Stack upgrades need a host capability that raises the native stack maximum;
-conversion application and dyeing are missing. Settings, linked storage,
+Stack upgrades use exact logical storage counts on the wide-menu host extension;
+native player/cursor counts remain unchanged. Default stack multipliers,
+cross-page downgrade guards and all ten right-click tier conversions are
+implemented, pending coordinator runtime validation. Dyeing is missing. Settings, linked storage,
 deduplication across players, worn
 rendering, the dedicated companion screen, placed backpacks, entity backpack
 spawns and loot are also missing. No blocks are added.
