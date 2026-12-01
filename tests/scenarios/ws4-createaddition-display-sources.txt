@@ -1,0 +1,98 @@
+# Read the controller through a non-controller accumulator member; all five modes and restart.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1028.5 102 1023.5
+wait 3
+cmd fill 1020 99 1018 1038 99 1033 minecraft:stone
+cmd fill 1020 100 1018 1038 108 1033 minecraft:air
+cmd setblock 1025 100 1025 createaddition:modular_accumulator
+cmd setblock 1025 100 1026 createaddition:modular_accumulator
+cmd setblock 1026 100 1025 createaddition:modular_accumulator
+cmd setblock 1026 100 1026 createaddition:modular_accumulator
+await-cmd 8 following block data: 8000000$ && data get block 1025 100 1025 EnergyCapacity
+cmd data merge block 1025 100 1025 {EnergyContent:{energy:2000000}}
+cmd setblock 1029 100 1026 minecraft:oak_sign[rotation=0]
+cmd tp tester 1028.5 100 1024.5
+cmd item replace entity tester hotbar.0 with create:display_link
+bot hotbar 0
+wait 1
+bot use 1029 100 1026 west
+wait 1
+bot use 1026 100 1026 up
+await-cmd 8 Test passed && execute if block 1026 101 1026 create:display_link[facing=up]
+bot hotbar 1
+wait 1
+bot use 1026 101 1026 east
+wait 1
+bot click-label Accumulator - Percentage - Line 2
+await-cmd 8 following block data: 1$ && data get block 1026 101 1026 Source.Mode
+await-cmd 8 following block data: .*25%.* && data get block 1029 100 1026 front_text.messages[1]
+bot use 1026 101 1026 east
+wait 1
+bot click-label Accumulator - Energy Stored - Line 2
+await-cmd 8 following block data: .*2\.0Mfe.* && data get block 1029 100 1026 front_text.messages[1]
+bot use 1026 101 1026 east
+wait 1
+bot click-label Accumulator - Total Capacity - Line 2
+await-cmd 8 following block data: .*8\.0Mfe.* && data get block 1029 100 1026 front_text.messages[1]
+bot use 1026 101 1026 east
+wait 1
+bot click-label Accumulator - Remaining Energy - Line 2
+await-cmd 8 following block data: .*6\.0Mfe.* && data get block 1029 100 1026 front_text.messages[1]
+bot use 1026 101 1026 east
+wait 1
+bot click-label Accumulator - Progress Bar - Line 2
+await-cmd 8 following block data: 0$ && data get block 1026 101 1026 Source.Mode
+await-cmd 8 following block data: .*\u2588{2}\u2592{8}.* && data get block 1029 100 1026 front_text.messages[1]
+bot screen-enable
+wait 0.5
+bot use 1026 101 1026 east
+wait 0.5
+bot click-label Edit Label
+wait 0.5
+bot screen-click set_label FE
+await-cmd 8 following block data: "FE" && data get block 1026 101 1026 Source.Label
+await-cmd 8 following block data: .*FE.*\u2588{2}\u2592{6}.* && data get block 1029 100 1026 front_text.messages[1]
+# Update the source and select percentage again before restart.
+cmd data merge block 1025 100 1025 {EnergyContent:{energy:4000000}}
+bot use 1026 101 1026 east
+wait 1
+bot click-label Accumulator - Percentage - Line 2
+await-cmd 8 following block data: .*50%.* && data get block 1029 100 1026 front_text.messages[1]
+await-cmd 8 following block data: "FE" && data get block 1026 101 1026 Source.Label
+# The released adapter starts with empty transient lines; clear a sign through it.
+cmd setblock 1026 100 1030 createaddition:digital_adapter
+cmd setblock 1029 100 1030 minecraft:oak_sign[rotation=0]
+cmd data modify block 1029 100 1030 front_text.messages[1] set value '"before"'
+cmd tp tester 1028.5 100 1028.5
+cmd item replace entity tester hotbar.0 with create:display_link
+bot hotbar 0
+wait 1
+bot use 1029 100 1030 west
+wait 1
+bot use 1026 100 1030 up
+await-cmd 8 Test passed && execute if block 1026 101 1030 create:display_link[facing=up]
+bot hotbar 1
+wait 1
+bot use 1026 101 1030 east
+wait 1
+bot click-label Digital Adapter - Line 2
+await-cmd 8 following block data: "createaddition:digital_adapter" && data get block 1026 101 1030 Source.Id
+await-cmd 8 following block data: .*"".* && data get block 1029 100 1030 front_text.messages[1]
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+wait 4
+await-cmd 8 following block data: .*50%.* && data get block 1029 100 1026 front_text.messages[1]
+await-cmd 8 following block data: "FE" && data get block 1026 101 1026 Source.Label
+cmd data merge block 1025 100 1025 {EnergyContent:{energy:6000000}}
+await-cmd 8 following block data: .*75%.* && data get block 1029 100 1026 front_text.messages[1]
+await-cmd 8 following block data: "createaddition:digital_adapter" && data get block 1026 101 1030 Source.Id
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop

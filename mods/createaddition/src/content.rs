@@ -164,6 +164,7 @@ impl Mod for CreateAddition {
         crate::amulet::require()?;
         crate::shocking::require()?;
         crate::capacitor::require()?;
+        crate::display_sources::require(content)?;
         let _ = CONTENT.set(content);
         let _ = ITEM_API.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
@@ -367,8 +368,7 @@ impl Mod for CreateAddition {
         }
         // The released adapter has no state properties or autonomous tick.
         // Its sixteen text lines are transient, initially empty, and are
-        // populated by the optional ComputerCraft peripheral. Display Link
-        // and ComputerCraft integration require their respective providers.
+        // populated by the optional ComputerCraft peripheral.
         CONTENT
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?
@@ -392,7 +392,8 @@ impl Mod for CreateAddition {
                 },
                 None,
             )?;
-        crate::machines::register(registry)
+        crate::machines::register(registry)?;
+        crate::display_sources::register(registry)
     }
 
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {
