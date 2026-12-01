@@ -84,6 +84,7 @@ impl Mod for EnchantmentIndustry {
         content.require_block_material()?;
         crate::grindstone_machine::require(content)?;
         crate::experience_hatch::require(content)?;
+        crate::experience_lantern::require(content)?;
         let _ = CONTENT.set(content);
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::ItemUse)?;
@@ -131,6 +132,10 @@ impl Mod for EnchantmentIndustry {
             registry,
         )?;
         crate::experience_hatch::register(
+            *CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?,
+            registry,
+        )?;
+        crate::experience_lantern::register(
             *CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?,
             registry,
         )?;

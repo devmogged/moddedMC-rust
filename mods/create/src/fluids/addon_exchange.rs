@@ -89,6 +89,9 @@ unsafe extern "C" fn exchange(
             let capacity = match kind {
                 EndpointKind::ItemDrain if drain => item_drain::CAPACITY,
                 EndpointKind::CeiDrain(_) => cei_drain::CAPACITY,
+                EndpointKind::CeiLantern(_) if super::cei_lantern::accepts(id) => {
+                    super::cei_lantern::CAPACITY
+                }
                 EndpointKind::Spout => spout::TANK_CAPACITY,
                 _ => return 0,
             };

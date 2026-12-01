@@ -3,6 +3,7 @@ mod disenchant;
 mod drain_processing;
 pub mod experience;
 pub mod experience_hatch;
+mod experience_lantern;
 mod experience_materials;
 pub mod grinding;
 mod grindstone_machine;
