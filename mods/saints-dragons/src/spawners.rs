@@ -12,7 +12,7 @@ use moddedmc_api::{
     InterfaceUnavailable, Pos,
     abi::heightmap,
     content::World,
-    entities::ENTITY_ALIVE,
+    entities::{ENTITY_ALIVE, EntityChange, SET_BODY_YAW, SET_HEAD_YAW, SET_YAW},
     worldgen_lookup::{self, WorldgenLookup},
 };
 
@@ -410,7 +410,7 @@ fn spawn_one(world: World<'_>, index: usize, pos: Pos, players: &[Player]) -> bo
         return false;
     };
     // The wild appearance roll is `finalizeSpawn`, on its first AI tick (`roster::finalize_spawn`).
-    mobs.spawn(
+    let Some(id) = mobs.spawn(
         world,
         spawner.kind,
         [
@@ -418,13 +418,42 @@ fn spawn_one(world: World<'_>, index: usize, pos: Pos, players: &[Player]) -> bo
             f64::from(pos.y),
             f64::from(pos.z) + 0.5,
         ],
-    )
-    .is_some()
+    ) else {
+        return false;
+    };
+    if let Some(entities) = ENTITIES.get() {
+        entities.with_entity(world, id, |dragon| {
+            dragon.change(&spawn_rotation(random(1 << 24)));
+        });
+    }
+    true
+}
+
+fn spawn_rotation(roll: u64) -> EntityChange {
+    let yaw = roll as f32 / (1 << 24) as f32 * 360.0;
+    EntityChange {
+        mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
+        yaw,
+        body_yaw: yaw,
+        head_yaw: yaw,
+        ..EntityChange::default()
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{offset, overlaps};
+    use super::*;
+
+    #[test]
+    fn custom_spawns_randomize_all_yaw_angles_like_java_next_float() {
+        let rotation = spawn_rotation(1 << 22);
+        assert_eq!(rotation.yaw, 90.0);
+        assert_eq!(rotation.body_yaw, rotation.yaw);
+        assert_eq!(rotation.head_yaw, rotation.yaw);
+        assert_eq!(rotation.mask, SET_YAW | SET_BODY_YAW | SET_HEAD_YAW);
+        assert_eq!(spawn_rotation(0).yaw, 0.0);
+        assert!(spawn_rotation((1 << 24) - 1).yaw < 360.0);
+    }
 
     #[test]
     fn partial_shapes_only_collide_when_they_overlap() {
