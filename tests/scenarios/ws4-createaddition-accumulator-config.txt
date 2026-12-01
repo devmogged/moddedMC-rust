@@ -1,0 +1,84 @@
+# Configured accumulator capacity and shape limits, including saved-energy clamp.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+expect registered content block createaddition:modular_accumulator
+botstart tester
+wait 3
+cmd op tester
+cmd gamemode creative tester
+cmd tp tester 1025.5 102 1022.5
+wait 3
+cmd fill 1020 99 1018 1050 99 1033 minecraft:stone
+cmd fill 1020 100 1018 1050 108 1033 minecraft:air
+
+# A 2x2 controller uses four configured 100,000 FE cells.
+cmd setblock 1025 100 1025 createaddition:modular_accumulator
+cmd setblock 1025 100 1026 createaddition:modular_accumulator
+cmd setblock 1026 100 1025 createaddition:modular_accumulator
+cmd setblock 1026 100 1026 createaddition:modular_accumulator
+wait 1
+cmd data get block 1025 100 1025 EnergyCapacity
+wait 0.5
+expect 400000
+cmd data get block 1026 100 1026 Controller
+wait 0.5
+expect 1025.*100.*1025
+
+# A 3x2 footprint is capped at two blocks wide.
+cmd setblock 1040 100 1025 createaddition:modular_accumulator
+cmd setblock 1040 100 1026 createaddition:modular_accumulator
+cmd setblock 1041 100 1025 createaddition:modular_accumulator
+cmd setblock 1041 100 1026 createaddition:modular_accumulator
+cmd setblock 1042 100 1025 createaddition:modular_accumulator
+cmd setblock 1042 100 1026 createaddition:modular_accumulator
+wait 1
+cmd data get block 1040 100 1025 EnergyCapacity
+wait 0.5
+expect 400000
+cmd data get block 1042 100 1025 EnergyCapacity
+wait 0.5
+expect 100000
+
+# A five-block column is capped at four blocks high.
+cmd setblock 1046 100 1025 createaddition:modular_accumulator
+cmd setblock 1046 101 1025 createaddition:modular_accumulator
+cmd setblock 1046 102 1025 createaddition:modular_accumulator
+cmd setblock 1046 103 1025 createaddition:modular_accumulator
+cmd setblock 1046 104 1025 createaddition:modular_accumulator
+wait 1
+cmd data get block 1046 100 1025 EnergyCapacity
+wait 0.5
+expect 400000
+cmd data get block 1046 104 1025 EnergyCapacity
+wait 0.5
+expect 100000
+
+# Saved energy above the new configured capacity is clamped on load.
+cmd data merge block 1025 100 1025 {EnergyContent:{energy:7500000}}
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 102 1022.5
+wait 3
+cmd data get block 1025 100 1025 EnergyContent
+wait 0.5
+expect energy: 400000
+
+# Splitting redistributes at the configured per-block capacity.
+cmd setblock 1026 100 1026 minecraft:air
+wait 1
+cmd data get block 1025 100 1025 EnergyContent
+wait 0.5
+expect energy: 100000
+cmd data get block 1025 100 1026 EnergyContent
+wait 0.5
+expect energy: 100000
+cmd data get block 1026 100 1025 EnergyContent
+wait 0.5
+expect energy: 100000
+reject (?i)panicked|trapped|accumulator rollback failed|invalid accumulator split data
+bot quit
+stop
