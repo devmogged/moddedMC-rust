@@ -1,0 +1,42 @@
+# Released connector strength and inherited metal/light physical properties.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3126.5 303 3120.5
+await-cmd 30 ^Test passed && execute if loaded 3118 300 3118 if loaded 3134 306 3122
+cmd fill 3118 301 3118 3134 301 3122 minecraft:stone
+cmd fill 3118 302 3118 3134 306 3122 minecraft:air
+wait 2
+cmd setblock 3120 302 3120 create_new_age:electrical_connector
+cmd setblock 3122 302 3120 create_new_age:street_light
+cmd setblock 3124 302 3120 create_new_age:lamp_post
+cmd setblock 3126 302 3120 create_new_age:copper_wire_block
+cmd setblock 3128 302 3120 create_new_age:overcharged_iron_wire_block
+cmd setblock 3130 302 3120 create_new_age:overcharged_golden_wire_block
+cmd setblock 3132 302 3120 create_new_age:overcharged_diamond_wire_block
+await-cmd 8 new_age_resistance 3120 302 3120 0\.4$ && new_age_state 3120 302 3120
+await-cmd 8 new_age_resistance 3122 302 3120 0\.3$ && new_age_state 3122 302 3120
+await-cmd 8 new_age_resistance 3124 302 3120 6$ && new_age_state 3124 302 3120
+await-cmd 8 new_age_resistance 3126 302 3120 6$ && new_age_state 3126 302 3120
+await-cmd 8 new_age_resistance 3128 302 3120 6$ && new_age_state 3128 302 3120
+await-cmd 8 new_age_resistance 3130 302 3120 6$ && new_age_state 3130 302 3120
+await-cmd 8 new_age_resistance 3132 302 3120 6$ && new_age_state 3132 302 3120
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 3126.5 303 3120.5
+await-cmd 30 ^Test passed && execute if loaded 3118 300 3118 if loaded 3134 306 3122
+await-cmd 8 new_age_resistance 3120 302 3120 0\.4$ && new_age_state 3120 302 3120
+await-cmd 8 new_age_resistance 3122 302 3120 0\.3$ && new_age_state 3122 302 3120
+await-cmd 8 new_age_resistance 3124 302 3120 6$ && new_age_state 3124 302 3120
+await-cmd 8 new_age_resistance 3126 302 3120 6$ && new_age_state 3126 302 3120
+await-cmd 8 new_age_resistance 3128 302 3120 6$ && new_age_state 3128 302 3120
+await-cmd 8 new_age_resistance 3130 302 3120 6$ && new_age_state 3130 302 3120
+await-cmd 8 new_age_resistance 3132 302 3120 6$ && new_age_state 3132 302 3120
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop

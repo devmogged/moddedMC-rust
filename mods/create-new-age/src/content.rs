@@ -257,6 +257,51 @@ impl Mod for CreateNewAge {
             physics.set(registry, &id, hardness, hardness, true, sound)?;
         }
         crate::wiring::register(*items, *content, registry)?;
+        // CNABlocks copies the respective vanilla properties, then overrides
+        // sounds. The connector starts from Registrate's default properties
+        // and uses strength(0.4) without requiring a correct tool.
+        for (id, hardness, resistance, tool, sound) in [
+            ("electrical_connector", 0.4, 0.4, false, "minecraft:stone"),
+            ("street_light", 0.3, 0.3, true, "minecraft:lantern"),
+            ("lamp_post", 3.0, 6.0, true, "minecraft:netherite_block"),
+            (
+                "copper_wire_block",
+                3.0,
+                6.0,
+                true,
+                "minecraft:copper_block",
+            ),
+            (
+                "overcharged_iron_wire_block",
+                5.0,
+                6.0,
+                true,
+                "minecraft:copper_block",
+            ),
+            (
+                "overcharged_golden_wire_block",
+                3.0,
+                6.0,
+                true,
+                "minecraft:copper_block",
+            ),
+            (
+                "overcharged_diamond_wire_block",
+                5.0,
+                6.0,
+                true,
+                "minecraft:copper_block",
+            ),
+        ] {
+            physics.set(
+                registry,
+                &format!("create_new_age:{id}"),
+                hardness,
+                resistance,
+                tool,
+                sound,
+            )?;
+        }
         // Released GeneratorCoilBlock/CarbonBrushesBlock constructors set both
         // strength arguments; CNABlocks and ReactorBlock use strength(value).
         // The iron carrier's resistance is not the released block resistance.
