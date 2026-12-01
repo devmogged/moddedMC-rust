@@ -9,6 +9,7 @@ mod food;
 mod grizzly;
 mod insects;
 mod jerboa;
+mod mimic_octopus;
 mod pack2;
 mod pack2_items;
 mod pack3;

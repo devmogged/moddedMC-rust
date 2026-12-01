@@ -216,6 +216,7 @@ fn use_mob(click: &mut UseMob<'_>) -> UseResult {
     match click.mob.and_then(|mob| mobs::require().ok()?.kind(mob)) {
         Some(CROCODILE) => super::crocodile::interact(click),
         Some(CROW) => super::crow::interact(click),
+        Some(OCTOPUS) => super::mimic_octopus::interact(click),
         Some(super::pack5::KOMODO) => super::pack5::use_pet(click),
         Some("alexsmobs:fly" | "alexsmobs:cockroach") => super::insects::interact(click),
         _ => super::pack3::use_mob(click),
@@ -586,8 +587,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     super::grizzly::register(reg)?;
     super::raccoon::register(reg)?;
     super::crow::register(reg)?;
+    super::mimic_octopus::register(reg)?;
     let interaction = interaction::require().map_err(missing)?;
-    for kind in [CROCODILE, CROW] {
+    for kind in [CROCODILE, CROW, OCTOPUS] {
         interaction.on_use_mob(reg, kind, use_mob)?;
     }
     Ok(())

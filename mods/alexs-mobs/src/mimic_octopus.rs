@@ -1,0 +1,428 @@
+//! Mimic octopus camouflage and form selection from Alex's Mobs 1.22.9.
+use super::{MobNbt, pack2::OCTOPUS, pack2_items as items, random};
+use fastnbt::{ByteArray, Value};
+use moddedmc_api::{
+    Pos, RegistrationError, Registry,
+    content::{self, World},
+    entities::{self, Entity},
+    interaction::{UseMob, UseResult},
+    mob_ai, mobs, tags,
+};
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Form {
+    #[default]
+    Overlay,
+    Creeper,
+    Guardian,
+    Pufferfish,
+    Mimicube,
+}
+impl Form {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Overlay => "overlay",
+            Self::Creeper => "creeper",
+            Self::Guardian => "guardian",
+            Self::Pufferfish => "pufferfish",
+            Self::Mimicube => "mimicube",
+        }
+    }
+    fn decode(s: &str) -> Self {
+        match s {
+            "creeper" => Self::Creeper,
+            "guardian" => Self::Guardian,
+            "pufferfish" => Self::Pufferfish,
+            "mimicube" => Self::Mimicube,
+            _ => Self::Overlay,
+        }
+    }
+    fn from_mob(id: &str) -> Option<Self> {
+        match id {
+            "minecraft:creeper" => Some(Self::Creeper),
+            "minecraft:guardian" => Some(Self::Guardian),
+            "minecraft:pufferfish" => Some(Self::Pufferfish),
+            _ => None,
+        }
+    }
+    fn from_item(id: &str) -> Option<Self> {
+        [
+            ("alexsmobs:mimic_octopus_creeper_items", Self::Creeper),
+            ("alexsmobs:mimic_octopus_guardian_items", Self::Guardian),
+            ("alexsmobs:mimic_octopus_pufferfish_items", Self::Pufferfish),
+        ]
+        .into_iter()
+        .find_map(|(tag, f)| items::tagged(tag, id).then_some(f))
+    }
+}
+#[derive(Debug, PartialEq)]
+struct State {
+    form: Form,
+    block: Option<String>,
+    locked: bool,
+    upgraded: bool,
+    owner: Option<[u8; 16]>,
+    camo: i32,
+    stop: i32,
+    mimic: i32,
+    fish: i32,
+    cream: i32,
+    command: i32,
+    moist: i32,
+    flee: bool,
+}
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            form: Form::Overlay,
+            block: None,
+            locked: false,
+            upgraded: false,
+            owner: None,
+            camo: 0,
+            stop: -1,
+            mimic: 0,
+            fish: 0,
+            cream: 0,
+            command: 0,
+            moist: 60000,
+            flee: false,
+        }
+    }
+}
+impl State {
+    fn decode(b: &[u8]) -> Self {
+        let Ok(n) = fastnbt::from_bytes::<MobNbt>(b) else {
+            return Self::default();
+        };
+        let i = |k: &str, d: i32| match n.get(k) {
+            Some(Value::Int(v)) => *v,
+            _ => d,
+        };
+        let s = |k: &str| match n.get(k) {
+            Some(Value::String(v)) => Some(v.clone()),
+            _ => None,
+        };
+        Self {
+            form: Form::decode(&s("form").unwrap_or_default()),
+            block: s("block"),
+            locked: i("locked", 0) != 0,
+            upgraded: i("upgraded", 0) != 0,
+            owner: match n.get("owner") {
+                Some(Value::ByteArray(b)) => b
+                    .iter()
+                    .map(|&v| v as u8)
+                    .collect::<Vec<_>>()
+                    .try_into()
+                    .ok(),
+                _ => None,
+            },
+            camo: i("camo", 0),
+            stop: i("stop", -1),
+            mimic: i("mimic", 0),
+            fish: i("fish", 0),
+            cream: i("cream", 0),
+            command: i("command", 0),
+            moist: i("moist", 60000),
+            flee: i("flee", 0) != 0,
+        }
+    }
+    fn encode(&self) -> Vec<u8> {
+        let mut n = MobNbt::from([("form".into(), Value::String(self.form.name().into()))]);
+        for (k, v) in [
+            ("locked", self.locked as i32),
+            ("upgraded", self.upgraded as i32),
+            ("camo", self.camo),
+            ("stop", self.stop),
+            ("mimic", self.mimic),
+            ("fish", self.fish),
+            ("cream", self.cream),
+            ("command", self.command),
+            ("moist", self.moist),
+            ("flee", self.flee as i32),
+        ] {
+            n.insert(k.into(), Value::Int(v));
+        }
+        if let Some(b) = &self.block {
+            n.insert("block".into(), Value::String(b.clone()));
+        }
+        if let Some(o) = self.owner {
+            n.insert(
+                "owner".into(),
+                Value::ByteArray(ByteArray::new(o.iter().map(|&v| v as i8).collect())),
+            );
+        }
+        fastnbt::to_bytes(&n).unwrap_or_default()
+    }
+    fn load(mob: Entity<'_>) -> Self {
+        mob.data("alexsmobs:mimic_octopus")
+            .map_or_else(Self::default, |b| Self::decode(&b))
+    }
+    fn save(&self, mob: Entity<'_>) -> bool {
+        mob.set_data("alexsmobs:mimic_octopus", &self.encode())
+    }
+    fn change(&mut self, form: Form, duration: i32, cooldown: i32) {
+        self.form = form;
+        self.block = None;
+        self.stop = duration;
+        self.mimic = cooldown;
+        self.camo = duration;
+    }
+    fn clear(&mut self) {
+        self.form = Form::Overlay;
+        self.block = None;
+        self.stop = -1;
+    }
+    fn expire(&mut self) {
+        self.camo = (self.camo - 1).max(0);
+        self.mimic = (self.mimic - 1).max(0);
+        if self.stop > 0 {
+            self.stop -= 1;
+        }
+        if self.stop == 0 && !self.locked {
+            self.clear();
+        }
+    }
+}
+fn tame_due(feedings: i32, coin: bool) -> bool {
+    feedings > 8 || feedings > 5 && coin
+}
+fn upgrade_due(feedings: i32, coin: bool) -> bool {
+    feedings > 5 || feedings > 2 && coin
+}
+fn camouflage(world: World<'_>, mob: Entity<'_>, s: &mut State) {
+    if s.locked {
+        return;
+    }
+    let (Ok(c), Some(v)) = (content::require(), mob.view()) else {
+        return;
+    };
+    let x = v.position[0].floor() as i32;
+    let z = v.position[2].floor() as i32;
+    let top = v.position[1].floor() as i32;
+    let bottom = 1.min(top).max(top - 128);
+    for y in (bottom..=top).rev() {
+        let mut state = [0];
+        if !world.read(&[Pos { x, y, z }], &mut state) {
+            break;
+        }
+        let Some(block) = c.describe_state(state[0]) else {
+            break;
+        };
+        let id = block.split('[').next().unwrap_or(&block);
+        if matches!(
+            id,
+            "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air" | "minecraft:water"
+        ) {
+            continue;
+        }
+        s.form = Form::Overlay;
+        s.block = Some(block);
+        s.stop = random(2200) as i32;
+        break;
+    }
+}
+pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
+    let (Ok(mobs), Ok(ai), Some(v)) = (mobs::require(), mob_ai::require(), mob.view()) else {
+        return;
+    };
+    let mut s = State::load(mob);
+    s.expire();
+    if mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0 {
+        s.moist = 60000;
+    } else {
+        s.moist = (s.moist - 1).max(0);
+    }
+    if s.camo == 0 && random(300) == 0 {
+        camouflage(world, mob, &mut s);
+        s.camo = 200 + random(2200) as i32;
+    }
+    if s.command == 2 {
+        ai.stop(mob);
+    } else if s.owner.is_none() {
+        let fear = items::nearest(world, mob, if s.flee { 20. } else { 10. }, |e| {
+            e.flags() & entities::ENTITY_ALIVE != 0
+                && (e.type_id() == "minecraft:player" && !matches!(mobs.game_mode(e), Some(1 | 3))
+                    || tags::require().is_ok_and(|t| {
+                        t.contains("entity_type", "alexsmobs:mimic_octopus_fears", e.type_id())
+                    }))
+        });
+        if let Some((_, p)) = fear {
+            s.flee = true;
+            if s.block.is_none() {
+                camouflage(world, mob, &mut s);
+            }
+            let d = items::distance(v.position, p).max(0.01);
+            ai.walk_to(
+                mob,
+                std::array::from_fn(|i| v.position[i] + (v.position[i] - p[i]) * 12. / d),
+                1.2,
+            );
+        } else {
+            if s.flee {
+                s.clear();
+                s.flee = false;
+            }
+            if s.form == Form::Overlay
+                && !s.locked
+                && s.mimic == 0
+                && let Some((id, p)) = items::nearest(world, mob, 10., |e| {
+                    Form::from_mob(e.type_id()).is_some() && e.flags() & entities::ENTITY_ALIVE != 0
+                })
+            {
+                if items::distance(v.position, p) < 5.
+                    && world
+                        .raycast(v.position, p, Some(mob.id()))
+                        .is_some_and(|(b, e)| b.is_none() && (e.is_none() || e == Some(id)))
+                {
+                    if let Ok(api) = entities::require() {
+                        api.with_entity(world, id, |e| {
+                            if let Some(form) = Form::from_mob(e.type_id()) {
+                                s.change(form, 1200, 40);
+                                s.camo = 1240;
+                            }
+                        });
+                    }
+                    ai.stop(mob);
+                } else {
+                    ai.walk_to(mob, p, 1.2);
+                }
+            } else if random(120) == 0 {
+                ai.walk_to(
+                    mob,
+                    [
+                        v.position[0] + random(15) as f64 - 7.,
+                        v.position[1] + random(5) as f64 - 2.,
+                        v.position[2] + random(15) as f64 - 7.,
+                    ],
+                    1.,
+                );
+            }
+        }
+    } else if s.command == 1 {
+        items::follow(world, mob, s.owner, 5.);
+    }
+    if let Ok(p) = mobs::require_presentation() {
+        p.set(
+            world,
+            mob,
+            if s.command == 2 { "sitting" } else { "" },
+            s.block.as_deref().unwrap_or(s.form.name()),
+        );
+    }
+    s.save(mob);
+}
+pub(super) fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
+    (State::load(mob).command == 2).then_some([0.; 3])
+}
+pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
+    let (Some(mob), Some(player), Ok(mobs)) = (click.mob, click.player, mobs::require()) else {
+        return UseResult::Pass;
+    };
+    let mut s = State::load(mob);
+    let id = click
+        .stack
+        .read()
+        .and_then(|b| items::item(&b))
+        .unwrap_or_default();
+    let tame = s.owner.is_some();
+    let mut consume = false;
+    if tame && let Some(form) = Form::from_item(&id) {
+        if s.mimic == 0 {
+            s.change(form, if s.upgraded { 120 } else { 1200 }, 20);
+        }
+    } else if tame && items::tagged("alexsmobs:mimic_octopus_toggles_mimic", &id) {
+        s.locked = !s.locked;
+        if !s.locked {
+            camouflage(click.world, mob, &mut s);
+        }
+    } else if items::tagged("alexsmobs:mimic_octopus_tameables", &id) {
+        if !tame {
+            s.fish += 1;
+            consume = true;
+            if s.form == Form::Overlay && s.block.is_none() {
+                let success = tame_due(s.fish, random(2) == 0);
+                if success {
+                    s.owner = mobs.uuid(player);
+                    mobs.make_persistent(mob);
+                }
+                mobs.tame_effect(click.world, mob, success);
+            }
+        } else if mobs.health(mob).is_some_and(|(h, m)| h < m) {
+            mobs.heal(mob, 5.);
+            consume = true;
+        } else {
+            return UseResult::Pass;
+        }
+    } else if tame && s.moist < 24000 && items::tagged("alexsmobs:mimic_octopus_moisturizes", &id) {
+        s.moist = 48000;
+        consume = true;
+    } else if tame && !s.upgraded && items::tagged("alexsmobs:mimic_octopus_attack_foods", &id) {
+        s.cream += 1;
+        consume = true;
+        if upgrade_due(s.cream, random(2) == 0) {
+            s.upgraded = true;
+            s.locked = false;
+            s.change(Form::Mimicube, 40, 0);
+        }
+    } else if tame && items::tagged("alexsmobs:mimic_octopus_breedables", &id) {
+        return if mobs.feed_breeding(mob, player, &mut click.stack) {
+            UseResult::Success
+        } else {
+            UseResult::Fail
+        };
+    } else if tame
+        && s.owner == mobs.uuid(player)
+        && !click.sneaking
+        && !matches!(
+            id.as_str(),
+            "minecraft:water_bucket" | "minecraft:bucket" | "minecraft:name_tag"
+        )
+    {
+        s.command = (s.command + 1) % 3;
+    } else {
+        return UseResult::Pass;
+    }
+    if !s.save(mob) {
+        return UseResult::Fail;
+    }
+    if consume && !click.creative {
+        click.stack.shrink(1);
+    }
+    UseResult::Success
+}
+pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    items::register_lifecycle(reg, OCTOPUS)
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn camouflage_state_roundtrip_and_expiry() {
+        let mut s = State {
+            block: Some("minecraft:sand".into()),
+            stop: 1,
+            owner: Some([7; 16]),
+            locked: true,
+            ..State::default()
+        };
+        assert_eq!(State::decode(&s.encode()), s);
+        s.expire();
+        assert!(s.block.is_some());
+        s.locked = false;
+        s.expire();
+        assert_eq!(s.block, None);
+        s.change(Form::Guardian, 1200, 20);
+        assert_eq!(s.mimic, 20);
+        assert_eq!(s.stop, 1200);
+    }
+    #[test]
+    fn source_feeding_thresholds() {
+        assert!(!tame_due(5, true));
+        assert!(tame_due(6, true));
+        assert!(!tame_due(8, false));
+        assert!(tame_due(9, false));
+        assert!(!upgrade_due(2, true));
+        assert!(upgrade_due(3, true));
+        assert!(upgrade_due(6, false));
+    }
+}
