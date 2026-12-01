@@ -710,6 +710,15 @@ unsafe extern "C" fn award_experience(raw: WorldRef, position: Vec3, amount: u32
     true
 }
 
+pub(crate) fn custom_stat_id(stat: &str) -> Option<i32> {
+    static STATS: std::sync::OnceLock<Option<serde_json::Value>> = std::sync::OnceLock::new();
+    STATS
+        .get_or_init(|| serde_json::from_str(include_str!("../../pumpkin/assets/stats.json")).ok())
+        .as_ref()
+        .and_then(|stats| stats["minecraft:custom"]["entries"][stat]["id"].as_i64())
+        .and_then(|id| i32::try_from(id).ok())
+}
+
 unsafe extern "C" fn award_stat(raw: EntityRef, category: Str, stat: Str, amount: i32) -> bool {
     use pumpkin_data::statistic::StatisticCategory;
     // SAFETY: all inputs are borrowed for this call.
@@ -724,17 +733,7 @@ unsafe extern "C" fn award_stat(raw: EntityRef, category: Str, stat: Str, amount
         return false;
     }
     let id = match category {
-        StatisticCategory::Custom => {
-            static STATS: std::sync::OnceLock<Option<serde_json::Value>> =
-                std::sync::OnceLock::new();
-            let stats = STATS.get_or_init(|| {
-                serde_json::from_str(include_str!("../../pumpkin/assets/stats.json")).ok()
-            });
-            stats
-                .as_ref()
-                .and_then(|stats| stats["minecraft:custom"]["entries"][stat]["id"].as_i64())
-                .and_then(|id| i32::try_from(id).ok())
-        }
+        StatisticCategory::Custom => custom_stat_id(stat),
         StatisticCategory::Killed | StatisticCategory::KilledBy => {
             EntityType::from_name(stat.strip_prefix("minecraft:").unwrap_or(stat))
                 .map(|kind| i32::from(kind.id))

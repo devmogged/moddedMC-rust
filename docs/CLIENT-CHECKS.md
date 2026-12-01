@@ -914,3 +914,10 @@ value-box appearance and feedback sounds remain client checks.
 ## CEI printer (issue #69; pending manual execution)
 
 - With Fabric 2.5.4 assets, place a printer facing each horizontal direction over a depot, click a named name tag in the front ghost slot (should retain the original), feed an iron ingot, and compare tank rendering, print head timing, sound and label. Supply 9 mB ordinary XP, then refill to 21 mB; expect exactly one renamed ingot and 11 mB remaining across restart. The headless scenario verifies name, template, fluid and restart; client appearance and other printing modes are pending.
+
+## Generic food, block-item defaults and stuck movement (#266)
+
+- [ ] Load the host-food-defaults-stuck fixture in a test world and join Java 26.3. Place its fuel block, right-click with full hunger, and expect no change. Deplete hunger and right-click once with an empty hand; expect three food points, 1.8 saturation points (clamped to the new food level), a single cake-slice statistic, and the health/hunger HUD to update immediately. Reconnect and check the saved values. The fixture intentionally does not advance a block's bites; the consuming mod owns that logic.
+- [ ] Give yourself the fixture fuel block and a plain fixture block. Place each and give yourself another fuel block, then insert the fuel block into a furnace with raw iron. Expect the fuel block to burn for 57,600 ticks, the plain block and ordinary paper to remain non-fuel, and both block-item identities/models to remain correct. Restart during burning; expect the remaining burn time to resume.
+- [ ] Run the fixture movement command beside the probe pig in its clear test volume. Expect the native move to scale once by the specified X/Y/Z vector and a second move to be unscaled. When W1 integrates the host API with the actual wire block, walk into and out of it in survival and compare client movement, damage, fall reset and creative-flight immunity with the original release. Native server movement validation alone does not establish player-side client prediction or rendering parity.
+\n

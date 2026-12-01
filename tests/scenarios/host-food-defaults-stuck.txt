@@ -1,0 +1,61 @@
+# Build tests/fixtures/host-food-defaults-stuck and stage DLL in target/fixtures.
+mods target\fixtures\host_food_defaults_stuck_fixture.dll
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3002.5 300 3002.5
+wait 3
+cmd fill 2999 300 2999 3012 305 3012 minecraft:air
+cmd fill 2999 299 2999 3012 299 3012 minecraft:stone
+cmd setblock 3002 300 3004 abi_food:fuel_block
+cmd setblock 3003 300 3004 minecraft:furnace
+cmd summon minecraft:pig 3005.5 300 3005.5 {NoAI:1b,PersistenceRequired:1b}
+await Summoned new Pig
+wait 1
+cmd gamemode survival tester
+await game mode to Survival Mode
+cmd clear tester
+bot hotbar 0
+bot cmd abi_food_probe
+await abi food fixture tag=0 passed=true
+bot cmd abi_stuck_probe
+await abi food fixture tag=1 passed=true
+bot use 3002 300 3004 north
+await abi food consumed=false correct=true hunger=20
+cmd effect give tester minecraft:hunger 60 255 true
+await-cmd 35 tester has the following entity data: 0$ && data get entity tester foodLevel
+await-cmd 5 tester has the following entity data: 0f$ && data get entity tester foodSaturationLevel
+cmd effect clear tester minecraft:hunger
+bot cmd abi_food_probe
+await abi food fixture tag=0 passed=true
+bot use 3002 300 3004 north
+await abi food consumed=true correct=true hunger=3 saturation=1\.8
+await-cmd 5 tester has the following entity data: 3$ && data get entity tester foodLevel
+await-cmd 5 tester has the following entity data: 1\.8.*f$ && data get entity tester foodSaturationLevel
+await-cmd 5 tester has the following entity data: 1$ && data get entity tester Statistics."8:39"
+# Furnace consumes an unpatched block item and begins the full registered burn.
+cmd data merge block 3003 300 3004 {Items:[{Slot:0b,id:"minecraft:raw_iron",count:1},{Slot:1b,id:"abi_food:fuel_block",count:1}]}
+await-cmd 10 has the following block data: -7936s$ && data get block 3003 300 3004 lit_total_time
+await-cmd 10 has the following block data: -[0-9]+s$ && data get block 3003 300 3004 lit_time_remaining
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+wait 2
+bot cmd abi_food_probe
+await abi food fixture tag=0 passed=true
+bot cmd abi_stuck_probe
+await abi food fixture tag=1 passed=true
+await-cmd 5 tester has the following entity data: 3$ && data get entity tester foodLevel
+await-cmd 5 tester has the following entity data: 1$ && data get entity tester Statistics."8:39"
+await-cmd 5 has the following block data: -7936s$ && data get block 3003 300 3004 lit_total_time
+bot cmd abi_food_clamp
+await abi food fixture tag=2 passed=true
+await-cmd 5 tester has the following entity data: 20$ && data get entity tester foodLevel
+await-cmd 5 tester has the following entity data: 20f$ && data get entity tester foodSaturationLevel
+await-cmd 5 tester has the following entity data: 1$ && data get entity tester Statistics."8:39"
+stop

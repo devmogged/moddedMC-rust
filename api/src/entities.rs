@@ -18,6 +18,24 @@ pub use abi::{
     SET_HEAD_YAW, SET_MOTION, SET_ON_GROUND, SET_YAW,
 };
 
+/// Native transient movement multiplier, normally used from entity-inside callbacks.
+#[derive(Clone, Copy)]
+pub struct StuckMovement(&'static abi::StuckMovementV1);
+
+pub fn require_stuck_movement() -> Result<StuckMovement, InterfaceUnavailable> {
+    // SAFETY: require the whole published table.
+    unsafe { crate::require_interface(abi::STUCK_MOVEMENT, 1) }.map(StuckMovement)
+}
+
+impl StuckMovement {
+    /// True means a valid request reached native movement handling; vanilla entity
+    /// exemptions still apply. The multiplier is consumed by the next native move.
+    pub fn apply(self, entity: Entity<'_>, state: u32, multiplier: [f64; 3]) -> bool {
+        // SAFETY: the entity is borrowed during the call.
+        unsafe { (self.0.apply)(entity.raw(), state, abi::Vec3(multiplier)) }
+    }
+}
+
 /// Entity functions added after the first ABI 1 release. Require the ones a mod uses in
 /// `Mod::start`, so an older server skips the mod instead of running it without them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
