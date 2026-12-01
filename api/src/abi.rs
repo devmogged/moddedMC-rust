@@ -625,6 +625,33 @@ pub struct CollisionBox {
     pub max: [f64; 3],
 }
 
+pub const LOADED_VOLUME: &str = "moddedmc:loaded_volume";
+
+/// Water in a world-space box, together with native block collision.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct LoadedVolumeResult {
+    pub blocked: bool,
+    /// Intersecting water volume in cubic blocks (waterlogged cells included).
+    pub water_volume: f64,
+    /// Highest intersecting water surface, meaningful only if water_volume > 0.
+    pub water_surface: f64,
+}
+
+#[repr(C)]
+pub struct LoadedVolumeV1 {
+    pub size: usize,
+    /// Absolute world-space bounds, unlike a block-relative CollisionBox.
+    /// False for unavailable terrain, invalid bounds or unknown excluded blocks.
+    pub inspect: unsafe extern "C" fn(
+        WorldRef,
+        CollisionBox,
+        ignored_blocks: *const Str,
+        ignored_count: usize,
+        out: *mut LoadedVolumeResult,
+    ) -> bool,
+}
+
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct ShapeBox {

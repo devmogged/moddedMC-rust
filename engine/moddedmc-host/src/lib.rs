@@ -34,6 +34,7 @@ mod interfaces;
 mod inventory_menu;
 mod live_stats;
 mod load_order;
+mod loaded_volume;
 mod menu_checkpoint;
 mod mob_ai;
 mod mobs;
