@@ -1,0 +1,156 @@
+# Every unconditional 1.7.2 rolling recipe, funnel input and graceful restart.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 4
+cmd gamemode creative tester
+cmd tp tester 1025.5 100 1035.5
+await-cmd 30 Test passed && execute if loaded 1020 99 1020 if loaded 1030 105 1050
+cmd fill 1020 99 1020 1030 99 1050 minecraft:stone
+cmd fill 1020 100 1020 1030 105 1050 minecraft:air
+cmd setblock 1025 100 1025 createaddition:rolling_mill[facing=east]
+cmd setblock 1025 100 1027 createaddition:rolling_mill[facing=east]
+cmd setblock 1025 101 1027 minecraft:hopper[facing=down]
+cmd item replace block 1025 101 1027 container.0 with minecraft:iron_ingot 1
+cmd setblock 1025 100 1029 createaddition:rolling_mill[facing=east]
+cmd setblock 1025 101 1029 minecraft:hopper[facing=down]
+cmd item replace block 1025 101 1029 container.0 with minecraft:gold_ingot 1
+cmd setblock 1025 100 1031 createaddition:rolling_mill[facing=east]
+cmd setblock 1025 101 1031 minecraft:hopper[facing=down]
+cmd item replace block 1025 101 1031 container.0 with create:brass_ingot 1
+cmd setblock 1025 100 1033 createaddition:rolling_mill[facing=east]
+cmd setblock 1025 101 1033 minecraft:hopper[facing=down]
+cmd item replace block 1025 101 1033 container.0 with createaddition:electrum_ingot 1
+cmd setblock 1025 100 1035 createaddition:rolling_mill[facing=east]
+cmd setblock 1025 101 1035 minecraft:hopper[facing=down]
+cmd item replace block 1025 101 1035 container.0 with create:copper_sheet 1
+cmd setblock 1025 100 1037 createaddition:rolling_mill[facing=east]
+cmd setblock 1025 101 1037 minecraft:hopper[facing=down]
+cmd item replace block 1025 101 1037 container.0 with create:iron_sheet 1
+cmd setblock 1025 100 1039 createaddition:rolling_mill[facing=east]
+cmd setblock 1025 101 1039 minecraft:hopper[facing=down]
+cmd item replace block 1025 101 1039 container.0 with create:golden_sheet 1
+cmd setblock 1025 100 1041 createaddition:rolling_mill[facing=east]
+cmd setblock 1025 101 1041 minecraft:hopper[facing=down]
+cmd item replace block 1025 101 1041 container.0 with createaddition:electrum_sheet 1
+cmd setblock 1025 100 1043 createaddition:rolling_mill[facing=east]
+cmd setblock 1025 101 1043 minecraft:hopper[facing=down]
+cmd item replace block 1025 101 1043 container.0 with minecraft:bamboo 1
+cmd setblock 1025 100 1045 createaddition:rolling_mill[facing=east]
+cmd setblock 1025 101 1045 minecraft:hopper[facing=down]
+cmd item replace block 1025 101 1045 container.0 with minecraft:paper 1
+cmd tp tester 1025.5 100 1027.5 180 35
+wait 1
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with create:andesite_funnel
+wait 0.5
+bot input sneak
+bot place 1025 100 1025 south
+bot input none
+await-cmd 5 Test passed && execute if block 1025 100 1026 create:andesite_funnel
+cmd item replace entity tester weapon.mainhand with minecraft:copper_ingot 1
+wait 0.5
+bot use 1025 100 1026 south
+await-cmd 5 block data: 1$ && data get block 1025 100 1025 InputInventory.Items[0].count
+cmd clear tester minecraft:copper_ingot 0
+await 5 No items were found
+await-cmd 8 block data: "minecraft:copper_ingot" && data get block 1025 100 1025 InputInventory.Items[0].id
+await-cmd 5 block data: 1$ && data get block 1025 100 1025 InputInventory.Items[0].count
+await-cmd 8 block data: "minecraft:iron_ingot" && data get block 1025 100 1027 InputInventory.Items[0].id
+await-cmd 5 block data: 1$ && data get block 1025 100 1027 InputInventory.Items[0].count
+await-cmd 8 block data: "minecraft:gold_ingot" && data get block 1025 100 1029 InputInventory.Items[0].id
+await-cmd 5 block data: 1$ && data get block 1025 100 1029 InputInventory.Items[0].count
+await-cmd 8 block data: "create:brass_ingot" && data get block 1025 100 1031 InputInventory.Items[0].id
+await-cmd 5 block data: 1$ && data get block 1025 100 1031 InputInventory.Items[0].count
+await-cmd 8 block data: "createaddition:electrum_ingot" && data get block 1025 100 1033 InputInventory.Items[0].id
+await-cmd 5 block data: 1$ && data get block 1025 100 1033 InputInventory.Items[0].count
+await-cmd 8 block data: "create:copper_sheet" && data get block 1025 100 1035 InputInventory.Items[0].id
+await-cmd 5 block data: 1$ && data get block 1025 100 1035 InputInventory.Items[0].count
+await-cmd 8 block data: "create:iron_sheet" && data get block 1025 100 1037 InputInventory.Items[0].id
+await-cmd 5 block data: 1$ && data get block 1025 100 1037 InputInventory.Items[0].count
+await-cmd 8 block data: "create:golden_sheet" && data get block 1025 100 1039 InputInventory.Items[0].id
+await-cmd 5 block data: 1$ && data get block 1025 100 1039 InputInventory.Items[0].count
+await-cmd 8 block data: "createaddition:electrum_sheet" && data get block 1025 100 1041 InputInventory.Items[0].id
+await-cmd 5 block data: 1$ && data get block 1025 100 1041 InputInventory.Items[0].count
+await-cmd 8 block data: "minecraft:bamboo" && data get block 1025 100 1043 InputInventory.Items[0].id
+await-cmd 5 block data: 1$ && data get block 1025 100 1043 InputInventory.Items[0].count
+await-cmd 8 block data: "minecraft:paper" && data get block 1025 100 1045 InputInventory.Items[0].id
+await-cmd 5 block data: 1$ && data get block 1025 100 1045 InputInventory.Items[0].count
+bot quit
+stop
+start
+botstart tester
+wait 4
+cmd tp tester 1025.5 100 1035.5
+await-cmd 30 Test passed && execute if loaded 1020 99 1020 if loaded 1030 105 1050
+await-cmd 8 block data: "minecraft:copper_ingot" && data get block 1025 100 1025 InputInventory.Items[0].id
+cmd setblock 1026 100 1025 create:creative_motor[facing=west]
+await-cmd 8 block data: "minecraft:iron_ingot" && data get block 1025 100 1027 InputInventory.Items[0].id
+cmd setblock 1026 100 1027 create:creative_motor[facing=west]
+await-cmd 8 block data: "minecraft:gold_ingot" && data get block 1025 100 1029 InputInventory.Items[0].id
+cmd setblock 1026 100 1029 create:creative_motor[facing=west]
+await-cmd 8 block data: "create:brass_ingot" && data get block 1025 100 1031 InputInventory.Items[0].id
+cmd setblock 1026 100 1031 create:creative_motor[facing=west]
+await-cmd 8 block data: "createaddition:electrum_ingot" && data get block 1025 100 1033 InputInventory.Items[0].id
+cmd setblock 1026 100 1033 create:creative_motor[facing=west]
+await-cmd 8 block data: "create:copper_sheet" && data get block 1025 100 1035 InputInventory.Items[0].id
+cmd setblock 1026 100 1035 create:creative_motor[facing=west]
+await-cmd 8 block data: "create:iron_sheet" && data get block 1025 100 1037 InputInventory.Items[0].id
+cmd setblock 1026 100 1037 create:creative_motor[facing=west]
+await-cmd 8 block data: "create:golden_sheet" && data get block 1025 100 1039 InputInventory.Items[0].id
+cmd setblock 1026 100 1039 create:creative_motor[facing=west]
+await-cmd 8 block data: "createaddition:electrum_sheet" && data get block 1025 100 1041 InputInventory.Items[0].id
+cmd setblock 1026 100 1041 create:creative_motor[facing=west]
+await-cmd 8 block data: "minecraft:bamboo" && data get block 1025 100 1043 InputInventory.Items[0].id
+cmd setblock 1026 100 1043 create:creative_motor[facing=west]
+await-cmd 8 block data: "minecraft:paper" && data get block 1025 100 1045 InputInventory.Items[0].id
+cmd setblock 1026 100 1045 create:creative_motor[facing=west]
+wait 1
+cmd kinetics 1026 100 1025 256
+cmd kinetics 1026 100 1027 256
+cmd kinetics 1026 100 1029 256
+cmd kinetics 1026 100 1031 256
+cmd kinetics 1026 100 1033 256
+cmd kinetics 1026 100 1035 256
+cmd kinetics 1026 100 1037 256
+cmd kinetics 1026 100 1039 256
+cmd kinetics 1026 100 1041 256
+cmd kinetics 1026 100 1043 256
+cmd kinetics 1026 100 1045 256
+await-cmd 12 block data: "createaddition:copper_rod" && data get block 1025 100 1025 OutputInventory.Items[0].id
+await-cmd 5 block data: 2$ && data get block 1025 100 1025 OutputInventory.Items[0].count
+await-cmd 5 Found no elements matching InputInventory.Items\[0\] && data get block 1025 100 1025 InputInventory.Items[0]
+await-cmd 12 block data: "createaddition:iron_rod" && data get block 1025 100 1027 OutputInventory.Items[0].id
+await-cmd 5 block data: 2$ && data get block 1025 100 1027 OutputInventory.Items[0].count
+await-cmd 5 Found no elements matching InputInventory.Items\[0\] && data get block 1025 100 1027 InputInventory.Items[0]
+await-cmd 12 block data: "createaddition:gold_rod" && data get block 1025 100 1029 OutputInventory.Items[0].id
+await-cmd 5 block data: 2$ && data get block 1025 100 1029 OutputInventory.Items[0].count
+await-cmd 5 Found no elements matching InputInventory.Items\[0\] && data get block 1025 100 1029 InputInventory.Items[0]
+await-cmd 12 block data: "createaddition:brass_rod" && data get block 1025 100 1031 OutputInventory.Items[0].id
+await-cmd 5 block data: 2$ && data get block 1025 100 1031 OutputInventory.Items[0].count
+await-cmd 5 Found no elements matching InputInventory.Items\[0\] && data get block 1025 100 1031 InputInventory.Items[0]
+await-cmd 12 block data: "createaddition:electrum_rod" && data get block 1025 100 1033 OutputInventory.Items[0].id
+await-cmd 5 block data: 2$ && data get block 1025 100 1033 OutputInventory.Items[0].count
+await-cmd 5 Found no elements matching InputInventory.Items\[0\] && data get block 1025 100 1033 InputInventory.Items[0]
+await-cmd 12 block data: "createaddition:copper_wire" && data get block 1025 100 1035 OutputInventory.Items[0].id
+await-cmd 5 block data: 2$ && data get block 1025 100 1035 OutputInventory.Items[0].count
+await-cmd 5 Found no elements matching InputInventory.Items\[0\] && data get block 1025 100 1035 InputInventory.Items[0]
+await-cmd 12 block data: "createaddition:iron_wire" && data get block 1025 100 1037 OutputInventory.Items[0].id
+await-cmd 5 block data: 2$ && data get block 1025 100 1037 OutputInventory.Items[0].count
+await-cmd 5 Found no elements matching InputInventory.Items\[0\] && data get block 1025 100 1037 InputInventory.Items[0]
+await-cmd 12 block data: "createaddition:gold_wire" && data get block 1025 100 1039 OutputInventory.Items[0].id
+await-cmd 5 block data: 2$ && data get block 1025 100 1039 OutputInventory.Items[0].count
+await-cmd 5 Found no elements matching InputInventory.Items\[0\] && data get block 1025 100 1039 InputInventory.Items[0]
+await-cmd 12 block data: "createaddition:electrum_wire" && data get block 1025 100 1041 OutputInventory.Items[0].id
+await-cmd 5 block data: 2$ && data get block 1025 100 1041 OutputInventory.Items[0].count
+await-cmd 5 Found no elements matching InputInventory.Items\[0\] && data get block 1025 100 1041 InputInventory.Items[0]
+await-cmd 12 block data: "createaddition:straw" && data get block 1025 100 1043 OutputInventory.Items[0].id
+await-cmd 5 block data: 1$ && data get block 1025 100 1043 OutputInventory.Items[0].count
+await-cmd 5 Found no elements matching InputInventory.Items\[0\] && data get block 1025 100 1043 InputInventory.Items[0]
+await-cmd 12 block data: "createaddition:straw" && data get block 1025 100 1045 OutputInventory.Items[0].id
+await-cmd 5 block data: 1$ && data get block 1025 100 1045 OutputInventory.Items[0].count
+await-cmd 5 Found no elements matching InputInventory.Items\[0\] && data get block 1025 100 1045 InputInventory.Items[0]
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+bot quit
+stop
