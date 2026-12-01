@@ -1,0 +1,73 @@
+# Direct belt endpoint and normal funnel handoffs to logistics inventories.
+# -Seed 1795489417605656088
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3050.5 104 3054.5
+wait 3
+cmd fill 3046 97 3046 3062 110 3064 minecraft:air
+cmd fill 3046 97 3046 3062 99 3064 minecraft:stone
+cmd tp tester 3050.5 100 3052.5
+wait 1
+cmd setblock 3049 100 3050 create:creative_motor[facing=east]
+cmd setblock 3050 100 3050 create:shaft[axis=x,waterlogged=false]
+cmd setblock 3050 100 3053 create:shaft[axis=x,waterlogged=false]
+cmd execute if block 3050 100 3050 create:shaft if block 3050 100 3053 create:shaft
+await 5 Test passed
+cmd item replace entity tester hotbar.0 with create:belt_connector
+await 5 Replaced a slot on tester with .*Mechanical Belt
+bot hotbar 0
+wait 0.5
+bot use 3050 100 3050
+wait 0.5
+bot use 3050 100 3053
+wait 1
+cmd execute if block 3050 100 3051 create:belt[part=middle,slope=horizontal]
+await 5 Test passed
+cmd kinetics 3049 100 3050 128
+cmd setblock 3050 100 3054 create:stock_ticker[facing=south]
+cmd summon minecraft:item 3050.5 101.1 3050.5 {Item:{id:"minecraft:gold_ingot",count:7},PickupDelay:32767s}
+await-cmd 15 block data:.*count: 7.*minecraft:gold_ingot && data get block 3050 100 3054 ReceivedPayments.Items
+# Manual insertion through an upward normal funnel into a separate ticker.
+cmd tp tester 3055.5 100 3054.5
+cmd setblock 3055 100 3052 create:stock_ticker[facing=south]
+cmd item replace entity tester hotbar.0 with create:andesite_funnel
+wait 0.5
+bot input sneak
+bot place 3055 100 3052 up
+bot input none
+wait 0.5
+cmd item replace entity tester hotbar.0 with minecraft:emerald 13
+wait 0.5
+bot use 3055 101 3052
+await-cmd 10 block data:.*count: 13.*minecraft:emerald && data get block 3055 100 3052 ReceivedPayments.Items
+# Extract a package from a Postbox onto a Depot via an extracting belt funnel.
+cmd tp tester 3060.5 100 3054.5
+cmd setblock 3060 101 3052 create:red_postbox[facing=south,open=false,waterlogged=false]
+cmd setblock 3061 100 3052 create:depot
+cmd data merge block 3060 101 3052 {AddressFilter:"Depot",Inventory:{Size:18,Items:[{Slot:0,id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Depot",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:17}}]}}}}]}}
+cmd setblock 3061 101 3052 create:andesite_belt_funnel[facing=east,powered=false,shape=pushing,waterlogged=false]
+cmd execute if block 3061 101 3052 create:andesite_belt_funnel
+await 5 Test passed
+await-cmd 12 block data:.*Depot.*count: 17.*minecraft:diamond && data get block 3061 100 3052 HeldItem.Item
+cmd data get block 3060 101 3052 Inventory.Items
+wait 0.5
+expect block data: \[\]
+cmd save-all
+wait 1
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3055.5 100 3054.5
+wait 2
+cmd data get block 3050 100 3054 ReceivedPayments.Items
+cmd data get block 3055 100 3052 ReceivedPayments.Items
+cmd data get block 3061 100 3052 HeldItem.Item
+wait 0.5
+expect-all 3050, 100, 3054 has the following block data:.*count: 7.*minecraft:gold_ingot && 3055, 100, 3052 has the following block data:.*count: 13.*minecraft:emerald && 3061, 100, 3052 has the following block data:.*Depot.*count: 17.*minecraft:diamond
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

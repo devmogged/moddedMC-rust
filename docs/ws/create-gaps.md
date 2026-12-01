@@ -144,8 +144,20 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   extraction callback now registers all package ports alongside the Item Vault
   without changing the ABI. The standalone text protocol rejects wildcard input,
   and the managed inventory protocol lacks integrated text fields. Target
-  connections, adjacent outbound pulling, animations and train mail delivery
-  remain pending. Total logistics state allocation: 293 of 1,200.
+  connections, adjacent outbound pulling and animations were initially pending.
+  Loaded train mail now supports a stock-client two-click station selection,
+  five-block range, persisted relative station target and addressed exchange
+  with mounted chest and vault storage. `create-logistics-train-mail.txt` passed
+  on SHA-256 `5F8D6CA886ADAEF21456B635388DDC080E1C5A5BFD7AC2497A1D2B5026B2418A`:
+  two selected stations, seventeen diamonds shipped to the destination,
+  eleven emeralds retained at the origin, restart and disassembly preserving
+  the original double-chest contents. The dedicated
+  `create-logistics-train-vault-mail.txt` scenario passed on the same package:
+  mail delivery, restart, two-member vault reconstruction and exact remaining
+  inventory lists (no duplicated package in either member). Offline mail
+  buffers, schedule fetch/deliver instructions, other mounted inventory types,
+  crash-atomic exchange and flag/particle rendering remain pending. Total
+  logistics state allocation in the initial port slice: 293 of 1,200.
 - Chain Conveyor gameplay slice: one additional state (294/1,200 total).
   Reciprocal links consume chains according to distance and propagate real signed
   RPM and stress through Create's existing kinetic graph. Persisted looping and
@@ -249,7 +261,12 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   seven gold ingots and thirteen emeralds through separate hopper/chute
   registers, direct chute unpacking of seventeen diamonds, and a Postbox
   retaining then releasing its exact nine-lapis package on address change.
-  Belt and funnel paths share the callbacks but still need dedicated live checks.
+  Dedicated `create-logistics-belt-funnel.txt` fresh/restart validation passed
+  on the same artifact: belt endpoint delivered seven gold ingots, upward
+  normal funnel admitted thirteen emeralds, and an extracting belt funnel
+  moved the Postbox's complete seventeen-diamond package onto a Depot.
+  The belt and normal funnel were placed by the bot; the extracting funnel
+  was set to the released pushing state by command. Visual parity is pending.
   Both `create-logistics-shop.txt` and `create-logistics-table.txt` passed
   fresh-world and restart checks on artifact
   `3BC73D45E322890A4ED3686B440633D0D55F6CF5FC1B80B8D17B7A9F0B5A4701`.

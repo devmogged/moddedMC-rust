@@ -133,6 +133,13 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   facing and Postbox waterlogging. Open the 18-slot inventory: packages can move
   in either direction by hand, ordinary items cannot, and closing and reopening
   retains the complete payload. Restart and repeat.
+- Hold a Postbox and select a registered Train Station, then place the box
+  within five blocks. Repeat for a second station. Give each an address and
+  dock a train with a mounted chest. Check that only outbound packages load,
+  matching packages unload at the destination, and restart preserves both
+  targets and inventory. The bot scenario covers this loaded chest route;
+  real-client target feedback, mailbox flag and particles, offline delivery
+  and other mounted inventory types remain to be checked.
 - Sneak-use a port with an empty hand to open the interim configuration screen.
   Enter an address, save, reopen, clear it, and switch send/receive mode. Use
   a Package Filter in the air and repeat the address edit; move the original
@@ -193,7 +200,10 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   extract both inventories and confirm exact quantities. Feed a Packager
   through a chute and verify unpacking. A Postbox must retain outbound
   packages and release them only after its address matches. The bot scenario
-  verifies these paths; repeat with belt and funnel delivery on a real client.
+  verifies these paths. A second bot scenario verifies direct belt-end and
+  normal-funnel register insertion and Postbox-to-Depot extraction before and
+  after restart; repeat with a real client, including placement of the pushing
+  belt funnel and visual feedback.
 
 ## Mounted Mechanical Saw (`db90e12`)
 

@@ -407,6 +407,20 @@ impl TrainRuntime {
             self.schedules.clear();
             return false;
         }
+        // The released train checks its station periodically and on arrival.
+        // Do this after the position save so mail is never loaded in transit.
+        for train in trains.iter_mut() {
+            if (reload || time.is_multiple_of(20) || moved.contains(&train.id))
+                && let Some(position) = train
+                    .dock()
+                    .and_then(|dock| self.stations.get(dock))
+                    .copied()
+                && state_at(world, position)
+                    .is_some_and(|state| station::is_station_state(content, state))
+            {
+                station::transfer_mail(world, train, position);
+            }
+        }
         let refresh = reload
             || time.is_multiple_of(20)
             || events

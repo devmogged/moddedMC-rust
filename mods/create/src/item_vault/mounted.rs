@@ -175,6 +175,22 @@ pub(crate) fn insert(tag: &mut Tag, item: &Value, max: i32, amount: i32, merge: 
     remaining
 }
 
+pub(crate) fn unload_mail(tag: &mut Tag, accept: &mut impl FnMut(&Value) -> bool) {
+    let Some(mut inv) = Inventory::load(tag) else {
+        return;
+    };
+    let mut changed = false;
+    for slot in &mut inv.slots {
+        if slot.as_ref().is_some_and(&mut *accept) {
+            *slot = None;
+            changed = true;
+        }
+    }
+    if changed {
+        inv.save(tag);
+    }
+}
+
 pub(crate) fn any_item(tag: &Tag, matches: impl Fn(&Value) -> bool) -> bool {
     Inventory::load(tag).is_some_and(|inv| inv.slots.iter().flatten().any(matches))
 }
