@@ -446,7 +446,11 @@ pub(crate) fn placement(args: Placement<'_>) -> Option<u32> {
         // The host placement direction points from the new block to its
         // support, i.e. opposite the Java BlockPlaceContext clicked face.
         spec.face = args.face;
-        spec.mode = crate::machines::connector_mode(args.world, offset(args.position, spec.face));
+        spec.mode = crate::machines::connector_mode(
+            args.world,
+            offset(args.position, spec.face),
+            spec.face ^ 1,
+        );
         if let Some(state) = actual(args.world, offset(args.position, spec.face))
             && let Some(name) = CONTENT.get()?.describe_state(state)
         {
@@ -1239,16 +1243,36 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             match s.mode {
                 1 => {
                     let request = net.push(s.limit(), true);
-                    let amount =
-                        crate::machines::connector_extract(world, adjacent, request, false);
+                    let amount = crate::machines::endpoint_transfer(
+                        world,
+                        adjacent,
+                        s.face ^ 1,
+                        request,
+                        false,
+                        false,
+                    );
                     net.push(amount, false);
                 }
                 2 => {
-                    let demand =
-                        crate::machines::connector_receive(world, adjacent, s.limit(), true);
+                    let demand = crate::machines::endpoint_transfer(
+                        world,
+                        adjacent,
+                        s.face ^ 1,
+                        s.limit(),
+                        true,
+                        true,
+                    );
                     let requested = net.demand(demand);
-                    let amount = net.pull(requested, false);
-                    crate::machines::connector_receive(world, adjacent, amount, false);
+                    let amount = net.pull(requested, true);
+                    let committed = crate::machines::endpoint_transfer(
+                        world,
+                        adjacent,
+                        s.face ^ 1,
+                        amount,
+                        true,
+                        false,
+                    );
+                    net.pull(committed, false);
                 }
                 _ => {}
             }
@@ -1326,7 +1350,7 @@ pub(crate) fn inspect(world: World<'_>, p: Pos, command: &moddedmc_api::Command<
             r.healthy,
             input,
             output,
-            crate::machines::connector_mode(world, adjacent),
+            crate::machines::connector_mode(world, adjacent, ep.spec.face ^ 1),
         ));
     });
     1
