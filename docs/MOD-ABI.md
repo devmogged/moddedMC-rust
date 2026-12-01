@@ -448,6 +448,21 @@ needed. Native target eligibility and lifecycle remain in Pumpkin. A target that
 becomes invalid without a setter call is filtered by the read operation; the
 observer reports committed setter changes rather than polling entity validity.
 
+## Player item transactions during block use
+
+`player_item_transaction` compare operations can also run inside a single
+non-nested content block `useItemOn` callback. A changed held slot must match
+both the live slot and the callback's staged stack, including its count and
+components; the selected slot must still be the same. After a successful held
+slot commit, the callback stack reflects the committed replacement, the action
+is consumed, and the engine does not write back a stale copy. Further changes
+to that hand in the callback must use another exact transaction; direct stack
+mutation, held-block placement and the callback's give helper are refused.
+Item-on-block callbacks (including pre-use) may edit slots disjoint from both
+hands, provided the selected slot has not changed. Other borrowed-hand phases,
+nested hand callbacks, `atomic_give` and actor transactions retain their
+fail-closed policy.
+
 ## Copper weathering (`moddedmc:weathering_copper` v1)
 
 `register(reg, ids)` accepts eight distinct IDs of blocks already staged by the same mod:
