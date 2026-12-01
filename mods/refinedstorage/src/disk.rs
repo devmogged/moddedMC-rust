@@ -427,7 +427,7 @@ pub fn load_block(world: World<'_>, site: Pos, tier: Tier) -> Option<Disk> {
     decode_block(&root, tier)
 }
 
-fn decode_block(root: &Compound, tier: Tier) -> Option<Disk> {
+pub(crate) fn decode_block(root: &Compound, tier: Tier) -> Option<Disk> {
     let Some(record) = root.get(STORAGE_BLOCK_KEY) else {
         return Some(Disk::empty(tier));
     };
