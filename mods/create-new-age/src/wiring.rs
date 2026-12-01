@@ -12,13 +12,14 @@ use moddedmc_api::{
         self, Block, BlockMaterial, Content, ContentEvent, Placement, ShapeBox, State, World,
         WorldExtension,
     },
-    effects::{self, Effects},
+    effects::{self, Effects, ParticleOption},
     entities::{self, Entities, EntitiesExtension},
     interaction::{
         self, BlockUseResult, Interaction, InteractionExtension, UseBlock, UseItem, UseOnBlock,
         UseResult,
     },
     items::{Item, Items},
+    mobs::{self, Mobs, MobsExtension},
     player_transactions::{self, SlotEdit, Transactions},
     stacks::{self, ItemStacks},
 };
@@ -138,6 +139,7 @@ static INTERACTION: OnceLock<Interaction> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
 static ENTITIES: OnceLock<Entities> = OnceLock::new();
+static MOBS: OnceLock<Mobs> = OnceLock::new();
 static PLAYER_TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
 static LINK_MUTATION: Mutex<()> = Mutex::new(());
 static NETWORKS: LazyLock<Mutex<HashMap<usize, crate::topology::Topology>>> =
@@ -167,6 +169,9 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::ContentEntityTransaction)?;
     content.require_extension(WorldExtension::ContentEntityReplacement)?;
     content.require_extension(WorldExtension::Survival)?;
+    content.require_extension(WorldExtension::Raycast)?;
+    content.require_extension(WorldExtension::FilteredOutline)?;
+    content.require_extension(WorldExtension::CollisionShape)?;
     content.require_block_material()?;
     content.require_replaced()?;
     let interaction = interaction::require()?;
@@ -181,6 +186,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
         EntitiesExtension::Player,
         EntitiesExtension::PlayerInventory,
         EntitiesExtension::PlayerFlight,
+        EntitiesExtension::MobGeometry,
     ] {
         entities.require_extension(extension)?;
     }
@@ -189,7 +195,12 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = CONTENT.set(content);
     let _ = INTERACTION.set(interaction);
     let _ = STACKS.set(stacks::require()?);
-    let _ = EFFECTS.set(effects::require()?);
+    let effects = effects::require()?;
+    effects.require_particle_options()?;
+    let _ = EFFECTS.set(effects);
+    let mobs = mobs::require()?;
+    mobs.require_extension(MobsExtension::Taming)?;
+    let _ = MOBS.set(mobs);
     crate::wire_visuals::require()?;
     Ok(())
 }
@@ -764,6 +775,158 @@ fn too_far(position: [f64; 3], bound: Pos, max: i32) -> bool {
         > 3. * f64::from(max).powi(2)
 }
 
+fn preview_selection(saved: &[u8]) -> Option<(WireType, Pos)> {
+    let stack: Tag = fastnbt::from_bytes(saved).ok()?;
+    let Value::String(id) = stack.get("id")? else {
+        return None;
+    };
+    let wire = WireType::from_item(id)?;
+    let Value::Compound(components) = stack.get("components")? else {
+        return None;
+    };
+    let Value::Compound(custom) = components.get("minecraft:custom_data")? else {
+        return None;
+    };
+    let Value::ByteArray(raw) = custom.get("moddedmc:data")? else {
+        return None;
+    };
+    Some((
+        wire,
+        read_binding(&raw.iter().map(|&b| b as u8).collect::<Vec<_>>())?,
+    ))
+}
+
+/// Render only to the viewer, without mutating a link, inventory or world.
+/// The exact first-person renderer and attribute-dependent reach need #394.
+fn held_previews(world: World<'_>) {
+    use crate::wire_visuals::{collider_distance, endpoint, preview_points, view_direction};
+    let (Some(&entities), Some(&effects), Some(&mobs)) =
+        (ENTITIES.get(), EFFECTS.get(), MOBS.get())
+    else {
+        return;
+    };
+    for player in entities.players(world) {
+        let Some(Some((wire, bound, eye, direction, range))) =
+            entities.with_entity(world, player, |entity| {
+                let selected = entity.player_selected_slot().filter(|&slot| slot < 9)?;
+                let slot = if entity
+                    .player_inventory_item(selected)
+                    .is_some_and(|id| WireType::from_item(&id).is_some())
+                {
+                    selected
+                } else if entity
+                    .player_inventory_item(40)
+                    .is_some_and(|id| WireType::from_item(&id).is_some())
+                {
+                    40
+                } else {
+                    return None;
+                };
+                let (wire, bound) = preview_selection(&entity.player_inventory_stack(slot)?)?;
+                let view = entity.view()?;
+                let mut eye = view.position;
+                eye[1] += entity.eye_height()?;
+                let mode = mobs.game_mode(entity)?;
+                let range = if mode == 1 { 5.0 } else { 4.5 };
+                Some((
+                    wire,
+                    bound,
+                    eye,
+                    view_direction(view.yaw, view.pitch),
+                    range,
+                ))
+            })
+        else {
+            continue;
+        };
+        let Some(source) = world.entity_snapshot(bound) else {
+            continue;
+        };
+        let Some(kind) = connector_kind(source.state) else {
+            continue;
+        };
+        let start = endpoint(bound, kind);
+        let mut end = std::array::from_fn(|i| eye[i] + direction[i] * range);
+        let max = crate::config::get().wire_length;
+        // Avoid tracing a remote endpoint that cannot produce any preview.
+        let eye_distance = start
+            .iter()
+            .zip(eye)
+            .map(|(a, b)| (a - b).powi(2))
+            .sum::<f64>()
+            .sqrt();
+        if !eye_distance.is_finite() || eye_distance > 2.0 * f64::from(max) + range + 1.0 {
+            continue;
+        }
+        let Some(hit) = world.filtered_outline(eye, end, "create_new_age:wire_preview_targets")
+        else {
+            continue;
+        };
+        let Some((block, entity)) = world.raycast(eye, end, Some(player)) else {
+            continue;
+        };
+        if entity.is_none() {
+            let collision = if let Some(pos) = block {
+                let Some(shape) = world.collision_shape(pos) else {
+                    continue;
+                };
+                let Some(distance) = collider_distance(eye, direction, range, pos, &shape) else {
+                    continue;
+                };
+                Some(distance)
+            } else {
+                None
+            };
+            let outline_distance = hit
+                .location
+                .0
+                .iter()
+                .zip(eye)
+                .map(|(a, b)| (a - b).powi(2))
+                .sum::<f64>()
+                .sqrt();
+            if hit.hit
+                && (block == Some(hit.block) || collision.is_none_or(|d| outline_distance <= d))
+            {
+                if hit.block == bound {
+                    continue;
+                }
+                let Some(target) = world.entity_snapshot(hit.block) else {
+                    continue;
+                };
+                let Some(kind) = connector_kind(target.state) else {
+                    continue;
+                };
+                let Ok(tag) = fastnbt::from_bytes::<Tag>(&target.nbt) else {
+                    continue;
+                };
+                let Some(links) = read_links(&tag) else {
+                    continue;
+                };
+                if links.contains_key(&bound) {
+                    continue;
+                }
+                end = endpoint(hit.block, kind);
+            } else if let Some(distance) = collision {
+                end = std::array::from_fn(|i| eye[i] + direction[i] * (distance - 0.1));
+            }
+        }
+        let (points, rgb) = preview_points(start, end, max, wire);
+        for position in points {
+            effects.particles_with_options(
+                world,
+                "minecraft:dust",
+                position,
+                [0.0; 3],
+                0.0,
+                1,
+                ParticleOption::Dust { rgb, scale: 0.2 },
+                Some(player),
+            );
+        }
+    }
+}
+
 fn tick_selected_wire(world: World<'_>) {
     let (Some(&entities), Some(&transactions)) = (ENTITIES.get(), PLAYER_TRANSACTIONS.get()) else {
         return;
@@ -1324,11 +1487,51 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     }
     tick_lights(world, time, events);
     tick_selected_wire(world);
+    if time.is_multiple_of(5) {
+        held_previews(world);
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preview_requires_wire_identity_and_exact_binding() {
+        let pos = Pos {
+            x: -8,
+            y: 64,
+            z: 11,
+        };
+        let raw = fastnbt::ByteArray::new(binding(pos).into_iter().map(|b| b as i8).collect());
+        let saved = |id: &str, raw: fastnbt::ByteArray| {
+            fastnbt::to_bytes(&fastnbt::nbt!({"id":id,"count":3i32,"components":{"minecraft:custom_data":{"moddedmc:data":raw}}})).unwrap()
+        };
+        assert_eq!(
+            preview_selection(&saved(
+                "create_new_age:overcharged_diamond_wire",
+                raw.clone()
+            )),
+            Some((WireType::Diamond, pos))
+        );
+        assert!(preview_selection(&saved("minecraft:string", raw)).is_none());
+        assert!(
+            preview_selection(&saved(
+                "create_new_age:copper_wire",
+                fastnbt::ByteArray::new(vec![0; 11])
+            ))
+            .is_none()
+        );
+        assert!(
+            preview_selection(
+                &fastnbt::to_bytes(
+                    &fastnbt::nbt!({"id":"create_new_age:copper_wire","count":1i32})
+                )
+                .unwrap()
+            )
+            .is_none()
+        );
+    }
 
     #[test]
     fn selected_unbind_preserves_stack_components_and_checks_release_distance() {
