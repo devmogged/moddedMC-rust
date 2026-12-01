@@ -13,6 +13,11 @@ pub static TRANSACTIONS: abi::PlayerItemTransactionV1 = abi::PlayerItemTransacti
     compare,
 };
 
+pub static ATOMIC_GIVE: abi::AtomicGiveV1 = abi::AtomicGiveV1 {
+    size: size_of::<abi::AtomicGiveV1>(),
+    give: atomic_give,
+};
+
 struct Edit {
     slot: usize,
     expected: ItemStack,
@@ -57,6 +62,107 @@ fn parse_edits(edits: &[abi::PlayerSlotEdit]) -> Option<Vec<Edit>> {
 
 fn same(a: &ItemStack, b: &ItemStack) -> bool {
     (a.is_empty() && b.is_empty()) || a.are_equal(b)
+}
+
+/// Match native occupied-slot priority (selected, offhand, then main),
+/// followed by empty main slots. Work on a private copy until all items fit.
+fn give_trial(
+    main: &mut [ItemStack; PlayerInventory::MAIN_SIZE],
+    offhand: &mut ItemStack,
+    selected: usize,
+    source: &ItemStack,
+) -> bool {
+    let max = source.get_max_stack_size();
+    if source.is_empty() || max == 0 || selected >= 9 {
+        return false;
+    }
+    let mut remaining = source.item_count;
+    let merge = |slot: &mut ItemStack, remaining: &mut u8| {
+        if !slot.is_empty() && slot.is_stackable() && slot.are_items_and_components_equal(source) {
+            let amount =
+                (*remaining).min(slot.get_max_stack_size().saturating_sub(slot.item_count));
+            slot.increment(amount);
+            *remaining -= amount;
+        }
+    };
+    merge(&mut main[selected], &mut remaining);
+    merge(offhand, &mut remaining);
+    for (index, slot) in main.iter_mut().enumerate() {
+        if index != selected {
+            merge(slot, &mut remaining);
+        }
+    }
+    for slot in main.iter_mut().filter(|slot| slot.is_empty()) {
+        if remaining == 0 {
+            break;
+        }
+        let amount = remaining.min(max);
+        *slot = source.copy_with_count(amount);
+        remaining -= amount;
+    }
+    remaining == 0
+}
+
+fn give_inventory(
+    inventory: &PlayerInventory,
+    source: &ItemStack,
+) -> Option<Vec<(usize, ItemStack)>> {
+    // Same lock order as prepare(); never wait while in another host callback.
+    let mut equipment = inventory.entity_equipment.try_lock().ok()?;
+    let mut main = inventory.main_inventory.try_write().ok()?;
+    let offhand_slot = inventory
+        .equipment_slots
+        .get(&PlayerInventory::OFF_HAND_SLOT)?;
+    let mut trial_main = main.clone();
+    let mut trial_offhand = equipment.get(offhand_slot);
+    if !give_trial(
+        &mut trial_main,
+        &mut trial_offhand,
+        usize::from(inventory.get_selected_slot()),
+        source,
+    ) {
+        return None;
+    }
+    let mut changed = Vec::new();
+    for (index, (slot, replacement)) in main.iter_mut().zip(trial_main).enumerate() {
+        if !same(slot, &replacement) {
+            *slot = replacement.clone();
+            changed.push((index, replacement));
+        }
+    }
+    if !same(&equipment.get(offhand_slot), &trial_offhand) {
+        equipment.put(offhand_slot, trial_offhand.clone());
+        changed.push((PlayerInventory::OFF_HAND_SLOT, trial_offhand));
+    }
+    Some(changed)
+}
+
+unsafe extern "C" fn atomic_give(raw: WorldRef, player: EntityRef, source: Str) -> bool {
+    if source.len == 0 || source.ptr.is_null() {
+        return false;
+    }
+    // SAFETY: both handles are borrowed for this call.
+    let (Some(world), Some(player)) = (
+        unsafe { crate::content::world(raw) },
+        unsafe { crate::content::entity(player) }.and_then(EntityBase::get_player),
+    ) else {
+        return false;
+    };
+    if !std::ptr::eq(world, player.world().as_ref())
+        || crate::interaction::has_staged_hand_use(player)
+    {
+        return false;
+    }
+    let Some(stack) = crate::stacks::read_stack(source) else {
+        return false;
+    };
+    let Some(changed) = give_inventory(player.inventory(), &stack) else {
+        return false;
+    };
+    for (slot, stack) in changed {
+        player.sync_hand_slot(slot, stack);
+    }
+    true
 }
 
 struct Prepared<'a> {
@@ -193,6 +299,75 @@ mod tests {
             Arc::new(Mutex::new(EntityEquipment::new())),
             Arc::new(pumpkin_inventory::build_equipment_slots()),
         )
+    }
+
+    #[test]
+    fn atomic_give_does_not_commit_a_partial_insert() {
+        let inv = inventory();
+        let mut main = inv.main_inventory.write().unwrap();
+        main.fill(ItemStack::new(64, &Item::STONE));
+        main[0] = stack(63);
+        drop(main);
+        inv.set_stack_in_hand(pumpkin_util::Hand::Left, stack(63));
+        assert!(give_inventory(&inv, &stack(3)).is_none());
+        assert_eq!(inv.main_inventory.read().unwrap()[0].item_count, 63);
+        assert_eq!(inv.off_hand_item().item_count, 63);
+        assert!(give_inventory(&inv, &stack(2)).is_some());
+        assert_eq!(inv.main_inventory.read().unwrap()[0].item_count, 64);
+        assert_eq!(inv.off_hand_item().item_count, 64);
+        assert!(give_inventory(&inv, &stack(1)).is_none());
+    }
+
+    #[test]
+    fn atomic_give_uses_native_limits_and_occupied_slot_priority() {
+        let inv = inventory();
+        let pearl = |count| ItemStack::new(count, &Item::ENDER_PEARL);
+        inv.main_inventory.write().unwrap()[0] = pearl(15);
+        inv.main_inventory.write().unwrap()[5] = pearl(15);
+        inv.set_stack_in_hand(pumpkin_util::Hand::Left, pearl(15));
+        inv.set_selected_slot(5);
+        assert_eq!(give_inventory(&inv, &pearl(1)).unwrap()[0].0, 5);
+        assert_eq!(give_inventory(&inv, &pearl(1)).unwrap()[0].0, 40);
+        let changed = give_inventory(&inv, &pearl(18)).unwrap();
+        assert_eq!(changed.len(), 3);
+        let main = inv.main_inventory.read().unwrap();
+        assert_eq!(main[0].item_count, 16);
+        assert_eq!(main[5].item_count, 16);
+        assert_eq!(main[1].item_count, 16);
+        assert_eq!(main[2].item_count, 1);
+        assert_eq!(inv.off_hand_item().item_count, 16);
+        drop(main);
+        let busy = inv.main_inventory.write().unwrap();
+        assert!(give_inventory(&inv, &pearl(1)).is_none());
+        drop(busy);
+        assert!(give_inventory(&inv, ItemStack::EMPTY).is_none());
+    }
+
+    #[test]
+    fn atomic_give_preserves_components_and_does_not_fill_empty_offhand() {
+        use pumpkin_data::data_component_impl::CustomDataImpl;
+        use pumpkin_nbt::compound::NbtCompound;
+
+        let marked = |count, marker| {
+            let mut item = stack(count);
+            let mut data = NbtCompound::new();
+            data.put_int("Marker", marker);
+            item.set_data_component(CustomDataImpl::new(data));
+            item
+        };
+        let inv = inventory();
+        let mut main = inv.main_inventory.write().unwrap();
+        main.fill(ItemStack::new(64, &Item::STONE));
+        main[0] = marked(63, 1);
+        main[1] = marked(63, 2);
+        drop(main);
+        assert!(give_inventory(&inv, &marked(2, 1)).is_none());
+        assert!(same(&inv.main_inventory.read().unwrap()[0], &marked(63, 1)));
+        assert!(same(&inv.main_inventory.read().unwrap()[1], &marked(63, 2)));
+        assert!(give_inventory(&inv, &marked(1, 1)).is_some());
+        assert!(same(&inv.main_inventory.read().unwrap()[0], &marked(64, 1)));
+        assert!(same(&inv.main_inventory.read().unwrap()[1], &marked(63, 2)));
+        assert!(inv.off_hand_item().is_empty());
     }
 
     #[test]

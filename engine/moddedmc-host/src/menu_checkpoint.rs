@@ -680,7 +680,11 @@ impl Journal {
 }
 
 #[cfg(test)]
-pub(crate) fn fixture_journal(player: Uuid, key: &str, archive: &[u8]) -> (Journal, NbtCompound) {
+#[expect(
+    clippy::unwrap_used,
+    reason = "invalid test fixture must fail the test"
+)]
+pub fn fixture_journal(player: Uuid, key: &str, archive: &[u8]) -> (Journal, NbtCompound) {
     use pumpkin_data::item::Item;
     let mut before = Image {
         player,
@@ -723,6 +727,10 @@ pub(crate) fn fixture_journal(player: Uuid, key: &str, archive: &[u8]) -> (Journ
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::unwrap_used,
+    reason = "unexpected fixture failures must fail the test"
+)]
 mod tests {
     use super::*;
     use pumpkin_data::item::Item;

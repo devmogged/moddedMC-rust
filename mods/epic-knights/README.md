@@ -29,7 +29,11 @@ coordinator owns packaging and live scenario execution.
   toughness, knockback resistance and durability.
 - Vanilla carriers provide the baseline shield/armor/weapon behavior and
   visuals. Heavy shields refresh Slowness I in a player's held slots according
-  to the source weight threshold. Custom shield damage overflow, sword blocking, dynamic two-handed
+  to the source weight threshold; equipped jousting pieces refresh Slowness II.
+  Dyeable armor retains its release default color component. Standalone
+  decorations have their original IDs and one-item stack limits, with standard
+  crafting recipes imported when available. Attachment and rendering are pending.
+  Custom shield damage overflow, sword blocking, dynamic two-handed
   penalties, armor piercing, silver undead damage, flame laceration, halberd
   dismount, lance charge and ranged draw/velocity behavior require additional
   generic combat and held-stack APIs. They are not represented as completed.

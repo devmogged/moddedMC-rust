@@ -543,6 +543,7 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_brewed_potion), 200);
         assert_eq!(offset_of!(InteractionV1, on_pre_use_on_block), 208);
         assert_eq!(offset_of!(InteractionV1, on_player_destroyed), 216);
+        assert_eq!(offset_of!(InteractionV1, on_use_actor), 224);
         assert_eq!(size_of::<ShapeBox>(), 12);
 
         assert_eq!(offset_of!(CommandNode, name), 0);
@@ -1589,6 +1590,8 @@ pub struct InteractionV1 {
     pub on_pre_use_on_block: unsafe extern "C" fn(reg: Reg, callback: UseOnBlockFn) -> i32,
     /// After a player successfully removes one of the mod's blocks; state is the old state.
     pub on_player_destroyed: unsafe extern "C" fn(reg: Reg, callback: PlayerWillDestroyFn) -> i32,
+    /// Right-click on this mod's registered native actor, before its legacy Used event.
+    pub on_use_actor: unsafe extern "C" fn(reg: Reg, callback: UseMobFn) -> i32,
 }
 
 /// The item identifier and saved stack NBT are borrowed for the callback.
@@ -2336,6 +2339,16 @@ pub struct PlayerItemTransactionV1 {
     ) -> bool,
 }
 
+pub const ATOMIC_GIVE: &str = "moddedmc:atomic_give";
+
+#[repr(C)]
+pub struct AtomicGiveV1 {
+    pub size: usize,
+    /// Insert the entire saved stack into a live player's inventory or fail
+    /// without changing slots or spawning an overflow drop.
+    pub give: unsafe extern "C" fn(WorldRef, EntityRef, Str) -> bool,
+}
+
 /// Active structure-set membership, independent of a dimension's enabled placements.
 pub const WORLDGEN_STRUCTURE_GROUPS: &str = "moddedmc:worldgen_structure_groups";
 
@@ -2659,6 +2672,16 @@ pub struct MobsV1 {
         *mut i32,
         *mut f32,
     ) -> i32,
+    /// Read signed native growth age in ticks; false for non-ageable entities.
+    pub age: unsafe extern "C" fn(EntityRef, *mut i32) -> bool,
+    /// Set native growth age, synchronizing baby metadata and dimensions.
+    pub set_age: unsafe extern "C" fn(EntityRef, i32) -> bool,
+    /// Read remaining native animal love ticks; false for non-animals.
+    pub love_ticks: unsafe extern "C" fn(EntityRef, *mut i32) -> bool,
+    /// Set native love timer without player credit; zero clears it.
+    pub set_love_ticks: unsafe extern "C" fn(EntityRef, i32) -> bool,
+    /// Test the carrier animal's native food predicate for an item ID.
+    pub is_breeding_food: unsafe extern "C" fn(EntityRef, Str) -> bool,
 }
 
 #[repr(C)]
@@ -2781,6 +2804,15 @@ pub struct FishBucketsV1 {
     pub bind: unsafe extern "C" fn(reg: Reg, item: Str, mob: Str) -> i32,
 }
 
+pub const SPAWN_EGGS: &str = "moddedmc:spawn_eggs";
+
+#[repr(C)]
+pub struct SpawnEggsV1 {
+    pub size: usize,
+    /// Bind a staged custom spawn-egg item to a staged mob.
+    pub bind: unsafe extern "C" fn(reg: Reg, item: Str, mob: Str) -> i32,
+}
+
 pub const ARROW_AMMO: &str = "moddedmc:arrow_ammo";
 
 /// A living target was successfully damaged by this arrow. The target is borrowed for the call.
@@ -2877,7 +2909,12 @@ mod mobs_layout {
         assert_eq!(offset_of!(MobsV1, replace_trade_offers), 376);
         assert_eq!(offset_of!(MobsV1, movement_collided), 384);
         assert_eq!(offset_of!(MobsV1, step_controlled_projectile_hit), 392);
-        assert_eq!(size_of::<MobsV1>(), 400);
+        assert_eq!(offset_of!(MobsV1, age), 400);
+        assert_eq!(offset_of!(MobsV1, set_age), 408);
+        assert_eq!(offset_of!(MobsV1, love_ticks), 416);
+        assert_eq!(offset_of!(MobsV1, set_love_ticks), 424);
+        assert_eq!(offset_of!(MobsV1, is_breeding_food), 432);
+        assert_eq!(size_of::<MobsV1>(), 440);
         assert_eq!(offset_of!(SpawnDefinition, weight), 48);
         assert_eq!(size_of::<SpawnDefinition>(), 64);
         assert_eq!(offset_of!(SpawnCheck, biome), 32);
@@ -3435,6 +3472,8 @@ pub struct ContainerLootV1 {
     pub generate: unsafe extern "C" fn(WorldRef, PlayerRef, Str, i64, Pos, usize, Sink) -> bool,
     /// Register a callback supplying independent pools for each named loot table.
     pub register_pools: unsafe extern "C" fn(Reg, LootPoolsFn) -> i32,
+    /// Register a pool supplier receiving the actual loot roll's tool and luck.
+    pub register_context_pools: unsafe extern "C" fn(Reg, LootContextPoolsFn) -> i32,
 }
 
 #[repr(C)]
@@ -3444,6 +3483,18 @@ pub struct LootPoolSink {
     pub put: unsafe extern "C" fn(*mut std::ffi::c_void, Str, u32, f64),
 }
 pub type LootPoolsFn = unsafe extern "C" fn(Str, LootPoolSink);
+
+/// Borrowed for the synchronous pool callback only. Empty tool fields mean no tool;
+/// an empty NBT field can also mean its serialization exceeded MAX_STACK_BYTES.
+#[repr(C)]
+pub struct LootPoolContext {
+    pub tool_id: Str,
+    pub tool_nbt: Str,
+    pub silk_touch: i32,
+    pub fortune: i32,
+    pub luck: f32,
+}
+pub type LootContextPoolsFn = unsafe extern "C" fn(Str, *const LootPoolContext, LootPoolSink);
 
 pub const CONTAINER_CONVERSION: &str = "moddedmc:container_conversion";
 pub const CONVERSION_PASS: i32 = 0;

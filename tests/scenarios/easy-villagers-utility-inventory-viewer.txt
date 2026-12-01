@@ -49,6 +49,15 @@ bot expect slot 0 minecraft:diamond 7
 await 10 \[bot\] did: expect slot 0 minecraft:diamond 7
 # Both viewers observe the same backing record; taking slot zero leaves slot one intact.
 botselect alice
+cmd give alice minecraft:stone 2240
+await-cmd 15 Found 2240 matching item && clear alice minecraft:stone 0
+bot inventory-click 0 shift-left
+await 10 \[bot\] did: inventory-click 0 shift-left
+bot expect slot 0 minecraft:diamond 7
+await 10 \[bot\] did: expect slot 0 minecraft:diamond 7
+await-cmd 15 No items were found on player alice && clear alice minecraft:diamond 0
+cmd clear alice minecraft:stone
+await-cmd 15 No items were found on player alice && clear alice minecraft:stone 0
 bot inventory-click 0 shift-left
 await-cmd 15 Found 7 matching item && clear alice minecraft:diamond 0
 bot expect slot 0 minecraft:air 0

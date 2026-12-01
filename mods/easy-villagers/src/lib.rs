@@ -6,6 +6,7 @@
 //! a full villager capsule when the player's inventory is full.
 
 pub mod capsule;
+mod config;
 pub mod station;
 pub mod trading;
 pub mod utility;
@@ -26,6 +27,7 @@ use moddedmc_api::{
     item_input::{self, ItemInput},
     items::{self, Item, ItemDefaults},
     mobs::{self, MobStorage, Mobs, MobsExtension},
+    player_transactions::{self, Transactions},
     stacks::{self, ItemStacks},
     worldgen_lookup::{self, WorldgenLookup},
 };
@@ -44,6 +46,7 @@ struct Runtime {
     entities: Entities,
     menus: Managed,
     equipment: moddedmc_api::equipment::Equipment,
+    transactions: Transactions,
     tags: moddedmc_api::tags::Tags,
     worldgen: Option<WorldgenLookup>,
 }
@@ -99,6 +102,8 @@ impl Mod for EasyVillagers {
         entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::Player)?;
         entities.require_extension(EntitiesExtension::GlobalLookup)?;
+        entities.require_extension(EntitiesExtension::PlayerInventory)?;
+        entities.require_extension(EntitiesExtension::PlayerFlight)?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
         let input = item_input::require()?;
@@ -122,6 +127,7 @@ impl Mod for EasyVillagers {
             entities,
             menus,
             equipment,
+            transactions: player_transactions::require()?,
             tags: moddedmc_api::tags::require()?,
             worldgen: worldgen_lookup::require().ok(),
         };
@@ -130,6 +136,10 @@ impl Mod for EasyVillagers {
     }
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        config::load(moddedmc_api::data_dir()).map_err(|error| {
+            moddedmc_api::warn(&error);
+            RegistrationError::InvalidDefinition
+        })?;
         let runtime = RUNTIME.get().ok_or(RegistrationError::InvalidDefinition)?;
         // This carrier can render on a stock client without redistributing
         // Easy Villagers' copyrighted item textures or requiring a client mod.

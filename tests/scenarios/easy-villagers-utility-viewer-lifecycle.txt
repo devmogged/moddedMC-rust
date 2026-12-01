@@ -1,0 +1,154 @@
+# Fixed viewer slots across menu withdrawal, real hoppers, chunk unload, replacement and release.
+mods target\mods\easy-villagers.mmc
+start
+expect moddedmc: loaded easy-villagers
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1033 1033
+await-cmd 30 ^Test passed$ && execute if loaded 1020 100 1020 if loaded 1033 100 1033
+cmd fill 1020 101 1020 1033 108 1033 minecraft:air
+cmd fill 1020 100 1020 1033 100 1033 minecraft:stone
+cmd setblock 1027 101 1025 easy_villagers:inventory_viewer
+await 15 Changed the block at 1027, 101, 1025
+botstart alice
+await 15 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1024.5 101 1024.5
+await 15 Teleported alice
+cmd summon minecraft:villager 1025.5 101 1025.5 {UUID:[I;123,456,789,1040],Tags:["viewer_lifecycle"],NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:farmer",level:2},Xp:32,equipment:{head:{id:"minecraft:iron_helmet",count:1}}}
+await-cmd 15 following entity data: 32$ && data get entity @e[type=minecraft:villager,tag=viewer_lifecycle,limit=1] Xp
+bot hotbar 0
+bot input sneak
+bot use-entity villager 1025.5 101 1025.5 main
+bot input none
+await-cmd 15 Found 1 matching item && clear alice easy_villagers:villager 0
+bot use 1027 101 1025
+await-cmd 15 No items were found on player alice && clear alice easy_villagers:villager 0
+cmd item replace entity alice hotbar.0 with minecraft:bread[minecraft:custom_data={Marker:1}] 3
+await-cmd 15 Found 3 matching item && clear alice minecraft:bread 0
+bot use 1027 101 1025
+await 10 \[bot\] did: use 1027 101 1025
+bot expect slot 45 minecraft:bread 3
+await 10 \[bot\] did: expect slot 45 minecraft:bread 3
+bot inventory-click 45 shift-left
+await-cmd 15 No items were found on player alice && clear alice minecraft:bread 0
+bot expect slot 0 minecraft:bread 3
+await 10 \[bot\] did: expect slot 0 minecraft:bread 3
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+# A side hopper preserves different component values and puts armor in ordinary inventory only.
+cmd setblock 1026 101 1025 minecraft:hopper[facing=east]
+await 15 Changed the block at 1026, 101, 1025
+cmd item replace block 1026 101 1025 container.0 with minecraft:bread[minecraft:custom_data={Marker:2}] 3
+await-cmd 20 ^Test passed$ && execute unless data block 1026 101 1025 Items[0]
+cmd item replace block 1026 101 1025 container.0 with minecraft:iron_boots
+await-cmd 20 ^Test passed$ && execute unless data block 1026 101 1025 Items[0]
+bot use 1027 101 1025
+await 10 \[bot\] did: use 1027 101 1025
+bot expect slot 0 minecraft:bread 3
+await 10 \[bot\] did: expect slot 0 minecraft:bread 3
+bot expect slot 1 minecraft:bread 3
+await 10 \[bot\] did: expect slot 1 minecraft:bread 3
+bot expect slot 2 minecraft:iron_boots 1
+await 10 \[bot\] did: expect slot 2 minecraft:iron_boots 1
+bot expect slot 8 minecraft:air 0
+await 10 \[bot\] did: expect slot 8 minecraft:air 0
+bot expect slot 11 minecraft:iron_helmet 1
+await 10 \[bot\] did: expect slot 11 minecraft:iron_helmet 1
+bot inventory-click 0 shift-left
+await-cmd 15 following entity data: 3$ && data get entity alice Inventory[{id:"minecraft:bread"}].count
+cmd data get entity alice Inventory[{id:"minecraft:bread"}].components."minecraft:custom_data".Marker
+await 10 following entity data: 1$
+bot expect slot 0 minecraft:air 0
+await 10 \[bot\] did: expect slot 0 minecraft:air 0
+bot expect slot 1 minecraft:bread 3
+await 10 \[bot\] did: expect slot 1 minecraft:bread 3
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+cmd clear alice minecraft:bread
+# Force a real chunk unload, then confirm fixed slot indices and armor survive.
+cmd gamemode spectator alice
+cmd tp alice 2048.5 300 2048.5
+await 15 Teleported alice
+cmd forceload remove 1020 1020 1033 1033
+await-cmd 45 ^Test passed$ && execute unless loaded 1027 101 1025
+cmd forceload add 1020 1020 1033 1033
+await-cmd 30 ^Test passed$ && execute if loaded 1027 101 1025
+cmd tp alice 1024.5 101 1024.5
+await 15 Teleported alice
+cmd gamemode survival alice
+bot use 1027 101 1025
+await 10 \[bot\] did: use 1027 101 1025
+bot expect slot 0 minecraft:air 0
+await 10 \[bot\] did: expect slot 0 minecraft:air 0
+bot expect slot 1 minecraft:bread 3
+await 10 \[bot\] did: expect slot 1 minecraft:bread 3
+bot expect slot 2 minecraft:iron_boots 1
+await 10 \[bot\] did: expect slot 2 minecraft:iron_boots 1
+bot expect slot 11 minecraft:iron_helmet 1
+await 10 \[bot\] did: expect slot 11 minecraft:iron_helmet 1
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+# The lower hopper drains ordinary slots, never the equipped helmet.
+cmd setblock 1027 100 1025 minecraft:hopper[facing=down]
+await-cmd 15 following block data: 3$ && data get block 1027 100 1025 Items[0].count
+cmd data get block 1027 100 1025 Items[0].components."minecraft:custom_data".Marker
+await 10 following block data: 2$
+await-cmd 15 following block data: "minecraft:iron_boots"$ && data get block 1027 100 1025 Items[1].id
+cmd setblock 1027 99 1025 minecraft:redstone_block
+await-cmd 10 ^Test passed$ && execute if block 1027 100 1025 minecraft:hopper[enabled=false]
+cmd item replace entity alice hotbar.0 with minecraft:bread[minecraft:custom_data={Marker:3}] 7
+await-cmd 15 Found 7 matching item && clear alice minecraft:bread 0
+bot use 1027 101 1025
+await 10 \[bot\] did: use 1027 101 1025
+bot expect slot 11 minecraft:iron_helmet 1
+await 10 \[bot\] did: expect slot 11 minecraft:iron_helmet 1
+bot inventory-click 45 shift-left
+await-cmd 15 No items were found on player alice && clear alice minecraft:bread 0
+bot expect slot 0 minecraft:bread 7
+await 10 \[bot\] did: expect slot 0 minecraft:bread 7
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+# Replacing the occupied viewer returns its resident with exact remaining stacks.
+cmd tp alice 1023.5 101 1024.5
+await 15 Teleported alice
+cmd setblock 1027 101 1025 minecraft:air
+await-cmd 15 following entity data: 1$ && execute positioned 1027.5 101 1025.5 run data get entity @e[type=minecraft:item,nbt={Item:{id:"easy_villagers:villager"}},distance=..2,limit=1] Item.count
+cmd tp alice 1027.5 101 1025.5
+await-cmd 15 Found 1 matching item && clear alice easy_villagers:villager 0
+bot hotbar 0
+cmd tp alice 1024.5 101 1024.5
+await 15 Teleported alice
+cmd setblock 1027 101 1025 easy_villagers:inventory_viewer
+await-cmd 10 ^Test passed$ && execute unless data block 1027 101 1025 EasyVillagersUtility
+bot use 1027 101 1025
+await-cmd 15 No items were found on player alice && clear alice easy_villagers:villager 0
+bot use 1027 101 1025
+await 10 \[bot\] did: use 1027 101 1025
+bot expect slot 0 minecraft:bread 7
+await 10 \[bot\] did: expect slot 0 minecraft:bread 7
+bot expect slot 11 minecraft:iron_helmet 1
+await 10 \[bot\] did: expect slot 11 minecraft:iron_helmet 1
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+bot input sneak
+bot use 1027 101 1025
+bot input none
+await-cmd 15 Found 1 matching item && clear alice easy_villagers:villager 0
+cmd tp alice 1026.5 101 1024.5
+await 15 Teleported alice
+bot use 1028 100 1025 up
+await-cmd 15 following entity data: \[I; 123, 456, 789, 1040\]$ && data get entity @e[type=minecraft:villager,tag=viewer_lifecycle,limit=1] UUID
+cmd data get entity @e[type=minecraft:villager,tag=viewer_lifecycle,limit=1] Inventory[0].count
+await 10 following entity data: 7$
+cmd data get entity @e[type=minecraft:villager,tag=viewer_lifecycle,limit=1] Inventory[0].components."minecraft:custom_data".Marker
+await 10 following entity data: 3$
+cmd data get entity @e[type=minecraft:villager,tag=viewer_lifecycle,limit=1] equipment.head.id
+await 10 following entity data: "minecraft:iron_helmet"$
+await-cmd 15 No items were found on player alice && clear alice easy_villagers:villager 0
+cmd data get block 1027 100 1025 Items[0].components."minecraft:custom_data".Marker
+await 10 following block data: 2$
+cmd data get block 1027 100 1025 Items[1].id
+await 10 following block data: "minecraft:iron_boots"$
+bot quit
+reject (?i)panic|panicked|failed to drop utility station contents|\[bot\] error:
+stop

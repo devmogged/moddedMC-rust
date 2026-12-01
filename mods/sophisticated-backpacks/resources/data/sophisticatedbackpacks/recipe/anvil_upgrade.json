@@ -1,0 +1,19 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "pattern":  [
+                    "ADA",
+                    "IBI",
+                    " C "
+                ],
+    "key":  {
+                "A":  "minecraft:anvil",
+                "B":  "sophisticatedbackpacks:upgrade_base",
+                "C":  "#c:chests",
+                "D":  "minecraft:diamond",
+                "I":  "minecraft:iron_ingot"
+            },
+    "result":  {
+                   "id":  "sophisticatedbackpacks:anvil_upgrade",
+                   "count":  1
+               }
+}
