@@ -161,6 +161,41 @@ pub(super) fn save_running_trains<'a>(
     write(world, &data)
 }
 
+/// Exchange mail while a train is actually docked, not merely on a nearby
+/// track. Save the revised mounted inventories before moving on to another port.
+pub(super) fn transfer_mail(world: World<'_>, train: &mut Train, position: Pos) {
+    if train.dock().is_none() {
+        return;
+    }
+    for port in crate::logistics_port::station_ports(world, position) {
+        for index in 0..train.carriages.len() {
+            let mut cargo = train.carriages[index].blocks.clone();
+            let Some(exchange) =
+                crate::logistics_port::plan_mail(world, position, port, &mut cargo)
+            else {
+                continue;
+            };
+            if !exchange.commit(world) {
+                continue;
+            }
+            let original = std::mem::replace(&mut train.carriages[index].blocks, cargo);
+            if !save_running_trains(world, std::iter::once(&*train), &[train.id]) {
+                if exchange.rollback(world) {
+                    train.carriages[index].blocks = original;
+                } else {
+                    // A rejected compensation must not silently discard the
+                    // already transferred cargo. Retain it and try saving again.
+                    moddedmc_api::warn("Postbox mail compensation rejected; retrying train save");
+                    if !save_running_trains(world, std::iter::once(&*train), &[train.id]) {
+                        moddedmc_api::warn("Could not persist the Postbox mail transfer");
+                    }
+                }
+                return;
+            }
+        }
+    }
+}
+
 fn write(world: World<'_>, stations: &Stations) -> bool {
     let (Some(&(save, key)), Ok(bytes)) = (SAVE.get(), fastnbt::to_bytes(stations)) else {
         return false;
@@ -175,6 +210,17 @@ fn station_states(content: Content) -> &'static [Option<u32>; 4] {
 
 fn is_station(content: Content, state: u32) -> bool {
     station_states(content).contains(&Some(state))
+}
+
+pub(crate) fn is_station_state(content: Content, state: u32) -> bool {
+    is_station(content, state)
+}
+
+pub(crate) fn registered(world: World<'_>, position: Pos) -> bool {
+    let Some(dimension) = world.dimension_id() else {
+        return false;
+    };
+    read(world).is_some_and(|data| data.at(dimension, position).is_some())
 }
 
 fn occupied(stations: &Stations, selection: &Selection) -> bool {

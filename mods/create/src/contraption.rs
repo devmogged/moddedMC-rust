@@ -372,6 +372,24 @@ pub struct Blocks {
     breakers: Vec<BlockBreakingMovementBehaviour>,
 }
 
+fn mail_chest_slots(items: &[Value]) -> Option<HashSet<i8>> {
+    let mut occupied = HashSet::new();
+    for item in items {
+        let Value::Compound(fields) = item else {
+            return None;
+        };
+        let slot = match fields.get("Slot")? {
+            Value::Byte(slot) => *slot,
+            Value::Int(slot) => i8::try_from(*slot).ok()?,
+            _ => return None,
+        };
+        if !(0..27).contains(&slot) || !occupied.insert(slot) {
+            return None;
+        }
+    }
+    Some(occupied)
+}
+
 impl Blocks {
     pub fn harvest(&mut self, world: World<'_>, before: Frame, after: Frame) {
         let mut harvests = Vec::new();
@@ -526,6 +544,72 @@ impl Blocks {
             }
         }
         count
+    }
+
+    /// Mail must occupy a real persistent slot, never a creative void sink.
+    pub(crate) fn insert_mail(&mut self, item: &Value) -> bool {
+        let Value::Compound(offered) = item else {
+            return false;
+        };
+        if belt_inventory::count(item) != 1 {
+            return false;
+        }
+        for block in &mut self.block_list {
+            let Some(entry) = self.palette.get(block.palette_index()) else {
+                continue;
+            };
+            let Some(tag) = block.nbt.as_mut() else {
+                continue;
+            };
+            if entry.name == crate::item_vault::ID {
+                if crate::item_vault::mounted::insert(tag, item, 1, 1, false) == 0 {
+                    return true;
+                }
+            } else if entry.is_mounted_chest() {
+                let Value::List(items) = tag
+                    .entry("Items".into())
+                    .or_insert_with(|| Value::List(Vec::new()))
+                else {
+                    continue;
+                };
+                let Some(occupied) = mail_chest_slots(items) else {
+                    continue;
+                };
+                if let Some(slot) = (0..27).find(|&slot| !occupied.contains(&slot)) {
+                    let mut stack = offered.clone();
+                    stack.insert("Slot".into(), Value::Byte(slot));
+                    items.push(Value::Compound(stack));
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// Remove only exact stacks which the receiving port draft has accepted.
+    pub(crate) fn unload_mail(&mut self, mut accept: impl FnMut(&Value) -> bool) {
+        for block in &mut self.block_list {
+            let Some(entry) = self.palette.get(block.palette_index()) else {
+                continue;
+            };
+            let Some(tag) = block.nbt.as_mut() else {
+                continue;
+            };
+            if entry.name == crate::item_vault::ID {
+                crate::item_vault::mounted::unload_mail(tag, &mut accept);
+            } else if entry.is_mounted_chest()
+                && let Some(Value::List(items)) = tag.get_mut("Items")
+                && mail_chest_slots(items).is_some()
+            {
+                items.retain(|stored| {
+                    let Value::Compound(mut stack) = stored.clone() else {
+                        return true;
+                    };
+                    stack.remove("Slot");
+                    !accept(&Value::Compound(stack))
+                });
+            }
+        }
     }
 
     pub fn seats(&self) -> impl Iterator<Item = Pos> + '_ {

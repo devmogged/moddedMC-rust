@@ -2582,6 +2582,7 @@ fn player_placed(world: World<'_>, player: Entity<'_>, pos: Pos, state: u32) {
     }
     display_link::player_placed(world, player, pos, state);
     logistics_chain::player_placed(world, player, pos, state);
+    logistics_port::player_placed(world, player, pos, state);
     logistics_stock::player_placed(world, player, pos, state);
     logistics_factory::player_placed(world, player, pos);
     if states().is_some_and(|states| states.clipboards.contains_key(&state)) {
@@ -2893,6 +2894,9 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         return result;
     }
     if let Some(result) = logistics_stock::use_block(context) {
+        return result;
+    }
+    if let Some(result) = logistics_port::select_station(context) {
         return result;
     }
     if let Some(states) = states()

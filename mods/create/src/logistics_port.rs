@@ -483,6 +483,104 @@ pub(crate) fn extract_batch(
 
 type LoadedPorts = HashMap<usize, HashSet<Pos>>;
 static LOADED: Mutex<Option<LoadedPorts>> = Mutex::new(None);
+// Stock clients cannot send the release's target-placement packet. Keep the
+// two-click selection server-side, scoped to the player and station incarnation.
+type StationSelections = HashMap<(usize, i32), (Pos, u64, u64)>;
+static STATION_SELECTIONS: Mutex<Option<StationSelections>> = Mutex::new(None);
+
+fn station_in_range(port: Pos, station: Pos) -> bool {
+    let dx = f64::from(station.x) - f64::from(port.x);
+    let dy = f64::from(station.y) - f64::from(port.y) + 0.5;
+    let dz = f64::from(station.z) - f64::from(port.z);
+    // CLogistics.packagePortRange defaults to five blocks; the source is
+    // the bottom centre of the port, the target the centre of the station.
+    dx * dx + dy * dy + dz * dz <= 25.0
+}
+
+pub(crate) fn select_station(ctx: &UseBlock<'_>) -> Option<BlockUseResult> {
+    if !ctx.main_hand || !ctx.with_item {
+        return None;
+    }
+    let item = ctx
+        .stack
+        .read()
+        .and_then(|b| fastnbt::from_bytes::<Value>(&b).ok())?;
+    if !item_id(&item).is_some_and(|id| POSTBOXES.contains(&id)) {
+        return None;
+    }
+    let content = *CONTENT.get()?;
+    if !crate::trains::station::is_station_state(content, ctx.state) {
+        return None;
+    }
+    let Some(player) = ctx.player.filter(|player| player.may_build()) else {
+        return Some(BlockUseResult::Fail);
+    };
+    let now = moddedmc_api::tick_count();
+    let mut selected = STATION_SELECTIONS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let selected = selected.get_or_insert_with(HashMap::new);
+    selected.retain(|_, (_, _, expires)| *expires > now);
+    let key = (ctx.world.id(), player.id());
+    selected.remove(&key);
+    if ctx.sneaking {
+        return Some(BlockUseResult::Success);
+    }
+    if !crate::trains::station::registered(ctx.world, ctx.position) {
+        ctx.action_bar("Select a connected train station");
+        return Some(BlockUseResult::Fail);
+    }
+    let Some(before) = ctx.world.entity_snapshot(ctx.position) else {
+        return Some(BlockUseResult::Fail);
+    };
+    selected.insert(
+        key,
+        (ctx.position, before.incarnation, now.saturating_add(1200)),
+    );
+    ctx.action_bar("Train station selected; place Postbox within five blocks");
+    Some(BlockUseResult::Success)
+}
+
+pub(crate) fn player_placed(
+    world: World<'_>,
+    player: moddedmc_api::entities::Entity<'_>,
+    pos: Pos,
+    id: u32,
+) {
+    if !state(id).is_some_and(|s| s.block != FROG) {
+        return;
+    }
+    let selected = STATION_SELECTIONS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_mut()
+        .and_then(|selections| selections.remove(&(world.id(), player.id())));
+    let Some((station, incarnation, expires)) = selected else {
+        return;
+    };
+    if expires <= moddedmc_api::tick_count()
+        || !station_in_range(pos, station)
+        || world
+            .entity_snapshot(station)
+            .is_none_or(|before| before.incarnation != incarnation)
+        || !crate::trains::station::registered(world, station)
+    {
+        return;
+    }
+    let Some((before, mut port)) = snapshot(world, pos) else {
+        return;
+    };
+    port.target = Some(ChainTarget {
+        kind: "create:train_station".into(),
+        relative_pos: fastnbt::IntArray::new(
+            crate::logistics_chain::difference(pos, station).to_vec(),
+        ),
+        chain_pos: 0.0,
+        connection: None,
+        flipped: false,
+    });
+    let _ = mutate(world, pos, &before, &port);
+}
 
 /// Frogport's lazy tick exports received packages to the inventory directly
 /// below. Outbound packages are retained for the connected transport target.
@@ -590,9 +688,7 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             .entry(world.id())
             .or_default();
         for event in events {
-            if event.reason == content::UNLOADED
-                || !state(event.state).is_some_and(|s| s.block == FROG)
-            {
+            if event.reason == content::UNLOADED || state(event.state).is_none() {
                 positions.remove(&event.position);
             } else {
                 positions.insert(event.position);
@@ -850,6 +946,97 @@ pub(super) fn receive_from_chain(world: World<'_>, pos: Pos, item: &Value) -> bo
         return false;
     }
     mutate(world, pos, &before, &port)
+}
+
+fn targets_station(port: &Port, position: Pos, station: Pos) -> bool {
+    port.target.as_ref().is_some_and(|target| {
+        target.kind == "create:train_station"
+            && target.relative_pos.as_ref() == crate::logistics_chain::difference(position, station)
+            && station_in_range(position, station)
+    })
+}
+
+pub(crate) fn station_ports(world: World<'_>, station: Pos) -> Vec<Pos> {
+    let positions = LOADED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|loaded| loaded.get(&world.id()))
+        .map(|positions| positions.iter().copied().collect::<Vec<_>>())
+        .unwrap_or_default();
+    let mut ports: Vec<_> = positions
+        .into_iter()
+        .filter(|&position| {
+            station_in_range(position, station)
+                && snapshot(world, position).is_some_and(|(before, port)| {
+                    state(before.state).is_some_and(|s| s.block != FROG)
+                        && targets_station(&port, position, station)
+                })
+        })
+        .collect();
+    ports.sort_by_key(|p| (p.x, p.y, p.z));
+    ports
+}
+
+pub(crate) struct MailExchange {
+    position: Pos,
+    before: EntitySnapshot,
+    original: Port,
+    updated: Port,
+}
+
+impl MailExchange {
+    pub(crate) fn commit(&self, world: World<'_>) -> bool {
+        mutate(world, self.position, &self.before, &self.updated)
+    }
+
+    pub(crate) fn rollback(&self, world: World<'_>) -> bool {
+        let Some((current, port)) = snapshot(world, self.position) else {
+            return false;
+        };
+        current.incarnation == self.before.incarnation
+            && port == self.updated
+            && mutate(world, self.position, &current, &self.original)
+    }
+}
+
+/// Plan both directions against private drafts before touching either owner.
+/// Loaded ports only; offline buffers need a separate durable transfer protocol.
+pub(crate) fn plan_mail(
+    world: World<'_>,
+    station: Pos,
+    position: Pos,
+    cargo: &mut crate::contraption::Blocks,
+) -> Option<MailExchange> {
+    let (before, original) = snapshot(world, position)?;
+    if !state(before.state).is_some_and(|s| s.block != FROG)
+        || !targets_station(&original, position, station)
+    {
+        return None;
+    }
+    let mut updated = original.clone();
+    let mut slots = updated.slots()?;
+    for slot in &mut slots {
+        if slot
+            .as_ref()
+            .is_some_and(|item| !updated.inbound(item) && cargo.insert_mail(item))
+        {
+            *slot = None;
+        }
+    }
+    if !updated.update(slots) {
+        return None;
+    }
+    cargo.unload_mail(|item| updated.insert(item.clone(), true));
+    if updated == original || replacement(&before, &updated).is_none() {
+        return None;
+    }
+    Some(MailExchange {
+        position,
+        before,
+        original,
+        updated,
+    })
 }
 
 pub(super) fn take_outbound(world: World<'_>, pos: Pos) -> Option<Value> {
