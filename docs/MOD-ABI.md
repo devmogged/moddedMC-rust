@@ -1665,3 +1665,19 @@ table size.
 The appended `World::set_door_open(pos, open)` operation runs the loaded
 door's normal server behavior, including its other half, sound and game event.
 Require `WorldExtension::DoorOpen` when the operation is needed.
+
+### Create Display Link source providers
+
+Create publishes the versioned `create:display_sources` service (v1) through
+`moddedmc:services`. Add-ons register a source block ID, saved source ID, mode
+integer, menu label, flags and a synchronous read callback during their own
+registration callback. Multiple modes may share a source ID. The block and
+source IDs must use the add-on's namespace.
+
+The callback receives a borrowed world handle, source/display-link/target
+positions, target width, available line count, target line, selected mode and
+the source configuration as UTF-8 JSON. It emits zero-based UTF-8 text lines
+through the sink. Create copies the lines before the callback returns and
+clears unused rows for `MULTI_LINE` providers. `ALLOW_LABEL` enables the
+Display Link's label editor. The context, world handle, source configuration
+and sink are valid only during the callback; providers must never retain them.
