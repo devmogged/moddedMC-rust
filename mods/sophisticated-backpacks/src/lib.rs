@@ -1,4 +1,6 @@
 //! Independent implementation of the observable backpack item behavior.
+pub mod dye;
+
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
