@@ -9,6 +9,7 @@ mod charging;
 mod content;
 pub mod electricity;
 pub mod energy_storage;
+mod item_charge;
 mod liquid_burner;
 mod machines;
 mod portable_energy;
