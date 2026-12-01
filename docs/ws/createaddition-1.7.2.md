@@ -364,3 +364,17 @@ Create SHA-256 `0c1cd341df66fc33a56f9de0ba97dfcf08ab5eea6a071f57022e843d67aa281a
 No new states. The release has no automatic selected-spool unbinding tick;
 do not import New Age's distinct behavior. Real-client sound locality,
 volume/pitch and wire geometry remain to verify.
+
+Portable energy outgoing checkpoint: `ws4-createaddition-portable-outgoing.txt`
+passed with a captured 30,000 FE accumulator, opposed portable interfaces,
+and real pull/push copper wire endpoints. Redstone inhibited extraction;
+removal delivered exactly 30,000 FE to the stationary accumulator with both
+wire buffers zero. Restart and disassembly preserved destination energy and
+the empty mounted source's 2,000,000 FE capacity. V1 placed the source above
+the servo, allowing its own 5000 FE buffer to charge before assembly; V2
+isolates the source from the servo and initializes the destination NBT.
+Log `run/additions-portable-outgoing-v2/scenario.log`, shared engine ef6410af9d14,
+port 25610, seed 20261126. Base da04d967 package SHA-256: Additions
+`ad969a98814ab95e80bc03e428dca57709bd12d863927987128727f0cdfe6f2d`, Create
+`0c1cd341df66fc33a56f9de0ba97dfcf08ab5eea6a071f57022e843d67aa281a`.
+Other contraption kinds, exact client extension and crash atomicity remain open.

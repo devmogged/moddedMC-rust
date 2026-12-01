@@ -204,6 +204,11 @@ native stock-client block sound API; fresh/restart wire scenario verifies
 all three paths and unchanged survival refunds and energy transfer. See
 release ledger for hashes and local-client sound caveat. No new states.
 
+W1 portable outgoing acceptance: redstone inhibits a docked interface; after
+release, the actual copper network delivers 30,000 FE, with zero residual
+buffers. Fresh/restart/disassembly preserves all energy and capacity. See
+release ledger for the fixture and artifacts. No runtime changes in this test.
+
 ### M2 preparation: New Age generator coil (logic only)
 
 - Source: New Age `1.2.0+mc1.21.1` NeoForge release, public 1.21.1 source `GeneratorCoilBlockEntity`, `RelativeBlockPos` and `ServerConfig` at `57f66eb`. The generator `tick()` bytecode was cross-checked using `javap -c -p` directly on the released jar, including the float multiplication before applying the double `suToEnergy` conversion.
