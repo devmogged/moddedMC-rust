@@ -221,6 +221,13 @@ def stage(jar: Path, destination: Path, source_root: Path | None = None) -> None
                     for kind, (class_name, textures) in DESERT_MODELS.items():
                         model = source_root / SOURCE_MODELS / f"Model{class_name}.java"
                         data = model_data(model.read_text(encoding="utf-8"), class_name, textures)
+                        if kind == "gazelle":
+                            data["scale"] = 0.8
+                        elif kind == "roadrunner":
+                            data["variant_textures"] = {"meep": f"{NAMESPACE}:textures/entity/roadrunner_meep.png"}
+                            data["hidden"] = ["left_spin", "right_spin"]
+                        elif kind == "rattlesnake":
+                            data["hidden"] = ["tongue"]
                         output.writestr(PREFIX + f"moddedmc/mob_models/{kind}.json",
                                         json.dumps(data, separators=(",", ":")))
                         for texture in textures:

@@ -206,8 +206,13 @@ preserves the Citadel pixel and radian coordinate convention; parts have
 `name`, optional `parent`, `pivot`, `rotation`, and `cubes`, each with
 `uv`, `origin`, `size`, `inflate`, and `mirror`. `keyframes` holds named
 animation sequences of tick durations and ordered move/rotate transforms.
-Procedural locomotion, visibility, age scaling and the living-entity
-rendering path are not implemented by this asset format alone.
+Optional `scale`, `hidden` part names and `variant_textures` map the
+source renderer's fixed settings and alternate skins. The companion bakes
+native model parts, replaces the carrier's body submission and suppresses
+carrier-specific render layers only when the exact live mob has a valid model.
+The normal carrier remains the fallback. Explicit keyframes interpolate using
+the synchronized pose age. Procedural locomotion, dynamic visibility, juvenile
+scaling and source-specific animation triggers remain to be ported.
 
 ### Native mob presentation state
 
