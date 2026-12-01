@@ -179,7 +179,11 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   survives restart (bot-verified while frozen at nine ticks remaining).
   The outbound deposit is held in the Frogport until its sixth tick; breaking
   its destination mid-deposit drops one exact package (both bot-verified).
-  Check the actual tongue motion and package rendering once implemented.
+  Check the actual hinged head, tongue extension, package and rigging motion,
+  approach anticipation, catch/deposit sounds and particle effects against
+  Create 6.0.10. The server-side display identities, delivery, restart
+  reconstruction and break cleanup are scenario-verified; the graphical
+  client check is pending. Manual opening and goggles application remain.
   Verify wheel model, orientation and selection feedback; moving
   package models, rendered chain links and riding are not yet implemented.
   Select both connected endpoints with the Frogport item and place it under
@@ -190,7 +194,7 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   addressed to that port and a package for the remote port. Only the remote
   package should leave, and only while the conveyor runs. Replace the chest
   with a Packager and check its finished output is collected; compare the
-  tongue and package animation with the release (animation remains pending).
+  tongue and package animation with the release (graphical check pending).
   Click both connected conveyors with a wrench to disconnect them; check the
   survival chain refund, intact travelling package drops, and that a repeated
   attempt cannot refund the same link. The release uses mid-span targeting;
@@ -849,6 +853,7 @@ value-box appearance and feedback sounds remain client checks.
 - Refined Storage redstone modes: cycle the Importer, Exporter, External Storage, Destructor and Autocrafter through ignore (lever), high (redstone torch) and low (redstone dust), then return to ignore. In low mode, apply a neighboring redstone block and confirm operation pauses; remove it to resume. The protocol scenario verifies the Importer and External Storage low-mode transfer and saved selections across restart. Check the device menus and icons in the graphical client. [Scenario](../tests/scenarios/refinedstorage-redstone-modes.txt)
 - Refined Storage Destructor ghost slots: pick up a damaged sword in the menu, click filter slot 7, and return the sword to the inventory. The filter must retain its damage component and leave slot 0 empty. Restart, then clear slot 7 with an empty cursor. The protocol scenario verifies cursor and inventory conservation, exact saved components and position across restart; graphical-client presentation remains unchecked. [Scenario](../tests/scenarios/refinedstorage-destructor-ghost-restart.txt)
 - Refined Storage port and Detector filters: repeat the same non-consuming cursor operation in Importer, Exporter, External Storage and Detector menus (slot 7 for ports, slot 0 for Detector). For Drive and Storage Block menus, use filter slot 16 and verify slot 9 remains empty. Check each survives restart and that clearing a ghost leaves the real sword unchanged. Protocol coverage is in [port ghost restart](../tests/scenarios/refinedstorage-port-ghost-restart.txt) and [digital policy restart](../tests/scenarios/refinedstorage-digital-policy-restart.txt); official-client presentation remains unchecked.
+- Refined Storage Configuration Card: copy an Importer with a marked speed upgrade and configured filter, reject an Exporter, then apply to another Importer with and without matching inventory upgrades. Confirm only matching upgrades are consumed, the card survives restart and sneak-use in air clears it. Verify the actual item and messages in a stock client. Autocrafter upgrades must retain their components through indexed removal, full-inventory refusal, restart and mining. [Card scenario](../tests/scenarios/refinedstorage-configuration-card.txt), [upgrade scenario](../tests/scenarios/refinedstorage-autocrafter-speed.txt).
 - Refined Storage clear-to-inventory: put seven diamonds in a Crafting Grid cell, fill the inventory, and click the chest in slot 35. Nothing should move while inventory is full. Free four spaces in an existing diamond stack, click again, and expect three diamonds to remain in the cell. Restart, free another slot, and click to receive the final three. Protocol checks cover the exact counts and restart; check menu synchronization and tooltip in a real client.
 - Refined Storage last-modified sorting: deposit emeralds into a drive, then diamonds into a Storage Block. Cycle the sorting type to the clock and check that ascending shows emeralds first; withdraw part of the emeralds and check that their timestamp moves them last. Reverse sorting, eject and reinstall the disk, then restart and verify the order and preference. The bot verifies order, player tracking NBT and restart. Check the clock tooltip in the stock client.
 

@@ -15,7 +15,7 @@ cmd fill 1021 99 1021 1031 99 1030 minecraft:stone
 await (Successfully filled|No blocks were filled)
 cmd setblock 1025 100 1025 refinedstorage:autocrafter
 await (Changed the block at 1025, 100, 1025|Could not set the block)
-cmd item replace entity tester hotbar.0 with refinedstorage:speed_upgrade 5
+cmd item replace entity tester hotbar.0 with refinedstorage:speed_upgrade[minecraft:custom_data={Marker:42}] 3
 await Replaced a slot on tester
 bot hotbar 0
 bot use 1025 100 1025
@@ -24,6 +24,8 @@ bot use 1025 100 1025
 wait 0.3
 bot use 1025 100 1025
 wait 0.3
+cmd item replace entity tester hotbar.0 with refinedstorage:speed_upgrade[minecraft:custom_data={Marker:77}] 2
+await Replaced a slot on tester
 bot use 1025 100 1025
 wait 0.3
 bot use 1025 100 1025
@@ -39,6 +41,8 @@ wait 0.5
 bot expect slot 45 minecraft:clock 1
 bot expect slot 48 minecraft:clock 1
 bot expect slot 49 minecraft:air 0
+await-cmd 5 following block data: 42$ && data get block 1025 100 1025 refinedstorage_autocrafting.upgrades[0].components."minecraft:custom_data".Marker
+await-cmd 5 following block data: 77$ && data get block 1025 100 1025 refinedstorage_autocrafting.upgrades[3].components."minecraft:custom_data".Marker
 cmd give tester minecraft:cobblestone 2304
 wait 1
 bot inventory-click 48 left
@@ -52,7 +56,8 @@ wait 0.5
 bot expect slot 47 minecraft:clock 1
 bot expect slot 48 minecraft:air 0
 bot inventory-close
-bot expect slot 36 minecraft:clock 1
+wait 0.5
+await-cmd 5 following entity data: 77$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
 cmd clear tester refinedstorage:speed_upgrade 0
 wait 0.5
 expect Found 1 matching item
@@ -70,6 +75,7 @@ bot use 1025 100 1025
 wait 0.5
 bot expect slot 47 minecraft:clock 1
 bot expect slot 48 minecraft:air 0
+await-cmd 5 following block data: 42$ && data get block 1025 100 1025 refinedstorage_autocrafting.upgrades[2].components."minecraft:custom_data".Marker
 bot inventory-close
 bot hotbar 0
 
@@ -79,7 +85,7 @@ bot dig start 1025 100 1025 north
 wait 4
 bot dig finish
 wait 1
-cmd execute positioned 1025.5 100.5 1025.5 if entity @e[type=minecraft:item,distance=..1.5,nbt={Item:{id:"refinedstorage:speed_upgrade"}}]
+cmd execute positioned 1025.5 100.5 1025.5 if entity @e[type=minecraft:item,distance=..1.5,nbt={Item:{id:"refinedstorage:speed_upgrade",components:{"minecraft:custom_data":{Marker:42}}}}]
 wait 0.5
 expect Test passed
 
