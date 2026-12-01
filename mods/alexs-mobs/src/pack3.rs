@@ -439,6 +439,32 @@ fn gorilla_hit_tick(elapsed: i64) -> bool {
     elapsed == 10
 }
 
+fn gorilla_lunge(motion: [f64; 3], yaw: f32) -> [f64; 3] {
+    let yaw = f64::from(yaw).to_radians();
+    [
+        motion[0] - yaw.sin() * 0.3,
+        motion[1],
+        motion[2] + yaw.cos() * 0.3,
+    ]
+}
+
+fn gorilla_knockback(
+    motion: [f64; 3],
+    origin: [f64; 3],
+    target: [f64; 3],
+    resistance: f64,
+    grounded: bool,
+) -> [f64; 3] {
+    let x = target[0] - origin[0];
+    let z = target[2] - origin[2];
+    if x.hypot(z) <= f64::EPSILON {
+        return motion;
+    }
+    // The release supplies target minus attacker to vanilla knockback, which subtracts it.
+    let yaw = x.atan2(-z).to_degrees() as f32;
+    kangaroo_knockback(motion, yaw, 1., resistance, grounded)
+}
+
 fn gorilla_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Ok(ai), Ok(entities), Ok(mobs), Some(now), Some(view)) = (
         mob_ai::require(),
@@ -486,7 +512,7 @@ fn gorilla_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             ai.look_at(mob, position);
             let state = read_state(mob, GORILLA_ATTACK).unwrap_or_default();
             let started = match state.get("Start") {
-                Some(Value::Long(t)) => Some(*t),
+                Some(Value::Long(t)) if read_uuid(&state, "Target") == Some(uuid) => Some(*t),
                 _ => None,
             };
             if let Some(start) = started.filter(|t| (0..20).contains(&now.saturating_sub(*t))) {
@@ -497,6 +523,34 @@ fn gorilla_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     hit.insert("Hit".into(), Value::Byte(1));
                     if !write_state(mob, GORILLA_ATTACK, &hit) {
                         return false;
+                    }
+                    mob.change(&entities::EntityChange {
+                        mask: entities::SET_MOTION,
+                        motion: gorilla_lunge(view.motion, view.yaw),
+                        ..Default::default()
+                    });
+                    if let Ok(lifecycle) = mobs::require_lifecycle() {
+                        entities.with_entity(world, target, |other| {
+                            if mobs.uuid(other) != Some(uuid) {
+                                return;
+                            }
+                            if let Some(v) = other.view() {
+                                let resistance = lifecycle
+                                    .attribute_base(other, "minecraft:knockback_resistance")
+                                    .unwrap_or(0.);
+                                other.change(&entities::EntityChange {
+                                    mask: entities::SET_MOTION,
+                                    motion: gorilla_knockback(
+                                        v.motion,
+                                        view.position,
+                                        v.position,
+                                        resistance,
+                                        v.on_ground,
+                                    ),
+                                    ..Default::default()
+                                });
+                            }
+                        });
                     }
                     let damage = mobs::require_lifecycle()
                         .ok()
@@ -515,7 +569,10 @@ fn gorilla_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 write_state(
                     mob,
                     GORILLA_ATTACK,
-                    &HashMap::from([("Start".into(), Value::Long(now))]),
+                    &HashMap::from([
+                        ("Start".into(), Value::Long(now)),
+                        ("Target".into(), uuid_value(uuid)),
+                    ]),
                 );
             } else {
                 ai.walk_to(mob, position, 1.2);
@@ -1817,6 +1874,19 @@ mod tests {
                 .filter(|tick| gorilla_hit_tick(*tick))
                 .collect::<Vec<_>>(),
             vec![10]
+        );
+    }
+
+    #[test]
+    fn gorilla_lunge_and_release_knockback() {
+        assert_eq!(gorilla_lunge([0.1, 0.2, 0.], 0.), [0.1, 0.2, 0.3]);
+        let v = gorilla_knockback([0.; 3], [0.; 3], [3., 0., 4.], 0.5, true);
+        assert!((v[0] + 0.3).abs() < 1e-6);
+        assert!((v[2] + 0.4).abs() < 1e-6);
+        assert_eq!(v[1], 0.4);
+        assert_eq!(
+            gorilla_knockback([1.; 3], [0.; 3], [1., 0., 0.], 1., true),
+            [1.; 3]
         );
     }
 
