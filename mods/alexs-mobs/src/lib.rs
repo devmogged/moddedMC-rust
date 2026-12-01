@@ -1,4 +1,5 @@
 //! Alex's Mobs 1.22.9: savanna and desert species.
+pub mod config;
 mod desert;
 mod eggs;
 mod equipment;
@@ -442,6 +443,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
+    if !config::spawn_allowed(check.kind) {
+        return false;
+    }
     if pack2::owns(check.kind) {
         return pack2::spawn_rule(world, check);
     }
@@ -503,6 +507,7 @@ fn effect_veto(_: World<'_>, mob: Entity<'_>, effect: &str, _: i32, _: u8) -> bo
 
 impl Mod for AlexsMobs {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        moddedmc_api::resources::require()?;
         items::require()?;
         items::require_defaults()?;
         let content = content::require()?;

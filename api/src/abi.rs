@@ -3132,7 +3132,8 @@ pub mod spawn_location {
 pub struct SpawnDefinition {
     /// A mob type the mod registered.
     pub kind: Str,
-    /// A biome id, or `#` and a biome tag.
+    /// A biome id or `#tag`; expressions use `|` for alternatives, `&` for
+    /// intersections and `!` for excluded terms.
     pub biomes: Str,
     /// Vanilla `MobCategory` name, such as `creature` or `water_ambient`. The carrier's own
     /// category decides the mob cap it counts against.

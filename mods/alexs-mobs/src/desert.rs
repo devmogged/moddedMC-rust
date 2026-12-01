@@ -25,18 +25,14 @@ const FEATHER: &str = "alexsmobs:roadrunner_feather";
 const ROAD_SPEED: f64 = 0.45_f32 as f64;
 const MEEP_SPEED: f64 = 1.;
 const PASSIVE_SAMPLE_TICKS: i64 = 20;
-const BIOMES: &[&str] = &[
-    "#minecraft:is_badlands",
-    "minecraft:desert",
-    "terralith:ancient_sands",
-    "terralith:desert_canyon",
-    "terralith:desert_oasis",
-    "terralith:desert_spires",
-    "terralith:red_oasis",
-    "terralith:sandstone_valley",
-    "terralith:warped_mesa",
-    "terralith:white_mesa",
-];
+// Forge's common biome tags are named c:* in the current engine.
+const BIOMES: &str = concat!(
+    "#minecraft:is_badlands|#c:is_dry/overworld&#c:is_hot/overworld&#c:is_sandy",
+    "|#forge:is_dry/overworld&#forge:is_hot/overworld&#forge:is_sandy",
+    "|terralith:ancient_sands|terralith:desert_canyon|terralith:desert_oasis",
+    "|terralith:desert_spires|terralith:red_oasis|terralith:sandstone_valley",
+    "|terralith:warped_mesa|terralith:white_mesa"
+);
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let content = content::require()?;
@@ -147,24 +143,21 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 attributes: &attributes,
             },
         )?;
-        // The Forge dry/hot/sandy intersection is desert in vanilla. Other
-        // explicitly named release biomes are included without broadening to savanna.
-        for biome in BIOMES {
-            mobs.add_spawn(
-                reg,
-                &Spawn {
-                    kind,
-                    biomes: biome,
-                    category: SpawnCategory::Creature,
-                    weight,
-                    min_count,
-                    max_count,
-                    location: SpawnLocation::OnGround,
-                    carrier_rules: false,
-                },
-                super::spawn_rule,
-            )?;
-        }
+        // One entry avoids double weighting overlapping biome alternatives.
+        mobs.add_spawn(
+            reg,
+            &Spawn {
+                kind,
+                biomes: BIOMES,
+                category: SpawnCategory::Creature,
+                weight,
+                min_count,
+                max_count,
+                location: SpawnLocation::OnGround,
+                carrier_rules: false,
+            },
+            super::spawn_rule,
+        )?;
         ai.add_goal(
             reg,
             &Goal {
@@ -795,7 +788,7 @@ fn feather_tick(world: World<'_>, mob: Entity<'_>, mobs: mobs::Mobs) {
         };
         state.passive_sample_at = now + PASSIVE_SAMPLE_TICKS;
         state.juvenile_ticks = juvenile_ticks(&nbt);
-        let meep = meep_name(&nbt);
+        let meep = meep_name(&nbt) || crate::config::seasons().april_fools;
         if meep != state.meep
             && let Ok(health) = mobs::require_health()
             && health.set_attribute(
