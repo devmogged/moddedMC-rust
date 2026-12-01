@@ -528,6 +528,11 @@ fn extract_custom(
     if crate::creative_crate::is_at(world, pos) {
         return crate::creative_crate::extract_batch(world, pos, amount, accepts);
     }
+    if crate::logistics_packager::is_package_machine(state_at(world, pos)) {
+        return (amount > 0)
+            .then(|| crate::logistics_packager::extract_package(world, pos, simulate, accepts))
+            .flatten();
+    }
     if let Some(depot) = kinetics.depots.get_mut(&pos) {
         return depot.extract_items(world, amount, simulate, accepts);
     }

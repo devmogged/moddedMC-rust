@@ -96,6 +96,11 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 ## Create logistics (issue #70; pending)
 
+- Put a hopper below a Packager and a chute below a Re-Packager. Expect the
+  finished package to transfer intact only after the outward animation, with
+  its address and payload unchanged. Repeat after restart and with a full
+  receiving inventory. Compare the released animation in a real client.
+
 - Place Packagers facing a chest from each of the six directions and power them.
   Expect the correct model orientation, a package appearing at the front after
   the packaging animation, and pickup preserving the contained stacks.

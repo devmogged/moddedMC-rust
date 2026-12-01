@@ -101,6 +101,13 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   crash-atomic (see issue #50). Package throwing, entity physics, managed address
   screens, automation extraction, port/chain transport, stock requests, gauges,
   table cloths and shopping workflows still need implementation and validation.
+  Packager and Re-Packager now expose their finished output to hoppers, funnels
+  and chutes through exact stack extraction; insertion rejects queued outputs.
+  `create-logistics-packager-output.txt` passed on SHA-256
+  `A2551063C30FF165574514A3FD73AD41AE129CC913AA376D834A2923ACBBDDF0`:
+  redstone packaging into a hopper, animation-gated Re-Packager extraction
+  through a chute and exact destination contents after restart. Direct funnel
+  extraction shares the chute implementation; real-client animation is pending.
 - Port inventory slice: 257 additional states (one Frogport and 16 states
   per dyed Postbox), 18 package slots, full-stack NBT with sparse slot indices,
   address-aware automation insertion and Frogport extraction, managed inventory

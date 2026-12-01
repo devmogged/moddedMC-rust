@@ -456,6 +456,10 @@ impl Mod for Create {
                 registry,
                 std::iter::once((item_vault::ID, item_vault::HOST_OUTPUT_SLOTS))
                     .chain([(creative_crate::ID, 2)])
+                    .chain([
+                        (logistics_packager::PACKAGER, 1),
+                        (logistics_packager::REPACKAGER, 1),
+                    ])
                     .chain(logistics_port::blocks().map(|block| (block, 18)))
                     .chain(toolbox::blocks().map(|block| (block, toolbox::SLOTS as u32))),
                 extract_item,
@@ -2676,6 +2680,9 @@ fn receive_item(offer: item_input::Offer<'_>) -> u32 {
 }
 
 fn extract_item(take: item_input::Take<'_>) -> Option<Vec<u8>> {
+    if logistics_packager::is_package_machine(take.state) {
+        return logistics_packager::extract_item(take);
+    }
     if toolbox::is_toolbox(take.state) {
         return toolbox::extract(take);
     }
