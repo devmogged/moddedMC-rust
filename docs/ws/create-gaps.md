@@ -81,6 +81,8 @@ Max Enchanting Cost reads the enchanting table's two bookshelf rings, requires a
 
 Boiler Status reads live tank-controller size, water supply and heat levels from any member of the tank. The fresh/restart board scenario verifies the four-line idle status, separate label and wide pixel sections, heat changes and insufficient-space fallback. Sign bar components and active/passive level formatting are unit-covered; actual client glyphs, localized text and lectern book targets remain pending.
 
+Current Floor reads the last visited elevator contact's short name. The elevator initializes default floor numbers using the release naming rules and broadcasts intermediate and destination floors to all contacts, immediately refreshing attached display links. Fresh/restart scenario verifies a three-floor column, up/down travel and sign output. The elevator's custom floor-name editor and discovery of contacts added to an already assembled column remain separate elevator parity gaps.
+
 Only the base orange Nixie Tube is registered as `nixie_tube` in the release; the generated
 `orange_nixie_tube` resource does not represent a separate registered block. All colored toolboxes
 have their own block item. The release's data and original asset JAR remain the authority.

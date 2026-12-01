@@ -395,6 +395,9 @@ fn source_id(world: World<'_>, states: &StateIds, pos: Pos) -> Option<&'static s
     if desc.split('[').next() == Some("minecraft:enchanting_table") {
         return Some("create:enchant_power");
     }
+    if desc.split('[').next() == Some("create:elevator_contact") {
+        return Some("create:current_floor");
+    }
     None
 }
 
@@ -410,6 +413,7 @@ fn source_choices(source: &str) -> &'static [SourceChoice] {
         "create:item_names" => &[("create:item_names", 0, "Combine Item Names")],
         "create:enchant_power" => &[("create:enchant_power", 0, "Max Enchanting Cost")],
         "create:boiler" => &[("create:boiler", 0, "Boiler Status")],
+        "create:current_floor" => &[("create:current_floor", 0, "Current Floor")],
         "create:fill_level" => &[
             ("create:fill_level", 0, "Fill Level - Percent"),
             ("create:fill_level", 1, "Fill Level - Progress Bar"),
@@ -897,6 +901,14 @@ fn source_text(
             serde_json::to_string(&enchanting_cost(world, pos)?.to_string()).ok()?,
             label(source),
         ),
+        "create:current_floor" => {
+            let fields = fastnbt::from_bytes::<Compound>(&world.entity(pos)?).ok()?;
+            let name = match fields.get("LastReportedCurrentFloor") {
+                Some(Value::String(name)) => name.as_str(),
+                _ => "",
+            };
+            serde_json::to_string(name).ok()
+        }
         "create:fill_level" => {
             let level = kinetics.threshold_switches.get(&pos)?.fill_level();
             let (columns, scale) = progress_width(world, states, dest);
@@ -1204,6 +1216,19 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
     });
 }
 impl Active {
+    pub(crate) fn notify_source(&mut self, world: World<'_>, states: &StateIds, source: Pos) {
+        for direction in 0..6 {
+            let pos = shift(source, direction);
+            if states
+                .display_links
+                .get(&read(world, pos))
+                .is_some_and(|link| link.facing == direction)
+            {
+                self.dirty.insert(pos);
+            }
+        }
+    }
+
     pub(crate) fn event(&mut self, states: &StateIds, event: &ContentEvent) {
         if event.reason == content::UNLOADED || !states.display_links.contains_key(&event.state) {
             self.links.remove(&event.position);
