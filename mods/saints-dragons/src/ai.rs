@@ -360,49 +360,64 @@ fn ground_wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             for _ in 0..attempts {
                 let mut best: Option<([f64; 3], u8)> = None;
                 for _ in 0..10 {
-                let mut target = [
-                    (view.position[0] + offset(WANDER_HORIZONTAL)).floor() + 0.5,
-                    (view.position[1] + offset(WANDER_VERTICAL)).floor(),
-                    (view.position[2] + offset(WANDER_HORIZONTAL)).floor() + 0.5,
-                ];
-                for _ in 0..=WANDER_VERTICAL {
+                    let mut target = [
+                        (view.position[0] + offset(WANDER_HORIZONTAL)).floor() + 0.5,
+                        (view.position[1] + offset(WANDER_VERTICAL)).floor(),
+                        (view.position[2] + offset(WANDER_HORIZONTAL)).floor() + 0.5,
+                    ];
+                    for _ in 0..=WANDER_VERTICAL {
+                        let pos = crate::flight::cell(target);
+                        if world.block_solid(pos) != Some(true) {
+                            break;
+                        }
+                        target[1] += 1.0;
+                    }
                     let pos = crate::flight::cell(target);
-                    if world.block_solid(pos) != Some(true) {
-                        break;
+                    let below = moddedmc_api::Pos {
+                        y: pos.y - 1,
+                        ..pos
+                    };
+                    if world.face_sturdy(below, 1)
+                        && world.fluid_id(pos).as_deref() == Some("minecraft:empty")
+                        && crate::roost::allows_wander_target(world, mob, target)
+                        && crate::flight_route::box_clear(
+                            world,
+                            mob,
+                            body,
+                            view.position,
+                            crate::flight::offset(target, view.position),
+                        )
+                    {
+                        // TamableAnimal inherits Animal's grass/brightness preference.
+                        let mut state = [0];
+                        let grass = world.read(&[below], &mut state)
+                            && crate::CONTENT
+                                .get()
+                                .and_then(|c| c.describe_state(state[0]))
+                                .is_some_and(|name| {
+                                    name == "minecraft:grass_block"
+                                        || name.starts_with("minecraft:grass_block[")
+                                });
+                        let score = if grass {
+                            255
+                        } else {
+                            world.raw_brightness(pos, 0).unwrap_or(0)
+                        };
+                        if best.is_none_or(|(_, old)| score > old) {
+                            best = Some((target, score));
+                        }
                     }
-                    target[1] += 1.0;
-                }
-                let pos = crate::flight::cell(target);
-                let below = moddedmc_api::Pos {
-                    y: pos.y - 1,
-                    ..pos
-                };
-                if world.face_sturdy(below, 1)
-                    && world.fluid_id(pos).as_deref() == Some("minecraft:empty")
-                    && crate::roost::allows_wander_target(world, mob, target)
-                    && crate::flight_route::box_clear(
-                        world,
-                        mob,
-                        body,
-                        view.position,
-                        crate::flight::offset(target, view.position),
-                    )
-                {
-                    // TamableAnimal inherits Animal's grass/brightness preference.
-                    let mut state = [0];
-                    let grass = world.read(&[below], &mut state)
-                        && crate::CONTENT.get().and_then(|c| c.describe_state(state[0]))
-                            .is_some_and(|name| name == "minecraft:grass_block" || name.starts_with("minecraft:grass_block["));
-                    let score = if grass { 255 } else { world.raw_brightness(pos, 0).unwrap_or(0) };
-                    if best.is_none_or(|(_, old)| score > old) {
-                        best = Some((target, score));
-                    }
-                }
                 }
                 if let Some((target, _)) = best
                     && crate::roost::allows_wander_target(world, mob, target)
                 {
-                    targets.insert(mob.id(), WanderTarget { position: target, started: 0 });
+                    targets.insert(
+                        mob.id(),
+                        WanderTarget {
+                            position: target,
+                            started: 0,
+                        },
+                    );
                     return true;
                 }
             }
@@ -411,9 +426,10 @@ fn ground_wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         goal_phase::CONTINUE => targets.get(&mob.id()).is_some_and(|target| {
             // The host accepts a navigation request before the path is computed.
             moddedmc_api::tick_count().saturating_sub(target.started) < 5
-                || (ai.navigating(mob) && mob.navigation_state().is_none_or(|state| {
-                    !state.stuck && state.path_found && state.can_reach && !state.done
-                }))
+                || (ai.navigating(mob)
+                    && mob.navigation_state().is_none_or(|state| {
+                        !state.stuck && state.path_found && state.can_reach && !state.done
+                    }))
         }),
         goal_phase::START => {
             if let Some(target) = targets.get_mut(&mob.id()) {
@@ -448,8 +464,22 @@ mod tests {
             (DEPARTED, Look::default()),
             (ACTIVE, Look::default()),
         ]));
-        *WANDER_TARGETS.lock().unwrap() =
-            Some(HashMap::from([(DEPARTED, WanderTarget { position: [1.0; 3], started: 200 }), (ACTIVE, WanderTarget { position: [2.0; 3], started: 599 })]));
+        *WANDER_TARGETS.lock().unwrap() = Some(HashMap::from([
+            (
+                DEPARTED,
+                WanderTarget {
+                    position: [1.0; 3],
+                    started: 200,
+                },
+            ),
+            (
+                ACTIVE,
+                WanderTarget {
+                    position: [2.0; 3],
+                    started: 599,
+                },
+            ),
+        ]));
 
         sweep(599);
         assert!(seen(DEPARTED));

@@ -105,7 +105,9 @@ fn sleep_suppressed(all: &mut HashMap<i32, u64>, id: i32, now: u64, owner_bed: b
 
 fn species_sleep_blocked(mob: Entity<'_>, name: &str) -> bool {
     match name {
-        "cindervane" => crate::combat::fire_active(mob) || crate::combat::active_attack(mob).is_some(),
+        "cindervane" => {
+            crate::combat::fire_active(mob) || crate::combat::active_attack(mob).is_some()
+        }
         "varasuchus" => crate::combat_varasuchus::sleep_blocked(mob),
         "volitans" => crate::combat_volitans::sleep_blocked(mob),
         _ => false,
@@ -859,7 +861,8 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             // lava, rather than the fluid at the center of the dragon's feet.
             let unsafe_fluid = mob.water_contact().is_none_or(|(wet, _, lava)| wet || lava);
             let rested = Pressure::read(mob).is_some_and(|p| p.value <= RESTED_PRESSURE);
-            if state.clip(now).is_some() && (target || ability || unsafe_fluid || !is_night || rested)
+            if state.clip(now).is_some()
+                && (target || ability || unsafe_fluid || !is_night || rested)
             {
                 state.wake(now, unsafe_fluid && !target);
                 if target || unsafe_fluid {
@@ -978,9 +981,9 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let remaining =
                 flight::length_squared(flight::offset(view.position, destination)).sqrt();
             if let Some((started, initial)) = state.ground_attempt {
-                let failed = mob.navigation_state().is_some_and(|nav| {
-                    nav.stuck || (nav.path_found && !nav.can_reach)
-                });
+                let failed = mob
+                    .navigation_state()
+                    .is_some_and(|nav| nav.stuck || (nav.path_found && !nav.can_reach));
                 if (failed || !ai.navigating(mob)) && now.saturating_sub(started) >= 5 {
                     state.ground_attempt = None;
                     if failed || initial - remaining < 2.0 {

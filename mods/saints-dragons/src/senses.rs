@@ -421,7 +421,9 @@ fn projectile_source(
     };
     entities
         .with_entity(world, owner, |e| {
-            let living = e.view().is_some_and(|view| view.kind & moddedmc_api::entities::ENTITY_LIVING != 0);
+            let living = e
+                .view()
+                .is_some_and(|view| view.kind & moddedmc_api::entities::ENTITY_LIVING != 0);
             if owner == mob.id()
                 || mob.has_indirect_passenger(owner)
                 || e.has_indirect_passenger(mob.id())
@@ -442,13 +444,19 @@ fn projectile_source(
                 if e.as_player().is_some()
                     && !taming::is_tamed(mob)
                     && !crate::dragon_config::aggressive_wild(species)
-                    && !mobs.last_hurt_by_mob(mob).is_some_and(|(id, _)| id == owner)
+                    && !mobs
+                        .last_hurt_by_mob(mob)
+                        .is_some_and(|(id, _)| id == owner)
                     && MOB_AI.get().and_then(|ai| ai.target(mob)) != Some(owner)
                 {
                     return None;
                 }
             }
-            Some((living && recognizes(mob, e)).then(|| mobs.uuid(e)).flatten())
+            Some(
+                (living && recognizes(mob, e))
+                    .then(|| mobs.uuid(e))
+                    .flatten(),
+            )
         })
         .unwrap_or(Some(None))
 }
@@ -1232,7 +1240,9 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             let Some((sound, loudness, investigate)) = Sound::read(&event.kind) else {
                 continue;
             };
-            let age = world.game_time().map_or(0, |time| time.saturating_sub(event.tick).max(0) as u64);
+            let age = world
+                .game_time()
+                .map_or(0, |time| time.saturating_sub(event.tick).max(0) as u64);
             if age >= sound.memory_ticks() {
                 continue;
             }
@@ -1302,9 +1312,9 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                 continue;
             }
             let ambient_accepted = memory(mob.id(), |m| {
-                if m.heard
-                    .is_some_and(|(at, _, old)| observed < at || (observed.saturating_sub(at) < 10 && old > c))
-                {
+                if m.heard.is_some_and(|(at, _, old)| {
+                    observed < at || (observed.saturating_sub(at) < 10 && old > c)
+                }) {
                     return false;
                 }
                 m.heard = Some((observed, expires, c));
@@ -1398,15 +1408,20 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                             .is_some_and(|(source, until)| source == uuid && now < until)
                     })
             });
-            let multiplier = if ambient_accepted { memory(mob.id(), |m| {
-                m.familiarity(
-                    source_uuid,
-                    observed,
-                    matches!(sound, Sound::Step | Sound::Splash | Sound::Impact),
-                    threatening,
-                )
-            }) } else { 1.0 };
-            let disturbed = ambient_accepted && sleeping
+            let multiplier = if ambient_accepted {
+                memory(mob.id(), |m| {
+                    m.familiarity(
+                        source_uuid,
+                        observed,
+                        matches!(sound, Sound::Step | Sound::Splash | Sound::Impact),
+                        threatening,
+                    )
+                })
+            } else {
+                1.0
+            };
+            let disturbed = ambient_accepted
+                && sleeping
                 && !alert
                 && memory(mob.id(), |m| {
                     let amount = sound.disturbance(c, wet) * multiplier;
@@ -1432,29 +1447,39 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                 if ambient_accepted {
                     m.remember_attention(sound, source_uuid, at, c, threatening, observed);
                 }
-                if remembered_origin { return; }
-                let target_source = source.filter(|(id, _)| ai_api.target(mob) == Some(*id)).and(source_uuid);
+                if remembered_origin {
+                    return;
+                }
+                let target_source = source
+                    .filter(|(id, _)| ai_api.target(mob) == Some(*id))
+                    .and(source_uuid);
                 let target_accepted = target_source.is_some_and(|uuid| {
-                    if m.heard_target.is_some_and(|(old_uuid, time, _, old)| old_uuid == uuid
-                        && (observed < time || (observed.saturating_sub(time) < 10 && old > c))) {
+                    if m.heard_target.is_some_and(|(old_uuid, time, _, old)| {
+                        old_uuid == uuid
+                            && (observed < time || (observed.saturating_sub(time) < 10 && old > c))
+                    }) {
                         return false;
                     }
                     m.heard_target = Some((uuid, observed, expires, c));
                     true
                 });
-                if let Some(track) = m
-                    .track
-                    .as_mut()
-                    .filter(|t| target_accepted && t.source == target_source && observed > t.observed)
-                {
+                if let Some(track) = m.track.as_mut().filter(|t| {
+                    target_accepted && t.source == target_source && observed > t.observed
+                }) {
                     track.at = at;
                     track.confidence = (track.confidence * 0.65).max(c);
                     track.observed = observed;
                     track.expires = track.expires.max(expires);
                 } else if target_accepted && m.track.is_none_or(|t| t.source != target_source) {
                     m.track = Some(Track {
-                        source: target_source, at, kind: Some(sound), observed, expires,
-                        confidence: c, hostile: true, assess_until: now,
+                        source: target_source,
+                        at,
+                        kind: Some(sound),
+                        observed,
+                        expires,
+                        confidence: c,
+                        hostile: true,
+                        assess_until: now,
                     });
                 } else if investigate
                     && c >= 0.15
@@ -1463,15 +1488,15 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                     && !(sound == Sound::Block && source_uuid.is_none())
                 {
                     m.remember_track(Track {
-                            source: source_uuid,
-                            at,
-                            kind: Some(sound),
-                            observed,
-                            expires: observed + investigation_ttl(mob, at),
-                            confidence: c,
-                            hostile,
-                            assess_until: now,
-                        });
+                        source: source_uuid,
+                        at,
+                        kind: Some(sound),
+                        observed,
+                        expires: observed + investigation_ttl(mob, at),
+                        confidence: c,
+                        hostile,
+                        assess_until: now,
+                    });
                 }
             });
         }
@@ -1503,10 +1528,14 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         } else if observation.is_some_and(|(uuid, _, _)| {
             memory(mob.id(), |m| {
                 m.track.is_some_and(|t| t.hostile && t.source == Some(uuid))
-                    && !m.last_sight.is_some_and(|(seen, tick)| seen == uuid && now.saturating_sub(tick) < 8)
+                    && !m
+                        .last_sight
+                        .is_some_and(|(seen, tick)| seen == uuid && now.saturating_sub(tick) < 8)
             })
         }) && entities.with_entity(world, id, |target| {
-            target.perception_state().is_some_and(|state| state.invisible)
+            target
+                .perception_state()
+                .is_some_and(|state| state.invisible)
                 || occluded(world, mob, target)
         }) == Some(true)
         {
@@ -1934,8 +1963,11 @@ fn rescue_eligible(world: World<'_>, mob: Entity<'_>) -> bool {
         && !mob.water_contact().is_some_and(|(wet, _, _)| wet)
         && !blocked
         && mob.view().is_some_and(|v| {
-            if v.on_ground { crate::combat::air::takeoff_clear(world, mob, v) }
-            else { flight::active(mob.id()) }
+            if v.on_ground {
+                crate::combat::air::takeoff_clear(world, mob, v)
+            } else {
+                flight::active(mob.id())
+            }
         })
 }
 

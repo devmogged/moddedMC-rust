@@ -155,6 +155,8 @@ impl Cart {
         [-radians.sin() * distance, 0.0, radians.cos() * distance]
     }
 
+    // The cart damage transition is exercised independently until the live hook is wired.
+    #[cfg(test)]
     pub fn damage(&mut self, amount: f32) -> bool {
         if !amount.is_finite() || amount <= 0.0 || self.health <= 0.0 {
             return false;
@@ -395,12 +397,14 @@ impl Machine {
         }
     }
 
+    #[cfg(test)]
     pub fn encode(&self) -> Option<Vec<u8>> {
         self.validate()
             .then(|| serde_json::to_vec(self).ok())
             .flatten()
     }
 
+    #[cfg(test)]
     pub fn decode(bytes: &[u8]) -> Option<Self> {
         if bytes.is_empty() || bytes.len() > 4096 {
             return None;
@@ -456,6 +460,7 @@ impl Machine {
 
     /// Advances one authoritative server tick. The returned shots are emitted
     /// only after the machine state reaches its firing transition.
+    #[cfg(test)]
     pub fn tick(&mut self, trigger: bool, origin: [f64; 3], shooter: [u8; 16]) -> Vec<Shot> {
         self.tick_with_input(Some(trigger), origin, shooter)
     }
@@ -563,21 +568,22 @@ impl Machine {
                         *phase = BallistaPhase::Loaded;
                         self.revision = self.revision.saturating_add(1);
                     }
-                } else if trigger && *phase == BallistaPhase::ProjectileLoaded {
-                    if let Some(ammo) = ammunition.take() {
-                        *phase = BallistaPhase::Unloaded;
-                        self.revision = self.revision.saturating_add(1);
-                        self.cooldown = 10;
-                        return make_shots(
-                            ammo,
-                            shooter,
-                            self.owner,
-                            origin,
-                            self.yaw,
-                            self.pitch,
-                            BALLISTA_SPEED,
-                        );
-                    }
+                } else if trigger
+                    && *phase == BallistaPhase::ProjectileLoaded
+                    && let Some(ammo) = ammunition.take()
+                {
+                    *phase = BallistaPhase::Unloaded;
+                    self.revision = self.revision.saturating_add(1);
+                    self.cooldown = 10;
+                    return make_shots(
+                        ammo,
+                        shooter,
+                        self.owner,
+                        origin,
+                        self.yaw,
+                        self.pitch,
+                        BALLISTA_SPEED,
+                    );
                 }
             }
         }
@@ -593,6 +599,7 @@ impl Machine {
         true
     }
 
+    #[cfg(test)]
     pub fn set_range(&mut self, range: f32) -> bool {
         let Weapon::Catapult { range: current, .. } = &mut self.weapon else {
             return false;
@@ -727,12 +734,14 @@ impl Projectile {
             })
     }
 
+    #[cfg(test)]
     pub fn encode(&self) -> Option<Vec<u8>> {
         self.validate()
             .then(|| serde_json::to_vec(self).ok())
             .flatten()
     }
 
+    #[cfg(test)]
     pub fn decode(bytes: &[u8]) -> Option<Self> {
         if bytes.is_empty() || bytes.len() > 16 * 1024 {
             return None;
@@ -1268,6 +1277,22 @@ mod tests {
         assert_eq!(machine.health, 162.0);
         assert!(Machine::decode(&[0xff]).is_none());
         assert!(Machine::new(WeaponKind::Ballista, [0; 16], 0.0).is_none());
+    }
+
+    #[test]
+    fn cart_damage_rejects_invalid_input_and_advances_revision() {
+        let mut cart = Cart::new(CartKind::Transport, OWNER, 0.0).unwrap();
+        let revision = cart.revision;
+        assert!(!cart.damage(f32::NAN));
+        assert!(!cart.damage(-1.0));
+        assert_eq!(cart.revision, revision);
+        assert!(!cart.damage(50.0));
+        assert_eq!(cart.health, 150.0);
+        assert_eq!(cart.revision, revision + 1);
+        assert!(cart.damage(150.0));
+        assert_eq!(cart.health, 0.0);
+        assert!(!cart.damage(1.0));
+        assert_eq!(cart.revision, revision + 2);
     }
 
     #[test]

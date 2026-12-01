@@ -945,8 +945,8 @@ fn bite_tick(world: World<'_>, mob: Entity<'_>, now: u64) {
         else {
             return;
         };
-        let damage = crate::dragon_config::damage("nulljaw", "bite", 8.0)
-            * hunger::melee_multiplier(mob);
+        let damage =
+            crate::dragon_config::damage("nulljaw", "bite", 8.0) * hunger::melee_multiplier(mob);
         let (ids, direct) = match bite_victims(
             MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty()),
             ai.target(mob),

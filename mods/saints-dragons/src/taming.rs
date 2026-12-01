@@ -359,9 +359,9 @@ pub fn configure_seats(mob: Entity<'_>, kind: &str, grabbed: bool) {
         // dragon's bounding box top + 0.75. The ABI supplies fixed local
         // offsets, so handedness, pose and yaw-dependent width normalization
         // remain host-side limitations.
-        let (width, min_y, max_y) = mob
-            .body()
-            .map_or((3.4, 0.0, 5.0), |b| (b.max[0] - b.min[0], b.min[1], b.max[1]));
+        let (width, min_y, max_y) = mob.body().map_or((3.4, 0.0, 5.0), |b| {
+            (b.max[0] - b.min[0], b.min[1], b.max[1])
+        });
         candidates.extend(ground_dismount_candidates(width, min_y, max_y));
     } else {
         let nulljaw = kind == "saintsdragons:nulljaw";
@@ -431,9 +431,7 @@ pub fn held_item(click: &UseMob<'_>) -> Option<String> {
 }
 
 fn apply_creative_meal(click: &UseMob<'_>) -> UseResult {
-    let (Some(player), Some(mob), Some(mobs)) =
-        (click.player, click.mob, MOBS.get())
-    else {
+    let (Some(player), Some(mob), Some(mobs)) = (click.player, click.mob, MOBS.get()) else {
         return UseResult::Pass;
     };
     if !click.creative {

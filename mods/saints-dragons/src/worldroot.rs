@@ -317,7 +317,10 @@ mod tests {
             "nulljaw",
             "atroxiia",
         ];
-        for tool in TOOLS.iter().filter(|tool| tool.path.starts_with("worldroot_")) {
+        for tool in TOOLS
+            .iter()
+            .filter(|tool| tool.path.starts_with("worldroot_"))
+        {
             let item = format!("saintsdragons:{}", tool.path);
             for dragon in dragons {
                 assert_eq!(
@@ -344,7 +347,10 @@ mod tests {
                 melee_damage(BLOOD_TEMPEST_KATANA, &kind, damage),
                 if dragon == "raevyx" { 24.0 } else { damage },
             );
-            assert_eq!(melee_damage("minecraft:diamond_sword", &kind, damage), damage);
+            assert_eq!(
+                melee_damage("minecraft:diamond_sword", &kind, damage),
+                damage
+            );
         }
     }
 
