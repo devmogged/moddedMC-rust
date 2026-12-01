@@ -93,6 +93,8 @@ Komodo spit is produced after 24,000–35,999 loaded adult ticks, with saved pro
 
 Warped toad now uses release prey tags, retaliation, an eight-block sight-gated tongue extension, UUID-bound retraction and damage. The source animation timing is driven by world time on the goal cadence. Exact per-tick movement, jumping, mosquito shrink visuals, taming and swimming remain. Coordinator should run `am-warped-toad-tongue`.
 
+The resumed slice adds exact loaded-adult Komodo spit timing, logical Komodo taming, saddle/command state and solitary or pair breeding; anaconda food clears aggression, saves the 3600–7199-tick passive timer and supports pair breeding; warped toad and tarantula hawk use their released taming probabilities, food predicates, healing and owner commands. Adult collision dimensions and the released temptation tags/speeds are registered. Juvenile toads require ageable custom frog-carrier support; hawk breeding requires the implanted-spider and bury lifecycle, and hawk sneak-use requires transactional equipment transfer. Anaconda player aggression/Komodo poison require authoritative difficulty; swallowing, shedding, multipart collision and the bone serpent's full attack/swim behavior require the remaining host work. Client pose dimensions, exact breeding credit and visual/audio parity remain unverified.
+
 - Creatures: `anaconda`, `komodo_dragon`, `warped_toad`, `tarantula_hawk`, `bone_serpent`.
 - Supporting entity types: `anaconda_part`, `bone_serpent_part`.
 - Standalone items: `bone_serpent_tooth`, `komodo_spit`, `komodo_spit_bottle`, `poison_bottle`, `tarantula_hawk_wing_fragment`, `tarantula_hawk_wing`, `tarantula_hawk_elytra`, `shed_snake_skin`.

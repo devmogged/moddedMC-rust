@@ -125,6 +125,10 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         ("alexsmobs:cockroach", 3),
         ("alexsmobs:leafcutter_ant", 3),
         (super::pack6a::ENDERGRADE, 3),
+        (super::pack5::ANACONDA, 4),
+        (super::pack5::KOMODO, 5),
+        (super::pack5::TOAD, 4),
+        (super::pack5::HAWK, 7),
     ] {
         ai.add_goal(
             reg,
@@ -153,6 +157,14 @@ fn food_tags(kind: &str) -> &'static [&'static str] {
         "alexsmobs:emu" => &["alexsmobs:emu_breedables"],
         "alexsmobs:capuchin_monkey" => &["alexsmobs:capuchin_monkey_tameables"],
         super::pack6a::ENDERGRADE => &["alexsmobs:endergrade_breedables"],
+        super::pack5::ANACONDA => &["alexsmobs:anaconda_foodstuffs"],
+        super::pack5::KOMODO => &["alexsmobs:komodo_dragon_tameables"],
+        super::pack5::TOAD => &["alexsmobs:warped_toad_foodstuffs"],
+        super::pack5::HAWK => &[
+            "alexsmobs:tarantula_hawk_breedables",
+            "alexsmobs:tarantula_hawk_tameables",
+            "alexsmobs:tarantula_hawk_foodstuffs",
+        ],
         _ => &[],
     }
 }
@@ -160,7 +172,8 @@ fn food_tags(kind: &str) -> &'static [&'static str] {
 fn speed(kind: &str) -> f64 {
     match kind {
         "alexsmobs:elephant" | "alexsmobs:hummingbird" | "alexsmobs:cockroach" => 1.,
-        "alexsmobs:fly" => 1.25,
+        "alexsmobs:fly" | super::pack5::ANACONDA => 1.25,
+        super::pack5::TOAD => 1.,
         "alexsmobs:kangaroo" => 1.2,
         _ => 1.1,
     }
@@ -281,6 +294,9 @@ fn nearest(world: World<'_>, mob: Entity<'_>) -> Option<Target> {
         return None;
     }
     let food = food_tags(kind);
+    if food.is_empty() || (kind == super::pack5::KOMODO && super::pack5::is_tamed(mob)) {
+        return None;
+    }
     let origin = mob.view()?.position;
     entities
         .players(world)
@@ -481,6 +497,20 @@ mod tests {
         assert!(!base.scared(moved, [8., 0., 0.]));
         assert!(!base.scared(ScareSample { yaw: 5., ..base }, [1., 0., 0.]));
         assert!(base.scared(ScareSample { pitch: 5.1, ..base }, [1., 0., 0.]));
+    }
+
+    #[test]
+    fn release_temptation_tags_include_all_hawk_food_types() {
+        assert_eq!(
+            food_tags(super::super::GAZELLE),
+            &["alexsmobs:gazelle_breedables"]
+        );
+        assert_eq!(
+            food_tags(super::super::desert::ROADRUNNER),
+            &["alexsmobs:roadrunner_breedables"]
+        );
+        assert_eq!(food_tags(super::super::pack5::HAWK).len(), 3);
+        assert!(food_tags(super::super::desert::RATTLESNAKE).is_empty());
     }
 
     #[test]
