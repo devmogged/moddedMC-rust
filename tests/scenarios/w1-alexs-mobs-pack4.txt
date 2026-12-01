@@ -62,6 +62,19 @@ await 15 Modified entity data
 cmd damage @e[tag=pack4_4,limit=1] 100 minecraft:generic
 await 15 Applied 100 damage
 await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,x=1033.5,y=105,z=1033.5,distance=..4,nbt={Item:{id:"alexsmobs:maraca",count:1}}]
+cmd execute in minecraft:the_nether run forceload add 512 512
+await-cmd 15 ^Test passed && execute in minecraft:the_nether if loaded 515 111 515
+cmd execute in minecraft:the_nether run fill 512 110 512 519 110 519 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd execute in minecraft:the_nether run fill 512 111 512 519 117 519 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd execute in minecraft:the_nether run tp tester 515.5 111 515.5
+cmd execute in minecraft:the_nether run alexsmobs fly 515 111 515
+await 15 Fly spawned:
+cmd execute in minecraft:the_nether run tag @e[x=515.5,y=111,z=515.5,distance=..4,nbt={data:{moddedmc:{mob:"alexsmobs:fly"}}},limit=1] add converting_fly
+await 15 Added tag 'converting_fly'
+await-cmd 40 ^Test passed && execute in minecraft:the_nether if entity @e[x=515.5,y=111,z=515.5,distance=..32,nbt={data:{moddedmc:{mob:"alexsmobs:crimson_mosquito"},"alexsmobs:crimson_mosquito":{IsFromFly:1b}}}]
+await-cmd 10 ^Test passed && execute in minecraft:the_nether unless entity @e[tag=converting_fly]
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop

@@ -11,7 +11,10 @@ use moddedmc_api::{
 };
 
 pub const ROACH_TICK: u64 = 11;
+pub const FLY_TICK: u64 = 12;
 const ROACH: &str = "alexsmobs:cockroach";
+const FLY: &str = "alexsmobs:fly";
+const MOSQUITO: &str = "alexsmobs:crimson_mosquito";
 
 type Species = (
     &'static str,
@@ -103,6 +106,15 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         &Goal {
             kind: ROACH,
             key: ROACH_TICK,
+            priority: 0,
+            controls: 0,
+        },
+    )?;
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: FLY,
+            key: FLY_TICK,
             priority: 0,
             controls: 0,
         },
@@ -258,6 +270,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
         WorldExtension::WeatherState,
         WorldExtension::BlockSolid,
         WorldExtension::MonsterSpawnDark,
+        WorldExtension::Dimension,
     ] {
         content.require_extension(extension)?;
     }
@@ -268,6 +281,69 @@ fn roach_state(mob: Entity<'_>) -> super::MobNbt {
     mob.data(ROACH)
         .and_then(|bytes| fastnbt::from_bytes(&bytes).ok())
         .unwrap_or_default()
+}
+
+// EntityFly.tick: conversionTime advances only in the Nether and does not
+// reset when a fly returns to another dimension.
+fn conversion_tick(elapsed: i32, nether: bool) -> (i32, bool) {
+    let elapsed = if nether {
+        elapsed.saturating_add(1)
+    } else {
+        elapsed
+    };
+    (elapsed, nether && elapsed > 300)
+}
+
+pub fn fly_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    use fastnbt::Value;
+    if phase != goal_phase::TICK {
+        return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
+    }
+    let (Ok(mobs), Ok(entities), Some(view)) = (mobs::require(), entities::require(), mob.view())
+    else {
+        return false;
+    };
+    if mob.flags() & entities::ENTITY_ALIVE == 0 {
+        return false;
+    }
+    let nether = world.dimension_id() == Some("minecraft:the_nether");
+    if nether || mobs.is_in_love(mob) == Some(true) {
+        mobs.make_persistent(mob);
+    }
+    let mut state = mob
+        .data(FLY)
+        .and_then(|bytes| fastnbt::from_bytes::<super::MobNbt>(&bytes).ok())
+        .unwrap_or_default();
+    let elapsed = match state.get("ConversionTime") {
+        Some(Value::Int(n)) => *n,
+        _ => 0,
+    };
+    let (next, due) = conversion_tick(elapsed, nether);
+    // shortcut: no transient per-entity mod storage; this timer survives saves
+    // unlike the Java field. A selector tick also pauses when NoAI is set.
+    if next != elapsed {
+        state.insert("ConversionTime".into(), Value::Int(next));
+        if !fastnbt::to_bytes(&state).is_ok_and(|bytes| mob.set_data(FLY, &bytes)) {
+            return false;
+        }
+    }
+    if due {
+        let converted = super::MobNbt::from([
+            ("IsFromFly".into(), Value::Byte(1)),
+            ("Shrinking".into(), Value::Byte(0)),
+            ("MosquitoScale".into(), Value::Float(0.2)),
+        ]);
+        if let Ok(bytes) = fastnbt::to_bytes(&converted)
+            && let Some(id) = mobs.spawn(world, MOSQUITO, view.position)
+        {
+            entities.with_entity(world, id, |mosquito| {
+                if !mosquito.set_data(MOSQUITO, &bytes) || !mob.discard() {
+                    mosquito.discard();
+                }
+            });
+        }
+    }
+    false
 }
 
 fn flag(state: &super::MobNbt, key: &str) -> bool {
@@ -456,62 +532,6 @@ fn select_loot(_: World<'_>, mob: Entity<'_>) {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use fastnbt::Value;
-
-    #[test]
-    fn adult_egg_timer_pauses_for_babies_and_preserves_due_egg() {
-        let mut state = super::super::MobNbt::from([("EggTime".into(), Value::Int(2))]);
-        assert!(!egg_due(&mut state, false));
-        assert_eq!(state.get("EggTime"), Some(&Value::Int(2)));
-        assert!(!egg_due(&mut state, true));
-        assert!(egg_due(&mut state, true));
-        assert!(egg_due(&mut state, true));
-        assert!((24000..48000).contains(&next_egg()));
-    }
-
-    #[test]
-    fn conditional_death_tables_match_release_states() {
-        let mut state = super::super::MobNbt::new();
-        assert_eq!(
-            conditional_table("alexsmobs:crimson_mosquito", &state),
-            None
-        );
-        state.insert("BloodLevel".into(), Value::Int(1));
-        assert_eq!(
-            conditional_table("alexsmobs:crimson_mosquito", &state),
-            Some("alexsmobs:entities/crimson_mosquito_full")
-        );
-        state.insert("IsFromFly".into(), Value::Byte(1));
-        assert_eq!(
-            conditional_table("alexsmobs:crimson_mosquito", &state),
-            Some("alexsmobs:entities/crimson_mosquito_fly_full")
-        );
-        state.insert("BloodLevel".into(), Value::Int(0));
-        assert_eq!(
-            conditional_table("alexsmobs:crimson_mosquito", &state),
-            Some("alexsmobs:entities/crimson_mosquito_fly")
-        );
-        state.insert("Maracas".into(), Value::Byte(1));
-        assert_eq!(
-            conditional_table("alexsmobs:cockroach", &state),
-            Some("alexsmobs:entities/cockroach_maracas")
-        );
-        state.insert("Headless".into(), Value::Byte(1));
-        assert_eq!(
-            conditional_table("alexsmobs:cockroach", &state),
-            Some("alexsmobs:entities/cockroach_maracas_headless")
-        );
-        state.insert("Queen".into(), Value::Byte(1));
-        assert_eq!(
-            conditional_table("alexsmobs:leafcutter_ant", &state),
-            Some("alexsmobs:entities/leafcutter_ant_queen")
-        );
-    }
-}
-
 fn interact(click: &mut UseMob<'_>) -> UseResult {
     let (Some(mob), Ok(mobs)) = (click.mob, mobs::require()) else {
         return UseResult::Pass;
@@ -685,4 +705,68 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> Option<bool> {
         }
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fastnbt::Value;
+
+    #[test]
+    fn fly_converts_on_nether_tick_301_and_pauses_outside() {
+        assert_eq!(conversion_tick(299, true), (300, false));
+        assert_eq!(conversion_tick(300, false), (300, false));
+        assert_eq!(conversion_tick(300, true), (301, true));
+        assert_eq!(conversion_tick(301, false), (301, false));
+    }
+
+    #[test]
+    fn adult_egg_timer_pauses_for_babies_and_preserves_due_egg() {
+        let mut state = super::super::MobNbt::from([("EggTime".into(), Value::Int(2))]);
+        assert!(!egg_due(&mut state, false));
+        assert_eq!(state.get("EggTime"), Some(&Value::Int(2)));
+        assert!(!egg_due(&mut state, true));
+        assert!(egg_due(&mut state, true));
+        assert!(egg_due(&mut state, true));
+        assert!((24000..48000).contains(&next_egg()));
+    }
+
+    #[test]
+    fn conditional_death_tables_match_release_states() {
+        let mut state = super::super::MobNbt::new();
+        assert_eq!(
+            conditional_table("alexsmobs:crimson_mosquito", &state),
+            None
+        );
+        state.insert("BloodLevel".into(), Value::Int(1));
+        assert_eq!(
+            conditional_table("alexsmobs:crimson_mosquito", &state),
+            Some("alexsmobs:entities/crimson_mosquito_full")
+        );
+        state.insert("IsFromFly".into(), Value::Byte(1));
+        assert_eq!(
+            conditional_table("alexsmobs:crimson_mosquito", &state),
+            Some("alexsmobs:entities/crimson_mosquito_fly_full")
+        );
+        state.insert("BloodLevel".into(), Value::Int(0));
+        assert_eq!(
+            conditional_table("alexsmobs:crimson_mosquito", &state),
+            Some("alexsmobs:entities/crimson_mosquito_fly")
+        );
+        state.insert("Maracas".into(), Value::Byte(1));
+        assert_eq!(
+            conditional_table("alexsmobs:cockroach", &state),
+            Some("alexsmobs:entities/cockroach_maracas")
+        );
+        state.insert("Headless".into(), Value::Byte(1));
+        assert_eq!(
+            conditional_table("alexsmobs:cockroach", &state),
+            Some("alexsmobs:entities/cockroach_maracas_headless")
+        );
+        state.insert("Queen".into(), Value::Byte(1));
+        assert_eq!(
+            conditional_table("alexsmobs:leafcutter_ant", &state),
+            Some("alexsmobs:entities/leafcutter_ant_queen")
+        );
+    }
 }

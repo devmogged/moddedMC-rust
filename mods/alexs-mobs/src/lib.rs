@@ -263,6 +263,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if key == insects::ROACH_TICK {
         return insects::roach_goal(phase, world, mob);
     }
+    if key == insects::FLY_TICK {
+        return insects::fly_goal(phase, world, mob);
+    }
     if key == food::TEMPT {
         return food::goal(phase, world, mob);
     }
