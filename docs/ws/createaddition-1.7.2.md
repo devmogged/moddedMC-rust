@@ -794,3 +794,16 @@ Logs `run/ca-food-*-rebased-v1/scenario.log` and
 full gated workspace check passed. 378/400 states. Synchronous survival
 rejection and exact support geometry require #389; potato cannon and
 real-client behavior remain separate acceptance requirements.
+
+Support loss: loaded air (including cave/void air) now removes unsupported
+connectors when face checks are enabled, and removes unsupported relays even
+when connector checks are disabled. Disconnect before destroying the old block
+entity, preserving one connector and four copper wires on a linked support
+break. Fresh/restart support-loss v2 and default-ignore v1 passed (server
+3c624f9697de, port 25610, seed 20261126); v1 exposed the missing wire refund.
+Additions SHA-256 964A6DC6588B5AD7DDC9422408AA0D99BEDF766F496C3A61B4C49866BDF9B2E3.
+Exact partial-block support geometry and synchronous survival remain #389.
+The wrench regression v3 preserves and verifies an empty spool in a separate
+slot before pickup, but both filled-spool exchanges fail: host transactions
+reject staged hand use (#273). Raw-wire, creative, shears and graph-cleanup
+assertions pass. The failure is recorded, not counted as acceptance.
