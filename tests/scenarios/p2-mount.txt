@@ -204,6 +204,17 @@ wait 0.75
 bot expect riding ravager
 wait 0.5
 expect \[bot\] expect riding ok ravager
+# Rejoin as the same owner while the second client keeps the carrier loaded.
+# RootVehicle restoration must preserve the actual dragon, saddle and control.
+bot quit
+await 30 tester left the game
+await-cmd 30 Test passed && execute unless entity @a[name=tester]
+botstart tester
+await 60 \[bot\] joined as tester
+wait 2
+bot expect riding ravager
+await 30 \[bot\] expect riding ok ravager
+await-cmd 30 following entity data: 1b$ && data get entity @e[tag=mount_cindervane,limit=1] data.moddedmc.state[2]
 botselect visitor
 bot use-entity ravager 1025.5 100 1025.5 main
 wait 1

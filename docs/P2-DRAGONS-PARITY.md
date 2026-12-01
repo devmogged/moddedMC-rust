@@ -571,7 +571,13 @@ aboard. The owner can reclaim the first seat. Ground dragons no longer use
 the existing Cindervane flight movement. The host supplies ordinary dismount
 and carrier seating with species-specific dismount candidates; the companion
 samples the animated rider offsets. Nulljaw's collision nudge remains pending. Per-species rider movement and abilities are implemented in the species combat controllers; exact physics and live checks remain.
-[Mounting scenario](../tests/scenarios/p2-mount.txt) (pending coordinator run).
+[Mounting scenario](../tests/scenarios/p2-mount.txt) includes a sole owner
+disconnect/reconnect with the guest client keeping the dragon loaded, followed
+by guest boarding, owner departure and explicit seat reclaim. Pumpkin's
+`RootVehicle` restoration resolves the saved vehicle UUID and uses native
+passenger admission; restoration when another passenger occupies seat zero
+and exact collision-safe dismount placement still need host/Java oracle
+verification. The new reconnect case is pending coordinator execution.
 
 Nulljaw juveniles accept chorus fruit, with a one-in-five wild taming roll and
 no wild feeding cooldown or hunger reward. Once tame, chorus fruit advances
