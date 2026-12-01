@@ -153,24 +153,30 @@ pub static GOAL_CONTROL: abi::MobGoalControlV1 = abi::MobGoalControlV1 {
     target_predicates,
 };
 
+use abi::native_goal_kind as native_goal;
 use pumpkin_core::entity::ai::{
     goal::{
         active_target::ActiveTargetGoal, escape_danger::EscapeDangerGoal,
         follow_parent::FollowParentGoal, leap_at_target::LeapAtTargetGoal,
         look_around::RandomLookAroundGoal, melee_attack::MeleeAttackGoal,
-        move_towards_restriction::MoveTowardsRestrictionGoal,
-        random_swimming::RandomSwimmingGoal, revenge::RevengeGoal,
-        swim::SwimGoal, wander_around::WanderAroundGoal, zombie_attack::ZombieAttackGoal,
+        move_towards_restriction::MoveTowardsRestrictionGoal, random_swimming::RandomSwimmingGoal,
+        revenge::RevengeGoal, swim::SwimGoal, wander_around::WanderAroundGoal,
+        zombie_attack::ZombieAttackGoal,
     },
     target_match::TargetMatch,
 };
-use abi::native_goal_kind as native_goal;
 
 unsafe extern "C" fn add_native_goal(
-    raw: EntityRef, kind: u32, priority: u8, speed: f64, target_type: Str,
+    raw: EntityRef,
+    kind: u32,
+    priority: u8,
+    speed: f64,
+    target_type: Str,
 ) -> bool {
     // SAFETY: the callback lends the mob and target type string.
-    let Some(mob) = (unsafe { mob(raw) }) else { return false };
+    let Some(mob) = (unsafe { mob(raw) }) else {
+        return false;
+    };
     if mobs::registered_kind(mob).is_none() {
         return false;
     }
@@ -178,22 +184,38 @@ unsafe extern "C" fn add_native_goal(
     match kind {
         native_goal::SWIM => me.add_goal(priority, SwimGoal::default()),
         native_goal::LOOK_AROUND => me.add_goal(priority, RandomLookAroundGoal::default()),
-        native_goal::MELEE_ATTACK | native_goal::WANDER | native_goal::LEAP_AT_TARGET
-        | native_goal::ESCAPE_DANGER | native_goal::FOLLOW_PARENT
-        | native_goal::RANDOM_SWIMMING | native_goal::MOVE_TOWARDS_RESTRICTION
+        native_goal::MELEE_ATTACK
+        | native_goal::WANDER
+        | native_goal::LEAP_AT_TARGET
+        | native_goal::ESCAPE_DANGER
+        | native_goal::FOLLOW_PARENT
+        | native_goal::RANDOM_SWIMMING
+        | native_goal::MOVE_TOWARDS_RESTRICTION
         | native_goal::ZOMBIE_ATTACK => {
             if !speed.is_finite() || speed <= 0.0 || speed > f64::from(f32::MAX) {
                 return false;
             }
             match kind {
-                native_goal::MELEE_ATTACK => me.add_goal(priority, MeleeAttackGoal::new(speed, false)),
+                native_goal::MELEE_ATTACK => {
+                    me.add_goal(priority, MeleeAttackGoal::new(speed, false))
+                }
                 native_goal::WANDER => me.add_goal(priority, WanderAroundGoal::new(speed)),
-                native_goal::LEAP_AT_TARGET => me.add_goal(priority, LeapAtTargetGoal::new(speed as f32)),
-                native_goal::ESCAPE_DANGER => me.goals_selector.add_goal(priority, EscapeDangerGoal::new(speed)),
+                native_goal::LEAP_AT_TARGET => {
+                    me.add_goal(priority, LeapAtTargetGoal::new(speed as f32))
+                }
+                native_goal::ESCAPE_DANGER => me
+                    .goals_selector
+                    .add_goal(priority, EscapeDangerGoal::new(speed)),
                 native_goal::FOLLOW_PARENT => me.add_goal(priority, FollowParentGoal::new(speed)),
-                native_goal::RANDOM_SWIMMING => me.add_goal(priority, RandomSwimmingGoal::new(speed, 40)),
-                native_goal::MOVE_TOWARDS_RESTRICTION => me.add_goal(priority, MoveTowardsRestrictionGoal::new(speed)),
-                native_goal::ZOMBIE_ATTACK => me.goals_selector.add_goal(priority, ZombieAttackGoal::new(speed, false)),
+                native_goal::RANDOM_SWIMMING => {
+                    me.add_goal(priority, RandomSwimmingGoal::new(speed, 40))
+                }
+                native_goal::MOVE_TOWARDS_RESTRICTION => {
+                    me.add_goal(priority, MoveTowardsRestrictionGoal::new(speed))
+                }
+                native_goal::ZOMBIE_ATTACK => me
+                    .goals_selector
+                    .add_goal(priority, ZombieAttackGoal::new(speed, false)),
                 _ => return false,
             }
         }
@@ -206,10 +228,13 @@ unsafe extern "C" fn add_native_goal(
             } else {
                 let Some(kind) = pumpkin_data::entity::EntityType::from_name(
                     name.strip_prefix("minecraft:").unwrap_or(name),
-                ) else { return false };
+                ) else {
+                    return false;
+                };
                 TargetMatch::Type(kind)
             };
-            me.target_selector.add_goal(priority, ActiveTargetGoal::with_default(me, filter, true));
+            me.target_selector
+                .add_goal(priority, ActiveTargetGoal::with_default(me, filter, true));
         }
         _ => return false,
     }
@@ -218,7 +243,9 @@ unsafe extern "C" fn add_native_goal(
 
 unsafe extern "C" fn remove_native_goal(raw: EntityRef, kind: u32, priority: i32) -> usize {
     // SAFETY: the callback lends the mob.
-    let Some(mob) = (unsafe { mob(raw) }) else { return 0 };
+    let Some(mob) = (unsafe { mob(raw) }) else {
+        return 0;
+    };
     if mobs::registered_kind(mob).is_none() {
         return 0;
     }
@@ -231,30 +258,60 @@ unsafe extern "C" fn remove_native_goal(raw: EntityRef, kind: u32, priority: i32
     };
     let me = mob.get_mob_entity();
     match kind {
-        native_goal::SWIM => me.goals_selector.remove_native_goal::<SwimGoal>(mob, priority),
-        native_goal::MELEE_ATTACK => me.goals_selector.remove_native_goal::<MeleeAttackGoal>(mob, priority),
-        native_goal::WANDER => me.goals_selector.remove_native_goal::<WanderAroundGoal>(mob, priority),
-        native_goal::LOOK_AROUND => me.goals_selector.remove_native_goal::<RandomLookAroundGoal>(mob, priority),
-        native_goal::LEAP_AT_TARGET => me.goals_selector.remove_native_goal::<LeapAtTargetGoal>(mob, priority),
-        native_goal::REVENGE => me.target_selector.remove_native_goal::<RevengeGoal>(mob, priority),
-        native_goal::ACTIVE_TARGET => me.target_selector.remove_native_goal::<ActiveTargetGoal>(mob, priority),
-        native_goal::ESCAPE_DANGER => me.goals_selector.remove_native_goal::<EscapeDangerGoal>(mob, priority),
-        native_goal::FOLLOW_PARENT => me.goals_selector.remove_native_goal::<FollowParentGoal>(mob, priority),
-        native_goal::RANDOM_SWIMMING => me.goals_selector.remove_native_goal::<RandomSwimmingGoal>(mob, priority),
-        native_goal::MOVE_TOWARDS_RESTRICTION => me.goals_selector.remove_native_goal::<MoveTowardsRestrictionGoal>(mob, priority),
-        native_goal::ZOMBIE_ATTACK => me.goals_selector.remove_native_goal::<ZombieAttackGoal>(mob, priority),
+        native_goal::SWIM => me
+            .goals_selector
+            .remove_native_goal::<SwimGoal>(mob, priority),
+        native_goal::MELEE_ATTACK => me
+            .goals_selector
+            .remove_native_goal::<MeleeAttackGoal>(mob, priority),
+        native_goal::WANDER => me
+            .goals_selector
+            .remove_native_goal::<WanderAroundGoal>(mob, priority),
+        native_goal::LOOK_AROUND => me
+            .goals_selector
+            .remove_native_goal::<RandomLookAroundGoal>(mob, priority),
+        native_goal::LEAP_AT_TARGET => me
+            .goals_selector
+            .remove_native_goal::<LeapAtTargetGoal>(mob, priority),
+        native_goal::REVENGE => me
+            .target_selector
+            .remove_native_goal::<RevengeGoal>(mob, priority),
+        native_goal::ACTIVE_TARGET => me
+            .target_selector
+            .remove_native_goal::<ActiveTargetGoal>(mob, priority),
+        native_goal::ESCAPE_DANGER => me
+            .goals_selector
+            .remove_native_goal::<EscapeDangerGoal>(mob, priority),
+        native_goal::FOLLOW_PARENT => me
+            .goals_selector
+            .remove_native_goal::<FollowParentGoal>(mob, priority),
+        native_goal::RANDOM_SWIMMING => me
+            .goals_selector
+            .remove_native_goal::<RandomSwimmingGoal>(mob, priority),
+        native_goal::MOVE_TOWARDS_RESTRICTION => me
+            .goals_selector
+            .remove_native_goal::<MoveTowardsRestrictionGoal>(mob, priority),
+        native_goal::ZOMBIE_ATTACK => me
+            .goals_selector
+            .remove_native_goal::<ZombieAttackGoal>(mob, priority),
         _ => 0,
     }
 }
 
 unsafe extern "C" fn clear_native_goals(raw: EntityRef, targets: bool) -> usize {
     // SAFETY: the callback lends the mob.
-    let Some(mob) = (unsafe { mob(raw) }) else { return 0 };
+    let Some(mob) = (unsafe { mob(raw) }) else {
+        return 0;
+    };
     if mobs::registered_kind(mob).is_none() {
         return 0;
     }
     let me = mob.get_mob_entity();
-    let selector = if targets { &me.target_selector } else { &me.goals_selector };
+    let selector = if targets {
+        &me.target_selector
+    } else {
+        &me.goals_selector
+    };
     selector.clear_native_goals(mob)
 }
 
@@ -264,24 +321,38 @@ unsafe extern "C" fn set_managed_target(raw_world: WorldRef, raw: EntityRef, id:
         return false;
     };
     if mobs::registered_kind(mob).is_none()
-        || !std::ptr::eq(world, mob.get_entity().world.load().as_ref()) {
+        || !std::ptr::eq(world, mob.get_entity().world.load().as_ref())
+    {
         return false;
     }
     let target = match id {
         -1 => None,
         id if id >= 0 && id != mob.get_entity().entity_id => {
-            let Some(target) = world.get_entity_by_id(id) else { return false };
-            let Some(valid) = mob.as_valid_target(Some(target)) else { return false };
+            let Some(target) = world.get_entity_by_id(id) else {
+                return false;
+            };
+            let Some(valid) = mob.as_valid_target(Some(target)) else {
+                return false;
+            };
             Some(valid)
         }
         _ => return false,
     };
-    mob.set_mob_target(target, pumpkin_core::plugin::api::events::entity::entity_target::TargetReason::Unknown)
+    mob.set_mob_target(
+        target,
+        pumpkin_core::plugin::api::events::entity::entity_target::TargetReason::Unknown,
+    )
 }
 
-unsafe extern "C" fn on_target_changed(reg: Reg, kind: Str, callback: abi::TargetChangedCallback) -> i32 {
+unsafe extern "C" fn on_target_changed(
+    reg: Reg,
+    kind: Str,
+    callback: abi::TargetChangedCallback,
+) -> i32 {
     // SAFETY: registration and kind are borrowed for the call.
-    let Some(ai) = (unsafe { staged(reg, kind) }) else { return code::INVALID_DEFINITION };
+    let Some(ai) = (unsafe { staged(reg, kind) }) else {
+        return code::INVALID_DEFINITION;
+    };
     if ai.target_changed.is_some() {
         return code::DUPLICATE_ID;
     }
@@ -292,14 +363,21 @@ unsafe extern "C" fn on_target_changed(reg: Reg, kind: Str, callback: abi::Targe
 unsafe extern "C" fn target_predicates(raw: EntityRef, id: i32) -> u32 {
     use abi::native_target_predicate as flag;
     // SAFETY: the callback lends the mob.
-    let Some(mob) = (unsafe { mob(raw) }) else { return 0 };
+    let Some(mob) = (unsafe { mob(raw) }) else {
+        return 0;
+    };
     if id < 0 || id == mob.get_entity().entity_id {
         return 0;
     }
     let world = mob.get_entity().world.load_full();
-    let Some(candidate) = world.get_entity_by_id(id) else { return 0 };
+    let Some(candidate) = world.get_entity_by_id(id) else {
+        return 0;
+    };
     let target = candidate.get_entity();
-    if !candidate.get_living_entity().is_some_and(|living| living.is_alive()) {
+    if !candidate
+        .get_living_entity()
+        .is_some_and(|living| living.is_alive())
+    {
         return 0;
     }
     let mut result = flag::VALID;
@@ -309,13 +387,19 @@ unsafe extern "C" fn target_predicates(raw: EntityRef, id: i32) -> u32 {
     if mob.is_in_attack_range(candidate.as_ref()) {
         result |= flag::IN_MELEE_RANGE;
     }
-    if mob.get_mob_entity().is_in_position_target_range_pos(&target.block_pos.load()) {
+    if mob
+        .get_mob_entity()
+        .is_in_position_target_range_pos(&target.block_pos.load())
+    {
         result |= flag::WITHIN_HOME;
     }
     if target.invisible.load(std::sync::atomic::Ordering::Relaxed) {
         result |= flag::INVISIBLE;
     }
-    if mob.as_neutral().is_some_and(|neutral| neutral.is_angry_at(candidate.as_ref(), &world)) {
+    if mob
+        .as_neutral()
+        .is_some_and(|neutral| neutral.is_angry_at(candidate.as_ref(), &world))
+    {
         result |= flag::ANGRY_AT;
     }
     if mob.has_line_of_sight(target) {
@@ -324,16 +408,30 @@ unsafe extern "C" fn target_predicates(raw: EntityRef, id: i32) -> u32 {
     result
 }
 
-pub fn target_changed(mob: &pumpkin_core::entity::mob::MobEntity, old: Option<i32>, new: Option<i32>) {
+pub fn target_changed(
+    mob: &pumpkin_core::entity::mob::MobEntity,
+    old: Option<i32>,
+    new: Option<i32>,
+) {
     let native = &mob.living_entity.entity;
     let Some(callback) = mobs::registered_native_kind(native)
-        .and_then(|kind| types().get(kind).and_then(|ai| ai.target_changed)) else { return };
+        .and_then(|kind| types().get(kind).and_then(|ai| ai.target_changed))
+    else {
+        return;
+    };
     let world = native.world.load_full();
-    let Some(entity) = world.get_entity_by_id(native.entity_id) else { return };
+    let Some(entity) = world.get_entity_by_id(native.entity_id) else {
+        return;
+    };
     let base = entity.as_ref();
     // SAFETY: both references remain live throughout the synchronous callback.
     unsafe {
-        callback(ptr::from_ref(world.as_ref()).cast(), ptr::from_ref(&base).cast(), old.unwrap_or(-1), new.unwrap_or(-1));
+        callback(
+            ptr::from_ref(world.as_ref()).cast(),
+            ptr::from_ref(&base).cast(),
+            old.unwrap_or(-1),
+            new.unwrap_or(-1),
+        );
     }
 }
 
