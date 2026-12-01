@@ -1,0 +1,73 @@
+# A live monitor must update status without reopening and never redirect a
+# removed task's slot or the Cancel button to a newly added task.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1021 100 1021 1030 105 1030 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1030 99 1030 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:controller
+await (Changed the block at 1025, 100, 1025|Could not set the block)
+cmd setblock 1025 101 1025 refinedstorage:autocrafter[facing=up]
+await (Changed the block at 1025, 101, 1025|Could not set the block)
+cmd setblock 1024 100 1025 refinedstorage:autocrafting_monitor[facing=north]
+await (Changed the block at 1024, 100, 1025|Could not set the block)
+cmd data merge block 1025 101 1025 {refinedstorage_autocrafting:{version:2,needsSignal:1b,patterns:[],tasks:[{resource:{id:"minecraft:stone"},amount:1L,patterns:[],initial:[{item:{id:"minecraft:cobblestone"},amount:1L}],internal:[],state:1b,cancelled:0b,id:42L,started:1L,completedWeight:0L}]}}
+await Modified block data
+bot use 1024 100 1025
+wait 0.5
+bot expect slot 0 minecraft:stone 1
+bot expect slot 9 minecraft:cobblestone 1
+bot expect slot 48 minecraft:barrier 1
+# Change status while the original menu is open.
+cmd data modify block 1025 101 1025 refinedstorage_autocrafting.tasks[0].initial[0].amount set value 4L
+await Modified block data
+wait 1.5
+bot expect slot 9 minecraft:cobblestone 4
+# Append a new task, then remove the original selected task.
+cmd data modify block 1025 101 1025 refinedstorage_autocrafting.tasks append value {resource:{id:"minecraft:glass"},amount:1L,patterns:[],initial:[{item:{id:"minecraft:sand"},amount:2L}],internal:[],state:1b,cancelled:0b,id:43L,started:1L,completedWeight:0L}
+await Modified block data
+wait 1.5
+bot expect slot 1 minecraft:glass 1
+cmd data remove block 1025 101 1025 refinedstorage_autocrafting.tasks[0]
+await Modified block data
+wait 1.5
+bot expect slot 0 minecraft:air 0
+bot expect slot 1 minecraft:glass 1
+bot expect slot 9 minecraft:air 0
+bot expect slot 48 minecraft:air 0
+bot inventory-click 48 left
+wait 0.5
+bot expect slot 1 minecraft:glass 1
+await-cmd 5 following block data: 0b$ && data get block 1025 101 1025 refinedstorage_autocrafting.tasks[0].cancelled
+bot inventory-click 1 left
+wait 0.5
+bot expect slot 0 minecraft:glass 1
+bot expect slot 9 minecraft:sand 2
+bot expect slot 48 minecraft:barrier 1
+bot inventory-click 48 left
+wait 0.5
+await-cmd 5 following block data: 1b$ && data get block 1025 101 1025 refinedstorage_autocrafting.tasks[0].cancelled
+bot inventory-close
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+bot use 1024 100 1025
+wait 0.5
+bot expect slot 0 minecraft:glass 1
+await-cmd 5 following block data: 1b$ && data get block 1025 101 1025 refinedstorage_autocrafting.tasks[0].cancelled
+reject (?i)panicked|could not be saved|\[bot\] error:
+bot quit
+stop
