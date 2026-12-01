@@ -403,7 +403,7 @@ fn host_api(id: &str) -> HostApi {
         tick_count,
         dimension,
         get_interface: crate::interfaces::get_interface,
-        mob_goal_control: &crate::mob_ai::GOAL_CONTROL,
+        mob_goal_control: &raw const crate::mob_ai::GOAL_CONTROL,
     }
 }
 

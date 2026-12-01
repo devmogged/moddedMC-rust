@@ -842,12 +842,12 @@ static PENDING: Mutex<Pending> = Mutex::new(Pending {
 });
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
 
-pub(crate) fn staged_item(reg: &crate::Staging<'_>, id: &str) -> bool {
+pub fn staged_item(reg: &crate::Staging<'_>, id: &str) -> bool {
     reg.content.iter().any(|entry| entry.id == id)
         || reg.content_items.iter().any(|entry| entry.id == id)
 }
 
-pub(crate) fn known_item(reg: &crate::Staging<'_>, id: &str) -> bool {
+pub fn known_item(reg: &crate::Staging<'_>, id: &str) -> bool {
     if Item::from_registry_key(id).is_some_and(|item| item != &Item::AIR) || staged_item(reg, id) {
         return true;
     }

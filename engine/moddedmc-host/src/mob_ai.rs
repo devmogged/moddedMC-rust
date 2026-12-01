@@ -207,21 +207,21 @@ unsafe extern "C" fn add_native_goal(
             }
             match kind {
                 native_goal::MELEE_ATTACK => {
-                    me.add_goal(priority, MeleeAttackGoal::new(speed, false))
+                    me.add_goal(priority, MeleeAttackGoal::new(speed, false));
                 }
                 native_goal::WANDER => me.add_goal(priority, WanderAroundGoal::new(speed)),
                 native_goal::LEAP_AT_TARGET => {
-                    me.add_goal(priority, LeapAtTargetGoal::new(speed as f32))
+                    me.add_goal(priority, LeapAtTargetGoal::new(speed as f32));
                 }
                 native_goal::ESCAPE_DANGER => me
                     .goals_selector
                     .add_goal(priority, EscapeDangerGoal::new(speed)),
                 native_goal::FOLLOW_PARENT => me.add_goal(priority, FollowParentGoal::new(speed)),
                 native_goal::RANDOM_SWIMMING => {
-                    me.add_goal(priority, RandomSwimmingGoal::new(speed, 40))
+                    me.add_goal(priority, RandomSwimmingGoal::new(speed, 40));
                 }
                 native_goal::MOVE_TOWARDS_RESTRICTION => {
-                    me.add_goal(priority, MoveTowardsRestrictionGoal::new(speed))
+                    me.add_goal(priority, MoveTowardsRestrictionGoal::new(speed));
                 }
                 native_goal::ZOMBIE_ATTACK => me
                     .goals_selector
@@ -386,7 +386,7 @@ unsafe extern "C" fn target_predicates(raw: EntityRef, id: i32) -> u32 {
     let target = candidate.get_entity();
     if !candidate
         .get_living_entity()
-        .is_some_and(|living| living.is_alive())
+        .is_some_and(pumpkin_core::entity::living::LivingEntity::is_alive)
     {
         return 0;
     }

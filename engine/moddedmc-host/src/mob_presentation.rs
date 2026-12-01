@@ -45,8 +45,8 @@ impl Presentation {
         }
         self.entity = id;
         self.kind = kind;
-        self.pose = pose.to_owned();
-        self.variant = variant.to_owned();
+        pose.clone_into(&mut self.pose);
+        variant.clone_into(&mut self.variant);
         self.since = None;
         self.viewers.clear();
     }
@@ -86,9 +86,9 @@ unsafe extern "C" fn set(raw: WorldRef, mob: EntityRef, pose: Str, variant: Str)
     let entity = mob.get_entity();
     let id = entity.entity_id;
     let uuid = entity.entity_uuid;
-    if !world
+    if world
         .get_entity_by_id(id)
-        .is_some_and(|current| current.get_entity().entity_uuid == uuid)
+        .is_none_or(|current| current.get_entity().entity_uuid != uuid)
     {
         return false;
     }
@@ -131,7 +131,7 @@ pub fn tick(server: &Server, time: u64) {
                 continue;
             }
             current.insert(id);
-            if time % REFRESH_TICKS != 0 && entry.viewers.contains(&id) {
+            if !time.is_multiple_of(REFRESH_TICKS) && entry.viewers.contains(&id) {
                 continue;
             }
             let bytes =
@@ -150,6 +150,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[allow(clippy::unwrap_used)]
     fn state_changes_restart_the_pose_and_refreshes_do_not() {
         let mut entry = Presentation::default();
         entry.update(42, "example:animal", "walk", "adult");

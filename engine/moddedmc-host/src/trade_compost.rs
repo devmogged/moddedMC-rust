@@ -9,17 +9,17 @@ use pumpkin_core::{
 use crate::{content, native::staging};
 
 #[derive(Default)]
-pub(crate) struct Registration {
+pub struct Registration {
     compost: Vec<(String, f32)>,
     trades: Vec<RegisteredWanderingTrade>,
 }
 
-pub(crate) static COMPOSTABILITY: abi::CompostabilityV1 = abi::CompostabilityV1 {
+pub static COMPOSTABILITY: abi::CompostabilityV1 = abi::CompostabilityV1 {
     size: size_of::<abi::CompostabilityV1>(),
     register: stage_compost,
 };
 
-pub(crate) static WANDERING_TRADES: abi::WanderingTradesV1 = abi::WanderingTradesV1 {
+pub static WANDERING_TRADES: abi::WanderingTradesV1 = abi::WanderingTradesV1 {
     size: size_of::<abi::WanderingTradesV1>(),
     register: stage_trade,
 };
@@ -69,7 +69,7 @@ unsafe extern "C" fn stage_trade(reg: Reg, def: *const abi::WanderingTradeDefini
     code::OK
 }
 
-pub(crate) fn commit(reg: Registration) {
+pub fn commit(reg: Registration) {
     for (item, chance) in reg.compost {
         register_compostability(item, chance);
     }

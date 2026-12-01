@@ -57,6 +57,7 @@ static LIFECYCLE: abi::LifecycleV1 = abi::LifecycleV1 {
     on_stopping,
 };
 
+#[allow(clippy::too_many_lines)] // One flat name→table match; splitting hides the registry.
 pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void {
     // SAFETY: the name is borrowed for this call.
     match (unsafe { name.str() }, version) {

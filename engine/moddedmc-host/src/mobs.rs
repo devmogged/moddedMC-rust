@@ -245,6 +245,7 @@ unsafe extern "C" fn is_breeding_food(raw: EntityRef, item: Str) -> bool {
     animal.is_food(&pumpkin_data::item_stack::ItemStack::new(1, item))
 }
 
+#[allow(clippy::too_many_lines)] // Keep the saved-merchant validate-and-commit sequence together.
 unsafe extern "C" fn villager_saved_update(
     raw: WorldRef,
     at: Vec3,
@@ -1127,7 +1128,7 @@ pub fn lifecycle_tick(base: &dyn EntityBase) {
         callback(
             ptr::from_ref(world.as_ref()).cast(),
             ptr::from_ref(&base).cast(),
-        )
+        );
     };
 }
 
@@ -1140,7 +1141,7 @@ pub fn lifecycle_travel(base: &dyn EntityBase, input: Vector3<f64>) -> Option<Ve
         callback(
             ptr::from_ref(world.as_ref()).cast(),
             ptr::from_ref(&base).cast(),
-            &mut input,
+            &raw mut input,
         )
     };
     let [x, y, z] = input.0;
@@ -1456,7 +1457,7 @@ fn types() -> std::sync::MutexGuard<'static, BTreeMap<&'static str, Registration
     TYPES.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-pub(crate) fn registered_kinds() -> Vec<&'static str> {
+pub fn registered_kinds() -> Vec<&'static str> {
     types().keys().copied().collect()
 }
 
@@ -1925,9 +1926,7 @@ pub fn registered_kind(base: &dyn EntityBase) -> Option<&'static str> {
     registered_native_kind(base.get_entity())
 }
 
-pub(crate) fn registered_native_kind(
-    entity: &pumpkin_core::entity::Entity,
-) -> Option<&'static str> {
+pub fn registered_native_kind(entity: &pumpkin_core::entity::Entity) -> Option<&'static str> {
     let NbtTag::String(name) = entity.get_custom_data(NAMESPACE, TYPE_KEY)? else {
         return None;
     };
