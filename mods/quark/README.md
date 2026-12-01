@@ -574,6 +574,47 @@ meals and collected eight blossoms. DLL SHA-256
 
 Full workspace gate printed `check: passed` after rebase onto `abb7fcf0`,
 with unchanged Quark, API, engine and scenario inputs.
+## Framed glass full blocks
+
+`FramedGlassModule` registers the clear cube and all sixteen dye variants.
+The native glass physical and material templates give full collision,
+nonconducting glass behavior, glass sound and note instrument, no map color,
+hardness 3 and blast resistance 10, with no required harvest tool. All 17
+recipes, 17 loot tables and eight applicable conditional tag files match the
+release jar byte-for-byte. The dye recipes use undyed framed glass, not an
+arbitrary stained color. The clear block belongs to the colorless glass tag.
+Display models follow the established Create glass precedent; this does not
+reproduce the clear cutout/stained translucent distinction or same-block
+face culling (#400). The 17 pane variants are deferred to #354.
+
+Fresh/restart `quark-framed-glass.txt` passed on base
+`da04d96774f01bd0966b256743109a4ee90076e9`, engine
+`ef6410af9d14ec0cbf1998b1d612147a59abdef0`: eight clear blocks from four
+glass and four iron, eight red blocks from eight clear and one dye,
+ingredient conservation, both survival placements, colorless/pickaxe tags,
+non-Silk Touch loot and one display at each block center across restart.
+First run failed the custom namespaced tag command (#399); the second run
+had an overlapping display-query radius. The third run uses separate
+block-center queries, with the identical package. All four unit tests and
+strict Quark Clippy passed. Custom namespaced command-tag resolution and
+real-client transparency, face culling and lighting remain unverified.
+The original root gate failure (#179) was subsequently fixed by #405.
+
+SHA-256: DLL `4D3A0CC1F528720F5147C57DE28D56932A2DC41BD936DA82E3DEC4A73DBB5402`,
+MMC `84279AE513369B89BC8F4202BD06AFC34CEC2A89A0384E786A41E9E70FDFC39A`,
+scenario `941069C11EB4ED2530E73E5359B788816540E41C537407CDF6095950099DEA26`,
+log `A96D25ED3FD6D23D5A462447AF7B7ED065540A887D8F8C9BF240759A0EA1F566`.
+
+Integrated with the merged map-washing and renewable-spore-blossom slices on
+base `53a8582e`, engine tree `10ad761367cabb4c991d8315684ec4a5f2ebb461`.
+Fresh crafting, dyeing, ingredient conservation, placement, loot, display and
+restart checks all passed; the workspace gate printed `check: passed`.
+DLL SHA-256 `FB3145050DDCF99D0F7BA47E12BF0F0EBA3C2C7583FF17FBFC57D29E09648D43`,
+MMC `D353F042053C18E7E1B3EB242F05886C0E8552A427DB80E63A7F1457360128C5`,
+scenario `11325D7B47268C1EEED213FA7E162ADAB2E68D8B451CFEB81BD105A9427A4AF4`,
+log `92F734B84450FEEF39838C7A65ACD4D239E98AB645E469C72E234974B6EE4F30`.
+The subsequent rebase onto `462356b5` did not change the Quark, API, engine
+or scenario inputs.
 
 ## Assets and license
 
