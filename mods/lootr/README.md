@@ -104,6 +104,12 @@ container cannot expose an expired inventory. A successful shard write
 invalidates the old menu epoch; late clicks cannot reuse the retired IDs.
 The refresh tick does not scan world blocks or decode shards on every
 menu validity check.
+An open menu also carries its earliest tick-managed absolute expiry, and
+the change callback rechecks that deadline against the live archive before
+persisting an update. During a guarded decay reservation the old menu is
+unusable. Open-only expiry remains deferred until the next use; scheduler
+metadata probes do not expire an inventory.
+Reopening an unchanged private claim skips the redundant saved-data write.
 With the opt-in start-while-ticking filter enabled, claimed but currently
 unscheduled sites are reprobed every 200 game ticks (subject to the same
 budget) so changed loot-table metadata can start a timer without a block
@@ -174,6 +180,10 @@ stages player and container changes together in memory, but the host persists
 player inventories and mod saved data through separate normal save paths.
 Crash-consistent cross-file commit needs a host journal/checkpoint protocol;
 the current archive does not claim that stronger guarantee.
+The archive's exact slot comparator and reference journal recovery tests
+prepare the mod side for that contract (#407). The live host does not yet
+provide the before-image and durable player/cursor checkpoint; these tests
+do not establish live crash-atomic transfers.
 
 ## Scenarios
 

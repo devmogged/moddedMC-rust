@@ -202,6 +202,17 @@ impl Schedule {
         }
         *self != previous
     }
+
+    /// An already-open native menu must expire only when the source policy
+    /// performs refresh/decay while ticking. Open-only deadlines are checked
+    /// on the next use, not in a live screen's validity/change callbacks.
+    pub fn active_menu_deadline(&self, config: &Config) -> Option<i64> {
+        self.refresh_at
+            .filter(|_| config.refresh.perform_while_ticking)
+            .into_iter()
+            .chain(self.decay_at.filter(|_| config.decay.perform_while_ticking))
+            .min()
+    }
 }
 
 #[cfg(test)]
@@ -234,6 +245,28 @@ mod tests {
         assert_eq!(restored.due(&config, 119, true), Action::None);
         assert_eq!(restored.due(&config, 120, true), Action::Refresh);
         assert_eq!(restored.due(&config, 140, false), Action::Decay);
+    }
+
+    #[test]
+    fn open_only_refresh_remains_usable_until_next_open_while_tick_decay_still_applies() {
+        let mut config = Config::default();
+        config.refresh.perform_while_ticking = false;
+        config.decay.perform_while_ticking = true;
+        let schedule = Schedule {
+            refresh_at: Some(110),
+            decay_at: Some(150),
+        };
+        assert_eq!(schedule.active_menu_deadline(&config), Some(150));
+        assert_eq!(schedule.due(&config, 120, true), Action::None);
+        assert_eq!(schedule.due(&config, 120, false), Action::Refresh);
+        assert_eq!(schedule.due(&config, 150, true), Action::Decay);
+        config.decay.perform_while_ticking = false;
+        assert_eq!(schedule.active_menu_deadline(&config), None);
+        assert_eq!(schedule.due(&config, 151, true), Action::None);
+        assert_eq!(schedule.due(&config, 151, false), Action::Decay);
+        config.refresh.perform_while_ticking = true;
+        assert_eq!(schedule.active_menu_deadline(&config), Some(110));
+        assert_eq!(schedule.due(&config, 120, true), Action::Refresh);
     }
 
     #[test]

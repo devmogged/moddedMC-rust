@@ -87,6 +87,19 @@ clear never releases a bound UUID for use at another position.
 This protocol covers orderly save/restart, not cross-file crash-atomic
 player-item persistence. That is already a separate host limitation.
 
+The reference algorithm in `src/journal.rs` now has a test-only filesystem
+store. Its cold-reopen regression stops after the committed player/cursor
+snapshot has been replaced but before the shard snapshot, then verifies
+roll-forward, exact cursor contents, item conservation and repeated recovery.
+Another regression loses the acknowledgement after the `COMMITTED` journal
+replacement reaches disk, then uses `settle` after reopening to roll both
+participants forward and verifies that a repeated settlement does not replay
+either write.
+This validates the mod-local decision algorithm against separate files; it does
+not connect to the live host save paths or establish crash-atomic gameplay.
+The host-owned participant fence, checkpoint durability and startup recovery
+remain required.
+
 ## Validation
 
 * Unit-test shard routing for all 64 prefixes, boundary local IDs,

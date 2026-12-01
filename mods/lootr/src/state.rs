@@ -34,6 +34,90 @@ pub struct Record {
     visual_opened: bool,
 }
 
+/// Exact cause for refusing a native menu's pre-click image. This intentionally
+/// reports a slot and category, not private item NBT or component contents.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PreimageMismatch {
+    InvalidSavedSize(i32),
+    SlotCount {
+        saved: usize,
+        trial: usize,
+    },
+    CorruptSavedSlot(i32),
+    Occupancy {
+        slot: usize,
+        saved: bool,
+        trial: bool,
+    },
+    Stack {
+        slot: usize,
+        difference: StackDifference,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StackDifference {
+    MalformedNbt,
+    ItemId,
+    Count,
+    Components,
+    OtherTags,
+}
+
+/// Canonical comparison of the item's complete typed NBT. Pumpkin serializes
+/// an empty `components` compound for a vanilla stack while original Lootr
+/// source records may omit it; those two forms denote the same item. All
+/// nonempty component values remain part of the exact stale-view CAS.
+fn normalized_item_nbt(bytes: &[u8]) -> Option<fastnbt::Value> {
+    if bytes.len() > moddedmc_api::abi::MAX_STACK_BYTES {
+        return None;
+    }
+    let mut reader = std::io::Cursor::new(bytes);
+    let mut value: fastnbt::Value = fastnbt::from_reader(&mut reader).ok()?;
+    if reader.position() != bytes.len() as u64 {
+        return None;
+    }
+    let fastnbt::Value::Compound(ref mut tags) = value else {
+        return None;
+    };
+    if !matches!(tags.get("id"), Some(fastnbt::Value::String(id)) if !id.is_empty())
+        || !matches!(tags.get("count"), Some(fastnbt::Value::Int(count)) if *count > 0)
+        || tags
+            .get("components")
+            .is_some_and(|parts| !matches!(parts, fastnbt::Value::Compound(_)))
+    {
+        return None;
+    }
+    if matches!(tags.get("components"), Some(fastnbt::Value::Compound(parts)) if parts.is_empty()) {
+        tags.remove("components");
+    }
+    Some(value)
+}
+
+fn same_item_nbt(left: &[u8], right: &[u8]) -> bool {
+    match (normalized_item_nbt(left), normalized_item_nbt(right)) {
+        (Some(left), Some(right)) => left == right,
+        _ => false,
+    }
+}
+
+fn difference_in_stack(saved: &[u8], trial: &[u8]) -> StackDifference {
+    let (Some(fastnbt::Value::Compound(saved)), Some(fastnbt::Value::Compound(trial))) =
+        (normalized_item_nbt(saved), normalized_item_nbt(trial))
+    else {
+        return StackDifference::MalformedNbt;
+    };
+    if saved.get("id") != trial.get("id") {
+        StackDifference::ItemId
+    } else if saved.get("count") != trial.get("count") {
+        StackDifference::Count
+    } else if saved.get("components") != trial.get("components") {
+        StackDifference::Components
+    } else {
+        StackDifference::OtherTags
+    }
+}
+
 fn opened_default() -> bool {
     true
 }
@@ -269,6 +353,21 @@ impl Archive {
         self.schedules.get(container)
     }
 
+    /// Reject a mutation through an already-open menu when a persisted
+    /// *tick-managed* deadline is due, even if the transient budgeted queue
+    /// has not processed it. An open-only refresh/decay must not invalidate
+    /// this screen until the next use (the upstream policy distinction).
+    pub(crate) fn claim_due(
+        &self,
+        container: &str,
+        config: &crate::lifecycle::Config,
+        now: i64,
+    ) -> bool {
+        self.schedule(container).is_some_and(|schedule| {
+            schedule.due(config, now, true) != crate::lifecycle::Action::None
+        })
+    }
+
     pub(crate) fn has_claims(&self, container: &str) -> bool {
         self.records
             .iter()
@@ -377,6 +476,119 @@ impl Record {
         slots
     }
 
+    /// Exact pre-click comparison for a menu transfer. Check every slot,
+    /// including empties, against the authoritative persisted claim. Native
+    /// stack bytes contain components as well as item identity and count; a
+    /// same-count item with different components is a stale view too.
+    ///
+    /// Older valid archive records may list occupied slots out of order.
+    /// Compare by slot index and reject duplicate/corrupt indices rather than
+    /// relying on their serialization order.
+    pub fn matches_slots<'a>(
+        &self,
+        expected: impl ExactSizeIterator<Item = Option<&'a [u8]>>,
+    ) -> bool {
+        self.check_slots(expected).is_ok()
+    }
+
+    /// Compare the saved claim to the host's full pre-click image and report
+    /// the first exact mismatch. A persisted record may enumerate occupied
+    /// slots in any order, but duplicate entries are never accepted. The
+    /// comparison understands NBT map order and absent/empty components,
+    /// without ignoring any actual item count or component difference.
+    pub fn check_slots<'a>(
+        &self,
+        expected: impl ExactSizeIterator<Item = Option<&'a [u8]>>,
+    ) -> Result<(), PreimageMismatch> {
+        let Ok(size) = usize::try_from(self.size) else {
+            return Err(PreimageMismatch::InvalidSavedSize(self.size));
+        };
+        if !(9..=54).contains(&size) || !size.is_multiple_of(9) {
+            return Err(PreimageMismatch::InvalidSavedSize(self.size));
+        }
+        if expected.len() != size {
+            return Err(PreimageMismatch::SlotCount {
+                saved: size,
+                trial: expected.len(),
+            });
+        }
+        let mut occupied: [Option<&Slot>; 54] = [None; 54];
+        for item in &self.items {
+            let Ok(index) = usize::try_from(item.index) else {
+                return Err(PreimageMismatch::CorruptSavedSlot(item.index));
+            };
+            if index >= size
+                || item.stack.is_empty()
+                || item.stack.len() > moddedmc_api::abi::MAX_STACK_BYTES
+                || occupied[index].replace(item).is_some()
+            {
+                return Err(PreimageMismatch::CorruptSavedSlot(item.index));
+            }
+        }
+        for (index, proposed) in expected.enumerate() {
+            match (occupied[index], proposed) {
+                (None, None) => {}
+                (Some(existing), Some(bytes)) => {
+                    // Named-root NBT compounds are unordered. Persisted Java
+                    // loot may omit the empty components compound which the
+                    // host explicitly serializes for an identical item.
+                    if existing.stack.len() == bytes.len()
+                        && existing
+                            .stack
+                            .iter()
+                            .zip(bytes)
+                            .all(|(&saved, &trial)| saved as u8 == trial)
+                    {
+                        if normalized_item_nbt(bytes).is_some() {
+                            continue;
+                        }
+                        return Err(PreimageMismatch::Stack {
+                            slot: index,
+                            difference: StackDifference::MalformedNbt,
+                        });
+                    }
+                    // Differently serialized images need semantic decoding.
+                    let saved: Vec<u8> = existing.stack.iter().map(|b| *b as u8).collect();
+                    if !same_item_nbt(&saved, bytes) {
+                        return Err(PreimageMismatch::Stack {
+                            slot: index,
+                            difference: difference_in_stack(&saved, bytes),
+                        });
+                    }
+                }
+                (saved, trial) => {
+                    return Err(PreimageMismatch::Occupancy {
+                        slot: index,
+                        saved: saved.is_some(),
+                        trial: trial.is_some(),
+                    });
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The pre-click CAS and mutation form one operation on the record held
+    /// under the caller's archive/save fence. Any mismatch or invalid proposed
+    /// stack leaves the original record untouched.
+    pub fn replace_if_matches<'a, 'b>(
+        &mut self,
+        before: impl ExactSizeIterator<Item = Option<&'a [u8]>>,
+        after: impl ExactSizeIterator<Item = Option<&'b [u8]>>,
+    ) -> Option<()> {
+        self.matches_slots(before).then_some(())?;
+        if usize::try_from(self.size).ok()? != after.len() {
+            return None;
+        }
+        let after: Vec<_> = after.collect();
+        if after.iter().flatten().any(|bytes| {
+            bytes.len() > moddedmc_api::abi::MAX_STACK_BYTES || normalized_item_nbt(bytes).is_none()
+        }) {
+            return None;
+        }
+        self.replace(after.into_iter())
+    }
+
     pub fn replace<'a>(
         &mut self,
         slots: impl ExactSizeIterator<Item = Option<&'a [u8]>>,
@@ -405,6 +617,413 @@ impl Record {
 mod tests {
     use super::*;
     const CHEST: &str = "00000000000000000000000000000001";
+
+    #[test]
+    fn absent_components_and_empty_components_match_but_real_components_do_not() {
+        use fastnbt::Value;
+        let mut plain_tags = HashMap::new();
+        plain_tags.insert("id".to_string(), Value::String("minecraft:diamond".into()));
+        plain_tags.insert("count".to_string(), Value::Int(7));
+        let plain = fastnbt::to_bytes(&plain_tags).unwrap();
+        let mut empty_tags = plain_tags.clone();
+        empty_tags.insert("components".to_string(), Value::Compound(HashMap::new()));
+        let empty = fastnbt::to_bytes(&empty_tags).unwrap();
+        let mut altered_tags = empty_tags;
+        altered_tags.insert(
+            "components".to_string(),
+            Value::Compound(HashMap::from([(
+                "minecraft:custom_name".into(),
+                Value::String("different".into()),
+            )])),
+        );
+        let altered = fastnbt::to_bytes(&altered_tags).unwrap();
+        assert!(same_item_nbt(&plain, &empty));
+        assert!(same_item_nbt(&empty, &plain));
+        assert!(!same_item_nbt(&plain, &altered));
+        assert!(!same_item_nbt(&empty, &altered));
+    }
+
+    #[test]
+    fn preimage_diagnostics_distinguish_equivalent_nbt_from_stale_private_claims() {
+        use fastnbt::Value;
+        let value = |id: &str, count: i32, name: Option<&str>, extra: Option<i32>| {
+            let mut tags = HashMap::from([
+                ("id".to_owned(), Value::String(id.to_owned())),
+                ("count".to_owned(), Value::Int(count)),
+            ]);
+            if let Some(name) = name {
+                tags.insert(
+                    "components".into(),
+                    Value::Compound(HashMap::from([(
+                        "minecraft:custom_name".to_owned(),
+                        Value::String(name.to_owned()),
+                    )])),
+                );
+            }
+            if let Some(extra) = extra {
+                tags.insert("extra".into(), Value::Int(extra));
+            }
+            fastnbt::to_bytes(&tags).unwrap()
+        };
+        let original = value("minecraft:diamond", 7, None, None);
+        let mut archive = Archive::default();
+        let id = archive
+            .open(CHEST, [1; 16], 27, || {
+                let mut slots = vec![None; 27];
+                slots[0] = Some(original.clone());
+                Some(slots)
+            })
+            .unwrap();
+        let record = archive.get_mut(id, [1; 16]).unwrap();
+        let mut trial = record.slots();
+
+        let mut canonical: fastnbt::Value = fastnbt::from_bytes(&original).unwrap();
+        let fastnbt::Value::Compound(ref mut tags) = canonical else {
+            panic!("stack must be a compound");
+        };
+        tags.insert("components".into(), Value::Compound(HashMap::new()));
+        trial[0] = Some(fastnbt::to_bytes(&canonical).unwrap());
+        assert_eq!(
+            record.check_slots(trial.iter().map(Option::as_deref)),
+            Ok(()),
+            "empty components are equivalent to absent components after restart"
+        );
+
+        for (other, expected) in [
+            (
+                value("minecraft:emerald", 7, None, None),
+                StackDifference::ItemId,
+            ),
+            (
+                value("minecraft:diamond", 6, None, None),
+                StackDifference::Count,
+            ),
+            (
+                value("minecraft:diamond", 7, Some("\"renamed\""), None),
+                StackDifference::Components,
+            ),
+            (
+                value("minecraft:diamond", 7, None, Some(9)),
+                StackDifference::OtherTags,
+            ),
+            (vec![0x01, 0x02], StackDifference::MalformedNbt),
+        ] {
+            trial[0] = Some(other);
+            assert_eq!(
+                record.check_slots(trial.iter().map(Option::as_deref)),
+                Err(PreimageMismatch::Stack {
+                    slot: 0,
+                    difference: expected,
+                })
+            );
+        }
+        trial[0] = None;
+        assert_eq!(
+            record.check_slots(trial.iter().map(Option::as_deref)),
+            Err(PreimageMismatch::Occupancy {
+                slot: 0,
+                saved: true,
+                trial: false
+            })
+        );
+        trial[0] = Some(original);
+        trial[2] = Some(value("minecraft:stick", 1, None, None));
+        assert_eq!(
+            record.check_slots(trial.iter().map(Option::as_deref)),
+            Err(PreimageMismatch::Occupancy {
+                slot: 2,
+                saved: false,
+                trial: true
+            })
+        );
+        trial[2] = None;
+        assert_eq!(
+            record.check_slots(trial[..26].iter().map(Option::as_deref)),
+            Err(PreimageMismatch::SlotCount {
+                saved: 27,
+                trial: 26
+            })
+        );
+        record.items.push(record.items[0].clone());
+        assert_eq!(
+            record.check_slots(trial.iter().map(Option::as_deref)),
+            Err(PreimageMismatch::CorruptSavedSlot(0))
+        );
+        record.items.pop();
+        record.size = -1;
+        assert_eq!(
+            record.check_slots(trial.iter().map(Option::as_deref)),
+            Err(PreimageMismatch::InvalidSavedSize(-1))
+        );
+    }
+
+    #[test]
+    fn saved_v1_stacks_are_accepted_after_restart_with_empty_host_components() {
+        use fastnbt::Value;
+        let mut fields = HashMap::from([
+            ("count".to_string(), Value::Int(7)),
+            ("id".to_string(), Value::String("minecraft:diamond".into())),
+        ]);
+        let legacy = fastnbt::to_bytes(&fields).unwrap();
+        let mut archive = Archive::default();
+        let id = archive
+            .open(CHEST, [1; 16], 27, || {
+                let mut slots = vec![None; 27];
+                slots[0] = Some(legacy);
+                Some(slots)
+            })
+            .unwrap();
+        let archived = fastnbt::to_bytes(&archive).unwrap();
+        let mut restored: Archive = fastnbt::from_bytes(&archived).unwrap();
+        assert!(restored.validate());
+        fields.insert("components".into(), Value::Compound(HashMap::new()));
+        let host_before = fastnbt::to_bytes(&fields).unwrap();
+        let mut proposed = vec![None; 27];
+        proposed[2] = Some(host_before.clone());
+        let record = restored.get_mut(id, [1; 16]).unwrap();
+        let mut before = record.slots();
+        before[0] = Some(host_before);
+        assert_eq!(
+            record.check_slots(before.iter().map(Option::as_deref)),
+            Ok(())
+        );
+        assert!(
+            record
+                .replace_if_matches(
+                    before.iter().map(Option::as_deref),
+                    proposed.iter().map(Option::as_deref)
+                )
+                .is_some()
+        );
+        assert!(record.slots()[0].is_none());
+        assert_eq!(record.slots()[2], proposed[2]);
+        let second_restart: Archive =
+            fastnbt::from_bytes(&fastnbt::to_bytes(&restored).unwrap()).unwrap();
+        assert!(second_restart.validate());
+        assert_eq!(
+            second_restart.get(id, [1; 16]).unwrap().slots()[2],
+            proposed[2]
+        );
+    }
+
+    #[test]
+    fn persisted_expiry_blocks_late_menu_changes_across_restart_and_refresh() {
+        let site = Site {
+            dimension: "minecraft:overworld".into(),
+            position: [4, 65, -3],
+        };
+        let mut archive = Archive::default();
+        assert!(archive.bind_site(CHEST, &site));
+        let alice = archive
+            .open(CHEST, [1; 16], 27, || {
+                let mut slots = vec![None; 27];
+                slots[0] = Some(vec![1, 2, 3]);
+                Some(slots)
+            })
+            .unwrap();
+        let bob = archive
+            .open(CHEST, [2; 16], 27, || Some(vec![None; 27]))
+            .unwrap();
+        assert!(archive.set_schedule(
+            CHEST,
+            crate::lifecycle::Schedule {
+                refresh_at: Some(120),
+                decay_at: Some(140),
+            }
+        ));
+        let mut restored: Archive =
+            fastnbt::from_bytes(&fastnbt::to_bytes(&archive).unwrap()).unwrap();
+        assert!(restored.validate());
+        let config = crate::lifecycle::Config::default();
+        assert!(!restored.claim_due(CHEST, &config, 119));
+        assert!(restored.claim_due(CHEST, &config, 120));
+        assert!(restored.claim_due(CHEST, &config, 139));
+        assert!(restored.claim_due(CHEST, &config, 140));
+        assert!(!restored.claim_due("00000000000000000000000000000002", &config, 1000));
+        let mut open_only = config.clone();
+        open_only.refresh.perform_while_ticking = false;
+        open_only.decay.perform_while_ticking = false;
+        assert!(
+            !restored.claim_due(CHEST, &open_only, 140),
+            "open-only lifecycle deadlines do not invalidate live menus"
+        );
+        open_only.refresh.perform_while_ticking = true;
+        assert!(restored.claim_due(CHEST, &open_only, 140));
+        assert_eq!(
+            restored.get(alice, [1; 16]).unwrap().slots()[0],
+            Some(vec![1, 2, 3])
+        );
+        assert!(restored.get(bob, [2; 16]).unwrap().slots()[0].is_none());
+        let old_id = alice.max(bob);
+        assert_eq!(restored.refresh(CHEST), 2);
+        assert!(restored.claim_due(CHEST, &config, 140));
+        assert!(restored.set_schedule(CHEST, crate::lifecycle::Schedule::default()));
+        assert!(!restored.claim_due(CHEST, &config, 140));
+        assert!(!restored.bind_site(
+            CHEST,
+            &Site {
+                position: [5, 65, -3],
+                ..site.clone()
+            }
+        ));
+        let new_id = restored
+            .open(CHEST, [1; 16], 27, || Some(vec![None; 27]))
+            .unwrap();
+        assert!(new_id > old_id);
+    }
+
+    #[test]
+    fn checked_replace_rejects_stale_slots_and_preserves_the_full_claim() {
+        #[derive(Serialize)]
+        struct Stack<'a> {
+            id: &'a str,
+            count: i32,
+            components: BTreeMap<&'a str, &'a str>,
+        }
+        let stack = |display_name| {
+            fastnbt::to_bytes(&Stack {
+                id: "minecraft:diamond",
+                count: 7,
+                components: BTreeMap::from([("minecraft:custom_name", display_name)]),
+            })
+            .unwrap()
+        };
+        let source = stack("\"Original\"");
+        let alternate = stack("\"Renamed\"");
+        let moved = stack("\"Moved\"");
+        let mut archive = Archive::default();
+        let id = archive
+            .open(CHEST, [1; 16], 27, || {
+                let mut slots = vec![None; 27];
+                slots[1] = Some(source.clone());
+                Some(slots)
+            })
+            .unwrap();
+        let record = archive.get_mut(id, [1; 16]).unwrap();
+        let actual = record.slots();
+        let mut proposed = vec![None; 27];
+        proposed[2] = Some(moved.clone());
+        let mut stale = actual.clone();
+        stale[1] = Some(alternate);
+        let original = fastnbt::to_bytes(&*record).unwrap();
+
+        assert!(
+            record
+                .replace_if_matches(
+                    stale.iter().map(Option::as_deref),
+                    proposed.iter().map(Option::as_deref)
+                )
+                .is_none()
+        );
+        assert_eq!(fastnbt::to_bytes(&*record).unwrap(), original);
+        let mut missing = actual.clone();
+        missing[1] = None;
+        assert!(
+            record
+                .replace_if_matches(
+                    missing.iter().map(Option::as_deref),
+                    proposed.iter().map(Option::as_deref)
+                )
+                .is_none()
+        );
+        assert!(
+            record
+                .replace_if_matches(
+                    actual[..26].iter().map(Option::as_deref),
+                    proposed.iter().map(Option::as_deref)
+                )
+                .is_none()
+        );
+        assert_eq!(fastnbt::to_bytes(&*record).unwrap(), original);
+
+        let mut invalid = proposed.clone();
+        invalid[0] = Some(source.clone());
+        invalid[2] = Some(Vec::new());
+        assert!(
+            record
+                .replace_if_matches(
+                    actual.iter().map(Option::as_deref),
+                    invalid.iter().map(Option::as_deref)
+                )
+                .is_none()
+        );
+        assert_eq!(fastnbt::to_bytes(&*record).unwrap(), original);
+        invalid[2] = Some(vec![0; moddedmc_api::abi::MAX_STACK_BYTES + 1]);
+        assert!(
+            record
+                .replace_if_matches(
+                    actual.iter().map(Option::as_deref),
+                    invalid.iter().map(Option::as_deref)
+                )
+                .is_none()
+        );
+        assert_eq!(fastnbt::to_bytes(&*record).unwrap(), original);
+        assert!(
+            record
+                .replace_if_matches(
+                    actual.iter().map(Option::as_deref),
+                    proposed.iter().map(Option::as_deref)
+                )
+                .is_some()
+        );
+        assert_eq!(record.slots(), proposed);
+        // A replay of the same pre-click image cannot overwrite the updated
+        // record, even when it submits the same after-image again.
+        assert!(
+            record
+                .replace_if_matches(
+                    actual.iter().map(Option::as_deref),
+                    proposed.iter().map(Option::as_deref)
+                )
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn pre_slot_comparison_accepts_reordered_valid_storage_but_rejects_corruption() {
+        let stack = |id: &str| {
+            fastnbt::to_bytes(&HashMap::from([
+                ("id", fastnbt::Value::String(id.into())),
+                ("count", fastnbt::Value::Int(1)),
+            ]))
+            .unwrap()
+        };
+        let mut archive = Archive::default();
+        let id = archive
+            .open(CHEST, [1; 16], 27, || {
+                let mut slots = vec![None; 27];
+                slots[3] = Some(stack("minecraft:diamond"));
+                slots[19] = Some(stack("minecraft:emerald"));
+                Some(slots)
+            })
+            .unwrap();
+        let record = archive.get_mut(id, [1; 16]).unwrap();
+        let expected = record.slots();
+        record.items.reverse();
+        assert!(record.matches_slots(expected.iter().map(Option::as_deref)));
+        let mut malformed = record.clone();
+        malformed.items[0].stack = fastnbt::ByteArray::new(vec![1, 2]);
+        let malformed_before = malformed.slots();
+        assert!(matches!(
+            malformed.check_slots(malformed_before.iter().map(Option::as_deref)),
+            Err(PreimageMismatch::Stack {
+                difference: StackDifference::MalformedNbt,
+                ..
+            })
+        ));
+        record.items.push(record.items[0].clone());
+        assert!(!record.matches_slots(expected.iter().map(Option::as_deref)));
+        let unmodified = fastnbt::to_bytes(&*record).unwrap();
+        assert!(
+            record
+                .replace_if_matches(
+                    expected.iter().map(Option::as_deref),
+                    std::iter::repeat_n(None, 27)
+                )
+                .is_none()
+        );
+        assert_eq!(fastnbt::to_bytes(&*record).unwrap(), unmodified);
+    }
 
     #[test]
     fn different_players_get_independent_claims_and_empty_stays_empty_after_reload() {

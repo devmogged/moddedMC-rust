@@ -55,7 +55,12 @@ impl Queue {
     }
 
     pub fn valid(&self, pos: Position, epoch: i64) -> bool {
-        self.epochs.get(&pos) == Some(&epoch)
+        // The world CAS runs with the mod's archive mutex released so the
+        // host may synchronously close affected screens. During that window
+        // a still-present block is no longer a usable private container.
+        // After a failed CAS the same epoch becomes usable again; a
+        // successful replacement retires the epoch in finish_decay.
+        !self.decaying.contains(&pos) && self.epochs.get(&pos) == Some(&epoch)
     }
 
     pub fn invalidate(&mut self, pos: Position) {
@@ -117,6 +122,7 @@ mod tests {
         assert!(q.reserve_decay(pos));
         assert!(!q.reserve_decay(pos));
         assert!(q.decaying(pos));
+        assert!(!q.valid(pos, epoch));
         q.finish_decay(pos, false);
         assert!(!q.decaying(pos));
         assert!(q.valid(pos, epoch));

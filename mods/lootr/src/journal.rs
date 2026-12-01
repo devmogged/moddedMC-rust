@@ -403,6 +403,12 @@ pub fn settle(store: &mut impl Store, request: &Journal) -> Result<Outcome, Erro
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{
+        fs::{self, OpenOptions},
+        io::Write,
+        path::{Path, PathBuf},
+        sync::atomic::{AtomicU64, Ordering},
+    };
 
     const SAVE: &str = "10000000000000000000000000000001";
     const OWNER: &str = "20000000000000000000000000000002";
@@ -447,6 +453,238 @@ mod tests {
             } else {
                 Err(Error::Conflict)
             }
+        }
+    }
+
+    // This test adapter deliberately stores the journal and each participant
+    // in separate files. Every replacement writes and syncs a same-directory
+    // temporary file before rename, so a new FileStore observes only the old
+    // or new complete snapshot after a simulated process restart.
+    static NEXT_FILE: AtomicU64 = AtomicU64::new(0);
+
+    fn sync_parent(_path: &Path) -> Result<(), Error> {
+        // Directory handles can be synced on Unix. Windows does not expose a
+        // portable std-only directory flush; the host adapter owns that
+        // platform-specific durability guarantee.
+        #[cfg(unix)]
+        {
+            let parent = _path.parent().ok_or(Error::Storage)?;
+            fs::File::open(parent)
+                .and_then(|directory| directory.sync_all())
+                .map_err(|_| Error::Storage)?;
+        }
+        Ok(())
+    }
+
+    fn atomic_replace(path: &Path, bytes: &[u8]) -> Result<(), Error> {
+        let parent = path.parent().ok_or(Error::Storage)?;
+        let name = path.file_name().ok_or(Error::Storage)?.to_string_lossy();
+        let sequence = NEXT_FILE.fetch_add(1, Ordering::Relaxed);
+        let temporary = parent.join(format!(".{name}.{}.{}.tmp", std::process::id(), sequence));
+        let result = (|| {
+            let mut file = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&temporary)
+                .map_err(|_| Error::Storage)?;
+            file.write_all(bytes).map_err(|_| Error::Storage)?;
+            file.sync_all().map_err(|_| Error::Storage)?;
+            drop(file);
+            fs::rename(&temporary, path).map_err(|_| Error::Storage)?;
+            sync_parent(path)
+        })();
+        if result.is_err() {
+            let _ = fs::remove_file(&temporary);
+        }
+        result
+    }
+
+    fn remove_entry(path: &Path) -> Result<(), Error> {
+        fs::remove_file(path).map_err(|error| {
+            if error.kind() == std::io::ErrorKind::NotFound {
+                Error::Conflict
+            } else {
+                Error::Storage
+            }
+        })?;
+        sync_parent(path)
+    }
+
+    fn read_optional(path: &Path) -> Result<Option<Vec<u8>>, Error> {
+        match fs::read(path) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(_) => Err(Error::Storage),
+        }
+    }
+
+    fn read_snapshot(path: &Path) -> Result<Snapshot, Error> {
+        let bytes = fs::read(path).map_err(|error| {
+            if error.kind() == std::io::ErrorKind::NotFound {
+                Error::Corrupt
+            } else {
+                Error::Storage
+            }
+        })?;
+        let snapshot: Snapshot = fastnbt::from_bytes(&bytes).map_err(|_| Error::Corrupt)?;
+        if !snapshot.valid()
+            || fastnbt::to_bytes(&snapshot).ok().as_deref() != Some(bytes.as_slice())
+        {
+            return Err(Error::Corrupt);
+        }
+        Ok(snapshot)
+    }
+
+    struct FileStore {
+        root: PathBuf,
+        target: Target,
+        writes: usize,
+        fail_at: Option<usize>,
+        fail_after: bool,
+    }
+
+    impl FileStore {
+        fn open(root: &Path, target: Target) -> Self {
+            Self {
+                root: root.to_path_buf(),
+                target,
+                writes: 0,
+                fail_at: None,
+                fail_after: false,
+            }
+        }
+
+        fn path(&self, name: &str) -> PathBuf {
+            self.root.join(name)
+        }
+
+        fn seed(&self, journal: &Journal) {
+            for (name, snapshot) in [
+                ("player", &journal.player.before),
+                ("shard", &journal.shard.before),
+            ] {
+                let bytes = fastnbt::to_bytes(snapshot).unwrap();
+                atomic_replace(&self.path(name), &bytes).unwrap();
+            }
+        }
+
+        fn verify_target(&self, target: &Target) -> Result<(), Error> {
+            if target == &self.target {
+                Ok(())
+            } else {
+                Err(Error::Conflict)
+            }
+        }
+
+        fn write(&mut self, path: PathBuf, bytes: &[u8]) -> Result<(), Error> {
+            self.writes += 1;
+            let failing = self.fail_at == Some(self.writes);
+            if failing && !self.fail_after {
+                return Err(Error::Storage);
+            }
+            atomic_replace(&path, bytes)?;
+            if failing { Err(Error::Storage) } else { Ok(()) }
+        }
+
+        fn delete(&mut self, path: PathBuf) -> Result<(), Error> {
+            self.writes += 1;
+            let failing = self.fail_at == Some(self.writes);
+            if failing && !self.fail_after {
+                return Err(Error::Storage);
+            }
+            remove_entry(&path)?;
+            if failing { Err(Error::Storage) } else { Ok(()) }
+        }
+    }
+
+    impl Store for FileStore {
+        fn save_id(&self) -> &str {
+            &self.target.save
+        }
+
+        fn journal(&self) -> Result<Option<Vec<u8>>, Error> {
+            read_optional(&self.path("journal"))
+        }
+
+        fn compare_journal(
+            &mut self,
+            expected: Option<&[u8]>,
+            replacement: Option<&[u8]>,
+        ) -> Result<(), Error> {
+            if read_optional(&self.path("journal"))?.as_deref() != expected {
+                return Err(Error::Conflict);
+            }
+            let path = self.path("journal");
+            match replacement {
+                Some(bytes) => self.write(path, bytes),
+                None => self.delete(path),
+            }
+        }
+
+        fn player(&self, target: &Target) -> Result<Snapshot, Error> {
+            self.verify_target(target)?;
+            read_snapshot(&self.path("player"))
+        }
+
+        fn shard(&self, target: &Target) -> Result<Snapshot, Error> {
+            self.verify_target(target)?;
+            read_snapshot(&self.path("shard"))
+        }
+
+        fn compare_player(
+            &mut self,
+            target: &Target,
+            expected: &Snapshot,
+            replacement: &Snapshot,
+        ) -> Result<(), Error> {
+            self.verify_target(target)?;
+            if &read_snapshot(&self.path("player"))? != expected {
+                return Err(Error::Conflict);
+            }
+            let bytes = fastnbt::to_bytes(replacement).map_err(|_| Error::Corrupt)?;
+            self.write(self.path("player"), &bytes)
+        }
+
+        fn compare_shard(
+            &mut self,
+            target: &Target,
+            expected: &Snapshot,
+            replacement: &Snapshot,
+        ) -> Result<(), Error> {
+            self.verify_target(target)?;
+            if &read_snapshot(&self.path("shard"))? != expected {
+                return Err(Error::Conflict);
+            }
+            let bytes = fastnbt::to_bytes(replacement).map_err(|_| Error::Corrupt)?;
+            self.write(self.path("shard"), &bytes)
+        }
+    }
+
+    struct TestDirectory(PathBuf);
+
+    impl TestDirectory {
+        fn new() -> Self {
+            for _ in 0..128 {
+                let sequence = NEXT_FILE.fetch_add(1, Ordering::Relaxed);
+                let path = std::env::temp_dir()
+                    .join(format!("lootr-journal-{}-{sequence}", std::process::id()));
+                match fs::create_dir(&path) {
+                    Ok(()) => return Self(path),
+                    Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                    Err(error) => panic!("create journal test directory: {error}"),
+                }
+            }
+            panic!("could not allocate a unique journal test directory");
+        }
+
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TestDirectory {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
         }
     }
 
@@ -528,6 +766,43 @@ mod tests {
         .unwrap()
     }
 
+    #[derive(Serialize, Deserialize)]
+    struct PlayerEscrow {
+        inventory: Vec<ByteArray>,
+        cursor: Vec<ByteArray>,
+    }
+
+    #[derive(Serialize, Deserialize)]
+    struct Stack {
+        id: String,
+        count: i32,
+    }
+
+    fn cursor_transfer() -> (Journal, Vec<u8>) {
+        let diamond = fastnbt::to_bytes(&Stack {
+            id: "minecraft:diamond".into(),
+            count: 4,
+        })
+        .unwrap();
+        let escrow = |cursor: Option<&[u8]>| {
+            fastnbt::to_bytes(&PlayerEscrow {
+                inventory: Vec::new(),
+                cursor: cursor
+                    .into_iter()
+                    .map(|bytes| ByteArray::new(bytes.iter().map(|&byte| byte as i8).collect()))
+                    .collect(),
+            })
+            .unwrap()
+        };
+        let mut journal = transfer(false);
+        journal.player = Transition {
+            before: Snapshot::new(11, &escrow(None)).unwrap(),
+            after: Snapshot::new(12, &escrow(Some(&diamond))).unwrap(),
+        };
+        assert!(journal.valid());
+        (journal, diamond)
+    }
+
     fn total(store: &Memory) -> u16 {
         store
             .player
@@ -581,6 +856,127 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn filesystem_cold_restart_recovers_player_cursor_only_checkpoint_idempotently() {
+        let (journal, diamond) = cursor_transfer();
+        let directory = TestDirectory::new();
+        let mut store = FileStore::open(directory.path(), journal.target.clone());
+        store.seed(&journal);
+
+        // execute() writes and commits the decision, then writes the
+        // player snapshot before the shard. Fail before the shard rename to
+        // leave the exact player-only projection a process crash would leave.
+        store.fail_at = Some(4);
+        assert_eq!(execute(&mut store, journal.clone()), Err(Error::Storage));
+        assert_eq!(store.writes, 4);
+        drop(store);
+
+        // A new adapter instance has no in-memory request or cached state.
+        let mut restarted = FileStore::open(directory.path(), journal.target.clone());
+        assert_eq!(
+            restarted.player(&journal.target),
+            Ok(journal.player.after.clone())
+        );
+        assert_eq!(
+            restarted.shard(&journal.target),
+            Ok(journal.shard.before.clone())
+        );
+        let pending = restarted.journal().unwrap().unwrap();
+        assert_eq!(Journal::decode(&pending).unwrap().phase, COMMITTED);
+
+        assert_eq!(recover(&mut restarted), Ok(Outcome::Committed));
+        let player = restarted.player(&journal.target).unwrap();
+        let escrow: PlayerEscrow = fastnbt::from_bytes(&player.bytes()).unwrap();
+        assert!(escrow.inventory.is_empty());
+        assert_eq!(escrow.cursor.len(), 1);
+        let cursor = escrow.cursor[0]
+            .iter()
+            .map(|&byte| byte as u8)
+            .collect::<Vec<_>>();
+        let stack: Stack = fastnbt::from_bytes(&cursor).unwrap();
+        assert_eq!(stack.id, "minecraft:diamond");
+        assert_eq!(stack.count, 4);
+        assert_eq!(diamond, cursor);
+
+        let shard = restarted.shard(&journal.target).unwrap();
+        assert_eq!(shard, journal.shard.after);
+        assert_eq!(journal.shard.before.bytes(), vec![7]);
+        assert_eq!(shard.bytes(), vec![3]);
+        assert_eq!(stack.count + i32::from(shard.bytes()[0]), 7);
+        assert!(restarted.journal().unwrap().is_none());
+
+        // Repeated recovery in the same process and after another cold open
+        // must be a no-op once both durable participants match the decision.
+        assert_eq!(recover(&mut restarted), Ok(Outcome::Clean));
+        assert_eq!(restarted.writes, 2);
+        drop(restarted);
+
+        let mut second_restart = FileStore::open(directory.path(), journal.target.clone());
+        assert_eq!(recover(&mut second_restart), Ok(Outcome::Clean));
+        assert_eq!(second_restart.writes, 0);
+    }
+
+    #[test]
+    fn filesystem_lost_commit_ack_rolls_forward_cursor_exactly_once() {
+        let (journal, diamond) = cursor_transfer();
+        let directory = TestDirectory::new();
+        let mut store = FileStore::open(directory.path(), journal.target.clone());
+        store.seed(&journal);
+
+        // The COMMITTED replacement reaches disk, but its acknowledgement is
+        // lost. No participant projection has started at this boundary.
+        store.fail_at = Some(2);
+        store.fail_after = true;
+        assert_eq!(execute(&mut store, journal.clone()), Err(Error::Storage));
+        assert_eq!(store.writes, 2);
+        drop(store);
+
+        let mut restarted = FileStore::open(directory.path(), journal.target.clone());
+        let pending = restarted.journal().unwrap().unwrap();
+        assert_eq!(Journal::decode(&pending).unwrap().phase, COMMITTED);
+        assert_eq!(
+            restarted.player(&journal.target).unwrap(),
+            journal.player.before
+        );
+        assert_eq!(
+            restarted.shard(&journal.target).unwrap(),
+            journal.shard.before
+        );
+
+        // Settlement sees the durable decision and completes both sides.
+        assert_eq!(settle(&mut restarted, &journal), Ok(Outcome::Committed));
+        let player = restarted.player(&journal.target).unwrap();
+        let escrow: PlayerEscrow = fastnbt::from_bytes(&player.bytes()).unwrap();
+        assert!(escrow.inventory.is_empty());
+        assert_eq!(escrow.cursor.len(), 1);
+        let cursor = escrow.cursor[0]
+            .iter()
+            .map(|&byte| byte as u8)
+            .collect::<Vec<_>>();
+        let stack: Stack = fastnbt::from_bytes(&cursor).unwrap();
+        assert_eq!(cursor, diamond);
+        assert_eq!(stack.id, "minecraft:diamond");
+        assert_eq!(stack.count, 4);
+
+        let shard = restarted.shard(&journal.target).unwrap();
+        assert_eq!(shard, journal.shard.after);
+        assert_eq!(journal.shard.before.bytes(), vec![7]);
+        assert_eq!(shard.bytes(), vec![3]);
+        assert_eq!(stack.count + i32::from(shard.bytes()[0]), 7);
+        assert!(restarted.journal().unwrap().is_none());
+
+        // A repeated settle after journal removal is based on exact
+        // after-snapshots; it must not replay either participant.
+        assert_eq!(settle(&mut restarted, &journal), Ok(Outcome::Committed));
+        assert_eq!(restarted.writes, 3);
+        assert_eq!(recover(&mut restarted), Ok(Outcome::Clean));
+        drop(restarted);
+
+        let mut second_restart = FileStore::open(directory.path(), journal.target.clone());
+        assert_eq!(recover(&mut second_restart), Ok(Outcome::Clean));
+        assert_eq!(second_restart.writes, 0);
     }
 
     #[test]
