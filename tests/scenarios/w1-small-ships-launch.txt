@@ -44,6 +44,7 @@ bot expect slot 36 minecraft:oak_boat 1
 await 15 \[bot\] expect inventory ok slot 36 oak_boat 1
 bot look 0 35
 bot use-item main
+await 15 \[bot\] sound: entity.boat.paddle_water
 await-cmd 15 No items were found on player captain && clear captain smallships:oak_cog 0
 wait 1
 bot expect entity minecraft:interaction near 1025.5 299.99 1024.3 within 1 count 1

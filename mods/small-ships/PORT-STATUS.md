@@ -317,3 +317,13 @@ Final admission needs a complete occupancy
 query and revalidation at both debit and completion; a terrain preview
 does not reserve the location. Unit and scenario fixtures are authored
 but not executed in this static-only wave.
+
+### Launch and cannon audio
+
+The launch, accepted ignition and three-ticks-before-ready reload cues now
+use the vanilla sounds from ShipItem.java:102-103 and Cannon.java:153-154,
+210-223. They follow successful placement or committed cannon state.
+The discharge uses the stock explosion as an approximation of the
+release's ARR cannon shot asset; the custom sail, hull and cannon audio
+requires an authorized source-asset loader. Launch and ammo scenarios
+assert the new sound packets; live execution is coordinator-owned.

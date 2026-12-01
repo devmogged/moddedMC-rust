@@ -91,7 +91,7 @@ pub fn muzzle(
         _ => return None,
     };
     let [along, vertical, across] = *mounts.get(slot / 2)?;
-    let side = if slot % 2 == 0 { 1. } else { -1. };
+    let side = if slot.is_multiple_of(2) { 1. } else { -1. };
     let hull_yaw = yaw.to_radians();
     let gun_yaw = (yaw + 90. * side + offset).to_radians();
     let pitch = pitch.to_radians();

@@ -98,13 +98,16 @@ await 15 Found 2 matching item
 bot look 90 0
 bot use-item main
 bot use-item main
+await 15 \[bot\] sound: entity.tnt.primed
 wait 1
 bot expect slot 36 minecraft:iron_nugget 1
 await 15 \[bot\] expect inventory ok slot 36 iron_nugget 1
 cmd clear captain smallships:chained_shot 0
 await 15 Found 1 matching item
-# 10–19 fuse ticks followed by 75 reload ticks, allowing integration-server margin.
-wait 6
+# Observe the committed shot and reload cue; the cue occurs three ticks before readiness.
+await 15 \[bot\] sound: entity.generic.explode
+await 15 \[bot\] sound: item.armor.equip_netherite
+wait 1
 cmd item replace entity captain hotbar.0 with smallships:grape_shot 2
 await 15 Replaced a slot on captain with \[Grape shot\]
 wait 1

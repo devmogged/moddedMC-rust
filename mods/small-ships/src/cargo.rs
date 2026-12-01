@@ -353,15 +353,14 @@ fn changed(mut event: ManagedChange<'_>) {
         {
             return;
         }
-        if event.commit_external(|| ship.set_data(&key(page), &bytes)) {
-            if let Some(live) = LIVE
+        if event.commit_external(|| ship.set_data(&key(page), &bytes))
+            && let Some(live) = LIVE
                 .lock()
                 .unwrap()
                 .get_mut(&id)
                 .filter(|live| live.uuid == uuid)
-            {
-                live.cargo_fills[page] = fill;
-            }
+        {
+            live.cargo_fills[page] = fill;
         }
     });
 }

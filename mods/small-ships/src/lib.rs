@@ -10,9 +10,13 @@ mod water_site;
 use ammo::{Ammo, CannonData, Charge, broadside, next_velocity};
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
-    abi::{ENTITY_LIVING, EntityChange, PLAYER_INPUT_JUMP, PLAYER_INPUT_SNEAK, Pos, SET_YAW},
+    abi::{
+        ENTITY_LIVING, EntityChange, PLAYER_INPUT_JUMP, PLAYER_INPUT_SNEAK, Pos, SET_YAW,
+        SOUND_BLOCKS, SOUND_NEUTRAL,
+    },
     block_displays::{self, BlockDisplay, BlockDisplays},
     content::{self, Content, ContentEvent, World, WorldExtension},
+    effects::{self, Effects},
     entities::{self, Entities, EntitiesExtension, Entity},
     interaction::{
         self, Interaction, InteractionExtension, ItemUse, ItemUsePhase, ItemUseResult, UseOnBlock,
@@ -39,6 +43,7 @@ struct Interfaces {
     defaults: ItemDefaults,
     actors: Actors,
     displays: BlockDisplays,
+    effects: Effects,
 }
 static API: OnceLock<Interfaces> = OnceLock::new();
 static KIND: OnceLock<ActorKind> = OnceLock::new();
@@ -131,6 +136,7 @@ impl Mod for SmallShips {
             defaults: items::require_defaults()?,
             actors: native_entity::require()?,
             displays: block_displays::require()?,
+            effects: effects::require()?,
         });
         Ok(())
     }
@@ -315,7 +321,7 @@ fn launch(world: World<'_>, player: Entity<'_>, item: &str, point: [f64; 3]) -> 
     let Ok(data) = serde_json::to_vec(&ship) else {
         return false;
     };
-    api.actors.spawn(
+    let spawned = api.actors.spawn(
         &world,
         *actor_kind,
         &Spawn {
@@ -326,7 +332,18 @@ fn launch(world: World<'_>, player: Entity<'_>, item: &str, point: [f64; 3]) -> 
             physics: false,
             data: &data,
         },
-    )
+    );
+    if spawned {
+        api.effects.play_sound(
+            world,
+            p,
+            "minecraft:entity.boat.paddle_water",
+            SOUND_BLOCKS,
+            1.,
+            0.8,
+        );
+    }
+    spawned
 }
 
 fn use_on_block(ctx: &mut UseOnBlock<'_>) -> UseResult {
@@ -746,6 +763,16 @@ fn cannon_use(ctx: &ItemUse<'_>, player: Entity<'_>) -> u32 {
             if used > 0
                 && fastnbt::to_bytes(&data).is_ok_and(|bytes| entity.set_data(CANNON_DATA, &bytes))
             {
+                for _ in 0..used {
+                    api.effects.play_sound(
+                        ctx.world,
+                        hull.position,
+                        "minecraft:entity.tnt.primed",
+                        SOUND_NEUTRAL,
+                        1.,
+                        1.5,
+                    );
+                }
                 used
             } else {
                 0
@@ -773,6 +800,19 @@ fn discharge(api: &Interfaces, world: World<'_>, entity: Entity<'_>, ship: &Ship
         return;
     }
     for slot in 0..data.guns.len() {
+        if data.guns[slot].charge.is_none()
+            && data.guns[slot].next_fire > 0
+            && now.checked_add(3) == Some(data.guns[slot].next_fire)
+        {
+            api.effects.play_sound(
+                world,
+                view.position,
+                "minecraft:item.armor.equip_netherite",
+                SOUND_NEUTRAL,
+                2.,
+                1.,
+            );
+        }
         let Some(charge) = data.guns[slot]
             .charge
             .clone()
@@ -857,6 +897,16 @@ fn discharge(api: &Interfaces, world: World<'_>, entity: Entity<'_>, ship: &Ship
                 },
             );
         }
+        // shortcut: the release's custom cannon shot audio is ARR. Use a
+        // stock explosion until an authorized original-asset loader exists.
+        api.effects.play_sound(
+            world,
+            view.position,
+            "minecraft:entity.generic.explode",
+            SOUND_NEUTRAL,
+            10.,
+            1.,
+        );
     }
 }
 
