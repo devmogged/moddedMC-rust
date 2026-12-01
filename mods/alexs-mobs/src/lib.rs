@@ -5,6 +5,7 @@ mod equipment;
 mod food;
 mod jerboa;
 mod pack6_food;
+mod pack6_ingredients;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     commands::{self, Argument, Node},
@@ -472,6 +473,7 @@ impl Mod for AlexsMobs {
         eggs::register(reg)?;
         food::register(reg)?;
         pack6_food::register(reg)?;
+        pack6_ingredients::register(reg)?;
         equipment::register(reg)?;
         ai.add_goal(
             reg,
