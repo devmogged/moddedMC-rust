@@ -1,0 +1,45 @@
+# Exercise held bell warmup and pulse scheduler in loaded terrain. The
+# headless bot does not expose particle packets; emission timing/occupancy
+# is asserted in the large_bells unit tests and visual checks are separate.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 12 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3002.5 100 3005.5
+await-cmd 20 ^Test passed$ && execute if loaded 2995 99 2998 if loaded 3009 104 3012
+cmd fill 2995 99 2998 3009 104 3012 minecraft:air
+cmd fill 2995 99 2998 3009 99 3012 minecraft:stone
+cmd tp tester 3002.5 100 3005.5
+cmd item replace entity tester hotbar.0 with create:haunted_bell 3
+bot hotbar 0
+cmd gamemode survival tester
+wait 7
+await-cmd 5 following entity data: "create:haunted_bell" && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 5 following entity data: 3$ && data get entity tester Inventory[{Slot:0b}].count
+cmd item replace entity tester weapon.offhand with create:haunted_bell 2
+bot hotbar 1
+cmd tp tester 3005.5 100 3008.5
+wait 7
+await-cmd 5 following entity data: 2$ && data get entity tester Inventory[{Slot:-106b}].count
+cmd gamemode spectator tester
+wait 2
+cmd gamemode survival tester
+wait 1
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+await 12 \[bot\] joined as tester
+wait 7
+await-cmd 5 following entity data: "create:haunted_bell" && data get entity tester Inventory[{Slot:-106b}].id
+await-cmd 5 following entity data: 2$ && data get entity tester Inventory[{Slot:-106b}].count
+await-cmd 5 following entity data: 3$ && data get entity tester Inventory[{Slot:0b}].count
+cmd item replace entity tester weapon.offhand with minecraft:air
+wait 6
+await-cmd 5 ^Test passed$ && execute if block 3002 99 3005 minecraft:stone if block 3005 99 3008 minecraft:stone
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop
