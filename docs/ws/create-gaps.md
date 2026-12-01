@@ -77,6 +77,8 @@ Source: Create `mc1.21.1-6.0.10`, commit `ac0c444d9828da3453ae8cc65338e8de063286
 
 Smart Observer's Read Package Address Display Link source is scenario-verified with the first matching visible container slot, wildcard address filtering, empty output when no package matches, unchanged package contents, and looping Chain Conveyor packages across restart. Travelling packages are excluded as in the release. Mod-owned container enumeration and actual client glyphs remain pending.
 
+Max Enchanting Cost reads the enchanting table's two bookshelf rings, requires a transmitting block between each provider and the table, caps power at 15, and uses the release's random third-slot cost calculation. The fresh/restart scenario verifies no shelves, level 30, blocked shelves, restored shelves and removal. Direct placement against interactive source blocks requires #480; custom enchantment-power bonuses beyond the vanilla block tags and actual client glyphs remain pending.
+
 Only the base orange Nixie Tube is registered as `nixie_tube` in the release; the generated
 `orange_nixie_tube` resource does not represent a separate registered block. All colored toolboxes
 have their own block item. The release's data and original asset JAR remain the authority.
