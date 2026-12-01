@@ -252,6 +252,7 @@ pub const COMMAND_ENTITY: u32 = 3;
 pub const COMMAND_ENTITIES: u32 = 4;
 pub const COMMAND_PLAYER: u32 = 5;
 pub const COMMAND_PLAYERS: u32 = 6;
+pub const COMMAND_FLOAT: u32 = 7;
 
 pub type CommandEntityVisit = unsafe extern "C" fn(*mut c_void, WorldRef, EntityRef, Str);
 
@@ -268,6 +269,14 @@ pub struct CommandNode {
     /// Executable nodes call ModApi::command with tag.
     pub executable: bool,
     pub tag: u64,
+}
+
+/// Extended command node; the original CommandNode layout remains frozen.
+#[repr(C)]
+pub struct CommandBranch {
+    pub node: CommandNode,
+    /// Minimum operator level for this branch, in addition to its ancestors.
+    pub op_level: u8,
 }
 
 #[repr(C)]
@@ -304,6 +313,16 @@ pub struct CommandsV1 {
         visit: CommandEntityVisit,
     ) -> bool,
     pub failure: unsafe extern "C" fn(source: *const c_void, message: Str),
+    /// Register branches with independent permission levels and float bounds (IEEE f32 bits).
+    pub add_branches: unsafe extern "C" fn(
+        reg: Reg,
+        name: Str,
+        description: Str,
+        op_level: u8,
+        nodes: *const CommandBranch,
+        count: usize,
+    ) -> i32,
+    pub float: unsafe extern "C" fn(source: *const c_void, name: Str, out: *mut f32) -> bool,
 }
 
 pub type StopCallback = unsafe extern "C" fn();
@@ -434,7 +453,9 @@ mod layout {
         assert_eq!(offset_of!(CommandsV1, select), 40);
         assert_eq!(offset_of!(CommandsV1, online_player), 48);
         assert_eq!(offset_of!(CommandsV1, failure), 56);
-        assert!(size_of::<CommandsV1>() >= 64);
+        assert_eq!(offset_of!(CommandsV1, add_branches), 64);
+        assert_eq!(offset_of!(CommandsV1, float), 72);
+        assert!(size_of::<CommandsV1>() >= 80);
 
         assert_eq!(offset_of!(LifecycleV1, size), 0);
         assert_eq!(offset_of!(LifecycleV1, on_stopping), 8);
@@ -550,6 +571,9 @@ mod layout {
         assert_eq!(offset_of!(CommandNode, executable), 32);
         assert_eq!(offset_of!(CommandNode, tag), 40);
         assert_eq!(size_of::<CommandNode>(), 48);
+        assert_eq!(offset_of!(CommandBranch, node), 0);
+        assert_eq!(offset_of!(CommandBranch, op_level), 48);
+        assert_eq!(size_of::<CommandBranch>(), 56);
     }
 
     #[test]
