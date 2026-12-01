@@ -848,6 +848,8 @@ value-box appearance and feedback sounds remain client checks.
 
 ## Lootr 1.25.42.124 (#36; pending graphical client)
 
+- In a disposable world, verify the seven variants retain their respective mining sounds and hardness under `blast_resistance=none`, `resistant` and `immune`. Confirm the visible destruction/survival of the blocks matches the protocol scenarios (63 block assertions across all three modes and restart). This does not validate private-inventory drops.
+
 - With default configuration and then `power_comparators=false`, place each supported Lootr chest or barrel against a comparator. Confirm strength one or zero respectively and observe the comparator lamp and dust after reopening and restarting. Protocol scenarios verify the seven output values with a neighbor update; visual feedback remains unchecked.
 
 - As an operator, run `/lootr cclear <player>` while that player holds a stack on the cursor in a private chest. Confirm the old screen closes, the cursor stack returns once, and reopening both cleared chests yields fresh claims while another player's stored inventory remains unchanged. The two-shard protocol scenario verifies cursor return and restart; inspect actual screen closure and cursor correction in the official client.

@@ -63,6 +63,7 @@ pub(crate) struct Config {
     pub replace_when_decayed: bool,
     pub disable_conversion: bool,
     pub power_comparators: bool,
+    pub blast_resistance: ResistanceMode,
     pub restrictions: Restrictions,
 }
 
@@ -74,7 +75,25 @@ impl Default for Config {
             replace_when_decayed: false,
             disable_conversion: false,
             power_comparators: true,
+            blast_resistance: ResistanceMode::None,
             restrictions: Restrictions::default(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ResistanceMode {
+    None,
+    Resistant,
+    Immune,
+}
+
+impl ResistanceMode {
+    pub fn strength(self) -> f32 {
+        match self {
+            Self::None => 2.5,
+            Self::Resistant => 16.0,
+            Self::Immune => f32::MAX,
         }
     }
 }
@@ -146,6 +165,15 @@ impl Config {
             }
             if key == "power_comparators" {
                 config.power_comparators = parse_bool(value)?;
+                continue;
+            }
+            if key == "blast_resistance" {
+                config.blast_resistance = match value {
+                    "none" => ResistanceMode::None,
+                    "resistant" => ResistanceMode::Resistant,
+                    "immune" => ResistanceMode::Immune,
+                    _ => return None,
+                };
                 continue;
             }
             let restrictions = &mut config.restrictions;
@@ -304,6 +332,22 @@ impl Schedule {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resistance_mode_matches_release() {
+        assert_eq!(Config::default().blast_resistance, ResistanceMode::None);
+        for (name, mode, strength) in [
+            ("none", ResistanceMode::None, 2.5),
+            ("resistant", ResistanceMode::Resistant, 16.0),
+            ("immune", ResistanceMode::Immune, f32::MAX),
+        ] {
+            let parsed = Config::parse(&format!("blast_resistance={name}")).unwrap();
+            assert_eq!(parsed.blast_resistance, mode);
+            assert!((parsed.blast_resistance.strength() - strength).abs() < f32::EPSILON);
+        }
+        assert!(Config::parse("blast_resistance=invalid").is_none());
+        assert!(Config::parse("blast_resistance=none\nblast_resistance=immune").is_none());
+    }
 
     #[test]
     fn comparator_setting_defaults_on_and_is_strict() {

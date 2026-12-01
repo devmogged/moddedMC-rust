@@ -2,6 +2,7 @@
 //! once after the registry freezes; no string work on menu validity checks.
 use moddedmc_api::{
     RegistrationError, Registry,
+    block_physics::BlockPhysics,
     content::{Block, BlockMaterial, Content, Placement, ShapeBox, State},
 };
 use std::sync::OnceLock;
@@ -141,6 +142,8 @@ pub(crate) fn register(
     content: Content,
     registry: &mut Registry<'_>,
     power_comparators: bool,
+    physics: BlockPhysics,
+    resistance: crate::lifecycle::ResistanceMode,
 ) -> Result<(), RegistrationError> {
     for variant in VARIANTS {
         let properties: Vec<_> = variant
@@ -194,6 +197,16 @@ pub(crate) fn register(
                 hardness: Some(2.5),
                 map_color: None,
             },
+        )?;
+        // Source strength(2.5f) sets both hardness and base resistance.
+        // The configured mode changes only resistance, not mining or sound.
+        physics.set(
+            registry,
+            variant.id,
+            2.5,
+            resistance.strength(),
+            variant.physical.contains("copper_chest"),
+            variant.physical,
         )?;
         // Java's default powerComparators=true yields strength one irrespective
         // of inventory contents. Trapped direct/weak power is a separate hook.

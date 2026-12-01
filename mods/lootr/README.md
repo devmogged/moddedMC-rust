@@ -475,3 +475,21 @@ last in the initial fixture left the final comparator stale. That separate
 engine placement behavior is not claimed fixed here. Logs:
 `run/w9-lootr-comparators-default-v2/scenario.log` and
 `run/w9-lootr-comparators-disabled-v2/scenario.log`.
+
+### Blast resistance configuration (2026-12-02)
+
+The released `Breaking.blastResistance` option is available at startup in
+`config/lootr/lifecycle.txt` as `blast_resistance=none` (default),
+`blast_resistance=resistant`, or `blast_resistance=immune`. The corresponding
+explosion resistances are 2.5, 16 and `f32::MAX`; `LootrConstants.BlockProperties`
+sets hardness and the default resistance to 2.5 even for the copper variants.
+The separate native material and physics registrations retain mining hardness,
+inherited tool requirements and sounds. The three scenarios exercised all seven
+registered containers on shared server `3c624f9697de` with package 569982 bytes,
+SHA-256 `8AD8FC9A8B3731D0E88E15B70D4E6769743B6CF2B5B5DB1930F96DFE7D16F546`.
+All 63 block checks passed (placement, blast outcome and restart). The initial
+power-4 blast within a resistance-16 block sometimes exceeds its resistance;
+the corrected v2 fixtures use power 3 for the default and resistant controls,
+and power 12 for immune. These are block survival checks, not validation of
+private-inventory drop or player-break policy. Logs: `run/w9-lootr-blast-none-v2/`,
+`run/w9-lootr-blast-resistant-v2/`, and `run/w9-lootr-blast-immune-v2/`.
