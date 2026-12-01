@@ -61,6 +61,48 @@ pub(crate) struct Config {
     pub refresh: Policy,
     pub decay: Policy,
     pub replace_when_decayed: bool,
+    pub restrictions: Restrictions,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Restrictions {
+    dimensions_allowed: BTreeSet<String>,
+    dimensions_denied: BTreeSet<String>,
+    dimension_namespaces_allowed: BTreeSet<String>,
+    dimension_namespaces_denied: BTreeSet<String>,
+    tables_denied: BTreeSet<String>,
+    table_namespaces_denied: BTreeSet<String>,
+    tables_forced: BTreeSet<String>,
+}
+
+impl Restrictions {
+    /// The release evaluates namespace and exact dimension filters independently;
+    /// a blacklist always wins, even when the corresponding whitelist matches.
+    pub fn dimension_blocked(&self, dimension: &str) -> bool {
+        let Some((namespace, _)) = dimension.split_once(':') else {
+            return true;
+        };
+        (!self.dimension_namespaces_allowed.is_empty()
+            && !self.dimension_namespaces_allowed.contains(namespace))
+            || self.dimension_namespaces_denied.contains(namespace)
+            || (!self.dimensions_allowed.is_empty() && !self.dimensions_allowed.contains(dimension))
+            || self.dimensions_denied.contains(dimension)
+    }
+
+    /// The force whitelist removes exact entries from the explicit and built-in
+    /// blacklist, but does not override a namespace blacklist.
+    pub fn table_blocked(&self, table: &str) -> bool {
+        let Some((namespace, _)) = table.split_once(':') else {
+            return true;
+        };
+        self.table_namespaces_denied.contains(namespace)
+            || (!self.tables_forced.contains(table)
+                && (self.tables_denied.contains(table)
+                    || matches!(
+                        table,
+                        "twilightforest:structures/stronghold_boss" | "atum:chests/pharaoh"
+                    )))
+    }
 }
 
 impl Config {
@@ -81,6 +123,27 @@ impl Config {
             }
             if key == "replace_when_decayed" {
                 config.replace_when_decayed = parse_bool(value)?;
+                continue;
+            }
+            let restrictions = &mut config.restrictions;
+            let restriction = match key {
+                "dimension_whitelist" => Some((&mut restrictions.dimensions_allowed, true)),
+                "dimension_blacklist" => Some((&mut restrictions.dimensions_denied, true)),
+                "modid_dimension_whitelist" => {
+                    Some((&mut restrictions.dimension_namespaces_allowed, false))
+                }
+                "modid_dimension_blacklist" => {
+                    Some((&mut restrictions.dimension_namespaces_denied, false))
+                }
+                "loot_table_blacklist" => Some((&mut restrictions.tables_denied, true)),
+                "loot_table_modid_blacklist" => {
+                    Some((&mut restrictions.table_namespaces_denied, false))
+                }
+                "loot_table_force_whitelist" => Some((&mut restrictions.tables_forced, true)),
+                _ => None,
+            };
+            if let Some((target, resource)) = restriction {
+                *target = list(value, resource)?;
                 continue;
             }
             let (prefix, field) = key.split_once('_')?;
@@ -218,6 +281,39 @@ impl Schedule {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn conversion_restrictions_match_release_precedence() {
+        let defaults = Config::default().restrictions;
+        assert!(!defaults.dimension_blocked("minecraft:overworld"));
+        assert!(!defaults.table_blocked("minecraft:chests/simple_dungeon"));
+        assert!(defaults.table_blocked("twilightforest:structures/stronghold_boss"));
+        assert!(defaults.table_blocked("atum:chests/pharaoh"));
+        let restrictions = Config::parse(
+            "dimension_whitelist=minecraft:overworld,minecraft:the_nether,other:world\n\
+             dimension_blacklist=minecraft:the_nether\n\
+             modid_dimension_whitelist=minecraft\n\
+             loot_table_blacklist=minecraft:chests/simple_dungeon,lootr:tests/full_chest\n\
+             loot_table_force_whitelist=minecraft:chests/simple_dungeon,lootr:tests/full_chest,atum:chests/pharaoh\n\
+             loot_table_modid_blacklist=lootr",
+        ).unwrap().restrictions;
+        assert!(!restrictions.dimension_blocked("minecraft:overworld"));
+        assert!(restrictions.dimension_blocked("minecraft:the_nether"));
+        assert!(restrictions.dimension_blocked("minecraft:the_end"));
+        assert!(restrictions.dimension_blocked("other:world"));
+        assert!(!restrictions.table_blocked("minecraft:chests/simple_dungeon"));
+        assert!(!restrictions.table_blocked("atum:chests/pharaoh"));
+        assert!(restrictions.table_blocked("lootr:tests/full_chest"));
+        let denied = Config::parse(
+            "modid_dimension_whitelist=minecraft\nmodid_dimension_blacklist=minecraft",
+        )
+        .unwrap()
+        .restrictions;
+        assert!(denied.dimension_blocked("minecraft:overworld"));
+        assert!(Config::parse("dimension_whitelist=bad").is_none());
+        assert!(Config::parse("loot_table_modid_blacklist=bad:namespace").is_none());
+        assert!(Config::parse("loot_table_blacklist=\nloot_table_blacklist=").is_none());
+    }
 
     #[test]
     fn deadlines_survive_serialization_and_are_not_extended() {

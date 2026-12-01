@@ -1,0 +1,46 @@
+# Preseed run config/lootr/lifecycle.txt (no -Fresh):
+# dimension_whitelist=minecraft:overworld
+# modid_dimension_whitelist=minecraft
+# loot_table_blacklist=minecraft:chests/simple_dungeon,lootr:tests/full_chest
+# loot_table_force_whitelist=lootr:tests/full_chest,minecraft:chests/abandoned_mineshaft
+# loot_table_modid_blacklist=twilightforest
+mods target/mods/lootr.mmc
+start
+await 10 moddedmc: loaded lootr
+botstart alice
+await 10 \[bot\] joined as alice
+cmd gamemode creative alice
+cmd tp alice 1025.5 105 1024.5 0 0
+wait 2
+cmd fill 1022 105 1022 1029 108 1029 minecraft:air
+cmd fill 1022 104 1022 1029 104 1029 minecraft:stone
+cmd setblock 1025 105 1026 minecraft:chest[facing=north]
+cmd data merge block 1025 105 1026 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:12345L}
+await 5 Modified block data
+cmd setblock 1027 105 1026 minecraft:chest[facing=north]
+cmd data merge block 1027 105 1026 {LootTable:"lootr:tests/full_chest",LootTableSeed:23456L}
+await 5 Modified block data
+cmd setblock 1025 105 1028 minecraft:chest[facing=north]
+cmd data merge block 1025 105 1028 {LootTable:"minecraft:chests/abandoned_mineshaft",LootTableSeed:34567L}
+await 5 Modified block data
+wait 2
+await-cmd 10 ^Test passed$ && execute if block 1025 105 1026 minecraft:chest if block 1027 105 1026 lootr:chest if block 1025 105 1028 lootr:chest
+cmd data get block 1025 105 1026 LootTableSeed
+await 5 12345L
+cmd data get block 1027 105 1026 LootTableSeed
+await 5 23456L
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart alice
+await 10 \[bot\] joined as alice
+wait 2
+await-cmd 10 ^Test passed$ && execute if block 1025 105 1026 minecraft:chest if block 1027 105 1026 lootr:chest if block 1025 105 1028 lootr:chest
+cmd data get block 1025 105 1026 LootTableSeed
+await 5 12345L
+cmd data get block 1027 105 1026 LootTableSeed
+await 5 23456L
+bot quit
+stop
