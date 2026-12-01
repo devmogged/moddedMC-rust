@@ -174,19 +174,28 @@ impl<T> InterfacePrefix<T> {
         version: u32,
         min_size: usize,
     ) -> Result<Self, InterfaceUnavailable> {
-        let unavailable = InterfaceUnavailable { name, version };
+        // SAFETY: forwarded from the caller; the name is borrowed only during lookup.
+        unsafe { Self::lookup(name, version, min_size) }
+            .ok_or(InterfaceUnavailable { name, version })
+    }
+
+    /// T must be the ABI table for this name and version, starting with its size.
+    unsafe fn lookup(name: &str, version: u32, min_size: usize) -> Option<Self> {
+        if HOST.load(Ordering::Acquire).is_null() {
+            return None;
+        }
         // SAFETY: size is part of the checked ABI 1 prefix.
         if unsafe { host_field!(size) } < size_of::<HostApi>() {
-            return Err(unavailable);
+            return None;
         }
         // SAFETY: the size check includes get_interface and the name is borrowed for the call.
         let table = unsafe { (host_field!(get_interface))(s(name), version) };
         // SAFETY: a non-null result points to a static, aligned table with a leading size.
-        let size = unsafe { table.cast::<usize>().as_ref() }.ok_or(unavailable)?;
+        let size = unsafe { table.cast::<usize>().as_ref() }?;
         if *size < min_size {
-            return Err(unavailable);
+            return None;
         }
-        Ok(Self {
+        Some(Self {
             ptr: table.cast::<T>(),
             size: *size,
         })
