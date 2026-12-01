@@ -224,26 +224,6 @@ fn before_slots_api() -> Result<*const abi::InventoryMenuV1BeforeSlots, Interfac
     .map(|api| api.ptr)
 }
 
-#[cfg(test)]
-mod preimage_tests {
-    use super::*;
-
-    #[test]
-    fn old_cursor_prefix_does_not_include_preimages() {
-        let api = InterfacePrefix::<abi::InventoryMenuV1BeforeSlots> {
-            ptr: std::ptr::null(),
-            size: size_of::<abi::InventoryMenuV1Managed>(),
-        };
-        assert!(
-            api.upto(std::mem::offset_of!(
-                abi::InventoryMenuV1BeforeSlots,
-                before_slots
-            ))
-            .is_none()
-        );
-    }
-}
-
 /// Require the preimage extension before registering a change callback.
 pub fn require_before_slots() -> Result<(), InterfaceUnavailable> {
     content::require()?;
@@ -837,4 +817,24 @@ unsafe extern "C" fn dispatch_route(context: abi::Str, stack: abi::Str) -> u64 {
             callback(context.bytes(), stack.bytes())
         })
     })
+}
+
+#[cfg(test)]
+mod preimage_tests {
+    use super::*;
+
+    #[test]
+    fn old_cursor_prefix_does_not_include_preimages() {
+        let api = InterfacePrefix::<abi::InventoryMenuV1BeforeSlots> {
+            ptr: std::ptr::null(),
+            size: size_of::<abi::InventoryMenuV1Managed>(),
+        };
+        assert!(
+            api.upto(std::mem::offset_of!(
+                abi::InventoryMenuV1BeforeSlots,
+                before_slots
+            ))
+            .is_none()
+        );
+    }
 }
