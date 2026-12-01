@@ -107,8 +107,8 @@ wait 0.5
 bot click-label Factory Gauge Status
 await-cmd 5 following block data: "create:gauge_status" && data get block 3166 100 3165 Source.Id
 await-cmd 5 following block data: 0$ && data get block 3166 100 3165 Source.Format
-await-cmd 8 following block data: .*item.minecraft.diamond.* && data get block 3169 101 3165 Display0.Sections[0].Text
-await-cmd 8 following block data: .*item.minecraft.iron_ingot.* && data get block 3169 101 3165 Display1.Sections[0].Text
+await-cmd 8 following block data: .*item.minecraft.diamond.* && data get block 3169 101 3165 Display0.Sections[2].Text
+await-cmd 8 following block data: .*item.minecraft.iron_ingot.* && data get block 3169 101 3165 Display1.Sections[2].Text
 bot use 3166 100 3165 north
 wait 0.5
 bot click-label Factory Gauge Status - Full Number
@@ -129,8 +129,8 @@ await-cmd 8 following block data: .*3164, 100, 3165 && data get block 3166 100 3
 await-cmd 5 following block data: .*3162, 100, 3165 && data get block 3166 100 3165 LinkedGauges[1].pos
 await-cmd 5 following block data: "create:gauge_status" && data get block 3166 100 3165 Source.Id
 await-cmd 5 following block data: 1$ && data get block 3166 100 3165 Source.Format
-await-cmd 8 following block data: .*item.minecraft.diamond.* && data get block 3169 101 3165 Display0.Sections[0].Text
-await-cmd 8 following block data: .*item.minecraft.iron_ingot.* && data get block 3169 101 3165 Display1.Sections[0].Text
+await-cmd 8 following block data: .*item.minecraft.diamond.* && data get block 3169 101 3165 Display0.Sections[1].Text
+await-cmd 8 following block data: .*item.minecraft.iron_ingot.* && data get block 3169 101 3165 Display1.Sections[1].Text
 cmd tp tester 3164.5 100 3167.5 180 30
 wait 0.5
 bot use 3164 100 3165 up main 0.75 0.125 0.25
