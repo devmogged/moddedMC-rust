@@ -1,5 +1,90 @@
-//! Release 1.2.0 radiation tick policy. The host must own effect lifetime,
-//! persistence and application; this module does not substitute vanilla poison.
+//! Release 1.2.0 radiation policy and native persistent effect.
+use moddedmc_api::{
+    InterfaceUnavailable, RegistrationError, Registry,
+    content::World,
+    effects::{self, EffectCategory, EffectInstance, Effects, SOUND_PLAYERS},
+    entities::{self, EntitiesExtension, Entity},
+};
+use rand::Rng;
+use std::sync::OnceLock;
+
+pub const ID: &str = "create_new_age:radiation_poisoning";
+static EFFECTS: OnceLock<Effects> = OnceLock::new();
+
+pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    let effects = effects::require()?;
+    effects.require_custom_effects()?;
+    effects.require_effect_flags()?;
+    let entities = entities::require()?;
+    entities.require_extension(EntitiesExtension::Movement)?;
+    entities.require_extension(EntitiesExtension::Damage)?;
+    let _ = EFFECTS.set(effects);
+    Ok(())
+}
+
+pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    EFFECTS
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?
+        .register_custom_effect(
+            registry,
+            ID,
+            EffectCategory::Harmful,
+            4781378,
+            &[],
+            effect_tick,
+        )
+}
+
+fn effect_tick(world: World<'_>, entity: Entity<'_>, instance: EffectInstance) -> bool {
+    let Some(effects) = EFFECTS.get() else {
+        return false;
+    };
+    let Some(age) = entity.age() else {
+        return true;
+    };
+    const NAUSEA: &str = "minecraft:nausea";
+    const FATIGUE: &str = "minecraft:mining_fatigue";
+    let mut rng = rand::rng();
+    let actions = tick(
+        crate::config::get(),
+        i32::from(instance.amplifier),
+        age,
+        entity.type_id() == "minecraft:player",
+        effects.effect_instance(entity, NAUSEA).map(|e| e.duration),
+        effects.effect_instance(entity, FATIGUE).map(|e| e.duration),
+        || rng.random(),
+    );
+    if let Some(pitch) = actions.geiger_pitch
+        && let Some(view) = entity.view()
+    {
+        effects.play_sound(
+            world,
+            view.position.map(|v| v.floor() + 0.5),
+            "create_new_age:geiger_counter",
+            SOUND_PLAYERS,
+            0.75,
+            pitch,
+        );
+    }
+    for (id, action) in [(NAUSEA, actions.nausea), (FATIGUE, actions.fatigue)] {
+        if let Some((duration, amplifier)) = action {
+            effects.add_effect_with_flags(
+                entity,
+                id,
+                duration,
+                amplifier as u8,
+                false,
+                false,
+                false,
+            );
+        }
+    }
+    if let Some(damage) = actions.magic_damage {
+        entity.hurt("minecraft:magic", damage);
+    }
+    true
+}
 
 #[derive(Debug, PartialEq)]
 pub struct Tick {
