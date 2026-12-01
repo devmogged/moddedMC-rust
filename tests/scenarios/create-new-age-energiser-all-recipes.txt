@@ -1,0 +1,79 @@
+# All remaining released standalone energising recipes; whole-stack results and exact FE debit.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2672.5 101 2672.5
+await-cmd 30 ^Test passed && execute if loaded 2666 99 2668 if loaded 2682 104 2682
+cmd fill 2666 99 2668 2682 99 2682 minecraft:stone
+cmd fill 2666 100 2668 2682 104 2682 minecraft:air
+cmd setblock 2670 100 2672 create:depot
+cmd setblock 2670 102 2672 create_new_age:reinforced_energiser[facing=east]
+cmd setblock 2669 102 2672 create:creative_motor[facing=east]
+wait 1
+cmd kinetics 2669 102 2672 128
+await-cmd 5 new_age_kinetics 2670 102 2672 rpm=-?128(?:\.0)? .*overstressed=false && new_age_state 2670 102 2672
+cmd data merge block 2670 102 2672 {Energy:20001L}
+cmd summon minecraft:item 2670.5 101.5 2672.5 {Item:{id:"minecraft:diamond",count:2},PickupDelay:32767s}
+await-cmd 30 block data: "create_new_age:overcharged_diamond"$ && data get block 2670 100 2672 HeldItem.Item.id
+await-cmd 5 block data: 2$ && data get block 2670 100 2672 HeldItem.Item.count
+await-cmd 5 block data: 1L$ && data get block 2670 102 2672 Energy
+await-cmd 5 block data: 0L$ && data get block 2670 102 2672 charged
+cmd setblock 2673 100 2672 create:depot
+cmd setblock 2673 102 2672 create_new_age:reinforced_energiser[facing=east]
+cmd setblock 2672 102 2672 create:creative_motor[facing=east]
+wait 1
+cmd kinetics 2672 102 2672 128
+await-cmd 5 new_age_kinetics 2673 102 2672 rpm=-?128(?:\.0)? .*overstressed=false && new_age_state 2673 102 2672
+cmd data merge block 2673 102 2672 {Energy:100001L}
+cmd summon minecraft:item 2673.5 101.5 2672.5 {Item:{id:"minecraft:glass_bottle",count:2},PickupDelay:32767s}
+await-cmd 30 block data: "minecraft:experience_bottle"$ && data get block 2673 100 2672 HeldItem.Item.id
+await-cmd 5 block data: 2$ && data get block 2673 100 2672 HeldItem.Item.count
+await-cmd 5 block data: 1L$ && data get block 2673 102 2672 Energy
+await-cmd 5 block data: 0L$ && data get block 2673 102 2672 charged
+cmd setblock 2676 100 2672 create:depot
+cmd setblock 2676 102 2672 create_new_age:reinforced_energiser[facing=east]
+cmd setblock 2675 102 2672 create:creative_motor[facing=east]
+wait 1
+cmd kinetics 2675 102 2672 128
+await-cmd 5 new_age_kinetics 2676 102 2672 rpm=-?128(?:\.0)? .*overstressed=false && new_age_state 2676 102 2672
+cmd data merge block 2676 102 2672 {Energy:4001L}
+cmd summon minecraft:item 2676.5 101.5 2672.5 {Item:{id:"create:golden_sheet",count:2},PickupDelay:32767s}
+await-cmd 30 block data: "create_new_age:overcharged_golden_sheet"$ && data get block 2676 100 2672 HeldItem.Item.id
+await-cmd 5 block data: 2$ && data get block 2676 100 2672 HeldItem.Item.count
+await-cmd 5 block data: 1L$ && data get block 2676 102 2672 Energy
+await-cmd 5 block data: 0L$ && data get block 2676 102 2672 charged
+cmd setblock 2679 100 2672 create:depot
+cmd setblock 2679 102 2672 create_new_age:reinforced_energiser[facing=east]
+cmd setblock 2678 102 2672 create:creative_motor[facing=east]
+wait 1
+cmd kinetics 2678 102 2672 128
+await-cmd 5 new_age_kinetics 2679 102 2672 rpm=-?128(?:\.0)? .*overstressed=false && new_age_state 2679 102 2672
+cmd data merge block 2679 102 2672 {Energy:2001L}
+cmd summon minecraft:item 2679.5 101.5 2672.5 {Item:{id:"create:iron_sheet",count:2},PickupDelay:32767s}
+await-cmd 30 block data: "create_new_age:overcharged_iron_sheet"$ && data get block 2679 100 2672 HeldItem.Item.id
+await-cmd 5 block data: 2$ && data get block 2679 100 2672 HeldItem.Item.count
+await-cmd 5 block data: 1L$ && data get block 2679 102 2672 Energy
+await-cmd 5 block data: 0L$ && data get block 2679 102 2672 charged
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 2672.5 101 2672.5
+await-cmd 10 block data: "create_new_age:overcharged_diamond"$ && data get block 2670 100 2672 HeldItem.Item.id
+await-cmd 5 block data: 2$ && data get block 2670 100 2672 HeldItem.Item.count
+await-cmd 5 block data: 1L$ && data get block 2670 102 2672 Energy
+await-cmd 10 block data: "minecraft:experience_bottle"$ && data get block 2673 100 2672 HeldItem.Item.id
+await-cmd 5 block data: 2$ && data get block 2673 100 2672 HeldItem.Item.count
+await-cmd 5 block data: 1L$ && data get block 2673 102 2672 Energy
+await-cmd 10 block data: "create_new_age:overcharged_golden_sheet"$ && data get block 2676 100 2672 HeldItem.Item.id
+await-cmd 5 block data: 2$ && data get block 2676 100 2672 HeldItem.Item.count
+await-cmd 5 block data: 1L$ && data get block 2676 102 2672 Energy
+await-cmd 10 block data: "create_new_age:overcharged_iron_sheet"$ && data get block 2679 100 2672 HeldItem.Item.id
+await-cmd 5 block data: 2$ && data get block 2679 100 2672 HeldItem.Item.count
+await-cmd 5 block data: 1L$ && data get block 2679 102 2672 Energy
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop
