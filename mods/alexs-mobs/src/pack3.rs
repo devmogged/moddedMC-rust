@@ -427,6 +427,14 @@ fn gorilla_sitting(mob: Entity<'_>) -> bool {
     read_state(mob, GORILLA_SIT).is_some_and(|s| s.get("Sitting") == Some(&Value::Byte(1)))
 }
 
+pub(super) fn ordered_sit(mob: Entity<'_>) -> bool {
+    match mobs::require().ok().and_then(|m| m.kind(mob)) {
+        Some(GORILLA) => gorilla_sitting(mob),
+        Some(CAPUCHIN) => super::pack3_capuchin::sitting(mob),
+        _ => false,
+    }
+}
+
 pub(super) fn lifecycle_travel(mob: Entity<'_>) -> Option<[f64; 3]> {
     match mobs::require().ok()?.kind(mob)? {
         GORILLA if gorilla_sitting(mob) => Some([0.; 3]),
@@ -1501,6 +1509,28 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
     )?;
     ai.on_hurt(reg, GORILLA, super::hurt_veto)?;
+    for kind in [GORILLA, CAPUCHIN, KANGAROO] {
+        for (key, priority) in [
+            (
+                super::pack3_defense::DEFEND,
+                if kind == CAPUCHIN { 2 } else { 1 },
+            ),
+            (
+                super::pack3_defense::ASSIST,
+                if kind == CAPUCHIN { 3 } else { 2 },
+            ),
+        ] {
+            ai.add_goal(
+                reg,
+                &Goal {
+                    kind,
+                    key,
+                    priority,
+                    controls: goal_control::TARGET,
+                },
+            )?;
+        }
+    }
     ai.add_goal(
         reg,
         &Goal {

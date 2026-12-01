@@ -110,6 +110,8 @@ Capuchin riding checkpoint: owner sneak-click mounts the monkey as a native pass
 
 Capuchin combat checkpoint: scratch at animation tick 10, thrown item at tick 5, source launch speed and elevation, damage 4 (stone) or 8 (dart), and swept native collision with dart piercing. Equipped or mounted monkeys use ranged attacks. Native carrier AI is replaced with retaliation. Hostile classification, exact ranged strafing/spread, scratch knockback, balloon actors and custom projectile visuals remain outstanding. Integrated runtime validation is pending.
 
+Owner defense checkpoint: gorilla, capuchin and kangaroo react to the owner's incoming/outgoing native combat history with separate target priorities, UUID checks, allied-pet exclusions and consumed timestamps. Gorilla strike now applies release lunge and knockback. Exact source target visibility memory and effective knockback remain pending.
+
 ### am-pack-4 (5 primary creatures)
 
 - Creatures: `hummingbird`, `fly`, `crimson_mosquito`, `cockroach`, `leafcutter_ant`.
