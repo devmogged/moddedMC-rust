@@ -102,6 +102,43 @@ impl Interface {
         *slot = Some(item.clone());
         true
     }
+
+    /// The released node completes already-empty/filtered inputs and full
+    /// extraction targets without transferring resources. Until #541, stop
+    /// at the first input that could require a cross-owner transfer.
+    fn complete_ready(&mut self) -> bool {
+        let Some(input) = self.disks[..INPUTS].iter().position(Option::is_some) else {
+            return false;
+        };
+        let Some(disk) = self.disks[input].as_ref().and_then(disk::load_cartridge) else {
+            return false;
+        };
+        let ready = if self.extract {
+            !disk.tier.unlimited() && disk.remaining() == 0
+        } else if disk.tier.fluid() {
+            // The existing filter menu accepts item resources only.
+            disk.fluids.is_empty() || self.policy.allowlist
+        } else {
+            !disk
+                .items
+                .iter()
+                .any(|entry| self.policy.allows(&entry.sample))
+        };
+        if !ready {
+            return false;
+        }
+        let Some(output) = (INPUTS..SLOTS).find(|&index| self.disks[index].is_none()) else {
+            return false;
+        };
+        self.disks[output] = self.disks[input].take();
+        true
+    }
+}
+
+pub fn work(world: World<'_>, site: Pos) {
+    settings::update::<Interface>(world, site, |state| {
+        state.policy.enabled(world.has_neighbor_signal(site)) && state.complete_ready()
+    });
 }
 
 pub fn use_block(
@@ -332,6 +369,50 @@ pub fn drop_contents(api: Runtime, ctx: &PlayerWillDestroy<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ready_inputs_move_once_to_first_available_output_without_rewriting_stack() {
+        let mut state = Interface::default();
+        let mut cell = disk::Disk::empty(disk::Tier::OneK);
+        let diamond = Stack::of("minecraft:diamond").unwrap();
+        cell.insert(&diamond, 7);
+        let filled = Stack::parse(&disk::cartridge_item(&cell).unwrap()).unwrap();
+        let blank = Stack::of(disk::Tier::OneK.item()).unwrap();
+        state.disks[0] = Some(filled.clone());
+        state.disks[1] = Some(blank.clone());
+        assert!(!state.complete_ready());
+        assert!(state.policy.filters.set(0, Some(&diamond)));
+        state.disks[3] = Some(blank.clone());
+        assert!(state.complete_ready());
+        assert!(state.disks[0].is_none());
+        assert_eq!(state.disks[4].as_ref().unwrap().raw, filled.raw);
+        assert!(state.complete_ready());
+        assert!(state.disks[1].is_none());
+        assert_eq!(state.disks[5].as_ref().unwrap().raw, blank.raw);
+        state.disks[2] = Some(blank.clone());
+        assert!(!state.complete_ready());
+        assert_eq!(state.disks[2].as_ref().unwrap().raw, blank.raw);
+        state.disks[4] = None;
+        assert!(state.complete_ready());
+        assert!(!state.complete_ready());
+    }
+
+    #[test]
+    fn full_finite_extraction_target_is_ready_but_unlimited_is_not() {
+        let mut state = Interface {
+            extract: true,
+            ..Default::default()
+        };
+        let mut full = disk::Disk::empty(disk::Tier::OneK);
+        full.insert(&Stack::of("minecraft:diamond").unwrap(), 1000);
+        // Use the actual release tier capacity rather than a nominal label.
+        let remainder = full.remaining() as u32;
+        full.insert(&Stack::of("minecraft:diamond").unwrap(), remainder);
+        state.disks[0] = Some(Stack::parse(&disk::cartridge_item(&full).unwrap()).unwrap());
+        assert!(state.complete_ready());
+        state.disks[0] = Stack::of(disk::Tier::Creative.item());
+        assert!(!state.complete_ready());
+    }
 
     #[test]
     fn exact_cartridges_and_settings_survive_save() {

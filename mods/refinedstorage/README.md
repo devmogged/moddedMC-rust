@@ -377,9 +377,13 @@ Destructor fluid pickup, fuzzy ore normalization or multi-disk transactions.
 The Disk Interface draft uses three input and three output cartridge slots,
 with exact item components, paid upgrades, persistent item ghost filters,
 redstone, fuzzy matching and direction settings. Configuration Cards copy
-settings without copying cartridges. Automatic resource transfers and
-completion into output slots require the atomic multi-block host operation
-in #541; survival held installation needs the #273 host regression fixed.
+settings without copying cartridges. A powered interface advances an already
+ready input into the first free output slot, retaining the exact cartridge
+and respecting redstone and filters. A pending transfer stays in its input
+slot. Automatic resource transfers require the atomic multi-block host
+operation in #541; survival held installation needs the #273 host regression
+fixed. The current completion path conservatively stops at the first input
+that needs an actual network transfer.
 Fluid Storage Disks and Blocks use the released 64B, 256B, 1024B, 4096B
 and creative tiers. The eight drive slots are shared with item disks, but
 their quantities, capacities and resource identities are separate. Native

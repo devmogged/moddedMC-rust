@@ -5381,6 +5381,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                             | Role::Autocrafter
                             | Role::Destructor
                             | Role::Detector
+                            | Role::DiskInterface
                     )
                 })
             {
@@ -5415,10 +5416,26 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
         };
         if !matches!(
             definition.role,
-            Role::Importer | Role::Exporter | Role::Autocrafter | Role::Destructor | Role::Detector
+            Role::Importer
+                | Role::Exporter
+                | Role::Autocrafter
+                | Role::Destructor
+                | Role::Detector
+                | Role::DiskInterface
         ) {
             continue;
         }
+        let disk_interface = if definition.role == Role::DiskInterface {
+            let Some(config) = settings::load::<disk_interface::Interface>(world, site) else {
+                continue;
+            };
+            if !config.policy.enabled(world.has_neighbor_signal(site)) {
+                continue;
+            }
+            Some(config)
+        } else {
+            None
+        };
         let breaker = if definition.role == Role::Destructor {
             let Some(config) = destructor::load(world, site) else {
                 continue;
@@ -5432,7 +5449,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
         };
         let policy = if matches!(
             definition.role,
-            Role::Autocrafter | Role::Destructor | Role::Detector
+            Role::Autocrafter | Role::Destructor | Role::Detector | Role::DiskInterface
         ) {
             None
         } else {
@@ -5461,12 +5478,22 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                 *next = now.saturating_add(match &breaker {
                     Some(config) => config.work_tick_rate(),
                     None if matches!(definition.role, Role::Autocrafter | Role::Detector) => 1,
-                    None => policy.as_ref().map_or(9, transfer::Port::work_tick_rate),
+                    None => disk_interface
+                        .as_ref()
+                        .map(|config| &config.policy)
+                        .or(policy.as_ref())
+                        .map_or(9, transfer::Port::work_tick_rate),
                 });
                 true
             }
         };
         if !due {
+            continue;
+        }
+        if definition.role == Role::DiskInterface {
+            if graph(api, world, site).is_ok() {
+                disk_interface::work(world, site);
+            }
             continue;
         }
         if definition.role == Role::Detector {
