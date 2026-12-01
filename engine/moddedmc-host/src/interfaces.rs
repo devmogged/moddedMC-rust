@@ -107,6 +107,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ACTOR_CONTROLS, 1) => ptr::from_ref(&crate::actor_controls::CONTROLS).cast(),
         (abi::ENTITIES, 1) => ptr::from_ref(&crate::content::ENTITIES).cast(),
         (abi::ITEM_STACKS, 1) => ptr::from_ref(&crate::stacks::ITEM_STACKS).cast(),
+        (abi::ITEM_TRANSFER_HOOKS, 1) => {
+            ptr::from_ref(&crate::player_transactions::TRANSFER_HOOKS).cast()
+        }
         (abi::ITEM_INSPECTION, 1) => ptr::from_ref(&crate::stacks::ITEM_INSPECTION).cast(),
         (abi::CRAFTING, 1) => ptr::from_ref(&crate::crafting::CRAFTING).cast(),
         (abi::DISPLAYS, 1) => ptr::from_ref(&crate::stacks::DISPLAYS_TABLE).cast(),

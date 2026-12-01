@@ -5,6 +5,88 @@ use crate::{
     entities::Entity,
 };
 
+pub type Pickup = fn(World<'_>, Entity<'_>, Entity<'_>, &[u8]) -> bool;
+pub type BlockPick = fn(World<'_>, Entity<'_>, &[u8]) -> bool;
+static PICKUP: std::sync::OnceLock<Pickup> = std::sync::OnceLock::new();
+static BLOCK_PICK: std::sync::OnceLock<BlockPick> = std::sync::OnceLock::new();
+
+#[derive(Clone, Copy)]
+pub struct TransferHooks(&'static abi::ItemTransferHooksV1);
+
+pub fn require_transfer_hooks() -> Result<TransferHooks, InterfaceUnavailable> {
+    crate::content::require()?;
+    crate::entities::require()?;
+    // SAFETY: this is the complete published v1 table.
+    unsafe { crate::require_interface(abi::ITEM_TRANSFER_HOOKS, 1) }.map(TransferHooks)
+}
+
+impl TransferHooks {
+    /// A handled pickup suppresses native insertion for this contact, even
+    /// when the handler moved only part of the dropped stack.
+    pub fn on_pickup(
+        self,
+        reg: &mut crate::Registry<'_>,
+        callback: Pickup,
+    ) -> Result<(), crate::RegistrationError> {
+        if !std::ptr::fn_addr_eq(*PICKUP.get_or_init(|| callback), callback) {
+            return Err(crate::RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: registration is live during this call.
+        crate::RegistrationError::from_code(unsafe { (self.0.on_pickup)(reg.reg, pickup) })
+    }
+
+    /// Called for a survival block pick only when vanilla found no slot.
+    pub fn on_block_pick(
+        self,
+        reg: &mut crate::Registry<'_>,
+        callback: BlockPick,
+    ) -> Result<(), crate::RegistrationError> {
+        if !std::ptr::fn_addr_eq(*BLOCK_PICK.get_or_init(|| callback), callback) {
+            return Err(crate::RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: registration is live during this call.
+        crate::RegistrationError::from_code(unsafe { (self.0.on_block_pick)(reg.reg, block_pick) })
+    }
+}
+
+unsafe extern "C" fn pickup(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    item: abi::EntityRef,
+    stack: abi::Str,
+) -> bool {
+    crate::guard("item pickup", false, || {
+        let (Some(world), Some(player), Some(item), Some(callback)) = (
+            World::borrowed(world),
+            Entity::borrowed(player),
+            Entity::borrowed(item),
+            PICKUP.get(),
+        ) else {
+            return false;
+        };
+        // SAFETY: stack bytes are borrowed for the callback.
+        callback(world, player, item, unsafe { stack.bytes() })
+    })
+}
+
+unsafe extern "C" fn block_pick(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    stack: abi::Str,
+) -> bool {
+    crate::guard("block pick", false, || {
+        let (Some(world), Some(player), Some(callback)) = (
+            World::borrowed(world),
+            Entity::borrowed(player),
+            BLOCK_PICK.get(),
+        ) else {
+            return false;
+        };
+        // SAFETY: stack bytes are borrowed for the callback.
+        callback(world, player, unsafe { stack.bytes() })
+    })
+}
+
 #[derive(Clone, Copy)]
 pub struct Transactions(InterfacePrefix<abi::PlayerItemTransactionV1>);
 

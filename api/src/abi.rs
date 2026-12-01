@@ -2695,6 +2695,18 @@ pub struct ContainerTransferV1 {
 
 pub const PLAYER_ITEM_TRANSACTION: &str = "moddedmc:player_item_transaction";
 
+/// Before native item pickup or a survival block pick with no matching slot.
+pub const ITEM_TRANSFER_HOOKS: &str = "moddedmc:item_transfer_hooks";
+pub type ItemPickupFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str) -> bool;
+pub type BlockPickFn = unsafe extern "C" fn(WorldRef, EntityRef, Str) -> bool;
+
+#[repr(C)]
+pub struct ItemTransferHooksV1 {
+    pub size: usize,
+    pub on_pickup: unsafe extern "C" fn(Reg, ItemPickupFn) -> i32,
+    pub on_block_pick: unsafe extern "C" fn(Reg, BlockPickFn) -> i32,
+}
+
 /// A physical player inventory slot, with full saved stack NBT on either
 /// side. Empty bytes denote an empty slot. Armor slots 36..=39 require
 /// compare_equipped.

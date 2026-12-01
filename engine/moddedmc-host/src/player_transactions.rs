@@ -12,6 +12,114 @@ use pumpkin_inventory::{
 };
 use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
 
+static PICKUP: Mutex<Vec<abi::ItemPickupFn>> = Mutex::new(Vec::new());
+static BLOCK_PICK: Mutex<Vec<abi::BlockPickFn>> = Mutex::new(Vec::new());
+
+pub static TRANSFER_HOOKS: abi::ItemTransferHooksV1 = abi::ItemTransferHooksV1 {
+    size: size_of::<abi::ItemTransferHooksV1>(),
+    on_pickup,
+    on_block_pick,
+};
+
+unsafe extern "C" fn on_pickup(reg: abi::Reg, callback: abi::ItemPickupFn) -> i32 {
+    // SAFETY: registration is borrowed during mod registration.
+    let staging = unsafe { crate::native::staging(reg) };
+    if staging.item_pickup.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    staging.item_pickup = Some(callback);
+    abi::code::OK
+}
+
+unsafe extern "C" fn on_block_pick(reg: abi::Reg, callback: abi::BlockPickFn) -> i32 {
+    // SAFETY: registration is borrowed during mod registration.
+    let staging = unsafe { crate::native::staging(reg) };
+    if staging.block_pick.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    staging.block_pick = Some(callback);
+    abi::code::OK
+}
+
+pub fn register_transfer_hooks(pickup: Option<abi::ItemPickupFn>, pick: Option<abi::BlockPickFn>) {
+    if let Some(callback) = pickup {
+        PICKUP
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(callback);
+        let _ = pumpkin_core::entity::item::install_item_pickup_hook(dispatch_pickup);
+    }
+    if let Some(callback) = pick {
+        BLOCK_PICK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(callback);
+        let _ = pumpkin_core::net::java::play::pick_item::install_block_pick_hook(dispatch_pick);
+    }
+}
+
+fn dispatch_pickup(
+    item: &pumpkin_core::entity::item::ItemEntity,
+    player: &std::sync::Arc<pumpkin_core::entity::player::Player>,
+) -> bool {
+    let callbacks = PICKUP
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    let world = player.world();
+    let player: &dyn EntityBase = player.as_ref();
+    let entity: &dyn EntityBase = item;
+    for callback in callbacks {
+        let Some(nbt) = item
+            .get_item_stack()
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .to_nbt()
+        else {
+            return false;
+        };
+        let bytes = pumpkin_nbt::Nbt::from(nbt).write_canonical();
+        // SAFETY: all borrowed handles and stack bytes remain live during dispatch.
+        if unsafe {
+            callback(
+                std::sync::Arc::as_ptr(&world).cast(),
+                (&raw const player).cast(),
+                (&raw const entity).cast(),
+                Str::new(&bytes),
+            )
+        } {
+            return true;
+        }
+    }
+    false
+}
+
+fn dispatch_pick(
+    player: &std::sync::Arc<pumpkin_core::entity::player::Player>,
+    stack: &ItemStack,
+) -> bool {
+    let callbacks = BLOCK_PICK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    let Some(nbt) = stack.to_nbt() else {
+        return false;
+    };
+    let bytes = pumpkin_nbt::Nbt::from(nbt).write_canonical();
+    let world = player.world();
+    let player: &dyn EntityBase = player.as_ref();
+    callbacks.into_iter().any(|callback| {
+        // SAFETY: all borrowed handles and stack bytes remain live during dispatch.
+        unsafe {
+            callback(
+                std::sync::Arc::as_ptr(&world).cast(),
+                (&raw const player).cast(),
+                Str::new(&bytes),
+            )
+        }
+    })
+}
+
 pub static TRANSACTIONS: abi::PlayerItemTransactionV1 = abi::PlayerItemTransactionV1 {
     size: size_of::<abi::PlayerItemTransactionV1>(),
     compare,

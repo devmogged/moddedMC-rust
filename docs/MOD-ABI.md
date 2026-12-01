@@ -1161,6 +1161,16 @@ opaque bytes. The carrier saves this data with the entity. It stays nonliving
 and the host applies no gravity. Set `Spawn::physics` to enable collision for
 movement that the mod applies through `actor.entity`.
 
+`moddedmc:item_transfer_hooks` v1 (SDK `player_transactions::require_transfer_hooks`)
+registers synchronous pickup and block-pick handlers. Pickup is offered before
+native inventory insertion, including when the inventory is full, after the
+pickup delay and plugin cancellation checks. Returning true suppresses native
+insertion for that contact, including a partial transfer. A false result must
+leave the source unchanged. Survival block pick is offered only if vanilla
+cannot find the requested stack in the inventory. Handles and complete stack
+NBT are borrowed for the call. Registration is staged with the owning mod;
+the hooks do not themselves transfer or persist any items.
+
 `moddedmc:actor_transaction` v1 is a separate named interface; require it
 with `native_entity::require_transactions()`. It compares the actor's full
 UUID (a borrowed 16-byte array in the C ABI), optional opaque payload, up to 32 distinct namespaced saved compounds
