@@ -1,9 +1,11 @@
 //! Native Create 6.0.10 chain conveyor. The kinetic entity is the sole owner
 //! of its relative links and packages; routes are rebuilt from live ports.
+mod visual;
 use std::{
     collections::HashMap,
     sync::{LazyLock, Mutex, PoisonError},
 };
+pub(crate) use visual::PackageVisuals;
 
 use fastnbt::{IntArray, Value};
 use moddedmc_api::{
@@ -122,6 +124,8 @@ pub(super) struct ChainPackage {
     item: Value,
     #[serde(skip)]
     just_flipped: bool,
+    #[serde(skip)]
+    visual_id: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -277,29 +281,43 @@ pub(super) fn visual_target_position(
     {
         return None;
     }
+    let step = match target.connection.as_ref() {
+        Some(connection) => Some(decode(connection)?),
+        None => None,
+    };
+    Some(package_position(from, target.chain_pos, step, target.flipped).0)
+}
+
+/// The released loop/straight position and yaw, shared by ports and packages.
+fn package_position(
+    from: Pos,
+    position: f32,
+    step: Option<Offset>,
+    reverse: bool,
+) -> ([f64; 3], f32) {
     let mut base = [
         f64::from(from.x) + 0.5,
         f64::from(from.y) + 0.375,
         f64::from(from.z) + 0.5,
     ];
-    if let Some(connection) = &target.connection {
-        let step = decode(connection)?;
-        if !valid_connection(step) {
-            return None;
-        }
-        let geometry = stats(step, target.flipped);
+    let yaw = if let Some(step) = step {
+        let geometry = stats(step, reverse);
         let (sx, sz) = geometry.tangent.to_radians().sin_cos();
         let (ex, ez) = geometry.opposite.to_radians().sin_cos();
-        let t = (target.chain_pos / geometry.length).clamp(0., 1.);
-        base[0] += f64::from(1.25 * sx + t * (step[0] as f32 + 1.25 * (ex - sx)));
+        let dx = step[0] as f32 + 1.25 * (ex - sx);
+        let dz = step[2] as f32 + 1.25 * (ez - sz);
+        let t = (position / geometry.length).clamp(0., 1.);
+        base[0] += f64::from(1.25 * sx + t * dx);
         base[1] += f64::from(t * step[1] as f32);
-        base[2] += f64::from(1.25 * sz + t * (step[2] as f32 + 1.25 * (ez - sz)));
+        base[2] += f64::from(1.25 * sz + t * dz);
+        dx.atan2(dz).to_degrees() - 90.
     } else {
-        let (x, z) = target.chain_pos.to_radians().sin_cos();
+        let (x, z) = position.to_radians().sin_cos();
         base[0] += f64::from(0.875 * x);
         base[2] += f64::from(0.875 * z);
-    }
-    Some(base)
+        position + if reverse { 180. } else { 0. }
+    };
+    (base, yaw)
 }
 
 /// Nearest point on the released straight-chain geometry, in blocks along
@@ -719,6 +737,7 @@ pub(super) fn use_block(ctx: &mut UseBlock<'_>, states: &'static StateIds) -> Bl
             item,
             position: angle,
             just_flipped: false,
+            visual_id: 0,
         });
         be.dirty = true;
         crate::flush(ctx.world, kinetics);
@@ -806,7 +825,7 @@ pub(super) fn tick(world: World<'_>, kinetics: &mut Kinetics) {
                 .push((pos, wrap(target.chain_pos), filter));
         }
     }
-    for pos in positions {
+    for &pos in &positions {
         let Some((rpm, mut conveyor)) = kinetics
             .get_mut(pos)
             .and_then(|be| Some((be.get_speed(), be.conveyor.take()?)))
@@ -848,6 +867,7 @@ pub(super) fn tick(world: World<'_>, kinetics: &mut Kinetics) {
                     position: *angle,
                     item,
                     just_flipped: false,
+                    visual_id: 0,
                 });
                 changed = true;
             }
@@ -863,6 +883,7 @@ pub(super) fn tick(world: World<'_>, kinetics: &mut Kinetics) {
                         position: *distance,
                         item,
                         just_flipped: false,
+                        visual_id: 0,
                     },
                 );
                 changed = true;
@@ -1050,6 +1071,9 @@ pub(super) fn tick(world: World<'_>, kinetics: &mut Kinetics) {
     for port in ready {
         crate::logistics_port::drop_ready_deposit(world, port);
     }
+    let mut visuals = std::mem::take(&mut kinetics.chain_package_visuals);
+    visuals.tick(world, kinetics, &positions);
+    kinetics.chain_package_visuals = visuals;
 }
 
 #[cfg(test)]
@@ -1090,6 +1114,7 @@ mod tests {
                 position: 2.25,
                 item: item.clone(),
                 just_flipped: false,
+                visual_id: 0,
             },
         );
         let bytes = fastnbt::to_bytes(&conveyor.data).unwrap();
