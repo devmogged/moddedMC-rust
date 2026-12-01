@@ -3,6 +3,7 @@ use crate::machines::{FACES, face_axis, look_face, relative};
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
+    block_displays::{self, BlockDisplay, BlockDisplays},
     content::{
         self, Block, BlockMaterial, Content, ContentEvent, Place, Placement, ShapeBox, State, World,
     },
@@ -33,6 +34,7 @@ static CONTENT: OnceLock<Content> = OnceLock::new();
 static TRANSPORT: OnceLock<Transport> = OnceLock::new();
 static ITEM_ENERGY: OnceLock<Option<ItemEnergy>> = OnceLock::new();
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
+static BLOCK_DISPLAYS: OnceLock<BlockDisplays> = OnceLock::new();
 const HELD_INPUT: &str = "HeldRecipeInput";
 const HELD_RECIPE: &str = "HeldRecipeId";
 const HELD_REFRESH: &str = "HeldRecipeRefresh";
@@ -95,6 +97,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = KINETICS.set(create_kinetics::require()?);
     let _ = TRANSPORT.set(create_transport::require()?);
     let _ = EFFECTS.set(effects::require()?);
+    let _ = BLOCK_DISPLAYS.set(block_displays::require()?);
     moddedmc_api::resources::require()?;
     moddedmc_api::tags::require()?;
     Ok(())
@@ -509,6 +512,69 @@ struct Loaded {
     registered: bool,
     restore: bool,
     timeout: HeldTimeout,
+    beam: Beam,
+}
+
+/// The release decreases size by 0.15 per tick and then interpolates
+/// toward the current charge fraction with weight 0.6.
+fn beam_size(previous: f32, charged: i64, needed: i64) -> f32 {
+    let size = (previous - 0.15).clamp(0.0, 1.0);
+    if needed > 0 && charged > 0 {
+        size + 0.6 * ((charged as f32 / needed as f32).clamp(0.0, 1.0) - size)
+    } else {
+        size
+    }
+}
+
+#[derive(Default)]
+struct Beam {
+    id: Option<i32>,
+    size: f32,
+}
+impl Beam {
+    fn clear(&mut self, world: World<'_>) {
+        if let Some((id, displays)) = self.id.take().zip(BLOCK_DISPLAYS.get()) {
+            displays.remove(world, id);
+        }
+        self.size = 0.0;
+    }
+
+    fn tick(&mut self, content: Content, world: World<'_>, pos: Pos, charged: i64, needed: i64) {
+        let size = beam_size(self.size, charged, needed);
+        if size <= 0.0 {
+            self.clear(world);
+            return;
+        }
+        let Some(displays) = BLOCK_DISPLAYS.get() else {
+            return;
+        };
+        // Stock protocol has no lightning render type. Use a full-bright
+        // translucent light-blue glass cuboid with the released dimensions.
+        let width = size * 0.12;
+        let shown = BlockDisplay {
+            position: [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)],
+            translation: [(1.0 - width) * 0.5, -1.2, (1.0 - width) * 0.5],
+            rotation: [0.0, 0.0, 0.0, 1.0],
+            scale: [width, 1.3, width],
+            transform_interpolation: 1,
+            position_interpolation: 0,
+            brightness: (15 << 4) | (15 << 20),
+        };
+        // Avoid resending unchanged transforms; periodically revalidate
+        // stationary displays in case the host removed one on chunk unload.
+        if self.id.is_none_or(|id| {
+            if (self.size - size).abs() < 0.0001 && !moddedmc_api::tick_count().is_multiple_of(20) {
+                false
+            } else {
+                !displays.update(world, id, &shown)
+            }
+        }) {
+            self.id = content
+                .state("minecraft:light_blue_stained_glass")
+                .and_then(|state| displays.spawn(world, state, &shown));
+        }
+        self.size = size;
+    }
 }
 static WORLDS: LazyLock<Mutex<HashMap<usize, HashMap<Pos, Loaded>>>> =
     LazyLock::new(Mutex::default);
@@ -533,7 +599,8 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
             continue;
         }
         if e.reason == content::UNLOADED {
-            if loaded.remove(&pos).is_some() {
+            if let Some(mut old) = loaded.remove(&pos) {
+                old.beam.clear(world);
                 kinetics.unload(world, pos);
             }
             continue;
@@ -548,7 +615,8 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
             {
                 continue;
             }
-            if loaded.remove(&pos).is_some() {
+            if let Some(mut old) = loaded.remove(&pos) {
+                old.beam.clear(world);
                 kinetics.remove(world, pos);
             }
             loaded.insert(
@@ -559,9 +627,11 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
                     registered: false,
                     restore: e.reason == content::LOADED,
                     timeout: HeldTimeout::default(),
+                    beam: Beam::default(),
                 },
             );
-        } else if loaded.remove(&pos).is_some() {
+        } else if let Some(mut old) = loaded.remove(&pos) {
+            old.beam.clear(world);
             kinetics.remove(world, pos);
         }
     }
@@ -570,10 +640,12 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
             .entity_snapshot(pos)
             .and_then(|s| kind(content, s.state).map(|k| (s, k)))
         else {
+            l.beam.clear(world);
             kinetics.remove(world, pos);
             return false;
         };
         if l.incarnation != s.incarnation || l.kind != k {
+            l.beam.clear(world);
             kinetics.remove(world, pos);
             *l = Loaded {
                 kind: k,
@@ -581,6 +653,7 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
                 registered: false,
                 restore: false,
                 timeout: HeldTimeout::default(),
+                beam: Beam::default(),
             };
         }
         if !l.registered {
@@ -588,10 +661,13 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
             return true;
         }
         let Ok(mut tag) = fastnbt::from_bytes::<Tag>(&s.nbt) else {
+            l.beam.clear(world);
             return true;
         };
         let feedback = take_completion(&mut tag);
         let needed = long(&tag, "needed");
+        l.beam
+            .tick(content, world, pos, long(&tag, "charged"), needed);
         if needed <= 0 {
             if feedback
                 && let Ok(bytes) = fastnbt::to_bytes(&tag)
@@ -642,6 +718,14 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn beam_interpolates_and_fades_using_release_tick_arithmetic() {
+        let first = beam_size(0.0, 500, 1000);
+        assert!((first - 0.3).abs() < 0.00001);
+        assert!((beam_size(first, 500, 1000) - 0.36).abs() < 0.00001);
+        assert_eq!(beam_size(0.1, 0, 0), 0.0);
+        assert_eq!(beam_size(0.0, 0, 1000), 0.0);
+    }
     #[test]
     fn completion_flag_is_consumed_once_and_preserves_storage() {
         let mut tag = Tag::from([

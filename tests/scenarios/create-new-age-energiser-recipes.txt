@@ -23,6 +23,7 @@ await-cmd 5 block data: 2000L$ && data get block 2670 102 2672 needed
 await-cmd 5 block data: 0L$ && data get block 2670 102 2672 Energy
 await-cmd 5 block data: "minecraft:iron_ingot"$ && data get block 2670 100 2672 HeldItem.Item.id
 await-cmd 5 block data: 2$ && data get block 2670 100 2672 HeldItem.Item.count
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:block_display,x=2670,y=102,z=2672,distance=..0.2]
 cmd save-all flush
 stop
 start
@@ -30,12 +31,14 @@ botstart tester
 wait 3
 cmd tp tester 2672.5 101 2672.5
 await-cmd 10 block data: 1000L$ && data get block 2670 102 2672 charged
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:block_display,x=2670,y=102,z=2672,distance=..0.2]
 cmd data merge block 2670 102 2672 {Energy:1001L}
 await-cmd 10 block data: "create_new_age:overcharged_iron"$ && data get block 2670 100 2672 HeldItem.Item.id
 await-cmd 5 block data: 2$ && data get block 2670 100 2672 HeldItem.Item.count
 await-cmd 5 block data: 1L$ && data get block 2670 102 2672 Energy
 await-cmd 5 block data: 0L$ && data get block 2670 102 2672 charged
 await-cmd 5 block data: 0b$ && data get block 2670 102 2672 shouldCreateParticles
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:block_display,x=2670,y=102,z=2672,distance=..0.2]
 # A moving belt carries a whole stack to the next depot after conversion.
 cmd setblock 2674 100 2670 create:creative_motor[facing=east]
 cmd setblock 2675 100 2670 create:shaft[axis=x,waterlogged=false]
