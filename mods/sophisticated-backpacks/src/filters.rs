@@ -37,6 +37,14 @@ pub(super) struct Filter {
     // 0 = ANY, 1 = main hand, 2 = offhand, 3..=11 = hotbar 1..9.
     pub targets: Vec<u8>,
     pub block_pick: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub compact_non_reversible: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub compact_in_gui: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -47,6 +55,7 @@ pub(super) enum Kind {
     Refill,
     Restock,
     Deposit,
+    Compacting,
 }
 
 pub(super) fn kind(raw: &[u8]) -> Option<(Kind, bool, usize)> {
@@ -60,6 +69,7 @@ pub(super) fn kind(raw: &[u8]) -> Option<(Kind, bool, usize)> {
         "refill_upgrade" => Kind::Refill,
         "restock_upgrade" => Kind::Restock,
         "deposit_upgrade" => Kind::Deposit,
+        "compacting_upgrade" => Kind::Compacting,
         _ => return None,
     };
     let slots = match (kind, advanced) {
@@ -103,6 +113,8 @@ impl Filter {
                 templates: vec![],
                 targets: vec![],
                 block_pick: false,
+                compact_non_reversible: false,
+                compact_in_gui: false,
             },
         };
         if settings.templates.len() > slots
@@ -126,6 +138,9 @@ impl Filter {
             settings.components = false;
             settings.targets.fill(0);
             settings.block_pick = false;
+        }
+        if kind == Kind::Compacting {
+            settings.storage = false;
         }
         Some(settings)
     }
