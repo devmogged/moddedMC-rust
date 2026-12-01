@@ -2,6 +2,13 @@
 
 Run these checks with the official client and the server resource pack.
 
+## Java play Login ordering (issue #253)
+
+- Start a fresh Java 26.3 Fabric client with the companion and join a disposable world. Accept the resource pack. Expect terrain and the Survival HUD to render without a packet error.
+- After joining, change the server time to midnight and fill ten inventory slots with distinct items, including eight planks. Expect the world to darken and the recipe unlock toast to appear. Open a crafting table and craft a Chest from the recipe book.
+
+Both checks passed with Farmer's Delight loaded. The wire regression broadcast world time as soon as the world could see the joining player and verified that Login reached the client first.
+
 ## Full-width runtime block states (issue #72)
 
 - On a disposable test world, reserve runtime state ID 425,981 in `world/moddedmc/registry.dat` before first startup (`{"blocks":{},"states":{"test:removed{}":425981},"items":{}}`). Load Create and accept the resource pack. Verify that newly registered state IDs are above 425,981, but every chunk palette and block-update packet still uses valid Java 26.3 vanilla carrier IDs. Never seed an existing production world.
