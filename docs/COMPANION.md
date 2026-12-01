@@ -179,6 +179,24 @@ An optional `report_bone` names an animated bone whose world position is sent by
 
 An `.mmc` can supply the descriptor and its referenced files under `assets/`. The host finds rigs for registered standalone item model IDs and adds the descriptor and its geometry, animations and texture to the generated server resource pack. This uses the same pack acceptance and hashed asset cache as stock models.
 
+### Alex's Mobs release audio
+
+The original Alex's Mobs 1.22.9 uses Citadel Java models rather than GeckoLib
+geometry. Its original audio can be staged separately from the Rust port:
+
+```powershell
+python scripts/stage-alexs-mobs-assets.py --jar cache/alexsmobs-1.22.9.jar --out target/alexsmobs-audio.zip
+scripts/pack-mod.ps1 -Crate alexs-mobs -AssetPack target/alexsmobs-audio.zip
+```
+
+Run this locally only with assets you have permission to distribute to the
+players on your server. The staging tool selects the seven gazelle, roadrunner
+and rattlesnake sound events and copies their referenced OGG files unchanged,
+with their available subtitle translations. It does not bundle the original
+JAR or any source assets in the repository. The existing host sound pack
+loader serves these definitions; native carrier sound selection and release
+animation state still need their respective runtime hooks.
+
 ### Worn armor
 
 A pack may supply `assets/<namespace>/moddedmc/armor.json`, an object keyed by armor set.

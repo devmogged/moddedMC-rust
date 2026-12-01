@@ -847,6 +847,39 @@ impl Pack {
                 }
             }
         }
+        // Sound subtitles are ordinary language keys. Only include the keys
+        // referenced by the shipped sound definitions, preserving other
+        // translations already selected by the pack.
+        let subtitles: HashSet<_> = events
+            .values()
+            .filter_map(|event| event.get("subtitle").and_then(Value::as_str))
+            .collect();
+        if !subtitles.is_empty() {
+            for path in shipped_languages(namespace) {
+                let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file))
+                else {
+                    continue;
+                };
+                let Ok(language) = serde_json::from_slice::<BTreeMap<String, Value>>(&bytes) else {
+                    continue;
+                };
+                let mut selected = self
+                    .files
+                    .get(&path)
+                    .and_then(|bytes| serde_json::from_slice::<BTreeMap<String, Value>>(bytes).ok())
+                    .unwrap_or_default();
+                for (key, value) in language {
+                    if subtitles.contains(key.as_str()) && value.is_string() {
+                        selected.entry(key).or_insert(value);
+                    }
+                }
+                if !selected.is_empty()
+                    && let Ok(bytes) = serde_json::to_vec(&selected)
+                {
+                    self.files.insert(path, bytes);
+                }
+            }
+        }
         self.files.insert(path, bytes);
     }
 
@@ -1387,6 +1420,26 @@ fn shipped_asset(path: &str) -> Option<PathBuf> {
         .iter()
         .map(|root| root.join(path))
         .find(|file| file.is_file())
+}
+
+fn shipped_languages(namespace: &str) -> BTreeSet<String> {
+    let directory = format!("assets/{namespace}/lang");
+    ASSET_ROOTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .iter()
+        .flat_map(|root| fs::read_dir(root.join(&directory)).into_iter().flatten())
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            let locale = name.strip_suffix(".json")?;
+            (!locale.is_empty()
+                && locale
+                    .bytes()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_'))
+            .then(|| format!("{directory}/{name}"))
+        })
+        .collect()
 }
 
 fn read_shipped_asset(file: &std::path::Path) -> Option<Vec<u8>> {
