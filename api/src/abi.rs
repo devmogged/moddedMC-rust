@@ -565,6 +565,33 @@ pub const BLOCK_WORLD: &str = "moddedmc:block_world";
 pub const FLUID_WORLD: &str = "moddedmc:fluid_world";
 pub const ITEMS: &str = "moddedmc:items";
 pub const ITEM_DEFAULTS: &str = "moddedmc:item_defaults";
+pub const COMPOSTABILITY: &str = "moddedmc:compostability";
+pub const WANDERING_TRADES: &str = "moddedmc:wandering_trades";
+
+#[repr(C)]
+pub struct CompostabilityV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, Str, f32) -> i32,
+}
+
+#[repr(C)]
+pub struct WanderingTradeDefinition {
+    pub cost: Str,
+    pub result: Str,
+    pub cost_count: u8,
+    pub result_count: u8,
+    /// 0: common (generic), 1: uncommon (rare).
+    pub pool: u8,
+    pub max_uses: i32,
+    pub xp: i32,
+    pub price_multiplier: f32,
+}
+
+#[repr(C)]
+pub struct WanderingTradesV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, *const WanderingTradeDefinition) -> i32,
+}
 
 pub const WEATHERING_COPPER: &str = "moddedmc:weathering_copper";
 

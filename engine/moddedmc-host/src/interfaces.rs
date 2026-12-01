@@ -76,6 +76,14 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::content::ITEM_DEFAULTS).cast()
         }
+        (abi::COMPOSTABILITY, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::trade_compost::COMPOSTABILITY).cast()
+        }
+        (abi::WANDERING_TRADES, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::trade_compost::WANDERING_TRADES).cast()
+        }
         (abi::ARROW_AMMO, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::content::ARROW_AMMO).cast()

@@ -23,6 +23,27 @@ pub fn require_defaults() -> Result<ItemDefaults, InterfaceUnavailable> {
     unsafe { require_interface(abi::ITEM_DEFAULTS, 1) }.map(ItemDefaults)
 }
 
+#[derive(Clone, Copy)]
+pub struct Compostability(&'static abi::CompostabilityV1);
+
+pub fn require_compostability() -> Result<Compostability, InterfaceUnavailable> {
+    // SAFETY: this is the published table type for moddedmc:compostability v1.
+    unsafe { require_interface(abi::COMPOSTABILITY, 1) }.map(Compostability)
+}
+
+impl Compostability {
+    /// Register an exact server-side composting probability for a custom item or block item.
+    pub fn register(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        chance: f32,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: registrar and item ID are borrowed during this call.
+        RegistrationError::from_code(unsafe { (self.0.register)(reg.reg, s(item), chance) })
+    }
+}
+
 impl ItemDefaults {
     pub fn add_item(
         self,
