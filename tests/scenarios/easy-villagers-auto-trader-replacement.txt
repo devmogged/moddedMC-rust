@@ -28,10 +28,16 @@ bot use 1026 101 1025
 wait 1
 cmd clear alice easy_villagers:villager 0
 await 3 No items were found
-cmd item replace entity alice hotbar.0 with minecraft:emerald 5
+cmd setblock 1027 102 1025 minecraft:redstone_block
+cmd setblock 1026 102 1025 minecraft:hopper[facing=down]
+await-cmd 5 ^Test passed$ && execute if block 1026 102 1025 minecraft:hopper[enabled=false]
+cmd item replace block 1026 102 1025 container.0 with minecraft:emerald
+cmd item replace entity alice hotbar.0 with minecraft:emerald 4
+cmd setblock 1027 102 1025 minecraft:air
 bot use 1026 101 1025
 wait 1
 bot expect slot 36 minecraft:air 0
+await-cmd 12 ^Test passed$ && execute unless data block 1026 102 1025 Items[0]
 await-cmd 15 1026, 101, 1025 has the following block data: \[\[B; 10b[^\]]+\], \[B; 10b[^\]]+\], \[B; 10b[^\]]+\], \[B; 10b[^\]]+\]\]$ && data get block 1026 101 1025 EasyVillagers.Output
 wait 3
 # The exhausted offer retains one emerald, four uses and 120 XP.
@@ -77,6 +83,8 @@ await 3 Found 1 matching item
 cmd setblock 1026 101 1025 easy_villagers:auto_trader
 cmd tp alice 1023.5 101 1024.5
 wait 1
+cmd execute unless data block 1026 101 1025 EasyVillagers
+await 3 ^Test passed$
 cmd clear alice minecraft:bread 0
 await 3 Found 255 matching item
 cmd clear alice minecraft:emerald 0
@@ -109,6 +117,42 @@ cmd data get entity @e[type=minecraft:villager,tag=ev_recovered,nbt={UUID:[I;123
 await 3 following entity data: 120$
 cmd data get entity @e[type=minecraft:villager,tag=ev_recovered,nbt={UUID:[I;123,456,789,1050]},limit=1] Offers.Recipes[0].uses
 await 3 following entity data: 4$
+# No resident remains in the replacement. Insert matching marked
+# commodities from both paths, then withdraw the complete unused stack.
+cmd tp alice 1023.5 101 1024.5
+wait 1
+cmd setblock 1027 102 1025 minecraft:redstone_block
+await-cmd 5 ^Test passed$ && execute if block 1026 102 1025 minecraft:hopper[enabled=false]
+cmd item replace block 1026 102 1025 container.0 with minecraft:diamond[minecraft:custom_data={Marker:91}]
+cmd item replace entity alice hotbar.1 with minecraft:diamond[minecraft:custom_data={Marker:91}] 2
+bot hotbar 1
+cmd setblock 1027 102 1025 minecraft:air
+bot use 1026 101 1025
+wait 1
+bot expect slot 37 minecraft:air 0
+await-cmd 12 ^Test passed$ && execute unless data block 1026 102 1025 Items[0]
+cmd data get block 1026 101 1025 EasyVillagers.Input[0]
+await 3 3b, 0b, 5b, 99b, 111b, 117b, 110b, 116b, 0b, 0b, 0b, 3b
+cmd data get block 1026 101 1025 EasyVillagers.Villager
+await 3 following block data: \[B;\]$
+cmd data get block 1026 101 1025 EasyVillagers.Output
+await 3 \[\[B;\], \[B;\], \[B;\], \[B;\]\]$
+cmd data get block 1026 101 1025 EasyVillagers.Trade
+await 3 following block data: 0$
+cmd data get block 1026 101 1025 EasyVillagers.NextRestock
+await 3 following block data: 0L?$
+bot input sneak
+bot use 1026 101 1025
+bot input none
+wait 1
+cmd clear alice minecraft:diamond 0
+await 3 Found 3 matching item
+cmd data get entity alice Inventory[{id:"minecraft:diamond"}].components."minecraft:custom_data".Marker
+await 3 following entity data: 91$
+cmd data get block 1026 101 1025 EasyVillagers.Input
+await 3 \[\[B;\], \[B;\], \[B;\], \[B;\]\]$
+cmd clear alice easy_villagers:villager 0
+await 3 No items were found
 bot quit
 reject (?i)panic|panicked|failed to refund|failed to drop utility station contents|\[bot\] error:
 stop

@@ -302,6 +302,17 @@ converter: its stored owner bytes and both new villagers' gossip must target
 Bob (20 major positive, 25 minor positive), never the old owner Alice.
 The final input, resident and output banks are empty.
 
+The Auto Trader and Breeder replacement fixtures now also combine player and
+top-hopper commodity input during normal production (four plus one emeralds,
+and twenty plus nine marked bread). After the existing occupied replacement
+and release checks, the empty Auto Trader receives three marked diamonds and
+the empty Breeder six marked bread from both paths. Neither can produce
+anything without residents; manual withdrawal returns the exact count and
+marker and leaves the input bank empty. All eight station families check that
+command replacement starts without the old station record before any new
+installation. This is native loose-content conservation, not portable item
+parity.
+
 The Auto Trader, Breeder, Incubator and Converter fixtures enable a nearly full receiving hopper
 and immediately request a player withdrawal, then lock the hopper before
 replacement. The final accounting does not depend on which destination

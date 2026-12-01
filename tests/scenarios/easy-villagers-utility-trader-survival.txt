@@ -129,6 +129,8 @@ cmd clear alice minecraft:lectern
 cmd tp alice 1025.5 101 1024.5
 wait 1
 cmd setblock 1026 101 1025 easy_villagers:trader
+cmd execute unless data block 1026 101 1025 EasyVillagersUtility
+await 3 ^Test passed$
 bot use 1026 101 1025
 wait 1
 cmd clear alice easy_villagers:villager 0

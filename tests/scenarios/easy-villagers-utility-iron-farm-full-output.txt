@@ -112,6 +112,8 @@ await 3 Found 64 matching item
 cmd setblock 1027 101 1025 easy_villagers:iron_farm
 cmd tp alice 1024.5 101 1024.5
 wait 1
+cmd execute unless data block 1027 101 1025 EasyVillagersUtility
+await 3 ^Test passed$
 cmd clear alice minecraft:iron_ingot
 cmd clear alice minecraft:poppy
 wait 1

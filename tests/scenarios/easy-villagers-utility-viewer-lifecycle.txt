@@ -93,6 +93,8 @@ bot hotbar 0
 cmd tp alice 1024.5 101 1024.5
 wait 1
 cmd setblock 1027 101 1025 easy_villagers:inventory_viewer
+cmd execute unless data block 1027 101 1025 EasyVillagersUtility
+await 3 ^Test passed$
 bot use 1027 101 1025
 wait 1
 cmd clear alice easy_villagers:villager 0
