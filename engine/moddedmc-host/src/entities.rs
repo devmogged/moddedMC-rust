@@ -1547,8 +1547,8 @@ pub unsafe extern "C" fn discard(raw: abi::EntityRef) -> bool {
     true
 }
 
-/// Vanilla `Entity.startRiding(vehicle, force)`. Pumpkin's `add_passenger` leaves its checks and
-/// the dismount from an earlier vehicle to the caller.
+/// Vanilla `Entity.startRiding(vehicle, force)`. Pumpkin handles mount admission, events and
+/// detaching the previous vehicle.
 pub unsafe extern "C" fn start_riding(raw: abi::EntityRef, vehicle: i32, force: bool) -> bool {
     // SAFETY: the entity is live for the callback.
     let Some(base) = (unsafe { entity(raw) }) else {
@@ -1584,11 +1584,7 @@ pub unsafe extern "C" fn start_riding(raw: abi::EntityRef, vehicle: i32, force: 
     if !force && (rider.sneaking.load(Ordering::Relaxed) || !riders(target).is_empty()) {
         return false;
     }
-    if let Some(current) = rider.get_vehicle() {
-        current.get_entity().remove_passenger(rider.entity_id);
-    }
-    target.add_passenger(vehicle.clone(), rider_arc);
-    rides_target(rider)
+    target.add_passenger_with_force(vehicle.clone(), rider_arc, force) && rides_target(rider)
 }
 
 pub unsafe extern "C" fn stop_riding(raw: abi::EntityRef) -> bool {
