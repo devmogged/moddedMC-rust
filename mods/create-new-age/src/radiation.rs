@@ -1,15 +1,26 @@
 //! Release 1.2.0 radiation policy and native persistent effect.
 use moddedmc_api::{
-    InterfaceUnavailable, RegistrationError, Registry,
-    content::World,
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    content::{self, Content, UNLOADED_STATE, World, WorldExtension},
     effects::{self, EffectCategory, EffectInstance, Effects, SOUND_PLAYERS},
-    entities::{self, EntitiesExtension, Entity},
+    entities::{
+        self, ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, Entities, EntitiesExtension, Entity,
+    },
+    equipment::{self, Equipment},
+    mobs::{self, Mobs, MobsExtension},
+    tags::{self, Tags},
 };
 use rand::Rng;
 use std::sync::OnceLock;
 
 pub const ID: &str = "create_new_age:radiation_poisoning";
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
+static ENTITIES: OnceLock<Entities> = OnceLock::new();
+static EQUIPMENT: OnceLock<Equipment> = OnceLock::new();
+static MOBS: OnceLock<Mobs> = OnceLock::new();
+static TAGS: OnceLock<Tags> = OnceLock::new();
+const SHIELD: &str = "create_new_age:stops_radiation";
+const HAZMAT: &str = "create_new_age:hazmat_suit";
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let effects = effects::require()?;
@@ -18,8 +29,97 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let entities = entities::require()?;
     entities.require_extension(EntitiesExtension::Movement)?;
     entities.require_extension(EntitiesExtension::Damage)?;
+    entities.require_extension(EntitiesExtension::Carriers)?;
+    entities.require_extension(EntitiesExtension::MobGeometry)?;
+    let equipment = equipment::require()?;
+    equipment.require_living_armor()?;
+    let mobs = mobs::require()?;
+    mobs.require_extension(MobsExtension::Taming)?;
+    content::require()?.require_extension(WorldExtension::FilteredOutline)?;
+    let _ = ENTITIES.set(entities);
+    let _ = EQUIPMENT.set(equipment);
+    let _ = MOBS.set(mobs);
+    let _ = TAGS.set(tags::require()?);
     let _ = EFFECTS.set(effects);
     Ok(())
+}
+
+/// Pulse only living entities with at least one unshielded, loaded outline
+/// trace from the source faces. No effect is inferred from an unavailable ray.
+pub(crate) fn pulse(content: Content, world: World<'_>, pos: Pos, range: i32) {
+    let (Some(entities), Some(equipment), Some(mobs), Some(tags), Some(effects)) = (
+        ENTITIES.get(),
+        EQUIPMENT.get(),
+        MOBS.get(),
+        TAGS.get(),
+        EFFECTS.get(),
+    ) else {
+        return;
+    };
+    let block = [pos.x, pos.y, pos.z];
+    let min = block.map(|v| f64::from(v) - f64::from(range));
+    let max = block.map(|v| f64::from(v) + 1.0 + f64::from(range));
+    for id in entities.entities_matching(world, min, max, -1, 0) {
+        entities.with_entity(world, id, |entity| {
+            if entity.flags() & ENTITY_ALIVE == 0 {
+                return;
+            }
+            let (Some(view), Some(height)) = (entity.view(), entity.eye_height()) else {
+                return;
+            };
+            if view.kind & (ENTITY_LIVING | ENTITY_PLAYER) == 0 {
+                return;
+            }
+            let Some(armor) = equipment.living_armor(entity) else {
+                return;
+            };
+            if resistant(
+                matches!(mobs.game_mode(entity), Some(1 | 3)),
+                armor.iter().map(|id| tags.contains("item", HAZMAT, id)),
+            ) {
+                return;
+            }
+            let mut eye = view.position;
+            eye[1] += height;
+            if exposed(
+                block,
+                eye,
+                range,
+                |[x, y, z]| {
+                    let mut state = [UNLOADED_STATE];
+                    !world.read(&[Pos { x, y, z }], &mut state)
+                        || state[0] == UNLOADED_STATE
+                        || content.describe_state(state[0]).is_none_or(|selector| {
+                            let name = selector.split('[').next().unwrap_or(&selector);
+                            tags.contains("block", SHIELD, name)
+                        })
+                },
+                |start, end| {
+                    world.filtered_outline(start, end, SHIELD).map_or(
+                        Some(TraceHit {
+                            distance: 0.0,
+                            shield: true,
+                        }),
+                        |hit| {
+                            Some(TraceHit {
+                                distance: hit
+                                    .location
+                                    .0
+                                    .iter()
+                                    .zip(start)
+                                    .map(|(a, b)| (a - b).powi(2))
+                                    .sum::<f64>()
+                                    .sqrt(),
+                                shield: hit.tagged,
+                            })
+                        },
+                    )
+                },
+            ) {
+                effects.add_effect_with_flags(entity, ID, 400, 1, false, true, true);
+            }
+        });
+    }
 }
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {

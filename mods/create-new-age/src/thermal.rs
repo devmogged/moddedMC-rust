@@ -602,7 +602,7 @@ impl Saved {
             .is_ok_and(|bytes| world.compare_entity(self.pos, &self.snapshot, &bytes))
     }
 }
-// Falling-block transitions and radiation are separate host gaps.
+// Falling-block transitions are implemented separately.
 fn corium_tick(world: World<'_>, pos: Pos, state: u32) {
     let Some(&content) = CONTENT.get() else {
         return;
@@ -611,6 +611,7 @@ fn corium_tick(world: World<'_>, pos: Pos, state: u32) {
     if !molten && content.state(SOLID_CORIUM) != Some(state) {
         return;
     }
+    crate::radiation::pulse(content, world, pos, if molten { 20 } else { 8 });
     let mut rng = rand::rng();
     for face in 0..6 {
         let Some(peer) = Saved::get(content, world, relative(pos, face)) else {
@@ -1046,7 +1047,6 @@ fn rod_destroyed(ctx: &PlayerDestroyed<'_>) {
 }
 
 fn rod_tick(content: Content, world: World<'_>, mut me: Saved, loaded: &mut Loaded) {
-    // Radiation pulses still require a filtered outline trace.
     let Kind::Rod(axis, lit) = me.kind else {
         return;
     };
@@ -1058,6 +1058,9 @@ fn rod_tick(content: Content, world: World<'_>, mut me: Saved, loaded: &mut Load
     loaded.age = loaded.age.wrapping_add(1);
     if loaded.age > 40 {
         loaded.age = 0;
+        if lit {
+            crate::radiation::pulse(content, world, me.pos, 8);
+        }
         if !transfer(content, world, &me, heat, me.tag.clone()) {
             return;
         }
