@@ -151,8 +151,10 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   on SHA-256 `5F8D6CA886ADAEF21456B635388DDC080E1C5A5BFD7AC2497A1D2B5026B2418A`:
   two selected stations, seventeen diamonds shipped to the destination,
   eleven emeralds retained at the origin, restart and disassembly preserving
-  the original double-chest contents. The vault path shares the mounted slot
-  implementation but is not yet separately scenario-verified. Offline mail
+  the original double-chest contents. The dedicated
+  `create-logistics-train-vault-mail.txt` scenario passed on the same package:
+  mail delivery, restart, two-member vault reconstruction and exact remaining
+  inventory lists (no duplicated package in either member). Offline mail
   buffers, schedule fetch/deliver instructions, other mounted inventory types,
   crash-atomic exchange and flag/particle rendering remain pending. Total
   logistics state allocation in the initial port slice: 293 of 1,200.
