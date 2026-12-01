@@ -479,10 +479,14 @@ fn on_actor(event: Event<'_>) -> bool {
                             movement.map_or(0, |(_, _, flags, _)| flags),
                             movement.is_some(),
                         );
-                        vehicle_interactions::orient(event.actor.entity, machine.yaw);
-                        if motion[0] != 0.0 || motion[2] != 0.0 {
-                            event.actor.entity.move_by(motion);
-                        }
+                        vehicle_interactions::move_vehicle(
+                            runtime,
+                            event.world,
+                            event.actor,
+                            machine.yaw,
+                            machine.speed,
+                            motion,
+                        );
                         // The host may clip movement against blocks. Launch and
                         // save from the actual post-movement carrier location.
                         let moved_position = event
@@ -676,9 +680,24 @@ fn on_actor(event: Event<'_>) -> bool {
                         cart.yaw = yaw.rem_euclid(360.0);
                     }
                     let motion = cart.tick(flags, has_driver);
-                    vehicle_interactions::orient(event.actor.entity, cart.yaw);
-                    if motion.iter().any(|delta| delta.abs() > f64::EPSILON) {
-                        event.actor.entity.move_by(motion);
+                    vehicle_interactions::move_vehicle(
+                        runtime,
+                        event.world,
+                        event.actor,
+                        cart.yaw,
+                        cart.speed,
+                        motion,
+                    );
+                    if cart.kind == CartKind::SmallHorse {
+                        for id in runtime.apis.mobs.passengers(event.actor.entity) {
+                            if event.actor.passenger_seat(id) == Some(1) {
+                                runtime.apis.entities.with_entity(event.world, id, |horse| {
+                                    if is_horse_type(horse.type_id()) {
+                                        vehicle_interactions::orient_horse(horse, &cart);
+                                    }
+                                });
+                            }
+                        }
                     }
                     if let Some(data) = encode_actor(&ActorData::Cart(cart.clone())) {
                         let _ = event.actor.set_data(&data);

@@ -20,6 +20,99 @@ pub(super) fn orient(actor: entities::Entity<'_>, yaw: f32) {
     });
 }
 
+pub(super) fn orient_horse(horse: entities::Entity<'_>, cart: &Cart) {
+    let _ = horse.change(&moddedmc_api::abi::EntityChange {
+        mask: moddedmc_api::abi::SET_YAW
+            | moddedmc_api::abi::SET_BODY_YAW
+            | moddedmc_api::abi::SET_HEAD_YAW,
+        yaw: cart.yaw,
+        body_yaw: cart.yaw + cart.steering / 2.0,
+        head_yaw: cart.yaw + cart.steering,
+        ..Default::default()
+    });
+    let _ = horse.set_pitch(0.0);
+}
+
+fn gravity_step(vertical: f64, grounded: bool) -> f64 {
+    // A tiny downward support probe also detects a ledge when the previous
+    // tick was grounded, while keeping the released 0.15 acceleration in air.
+    if grounded {
+        -1.0e-5
+    } else {
+        (vertical - 0.15).max(-64.0)
+    }
+}
+
+fn push_delta(offset: [f64; 2], speed: f32) -> Option<[f64; 2]> {
+    let squared = offset[0] * offset[0] + offset[1] * offset[1];
+    if squared < 0.01 || !squared.is_finite() {
+        return None;
+    }
+    let length = squared.sqrt();
+    let scale = (1.0 / length).min(1.0) * f64::from(0.05 + speed) / length;
+    Some(offset.map(|v| v * scale))
+}
+
+pub(super) fn move_vehicle(
+    runtime: Runtime,
+    world: World<'_>,
+    actor: native_entity::Actor<'_>,
+    yaw: f32,
+    speed: f32,
+    mut motion: [f64; 3],
+) {
+    let entity = actor.entity;
+    let Some(view) = entity.view() else { return };
+    let riders = runtime.apis.mobs.passengers(entity);
+    if let Some(body) = entity.body() {
+        let min = [body.min[0] - 0.3, body.min[1] + 0.01, body.min[2] - 0.3];
+        let max = [body.max[0] + 0.3, body.max[1] - 0.01, body.max[2] + 0.3];
+        for id in runtime.apis.entities.entities_matching(
+            world,
+            min,
+            max,
+            entity.id(),
+            ENTITY_NO_PHYSICS | ENTITY_PUSH_IGNORED,
+        ) {
+            if riders.contains(&id) {
+                continue;
+            }
+            runtime.apis.entities.with_entity(world, id, |target| {
+                if target.vehicle().is_some() || !runtime.apis.mobs.passengers(target).is_empty() {
+                    return;
+                }
+                let Some(other) = target.view() else { return };
+                if other.kind & (ENTITY_LIVING | ENTITY_PLAYER) == 0
+                    || target.flags() & ENTITY_ALIVE == 0
+                {
+                    return;
+                }
+                if let Some([dx, dz]) = push_delta(
+                    [
+                        other.position[0] - view.position[0],
+                        other.position[2] - view.position[2],
+                    ],
+                    speed,
+                ) {
+                    let _ = target.change(&moddedmc_api::abi::EntityChange {
+                        mask: moddedmc_api::abi::SET_MOTION,
+                        motion: [other.motion[0] + dx, other.motion[1], other.motion[2] + dz],
+                        ..Default::default()
+                    });
+                }
+            });
+        }
+    }
+    motion[1] = gravity_step(view.motion[1], view.on_ground);
+    let _ = entity.change(&moddedmc_api::abi::EntityChange {
+        mask: moddedmc_api::abi::SET_YAW | moddedmc_api::abi::SET_MOTION,
+        yaw,
+        motion,
+        ..Default::default()
+    });
+    entity.move_by(motion);
+}
+
 pub(super) fn configure_machine_seat(actor: native_entity::Actor<'_>, machine: &Machine) {
     let seat = machine_seat(machine.kind());
     orient(actor.entity, machine.yaw);
@@ -385,6 +478,16 @@ mod tests {
             machine_seat(WeaponKind::Ballista),
             [0.0, 0.0, -f64::from(1.8_f32)]
         );
+    }
+
+    #[test]
+    fn vehicle_gravity_and_push_follow_source_rates() {
+        assert!((gravity_step(-0.15, false) + 0.3).abs() < 1e-12);
+        assert_eq!(gravity_step(-1.0, true), -1e-5);
+        assert_eq!(push_delta([0.0, 0.0], 0.0), None);
+        let force = push_delta([2.0, 0.0], 0.15).unwrap();
+        assert!((force[0] - 0.1).abs() < 1e-7);
+        assert_eq!(force[1], 0.0);
     }
 
     #[test]
