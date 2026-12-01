@@ -6,6 +6,7 @@ use moddedmc_api::{
     content::{
         self, Block, BlockMaterial, Content, ContentEvent, Place, Placement, ShapeBox, State, World,
     },
+    effects::{self, Effects},
     services::create_kinetics::{self, Drive, Kinetics},
     services::create_transport::{self, Offer, Proposal, Transport},
     services::item_energy::{self, Energy, ItemEnergy},
@@ -31,6 +32,7 @@ static KINETICS: OnceLock<Kinetics> = OnceLock::new();
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static TRANSPORT: OnceLock<Transport> = OnceLock::new();
 static ITEM_ENERGY: OnceLock<Option<ItemEnergy>> = OnceLock::new();
+static EFFECTS: OnceLock<Effects> = OnceLock::new();
 const HELD_INPUT: &str = "HeldRecipeInput";
 const HELD_RECIPE: &str = "HeldRecipeId";
 const HELD_REFRESH: &str = "HeldRecipeRefresh";
@@ -92,6 +94,7 @@ pub fn wrench(content: Content, world: World<'_>, pos: Pos, face: u8) -> Option<
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = KINETICS.set(create_kinetics::require()?);
     let _ = TRANSPORT.set(create_transport::require()?);
+    let _ = EFFECTS.set(effects::require()?);
     moddedmc_api::resources::require()?;
     moddedmc_api::tags::require()?;
     Ok(())
@@ -179,6 +182,42 @@ fn long(tag: &Tag, key: &str) -> i64 {
         Some(Value::Long(n)) => *n,
         _ => 0,
     }
+}
+
+fn take_completion(tag: &mut Tag) -> bool {
+    let pending = matches!(tag.get("shouldCreateParticles"), Some(Value::Byte(n)) if *n != 0);
+    if pending {
+        tag.insert("shouldCreateParticles".into(), Value::Byte(0));
+    }
+    pending
+}
+
+fn completion(world: World<'_>, pos: Pos) {
+    let Some(&effects) = EFFECTS.get() else {
+        return;
+    };
+    let center = [
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y) - 1.4,
+        f64::from(pos.z) + 0.5,
+    ];
+    for _ in 0..6 {
+        let p = [
+            center[0] + (rand::random::<f64>() - 0.5) * 0.4,
+            center[1] + (rand::random::<f64>() - 0.5) * 0.4,
+            center[2] + (rand::random::<f64>() - 0.5) * 0.4,
+        ];
+        // A zero-count vanilla packet describes a single directed particle.
+        effects.particles(world, "minecraft:glow", p, [0.0, 0.5, 0.0], 1.0, 0);
+    }
+    effects.play_sound(
+        world,
+        center,
+        "minecraft:entity.ender_eye.death",
+        effects::SOUND_BLOCKS,
+        0.3,
+        2.0,
+    );
 }
 pub fn receive(content: Content, world: World<'_>, pos: Pos, amount: i64) -> i64 {
     let Some(s) = world.entity_snapshot(pos) else {
@@ -551,8 +590,15 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
         let Ok(mut tag) = fastnbt::from_bytes::<Tag>(&s.nbt) else {
             return true;
         };
+        let feedback = take_completion(&mut tag);
         let needed = long(&tag, "needed");
         if needed <= 0 {
+            if feedback
+                && let Ok(bytes) = fastnbt::to_bytes(&tag)
+                && world.compare_entity(pos, &s, &bytes)
+            {
+                completion(world, pos);
+            }
             return true;
         }
         // Source resets its non-persistent timeout on load. The transport
@@ -586,6 +632,9 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
             && world.compare_entity(pos, &s, &b)
         {
             l.timeout = timeout;
+            if feedback {
+                completion(world, pos);
+            }
         }
         true
     });
@@ -593,6 +642,17 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn completion_flag_is_consumed_once_and_preserves_storage() {
+        let mut tag = Tag::from([
+            ("Energy".into(), Value::Long(1)),
+            ("shouldCreateParticles".into(), Value::Byte(1)),
+        ]);
+        assert!(take_completion(&mut tag));
+        assert!(!take_completion(&mut tag));
+        assert_eq!(long(&tag, "Energy"), 1);
+        assert_eq!(tag["shouldCreateParticles"], Value::Byte(0));
+    }
     #[test]
     fn standalone_conversion_reserves_for_exact_stack_and_consumes_whole_count() {
         let recipe = crate::energising_recipes::Recipe {

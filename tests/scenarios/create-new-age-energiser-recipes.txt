@@ -35,6 +35,7 @@ await-cmd 10 block data: "create_new_age:overcharged_iron"$ && data get block 26
 await-cmd 5 block data: 2$ && data get block 2670 100 2672 HeldItem.Item.count
 await-cmd 5 block data: 1L$ && data get block 2670 102 2672 Energy
 await-cmd 5 block data: 0L$ && data get block 2670 102 2672 charged
+await-cmd 5 block data: 0b$ && data get block 2670 102 2672 shouldCreateParticles
 # A moving belt carries a whole stack to the next depot after conversion.
 cmd setblock 2674 100 2670 create:creative_motor[facing=east]
 cmd setblock 2675 100 2670 create:shaft[axis=x,waterlogged=false]
@@ -59,6 +60,7 @@ cmd summon minecraft:item 2675.5 101.1 2672.5 {Item:{id:"minecraft:gold_ingot",c
 await-cmd 15 block data: "create_new_age:overcharged_gold"$ && data get block 2675 100 2675 HeldItem.Item.id
 await-cmd 5 block data: 2$ && data get block 2675 100 2675 HeldItem.Item.count
 await-cmd 5 block data: 1L$ && data get block 2675 102 2673 Energy
+await-cmd 5 block data: 0b$ && data get block 2675 102 2673 shouldCreateParticles
 cmd save-all flush
 stop
 start
