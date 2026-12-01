@@ -1,0 +1,33 @@
+# Load a real custom radiation effect from entity NBT to test the native
+# effect lifecycle independently of the forthcoming filtered exposure ray.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2760.5 301 2760.5
+await-cmd 30 ^Test passed && execute if loaded 2758 300 2758 if loaded 2762 302 2762
+wait 5
+cmd fill 2758 300 2758 2762 300 2762 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd summon minecraft:iron_golem 2761.5 301 2760.5 {NoAI:1b,PersistenceRequired:1b,Tags:["new_age_radiation"]}
+await 10 Summoned new Iron Golem
+cmd data merge entity @e[tag=new_age_radiation,limit=1] {active_effects:[{id:"create_new_age:radiation_poisoning",amplifier:1b,duration:400,show_particles:1b,show_icon:1b}]}
+await 10 Modified entity data
+await-cmd 10 ^Test passed && execute if entity @e[tag=new_age_radiation,nbt={active_effects:[{id:"create_new_age:radiation_poisoning",amplifier:1b},{id:"minecraft:nausea",amplifier:1b,show_particles:0b,show_icon:0b},{id:"minecraft:mining_fatigue",amplifier:2b,show_particles:0b,show_icon:0b}]}]
+await-cmd 6 ^Test passed && execute if entity @e[tag=new_age_radiation,nbt={Health:98.0f}]
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 10 ^Test passed && execute if entity @e[tag=new_age_radiation,nbt={active_effects:[{id:"create_new_age:radiation_poisoning",amplifier:1b},{id:"minecraft:nausea",amplifier:1b,show_particles:0b,show_icon:0b},{id:"minecraft:mining_fatigue",amplifier:2b,show_particles:0b,show_icon:0b}]}]
+await-cmd 8 ^Test passed && execute if entity @e[tag=new_age_radiation,nbt={Health:96.0f}]
+# Native curing removes the custom effect and stops further damage.
+cmd effect clear @e[tag=new_age_radiation,limit=1]
+await 5 Removed every effect|Removed all effects
+await-cmd 5 ^Test passed && execute if entity @e[tag=new_age_radiation,nbt=!{active_effects:[{id:"create_new_age:radiation_poisoning"}]}]
+reject (?i)panicked|trapped|failed to register|dependencies missing|Unable to read effect from nbt|\[bot\] error
+stop
