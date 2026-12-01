@@ -17,37 +17,44 @@ pub struct GoalControl(&'static abi::MobGoalControlV1);
 pub type TargetChangedHandler = fn(World<'_>, Entity<'_>, Option<i32>, Option<i32>);
 static TARGET_CHANGED: OnceLock<TargetChangedHandler> = OnceLock::new();
 
-unsafe extern "C" fn target_changed(
-    world: abi::WorldRef,
-    mob: abi::EntityRef,
-    old: i32,
-    new: i32,
-) {
+unsafe extern "C" fn target_changed(world: abi::WorldRef, mob: abi::EntityRef, old: i32, new: i32) {
     guard("target changed", (), || {
-        if let (Some(handler), Some(world), Some(mob)) =
-            (TARGET_CHANGED.get(), World::borrowed(world), Entity::borrowed(mob))
-        {
-            handler(world, mob, (old >= 0).then_some(old), (new >= 0).then_some(new));
+        if let (Some(handler), Some(world), Some(mob)) = (
+            TARGET_CHANGED.get(),
+            World::borrowed(world),
+            Entity::borrowed(mob),
+        ) {
+            handler(
+                world,
+                mob,
+                (old >= 0).then_some(old),
+                (new >= 0).then_some(new),
+            );
         }
     });
 }
 
 /// Require the appended host goal-control table without reading past older hosts.
 pub fn require_goal_control() -> Result<GoalControl, InterfaceUnavailable> {
-    let unavailable = InterfaceUnavailable { name: "moddedmc:mob_goal_control", version: 1 };
+    let unavailable = InterfaceUnavailable {
+        name: "moddedmc:mob_goal_control",
+        version: 1,
+    };
     let host = crate::HOST.load(std::sync::atomic::Ordering::Acquire);
     if host.is_null() {
         return Err(unavailable);
     }
     // SAFETY: the size field is part of every supported host prefix.
-    if unsafe { (&raw const (*host).size).read() } < std::mem::offset_of!(abi::HostApi, mob_goal_control)
-        + std::mem::size_of::<usize>()
+    if unsafe { (&raw const (*host).size).read() }
+        < std::mem::offset_of!(abi::HostApi, mob_goal_control) + std::mem::size_of::<usize>()
     {
         return Err(unavailable);
     }
     // SAFETY: the size check includes the appended pointer; it is process-lifetime.
     let ptr = unsafe { (&raw const (*host).mob_goal_control).read() };
-    if ptr.is_null() || unsafe { ptr.cast::<usize>().read() } < std::mem::size_of::<abi::MobGoalControlV1>() {
+    if ptr.is_null()
+        || unsafe { ptr.cast::<usize>().read() } < std::mem::size_of::<abi::MobGoalControlV1>()
+    {
         return Err(unavailable);
     }
     // SAFETY: the checked table contains every field and is immutable.
@@ -57,7 +64,14 @@ pub fn require_goal_control() -> Result<GoalControl, InterfaceUnavailable> {
 impl GoalControl {
     /// Add the native class at the specified priority. Speed is used for movement goals;
     /// target_type is used for ACTIVE_TARGET.
-    pub fn add(self, mob: Entity<'_>, kind: u32, priority: u8, speed: f64, target_type: &str) -> bool {
+    pub fn add(
+        self,
+        mob: Entity<'_>,
+        kind: u32,
+        priority: u8,
+        speed: f64,
+        target_type: &str,
+    ) -> bool {
         // SAFETY: the entity and string are borrowed for the call.
         unsafe { (self.0.add)(mob.raw(), kind, priority, speed, s(target_type)) }
     }
@@ -91,16 +105,27 @@ impl GoalControl {
         unsafe { (self.0.target_predicates)(mob.raw(), target) }
     }
 
-    pub fn set_target_changed_handler(self, handler: TargetChangedHandler) -> Result<(), RegistrationError> {
-        TARGET_CHANGED.set(handler).map_err(|_| RegistrationError::DuplicateId)
+    pub fn set_target_changed_handler(
+        self,
+        handler: TargetChangedHandler,
+    ) -> Result<(), RegistrationError> {
+        TARGET_CHANGED
+            .set(handler)
+            .map_err(|_| RegistrationError::DuplicateId)
     }
 
-    pub fn on_target_changed(self, reg: &mut Registry<'_>, kind: &str) -> Result<(), RegistrationError> {
+    pub fn on_target_changed(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+    ) -> Result<(), RegistrationError> {
         if TARGET_CHANGED.get().is_none() {
             return Err(RegistrationError::InvalidDefinition);
         }
         // SAFETY: registration and the kind are borrowed for the call.
-        RegistrationError::from_code(unsafe { (self.0.on_target_changed)(reg.reg, s(kind), target_changed) })
+        RegistrationError::from_code(unsafe {
+            (self.0.on_target_changed)(reg.reg, s(kind), target_changed)
+        })
     }
 }
 
