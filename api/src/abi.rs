@@ -707,6 +707,31 @@ pub struct ItemDefaultsV1 {
     /// Its explicit persistent components become the custom item's default overrides.
     pub add_item: unsafe extern "C" fn(Reg, *const ContentItemDefinition, Str) -> i32,
 }
+#[repr(C)]
+pub struct ItemDefaultsV1Block {
+    pub base: ItemDefaultsV1,
+    /// Set default components on an already-staged, owned block item.
+    /// Named-root one-count paper stack NBT, with explicit overrides only.
+    pub set_block: unsafe extern "C" fn(Reg, Str, Str) -> i32,
+}
+
+pub const PLAYER_FOOD: &str = "moddedmc:player_food";
+#[repr(C)]
+pub struct PlayerFoodV1 {
+    pub size: usize,
+    /// Native food acceptance, hunger and saturation, plus an optional custom stat.
+    /// saturation_modifier is multiplied by twice nutrition. Empty stat means none.
+    pub eat: unsafe extern "C" fn(EntityRef, u8, f32, bool, Str) -> bool,
+}
+
+pub const STUCK_MOVEMENT: &str = "moddedmc:stuck_movement";
+#[repr(C)]
+pub struct StuckMovementV1 {
+    pub size: usize,
+    /// Native stuck-in-block movement, using a valid runtime state and finite vector.
+    pub apply: unsafe extern "C" fn(EntityRef, u32, Vec3) -> bool,
+}
+
 pub const UNLOADED_STATE: u32 = u32::MAX;
 pub const MAX_WORLD_BATCH: usize = 4096;
 

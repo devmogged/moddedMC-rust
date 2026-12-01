@@ -20,7 +20,7 @@ are different evidence levels. No percentage extrapolation from commit count.
 | F1 Engine fork / profiles | done | Pumpkin fork and separate engine workspace; pack profile and drop-in integration, see STATUS.md. |
 | F2 Differential harness | done | Windows/Linux pack comparison (fc14f9eb), biome quart diffs (310a81c9), acknowledgement fix 2f07baa9 and harness docs #217; new parity cases still needed per system. |
 | F3 Pack builder | todo | Local and prebuilt .mmc, cache and manifests; #209/#212 fix target libraries/resolution. Index/git sourcing and actual Pi deployment acceptance not established. |
-| F4 Content model and ABI | doing (W2/W7, host requests below) | Registered native content, persistent IDs, assets/datapacks, versioned interfaces; #72/#113 widened runtime IDs; remaining generic interfaces and client carriers tracked below. |
+| F4 Content model and ABI | doing (W2/W7, host requests below) | Registered native content, persistent IDs, assets/datapacks, versioned interfaces; #72/#113 widened runtime IDs; Generic food, block-item defaults and stuck movement #266 validated; remaining generic interfaces and client carriers tracked below. |
 | F5 Pi benchmark | todo | No current 10-player Pi 5 p50/p95/p99 MSPT, RSS, disk and bandwidth run; after correctness. |
 | F6 Drop-in mods | done | Chunky 1.5.66 checkpoint/dimension scenario #163; 4,225/4,225 chunks and restart/cancel. Historical drop-in radius 1000: 26.30s/587 MiB vs compiled-in 28.55s/602 MiB (STATUS.md). |
 
@@ -98,7 +98,7 @@ the issue, that pin governs.
 | Create: Enchantment Industry | W3 | doing (W3, #69) | 2.5.4 grindstone, XP fluids/hatch/basin and lantern #561; printer/Blaze Enchanter/hyper-enchanting, recipes and client remain. |
 | Create Recycle Everything | unclaimed | todo | No main crate or dedicated issue found; 1.0.2 recycling and three item types. |
 | Create: Ultimate Factory | unclaimed | todo | No main crate or dedicated issue found; 2.2.4 recipe/automation compatibility. |
-| Create Crafts & Additions | W1 | doing (W1, #67) | Motor/alternator, wire/storage, servo, Tesla, liquid burner #575; native fluids #406, food/defaults/stuck #266, advancements #543 and client parity remain. |
+| Create Crafts & Additions | W1 | doing (W1, #67) | Motor/alternator, wire/storage, servo, Tesla, liquid burner #575; native fluids #406, mod-side food/defaults/stuck integration (host #266 ready), advancements #543 and client parity remain. |
 | Easy Villagers | sting-raider | doing (sting-raider, #195) | Native merchant and editable inventory viewer, machine config and harvest data d124e07b; full workstation/trading/reputation/client acceptance. |
 | Epic Knights | sting-raider | doing (sting-raider, #193) | Equipment and component-preserving dye recipes 2a28e3f1; remaining combat, shields, armor visuals and exact release checks. |
 | Explorer's Compass | W8 | doing (W8, #34) | Paid search, target and restart #433; #43/#432 safe teleport/catalog and graphical wear. |
@@ -155,7 +155,6 @@ Do not start another port while holding an unfinished implementation job.
    not just this snapshot.
    - [#43](https://github.com/devmogged/moddedMC-rust/issues/43) Expose native command words and player permission levels - held by KaustuvMohapatra, skip unless released
    - [#248](https://github.com/devmogged/moddedMC-rust/issues/248) fix(host): validate simple particle types and packet spread - held by sting-raider, skip unless released
-   - [#266](https://github.com/devmogged/moddedMC-rust/issues/266) Expose generic food, block item defaults and stuck movement hooks for Crafts & Additions
    - [#273](https://github.com/devmogged/moddedMC-rust/issues/273) Expose exact-preimage player inventory slot mutation for native mods
    - [#279](https://github.com/devmogged/moddedMC-rust/issues/279) Expose native block light, fire, fuel and compost registration
    - [#293](https://github.com/devmogged/moddedMC-rust/issues/293) Expose native vertical slab placement and replacement behavior

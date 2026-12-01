@@ -121,6 +121,47 @@ pub static PLAYER_STACK_DATA: abi::PlayerStackDataV2 = abi::PlayerStackDataV2 {
     compare_lodestone_debit: compare_player_lodestone_debit,
 };
 
+pub static PLAYER_FOOD: abi::PlayerFoodV1 = abi::PlayerFoodV1 {
+    size: size_of::<abi::PlayerFoodV1>(),
+    eat: eat_food,
+};
+
+unsafe extern "C" fn eat_food(
+    raw: abi::EntityRef,
+    nutrition: u8,
+    saturation_modifier: f32,
+    always_edible: bool,
+    stat: Str,
+) -> bool {
+    let saturation = f32::from(nutrition) * 2.0 * saturation_modifier;
+    if nutrition == 0 || !saturation.is_finite() || saturation_modifier < 0.0 {
+        return false;
+    }
+    // SAFETY: entity and stat are borrowed for the call.
+    let Some(player) = (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_player)
+    else {
+        return false;
+    };
+    // SAFETY: the stat identifier is borrowed for this call.
+    let stat = unsafe { stat.str() };
+    let stat_id = if stat.is_empty() {
+        None
+    } else {
+        let Some(id) = crate::mobs::custom_stat_id(stat) else {
+            return false;
+        };
+        Some(id)
+    };
+    if player.is_spectator() || !player.living_entity.is_alive() || !player.can_eat(always_edible) {
+        return false;
+    }
+    player.hunger_manager.eat(player, nutrition, saturation);
+    if let Some(id) = stat_id {
+        player.increment_stat(pumpkin_data::statistic::StatisticCategory::Custom, id, 1);
+    }
+    true
+}
+
 pub static PLAYER_EXPERIENCE: abi::PlayerExperienceV2 = abi::PlayerExperienceV2 {
     base: abi::PlayerExperienceV1 {
         size: size_of::<abi::PlayerExperienceV2>(),
