@@ -597,7 +597,7 @@ impl Pack {
                 let elements = content_panes::orient_elements(elements.as_array()?, y)?;
                 return Some(json!({"parent": original, "elements": elements}));
             }
-            id = model.get("parent")?.as_str()?.to_owned();
+            model.get("parent")?.as_str()?.clone_into(&mut id);
         }
         None
     }
