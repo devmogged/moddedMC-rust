@@ -1,8 +1,15 @@
 //! Create 6.0.10's three Brass Diodes and their persistent pulse state machines.
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    sync::{
+        LazyLock, Mutex, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
+};
 
+use fastnbt::Value;
 use moddedmc_api::{
-    Pos, RegistrationError, Registry,
+    Menu, MenuButton, Player, Pos, RegistrationError, Registry,
     content::{self, Block, BlockUpdate, Content, ContentEvent, Placement, State, World},
     effects::SOUND_BLOCKS,
     interaction::{BlockUseResult, RedstoneQuery, UseBlock},
@@ -238,6 +245,21 @@ impl Data {
     fn save(self, world: World<'_>, pos: Pos) -> bool {
         fastnbt::to_bytes(&self).is_ok_and(|bytes| world.set_entity(pos, &bytes))
     }
+    fn settings(self) -> (i32, i32) {
+        if self.interval > 1200 {
+            (2, self.interval / 1200)
+        } else if self.interval > 60 {
+            (1, self.interval / 20)
+        } else {
+            (0, self.interval)
+        }
+    }
+    fn set_interval(&mut self, interval: i32) {
+        if self.interval != interval {
+            self.interval = interval;
+            self.phase = self.phase.clamp(0, interval);
+        }
+    }
     fn schedule(&mut self, diode: Diode, input: bool, delay: i32) {
         if self.pending == 0 && diode.powered != input {
             self.pending = delay;
@@ -311,6 +333,211 @@ impl Data {
             }
         }
     }
+}
+
+fn timing_interval(row: i32, value: i32) -> Option<i32> {
+    if !(1..=60).contains(&value) {
+        return None;
+    }
+    let multiplier = match row {
+        0 => 1,
+        1 => 20,
+        2 => 1200,
+        _ => return None,
+    };
+    Some((value * multiplier).max(2))
+}
+
+pub(crate) fn clipboard_timing(world: World<'_>, pos: Pos, diode: Diode) -> Value {
+    let (row, value) = crate::with_world(world, |kinetics| {
+        kinetics
+            .brass_diodes
+            .get(&pos)
+            .copied()
+            .unwrap_or_else(|| Data::load(world, pos, diode.kind))
+            .settings()
+    });
+    fastnbt::nbt!({"Row": row, "Value": value})
+}
+
+const TIMING_PREFIX: &str = "create:diode_timing/";
+const UNITS: [&str; 3] = ["Ticks", "Seconds", "Minutes"];
+struct TimingSession {
+    nonce: u64,
+    dimension: String,
+    pos: Pos,
+    incarnation: u64,
+    kind: Kind,
+    old_interval: i32,
+    row: Option<i32>,
+    expires: u64,
+}
+static TIMING_SESSIONS: LazyLock<Mutex<HashMap<String, TimingSession>>> =
+    LazyLock::new(Mutex::default);
+static TIMING_NONCE: AtomicU64 = AtomicU64::new(1);
+
+fn remember(player: &Player<'_>, session: TimingSession) {
+    let mut sessions = TIMING_SESSIONS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    sessions.retain(|_, session| session.expires > moddedmc_api::tick_count());
+    sessions.insert(player.name().into(), session);
+}
+
+fn show_timing_units(player: &Player<'_>, session: TimingSession) {
+    let nonce = session.nonce;
+    let body = format!(
+        "Current interval: {} ticks. Select a unit.",
+        session.old_interval
+    );
+    remember(player, session);
+    player.show_menu(&Menu {
+        title: "Redstone Interval".into(),
+        body,
+        buttons: UNITS
+            .iter()
+            .enumerate()
+            .map(|(row, unit)| MenuButton {
+                label: (*unit).into(),
+                tooltip: "Choose a value from 1 to 60".into(),
+                action: format!("{TIMING_PREFIX}{nonce}/unit/{row}"),
+            })
+            .collect(),
+    });
+}
+
+fn show_timing_values(player: &Player<'_>, mut session: TimingSession, row: i32) {
+    session.nonce = TIMING_NONCE.fetch_add(1, Ordering::Relaxed);
+    session.row = Some(row);
+    let nonce = session.nonce;
+    remember(player, session);
+    player.show_menu(&Menu {
+        title: format!("Redstone Interval - {}", UNITS[row as usize]),
+        body: "Select the interval. The minimum is two ticks.".into(),
+        buttons: (if row == 0 { 2 } else { 1 }..=60)
+            .map(|value| MenuButton {
+                label: value.to_string(),
+                tooltip: format!("{} ticks", timing_interval(row, value).unwrap()),
+                action: format!("{TIMING_PREFIX}{nonce}/value/{value}"),
+            })
+            .collect(),
+    });
+}
+
+pub(crate) fn click(player: &Player<'_>, action: &str) {
+    let Some((nonce, op, value)) = action.strip_prefix(TIMING_PREFIX).and_then(|rest| {
+        let (nonce, rest) = rest.split_once('/')?;
+        let (op, value) = rest.split_once('/')?;
+        Some((nonce.parse::<u64>().ok()?, op, value.parse::<i32>().ok()?))
+    }) else {
+        return;
+    };
+    let session = {
+        let mut sessions = TIMING_SESSIONS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if !sessions.get(player.name()).is_some_and(|s| {
+            s.nonce == nonce
+                && s.expires > moddedmc_api::tick_count()
+                && match (op, s.row) {
+                    ("unit", None) => (0..=2).contains(&value),
+                    ("value", Some(row)) => timing_interval(row, value).is_some(),
+                    _ => false,
+                }
+        }) {
+            return;
+        }
+        sessions.remove(player.name()).unwrap()
+    };
+    player.with_entity_context(|world, entity| {
+        if !entity.may_build() || world.dimension_id() != Some(session.dimension.as_str()) {
+            return;
+        }
+        let p = player.position();
+        if (p.x - f64::from(session.pos.x) - 0.5).powi(2)
+            + (p.y - f64::from(session.pos.y) - 0.5).powi(2)
+            + (p.z - f64::from(session.pos.z) - 0.5).powi(2)
+            > 64.0
+        {
+            return;
+        }
+        let changed = crate::with_world(world, |kinetics| {
+            let Some(snapshot) = world.entity_snapshot(session.pos).filter(|snapshot| {
+                snapshot.incarnation == session.incarnation
+                    && crate::states()
+                        .and_then(|states| states.brass_diodes.get(&snapshot.state))
+                        .is_some_and(|diode| diode.kind == session.kind)
+            }) else {
+                return false;
+            };
+            let Some(data) = kinetics.brass_diodes.get_mut(&session.pos) else {
+                return false;
+            };
+            if data.interval != session.old_interval {
+                return false;
+            }
+            let Some(row) = session.row else {
+                return true;
+            };
+            let Some(interval) = timing_interval(row, value) else {
+                return false;
+            };
+            let mut next = *data;
+            next.set_interval(interval);
+            // The compare operation requires the full saved block entity,
+            // including its identity/coordinates, not just our runtime fields.
+            let Ok(mut saved) = fastnbt::from_bytes::<crate::filtering::Compound>(&snapshot.nbt)
+            else {
+                return false;
+            };
+            saved.insert("ScrollValue".into(), Value::Int(next.interval));
+            saved.insert("State".into(), Value::Int(next.phase));
+            saved.insert(
+                "moddedmc:PendingInputTicks".into(),
+                Value::Int(next.pending),
+            );
+            if !fastnbt::to_bytes(&saved)
+                .is_ok_and(|bytes| world.compare_entity(session.pos, &snapshot, &bytes))
+            {
+                return false;
+            }
+            *data = next;
+            true
+        });
+        if changed && op == "unit" {
+            show_timing_values(player, session, value);
+        } else if changed {
+            player.action_bar("Redstone interval saved");
+        }
+    });
+}
+
+fn open_timing(context: &UseBlock<'_>, diode: Diode) -> Option<BlockUseResult> {
+    let player = context
+        .player
+        .filter(|player| player.may_build())?
+        .as_player()?;
+    let snapshot = context.world.entity_snapshot(context.position)?;
+    let interval = crate::with_world(context.world, |kinetics| {
+        kinetics
+            .brass_diodes
+            .get(&context.position)
+            .map(|data| data.interval)
+    })?;
+    show_timing_units(
+        &player,
+        TimingSession {
+            nonce: TIMING_NONCE.fetch_add(1, Ordering::Relaxed),
+            dimension: context.world.dimension_id()?.into(),
+            pos: context.position,
+            incarnation: snapshot.incarnation,
+            kind: diode.kind,
+            old_interval: interval,
+            row: None,
+            expires: moddedmc_api::tick_count().saturating_add(1200),
+        },
+    );
+    Some(BlockUseResult::Success)
 }
 
 fn write(world: World<'_>, pos: Pos, old: Diode, new: Diode) -> bool {
@@ -406,8 +633,21 @@ pub(crate) fn tick(world: World<'_>, states: &StateIds, data: &mut HashMap<Pos, 
 }
 
 pub(crate) fn use_block(context: &UseBlock<'_>, diode: Diode) -> Option<BlockUseResult> {
-    if context.sneaking || !context.player.is_some_and(|player| player.may_build()) {
+    if !context.player.is_some_and(|player| player.may_build()) {
         return None;
+    }
+    // The companion has no long-press value-settings board yet. Preserve normal
+    // short-use inversion; expose the same interval values via empty-hand sneak-use.
+    if context.sneaking {
+        return if context.main_hand && context.face == 1 && context.stack.count() == 0 {
+            if context.with_item {
+                Some(BlockUseResult::TryEmptyHand)
+            } else {
+                open_timing(context, diode)
+            }
+        } else {
+            None
+        };
     }
     let item = context
         .stack
@@ -456,6 +696,31 @@ mod tests {
                 Diode::all(kind).map(Diode::properties).collect();
             assert_eq!(states.len(), 32);
         }
+    }
+    #[test]
+    fn timing_rows_and_release_clamping() {
+        assert_eq!(timing_interval(0, 1), Some(2));
+        assert_eq!(timing_interval(0, 60), Some(60));
+        assert_eq!(timing_interval(1, 60), Some(1200));
+        assert_eq!(timing_interval(2, 60), Some(72000));
+        assert_eq!(timing_interval(2, 61), None);
+        assert_eq!(timing_interval(3, 10), None);
+        let mut data = Data {
+            interval: 72000,
+            phase: 3500,
+            pending: 1,
+        };
+        assert_eq!(data.settings(), (2, 60));
+        data.set_interval(1200);
+        assert_eq!(data.settings(), (1, 60));
+        assert_eq!(data.phase, 1200);
+        data.set_interval(60);
+        assert_eq!(data.settings(), (0, 60));
+        assert_eq!(data.phase, 60);
+        assert_eq!(data.pending, 1);
+        data.phase = 62;
+        data.set_interval(60);
+        assert_eq!(data.phase, 62);
     }
     #[test]
     fn repeater_emits_two_ticks_and_requires_release() {

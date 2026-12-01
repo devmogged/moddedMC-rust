@@ -648,6 +648,7 @@ impl Mod for Create {
         linked_controller::click(&player, action);
         toolbox::click(&player, action);
         display_link::click(&player, action);
+        brass_diodes::click(&player, action);
         logistics_config::click(&player, action);
         logistics_stock::click(&player, action);
         logistics_shop::click(&player, action);

@@ -1,0 +1,71 @@
+# Configure release timing units without changing inversion; capture timings on clipboard.
+mods target\mods\create.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3002.5 104 3005.5
+wait 3
+cmd fill 2995 97 2995 3009 109 3011 minecraft:air
+cmd fill 2995 98 2995 3009 99 3011 minecraft:stone
+cmd setblock 3000 100 3004 create:pulse_repeater[facing=east,inverted=true]
+cmd setblock 3000 100 3006 create:pulse_extender[facing=east,inverted=false]
+cmd setblock 3004 100 3004 create:pulse_timer[facing=east,inverted=false]
+cmd tp tester 3002.5 100 3005.5
+cmd gamemode survival tester
+bot hotbar 1
+bot input sneak
+wait 0.5
+bot use 3000 100 3004 up
+wait 0.5
+bot click-label Seconds
+wait 0.5
+bot click-label 4
+await-cmd 8 following block data: 80$ && data get block 3000 100 3004 ScrollValue
+await-cmd 5 Test passed && execute if block 3000 100 3004 create:pulse_repeater[inverted=true]
+bot use 3000 100 3006 up
+wait 0.5
+bot click-label Ticks
+wait 0.5
+bot click-label 60
+await-cmd 8 following block data: 60$ && data get block 3000 100 3006 ScrollValue
+bot use 3004 100 3004 up
+wait 0.5
+bot click-label Minutes
+wait 0.5
+bot click-label 60
+await-cmd 8 following block data: 72000$ && data get block 3004 100 3004 ScrollValue
+bot input none
+cmd item replace entity tester hotbar.0 with create:clipboard
+bot hotbar 0
+wait 0.5
+bot use 3000 100 3004 up
+wait 0.5
+bot input sneak
+wait 0.5
+bot use 3000 99 3005 up
+bot input none
+await-cmd 8 following block data: 4$ && data get block 3000 100 3005 Clipboard.components."minecraft:custom_data"."create:clipboard_content".copied_values.Timings.Value
+await-cmd 8 following block data: 1$ && data get block 3000 100 3005 Clipboard.components."minecraft:custom_data"."create:clipboard_content".copied_values.Timings.Row
+await-cmd 8 following block data: 1b$ && data get block 3000 100 3005 Clipboard.components."minecraft:custom_data"."create:clipboard_content".copied_values.Block.Inverted
+stop
+start
+botstart tester
+wait 4
+await-cmd 8 following block data: 80$ && data get block 3000 100 3004 ScrollValue
+await-cmd 8 following block data: 60$ && data get block 3000 100 3006 ScrollValue
+await-cmd 8 following block data: 72000$ && data get block 3004 100 3004 ScrollValue
+await-cmd 8 following block data: 4$ && data get block 3000 100 3005 Clipboard.components."minecraft:custom_data"."create:clipboard_content".copied_values.Timings.Value
+await-cmd 8 following block data: 1$ && data get block 3000 100 3005 Clipboard.components."minecraft:custom_data"."create:clipboard_content".copied_values.Timings.Row
+bot hotbar 1
+bot input sneak
+wait 0.5
+bot use 3004 100 3004 up
+wait 0.5
+bot click-label Ticks
+wait 0.5
+bot click-label 2
+await-cmd 8 3004, 100, 3004 has the following block data: 2$ && data get block 3004 100 3004 ScrollValue
+bot input none
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop
