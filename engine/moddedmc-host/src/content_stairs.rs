@@ -33,7 +33,11 @@ pub fn corner_carriers() -> impl Iterator<Item = &'static Block> {
         .0
         .iter()
         .filter_map(|name| Block::from_name(name))
-        .filter(|block| block.id != DISPLAY.0.id && StairsProperties::handles_block_id(block.id))
+        .filter(|block| {
+            block.id != DISPLAY.0.id
+                && block.id != DISPLAY.1.id
+                && StairsProperties::handles_block_id(block.id)
+        })
 }
 
 pub fn corner_aliases() -> impl Iterator<Item = (BlockStateId, BlockStateId)> {
@@ -207,6 +211,14 @@ pub fn carrier_model(block: &Block, state: BlockStateId) -> Option<(String, i16,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn corner_pool_leaves_the_display_replacement_unreserved() {
+        assert!(corner_carriers().all(|block| block != DISPLAY.0 && block != DISPLAY.1));
+        assert!(corner_aliases().all(|(carrier, replacement)| {
+            carrier.to_block() != DISPLAY.1 && replacement.to_block() != DISPLAY.0
+        }));
+    }
 
     #[test]
     fn stair_carriers_and_displays_keep_the_vanilla_shape() -> Result<(), &'static str> {

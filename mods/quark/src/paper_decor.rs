@@ -1,4 +1,4 @@
-//! JapanesePaletteModule's two paper lanterns.
+//! JapanesePaletteModule's paper lanterns and connecting paper walls.
 
 use moddedmc_api::{
     RegistrationError, Registry,
@@ -55,6 +55,51 @@ pub(crate) fn register(
             orientation: IDENTITY,
             shape: &LANTERN_SHAPE,
         }];
+        content.add_block(
+            registry,
+            &Block {
+                id: &id,
+                display_name,
+                entity: "",
+                item_model: &item_model,
+                states: &states,
+            },
+            None,
+        )?;
+        configure_block(content, physics, registry, &id, &PAPER)?;
+    }
+    for (path, display_name) in [
+        ("paper_wall", "Paper Wall"),
+        ("paper_wall_big", "Big Paper Wall"),
+        ("paper_wall_sakura", "Decorated Paper Wall"),
+    ] {
+        let id = format!("quark:{path}");
+        let post = format!("quark:block/{path}_post");
+        let item_model = format!("quark:item/{path}");
+        let variants: [(String, String); 32] = std::array::from_fn(|index| {
+            let flag = |bit: usize| index & (1 << bit) != 0;
+            let properties = format!(
+                "east={},north={},south={},waterlogged={},west={}",
+                flag(1),
+                flag(0),
+                flag(2),
+                flag(4),
+                flag(3)
+            );
+            let physical = format!("minecraft:glass_pane[{properties}]");
+            (properties, physical)
+        });
+        let states = variants.each_ref().map(|(properties, physical)| State {
+            properties,
+            physical,
+            model: "",
+            // Shared pane display carrier: do not consume Create's three dedicated carriers.
+            rotating_model: &post,
+            x: 0,
+            y: 0,
+            orientation: IDENTITY,
+            shape: &[],
+        });
         content.add_block(
             registry,
             &Block {
