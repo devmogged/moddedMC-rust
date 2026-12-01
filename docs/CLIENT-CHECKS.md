@@ -758,8 +758,13 @@ and the remaining controls are pending.
 Digital adapter: give and place the block, compare the released model and item
 icon, and break it with a pickaxe. Restart with an adapter placed. The bot
 verified registration, block identity, mining tag, loot and restart using the
-full packages. Display Link and optional ComputerCraft interactions
-remain pending.
+full packages. Bind a Display Link on an accumulator member and select each
+of its five modes; confirm the value, SI suffix, percentage, bar width and
+label as stored FE changes. Bind the adapter to a sign and check that the
+initially empty lines clear its text. Restart and verify the source settings.
+The headless scenario verifies these sign values and persistence. Check the
+actual glyphs and flap layouts; external progress flap layout and optional
+ComputerCraft interactions remain pending.
 
 Mechanical crafting: arrange the released alternator, motor, pump and Tesla
 recipes in sparse crafter grids, insert ingredients in survival and power the
