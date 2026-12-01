@@ -33,12 +33,30 @@ struct Movement {
     last_seen: u64,
     keys: i32,
     airborne: bool,
+    used_midair_jump: bool,
     peak: Option<f64>,
     flight: bool,
     boost_until: u64,
     taps: [Option<u64>; 4],
     dodge_until: u64,
     immune_until: u64,
+}
+
+impl Movement {
+    fn record_jump(&mut self, y: f64) {
+        self.used_midair_jump = true;
+        self.peak = Some(y);
+    }
+
+    fn begin_flight(&mut self) {
+        self.flight = true;
+        self.peak = None;
+    }
+
+    fn reset_jump(&mut self) {
+        self.used_midair_jump = false;
+        self.peak = None;
+    }
 }
 
 static MOVEMENT: LazyLock<Mutex<HashMap<i32, Movement>>> =
@@ -107,7 +125,7 @@ fn try_jump(world: World<'_>, player: Entity<'_>, view: EntityView, state: &mut 
     if view.on_ground {
         return;
     }
-    if state.flight || state.peak.is_some() {
+    if state.flight || state.used_midair_jump {
         if !crate::config::dragonlord_flight_enabled() {
             stop_flight(player, state);
             return;
@@ -116,8 +134,7 @@ fn try_jump(world: World<'_>, player: Entity<'_>, view: EntityView, state: &mut 
             if !player.set_player_fall_flying(true) {
                 return;
             }
-            state.flight = true;
-            state.peak = None;
+            state.begin_flight();
             player.reset_fall_distance();
         }
         let now = tick_count();
@@ -137,7 +154,7 @@ fn try_jump(world: World<'_>, player: Entity<'_>, view: EntityView, state: &mut 
     }
     if !view.on_ground
         && state.airborne
-        && state.peak.is_none()
+        && !state.used_midair_jump
         && player.player_fall_flying() == Some(false)
         && motion(
             player,
@@ -145,7 +162,7 @@ fn try_jump(world: World<'_>, player: Entity<'_>, view: EntityView, state: &mut 
         )
     {
         player.reset_fall_distance();
-        state.peak = Some(view.position[1]);
+        state.record_jump(view.position[1]);
         sound(
             world,
             view.position,
@@ -227,7 +244,7 @@ pub fn tick(world: World<'_>, now: u64) {
             let can_move = eligible(player);
             if !can_move || !dragonlord {
                 stop_flight(player, s);
-                s.peak = None;
+                s.reset_jump();
             }
             if !tempest {
                 s.taps = [None; 4];
@@ -248,6 +265,7 @@ pub fn tick(world: World<'_>, now: u64) {
                     landing = s.peak.take().is_some_and(|peak| {
                         peak - view.position[1] >= crate::config::dragonlord_landing().minimum_drop
                     });
+                    s.reset_jump();
                 } else {
                     if s.flight {
                         player.set_player_fall_flying(true);
@@ -673,6 +691,22 @@ mod tests {
         assert_eq!(jump_velocity([2.0, -1.0, -3.0], 0.85), [2.0, 0.85, -3.0]);
         assert_eq!(jump_velocity([0.0, 0.5, 0.0], 0.85)[1], 1.35);
         assert_eq!(jump_velocity([2.0, 0.5, -3.0], 2.5), [2.0, 3.0, -3.0]);
+    }
+    #[test]
+    fn beginning_flight_cancels_shockwave_but_does_not_refund_midair_jump() {
+        let mut state = Movement::default();
+        state.record_jump(80.0);
+        assert!(state.used_midair_jump);
+        assert_eq!(state.peak, Some(80.0));
+        state.begin_flight();
+        assert!(state.used_midair_jump);
+        assert!(state.peak.is_none());
+        // Flight can be stopped while airborne, for example by a config reload.
+        state.flight = false;
+        assert!(state.used_midair_jump);
+        state.reset_jump();
+        assert!(!state.used_midair_jump);
+        assert!(state.peak.is_none());
     }
     #[test]
     fn double_tap_window_is_inclusive_and_resets() {
