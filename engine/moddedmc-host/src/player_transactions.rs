@@ -304,11 +304,10 @@ mod tests {
     #[test]
     fn atomic_give_does_not_commit_a_partial_insert() {
         let inv = inventory();
-        {
-            let mut main = inv.main_inventory.write().unwrap();
-            main.fill(ItemStack::new(64, &Item::STONE));
-            main[0] = stack(63)
-        };
+        let mut main = inv.main_inventory.write().unwrap();
+        main.fill(ItemStack::new(64, &Item::STONE));
+        main[0] = stack(63);
+        drop(main);
         inv.set_stack_in_hand(pumpkin_util::Hand::Left, stack(63));
         assert!(give_inventory(&inv, &stack(3)).is_none());
         assert_eq!(inv.main_inventory.read().unwrap()[0].item_count, 63);
@@ -357,12 +356,11 @@ mod tests {
             item
         };
         let inv = inventory();
-        {
-            let mut main = inv.main_inventory.write().unwrap();
-            main.fill(ItemStack::new(64, &Item::STONE));
-            main[0] = marked(63, 1);
-            main[1] = marked(63, 2)
-        };
+        let mut main = inv.main_inventory.write().unwrap();
+        main.fill(ItemStack::new(64, &Item::STONE));
+        main[0] = marked(63, 1);
+        main[1] = marked(63, 2);
+        drop(main);
         assert!(give_inventory(&inv, &marked(2, 1)).is_none());
         assert!(same(&inv.main_inventory.read().unwrap()[0], &marked(63, 1)));
         assert!(same(&inv.main_inventory.read().unwrap()[1], &marked(63, 2)));
