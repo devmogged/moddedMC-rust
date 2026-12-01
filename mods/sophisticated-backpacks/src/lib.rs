@@ -7,6 +7,7 @@ mod linked;
 mod loot;
 pub mod player_upgrades;
 mod processing;
+mod pump;
 mod settings;
 mod stack_effects;
 mod tank;
@@ -1305,6 +1306,7 @@ fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
     if ctx.selector_page().is_some()
         || processing::is_choice_page(ctx.page)
         || xp::index(ctx.page).is_some()
+        || pump::index(ctx.page).is_some()
         || ctx.filter_slot().is_some()
         || ctx.settings_page().is_some()
         || usize::from(slot) >= ctx.slots
@@ -1780,6 +1782,7 @@ fn open(
     let tank_slot = tank::index(page);
     let battery_slot = battery::index(page);
     let xp_slot = xp::index(page);
+    let pump_slot = pump::index(page);
     let filter_slot = (FILTER_PAGE..FILTER_PAGE + 7)
         .contains(&page)
         .then(|| usize::from(page - FILTER_PAGE));
@@ -1805,6 +1808,7 @@ fn open(
         && tank_slot.is_none()
         && battery_slot.is_none()
         && xp_slot.is_none()
+        && pump_slot.is_none()
         && !(MEMORY_PAGE..NOSORT_PAGE + 3).contains(&page)
     {
         return false;
@@ -1815,7 +1819,8 @@ fn open(
             || jukebox_index.is_some()
             || tank_slot.is_some()
             || battery_slot.is_some()
-            || xp_slot.is_some())
+            || xp_slot.is_some()
+            || pump_slot.is_some())
     {
         return false;
     }
@@ -1837,7 +1842,7 @@ fn open(
         player.action_bar("Nested backpack selector requires a parent with Inception.");
         return false;
     }
-    if xp_slot.is_some() && parent.is_some() {
+    if (xp_slot.is_some() || pump_slot.is_some()) && parent.is_some() {
         return false;
     }
     if !bag.grow(tier)
@@ -1845,6 +1850,7 @@ fn open(
             && tank_slot.is_none()
             && battery_slot.is_none()
             && xp_slot.is_none()
+            && pump_slot.is_none()
             && bag.count(storage_page) == 0)
     {
         drop(store_lock);
@@ -1867,10 +1873,17 @@ fn open(
     let battery_state = battery_slot
         .and_then(|index| battery::Battery::decode(bag.upgrades.get(index)?.as_deref()?));
     let xp_state = xp_slot.and_then(|index| xp::Pump::decode(bag.upgrades.get(index)?.as_deref()?));
+    let pump_state = pump_slot.and_then(|index| {
+        let raw = bag.upgrades.get(index)?.as_deref()?;
+        Some((pump::Pump::decode(raw)?, pump::Pump::advanced(raw)))
+    });
     if xp_slot.is_some() && xp_state.is_none() {
         return false;
     }
-    let contents = if xp_slot.is_some() {
+    if pump_slot.is_some() && pump_state.is_none() {
+        return false;
+    }
+    let contents = if xp_slot.is_some() || pump_slot.is_some() {
         &[][..]
     } else if battery_slot.is_some() {
         let Some(state) = &battery_state else {
@@ -2125,7 +2138,11 @@ fn open(
         }
     } else if selector {
         control(45, u64::from(storage_page), "minecraft:arrow");
-    } else if tank_slot.is_some() || battery_slot.is_some() || xp_slot.is_some() {
+    } else if tank_slot.is_some()
+        || battery_slot.is_some()
+        || xp_slot.is_some()
+        || pump_slot.is_some()
+    {
         control(45, u64::from(UPGRADES), "minecraft:arrow");
     } else if page == processing::PAGE || page == UPGRADES {
         control(45, 0, "minecraft:arrow");
@@ -2141,6 +2158,9 @@ fn open(
                         80 + slot as u64,
                         "minecraft:experience_bottle",
                     );
+                } else if parent.is_none() && raw.as_deref().and_then(pump::Pump::decode).is_some()
+                {
+                    control(9 + slot as u8, pump::OPEN + slot as u64, "minecraft:bucket");
                 }
             }
         }
@@ -2214,6 +2234,7 @@ fn open(
         && tank_slot.is_none()
         && battery_slot.is_none()
         && xp_slot.is_none()
+        && pump_slot.is_none()
     {
         control(47, RETURN_PARENT, "minecraft:arrow");
     }
@@ -2232,6 +2253,12 @@ fn open(
     }
     if let Some(pump) = xp_state {
         for (slot, tag, item, label) in xp::controls(pump) {
+            controls.push(Control { slot, tag });
+            stacks[usize::from(slot)] = processing::icon(item, &label);
+        }
+    }
+    if let Some((pump, advanced)) = &pump_state {
+        for (slot, tag, item, label) in pump.controls(*advanced) {
             controls.push(Control { slot, tag });
             stacks[usize::from(slot)] = processing::icon(item, &label);
         }
@@ -2284,6 +2311,8 @@ fn open(
             storage_page + 1,
             bag.items.len().div_ceil(PAGE_SIZE)
         )
+    } else if let Some((_, advanced)) = pump_state {
+        format!("{prefix}{}Pump", if advanced { "Advanced " } else { "" })
     } else if xp_slot.is_some() {
         format!("{prefix}XP Pump")
     } else if let Some(state) = &battery_state {
@@ -2320,7 +2349,7 @@ fn open(
                 // Keep preimages only for displayed child markers.
                 selector: if let Some((raw, _, _)) = &filter {
                     Some(vec![Some(raw.to_vec())])
-                } else if let Some(slot) = xp_slot {
+                } else if let Some(slot) = xp_slot.or(pump_slot) {
                     Some(vec![bag.upgrades[slot].clone()])
                 } else {
                     selector.then(|| {
@@ -2376,7 +2405,7 @@ fn open(
             .open_limited(&player, kind, ctx.menu, &title, managed, &limits, || {
                 Some(stacks)
             })
-    } else if tank_slot.is_some() || xp_slot.is_some() {
+    } else if tank_slot.is_some() || xp_slot.is_some() || pump_slot.is_some() {
         host.menus
             .open(&player, kind, ctx.menu, &title, managed, || Some(stacks))
     } else if storage_view && ctx.infinity != 0 {
@@ -2427,6 +2456,9 @@ fn open(
             ((1u64 << settings.templates.len()) - 1) | (1u64 << 32),
         );
     }
+    if result && pump_slot.is_some() {
+        host.cursor.accept(&player, kind, ctx.menu, 0b1111 << 28);
+    }
     if !result
         && let Ok(mut active) = ACTIVE.lock()
         && active.get(&root_id).is_some_and(|view| view.context == ctx)
@@ -2459,6 +2491,70 @@ fn action(event: Action<'_>) {
         })
         .unwrap_or(false);
     if !valid {
+        return;
+    }
+    if let Some(slot) = pump::index(ctx.page) {
+        if event.tag == u64::from(UPGRADES) {
+            queue(
+                event.world,
+                ctx.owner,
+                OpenRequest::From {
+                    context: ctx,
+                    destination: Destination::Page(UPGRADES),
+                },
+            );
+            return;
+        }
+        let cursor = if pump::Pump::is_filter(event.tag) {
+            let Some(&kind) = KIND.get() else { return };
+            let Some(cursor) = host.cursor.get(&event.player, kind, ctx.menu) else {
+                return;
+            };
+            Some(cursor)
+        } else {
+            None
+        };
+        let Ok(_lock) = STORE_LOCK.lock() else { return };
+        let Some(expected) = displayed_child(ctx, 0) else {
+            return;
+        };
+        let Some(mut store) = read(event.world) else {
+            return;
+        };
+        if !store.valid_context(ctx) {
+            return;
+        }
+        let Some(raw) = store
+            .bags
+            .get_mut(&ctx.bag)
+            .and_then(|bag| bag.upgrades.get_mut(slot))
+        else {
+            return;
+        };
+        if !same_stack(raw, &expected) {
+            return;
+        }
+        let Some(bytes) = raw.as_deref() else { return };
+        let Some(mut pump) = pump::Pump::decode(bytes) else {
+            return;
+        };
+        if !pump.edit(bytes, event.tag, cursor.as_deref()) {
+            return;
+        }
+        let Some(next) = pump.encode(bytes) else {
+            return;
+        };
+        *raw = Some(next);
+        if write(event.world, &store) {
+            queue(
+                event.world,
+                ctx.owner,
+                OpenRequest::From {
+                    context: ctx,
+                    destination: Destination::Page(ctx.page),
+                },
+            );
+        }
         return;
     }
     if let Some(slot) = xp::index(ctx.page) {
@@ -2602,6 +2698,11 @@ fn action(event: Action<'_>) {
         Destination::Page(battery::FIRST_PAGE + (event.tag - 72) as u8)
     } else if ctx.page == UPGRADES && ctx.link.is_none() && (80..87).contains(&event.tag) {
         Destination::Page(xp::FIRST_PAGE + (event.tag - 80) as u8)
+    } else if ctx.page == UPGRADES
+        && ctx.link.is_none()
+        && (pump::OPEN..pump::OPEN + 7).contains(&event.tag)
+    {
+        Destination::Page(pump::FIRST_PAGE + (event.tag - pump::OPEN) as u8)
     } else if (ctx.page < UPGRADES
         && (event.tag == u64::from(MEMORY_PAGE + ctx.page)
             || event.tag == u64::from(NOSORT_PAGE + ctx.page)))
@@ -3089,6 +3190,7 @@ fn carried_upgrades(world: World<'_>, host: &Host, cooking: bool) {
                 return;
             }
             xp::exchange(world, entity, id, tier, None, None);
+            pump::tick(world, entity, id, tier);
             let xp = if cooking {
                 tick_cooking(world, host, owner, id, tier)
             } else {

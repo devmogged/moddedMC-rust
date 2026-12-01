@@ -177,7 +177,7 @@ impl Tank {
     }
 }
 
-fn fluid_for_bucket(id: &str) -> Option<&'static str> {
+pub(super) fn fluid_for_bucket(id: &str) -> Option<&'static str> {
     match id {
         "minecraft:water_bucket" => Some("minecraft:water"),
         "minecraft:lava_bucket" => Some("minecraft:lava"),
@@ -185,7 +185,7 @@ fn fluid_for_bucket(id: &str) -> Option<&'static str> {
     }
 }
 
-fn bucket_for_fluid(id: &str) -> Option<&'static str> {
+pub(super) fn bucket_for_fluid(id: &str) -> Option<&'static str> {
     match id {
         "minecraft:water" => Some("minecraft:water_bucket"),
         "minecraft:lava" => Some("minecraft:lava_bucket"),
@@ -197,7 +197,7 @@ fn bucket_limit(id: &str) -> u32 {
     if id == "minecraft:bucket" { 16 } else { 1 }
 }
 
-fn bucket_stack(raw: &[u8]) -> Option<(String, u32)> {
+pub(super) fn bucket_stack(raw: &[u8]) -> Option<(String, u32)> {
     let fields = stack_fields(raw)?;
     let Value::String(id) = fields.get("id")? else {
         return None;
@@ -218,7 +218,7 @@ fn bucket_stack(raw: &[u8]) -> Option<(String, u32)> {
     .then(|| (id.clone(), count))
 }
 
-fn bucket(id: &str, count: u32) -> Stack {
+pub(super) fn bucket(id: &str, count: u32) -> Stack {
     fastnbt::to_bytes(&HashMap::from([
         ("id", Value::String(id.into())),
         ("count", Value::Int(count as i32)),
