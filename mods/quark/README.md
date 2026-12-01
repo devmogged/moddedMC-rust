@@ -394,14 +394,57 @@ The existing sky-light fixture measured adjacent brightness 14 with enclosed
 sky light 0 for both variants, at night and after restart. Generated resource
 pack contains both released models and textures. Strict Quark Clippy and all
 four tests passed. Manual client checks, the advanced-only anniversary tooltip
-and configurable emission (#279) remain pending. The full workspace gate is
-currently blocked by unrelated Saints Dragons formatting (#179).
+and configurable emission (#279) remain pending. The previously blocked workspace gate (#179) was restored by #405;
+celebratory lamps merged in #411 after the complete gate passed.
 
 SHA-256: DLL `79D866F3489EB8A981D481B602C2A1F761AC1FEDB8499E63D1908A871BD74788`,
 MMC `981B650D1B88EB1833FC607DF92D86EE67FD91657F6CF1FEE4E4C3E67E2BDE2B`,
 scenario `EAAEC5E9109EF67A919C91F061E429EB96230875DED3ADCA71FDB91281CFD0EE`,
 log `7B4A7141681E85B5892FB3213016E301852352F48E9F135AE9D56A35C5FA0EAC`,
 light fixture DLL `8BE4EC554F39053E0BA6B95AA6ECA86558919965EACD19661F0E4F89A526DF3E`.
+
+## Variant bookshelves
+
+VariantBookshelvesModule registers the ten non-oak woods from Zeta 1.1-41's
+VanillaWoods.NON_OAK. Each has one full-block state, the released wood sound,
+bookshelf strength 1.5/1.5 and wood map color. Twelve crafting recipes (including
+oak and variant lecterns), ten loot tables and two common bookshelf tags match
+the 4.1-489 release. The additional native 26.3 enchantment-power-provider tag
+implements the release's Zeta enchantment bonus of one per bookshelf. The
+cumulative native content is 252 block items, one standalone item and 636 recipes.
+
+Fresh/restart `quark-bookshelves.txt` passed on base
+`a9d65ae6294a38ffc2b5786ce54420c9e865b750`, engine tree
+`ef77c87bc8470c746a0ad34138c65b35dce80f41`: actual birch bookshelf crafting
+and ingredient conservation, survival placement, axe/common/enchantment tags,
+three books without Silk Touch and one intact bookshelf with Silk Touch,
+crimson bookshelf tags, lectern crafting and restart. All 24 copied JSON
+documents matched the jar semantically; the generated pack contains all ten
+models and textures. The first run failed on the obsolete 1.21.1
+`non_flammable_wood` block tag, which is not present in 26.3; the second run
+tests the supported tags instead. Actual fire behavior remains open (#279).
+
+The released vanilla-recipe filter is not supported yet (#376): the native
+recipe crafts correctly when selected via Polymorph, but vanilla's generic
+bookshelf recipe remains available. The original oak name change, anti-overlap
+and module flags, three Quark woodsets, actual enchantment-menu level checks,
+fire/harvest behavior and real-client appearance remain outstanding.
+
+SHA-256: DLL `A18DFD5DBB9EAC76E4D02D4C27A0E00BCE456E430064D71E83581C402E2A32D6`,
+MMC `1E648C7AC8D0BAC3D3582C51E9E02C2BFE3E8247B2F375548FC1743BCE80F34B`,
+scenario `4F63956971B5881794008C7FAA0C844B3A5292A17ADC3919B57D57DF4160CD5F`,
+log `492382C81CFFEBE17BA336F50C8B76258A5F2F29D89294E0A78065A66C1CBC25`.
+First failed scenario log SHA-256:
+`50420F6393B38E091D430D8F3969D14E2460409C1DDC7FF7F1AF9AA958DEE332`.
+
+After the main integration merge, rebuilt Quark and Polymorph on base
+`da04d96774f01bd0966b256743109a4ee90076e9`, engine tree
+`ef6410af9d14ec0cbf1998b1d612147a59abdef0`. The fresh/restart scenario
+passed again, as did focused strict Clippy and all five tests across these
+two crates. Root gate stopped at unrelated Saints Dragons rustfmt differences
+(#179). SHA-256: DLL `ECABB079DF775E87BC1DEE10CD2226B4EAB930891928B6DDD7D46A1FB5BC1B0C`,
+MMC `B6AC62563D00F5292B581973B93A2822764B6DA361309527FD94E993505E0AD5`,
+log `200C7EFEB1FD6EC20DCD3BD42CE047AA2E540A148217AF9267FD09D7898990B5`.
 
 ## Assets and license
 

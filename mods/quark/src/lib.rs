@@ -6,6 +6,7 @@
 
 use std::sync::OnceLock;
 
+mod bookshelves;
 mod paper_decor;
 mod stone_palette;
 mod vertical_planks;
@@ -352,7 +353,8 @@ impl Mod for Quark {
         stone_palette::register(content, physics, registry)?;
         paper_decor::register(content, physics, registry)?;
         register_solid(content, physics, registry, &STONE_LAMP)?;
-        register_solid(content, physics, registry, &STONE_BRICK_LAMP)
+        register_solid(content, physics, registry, &STONE_BRICK_LAMP)?;
+        bookshelves::register(content, physics, registry)
     }
 }
 
