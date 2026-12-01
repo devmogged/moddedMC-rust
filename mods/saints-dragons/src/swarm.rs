@@ -7,6 +7,7 @@ use std::{
 
 use moddedmc_api::{
     Pos,
+    abi::CollisionBox,
     content::World,
     entities::{
         ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, Entity, EntityBody, EntityChange, EntityView,
@@ -30,7 +31,8 @@ const WANDER_INTERVAL: u64 = 32;
 const ARRIVAL: f64 = 0.6;
 
 /// AsyncDragonPathfinder.calculateSwarmFlyingPathAsync ignores Pellucida.
-/// shortcut: native movement still collides; use an entity-context block filter when available.
+/// Native geometry already exempts Pellucida from swarm collision; empty-context
+/// block shapes need the same exemption in our route probes.
 fn clear_body(world: World<'_>, body: EntityBody, offset: [f64; 3]) -> bool {
     let pellucida = CONTENT
         .get()
@@ -39,7 +41,7 @@ fn clear_body(world: World<'_>, body: EntityBody, offset: [f64; 3]) -> bool {
         body,
         offset,
         pellucida,
-        |pos| world.collision_shape(pos).map(|shape| shape.is_empty()),
+        |pos| world.collision_shape(pos),
         |pos| {
             let mut state = [moddedmc_api::content::UNLOADED_STATE];
             world.read(&[pos], &mut state).then_some(state[0])
@@ -51,17 +53,24 @@ fn clear_body_with(
     body: EntityBody,
     offset: [f64; 3],
     pellucida: Option<u32>,
-    mut empty_shape: impl FnMut(Pos) -> Option<bool>,
+    mut shapes: impl FnMut(Pos) -> Option<Vec<CollisionBox>>,
     mut state: impl FnMut(Pos) -> Option<u32>,
 ) -> bool {
-    let min = cell(add(body.min, offset));
-    let max = cell(add(body.max.map(|v| v - 1.0e-5), offset));
+    let lower = add(body.min, offset);
+    let upper = add(body.max, offset);
+    let min = cell(lower);
+    let max = cell(upper.map(|v| v - 1.0e-5));
     (min.x..=max.x).all(|x| {
         (min.y..=max.y).all(|y| {
             (min.z..=max.z).all(|z| {
                 let pos = Pos { x, y, z };
-                empty_shape(pos).is_some_and(|empty| {
-                    empty || pellucida.is_some_and(|id| state(pos) == Some(id))
+                shapes(pos).is_some_and(|boxes| {
+                    let at = [f64::from(x), f64::from(y), f64::from(z)];
+                    !boxes.iter().any(|shape| {
+                        (0..3).all(|i| {
+                            at[i] + shape.min[i] < upper[i] && at[i] + shape.max[i] > lower[i]
+                        })
+                    }) || pellucida.is_some_and(|id| state(pos) == Some(id))
                 })
             })
         })
@@ -1168,22 +1177,62 @@ mod tests {
         let pellucida = Pos { x: 1, y: 0, z: 0 };
         let stone = Pos { x: 2, y: 1, z: 1 };
         let state = |pos| Some(if pos == pellucida { 42 } else { 43 });
-        let shapes = |pos| Some(pos != pellucida);
+        let solid = CollisionBox {
+            min: [0.0; 3],
+            max: [1.0; 3],
+        };
+        let shapes = |pos| {
+            Some(if pos == pellucida {
+                vec![solid]
+            } else {
+                vec![]
+            })
+        };
         assert!(clear_body_with(body, delta, Some(42), shapes, state));
         assert!(!clear_body_with(body, delta, None, shapes, state));
         assert!(!clear_body_with(
             body,
             delta,
             Some(42),
-            |pos| Some(pos != pellucida && pos != stone),
+            |pos| Some(if pos == pellucida || pos == stone {
+                vec![solid]
+            } else {
+                vec![]
+            }),
             state,
         ));
         assert!(!clear_body_with(
             body,
             delta,
             Some(42),
-            |pos| (pos != stone).then_some(pos != pellucida),
+            |pos| (pos != stone).then(|| if pos == pellucida {
+                vec![solid]
+            } else {
+                vec![]
+            }),
             state,
+        ));
+    }
+
+    #[test]
+    fn swarm_clearance_uses_shape_bounds_not_whole_occupied_voxels() {
+        let body = EntityBody {
+            min: [0.25, 0.5, 0.25],
+            max: [0.75, 1.5, 0.75],
+            ..EntityBody::default()
+        };
+        let slab = CollisionBox {
+            min: [0.0; 3],
+            max: [1.0, 0.5, 1.0],
+        };
+        let shapes = |pos: Pos| Some(if pos.y == 0 { vec![slab] } else { vec![] });
+        assert!(clear_body_with(body, [0.0; 3], None, shapes, |_| None));
+        assert!(!clear_body_with(
+            body,
+            [0.0, -0.01, 0.0],
+            None,
+            shapes,
+            |_| None,
         ));
     }
 
