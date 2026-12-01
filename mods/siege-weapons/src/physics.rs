@@ -3,6 +3,7 @@
 //! Reference: Siege Weapons 0.2.5, Modrinth version `wtETPu9o` (ARR).
 //! No upstream implementation or assets are included in this crate.
 
+use crate::config::{Config, MAX_RADIUS, MAX_STAT};
 use serde::{Deserialize, Serialize};
 
 pub const STATE_VERSION: u32 = 1;
@@ -298,6 +299,8 @@ pub struct Machine {
     pub revision: u64,
     pub owner: [u8; 16],
     pub health: f32,
+    #[serde(default)]
+    configured_max_health: Option<f32>,
     pub yaw: f32,
     pub pitch: f32,
     #[serde(default)]
@@ -324,7 +327,17 @@ pub struct Shot {
 }
 
 impl Machine {
+    #[cfg(test)]
     pub fn new(kind: WeaponKind, owner: [u8; 16], yaw: f32) -> Option<Self> {
+        Self::new_configured(kind, owner, yaw, Config::default())
+    }
+
+    pub fn new_configured(
+        kind: WeaponKind,
+        owner: [u8; 16],
+        yaw: f32,
+        config: Config,
+    ) -> Option<Self> {
         if owner == [0; 16] || !yaw.is_finite() {
             return None;
         }
@@ -346,7 +359,8 @@ impl Machine {
             version: STATE_VERSION,
             revision: 0,
             owner,
-            health: kind.max_health(),
+            health: config.health(kind),
+            configured_max_health: Some(config.health(kind)),
             yaw: yaw.rem_euclid(360.0),
             pitch: 0.0,
             speed: 0.0,
@@ -365,11 +379,26 @@ impl Machine {
         }
     }
 
+    pub fn max_health(&self) -> f32 {
+        self.configured_max_health
+            .unwrap_or_else(|| self.kind().max_health())
+    }
+
+    pub fn apply_health_config(&mut self, config: Config) {
+        let maximum = config.health(self.kind());
+        if self.max_health() != maximum {
+            self.configured_max_health = Some(maximum);
+            self.health = self.health.min(maximum);
+            self.revision = self.revision.saturating_add(1);
+        }
+    }
+
     pub fn validate(&self) -> bool {
         if self.version != STATE_VERSION
             || self.owner == [0; 16]
             || !self.health.is_finite()
-            || !(0.0..=self.kind().max_health()).contains(&self.health)
+            || !(0.0..=MAX_STAT).contains(&self.max_health())
+            || !(0.0..=self.max_health()).contains(&self.health)
             || !self.yaw.is_finite()
             || !(0.0..360.0).contains(&self.yaw)
             || !self.pitch.is_finite()
@@ -833,9 +862,9 @@ impl Machine {
         if self.health <= 0.0 || !self.validate() {
             return 0;
         }
-        let missing = (self.kind().max_health() - self.health).max(0.0);
+        let missing = (self.max_health() - self.health).max(0.0);
         let repaired = amount.min(missing.ceil() as u32);
-        self.health = (self.health + repaired as f32).min(self.kind().max_health());
+        self.health = (self.health + repaired as f32).min(self.max_health());
         if repaired > 0 {
             self.revision = self.revision.saturating_add(1);
         }
@@ -865,6 +894,12 @@ pub struct Projectile {
     pub damage: f32,
     pub blast_power: f32,
     pub fire_radius: u8,
+    #[serde(default)]
+    configured_damage: Option<f32>,
+    #[serde(default)]
+    configured_blast: Option<f32>,
+    #[serde(default)]
+    configured_fire_radius: Option<u8>,
     pub hit_count: u8,
     #[serde(default)]
     pub hit_entities: Vec<[u8; 16]>,
@@ -873,7 +908,12 @@ pub struct Projectile {
 }
 
 impl Projectile {
+    #[cfg(test)]
     pub fn new(shot: Shot) -> Option<Self> {
+        Self::new_configured(shot, Config::default())
+    }
+
+    pub fn new_configured(shot: Shot, config: Config) -> Option<Self> {
         let projectile = Self {
             version: STATE_VERSION,
             ammunition: shot.ammunition,
@@ -883,9 +923,12 @@ impl Projectile {
             position: shot.origin,
             velocity: shot.velocity,
             age: 0,
-            damage: shot.ammunition.damage(),
-            blast_power: shot.ammunition.blast_power(),
-            fire_radius: shot.ammunition.fire_radius(),
+            damage: config.damage(shot.ammunition),
+            blast_power: config.blast(shot.ammunition),
+            fire_radius: config.fire_radius(shot.ammunition),
+            configured_damage: Some(config.damage(shot.ammunition)),
+            configured_blast: Some(config.blast(shot.ammunition)),
+            configured_fire_radius: Some(config.fire_radius(shot.ammunition)),
             hit_count: 0,
             hit_entities: Vec::new(),
             embedded: None,
@@ -894,6 +937,23 @@ impl Projectile {
     }
 
     pub fn validate(&self) -> bool {
+        let base_damage = self
+            .configured_damage
+            .unwrap_or_else(|| self.ammunition.damage());
+        let base_blast = self
+            .configured_blast
+            .unwrap_or_else(|| self.ammunition.blast_power());
+        let base_fire = self
+            .configured_fire_radius
+            .unwrap_or_else(|| self.ammunition.fire_radius());
+        let damage_limit = match self.ammunition {
+            Ammunition::Cobble | Ammunition::Cluster | Ammunition::BallistaBolt => MAX_STAT,
+            _ => self.ammunition.damage(),
+        };
+        let blast_limit = match self.ammunition {
+            Ammunition::Cobble | Ammunition::ExplosivePot => f32::from(MAX_RADIUS),
+            _ => self.ammunition.blast_power(),
+        };
         self.version == STATE_VERSION
             && self.owner != [0; 16]
             && self.team_owner.is_none_or(|owner| owner != [0; 16])
@@ -904,15 +964,23 @@ impl Projectile {
                 .iter()
                 .all(|v| v.is_finite() && v.abs() <= 8.0)
             && self.damage.is_finite()
-            && (0.0..=self.ammunition.damage()).contains(&self.damage)
+            && (0.0..=damage_limit).contains(&base_damage)
+            && (0.0..=base_damage).contains(&self.damage)
             && self.blast_power.is_finite()
-            && (0.0..=self.ammunition.blast_power()).contains(&self.blast_power)
-            && self.fire_radius == self.ammunition.fire_radius()
+            && (0.0..=blast_limit).contains(&base_blast)
+            && (0.0..=base_blast).contains(&self.blast_power)
+            && base_fire
+                <= if self.ammunition == Ammunition::FirePot {
+                    MAX_RADIUS
+                } else {
+                    0
+                }
+            && self.fire_radius == base_fire
             && self.age <= 3200
             && self.hit_count <= 64
             && self.hit_entities.len() <= 64
             && (self.ammunition != Ammunition::BallistaBolt
-                || (self.damage == self.ammunition.damage() && self.hit_count <= 2))
+                || (self.damage == base_damage && self.hit_count <= 2))
             && self.embedded.as_ref().is_none_or(|bolt| {
                 self.ammunition == Ammunition::BallistaBolt
                     && bolt.ticks <= 1200
@@ -1242,6 +1310,57 @@ mod tests {
         assert_eq!(Ammunition::FirePot.fire_radius(), 2);
         assert_eq!(Ammunition::ExplosivePot.blast_power(), 3.5);
         assert_eq!(Ammunition::BallistaBolt.damage(), 20.0);
+    }
+
+    #[test]
+    fn configured_health_and_projectile_profiles_survive_save_and_reload() {
+        let config: Config = serde_json::from_str(r#"{"catapultHealth":900,"catapultCobbleDamage":100,"catapultCobbleDestruction":6,"ballistaHealth":300,"ballistaProjectileDamage":42,"firePotRange":5}"#).unwrap();
+        let mut machine =
+            Machine::new_configured(WeaponKind::Catapult, OWNER, 0.0, config).unwrap();
+        assert_eq!(machine.health, 900.0);
+        assert!(!machine.damage(50.0));
+        let mut restored = Machine::decode(&machine.encode().unwrap()).unwrap();
+        assert_eq!(restored.max_health(), 900.0);
+        assert_eq!(restored.repair(100), 50);
+        restored.apply_health_config(Config::default());
+        assert_eq!(restored.health, 600.0);
+        assert_eq!(restored.max_health(), 600.0);
+        assert!(restored.validate());
+
+        for (ammunition, damage, blast, fire) in [
+            (Ammunition::Cobble, 100.0, 6.0, 0),
+            (Ammunition::BallistaBolt, 42.0, 0.0, 0),
+            (Ammunition::FirePot, 15.0, 1.5, 5),
+        ] {
+            let mut shot = Projectile::new_configured(
+                Shot {
+                    ammunition,
+                    origin: [0.0; 3],
+                    velocity: [1.0, 0.0, 0.0],
+                    owner: OWNER,
+                    team_owner: OWNER,
+                    pellet_index: 0,
+                    pellet_count: 1,
+                },
+                config,
+            )
+            .unwrap();
+            assert_eq!(
+                (shot.damage, shot.blast_power, shot.fire_radius),
+                (damage, blast, fire)
+            );
+            assert!(shot.record_entity_contact([8; 16], Some(true)));
+            let restored = Projectile::decode(&shot.encode().unwrap()).unwrap();
+            assert_eq!(
+                restored.damage,
+                if ammunition == Ammunition::BallistaBolt {
+                    damage
+                } else {
+                    damage * 0.5
+                }
+            );
+            assert_eq!(restored.fire_radius, fire);
+        }
     }
 
     #[test]
@@ -1922,6 +2041,7 @@ mod tests {
                 "triggering",
                 "unmanned_ticks",
                 "last_operator",
+                "configured_max_health",
             ] {
                 legacy.as_object_mut().unwrap().remove(field);
             }
@@ -1995,7 +2115,14 @@ mod tests {
             }
             // Legacy payloads may omit launcher and contact metadata.
             let mut legacy = saved;
-            for field in ["source_machine", "team_owner", "hit_entities"] {
+            for field in [
+                "source_machine",
+                "team_owner",
+                "hit_entities",
+                "configured_damage",
+                "configured_blast",
+                "configured_fire_radius",
+            ] {
                 legacy.as_object_mut().unwrap().remove(field);
             }
             assert!(Projectile::decode(&serde_json::to_vec(&legacy).unwrap()).is_some());

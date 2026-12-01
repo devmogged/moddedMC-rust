@@ -3,6 +3,7 @@
 //! uses only vanilla client models and the published moddedMC ABI.
 
 mod cart_inventory;
+mod config;
 mod physics;
 
 use std::{
@@ -74,6 +75,7 @@ struct Apis {
 #[derive(Clone, Copy)]
 struct Runtime {
     apis: Apis,
+    config: config::Config,
     actor_kind: ActorKind,
     machine_index: Key,
     cart_inventory_key: Key,
@@ -234,13 +236,13 @@ impl Mod for SiegeWeapons {
             (
                 FIRE_POT,
                 "Fire Pot",
-                "minecraft:fire_charge",
+                "minecraft:iron_horse_armor",
                 "minecraft:item/fire_charge",
             ),
             (
                 EXPLOSION_POT,
                 "Explosive Pot",
-                "minecraft:tnt",
+                "minecraft:iron_horse_armor",
                 "minecraft:item/tnt",
             ),
             (
@@ -283,6 +285,7 @@ impl Mod for SiegeWeapons {
         apis.interaction.on_item_use(registry, use_siege_item)?;
         let _ = RUNTIME.set(Runtime {
             apis,
+            config: config::Config::load(),
             actor_kind,
             machine_index,
             cart_inventory_key,
@@ -360,6 +363,7 @@ fn on_actor(event: Event<'_>) -> bool {
                         {
                             machine = record.machine.clone();
                         }
+                        machine.apply_health_config(runtime.config);
                         let record = MachineRecord {
                             dimension,
                             position,
@@ -718,7 +722,8 @@ fn place_weapon(ctx: &mut UseOnBlock<'_>) -> UseResult {
     ];
     let actor_data = if let Some(kind) = placement.0 {
         // Both release placement items deploy a drawn weapon rotated 90 degrees.
-        Machine::new(kind, owner, view.yaw + 90.0).map(ActorData::Machine)
+        Machine::new_configured(kind, owner, view.yaw + 90.0, runtime.config)
+            .map(ActorData::Machine)
     } else {
         placement
             .1
@@ -1000,7 +1005,7 @@ fn use_siege_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
             if let Some(ammunition) = ammo {
                 ammunition.valid_for(machine.kind()) && machine.ready_for_ammunition()
             } else {
-                machine.health < machine.kind().max_health()
+                machine.health > 0.0 && machine.health < machine.max_health()
             }
         })
         .min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
@@ -1019,7 +1024,7 @@ fn use_siege_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     let changed = if let Some(ammunition) = ammo {
         record.machine.load_ammunition(ammunition)
     } else {
-        let amount = (record.machine.kind().max_health() * 0.05) as u32 + rand::random_range(0..5);
+        let amount = (record.machine.max_health() * 0.05) as u32 + rand::random_range(0..5);
         record.machine.repair(amount) > 0
     };
     if !changed {
@@ -1751,7 +1756,7 @@ fn projectile_impact(
         f64::from(position.y) + 0.5,
         f64::from(position.z) + 0.5,
     ];
-    if projectile.fire_radius > 0 {
+    if projectile.ammunition == Ammunition::FirePot {
         ignite_area(runtime, world, position, projectile.fire_radius);
     }
     let radius = f64::from(projectile.blast_power);
@@ -2084,7 +2089,7 @@ fn segment_aabb_hit(
 }
 
 fn spawn_projectile(runtime: Runtime, world: World<'_>, shot: Shot, parent: [u8; 16]) -> bool {
-    let Some(mut projectile) = Projectile::new(shot) else {
+    let Some(mut projectile) = Projectile::new_configured(shot, runtime.config) else {
         return false;
     };
     projectile.source_machine = Some(parent);
@@ -2427,7 +2432,15 @@ mod tests {
                     .as_str()
                     .or_else(|| ingredient["tag"].as_str())
                     .unwrap();
-                assert!(id.starts_with("minecraft:") || registered.contains(id));
+                assert!(
+                    id.starts_with("minecraft:")
+                        || id == "c:chests/wooden"
+                        || registered.contains(id)
+                );
+            }
+            if output == SIEGE_TABLE {
+                assert_eq!(recipe["key"]["C"]["tag"], "c:chests/wooden");
+                assert_eq!(count, 1);
             }
         }
     }
