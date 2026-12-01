@@ -467,6 +467,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     crate::portable_energy::require(api)?;
     crate::tesla::require(api)?;
     crate::barbed_wire::require(api)?;
+    crate::cake::require(api)?;
     crate::liquid_burner::require(api)?;
     Ok(())
 }
@@ -548,6 +549,9 @@ fn placement(args: Placement<'_>) -> Option<u32> {
     }
     if crate::barbed_wire::handles_state(args.state) {
         return crate::barbed_wire::place(args);
+    }
+    if crate::cake::handles_state(args.state) {
+        return crate::cake::place(args);
     }
     let Some(&kind) = states().get(&args.state) else {
         return crate::rolling_runtime::placement(args, *KINETICS.get()?);
@@ -937,6 +941,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     crate::portable_energy::register(registry, placement)?;
     crate::tesla::register(registry, placement)?;
     crate::barbed_wire::register(registry, placement)?;
+    crate::cake::register(registry, placement)?;
     crate::liquid_burner::register(registry)?;
     for block in [
         MOTOR,
@@ -1468,6 +1473,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     crate::wire_runtime::tick(world, tick, events);
     crate::tesla::tick(world, events);
     crate::liquid_burner::tick(world, events);
+    crate::cake::tick(world, events);
     crate::amulet::tick(world, tick);
 }
 
