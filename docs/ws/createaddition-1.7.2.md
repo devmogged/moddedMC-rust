@@ -508,3 +508,18 @@ Create SHA-256 `02b97b0e049a3f94ad0ea0a40463b7a4bfef001405e9edbd7a76583b39b47eae
 Additions SHA-256 `4d951b3b8ade2c6177cc5ad96b9f21f9b5c37ea904fb0726a7d6fb6ef9ac757d`.
 Cross-DLL stationary consumers and crash-atomic source/target commit remain
 separate acceptance requirements.
+
+Adjacent connector FE: the released connector actively calls its neighbor's
+passive receive/extract capability. Resolve two Additions endpoints inside the
+same graph lock, with both endpoints' support faces, modes and transfer limits,
+instead of rejecting the reentrant call. A graph unit test verifies partial
+acceptance and saved buffer conservation. Fresh/restart scenario
+`ws4-createaddition-adjacent-connectors.txt` delivered exactly 5000 FE across
+two separately wired networks to a Tesla coil; the finite alternator and both
+networks were empty before and after restart. All 70 Additions tests and strict
+Clippy passed. Base daf5b376, server 750e9769b49a, port 25610, seed 20261126,
+log `run/ca-adjacent-connectors-v1/scenario.log`. Additions SHA-256
+`5585eb92864db234c89b1cd0c6509e3f82af6fe057614e02805e31b80be72f16`;
+Create SHA-256 `02b97b0e049a3f94ad0ea0a40463b7a4bfef001405e9edbd7a76583b39b47eae`.
+No new states. Foreign-provider extraction and forced-crash durability remain
+separate evidence requirements.
