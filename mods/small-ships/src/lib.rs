@@ -1,11 +1,14 @@
 //! Independent server-side implementation of Small Ships 2.0.2.
 mod ammo;
+mod audio;
 mod cargo;
 mod config;
 mod construction;
 mod dockyard;
+mod rider_actions;
 mod seats;
 mod ship;
+mod visuals;
 mod water_site;
 mod wind;
 
@@ -13,8 +16,7 @@ use ammo::{Ammo, CannonData, Charge, broadside, next_velocity};
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
     abi::{
-        ENTITY_LIVING, EntityChange, PLAYER_INPUT_JUMP, PLAYER_INPUT_SNEAK, Pos, SET_YAW,
-        SOUND_BLOCKS, SOUND_NEUTRAL,
+        ENTITY_LIVING, EntityChange, PLAYER_INPUT_SNEAK, Pos, SET_YAW, SOUND_BLOCKS, SOUND_NEUTRAL,
     },
     block_displays::{self, BlockDisplay, BlockDisplays},
     content::{self, Content, ContentEvent, World, WorldExtension},
@@ -55,7 +57,7 @@ struct Live {
     wood: usize,
     health: f32,
     displays: [Option<i32>; 4],
-    jump_held: bool,
+    rig: visuals::LiveRig,
     cargo_fills: [f64; 4],
 }
 static LIVE: LazyLock<Mutex<HashMap<i32, Live>>> = LazyLock::new(Mutex::default);
@@ -91,10 +93,21 @@ const MATERIAL_ITEMS: [(&str, &str, &str, i32); 8] = [
     ("smallships:cotton_sails", "Cotton sails", "paper", 1),
 ];
 
+fn item_model(id: &str, carrier: &str) -> String {
+    if cfg!(feature = "original-assets") {
+        format!("smallships:item/{}", id.trim_start_matches("smallships:"))
+    } else {
+        format!("minecraft:item/{carrier}")
+    }
+}
+
 struct SmallShips;
 impl Mod for SmallShips {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         config::load();
+        audio::start()?;
+        visuals::start()?;
+        rider_actions::start()?;
         wind::start()?;
         cargo::start()?;
         let content = content::require()?;
@@ -108,6 +121,7 @@ impl Mod for SmallShips {
             WorldExtension::GameTime,
             WorldExtension::WeatherState,
             WorldExtension::Raycast,
+            WorldExtension::BiomeWaterColor,
             WorldExtension::ContentEntityTransaction,
         ] {
             content.require_extension(extension)?;
@@ -157,7 +171,7 @@ impl Mod for SmallShips {
                         id: &id,
                         display_name: &format!("{} {}", wood.replace('_', " "), kind),
                         carrier: "minecraft:oak_boat",
-                        model: "minecraft:item/oak_boat",
+                        model: &item_model(&id, "oak_boat"),
                     },
                 )?;
             }
@@ -172,15 +186,17 @@ impl Mod for SmallShips {
                     id,
                     display_name: name,
                     carrier: &carrier_id,
-                    model: &format!("minecraft:item/{carrier}"),
+                    model: &item_model(id, carrier),
                 },
                 &defaults,
             )?;
         }
         let _ = KIND.set(api.actors.register(registry, actor_event)?);
+        visuals::register(api.items, registry)?;
         cargo::register(registry)?;
         dockyard::register(api.content, registry)?;
         wind::register(registry)?;
+        rider_actions::register(registry)?;
         api.interaction.on_use_block(registry, dockyard::used)?;
         api.interaction.on_item_use(registry, item_use)?;
         api.interaction.on_use_on_block(registry, use_on_block)?;
@@ -405,13 +421,14 @@ fn actor_event(event: Event<'_>) -> bool {
     let id = actor.entity.id();
     if matches!(event.phase, Phase::Removed | Phase::Unloaded) {
         let live = LIVE.lock().unwrap().remove(&id);
-        if let Some(live) = live {
+        if let Some(mut live) = live {
             if matches!(event.phase, Phase::Removed) {
                 cargo::drop_contents(event.world, actor.entity, live.kind);
             }
             for display in live.displays.into_iter().flatten() {
                 api.displays.remove(event.world, display);
             }
+            live.rig.remove(event.world);
         }
         return true;
     }
@@ -459,6 +476,7 @@ fn actor_event(event: Event<'_>) -> bool {
     let Some(pr) = profile(ship.kind) else {
         return false;
     };
+    let mut helm = None;
     match event.phase {
         Phase::Loaded => {
             let cargo_fills = cargo::page_fills(actor.entity, ship.kind);
@@ -470,7 +488,7 @@ fn actor_event(event: Event<'_>) -> bool {
                     wood: ship.wood,
                     health: ship.health,
                     displays: [None; 4],
-                    jump_held: false,
+                    rig: visuals::LiveRig::default(),
                     cargo_fills,
                 },
             );
@@ -504,10 +522,7 @@ fn actor_event(event: Event<'_>) -> bool {
                             return false;
                         }
                         if driver == Some(rider.id()) {
-                            ship.toggle_sail();
-                            if let Ok(bytes) = serde_json::to_vec(&ship) {
-                                return actor.set_data(&bytes);
-                            }
+                            return true;
                         }
                         // The carrier has no clicked seat position. A guest can
                         // deliberately take the vacant helm by using the ship again.
@@ -535,9 +550,11 @@ fn actor_event(event: Event<'_>) -> bool {
                 .unwrap_or(false);
         }
         Phase::Tick => {
+            let old_sail = ship.sail;
             let passengers = api.mobs.passengers(actor.entity);
             let driver = current_seats(api, event.world, actor.entity, &passengers)
                 .and_then(|(_, driver)| driver);
+            helm = driver;
             let input = driver
                 .filter(|_| !dockyard::working(event.world, actor.entity))
                 .and_then(|rider| {
@@ -545,26 +562,30 @@ fn actor_event(event: Event<'_>) -> bool {
                         .with_entity(event.world, rider, |p| api.mobs.player_input(p))
                         .flatten()
                 });
-            let jumping = input.is_some_and(|bits| bits & PLAYER_INPUT_JUMP != 0);
             let mut cargo_fill = 0.;
-            if let Some(live) = LIVE.lock().unwrap().get_mut(&id) {
-                if jumping && !live.jump_held {
-                    ship.toggle_sail();
-                }
-                live.jump_held = jumping;
+            if let Some(live) = LIVE.lock().unwrap().get(&id) {
                 cargo_fill = cargo::fill_fraction(ship.kind, live.cargo_fills);
             }
             let installed = cannons(actor.entity)
                 .filter(|data| data.installed <= pr.cannons)
                 .map_or(0, |data| data.installed);
+            let view = actor.entity.view();
+            let water_color = view.as_ref().and_then(|view| {
+                event.world.biome_water_color(Pos {
+                    x: view.position[0] as i32,
+                    y: view.position[1] as i32,
+                    z: view.position[2] as i32,
+                })
+            });
             let motion = ship.advance_with_cargo(
                 input,
                 installed,
                 cargo_fill,
                 wind::current(event.world),
+                water_color,
                 config::get(),
             );
-            if let Some(view) = actor.entity.view() {
+            if let Some(view) = view {
                 let next = std::array::from_fn(|i| view.position[i] + motion[i]);
                 if clear_hull(event.world, &ship, next) {
                     actor.entity.change(&EntityChange {
@@ -581,8 +602,11 @@ fn actor_event(event: Event<'_>) -> bool {
                     ship.yaw = view.yaw;
                 }
             }
-            if let Ok(bytes) = serde_json::to_vec(&ship) {
-                actor.set_data(&bytes);
+            if let Ok(bytes) = serde_json::to_vec(&ship)
+                && actor.set_data(&bytes)
+                && old_sail != ship.sail
+            {
+                audio::sail(api.effects, event.world, actor.entity, ship.sail);
             }
             discharge(api, event.world, actor.entity, &ship);
         }
@@ -591,7 +615,23 @@ fn actor_event(event: Event<'_>) -> bool {
     if let Some(view) = actor.entity.view() {
         let mut live = LIVE.lock().unwrap();
         if let Some(live) = live.get_mut(&id) {
-            draw(api, event.world, &ship, view.position, live);
+            if live.rig.draw(
+                event.world,
+                visuals::Mount {
+                    id,
+                    uuid: actor.uuid,
+                    helm,
+                },
+                &ship,
+                view.position,
+                live.cargo_fills,
+            ) {
+                for display in live.displays.iter_mut().filter_map(Option::take) {
+                    api.displays.remove(event.world, display);
+                }
+            } else {
+                draw(api, event.world, &ship, view.position, live);
+            }
         }
     }
     true
@@ -913,12 +953,10 @@ fn discharge(api: &Interfaces, world: World<'_>, entity: Entity<'_>, ship: &Ship
                 },
             );
         }
-        // shortcut: the release's custom cannon shot audio is ARR. Use a
-        // stock explosion until an authorized original-asset loader exists.
         api.effects.play_sound(
             world,
             view.position,
-            "minecraft:entity.generic.explode",
+            audio::cannon_sound(),
             SOUND_NEUTRAL,
             10.,
             1.,
@@ -980,6 +1018,22 @@ mod content_tests {
     use super::*;
     use serde_json::Value;
     use std::{collections::BTreeMap, fs, path::Path};
+
+    #[test]
+    fn dockyard_loot_returns_the_registered_item() {
+        let loot: Value = serde_json::from_str(include_str!(
+            "../resources/data/smallships/loot_table/blocks/dockyard.json"
+        ))
+        .unwrap();
+        assert_eq!(loot["type"], "minecraft:block");
+        let pool = &loot["pools"][0];
+        assert_eq!(pool["rolls"], 1);
+        assert_eq!(pool["entries"][0]["name"], "smallships:dockyard");
+        assert_eq!(
+            pool["conditions"][0]["condition"],
+            "minecraft:survives_explosion"
+        );
+    }
 
     #[test]
     fn released_crafting_outputs_and_material_costs() {

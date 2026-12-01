@@ -99,7 +99,36 @@ carried is insufficient. Use stable ownership evidence, not a transient
 entity ID stored across restart. Separate-player copies of the same
 carrier ID remain a known ownership gap.
 
+### Placed carrier transition
+
+The 26.3 release stores the entire original backpack stack in its block
+entity. Sneak-use first tries inventory interaction, otherwise places the
+backpack facing opposite the player with source-water waterlogging.
+Sneak-use with an empty hand picks it up (subject to the installed infinity
+upgrade's permissions); ordinary use opens its contents. External item
+access uses the wrapper's input/output inventory unless the adjacent block
+is disallowed by configuration.
+
+The saved store now validates a placed-carrier ledger against the exact
+storage identity, tier and dimension/position; placed identities cannot
+also enter carried/nested views. This is a precondition for integration,
+not a physical placement implementation. Publish ledger addition/removal,
+the block entity's complete carrier stack, block state, hand/drop and
+menu invalidation in one recoverable transaction. No interim block or
+duplicate carrier may become observable. The ordinary carried item
+registration remains unchanged until that adapter is available.
+
 ### Filter controls and matching
+
+Player upgrade selection has a read-only native `moddedmc:item_inspection`
+interface and release-backed policy in `src/player_upgrades.rs`: feeding
+thresholds and cooldowns, alchemy condition defaults and potion matching,
+and tool ranking. This does not activate any upgrade. The eventual caller
+must use an exact source-slot and upgrade preimage, provide the native
+filter and destroy-progress results, validate the holder, and commit the
+effect/debit/remainder or held-tool swap as a conserved operation. Native
+consumable application, active-effect/state predicates, pre-action hooks,
+mob capture, upgrade settings controls and runtime acceptance remain open.
 
 Use the cached SophisticatedCore release source, particularly
 the filter attributes, matching and pickup response wrappers, plus

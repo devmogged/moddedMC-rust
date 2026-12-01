@@ -15,6 +15,8 @@ use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+pub mod transfer;
+
 const MAGIC: &[u8; 4] = b"MMC2";
 const HEADER: usize = 4 + 16 + 8 + 1;
 const DIGEST: usize = 32;
@@ -122,6 +124,42 @@ fn same_weighted_items<'a>(
 }
 
 impl Image {
+    /// Decode the inventory projection of a player file, rejecting unknown or
+    /// lossy stack encodings and inconsistent duplicated equipment slots.
+    pub fn from_nbt(player: Uuid, nbt: &NbtCompound) -> Option<Self> {
+        let mut slots = vec![ItemStack::EMPTY.clone(); SLOTS];
+        let mut seen = [false; SLOTS];
+        let parse = |tag: &NbtCompound| {
+            crate::stacks::read_stack(Str::new(&Nbt::from(tag.clone()).write_canonical()))
+        };
+        for entry in nbt.get_list("Inventory")? {
+            let mut item = entry.extract_compound()?.clone();
+            let slot = match item.get_byte("Slot")? {
+                s @ 0..=35 => s as usize,
+                s => 36 + EQUIPMENT.iter().position(|(_, index)| *index == s)?,
+            };
+            if std::mem::replace(&mut seen[slot], true) {
+                return None;
+            }
+            item.child_tags.remove("Slot");
+            slots[slot] = parse(&item)?;
+        }
+        let cursor = if nbt.get(CURSOR).is_some() {
+            parse(nbt.get_compound(CURSOR)?)?
+        } else {
+            ItemStack::EMPTY.clone()
+        };
+        let image = Self {
+            player,
+            revision: metadata(nbt)?.0,
+            selected: u8::try_from(nbt.get_int("SelectedItemSlot")?).ok()?,
+            slots,
+            cursor,
+        };
+        image.encode()?;
+        image.matches_nbt(nbt).then_some(image)
+    }
+
     fn capture(player: Uuid, revision: i64, snapshot: &PlayerSnapshot, cursor: &ItemStack) -> Self {
         let mut slots = snapshot.main().to_vec();
         for slot in [
@@ -804,7 +842,7 @@ impl Trial {
     }
 }
 
-pub(crate) fn read_wide(bytes: &[u8]) -> Option<WideStack> {
+pub fn read_wide(bytes: &[u8]) -> Option<WideStack> {
     if bytes.len() > MAX_STACK_BYTES {
         return None;
     }

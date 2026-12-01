@@ -35,7 +35,7 @@ the companion/client actor identity path.
 | Transport cart (5,500 ticks), small horse cart (1,500) | Source recipe constants are not selectable by the released six-product table enum. Native cart items use independent recipes; do not infer that source tables expose these choices. |
 | Loot tables | Zero packaged upstream loot-table JSON files. Source cart destruction drops inventory when entity drops are enabled; current archive is retained, not scattered. Native block break and destruction/event loot behavior must be verified via siege-table and host-durable-transfer. |
 | catapultHealth (600), ballistaHealth (200), catapultCobbleClusterDamage (25), catapultCobbleDamage (65), ballistaProjectileDamage (20) | Startup JSON keys accept 0..1453. Health maximum updates on actor load and current health is clamped, never healed by increasing the maximum. New projectiles capture the configured damage profile. |
-| catapultCobbleDestruction (2.5), explosionPotDestruction (3.5), firePotRange (2) | Startup JSON keys accept 0..8, instead of the release's 0..1453. Existing in-flight projectiles retain their captured profile. Wider values need siege-projectile-host: unbounded synchronous block scans would stall the server. Invalid files log a warning and use defaults. |
+| catapultCobbleDestruction (2.5), explosionPotDestruction (3.5), firePotRange (2) | Startup JSON keys accept blast 0..64 and fire 0..8, instead of the release's 0..1453. Existing in-flight projectiles retain their captured profile. Wider values need tick-budgeted processing; unbounded synchronous scans would stall the server. Invalid files log a warning and use defaults. |
 
 Configuration is stored as server.json in the mod's data directory. The
 release's Forge TOML format is not used. See scenario 44 for nondefault startup,
@@ -50,7 +50,7 @@ through ballista_draw_5. The trebuchet is not a registered release entity and
 has no gameplay dispatch. Loading, draw progress, accepted shots and direct
 weapon hits above ten damage send the corresponding events. Exact source
 draw phase timing, original samples, projectile impact/ignition sounds,
-particles and game events require client-siege-assets and siege-projectile-host.
+particles require client-siege-assets. Native ignition and projectile shoot/land game events are wired; exact source hit audio remains open.
 The host's pack loader currently reads only shipped sound definitions/audio;
 the user's local upstream jar is not a sound source for this path.
 
@@ -60,7 +60,7 @@ the user's local upstream jar is not a sound source for this path.
 | --- | --- |
 | Source ammo/repair use directly on actor, including vanilla cobblestone, iron nugget + plank, name tags and interaction priority | host-held-item-use (held stack, selected hand, actor) and siege-vehicle-interactions. Exact guarded multi-stack debit requires host-native-actor-transactions. |
 | Timed table craft, recipe input quantities, output, busy state, interruption and restart | siege-table; block-entity menu and durable consume/spawn transaction. |
-| Team friendly fire including 0.2.5 fix, left-owner rules, vanilla explosion and arrow handling, hit/ignite events, portal ignition and large radius | siege-projectile-host; exact native queries/operations and bounded processing. |
+| Team friendly fire including 0.2.5 fix, left-owner rules, vanilla explosion and arrow handling, hit/ignite events, portal ignition and large radius | Native scoreboard admission, persisted owner clearance, resistance/exposure/knockback explosions, native ignition and game events are wired. Exact native arrow side effects, machine explosion damage/vehicle passenger admission, very large radii and portal runtime verification remain open. |
 | Vehicle push, gravity/fall/fire, attacks and death, collision, seat/dismount positions, NPC aiming/driver input, horse positioning/AI, inventory automation | host-native-actor-combat, host-native-actor-seats, host-vessel-motion, host-mob-goal-control, siege-vehicle-interactions. |
 | Cross-save item conservation (held stack, machine, projectile, cart archive, player/cursor, destruction/drop) | host-atomic-give, host-durable-transfer and host-native-actor-transactions; then crash-injection and concurrent scenarios. |
 | Source models, animation, HUD/menus, mouse-wheel range, trajectory preview, smoke/wheel effects, exact sound files/timing, localization and original identity | client-siege-assets; use licensed local assets or independent replacements, and companion protocol. |

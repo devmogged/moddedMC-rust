@@ -97,15 +97,29 @@ External datapacks or commands that refer to these upstream recipe IDs must
 use the new recipe namespace; existing backpack stacks and stored contents
 are unaffected.
 
+Portable processing: install a compacting, advanced compacting, crafting,
+stonecutter or smithing upgrade and open the crafting-table control on the
+first storage page. The processing page operates on the same saved slots:
+compacting uses the item in slot 1 (reversible native 2x2 recipes, also 3x3
+for the advanced upgrade); crafting uses slots 1–9 as a 3x3 grid;
+stonecutting uses slot 1 if there is exactly one native result; smithing
+uses slots 1–3 for template, base and addition. Each click performs one
+operation and saves debits, outputs and crafting remainders together only
+if everything fits. Stale menus, missing upgrades, opaque carrier data and
+unsupported recipes fail without changing inventory. This is a manual
+stock-screen adaptation, not automatic insert-time compaction or the
+release's dedicated tool menus. Cooking requires native typed recipe,
+time and XP queries; anvil needs native cost and result handling.
+
 Limitations: Inception does not yet run nested upgrades. Other upgrade effects
 (pickup/filter/magnet, feeding,
-compacting/void, refill/restock/deposit, cooking and crafting tools, tank/pump,
+automatic compacting/void, refill/restock/deposit, cooking and anvil, tank/pump,
 XP, battery, mob catcher, jukebox, everlasting, alchemy and infinity) are
 unimplemented. Crafting an upgrade does not imply its effect is available.
 Stack upgrades use exact logical storage counts on the wide-menu host extension;
 native player/cursor counts remain unchanged. Default stack multipliers,
 cross-page downgrade guards and all ten right-click tier conversions are
-implemented, pending coordinator runtime validation. Dyeing is missing. Settings, linked storage,
+implemented, pending coordinator runtime validation. Dyeing is missing. Settings, full linked storage,
 deduplication across players, worn
 rendering, the dedicated companion screen, placed backpacks, entity backpack
 spawns and loot are also missing. No blocks are added.
@@ -117,6 +131,30 @@ failed slot comparison may leave an empty reservation; its ID is never reused.
 The allocation watermark includes identifiable legacy carriers in storage and
 upgrade slots, including references to missing records. Extracting such a
 carrier persists that watermark so it cannot later acquire unrelated contents.
+
+### Linked storage (partial)
+
+Craft an Ender Linker using the source recipe (five obsidian, two blaze rods,
+two ender pearls). For now, split off one linker, put it in the first slot of
+an opened, initialized backpack and click the Ender Linker control at slot 51
+(zero-based). A blank linker creates a group or binds to the existing group.
+Move that bound linker to slot 0 of a different, otherwise empty backpack
+with no installed upgrades; the same control consumes it and creates a
+secondary endpoint. Both backpacks then open the primary's inventory and
+upgrade capacities. Group ownership records the creator; access requires a
+live, unique endpoint carrier, not ownership of the original group.
+
+The grindstone control (50) clears a bound linker in slot 0; the shears (52)
+detach a secondary without copying any shared contents. The primary cannot
+be detached by that action. Group metadata, consumed/bound linker and
+canonical contents reside in the same saved-data record; no external stack
+is rewritten by these management controls. Concurrent page changes compare
+the exact host preimage and reject stale group membership; reopen to refresh.
+Lost-carrier proof, placed endpoints, release right-click/crafting interactions,
+secondary tier-upgrade admission and Inception inside linked storage still
+require the appropriate lifecycle/transaction integrations. The ordinary
+managed inventory transfers still inherit the existing host durability
+limitations; the durable journal must cover cross-file player/block changes.
 
 Release parity checklist (unit-checked; live scenarios remain pending):
 - [x] Tier capacities, identity-preserving tier recipes and storage pages.

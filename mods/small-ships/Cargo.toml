@@ -7,6 +7,10 @@ edition.workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+original-assets = []
+original-rigs = []
+
 [dependencies]
 moddedmc-api = { path = "../../api" }
 rand = "0.9"

@@ -9,6 +9,7 @@ use moddedmc_api::{
     inventory_menu::{
         self, Access, Action, Managed, ManagedChange, ManagedSlots, MenuKind, Validity,
     },
+    native_entity::{self, DataEdit, Transactions},
     stacks::{self, ItemStacks},
 };
 use serde::{Deserialize, Serialize};
@@ -21,6 +22,7 @@ type Stack = HashMap<String, Value>;
 static MENUS: OnceLock<Managed> = OnceLock::new();
 static MENU: OnceLock<MenuKind> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
+static TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
 static CARGO_LOCK: Mutex<()> = Mutex::new(());
 
 // ContainerShip divides released capacities into equal pages of at most six rows.
@@ -66,6 +68,18 @@ impl Hold {
                 }
             })
             .collect()
+    }
+
+    fn matches_page(saved: Option<&[u8]>, before: &[Stack], count: usize) -> bool {
+        if before.len() != count {
+            return false;
+        }
+        match saved {
+            Some(bytes) => {
+                fastnbt::from_bytes::<Self>(bytes).is_ok_and(|hold| hold.slots == before)
+            }
+            None => before.iter().all(Stack::is_empty),
+        }
     }
 
     fn fill(&self) -> f64 {
@@ -118,6 +132,8 @@ pub fn fill_fraction(kind: usize, fills: [f64; 4]) -> f64 {
 
 pub fn start() -> Result<(), InterfaceUnavailable> {
     let _ = MENUS.set(inventory_menu::require_managed()?);
+    inventory_menu::require_before_slots()?;
+    let _ = TRANSACTIONS.set(native_entity::require_transactions()?);
     let _ = STACKS.set(stacks::require()?);
     Ok(())
 }
@@ -310,7 +326,9 @@ fn route(ctx: &[u8], _: &[u8]) -> u64 {
 }
 
 fn changed(mut event: ManagedChange<'_>) {
-    let (Some(api), Some((uuid, kind, page, count))) = (API.get(), decode(event.context)) else {
+    let (Some(api), Some(transactions), Some((uuid, kind, page, count))) =
+        (API.get(), TRANSACTIONS.get(), decode(event.context))
+    else {
         return;
     };
     let id = event.change.inventory as i32;
@@ -334,6 +352,18 @@ fn changed(mut event: ManagedChange<'_>) {
         return;
     };
     let hold = Hold { slots };
+    let Some(before) = event.change.before_slots().and_then(|slots| {
+        slots
+            .map(|slot| {
+                slot.map_or_else(
+                    || Some(Stack::new()),
+                    |bytes| fastnbt::from_bytes(bytes).ok(),
+                )
+            })
+            .collect::<Option<Vec<Stack>>>()
+    }) else {
+        return;
+    };
     let fill = hold.fill();
     let Ok(bytes) = fastnbt::to_bytes(&hold) else {
         return;
@@ -353,12 +383,30 @@ fn changed(mut event: ManagedChange<'_>) {
         {
             return;
         }
-        if event.commit_external(|| ship.set_data(&key(page), &bytes))
-            && let Some(live) = LIVE
-                .lock()
-                .unwrap()
-                .get_mut(&id)
-                .filter(|live| live.uuid == uuid)
+        let key = key(page);
+        let expected = ship.data(&key);
+        if !Hold::matches_page(expected.as_deref(), &before, count) {
+            return;
+        }
+        if event.commit_external(|| {
+            transactions.compare(
+                world,
+                ship,
+                uuid,
+                None,
+                &[],
+                None,
+                &[DataEdit {
+                    key: &key,
+                    expected: expected.as_deref(),
+                    replacement: Some(&bytes),
+                }],
+            )
+        }) && let Some(live) = LIVE
+            .lock()
+            .unwrap()
+            .get_mut(&id)
+            .filter(|live| live.uuid == uuid)
         {
             live.cargo_fills[page] = fill;
         }
@@ -420,5 +468,23 @@ mod tests {
             fastnbt::from_bytes(&fastnbt::to_bytes(&Hold { slots }).unwrap()).unwrap();
         assert_eq!(restored.slots, expected);
         assert!(restored.encode_slots().unwrap()[12].is_none());
+    }
+
+    #[test]
+    fn stale_or_malformed_page_cannot_authorize_a_menu_write() {
+        let mut before = vec![Stack::new(); 9];
+        assert!(Hold::matches_page(None, &before, 9));
+        before[0].insert("id".into(), Value::String("minecraft:diamond".into()));
+        before[0].insert("count".into(), Value::Int(3));
+        assert!(!Hold::matches_page(None, &before, 9));
+        let saved = fastnbt::to_bytes(&Hold {
+            slots: before.clone(),
+        })
+        .unwrap();
+        assert!(Hold::matches_page(Some(&saved), &before, 9));
+        before[0].insert("count".into(), Value::Int(2));
+        assert!(!Hold::matches_page(Some(&saved), &before, 9));
+        assert!(!Hold::matches_page(Some(b"invalid"), &before, 9));
+        assert!(!Hold::matches_page(Some(&saved), &before[..8], 9));
     }
 }

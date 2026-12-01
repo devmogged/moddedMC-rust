@@ -1336,6 +1336,44 @@ pub(crate) fn recognized_player(
         .map(|(_, id)| id)
 }
 
+/// Select a recognized active raid member, independently of the dragon's raid membership.
+pub(crate) fn recognized_raider(
+    world: World<'_>,
+    mob: Entity<'_>,
+    valid: impl Fn(i32) -> bool,
+) -> Option<i32> {
+    let (entities, mobs, view) = (ENTITIES.get()?, MOBS.get()?, mob.view()?);
+    let range = mob
+        .attribute_value("minecraft:follow_range")
+        .unwrap_or(32.0);
+    entities
+        .entities_matching(
+            world,
+            view.position.map(|v| v - range),
+            view.position.map(|v| v + range),
+            mob.id(),
+            0,
+        )
+        .into_iter()
+        .filter_map(|id| {
+            entities
+                .with_entity(world, id, |target| {
+                    if mobs.raid_member(world, target) != Some(true)
+                        || !abilities::enemy(world, mob, target)
+                        || !recognizes(mob, target)
+                    {
+                        return None;
+                    }
+                    let d = distance(view.position, target.view()?.position);
+                    (d <= range).then_some((d, id))
+                })
+                .flatten()
+        })
+        .filter(|(_, id)| valid(*id))
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, id)| id)
+}
+
 pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     if !hunger::DRAGONS.contains(&name) {
         return;
@@ -1741,10 +1779,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     if ai_api.target(mob).is_none()
         && free(mob)
         && now.is_multiple_of(10)
-        && matches!(
-            name,
-            "cindervane" | "raevyx" | "ignivorus" | "volitans" | "varasuchus" | "stegonaut"
-        )
+        && matches!(name, "cindervane" | "raevyx" | "ignivorus" | "volitans")
         && mobs.active_raid(world, mob) == Some(true)
     {
         let range = mob
@@ -2098,9 +2133,9 @@ pub fn rescue_supported(name: &str) -> bool {
 fn rescue_eligible(world: World<'_>, mob: Entity<'_>) -> bool {
     let blocked = match MOBS.get().and_then(|m| m.kind(mob)) {
         Some("saintsdragons:raevyx") => crate::combat_raevyx::rescue_blocked(mob),
-        Some("saintsdragons:ignivorus") => crate::combat_ignivorus::clip(mob).is_some(),
+        Some("saintsdragons:ignivorus") => crate::combat_ignivorus::rescue_blocked(mob),
         Some("saintsdragons:volitans") => crate::combat_volitans::rescue_blocked(mob),
-        _ => crate::combat::active_attack(mob).is_some(),
+        _ => crate::combat::active_attack(mob).is_some() || crate::combat::flexing(mob),
     };
     free(mob)
         && taming::rescue_eligible(mob)
@@ -2120,19 +2155,17 @@ fn dangerous_fall(world: World<'_>, player: Entity<'_>) -> bool {
     let (Some(view), Some(state)) = (player.view(), player.player_fall_state()) else {
         return false;
     };
-    if !state.falling || state.distance < 1.5 || state.movement[1] > -0.12 {
+    if !state.falling
+        || state.distance < 1.5
+        || state.movement[1] > -0.12
+        || player.water_contact().is_some_and(|(wet, _, _)| wet)
+    {
         return false;
     }
     let [x, y, z] = view.position;
     // Scan the vertical landing column, including water which the block ray ignores.
     for step in 1..=96 {
         let cell = flight::cell([x, y - f64::from(step), z]);
-        if matches!(
-            world.fluid_id(cell).as_deref(),
-            Some("minecraft:water" | "minecraft:flowing_water")
-        ) {
-            return false;
-        }
         let Some((block, _)) = world.raycast(
             [x, y - f64::from(step - 1), z],
             [x, y - f64::from(step), z],
@@ -2140,7 +2173,26 @@ fn dangerous_fall(world: World<'_>, player: Entity<'_>) -> bool {
         ) else {
             return false;
         };
+        // A collision in the preceding cell takes priority over fluid below it.
+        // In a waterlogged collider cell Java rejects rescue on water.
+        if block.is_none_or(|b| b.y <= cell.y) {
+            let Some(fluid) = world.fluid_id(cell) else {
+                return false;
+            };
+            if matches!(
+                fluid.as_str(),
+                "minecraft:water" | "minecraft:flowing_water"
+            ) {
+                return false;
+            }
+        }
         if let Some(block) = block {
+            if matches!(
+                world.fluid_id(block).as_deref(),
+                Some("minecraft:water" | "minecraft:flowing_water")
+            ) {
+                return false;
+            }
             let Some(shapes) = world.collision_shape(block) else {
                 return false;
             };
@@ -2260,9 +2312,7 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     return false;
                 };
                 let margin = [horizontal, vertical, horizontal];
-                let intersects = (0..3).all(|i| {
-                    body.min[i] - margin[i] < rider.max[i] && body.max[i] + margin[i] > rider.min[i]
-                });
+                let intersects = catch_intersects(body.min, body.max, rider.min, rider.max, margin);
                 if intersects && player.start_riding(mob.id(), true) {
                     player.reset_fall_distance();
                     player.change(&EntityChange {
@@ -2309,7 +2359,18 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         .unwrap_or(false)
 }
 
-/// Slab intersection of the relative one-tick sweep against the inflated dragon box.
+/// Rescue catches require actual overlap with the inflated dragon box.
+fn catch_intersects(
+    min: [f64; 3],
+    max: [f64; 3],
+    rider_min: [f64; 3],
+    rider_max: [f64; 3],
+    margin: [f64; 3],
+) -> bool {
+    (0..3).all(|i| min[i] - margin[i] < rider_max[i] && max[i] + margin[i] > rider_min[i])
+}
+
+/// Relative sweep used by perception to detect passing projectiles.
 fn swept_catch(
     min: [f64; 3],
     max: [f64; 3],
@@ -2343,6 +2404,32 @@ fn swept_catch(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rescue_catch_requires_actual_overlap() {
+        let margin = [1.0, 2.0, 1.0];
+        assert!(catch_intersects(
+            [0.0; 3],
+            [2.0; 3],
+            [2.9, 3.9, 0.0],
+            [3.5, 5.0, 1.0],
+            margin
+        ));
+        assert!(!catch_intersects(
+            [0.0; 3],
+            [2.0; 3],
+            [3.0, 3.9, 0.0],
+            [3.5, 5.0, 1.0],
+            margin
+        ));
+        assert!(!catch_intersects(
+            [0.0; 3],
+            [2.0; 3],
+            [2.9, 4.0, 0.0],
+            [3.5, 5.0, 1.0],
+            margin
+        ));
+    }
     #[test]
     fn rider_handoff_discards_pursuit_but_keeps_consumed_owner_events() {
         let source = [2; 16];

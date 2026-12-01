@@ -173,7 +173,39 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     tnt_explosion,
     fall_block,
     filtered_outline,
+    biome_water_color,
+    mob_explosion_from,
+    bonemeal,
 };
+
+unsafe extern "C" fn biome_water_color(raw: WorldRef, pos: Pos) -> i32 {
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return -1;
+    };
+    world
+        .get_biome_if_loaded(&block_pos(pos))
+        .and_then(|biome| biome.water_color)
+        .and_then(|rgb| i32::try_from(rgb).ok())
+        .unwrap_or(-1)
+}
+
+unsafe extern "C" fn bonemeal(raw: WorldRef, pos: Pos, expected: u32) -> bool {
+    // SAFETY: the world is borrowed for the call.
+    let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
+        return false;
+    };
+    let pos = block_pos(pos);
+    let Some(state) = world.get_block_state_id_if_loaded(&pos) else {
+        return false;
+    };
+    if state.as_u32() != expected {
+        return false;
+    }
+    world
+        .block_registry
+        .bone_meal(state.to_block(), &world, &pos, state)
+}
 
 unsafe extern "C" fn set_door_open(raw: WorldRef, pos: Pos, open: bool) -> bool {
     use pumpkin_core::block::blocks::doors::DoorBlock;
@@ -2184,6 +2216,9 @@ fn assign_block_display_carriers(
     reason = "install the registry, callbacks, and pack together"
 )]
 pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result<()> {
+    let _ = pumpkin_core::server::install_world_recovery_hook(
+        crate::menu_checkpoint::transfer::recover_startup,
+    );
     load_mods();
     let Pending {
         mut blocks,
@@ -3894,6 +3929,45 @@ unsafe extern "C" fn tnt_explosion(
     true
 }
 
+unsafe extern "C" fn mob_explosion_from(
+    raw: WorldRef,
+    source: abi::EntityRef,
+    center: abi::Vec3,
+    power: f32,
+    fire: bool,
+) -> bool {
+    use pumpkin_core::world::explosion::{Explosion, ExplosionInteraction};
+    let [x, y, z] = center.0;
+    if !power.is_finite()
+        || power <= 0.0
+        || power > 64.0
+        || ![x, y, z].into_iter().all(f64::is_finite)
+    {
+        return false;
+    }
+    // SAFETY: both handles are borrowed for the call.
+    let (Some(world), Some(source)) = ((unsafe { world(raw) }).and_then(shared), unsafe {
+        entity(source)
+    }) else {
+        return false;
+    };
+    if source.get_entity().is_removed()
+        || !Arc::ptr_eq(&world, &source.get_entity().world.load())
+        || !world.is_loaded(&BlockPos::floored(x, y, z))
+    {
+        return false;
+    }
+    let blast = Explosion::new(
+        power,
+        Vector3::new(x, y, z),
+        world.get_block_interaction(ExplosionInteraction::Mob),
+    )
+    .with_source(source)
+    .with_fire(fire);
+    world.run_explosion(&blast);
+    true
+}
+
 unsafe extern "C" fn fall_block(raw: WorldRef, pos: Pos, expected: u32) -> i32 {
     use pumpkin_core::entity::falling::FallingEntity;
     // SAFETY: the world is borrowed for this call.
@@ -4061,6 +4135,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     on_damage_rejected: crate::mob_ai::on_damage_rejected,
     perception_state: crate::entities::perception_state,
     water_contact: entity_water_contact,
+    on_item_loss: crate::entities::on_item_loss,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {
@@ -4178,6 +4253,7 @@ unsafe extern "C" fn entity_change(raw: abi::EntityRef, change: *const abi::Enti
         return false;
     };
     let entity = base.get_entity();
+    let _mutation = entity.checkpoint_mutation();
     if change.mask & abi::SET_MOTION != 0 {
         let [x, y, z] = change.motion;
         if !(x.is_finite() && y.is_finite() && z.is_finite()) {

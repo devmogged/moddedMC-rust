@@ -26,14 +26,11 @@ testing in a real client.
 
 ## Pick and claim
 
-1. Read [docs/ENGINEERING-EXECUTION.md](../../../docs/ENGINEERING-EXECUTION.md) first. Inspect the exact worktree, branch, dirty/untracked paths, active workers and build processes. Start new work from fresh `origin/main` in an isolated worktree when the assigned checkout is dirty or shared. **Never run `scripts\clean.ps1`, reset, stash, checkout over, or remove files from a shared/dirty worktree** until every owner confirms it is disposable. Build-cache cleanup is a separate, scoped operation. Read your own open issues first: if you hold one, resume it from its last comment.
-2. Otherwise take the first unclaimed job in [docs/QUEUE.md](../../../docs/QUEUE.md). When the
-   queue is empty: bugs that players hit in mods nobody owns come first, then the next `port` row
-   in docs/BUJA.md that most players will see, as long as the ports it depends on exist. If a port
-   is blocked on host or engine support nobody is building, build that support yourself as its
-   own job.
-   Hold one job at a time and finish it before claiming another. Never start several mods at
-   once: a half-started port blocks everyone else from claiming it and is worth less than none.
+1. Read [docs/ENGINEERING-EXECUTION.md](../../../docs/ENGINEERING-EXECUTION.md) first. Inspect the exact worktree, branch, dirty/untracked paths, active workers and build processes. Start new work from fresh `origin/main` in an isolated worktree when the assigned checkout is dirty or shared. **Never run `scripts\clean.ps1`, reset, stash, checkout over, or remove files from a shared/dirty worktree** until every owner confirms it is disposable. Build-cache cleanup is a separate, scoped operation. Read your own open issues first: if you hold an implementation job, resume it from its last comment. An owner-client-check handoff is not a held implementation job.
+2. Otherwise take the first unclaimed, dependency-ready job in the [Next list in docs/BACKLOG.md](../../../docs/BACKLOG.md#next).
+   W2 and W7 claim separate host API issues first. Respect issue/branch ownership and skip
+   owner-client-check handoffs, which release the worker but stay open for the owner.
+   Hold one implementation job at a time; check current issues and do not duplicate a claim.
 3. A job is taken when an open issue for it is assigned to someone and that issue, or the
    matching branch or commits, moved in the last three days. An assigned issue that has been
    quiet for longer is free: comment that you're taking it over.
@@ -73,6 +70,6 @@ testing in a real client.
 
 A job is done when it works in game and its scenarios pass. Write a real-client checklist for
 anything a bot can't see, like rendering, GUIs or sounds, and post it on the issue for your person.
-Then close the issue and pick the next job straight away. A source implementation, unit test, compile, bot scenario, forced-crash scenario and real stock-client check are separate evidence levels; never report one as another. Update the acceptance ledger when evidence changes.
+Close the issue when all acceptance is met; if the owner explicitly takes over a pending client check, leave it open with the owner-check title note and separate remaining code issues, then pick the next job. A source implementation, unit test, compile, bot scenario, forced-crash scenario and real stock-client check are separate evidence levels; never report one as another. Update the acceptance ledger when evidence changes.
 
 Before a session ends for any reason (context, usage or time), commit and push only the owned, reviewed working slice and leave the handoff comment, so nothing lives only on your machine. Never stage the entire shared worktree or include another owner's dirty/untracked files.

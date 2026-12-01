@@ -27,9 +27,9 @@ const VERSION: u8 = 1;
 const WIDE_MENU_COUNTS: u8 = 32;
 
 /// Send exact logical counts after the vanilla-safe slot projection.
-pub(crate) fn wide_menu_counts(player: &Player, sync_id: u8, counts: &[u32]) -> bool {
+pub fn wide_menu_counts(player: &Player, sync_id: u8, counts: &[u32]) -> bool {
     if !(9..=54).contains(&counts.len())
-        || counts.len() % 9 != 0
+        || !counts.len().is_multiple_of(9)
         || !lock(&CLIENTS).contains_key(&player.entity_id())
     {
         return false;

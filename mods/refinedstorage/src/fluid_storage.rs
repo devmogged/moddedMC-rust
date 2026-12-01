@@ -1,0 +1,633 @@
+//! Fluid resources are not item stacks. Store exact IDs and components,
+//! measured in mB (one Fabric bucket = 1000 mB after native conversion).
+use crate::{
+    NEXT_SESSION, OPERATIONS, Runtime, SESSION_TTL, Stack, blocks, decorated,
+    disk::{Disk, Drive, Tier},
+    network::Role,
+    security_manager::{self, Permission},
+    settings::Compound,
+    storage_policy,
+};
+use fastnbt::Value;
+use moddedmc_api::{
+    Player, Pos,
+    content::{EntitySnapshot, World},
+    entities::Entity,
+    interaction::UseBlock,
+    inventory_menu::{Access, Action, ActionSlots, Control},
+    player_transactions::{BlockEntityEdit, SlotEdit},
+};
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex, atomic::Ordering},
+};
+
+pub const BUCKET: u64 = 1000;
+const MAX_TYPES: usize = 1024;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Resource {
+    pub id: String,
+    pub components: Compound,
+}
+impl Resource {
+    pub fn vanilla(id: &str) -> Self {
+        Self {
+            id: id.into(),
+            components: Compound::new(),
+        }
+    }
+    fn valid(&self) -> bool {
+        let Some((namespace, path)) = self.id.split_once(':') else {
+            return false;
+        };
+        !namespace.is_empty()
+            && !path.is_empty()
+            && self.id != "minecraft:empty"
+            && namespace
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-".contains(&b))
+            && path
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-/".contains(&b))
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Record {
+    pub resource: Resource,
+    pub amount: u64,
+}
+
+pub fn valid_records(records: &[Record], capacity: u64) -> bool {
+    records.len() <= MAX_TYPES
+        && records.iter().enumerate().all(|(i, record)| {
+            record.amount > 0
+                && record.amount <= i64::MAX as u64
+                && record.resource.valid()
+                && !records[..i]
+                    .iter()
+                    .any(|previous| previous.resource == record.resource)
+        })
+        && records
+            .iter()
+            .try_fold(0u64, |sum, entry| sum.checked_add(entry.amount))
+            .is_some_and(|sum| sum <= capacity)
+}
+
+pub fn encode_records(records: &[Record]) -> Value {
+    Value::List(
+        records
+            .iter()
+            .map(|entry| {
+                let mut fields = Compound::from([
+                    ("id".into(), Value::String(entry.resource.id.clone())),
+                    ("amount".into(), Value::Long(entry.amount as i64)),
+                ]);
+                if !entry.resource.components.is_empty() {
+                    fields.insert(
+                        "components".into(),
+                        Value::Compound(entry.resource.components.clone()),
+                    );
+                }
+                Value::Compound(fields)
+            })
+            .collect(),
+    )
+}
+
+pub fn decode_records(value: &Value) -> Option<Vec<Record>> {
+    let Value::List(entries) = value else {
+        return None;
+    };
+    if entries.len() > MAX_TYPES {
+        return None;
+    }
+    let records: Vec<_> = entries
+        .iter()
+        .map(|value| {
+            let Value::Compound(fields) = value else {
+                return None;
+            };
+            let (Some(Value::String(id)), Some(Value::Long(amount))) =
+                (fields.get("id"), fields.get("amount"))
+            else {
+                return None;
+            };
+            let components = match fields.get("components") {
+                None => Compound::new(),
+                Some(Value::Compound(components)) => components.clone(),
+                _ => return None,
+            };
+            Some(Record {
+                resource: Resource {
+                    id: id.clone(),
+                    components,
+                },
+                amount: u64::try_from(*amount).ok()?,
+            })
+        })
+        .collect::<Option<_>>()?;
+    valid_records(&records, u64::MAX).then_some(records)
+}
+
+pub fn change_disk(disk: &mut Disk, resource: &Resource, amount: u64, insert: bool) -> u64 {
+    if !disk.tier.fluid() || !resource.valid() || amount == 0 {
+        return 0;
+    }
+    let index = disk
+        .fluids
+        .iter()
+        .position(|entry| &entry.resource == resource);
+    if insert {
+        let accepted = amount.min(disk.remaining());
+        if let Some(index) = index {
+            let entry = &mut disk.fluids[index];
+            let accepted = accepted.min((i64::MAX as u64).saturating_sub(entry.amount));
+            entry.amount += accepted;
+            accepted
+        } else if accepted > 0 && disk.fluids.len() < MAX_TYPES {
+            let accepted = accepted.min(i64::MAX as u64);
+            disk.fluids.push(Record {
+                resource: resource.clone(),
+                amount: accepted,
+            });
+            accepted
+        } else {
+            0
+        }
+    } else {
+        let Some(index) = index else {
+            return 0;
+        };
+        let accepted = amount.min(disk.fluids[index].amount);
+        disk.fluids[index].amount -= accepted;
+        if disk.fluids[index].amount == 0 {
+            disk.fluids.remove(index);
+        }
+        accepted
+    }
+}
+
+pub fn change_drive(drive: &mut Drive, resource: &Resource, amount: u64, insert: bool) -> u64 {
+    let mut moved = 0;
+    for disk in drive.disks.iter_mut().flatten() {
+        moved += change_disk(disk, resource, amount - moved, insert);
+        if moved == amount {
+            break;
+        }
+    }
+    moved
+}
+
+pub const OPEN: u64 = 1900;
+const BACK: u64 = 1901;
+const PREVIOUS: u64 = 1902;
+const NEXT: u64 = 1903;
+const EXTRACT: u64 = 1910;
+const PAGE: usize = 45;
+
+pub fn bucket_item(resource: &Resource) -> Option<&'static str> {
+    if !resource.components.is_empty() {
+        return None;
+    }
+    match resource.id.as_str() {
+        "minecraft:water" => Some("minecraft:water_bucket"),
+        "minecraft:lava" => Some("minecraft:lava_bucket"),
+        _ => None,
+    }
+}
+
+fn from_bucket(item: &Stack) -> Option<Resource> {
+    if !item.same_item(&Stack::of(&item.id)?) || item.count != 1 {
+        return None;
+    }
+    Some(Resource::vanilla(match item.id.as_str() {
+        "minecraft:water_bucket" => "minecraft:water",
+        "minecraft:lava_bucket" => "minecraft:lava",
+        _ => return None,
+    }))
+}
+
+/// Replace one plain bucket and the cell in a single host transaction.
+/// A stack of empty buckets needs a separate free slot for the filled bucket.
+#[allow(clippy::too_many_arguments)]
+fn swap_bucket(
+    api: Runtime,
+    world: World<'_>,
+    player: Entity<'_>,
+    slot: u32,
+    expected: &Stack,
+    result: &Stack,
+    site: Pos,
+    before: &EntitySnapshot,
+    replacement: &[u8],
+) -> bool {
+    let Some(raw) = player.player_inventory_stack(slot) else {
+        return false;
+    };
+    let Some(live) = Stack::parse(&raw) else {
+        return false;
+    };
+    if !live.same_item(expected) || live.count != expected.count {
+        return false;
+    }
+    let edit = BlockEntityEdit {
+        position: site,
+        expected: before,
+        replacement,
+    };
+    if live.count == 1 {
+        return api.player_transactions.compare(
+            world,
+            player,
+            &[SlotEdit {
+                slot,
+                expected: &raw,
+                replacement: &result.raw,
+            }],
+            Some(edit),
+        );
+    }
+    let Some(remaining) = live.with_count(live.count - 1) else {
+        return false;
+    };
+    let Some(free) = (0..36).find(|&index| player.player_inventory_stack(index).is_none()) else {
+        return false;
+    };
+    api.player_transactions.compare(
+        world,
+        player,
+        &[
+            SlotEdit {
+                slot,
+                expected: &raw,
+                replacement: &remaining,
+            },
+            SlotEdit {
+                slot: free,
+                expected: &[],
+                replacement: &result.raw,
+            },
+        ],
+        Some(edit),
+    )
+}
+
+pub fn deposit_held(
+    api: Runtime,
+    ctx: &UseBlock<'_>,
+    player: &Player<'_>,
+    item: &Stack,
+    direct_tier: Option<Tier>,
+) -> bool {
+    let Some(resource) = from_bucket(item) else {
+        return false;
+    };
+    let targets = if let Some(tier) = direct_tier {
+        storage_policy::Target::at(ctx.world, ctx.position, Some(tier)).map(|target| vec![target])
+    } else {
+        crate::graph(api, ctx.world, ctx.position)
+            .ok()
+            .and_then(|net| storage_policy::targets(api, ctx.world, &net, true))
+    };
+    let Some(targets) = targets else {
+        return false;
+    };
+    if !targets.iter().any(|target| {
+        target
+            .fluid_capacity(ctx.world)
+            .is_some_and(|capacity| capacity > 0)
+    }) {
+        return false;
+    }
+    if !security_manager::allowed(api, ctx.world, ctx.position, player, Permission::Insert) {
+        ctx.action_bar("No permission to insert resources");
+        return true;
+    }
+    let Some(entity) = ctx.player else {
+        return true;
+    };
+    let Some(slot) = entity.player_selected_slot().filter(|slot| *slot < 9) else {
+        return true;
+    };
+    let Some(empty) = Stack::of("minecraft:bucket") else {
+        return true;
+    };
+    for target in targets {
+        let Some((before, replacement, ())) =
+            target.prepare_fluid(ctx.world, &resource, BUCKET, true)
+        else {
+            continue;
+        };
+        if swap_bucket(
+            api,
+            ctx.world,
+            entity,
+            slot,
+            item,
+            &empty,
+            target.site,
+            &before,
+            &replacement,
+        ) {
+            ctx.action_bar("Stored 1000 mB in fluid storage");
+            return true;
+        }
+    }
+    ctx.action_bar("Fluid storage cannot accept a whole bucket");
+    true
+}
+
+#[derive(Clone)]
+struct View {
+    owner: String,
+    dimension: String,
+    site: Pos,
+    incarnation: u64,
+    state: u32,
+    page: usize,
+    records: Vec<Record>,
+    expires: u64,
+}
+static VIEWS: LazyLock<Mutex<HashMap<u64, View>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn aggregate(api: Runtime, world: World<'_>, site: Pos) -> Option<Vec<Record>> {
+    let net = crate::graph(api, world, site).ok()?;
+    let targets = storage_policy::targets(api, world, &net, false)?;
+    let mut records: Vec<Record> = Vec::new();
+    for target in targets {
+        for record in target.fluid_records(world)? {
+            if let Some(existing) = records
+                .iter_mut()
+                .find(|entry| entry.resource == record.resource)
+            {
+                existing.amount = existing.amount.saturating_add(record.amount);
+            } else {
+                records.push(record);
+            }
+        }
+    }
+    records.sort_by(|a, b| a.resource.id.cmp(&b.resource.id));
+    Some(records)
+}
+
+pub fn show(api: Runtime, world: World<'_>, site: Pos, player: &Player<'_>, page: usize) -> bool {
+    let Some(dimension) = world.dimension_id() else {
+        return false;
+    };
+    let Some(owner) = security_manager::player_uuid(player) else {
+        return false;
+    };
+    if !crate::within_reach(player, dimension, site)
+        || !security_manager::allowed(api, world, site, player, Permission::Open)
+    {
+        return false;
+    }
+    let Some(snapshot) = world.entity_snapshot(site) else {
+        return false;
+    };
+    if !blocks::node(api.content, snapshot.state).is_some_and(|node| node.role == Role::Grid) {
+        return false;
+    }
+    let Some(records) = aggregate(api, world, site) else {
+        return false;
+    };
+    let pages = records.len().max(1).div_ceil(PAGE);
+    let page = page.min(pages - 1);
+    let mut slots = vec![None; 54];
+    let mut controls = Vec::new();
+    for (i, record) in records.iter().skip(page * PAGE).take(PAGE).enumerate() {
+        let icon = bucket_item(&record.resource).unwrap_or("minecraft:bucket");
+        slots[i] = Stack::of(icon).and_then(|sample| {
+            decorated(
+                &sample,
+                Some(&format!("{}: {} mB", record.resource.id, record.amount)),
+                &[],
+                false,
+            )
+        });
+        controls.push(Control {
+            slot: i as u8,
+            tag: EXTRACT + i as u64,
+        });
+    }
+    slots[49] = Stack::of("minecraft:chest")
+        .and_then(|sample| decorated(&sample, Some("Back to items"), &[], false));
+    controls.push(Control {
+        slot: 49,
+        tag: BACK,
+    });
+    if page > 0 {
+        slots[45] = crate::indicator("minecraft:arrow");
+        controls.push(Control {
+            slot: 45,
+            tag: PREVIOUS,
+        });
+    }
+    if page + 1 < pages {
+        slots[53] = crate::indicator("minecraft:arrow");
+        controls.push(Control {
+            slot: 53,
+            tag: NEXT,
+        });
+    }
+    let id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
+    let now = moddedmc_api::tick_count();
+    let Ok(mut views) = VIEWS.lock() else {
+        return false;
+    };
+    views.retain(|_, view| view.owner != owner && view.expires >= now);
+    views.insert(
+        id,
+        View {
+            owner,
+            dimension: dimension.into(),
+            site,
+            incarnation: snapshot.incarnation,
+            state: snapshot.state,
+            page,
+            records,
+            expires: now.saturating_add(SESSION_TTL),
+        },
+    );
+    drop(views);
+    let opened = api.menus.open(
+        player,
+        api.kind,
+        id,
+        &format!("Fluid storage - page {} / {}", page + 1, pages),
+        ActionSlots {
+            world,
+            access: &[Access {
+                take: false,
+                insert: false,
+            }; 54],
+            controls: &controls,
+        },
+        || Some(slots),
+    );
+    if !opened && let Ok(mut views) = VIEWS.lock() {
+        views.remove(&id);
+    }
+    opened
+}
+
+pub fn action(api: Runtime, ctx: &Action<'_>) -> bool {
+    let Some(view) = VIEWS
+        .lock()
+        .ok()
+        .and_then(|views| views.get(&ctx.inventory).cloned())
+    else {
+        return false;
+    };
+    let Ok(_guard) = OPERATIONS.lock() else {
+        return true;
+    };
+    if moddedmc_api::tick_count() > view.expires
+        || security_manager::player_uuid(&ctx.player).as_deref() != Some(&view.owner)
+        || !crate::within_reach(&ctx.player, &view.dimension, view.site)
+        || !ctx
+            .world
+            .entity_snapshot(view.site)
+            .is_some_and(|snapshot| {
+                snapshot.incarnation == view.incarnation && snapshot.state == view.state
+            })
+        || !security_manager::allowed(api, ctx.world, view.site, &ctx.player, Permission::Open)
+    {
+        return true;
+    }
+    match ctx.tag {
+        BACK => {
+            let _ = crate::show(&ctx.player, ctx.world, view.site, 0, crate::Opened::AtBlock);
+        }
+        PREVIOUS => {
+            let _ = show(
+                api,
+                ctx.world,
+                view.site,
+                &ctx.player,
+                view.page.saturating_sub(1),
+            );
+        }
+        NEXT => {
+            let _ = show(api, ctx.world, view.site, &ctx.player, view.page + 1);
+        }
+        tag if (EXTRACT..EXTRACT + PAGE as u64).contains(&tag) => {
+            if !security_manager::allowed(
+                api,
+                ctx.world,
+                view.site,
+                &ctx.player,
+                Permission::Extract,
+            ) {
+                ctx.player.action_bar("No permission to extract resources");
+                return true;
+            }
+            let Some(record) = view
+                .records
+                .get(view.page * PAGE + (tag - EXTRACT) as usize)
+            else {
+                return true;
+            };
+            let Some(filled) = bucket_item(&record.resource).and_then(Stack::of) else {
+                return true;
+            };
+            let Some(empty) = Stack::of("minecraft:bucket") else {
+                return true;
+            };
+            let Ok(net) = crate::graph(api, ctx.world, view.site) else {
+                return true;
+            };
+            let Some(targets) = storage_policy::targets(api, ctx.world, &net, false) else {
+                return true;
+            };
+            let success = ctx
+                .player
+                .with_entity_context(|_, entity| {
+                    let Some((slot, bucket)) = (0..36)
+                        .filter_map(|slot| {
+                            Some((slot, Stack::parse(&entity.player_inventory_stack(slot)?)?))
+                        })
+                        .find(|(_, bucket)| bucket.same_item(&empty))
+                    else {
+                        return false;
+                    };
+                    for target in targets {
+                        let Some((before, replacement, ())) =
+                            target.prepare_fluid(ctx.world, &record.resource, BUCKET, false)
+                        else {
+                            continue;
+                        };
+                        if swap_bucket(
+                            api,
+                            ctx.world,
+                            entity,
+                            slot,
+                            &bucket,
+                            &filled,
+                            target.site,
+                            &before,
+                            &replacement,
+                        ) {
+                            return true;
+                        }
+                    }
+                    false
+                })
+                .unwrap_or(false);
+            if success {
+                ctx.player
+                    .action_bar("Extracted 1000 mB from fluid storage");
+                let _ = show(api, ctx.world, view.site, &ctx.player, view.page);
+            } else {
+                ctx.player
+                    .action_bar("A whole bucket and an available inventory slot are required");
+            }
+        }
+        _ => {}
+    }
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        Stack,
+        disk::{self, Tier},
+    };
+
+    #[test]
+    fn mixed_drive_separates_item_and_fluid_capacity_and_roundtrips() {
+        let mut drive = Drive::default();
+        assert!(drive.install(Disk::empty(Tier::OneK)));
+        assert!(drive.install(Disk::empty(Tier::Fluid64)));
+        assert!(drive.install(Disk::empty(Tier::Fluid256)));
+        let water = Resource::vanilla("minecraft:water");
+        let lava = Resource::vanilla("minecraft:lava");
+        assert_eq!(
+            change_drive(&mut drive, &water, 65 * BUCKET, true),
+            65 * BUCKET
+        );
+        assert_eq!(
+            change_drive(&mut drive, &lava, 257 * BUCKET, true),
+            255 * BUCKET
+        );
+        assert_eq!(drive.fluid_capacity(), 320 * BUCKET);
+        assert_eq!(drive.fluid_used(), 320 * BUCKET);
+        assert_eq!(drive.capacity(), 1024);
+        let stone = Stack::of("minecraft:stone").unwrap();
+        assert_eq!(drive.insert(&stone, 2000), 1024);
+        let mut root = Compound::new();
+        drive.encode(&mut root).unwrap();
+        let mut drive = Drive::decode(&root).unwrap();
+        assert_eq!(change_drive(&mut drive, &water, 1000, false), 1000);
+        let disk = drive.eject(1).unwrap();
+        let bytes = disk::cartridge_item(&disk).unwrap();
+        let restored = disk::load_cartridge(&Stack::parse(&bytes).unwrap()).unwrap();
+        assert_eq!(restored.tier, Tier::Fluid64);
+        assert_eq!(restored.fluids[0].amount, 63 * BUCKET);
+        assert_eq!(drive.used(), 1024);
+    }
+}

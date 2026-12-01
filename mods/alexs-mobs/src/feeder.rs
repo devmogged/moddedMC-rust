@@ -21,13 +21,20 @@ const SWEETENERS: &str = "alexsmobs:hummingbird_feeder_sweeteners";
 const BIRD: &str = "alexsmobs:hummingbird";
 pub const SIP: u64 = 13;
 pub const COOLDOWNS: u64 = 14;
+pub const POLLINATE: u64 = 15;
+const POLLINATES: &str = "alexsmobs:hummingbird_pollinates";
 type Feeders = HashMap<&'static str, HashSet<Pos>>;
 static FULL: LazyLock<Mutex<Feeders>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let content = content::require()?;
     content.require_block_material()?;
-    for extension in [WorldExtension::CompareState, WorldExtension::FaceSturdy] {
+    for extension in [
+        WorldExtension::CompareState,
+        WorldExtension::FaceSturdy,
+        WorldExtension::Raycast,
+        WorldExtension::Bonemeal,
+    ] {
         content.require_extension(extension)?;
     }
     Ok(())
@@ -147,6 +154,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let ai = mob_ai::require().map_err(missing)?;
     for (key, priority, controls) in [
         (SIP, 4, goal_control::MOVE | goal_control::JUMP),
+        (POLLINATE, 4, goal_control::MOVE | goal_control::JUMP),
         (COOLDOWNS, 0, 0),
     ] {
         ai.add_goal(
@@ -236,6 +244,21 @@ fn position(state: &super::MobNbt, keys: [&str; 3]) -> Option<Pos> {
 
 const MEMORY: [&str; 3] = ["HLPX", "HLPY", "HLPZ"];
 const LOCAL: [&str; 3] = ["LocalX", "LocalY", "LocalZ"];
+const FLOWER: [&str; 3] = ["FlowerX", "FlowerY", "FlowerZ"];
+const SEARCH_ORIGIN: [&str; 3] = ["SearchX", "SearchY", "SearchZ"];
+const SEARCH_BATCH: usize = 256;
+static SEARCH: LazyLock<Vec<[i32; 3]>> = LazyLock::new(|| {
+    let mut offsets = Vec::new();
+    for x in -32i32..=32 {
+        for z in -32i32..=32 {
+            for y in -8i32..=8 {
+                offsets.push([x, y, z]);
+            }
+        }
+    }
+    offsets.sort_unstable_by_key(|[x, y, z]| x * x + y * y + z * z);
+    offsets
+});
 fn remember(state: &mut super::MobNbt, keys: [&str; 3], pos: Pos) {
     for (key, n) in keys.into_iter().zip([pos.x, pos.y, pos.z]) {
         state.insert(key.into(), Value::Int(n));
@@ -247,6 +270,187 @@ fn clear_local(state: &mut super::MobNbt) {
         state.remove(key);
     }
     state.remove("IdleAtFlowerTime");
+}
+
+fn flower_center(pos: Pos) -> [f64; 3] {
+    [
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y) + 0.5,
+        f64::from(pos.z) + 0.5,
+    ]
+}
+
+fn pollinatable(content: content::Content, id: u32) -> bool {
+    id != moddedmc_api::abi::UNLOADED_STATE
+        && content.describe_state(id).is_some_and(|s| {
+            tags::require().is_ok_and(|tags| {
+                tags.contains("block", POLLINATES, s.split('[').next().unwrap_or(&s))
+            })
+        })
+}
+
+fn visible(world: World<'_>, mob: Entity<'_>, mut from: [f64; 3], pos: Pos) -> bool {
+    from[1] += mob.eye_height().unwrap_or(0.4);
+    world
+        .raycast(from, flower_center(pos), Some(mob.id()))
+        .is_some_and(|(block, _)| block.is_none() || block == Some(pos))
+}
+
+fn search_flower(
+    world: World<'_>,
+    content: content::Content,
+    mob: Entity<'_>,
+    view: [f64; 3],
+    state: &mut super::MobNbt,
+) -> Option<Pos> {
+    let here = Pos {
+        x: view[0].floor() as i32,
+        y: view[1].floor() as i32,
+        z: view[2].floor() as i32,
+    };
+    let origin = position(state, SEARCH_ORIGIN)
+        .filter(|p| distance_squared(flower_center(*p), view) <= 9.)
+        .unwrap_or(here);
+    let mut start = number(state, "FlowerSearch").max(0) as usize;
+    if position(state, SEARCH_ORIGIN) != Some(origin) || start >= SEARCH.len() {
+        start = 0;
+    }
+    remember(state, SEARCH_ORIGIN, origin);
+    let end = (start + SEARCH_BATCH).min(SEARCH.len());
+    let positions: Vec<_> = SEARCH[start..end]
+        .iter()
+        .map(|[x, y, z]| Pos {
+            x: origin.x.saturating_add(*x),
+            y: origin.y.saturating_add(*y),
+            z: origin.z.saturating_add(*z),
+        })
+        .collect();
+    let mut states = vec![0; positions.len()];
+    state.insert("FlowerSearch".into(), Value::Int(end as i32));
+    if !world.read(&positions, &mut states) {
+        return None;
+    }
+    let mut cache = HashMap::new();
+    positions.into_iter().zip(states).find_map(|(pos, id)| {
+        if *cache.entry(id).or_insert_with(|| pollinatable(content, id))
+            && visible(world, mob, view, pos)
+        {
+            state.remove("FlowerSearch");
+            Some(pos)
+        } else {
+            None
+        }
+    })
+}
+
+fn pollination_count(state: &mut super::MobNbt) -> bool {
+    let crops = number(state, "CropsPollinated").saturating_add(1);
+    let grow = crops > 3;
+    state.insert(
+        "CropsPollinated".into(),
+        Value::Int(if grow { 0 } else { crops }),
+    );
+    state.insert("PollinateCooldown".into(), Value::Int(200));
+    grow
+}
+
+fn pollination(
+    world: World<'_>,
+    content: content::Content,
+    ai: mob_ai::MobAi,
+    mob: Entity<'_>,
+    view: [f64; 3],
+    state: &mut super::MobNbt,
+    phase: u32,
+) -> bool {
+    let ready = number(state, "PollinateCooldown") <= 0
+        && moddedmc_api::mobs::require().is_ok_and(|mobs| mobs.age(mob).unwrap_or(0) >= 0);
+    let target = position(state, FLOWER);
+    let valid = |pos| {
+        let mut block = [0];
+        (world.read(&[pos], &mut block)
+            && pollinatable(content, block[0])
+            && visible(world, mob, view, pos))
+        .then_some(block[0])
+    };
+    match phase {
+        goal_phase::CAN_START if ready => {
+            if let Some(pos) = search_flower(world, content, mob, view, state) {
+                remember(state, FLOWER, pos);
+                state.insert("FlowerIdle".into(), Value::Int(0));
+                state.insert("FlowerTravel".into(), Value::Int(0));
+                return true;
+            }
+        }
+        goal_phase::CONTINUE => {
+            return ready
+                && number(state, "FlowerTravel") < 1200
+                && target.and_then(valid).is_some();
+        }
+        goal_phase::STOP => {
+            for key in FLOWER.into_iter().chain(["FlowerIdle", "FlowerTravel"]) {
+                state.remove(key);
+            }
+        }
+        goal_phase::TICK if ready => {
+            if let Some(pos) = target
+                && let Some(id) = valid(pos)
+            {
+                let center = flower_center(pos);
+                let close = (view[0].floor() - f64::from(pos.x)).powi(2)
+                    + (view[2].floor() - f64::from(pos.z)).powi(2)
+                    < 9.
+                    && (view[1] - f64::from(pos.y)).abs() <= 2.;
+                if close {
+                    ai.look_at(mob, center);
+                    let idle = number(state, "FlowerIdle");
+                    if idle >= 20 {
+                        if let Ok(effects) = moddedmc_api::effects::require() {
+                            effects.particles(
+                                world,
+                                "minecraft:happy_villager",
+                                center,
+                                [0.3; 3],
+                                0.,
+                                8,
+                            );
+                        }
+                        if pollination_count(state)
+                            && content.describe_state(id).is_some_and(|s| {
+                                matches!(
+                                    s.split('[').next(),
+                                    Some(
+                                        "minecraft:wheat"
+                                            | "minecraft:carrots"
+                                            | "minecraft:potatoes"
+                                            | "minecraft:beetroots"
+                                            | "minecraft:torchflower_crop"
+                                    )
+                                )
+                            })
+                        {
+                            world.bonemeal(pos, id);
+                        }
+                    } else {
+                        state.insert("FlowerIdle".into(), Value::Int(idle + 1));
+                    }
+                } else {
+                    let speed = if distance_squared(view, center) >= 3. {
+                        0.3
+                    } else {
+                        1.
+                    };
+                    ai.walk_to(mob, center, speed);
+                    state.insert(
+                        "FlowerTravel".into(),
+                        Value::Int(number(state, "FlowerTravel").saturating_add(1)),
+                    );
+                }
+            }
+        }
+        _ => (),
+    }
+    false
 }
 
 pub fn goal(key: u64, phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
@@ -270,6 +474,8 @@ pub fn goal(key: u64, phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             }
         }
         matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
+    } else if key == POLLINATE {
+        pollination(world, content, ai, mob, view.position, &mut state, phase)
     } else {
         match phase {
             goal_phase::CAN_START if ready => {
@@ -514,4 +720,15 @@ mod tests {
         }
         assert!(!water_bottle(&stack));
     }
+}
+#[test]
+fn fourth_pollination_resets_counter_and_sets_cooldown() {
+    let mut state = super::MobNbt::new();
+    for i in 1..=3 {
+        assert!(!pollination_count(&mut state));
+        assert_eq!(number(&state, "CropsPollinated"), i);
+    }
+    assert!(pollination_count(&mut state));
+    assert_eq!(number(&state, "CropsPollinated"), 0);
+    assert_eq!(number(&state, "PollinateCooldown"), 200);
 }

@@ -1,6 +1,8 @@
 //! Create 6.0.10 Display Link: target selection, source configuration and refresh.
 use std::{
     collections::{HashMap, HashSet},
+    ffi::c_void,
+    panic::{AssertUnwindSafe, catch_unwind},
     sync::{
         LazyLock, Mutex,
         atomic::{AtomicU64, Ordering},
@@ -14,10 +16,11 @@ use crate::{
 };
 use fastnbt::{IntArray, Value};
 use moddedmc_api::{
-    Menu, MenuButton, Player, Pos, RegistrationError, Registry,
+    Menu, MenuButton, Player, Pos, RegistrationError, Registry, abi,
     content::{self, Block, BlockUpdate, Content, ContentEvent, Placement, ShapeBox, State, World},
     entities::Entity,
     interaction::{BlockUseResult, UseBlock, UseOnBlock, UseResult},
+    services::create_display_sources as external_display_sources,
 };
 use serde::{Deserialize, Serialize};
 
@@ -25,6 +28,127 @@ pub(crate) const ID: &str = "create:display_link";
 const RANGE: i64 = 64;
 const PREFIX: &str = "create:display_link/";
 const REFRESH: u64 = 100;
+
+#[derive(Clone, Copy)]
+struct ExternalSource {
+    block_id: &'static str,
+    source_id: &'static str,
+    mode: i32,
+    label: &'static str,
+    flags: u32,
+    read: external_display_sources::Read,
+}
+
+static EXTERNAL_SOURCES: LazyLock<Mutex<Vec<ExternalSource>>> =
+    LazyLock::new(|| Mutex::new(Vec::new()));
+static EXTERNAL_SOURCE_TABLE: external_display_sources::Table = external_display_sources::Table {
+    size: std::mem::size_of::<external_display_sources::Table>(),
+    register: register_external_source,
+};
+
+pub(crate) fn publish(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let services =
+        moddedmc_api::services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
+    // SAFETY: EXTERNAL_SOURCE_TABLE is immutable and has process lifetime.
+    unsafe {
+        services.publish(
+            registry,
+            external_display_sources::NAME,
+            external_display_sources::VERSION,
+            (&raw const EXTERNAL_SOURCE_TABLE).cast(),
+        )
+    }
+}
+
+fn valid_resource_id(value: &str) -> bool {
+    let Some((namespace, path)) = value.split_once(':') else {
+        return false;
+    };
+    !namespace.is_empty()
+        && namespace.len() <= 64
+        && namespace.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"_.-".contains(&byte)
+        })
+        && !path.is_empty()
+        && path.len() <= 128
+        && path.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"_./-".contains(&byte)
+        })
+}
+
+unsafe extern "C" fn register_external_source(
+    registration: abi::Reg,
+    block_id: abi::Str,
+    source_id: abi::Str,
+    mode: i32,
+    label: abi::Str,
+    flags: u32,
+    read: external_display_sources::Read,
+) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        if registration.is_null()
+            || flags
+                & !(external_display_sources::ALLOW_LABEL | external_display_sources::MULTI_LINE)
+                != 0
+            || !(0..=255).contains(&mode)
+        {
+            return abi::code::INVALID_DEFINITION;
+        }
+        // SAFETY: the service table caller supplies borrowed strings valid for this call.
+        let (block_id, source_id, label) =
+            unsafe { (block_id.str(), source_id.str(), label.str()) };
+        if !valid_resource_id(block_id)
+            || !valid_resource_id(source_id)
+            || block_id.split_once(':').map(|part| part.0)
+                != source_id.split_once(':').map(|part| part.0)
+            || label.is_empty()
+            || label.len() > 128
+            || label.chars().any(char::is_control)
+        {
+            return abi::code::INVALID_DEFINITION;
+        }
+        let mut sources = EXTERNAL_SOURCES
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if sources.len() >= 64 {
+            return abi::code::INVALID_DEFINITION;
+        }
+        if sources.iter().any(|entry| {
+            entry.block_id == block_id && entry.source_id == source_id && entry.mode == mode
+        }) {
+            return abi::code::DUPLICATE_ID;
+        }
+        let block_id: &'static str = match sources.iter().find(|entry| entry.block_id == block_id) {
+            Some(entry) => entry.block_id,
+            None => Box::leak(block_id.to_owned().into_boxed_str()),
+        };
+        let source_id: &'static str =
+            match sources.iter().find(|entry| entry.source_id == source_id) {
+                Some(entry) => entry.source_id,
+                None => Box::leak(source_id.to_owned().into_boxed_str()),
+            };
+        let label = Box::leak(label.to_owned().into_boxed_str());
+        sources.push(ExternalSource {
+            block_id,
+            source_id,
+            mode,
+            label,
+            flags,
+            read,
+        });
+        abi::code::OK
+    }))
+    .unwrap_or(abi::code::PANICKED)
+}
+
+fn external_source(primary: &str, id: &str, mode: i32) -> Option<ExternalSource> {
+    EXTERNAL_SOURCES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .iter()
+        .find(|entry| entry.block_id == primary && entry.source_id == id && entry.mode == mode)
+        .copied()
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Link {
@@ -429,13 +553,22 @@ fn source_id(world: World<'_>, states: &StateIds, pos: Pos) -> Option<&'static s
     if desc.split('[').next() == Some("create:elevator_contact") {
         return Some("create:current_floor");
     }
-    None
+    if desc.split('[').next() == Some("create:factory_gauge") {
+        return Some("create:gauge_status");
+    }
+    let block_id = desc.split('[').next()?;
+    EXTERNAL_SOURCES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .iter()
+        .find(|entry| entry.block_id == block_id)
+        .map(|entry| entry.block_id)
 }
 
 // Choices retain their release source IDs; fill level's two modes share an ID.
 type SourceChoice = (&'static str, i32, &'static str);
-fn source_choices(source: &str) -> &'static [SourceChoice] {
-    match source {
+fn source_choices(source: &str) -> Vec<SourceChoice> {
+    let static_choices: &[SourceChoice] = match source {
         "create:redstone_power" => &[
             ("create:redstone_power", 0, "Redstone Power"),
             ("create:redstone_power", 1, "Redstone Power - Progress Bar"),
@@ -445,7 +578,20 @@ fn source_choices(source: &str) -> &'static [SourceChoice] {
         "create:enchant_power" => &[("create:enchant_power", 0, "Max Enchanting Cost")],
         "create:boiler" => &[("create:boiler", 0, "Boiler Status")],
         "create:current_floor" => &[("create:current_floor", 0, "Current Floor")],
-        "create:accumulate_items" => &[("create:accumulate_items", 0, "Accumulate Items")],
+        "create:gauge_status" => &[
+            ("create:gauge_status", 0, "Factory Gauge Status"),
+            (
+                "create:gauge_status",
+                1,
+                "Factory Gauge Status - Full Number",
+            ),
+        ],
+        "create:accumulate_items" => &[
+            ("create:accumulate_items", 0, "Accumulate Items"),
+            ("create:item_throughput", 0, "Item Throughput - Second"),
+            ("create:item_throughput", 1, "Item Throughput - Minute"),
+            ("create:item_throughput", 2, "Item Throughput - Hour"),
+        ],
         "create:fill_level" => &[
             ("create:fill_level", 0, "Fill Level - Percent"),
             ("create:fill_level", 1, "Fill Level - Progress Bar"),
@@ -460,7 +606,17 @@ fn source_choices(source: &str) -> &'static [SourceChoice] {
             ("create:list_fluids", 1, "List Fluids - Full Number"),
         ],
         _ => &[],
-    }
+    };
+    let mut choices = static_choices.to_vec();
+    choices.extend(
+        EXTERNAL_SOURCES
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .filter(|entry| entry.block_id == source)
+            .map(|entry| (entry.source_id, entry.mode, entry.label)),
+    );
+    choices
 }
 fn depot_item_name(item: &Value, block_item: bool) -> Option<serde_json::Value> {
     if let Some(name) = crate::nixie_tube::name_component(item) {
@@ -517,7 +673,10 @@ fn list_number(amount: i32, full: bool) -> String {
 }
 
 fn is_list(id: &str) -> bool {
-    matches!(id, "create:list_items" | "create:list_fluids")
+    matches!(
+        id,
+        "create:list_items" | "create:list_fluids" | "create:gauge_status"
+    )
 }
 
 fn boiler_rows(
@@ -646,6 +805,58 @@ fn source_list(
     )
 }
 
+fn gauge_rows(
+    world: World<'_>,
+    display_link: Pos,
+    source: &Compound,
+    limit: usize,
+) -> Option<Vec<String>> {
+    let full = matches!(source.get("Format"), Some(Value::Int(1)));
+    let content = *CONTENT.get()?;
+    Some(
+        crate::logistics_factory::linked_gauge_status(world, display_link)
+            .into_iter()
+            .take(limit)
+            .filter_map(|entry| {
+                let _panel_identity = (entry.position, entry.slot);
+                let name = entry
+                    .filter
+                    .as_ref()
+                    .and_then(|item| {
+                        let id = crate::processing_recipes::item_id(item)?;
+                        let block_item = content
+                            .state(id)
+                            .and_then(|state| content.block_item(state))
+                            .as_deref()
+                            == Some(id);
+                        depot_item_name(item, block_item)
+                    })
+                    .unwrap_or_else(|| serde_json::json!({"translate": "block.minecraft.air"}));
+                let marker = if entry.demand == 0 {
+                    " "
+                } else if entry.satisfied {
+                    "✔"
+                } else if entry.promised != 0 {
+                    "↑"
+                } else {
+                    "▪"
+                };
+                let status = serde_json::json!({
+                    "text": format!("{marker} "),
+                    "color": format!("#{:06X}", entry.color & 0x00FF_FFFF),
+                });
+                serde_json::to_string(&serde_json::json!([
+                    list_number(entry.level, full),
+                    status,
+                    name,
+                    " "
+                ]))
+                .ok()
+            })
+            .collect(),
+    )
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct DepotHeld {
@@ -754,6 +965,7 @@ fn allows_label(id: &str, nixie_target: bool) -> bool {
             | "create:read_package_address"
             | "create:enchant_power"
             | "create:accumulate_items"
+            | "create:item_throughput"
     ) || id == "create:nixie_tube" && !nixie_target
 }
 
@@ -764,8 +976,15 @@ fn configured_label(fields: &Compound, primary: &str, nixie_target: bool) -> Opt
     let Value::String(id) = source.get("Id")? else {
         return None;
     };
-    (allows_label(id, nixie_target) && source_choices(primary).iter().any(|choice| choice.0 == id))
-        .then(|| label(source).to_owned())
+    let mode = match source.get("Mode") {
+        Some(Value::Int(mode)) => *mode,
+        _ => 0,
+    };
+    let external_label = external_source(primary, id, mode)
+        .is_some_and(|entry| entry.flags & external_display_sources::ALLOW_LABEL != 0);
+    ((allows_label(id, nixie_target) || external_label)
+        && source_choices(primary).iter().any(|choice| choice.0 == id))
+    .then(|| label(source).to_owned())
 }
 
 fn label_valid(value: &str) -> bool {
@@ -856,6 +1075,133 @@ fn enchanting_cost(world: World<'_>, pos: Pos) -> Option<i32> {
     Some(max_enchanting_cost(power, crate::belt_inventory::next_int))
 }
 
+struct ExternalLineSink {
+    lines: Vec<Option<String>>,
+}
+
+unsafe extern "C" fn collect_external_line(ctx: *mut c_void, key: u64, value: abi::Str) {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        if ctx.is_null() {
+            return;
+        }
+        // SAFETY: external_output keeps this sink alive for the complete synchronous callback.
+        let sink = unsafe { &mut *ctx.cast::<ExternalLineSink>() };
+        let Ok(index) = usize::try_from(key) else {
+            return;
+        };
+        let Some(line) = sink.lines.get_mut(index) else {
+            return;
+        };
+        // SAFETY: providers pass a borrowed string valid until this put call returns.
+        let text = unsafe { value.str() };
+        if text.len() <= 4096 {
+            *line = Some(text.to_owned());
+        }
+    }));
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "Constructs the complete borrowed display provider context"
+)]
+fn external_output(
+    world: World<'_>,
+    source_pos: Pos,
+    display_link: Pos,
+    target: Pos,
+    target_width: usize,
+    target_line: i32,
+    max_lines: usize,
+    source: &Compound,
+    provider: ExternalSource,
+) -> Option<Vec<String>> {
+    let max_lines = max_lines.min(32);
+    if max_lines == 0 {
+        return Some(Vec::new());
+    }
+    let config = serde_json::to_string(source).ok()?;
+    let mode = match source.get("Mode") {
+        Some(Value::Int(mode)) => *mode,
+        _ => 0,
+    };
+    let context = external_display_sources::Context {
+        size: std::mem::size_of::<external_display_sources::Context>(),
+        world: world.as_raw(),
+        source: source_pos,
+        display_link,
+        target,
+        target_width: target_width.min(u32::MAX as usize) as u32,
+        max_lines: max_lines as u32,
+        target_line: target_line.max(0) as u32,
+        mode,
+        source_config: abi::Str::from(config.as_str()),
+    };
+    let mut sink_state = ExternalLineSink {
+        lines: vec![None; max_lines],
+    };
+    let sink = abi::Sink {
+        ctx: (&raw mut sink_state).cast(),
+        put: collect_external_line,
+    };
+    let available = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: context, world and sink are borrowed and live until the provider returns.
+        unsafe { (provider.read)(&raw const context, sink) }
+    }))
+    .unwrap_or(false);
+    if !available {
+        return Some(Vec::new());
+    }
+    Some(
+        sink_state
+            .lines
+            .into_iter()
+            .map(Option::unwrap_or_default)
+            .collect(),
+    )
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "Shares the display provider context with single-line output"
+)]
+fn external_rows(
+    world: World<'_>,
+    source_pos: Pos,
+    display_link: Pos,
+    target: Pos,
+    target_width: usize,
+    target_line: i32,
+    max_lines: usize,
+    source: &Compound,
+    provider: ExternalSource,
+) -> Option<Vec<String>> {
+    let mut lines = external_output(
+        world,
+        source_pos,
+        display_link,
+        target,
+        target_width,
+        target_line,
+        max_lines,
+        source,
+        provider,
+    )?;
+    if provider.flags & external_display_sources::ALLOW_LABEL != 0
+        && !label(source).is_empty()
+        && let Some(first) = lines.first_mut()
+    {
+        *first = format!("{} {first}", label(source));
+    }
+    lines
+        .into_iter()
+        .map(|line| serde_json::to_string(&line).ok())
+        .collect()
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "Supplies source and target context to display providers"
+)]
 fn source_text(
     world: World<'_>,
     states: &StateIds,
@@ -863,16 +1209,43 @@ fn source_text(
     pos: Pos,
     direction: u8,
     source: &Compound,
+    display_link: Pos,
     dest: Pos,
+    target_line: i32,
 ) -> Option<String> {
     let Value::String(source_id_value) = source.get("Id")? else {
         return None;
     };
     let id = source_id_value.as_str();
-    if !source_id(world, states, pos)
-        .is_some_and(|primary| source_choices(primary).iter().any(|choice| choice.0 == id))
-    {
+    let primary = source_id(world, states, pos)?;
+    if !source_choices(primary).iter().any(|choice| choice.0 == id) {
         return None;
+    }
+    let mode = match source.get("Mode") {
+        Some(Value::Int(mode)) => *mode,
+        _ => 0,
+    };
+    if let Some(provider) = external_source(primary, id, mode) {
+        let text = external_output(
+            world,
+            pos,
+            display_link,
+            dest,
+            progress_width(world, states, dest).0,
+            target_line,
+            1,
+            source,
+            provider,
+        )?
+        .into_iter()
+        .next()
+        .unwrap_or_default();
+        let raw = serde_json::to_string(&text).ok()?;
+        return if provider.flags & external_display_sources::ALLOW_LABEL != 0 {
+            prepend_label(raw, label(source))
+        } else {
+            Some(raw)
+        };
     }
     match id {
         "create:redstone_power" => {
@@ -936,6 +1309,10 @@ fn source_text(
         ),
         "create:accumulate_items" => prepend_label(
             serde_json::to_string(&collected_items(source).to_string()).ok()?,
+            label(source),
+        ),
+        "create:item_throughput" => prepend_label(
+            serde_json::to_string(&format_throughput(throughput_rate(source))).ok()?,
             label(source),
         ),
         "create:current_floor" => {
@@ -1011,6 +1388,7 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         player.action_bar("No supported Display Source");
         return Some(BlockUseResult::Success);
     };
+    let choices = source_choices(source);
     let nonce = NONCE.fetch_add(1, Ordering::Relaxed);
     let now = moddedmc_api::tick_count();
     let mut sessions = SESSIONS
@@ -1036,12 +1414,12 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         body: "Select a source and target line".into(),
         buttons: (0..lines)
             .flat_map(|line| {
-                source_choices(source)
+                choices
                     .iter()
                     .enumerate()
-                    .map(move |(choice, &(_, _, name))| MenuButton {
+                    .map(move |(choice, (_, _, name))| MenuButton {
                         label: if line == 0 {
-                            name.into()
+                            (*name).into()
                         } else {
                             format!("{name} - Line {}", line + 1)
                         },
@@ -1228,7 +1606,10 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             _ => return,
         };
         fields.insert("TargetLine".into(), Value::Int(line));
-        let &(id, mode, _) = &source_choices(session.source)[choice];
+        let choices = source_choices(session.source);
+        let Some(&(id, mode, _)) = choices.get(choice) else {
+            return;
+        };
         let mut source = match fields.get("Source") {
             Some(Value::Compound(previous))
                 if previous.get("Id") == Some(&Value::String(id.into())) =>
@@ -1237,11 +1618,16 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             }
             _ => HashMap::from([("Id".into(), Value::String(id.into()))]),
         };
-        if matches!(id, "create:fill_level" | "create:redstone_power") {
+        if matches!(id, "create:fill_level" | "create:redstone_power")
+            || external_source(session.source, id, mode).is_some()
+        {
             source.insert("Mode".into(), Value::Int(mode));
         }
         if is_list(id) {
             source.insert("Format".into(), Value::Int(mode));
+        }
+        if id == "create:item_throughput" {
+            source.insert("Interval".into(), Value::Int(mode));
         }
         fields.insert("Source".into(), Value::Compound(source));
         if fastnbt::to_bytes(&fields)
@@ -1266,6 +1652,117 @@ fn accumulate_items(source: &mut Compound, amount: i32) {
         "Collected".into(),
         Value::Int(collected_items(source).wrapping_add(amount)),
     );
+}
+
+const RATE_POOL: usize = 10;
+
+fn sample_throughput(source: &mut Compound, amount: i32, now: i64) -> bool {
+    let previous = match source.insert("LastReceived".into(), Value::Long(now)) {
+        Some(Value::Long(previous)) => previous,
+        _ => return false,
+    };
+    let mut rates = match source.remove("PrevRates") {
+        Some(Value::List(values))
+            if values.len() == RATE_POOL && values.iter().all(|v| matches!(v, Value::Float(_))) =>
+        {
+            values
+        }
+        _ => vec![Value::Float(-1.0); RATE_POOL],
+    };
+    let index = match source.get("Index") {
+        Some(Value::Int(index)) => index.rem_euclid(RATE_POOL as i32) as usize,
+        _ => 0,
+    };
+    rates[index] = Value::Float((f64::from(amount) / now.wrapping_sub(previous) as f64) as f32);
+    let (sum, count) = rates
+        .iter()
+        .fold((0.0_f32, 0), |(sum, count), value| match value {
+            Value::Float(rate) if *rate >= 0.0 => (sum + rate, count + 1),
+            _ => (sum, count),
+        });
+    source.remove("Rate");
+    if count > 0 {
+        source.insert("Rate".into(), Value::Float(sum / count as f32));
+    }
+    source.remove("Inactive");
+    source.insert("LastReceivedAmount".into(), Value::Int(amount));
+    source.insert("Index".into(), Value::Int(index as i32 + 1));
+    source.insert("PrevRates".into(), Value::List(rates));
+    true
+}
+
+fn throughput_rate(source: &Compound) -> f64 {
+    if source.contains_key("Inactive") {
+        return 0.0;
+    }
+    let rate = match source.get("Rate") {
+        Some(Value::Float(rate)) => f64::from(*rate),
+        _ => 0.0,
+    };
+    let interval = match source.get("Interval") {
+        Some(Value::Int(interval)) => (*interval).clamp(0, 2),
+        _ => 0,
+    };
+    rate * 20.0 * 60.0_f64.powi(interval)
+}
+
+fn throughput_inactive(source: &Compound, now: i64) -> bool {
+    let rate = throughput_rate(source);
+    let previous = match source.get("LastReceived") {
+        Some(Value::Long(previous)) => *previous,
+        _ => 0,
+    };
+    let amount = match source.get("LastReceivedAmount") {
+        Some(Value::Int(amount)) => *amount,
+        _ => 0,
+    };
+    let diff = now.wrapping_sub(previous) as i32;
+    rate > 0.0 && diff > 0 && f64::from(diff) > 2.0 * f64::from(amount) / rate
+}
+
+fn rebase_throughput_clock(source: &mut Compound, now: i64) -> bool {
+    let Some(Value::Long(previous)) = source.get("LastReceived") else {
+        return false;
+    };
+    if now >= *previous {
+        return false;
+    }
+    source.insert("LastReceived".into(), Value::Long(now));
+    source.remove("Inactive");
+    true
+}
+
+fn format_throughput(rate: f64) -> String {
+    if rate.is_infinite() {
+        return if rate.is_sign_negative() {
+            "-∞"
+        } else {
+            "∞"
+        }
+        .into();
+    }
+    // The bundled Catnip LangNumberFormat starts with the ROOT NumberFormat
+    // on the dedicated server (grouping, up to three decimal places). Its
+    // two-decimal locale override runs only on the client.
+    let raw = format!("{rate:.3}");
+    let raw = raw.trim_end_matches('0').trim_end_matches('.');
+    let (integer, fraction) = raw.split_once('.').unwrap_or((raw, ""));
+    let digits = integer.trim_start_matches('-');
+    let mut grouped = String::new();
+    if integer.starts_with('-') {
+        grouped.push('-');
+    }
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            grouped.push(',');
+        }
+        grouped.push(digit);
+    }
+    if !fraction.is_empty() {
+        grouped.push('.');
+        grouped.push_str(fraction);
+    }
+    grouped
 }
 
 impl Active {
@@ -1299,13 +1796,22 @@ impl Active {
             let Some(Value::Compound(source)) = fields.get_mut("Source") else {
                 continue;
             };
-            if !matches!(source.get("Id"), Some(Value::String(id)) if id == "create:accumulate_items")
-            {
-                continue;
-            }
-            accumulate_items(source, amount);
+            let refresh = match source.get("Id") {
+                Some(Value::String(id)) if id == "create:accumulate_items" => {
+                    accumulate_items(source, amount);
+                    true
+                }
+                Some(Value::String(id)) if id == "create:item_throughput" => {
+                    let Some(now) = world.game_time() else {
+                        continue;
+                    };
+                    sample_throughput(source, amount, now)
+                }
+                _ => continue,
+            };
             if fastnbt::to_bytes(&fields)
                 .is_ok_and(|bytes| world.compare_entity(pos, &before, &bytes))
+                && refresh
             {
                 self.dirty.insert(pos);
             }
@@ -1385,7 +1891,7 @@ impl Active {
             };
             if link.powered
                 && let Some(Value::Compound(source)) = fields.get_mut("Source")
-                && matches!(source.get("Id"), Some(Value::String(id)) if id == "create:accumulate_items")
+                && matches!(source.get("Id"), Some(Value::String(id)) if matches!(id.as_str(), "create:accumulate_items" | "create:item_throughput"))
                 && source.remove("Collected").is_some()
                 && !fastnbt::to_bytes(&fields)
                     .is_ok_and(|bytes| world.compare_entity(pos, &before, &bytes))
@@ -1395,12 +1901,32 @@ impl Active {
             let Some(dest) = offset(&fields).and_then(|o| target(pos, o)) else {
                 continue;
             };
+            let Some(Value::String(id)) = fields.get("Source").and_then(|value| match value {
+                Value::Compound(source) => source.get("Id"),
+                _ => None,
+            }) else {
+                continue;
+            };
+            let id = id.clone();
+            let clock_rebased = if id == "create:item_throughput" {
+                world.game_time().is_some_and(|now| {
+                    let Some(Value::Compound(config)) = fields.get_mut("Source") else {
+                        return false;
+                    };
+                    rebase_throughput_clock(config, now)
+                })
+            } else {
+                false
+            };
             let Some(Value::Compound(source)) = fields.get("Source") else {
                 continue;
             };
-            let Some(Value::String(id)) = source.get("Id") else {
-                continue;
-            };
+            if matches!(
+                id.as_str(),
+                "create:accumulate_items" | "create:item_throughput"
+            ) {
+                self.links.insert(pos, time.saturating_add(200));
+            }
             let source_pos = shift(pos, link.facing ^ 1);
             if read(world, source_pos) == content::UNLOADED_STATE
                 || read(world, dest) == content::UNLOADED_STATE
@@ -1411,10 +1937,21 @@ impl Active {
                 Some(Value::Int(line)) => *line,
                 _ => 0,
             };
+            let mode = match source.get("Mode") {
+                Some(Value::Int(mode)) => *mode,
+                _ => 0,
+            };
+            let external = source_id(world, states, source_pos)
+                .and_then(|primary| external_source(primary, &id, mode));
+            let external_multi_line = external
+                .is_some_and(|provider| provider.flags & external_display_sources::MULTI_LINE != 0);
             let boiler_source =
                 id == "create:boiler" && crate::fluids::runtime::is_tank(read(world, source_pos));
+            let gauge_source = id == "create:gauge_status";
             if boiler_source
-                || is_list(id) && states.observers.contains_key(&read(world, source_pos))
+                || gauge_source
+                || external_multi_line
+                || is_list(&id) && states.observers.contains_key(&read(world, source_pos))
             {
                 let Some(lines) = target_lines(world, states, dest) else {
                     continue;
@@ -1434,6 +1971,29 @@ impl Active {
                         lines,
                         crate::display_board::target_width(world, states, dest),
                     )
+                } else if gauge_source {
+                    let Some(rows) = gauge_rows(world, pos, source, (lines - line) as usize) else {
+                        continue;
+                    };
+                    (rows, false)
+                } else if external_multi_line {
+                    let Some(provider) = external else {
+                        continue;
+                    };
+                    let Some(rows) = external_rows(
+                        world,
+                        source_pos,
+                        pos,
+                        dest,
+                        progress_width(world, states, dest).0,
+                        line,
+                        (lines - line) as usize,
+                        source,
+                        provider,
+                    ) else {
+                        continue;
+                    };
+                    (rows, false)
                 } else {
                     let Some(rows) = source_list(
                         world,
@@ -1441,7 +2001,7 @@ impl Active {
                         kinetics,
                         source_pos,
                         source,
-                        id,
+                        &id,
                         (lines - line) as usize,
                     ) else {
                         continue;
@@ -1523,7 +2083,9 @@ impl Active {
                 source_pos,
                 link.facing ^ 1,
                 source,
+                pos,
                 dest,
+                line,
             ) else {
                 let mut fields = fields;
                 fields.remove("Source");
@@ -1535,12 +2097,139 @@ impl Active {
             crate::nixie_tube::display_from_link(world, states, dest, &text);
             crate::display_board::display_from_link(world, states, dest, line, &text);
             display_on_sign(world, dest, line, &text);
+            // The release marks inactivity on this refresh but returns the old rate;
+            // the next refresh is the first to display zero.
+            let mark_inactive = id == "create:item_throughput"
+                && world
+                    .game_time()
+                    .is_some_and(|now| throughput_inactive(source, now));
+            if mark_inactive && let Some(Value::Compound(config)) = fields.get_mut("Source") {
+                config.insert("Inactive".into(), Value::Byte(1));
+            }
+            if (clock_rebased || mark_inactive)
+                && let Ok(bytes) = fastnbt::to_bytes(&fields)
+            {
+                world.compare_entity(pos, &before, &bytes);
+            }
         }
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    unsafe extern "C" fn empty_external_read(
+        _context: *const external_display_sources::Context,
+        _sink: abi::Sink,
+    ) -> bool {
+        true
+    }
+
+    #[test]
+    fn external_display_sources_register_modes_and_reject_duplicates() {
+        let registration: abi::Reg = std::ptr::NonNull::<u8>::dangling().as_ptr().cast();
+        let result = unsafe {
+            register_external_source(
+                registration,
+                abi::Str::from("displaytest:meter"),
+                abi::Str::from("displaytest:meter_reading"),
+                3,
+                abi::Str::from("Meter - Percent"),
+                external_display_sources::ALLOW_LABEL,
+                empty_external_read,
+            )
+        };
+        assert_eq!(result, abi::code::OK);
+        assert!(source_choices("displaytest:meter").contains(&(
+            "displaytest:meter_reading",
+            3,
+            "Meter - Percent"
+        )));
+        assert!(
+            external_source("displaytest:meter", "displaytest:meter_reading", 3)
+                .is_some_and(|entry| entry.flags & external_display_sources::ALLOW_LABEL != 0)
+        );
+        let duplicate = unsafe {
+            register_external_source(
+                registration,
+                abi::Str::from("displaytest:meter"),
+                abi::Str::from("displaytest:meter_reading"),
+                3,
+                abi::Str::from("Meter - Percent"),
+                external_display_sources::ALLOW_LABEL,
+                empty_external_read,
+            )
+        };
+        assert_eq!(duplicate, abi::code::DUPLICATE_ID);
+        let invalid_namespace = unsafe {
+            register_external_source(
+                registration,
+                abi::Str::from("displaytest:meter"),
+                abi::Str::from("other:meter_reading"),
+                0,
+                abi::Str::from("Invalid"),
+                0,
+                empty_external_read,
+            )
+        };
+        assert_eq!(invalid_namespace, abi::code::INVALID_DEFINITION);
+    }
+
+    #[test]
+    fn external_display_line_sink_copies_utf8_and_ignores_out_of_range_rows() {
+        let mut sink = ExternalLineSink {
+            lines: vec![None; 2],
+        };
+        let ctx = (&raw mut sink).cast();
+        unsafe {
+            collect_external_line(ctx, 1, abi::Str::from("second – row"));
+            collect_external_line(ctx, 0, abi::Str::from("first row"));
+            collect_external_line(ctx, 2, abi::Str::from("ignored"));
+        }
+        assert_eq!(sink.lines[0].as_deref(), Some("first row"));
+        assert_eq!(sink.lines[1].as_deref(), Some("second – row"));
+    }
+
+    #[test]
+    fn tunnel_throughput_retains_rolling_samples_and_release_timeout() {
+        let mut source = Compound::new();
+        assert!(!sample_throughput(&mut source, 5, 100));
+        assert_eq!(throughput_rate(&source), 0.0);
+        assert!(sample_throughput(&mut source, 10, 120));
+        assert_eq!(throughput_rate(&source), 10.0);
+        assert!(!throughput_inactive(&source, 122));
+        assert!(throughput_inactive(&source, 123));
+        source.insert("Inactive".into(), Value::Byte(1));
+        assert_eq!(throughput_rate(&source), 0.0);
+        assert!(sample_throughput(&mut source, 20, 140));
+        assert_eq!(throughput_rate(&source), 15.0);
+        source.insert("Interval".into(), Value::Int(1));
+        assert_eq!(throughput_rate(&source), 900.0);
+        for i in 1..=10 {
+            assert!(sample_throughput(&mut source, 20, 140 + i * 20));
+        }
+        assert_eq!(throughput_rate(&source), 1200.0);
+        let saved: Compound = fastnbt::from_bytes(&fastnbt::to_bytes(&source).unwrap()).unwrap();
+        assert_eq!(source, saved);
+        assert_eq!(format_throughput(0.0), "0");
+        assert_eq!(format_throughput(12.5), "12.5");
+        assert_eq!(format_throughput(1234.5674), "1,234.567");
+        assert_eq!(format_throughput(f64::INFINITY), "∞");
+    }
+    #[test]
+    fn throughput_inactivity_rebases_a_non_persistent_server_clock() {
+        let mut source = Compound::from([
+            ("LastReceived".into(), Value::Long(175)),
+            ("LastReceivedAmount".into(), Value::Int(5)),
+            ("Rate".into(), Value::Float(0.01)),
+        ]);
+        assert!(!rebase_throughput_clock(&mut source, 175));
+        assert!(rebase_throughput_clock(&mut source, 10));
+        assert_eq!(source.get("LastReceived"), Some(&Value::Long(10)));
+        assert!(!throughput_inactive(&source, 60));
+        assert!(throughput_inactive(&source, 61));
+        assert!(!rebase_throughput_clock(&mut source, 70));
+    }
     #[test]
     fn boiler_status_formats_the_limiting_level_and_target_geometry() {
         let (rows, layout) = boiler_rows([2, 3, 1], false, 4, Some(12));

@@ -11,10 +11,12 @@ use pumpkin_core::{
     command::{
         argument_builder::{ArgumentBuilder, argument, command, literal},
         argument_types::{
-            core::{integer::IntegerArgumentType, string::StringArgumentType},
+            core::{
+                float::FloatArgumentType, integer::IntegerArgumentType, string::StringArgumentType,
+            },
             entity::EntityArgumentType,
         },
-        context::CommandContext,
+        context::{CommandContext, command_source::CommandSource},
         node::detached::DetachedNode,
     },
     entity::EntityBase,
@@ -51,6 +53,8 @@ static COMMANDS: abi::CommandsV1 = abi::CommandsV1 {
     select,
     online_player,
     failure,
+    add_branches,
+    float,
 };
 static LIFECYCLE: abi::LifecycleV1 = abi::LifecycleV1 {
     size: size_of::<abi::LifecycleV1>(),
@@ -95,8 +99,15 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::content::BLOCK_PHYSICS).cast()
         }
         (abi::FLUID_WORLD, 1) => ptr::from_ref(&crate::fluid_world::FLUID_WORLD).cast(),
+        (abi::LOADED_VOLUME, 1) => ptr::from_ref(&crate::loaded_volume::LOADED_VOLUME).cast(),
+        (abi::LOADED_VOLUME, 2) => ptr::from_ref(&crate::loaded_volume::ROTATED_VOLUME).cast(),
+        (abi::VOLUME_CONTACTS, 1) => ptr::from_ref(&crate::loaded_volume::CONTACTS).cast(),
+        (abi::LOADED_CELL_REPLACE, 1) => ptr::from_ref(&crate::loaded_volume::CELL_REPLACE).cast(),
+        (abi::ACTOR_LEASHES, 1) => ptr::from_ref(&crate::actor_leashes::LEASHES).cast(),
+        (abi::ACTOR_CONTROLS, 1) => ptr::from_ref(&crate::actor_controls::CONTROLS).cast(),
         (abi::ENTITIES, 1) => ptr::from_ref(&crate::content::ENTITIES).cast(),
         (abi::ITEM_STACKS, 1) => ptr::from_ref(&crate::stacks::ITEM_STACKS).cast(),
+        (abi::ITEM_INSPECTION, 1) => ptr::from_ref(&crate::stacks::ITEM_INSPECTION).cast(),
         (abi::CRAFTING, 1) => ptr::from_ref(&crate::crafting::CRAFTING).cast(),
         (abi::DISPLAYS, 1) => ptr::from_ref(&crate::stacks::DISPLAYS_TABLE).cast(),
         (abi::EFFECTS, 1) => ptr::from_ref(&crate::effects::EFFECTS).cast(),
@@ -143,6 +154,12 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::player_transactions::TRANSACTIONS).cast()
         }
         (abi::ATOMIC_GIVE, 1) => ptr::from_ref(&crate::player_transactions::ATOMIC_GIVE).cast(),
+        (abi::ACTOR_TRANSACTION, 1) => {
+            ptr::from_ref(&crate::player_transactions::ACTOR_TRANSACTIONS).cast()
+        }
+        (abi::ACTOR_TRANSACTION, 2) => {
+            ptr::from_ref(&crate::player_transactions::ACTOR_TRANSACTIONS_V2).cast()
+        }
         (abi::CONTAINERS, 1) => ptr::from_ref(&crate::containers::CONTAINERS).cast(),
         (abi::CONTAINER_CONVERSION, 1) => {
             ptr::from_ref(&crate::content::CONTAINER_CONVERSION).cast()
@@ -312,10 +329,27 @@ struct TreeNode {
     kind: u32,
     bounds: (i32, i32),
     tag: Option<u64>,
+    level: PermissionLvl,
 }
 
 fn valid_word(name: &str) -> bool {
     !name.is_empty() && !name.contains(char::is_whitespace)
+}
+
+const fn permission_level(level: u8) -> Option<PermissionLvl> {
+    match level {
+        0 => Some(PermissionLvl::Zero),
+        1 => Some(PermissionLvl::One),
+        2 => Some(PermissionLvl::Two),
+        3 => Some(PermissionLvl::Three),
+        4 => Some(PermissionLvl::Four),
+        _ => None,
+    }
+}
+
+fn float_bounds(min: i32, max: i32) -> Option<(f32, f32)> {
+    let (min, max) = (f32::from_bits(min as u32), f32::from_bits(max as u32));
+    (min.is_finite() && max.is_finite() && min <= max).then_some((min, max))
 }
 
 unsafe extern "C" fn add_command(
@@ -330,14 +364,6 @@ unsafe extern "C" fn add_command(
     if !(1..=128).contains(&count) || nodes.is_null() {
         return code::INVALID_DEFINITION;
     }
-    let level = match op_level {
-        0 => PermissionLvl::Zero,
-        1 => PermissionLvl::One,
-        2 => PermissionLvl::Two,
-        3 => PermissionLvl::Three,
-        4 => PermissionLvl::Four,
-        _ => return code::INVALID_DEFINITION,
-    };
     // SAFETY: all definitions are borrowed for the call.
     let (name, description, nodes) = unsafe {
         (
@@ -346,17 +372,75 @@ unsafe extern "C" fn add_command(
             std::slice::from_raw_parts(nodes, count),
         )
     };
-    if !valid_word(&name) {
+    if nodes.iter().any(|node| node.kind == abi::COMMAND_FLOAT) {
         return code::INVALID_DEFINITION;
     }
-    let mut tree: Vec<TreeNode> = Vec::with_capacity(count);
-    for (index, node) in nodes.iter().enumerate() {
+    let tree = match command_tree(
+        name,
+        description,
+        op_level,
+        nodes.iter().map(|node| (node, 0)),
+    ) {
+        Ok(tree) => tree,
+        Err(error) => return error,
+    };
+    // SAFETY: live staging for this registration.
+    unsafe { staging(reg) }.command_trees.push(tree);
+    code::OK
+}
+
+unsafe extern "C" fn add_branches(
+    reg: Reg,
+    name: Str,
+    description: Str,
+    op_level: u8,
+    nodes: *const abi::CommandBranch,
+    count: usize,
+) -> i32 {
+    if !(1..=128).contains(&count) || nodes.is_null() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: all definitions are borrowed for the call.
+    let (name, description, nodes) = unsafe {
+        (
+            text(name),
+            text(description),
+            std::slice::from_raw_parts(nodes, count),
+        )
+    };
+    let tree = match command_tree(
+        name,
+        description,
+        op_level,
+        nodes.iter().map(|branch| (&branch.node, branch.op_level)),
+    ) {
+        Ok(tree) => tree,
+        Err(error) => return error,
+    };
+    // SAFETY: live staging for this registration.
+    unsafe { staging(reg) }.command_trees.push(tree);
+    code::OK
+}
+
+fn command_tree<'a>(
+    name: String,
+    description: String,
+    op_level: u8,
+    nodes: impl ExactSizeIterator<Item = (&'a abi::CommandNode, u8)>,
+) -> Result<CommandTree, i32> {
+    let level = permission_level(op_level).ok_or(code::INVALID_DEFINITION)?;
+    if !valid_word(&name) {
+        return Err(code::INVALID_DEFINITION);
+    }
+    let mut tree: Vec<TreeNode> = Vec::with_capacity(nodes.len());
+    for (index, (node, op_level)) in nodes.enumerate() {
+        let node_level = permission_level(op_level).ok_or(code::INVALID_DEFINITION)?;
         let parent = if node.parent == abi::COMMAND_ROOT {
             None
         } else if (node.parent as usize) < index {
             Some(node.parent as usize)
         } else {
-            return code::INVALID_DEFINITION;
+            return Err(code::INVALID_DEFINITION);
         };
         match node.kind {
             abi::COMMAND_LITERAL
@@ -366,18 +450,19 @@ unsafe extern "C" fn add_command(
             | abi::COMMAND_PLAYER
             | abi::COMMAND_PLAYERS => (),
             abi::COMMAND_INTEGER if node.min <= node.max => (),
-            _ => return code::INVALID_DEFINITION,
+            abi::COMMAND_FLOAT if float_bounds(node.min, node.max).is_some() => (),
+            _ => return Err(code::INVALID_DEFINITION),
         }
         // SAFETY: node names are borrowed for the call.
         let name = unsafe { text(node.name) };
         if !valid_word(&name) {
-            return code::INVALID_DEFINITION;
+            return Err(code::INVALID_DEFINITION);
         }
         if tree
             .iter()
             .any(|node| node.parent == parent && node.name == name)
         {
-            return code::DUPLICATE_ID;
+            return Err(code::DUPLICATE_ID);
         }
         tree.push(TreeNode {
             name,
@@ -385,16 +470,15 @@ unsafe extern "C" fn add_command(
             kind: node.kind,
             bounds: (node.min, node.max),
             tag: node.executable.then_some(node.tag),
+            level: node_level,
         });
     }
-    // SAFETY: live staging for this registration.
-    unsafe { staging(reg) }.command_trees.push(CommandTree {
+    Ok(CommandTree {
         name,
         description,
         level,
         nodes: tree,
-    });
-    code::OK
+    })
 }
 
 pub fn register_tree(server: &Server, module: Native, tree: CommandTree) {
@@ -419,9 +503,16 @@ pub fn register_tree(server: &Server, module: Native, tree: CommandTree) {
     for (index, node) in tree.nodes.into_iter().enumerate().rev() {
         let descendants = std::mem::take(&mut children[index]);
         let exec = node.tag.map(|tag| Forward { module, tag });
+        let level = node.level;
         macro_rules! build {
             ($builder:expr) => {{
                 let mut arg = $builder;
+                if level != PermissionLvl::Zero {
+                    // A root permission grant must not bypass a branch's operator level.
+                    arg = arg.requires(move |source: &CommandSource| {
+                        source.output.has_permission_lvl(level)
+                    });
+                }
                 if let Some(exec) = exec {
                     arg = arg.executes(exec);
                 }
@@ -436,6 +527,12 @@ pub fn register_tree(server: &Server, module: Native, tree: CommandTree) {
                 node.name,
                 IntegerArgumentType::new(node.bounds.0, node.bounds.1)
             )),
+            abi::COMMAND_FLOAT => {
+                let Some((min, max)) = float_bounds(node.bounds.0, node.bounds.1) else {
+                    return;
+                };
+                build!(argument(node.name, FloatArgumentType::new(min, max)))
+            }
             abi::COMMAND_STRING => build!(argument(node.name, StringArgumentType::QuotablePhrase)),
             abi::COMMAND_ENTITY => build!(argument(node.name, EntityArgumentType::Entity)),
             abi::COMMAND_ENTITIES => build!(argument(node.name, EntityArgumentType::Entities)),
@@ -462,6 +559,20 @@ unsafe extern "C" fn integer(source: *const c_void, name: Str, out: *mut i32) ->
     unsafe {
         if let Some(context) = source.cast::<CommandContext<'_>>().as_ref()
             && let Ok(value) = IntegerArgumentType::get(context, name.str())
+            && let Some(out) = out.as_mut()
+        {
+            *out = value;
+            return true;
+        }
+    }
+    false
+}
+
+unsafe extern "C" fn float(source: *const c_void, name: Str, out: *mut f32) -> bool {
+    // SAFETY: source and name live throughout the call, out may be null or room for one f32.
+    unsafe {
+        if let Some(context) = source.cast::<CommandContext<'_>>().as_ref()
+            && let Ok(value) = FloatArgumentType::get(context, name.str())
             && let Some(out) = out.as_mut()
         {
             *out = value;
@@ -583,5 +694,51 @@ unsafe extern "C" fn failure(source: *const c_void, message: Str) {
                 .source
                 .send_error(TextComponent::text(text(message)));
         }
+    }
+}
+
+#[cfg(test)]
+mod command_tests {
+    use super::*;
+
+    #[test]
+    fn validates_numeric_bounds_and_permissions() -> Result<(), i32> {
+        let bits = |value: f32| value.to_bits() as i32;
+        assert_eq!(float_bounds(bits(-0.5), bits(1.25)), Some((-0.5, 1.25)));
+        assert_eq!(float_bounds(bits(1.0), bits(1.0)), Some((1.0, 1.0)));
+        assert_eq!(float_bounds(bits(1.0), bits(0.0)), None);
+        assert_eq!(float_bounds(bits(f32::NAN), bits(1.0)), None);
+        assert_eq!(float_bounds(bits(0.0), bits(f32::INFINITY)), None);
+
+        let nodes = [
+            abi::CommandNode {
+                name: Str::from("change"),
+                parent: abi::COMMAND_ROOT,
+                kind: abi::COMMAND_LITERAL,
+                min: 0,
+                max: 0,
+                executable: false,
+                tag: 0,
+            },
+            abi::CommandNode {
+                name: Str::from("value"),
+                parent: 0,
+                kind: abi::COMMAND_FLOAT,
+                min: bits(0.0),
+                max: bits(1.0),
+                executable: true,
+                tag: 7,
+            },
+        ];
+        let tree = command_tree("test".into(), String::new(), 0, nodes.iter().zip([2, 0]))?;
+        assert_eq!(tree.level, PermissionLvl::Zero);
+        assert_eq!(tree.nodes[0].level, PermissionLvl::Two);
+        assert_eq!(tree.nodes[1].parent, Some(0));
+        assert_eq!(tree.nodes[1].tag, Some(7));
+        assert!(matches!(
+            command_tree("test".into(), String::new(), 0, nodes.iter().zip([5, 0])),
+            Err(code::INVALID_DEFINITION)
+        ));
+        Ok(())
     }
 }

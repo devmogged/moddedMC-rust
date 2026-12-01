@@ -670,6 +670,7 @@ impl Pack {
         let mut seen = HashSet::new();
         for namespace in namespaces {
             self.sounds(namespace);
+            self.sound_volume_catalog(namespace);
             self.display_parts(namespace)?;
             self.screen_layouts(namespace)?;
             self.armor_assets(namespace)?;
@@ -880,6 +881,14 @@ impl Pack {
         });
         self.files.insert(path, serde_json::to_vec(&layouts)?);
         Ok(())
+    }
+
+    /// Client-side sound controls are shipped data, independent of custom audio assets.
+    fn sound_volume_catalog(&mut self, namespace: &str) {
+        let path = format!("assets/{namespace}/moddedmc/sound_volumes.json");
+        if let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file)) {
+            self.files.insert(path, bytes);
+        }
     }
 
     fn sounds(&mut self, namespace: &str) {
@@ -1631,6 +1640,48 @@ mod pane_model_tests {
             &json!({"parent": "block/pane_template"}),
         )?;
         assert!(pack.oriented_pane_model("test:block/pane", 0).is_none());
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod sound_volume_tests {
+    use super::{ASSET_ROOTS, ItemAssets, Pack, PoisonError, add_asset_root, fs};
+
+    #[test]
+    fn namespace_assets_include_sound_volume_catalog_without_custom_sounds() -> std::io::Result<()>
+    {
+        let namespace = format!("volume_test_{}", uuid::Uuid::new_v4().simple());
+        let root = std::env::temp_dir().join(&namespace);
+        let path = format!("assets/{namespace}/moddedmc/sound_volumes.json");
+        let file = root.join(&path);
+        let directory = root.join("assets").join(&namespace).join("moddedmc");
+        fs::create_dir_all(&directory)?;
+        let catalog = br#"{"noise":["minecraft:block.stone.hit"]}"#;
+        fs::write(&file, catalog)?;
+        add_asset_root(root.clone());
+        let mut pack = Pack::default();
+        let result = pack.namespace_assets(
+            &[],
+            &[ItemAssets {
+                id: format!("{namespace}:machine"),
+                model: "minecraft:item/paper".into(),
+            }],
+        );
+        ASSET_ROOTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|path| path != &root);
+        fs::remove_file(&file)?;
+        fs::remove_dir(directory)?;
+        fs::remove_dir(root.join("assets").join(&namespace))?;
+        fs::remove_dir(root.join("assets"))?;
+        fs::remove_dir(&root)?;
+        result?;
+        assert_eq!(
+            pack.files.get(&path).map(Vec::as_slice),
+            Some(catalog.as_slice())
+        );
         Ok(())
     }
 }

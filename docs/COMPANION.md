@@ -4,6 +4,22 @@ The companion is a required Fabric mod for joining moddedMC servers with loaded 
 
 The companion implements shared client capabilities. A pack supplies rig descriptors, assets and state for the mods installed on that server. The animated display descriptor below is the existing example. A creative item catalog or new control bindings would also use shared code and per-pack definitions. A feature that needs its own client code can use an optional add-on.
 
+## Pack-declared block sound volume
+
+A mod can supply `assets/<namespace>/moddedmc/sound_volumes.json`, an object
+mapping local control names to arrays of fully qualified sound IDs, for example
+`{"machine_noise":["example:machine.loop"]}`. The companion loads the active
+resource packs on resource reload. Each control is namespaced by its catalog.
+In the client's `config/moddedmc-sound-volumes.properties`, set
+`example\:machine_noise=0.4` (escape the colon for Java properties syntax).
+Reload resources to apply changes. Values must be finite and between 0 and 1;
+missing or invalid settings use 1. The setting replaces the packet volume
+before vanilla sound mixing and only affects the Blocks category on negotiated
+connections. Both positional and entity-attached packets are covered. Duplicate
+sound IDs within one catalog invalidate that catalog; if different namespaces
+declare the same sound, the lexically first catalog wins. Pack authors should
+avoid overlapping sound IDs across mods.
+
 For Saint's Dragons, the server runs the Rust `.mmc` and players use our 26.3 companion. The upstream 0.9.88 Fabric JAR targets Minecraft 1.20.1 and expects its Java-side registries and networking.
 
 ## Install

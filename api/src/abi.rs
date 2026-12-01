@@ -302,6 +302,7 @@ pub const COMMAND_ENTITY: u32 = 3;
 pub const COMMAND_ENTITIES: u32 = 4;
 pub const COMMAND_PLAYER: u32 = 5;
 pub const COMMAND_PLAYERS: u32 = 6;
+pub const COMMAND_FLOAT: u32 = 7;
 
 pub type CommandEntityVisit = unsafe extern "C" fn(*mut c_void, WorldRef, EntityRef, Str);
 
@@ -318,6 +319,14 @@ pub struct CommandNode {
     /// Executable nodes call ModApi::command with tag.
     pub executable: bool,
     pub tag: u64,
+}
+
+/// Extended command node; the original CommandNode layout remains frozen.
+#[repr(C)]
+pub struct CommandBranch {
+    pub node: CommandNode,
+    /// Minimum operator level for this branch, in addition to its ancestors.
+    pub op_level: u8,
 }
 
 #[repr(C)]
@@ -354,6 +363,16 @@ pub struct CommandsV1 {
         visit: CommandEntityVisit,
     ) -> bool,
     pub failure: unsafe extern "C" fn(source: *const c_void, message: Str),
+    /// Register branches with independent permission levels and float bounds (IEEE f32 bits).
+    pub add_branches: unsafe extern "C" fn(
+        reg: Reg,
+        name: Str,
+        description: Str,
+        op_level: u8,
+        nodes: *const CommandBranch,
+        count: usize,
+    ) -> i32,
+    pub float: unsafe extern "C" fn(source: *const c_void, name: Str, out: *mut f32) -> bool,
 }
 
 pub type StopCallback = unsafe extern "C" fn();
@@ -485,7 +504,9 @@ mod layout {
         assert_eq!(offset_of!(CommandsV1, select), 40);
         assert_eq!(offset_of!(CommandsV1, online_player), 48);
         assert_eq!(offset_of!(CommandsV1, failure), 56);
-        assert!(size_of::<CommandsV1>() >= 64);
+        assert_eq!(offset_of!(CommandsV1, add_branches), 64);
+        assert_eq!(offset_of!(CommandsV1, float), 72);
+        assert!(size_of::<CommandsV1>() >= 80);
 
         assert_eq!(offset_of!(LifecycleV1, size), 0);
         assert_eq!(offset_of!(LifecycleV1, on_stopping), 8);
@@ -529,6 +550,10 @@ mod layout {
         assert_eq!(
             offset_of!(MobStorageV1Transfer, transfer),
             size_of::<MobStorageV1>()
+        );
+        assert_eq!(
+            offset_of!(MobStorageV1Lookup, lookup),
+            size_of::<MobStorageV1Transfer>()
         );
         assert_eq!(offset_of!(BlockWorldV1, size), 0);
         assert_eq!(offset_of!(BlockWorldV1, read), 8);
@@ -592,7 +617,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, on_damage_rejected), 584);
         assert_eq!(offset_of!(EntitiesV1, perception_state), 592);
         assert_eq!(offset_of!(EntitiesV1, water_contact), 600);
-        assert_eq!(size_of::<EntitiesV1>(), 608);
+        assert_eq!(offset_of!(EntitiesV1, on_item_loss), 608);
+        assert_eq!(size_of::<EntitiesV1>(), 616);
         assert_eq!(offset_of!(PlayerFallState, movement), 8);
         assert_eq!(size_of::<PlayerFallState>(), 32);
         assert_eq!(offset_of!(InteractionV1, on_vanilla_use_on_block), 104);
@@ -603,6 +629,11 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_pre_use_on_block), 208);
         assert_eq!(offset_of!(InteractionV1, on_player_destroyed), 216);
         assert_eq!(offset_of!(InteractionV1, on_use_actor), 224);
+        assert_eq!(size_of::<NativeEntitiesV1>(), 40);
+        assert_eq!(size_of::<NativeEntitiesV1Visual>(), 56);
+        assert_eq!(offset_of!(NativeEntitiesV1Seats, configure_seats), 56);
+        assert_eq!(offset_of!(NativeEntitiesV1Seats, clicked_hit), 96);
+        assert_eq!(size_of::<NativeEntitiesV1Seats>(), 104);
         assert_eq!(size_of::<ShapeBox>(), 12);
 
         assert_eq!(offset_of!(CommandNode, name), 0);
@@ -613,6 +644,9 @@ mod layout {
         assert_eq!(offset_of!(CommandNode, executable), 32);
         assert_eq!(offset_of!(CommandNode, tag), 40);
         assert_eq!(size_of::<CommandNode>(), 48);
+        assert_eq!(offset_of!(CommandBranch, node), 0);
+        assert_eq!(offset_of!(CommandBranch, op_level), 48);
+        assert_eq!(size_of::<CommandBranch>(), 56);
     }
 
     #[test]
@@ -713,6 +747,135 @@ pub struct StateDefinition {
 pub struct CollisionBox {
     pub min: [f64; 3],
     pub max: [f64; 3],
+}
+
+pub const LOADED_VOLUME: &str = "moddedmc:loaded_volume";
+
+/// Water in a world-space box, together with native block collision.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct LoadedVolumeResult {
+    pub blocked: bool,
+    /// Intersecting water volume in cubic blocks (waterlogged cells included).
+    pub water_volume: f64,
+    /// Highest intersecting water surface, meaningful only if water_volume > 0.
+    pub water_surface: f64,
+}
+
+#[repr(C)]
+pub struct LoadedVolumeV1 {
+    pub size: usize,
+    /// Absolute world-space bounds, unlike a block-relative CollisionBox.
+    /// False for unavailable terrain, invalid bounds or unknown excluded blocks.
+    pub inspect: unsafe extern "C" fn(
+        WorldRef,
+        CollisionBox,
+        ignored_blocks: *const Str,
+        ignored_count: usize,
+        out: *mut LoadedVolumeResult,
+    ) -> bool,
+}
+
+/// Version 2 retains the axis-aligned query and adds a yaw-rotated cuboid.
+#[repr(C)]
+pub struct LoadedVolumeV2 {
+    pub size: usize,
+    pub inspect: unsafe extern "C" fn(
+        WorldRef,
+        CollisionBox,
+        ignored_blocks: *const Str,
+        ignored_count: usize,
+        out: *mut LoadedVolumeResult,
+    ) -> bool,
+    /// Rotate around the box's vertical center axis, in degrees.
+    pub inspect_rotated: unsafe extern "C" fn(
+        WorldRef,
+        CollisionBox,
+        yaw_degrees: f64,
+        ignored_blocks: *const Str,
+        ignored_count: usize,
+        out: *mut LoadedVolumeResult,
+    ) -> bool,
+}
+
+pub const VOLUME_CONTACTS: &str = "moddedmc:volume_contacts";
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct VolumeCell {
+    pub pos: Pos,
+    pub state: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RotatedBox {
+    pub bounds: CollisionBox,
+    pub yaw_degrees: f64,
+}
+
+#[repr(C)]
+pub struct VolumeContactsV1 {
+    pub size: usize,
+    /// Matching block cells, including blocks without collision shapes.
+    /// Returns the total count, or usize::MAX for unavailable/invalid input.
+    pub blocks: unsafe extern "C" fn(
+        WorldRef,
+        RotatedBox,
+        blocks: *const Str,
+        block_count: usize,
+        out: *mut VolumeCell,
+        capacity: usize,
+    ) -> usize,
+    /// Loaded live non-spectator entities intersecting the cuboid's native
+    /// physical boxes, except the given ID. Same count/failure convention.
+    pub entities: unsafe extern "C" fn(
+        WorldRef,
+        RotatedBox,
+        except: i32,
+        out: *mut i32,
+        capacity: usize,
+    ) -> usize,
+}
+
+pub const LOADED_CELL_REPLACE: &str = "moddedmc:loaded_cell_replace";
+
+#[repr(C)]
+pub struct LoadedCellReplaceV1 {
+    pub size: usize,
+    /// Atomically replace a loaded cell only if the observed state still matches.
+    /// Runs normal block replacement and neighbor notifications, without mining loot.
+    pub replace: unsafe extern "C" fn(WorldRef, VolumeCell, next_state: u32) -> bool,
+}
+
+pub const ACTOR_LEASHES: &str = "moddedmc:actor_leashes";
+pub const LEASH_NONE: i32 = 0;
+pub const LEASH_EXPIRED: i32 = -1;
+pub const LEASH_INVALID: i32 = -2;
+
+#[repr(C)]
+pub struct ActorLeashesV1 {
+    pub size: usize,
+    /// Positive holder entity ID, or one of LEASH_*.
+    pub holder: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Attach when unbound or transfer from the exact observed holder.
+    pub attach: unsafe extern "C" fn(EntityRef, expected: i32, holder: i32) -> bool,
+    /// Attach to an existing or new knot on a loaded fence.
+    pub attach_fence: unsafe extern "C" fn(EntityRef, expected: i32, Pos) -> bool,
+    /// Detach only the observed holder (including LEASH_EXPIRED).
+    pub detach: unsafe extern "C" fn(EntityRef, expected: i32, drop_lead: bool) -> bool,
+}
+
+pub const ACTOR_CONTROLS: &str = "moddedmc:actor_controls";
+
+#[repr(C)]
+pub struct ActorControlsV1 {
+    pub size: usize,
+    /// Submit PLAYER_INPUT_* bits for a living, non-player direct rider.
+    /// Valid through the next world tick.
+    pub submit: unsafe extern "C" fn(actor: EntityRef, rider: EntityRef, keys: i32) -> bool,
+    /// Read current keys of a direct rider. -1 means invalid or no fresh input.
+    pub input: unsafe extern "C" fn(actor: EntityRef, rider: EntityRef) -> i32,
 }
 
 #[repr(C)]
@@ -1026,6 +1189,12 @@ pub struct BlockWorldV1 {
         tag: Str,
         out: *mut OutlineHit,
     ) -> bool,
+    /// Packed 0xRRGGBB water color of the loaded biome; -1 if unavailable.
+    pub biome_water_color: unsafe extern "C" fn(world: WorldRef, pos: Pos) -> i32,
+    /// Normal resistance, owner attribution and MOB explosion gamerules.
+    pub mob_explosion_from: unsafe extern "C" fn(WorldRef, EntityRef, Vec3, f32, bool) -> bool,
+    /// Run native bonemeal behavior on a loaded block matching the expected state.
+    pub bonemeal: unsafe extern "C" fn(WorldRef, Pos, u32) -> bool,
 }
 
 /// Result of a filtered outline trace, including the endpoint on a miss.
@@ -1123,7 +1292,19 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, tnt_explosion), 416);
         assert_eq!(offset_of!(BlockWorldV1, fall_block), 424);
         assert_eq!(offset_of!(BlockWorldV1, filtered_outline), 432);
-        assert_eq!(size_of::<BlockWorldV1>(), 440);
+        assert_eq!(offset_of!(BlockWorldV1, biome_water_color), 440);
+        assert_eq!(
+            offset_of!(BlockWorldV1, mob_explosion_from),
+            offset_of!(BlockWorldV1, biome_water_color) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(BlockWorldV1, bonemeal),
+            offset_of!(BlockWorldV1, mob_explosion_from) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<BlockWorldV1>(),
+            offset_of!(BlockWorldV1, bonemeal) + size_of::<usize>()
+        );
         assert_eq!(size_of::<OutlineHit>(), 40);
         assert_eq!(size_of::<BlockMovementProperties>(), 3);
         assert_eq!(size_of::<WeatherState>(), 16);
@@ -1474,6 +1655,8 @@ pub struct EntitiesV1 {
     /// Native body water contact (bit 0), underwater including eye immersion (bit 1),
     /// and body lava contact (bit 2). Negative for an invalid entity.
     pub water_contact: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Veto native item damage, age despawn or void removal before mutation.
+    pub on_item_loss: unsafe extern "C" fn(Reg, ItemLossFn) -> i32,
 }
 
 #[repr(C)]
@@ -1502,6 +1685,8 @@ pub type DamageRejectedFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);
 
 /// Saved stack NBT, and the damage-type registry key or "despawn".
 pub type ItemDestroyedFn = unsafe extern "C" fn(WorldRef, Str, Str);
+/// Saved stack NBT and a damage registry key, "despawn" or "void". True vetoes.
+pub type ItemLossFn = unsafe extern "C" fn(WorldRef, Str, Str) -> bool;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -1976,6 +2161,18 @@ pub struct EffectsV1 {
     pub emit_game_event: unsafe extern "C" fn(WorldRef, Str, Vec3, i32) -> bool,
     /// Replace a staged mob's ambient, hurt, death and step sounds. Empty keys suppress.
     pub mob_sounds: unsafe extern "C" fn(Reg, Str, Str, Str, Str, Str) -> i32,
+    /// A positional sound packet delivered only to the named live player.
+    pub play_player_sound: unsafe extern "C" fn(EntityRef, Vec3, Str, u8, f32, f32) -> bool,
+    /// Native mob explosion; source is a loaded entity ID or -1.
+    pub mob_explosion: unsafe extern "C" fn(WorldRef, Vec3, f32, bool, i32) -> bool,
+    /// Native scoreboard friendly-fire admission for two loaded entities.
+    pub teams_allow_damage: unsafe extern "C" fn(WorldRef, i32, i32) -> bool,
+    /// Test owner/vehicle clearance of an expanded projectile sweep.
+    pub projectile_left_owner: unsafe extern "C" fn(WorldRef, i32, Vec3, Vec3) -> bool,
+    /// True when the target may be hit given native collision and owner-group rules.
+    pub projectile_can_hit: unsafe extern "C" fn(WorldRef, i32, i32, bool) -> bool,
+    /// Native fire placement or lighting of a fixture at a loaded position.
+    pub ignite_at: unsafe extern "C" fn(WorldRef, Pos, f32) -> bool,
 }
 
 #[repr(C)]
@@ -2048,7 +2245,30 @@ fn effects_v1_layout() {
     assert_eq!(offset_of!(EffectsV1, effect_instance), 248);
     assert_eq!(offset_of!(EffectsV1, emit_game_event), 256);
     assert_eq!(offset_of!(EffectsV1, mob_sounds), 264);
-    assert_eq!(size_of::<EffectsV1>(), 272);
+    assert_eq!(
+        offset_of!(EffectsV1, play_player_sound),
+        offset_of!(EffectsV1, mob_sounds) + size_of::<usize>()
+    );
+    let pointer = size_of::<usize>();
+    let projectile_prefix = offset_of!(EffectsV1, play_player_sound) + pointer;
+    assert_eq!(offset_of!(EffectsV1, mob_explosion), projectile_prefix);
+    assert_eq!(
+        offset_of!(EffectsV1, teams_allow_damage),
+        projectile_prefix + pointer
+    );
+    assert_eq!(
+        offset_of!(EffectsV1, projectile_left_owner),
+        projectile_prefix + 2 * pointer
+    );
+    assert_eq!(
+        offset_of!(EffectsV1, projectile_can_hit),
+        projectile_prefix + 3 * pointer
+    );
+    assert_eq!(
+        offset_of!(EffectsV1, ignite_at),
+        projectile_prefix + 4 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 5 * pointer);
     assert_eq!(size_of::<EffectInstance>(), 8);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);
@@ -2113,6 +2333,44 @@ pub struct ItemStacksV1Damage {
     pub damage: unsafe extern "C" fn(Str, i32, Sink) -> bool,
 }
 
+/// Read-only native stack and player predicates for inventory automation.
+pub const ITEM_INSPECTION: &str = "moddedmc:item_inspection";
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct FoodInfo {
+    pub nutrition: i32,
+    pub saturation: f32,
+    pub always_edible: bool,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct HungerInfo {
+    pub food: u8,
+    pub saturation: f32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ToolInfo {
+    pub speed: f32,
+    pub correct_for_drops: bool,
+    pub requires_correct_tool: bool,
+}
+
+pub type PotionEffectVisitor = unsafe extern "C" fn(*mut c_void, Str, i32, u8);
+
+#[repr(C)]
+pub struct ItemInspectionV1 {
+    pub size: usize,
+    pub food: unsafe extern "C" fn(Str, *mut FoodInfo) -> bool,
+    pub hunger: unsafe extern "C" fn(EntityRef, *mut HungerInfo) -> bool,
+    pub tool: unsafe extern "C" fn(Str, u32, *mut ToolInfo) -> bool,
+    /// Effective base potion plus custom effects in native order, unscaled.
+    pub potion_effects: unsafe extern "C" fn(Str, *mut c_void, PotionEffectVisitor) -> bool,
+}
+
 #[repr(C)]
 pub struct ItemStacksV1Portable {
     pub base: ItemStacksV1Damage,
@@ -2128,6 +2386,16 @@ pub struct ItemStacksV1Pickup {
     pub thrower: unsafe extern "C" fn(EntityRef, *mut [u8; 16]) -> bool,
     /// Atomically take one item if the entity still holds the expected saved stack.
     pub take_one: unsafe extern "C" fn(EntityRef, Str, Sink) -> bool,
+}
+
+#[repr(C)]
+pub struct ItemStacksV1Match {
+    pub base: ItemStacksV1Pickup,
+    /// Compare effective component maps; optionally compare damage values too.
+    /// Returns -1 for invalid stacks, 0 for different, 1 for equal.
+    pub match_components: unsafe extern "C" fn(Str, Str, bool, bool) -> i32,
+    /// Current item tag membership; -1 for an invalid stack.
+    pub in_tag: unsafe extern "C" fn(Str, Str) -> i32,
 }
 
 #[repr(C)]
@@ -2247,7 +2515,29 @@ pub struct CraftingV1 {
         addition: Str,
         out: Sink,
     ) -> bool,
+    /// Native cooking recipe: kind 0 smelting, 1 smoking, 2 blasting.
+    /// Sink keys: 0 result NBT, 1 recipe ID, 2 LE u32 ticks, 3 LE f32 XP.
+    pub cooking_recipe: unsafe extern "C" fn(WorldRef, u8, Str, Sink) -> bool,
+    /// Native fuel duration for the same cooking kind; key 0 is the remainder.
+    pub cooking_fuel: unsafe extern "C" fn(u8, Str, Sink) -> u32,
+    /// Native anvil preview or paid transaction. Empty addition means no second input.
+    /// When rename is false, preserve the input name. Otherwise name may be empty to clear it.
+    /// The callback receives result, level cost, and both consumed counts. With pay=true,
+    /// a true callback commits the caller's record and the host debits the player's levels.
+    pub anvil: unsafe extern "C" fn(
+        PlayerRef,
+        Str,
+        Str,
+        bool,
+        Str,
+        bool,
+        *mut c_void,
+        AnvilCommitFn,
+    ) -> bool,
 }
+
+/// Called synchronously at most once. False must leave the caller's record unchanged.
+pub type AnvilCommitFn = unsafe extern "C" fn(*mut c_void, Str, i32, u8, u8) -> bool;
 
 /// Finishes a matched crafting recipe like a Java recipe overriding `assemble` and
 /// `getRemainingItems`. `grid` holds `count` saved stacks in slot order (empty for an
@@ -2406,7 +2696,8 @@ pub struct ContainerTransferV1 {
 pub const PLAYER_ITEM_TRANSACTION: &str = "moddedmc:player_item_transaction";
 
 /// A physical player inventory slot, with full saved stack NBT on either
-/// side. Empty bytes denote an empty slot. Slots 0..=35 and 40 only.
+/// side. Empty bytes denote an empty slot. Armor slots 36..=39 require
+/// compare_equipped.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct PlayerSlotEdit {
@@ -2439,9 +2730,69 @@ pub struct PlayerItemTransactionV1 {
         count: usize,
         entity: *const ContentEntityEdit,
     ) -> bool,
+    /// As compare, with physical armor slots 36..=39 also supported.
+    pub compare_equipped: unsafe extern "C" fn(
+        world: WorldRef,
+        player: EntityRef,
+        slots: *const PlayerSlotEdit,
+        count: usize,
+        entity: *const ContentEntityEdit,
+    ) -> bool,
 }
 
 pub const ATOMIC_GIVE: &str = "moddedmc:atomic_give";
+
+pub const ACTOR_TRANSACTION: &str = "moddedmc:actor_transaction";
+
+/// One exact saved compound edit. Empty expected/replacement denotes absence.
+#[repr(C)]
+pub struct ActorDataEdit {
+    pub key: Str,
+    pub expected: Str,
+    pub replacement: Str,
+}
+
+/// Optional opaque native actor payload edit; empty is a valid payload.
+#[repr(C)]
+pub struct ActorPayloadEdit {
+    pub expected: Str,
+    pub replacement: Str,
+}
+
+#[repr(C)]
+pub struct ActorTransactionV1 {
+    pub size: usize,
+    /// Live CAS over one actor, its named compounds, and optional player slots.
+    pub compare: unsafe extern "C" fn(
+        world: WorldRef,
+        actor: EntityRef,
+        uuid: *const [u8; 16],
+        player: EntityRef,
+        slots: *const PlayerSlotEdit,
+        slot_count: usize,
+        payload: *const ActorPayloadEdit,
+        data: *const ActorDataEdit,
+        data_count: usize,
+    ) -> bool,
+}
+
+#[repr(C)]
+pub struct ActorTransactionV2 {
+    pub size: usize,
+    /// Live CAS over the actor, optional player slots and optional custom block entity.
+    pub compare: unsafe extern "C" fn(
+        world: WorldRef,
+        actor: EntityRef,
+        uuid: *const [u8; 16],
+        player: EntityRef,
+        slots: *const PlayerSlotEdit,
+        slot_count: usize,
+        payload: *const ActorPayloadEdit,
+        data: *const ActorDataEdit,
+        data_count: usize,
+        block: *const ContentEntityEdit,
+    ) -> bool,
+}
 
 #[repr(C)]
 pub struct AtomicGiveV1 {
@@ -2755,7 +3106,7 @@ pub struct MobsV1 {
     ) -> i32,
     /// Replace the transient wire power contribution of a living source.
     pub power_beam_wires: unsafe extern "C" fn(WorldRef, EntityRef, *const Pos, usize) -> bool,
-    /// Replace the transient, origin-relative multipart melee bounds for a living mob.
+    /// Replace the transient, origin-relative multipart bounds for a managed mob or damageable actor.
     pub set_multipart_regions:
         unsafe extern "C" fn(EntityRef, *const MultipartRegion, usize) -> bool,
     /// Register a successful natural/chunk-generation spawn callback for this kind.
@@ -2802,6 +3153,29 @@ pub struct MobsV1 {
     pub set_egg_lay_table: unsafe extern "C" fn(Reg, Str, Str) -> i32,
     /// Initialize a successfully bred logical offspring before it enters the world.
     pub on_bred: unsafe extern "C" fn(Reg, Str, MobBredFn) -> i32,
+    /// Sweep a controlled projectile against living targets and opted-in actors.
+    /// Returns -1 invalid, 0 miss, 1 block/border, 2 entity; optionally dispatch
+    /// native block impact and ProjectileLand without carrier on_hit.
+    pub step_controlled_projectile_contact: unsafe extern "C" fn(
+        EntityRef,
+        Vec3,
+        *const c_void,
+        ProjectileFilter,
+        bool,
+        *mut ControlledProjectileContact,
+    ) -> i32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ControlledProjectileContact {
+    pub position: Vec3,
+    pub target: i32,
+    /// Zero-based index in the published multipart regions, or -1.
+    pub region: i32,
+    pub damage_multiplier: f32,
+    pub block: Pos,
+    pub world_border: bool,
 }
 
 #[repr(C)]
@@ -2844,7 +3218,8 @@ pub mod spawn_location {
 pub struct SpawnDefinition {
     /// A mob type the mod registered.
     pub kind: Str,
-    /// A biome id, or `#` and a biome tag.
+    /// A biome id or `#tag`; expressions use `|` for alternatives, `&` for
+    /// intersections and `!` for excluded terms.
     pub biomes: Str,
     /// Vanilla `MobCategory` name, such as `creature` or `water_ambient`. The carrier's own
     /// category decides the mob cap it counts against.
@@ -2916,6 +3291,14 @@ pub struct MobStorageV1Transfer {
     /// Transfer a live registered mob to a loaded destination, preserving its UUID and NBT.
     /// Returns the new entity ID; failure leaves the original in place.
     pub transfer: unsafe extern "C" fn(EntityRef, WorldRef, Vec3) -> i32,
+}
+
+#[repr(C)]
+pub struct MobStorageV1Lookup {
+    pub base: MobStorageV1Transfer,
+    /// -1 unknown/ambiguous, 0 absent, 1 live, 2 dormant. For 1 and 2,
+    /// writes chunk coordinates and a save-relative dimension path to the sink.
+    pub lookup: unsafe extern "C" fn(WorldRef, *const [u8; 16], *mut [i32; 2], Sink) -> i32,
 }
 
 pub const FISH_BUCKETS: &str = "moddedmc:fish_buckets";
@@ -3141,7 +3524,17 @@ mod mobs_layout {
         assert_eq!(offset_of!(MobsV1, feed_breeding), 488);
         assert_eq!(offset_of!(MobsV1, set_egg_lay_table), 496);
         assert_eq!(offset_of!(MobsV1, on_bred), 504);
-        assert_eq!(size_of::<MobsV1>(), 512);
+        assert_eq!(
+            offset_of!(MobsV1, step_controlled_projectile_contact),
+            offset_of!(MobsV1, on_bred) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, step_controlled_projectile_contact) + size_of::<usize>()
+        );
+        assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
+        assert_eq!(offset_of!(ControlledProjectileContact, block), 36);
+        assert_eq!(size_of::<ControlledProjectileContact>(), 56);
         assert_eq!(offset_of!(SpawnDefinition, weight), 48);
         assert_eq!(size_of::<SpawnDefinition>(), 64);
         assert_eq!(offset_of!(SpawnCheck, biome), 32);
@@ -3428,9 +3821,75 @@ pub struct NativeEntitiesV1Visual {
     pub show_sleeping: unsafe extern "C" fn(EntityRef, *const NativeEntityVisual) -> bool,
 }
 
+#[repr(C)]
+pub struct NativeEntitiesV1Seats {
+    pub visual: NativeEntitiesV1Visual,
+    /// Configure local passenger offsets and ordered safe dismount candidates.
+    pub configure_seats:
+        unsafe extern "C" fn(EntityRef, *const Vec3, usize, *const Vec3, usize) -> bool,
+    /// Mount the rider in a specific vacant seat.
+    pub mount_seat: unsafe extern "C" fn(EntityRef, EntityRef, usize, bool) -> bool,
+    /// Assigned seat index, or -1 if the entity is not a seated passenger.
+    pub passenger_seat: unsafe extern "C" fn(EntityRef, i32) -> i32,
+    /// Move a mounted passenger to a vacant seat.
+    pub switch_seat: unsafe extern "C" fn(EntityRef, i32, usize) -> bool,
+    /// Set exact local dismount points by seat index, or clear them with an empty slice.
+    pub seat_dismounts: unsafe extern "C" fn(EntityRef, *const Vec3, usize) -> bool,
+    /// Exact entity-relative hit in world axes, available only during the use callback.
+    pub clicked_hit: unsafe extern "C" fn(EntityRef, *mut Vec3) -> bool,
+}
+
+/// Borrowed damage event for an opt-in nonliving actor. Source, cause and
+/// position are independently optional. The message id is the native damage
+/// type's death-message identifier (not necessarily a registry key).
+#[repr(C)]
+pub struct NativeEntityDamage {
+    pub world: WorldRef,
+    pub entity: EntityRef,
+    pub source: EntityRef,
+    pub cause: EntityRef,
+    pub position: *const Vec3,
+    pub amount: f32,
+    pub message_id: Str,
+}
+
+pub type NativeEntityDamageFn = unsafe extern "C" fn(*const NativeEntityDamage) -> bool;
+
+#[repr(C)]
+pub struct NativeEntitiesV1Combat {
+    pub base: NativeEntitiesV1Seats,
+    pub on_damage: unsafe extern "C" fn(Reg, NativeEntityDamageFn) -> i32,
+}
+
+#[test]
+#[cfg(target_pointer_width = "64")]
+fn native_actor_combat_preserves_original_table_prefix() {
+    use std::mem::{offset_of, size_of};
+    assert_eq!(size_of::<NativeEntitiesV1>(), 40);
+    assert_eq!(offset_of!(NativeEntitiesV1Visual, base), 0);
+    assert_eq!(offset_of!(NativeEntitiesV1Visual, player_profile), 40);
+    assert_eq!(offset_of!(NativeEntitiesV1Visual, show_sleeping), 48);
+    assert_eq!(offset_of!(NativeEntitiesV1Combat, base), 0);
+    assert_eq!(
+        offset_of!(NativeEntitiesV1Combat, on_damage),
+        size_of::<NativeEntitiesV1Seats>()
+    );
+    assert_eq!(
+        size_of::<NativeEntitiesV1Combat>(),
+        offset_of!(NativeEntitiesV1Combat, on_damage) + size_of::<usize>()
+    );
+    assert_eq!(offset_of!(NativeEntityDamage, amount), 40);
+    assert_eq!(offset_of!(NativeEntityDamage, message_id), 48);
+    assert_eq!(size_of::<NativeEntityDamage>(), 64);
+}
+
 pub const INVENTORY_MENU: &str = "moddedmc:inventory_menu";
 pub const MENU_TAKE: u8 = 1;
 pub const MENU_INSERT: u8 = 2;
+/// Managed-only slots that retain their occupied seed when extracted.
+pub const MENU_INFINITE: u8 = 4;
+/// Like MENU_INFINITE, but only a gamemaster may seed an empty slot.
+pub const MENU_INFINITE_ADMIN: u8 = 8;
 pub const MENU_ANY_SLOT: u8 = u8::MAX;
 
 #[repr(C)]
@@ -3611,11 +4070,18 @@ pub struct InventoryMenuV1Wide {
     pub mutate_wide: unsafe extern "C" fn(*const InventoryMenuMutation, *const u32) -> bool,
 }
 
+#[repr(C)]
+pub struct InventoryMenuV1Infinity {
+    pub base: InventoryMenuV1Wide,
+    /// Live gamemaster permission, for admin-only inventory configuration.
+    pub gamemaster: unsafe extern "C" fn(PlayerRef) -> bool,
+}
+
 /// Pure candidate-specific logical capacity. Zero means native maximum.
 pub type InventoryMenuCapacity = unsafe extern "C" fn(Str, u8, Str, u32) -> u32;
 #[repr(C)]
 pub struct InventoryMenuV1Capacity {
-    pub base: InventoryMenuV1Wide,
+    pub base: InventoryMenuV1Infinity,
     pub open_capacity: unsafe extern "C" fn(
         *const InventoryMenuManagedOpen,
         *const u32,
@@ -3662,10 +4128,21 @@ fn inventory_menu_v1_managed_layout() {
     assert_eq!(offset_of!(InventoryMenuV1Wide, open_wide), 128);
     assert_eq!(offset_of!(InventoryMenuV1Wide, mutate_wide), 136);
     assert_eq!(size_of::<InventoryMenuV1Wide>(), 144);
-    assert_eq!(offset_of!(InventoryMenuV1Capacity, open_capacity), 144);
-    assert_eq!(size_of::<InventoryMenuV1Capacity>(), 152);
-    assert_eq!(offset_of!(InventoryMenuV1Conversion, open_conversion), 152);
-    assert_eq!(size_of::<InventoryMenuV1Conversion>(), 160);
+    assert_eq!(
+        offset_of!(InventoryMenuV1Infinity, gamemaster),
+        size_of::<InventoryMenuV1Wide>()
+    );
+    assert_eq!(size_of::<InventoryMenuV1Infinity>(), 152);
+    assert_eq!(
+        offset_of!(InventoryMenuV1Capacity, open_capacity),
+        size_of::<InventoryMenuV1Infinity>()
+    );
+    assert_eq!(size_of::<InventoryMenuV1Capacity>(), 160);
+    assert_eq!(
+        offset_of!(InventoryMenuV1Conversion, open_conversion),
+        size_of::<InventoryMenuV1Capacity>()
+    );
+    assert_eq!(size_of::<InventoryMenuV1Conversion>(), 168);
     assert_eq!(
         offset_of!(InventoryMenuManagedChange, context),
         size_of::<InventoryMenuChange>()
@@ -3745,7 +4222,20 @@ pub struct ContainerLootV1 {
     pub register_pools: unsafe extern "C" fn(Reg, LootPoolsFn) -> i32,
     /// Register a pool supplier receiving the actual loot roll's tool and luck.
     pub register_context_pools: unsafe extern "C" fn(Reg, LootContextPoolsFn) -> i32,
+    /// Resolve the default block state associated with an item, or UNLOADED_STATE.
+    pub item_block_state: unsafe extern "C" fn(Str) -> u32,
+    /// Select an integer property on an explicit state, returning the maximum valid value.
+    pub integer_state: unsafe extern "C" fn(u32, Str, i32, *mut i32) -> u32,
+    /// Roll an explicit block state without placing or breaking a block; tool is saved stack NBT.
+    pub roll_block: unsafe extern "C" fn(WorldRef, Pos, u32, Str, i64, Sink) -> bool,
+    /// Roll a named table for an unspawned entity of the given type and damage type.
+    pub roll_entity: unsafe extern "C" fn(WorldRef, Pos, Str, Str, Str, i64, Sink) -> bool,
+    /// Register additive references to native loot tables; the sink key is
+    /// 1 to inherit parent modifiers, 0 for raw post-generation additions.
+    pub register_tables: unsafe extern "C" fn(Reg, LootAppendTablesFn) -> i32,
 }
+
+pub type LootAppendTablesFn = unsafe extern "C" fn(Str, Sink);
 
 #[repr(C)]
 #[derive(Clone, Copy)]

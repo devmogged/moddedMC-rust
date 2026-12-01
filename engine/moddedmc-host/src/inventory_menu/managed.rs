@@ -12,6 +12,18 @@ mod screen;
 use pumpkin_inventory::wide_stack::WideStack;
 use screen::{CapacityRule, ConversionRule, ManagedScreen, Route, Rule, State, View, WideState};
 
+fn decode_managed_access(value: u8) -> Option<(super::SlotAccess, u8)> {
+    let policy = value & (abi::MENU_INFINITE | abi::MENU_INFINITE_ADMIN);
+    if policy == (abi::MENU_INFINITE | abi::MENU_INFINITE_ADMIN) {
+        return None;
+    }
+    let access = decode_access(value & !policy)?;
+    if policy != 0 && !access.take {
+        return None;
+    }
+    Some((access, policy))
+}
+
 type WeakView = Weak<Mutex<Option<State>>>;
 static VIEWS: LazyLock<Mutex<HashMap<InventoryId, WeakView>>> = LazyLock::new(Mutex::default);
 
@@ -117,6 +129,7 @@ pub(super) unsafe extern "C" fn open_conversion(
     open_impl(raw, ptr::null(), limits, Some(capacity), Some(conversion))
 }
 
+#[expect(clippy::too_many_lines, reason = "one checked open transaction")]
 fn open_impl(
     raw: *const abi::InventoryMenuManagedOpen,
     limits: *const u8,
@@ -159,11 +172,11 @@ fn open_impl(
     }
     let id = (world.uuid, request.kind, request.inventory);
     // SAFETY: the validated count covers the borrowed access array.
-    let Some(access): Option<Vec<_>> =
+    let Some((access, policies)): Option<(Vec<_>, Vec<_>)> =
         (unsafe { std::slice::from_raw_parts(request.access, request.count) })
             .iter()
             .copied()
-            .map(decode_access)
+            .map(decode_managed_access)
             .collect()
     else {
         return false;
@@ -183,10 +196,11 @@ fn open_impl(
     } else {
         // SAFETY: one limit for each validated container slot, borrowed for this call.
         let limits = unsafe { std::slice::from_raw_parts(wide_limits, request.count) };
-        if limits
-            .iter()
-            .enumerate()
-            .any(|(i, &limit)| control_mask & (1 << i) != 0 && limit != 0)
+        if policies.iter().any(|&policy| policy != 0)
+            || limits
+                .iter()
+                .enumerate()
+                .any(|(i, &limit)| control_mask & (1 << i) != 0 && limit != 0)
         {
             return false;
         }
@@ -239,6 +253,7 @@ fn open_impl(
             *current = Some(State {
                 stacks,
                 access: access.clone(),
+                policies,
                 controls: control_mask,
                 wide,
             });
@@ -429,11 +444,11 @@ fn mutate_impl(raw: *const abi::InventoryMenuMutation, limits: *const u32) -> bo
         return false;
     };
     // SAFETY: validated arrays are borrowed for this call.
-    let Some(access): Option<Vec<_>> =
+    let Some((access, policies)): Option<(Vec<_>, Vec<_>)> =
         (unsafe { std::slice::from_raw_parts(raw.access, raw.count) })
             .iter()
             .copied()
-            .map(decode_access)
+            .map(decode_managed_access)
             .collect()
     else {
         return false;
@@ -457,6 +472,9 @@ fn mutate_impl(raw: *const abi::InventoryMenuMutation, limits: *const u32) -> bo
         };
         (stacks, None)
     } else {
+        if policies.iter().any(|&policy| policy != 0) {
+            return false;
+        }
         // SAFETY: one logical limit per validated slot.
         let limits = unsafe { std::slice::from_raw_parts(limits, raw.count) };
         let Some(wide) = decode_wide(descriptors, limits) else {
@@ -465,7 +483,7 @@ fn mutate_impl(raw: *const abi::InventoryMenuMutation, limits: *const u32) -> bo
         (wide.project(), Some(wide))
     };
     let view = view((world.uuid, raw.kind, raw.inventory));
-    apply_mutation(&view, stacks, access, wide, || {
+    apply_mutation(&view, stacks, access, policies, wide, || {
         // SAFETY: the mod supplies a synchronous guarded write with a live callback context.
         invoke_callback(|| unsafe { (raw.persist)(raw.persist_context) })
     })
@@ -475,6 +493,7 @@ fn apply_mutation(
     view: &View,
     stacks: Vec<ItemStack>,
     access: Vec<super::SlotAccess>,
+    policies: Vec<u8>,
     wide: Option<WideState>,
     persist: impl FnOnce() -> bool,
 ) -> bool {
@@ -503,10 +522,12 @@ fn apply_mutation(
         state.stacks = stacks;
         state.access = access;
         state.wide = wide;
+        state.policies = policies;
     }
     true
 }
 
+#[allow(clippy::too_many_arguments)] // Mirrors the managed-inventory callback ABI one-to-one.
 fn persist_managed(
     kind: Kind,
     callback: abi::InventoryMenuManagedCallback,
@@ -612,12 +633,12 @@ mod tests {
         use super::{WideStack, decode_wide, encode_wide};
         use moddedmc_api::abi::Str;
         use pumpkin_data::item::Item;
-        let Some(stack) = WideStack::new(&ItemStack::new(1, &Item::DIAMOND), 1024) else {
-            unreachable!()
-        };
-        let Some(encoded) = encode_wide(&[stack]) else {
-            unreachable!()
-        };
+        let stack = WideStack::new(&ItemStack::new(1, &Item::DIAMOND), 1024);
+        assert!(stack.is_some());
+        let Some(stack) = stack else { return };
+        let encoded = encode_wide(&[stack]);
+        assert!(encoded.is_some());
+        let Some(encoded) = encoded else { return };
         let descriptors = encoded
             .iter()
             .map(|bytes| bytes.as_deref().map_or(Str::EMPTY, Str::new))
@@ -640,6 +661,7 @@ mod tests {
         let view: View = Arc::new(Mutex::new(Some(State {
             stacks: vec![ItemStack::EMPTY.clone(); 9],
             access: vec![closed; 9],
+            policies: vec![0; 9],
             controls: 1 << 8,
             wide: None,
         })));
@@ -651,6 +673,7 @@ mod tests {
             &view,
             slots.clone(),
             permissions.clone(),
+            vec![0; 9],
             None,
             || false
         ));
@@ -663,10 +686,18 @@ mod tests {
             &view,
             slots.clone(),
             vec![open; 9],
+            vec![0; 9],
             None,
             || { false }
         ));
-        assert!(apply_mutation(&view, slots, permissions, None, || true));
+        assert!(apply_mutation(
+            &view,
+            slots,
+            permissions,
+            vec![0; 9],
+            None,
+            || true
+        ));
         assert!(
             lock(&witness)
                 .as_ref()
@@ -677,6 +708,7 @@ mod tests {
             &empty,
             vec![ItemStack::EMPTY.clone(); 9],
             vec![closed; 9],
+            vec![0; 9],
             None,
             || true
         ));

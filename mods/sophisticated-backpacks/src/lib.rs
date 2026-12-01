@@ -1,15 +1,25 @@
 //! Independent implementation of the observable backpack item behavior.
-use fastnbt::Value;
+pub mod dye;
+mod filters;
+mod jukebox;
+mod linked;
+mod loot;
+pub mod player_upgrades;
+mod processing;
+mod settings;
 mod stack_effects;
 mod tank;
+use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
     content::{self, World},
     crafting::{self, Finish, Finished},
+    effects::{self, Effects},
     entities::{self, Entities, EntitiesExtension, Entity},
     interaction::{self, InteractionExtension, UseItem, UseResult},
     inventory_menu::{
-        self, Access, Action, Control, Managed, ManagedChange, ManagedSlots, MenuKind, Validity,
+        self, Access, Action, Control, Infinity, Managed, ManagedChange, ManagedSlots, MenuKind,
+        Validity,
     },
     items::{self, Item},
     mobs::{self, Mobs, MobsExtension},
@@ -32,6 +42,32 @@ const UPGRADES: u8 = 3;
 const SELECTOR: u8 = 4;
 const RETURN_PARENT: u64 = 8;
 const OPEN_CHILD: u64 = 16;
+const FILTER_PAGE: u8 = 16;
+const GHOST: u64 = 100;
+const FILTER_MODE: u64 = 120;
+const FILTER_DIRECTION: u64 = 121;
+const FILTER_ENABLED: u64 = 122;
+const FILTER_PRIMARY: u64 = 123;
+const FILTER_DAMAGE: u64 = 124;
+const FILTER_COMPONENTS: u64 = 125;
+const FILTER_BLOCK_PICK: u64 = 126;
+const FILTER_TAG_ADD: u64 = 127;
+const FILTER_TAG_REMOVE: u64 = 128;
+const FILTER_ANY_TAG: u64 = 129;
+const FILTER_TARGET: u64 = 140;
+const MEMORY_PAGE: u8 = 24;
+const NOSORT_PAGE: u8 = 27;
+const MEMORY_TOGGLE: u64 = 220;
+const NOSORT_TOGGLE: u64 = 270;
+const MEMORY_COMPONENTS: u64 = 320;
+const SORT_COUNT: u64 = 321;
+const JUKEBOX_PAGE: u8 = 32;
+const JUKEBOX_PLAY: u64 = 90;
+const JUKEBOX_STOP: u64 = 91;
+const JUKEBOX_NEXT: u64 = 92;
+const JUKEBOX_PREVIOUS: u64 = 93;
+const JUKEBOX_SHUFFLE: u64 = 94;
+const JUKEBOX_REPEAT: u64 = 95;
 const TIER_RECIPES: &[&str] = &[
     "sophisticated-backpacks:copper_backpack",
     "sophisticated-backpacks:iron_backpack",
@@ -39,6 +75,7 @@ const TIER_RECIPES: &[&str] = &[
     "sophisticated-backpacks:gold_backpack",
     "sophisticated-backpacks:diamond_backpack",
 ];
+const NETHERITE_RECIPE: &str = "sophisticated-backpacks:netherite_backpack";
 // The core's next-tier recipes carry the source upgrade's component patch.
 // Entries are (recipe, input upgrade, output upgrade), without namespaces.
 const UPGRADE_TRANSITIONS: &[(&str, &str, &str)] = &[
@@ -219,6 +256,12 @@ struct Bag {
     tier: u8,
     items: Vec<Stack>,
     upgrades: Vec<Stack>,
+    #[serde(default)]
+    settings: settings::Settings,
+    #[serde(default)]
+    void_filter: Stack,
+    #[serde(default)]
+    cooking: processing::Cooking,
 }
 impl Bag {
     fn new(tier: u8) -> Self {
@@ -227,6 +270,9 @@ impl Bag {
             tier,
             items: vec![None; slots],
             upgrades: vec![None; upgrades],
+            settings: settings::Settings::default(),
+            void_filter: None,
+            cooking: processing::Cooking::default(),
         }
     }
     fn valid(&self) -> bool {
@@ -249,6 +295,9 @@ impl Bag {
     fn has_inception(&self) -> bool {
         self.upgrades.iter().flatten().any(|s| is_inception(s))
     }
+    fn infinity(&self) -> u8 {
+        infinity_mode(&self.upgrades)
+    }
     fn has_children(&self) -> bool {
         self.items
             .iter()
@@ -265,13 +314,8 @@ impl Bag {
             .filter_map(|raw| stack_bag(raw).map(|(id, _)| id))
     }
     fn count(&self, page: u8) -> usize {
-        if let Some(slot) = tank::index(page) {
-            self.upgrades
-                .get(slot)
-                .and_then(Option::as_deref)
-                .and_then(tank::Tank::decode)
-                .map_or(0, |_| 4)
-        } else if page == UPGRADES {
+        let page = if page == processing::PAGE { 0 } else { page };
+        if page == UPGRADES {
             self.upgrades.len()
         } else {
             self.items
@@ -281,41 +325,24 @@ impl Bag {
         }
     }
     fn page(&self, page: u8) -> Option<&[Stack]> {
-        if tank::index(page).is_some() {
-            None
-        } else if page == UPGRADES {
+        let page = if page == processing::PAGE { 0 } else { page };
+        if page == UPGRADES {
             Some(&self.upgrades)
         } else {
             let start = usize::from(page) * PAGE_SIZE;
             self.items.get(start..start + self.count(page))
         }
     }
-    fn view_page(&self, page: u8) -> Option<Vec<Stack>> {
-        if let Some(slot) = tank::index(page) {
-            let state = tank::Tank::decode(self.upgrades.get(slot)?.as_deref()?)?;
-            Some(state.slots.into())
-        } else {
-            self.page(page).map(<[Stack]>::to_vec)
-        }
-    }
     fn replace_page(&mut self, page: u8, slots: &[Stack]) -> bool {
+        let page = if page == processing::PAGE { 0 } else { page };
         if slots.len() != self.count(page) || slots.is_empty() {
             return false;
         }
-        if let Some(slot) = tank::index(page) {
-            let Some(raw) = self.upgrades.get(slot).and_then(Option::as_deref) else {
-                return false;
-            };
-            let Some(mut state) = tank::Tank::decode(raw) else {
-                return false;
-            };
-            state.slots.clone_from_slice(slots);
-            let Some(next) = state.encode(raw) else {
-                return false;
-            };
-            self.upgrades[slot] = Some(next);
-        } else if page == UPGRADES {
+        if page == UPGRADES {
             self.upgrades.clone_from_slice(slots);
+            if !processing::has_void(self) {
+                self.void_filter = None;
+            }
         } else {
             let start = usize::from(page) * PAGE_SIZE;
             self.items[start..start + slots.len()].clone_from_slice(slots);
@@ -327,21 +354,71 @@ impl Bag {
 struct Store {
     next: u64,
     bags: BTreeMap<u64, Bag>,
+    // The durable placement adapter publishes this ledger with the physical
+    // block/hand transition, never in a separate saved-data write.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    placed: BTreeMap<u64, PlacedCarrier>,
+    #[serde(default)]
+    groups: BTreeMap<u64, linked::Group>,
 }
+
+/// Retain the exact item stack, not just its storage id: the placed wrapper
+/// in the release owns the original component patch and returns it on pickup.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct PlacedCarrier {
+    dimension: String,
+    position: [i32; 3],
+    facing: HorizontalFacing,
+    waterlogged: bool,
+    stack: Vec<u8>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum HorizontalFacing {
+    North,
+    East,
+    South,
+    West,
+}
+
 impl Store {
     fn decode(bytes: &[u8]) -> Option<Self> {
         let mut store: Self = serde_json::from_slice(bytes).ok()?;
+        if !store.placements_valid() || !store.valid_groups() {
+            return None;
+        }
         // Persist the observed watermark with the next successful write, even
         // if that write extracts the last dangling carrier from storage.
         store.next = store.highest_observed_id();
         Some(store)
     }
+    fn placements_valid(&self) -> bool {
+        let mut positions = std::collections::HashSet::new();
+        self.placed.iter().all(|(&id, placement)| {
+            let Some((carrier_id, tier)) = single_bag(&placement.stack) else {
+                return false;
+            };
+            carrier_id == id
+                && !placement.dimension.is_empty()
+                && self
+                    .bags
+                    .get(&id)
+                    .is_some_and(|bag| bag.valid() && bag.tier == tier)
+                && !self.nested(id)
+                && positions.insert((placement.dimension.as_str(), placement.position))
+        })
+    }
     fn highest_observed_id(&self) -> u64 {
         let last = self.bags.last_key_value().map_or(0, |(&id, _)| id);
-        self.bags
-            .values()
-            .flat_map(Bag::references)
-            .fold(self.next.max(last), u64::max)
+        let placed = self.placed.last_key_value().map_or(0, |(&id, _)| id);
+        self.bags.values().flat_map(Bag::references).fold(
+            self.next
+                .max(last)
+                .max(placed)
+                .max(self.groups.last_key_value().map_or(0, |(&id, _)| id)),
+            u64::max,
+        )
     }
     fn next_id(&self) -> Option<u64> {
         self.highest_observed_id().checked_add(1)
@@ -367,6 +444,9 @@ impl Store {
         }
         if bag.tier > tier {
             return Some("Backpack tier is lower than its saved storage tier.");
+        }
+        if self.placed.contains_key(&id) {
+            return Some("Backpack storage belongs to a placed carrier.");
         }
         None
     }
@@ -427,9 +507,23 @@ impl Store {
         self.context_lockout(ctx).is_none()
     }
     fn context_lockout(&self, ctx: Context) -> Option<&'static str> {
-        let lockout = self.lockout(ctx.bag, ctx.tier, ctx.parent);
+        let (_, carrier_tier) = ctx.root();
+        let lockout = self.lockout(
+            ctx.bag,
+            if ctx.link.is_some() {
+                carrier_tier
+            } else {
+                ctx.tier
+            },
+            ctx.parent,
+        );
         lockout.or_else(|| {
-            (self.bags[&ctx.bag].tier != ctx.tier)
+            if self.group_view(ctx.bag, carrier_tier) != ctx.link
+                || (ctx.parent.is_some() && ctx.link.is_some())
+            {
+                return Some("Linked storage changed. Reopen the backpack.");
+            }
+            (self.bags[&self.canonical(ctx.bag)].tier != ctx.tier)
                 .then_some("Backpack storage tier changed. Reopen the backpack.")
         })
     }
@@ -486,18 +580,22 @@ impl Store {
         Ok((id, tier, parent, true))
     }
     fn valid_change(&self, ctx: Context, slots: &[Stack]) -> bool {
-        if ctx.selector_page().is_some() || !self.valid_context(ctx) {
+        if ctx.selector_page().is_some()
+            || ctx.filter_slot().is_some()
+            || ctx.settings_page().is_some()
+            || !self.valid_context(ctx)
+        {
             return false;
         }
-        let bag = &self.bags[&ctx.bag];
-        let Some(previous) = bag.view_page(ctx.page) else {
+        let bag = &self.bags[&self.canonical(ctx.bag)];
+        let Some(previous) = bag.page(ctx.page) else {
             return false;
         };
         if slots.len() != ctx.slots
             || previous.len() != slots.len()
             || slots
                 .iter()
-                .zip(&previous)
+                .zip(previous)
                 .enumerate()
                 .any(|(i, (new, old))| {
                     !same_stack(new, old)
@@ -508,14 +606,74 @@ impl Store {
         {
             return false;
         }
-        if tank::index(ctx.page).is_some() {
-            return true;
-        }
         if ctx.page == UPGRADES {
-            return valid_upgrades(&previous, slots)
+            if bag.cooking.busy() && !processing::same_cooking_upgrade(bag, slots) {
+                return false;
+            }
+            if !ctx.admin
+                && previous.iter().zip(slots).any(|(old, new)| {
+                    old.as_deref().is_some_and(admin_infinity) && !same_stack(old, new)
+                })
+            {
+                return false;
+            }
+            if bag.infinity() == 0
+                && infinity_mode(slots) != 0
+                && bag
+                    .items
+                    .iter()
+                    .flatten()
+                    .any(|raw| !processing::safe_stack(raw))
+            {
+                return false;
+            }
+            return valid_upgrades(previous, slots)
                 && (!bag.has_inception()
                     || slots.iter().flatten().any(|s| is_inception(s))
                     || !bag.has_children());
+        }
+        if let Some(host) = HOST.get() {
+            for (index, (new, old)) in slots.iter().zip(previous).enumerate() {
+                if same_stack(new, old) {
+                    continue;
+                }
+                let old_count = old.as_deref().and_then(stack_count).unwrap_or(0);
+                let new_count = new.as_deref().and_then(stack_count).unwrap_or(0);
+                let same = match (new, old) {
+                    (Some(a), Some(b)) => same_stack(&filters::ghost(a), &filters::ghost(b)),
+                    _ => false,
+                };
+                if let Some(raw) = new
+                    && (!same || new_count > old_count)
+                    && (!bag.settings.accepts(
+                        usize::from(ctx.storage_page()) * PAGE_SIZE + index,
+                        raw,
+                        &host.stacks,
+                    ) || !filters::io_allowed(
+                        &bag.upgrades,
+                        raw,
+                        true,
+                        &bag.items,
+                        &bag.settings,
+                        &host.stacks,
+                    ))
+                {
+                    return false;
+                }
+                if let Some(raw) = old
+                    && (!same || old_count > new_count)
+                    && !filters::io_allowed(
+                        &bag.upgrades,
+                        raw,
+                        false,
+                        &bag.items,
+                        &bag.settings,
+                        &host.stacks,
+                    )
+                {
+                    return false;
+                }
+            }
         }
         let mut proposed = bag.clone();
         if !proposed.replace_page(ctx.page, slots) {
@@ -543,6 +701,8 @@ impl Store {
             // distinct, backed by saved data, and not itself an Inception bag.
             if let Identity::Existing(child) = identity
                 && (child == ctx.bag
+                    || self.placed.contains_key(&child)
+                    || self.group_view(child, child_tier).is_some()
                     || proposed.items.iter().enumerate().any(|(other, raw)| {
                         other != index
                             && raw
@@ -600,13 +760,32 @@ struct Context {
     menu: u64,
     slots: usize,
     inception: bool,
+    #[serde(default)]
+    infinity: u8,
+    #[serde(default)]
+    admin: bool,
     parent: Option<Parent>,
+    #[serde(default)]
+    link: Option<linked::View>,
 }
 impl Context {
+    fn storage_page(self) -> u8 {
+        if self.page == processing::PAGE {
+            0
+        } else {
+            self.page
+        }
+    }
+    fn jukebox_slot(self) -> Option<usize> {
+        jukebox_slot(self.page)
+    }
     fn owns_change(self, inventory: u64, player_uuid: [u8; 16]) -> bool {
         self.menu == inventory && self.owner.uuid == player_uuid
     }
     fn root(self) -> (u64, u8) {
+        if let Some(link) = self.link {
+            return (self.bag, link.carrier_tier);
+        }
         self.parent
             .map_or((self.bag, self.tier), |p| (p.bag, p.tier))
     }
@@ -615,11 +794,34 @@ impl Context {
             .contains(&self.page)
             .then(|| self.page - SELECTOR)
     }
+    fn filter_slot(self) -> Option<usize> {
+        (FILTER_PAGE..FILTER_PAGE + 7)
+            .contains(&self.page)
+            .then(|| usize::from(self.page - FILTER_PAGE))
+    }
+    fn settings_page(self) -> Option<(bool, u8)> {
+        if (MEMORY_PAGE..MEMORY_PAGE + 3).contains(&self.page) {
+            Some((true, self.page - MEMORY_PAGE))
+        } else if (NOSORT_PAGE..NOSORT_PAGE + 3).contains(&self.page) {
+            Some((false, self.page - NOSORT_PAGE))
+        } else {
+            None
+        }
+    }
+}
+fn jukebox_slot(page: u8) -> Option<usize> {
+    (JUKEBOX_PAGE..JUKEBOX_PAGE + 7)
+        .contains(&page)
+        .then(|| usize::from(page - JUKEBOX_PAGE))
 }
 struct Host {
     entities: Entities,
     mobs: Mobs,
+    effects: Effects,
     menus: Managed,
+    cursor: inventory_menu::Cursor,
+    stacks: moddedmc_api::stacks::ItemStacks,
+    tags: moddedmc_api::tags::Tags,
     saved: SavedData,
 }
 static HOST: OnceLock<Host> = OnceLock::new();
@@ -631,6 +833,10 @@ static NEXT_MENU: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::n
 struct ActiveView {
     context: Context,
     selector: Option<Vec<Stack>>,
+    bag: Option<Bag>,
+    processing_slots: Option<Vec<Stack>>,
+    choices: Option<Vec<processing::Choice>>,
+    projection: Vec<Stack>,
 }
 impl ActiveView {
     fn displayed_child(&self, context: Context, slot: usize) -> Option<&Stack> {
@@ -647,6 +853,12 @@ enum Destination {
     Page(u8),
     Child(usize),
     Parent,
+    Link,
+    Unlink,
+    ClearLinker,
+    Jukebox(jukebox::Control),
+    Process(processing::Operation),
+    RecipeChoice(usize),
 }
 #[derive(Clone, Copy)]
 enum OpenRequest {
@@ -671,6 +883,20 @@ fn tier(id: &str) -> Option<u8> {
 fn upgrade(id: &str) -> bool {
     id.strip_prefix(NS)
         .is_some_and(|id| UPGRADE_ITEMS.contains(&id))
+}
+fn admin_infinity(raw: &[u8]) -> bool {
+    single_item_id(raw).as_deref() == Some("sophisticatedbackpacks:infinity_upgrade")
+}
+fn infinity_mode(slots: &[Stack]) -> u8 {
+    if slots.iter().flatten().any(|raw| admin_infinity(raw)) {
+        2
+    } else if slots.iter().flatten().any(|raw| {
+        single_item_id(raw).as_deref() == Some("sophisticatedbackpacks:survival_infinity_upgrade")
+    }) {
+        1
+    } else {
+        0
+    }
 }
 fn upgrade_counts(slots: &[Stack]) -> [usize; 8] {
     let mut groups = [0; 8];
@@ -704,6 +930,15 @@ fn upgrade_counts(slots: &[Stack]) -> [usize; 8] {
     groups
 }
 fn valid_upgrades(previous: &[Stack], slots: &[Stack]) -> bool {
+    if infinity_mode(slots) != 0
+        && slots.iter().flatten().count() > 1
+        && slots
+            .iter()
+            .zip(previous)
+            .any(|(new, old)| new.is_some() && !same_stack(new, old))
+    {
+        return false;
+    }
     let (old, new) = (upgrade_counts(previous), upgrade_counts(slots));
     // Existing worlds may contain upgrades installed before all conflicts were enforced.
     // Allow taking them out, but never increase an over-limit group.
@@ -730,6 +965,12 @@ fn item_id(bytes: &[u8]) -> Option<String> {
         return None;
     };
     Some(id)
+}
+fn stack_count(bytes: &[u8]) -> Option<i32> {
+    match stack_fields(bytes)?.get("count")? {
+        Value::Int(n) if *n > 0 => Some(*n),
+        _ => None,
+    }
 }
 fn stack_bag(bytes: &[u8]) -> Option<(u64, u8)> {
     // Extract references even from invalid carriers, for duplicate detection.
@@ -839,6 +1080,26 @@ fn finish_tier(finish: &Finish<'_>) -> Option<Finished> {
     })
 }
 fn finish_recipe(finish: &Finish<'_>) -> Option<Finished> {
+    if finish.recipe == NETHERITE_RECIPE {
+        let [template, base, addition] = finish.grid.as_slice() else {
+            return None;
+        };
+        if item_id(template).as_deref() != Some("minecraft:netherite_upgrade_smithing_template")
+            || item_id(addition).as_deref() != Some("minecraft:netherite_ingot")
+        {
+            return None;
+        }
+        let (4, identity) = carrier(base)? else {
+            return None;
+        };
+        if carrier(finish.result) != Some((5, identity)) {
+            return None;
+        }
+        return Some(Finished {
+            result: finish.result.to_vec(),
+            remainders: Vec::new(),
+        });
+    }
     if TIER_RECIPES.contains(&finish.recipe) {
         return finish_tier(finish);
     }
@@ -924,6 +1185,27 @@ fn has_bag(entity: Entity<'_>, id: u64, tier: u8) -> bool {
         tier,
     )
 }
+
+fn everlasting(store: &Store, raw: &[u8]) -> bool {
+    let Some((id, tier)) = single_bag(raw) else {
+        return false;
+    };
+    store.bags.get(&id).is_some_and(|bag| {
+        bag.valid()
+            && bag.tier <= tier
+            && bag.upgrades.iter().flatten().any(|stack| {
+                single_item_id(stack).as_deref()
+                    == Some("sophisticatedbackpacks:everlasting_upgrade")
+            })
+    })
+}
+
+fn item_loss(world: World<'_>, raw: &[u8], _cause: &str) -> bool {
+    if single_bag(raw).is_none() {
+        return false;
+    }
+    read(world).is_some_and(|store| everlasting(&store, raw))
+}
 fn unique_carrier(stacks: impl IntoIterator<Item = Vec<u8>>, id: u64, tier: u8) -> bool {
     // Count even malformed duplicates, but never authorize one as the carrier.
     let mut matching = stacks
@@ -950,6 +1232,14 @@ fn valid(event: Validity<'_>) -> bool {
     if context.menu != event.inventory || !active(context) {
         return false;
     }
+    if context.page == UPGRADES
+        && context.admin
+        && !HOST
+            .get()
+            .is_some_and(|h| h.menus.gamemaster(&event.player))
+    {
+        return false;
+    }
     HOST.get()
         .and_then(|h| {
             h.entities
@@ -967,19 +1257,65 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
     let Ok(ctx) = serde_json::from_slice::<Context>(context) else {
         return false;
     };
-    accepts_item(ctx, slot, stack)
+    if !accepts_item(ctx, slot, stack) {
+        return false;
+    }
+    if ctx.page == UPGRADES || ctx.jukebox_slot().is_some() || tank::index(ctx.page).is_some() {
+        return true;
+    }
+    let Some(host) = HOST.get() else {
+        return false;
+    };
+    ACTIVE
+        .lock()
+        .ok()
+        .and_then(|active| {
+            let view = active.get(&ctx.root().0)?;
+            if view.context != ctx {
+                return None;
+            }
+            let bag = view.bag.as_ref()?;
+            Some(
+                bag.settings.accepts(
+                    usize::from(ctx.storage_page()) * PAGE_SIZE + usize::from(slot),
+                    stack,
+                    &host.stacks,
+                ) && filters::io_allowed(
+                    &bag.upgrades,
+                    stack,
+                    true,
+                    &bag.items,
+                    &bag.settings,
+                    &host.stacks,
+                ),
+            )
+        })
+        .unwrap_or(false)
 }
 fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
-    if ctx.selector_page().is_some() || usize::from(slot) >= ctx.slots {
+    if ctx.selector_page().is_some()
+        || processing::is_choice_page(ctx.page)
+        || ctx.filter_slot().is_some()
+        || ctx.settings_page().is_some()
+        || usize::from(slot) >= ctx.slots
+    {
         return false;
     }
     if tank::index(ctx.page).is_some() {
-        return tank::accepts(usize::from(slot), stack);
-    }
-    if ctx.page == UPGRADES {
-        single_item_id(stack)
-            .is_some_and(|id| upgrade(&id) && (ctx.parent.is_none() || id != INCEPTION))
+        ctx.link.is_none() && tank::accepts(usize::from(slot), stack)
+    } else if ctx.jukebox_slot().is_some() {
+        ctx.link.is_none() && jukebox::accepts_disc(stack)
+    } else if ctx.page == UPGRADES {
+        if admin_infinity(stack) && !ctx.admin {
+            return false;
+        }
+        single_item_id(stack).is_some_and(|id| {
+            upgrade(&id) && ((ctx.parent.is_none() && ctx.link.is_none()) || id != INCEPTION)
+        })
     } else {
+        if ctx.infinity != 0 && !processing::safe_stack(stack) {
+            return false;
+        }
         let Some(id) = item_id(stack) else {
             return false;
         };
@@ -995,19 +1331,12 @@ fn route(context: &[u8], stack: &[u8]) -> u64 {
     let Ok(ctx) = serde_json::from_slice::<Context>(context) else {
         return 0;
     };
-    if tank::index(ctx.page).is_some() {
-        return (0..2).fold(0, |mask, slot| {
-            mask | if tank::accepts(slot, stack) {
-                1 << slot
-            } else {
-                0
-            }
-        });
-    }
-    if ctx.slots > PAGE_SIZE || !accepts(context, 0, stack) {
+    if ctx.slots > PAGE_SIZE {
         return 0;
     }
-    (1u64 << ctx.slots) - 1
+    (0..ctx.slots)
+        .filter(|&slot| accepts(context, slot as u8, stack))
+        .fold(0, |mask, slot| mask | (1 << slot))
 }
 fn changed(mut event: ManagedChange<'_>) {
     let Ok(ctx) = serde_json::from_slice::<Context>(event.context) else {
@@ -1016,6 +1345,7 @@ fn changed(mut event: ManagedChange<'_>) {
     if !ctx.owns_change(event.change.inventory, event.change.player_uuid)
         || !active(ctx)
         || ctx.slots > PAGE_SIZE
+        || processing::is_choice_page(ctx.page)
     {
         return;
     }
@@ -1040,27 +1370,109 @@ fn changed(mut event: ManagedChange<'_>) {
     let Some(before) = event.change.before_slots() else {
         return;
     };
+    if before.len() != SLOTS {
+        return;
+    }
     let before: Vec<_> = before
         .take(ctx.slots)
-        .map(|s| s.map(<[u8]>::to_vec))
+        .map(|slot| slot.map(<[u8]>::to_vec))
         .collect();
-    if !store
-        .bags
-        .get(&ctx.bag)
-        .and_then(|bag| bag.view_page(ctx.page))
-        .is_some_and(|current| {
-            current.len() == before.len()
-                && current.iter().zip(&before).all(|(a, b)| same_stack(a, b))
-        })
-    {
+    if let Some(index) = tank::index(ctx.page) {
+        if ctx.link.is_some() || !store.valid_context(ctx) {
+            return;
+        }
+        let Some(bag) = store.bags.get_mut(&ctx.bag) else {
+            return;
+        };
+        let Some(raw) = bag.upgrades.get_mut(index).and_then(Option::as_mut) else {
+            return;
+        };
+        let Some(mut state) = tank::Tank::decode(raw) else {
+            return;
+        };
+        if before.len() != 4
+            || slots.len() != 4
+            || !before
+                .iter()
+                .zip(&state.slots)
+                .all(|(a, b)| same_stack(a, b))
+            || slots
+                .iter()
+                .enumerate()
+                .any(|(i, s)| s.as_deref().is_some_and(|raw| !tank::accepts(i, raw)))
+        {
+            return;
+        }
+        state.slots.clone_from_slice(&slots);
+        let Some(replacement) = state.encode(raw) else {
+            return;
+        };
+        *raw = replacement;
+        if let Some(&key) = KEY.get()
+            && let Ok(bytes) = serde_json::to_vec(&store)
+        {
+            event.change.commit(key, &bytes);
+        }
+        return;
+    }
+    if let Some(index) = ctx.jukebox_slot() {
+        if ctx.link.is_some() || !store.valid_context(ctx) {
+            return;
+        }
+        let Some(bag) = store.bags.get_mut(&ctx.bag) else {
+            return;
+        };
+        let Some(raw) = bag.upgrades.get_mut(index).and_then(Option::as_mut) else {
+            return;
+        };
+        let Some(mut state) = jukebox::Jukebox::load(raw) else {
+            return;
+        };
+        if before.len() != state.discs.len()
+            || !before
+                .iter()
+                .zip(&state.discs)
+                .all(|(a, b)| same_stack(a, b))
+            || !state.replace_discs(&slots)
+        {
+            return;
+        }
+        let Some(replacement) = state.save(raw) else {
+            return;
+        };
+        *raw = replacement;
+        if let Some(&key) = KEY.get()
+            && let Ok(bytes) = serde_json::to_vec(&store)
+        {
+            event.change.commit(key, &bytes);
+        }
+        return;
+    }
+    if !store.matches_page(ctx, &before) {
+        if ctx.link.is_some() {
+            queue_root(world, ctx.owner, ctx.root().0, ctx.root().1);
+        }
         return;
     }
     if !store.valid_change(ctx, &slots) {
         return;
     }
-    let Some(bag) = store.bags.get_mut(&ctx.bag) else {
+    let canonical = store.canonical(ctx.bag);
+    let Some(bag) = store.bags.get_mut(&canonical) else {
         return;
     };
+    if ctx.page == UPGRADES
+        && bag.infinity() == 0
+        && infinity_mode(&slots) != 0
+        && HOST.get().is_none_or(|host| {
+            bag.items
+                .iter()
+                .flatten()
+                .any(|raw| !processing::fits_native(raw, host.stacks))
+        })
+    {
+        return;
+    }
     if ctx.page == UPGRADES
         && !stack_effects::permits_upgrade_change(bag, &slots, |raw| {
             moddedmc_api::stacks::require()
@@ -1077,11 +1489,44 @@ fn changed(mut event: ManagedChange<'_>) {
     let Some(&key) = KEY.get() else {
         return;
     };
-    if let Ok(bytes) = serde_json::to_vec(&store) {
-        event.change.commit(key, &bytes);
+    let snapshot = bag.clone();
+    let mut trial = snapshot.clone();
+    let auto = ctx.page != UPGRADES
+        && ctx.link.is_none()
+        && (processing::filtered_void(&mut trial)
+            | processing::automatic_compaction(world, &mut trial));
+    if let Ok(bytes) = serde_json::to_vec(&store)
+        && event.change.commit(key, &bytes)
+    {
+        if auto {
+            queue(
+                world,
+                ctx.owner,
+                OpenRequest::From {
+                    context: ctx,
+                    destination: Destination::Page(ctx.page),
+                },
+            );
+        }
+        if let Ok(mut views) = ACTIVE.lock()
+            && let Some(view) = views.get_mut(&ctx.root().0)
+            && view.context == ctx
+        {
+            view.bag = Some(snapshot);
+            view.projection[..ctx.slots].clone_from_slice(&slots);
+            if ctx.page == processing::PAGE {
+                view.processing_slots = Some(slots);
+            }
+        }
     }
 }
-fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest) -> bool {
+fn open(
+    world: World<'_>,
+    entity: Entity<'_>,
+    owner: Owner,
+    request: OpenRequest,
+    now: u64,
+) -> bool {
     if !owner.matches(entity) {
         return false;
     }
@@ -1124,8 +1569,121 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
                 return Err(message);
             }
             match destination {
-                Destination::Page(page) => {
-                    Ok((context.bag, context.tier, page, context.parent, false))
+                Destination::Page(page) => Ok((
+                    context.bag,
+                    context.link.map_or(context.tier, |link| link.carrier_tier),
+                    page,
+                    context.parent,
+                    false,
+                )),
+                Destination::Link | Destination::Unlink | Destination::ClearLinker => {
+                    if context.parent.is_some() || context.page != 0 {
+                        return Err("Open the first backpack page to manage its link.");
+                    }
+                    let expected = ACTIVE
+                        .lock()
+                        .ok()
+                        .and_then(|views| {
+                            views
+                                .get(&root_id)
+                                .filter(|v| v.context == context)
+                                .and_then(|view| view.bag.as_ref())
+                                .and_then(|bag| bag.items.first().cloned())
+                        })
+                        .ok_or("Backpack menu is no longer active.")?;
+                    match destination {
+                        Destination::Link => store.link_slot(root_id, owner.uuid, &expected)?,
+                        Destination::Unlink => store.unlink_secondary(
+                            context.link.ok_or("Backpack is not linked.")?,
+                            root_id,
+                        )?,
+                        Destination::ClearLinker => store.clear_linker(root_id, &expected)?,
+                        _ => unreachable!(),
+                    }
+                    // Close admission to the old projection before publishing
+                    // the new canonical mapping; no physical carrier changes.
+                    ACTIVE
+                        .lock()
+                        .map_err(|_| "Backpack menu is unavailable.")?
+                        .remove(&root_id);
+                    Ok((root_id, root_tier, 0, None, true))
+                }
+                Destination::Jukebox(control) => {
+                    if !jukebox::transport(world, entity, context, &mut store, control, now) {
+                        return Err("Jukebox playback could not be changed.");
+                    }
+                    Ok((
+                        context.bag,
+                        context.tier,
+                        context.page,
+                        context.parent,
+                        false,
+                    ))
+                }
+                Destination::RecipeChoice(index) => {
+                    if !processing::is_choice_page(context.page) || context.parent.is_some() {
+                        return Err("Recipe selection is no longer active.");
+                    }
+                    let (expected, choice) = ACTIVE
+                        .lock()
+                        .ok()
+                        .and_then(|views| {
+                            let view =
+                                views.get(&root_id).filter(|view| view.context == context)?;
+                            Some((
+                                view.processing_slots.clone()?,
+                                view.choices.as_ref()?.get(index)?.clone(),
+                            ))
+                        })
+                        .ok_or("Recipe selection is no longer active.")?;
+                    let bag = store
+                        .bags
+                        .get_mut(&context.bag)
+                        .ok_or("Backpack is missing.")?;
+                    processing::execute_choice(world, bag, context.page, &expected, &choice)?;
+                    ACTIVE
+                        .lock()
+                        .map_err(|_| "Backpack menu is unavailable.")?
+                        .remove(&root_id);
+                    Ok((context.bag, context.tier, processing::PAGE, None, true))
+                }
+                Destination::Process(op) => {
+                    if context.page != processing::PAGE || context.parent.is_some() {
+                        return Err("Open the processing page first.");
+                    }
+                    let expected = ACTIVE
+                        .lock()
+                        .ok()
+                        .and_then(|views| {
+                            views
+                                .get(&root_id)
+                                .filter(|view| view.context == context)
+                                .and_then(|view| view.processing_slots.clone())
+                        })
+                        .ok_or("Processing menu is no longer active.")?;
+                    let paid = op == processing::Operation::Anvil;
+                    if paid {
+                        processing::execute_anvil(
+                            world,
+                            player,
+                            &mut store,
+                            context.bag,
+                            &expected,
+                        )?;
+                    } else {
+                        let bag = store
+                            .bags
+                            .get_mut(&context.bag)
+                            .ok_or("Backpack is missing.")?;
+                        processing::execute(world, bag, op, &expected)?;
+                    }
+                    // All source and destination slots are in the same record.
+                    // Retire the old projection before saving and reopening.
+                    ACTIVE
+                        .lock()
+                        .map_err(|_| "Backpack menu is unavailable.")?
+                        .remove(&root_id);
+                    Ok((context.bag, context.tier, processing::PAGE, None, !paid))
                 }
                 Destination::Parent => {
                     let Some(parent) = context.parent else {
@@ -1163,33 +1721,112 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
         return false;
     }
     let selector = (SELECTOR..SELECTOR + UPGRADES).contains(&page);
-    let storage_page = if selector { page - SELECTOR } else { page };
+    let choice_page = processing::is_choice_page(page);
+    let jukebox_index = jukebox_slot(page);
     let tank_slot = tank::index(page);
-    if page > UPGRADES && !selector && tank_slot.is_none() {
+    let filter_slot = (FILTER_PAGE..FILTER_PAGE + 7)
+        .contains(&page)
+        .then(|| usize::from(page - FILTER_PAGE));
+    let storage_page = if selector {
+        page - SELECTOR
+    } else if page == processing::PAGE || choice_page {
+        0
+    } else if filter_slot.is_some() {
+        UPGRADES
+    } else if (MEMORY_PAGE..MEMORY_PAGE + 3).contains(&page) {
+        page - MEMORY_PAGE
+    } else if (NOSORT_PAGE..NOSORT_PAGE + 3).contains(&page) {
+        page - NOSORT_PAGE
+    } else {
+        page
+    };
+    if page > UPGRADES
+        && !selector
+        && page != processing::PAGE
+        && !choice_page
+        && filter_slot.is_none()
+        && jukebox_index.is_none()
+        && tank_slot.is_none()
+        && !(MEMORY_PAGE..NOSORT_PAGE + 3).contains(&page)
+    {
         return false;
     }
-    let Some(bag) = store.bags.get_mut(&bag_id) else {
+    let link = store.group_view(bag_id, tier);
+    if link.is_some() && (parent.is_some() || jukebox_index.is_some() || tank_slot.is_some()) {
+        return false;
+    }
+    let canonical = store.canonical(bag_id);
+    let Some(bag) = store.bags.get_mut(&canonical) else {
         return false;
     };
+    let tier = if canonical != bag_id { bag.tier } else { tier };
     let grew = bag.tier != tier;
+    if (page == processing::PAGE || choice_page)
+        && (parent.is_some() || link.is_some() || !processing::enabled(bag))
+    {
+        drop(store_lock);
+        player.action_bar("Install a supported processing upgrade first.");
+        return false;
+    }
     if selector && (parent.is_some() || !bag.has_inception()) {
         drop(store_lock);
         player.action_bar("Nested backpack selector requires a parent with Inception.");
         return false;
     }
-    if !bag.grow(tier) || bag.count(storage_page) == 0 {
+    if !bag.grow(tier)
+        || (jukebox_index.is_none() && tank_slot.is_none() && bag.count(storage_page) == 0)
+    {
         drop(store_lock);
         player.action_bar("Backpack storage page is no longer available. Reopen the backpack.");
         return false;
     }
+    let compacted = link.is_none()
+        && (page < UPGRADES || page == processing::PAGE)
+        && (processing::filtered_void(bag) | processing::automatic_compaction(world, bag));
     let bag = bag.clone();
-    if (grew || initialized) && !write(world, &store) {
+    if (grew || initialized || compacted) && !write(world, &store) {
         drop(store_lock);
         player.action_bar("Backpack storage could not be saved.");
         return false;
     }
-    let Some(contents) = bag.view_page(storage_page) else {
-        return false;
+    let jukebox_state = jukebox_index
+        .and_then(|index| jukebox::Jukebox::load(bag.upgrades.get(index)?.as_deref()?));
+    let tank_state =
+        tank_slot.and_then(|index| tank::Tank::decode(bag.upgrades.get(index)?.as_deref()?));
+    let contents = if tank_slot.is_some() {
+        let Some(state) = &tank_state else {
+            return false;
+        };
+        state.slots.as_slice()
+    } else if jukebox_index.is_some() {
+        let Some(state) = &jukebox_state else {
+            return false;
+        };
+        state.discs.as_slice()
+    } else {
+        let Some(contents) = bag.page(storage_page) else {
+            return false;
+        };
+        contents
+    };
+    let filter = if let Some(slot) = filter_slot {
+        let Some(raw) = bag.upgrades.get(slot).and_then(|s| s.as_deref()) else {
+            return false;
+        };
+        let Some(settings) = filters::Filter::read(raw) else {
+            return false;
+        };
+        let Some(kind) = filters::kind(raw) else {
+            return false;
+        };
+        Some((raw, settings, kind))
+    } else {
+        None
+    };
+    let choices = if choice_page {
+        Some(processing::choices(world, &bag, page).unwrap_or_default())
+    } else {
+        None
     };
     let ctx = Context {
         bag: bag_id,
@@ -1199,7 +1836,10 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
         menu: NEXT_MENU.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         slots: contents.len(),
         inception: bag.has_inception(),
+        infinity: bag.infinity(),
+        admin: host.menus.gamemaster(&player),
         parent,
+        link,
     };
     let Ok(mut context) = serde_json::to_value(ctx) else {
         return false;
@@ -1217,7 +1857,49 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
     ];
     let mut stacks = vec![None; SLOTS];
     let mut controls = Vec::new();
-    if selector {
+    if let Some(choices) = &choices {
+        for (slot, choice) in choices.iter().enumerate() {
+            stacks[slot] = Some(choice.result.clone());
+            controls.push(Control {
+                slot: slot as u8,
+                tag: processing::CHOICE_TAG + slot as u64,
+            });
+        }
+    } else if let Some((_, settings, _)) = &filter {
+        for (slot, template) in settings.templates.iter().enumerate() {
+            stacks[slot] = template
+                .clone()
+                .or_else(|| marker("minecraft:gray_stained_glass_pane"));
+            controls.push(Control {
+                slot: slot as u8,
+                tag: GHOST + slot as u64,
+            });
+        }
+    } else if let Some((memory, storage_page)) = ctx.settings_page() {
+        for (slot, raw) in contents.iter().enumerate() {
+            let index = usize::from(storage_page) * PAGE_SIZE + slot;
+            stacks[slot] = if memory {
+                bag.settings
+                    .memory
+                    .get(&index)
+                    .cloned()
+                    .or_else(|| raw.clone())
+            } else {
+                raw.clone()
+            };
+            if stacks[slot].is_none() {
+                stacks[slot] = marker(if !memory && bag.settings.no_sort.contains(&index) {
+                    "minecraft:red_stained_glass_pane"
+                } else {
+                    "minecraft:gray_stained_glass_pane"
+                });
+            }
+            controls.push(Control {
+                slot: slot as u8,
+                tag: (if memory { MEMORY_TOGGLE } else { NOSORT_TOGGLE }) + slot as u64,
+            });
+        }
+    } else if selector {
         for (slot, raw) in contents.iter().enumerate() {
             if let Some(id) = raw.as_deref().and_then(item_id)
                 && crate::tier(&id).is_some()
@@ -1234,23 +1916,188 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
             take: true,
             insert: true,
         });
-        stacks[..ctx.slots].clone_from_slice(&contents);
+        stacks[..ctx.slots].clone_from_slice(contents);
     }
     let mut control = |slot: u8, target: u64, icon: &str| {
         controls.push(Control { slot, tag: target });
-        stacks[usize::from(slot)] = marker(icon);
+        stacks[usize::from(slot)] = match target {
+            linked::LINK => linked::control_icon(icon, "Bind or link using slot 1"),
+            linked::CLEAR => linked::control_icon(icon, "Clear linker in slot 1"),
+            linked::UNLINK => linked::control_icon(icon, "Detach this secondary backpack"),
+            _ => marker(icon),
+        };
     };
-    if selector {
-        control(45, u64::from(storage_page), "minecraft:arrow");
-    } else if page == UPGRADES {
-        control(45, 0, "minecraft:arrow");
-        for (slot, upgrade) in bag.upgrades.iter().enumerate() {
-            if upgrade.as_deref().and_then(tank::Tank::decode).is_some() {
-                control(9 + slot as u8, 64 + slot as u64, "minecraft:bucket");
+    if choice_page {
+        control(45, u64::from(processing::PAGE), "minecraft:arrow");
+    } else if let Some((_, settings, (kind, advanced, _))) = &filter {
+        control(45, u64::from(UPGRADES), "minecraft:arrow");
+        control(
+            46,
+            FILTER_ENABLED,
+            if settings.enabled {
+                "minecraft:lime_dye"
+            } else {
+                "minecraft:gray_dye"
+            },
+        );
+        if *kind != filters::Kind::Refill {
+            control(
+                47,
+                FILTER_MODE,
+                if settings.storage {
+                    "minecraft:chest"
+                } else if settings.allow {
+                    "minecraft:green_wool"
+                } else {
+                    "minecraft:red_wool"
+                },
+            );
+        }
+        if *kind == filters::Kind::Io {
+            control(
+                48,
+                FILTER_DIRECTION,
+                match settings.direction {
+                    filters::Direction::Both => "minecraft:hopper",
+                    filters::Direction::Input => "minecraft:dropper",
+                    filters::Direction::Output => "minecraft:dispenser",
+                },
+            );
+        }
+        if *advanced && *kind != filters::Kind::Refill {
+            control(
+                49,
+                FILTER_PRIMARY,
+                match settings.primary {
+                    filters::Primary::Item => "minecraft:iron_ingot",
+                    filters::Primary::Mod => "minecraft:compass",
+                    filters::Primary::Tags => "minecraft:name_tag",
+                },
+            );
+            control(
+                50,
+                FILTER_DAMAGE,
+                if settings.durability {
+                    "minecraft:iron_pickaxe"
+                } else {
+                    "minecraft:stick"
+                },
+            );
+            control(
+                51,
+                FILTER_COMPONENTS,
+                if settings.components {
+                    "minecraft:enchanted_book"
+                } else {
+                    "minecraft:book"
+                },
+            );
+            if settings.primary == filters::Primary::Tags {
+                control(32, FILTER_TAG_ADD, "minecraft:name_tag");
+                control(33, FILTER_TAG_REMOVE, "minecraft:shears");
+                control(
+                    34,
+                    FILTER_ANY_TAG,
+                    if settings.any_tag {
+                        "minecraft:lever"
+                    } else {
+                        "minecraft:repeater"
+                    },
+                );
             }
         }
+        if *advanced && *kind == filters::Kind::Refill {
+            control(
+                52,
+                FILTER_BLOCK_PICK,
+                if settings.block_pick {
+                    "minecraft:grass_block"
+                } else {
+                    "minecraft:dirt"
+                },
+            );
+            for (slot, template) in settings.templates.iter().enumerate() {
+                if template.is_some() {
+                    control(
+                        (18 + slot) as u8,
+                        FILTER_TARGET + slot as u64,
+                        "minecraft:target",
+                    );
+                }
+            }
+        }
+    } else if let Some((memory, storage_page)) = ctx.settings_page() {
+        control(45, u64::from(storage_page), "minecraft:arrow");
+        if memory {
+            control(
+                49,
+                MEMORY_COMPONENTS,
+                if bag.settings.ignore_components {
+                    "minecraft:book"
+                } else {
+                    "minecraft:enchanted_book"
+                },
+            );
+        }
+    } else if selector {
+        control(45, u64::from(storage_page), "minecraft:arrow");
     } else if tank_slot.is_some() {
         control(45, u64::from(UPGRADES), "minecraft:arrow");
+    } else if page == processing::PAGE || page == UPGRADES {
+        control(45, 0, "minecraft:arrow");
+        if page == UPGRADES && link.is_none() {
+            for (slot, raw) in bag.upgrades.iter().enumerate() {
+                if raw.as_deref().and_then(tank::Tank::decode).is_some() {
+                    control(9 + slot as u8, 64 + slot as u64, "minecraft:bucket");
+                }
+            }
+        }
+        for (slot, raw) in contents.iter().enumerate() {
+            if raw.as_deref().and_then(filters::kind).is_some() {
+                control(
+                    (18 + slot) as u8,
+                    u64::from(FILTER_PAGE) + slot as u64,
+                    "minecraft:comparator",
+                );
+            }
+        }
+        for (index, raw) in bag.upgrades.iter().enumerate() {
+            if link.is_none() && raw.as_deref().and_then(jukebox::capacity).is_some() {
+                control(
+                    36 + index as u8,
+                    u64::from(JUKEBOX_PAGE) + index as u64,
+                    "minecraft:jukebox",
+                );
+            }
+        }
+    } else if jukebox_index.is_some() {
+        control(45, u64::from(UPGRADES), "minecraft:arrow");
+        control(49, JUKEBOX_PLAY, "minecraft:music_disc_cat");
+        control(51, JUKEBOX_STOP, "minecraft:barrier");
+        if let Some(state) = &jukebox_state
+            && state.discs.len() > 1
+        {
+            control(48, JUKEBOX_PREVIOUS, "minecraft:spectral_arrow");
+            control(50, JUKEBOX_NEXT, "minecraft:arrow");
+            control(
+                52,
+                JUKEBOX_SHUFFLE,
+                if state.shuffle {
+                    "minecraft:lime_dye"
+                } else {
+                    "minecraft:gray_dye"
+                },
+            );
+            control(
+                53,
+                JUKEBOX_REPEAT,
+                match state.repeat {
+                    jukebox::RepeatMode::Off => "minecraft:gray_dye",
+                    jukebox::RepeatMode::All => "minecraft:lime_dye",
+                    jukebox::RepeatMode::One => "minecraft:yellow_dye",
+                },
+            );
+        }
     } else {
         if page > 0 {
             control(45, u64::from(page - 1), "minecraft:arrow");
@@ -1259,29 +2106,91 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
             control(53, u64::from(page + 1), "minecraft:arrow");
         }
         control(49, u64::from(UPGRADES), "minecraft:smithing_table");
+        control(50, u64::from(MEMORY_PAGE + page), "minecraft:book");
+        control(51, u64::from(NOSORT_PAGE + page), "minecraft:barrier");
+        control(52, SORT_COUNT, "minecraft:comparator");
+        if page == 0 && parent.is_none() && link.is_none() && processing::enabled(&bag) {
+            control(48, u64::from(processing::PAGE), "minecraft:crafting_table");
+        }
         if ctx.inception && parent.is_none() {
             control(47, u64::from(SELECTOR + page), "minecraft:bundle");
         }
     }
-    if parent.is_some() && tank_slot.is_none() {
+    if parent.is_some() && filter.is_none() && ctx.settings_page().is_none() && tank_slot.is_none()
+    {
         control(47, RETURN_PARENT, "minecraft:arrow");
     }
-    let prefix = if parent.is_some() { "Nested " } else { "" };
-    let title = if selector {
+    if parent.is_none() && page == 0 {
+        control(45, linked::LINK, linked::LINKER);
+        control(46, linked::CLEAR, "minecraft:grindstone");
+        if link.is_some_and(|view| view.canonical != bag_id) {
+            control(48, linked::UNLINK, "minecraft:shears");
+        }
+    }
+    if page == processing::PAGE {
+        for (slot, tag, item, label) in processing::controls(&bag) {
+            controls.push(Control { slot, tag });
+            stacks[usize::from(slot)] = processing::icon(item, label);
+        }
+    }
+    let prefix = if parent.is_some() {
+        "Nested "
+    } else if let Some(view) = link {
+        if view.canonical == bag_id {
+            "Primary linked "
+        } else {
+            "Secondary linked "
+        }
+    } else {
+        ""
+    };
+    let title = if let Some((raw, settings, _)) = &filter {
+        format!(
+            "{}: {} / {:?}",
+            item_id(raw)
+                .unwrap_or_default()
+                .trim_start_matches(NS)
+                .replace('_', " "),
+            if settings.storage {
+                "Storage"
+            } else if settings.allow {
+                "Allow"
+            } else {
+                "Block"
+            },
+            settings.primary
+        )
+    } else if choice_page {
+        format!(
+            "Choose {} recipe",
+            if page == processing::CRAFT_CHOICES {
+                "crafting"
+            } else {
+                "stonecutting"
+            }
+        )
+    } else if let Some((memory, storage_page)) = ctx.settings_page() {
+        format!(
+            "{} settings ({})",
+            if memory { "Memory" } else { "No-sort" },
+            storage_page + 1
+        )
+    } else if selector {
         format!(
             "Choose nested backpack ({}/{})",
             storage_page + 1,
             bag.items.len().div_ceil(PAGE_SIZE)
         )
+    } else if let Some(state) = &tank_state {
+        access = tank::access();
+        stacks = tank::screen(state, tank::capacity(&bag, &bag.upgrades));
+        format!("{prefix}Tank - drain | fill | results")
+    } else if jukebox_index.is_some() {
+        format!("{prefix}{} - Jukebox", TIERS[usize::from(tier)].1)
+    } else if page == processing::PAGE {
+        format!("{} - Processing", TIERS[usize::from(tier)].1)
     } else if page == UPGRADES {
         format!("{prefix}{} - Upgrades", TIERS[usize::from(tier)].1)
-    } else if let Some(slot) = tank_slot {
-        let Some(state) = bag.upgrades[slot].as_deref().and_then(tank::Tank::decode) else {
-            return false;
-        };
-        access = tank::access();
-        stacks = tank::screen(&state, tank::capacity(&bag, &bag.upgrades));
-        format!("{prefix}Tank - drain | fill | results")
     } else {
         format!(
             "{prefix}{} ({}/{})",
@@ -1295,25 +2204,56 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
             root_id,
             ActiveView {
                 context: ctx,
+                processing_slots: (page == processing::PAGE || choice_page)
+                    .then(|| contents.to_vec()),
+                choices,
+                projection: stacks.clone(),
                 // Keep preimages only for displayed child markers.
-                selector: selector.then(|| {
-                    contents
-                        .iter()
-                        .zip(&stacks)
-                        .map(|(raw, marker)| marker.as_ref().and(raw.as_ref()).cloned())
-                        .collect()
-                }),
+                selector: if let Some((raw, _, _)) = &filter {
+                    Some(vec![Some(raw.to_vec())])
+                } else {
+                    selector.then(|| {
+                        contents
+                            .iter()
+                            .zip(&stacks)
+                            .map(|(raw, marker)| marker.as_ref().and(raw.as_ref()).cloned())
+                            .collect()
+                    })
+                },
+                bag: Some(bag.clone()),
             },
         );
     } else {
         return false;
     }
     drop(store_lock);
+    let storage_view = page < UPGRADES || page == processing::PAGE;
     let mut limits = vec![0; SLOTS];
+    let mut policies = vec![Infinity::Finite; SLOTS];
     if page == UPGRADES {
         limits[..ctx.slots].fill(1);
+        if !ctx.admin {
+            for (slot, raw) in contents.iter().enumerate() {
+                if raw.as_deref().is_some_and(admin_infinity) {
+                    access[slot] = Access {
+                        take: false,
+                        insert: false,
+                    };
+                }
+            }
+        }
+    } else if storage_view && ctx.infinity != 0 {
+        for (slot, raw) in contents.iter().enumerate() {
+            if raw.as_deref().is_none_or(processing::safe_stack) {
+                policies[slot] = if ctx.infinity == 2 {
+                    Infinity::Admin
+                } else {
+                    Infinity::Survival
+                };
+            }
+        }
     }
-    let menu_slots = ManagedSlots {
+    let managed = ManagedSlots {
         world,
         access: &access,
         controls: &controls,
@@ -1321,20 +2261,55 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
     };
     let result = if tank_slot.is_some() {
         host.menus
-            .open(&player, kind, ctx.menu, &title, menu_slots, || Some(stacks))
+            .open(&player, kind, ctx.menu, &title, managed, || Some(stacks))
+    } else if storage_view && ctx.infinity != 0 {
+        host.menus.open_infinite(
+            &player,
+            kind,
+            ctx.menu,
+            &title,
+            managed,
+            &limits,
+            &policies,
+            || Some(stacks),
+        )
+    } else if storage_view && link.is_none() && processing::native_cooking_view(&bag) {
+        host.menus
+            .open_limited(&player, kind, ctx.menu, &title, managed, &limits, || {
+                Some(stacks)
+            })
+    } else if jukebox_index.is_some() {
+        let mut limits = [0; SLOTS];
+        limits[..ctx.slots].fill(1);
+        host.menus
+            .open_limited(&player, kind, ctx.menu, &title, managed, &limits, || {
+                Some(stacks)
+            })
     } else {
+        let mut limits = [0; SLOTS];
+        if page == UPGRADES {
+            limits[..ctx.slots].fill(1);
+        }
         host.menus.open_conversion(
             &player,
             kind,
             ctx.menu,
             &title,
-            menu_slots,
+            managed,
             &limits,
             stack_effects::capacity,
             stack_effects::convert_click,
             || Some(stacks),
         )
     };
+    if result && let Some((_, settings, _)) = &filter {
+        host.cursor.accept(
+            &player,
+            kind,
+            ctx.menu,
+            ((1u64 << settings.templates.len()) - 1) | (1u64 << 32),
+        );
+    }
     if !result
         && let Ok(mut active) = ACTIVE.lock()
         && active.get(&root_id).is_some_and(|view| view.context == ctx)
@@ -1369,7 +2344,53 @@ fn action(event: Action<'_>) {
     if !valid {
         return;
     }
-    let destination = if let Some(page) = ctx.selector_page() {
+    if let Some((memory, page)) = ctx.settings_page() {
+        if event.tag == u64::from(page) {
+            queue(
+                event.world,
+                ctx.owner,
+                OpenRequest::From {
+                    context: ctx,
+                    destination: Destination::Page(page),
+                },
+            );
+        } else {
+            edit_settings(&event, ctx, memory, page);
+        }
+        return;
+    }
+    if ctx.page < UPGRADES && event.tag == SORT_COUNT {
+        edit_settings(&event, ctx, false, ctx.page);
+        return;
+    }
+    if let Some(slot) = ctx.filter_slot() {
+        if event.tag == u64::from(UPGRADES) {
+            queue(
+                event.world,
+                ctx.owner,
+                OpenRequest::From {
+                    context: ctx,
+                    destination: Destination::Page(UPGRADES),
+                },
+            );
+        } else {
+            edit_filter(&event, ctx, slot);
+        }
+        return;
+    }
+    let destination = if processing::is_choice_page(ctx.page) {
+        if event.tag == u64::from(processing::PAGE) {
+            Destination::Page(processing::PAGE)
+        } else if let Some(index) = event
+            .tag
+            .checked_sub(processing::CHOICE_TAG)
+            .and_then(|i| usize::try_from(i).ok())
+        {
+            Destination::RecipeChoice(index)
+        } else {
+            return;
+        }
+    } else if let Some(page) = ctx.selector_page() {
         if event.tag == u64::from(page) {
             Destination::Page(page)
         } else if let Some(slot) = event
@@ -1382,11 +2403,46 @@ fn action(event: Action<'_>) {
         } else {
             return;
         }
-    } else if ctx.page == UPGRADES && (64..71).contains(&event.tag) {
+    } else if ctx.page == UPGRADES && ctx.link.is_none() && (64..71).contains(&event.tag) {
         Destination::Page(tank::FIRST_PAGE + (event.tag - 64) as u8)
-    } else if event.tag == RETURN_PARENT && ctx.parent.is_some() && tank::index(ctx.page).is_none()
+    } else if (ctx.page < UPGRADES
+        && (event.tag == u64::from(MEMORY_PAGE + ctx.page)
+            || event.tag == u64::from(NOSORT_PAGE + ctx.page)))
+        || (ctx.page == UPGRADES
+            && ((u64::from(FILTER_PAGE)..u64::from(FILTER_PAGE + 7)).contains(&event.tag)
+                || (ctx.link.is_none()
+                    && u8::try_from(event.tag)
+                        .ok()
+                        .and_then(jukebox_slot)
+                        .is_some())))
     {
+        Destination::Page(event.tag as u8)
+    } else if event.tag == RETURN_PARENT && ctx.parent.is_some() {
         Destination::Parent
+    } else if ctx.parent.is_none() && ctx.page == 0 && event.tag == linked::LINK {
+        Destination::Link
+    } else if ctx.parent.is_none() && ctx.page == 0 && event.tag == linked::CLEAR {
+        Destination::ClearLinker
+    } else if ctx.parent.is_none()
+        && ctx.page == 0
+        && event.tag == linked::UNLINK
+        && ctx.link.is_some()
+    {
+        Destination::Unlink
+    } else if ctx.jukebox_slot().is_some()
+        && let Some(control) = jukebox::Control::from_tag(event.tag)
+    {
+        Destination::Jukebox(control)
+    } else if ctx.page == processing::PAGE
+        && let Some(op) = processing::Operation::from_tag(event.tag)
+    {
+        match op {
+            processing::Operation::Craft => Destination::Page(processing::CRAFT_CHOICES),
+            processing::Operation::Stonecut => Destination::Page(processing::STONE_CHOICES),
+            _ => Destination::Process(op),
+        }
+    } else if ctx.page == 0 && ctx.parent.is_none() && event.tag == u64::from(processing::PAGE) {
+        Destination::Page(processing::PAGE)
     } else if event.tag <= u64::from(UPGRADES)
         || (ctx.parent.is_none()
             && ctx.inception
@@ -1406,6 +2462,267 @@ fn action(event: Action<'_>) {
         },
     );
 }
+
+fn edit_settings(event: &Action<'_>, ctx: Context, memory: bool, page: u8) {
+    let Some(host) = HOST.get() else {
+        return;
+    };
+    let Ok(_guard) = STORE_LOCK.lock() else {
+        return;
+    };
+    let Some(snapshot) = ACTIVE.lock().ok().and_then(|active| {
+        let view = active.get(&ctx.root().0)?;
+        (view.context == ctx).then(|| view.bag.clone()).flatten()
+    }) else {
+        return;
+    };
+    let Some(mut store) = read(event.world) else {
+        return;
+    };
+    if !store.valid_context(ctx) {
+        return;
+    }
+    let canonical = store.canonical(ctx.bag);
+    let Some(bag) = store.bags.get_mut(&canonical) else {
+        return;
+    };
+    if bag.settings != snapshot.settings
+        || bag.items.len() != snapshot.items.len()
+        || !bag
+            .items
+            .iter()
+            .zip(&snapshot.items)
+            .all(|(a, b)| same_stack(a, b))
+    {
+        return;
+    }
+    match event.tag {
+        SORT_COUNT if ctx.page < UPGRADES => {
+            let Some(sorted) = bag.settings.sort_count(&bag.items, &host.stacks, |raw| {
+                host.stacks.info(raw).map(|i| i.max_count)
+            }) else {
+                event.player.action_bar(
+                    "Cannot sort without changing reserved slots or exceeding capacity.",
+                );
+                return;
+            };
+            bag.items = sorted;
+        }
+        MEMORY_COMPONENTS if memory => {
+            bag.settings.ignore_components = !bag.settings.ignore_components;
+            if !bag.settings.ignore_components {
+                for (&index, template) in &mut bag.settings.memory {
+                    if let Some(raw) = bag
+                        .items
+                        .get(index)
+                        .and_then(|s| s.as_deref())
+                        .and_then(filters::ghost)
+                    {
+                        *template = raw;
+                    }
+                }
+            }
+        }
+        tag if memory && (MEMORY_TOGGLE..MEMORY_TOGGLE + PAGE_SIZE as u64).contains(&tag) => {
+            let index = usize::from(page) * PAGE_SIZE + (tag - MEMORY_TOGGLE) as usize;
+            let Some(raw) = bag.items.get(index) else {
+                return;
+            };
+            if !bag.settings.select(index, raw.as_deref()) {
+                return;
+            }
+            event
+                .player
+                .action_bar(if bag.settings.memory.contains_key(&index) {
+                    "Memory slot selected"
+                } else {
+                    "Memory slot cleared"
+                });
+        }
+        tag if !memory && (NOSORT_TOGGLE..NOSORT_TOGGLE + PAGE_SIZE as u64).contains(&tag) => {
+            let index = usize::from(page) * PAGE_SIZE + (tag - NOSORT_TOGGLE) as usize;
+            if index >= bag.items.len() {
+                return;
+            }
+            bag.settings.toggle_no_sort(index);
+            event
+                .player
+                .action_bar(if bag.settings.no_sort.contains(&index) {
+                    "Slot excluded from sorting"
+                } else {
+                    "Slot included in sorting"
+                });
+        }
+        _ => return,
+    }
+    if write(event.world, &store) {
+        queue(
+            event.world,
+            ctx.owner,
+            OpenRequest::From {
+                context: ctx,
+                destination: Destination::Page(ctx.page),
+            },
+        );
+    }
+}
+
+fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
+    let (Some(host), Some(&kind)) = (HOST.get(), KIND.get()) else {
+        return;
+    };
+    let cursor = if (GHOST..GHOST + 16).contains(&event.tag) || event.tag == FILTER_TAG_ADD {
+        let Some(cursor) = host.cursor.get(&event.player, kind, ctx.menu) else {
+            return;
+        };
+        Some(cursor)
+    } else {
+        None
+    };
+    let Ok(_guard) = STORE_LOCK.lock() else {
+        return;
+    };
+    let Some(expected) = displayed_child(ctx, 0) else {
+        return;
+    };
+    let Some(mut store) = read(event.world) else {
+        return;
+    };
+    if !store.valid_context(ctx) {
+        return;
+    }
+    let canonical = store.canonical(ctx.bag);
+    let Some(bag) = store.bags.get_mut(&canonical) else {
+        return;
+    };
+    let Some(raw) = bag.upgrades.get_mut(slot) else {
+        return;
+    };
+    if !same_stack(raw, &expected) {
+        return;
+    }
+    let Some(bytes) = raw.as_deref() else {
+        return;
+    };
+    let Some(mut filter) = filters::Filter::read(bytes) else {
+        return;
+    };
+    let Some((kind, advanced, _)) = filters::kind(bytes) else {
+        return;
+    };
+    use filters::{Direction, Kind, Primary};
+    match event.tag {
+        tag if (GHOST..GHOST + 16).contains(&tag) => {
+            let Some(cursor) = cursor else {
+                return;
+            };
+            if !filter.set_template(
+                (tag - GHOST) as usize,
+                (!cursor.is_empty()).then_some(cursor.as_slice()),
+            ) {
+                return;
+            }
+        }
+        FILTER_ENABLED => filter.enabled = !filter.enabled,
+        FILTER_MODE if kind != Kind::Refill => {
+            if filter.storage {
+                filter.storage = false;
+                filter.allow = false;
+            } else if filter.allow {
+                filter.storage = true;
+            } else {
+                filter.allow = true;
+            }
+        }
+        FILTER_DIRECTION if kind == Kind::Io => {
+            filter.direction = match filter.direction {
+                Direction::Both => Direction::Input,
+                Direction::Input => Direction::Output,
+                Direction::Output => Direction::Both,
+            }
+        }
+        FILTER_PRIMARY if advanced && kind != Kind::Refill => {
+            filter.primary = match filter.primary {
+                Primary::Item => Primary::Mod,
+                Primary::Mod => Primary::Tags,
+                Primary::Tags => Primary::Item,
+            }
+        }
+        FILTER_DAMAGE if advanced && kind != Kind::Refill => filter.durability = !filter.durability,
+        FILTER_COMPONENTS if advanced && kind != Kind::Refill => {
+            filter.components = !filter.components
+        }
+        FILTER_TAG_ADD if advanced && kind != Kind::Refill && filter.primary == Primary::Tags => {
+            let Some(id) = cursor.as_deref().and_then(item_id) else {
+                return;
+            };
+            let Some(tags) = host.tags.memberships("item", &id) else {
+                return;
+            };
+            let Some(tag) = tags.into_iter().find(|t| !filter.tags.contains(t)) else {
+                event.player.action_bar("No additional tags on held item.");
+                return;
+            };
+            event.player.action_bar(&format!("Added filter tag #{tag}"));
+            filter.tags.push(tag);
+        }
+        FILTER_TAG_REMOVE
+            if advanced && kind != Kind::Refill && filter.primary == Primary::Tags =>
+        {
+            let Some(tag) = filter.tags.pop() else {
+                return;
+            };
+            event
+                .player
+                .action_bar(&format!("Removed filter tag #{tag}"));
+        }
+        FILTER_ANY_TAG if advanced && kind != Kind::Refill && filter.primary == Primary::Tags => {
+            filter.any_tag = !filter.any_tag;
+            event.player.action_bar(if filter.any_tag {
+                "Match any selected tag"
+            } else {
+                "Match all selected tags"
+            });
+        }
+        FILTER_BLOCK_PICK if advanced && kind == Kind::Refill => {
+            filter.block_pick = !filter.block_pick
+        }
+        tag if advanced
+            && kind == Kind::Refill
+            && (FILTER_TARGET..FILTER_TARGET + 12).contains(&tag) =>
+        {
+            let index = (tag - FILTER_TARGET) as usize;
+            if !filter.templates.get(index).is_some_and(Option::is_some) {
+                return;
+            }
+            filter.targets[index] = (filter.targets[index] + 1) % 12;
+            event.player.action_bar(&format!(
+                "Refill target: {}",
+                match filter.targets[index] {
+                    0 => "ANY".to_owned(),
+                    1 => "Main hand".to_owned(),
+                    2 => "Offhand".to_owned(),
+                    n => format!("Hotbar {}", n - 2),
+                }
+            ));
+        }
+        _ => return,
+    }
+    let Some(replacement) = filter.write(bytes) else {
+        return;
+    };
+    *raw = Some(replacement);
+    if write(event.world, &store) {
+        queue(
+            event.world,
+            ctx.owner,
+            OpenRequest::From {
+                context: ctx,
+                destination: Destination::Page(ctx.page),
+            },
+        );
+    }
+}
 fn queue_root(world: World<'_>, owner: Owner, bag: u64, tier: u8) {
     queue(world, owner, OpenRequest::Root { bag, tier });
 }
@@ -1414,7 +2731,182 @@ fn queue(world: World<'_>, owner: Owner, request: OpenRequest) {
         pending.insert((world.id(), owner.entity), (owner, request));
     }
 }
-fn tick(world: World<'_>, time: u64, _: &[content::ContentEvent]) {
+fn tick_cooking(world: World<'_>, host: &Host, owner: Owner, id: u64, tier: u8) -> u32 {
+    let Some(&key) = KEY.get() else { return 0 };
+    let Some(lock) = STORE_LOCK.lock().ok() else {
+        return 0;
+    };
+    let Some(before) = host.saved.read(&world, key) else {
+        return 0;
+    };
+    let Some(mut store) = Store::decode(&before) else {
+        return 0;
+    };
+    if store.root_lockout(id, tier).is_some() || store.group_view(id, tier).is_some() {
+        return 0;
+    }
+    let Some(bag) = store.bags.get_mut(&id) else {
+        return 0;
+    };
+    if bag.infinity() != 0 {
+        return 0;
+    }
+    let (changed, xp) = processing::cooking_tick(world, bag, 20);
+    if !changed {
+        return 0;
+    }
+    let native_view = processing::native_cooking_view(bag);
+    let snapshot = bag.clone();
+    let (context, projection) = {
+        let Ok(mut views) = ACTIVE.lock() else {
+            return 0;
+        };
+        if views
+            .get(&id)
+            .is_some_and(|view| view.context.owner != owner)
+        {
+            views.remove(&id);
+        }
+        let context = views.get(&id).map(|view| view.context);
+        let projection = views.get(&id).and_then(|view| {
+            let ctx = view.context;
+            if ctx.bag != id || (ctx.page >= UPGRADES && ctx.page != processing::PAGE) {
+                return None;
+            }
+            let page = bag.page(ctx.page)?;
+            if page.len() != ctx.slots || view.projection.len() != SLOTS {
+                return None;
+            }
+            if page
+                .iter()
+                .zip(&view.projection)
+                .all(|(a, b)| same_stack(a, b))
+            {
+                return None;
+            }
+            let mut projection = view.projection.clone();
+            projection[..ctx.slots].clone_from_slice(page);
+            Some(projection)
+        });
+        (context, projection)
+    };
+    drop(lock);
+    // The native managed view lock precedes STORE_LOCK, as it does for click
+    // transactions. Compare the exact backing preimage again inside the callback.
+    let persist = || {
+        let Ok(_lock) = STORE_LOCK.lock() else {
+            return false;
+        };
+        let Ok(mut views) = ACTIVE.lock() else {
+            return false;
+        };
+        if views.get(&id).map(|view| view.context) != context
+            || host.saved.read(&world, key).as_deref() != Some(before.as_slice())
+            || !write(world, &store)
+        {
+            return false;
+        }
+        if let Some(view) = views.get_mut(&id) {
+            view.bag = Some(snapshot);
+            if let Some(projection) = &projection {
+                view.projection.clone_from(projection);
+                if view.context.page == processing::PAGE {
+                    view.processing_slots = Some(projection[..view.context.slots].to_vec());
+                }
+            }
+        }
+        true
+    };
+    let committed = if native_view
+        && let (Some(ctx), Some(projection), Some(&kind)) = (context, &projection, KIND.get())
+    {
+        let mut access = vec![
+            Access {
+                take: false,
+                insert: false
+            };
+            SLOTS
+        ];
+        access[..ctx.slots].fill(Access {
+            take: true,
+            insert: true,
+        });
+        host.menus
+            .mutate(world, kind, ctx.menu, &access, projection, persist)
+    } else {
+        persist()
+    };
+    if committed
+        && !native_view
+        && projection.is_some()
+        && let Some(context) = context
+    {
+        queue(
+            world,
+            owner,
+            OpenRequest::From {
+                context,
+                destination: Destination::Page(context.page),
+            },
+        );
+    }
+    if committed { xp } else { 0 }
+}
+
+fn carried_cooking(world: World<'_>, host: &Host) {
+    let mut carriers = HashMap::<u64, Option<(Owner, u8)>>::new();
+    for entity_id in host.entities.players(world) {
+        host.entities.with_entity(world, entity_id, |entity| {
+            let Some(owner) = Owner::capture(entity) else {
+                return;
+            };
+            for slot in 0..=40 {
+                if entity
+                    .player_inventory_item(slot)
+                    .as_deref()
+                    .and_then(tier)
+                    .is_none()
+                {
+                    continue;
+                }
+                let Some(raw) = entity.player_inventory_stack(slot) else {
+                    continue;
+                };
+                let Some((id, _)) = stack_bag(&raw) else {
+                    continue;
+                };
+                let candidate = single_bag(&raw).map(|(_, tier)| (owner, tier));
+                carriers
+                    .entry(id)
+                    .and_modify(|value| *value = None)
+                    .or_insert(candidate);
+            }
+        });
+    }
+    for (id, candidate) in carriers {
+        let Some((owner, tier)) = candidate else {
+            continue;
+        };
+        host.entities.with_entity(world, owner.entity, |entity| {
+            if !owner.matches(entity) || !has_bag(entity, id, tier) {
+                return;
+            }
+            let xp = tick_cooking(world, host, owner, id, tier);
+            if xp > 0
+                && let Some(player) = entity.as_player()
+            {
+                let p = player.position();
+                let _ = host.mobs.award_experience(world, [p.x, p.y, p.z], xp);
+            }
+        });
+    }
+}
+
+fn tick(world: World<'_>, now: u64, _: &[content::ContentEvent]) {
+    jukebox::tick(world, now);
+    if now.is_multiple_of(20) {
+        tank::tick(world);
+    }
     let jobs = if let Ok(mut pending) = PENDING.lock() {
         let keys: Vec<_> = pending
             .keys()
@@ -1430,11 +2922,11 @@ fn tick(world: World<'_>, time: u64, _: &[content::ContentEvent]) {
     if let Some(host) = HOST.get() {
         for (owner, request) in jobs {
             host.entities
-                .with_entity(world, owner.entity, |e| open(world, e, owner, request));
+                .with_entity(world, owner.entity, |e| open(world, e, owner, request, now));
         }
-    }
-    if time.is_multiple_of(20) {
-        tank::tick(world);
+        if now.is_multiple_of(20) {
+            carried_cooking(world, host);
+        }
     }
 }
 fn use_item(event: &mut UseItem<'_>) -> UseResult {
@@ -1534,11 +3026,6 @@ fn key_action(world: World<'_>, player: Entity<'_>, _: &str, phase: u8) {
     let Some(requester) = player.as_player() else {
         return;
     };
-    // The live player transaction covers main inventory and offhand, not armor.
-    if slot == 38 {
-        requester.action_bar("Open a new equipped backpack in your hand first.");
-        return;
-    }
     let Ok(transactions) = player_transactions::require() else {
         requester.action_bar("Backpack carrier initialization is unavailable.");
         return;
@@ -1554,7 +3041,7 @@ fn key_action(world: World<'_>, player: Entity<'_>, _: &str, phase: u8) {
         requester.action_bar("Backpack carrier could not be initialized.");
         return;
     };
-    if transactions.compare(
+    if transactions.compare_equipped(
         world,
         player,
         &[SlotEdit {
@@ -1606,32 +3093,55 @@ struct Backpacks;
 impl Mod for Backpacks {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         content::require()?;
-        crafting::require()?;
+        moddedmc_api::resources::require()?;
+        moddedmc_api::container_loot::require()?.require_tables()?;
+        let crafting = crafting::require()?;
+        crafting.require_anvil()?;
+        crafting.require_cooking()?;
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::Player)?;
         entities.require_extension(EntitiesExtension::PlayerInventory)?;
+        entities.require_extension(EntitiesExtension::ItemLoss)?;
+        entities.require_extension(EntitiesExtension::Players)?;
         let mobs = mobs::require()?;
+        let effects = effects::require()?;
+        effects.require_entity_audio()?;
         mobs.require_extension(MobsExtension::Taming)?;
         interaction::require()?.require_extension(InteractionExtension::ImmediateItemUse)?;
         interaction::require()?.require_extension(InteractionExtension::BlockUse)?;
         items::require_defaults()?;
         player_actions::require()?;
+        player_transactions::require()?.require_equipment()?;
         let menus = inventory_menu::require_managed()?;
+        menus.require_limits()?;
+        menus.require_infinity()?;
         menus.require_conversion()?;
         inventory_menu::require_before_slots()?;
         inventory_menu::require_durable_checkpoint()?;
+        let cursor = inventory_menu::require_cursor()?;
+        let stacks = moddedmc_api::stacks::require()?;
+        stacks.require_extension(moddedmc_api::stacks::StacksExtension::Match)?;
+        let tags = moddedmc_api::tags::require()?;
         let _ = HOST.set(Host {
             entities,
             mobs,
+            effects,
             menus,
+            cursor,
+            stacks,
+            tags,
             saved: saved_data::require()?,
         });
         Ok(())
     }
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        moddedmc_api::container_loot::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .register_tables(reg, loot::tables)?;
         let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
         let _ = KEY.set(host.saved.register(reg, "backpacks")?);
+        host.entities.on_item_loss(reg, item_loss)?;
         let _ = KIND.set(
             host.menus
                 .register(reg, changed, action, valid, accepts, route)?,
@@ -1641,6 +3151,17 @@ impl Mod for Backpacks {
         let bag_defaults = defaults("minecraft:paper", true, false)?;
         let netherite_defaults = defaults("minecraft:paper", true, true)?;
         let upgrade_defaults = defaults("minecraft:paper", false, false)?;
+        items::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .add_item(
+                reg,
+                &Item {
+                    id: linked::LINKER,
+                    display_name: "Ender Linker",
+                    carrier: "minecraft:paper",
+                    model: "minecraft:item/ender_eye",
+                },
+            )?;
         let base_defaults = fastnbt::to_bytes(&HashMap::from([
             ("id", Value::String("minecraft:paper".into())),
             (
@@ -1669,6 +3190,7 @@ impl Mod for Backpacks {
         let recipe_ids: Vec<_> = TIER_RECIPES
             .iter()
             .copied()
+            .chain(std::iter::once(NETHERITE_RECIPE))
             .chain(upgrade_recipes.iter().map(String::as_str))
             .collect();
         crafting::require()
@@ -1740,6 +3262,53 @@ moddedmc_api::export_mod!(Backpacks);
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn smithing_rejects_malformed_or_stacked_carriers_and_preserves_identity() {
+        let template = marker("minecraft:netherite_upgrade_smithing_template").unwrap();
+        let ingot = marker("minecraft:netherite_ingot").unwrap();
+        let base = identified("sophisticatedbackpacks:diamond_backpack", 7);
+        let result = identified("sophisticatedbackpacks:netherite_backpack", 7);
+        let changed = identified("sophisticatedbackpacks:netherite_backpack", 8);
+        let finish = |base: &[u8], result: &[u8]| {
+            finish_recipe(&Finish {
+                recipe: NETHERITE_RECIPE,
+                grid: vec![&template, base, &ingot],
+                result,
+            })
+        };
+        assert_eq!(finish(&base, &result).unwrap().result, result);
+        assert!(finish(&base, &changed).is_none());
+        let mut fields = stack_fields(&base).unwrap();
+        fields.insert("count".into(), Value::Int(2));
+        assert!(finish(&fastnbt::to_bytes(&fields).unwrap(), &result).is_none());
+        let fresh = marker("sophisticatedbackpacks:diamond_backpack").unwrap();
+        let fresh_out = marker("sophisticatedbackpacks:netherite_backpack").unwrap();
+        assert!(finish(&fresh, &fresh_out).is_some());
+        assert!(finish(&fresh, &result).is_none());
+    }
+    #[test]
+    fn everlasting_requires_a_valid_identified_bag_with_the_upgrade() {
+        let mut store = Store::default();
+        let raw = identified("sophisticatedbackpacks:backpack", 1);
+        store.bags.insert(1, Bag::new(0));
+        assert!(!everlasting(&store, &raw));
+        store.bags.get_mut(&1).unwrap().upgrades[0] =
+            marker("sophisticatedbackpacks:everlasting_upgrade");
+        assert!(everlasting(&store, &raw));
+        assert!(!everlasting(
+            &store,
+            &identified("sophisticatedbackpacks:backpack", 2)
+        ));
+        assert!(!everlasting(
+            &store,
+            &marker("sophisticatedbackpacks:backpack").unwrap()
+        ));
+        let mut fields = stack_fields(&raw).unwrap();
+        fields.insert("count".into(), Value::Int(2));
+        assert!(!everlasting(&store, &fastnbt::to_bytes(&fields).unwrap()));
+        store.bags.get_mut(&1).unwrap().upgrades.clear();
+        assert!(!everlasting(&store, &raw));
+    }
     #[test]
     fn upgrade_recipe_transitions_keep_components_and_match_resource_ids() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -1896,7 +3465,10 @@ mod tests {
             menu: 9,
             slots: 27,
             inception: false,
+            infinity: 0,
+            admin: false,
             parent: None,
+            link: None,
         };
         let decoded: Context = serde_json::from_slice(&serde_json::to_vec(&ctx).unwrap()).unwrap();
         assert!(decoded == ctx);
@@ -1974,7 +3546,10 @@ mod tests {
             menu: 1,
             slots: 27,
             inception: true,
+            infinity: 0,
+            admin: false,
             parent: None,
+            link: None,
         };
         let selector = Context {
             page: SELECTOR,
@@ -2115,7 +3690,10 @@ mod tests {
             menu: 1,
             slots: 27,
             inception: true,
+            infinity: 0,
+            admin: false,
             parent: None,
+            link: None,
         };
         let mut proposed = vec![None; 27];
         proposed[0] = Some(stacked.clone());
@@ -2176,7 +3754,10 @@ mod tests {
             menu: 1,
             slots: 36,
             inception: true,
+            infinity: 0,
+            admin: false,
             parent: None,
+            link: None,
         };
         assert!(select_current_child(&mut store, ctx, 0).is_err());
         // Remove both dangling carriers before allocating any identity.
@@ -2246,6 +3827,85 @@ mod tests {
         assert_eq!(serde_json::to_vec(&store).unwrap(), before);
     }
     #[test]
+    fn placed_carrier_round_trip_rejects_carried_and_nested_views() {
+        let mut store = Store::default();
+        let mut bag = Bag::new(0);
+        bag.items[0] = marker("minecraft:diamond");
+        store.bags.insert(7, bag);
+        let stack = identified("sophisticatedbackpacks:backpack", 7);
+        let placed = PlacedCarrier {
+            dimension: "minecraft:overworld".into(),
+            position: [10, 64, -20],
+            facing: HorizontalFacing::South,
+            waterlogged: true,
+            stack,
+        };
+        store.placed.insert(7, placed.clone());
+        let mut restored = Store::decode(&serde_json::to_vec(&store).unwrap()).unwrap();
+        assert_eq!(restored.placed.get(&7), Some(&placed));
+        assert_eq!(restored.bags[&7].items[0], store.bags[&7].items[0]);
+        assert_eq!(restored.next_id(), Some(8));
+        assert!(!restored.accessible(7, 0, None));
+        let ctx = Context {
+            bag: 7,
+            owner: owner(1),
+            tier: 0,
+            page: 0,
+            menu: 1,
+            slots: 27,
+            inception: false,
+            infinity: 0,
+            admin: false,
+            parent: None,
+            link: None,
+        };
+        assert!(!restored.valid_change(ctx, &vec![None; 27]));
+        let mut parent = Bag::new(0);
+        parent.upgrades[0] = marker(INCEPTION);
+        restored.bags.insert(8, parent);
+        let mut proposed = vec![None; 27];
+        proposed[0] = Some(placed.stack.clone());
+        assert!(!restored.valid_change(
+            Context {
+                bag: 8,
+                inception: true,
+                ..ctx
+            },
+            &proposed,
+        ));
+        // Removing the ledger entry is safe only as part of the eventual
+        // host's atomic block-to-item transfer. The same storage then opens.
+        restored.placed.remove(&7);
+        assert!(restored.accessible(7, 0, None));
+    }
+
+    #[test]
+    fn placement_ledger_rejects_wrong_identity_tier_and_duplicate_position() {
+        let mut store = Store::default();
+        store.bags.insert(1, Bag::new(0));
+        store.bags.insert(2, Bag::new(0));
+        let mut entry = PlacedCarrier {
+            dimension: "minecraft:overworld".into(),
+            position: [1, 64, 2],
+            facing: HorizontalFacing::North,
+            waterlogged: false,
+            stack: identified("sophisticatedbackpacks:backpack", 2),
+        };
+        store.placed.insert(1, entry.clone());
+        assert!(Store::decode(&serde_json::to_vec(&store).unwrap()).is_none());
+        entry.stack = identified("sophisticatedbackpacks:iron_backpack", 1);
+        store.placed.insert(1, entry.clone());
+        assert!(Store::decode(&serde_json::to_vec(&store).unwrap()).is_none());
+        entry.stack = identified("sophisticatedbackpacks:backpack", 1);
+        store.placed.insert(1, entry.clone());
+        entry.stack = identified("sophisticatedbackpacks:backpack", 2);
+        store.placed.insert(2, entry.clone());
+        assert!(Store::decode(&serde_json::to_vec(&store).unwrap()).is_none());
+        entry.dimension = "minecraft:the_nether".into();
+        store.placed.insert(2, entry);
+        assert!(Store::decode(&serde_json::to_vec(&store).unwrap()).is_some());
+    }
+    #[test]
     fn legacy_self_and_mutual_references_stay_locked_without_mutation() {
         let mut store = Store::default();
         let mut root = Bag::new(0);
@@ -2261,7 +3921,10 @@ mod tests {
             menu: 1,
             slots: 27,
             inception: true,
+            infinity: 0,
+            admin: false,
             parent: None,
+            link: None,
         };
         let mut store = Store::decode(&serde_json::to_vec(&store).unwrap()).unwrap();
         let before = serde_json::to_vec(&store).unwrap();
@@ -2339,7 +4002,10 @@ mod tests {
             menu: 1,
             slots: 27,
             inception: false,
+            infinity: 0,
+            admin: false,
             parent: None,
+            link: None,
         };
         let bag = marker("sophisticatedbackpacks:backpack").unwrap();
         let upgrade = marker("sophisticatedbackpacks:pickup_upgrade").unwrap();
@@ -2454,7 +4120,10 @@ mod tests {
             menu: 1,
             slots: 45,
             inception: true,
+            infinity: 0,
+            admin: false,
             parent: None,
+            link: None,
         };
         let mut slots = vec![None; 45];
         slots[0] = Some(identified("sophisticatedbackpacks:backpack", 2));
@@ -2491,11 +4160,18 @@ mod tests {
             menu: 9,
             slots: 27,
             inception: true,
+            infinity: 0,
+            admin: false,
             parent: None,
+            link: None,
         };
         let view = ActiveView {
             context: ctx,
             selector: Some(store.bags[&1].items.clone()),
+            bag: None,
+            processing_slots: None,
+            choices: None,
+            projection: vec![None; SLOTS],
         };
         assert_eq!(view.displayed_child(ctx, 0), Some(&child));
         assert!(
@@ -2609,7 +4285,10 @@ mod tests {
             menu: 1,
             slots: 36,
             inception: true,
+            infinity: 0,
+            admin: false,
             parent: None,
+            link: None,
         };
         assert!(!store.valid_change(selector, &vec![None; 36]));
         assert!(select_current_child(&mut store, selector, 0).is_err());
@@ -2628,7 +4307,10 @@ mod tests {
             menu: 2,
             slots: 45,
             inception: false,
+            infinity: 0,
+            admin: false,
             parent: Some(parent),
+            link: None,
         };
         let mut proposed = vec![None; 45];
         proposed[0] = marker("minecraft:diamond");
@@ -2713,7 +4395,10 @@ mod tests {
             menu: 1,
             slots: 27,
             inception: false,
+            infinity: 0,
+            admin: false,
             parent: None,
+            link: None,
         };
         assert!(!accepts_item(ctx, 2, shulker.as_deref().unwrap()));
         assert!(!accepts_item(ctx, 2, colored.as_deref().unwrap()));
@@ -2751,7 +4436,10 @@ mod tests {
             menu: 1,
             slots: 36,
             inception: true,
+            infinity: 0,
+            admin: false,
             parent: None,
+            link: None,
         };
         let mut proposed = vec![None; 36];
         proposed[0] = Some(child.clone());
@@ -2801,7 +4489,10 @@ mod tests {
             menu: 1,
             slots: 36,
             inception: true,
+            infinity: 0,
+            admin: false,
             parent: None,
+            link: None,
         };
         let mut page = store.bags[&1].page(1).unwrap().to_vec();
         // New duplicates still fail, even when the existing ones are invalid.
@@ -2830,6 +4521,8 @@ mod tests {
         root.upgrades[0] = marker("sophisticatedbackpacks:pickup_upgrade");
         let ctx = Context {
             inception: false,
+            infinity: 0,
+            admin: false,
             ..ctx
         };
         assert!(store.valid_change(
@@ -2872,7 +4565,10 @@ mod tests {
             menu: 1,
             slots: 3,
             inception: false,
+            infinity: 0,
+            admin: false,
             parent: None,
+            link: None,
         };
         let mut page = store.bags[&1].upgrades.clone();
         page[1] = malformed;
@@ -2925,7 +4621,10 @@ mod tests {
             menu: 1,
             slots: 27,
             inception: true,
+            infinity: 0,
+            admin: false,
             parent: None,
+            link: None,
         };
         let mut page = vec![None; 27];
         page[0] = Some(identified("sophisticatedbackpacks:backpack", 2));

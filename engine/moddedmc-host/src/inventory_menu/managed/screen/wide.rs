@@ -1,9 +1,11 @@
 //! Wide storage clicks operate on logical slots and the existing trial player
 //! and cursor. The shared view and world are published only after persistence.
+#[allow(clippy::wildcard_imports)] // Child of screen.rs; shares its private types.
 use super::*;
 
 impl TrialScreen {
     #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_lines, reason = "one wide click transaction")]
     pub(super) fn wide_click(
         &mut self,
         slot: i32,
@@ -232,6 +234,7 @@ impl TrialScreen {
         }
     }
 
+    #[allow(clippy::too_many_lines)] // One vanilla drag protocol state machine.
     fn wide_drag(
         &mut self,
         slot: i32,

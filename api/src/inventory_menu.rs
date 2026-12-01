@@ -39,6 +39,25 @@ pub struct Access {
     pub insert: bool,
 }
 
+/// Managed slot extraction policy. Infinite slots retain a saved seed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Infinity {
+    #[default]
+    Finite,
+    Survival,
+    Admin,
+}
+
+impl Infinity {
+    fn bits(self) -> u8 {
+        match self {
+            Self::Finite => 0,
+            Self::Survival => abi::MENU_INFINITE,
+            Self::Admin => abi::MENU_INFINITE_ADMIN,
+        }
+    }
+}
+
 pub struct ActionSlots<'a> {
     pub world: World<'a>,
     pub access: &'a [Access],
@@ -552,6 +571,15 @@ impl Managed {
         }
     }
 
+    pub fn require_infinity(self) -> Result<(), InterfaceUnavailable> {
+        infinity_api().map(|_| ())
+    }
+
+    pub fn gamemaster(self, player: &Player<'_>) -> bool {
+        // SAFETY: the checked extension borrows a live player for this call.
+        infinity_api().is_ok_and(|api| unsafe { (api.gamemaster)(player.raw) })
+    }
+
     pub fn require_limits(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(
@@ -620,7 +648,7 @@ impl Managed {
     where
         F: FnOnce() -> Option<Vec<Option<Vec<u8>>>>,
     {
-        self.open_inner(player, kind, inventory, title, slots, None, load)
+        self.open_inner(player, kind, inventory, title, slots, None, None, load)
     }
 
     /// Limits contain one entry per container slot. Zero keeps the native limit.
@@ -641,7 +669,56 @@ impl Managed {
         if limits.len() != slots.access.len() {
             return false;
         }
-        self.open_inner(player, kind, inventory, title, slots, Some(limits), load)
+        self.open_inner(
+            player,
+            kind,
+            inventory,
+            title,
+            slots,
+            Some(limits),
+            None,
+            load,
+        )
+    }
+
+    /// Open managed slots with extraction policies. Limits and policies must cover every slot.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open_infinite<F>(
+        self,
+        player: &Player<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        title: &str,
+        slots: ManagedSlots<'_>,
+        limits: &[u8],
+        policies: &[Infinity],
+        load: F,
+    ) -> bool
+    where
+        F: FnOnce() -> Option<Vec<Option<Vec<u8>>>>,
+    {
+        if self.require_infinity().is_err()
+            || limits.len() != slots.access.len()
+            || policies.len() != slots.access.len()
+        {
+            return false;
+        }
+        let encoded: Vec<_> = slots
+            .access
+            .iter()
+            .zip(policies)
+            .map(|(access, policy)| encode_access(access) | policy.bits())
+            .collect();
+        self.open_inner(
+            player,
+            kind,
+            inventory,
+            title,
+            slots,
+            Some(limits),
+            Some(&encoded),
+            load,
+        )
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -653,6 +730,7 @@ impl Managed {
         title: &str,
         slots: ManagedSlots<'_>,
         limits: Option<&[u8]>,
+        encoded: Option<&[u8]>,
         load: F,
     ) -> bool
     where
@@ -680,7 +758,10 @@ impl Managed {
                 // SAFETY: the host borrows this request and copies the view context.
                 unsafe {
                     let request = abi::InventoryMenuManagedOpen {
-                        base: abi::InventoryMenuOpen { ..*request },
+                        base: abi::InventoryMenuOpen {
+                            access: encoded.map_or(request.access, |access| access.as_ptr()),
+                            ..*request
+                        },
                         world: slots.world.raw(),
                         controls: slots.controls.as_ptr(),
                         control_count: slots.controls.len(),
@@ -709,6 +790,42 @@ impl Managed {
         stacks: &[Option<Vec<u8>>],
         persist: F,
     ) -> bool {
+        let access: Vec<_> = access.iter().map(encode_access).collect();
+        self.mutate_encoded(world, kind, inventory, &access, stacks, persist)
+    }
+
+    /// Change saved seeds and shared extraction policies in the same guarded write.
+    #[allow(clippy::too_many_arguments)]
+    pub fn mutate_infinite<F: FnOnce() -> bool>(
+        self,
+        world: World<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        access: &[Access],
+        policies: &[Infinity],
+        stacks: &[Option<Vec<u8>>],
+        persist: F,
+    ) -> bool {
+        if self.require_infinity().is_err() || access.len() != policies.len() {
+            return false;
+        }
+        let access: Vec<_> = access
+            .iter()
+            .zip(policies)
+            .map(|(access, policy)| encode_access(access) | policy.bits())
+            .collect();
+        self.mutate_encoded(world, kind, inventory, &access, stacks, persist)
+    }
+
+    fn mutate_encoded<F: FnOnce() -> bool>(
+        self,
+        world: World<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        access: &[u8],
+        stacks: &[Option<Vec<u8>>],
+        persist: F,
+    ) -> bool {
         let Some(api) = self
             .0
             .upto(std::mem::offset_of!(abi::InventoryMenuV1Managed, mutate))
@@ -718,7 +835,6 @@ impl Managed {
         if access.len() != stacks.len() {
             return false;
         }
-        let access: Vec<_> = access.iter().map(encode_access).collect();
         let stacks: Vec<_> = stacks
             .iter()
             .map(|stack| stack.as_deref().map_or(abi::Str::EMPTY, abi::Str::new))
@@ -738,6 +854,11 @@ impl Managed {
             })
         }
     }
+}
+
+fn infinity_api() -> Result<&'static abi::InventoryMenuV1Infinity, InterfaceUnavailable> {
+    // SAFETY: the full append-only extension is required before flags are sent.
+    unsafe { require_interface(abi::INVENTORY_MENU, 1) }
 }
 
 type Capacity = fn(&[u8], u8, &[u8], u32) -> u32;

@@ -1,0 +1,42 @@
+# Upgrade a filled 64B cartridge; preserve the exact resource and amount.
+mods target/mods/refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd difficulty peaceful
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+await-cmd 30 ^Test passed && execute if loaded 1021 99 1021 if loaded 1031 105 1030
+cmd fill 1021 100 1021 1031 105 1030 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1031 99 1030 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 minecraft:crafting_table
+await Changed the block
+cmd item replace entity tester hotbar.1 with refinedstorage:64b_fluid_storage_disk[minecraft:custom_data={refinedstorage_disk:{tier:"64b",fluids:[{id:"minecraft:water",amount:63000L},{id:"minecraft:lava",amount:1000L}]}}]
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.2 with refinedstorage:256b_fluid_storage_part
+await Replaced a slot on tester
+bot use 1025 100 1025
+wait 1
+bot inventory-click 38 left
+bot inventory-click 5 left
+bot inventory-click 39 left
+bot inventory-click 1 left
+wait 1
+bot inventory-click 0 shift-left
+wait 1
+bot inventory-close
+await-cmd 5 following entity data: 63000L$ && data get entity tester Inventory[{id:"refinedstorage:256b_fluid_storage_disk"}].components."minecraft:custom_data".refinedstorage_disk.fluids[0].amount
+await-cmd 5 following entity data: 1000L$ && data get entity tester Inventory[{id:"refinedstorage:256b_fluid_storage_disk"}].components."minecraft:custom_data".refinedstorage_disk.fluids[1].amount
+cmd clear tester refinedstorage:64b_fluid_storage_part 0
+await Found 1 matching item
+cmd clear tester refinedstorage:256b_fluid_storage_part 0
+await No items were found
+cmd clear tester refinedstorage:64b_fluid_storage_disk 0
+await No items were found
+reject (?i)panicked|failed to register|\[bot\] error:
+bot quit
+stop
