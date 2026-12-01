@@ -348,3 +348,48 @@ shared engine ef6410af9d14, port 25610, seed 20261126, base da04d967.
 Additions SHA-256 `8b90b27d68f97d1fe534da14fbef0d521b7a61ffd84bf6ffcac91b027d30d2a2`;
 Create SHA-256 `0c1cd341df66fc33a56f9de0ba97dfcf08ab5eea6a071f57022e843d67aa281a`.
 Connector/relay custom wire refunds and client sound fidelity remain separate.
+
+Wire audio checkpoint: the released 1.7.2 WireSpool bytecode selects
+xylophone at pitch 1.0 for link, 0.5 for remove, and didgeridoo for rejection
+(volume 0.7). The native server sound API delivers the equivalent nearby
+stock-client packets instead of the original local-client-only call. The
+`ws4-createaddition-wires.txt` fresh/restart scenario passed link, duplicate
+rejection, remove and empty-remover rejection audio with the original
+survival spool/refund and energy-network checks. The first fixture had an
+incorrect namespace in the bot's vanilla sound log; corrected V2 passed.
+Log `run/additions-wire-audio-v2/scenario.log`; shared engine ef6410af9d14,
+port 25610, seed 20261126. Additions SHA-256
+`dbb662d333c5d766d5288bccac9d8774430d76638a3a4b2deba541f37c0955e8`,
+Create SHA-256 `0c1cd341df66fc33a56f9de0ba97dfcf08ab5eea6a071f57022e843d67aa281a`.
+No new states. The release has no automatic selected-spool unbinding tick;
+do not import New Age's distinct behavior. Real-client sound locality,
+volume/pitch and wire geometry remain to verify.
+
+Portable energy outgoing checkpoint: `ws4-createaddition-portable-outgoing.txt`
+passed with a captured 30,000 FE accumulator, opposed portable interfaces,
+and real pull/push copper wire endpoints. Redstone inhibited extraction;
+removal delivered exactly 30,000 FE to the stationary accumulator with both
+wire buffers zero. Restart and disassembly preserved destination energy and
+the empty mounted source's 2,000,000 FE capacity. V1 placed the source above
+the servo, allowing its own 5000 FE buffer to charge before assembly; V2
+isolates the source from the servo and initializes the destination NBT.
+Log `run/additions-portable-outgoing-v2/scenario.log`, shared engine ef6410af9d14,
+port 25610, seed 20261126. Base da04d967 package SHA-256: Additions
+`ad969a98814ab95e80bc03e428dca57709bd12d863927987128727f0cdfe6f2d`, Create
+`0c1cd341df66fc33a56f9de0ba97dfcf08ab5eea6a071f57022e843d67aa281a`.
+Other contraption kinds, exact client extension and crash atomicity remain open.
+
+Full-package polishing and fuel checkpoint: `ws4-createaddition-deployer-polishing.txt`
+passed diamond-grit sandpaper wear 1022 -> 1023 -> broken on use 1024,
+two actual polished rose quartz outputs, restart and rejection after break.
+The original handheld scenario also passed with full Create and Additions
+registrations. `ws4-createaddition-biomass-fuel.txt` passed native furnace
+6400 burn ticks and smoker 3200 burn ticks, three iron ingots and three
+released baked cake bases after restart, with a single pellet consumed in each.
+Logs `run/additions-deployer-polish-v1/scenario.log`,
+`run/additions-handheld-full-v1/scenario.log`,
+`run/additions-biomass-fuel-v1/scenario.log`; shared engine ef6410af9d14,
+port 25610, seed 20261126, base da04d967. Additions SHA-256
+`0e2fdd1aa82add4d7e19da290b5b719650cd220f2ac9cd8030f1ec9ee6b58921`;
+Create SHA-256 `0c1cd341df66fc33a56f9de0ba97dfcf08ab5eea6a071f57022e843d67aa281a`.
+Biomass block fuel and actual cake consumption still require shared host hooks.
