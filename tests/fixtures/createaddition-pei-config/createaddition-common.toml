@@ -1,0 +1,3 @@
+[portable_energy_interface]
+pei_max_input = 400
+pei_max_output = 500

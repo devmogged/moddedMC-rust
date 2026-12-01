@@ -119,7 +119,14 @@ impl NodeKind {
         u8::from(self == Self::Relay && slot >= 4)
     }
     fn length(self) -> i32 {
-        if self == Self::Large { 32 } else { 16 }
+        self.length_with(crate::config::get())
+    }
+    fn length_with(self, settings: &crate::config::Settings) -> i32 {
+        if self == Self::Large {
+            settings.large_connector_wire_length
+        } else {
+            settings.small_connector_wire_length
+        }
     }
 }
 
@@ -297,6 +304,9 @@ pub struct EnergyNetwork {
 
 impl EnergyNetwork {
     pub fn max_buffer(&self) -> i32 {
+        self.max_buffer_with(crate::config::get().connector_network_internal_buffer)
+    }
+    fn max_buffer_with(&self, configured_limit: i32) -> i32 {
         // Java int arithmetic, including the original demand-dependent limit.
         (self.members.len() as i32)
             .wrapping_mul(
@@ -304,7 +314,7 @@ impl EnergyNetwork {
                     .wrapping_add(self.in_demand.wrapping_mul(2))
                     .wrapping_add(10),
             )
-            .min(80_000)
+            .min(configured_limit)
     }
     pub fn push(&mut self, amount: i32, simulate: bool) -> i32 {
         let n = self
@@ -1219,5 +1229,31 @@ mod tests {
         assert!(!g.needs_save());
         g.network(port(0)).unwrap().push(8, false);
         assert!(g.needs_save());
+    }
+
+    #[test]
+    fn connector_lengths_and_network_buffer_follow_common_config() {
+        let settings = crate::config::parse(
+            &toml::from_str(include_str!(
+                "../../../tests/fixtures/createaddition-network-config/createaddition-common.toml"
+            ))
+            .unwrap(),
+        );
+        assert_eq!(NodeKind::Small.length_with(&settings), 24);
+        assert_eq!(NodeKind::Large.length_with(&settings), 48);
+        assert_eq!(NodeKind::Relay.length_with(&settings), 24);
+
+        let mut network = EnergyNetwork::default();
+        network.members.insert(port(0));
+        network.in_demand = 100_000;
+        network.out_demand = 100_000;
+        assert_eq!(
+            network.max_buffer_with(settings.connector_network_internal_buffer),
+            160_000
+        );
+        assert_eq!(
+            network.max_buffer(),
+            crate::config::DEFAULT.connector_network_internal_buffer
+        );
     }
 }
