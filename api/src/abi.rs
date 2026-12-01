@@ -2163,6 +2163,16 @@ pub struct EffectsV1 {
     pub mob_sounds: unsafe extern "C" fn(Reg, Str, Str, Str, Str, Str) -> i32,
     /// A positional sound packet delivered only to the named live player.
     pub play_player_sound: unsafe extern "C" fn(EntityRef, Vec3, Str, u8, f32, f32) -> bool,
+    /// Native mob explosion; source is a loaded entity ID or -1.
+    pub mob_explosion: unsafe extern "C" fn(WorldRef, Vec3, f32, bool, i32) -> bool,
+    /// Native scoreboard friendly-fire admission for two loaded entities.
+    pub teams_allow_damage: unsafe extern "C" fn(WorldRef, i32, i32) -> bool,
+    /// Test owner/vehicle clearance of an expanded projectile sweep.
+    pub projectile_left_owner: unsafe extern "C" fn(WorldRef, i32, Vec3, Vec3) -> bool,
+    /// True when the target may be hit given native collision and owner-group rules.
+    pub projectile_can_hit: unsafe extern "C" fn(WorldRef, i32, i32, bool) -> bool,
+    /// Native fire placement or lighting of a fixture at a loaded position.
+    pub ignite_at: unsafe extern "C" fn(WorldRef, Pos, f32) -> bool,
 }
 
 #[repr(C)]
@@ -2239,10 +2249,23 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, play_player_sound),
         offset_of!(EffectsV1, mob_sounds) + size_of::<usize>()
     );
+    let pointer = size_of::<usize>();
+    let projectile_prefix = offset_of!(EffectsV1, play_player_sound) + pointer;
+    assert_eq!(offset_of!(EffectsV1, mob_explosion), projectile_prefix);
     assert_eq!(
-        size_of::<EffectsV1>(),
-        offset_of!(EffectsV1, play_player_sound) + size_of::<usize>()
+        offset_of!(EffectsV1, teams_allow_damage),
+        projectile_prefix + pointer
     );
+    assert_eq!(
+        offset_of!(EffectsV1, projectile_left_owner),
+        projectile_prefix + 2 * pointer
+    );
+    assert_eq!(
+        offset_of!(EffectsV1, projectile_can_hit),
+        projectile_prefix + 3 * pointer
+    );
+    assert_eq!(offset_of!(EffectsV1, ignite_at), projectile_prefix + 4 * pointer);
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 5 * pointer);
     assert_eq!(size_of::<EffectInstance>(), 8);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);
