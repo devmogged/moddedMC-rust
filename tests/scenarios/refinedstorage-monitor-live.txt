@@ -13,7 +13,7 @@ cmd fill 1021 100 1021 1030 105 1030 minecraft:air
 await (Successfully filled|No blocks were filled)
 cmd fill 1021 99 1021 1030 99 1030 minecraft:stone
 await (Successfully filled|No blocks were filled)
-cmd setblock 1025 100 1025 refinedstorage:controller
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
 await (Changed the block at 1025, 100, 1025|Could not set the block)
 cmd setblock 1025 101 1025 refinedstorage:autocrafter[facing=up]
 await (Changed the block at 1025, 101, 1025|Could not set the block)

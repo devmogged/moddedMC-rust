@@ -1,0 +1,91 @@
+# Normal Controller: offline rejection, finite FE consumption, exact drain,
+# powered access, and stale wired/remote access after depletion and restart.
+# Console NBT charge is a fixture; the real external FE path is covered by
+# refinedstorage-controller-energy.txt.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1022 100 1022 1033 105 1034 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1022 99 1022 1033 99 1034 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:controller
+await Changed the block
+cmd setblock 1024 100 1025 refinedstorage:1k_storage_block
+await Changed the block
+cmd setblock 1026 100 1025 refinedstorage:grid[facing=north]
+await Changed the block
+cmd item replace entity tester hotbar.0 with minecraft:diamond 7
+await Replaced a slot on tester
+bot hotbar 0
+bot use 1026 100 1025
+wait 0.5
+expect Grid unavailable: exactly one controller is required and the device must have power
+bot expect slot 36 minecraft:diamond 7
+cmd data merge block 1025 100 1025 {stored:1000L}
+wait 0.5
+bot use 1026 100 1025
+wait 0.5
+expect Stored 7 items
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
+bot use 1026 100 1025
+wait 0.5
+bot expect slot 0 minecraft:diamond 7
+# Grid and storage use 10 + 2 FE/t; wait longer than 1000/12 ticks.
+wait 7
+await-cmd 5 block data: 0L$ && data get block 1025 100 1025 stored
+bot inventory-click 0 left
+wait 0.5
+bot inventory-close
+bot expect slot 36 minecraft:air 0
+bot use 1026 100 1025
+wait 0.5
+expect Grid unavailable: exactly one controller is required and the device must have power
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+await-cmd 5 block data: 0L$ && data get block 1025 100 1025 stored
+cmd data merge block 1025 100 1025 {stored:1000L}
+wait 0.5
+bot use 1026 100 1025
+wait 0.5
+bot expect slot 0 minecraft:diamond 7
+bot inventory-click 0 left
+wait 0.5
+expect Requested 7 minecraft:diamond
+bot inventory-close
+bot expect slot 36 minecraft:diamond 7
+# A wireless transmitter adds 16 FE/t and must lose access when unpowered.
+cmd setblock 1025 100 1026 refinedstorage:wireless_transmitter[facing=north]
+await Changed the block
+cmd item replace entity tester hotbar.0 with refinedstorage:wireless_grid 1
+await Replaced a slot on tester
+bot use 1025 100 1025
+wait 0.5
+expect Wireless Grid bound to this Controller
+cmd data merge block 1025 100 1025 {stored:1000L}
+wait 0.2
+bot use-item main
+wait 0.5
+bot expect slot 0 minecraft:air 0
+bot inventory-close
+wait 4
+await-cmd 5 block data: 0L$ && data get block 1025 100 1025 stored
+bot use-item main
+wait 0.5
+expect controller unavailable or outside powered transmitter range
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop

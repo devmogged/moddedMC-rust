@@ -1,8 +1,11 @@
 //! Released Fabric Controller's receive-only external FE storage. The network
 //! consumption policy is separate from the external capability.
 use crate::{
-    RUNTIME, Runtime, blocks,
+    RUNTIME, Runtime, autocrafting, blocks, destructor, disk,
+    network::{Network, Role},
     settings::{self, Compound, Settings},
+    stack::Stack,
+    storage_policy, transfer, wireless,
 };
 use fastnbt::Value;
 use moddedmc_api::{
@@ -10,12 +13,302 @@ use moddedmc_api::{
     content::World,
     services::stationary_energy::{self, RECEIVE},
 };
-use std::sync::OnceLock;
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{LazyLock, Mutex, OnceLock},
+};
 
 const DEFAULT_CAPACITY: i64 = 1000;
 const CONTROLLER: &str = "refinedstorage:controller";
 const CREATIVE: &str = "refinedstorage:creative_controller";
 static CAPACITY: OnceLock<i64> = OnceLock::new();
+static USAGE: OnceLock<Usage> = OnceLock::new();
+static CONTROLLERS: LazyLock<Mutex<HashMap<String, HashSet<Pos>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// Keys and defaults from the released Fabric ConfigImpl and DefaultEnergyUsage.
+const COSTS: [(&str, &str, i64); 27] = [
+    ("cable", "energyUsage", 0),
+    ("importer", "energyUsage", 2),
+    ("exporter", "energyUsage", 2),
+    ("externalStorage", "energyUsage", 6),
+    ("detector", "energyUsage", 2),
+    ("grid", "energyUsage", 10),
+    ("patternGrid", "energyUsage", 14),
+    ("craftingGrid", "energyUsage", 14),
+    ("diskDrive", "energyUsage", 10),
+    ("diskDrive", "energyUsagePerDisk", 4),
+    ("destructor", "energyUsage", 3),
+    ("storageBlock", "oneKEnergyUsage", 2),
+    ("storageBlock", "fourKEnergyUsage", 4),
+    ("storageBlock", "sixteenKEnergyUsage", 6),
+    ("storageBlock", "sixtyFourKEnergyUsage", 8),
+    ("autocrafter", "energyUsage", 4),
+    ("autocrafter", "energyUsagePerPattern", 2),
+    ("autocraftingMonitor", "energyUsage", 16),
+    ("wirelessTransmitter", "energyUsage", 16),
+    ("upgrade", "speedUpgradeEnergyUsage", 4),
+    ("upgrade", "stackUpgradeEnergyUsage", 16),
+    ("upgrade", "fortune1UpgradeEnergyUsage", 10),
+    ("upgrade", "fortune2UpgradeEnergyUsage", 12),
+    ("upgrade", "fortune3UpgradeEnergyUsage", 14),
+    ("upgrade", "silkTouchUpgradeEnergyUsage", 16),
+    ("upgrade", "rangeUpgradeEnergyUsage", 8),
+    ("upgrade", "creativeRangeUpgradeEnergyUsage", 0),
+];
+
+struct Usage {
+    required: bool,
+    costs: [i64; COSTS.len()],
+}
+
+impl Default for Usage {
+    fn default() -> Self {
+        Self {
+            required: true,
+            costs: COSTS.map(|(_, _, default)| default),
+        }
+    }
+}
+
+impl Usage {
+    fn parse(text: &str) -> Result<Self, String> {
+        let root: toml::Value = toml::from_str(text).map_err(|err| err.to_string())?;
+        let mut out = Self::default();
+        if let Some(required) = root.get("requireEnergy") {
+            out.required = required.as_bool().ok_or("requireEnergy must be boolean")?;
+        }
+        for (index, (section, key, _)) in COSTS.iter().enumerate() {
+            if let Some(table) = root.get(section) {
+                let table = table
+                    .as_table()
+                    .ok_or_else(|| format!("{section} must be a table"))?;
+                if let Some(value) = table.get(*key) {
+                    out.costs[index] = value
+                        .as_integer()
+                        .filter(|value| *value >= 0)
+                        .ok_or_else(|| format!("{section}.{key} must be a nonnegative long"))?;
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    fn upgrade_cost(&self, upgrades: &[Stack]) -> i64 {
+        upgrades.iter().fold(0i64, |sum, stack| {
+            let index = match stack.id.as_str() {
+                "refinedstorage:speed_upgrade" => 19,
+                "refinedstorage:stack_upgrade" => 20,
+                "refinedstorage:fortune_1_upgrade" => 21,
+                "refinedstorage:fortune_2_upgrade" => 22,
+                "refinedstorage:fortune_3_upgrade" => 23,
+                "refinedstorage:silk_touch_upgrade" => 24,
+                wireless::RANGE => 25,
+                wireless::CREATIVE_RANGE => 26,
+                _ => return sum,
+            };
+            sum.saturating_add(self.costs[index])
+        })
+    }
+
+    /// None means disabled by redstone or invalid persisted settings.
+    fn node(&self, api: Runtime, world: World<'_>, pos: Pos, role: Role) -> Option<i64> {
+        let c = &self.costs;
+        Some(match role {
+            Role::Controller => 0,
+            Role::Cable => c[0],
+            Role::Importer | Role::Exporter => {
+                let port = transfer::load(world, pos, role == Role::Exporter)?;
+                if !port.enabled(world.has_neighbor_signal(pos)) {
+                    return None;
+                }
+                c[if role == Role::Importer { 1 } else { 2 }]
+                    .saturating_add(self.upgrade_cost(&port.upgrades))
+            }
+            Role::External => {
+                if !transfer::load_external(world, pos)?.enabled(world.has_neighbor_signal(pos)) {
+                    return None;
+                }
+                c[3]
+            }
+            Role::Detector => c[4],
+            Role::Grid => c[5],
+            Role::PatternGrid => c[6],
+            Role::CraftingGrid => c[7],
+            Role::Drive => {
+                if !storage_policy::load(world, pos)?
+                    .redstone
+                    .active(world.has_neighbor_signal(pos))
+                {
+                    return None;
+                }
+                let disks = disk::load(world, pos)?.disks.iter().flatten().count() as i64;
+                c[8].saturating_add(c[9].saturating_mul(disks))
+            }
+            Role::Destructor => {
+                let config = destructor::load(world, pos)?;
+                if config.needs_signal && !world.has_neighbor_signal(pos) {
+                    return None;
+                }
+                c[10].saturating_add(self.upgrade_cost(&config.upgrades))
+            }
+            Role::Storage => {
+                if !storage_policy::load(world, pos)?
+                    .redstone
+                    .active(world.has_neighbor_signal(pos))
+                {
+                    return None;
+                }
+                c[match crate::storage_block_tier(api, world, pos)? {
+                    disk::Tier::OneK => 11,
+                    disk::Tier::FourK => 12,
+                    disk::Tier::SixteenK => 13,
+                    disk::Tier::SixtyFourK => 14,
+                }]
+            }
+            Role::Autocrafter => {
+                let state = autocrafting::load(world, pos)?;
+                if !state.enabled(world.has_neighbor_signal(pos)) {
+                    return None;
+                }
+                c[15]
+                    .saturating_add(c[16].saturating_mul(state.patterns.len() as i64))
+                    .saturating_add(c[19].saturating_mul(i64::from(state.speed_upgrades)))
+            }
+            Role::Monitor => c[17],
+            Role::Wireless => {
+                c[18].saturating_add(self.upgrade_cost(&wireless::load(world, pos)?.upgrades))
+            }
+        })
+    }
+}
+
+fn usage() -> &'static Usage {
+    USAGE.get_or_init(Usage::default)
+}
+
+/// Deterministic, conservative budget allocation. When a finite buffer is
+/// nearly empty, never authorize more work than its current balance covers.
+fn allocate(
+    mut remaining: i64,
+    costs: impl IntoIterator<Item = (Pos, i64)>,
+) -> (HashSet<Pos>, i64) {
+    let initial = remaining;
+    let mut active = HashSet::new();
+    for (site, cost) in costs {
+        if cost <= remaining {
+            remaining -= cost;
+            active.insert(site);
+        }
+    }
+    (active, initial - remaining)
+}
+
+fn budget(api: Runtime, world: World<'_>, net: &Network, stored: i64) -> (HashSet<Pos>, i64) {
+    let mut positions: Vec<_> = net.nodes.keys().copied().collect();
+    positions.sort_by_key(|site| (site.x, site.y, site.z));
+    allocate(
+        stored,
+        positions.into_iter().filter_map(|site| {
+            Some((site, usage().node(api, world, site, net.nodes[&site].role)?))
+        }),
+    )
+}
+
+/// Preserve topology for discovery, but omit inactive resources and providers
+/// from the usable view of that topology. Creative controllers need no debit.
+pub fn usable(
+    api: Runtime,
+    world: World<'_>,
+    mut net: Network,
+    start: Pos,
+) -> Result<Network, crate::network::Error> {
+    if !usage().required {
+        return Ok(net);
+    }
+    if world
+        .entity_snapshot(net.controller)
+        .and_then(|snapshot| blocks::kind(api.content, snapshot.state))
+        .is_some_and(|(definition, _)| definition.id == CREATIVE)
+    {
+        return Ok(net);
+    }
+    let (stored, _) = status(api, world, net.controller).ok_or(crate::network::Error::Unpowered)?;
+    let (active, _) = budget(api, world, &net, stored);
+    if !active.contains(&start) {
+        return Err(crate::network::Error::Unpowered);
+    }
+    net.nodes.retain(|site, _| active.contains(site));
+    net.drives.retain(|site| active.contains(site));
+    net.storage_blocks.retain(|site| active.contains(site));
+    net.external.retain(|(site, _)| active.contains(site));
+    net.transmitters.retain(|site| active.contains(site));
+    Ok(net)
+}
+
+pub fn tick(
+    api: Runtime,
+    world: World<'_>,
+    dimension: &str,
+    events: &[moddedmc_api::content::ContentEvent],
+) {
+    let sites = {
+        let Ok(mut index) = CONTROLLERS.lock() else {
+            return;
+        };
+        let current = index.entry(dimension.to_owned()).or_default();
+        for event in events {
+            current.remove(&event.position);
+            if event.reason != moddedmc_api::content::UNLOADED
+                && event.reason != moddedmc_api::content::MOVED_STATE_CHANGED
+                && ordinary_state(api, event.state)
+            {
+                current.insert(event.position);
+            }
+        }
+        current.iter().copied().collect::<Vec<_>>()
+    };
+    let Ok(_guard) = crate::OPERATIONS.try_lock() else {
+        return;
+    };
+    for site in sites {
+        let Some((stored, _)) = status(api, world, site) else {
+            continue;
+        };
+        if stored == 0 {
+            continue;
+        }
+        let Ok(net) = crate::raw_graph(api, world, site) else {
+            continue;
+        };
+        let debit = if usage().required {
+            budget(api, world, &net, stored).1
+        } else {
+            net.nodes
+                .iter()
+                .filter_map(|(&pos, node)| usage().node(api, world, pos, node.role))
+                .fold(0i64, i64::saturating_add)
+                .min(stored)
+        };
+        if debit == 0 {
+            continue;
+        }
+        let Some((before, replacement, ())) =
+            settings::prepare::<Buffer, _>(world, site, |buffer| {
+                if buffer.stored != stored {
+                    return None;
+                }
+                buffer.stored -= debit;
+                Some(())
+            })
+        else {
+            continue;
+        };
+        if ordinary_state(api, before.state) {
+            world.compare_entity(site, &before, &replacement);
+        }
+    }
+}
 
 fn parse_capacity(text: &str) -> Result<i64, String> {
     let root: toml::Value = toml::from_str(text).map_err(|err| err.to_string())?;
@@ -33,6 +326,16 @@ fn parse_capacity(text: &str) -> Result<i64, String> {
 }
 
 pub fn load_config() {
+    USAGE.get_or_init(|| {
+        let path = moddedmc_api::data_dir().join("refinedstorage.toml");
+        match std::fs::read_to_string(path) {
+            Ok(text) => Usage::parse(&text).unwrap_or_else(|err| {
+                moddedmc_api::warn(&format!("refinedstorage: invalid energy usage: {err}"));
+                Usage::default()
+            }),
+            Err(_) => Usage::default(),
+        }
+    });
     CAPACITY.get_or_init(|| {
         let path = moddedmc_api::data_dir().join("refinedstorage.toml");
         match std::fs::read_to_string(path) {
@@ -174,6 +477,33 @@ pub fn register() -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn released_usage_defaults_overrides_and_nonnegative_costs() {
+        let usage = Usage::parse("").unwrap();
+        assert!(usage.required);
+        assert_eq!(usage.costs, COSTS.map(|(_, _, default)| default));
+        let usage = Usage::parse("requireEnergy = false\n[grid]\nenergyUsage = 21\n[diskDrive]\nenergyUsagePerDisk = 7\n[upgrade]\nrangeUpgradeEnergyUsage = 12").unwrap();
+        assert!(!usage.required);
+        assert_eq!(usage.costs[5], 21);
+        assert_eq!(usage.costs[9], 7);
+        assert_eq!(usage.costs[25], 12);
+        assert!(Usage::parse("[grid]\nenergyUsage = -1").is_err());
+        assert!(Usage::parse("requireEnergy = 0").is_err());
+    }
+
+    #[test]
+    fn budget_never_overspends_or_charges_disabled_nodes() {
+        let a = Pos { x: 0, y: 80, z: 0 };
+        let b = Pos { x: 1, ..a };
+        let c = Pos { x: 2, ..a };
+        let (active, debit) = allocate(12, [(a, 0), (b, 10), (c, 4)]);
+        assert_eq!(active, HashSet::from([a, b]));
+        assert_eq!(debit, 10);
+        let (active, debit) = allocate(0, [(a, 0), (b, 10), (c, 4)]);
+        assert_eq!(active, HashSet::from([a]));
+        assert_eq!(debit, 0);
+    }
 
     #[test]
     fn buffer_simulation_capacity_and_reload_preserve_other_fields() {

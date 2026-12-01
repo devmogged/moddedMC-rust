@@ -1,0 +1,56 @@
+# Before running, copy mods/refinedstorage/test-energy-optional.toml to
+# <RunDir>/config/refinedstorage/refinedstorage.toml (do not use -Fresh).
+# The source's requireEnergy=false keeps devices usable at zero charge.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1022 100 1022 1033 105 1034 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1022 99 1022 1033 99 1034 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:controller
+await Changed the block
+cmd setblock 1024 100 1025 refinedstorage:1k_storage_block
+await Changed the block
+cmd setblock 1026 100 1025 refinedstorage:grid[facing=north]
+await Changed the block
+cmd item replace entity tester hotbar.0 with minecraft:diamond 7
+await Replaced a slot on tester
+bot hotbar 0
+bot use 1026 100 1025
+wait 0.5
+expect Stored 7 items
+cmd data merge block 1025 100 1025 {stored:1000L}
+wait 4
+await-cmd 5 block data: 0L$ && data get block 1025 100 1025 stored
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
+bot use 1026 100 1025
+wait 0.5
+bot expect slot 0 minecraft:diamond 7
+bot inventory-close
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+bot use 1026 100 1025
+wait 0.5
+bot expect slot 0 minecraft:diamond 7
+bot inventory-click 0 left
+wait 0.5
+expect Requested 7 minecraft:diamond
+bot inventory-close
+bot expect slot 36 minecraft:diamond 7
+reject (?i)panicked|invalid energy usage|\[bot\] error:
+bot quit
+stop

@@ -152,6 +152,9 @@ pub fn changed(mut event: ManagedChange<'_>) {
     let Ok(_guard) = OPERATIONS.try_lock() else {
         return;
     };
+    if graph(api, world, session.site).is_err() {
+        return;
+    }
     let Some(before) = world.entity_snapshot(session.site) else {
         return;
     };

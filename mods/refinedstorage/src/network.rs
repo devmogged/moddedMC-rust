@@ -78,6 +78,7 @@ pub enum Error {
     MultipleControllers,
     TooLarge,
     Unloaded,
+    Unpowered,
 }
 
 #[derive(Clone, Debug)]

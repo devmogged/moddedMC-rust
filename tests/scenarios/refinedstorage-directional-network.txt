@@ -14,11 +14,11 @@ cmd fill 1022 100 1022 1033 105 1031 minecraft:air
 await (Successfully filled|No blocks were filled)
 cmd fill 1022 99 1022 1033 99 1031 minecraft:stone
 await (Successfully filled|No blocks were filled)
-cmd setblock 1025 100 1025 refinedstorage:controller
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
 await Changed the block
 cmd setblock 1026 100 1025 refinedstorage:importer[facing=east]
 await Changed the block
-cmd setblock 1027 100 1025 refinedstorage:controller
+cmd setblock 1027 100 1025 refinedstorage:creative_controller
 await Changed the block
 cmd setblock 1025 100 1024 refinedstorage:grid[facing=north]
 await Changed the block

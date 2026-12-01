@@ -192,9 +192,9 @@ glints while locked. A locked Autocrafter refuses iterations as `LOCKED`.
 It locks after an accepted iteration until a redstone pulse ends or until
 the iteration's outputs arrive, while the container it faces holds anything,
 or while the redstone signal is low or high. Lock state is saved with it, as
-the source's `lm`, `locked` and `wp` tags. The port also keeps its own
-powered toggle, standing in for the network activity the source gets from
-Controller energy, which is not ported yet.
+the source's `lm`, `locked` and `wp` tags. The port also keeps a redstone
+power toggle, in addition to the network activity derived from Controller
+energy.
 
 **Importers and exporters** transfer between real vanilla containers and
 connected External Storage faces. Their automation uses the new host
@@ -279,7 +279,7 @@ rather than the cursor. The crafting
 fuzzy mode is missing.
 
 Source Refined Storage 2.x is a much larger system. In particular, the native
-port does not yet implement network FE consumption and powered-device gating, fluid disks,
+port does not yet implement fluid disks,
 full 3×3 native graphics and advanced filter variants,
 wireless item energy usage, security
 manager, interdimensional network bridges, disk interfaces, the Constructor,
@@ -295,7 +295,7 @@ one atomic host transaction.
 Wireless range reads `[wirelessTransmitter].baseRange` and
 `[upgrade].rangeUpgradeRange` from the released Fabric TOML format at
 `config/refinedstorage/refinedstorage.toml` on startup (defaults 16 and 8).
-Other source configuration fields are not applied. Invalid range settings
+Other unrelated source configuration fields are not applied. Invalid range settings
 log a warning and use defaults; combined range is capped at the creative
 range limit rather than overflowing a signed integer.
 
@@ -308,9 +308,18 @@ Create. The uncoloured Creative Controller is a distinct controller block,
 with infinite internal energy and no public FE capability. Both Controller
 types have a read-only energy display instead of exposing a wired Grid;
 wireless Grid binding still works through either type. The display is a stock
-menu snapshot, not the source's live graphical energy bar. Network consumption,
-controller item energy on mining/placement and energy-aware block rendering
-remain unimplemented; the FE capability alone does not disable unpowered Grids.
+menu snapshot, not the source's live graphical energy bar. Loaded regular
+Controller networks consume the released default per-device and installed
+disk, pattern and upgrade energy costs each tick. The corresponding Fabric
+TOML cost fields and `requireEnergy` (default `true`) are supported. Finite
+networks omit unaffordable devices from the usable graph, reject unpowered
+Grid and wireless interactions (including stale menus), and retain their
+stored FE across restart. Creative Controllers supply infinite energy; the
+non-energy gameplay scenarios use them so they do not depend on an FE source.
+Near depletion the native implementation allocates the current balance in
+coordinate order rather than reproducing Java's per-node tick order and
+20-tick activeness hysteresis. Controller item energy on mining/placement,
+energy-aware block rendering, and exact activeness timing remain unimplemented.
 
 Also, **atomic live transfers are not crash durability**. The host's new
 transfer operation protects physical slot moves during a running session.
