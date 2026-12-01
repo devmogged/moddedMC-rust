@@ -105,11 +105,13 @@ bot inventory-close
 wait 3
 bot use 1025 100 1024
 wait 0.5
-bot expect slot 0 minecraft:crafting_table 1
-# No planks are left; the planks pattern keeps them listed as craftable.
-bot expect slot 1 minecraft:oak_planks 1
+# Quantity ascending places the zero-stock craftable planks before the table.
+bot expect slot 0 minecraft:oak_planks 1
+bot expect slot 1 minecraft:crafting_table 1
 bot expect slot 2 minecraft:air 0
 bot inventory-close
+await-cmd 5 following block data: "minecraft:crafting_table"$ && data get block 1027 100 1025 refinedstorage_disks.disks[0].items[0].item.id
+await-cmd 5 following block data: 1L$ && data get block 1027 100 1025 refinedstorage_disks.disks[0].items[0].amount
 bot use 1025 100 1026
 wait 0.5
 bot inventory-click 1 left

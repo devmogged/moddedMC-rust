@@ -1748,19 +1748,28 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         Role::Autocrafter => {
             if let Some(item) = held {
                 if item.id == "refinedstorage:speed_upgrade" {
-                    let installed = autocrafting::update(ctx.world, ctx.position, |state| {
+                    let prepared = autocrafting::prepare_update(ctx.world, ctx.position, |state| {
                         (state.speed_upgrades < autocrafting::MAX_SPEED_UPGRADES).then(|| {
                             state.speed_upgrades += 1;
                         })
-                    })
-                    .is_some();
-                    if installed && !ctx.creative {
-                        ctx.stack.shrink(1);
-                    }
-                    ctx.action_bar(if installed {
-                        "Upgrade installed"
-                    } else {
-                        "Autocrafter already has four speed upgrades"
+                    });
+                    ctx.action_bar(match prepared {
+                        Some((snapshot, replacement, ())) => {
+                            if player_storage::debit_held(
+                                api,
+                                ctx,
+                                &item,
+                                1,
+                                ctx.position,
+                                &snapshot,
+                                &replacement,
+                            ) {
+                                "Upgrade installed"
+                            } else {
+                                "Upgrade installation unavailable; Autocrafter unchanged"
+                            }
+                        }
+                        None => "Autocrafter already has four speed upgrades",
                     });
                     return BlockUseResult::Success;
                 }
@@ -1793,17 +1802,26 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                     ctx.action_bar("Pattern recipe is missing or has a conflicting definition");
                     return BlockUseResult::Success;
                 }
-                let installed = autocrafting::update(ctx.world, ctx.position, |state| {
+                let prepared = autocrafting::prepare_update(ctx.world, ctx.position, |state| {
                     state.install(pattern).then_some(())
-                })
-                .is_some();
-                if installed && !ctx.creative {
-                    ctx.stack.shrink(1);
-                }
-                ctx.action_bar(if installed {
-                    "Autocrafter Pattern installed"
-                } else {
-                    "Autocrafter is full or already has this Pattern"
+                });
+                ctx.action_bar(match prepared {
+                    Some((snapshot, replacement, ())) => {
+                        if player_storage::debit_held(
+                            api,
+                            ctx,
+                            &item,
+                            1,
+                            ctx.position,
+                            &snapshot,
+                            &replacement,
+                        ) {
+                            "Autocrafter Pattern installed"
+                        } else {
+                            "Pattern installation unavailable; Autocrafter unchanged"
+                        }
+                    }
+                    None => "Autocrafter is full or already has this Pattern",
                 });
                 return BlockUseResult::Success;
             }
@@ -2827,18 +2845,25 @@ fn action(ctx: Action<'_>) {
         }
         Role::Autocrafter => {
             if ctx.tag == AUTO_REMOVE_UPGRADE {
-                let removed = autocrafting::update(ctx.world, session.site, |state| {
+                let removed = autocrafting::prepare_update(ctx.world, session.site, |state| {
                     state.speed_upgrades = state.speed_upgrades.checked_sub(1)?;
                     Some(())
-                })
-                .is_some();
-                if removed {
+                });
+                if let Some((snapshot, replacement, ())) = removed {
                     if !indicator("refinedstorage:speed_upgrade").is_some_and(|bytes| {
-                        ctx.player
-                            .with_entity_context(|_, entity| api.interaction.give(entity, &bytes))
-                            .unwrap_or(false)
+                        player_storage::receive(
+                            api,
+                            &ctx.player,
+                            ctx.world,
+                            session.site,
+                            &snapshot,
+                            &replacement,
+                            &bytes,
+                        )
                     }) {
-                        moddedmc_api::error("refinedstorage: removed upgrade could not be given");
+                        ctx.player
+                            .action_bar("Upgrade delivery unavailable; Autocrafter unchanged");
+                        return;
                     }
                     let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
                 }
@@ -2893,33 +2918,26 @@ fn action(ctx: Action<'_>) {
                         .action_bar("Pattern item data exceeds the host limit");
                     return;
                 };
-                let removed = autocrafting::update(ctx.world, session.site, |state| {
+                let removed = autocrafting::prepare_update(ctx.world, session.site, |state| {
                     if !state.patterns.get(index)?.same(&pattern) {
                         return None;
                     }
                     state.eject(index)
                 });
-                let Some(taken) = removed else { return };
-                let p = ctx.player.position();
-                if api
-                    .stacks
-                    .spawn(
-                        ctx.world,
-                        [p.x, p.y + 0.4, p.z],
-                        [0., 0.08, 0.],
-                        &saved_item,
-                    )
-                    .is_none()
-                {
-                    if autocrafting::update(ctx.world, session.site, |state| {
-                        state.install(taken).then_some(())
-                    })
-                    .is_none()
-                    {
-                        moddedmc_api::error(
-                            "refinedstorage: unable to restore undelivered Pattern after eject",
-                        );
-                    }
+                let Some((snapshot, replacement, _)) = removed else {
+                    return;
+                };
+                if !player_storage::receive(
+                    api,
+                    &ctx.player,
+                    ctx.world,
+                    session.site,
+                    &snapshot,
+                    &replacement,
+                    &saved_item,
+                ) {
+                    ctx.player
+                        .action_bar("Pattern delivery unavailable; Autocrafter unchanged");
                     return;
                 }
                 ctx.player.action_bar("Installed Pattern returned");

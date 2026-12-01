@@ -117,7 +117,10 @@ storage. A pattern steps when the server tick is a multiple of its providing
 Autocrafter's tick rate (10 ticks, down to 2 with four speed upgrades), running
 one iteration plus one per upgrade. Using a speed upgrade on an Autocrafter
 installs it; its menu lists them in the bottom row and clicking one takes it
-back. Like the source, breaking an Autocrafter drops its patterns and upgrades,
+back. Held pattern and speed-upgrade installs and menu removals commit the
+player slot and Autocrafter entity together. A full inventory refuses removal
+without changing the Autocrafter, and a returned pattern retains its recipe.
+Like the source, breaking an Autocrafter drops its patterns and upgrades,
 and its tasks are lost with it.
 
 ### Processing pattern editor
@@ -262,7 +265,8 @@ not read.
 Also, **atomic live transfers are not crash durability**. The host's new
 transfer operation protects physical slot moves during a running session.
 The player inventory transaction protects digital Grid deposits and withdrawals,
-including child-task output interception, and Drive installation and ejections
+including child-task output interception, Drive installation and ejections,
+and Autocrafter pattern and upgrade installation and removal
 during a running session. Deposits spanning multiple entities are a sequence
 of individually atomic transfers; root-task output bookkeeping follows the
 accepted storage writes. No host API commits these paths or multi-drive
