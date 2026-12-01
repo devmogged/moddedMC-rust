@@ -1,0 +1,53 @@
+# Held preview must not create world displays, edit links or consume the wire.
+# Geometry/thresholds are unit-tested; particle appearance needs the client.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3142.5 301 3140.5
+await-cmd 30 ^Test passed && execute if loaded 3137 300 3137 if loaded 3148 305 3148
+cmd fill 3137 300 3137 3148 300 3148 minecraft:stone
+cmd fill 3137 301 3137 3148 305 3148 minecraft:air
+wait 2
+cmd setblock 3140 301 3142 create_new_age:electrical_connector[facing=up,mode=inert]
+cmd setblock 3144 301 3142 create_new_age:street_light[light_level=0,mode=inert]
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create_new_age:copper_wire 2
+cmd item replace entity tester hotbar.1 with minecraft:stick
+bot hotbar 0
+bot use 3140 301 3142 up
+await-cmd 8 following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+wait 2
+await-cmd 5 Found no elements matching connections && data get block 3140 301 3142 connections
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/parts/wire/copper"}}}]
+await-cmd 5 Found 2 matching && clear tester create_new_age:copper_wire 0
+bot hotbar 1
+wait 1
+await-cmd 5 following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd item replace entity tester weapon.offhand with create_new_age:copper_wire[minecraft:custom_data={"moddedmc:data":[B;68b,12b,0b,0b,45b,1b,0b,0b,70b,12b,0b,0b]}]
+wait 2
+await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:-106b}].count
+await-cmd 5 following entity data: \[B; && data get entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 5 Found no elements matching connections && data get block 3140 301 3142 connections
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 3142.5 301 3140.5
+bot hotbar 1
+wait 2
+await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:-106b}].count
+await-cmd 5 following entity data: \[B; && data get entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 5 Found no elements matching connections && data get block 3140 301 3142 connections
+cmd item replace entity tester weapon.offhand with minecraft:air
+bot hotbar 0
+await-cmd 5 following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot use 3144 301 3142 up
+await-cmd 8 block data: "COPPER"$ && data get block 3140 301 3142 connections[0].wire
+await-cmd 8 Found 1 matching && clear tester create_new_age:copper_wire 0
+await-cmd 8 ^Test passed\. Count: [1-9][0-9]*$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/parts/wire/copper"}}}]
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop

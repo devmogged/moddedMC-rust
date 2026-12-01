@@ -7,6 +7,7 @@ use std::{
 
 use moddedmc_api::{
     InterfaceUnavailable, Pos,
+    abi::CollisionBox,
     content::{UNLOADED_STATE, World},
     entities::{self, Entities, EntitiesExtension},
     stacks::{self, Displays, ItemDisplay},
@@ -38,7 +39,7 @@ fn canonical(a: Pos, b: Pos) -> Edge {
     }
 }
 
-fn endpoint(pos: Pos, kind: &str) -> Point {
+pub(crate) fn endpoint(pos: Pos, kind: &str) -> Point {
     [
         f64::from(pos.x) + 0.5,
         f64::from(pos.y)
@@ -59,6 +60,16 @@ fn length(p: Point) -> f64 {
 /// sections per metre (rather than ten client mesh sections) to avoid
 /// creating hundreds of networked entities per ordinary connection.
 fn curve(start: Point, end: Point, max_length: i32) -> Vec<Point> {
+    sample_curve(start, end, max_length, 2.0, 128)
+}
+
+fn sample_curve(
+    start: Point,
+    end: Point,
+    max_length: i32,
+    density: f64,
+    limit: usize,
+) -> Vec<Point> {
     let delta: Point = std::array::from_fn(|i| end[i] - start[i]);
     let distance = length(delta);
     if !distance.is_finite() || distance < 1e-6 || max_length <= 0 {
@@ -75,7 +86,7 @@ fn curve(start: Point, end: Point, max_length: i32) -> Vec<Point> {
             -direction[2] * direction[1] / horizontal,
         ]
     };
-    let sections = ((distance * 2.0).ceil() as usize).clamp(1, 128);
+    let sections = ((distance * density).ceil() as usize).clamp(1, limit);
     (0..=sections)
         .map(|i| {
             let t = i as f64 / sections as f64;
@@ -85,6 +96,79 @@ fn curve(start: Point, end: Point, max_length: i32) -> Vec<Point> {
             std::array::from_fn(|j| start[j] + delta[j] * t + up[j] * sag)
         })
         .collect()
+}
+
+/// Private particle approximation of the original first-person textured mesh.
+/// Preserve the inclusive red threshold and strict twice-length cutoff.
+pub(crate) fn preview_points(
+    start: Point,
+    end: Point,
+    max: i32,
+    wire: WireType,
+) -> (Vec<Point>, [u8; 3]) {
+    let distance = length(std::array::from_fn(|i| end[i] - start[i]));
+    let max_distance = f64::from(max);
+    if !distance.is_finite() || distance > max_distance * 2.0 || max <= 0 {
+        return (Vec::new(), [0; 3]);
+    }
+    // Average opaque pixels of the four released wire textures.
+    let color = if distance >= max_distance {
+        [255, 0, 0]
+    } else {
+        match wire {
+            WireType::Copper => [206, 107, 86],
+            WireType::Iron => [232, 234, 235],
+            WireType::Gold => [249, 212, 59],
+            WireType::Diamond => [76, 220, 202],
+        }
+    };
+    (sample_curve(start, end, max, 4.0, 64), color)
+}
+
+pub(crate) fn view_direction(yaw: f32, pitch: f32) -> Point {
+    let yaw = f64::from(yaw).to_radians();
+    let pitch = f64::from(pitch).to_radians();
+    [
+        -yaw.sin() * pitch.cos(),
+        -pitch.sin(),
+        yaw.cos() * pitch.cos(),
+    ]
+}
+
+/// Ray entry distance into the actual collision boxes of the reported block.
+/// This approximates nonconnector outline hits until #394 exposes those.
+pub(crate) fn collider_distance(
+    eye: Point,
+    direction: Point,
+    range: f64,
+    pos: Pos,
+    boxes: &[CollisionBox],
+) -> Option<f64> {
+    let origin = [pos.x, pos.y, pos.z].map(f64::from);
+    boxes
+        .iter()
+        .filter_map(|bounds| {
+            let (mut near, mut far) = (0.0_f64, range);
+            for i in 0..3 {
+                let lo = origin[i] + bounds.min[i] - eye[i];
+                let hi = origin[i] + bounds.max[i] - eye[i];
+                if direction[i].abs() < 1e-12 {
+                    if lo > 0.0 || hi < 0.0 {
+                        return None;
+                    }
+                    continue;
+                }
+                let a = lo / direction[i];
+                let b = hi / direction[i];
+                near = near.max(a.min(b));
+                far = far.min(a.max(b));
+                if near > far {
+                    return None;
+                }
+            }
+            Some(near)
+        })
+        .min_by(f64::total_cmp)
 }
 
 fn segment(a: Point, b: Point) -> ItemDisplay {
@@ -227,6 +311,55 @@ pub(crate) fn tick(world: World<'_>, edges: Vec<(Pos, Pos, WireType)>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preview_distance_colors_and_packet_budget() {
+        let start = [0.0; 3];
+        let (samples, color) = preview_points(start, [15.0, 0.0, 0.0], 16, WireType::Copper);
+        assert_eq!(color, [206, 107, 86]);
+        assert_eq!(samples.first(), Some(&start));
+        assert_eq!(samples.last(), Some(&[15.0, 0.0, 0.0]));
+        assert_eq!(
+            preview_points(start, [16.0, 0.0, 0.0], 16, WireType::Gold).1,
+            [255, 0, 0]
+        );
+        assert_eq!(
+            preview_points(start, [32.0, 0.0, 0.0], 16, WireType::Iron)
+                .0
+                .len(),
+            65
+        );
+        assert!(
+            preview_points(start, [32.01, 0.0, 0.0], 16, WireType::Iron)
+                .0
+                .is_empty()
+        );
+        assert!(
+            preview_points(start, [f64::NAN, 0.0, 0.0], 16, WireType::Iron)
+                .0
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn view_ray_intersects_partial_collision_and_misses_off_axis() {
+        let block = Pos { x: 0, y: 0, z: 2 };
+        let shape = [CollisionBox {
+            min: [0.25, 0.0, 0.5],
+            max: [0.75, 1.0, 1.0],
+        }];
+        let forward = view_direction(0.0, 0.0);
+        assert_eq!(
+            collider_distance([0.5, 0.5, 0.0], forward, 4.5, block, &shape),
+            Some(2.5)
+        );
+        assert_eq!(
+            collider_distance([0.1, 0.5, 0.0], forward, 4.5, block, &shape),
+            None
+        );
+        assert!((view_direction(90.0, 0.0)[0] + 1.0).abs() < 1e-12);
+        assert!((view_direction(0.0, 90.0)[1] + 1.0).abs() < 1e-12);
+    }
 
     #[test]
     fn catenary_matches_release_sag_and_endpoint_geometry() {

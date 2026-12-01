@@ -3,7 +3,7 @@
 mods target\mods\create.mmc target\mods\create-new-age.mmc
 start
 # The loader counts new tag keys, not files merging into an existing key.
-expect Loaded built-in datapack 'mod/create-new-age': 33 recipe\(s\), 36 loot table\(s\), 8 tag\(s\)
+expect Loaded built-in datapack 'mod/create-new-age': 33 recipe\(s\), 36 loot table\(s\), 9 tag\(s\)
 botstart tester
 wait 3
 expect \[bot\] joined as tester
