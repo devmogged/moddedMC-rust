@@ -1119,6 +1119,20 @@ fn confidence(loudness: f64, range: f64, distance: f64, sneaking: bool, obstruct
         * if obstructed { 0.45 } else { 1.0 }
 }
 
+// DragonSleepComponent ignores owner and creative/spectator sounds for sleep
+// decisions without discarding the general perception observation.
+fn sleep_sound_allowed(
+    owner: Option<[u8; 16]>,
+    source: Option<[u8; 16]>,
+    mode: Option<i32>,
+) -> bool {
+    !matches!(mode, Some(1 | 3)) && (source.is_none() || source != owner)
+}
+
+fn resting(clip: Option<&str>) -> bool {
+    matches!(clip, Some("sit_down" | "fall_asleep" | "sleep"))
+}
+
 fn random_fraction() -> f64 {
     ai::random(10_000) as f64 / 10_000.0
 }
@@ -1243,10 +1257,12 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         * 0.9)
         .round()
         .clamp(24.0, 48.0);
-    let sleeping = roost::sleep_clip(mob.id()).is_some();
+    let sleep_clip = roost::sleep_clip(mob.id());
+    let sleeping = sleep_clip.is_some();
+    let owner = taming::owner(mob);
     vision_tick(world, mob, name, now, sleeping);
     memory(mob.id(), |m| {
-        m.disturbance = (m.disturbance - if sleeping { 0.05 } else { 0.2 }).max(0.0)
+        m.disturbance = (m.disturbance - if resting(sleep_clip) { 0.05 } else { 0.2 }).max(0.0)
     });
     if let Some((next, events)) = entities.game_events(world, mob, range, cursor) {
         memory(mob.id(), |m| m.cursor = next);
@@ -1287,18 +1303,18 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             }) {
                 continue;
             }
-            let (player, ignored, recognized) = source
+            let (player, mode, recognized) = source
                 .and_then(|(id, _)| {
                     entities.with_entity(world, id, |e| {
                         (
                             e.view().is_some_and(|v| v.kind & ENTITY_PLAYER != 0),
-                            mobs.game_mode(e) == Some(3),
+                            mobs.game_mode(e),
                             recognizes(mob, e),
                         )
                     })
                 })
-                .unwrap_or((false, false, false));
-            if ignored {
+                .unwrap_or((false, None, false));
+            if mode == Some(3) {
                 continue;
             }
             let d = distance(ear, event.position);
@@ -1428,7 +1444,11 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                     threatening,
                 )
             }) } else { 1.0 };
-            let disturbed = ambient_accepted && sleeping
+            let sleep_allowed = sleep_sound_allowed(owner, source.map(|(_, uuid)| uuid), mode);
+            let disturbed = ambient_accepted
+                && sleep_allowed
+                && resting(sleep_clip)
+                && resting(roost::sleep_clip(mob.id()))
                 && !alert
                 && memory(mob.id(), |m| {
                     let amount = sound.disturbance(c, wet) * multiplier;
@@ -1444,7 +1464,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                     m.disturbance = (m.disturbance + amount).min(100.0);
                     m.disturbance >= 40.0
                 });
-            if (ambient_accepted && alert) || disturbed {
+            if (ambient_accepted && sleep_allowed && alert) || disturbed {
                 roost::wake(mob, false, 400);
             }
             let at = uncertain(event.position, (1.0 - c) * 5.0);
@@ -2281,6 +2301,23 @@ mod tests {
         assert_eq!(Sound::Step.disturbance(0.17, false), 0.0);
         assert!(Sound::Impact.disturbance(0.7, false) > Sound::Step.disturbance(0.3, false));
         assert!(Sound::Splash.disturbance(0.5, true) > Sound::Splash.disturbance(0.5, false));
+    }
+
+    #[test]
+    fn sleep_disturbance_excludes_owner_creative_and_wake_phase() {
+        let owner = [1; 16];
+        let stranger = [2; 16];
+        assert!(!sleep_sound_allowed(Some(owner), Some(owner), Some(0)));
+        assert!(!sleep_sound_allowed(Some(owner), Some(stranger), Some(1)));
+        assert!(!sleep_sound_allowed(None, Some(stranger), Some(3)));
+        assert!(sleep_sound_allowed(Some(owner), Some(stranger), Some(0)));
+        assert!(sleep_sound_allowed(None, None, None));
+        for clip in ["sit_down", "fall_asleep", "sleep"] {
+            assert!(resting(Some(clip)));
+        }
+        for clip in [None, Some("wake_up"), Some("sit_up")] {
+            assert!(!resting(clip));
+        }
     }
 
     #[test]

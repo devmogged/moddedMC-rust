@@ -605,6 +605,13 @@ hearing evidence. The [sensing scenario](../tests/scenarios/p2-senses.txt)
 also exercises overlapping invisibility and occlusion before reacquisition.
 The new regression unit and scenario are pending coordinator execution.
 
+Sleep sound decisions ignore the owner and creative/spectator players, without
+changing ordinary hearing memory. Disturbance accumulates only during sleep
+entry or sleep, and decays at the awake rate during exit, matching release
+`DragonSleepComponent.shouldIgnoreSoundSource`, `applySleepDisturbance` and
+`updateSleepDisturbance` (lines 411–475, 514–519). A scoped unit fixture
+covers the source exclusions and transition phases; runtime acceptance is pending.
+
 Nulljaw juveniles accept chorus fruit, with a one-in-five wild taming roll and
 no wild feeding cooldown or hunger reward. Once tame, chorus fruit advances
 growth by 2,400 ticks and adds 10 hunger; raw moop stunts growth for the owner.
