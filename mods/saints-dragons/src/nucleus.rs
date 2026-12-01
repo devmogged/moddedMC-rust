@@ -361,9 +361,9 @@ fn nearby_players(world: World<'_>, pos: Pos) -> Vec<i32> {
     let Some(entities) = ENTITIES.get() else {
         return Vec::new();
     };
-    let at = center(pos);
+    let (min, max) = nucleus_bounds(pos, 64.0);
     entities
-        .entities_matching(world, at.map(|v| v - 64.5), at.map(|v| v + 64.5), -1, 0)
+        .entities_matching(world, min, max, -1, 0)
         .into_iter()
         .filter(|&id| {
             entities.with_entity(world, id, |e| {
@@ -414,16 +414,17 @@ fn stop_display(world: World<'_>, pos: Pos) {
     }
 }
 
-fn activation_bounds(pos: Pos) -> ([f64; 3], [f64; 3]) {
+fn nucleus_bounds(pos: Pos, radius: f64) -> ([f64; 3], [f64; 3]) {
     let at = center(pos);
-    (at.map(|v| v - 20.5), at.map(|v| v + 20.5))
+    let extent = radius + 0.5;
+    (at.map(|v| v - extent), at.map(|v| v + extent))
 }
 
 fn survival_near(world: World<'_>, pos: Pos) -> bool {
     let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
         return false;
     };
-    let (min, max) = activation_bounds(pos);
+    let (min, max) = nucleus_bounds(pos, 20.0);
     entities.players(world).into_iter().any(|id| {
         entities.with_entity(world, id, |e| {
             e.flags() & ENTITY_ALIVE != 0
@@ -634,7 +635,14 @@ pub fn defeated(world: World<'_>, mob: Entity<'_>) {
 
 /// `awardNearbyAdvancement`: living players in the nucleus block's box inflated by 64.
 fn award_near(world: World<'_>, pos: Pos, advancement: &str) {
-    crate::advancements::award_near(world, center(pos), 64.5, true, advancement, advancement);
+    let Some(entities) = ENTITIES.get() else {
+        return;
+    };
+    for id in nearby_players(world, pos) {
+        entities.with_entity(world, id, |player| {
+            crate::advancements::award(player, advancement, advancement);
+        });
+    }
 }
 
 fn change_encounters(world: World<'_>, player: Entity<'_>, sneaking: bool) -> bool {
@@ -780,10 +788,14 @@ mod tests {
     }
 
     #[test]
-    fn activation_area_inflates_the_whole_block_by_twenty() {
+    fn encounter_areas_inflate_the_whole_block() {
         assert_eq!(
-            activation_bounds(Pos { x: 5, y: 70, z: -5 }),
+            nucleus_bounds(Pos { x: 5, y: 70, z: -5 }, 20.0),
             ([-15.0, 50.0, -25.0], [26.0, 91.0, 16.0])
+        );
+        assert_eq!(
+            nucleus_bounds(Pos { x: 5, y: 70, z: -5 }, 64.0),
+            ([-59.0, 6.0, -69.0], [70.0, 135.0, 60.0])
         );
     }
 
