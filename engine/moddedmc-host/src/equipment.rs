@@ -25,7 +25,25 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     worn_armor,
     on_successful_weapon_hit,
     living_armor,
+    stack_slot,
+    stack_prevents_armor_change,
 };
+
+unsafe extern "C" fn stack_prevents_armor_change(raw: Str) -> i32 {
+    crate::stacks::read_stack(raw)
+        .filter(|stack| !stack.is_empty())
+        .map_or(-1, |stack| i32::from(stack.has_prevent_armor_change()))
+}
+
+unsafe extern "C" fn stack_slot(raw: Str) -> i32 {
+    let Some(stack) = crate::stacks::read_stack(raw) else {
+        return -1;
+    };
+    if stack.is_empty() {
+        return -1;
+    }
+    pumpkin_core::entity::mob::equipment::get_equipment_slot_for_item(&stack).get_slot_index()
+}
 
 #[derive(Clone, Copy)]
 pub enum Hook {

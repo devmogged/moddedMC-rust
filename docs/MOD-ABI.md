@@ -514,6 +514,15 @@ and the handler receives the item id. Require the table with
   sink format as `worn_armor`, for any living entity. Nonliving entities
   return false; the old player-only query keeps its original semantics.
   Require `Equipment::require_living_armor` at startup.
+- `stack_slot(stack)` (offset 48 on 64-bit): Pumpkin's native preferred equipment
+  slot for a saved stack, resolving the effective equippable component including
+  custom item defaults and stack patches. Returns -1 for invalid or empty stacks;
+  indices 0–7 are main hand, feet, legs, chest, head, offhand, body and saddle.
+  Require `Equipment::require_stack_slot` at startup.
+- `stack_prevents_armor_change(stack)` (offset 56 on 64-bit): resolve the
+  effective enchantment effects through Pumpkin, including the native
+  prevent-armor-change effect. Returns 1 for prevented, 0 for allowed, or -1
+  for invalid or empty stacks. Require `Equipment::require_armor_change`.
 - `EntitiesV1::is_attackable(entity)` (offset 408 on 64-bit): whether the
   entity is living, alive and can be hit (excludes spectators and marker armor
   stands). Damage immunity is checked by
@@ -838,6 +847,12 @@ write under the inventory transaction lock. Return true only if the write
 committed, and false only if the backing record remains unchanged.
 Use an identity-bound compare-and-write for block entities. The saved-data
 commit remains available through `ManagedChange::change`.
+`ManagedChange::commit_block_entity` combines the external menu transaction
+with the loaded block entity's state/incarnation/NBT CAS. Bind the view to the
+original block entity incarnation and any resident generation; on each click,
+compare the current record's decoded slots with `Change::before_slots`, then
+encode the proposed complete record and pass the current snapshot to this helper.
+Unloaded, replaced or concurrently modified block entities reject the transaction.
 `Managed::mutate` accepts a world, kind, inventory ID, complete replacement
 slot NBT and access arrays, and a synchronous persistence closure. It
 serializes with clicks and updates shared state only after successful
