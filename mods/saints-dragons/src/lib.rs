@@ -127,6 +127,7 @@ struct SaintsDragons;
 mod effect_actors;
 mod raevyx_weather;
 mod rider_actions;
+mod rider_flight;
 
 impl Mod for SaintsDragons {
     fn start(&self) -> Result<(), InterfaceUnavailable> {

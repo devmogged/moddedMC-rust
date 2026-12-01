@@ -1110,6 +1110,7 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
     crate::nucleus::defeated(world, mob);
     crate::codex::remove(world, mob);
     crate::flight::forget(mob.id());
+    crate::rider_flight::forget(mob.id());
     crate::swarm::forget(mob.id());
     crate::stun::forget(mob.id());
     crate::breed::forget(mob.id());
@@ -1173,6 +1174,9 @@ pub fn ride_or_sit(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     let passengers = mobs.passengers(mob);
+    if passengers.is_empty() {
+        crate::rider_flight::forget(mob.id());
+    }
     if passengers.is_empty() && mobs.kind(mob) == Some(crate::CINDERVANE) {
         crate::rider_actions::clear_cinder_movement(mob);
     }
@@ -1267,8 +1271,7 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         descend = down;
         ground_speed = Some(speed);
     }
-    // shortcut: the release's explicit flight state and dive throttle are not yet
-    // available here; stock clients use jump and look pitch for vertical control.
+    // shortcut: explicit takeoff/landing state is not yet available here.
     let flying = mobs
         .kind(mob)
         .and_then(mount_profile)
@@ -1276,6 +1279,38 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     let air = flying && (jump || !view.on_ground);
     let kind = mobs.kind(mob).unwrap_or_default();
     let (strafe, forward, yaw) = mounted_input(kind, air, body.input, view.yaw, look.yaw);
+    if air {
+        if let Some(motion) = crate::rider_flight::motion(
+            kind,
+            mob.id(),
+            rider.id(),
+            tick_count(),
+            view.motion,
+            crate::rider_flight::Input {
+                strafe,
+                forward,
+                yaw: f64::from(yaw),
+                pitch: f64::from(look.pitch),
+                sprint,
+                up: jump,
+                down: descend,
+            },
+        ) {
+            mob.change(&EntityChange {
+                mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW | SET_MOTION,
+                yaw,
+                body_yaw: yaw,
+                head_yaw: yaw,
+                motion,
+                ..EntityChange::default()
+            });
+            mob.reset_fall_distance();
+            rider.reset_fall_distance();
+            return;
+        }
+    } else {
+        crate::rider_flight::forget(mob.id());
+    }
     let yaw_rad = f64::from(yaw).to_radians();
     let speed = match (air, sprint) {
         (true, true) if kind == "saintsdragons:raevyx" => 0.5 * 6.0,

@@ -1,0 +1,315 @@
+//! Mounted flight throttle and momentum from Saint's Dragons 0.9.88.
+use std::{
+    collections::HashMap,
+    sync::{Mutex, PoisonError},
+};
+
+#[derive(Clone, Copy)]
+struct Settings {
+    base: f64,
+    sprint: f64,
+    acceleration: f64,
+    dive_multiplier: f64,
+    dive_acceleration: f64,
+    strafe: f64,
+    drag: f64,
+    ascend: f64,
+    descend: f64,
+    limit: f64,
+}
+
+fn settings(kind: &str) -> Option<Settings> {
+    let (
+        base,
+        sprint,
+        acceleration,
+        dive_multiplier,
+        dive_acceleration,
+        strafe,
+        drag,
+        ascend,
+        descend,
+        limit,
+    ) = match kind {
+        "saintsdragons:raevyx" => (2.0, 3.0, 0.45, 3.0, 0.35, 0.5, 0.5, 1.2, 1.0, 1.5),
+        "saintsdragons:ignivorus" => (
+            0.35 * 3.95,
+            0.35 * 4.75,
+            0.35,
+            2.0,
+            0.30,
+            0.5,
+            0.5,
+            0.45,
+            1.0,
+            1.5,
+        ),
+        crate::CINDERVANE => (
+            0.60 * 3.0,
+            0.60 * 4.0,
+            0.35,
+            2.75,
+            0.30,
+            0.4,
+            0.45,
+            0.45,
+            0.85,
+            1.2,
+        ),
+        _ => return None,
+    };
+    Some(Settings {
+        base,
+        sprint,
+        acceleration,
+        dive_multiplier,
+        dive_acceleration,
+        strafe,
+        drag,
+        ascend,
+        descend,
+        limit,
+    })
+}
+
+#[derive(Default)]
+struct Throttle {
+    speed: f64,
+    hold: u8,
+}
+
+impl Throttle {
+    fn tick(
+        &mut self,
+        p: Settings,
+        input: bool,
+        forward: bool,
+        intensity: f64,
+        sprint: bool,
+    ) -> f64 {
+        self.hold = self.hold.saturating_sub(1);
+        let base = if sprint { p.sprint } else { p.base };
+        let max = base.max(p.sprint) * p.dive_multiplier;
+        let mut speed = self.speed.clamp(0.0, max);
+        if !input {
+            self.speed = (speed - p.drag).max(0.0);
+            return self.speed;
+        }
+        if speed <= 0.0 {
+            speed = base;
+        } else if speed < base {
+            speed += (base - speed) * p.acceleration;
+        }
+        if forward && intensity > 0.0 {
+            self.hold = 60;
+            let cap = base + (max - base) * intensity;
+            if speed < cap {
+                speed = cap.min(speed + base * p.dive_acceleration * 0.16 * intensity);
+            }
+        } else if speed > base {
+            if !(forward && self.hold > 0) {
+                speed = base.max(speed - base * 0.035);
+            }
+        } else if !sprint {
+            speed = (speed - base * 0.025).max(0.0);
+        }
+        self.speed = speed.clamp(0.0, max);
+        self.speed
+    }
+}
+
+#[derive(Default)]
+struct Session {
+    rider: i32,
+    tick: u64,
+    throttle: Throttle,
+}
+
+static SESSIONS: Mutex<Option<HashMap<i32, Session>>> = Mutex::new(None);
+
+pub(crate) fn forget(id: i32) {
+    if let Some(sessions) = SESSIONS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_mut()
+    {
+        sessions.remove(&id);
+    }
+}
+
+fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a.into_iter().zip(b).map(|(a, b)| a * b).sum()
+}
+fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+fn norm(v: [f64; 3]) -> [f64; 3] {
+    let len = dot(v, v).sqrt();
+    if len < 1.0e-8 {
+        [0.0; 3]
+    } else {
+        v.map(|x| x / len)
+    }
+}
+fn steer(current: [f64; 3], to: [f64; 3], yaw: f64, speed: f64, turn: f64) -> [f64; 3] {
+    let from = norm(current);
+    let d = dot(from, to).clamp(-1.0, 1.0);
+    if dot(current, current) < 1.0e-8 || d > 0.9999 {
+        return to.map(|x| x * speed);
+    }
+    let mut axis = cross(from, to);
+    if dot(axis, axis) < 1.0e-8 {
+        axis = cross(from, [-yaw.sin(), 0.0, yaw.cos()]);
+        if dot(axis, axis) < 1.0e-8 {
+            axis = [1.0, 0.0, 0.0];
+        }
+    }
+    let axis = norm(axis);
+    let angle = d.acos() * turn;
+    let (s, c) = angle.sin_cos();
+    let perpendicular = cross(axis, from);
+    let projection = dot(axis, from) * (1.0 - c);
+    norm(std::array::from_fn(|i| {
+        from[i] * c + perpendicular[i] * s + axis[i] * projection
+    }))
+    .map(|x| x * speed)
+}
+
+pub(crate) struct Input {
+    pub strafe: f64,
+    pub forward: f64,
+    pub yaw: f64,
+    pub pitch: f64,
+    pub sprint: bool,
+    pub up: bool,
+    pub down: bool,
+}
+
+pub(crate) fn motion(
+    kind: &str,
+    mob: i32,
+    rider: i32,
+    now: u64,
+    current: [f64; 3],
+    input: Input,
+) -> Option<[f64; 3]> {
+    let p = settings(kind)?;
+    let mut lock = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
+    let sessions = lock.get_or_insert_with(HashMap::new);
+    // Entries are transient, and input from a different or interrupted ride cannot inherit momentum.
+    if now.is_multiple_of(100) {
+        sessions.retain(|_, s| now.saturating_sub(s.tick) <= 1);
+    }
+    let session = sessions.entry(mob).or_default();
+    if session.rider != rider || session.tick.checked_add(1) != Some(now) {
+        *session = Session {
+            rider,
+            tick: now,
+            ..Session::default()
+        };
+    }
+    session.tick = now;
+    Some(velocity(p, &mut session.throttle, current, input))
+}
+
+fn velocity(p: Settings, throttle: &mut Throttle, current: [f64; 3], i: Input) -> [f64; 3] {
+    let pitch_degrees = biased_pitch(i.pitch, i.forward, i.up, i.down);
+    let pitch = pitch_degrees.to_radians();
+    let yaw = i.yaw.to_radians();
+    let active = i.forward.abs() > 0.01 || i.strafe.abs() > 0.01;
+    let intensity = ((pitch_degrees - 30.0) / 40.0).clamp(0.0, 1.0);
+    let diving = i.forward > 0.01 && intensity > 0.0;
+    let speed = throttle.tick(p, active, i.forward > 0.01, intensity, i.sprint);
+    let target = [
+        -yaw.sin() * pitch.cos() * i.forward + yaw.cos() * i.strafe * p.strafe,
+        -pitch.sin() * i.forward * 1.35,
+        yaw.cos() * pitch.cos() * i.forward + yaw.sin() * i.strafe * p.strafe,
+    ];
+    let mut pulling_up = false;
+    let mut v = if active && dot(target, target) > 0.0001 {
+        let to = norm(target);
+        let acceleration = if diving {
+            p.dive_acceleration
+        } else {
+            p.acceleration
+        };
+        pulling_up = !diving && i.forward > 0.01 && to[1] > 0.01 && throttle.hold > 0;
+        if pulling_up {
+            let preserved = dot(current, current)
+                .sqrt()
+                .max(speed)
+                .min(p.base.max(p.sprint) * p.dive_multiplier);
+            steer(current, to, yaw, preserved, acceleration)
+        } else {
+            std::array::from_fn(|j| current[j] + (to[j] * speed - current[j]) * acceleration)
+        }
+    } else {
+        let v = current.map(|x| x * (1.0 - p.drag));
+        if dot(v, v) < 0.0001 { [0.0; 3] } else { v }
+    };
+    if !diving && !(i.forward > 0.01 && i.up != i.down) {
+        if i.up {
+            v[1] += p.ascend;
+        } else if i.down {
+            v[1] -= p.descend;
+        }
+    }
+    let down = if diving { p.limit.max(speed) } else { p.limit };
+    let up = if pulling_up {
+        p.limit.max(speed)
+    } else {
+        p.limit
+    };
+    v[1] = v[1].clamp(-down, up);
+    v
+}
+
+// DragonRiderControllerHelper.applyVerticalFlightPitchBias, mouse pitch mode.
+fn biased_pitch(mouse: f64, forward: f64, up: bool, down: bool) -> f64 {
+    if up == down {
+        return mouse.clamp(-90.0, 90.0);
+    }
+    let bias: f64 = if forward > 0.01 { 45.0 } else { 90.0 } * if up { -1.0 } else { 1.0 };
+    if mouse.signum() != bias.signum() && mouse.abs() >= bias.abs() {
+        0.0
+    } else {
+        (mouse + bias).clamp(-90.0, 90.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn vertical_keys_bias_mouse_pitch() {
+        assert_eq!(biased_pitch(0.0, 1.0, true, false), -45.0);
+        assert_eq!(biased_pitch(0.0, 0.0, false, true), 90.0);
+        assert_eq!(biased_pitch(70.0, 1.0, true, false), 0.0);
+        assert_eq!(biased_pitch(-70.0, 1.0, false, true), 0.0);
+    }
+    #[test]
+    fn dive_throttle_holds_and_then_bleeds() {
+        let p = settings("saintsdragons:raevyx").unwrap();
+        let mut t = Throttle::default();
+        assert!((t.tick(p, true, true, 1.0, true) - 3.168).abs() < 1e-9);
+        for _ in 0..100 {
+            t.tick(p, true, true, 1.0, true);
+        }
+        assert_eq!(t.speed, 9.0);
+        for _ in 0..59 {
+            assert_eq!(t.tick(p, true, true, 0.0, true), 9.0);
+        }
+        assert!((t.tick(p, true, true, 0.0, true) - 8.895).abs() < 1e-9);
+        assert!((t.tick(p, false, false, 0.0, true) - 8.395).abs() < 1e-9);
+    }
+    #[test]
+    fn pull_up_rotates_without_losing_speed() {
+        let v = steer([0.0, -3.0, 4.0], [0.0, 0.6, 0.8], 0.0, 5.0, 0.45);
+        assert!((dot(v, v).sqrt() - 5.0).abs() < 1e-9);
+        assert!(v[1] > -3.0 && v[1] < 3.0);
+    }
+}
