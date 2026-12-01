@@ -1,0 +1,82 @@
+# A full inventory must not remove an encoded pattern; exact item returns on retry.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1021 100 1021 1031 105 1030 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1031 99 1030 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:controller
+await Changed the block
+cmd setblock 1026 100 1025 refinedstorage:pattern_grid
+await Changed the block
+cmd setblock 1025 100 1026 refinedstorage:autocrafter
+await Changed the block
+cmd item replace entity tester hotbar.1 with minecraft:oak_log 1
+await Replaced a slot on tester
+bot hotbar 0
+bot use 1026 100 1025
+wait 0.5
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 36 left
+wait 0.3
+bot inventory-click 82 left
+wait 0.3
+bot inventory-close
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern 1
+await Replaced a slot on tester
+bot use 1026 100 1025
+wait 0.5
+expect Pattern encoded with actual recipe identity and output
+bot use 1025 100 1026
+wait 0.5
+expect Autocrafter Pattern installed
+bot expect slot 36 minecraft:air 0
+cmd clear tester
+wait 0.5
+bot use 1025 100 1026
+wait 0.5
+bot expect slot 0 minecraft:oak_planks 4
+cmd give tester minecraft:cobblestone 2304
+wait 1
+bot inventory-click 18 left
+wait 0.5
+expect Pattern delivery unavailable; Autocrafter unchanged
+bot expect slot 0 minecraft:oak_planks 4
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
+bot inventory-click 18 left
+wait 0.5
+expect Installed Pattern returned
+bot expect slot 0 minecraft:air 0
+bot inventory-close
+bot expect slot 36 minecraft:paper 1
+await-cmd 5 following entity data: "refinedstorage:pattern" && data get entity tester Inventory[{Slot:0b}].id
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+bot hotbar 0
+bot expect slot 36 minecraft:paper 1
+bot use 1025 100 1026
+wait 0.5
+expect Autocrafter Pattern installed
+bot expect slot 36 minecraft:air 0
+bot use 1025 100 1026
+wait 0.5
+bot expect slot 0 minecraft:oak_planks 4
+bot inventory-close
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop

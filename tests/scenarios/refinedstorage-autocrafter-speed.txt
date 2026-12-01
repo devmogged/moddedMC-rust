@@ -36,17 +36,42 @@ cmd item replace entity tester hotbar.0 with minecraft:air
 await Replaced a slot on tester
 bot use 1025 100 1025
 wait 0.5
-bot expect slot 45 refinedstorage:speed_upgrade 1
-bot expect slot 48 refinedstorage:speed_upgrade 1
+bot expect slot 45 minecraft:clock 1
+bot expect slot 48 minecraft:clock 1
 bot expect slot 49 minecraft:air 0
+cmd give tester minecraft:cobblestone 2304
+wait 1
 bot inventory-click 48 left
 wait 0.5
-bot expect slot 47 refinedstorage:speed_upgrade 1
+expect Upgrade delivery unavailable; Autocrafter unchanged
+bot expect slot 48 minecraft:clock 1
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
+bot inventory-click 48 left
+wait 0.5
+bot expect slot 47 minecraft:clock 1
 bot expect slot 48 minecraft:air 0
 bot inventory-close
+bot expect slot 36 minecraft:clock 1
 cmd clear tester refinedstorage:speed_upgrade 0
 wait 0.5
 expect Found 1 matching item
+cmd clear tester
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+bot hotbar 8
+bot use 1025 100 1025
+wait 0.5
+bot expect slot 47 minecraft:clock 1
+bot expect slot 48 minecraft:air 0
+bot inventory-close
+bot hotbar 0
 
 cmd item replace entity tester hotbar.0 with minecraft:iron_pickaxe 1
 await Replaced a slot on tester
