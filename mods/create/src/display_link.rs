@@ -2004,38 +2004,6 @@ impl Active {
                     value_list = Some(list);
                     (rows, false)
                 };
-                let canonical =
-                    crate::display_board::controller(world, states, dest).unwrap_or(dest);
-                let index = reservations.get_or_insert_with(|| {
-                    let mut index: HashMap<Pos, Vec<(Pos, i32)>> = HashMap::new();
-                    for other in self.links.keys().copied() {
-                        let Some(data) = world
-                            .entity(other)
-                            .and_then(|bytes| fastnbt::from_bytes::<Compound>(&bytes).ok())
-                        else {
-                            continue;
-                        };
-                        if !matches!(data.get("Source"), Some(Value::Compound(_))) {
-                            continue;
-                        }
-                        let Some(other_dest) = offset(&data).and_then(|o| target(other, o)) else {
-                            continue;
-                        };
-                        let other_dest =
-                            crate::display_board::controller(world, states, other_dest)
-                                .unwrap_or(other_dest);
-                        if let Some(Value::Int(line)) = data.get("TargetLine") {
-                            index.entry(other_dest).or_default().push((other, *line));
-                        }
-                    }
-                    index
-                });
-                let reserved: Vec<i32> = index
-                    .get(&canonical)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|&(other, line)| (other != pos).then_some(line))
-                    .collect();
                 let empty = "\"\"";
                 crate::nixie_tube::display_from_link(
                     world,
@@ -2049,7 +2017,7 @@ impl Active {
                     dest,
                     line,
                     &rows,
-                    &reserved,
+                    pos,
                     if let Some(list) = &value_list {
                         crate::display_board::ListLayout::Values(list)
                     } else if boiler_layout {
@@ -2059,6 +2027,30 @@ impl Active {
                     },
                 );
                 if let Some(mut sign) = sign_data(world, dest) {
+                    // Vanilla sign entities discard unknown NBT. Until the host
+                    // exposes target-local metadata, protect loaded sign links.
+                    let index = reservations.get_or_insert_with(|| {
+                        let mut index: HashMap<Pos, Vec<(Pos, i32)>> = HashMap::new();
+                        for other in self.links.keys().copied() {
+                            let Some(data) = world
+                                .entity(other)
+                                .and_then(|bytes| fastnbt::from_bytes::<Compound>(&bytes).ok())
+                            else {
+                                continue;
+                            };
+                            if !matches!(data.get("Source"), Some(Value::Compound(_))) {
+                                continue;
+                            }
+                            let Some(other_dest) = offset(&data).and_then(|o| target(other, o))
+                            else {
+                                continue;
+                            };
+                            if let Some(Value::Int(line)) = data.get("TargetLine") {
+                                index.entry(other_dest).or_default().push((other, *line));
+                            }
+                        }
+                        index
+                    });
                     let mut changed = false;
                     for (i, row) in rows
                         .iter()
@@ -2067,7 +2059,13 @@ impl Active {
                         .enumerate()
                     {
                         let at = line + i as i32;
-                        if i > 0 && reserved.contains(&at) {
+                        if i > 0
+                            && index.get(&dest).is_some_and(|entries| {
+                                entries
+                                    .iter()
+                                    .any(|&(other, line)| other != pos && line == at)
+                            })
+                        {
                             break;
                         }
                         changed |= set_sign_line(&mut sign, at as usize, row);
@@ -2097,7 +2095,7 @@ impl Active {
                 continue;
             };
             crate::nixie_tube::display_from_link(world, states, dest, &text);
-            crate::display_board::display_from_link(world, states, dest, line, &text);
+            crate::display_board::display_from_link(world, states, dest, line, &text, pos);
             display_on_sign(world, dest, line, &text);
             // The release marks inactivity on this refresh but returns the old rate;
             // the next refresh is the first to display zero.
