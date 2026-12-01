@@ -71,6 +71,7 @@ const VIEW_TYPE: u64 = 508;
 const CRAFT_STACK: u64 = 509;
 const DESTRUCTOR_PICKUP: u64 = 510;
 const DETECTOR_MODE: u64 = 511;
+const DETECTOR_FUZZY: u64 = 518;
 const SORTING_TYPE: u64 = 512;
 const SORTING_DIRECTION: u64 = 513;
 const CLEAR_TO_INVENTORY: u64 = 514;
@@ -1007,10 +1008,20 @@ fn visible_stacks(api: Runtime, world: World<'_>, net: &Network) -> Option<Vec<S
 }
 
 /// `RootStorage.get(resource)`: the network's amount of `item`.
-fn network_amount(api: Runtime, world: World<'_>, net: &Network, item: &Stack) -> Option<u64> {
+fn network_amount(
+    api: Runtime,
+    world: World<'_>,
+    net: &Network,
+    item: &Stack,
+    fuzzy: bool,
+) -> Option<u64> {
     let mut total = 0u64;
     stored(api, world, net, |sample, count| {
-        if sample.same_item(item) {
+        if if fuzzy {
+            sample.id == item.id
+        } else {
+            sample.same_item(item)
+        } {
             total = total.saturating_add(count);
         }
         true
@@ -1266,6 +1277,27 @@ fn show_view(
             controls.push(Control {
                 slot: 45,
                 tag: DETECTOR_MODE,
+            });
+            slots[46] = Stack::of(if config.fuzzy {
+                "minecraft:lime_dye"
+            } else {
+                "minecraft:gray_dye"
+            })
+            .and_then(|icon| {
+                decorated(
+                    &icon,
+                    Some(if config.fuzzy {
+                        "Fuzzy mode: On"
+                    } else {
+                        "Fuzzy mode: Off"
+                    }),
+                    &[],
+                    false,
+                )
+            });
+            controls.push(Control {
+                slot: 46,
+                tag: DETECTOR_FUZZY,
             });
             for (index, step) in detector::STEPS.iter().enumerate() {
                 let slot = 47 + index;
@@ -3711,6 +3743,10 @@ fn action(ctx: Action<'_>) {
                     config.mode = config.mode.next();
                     true
                 }),
+                DETECTOR_FUZZY => detector::update(ctx.world, session.site, |config| {
+                    config.fuzzy = !config.fuzzy;
+                    true
+                }),
                 REMOVE_FILTER => detector::update(ctx.world, session.site, |config| {
                     config.filter.take().is_some()
                 }),
@@ -4844,7 +4880,7 @@ fn refresh_detector(api: Runtime, world: World<'_>, site: Pos, state: u32, net: 
             config
                 .filter
                 .as_ref()
-                .and_then(|item| network_amount(api, world, net, item))
+                .and_then(|item| network_amount(api, world, net, item, config.fuzzy))
                 .is_some_and(|stored| config.activated(stored))
         });
     if powered != blocks::powered(api.content, state)

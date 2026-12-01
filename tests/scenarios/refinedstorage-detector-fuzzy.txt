@@ -1,0 +1,68 @@
+# Fuzzy Detector sums component variants of one item ID, including external storage.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1021 100 1021 1031 105 1030 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1031 99 1030 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+await Changed the block
+cmd setblock 1024 100 1025 refinedstorage:1k_storage_block
+await Changed the block
+cmd setblock 1025 100 1024 refinedstorage:grid
+await Changed the block
+cmd setblock 1026 100 1025 refinedstorage:detector[facing=up,powered=false]
+await Changed the block
+cmd setblock 1027 100 1025 minecraft:redstone_lamp
+await Changed the block
+cmd setblock 1025 100 1026 refinedstorage:external_storage[facing=south]
+await Changed the block
+cmd setblock 1025 100 1027 minecraft:barrel
+await Changed the block
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={Marker:1}] 2
+await Replaced a slot on tester
+bot hotbar 0
+bot use 1025 100 1024
+wait 0.5
+expect Stored 2 items
+cmd item replace block 1025 100 1027 container.0 with minecraft:iron_ingot[minecraft:custom_data={Marker:2}] 3
+cmd item replace block 1025 100 1027 container.1 with minecraft:gold_ingot 7
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot
+await Replaced a slot on tester
+bot use 1026 100 1025
+wait 0.5
+expect Detector filter set
+wait 1
+await-cmd 5 Test passed && execute if block 1026 100 1025 refinedstorage:detector[powered=true]
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
+bot use 1026 100 1025
+wait 0.5
+bot expect slot 46 minecraft:gray_dye 1
+bot inventory-click 46 left
+wait 0.5
+bot inventory-close
+await-cmd 5 Test passed && execute if block 1026 100 1025 refinedstorage:detector[powered=false]
+# Equal to five: exact total across two component variants, not the unrelated gold.
+cmd data merge block 1026 100 1025 {refinedstorage_detector:{amount:5L}}
+await-cmd 5 Test passed && execute if block 1026 100 1025 refinedstorage:detector[powered=true]
+await-cmd 5 Test passed && execute if block 1027 100 1025 minecraft:redstone_lamp[lit=true]
+bot quit
+stop
+start
+botstart tester
+wait 3
+await-cmd 5 following block data: 1b$ && data get block 1026 100 1025 refinedstorage_detector.fuzzy
+await-cmd 5 Test passed && execute if block 1026 100 1025 refinedstorage:detector[powered=true]
+cmd item replace block 1025 100 1027 container.0 with minecraft:iron_ingot[minecraft:custom_data={Marker:2}] 2
+await-cmd 5 Test passed && execute if block 1026 100 1025 refinedstorage:detector[powered=false]
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop
