@@ -2365,6 +2365,24 @@ pub struct ActorTransactionV1 {
 }
 
 #[repr(C)]
+pub struct ActorTransactionV2 {
+    pub size: usize,
+    /// Live CAS over the actor, optional player slots and optional custom block entity.
+    pub compare: unsafe extern "C" fn(
+        world: WorldRef,
+        actor: EntityRef,
+        uuid: [u8; 16],
+        player: EntityRef,
+        slots: *const PlayerSlotEdit,
+        slot_count: usize,
+        payload: *const ActorPayloadEdit,
+        data: *const ActorDataEdit,
+        data_count: usize,
+        block: *const ContentEntityEdit,
+    ) -> bool,
+}
+
+#[repr(C)]
 pub struct AtomicGiveV1 {
     pub size: usize,
     /// Insert the entire saved stack into a live player's inventory or fail

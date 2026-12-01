@@ -903,9 +903,13 @@ from a staged held-stack interaction must defer to a context where the
 player inventory is not borrowed. Invalid or stale inputs, actor removal
 observed before commit, or lock contention return false without applying
 the edits. The mod owns accounting inside its opaque compounds.
-This is a live CAS, not a durable journal, block-entity transaction or
-unloaded-actor identity ledger. Do not use it alone for paid jobs, crash-safe
-item transfers or spawn-once guarantees.
+Version 2 (`native_entity::require_block_transactions()` and
+`Transactions::compare_with_block`) additionally coordinates one loaded custom
+block entity, using the same position, state, incarnation and complete saved
+NBT guards as `player_item_transaction`. A stale block, actor or player
+preimage rejects the entire transaction. The v1 signature remains available.
+Neither version is a durable journal or unloaded-actor identity ledger. Do not
+use it alone for paid jobs, crash-safe item transfers or spawn-once guarantees.
 
 `Actors::require_visual` checks the visual extension. `Actor::show_sleeping`
 attaches a stock mannequin or skeleton to an actor.
