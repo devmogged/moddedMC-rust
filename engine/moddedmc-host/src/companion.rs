@@ -40,7 +40,12 @@ fn answer(hello: &[u8], catalog: Option<&Catalog>) -> Option<Vec<u8>> {
     }
     let mut reply = VERSION.to_be_bytes().to_vec();
     let supported = u32::from_be_bytes([a, b, c, d])
-        & (PLAYER_ACTIONS | if catalog.is_some() { ASSETS | BLOCK_DISPLAY_USE } else { 0 });
+        & (PLAYER_ACTIONS
+            | if catalog.is_some() {
+                ASSETS | BLOCK_DISPLAY_USE
+            } else {
+                0
+            });
     reply.extend_from_slice(&supported.to_be_bytes());
     if supported & ASSETS != 0
         && let Some(catalog) = catalog

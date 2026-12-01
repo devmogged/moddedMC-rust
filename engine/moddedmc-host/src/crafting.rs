@@ -513,7 +513,12 @@ unsafe extern "C" fn finish_recipe(
 ) -> i32 {
     // SAFETY: the registration and recipe id are borrowed during the mod's register call.
     let (staging, recipe) = unsafe { (crate::native::staging(reg), recipe.str()) };
-    if recipe.is_empty() || staging.crafting_finishers.iter().any(|(id, _)| id == recipe) {
+    if recipe.is_empty()
+        || staging
+            .crafting_finishers
+            .iter()
+            .any(|(id, _)| id == recipe)
+    {
         return abi::code::DUPLICATE_ID;
     }
     staging
@@ -530,10 +535,15 @@ pub fn register_finishers(module: &str, finishers: Vec<(String, abi::CraftingFin
     let _ = pumpkin_inventory::crafting::crafting_screen_handler::set_crafting_finisher(finish);
     let mut table = FINISHERS.write().unwrap_or_else(PoisonError::into_inner);
     for (recipe, callback) in finishers {
-        if recipe.split_once(':').is_some_and(|(namespace, _)| namespace == module) {
+        if recipe
+            .split_once(':')
+            .is_some_and(|(namespace, _)| namespace == module)
+        {
             table.insert(recipe, callback);
         } else {
-            tracing::error!("moddedmc: {module} cannot finish recipe {recipe} outside its namespace");
+            tracing::error!(
+                "moddedmc: {module} cannot finish recipe {recipe} outside its namespace"
+            );
         }
     }
 }

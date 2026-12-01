@@ -2345,6 +2345,16 @@ pub struct PlayerItemTransactionV1 {
     ) -> bool,
 }
 
+pub const ATOMIC_GIVE: &str = "moddedmc:atomic_give";
+
+#[repr(C)]
+pub struct AtomicGiveV1 {
+    pub size: usize,
+    /// Insert the entire saved stack into a live player's inventory or fail
+    /// without changing slots or spawning an overflow drop.
+    pub give: unsafe extern "C" fn(WorldRef, EntityRef, Str) -> bool,
+}
+
 /// Active structure-set membership, independent of a dimension's enabled placements.
 pub const WORLDGEN_STRUCTURE_GROUPS: &str = "moddedmc:worldgen_structure_groups";
 
@@ -2806,6 +2816,15 @@ pub const FISH_BUCKETS: &str = "moddedmc:fish_buckets";
 pub struct FishBucketsV1 {
     pub size: usize,
     /// Associate a staged COD_BUCKET-carried item and a staged fish-carried mob.
+    pub bind: unsafe extern "C" fn(reg: Reg, item: Str, mob: Str) -> i32,
+}
+
+pub const SPAWN_EGGS: &str = "moddedmc:spawn_eggs";
+
+#[repr(C)]
+pub struct SpawnEggsV1 {
+    pub size: usize,
+    /// Bind a staged custom spawn-egg item to a staged mob.
     pub bind: unsafe extern "C" fn(reg: Reg, item: Str, mob: Str) -> i32,
 }
 
@@ -3472,6 +3491,8 @@ pub struct ContainerLootV1 {
     pub generate: unsafe extern "C" fn(WorldRef, PlayerRef, Str, i64, Pos, usize, Sink) -> bool,
     /// Register a callback supplying independent pools for each named loot table.
     pub register_pools: unsafe extern "C" fn(Reg, LootPoolsFn) -> i32,
+    /// Register a pool supplier receiving the actual loot roll's tool and luck.
+    pub register_context_pools: unsafe extern "C" fn(Reg, LootContextPoolsFn) -> i32,
 }
 
 #[repr(C)]
@@ -3481,6 +3502,18 @@ pub struct LootPoolSink {
     pub put: unsafe extern "C" fn(*mut std::ffi::c_void, Str, u32, f64),
 }
 pub type LootPoolsFn = unsafe extern "C" fn(Str, LootPoolSink);
+
+/// Borrowed for the synchronous pool callback only. Empty tool fields mean no tool;
+/// an empty NBT field can also mean its serialization exceeded MAX_STACK_BYTES.
+#[repr(C)]
+pub struct LootPoolContext {
+    pub tool_id: Str,
+    pub tool_nbt: Str,
+    pub silk_touch: i32,
+    pub fortune: i32,
+    pub luck: f32,
+}
+pub type LootContextPoolsFn = unsafe extern "C" fn(Str, *const LootPoolContext, LootPoolSink);
 
 pub const CONTAINER_CONVERSION: &str = "moddedmc:container_conversion";
 pub const CONVERSION_PASS: i32 = 0;

@@ -232,6 +232,10 @@ pub(crate) fn is_tank(state: u32) -> bool {
     index().is_some_and(|ids| ids.endpoints.get(&state) == Some(&EndpointKind::Tank))
 }
 
+pub(super) fn endpoint_kind(state: u32) -> Option<EndpointKind> {
+    index()?.endpoints.get(&state).copied()
+}
+
 pub fn is_spout(state: u32) -> bool {
     index().is_some_and(|ids| ids.endpoints.get(&state) == Some(&EndpointKind::Spout))
 }

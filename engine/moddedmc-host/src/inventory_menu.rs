@@ -599,6 +599,9 @@ fn persist(
         return false;
     }
     let raw_world = ptr::from_ref(world.as_ref()).cast();
+    if !transfer.drops.is_empty() && transfer.player_save.is_none() {
+        return false;
+    }
     let checkpoint = match transfer.player_save {
         Some(_) => match crate::menu_checkpoint::Pending::prepare(player, transfer) {
             Some(checkpoint) => Some(checkpoint),

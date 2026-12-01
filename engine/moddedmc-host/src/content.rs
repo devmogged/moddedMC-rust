@@ -42,6 +42,7 @@ use pumpkin_core::{
         projectile::arrow::{CustomArrowAmmo, install_custom_arrow_ammo},
     },
     item::items::bucket::{CustomFishBuckets, install_custom_fish_buckets},
+    item::items::spawn_egg::{CustomEggTarget, CustomSpawnEggs, install_custom_spawn_eggs},
     server::Server,
     world::{World, container_conversion, install_entity_added_hook, loot::LootContextParameters},
 };
@@ -110,6 +111,10 @@ pub static ARROW_AMMO: abi::ArrowAmmoV1 = abi::ArrowAmmoV1 {
 pub static FISH_BUCKETS: abi::FishBucketsV1 = abi::FishBucketsV1 {
     size: size_of::<abi::FishBucketsV1>(),
     bind: bind_fish_bucket,
+};
+pub static SPAWN_EGGS: abi::SpawnEggsV1 = abi::SpawnEggsV1 {
+    size: size_of::<abi::SpawnEggsV1>(),
+    bind: bind_spawn_egg,
 };
 pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     size: size_of::<abi::BlockWorldV1>(),
@@ -569,10 +574,10 @@ unsafe extern "C" fn filtered_outline(
         .map(|b| b.id)
         .collect();
     let read = |pos: &BlockPos| {
-        if !world.is_in_height_limit(pos.0.y) {
-            Some(Block::AIR.default_state)
-        } else {
+        if world.is_in_height_limit(pos.0.y) {
             world.get_block_state_if_loaded(pos)
+        } else {
+            Some(Block::AIR.default_state)
         }
     };
     let mut unavailable = false;
@@ -716,6 +721,7 @@ pub struct ItemRegistration {
     max_damage: Option<u16>,
     components: Vec<(DataComponent, Box<dyn DataComponentImpl>)>,
     bucket_mob: Option<String>,
+    egg_mob: Option<String>,
     arrow: Option<ArrowRegistration>,
 }
 
@@ -1312,6 +1318,7 @@ unsafe extern "C" fn add_item(reg: Reg, def: *const abi::ContentItemDefinition) 
         max_damage: None,
         components: Vec::new(),
         bucket_mob: None,
+        egg_mob: None,
         arrow: None,
     });
     code::OK
@@ -1432,7 +1439,7 @@ fn install_arrow_ammo(bindings: Vec<(String, ArrowRegistration)>) -> io::Result<
                                 ptr::from_ref(world.as_ref()).cast(),
                                 ptr::from_ref(&arrow).cast(),
                                 impacted,
-                            )
+                            );
                         };
                     })
                         as Box<pumpkin_core::entity::projectile::arrow::ArrowTick>
@@ -1515,6 +1522,59 @@ impl CustomFishBuckets for FishBucketRegistry {
     ) -> Option<Arc<dyn EntityBase>> {
         crate::mobs::create(self.by_item.get(&item.id)?, world, position)
     }
+}
+
+unsafe extern "C" fn bind_spawn_egg(reg: Reg, item: Str, mob: Str) -> i32 {
+    // SAFETY: the host owns staging and the identifiers are borrowed for this call.
+    let (staging, item, mob) = unsafe { (native::staging(reg), item.str(), mob.str()) };
+    if !crate::mobs::staged_mob(&staging.mobs, mob) {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(entry) = staging.content_items.iter_mut().find(|entry| {
+        entry.id == item && pumpkin_data::entity::entity_from_egg(entry.carrier.id).is_some()
+    }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if entry.egg_mob.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    entry.egg_mob = Some(mob.to_owned());
+    code::OK
+}
+
+struct SpawnEggRegistry(HashMap<u16, String>);
+
+impl CustomSpawnEggs for SpawnEggRegistry {
+    fn target(&self, item: &Item) -> Option<CustomEggTarget> {
+        crate::mobs::egg_target(self.0.get(&item.id)?)
+    }
+
+    fn kind(&self, entity: &dyn EntityBase) -> Option<&'static str> {
+        crate::mobs::registered_kind(entity)
+    }
+
+    fn create(
+        &self,
+        kind: &str,
+        world: &Arc<World>,
+        position: Vector3<f64>,
+    ) -> Option<Arc<dyn EntityBase>> {
+        crate::mobs::egg_target(kind)?;
+        crate::mobs::create(kind, world, position)
+    }
+}
+
+fn install_spawn_eggs(bindings: Vec<(String, String)>) -> io::Result<()> {
+    let mut eggs = HashMap::new();
+    for (item, mob) in bindings {
+        let item = Item::from_registry_key(&item)
+            .ok_or_else(|| io::Error::other("spawn egg missing after registration"))?;
+        eggs.insert(item.id, mob);
+    }
+    if !install_custom_spawn_eggs(Box::new(SpawnEggRegistry(eggs))) {
+        return Err(io::Error::other("spawn egg hooks already installed"));
+    }
+    Ok(())
 }
 
 fn install_fish_buckets(bindings: Vec<(String, String)>) -> io::Result<()> {
@@ -2108,6 +2168,10 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         .iter_mut()
         .filter_map(|(_, item)| item.bucket_mob.take().map(|mob| (item.id.clone(), mob)))
         .collect();
+    let spawn_eggs = items
+        .iter_mut()
+        .filter_map(|(_, item)| item.egg_mob.take().map(|mob| (item.id.clone(), mob)))
+        .collect();
     let arrow_ammo = items
         .iter_mut()
         .filter_map(|(_, item)| item.arrow.take().map(|arrow| (item.id.clone(), arrow)))
@@ -2174,6 +2238,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     }
     registry.install()?;
     install_fish_buckets(fish_buckets)?;
+    install_spawn_eggs(spawn_eggs)?;
     install_arrow_ammo(arrow_ammo)?;
     runtime.item_owners = owners
         .into_iter()
@@ -2810,9 +2875,9 @@ fn queue(world: &World, pos: BlockPos, old: BlockStateId, state: BlockStateId, r
             .and_then(|runtime| runtime.replaced.get(&owner))
         && Block::from_state_id(old) != Block::from_state_id(state)
     {
-        // SAFETY: the world and event are borrowed for this synchronous callback.
         let raw = ptr::from_ref(world).cast();
         let previous = REPLACED_ENTITY.with(|current| current.replace(Some((raw, pos))));
+        // SAFETY: the world and event are borrowed for this synchronous callback.
         unsafe { callback(raw, &raw const event) };
         REPLACED_ENTITY.with(|current| current.set(previous));
     }

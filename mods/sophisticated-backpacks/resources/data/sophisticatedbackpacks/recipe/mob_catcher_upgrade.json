@@ -1,0 +1,18 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "pattern":  [
+                    " E ",
+                    "IBI",
+                    "L L"
+                ],
+    "key":  {
+                "B":  "sophisticatedbackpacks:upgrade_base",
+                "E":  "minecraft:ender_pearl",
+                "I":  "minecraft:iron_ingot",
+                "L":  "minecraft:lead"
+            },
+    "result":  {
+                   "id":  "sophisticatedbackpacks:mob_catcher_upgrade",
+                   "count":  1
+               }
+}

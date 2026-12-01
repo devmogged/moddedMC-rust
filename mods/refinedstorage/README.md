@@ -203,7 +203,12 @@ its **complete current source NBT as an exact preimage**, and re-reads after
 every partial destination acceptance. The host returns the real moved count;
 a rejected transfer leaves both slots alone. The source-facing inventory
 cannot be its own destination. Import filters default to a deny-list and
-exporters to an empty allow-list. Each port saves up to nine ghost filters,
+exporters to an empty allow-list. Importers, exporters and External Storage
+save nine positional ghost filter slots, including gaps. Their menus and the
+Detector's single filter slot support non-consuming exact-component cursor
+copies, replacement and clearing. Legacy compact lists retain their indices.
+Drive and Storage Block filters preserve their nine individual positions as well.
+Each port also saves
 ignore/high/low redstone operation, and up to four consumed speed/stack upgrades. The menu
 shows the installed stacks and allows their removal; they also drop when
 the port is mined. Installation and removal commit the exact inventory and
@@ -220,7 +225,11 @@ The **Destructor** follows v3.2.1's `BlockBreakDestructorStrategy`: every
 pickaxe, enchanted by its silk touch or highest fortune upgrade, but only when
 the network can store every drop. Its filter defaults to a deny-list of block
 items. With pickup on, it inserts the item entities touching the faced block.
-It saves up to nine filters, the redstone requirement, pickup and four upgrades
+It saves nine independently editable ghost filter slots (including empty slots),
+the redstone mode, pickup and four upgrades. Clicking a filter with a cursor
+stack copies its exact components without consuming it; an empty cursor clears
+the selected slot. Legacy compact filter lists load into their original indices.
+The four upgrade slots accept
 (four speed, one each of silk touch and fortune I to III), which drop when it is
 mined. Its menu removes an upgrade by clicking it, using the same atomic
 inventory transfer as the ports. The fortune and silk touch
@@ -278,8 +287,20 @@ debit with its task changes; other providers commit independently.
 An empty ordinary battery refuses a menu opening (the original screen can
 display an inactive view). The receive-only `refinedstorage:item_energy` v1
 service publishes complete stack replacement proposals; consumers need to
-resolve this provider. Configured capacities above i32::MAX are retained
+resolve this provider. Create Crafts & Additions Tesla and electrum amulet
+charging are verified with both ordinary wireless items in #521.
+Configured capacities above i32::MAX are retained
 internally but cannot be exposed through the current i32 service.
+
+The single-stack Configuration Card copies settings from a device and
+applies them only to the same block entity type. It retains exact filter
+components and upgrade templates, without copying stored resources, patterns,
+tasks or controller charge. Matching upgrades are paid from the applying
+player's inventory in a guarded player/entity transaction. Sneak-use in
+air clears the card. Autocrafter upgrades retain their complete components
+through installation, indexed removal, mining and restart; old count-only
+saves migrate to plain speed upgrades. Card tooltips and original models
+remain graphical parity work.
 
 ## Current boundaries
 
@@ -330,7 +351,9 @@ The regular Controller implements the released Fabric receive-only energy
 capability when the Create stationary-energy service is already registered.
 Its saved `stored` and `capacity` long fields are guarded by an exact entity
 comparison, simulation never mutates them, and `[controller].energyCapacity`
-in the same TOML file defaults to 1000. Standalone loading does not require
+in the same TOML file defaults to 1000. The stationary-energy routing quote
+identifies the buffer by its block position and slot zero on every face, so
+composite wire graphs count its remaining capacity only once. Standalone loading does not require
 Create. The uncoloured Creative Controller is a distinct controller block,
 with infinite internal energy and no public FE capability. Both Controller
 types have a read-only energy display instead of exposing a wired Grid;

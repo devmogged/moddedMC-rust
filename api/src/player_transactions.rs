@@ -13,6 +13,26 @@ pub fn require() -> Result<Transactions, InterfaceUnavailable> {
     unsafe { crate::require_interface(abi::PLAYER_ITEM_TRANSACTION, 1) }.map(Transactions)
 }
 
+#[derive(Clone, Copy)]
+pub struct AtomicGive(&'static abi::AtomicGiveV1);
+
+pub fn require_atomic_give() -> Result<AtomicGive, InterfaceUnavailable> {
+    // SAFETY: this is the published complete v1 table.
+    unsafe { crate::require_interface(abi::ATOMIC_GIVE, 1) }.map(AtomicGive)
+}
+
+impl AtomicGive {
+    /// Insert the entire saved stack or leave every slot unchanged. Never
+    /// drops overflow or silently discards it, even in creative mode.
+    /// Call outside callbacks borrowing the player's held stack.
+    /// This is a live inventory operation, not an atomic source debit or
+    /// a crash-durable transfer across files.
+    pub fn give(self, world: World<'_>, player: Entity<'_>, stack: &[u8]) -> bool {
+        // SAFETY: the handles and saved stack are borrowed for this call.
+        unsafe { (self.0.give)(world.raw(), player.raw(), abi::Str::new(stack)) }
+    }
+}
+
 /// Physical inventory slot; 0..=35 are the main inventory, 40 is the offhand.
 /// Expected and replacement are complete saved item stacks; empty bytes mean empty.
 pub struct SlotEdit<'a> {
