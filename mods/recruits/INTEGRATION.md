@@ -11,9 +11,10 @@ or art is redistributed.
 The source module contains:
 
 - `src/model.rs`: all 12 active upstream entity IDs; six worksite IDs;
-  source default emerald hire prices; versioned binary record (`RC\x03`,
+  source default emerald hire prices; versioned binary record (`RC\x04`,
   85-byte base + bounded original villager NBT + six length-prefixed equipment
-  slots). Version-2 records remain readable. Owner/group, movement/combat
+  slots + two fractional needs bytes). Version-2 and version-3 records remain
+  readable with zero fractional parts. Owner/group, movement/combat
   states, anchor, XP/levels, kills, morale, hunger, upkeep, banner color and
   complete item-stack NBT persist through restart. Known-invalid versions,
   enums, coordinates, equipment lengths and record lengths fail closed.
@@ -135,7 +136,7 @@ Do not report any tests run until their actual output is inspected.
   the upstream-style persistent group ledger (see host work above).
 - Equipment records encode full stack NBT, not just armor values; their six
   slots and original-villager snapshot fit within the 64 KiB host state limit
-  (60,000 + 6 × 512 + 97 bytes). The crash scenario now verifies an equipped
+  (60,000 + 6 × 512 + 99 bytes). The crash scenario now verifies an equipped
   item with a damage component can be returned intact after reloading.
 - Survival intervals: `RecruitEatGoal.canUse` (25–36) updates morale every
   1,200 ticks before hunger, which it updates every 20 ticks.
@@ -144,10 +145,23 @@ Do not report any tests run until their actual output is inspected.
   above morale 35, and adds two below morale 65 when saturated (hunger >= 90)
   or health is at least 85% of maximum. The port now applies the independent
   conditions against the original morale and clamps the result. Integer
-  hunger still batches the source's fractional drain into 1,200-tick
-  intervals; unowned recruit ticking, fractional food/attack changes and
-  status effects remain separate parity gaps. The boundary and saved-record
-  regression is static-only until the coordinator executes it. Starvation
+  hunger and morale now retain sixtieths of a point. Hunger drains by one
+  or two sixtieths every 20 loaded ticks according to the current order;
+  morale is evaluated every 1,200 ticks before the corresponding hunger
+  step. The v4 record appends fractional bytes without moving existing
+  fields; v2/v3 are decoded as whole points. Successful melee hits apply
+  0.1 hunger drain and 0.25 morale gain (1420–1430). The stock-client
+  bread/beef shortcut uses `needsToEat` (1604–1612), saturation healing,
+  five times nutrition plus saturation below hunger 90, and +2.5 morale
+  (`RecruitEatGoal.start/stop`, 79–102). Default bread (5, 6.0) and
+  cooked beef (8, 12.8) values were checked in the existing host's
+  `assets/items.json`. This is immediate hand feeding rather than the
+  source inventory-driven animation; arbitrary FOOD overrides, autonomous
+  food pickup/upkeep, unowned needs ticking and status effects remain
+  gaps. Regeneration remains a batched one HP per 50 ticks. The more
+  frequent state writes require integrated performance validation. Model
+  regressions cover fractional persistence, migration, thresholds, food
+  effects and invalid tails; execution remains pending. Starvation
   damage remains disabled by the pinned default.
 - Combat progression: `AbstractRecruitEntity.doHurtTarget` (1420–1430)
   grants one XP per melee attack, `RecruitEvents` (309–316) grants two
@@ -158,9 +172,8 @@ Do not report any tests run until their actual output is inspected.
   (ordinary, raider, wither and dragon). Each XP check resets the counter
   at 250, caps the level at 20 and grants five morale and a ten-point
   heal, including at cap (1630–1643; config 150–164).
-  Fractional attack hunger/morale changes, source attribute modifiers,
-  price recalculation and failed native melee attacks are not replicated
-  by this slice. Kill credit still requires a loaded target whose dead
+  Source attribute modifiers, price recalculation and failed native melee
+  attacks are not replicated. Kill credit still requires a loaded target whose dead
   state can be observed. Model regressions cover nonlethal XP, kill
   classes, overflow reset, cap behavior and reaching promotion eligibility.
   Compile, scenario and real-client acceptance remain pending.
@@ -191,7 +204,7 @@ Do not report any tests run until their actual output is inspected.
   exact replacement counts, group, kills, level, order, aggression,
   recovery from damage, armor, anchor navigation after restart, return
   of a damaged equipment stack and restoration of the original villager.
-  State offsets are read-only RC v3 probes; no direct XP or state mutation.
+  State offsets are read-only RC v3/v4 probes; no direct XP or state mutation.
   This is an unexecuted host acceptance fixture, not a runtime pass.
   Spawn initialization precedes original removal, with ordinary rollback;
   crash-atomic replacement needs the generic entity transaction journal.

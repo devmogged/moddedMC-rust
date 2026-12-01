@@ -52,7 +52,7 @@ Passive**. Other stock-client shortcuts:
 | Goat horn | Order nearby same-group soldiers to follow |
 | Bell | Order nearby same-group soldiers to hold |
 | Sneak + bell | Dismiss this soldier, restoring its original villager and saved inventory |
-| Bread or cooked beef | Feed the soldier and heal up to four health points |
+| Bread or cooked beef | Feed an eligible soldier; heal up to 6 or 12.8 health points, respectively |
 | Emerald | Pay upkeep and restore morale |
 
 Only the saved owning player can change an already hired recruit. Soldiers

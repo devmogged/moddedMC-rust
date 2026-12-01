@@ -398,19 +398,22 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
             false
         }
         goal_phase::TICK => {
-            if tick_count().is_multiple_of(1200)
+            let mut can_regenerate = state.can_regenerate();
+            if tick_count().is_multiple_of(20)
                 && let Some(mobs) = MOBS.get()
             {
                 let mut next = state.clone();
-                let healthy = mobs
-                    .health(mob)
-                    .is_some_and(|(health, maximum)| maximum > 0.0 && health >= maximum * 0.85);
-                if next.needs_interval(healthy) {
-                    let _ = mobs.set_state(mob, &next.encode());
+                let morale_due = tick_count().is_multiple_of(1200);
+                let healthy = morale_due
+                    && mobs
+                        .health(mob)
+                        .is_some_and(|(health, maximum)| maximum > 0.0 && health >= maximum * 0.85);
+                if next.needs_tick(morale_due, healthy) && mobs.set_state(mob, &next.encode()) {
+                    can_regenerate = next.can_regenerate();
                 }
             }
             if tick_count().is_multiple_of(50)
-                && state.hunger >= 70
+                && can_regenerate
                 && let Some(mobs) = MOBS.get()
             {
                 let _ = mobs.heal(mob, 1.);
@@ -808,7 +811,7 @@ mod tests {
             let mut soldier = Recruit::new(class, [0.0, 64.0, 0.0]);
             let normal = effective_melee_damage(&soldier);
             assert!(normal > 0.0 && normal.is_finite());
-            soldier.morale = 10;
+            soldier.morale = 10 * crate::model::NEED_SCALE;
             assert!(effective_melee_damage(&soldier) < normal);
             soldier.level = 20;
             assert!(effective_melee_damage(&soldier) > 0.0);

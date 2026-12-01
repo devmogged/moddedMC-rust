@@ -319,6 +319,35 @@ fn item_id(stack: &[u8]) -> Option<String> {
     }
 }
 
+// Sixtieths represent the source's per-second drain, melee fractions and
+// default food saturation without accumulating floating-point drift.
+pub const NEED_SCALE: u16 = 60;
+const MAX_NEED: u16 = 100 * NEED_SCALE;
+
+#[derive(Clone, Copy)]
+pub enum Food {
+    Bread,
+    CookedBeef,
+}
+
+impl Food {
+    pub fn from_id(id: &str) -> Option<Self> {
+        match id {
+            "minecraft:bread" => Some(Self::Bread),
+            "minecraft:cooked_beef" => Some(Self::CookedBeef),
+            _ => None,
+        }
+    }
+
+    // Vanilla FoodProperties: whole nutrition, saturation in sixtieths.
+    fn properties(self) -> (u16, u16) {
+        match self {
+            Self::Bread => (5, 6 * NEED_SCALE),
+            Self::CookedBeef => (8, 768),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Recruit {
     pub class: Class,
@@ -330,8 +359,9 @@ pub struct Recruit {
     pub xp: u32,
     pub level: u16,
     pub kills: u32,
-    pub hunger: u8,
-    pub morale: u8,
+    /// Hunger and morale in sixtieths of a point (0..=6000).
+    pub hunger: u16,
+    pub morale: u16,
     pub cost: u16,
     pub upkeep_ticks: u32,
     pub color: u8,
@@ -357,7 +387,7 @@ impl Recruit {
         }
         let mut next = self.clone();
         next.class = job;
-        next.morale = next.morale.saturating_add(20).min(100);
+        next.add_morale(20);
         Some(next)
     }
 
@@ -392,8 +422,8 @@ impl Recruit {
             xp: 0,
             level: 1,
             kills: 0,
-            hunger: 100,
-            morale: 100,
+            hunger: MAX_NEED,
+            morale: MAX_NEED,
             cost: class.profile().hire_cost,
             upkeep_ticks: 0,
             color: 0,
@@ -495,7 +525,7 @@ impl Recruit {
         self.order = Order::Hold;
         self.aggression = Aggression::Neutral;
         self.anchor = at;
-        self.morale = 100;
+        self.morale = MAX_NEED;
         self.upkeep_ticks = 0;
         true
     }
@@ -525,12 +555,17 @@ impl Recruit {
         }
         self.xp = 0;
         self.level = self.level.saturating_add(1).min(20);
-        self.morale = self.morale.saturating_add(5).min(100);
+        self.add_morale(5);
         true
     }
 
     pub fn reward_hit(&mut self, ranged: bool) -> bool {
-        self.add_combat_xp(if ranged { 2 } else { 1 })
+        let healed = self.add_combat_xp(if ranged { 2 } else { 1 });
+        if !ranged {
+            self.hunger = self.hunger.saturating_sub(NEED_SCALE / 10);
+            self.morale = (self.morale + NEED_SCALE / 4).min(MAX_NEED);
+        }
+        healed
     }
 
     pub fn reward_kill(&mut self, kind: &str) -> bool {
@@ -543,47 +578,86 @@ impl Recruit {
             "ender_dragon" => (1004, 50),
             _ => (5, 1),
         };
-        self.morale = self.morale.saturating_add(morale).min(100);
+        self.add_morale(morale);
         self.add_combat_xp(xp)
     }
 
-    /// Advance a loaded 1,200-tick source hunger/morale interval. No chunk
-    /// catch-up on restart: an unloaded soldier cannot draw resources or die.
-    /// Starvation death is intentionally disabled, matching the pinned default.
-    pub fn needs_interval(&mut self, healthy: bool) -> bool {
+    pub fn add_morale(&mut self, points: u16) {
+        self.morale = self
+            .morale
+            .saturating_add(points.saturating_mul(NEED_SCALE))
+            .min(MAX_NEED);
+    }
+
+    pub fn can_regenerate(&self) -> bool {
+        self.hunger >= 70 * NEED_SCALE
+    }
+
+    /// Source needsToEat eligibility for the stock-client immediate feeding
+    /// shortcut. The Java inventory and eating animation are separate.
+    pub fn needs_to_eat(&self, health: f32, maximum: f32, fighting: bool) -> bool {
+        health.is_finite()
+            && maximum.is_finite()
+            && health > 0.0
+            && maximum > 0.0
+            && (self.hunger <= 50 * NEED_SCALE
+                || (!fighting
+                    && ((self.owner.is_some()
+                        && self.hunger <= 70 * NEED_SCALE
+                        && health < maximum)
+                        || health <= maximum * 0.30)))
+    }
+
+    /// Apply the source eating effects; return the amount to heal.
+    pub fn eat(&mut self, food: Food) -> f32 {
+        let (nutrition, saturation) = food.properties();
+        if self.hunger < 90 * NEED_SCALE {
+            self.hunger = (self.hunger + nutrition * 5 * NEED_SCALE + saturation).min(MAX_NEED);
+        }
+        self.morale = (self.morale + 5 * NEED_SCALE / 2).min(MAX_NEED);
+        f32::from(saturation) / f32::from(NEED_SCALE)
+    }
+
+    /// Advance one loaded 20-tick hunger interval, and morale on every
+    /// sixtieth interval. No catch-up for unloaded soldiers. The default
+    /// source configuration disables starvation damage.
+    pub fn needs_tick(&mut self, update_morale: bool, healthy: bool) -> bool {
         if self.class == Class::Noble {
             return false;
         }
         let previous = (self.hunger, self.morale, self.upkeep_ticks);
         // RecruitEatGoal updates morale before hunger. All three conditions
         // in AbstractRecruitEntity.updateMorale use the original morale.
-        let morale = i16::from(self.morale);
-        let mut change = 0;
-        if self.owner.is_some() {
-            if self.hunger <= 1 && morale > 0 {
-                change -= 2;
+        if update_morale {
+            let morale = i32::from(self.morale);
+            let scale = i32::from(NEED_SCALE);
+            let mut change = 0;
+            if self.owner.is_some() {
+                if self.hunger <= NEED_SCALE && morale > 0 {
+                    change -= 2 * scale;
+                }
+                if self.hunger < 90 * NEED_SCALE && morale > 35 * scale {
+                    change -= scale;
+                }
             }
-            if self.hunger < 90 && morale > 35 {
-                change -= 1;
+            if (self.hunger >= 90 * NEED_SCALE || healthy) && morale < 65 * scale {
+                change += 2 * scale;
             }
+            self.morale = (morale + change).clamp(0, i32::from(MAX_NEED)) as u16;
         }
-        if (self.hunger >= 90 || healthy) && morale < 65 {
-            change += 2;
-        }
-        self.morale = (morale + change).clamp(0, 100) as u8;
         self.hunger = self
             .hunger
             .saturating_sub(if self.order == Order::Hold { 1 } else { 2 });
-        self.upkeep_ticks = self.upkeep_ticks.saturating_add(1200);
+        self.upkeep_ticks = self.upkeep_ticks.saturating_add(20);
         previous != (self.hunger, self.morale, self.upkeep_ticks)
     }
 
     pub fn attack_multiplier(&self) -> f32 {
-        if self.morale < 20 {
+        if self.morale < 20 * NEED_SCALE {
             0.5
-        } else if self.morale < 40 {
+        } else if self.morale < 40 * NEED_SCALE {
             0.8
-        } else if self.morale >= 90 {
+        } else if self.morale >= 90 * NEED_SCALE {
             1.1
         } else {
             1.0
@@ -595,11 +669,12 @@ impl Recruit {
     pub fn encode(&self) -> Vec<u8> {
         let mut bytes = Vec::with_capacity(
             85 + 12
+                + 2
                 + self.original_villager.as_ref().map_or(0, Vec::len)
                 + self.equipment.iter().flatten().map(Vec::len).sum::<usize>(),
         );
         bytes.extend_from_slice(b"RC");
-        bytes.push(3);
+        bytes.push(4);
         bytes.push(self.class.serialized());
         bytes.push(u8::from(self.owner.is_some()));
         bytes.extend_from_slice(&self.owner.unwrap_or([0; 16]));
@@ -613,8 +688,8 @@ impl Recruit {
         bytes.extend_from_slice(&self.xp.to_le_bytes());
         bytes.extend_from_slice(&self.level.to_le_bytes());
         bytes.extend_from_slice(&self.kills.to_le_bytes());
-        bytes.push(self.hunger);
-        bytes.push(self.morale);
+        bytes.push((self.hunger / NEED_SCALE) as u8);
+        bytes.push((self.morale / NEED_SCALE) as u8);
         bytes.extend_from_slice(&self.cost.to_le_bytes());
         bytes.extend_from_slice(&self.upkeep_ticks.to_le_bytes());
         bytes.push(self.color);
@@ -629,11 +704,13 @@ impl Recruit {
             bytes.extend_from_slice(&(item.len() as u16).to_le_bytes());
             bytes.extend_from_slice(item);
         }
+        bytes.push((self.hunger % NEED_SCALE) as u8);
+        bytes.push((self.morale % NEED_SCALE) as u8);
         bytes
     }
 
     pub fn decode(raw: &[u8]) -> Option<Self> {
-        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2 | 3) {
+        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=4) {
             return None;
         }
         let version = raw[2];
@@ -663,8 +740,8 @@ impl Recruit {
         let xp = u32::from_le_bytes(raw[64..68].try_into().ok()?);
         let level = u16::from_le_bytes(raw[68..70].try_into().ok()?);
         let kills = u32::from_le_bytes(raw[70..74].try_into().ok()?);
-        let hunger = raw[74];
-        let morale = raw[75];
+        let mut hunger = u16::from(raw[74]) * NEED_SCALE;
+        let mut morale = u16::from(raw[75]) * NEED_SCALE;
         let cost = u16::from_le_bytes(raw[76..78].try_into().ok()?);
         let upkeep_ticks = u32::from_le_bytes(raw[78..82].try_into().ok()?);
         let color = raw[82];
@@ -692,11 +769,29 @@ impl Recruit {
                 cursor += length;
                 *slot = (length != 0).then(|| bytes.to_vec());
             }
+            if version == 4 {
+                let fractions = raw.get(cursor..cursor + 2)?;
+                if fractions
+                    .iter()
+                    .any(|&fraction| u16::from(fraction) >= NEED_SCALE)
+                {
+                    return None;
+                }
+                hunger += u16::from(fractions[0]);
+                morale += u16::from(fractions[1]);
+                cursor += 2;
+            }
             if cursor != raw.len() {
                 return None;
             }
         }
-        if level == 0 || level > 20 || xp > 250 || hunger > 100 || morale > 100 || cost > 1453 {
+        if level == 0
+            || level > 20
+            || xp > 250
+            || hunger > MAX_NEED
+            || morale > MAX_NEED
+            || cost > 1453
+        {
             return None;
         }
         Some(Self {
@@ -778,13 +873,13 @@ mod tests {
             recruit.aggression = Aggression::Aggressive;
             recruit.order = Order::Protect;
             recruit.kills = 17;
-            recruit.hunger = 40;
-            recruit.morale = 90;
+            recruit.hunger = 40 * NEED_SCALE + 17;
+            recruit.morale = 90 * NEED_SCALE + 15;
             recruit.color = 14;
             let serialized = recruit.encode();
             assert_eq!(
                 serialized.len(),
-                97 + recruit
+                99 + recruit
                     .equipment
                     .iter()
                     .flatten()
@@ -849,18 +944,28 @@ mod tests {
     #[test]
     fn combat_rewards_hits_kills_and_one_level_per_source_check() {
         let mut soldier = Recruit::new(Class::Recruit, [0., 65., 0.]);
-        soldier.morale = 40;
+        soldier.morale = 40 * NEED_SCALE;
         assert!(!soldier.reward_hit(false));
         assert!(!soldier.reward_hit(true));
         assert_eq!((soldier.xp, soldier.kills), (3, 0));
+        assert_eq!(soldier.hunger, MAX_NEED - 6);
         assert!(!soldier.reward_kill("minecraft:zombie"));
         assert!(!soldier.reward_kill("pillager"));
-        assert_eq!((soldier.xp, soldier.kills, soldier.morale), (18, 2, 44));
+        assert_eq!(
+            (soldier.xp, soldier.kills, soldier.morale),
+            (18, 2, 44 * NEED_SCALE + 15)
+        );
         soldier.xp = 249;
         assert!(soldier.reward_hit(true));
-        assert_eq!((soldier.xp, soldier.level, soldier.morale), (0, 2, 49));
+        assert_eq!(
+            (soldier.xp, soldier.level, soldier.morale),
+            (0, 2, 49 * NEED_SCALE + 15)
+        );
         assert!(soldier.reward_kill("minecraft:ender_dragon"));
-        assert_eq!((soldier.xp, soldier.level, soldier.morale), (0, 3, 100));
+        assert_eq!(
+            (soldier.xp, soldier.level, soldier.morale),
+            (0, 3, MAX_NEED)
+        );
         assert!(soldier.promoted([1; 16], Class::Scout).is_none());
         soldier.owner = Some([1; 16]);
         assert!(soldier.promoted([1; 16], Class::Scout).is_some());
@@ -876,23 +981,23 @@ mod tests {
         let mut soldier = Recruit::new(Class::Recruit, [0., 64., 0.]);
         assert!(soldier.hire([1; 16], [0., 64., 0.]));
         soldier.order = Order::Hold;
-        for _ in 0..200 {
-            soldier.needs_interval(false);
+        for second in 1..=12_000 {
+            soldier.needs_tick(second % 60 == 0, false);
         }
         assert_eq!(soldier.hunger, 0);
-        assert!(soldier.morale < 100);
+        assert!(soldier.morale < MAX_NEED);
         assert_eq!(soldier.upkeep_ticks, 240_000);
         let frozen = soldier.clone();
         assert_eq!(Recruit::decode(&soldier.encode()), Some(frozen));
-        soldier.morale = 10;
+        soldier.morale = 10 * NEED_SCALE;
         assert_eq!(soldier.attack_multiplier(), 0.5);
-        soldier.morale = 30;
+        soldier.morale = 30 * NEED_SCALE;
         assert_eq!(soldier.attack_multiplier(), 0.8);
-        soldier.morale = 95;
+        soldier.morale = 95 * NEED_SCALE;
         assert_eq!(soldier.attack_multiplier(), 1.1);
         let mut noble = Recruit::new(Class::Noble, [0., 64., 0.]);
-        assert!(!noble.needs_interval(false));
-        assert_eq!(noble.hunger, 100);
+        assert!(!noble.needs_tick(true, false));
+        assert_eq!(noble.hunger, MAX_NEED);
     }
 
     #[test]
@@ -913,18 +1018,97 @@ mod tests {
             (0, 1, false, 0),
             (0, 0, true, 2),
         ] {
-            soldier.hunger = hunger;
-            soldier.morale = morale;
-            soldier.needs_interval(healthy);
-            assert_eq!(soldier.morale, expected, "hunger={hunger}, morale={morale}");
-            assert_eq!(soldier.hunger, hunger.saturating_sub(1));
+            soldier.hunger = hunger * NEED_SCALE;
+            soldier.morale = morale * NEED_SCALE;
+            soldier.needs_tick(true, healthy);
+            assert_eq!(
+                soldier.morale,
+                expected * NEED_SCALE,
+                "hunger={hunger}, morale={morale}"
+            );
+            assert_eq!(soldier.hunger, (hunger * NEED_SCALE).saturating_sub(1));
             assert_eq!(Recruit::decode(&soldier.encode()), Some(soldier.clone()));
         }
         soldier.owner = None;
         soldier.hunger = 0;
-        soldier.morale = 40;
-        soldier.needs_interval(false);
-        assert_eq!(soldier.morale, 40);
+        soldier.morale = 40 * NEED_SCALE;
+        soldier.needs_tick(true, false);
+        assert_eq!(soldier.morale, 40 * NEED_SCALE);
+    }
+
+    #[test]
+    fn fractional_needs_survive_reload_and_use_the_current_order() {
+        let mut soldier = Recruit::new(Class::Recruit, [0., 64., 0.]);
+        assert!(soldier.hire([1; 16], [0., 64., 0.]));
+        soldier.hunger = 70 * NEED_SCALE + 1;
+        soldier.morale = 35 * NEED_SCALE + 15;
+        soldier.needs_tick(false, false);
+        assert!(soldier.can_regenerate());
+        soldier.order = Order::Follow;
+        soldier.needs_tick(false, false);
+        assert!(!soldier.can_regenerate());
+        assert_eq!(soldier.hunger, 70 * NEED_SCALE - 2);
+        assert_eq!(soldier.morale, 35 * NEED_SCALE + 15);
+        let mut restored = Recruit::decode(&soldier.encode()).unwrap();
+        restored.needs_tick(true, false);
+        assert_eq!(restored.hunger, 70 * NEED_SCALE - 4);
+        assert_eq!(restored.morale, 34 * NEED_SCALE + 15);
+        assert_eq!(restored.upkeep_ticks, 60);
+    }
+
+    #[test]
+    fn food_uses_source_eligibility_nutrition_saturation_and_morale() {
+        let mut soldier = Recruit::new(Class::Recruit, [0., 64., 0.]);
+        assert!(soldier.hire([1; 16], [0., 64., 0.]));
+        assert!(!soldier.needs_to_eat(20., 20., false));
+        assert!(!soldier.needs_to_eat(7., 20., false));
+        assert!(soldier.needs_to_eat(6., 20., false));
+        assert!(!soldier.needs_to_eat(6., 20., true));
+        assert!(!soldier.needs_to_eat(0., 20., false));
+        soldier.hunger = 40 * NEED_SCALE;
+        soldier.morale = 50 * NEED_SCALE;
+        assert!(soldier.needs_to_eat(20., 20., true));
+        assert_eq!(soldier.eat(Food::Bread), 6.0);
+        assert_eq!(soldier.hunger, 71 * NEED_SCALE);
+        assert_eq!(soldier.morale, 52 * NEED_SCALE + 30);
+        soldier.hunger = 20 * NEED_SCALE;
+        assert!((soldier.eat(Food::CookedBeef) - 12.8).abs() < 0.0001);
+        assert_eq!(soldier.hunger, 72 * NEED_SCALE + 48);
+        assert_eq!(soldier.morale, 55 * NEED_SCALE);
+        soldier.hunger = 70 * NEED_SCALE;
+        assert!(soldier.needs_to_eat(19., 20., false));
+        assert!(!soldier.needs_to_eat(20., 20., false));
+        assert!(!soldier.needs_to_eat(19., 20., true));
+        soldier.hunger += 1;
+        assert!(!soldier.needs_to_eat(19., 20., false));
+        soldier.hunger = 89 * NEED_SCALE;
+        soldier.eat(Food::Bread);
+        assert_eq!(soldier.hunger, MAX_NEED);
+        soldier.hunger = 90 * NEED_SCALE;
+        soldier.morale = MAX_NEED - 1;
+        soldier.eat(Food::CookedBeef);
+        assert_eq!(soldier.hunger, 90 * NEED_SCALE);
+        assert_eq!(soldier.morale, MAX_NEED);
+        assert!(Food::from_id("minecraft:pufferfish").is_none());
+    }
+
+    #[test]
+    fn version_three_needs_migrate_and_version_four_rejects_bad_fractions() {
+        let mut soldier = Recruit::new(Class::Recruit, [0., 64., 0.]);
+        soldier.hunger = 80 * NEED_SCALE;
+        soldier.morale = 42 * NEED_SCALE;
+        let encoded = soldier.encode();
+        let mut v3 = encoded[..encoded.len() - 2].to_vec();
+        v3[2] = 3;
+        assert_eq!(Recruit::decode(&v3), Some(soldier));
+        assert!(Recruit::decode(&encoded[..encoded.len() - 1]).is_none());
+        let mut corrupt = encoded.clone();
+        let length = corrupt.len();
+        corrupt[length - 2] = 60;
+        assert!(Recruit::decode(&corrupt).is_none());
+        corrupt[length - 2] = 1;
+        corrupt[74] = 100;
+        assert!(Recruit::decode(&corrupt).is_none());
     }
 
     #[test]
@@ -975,7 +1159,7 @@ mod tests {
         soldier.group = Some([3; 16]);
         soldier.original_villager = Some(vec![10, 0, 0, 0]);
         soldier.order = Order::Hold;
-        soldier.morale = 85;
+        soldier.morale = 85 * NEED_SCALE;
         soldier.level = 2;
         assert!(soldier.promoted(owner, Class::Scout).is_none());
         soldier.level = 3;
@@ -985,7 +1169,7 @@ mod tests {
         let scout = soldier.promoted(owner, Class::Scout).unwrap();
         let mut expected = soldier.clone();
         expected.class = Class::Scout;
-        expected.morale = 100;
+        expected.morale = MAX_NEED;
         assert_eq!(scout, expected);
         assert_eq!(Recruit::decode(&scout.encode()), Some(expected));
         assert!(scout.promoted(owner, Class::Messenger).is_none());

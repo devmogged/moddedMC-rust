@@ -16,7 +16,7 @@ use moddedmc_api::{
 
 use crate::{
     CONTENT, ENTITIES, MOBS, ai,
-    model::{Aggression, Class, Order, Recruit},
+    model::{Aggression, Class, Food, Order, Recruit},
 };
 
 /// Stock Java command alternative to the original NeoForge army screen.
@@ -823,24 +823,28 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             }
             return UseResult::Success;
         }
-        if id == "minecraft:bread" || id == "minecraft:cooked_beef" {
-            if state.hunger == 100
-                && mobs
-                    .health(mob)
-                    .is_some_and(|(health, maximum)| health >= maximum)
-            {
-                notify(Some(player), "Soldier is already fed and healthy");
+        if let Some(food) = Food::from_id(id) {
+            let Some((health, maximum)) = mobs.health(mob) else {
+                return UseResult::Fail;
+            };
+            let fighting = crate::MOB_AI
+                .get()
+                .is_some_and(|ai| ai.target(mob).is_some());
+            if !state.needs_to_eat(health, maximum, fighting) {
+                notify(Some(player), "Soldier does not need food right now");
                 return UseResult::Success;
             }
-            state.hunger = state
-                .hunger
-                .saturating_add(if id == "minecraft:bread" { 20 } else { 35 })
-                .min(100);
-            state.morale = state.morale.saturating_add(5).min(100);
+            let previous = state.clone();
+            let healing = state.eat(food);
             if !write_state(mob, &state) {
                 return UseResult::Fail;
             }
-            let _ = mobs.heal(mob, 4.0);
+            if !mobs.heal(mob, healing) {
+                if !write_state(mob, &previous) {
+                    moddedmc_api::error("recruits: failed to roll back feeding");
+                }
+                return UseResult::Fail;
+            }
             if !ctx.creative {
                 ctx.stack.shrink(1);
             }
@@ -849,7 +853,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         }
         if id == "minecraft:emerald" {
             state.upkeep_ticks = 0;
-            state.morale = state.morale.saturating_add(20).min(100);
+            state.add_morale(20);
             if !write_state(mob, &state) {
                 return UseResult::Fail;
             }

@@ -1,6 +1,6 @@
 # Positive companion promotion: real combat-earned level, owned group, full
 # equipment component, saved order and original villager across replacement/restart.
-# RC v3 read-only state offsets: order=38, aggression=39, level=68, kills=70.
+# RC v3/v4 read-only state offsets: order=38, aggression=39, level=68, kills=70.
 # Six weakened Withers (104 XP each + melee hit XP) reach level 3 in two
 # three-kill batches under source overflow-reset semantics. Never set recruit XP.
 mods target\mods\recruits.mmc
