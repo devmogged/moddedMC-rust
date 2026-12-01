@@ -134,9 +134,9 @@ pub fn register(
         registry,
         ID,
         &BlockMaterial {
-            template: "minecraft:netherite_block",
-            hardness: Some(3.0),
-            map_color: None,
+            template: "minecraft:gold_block",
+            hardness: None,
+            map_color: Some("color_gray"),
         },
     )
 }
