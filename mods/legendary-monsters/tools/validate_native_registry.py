@@ -158,7 +158,7 @@ def scenario_fixtures() -> int:
         ),
         "legendary-monsters-flameborn-guard.txt": (
             "legendary flameborn-guard spawn",
-            "flameborn-guard-block-teleported",
+            "tag=flameborn_guard_probe,x=1044.5,y=101,z=1021.5,distance=..3,limit=1] Pos",
             "legendary_monsters:enderitium_gem",
         ),
         "legendary-monsters-flameborn-guard-egg.txt": (

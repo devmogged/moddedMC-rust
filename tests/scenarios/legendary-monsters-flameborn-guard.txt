@@ -19,9 +19,9 @@ cmd damage @e[type=minecraft:wither_skeleton,tag=flameborn_guard_probe,limit=1] 
 cmd legendary flameborn-guard find 1025 101 1025
 await 3 Flameborn Guard found 1: id=[0-9]+ health=60.0/60.0
 cmd summon minecraft:iron_golem 1027.5 101 1025.5 {NoAI:1b,Health:100.0f,Tags:["flameborn_guard_target"]}
-wait 7
-cmd execute if entity @e[type=minecraft:iron_golem,tag=flameborn_guard_target] unless entity @e[type=minecraft:iron_golem,tag=flameborn_guard_target,nbt={Health:100.0f}] run say flameborn-guard-sweep-hit
-await 3 flameborn-guard-sweep-hit
+await 7 sound: entity.iron_golem.hurt
+cmd data get entity @e[type=minecraft:iron_golem,tag=flameborn_guard_target,limit=1] Health
+await 3 Iron Golem has the following entity data: [1-9]?[0-9](?:\.[0-9]+)?f
 cmd kill @e[type=minecraft:iron_golem,tag=flameborn_guard_target]
 wait 4
 cmd tp @e[type=minecraft:wither_skeleton,tag=flameborn_guard_probe,limit=1] 1025.5 101 1025.5
@@ -29,12 +29,13 @@ cmd gamemode creative tester
 cmd tp tester 1044.5 101 1025.5 0 0
 wait 0.5
 cmd gamemode survival tester
-wait 0.2
+cmd effect give tester minecraft:resistance 30 4 true
+wait 0.3
 cmd damage @e[type=minecraft:wither_skeleton,tag=flameborn_guard_probe,limit=1] 8 minecraft:player_attack
 cmd damage @e[type=minecraft:wither_skeleton,tag=flameborn_guard_probe,limit=1] 8 minecraft:player_attack
-wait 0.8
-cmd execute if entity @e[type=minecraft:wither_skeleton,tag=flameborn_guard_probe,x=1044.5,y=101,z=1021.5,distance=..3] run say flameborn-guard-block-teleported
-await 3 flameborn-guard-block-teleported
+wait 0.6
+cmd data get entity @e[type=minecraft:wither_skeleton,tag=flameborn_guard_probe,x=1044.5,y=101,z=1021.5,distance=..3,limit=1] Pos
+await 3 Wither Skeleton has the following entity data: \[
 cmd legendary flameborn-guard find 1044 101 1021
 await 3 Flameborn Guard found 1: id=[0-9]+ health=60.0/60.0 target=.* state=Some\(\[76, 77, 70, 71, 1, 4,
 cmd gamemode creative tester
@@ -56,14 +57,14 @@ cmd damage @e[type=minecraft:wither_skeleton,tag=flameborn_guard_probe,limit=1] 
 wait 2
 cmd legendary flameborn-guard find 1044 101 1021
 await 3 Flameborn Guard found 0:
-cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"legendary_monsters:enderitium_gem"}}] run say flameborn-guard-source-gem-loot
-await 3 flameborn-guard-source-gem-loot
-cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"legendary_monsters:enderitium_gem"}},limit=1] Item.Count
-await 3 Count: [1-7]b
-cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bone"}}] run say flameborn-guard-no-carrier-bones
-await 3 flameborn-guard-no-carrier-bones
-cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal"}}] run say flameborn-guard-no-carrier-coal
-await 3 flameborn-guard-no-carrier-coal
+cmd execute positioned 1044 101 1021 run data get entity @e[type=minecraft:item,distance=..12,nbt={Item:{id:"legendary_monsters:enderitium_gem"}},limit=1] Item
+await 3 count: [1-7], id: "legendary_monsters:enderitium_gem"
+cmd execute positioned 1044 101 1021 run data get entity @e[type=minecraft:item,distance=..12,nbt={Item:{id:"minecraft:bone"}},limit=1] Item
+wait 0.5
+reject id: "minecraft:bone"
+cmd execute positioned 1044 101 1021 run data get entity @e[type=minecraft:item,distance=..12,nbt={Item:{id:"minecraft:coal"}},limit=1] Item
+wait 0.5
+reject id: "minecraft:coal"
 reject (?i)panic|panicked|\[bot\] error:|Unknown item
 bot quit
 stop
