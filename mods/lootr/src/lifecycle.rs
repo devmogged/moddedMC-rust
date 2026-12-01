@@ -56,13 +56,27 @@ impl Policy {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Config {
     pub refresh: Policy,
     pub decay: Policy,
     pub replace_when_decayed: bool,
     pub disable_conversion: bool,
+    pub power_comparators: bool,
     pub restrictions: Restrictions,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            refresh: Policy::default(),
+            decay: Policy::default(),
+            replace_when_decayed: false,
+            disable_conversion: false,
+            power_comparators: true,
+            restrictions: Restrictions::default(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -128,6 +142,10 @@ impl Config {
             }
             if key == "disable" {
                 config.disable_conversion = parse_bool(value)?;
+                continue;
+            }
+            if key == "power_comparators" {
+                config.power_comparators = parse_bool(value)?;
                 continue;
             }
             let restrictions = &mut config.restrictions;
@@ -286,6 +304,23 @@ impl Schedule {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn comparator_setting_defaults_on_and_is_strict() {
+        assert!(Config::default().power_comparators);
+        assert!(
+            Config::parse("power_comparators=true")
+                .unwrap()
+                .power_comparators
+        );
+        assert!(
+            !Config::parse("power_comparators=false")
+                .unwrap()
+                .power_comparators
+        );
+        assert!(Config::parse("power_comparators=0").is_none());
+        assert!(Config::parse("power_comparators=true\npower_comparators=false").is_none());
+    }
 
     #[test]
     fn conversion_disable_defaults_off_and_is_strict() {

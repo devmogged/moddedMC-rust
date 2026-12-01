@@ -1,5 +1,5 @@
 //! Release barbed wire placement and contact damage.
-//! Native makeStuckInBlock multipliers still require a host hook.
+//! Uses the native transient makeStuckInBlock multiplier.
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{Block, BlockMaterial, Content, Place, Placement, State, World, WorldExtension},
@@ -12,6 +12,7 @@ const ID: &str = "createaddition:barbed_wire";
 const FACES: [&str; 4] = ["north", "east", "south", "west"];
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
+static STUCK: OnceLock<entities::StuckMovement> = OnceLock::new();
 static STATES: OnceLock<Vec<u32>> = OnceLock::new();
 
 fn props(face: usize, vertical: bool, wet: bool) -> String {
@@ -38,6 +39,7 @@ pub fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     let _ = CONTENT.set(content);
     let _ = EFFECTS.set(effects::require()?);
     entities::require()?;
+    let _ = STUCK.set(entities::require_stuck_movement()?);
     Ok(())
 }
 
@@ -128,6 +130,9 @@ pub fn register(reg: &mut Registry<'_>, placement: Place) -> Result<(), Registra
 fn inside(world: World<'_>, _: Pos, state: u32, entity: Entity<'_>) {
     if !handles_state(state) {
         return;
+    }
+    if let Some(stuck) = STUCK.get() {
+        stuck.apply(entity, state, [0.25, 0.05, 0.25]);
     }
     let (Some(view), Some(old)) = (entity.view(), entity.previous_position()) else {
         return;

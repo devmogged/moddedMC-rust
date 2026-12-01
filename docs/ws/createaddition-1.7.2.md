@@ -770,3 +770,27 @@ Create SHA-256 `0a1888456d4dbbd41ec00ff1e05fb720b289ae3030e0266741d782b03690811d
 Additions SHA-256 `a0d99a7b6aa6112a94d81ff0d70486997bbe1b11ab3dde9f4c017ef1942d874e`.
 Log `run/ca-recipe-advancements-rebased-v2/scenario.log`. Full rebased
 workspace gate passed; no runtime state changes.
+
+Food and wire movement: #589's native food, block-item defaults and
+stuck-movement interfaces enable both flavored cakes (seven states each),
+the released 57,600-tick biomass pellet block fuel and barbed wire's
+0.25/0.05/0.25 movement multiplier. Both cakes grant three food points
+with a 0.3 saturation modifier, award the cake-slice statistic, reject
+full hunger, and retain inherited candle and comparator behavior.
+Fresh/restart scenarios verify all seven chocolate bites, a honey bite,
+14/12/2 comparator outputs, full-hunger refusal, red candle conversion,
+support removal, and fuel persistence. Both flavored filling recipes reject
+499 mB and consume 500 of 501 mB after restart (seeded spout tanks);
+the honey fluid tag is copied from the required Create 6.0.10 release.
+Milk filling and biomass pellet/smoker regressions passed. Barbed movement
+v2 shows a falling item slowed versus a control both fresh and restarted,
+and a moving pig loses two health points. The first movement fixture used
+a stationary NoAI pig; the revised fixture supplies motion.
+Base ac9a35da, server 3c624f9697de, seed 20261126, port 25610.
+Create SHA-256 BC7536DB0BCDDBB9320699B22BC976F6394B6C6D945DC88209678AD3FCC28C75;
+Additions SHA-256 9E5E4BB55027F2D19AA080AE1E8FC50BBFFBBD8A02641F797A57B74C8DF9A568.
+Logs `run/ca-food-*-rebased-v1/scenario.log` and
+`run/ca-barbed-movement-v2/scenario.log`. 89 focused tests and the
+full gated workspace check passed. 378/400 states. Synchronous survival
+rejection and exact support geometry require #389; potato cannon and
+real-client behavior remain separate acceptance requirements.

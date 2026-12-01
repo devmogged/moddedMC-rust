@@ -126,7 +126,7 @@ impl Mod for Lootr {
                 .register(registry, &format!("inventories/v2/{i:02x}"))?;
         }
         let menu = api.menus.register(registry, changed, valid)?;
-        variants::register(api.content, registry)?;
+        variants::register(api.content, registry, policy.power_comparators)?;
         api.content.on_tick(registry, lifecycle_tick)?;
         commands::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
