@@ -744,6 +744,135 @@ pub struct CollisionBox {
     pub max: [f64; 3],
 }
 
+pub const LOADED_VOLUME: &str = "moddedmc:loaded_volume";
+
+/// Water in a world-space box, together with native block collision.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct LoadedVolumeResult {
+    pub blocked: bool,
+    /// Intersecting water volume in cubic blocks (waterlogged cells included).
+    pub water_volume: f64,
+    /// Highest intersecting water surface, meaningful only if water_volume > 0.
+    pub water_surface: f64,
+}
+
+#[repr(C)]
+pub struct LoadedVolumeV1 {
+    pub size: usize,
+    /// Absolute world-space bounds, unlike a block-relative CollisionBox.
+    /// False for unavailable terrain, invalid bounds or unknown excluded blocks.
+    pub inspect: unsafe extern "C" fn(
+        WorldRef,
+        CollisionBox,
+        ignored_blocks: *const Str,
+        ignored_count: usize,
+        out: *mut LoadedVolumeResult,
+    ) -> bool,
+}
+
+/// Version 2 retains the axis-aligned query and adds a yaw-rotated cuboid.
+#[repr(C)]
+pub struct LoadedVolumeV2 {
+    pub size: usize,
+    pub inspect: unsafe extern "C" fn(
+        WorldRef,
+        CollisionBox,
+        ignored_blocks: *const Str,
+        ignored_count: usize,
+        out: *mut LoadedVolumeResult,
+    ) -> bool,
+    /// Rotate around the box's vertical center axis, in degrees.
+    pub inspect_rotated: unsafe extern "C" fn(
+        WorldRef,
+        CollisionBox,
+        yaw_degrees: f64,
+        ignored_blocks: *const Str,
+        ignored_count: usize,
+        out: *mut LoadedVolumeResult,
+    ) -> bool,
+}
+
+pub const VOLUME_CONTACTS: &str = "moddedmc:volume_contacts";
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct VolumeCell {
+    pub pos: Pos,
+    pub state: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RotatedBox {
+    pub bounds: CollisionBox,
+    pub yaw_degrees: f64,
+}
+
+#[repr(C)]
+pub struct VolumeContactsV1 {
+    pub size: usize,
+    /// Matching block cells, including blocks without collision shapes.
+    /// Returns the total count, or usize::MAX for unavailable/invalid input.
+    pub blocks: unsafe extern "C" fn(
+        WorldRef,
+        RotatedBox,
+        blocks: *const Str,
+        block_count: usize,
+        out: *mut VolumeCell,
+        capacity: usize,
+    ) -> usize,
+    /// Loaded live non-spectator entities intersecting the cuboid's native
+    /// physical boxes, except the given ID. Same count/failure convention.
+    pub entities: unsafe extern "C" fn(
+        WorldRef,
+        RotatedBox,
+        except: i32,
+        out: *mut i32,
+        capacity: usize,
+    ) -> usize,
+}
+
+pub const LOADED_CELL_REPLACE: &str = "moddedmc:loaded_cell_replace";
+
+#[repr(C)]
+pub struct LoadedCellReplaceV1 {
+    pub size: usize,
+    /// Atomically replace a loaded cell only if the observed state still matches.
+    /// Runs normal block replacement and neighbor notifications, without mining loot.
+    pub replace: unsafe extern "C" fn(WorldRef, VolumeCell, next_state: u32) -> bool,
+}
+
+pub const ACTOR_LEASHES: &str = "moddedmc:actor_leashes";
+pub const LEASH_NONE: i32 = 0;
+pub const LEASH_EXPIRED: i32 = -1;
+pub const LEASH_INVALID: i32 = -2;
+
+#[repr(C)]
+pub struct ActorLeashesV1 {
+    pub size: usize,
+    /// Positive holder entity ID, or one of LEASH_*.
+    pub holder: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Attach when unbound or transfer from the exact observed holder.
+    pub attach: unsafe extern "C" fn(EntityRef, expected: i32, holder: i32) -> bool,
+    /// Attach to an existing or new knot on a loaded fence.
+    pub attach_fence: unsafe extern "C" fn(EntityRef, expected: i32, Pos) -> bool,
+    /// Detach only the observed holder (including LEASH_EXPIRED).
+    pub detach: unsafe extern "C" fn(EntityRef, expected: i32, drop_lead: bool) -> bool,
+}
+
+pub const ACTOR_CONTROLS: &str = "moddedmc:actor_controls";
+
+#[repr(C)]
+pub struct ActorControlsV1 {
+    pub size: usize,
+    /// Submit PLAYER_INPUT_* bits for a living, non-player direct rider.
+    /// Valid through the next world tick.
+    pub submit: unsafe extern "C" fn(actor: EntityRef, rider: EntityRef, keys: i32) -> bool,
+    /// Read current keys of a direct rider. -1 means invalid or no fresh input.
+    pub input: unsafe extern "C" fn(actor: EntityRef, rider: EntityRef) -> i32,
+}
+
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct ShapeBox {

@@ -6,6 +6,8 @@
 //! custom data on a vanilla stand-in block entity (saved by Pumpkin with the
 //! chunk), and delivers due block entities to each mod in one batch per tick.
 
+mod actor_controls;
+mod actor_leashes;
 mod actor_visual;
 mod beam_wires;
 mod block_displays;
@@ -34,6 +36,7 @@ mod interfaces;
 mod inventory_menu;
 mod live_stats;
 mod load_order;
+mod loaded_volume;
 mod menu_checkpoint;
 mod mob_ai;
 mod mob_presentation;
