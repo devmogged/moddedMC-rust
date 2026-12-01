@@ -16,6 +16,7 @@ mod pack6_food;
 mod pack6_ingredients;
 mod pack6a;
 mod pack6a_combat;
+mod raccoon;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     commands::{self, Argument, Node},

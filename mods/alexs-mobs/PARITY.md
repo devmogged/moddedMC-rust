@@ -17,6 +17,8 @@ Scenarios require coordinator runtime validation; carrier visuals do not establi
 
 ## Pack 2 (work in progress)
 
+- Raccoon: wild food theft from nearby containers (mob griefing gated), dropped food acquisition, shore search, washing with separate dissolving-food timing, healing and post-wash taming, and begging for player-held food. Villager offer theft, container animation and arbitrary modded food detection still need native support; runtime validation pending.
+
 - Grizzly bear: tagged dropped food pickup and 101-tick meals, honey healing and 700-tick honeyed window, salmon-thrower taming, timed resting/sitting, and standing maul/swipe hit windows. The release uses sitting rather than a separate sleeping goal. Native pet synchronization, held-item rendering, beehive occupants/raid, precise knockback and runtime checks remain open.
 
 - Crocodile: independent tick tracks basking and swim timers, selects tagged prey and players, lunges, attempts a passenger grab, seeks water with prey, applies periodic death-roll damage and places an egg on suitable sand after mating. Carrier navigation/geometry, shield stun, precise animation and hatching remain provisional. Source: EntityCrocodile.java:213–363,455–459,492–509,552–580,636–646,678–759 and AnimalAIFindWater/AnimalAILeaveWater.
