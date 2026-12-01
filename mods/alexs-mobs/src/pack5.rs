@@ -352,7 +352,7 @@ fn use_toad_or_hawk(
     UseResult::Success
 }
 
-fn use_pet(click: &mut UseMob<'_>) -> UseResult {
+pub(super) fn use_pet(click: &mut UseMob<'_>) -> UseResult {
     let (Some(mob), Some(player), Ok(mobs), Ok(tags), Ok(ai)) = (
         click.mob,
         click.player,
@@ -1119,7 +1119,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 
-fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
+pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
     let Ok(mobs) = mobs::require() else {
         return;
     };
@@ -1130,6 +1130,11 @@ fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
                 set_counter(mob, PASSIVE, passive - 1);
             }
         }
+        Some(super::pack2::CROCODILE) => super::crocodile::tick(world, mob),
+        Some(super::pack2::BEAR) => super::grizzly::tick(world, mob),
+        Some(super::pack2::RACCOON) => super::raccoon::tick(world, mob),
+        Some(super::pack2::CROW) => super::crow::tick(world, mob),
+        Some(super::pack2::OCTOPUS) => super::mimic_octopus::tick(world, mob),
         Some(KOMODO) => {
             if mob.age() == Some(1)
                 && let Ok(goals) = mob_ai::require_goal_control()
@@ -1152,9 +1157,18 @@ fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
     }
 }
 
-fn lifecycle_travel(_world: World<'_>, mob: Entity<'_>, _input: [f64; 3]) -> Option<[f64; 3]> {
+pub(super) fn lifecycle_travel(
+    _world: World<'_>,
+    mob: Entity<'_>,
+    _input: [f64; 3],
+) -> Option<[f64; 3]> {
     let mobs = mobs::require().ok()?;
     match mobs.kind(mob)? {
+        super::pack2::CROCODILE => super::crocodile::travel(mob),
+        super::pack2::BEAR => super::grizzly::travel(mob),
+        super::pack2::RACCOON => super::raccoon::travel(mob),
+        super::pack2::CROW => super::crow::travel(mob),
+        super::pack2::OCTOPUS => super::mimic_octopus::travel(mob),
         ANACONDA
             if mobs
                 .state(mob)

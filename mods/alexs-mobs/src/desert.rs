@@ -698,7 +698,7 @@ fn baby(mob: Entity<'_>) -> bool {
     mob_nbt(mob).as_ref().is_some_and(is_baby)
 }
 
-fn mob_sound(world: World<'_>, mob: Entity<'_>, sound: &str, volume: f32) {
+pub(super) fn mob_sound(world: World<'_>, mob: Entity<'_>, sound: &str, volume: f32) {
     if let (Ok(api), Some(view)) = (effects::require(), mob.view()) {
         let base = if baby(mob) { 1.5 } else { 1. };
         let pitch = base + (random(1000) as f32 - random(1000) as f32) * 0.0002;

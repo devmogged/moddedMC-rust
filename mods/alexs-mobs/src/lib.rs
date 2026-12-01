@@ -1,19 +1,25 @@
 //! Alex's Mobs 1.22.9: savanna and desert species.
 pub mod config;
+mod crocodile;
+mod crow;
 mod desert;
 mod eggs;
 mod equipment;
 mod feeder;
 mod food;
+mod grizzly;
 mod insects;
 mod jerboa;
+mod mimic_octopus;
 mod pack2;
+mod pack2_items;
 mod pack3;
 mod pack5;
 mod pack6_food;
 mod pack6_ingredients;
 mod pack6a;
 mod pack6a_combat;
+mod raccoon;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     commands::{self, Argument, Node},
@@ -155,6 +161,10 @@ fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
         return;
     };
     desert::hurt_sound(world, mob, kind);
+    pack2::hurt_sound(world, mob, kind);
+    if kind == pack2::CROCODILE {
+        crocodile::wake(mob);
+    }
     if kind == pack6a::SUNBIRD {
         pack6a::sunbird_hurt(world);
         return;
@@ -642,6 +652,11 @@ impl Mod for AlexsMobs {
             GAZELLE,
             desert::ROADRUNNER,
             desert::RATTLESNAKE,
+            pack2::CROCODILE,
+            pack2::OCTOPUS,
+            pack2::BEAR,
+            pack2::RACCOON,
+            pack2::CROW,
             "alexsmobs:cockroach",
             pack6a::SUNBIRD,
         ] {
