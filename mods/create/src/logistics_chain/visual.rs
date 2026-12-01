@@ -1,6 +1,7 @@
 //! Transient package projection of the 6.0.10 chain conveyor renderer.
 //! The kinetic data owns the item; displays never contain transferable items.
 use super::{ChainPackage, Offset, decode, package_position};
+mod spans;
 use crate::{
     display_model::ModelDisplay,
     kinetics::Kinetics,
@@ -141,6 +142,7 @@ impl PackageVisual {
 pub(crate) struct PackageVisuals {
     packages: HashMap<u64, PackageVisual>,
     next_id: u64,
+    spans: spans::Spans,
 }
 
 impl PackageVisuals {
@@ -167,6 +169,7 @@ impl PackageVisuals {
     }
 
     pub(super) fn tick(&mut self, world: World<'_>, kinetics: &mut Kinetics, positions: &[Pos]) {
+        self.spans.tick(world, kinetics, positions);
         for &pos in positions {
             let Some(conveyor) = kinetics.get_mut(pos).and_then(|be| be.conveyor.as_mut()) else {
                 continue;
