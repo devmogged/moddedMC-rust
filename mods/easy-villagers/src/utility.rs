@@ -347,10 +347,10 @@ fn is_weakness(bytes: &[u8]) -> bool {
     let Some((fields, id, _)) = stack_info(bytes) else {
         return false;
     };
-    if !matches!(
-        id.as_str(),
-        "minecraft:potion" | "minecraft:splash_potion" | "minecraft:lingering_potion"
-    ) {
+    // ConverterTileentity.isWeakness checks the potion component, not the
+    // carrier item. Tipped arrows can therefore also supply weakness.
+    // Never consume a unique captured villager as a commodity.
+    if id == capsule::ITEM {
         return false;
     }
     let Some(Value::Compound(components)) = fields.get("components") else {
@@ -422,9 +422,20 @@ fn take_conversion_items(bank: &mut Bank) -> bool {
     let apple = bank.iter().position(|slot| {
         slot.as_deref().and_then(stack_id).as_deref() == Some("minecraft:golden_apple")
     });
+    // Prefer a separate weakness stack so a single apple with an added
+    // potion component cannot satisfy both ingredient costs.
     let potion = bank
         .iter()
-        .position(|slot| slot.as_deref().is_some_and(is_weakness));
+        .enumerate()
+        .find_map(|(index, slot)| {
+            let stack = slot.as_deref()?;
+            (Some(index) != apple && is_weakness(stack)).then_some(index)
+        })
+        .or_else(|| {
+            let index = apple?;
+            let stack = bank[index].as_deref()?;
+            (is_weakness(stack) && stack_count(stack)? >= 2).then_some(index)
+        });
     let (Some(apple), Some(potion)) = (apple, potion) else {
         return false;
     };
@@ -1778,7 +1789,8 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     // Placements via structures or early player callbacks can encounter a
     // block entity before its owner field exists. The first actual player
     // interaction supplies a durable owner UUID for cure reputation.
-    if kind == Kind::Converter && machine.owner.is_none() {
+    let needs_owner = kind == Kind::Converter && machine.owner.is_none();
+    if needs_owner {
         machine.owner = ctx
             .player
             .and_then(|player| runtime.mobs.and_then(|mobs| mobs.uuid(player)));
@@ -1913,6 +1925,17 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         }
     }
     let Some(item) = machine.extract(ctx.sneaking) else {
+        // A command-placed converter can be supplied entirely by hoppers.
+        // Persist its first player's ownership even if this click has no item
+        // to withdraw (including a finished cure awaiting an owner).
+        if needs_owner && machine.owner.is_some() {
+            let Some(next) = machine.write(ctx.position) else {
+                return BlockUseResult::Fail;
+            };
+            if !ctx.world.compare_entity(ctx.position, &snapshot, &next) {
+                return BlockUseResult::Fail;
+            }
+        }
         ctx.action_bar(match kind {
             Kind::Breeder => "Breeder: insert two villagers and enough food",
             Kind::Incubator => "Incubator: insert a baby villager",
@@ -2550,6 +2573,46 @@ mod tests {
             Some(capsule::ITEM.into())
         );
         assert!(machine.extract(false).is_some());
+    }
+
+    #[test]
+    fn converter_accepts_weakness_components_and_consumes_two_distinct_items() {
+        let weakness = |id: &str, count: i32| {
+            fastnbt::to_bytes(&Compound::from([
+                ("id".into(), Value::String(id.into())),
+                ("count".into(), Value::Int(count)),
+                (
+                    "components".into(),
+                    Value::Compound(Compound::from([(
+                        "minecraft:potion_contents".into(),
+                        Value::Compound(Compound::from([(
+                            "potion".into(),
+                            Value::String("minecraft:long_weakness".into()),
+                        )])),
+                    )])),
+                ),
+            ]))
+            .unwrap()
+        };
+        let mut converter = Machine::empty(Kind::Converter);
+        let arrow = weakness("minecraft:tipped_arrow", 3);
+        assert_eq!(converter.receive_automation(&arrow, 64), 3);
+        assert_eq!(
+            converter.receive_automation(&make_stack("minecraft:golden_apple", 1).unwrap(), 64),
+            1
+        );
+        assert!(take_conversion_items(&mut converter.input));
+        assert_eq!(stack_count(converter.input[0].as_deref().unwrap()), Some(2));
+        assert!(converter.input[1].is_none());
+
+        let single = weakness("minecraft:golden_apple", 1);
+        let mut input = [Some(single), None, None, None];
+        let before = input.clone();
+        assert!(!take_conversion_items(&mut input));
+        assert_eq!(input, before);
+        input[0] = Some(weakness("minecraft:golden_apple", 2));
+        assert!(take_conversion_items(&mut input));
+        assert!(input.iter().all(Option::is_none));
     }
 
     #[test]

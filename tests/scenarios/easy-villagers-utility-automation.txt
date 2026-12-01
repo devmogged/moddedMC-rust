@@ -104,13 +104,20 @@ bot input sneak
 bot use-entity villager 1028.5 101 1031.5 main
 bot input none
 wait 1
-bot use 1029 102 1029
-wait 1
-cmd item replace block 1029 103 1029 container.0 with minecraft:golden_apple
-cmd item replace block 1029 103 1029 container.1 with minecraft:splash_potion[minecraft:potion_contents={potion:"minecraft:weakness"}]
+# Move the captured capsule into the hopper with a console fixture transfer.
+# No player interacts with the converter until its completed cure needs an owner.
+cmd item replace block 1029 103 1029 container.0 from entity alice hotbar.0
+cmd item replace entity alice hotbar.0 with minecraft:air
+cmd item replace block 1029 103 1029 container.1 with minecraft:golden_apple
+cmd item replace block 1029 103 1029 container.2 with minecraft:tipped_arrow[minecraft:potion_contents={potion:"minecraft:long_weakness"}] 2
 wait 4
+await-cmd 8 following block data: \[B; 10b && data get block 1029 102 1029 EasyVillagersUtility.Villagers[0]
 cmd data merge block 1029 102 1029 {EasyVillagersUtility:{Progress:6160L}}
 await 3 Modified block data
+wait 2
+cmd data get block 1029 102 1029 EasyVillagersUtility.Progress
+await 3 following block data: 6180
+bot use 1029 102 1029
 await-cmd 12 1029, 101, 1029 has the following block data: "easy_villagers:villager"$ && data get block 1029 101 1029 Items[0].id
 cmd data get block 1029 101 1029 Items[0].count
 await 3 following block data: 1$
