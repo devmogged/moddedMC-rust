@@ -273,9 +273,28 @@ refills the slot with a different component-bearing item or villager UUID,
 reloads the state and rejects the stale transfer. It then checks one-item
 hopper transfer and exact remaining drop contents. These remain unexecuted.
 
-For the other machines, also test breaking/replacing an occupied station,
-unload/reload and competing player/hopper transfers; verify each resident
-UUID and item component/count on the authoritative destination. The generic
+Four separate occupied replacement scenarios now cover the Auto Trader,
+Breeder, Incubator and Converter. They use real captured residents, normal
+input insertion and genuine production; only the converter cure timer is
+advanced by command. The Auto Trader retains one emerald after four allowed
+trades and verifies 255 bread on the player plus exactly one new bread in a
+nearly full hopper, original UUID, four uses and XP 120. The Breeder retains
+five marked bread after four births, recovers five capsules via player and
+replacement and the sixth through the receiving hopper menu, and releases
+both original parent UUIDs and four distinct newborns. The Incubator recovers
+four finished outputs, an adult waiting for output space and one queued baby,
+checking all six UUIDs, XP and age class. The Converter recovers four cured
+outputs, the finished but uncommitted resident, a queued capsule, one marked
+apple and one marked long-weakness arrow. All six UUIDs and XP are checked;
+only the four completed outputs may carry Alice's cure reputation.
+
+The Auto Trader and Breeder fixtures enable a nearly full receiving hopper
+and immediately request a player withdrawal, then lock the hopper before
+replacement. The final accounting does not depend on which destination
+took the first output. This exercises overlapping opportunities through the
+real host paths; the harness cannot force an exact simultaneous CAS
+interleaving. Those fixtures remain unexecuted. Additional overlap coverage
+for the Incubator, Converter and input insertion is still needed. The generic
 durable cross-participant journal and unloaded UUID ledger are still required
 for guarantees against arbitrary process termination. Real-client animations,
 sounds and original interactive screens remain separate acceptance checks.
