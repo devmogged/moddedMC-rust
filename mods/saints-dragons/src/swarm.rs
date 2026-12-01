@@ -233,6 +233,7 @@ struct Victim {
     view: EntityView,
     width: f64,
     center: [f64; 3],
+    eye: [f64; 3],
 }
 
 fn victim(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<Victim> {
@@ -241,10 +242,13 @@ fn victim(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<Victim> {
             return None;
         }
         let body = target.body()?;
+        let view = target.view()?;
+        let eye = add(view.position, [0.0, target.eye_height()?, 0.0]);
         Some(Victim {
-            view: target.view()?,
+            view,
             width: body.max[0] - body.min[0],
             center: std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5),
+            eye,
         })
     })?
 }
@@ -270,13 +274,13 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase != goal_phase::TICK {
         return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
     }
-    let (Some(ai), Some(entities), Some(view), Some(member)) =
-        (MOB_AI.get(), ENTITIES.get(), mob.view(), Member::of(mob))
+    let (Some(ai), Some(entities), Some(view), Some(eye_height)) =
+        (MOB_AI.get(), ENTITIES.get(), mob.view(), mob.eye_height())
     else {
         return false;
     };
     let origin = view.position;
-    let center = add(origin, [0.0, member.width() * 0.5, 0.0]);
+    let eye = add(origin, [0.0, eye_height, 0.0]);
     let nucleus = crate::nucleus::combat_center(mob);
     let eligible = |v: Victim| {
         length_squared(offset(v.view.position, origin)) <= FOLLOW_RANGE * FOLLOW_RANGE
@@ -309,7 +313,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             return false;
         }
         if scan {
-            let seen = visible(world, center, v.center);
+            let seen = visible(world, eye, v.eye);
             if with_fight(mob.id(), |f| {
                 if seen {
                     f.unseen_since = None;
@@ -325,6 +329,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if current.is_none() && ai.target(mob).is_some() {
         ai.set_target(world, mob, None);
         with_fight(mob.id(), |f| f.unseen_since = None);
+        clear_combat(mob.id());
     }
     if !scan || current.is_some_and(|(_, v)| v.view.kind & ENTITY_PLAYER != 0) {
         return false;
@@ -334,17 +339,13 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             .into_iter()
             .filter_map(|id| {
                 let v = victim(world, mob, id)?;
-                eligible(v).then_some((
-                    id,
-                    v.center,
-                    length_squared(offset(v.view.position, origin)),
-                ))
+                eligible(v).then_some((id, v.eye, length_squared(offset(v.view.position, origin))))
             })
             .collect();
         candidates.sort_by(|a, b| a.2.total_cmp(&b.2).then_with(|| a.0.cmp(&b.0)));
         candidates
             .into_iter()
-            .find(|(_, at, _)| visible(world, center, *at))
+            .find(|(_, at, _)| visible(world, eye, *at))
             .map(|(id, _, _)| id)
     };
     let selected = nearest(entities.players(world)).or_else(|| {
@@ -425,6 +426,22 @@ fn restore_fight(id: i32, mut fight: Fight) {
         fight.retreat_requested |= state.retreat_requested;
         *state = fight;
     });
+}
+
+/// Clear the attack window, reservation and waypoint as soon as the target is lost.
+fn clear_combat(id: i32) {
+    crate::flight_route::forget(id);
+    if let Some(f) = FIGHTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_mut()
+        .and_then(|fights| fights.get_mut(&id))
+    {
+        f.target = None;
+        f.action = None;
+        f.retreat = None;
+    }
+    release(id);
 }
 
 /// DraconianSwarmCoordinator: one attacker per target, reservation expires after 80 ticks.
@@ -536,17 +553,48 @@ fn impulse(world: World<'_>, id: i32, direction: [f64; 3], retain: f64, strength
     }
 }
 
-fn retreat(f: &mut Fight, member: Member, view: EntityView, target: Victim, now: u64) {
+fn retreat(
+    f: &mut Fight,
+    member: Member,
+    mob: Entity<'_>,
+    view: EntityView,
+    target: Victim,
+    now: u64,
+) {
+    crate::flight_route::forget(mob.id());
     let distance = if member == Member::Winged { 9.0 } else { 7.0 };
-    let direction = unit(offset(view.position, target.view.position));
+    let center = mob.body().map_or(view.position, |body| {
+        std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5)
+    });
     f.retreat = Some((
-        add(
-            add(view.position, direction.map(|v| v * distance)),
-            [0.0, 1.5, 0.0],
+        retreat_point(
+            view.position,
+            center,
+            target.center,
+            view.yaw,
+            view.pitch,
+            distance,
         ),
         now + 30,
     ));
     f.action = None;
+}
+
+fn retreat_point(
+    feet: [f64; 3],
+    center: [f64; 3],
+    target: [f64; 3],
+    yaw: f32,
+    pitch: f32,
+    distance: f64,
+) -> [f64; 3] {
+    let mut away = offset(center, target);
+    if length_squared(away) < 1.0e-4 {
+        let (sy, cy) = f64::from(yaw).to_radians().sin_cos();
+        let (sp, cp) = f64::from(pitch).to_radians().sin_cos();
+        away = [sy * cp, sp, -cy * cp];
+    }
+    add(add(feet, unit(away).map(|v| v * distance)), [0.0, 1.5, 0.0])
 }
 
 fn orbit(f: &mut Fight, member: Member, now: u64) {
@@ -631,13 +679,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         .target(mob)
         .and_then(|id| victim(world, mob, id).map(|v| (id, v)));
     if phase == goal_phase::STOP {
-        crate::flight_route::forget(mob.id());
-        with_fight(mob.id(), |f| {
-            f.target = None;
-            f.action = None;
-            f.retreat = None;
-        });
-        release(mob.id());
+        clear_combat(mob.id());
         return false;
     }
     if phase != goal_phase::TICK {
@@ -659,10 +701,14 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     ai.look_at(mob, target.center);
     if std::mem::take(&mut f.retreat_requested) {
         release(mob.id());
-        retreat(&mut f, member, view, target, now);
+        retreat(&mut f, member, mob, view, target, now);
     }
     tick_fight(world, mob, member, view, id, target, now, &mut f);
-    restore_fight(mob.id(), f);
+    if mob.flags() & ENTITY_ALIVE != 0 {
+        restore_fight(mob.id(), f);
+    } else {
+        forget(mob.id());
+    }
     false
 }
 
@@ -683,7 +729,7 @@ fn tick_fight(
     let center = add(view.position, [0.0, member.width() * 0.5, 0.0]);
     if let Some((at, until)) = f.retreat {
         if now < until && length_squared(offset(at, view.position)) >= 2.25 {
-            move_toward(world, mob, view, at, member.speed() * 1.1);
+            move_direct(world, mob, view, at, member.speed() * 1.1);
             return;
         }
         f.retreat = None;
@@ -761,7 +807,7 @@ fn tick_fight(
                 }
                 if hit && member != Member::Latcher {
                     release(mob.id());
-                    retreat(f, member, view, target, now);
+                    retreat(f, member, mob, view, target, now);
                     return;
                 }
             }
@@ -817,7 +863,7 @@ fn tick_fight(
                 });
             if let Some(v) = hit {
                 impulse(world, v, direction, 0.2, 1.25, 0.16);
-                retreat(f, member, view, target, now);
+                retreat(f, member, mob, view, target, now);
             }
             if hit.is_some() || elapsed >= 36 {
                 f.action = None;
@@ -910,7 +956,7 @@ fn tick_fight(
                 });
             if let Some(v) = hit {
                 impulse(world, v, unit(velocity), 0.25, 0.9, 0.12);
-                retreat(f, member, view, target, now);
+                retreat(f, member, mob, view, target, now);
             }
             if hit.is_some() || elapsed >= 29 {
                 f.action = None;
@@ -1206,6 +1252,40 @@ mod tests {
             &mut f.retreat_requested
         )));
         assert!(!with_fight(attacker, |f| f.retreat_requested));
+        release(other);
+        forget(attacker);
+    }
+
+    #[test]
+    fn retreat_uses_body_centers_and_reverse_look_when_overlapping() {
+        let feet = [0.0, 0.0, 0.0];
+        let center = [0.0, 1.0, 0.0];
+        assert_eq!(
+            retreat_point(feet, center, [0.0, 2.0, 0.0], 0.0, 0.0, 9.0),
+            [0.0, -7.5, 0.0]
+        );
+        assert_eq!(
+            retreat_point(feet, center, center, 0.0, 0.0, 7.0),
+            [0.0, 1.5, -7.0]
+        );
+    }
+
+    #[test]
+    fn target_loss_clears_attack_and_releases_reservation() {
+        let attacker = -301;
+        let target = -302;
+        let other = -303;
+        with_fight(attacker, |f| {
+            f.target = Some(target);
+            f.action = Some(Action::Melee(0));
+            f.retreat = Some(([1.0; 3], 30));
+        });
+        assert!(claim(attacker, target, 0));
+        clear_combat(attacker);
+        assert!(claim(other, target, 1));
+        with_fight(attacker, |f| {
+            assert!(f.target.is_none() && f.action.is_none() && f.retreat.is_none());
+        });
         release(other);
         forget(attacker);
     }

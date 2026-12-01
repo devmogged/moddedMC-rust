@@ -319,7 +319,7 @@ pub fn throw_item(click: &mut UseItem<'_>) -> UseResult {
     let (Some(player), Some(entities)) = (click.player, ENTITIES.get()) else {
         return UseResult::Fail;
     };
-    let Some(view) = player.view() else {
+    let (Some(view), Some(eye_height)) = (player.view(), player.eye_height()) else {
         return UseResult::Fail;
     };
     if click.stack.count() == 0 {
@@ -330,8 +330,7 @@ pub fn throw_item(click: &mut UseItem<'_>) -> UseResult {
     let (sp, cp) = f64::from(click.pitch).to_radians().sin_cos();
     let look = [-sy * cp, -sp, cy * cp];
     let mut at = std::array::from_fn(|i| view.position[i] + look[i] * 0.65);
-    // shortcut: player's eye position is not exposed; infer standing/sneaking height.
-    at[1] += if click.sneaking() { 1.27 } else { 1.37 };
+    at[1] += eye_height - 0.25;
     let Some(id) = crate::roster::spawn(click.world, KIND, at) else {
         return UseResult::Fail;
     };

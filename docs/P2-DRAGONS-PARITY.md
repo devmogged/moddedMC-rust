@@ -36,7 +36,7 @@ Volitans and Mossback reject poison before effects are applied, including extern
 
 Successful feeding, breeding and autonomous hunting consumption emit the food's item particles with the released hunt-and-eat burst geometry (12 particles, bounding-box-relative spread, speed 0.08). The [feeding scenario](../tests/scenarios/p2-saints-dragons-eating-particles.txt) exercises the stock-client path; visual verification remains pending.
 
-Mossback now captures into a stackable throwable item with its baby bit, lands with the released 200-tick poison/nausea/blindness area effect and landing/toxin sounds, emits toxin on hurt, ignores fall damage, and breeds from pufferfish into juveniles with 1 HP that mature at 10 HP. Babies die on thrown landing without the adult loot. Float, panic, breeding, wandering and looking use mod goals; baby and thrown/landed animation clips are staged. Remaining limits: exact accepted-hit timing (pre-hurt hook only), XP/stat tracking, vanilla navigation sampling, exact eye position, custom particle and held-item renderers. [Mossback scenario](../tests/scenarios/p2-mossback.txt) (pending coordinator run).
+Mossback now captures into a stackable throwable item with its baby bit, launches at the native eye height minus 0.25 blocks, lands with the released 200-tick poison/nausea/blindness area effect and landing/toxin sounds, emits toxin only on accepted positive damage, ignores fall damage, and breeds from pufferfish into juveniles with 1 HP that mature at 10 HP. Babies die on thrown landing without the adult loot. Float, panic, breeding, wandering and looking use mod goals; baby and thrown/landed animation clips are staged. Remaining limits: breeding XP/stat tracking, vanilla navigation sampling, custom particle and held-item renderers. [Mossback scenario](../tests/scenarios/p2-mossback.txt) (pending coordinator run).
 
 The Crucible implements the released fuel tiers, nine-slot recipe matching, processing times, and pending output persisted with the block. The 14 upstream processing definitions are present. The Crucible also reads ordinary smelting recipes from the merged datapacks. The companion draws the released GUI atlas, coordinates, charge gauge, progress strips and start button using a generic [pack inventory screen](COMPANION.md#pack-inventory-screens-version-1). Its native menu retains grid locks, shift-click fuel routing and identity-bound reach checks. The 0.9.88 Java block uses one full-cube collision block with a tall visual model, not a two-block placement. Facing follows the placer. Unsided hopper/dropper input and block-hopper extraction now follow the release container slot order and synchronize with the live menu; [automation scenario](../tests/scenarios/p2-crucible-automation.txt) is pending coordinator run. The lit state follows active processing while preserving facing and menu identity, with open/close transition sounds. Hopper minecart extraction, mod-to-mod container access, block animation and the processing loop sound remain. [Native-menu scenario](../tests/scenarios/p2ax-saints-dragons-crucible.txt) (pending coordinator run; client visual check pending).
 
@@ -298,6 +298,12 @@ geometry.
 The full Draconian armor set pacifies swarm members
 unless the wearer is their last attacker. Target selection and attacks read
 the four worn item IDs through the generic equipment interface.
+Target sight checks use native eye heights; invalid targets release attack
+reservations and clear the active movement route immediately. Winged and
+Whettled retreat after accepted surviving hits, using the released body-center
+direction, reverse-look fallback and direct retreat waypoint. Idle encounter
+members beyond 20 blocks return toward the nucleus. Static implementation;
+coordinator compile, scenario and client checks remain pending.
 [Swarm combat scenario](../tests/scenarios/p2aw-saints-dragons-swarm-combat.txt)
 
 A player-placed Draconian Nucleus records its owner. The Controller toggles
