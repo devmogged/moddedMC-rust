@@ -64,6 +64,7 @@ pub(crate) struct Config {
     pub disable_conversion: bool,
     pub power_comparators: bool,
     pub blast_resistance: ResistanceMode,
+    pub report_unresolved_tables: bool,
     pub restrictions: Restrictions,
 }
 
@@ -76,6 +77,7 @@ impl Default for Config {
             disable_conversion: false,
             power_comparators: true,
             blast_resistance: ResistanceMode::None,
+            report_unresolved_tables: true,
             restrictions: Restrictions::default(),
         }
     }
@@ -174,6 +176,10 @@ impl Config {
                     "immune" => ResistanceMode::Immune,
                     _ => return None,
                 };
+                continue;
+            }
+            if key == "report_unresolved_tables" {
+                config.report_unresolved_tables = parse_bool(value)?;
                 continue;
             }
             let restrictions = &mut config.restrictions;
@@ -332,6 +338,26 @@ impl Schedule {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn report_unresolved_tables_defaults_on_and_is_strict() {
+        assert!(Config::default().report_unresolved_tables);
+        assert!(
+            !Config::parse("report_unresolved_tables=false")
+                .unwrap()
+                .report_unresolved_tables
+        );
+        assert!(
+            Config::parse("report_unresolved_tables=true")
+                .unwrap()
+                .report_unresolved_tables
+        );
+        assert!(Config::parse("report_unresolved_tables=0").is_none());
+        assert!(
+            Config::parse("report_unresolved_tables=true\nreport_unresolved_tables=false")
+                .is_none()
+        );
+    }
 
     #[test]
     fn resistance_mode_matches_release() {
