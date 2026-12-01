@@ -179,37 +179,60 @@ fn random_unit() -> f64 {
 }
 
 fn clear(world: World<'_>, body: EntityBody, shift: [f64; 3], travel: [f64; 3]) -> bool {
-    let min =
-        std::array::from_fn::<_, 3, _>(|i| body.min[i] + shift[i] + travel[i].min(0.0) + 1e-4);
-    let max =
-        std::array::from_fn::<_, 3, _>(|i| body.max[i] + shift[i] + travel[i].max(0.0) - 1e-4);
-    let lo = cell(min);
-    let hi = cell(max);
+    let min = std::array::from_fn(|i| body.min[i] + shift[i] + 1e-4);
+    let max = std::array::from_fn(|i| body.max[i] + shift[i] - 1e-4);
+    let lo = cell(std::array::from_fn(|i| min[i] + travel[i].min(0.0)));
+    let hi = cell(std::array::from_fn(|i| max[i] + travel[i].max(0.0)));
+    let Some(content) = crate::CONTENT.get() else {
+        return false;
+    };
+    let air =
+        ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"].map(|id| content.state(id));
+    let mut positions = Vec::new();
     for x in lo.x..=hi.x {
         for y in lo.y..=hi.y {
             for z in lo.z..=hi.z {
-                let pos = Pos { x, y, z };
-                let Some(shapes) = world.collision_shape(pos) else {
-                    return false;
-                };
-                let origin = [f64::from(x), f64::from(y), f64::from(z)];
-                if shapes.iter().any(|shape| {
-                    (0..3).all(|i| {
-                        origin[i] + shape.max[i] > min[i] && origin[i] + shape.min[i] < max[i]
-                    })
-                }) || world.fluid_id(pos).as_deref() != Some("minecraft:empty")
-                {
-                    return false;
-                }
+                positions.push(Pos { x, y, z });
             }
+        }
+    }
+    let mut states = vec![moddedmc_api::content::UNLOADED_STATE; positions.len()];
+    if !world.read(&positions, &mut states) {
+        return false;
+    }
+    for (pos, state) in positions.into_iter().zip(states) {
+        if state == moddedmc_api::content::UNLOADED_STATE {
+            return false;
+        }
+        if air.contains(&Some(state)) {
+            continue;
+        }
+        let Some(shapes) = world.collision_shape(pos) else {
+            return false;
+        };
+        let origin = [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)];
+        if shapes.iter().any(|shape| {
+            crate::flight_route::sweep_hits(
+                min,
+                max,
+                travel,
+                super::add(origin, shape.min),
+                super::add(origin, shape.max),
+            )
+        }) || world.fluid_id(pos).as_deref() != Some("minecraft:empty")
+        {
+            return false;
         }
     }
     true
 }
 
-/// DragonFlightSpace.corridorClear. A conservative swept box every four blocks.
+/// DragonFlightSpace.corridorClear: exact swept block shapes every four blocks.
 fn corridor(world: World<'_>, body: EntityBody, from: [f64; 3], to: [f64; 3]) -> bool {
     let delta = offset(to, from);
+    if !delta.iter().all(|v| v.is_finite()) || length_squared(delta) > 256.0 * 256.0 {
+        return false;
+    }
     let steps = (length_squared(delta).sqrt() / 4.0).ceil().max(1.0) as u32;
     let step = delta.map(|v| v / f64::from(steps));
     (0..steps).all(|i| clear(world, body, step.map(|v| v * f64::from(i)), step))
@@ -291,7 +314,7 @@ impl FlightSpace {
         let size = offset(body.max, body.min);
         let dimension = world.dimension_id();
         if self.tick.is_none_or(|tick| now < tick || now - tick >= 10)
-            || self.size != size
+            || offset(self.size, size).iter().any(|v| v.abs() > 1.0e-6)
             || self.dimension != dimension
         {
             self.tick = Some(now);
@@ -464,8 +487,8 @@ fn cruise_candidate(
             continue;
         }
         target[1] = y;
-        if (view.on_ground && !corridor(world, body, at, target))
-            || (!view.on_ground && !clear(world, body, offset(target, at), [0.0; 3]))
+        if !corridor(world, body, at, target)
+            || !crate::flight_route::box_clear(world, mob, body, at, offset(target, at))
         {
             continue;
         }
@@ -481,7 +504,9 @@ fn cruise_candidate(
                 .and_then(|floor| dive_height(at[1], floor, range))
         {
             let diving = [target[0], y, target[2]];
-            if corridor(world, body, at, diving) {
+            if corridor(world, body, at, diving)
+                && crate::flight_route::box_clear(world, mob, body, at, offset(diving, at))
+            {
                 target = diving;
                 dive = true;
             }
@@ -713,9 +738,21 @@ pub(super) fn goal(
             };
             let distance = length_squared(offset(cruise.target, view.position));
             let exhausted = crate::flight_route::exhausted(mob.id(), cruise.target);
+            let invalid = now.is_multiple_of(20)
+                && mob.body().is_none_or(|body| {
+                    !corridor(world, body, view.position, cruise.target)
+                        || !crate::flight_route::box_clear(
+                            world,
+                            mob,
+                            body,
+                            view.position,
+                            offset(cruise.target, view.position),
+                        )
+                });
             let retarget = distance < p.reached_sq && !view.on_ground
                 || now.saturating_sub(cruise.since) > p.target_age
-                || exhausted;
+                || exhausted
+                || invalid;
             if retarget {
                 flight.cruise =
                     cruise_target(&mut state.space, world, mob, view, p, now, exhausted);
