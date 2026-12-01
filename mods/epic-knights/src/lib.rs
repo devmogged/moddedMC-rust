@@ -1,5 +1,6 @@
 //! Independent implementation of the equipment stat rules in release 10.18.
 mod catalog;
+mod loot;
 
 use fastnbt::Value;
 use moddedmc_api::{
@@ -209,6 +210,7 @@ fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
 }
 impl Mod for EpicKnights {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        moddedmc_api::container_loot::require()?.require_tables()?;
         let _ = ITEMS.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
         let entities = entities::require()?;
@@ -225,6 +227,9 @@ impl Mod for EpicKnights {
         Ok(())
     }
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        moddedmc_api::container_loot::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .register_tables(reg, loot::tables)?;
         CONTENT
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?

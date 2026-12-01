@@ -179,6 +179,7 @@ pub struct Staging<'a> {
     item_destroyed: Option<abi::ItemDestroyedFn>,
     disabled_structure_sets: Vec<String>,
     loot_pools: Option<container_loot::PoolCallback>,
+    loot_tables: Option<abi::LootAppendTablesFn>,
     crafting_finishers: Vec<(String, abi::CraftingFinishFn)>,
     custom_effects: Vec<custom_effects::Registration>,
     trade_compost: trade_compost::Registration,
@@ -595,6 +596,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         item_destroyed,
         disabled_structure_sets,
         loot_pools,
+        loot_tables,
         crafting_finishers,
         custom_effects,
         trade_compost,
@@ -625,6 +627,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             item_destroyed: None,
             disabled_structure_sets: Vec::new(),
             loot_pools: None,
+            loot_tables: None,
             crafting_finishers: Vec::new(),
             custom_effects: Vec::new(),
             trade_compost: trade_compost::Registration::default(),
@@ -654,6 +657,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.item_destroyed,
             staging.disabled_structure_sets,
             staging.loot_pools,
+            staging.loot_tables,
             staging.crafting_finishers,
             staging.custom_effects,
             staging.trade_compost,
@@ -705,6 +709,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         pumpkin_world::generation::generator::disable_structure_set(&id);
     }
     container_loot::register(loot_pools);
+    container_loot::commit_tables(loot_tables);
     crafting::register_finishers(module.id, crafting_finishers);
     custom_effects::commit(custom_effects);
     trade_compost::commit(trade_compost);

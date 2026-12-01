@@ -702,6 +702,7 @@ mod registration_tests {
             item_destroyed: None,
             disabled_structure_sets: Vec::new(),
             loot_pools: None,
+            loot_tables: None,
             crafting_finishers: Vec::new(),
             custom_effects: Vec::new(),
             trade_compost: crate::trade_compost::Registration::default(),

@@ -3701,7 +3701,12 @@ pub struct ContainerLootV1 {
     pub register_pools: unsafe extern "C" fn(Reg, LootPoolsFn) -> i32,
     /// Register a pool supplier receiving the actual loot roll's tool and luck.
     pub register_context_pools: unsafe extern "C" fn(Reg, LootContextPoolsFn) -> i32,
+    /// Register additive references to native loot tables; the sink key is
+    /// 1 to inherit parent modifiers, 0 for raw post-generation additions.
+    pub register_tables: unsafe extern "C" fn(Reg, LootAppendTablesFn) -> i32,
 }
+
+pub type LootAppendTablesFn = unsafe extern "C" fn(Str, Sink);
 
 #[repr(C)]
 #[derive(Clone, Copy)]
