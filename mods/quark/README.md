@@ -377,6 +377,32 @@ MMC `5F4CE4FDA837103FB6A9F063C01766496771EB21A603CCBF8BDAB3F5BAA984B4`,
 scenario `D5680F85E7DC7BAF15E683130173361A39B65E623DBFBB01851427770A76D735`,
 log `C82F4B36801C0BA8A3A1D482EC3D90977DF4AE02E99D0DE8DDFE5A8E4EF525D4`.
 
+## Celebratory lamps
+
+The two CelebratoryLampsModule blocks add two states, recipes and loot tables.
+The released recipe consumes six stone or stone bricks, two glass and one
+torch for three lamps. All four recipe/loot JSON documents match 4.1-489.
+The full, opaque froglight physical template supplies light 15, normal piston
+reaction and solid conduction; stone material supplies hardness 1.5,
+resistance 6, pickaxe requirement, sound, instrument and map color.
+
+Fresh/restart `quark-celebratory-lamps.txt` passed on base
+`da04d96774f01bd0966b256743109a4ee90076e9`, engine
+`ef6410af9d14ec0cbf1998b1d612147a59abdef0`: actual crafting of both recipes,
+ingredient conservation, stacked placement, pickaxe tag, loot and persistence.
+The existing sky-light fixture measured adjacent brightness 14 with enclosed
+sky light 0 for both variants, at night and after restart. Generated resource
+pack contains both released models and textures. Strict Quark Clippy and all
+four tests passed. Manual client checks, the advanced-only anniversary tooltip
+and configurable emission (#279) remain pending. The full workspace gate is
+currently blocked by unrelated Saints Dragons formatting (#179).
+
+SHA-256: DLL `79D866F3489EB8A981D481B602C2A1F761AC1FEDB8499E63D1908A871BD74788`,
+MMC `981B650D1B88EB1833FC607DF92D86EE67FD91657F6CF1FEE4E4C3E67E2BDE2B`,
+scenario `EAAEC5E9109EF67A919C91F061E429EB96230875DED3ADCA71FDB91281CFD0EE`,
+log `7B4A7141681E85B5892FB3213016E301852352F48E9F135AE9D56A35C5FA0EAC`,
+light fixture DLL `8BE4EC554F39053E0BA6B95AA6ECA86558919965EACD19661F0E4F89A526DF3E`.
+
 ## Assets and license
 
 Use the original release jar via `MODDEDMC_ASSET_JARS` (or the host's local asset lookup). Do not

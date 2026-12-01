@@ -1,0 +1,162 @@
+# Build tests/fixtures/host-sky-light/Cargo.toml in dev and copy its DLL to target/fixtures.
+mods target/mods/quark.mmc target/fixtures/host_sky_light_fixture.dll
+start
+expect-all registered content block quark:stone_lamp \(1 states\) && registered content block quark:stone_brick_lamp \(1 states\)
+botstart tester
+await 10 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 1028.5 105 1028.5 180 0
+await 10 \[bot\] teleported to .*1028\.5.*1028\.5
+wait 2
+cmd fill 1024 105 1024 1035 110 1035 minecraft:air
+cmd fill 1024 104 1024 1035 104 1035 minecraft:stone
+cmd setblock 1029 105 1030 minecraft:crafting_table
+cmd gamemode survival tester
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:stone 6
+cmd item replace entity tester hotbar.1 with minecraft:glass 2
+cmd item replace entity tester hotbar.2 with minecraft:torch
+wait 0.5
+bot use 1029 105 1030 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 3 right
+wait 0.25
+bot inventory-click 7 right
+wait 0.25
+bot inventory-click 8 right
+wait 0.25
+bot inventory-click 9 right
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 6 right
+wait 0.25
+bot inventory-click 39 left
+wait 0.25
+bot inventory-click 5 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester quark:stone_lamp 0
+await 5 Found 3 matching item
+cmd clear tester minecraft:stone 0
+await 5 No items were found
+cmd clear tester minecraft:glass 0
+await 5 No items were found
+cmd clear tester minecraft:torch 0
+await 5 No items were found
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:stone_bricks 6
+cmd item replace entity tester hotbar.1 with minecraft:glass 2
+cmd item replace entity tester hotbar.2 with minecraft:torch
+wait 0.5
+bot use 1029 105 1030 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 3 right
+wait 0.25
+bot inventory-click 7 right
+wait 0.25
+bot inventory-click 8 right
+wait 0.25
+bot inventory-click 9 right
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 6 right
+wait 0.25
+bot inventory-click 39 left
+wait 0.25
+bot inventory-click 5 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester quark:stone_brick_lamp 0
+await 5 Found 3 matching item
+cmd clear tester minecraft:stone_bricks 0
+await 5 No items were found
+cmd clear tester minecraft:glass 0
+await 5 No items were found
+cmd clear tester minecraft:torch 0
+await 5 No items were found
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:stone_lamp
+wait 0.5
+bot place 1027 104 1028 up
+wait 0.5
+cmd execute if block 1027 105 1028 quark:stone_lamp if block 1027 105 1028 #minecraft:mineable/pickaxe
+await 5 Test passed
+cmd loot give tester mine 1027 105 1028 minecraft:wooden_pickaxe
+await 5 Dropped 1 .*Stone Lamp
+cmd item replace entity tester hotbar.0 with quark:stone_brick_lamp
+wait 0.5
+bot place 1027 105 1028 up
+wait 0.5
+cmd execute if block 1027 106 1028 quark:stone_brick_lamp if block 1027 106 1028 #minecraft:mineable/pickaxe
+await 5 Test passed
+cmd loot give tester mine 1027 106 1028 minecraft:wooden_pickaxe
+await 5 Dropped 1 .*Stone Brick Lamp
+
+# Existing generic light fixture verifies sky=0 and raw brightness=14 in an enclosed air cell adjacent to light 15.
+cmd gamemode creative tester
+cmd tp tester 3000.5 300 3000.5
+wait 3
+cmd fill 2998 298 2998 3010 319 3002 minecraft:air
+cmd fill 3005 298 2998 3009 302 3002 minecraft:stone
+cmd setblock 3007 300 3000 minecraft:air
+cmd setblock 3007 299 3000 quark:stone_lamp
+cmd weather clear 100000
+cmd time set noon
+wait 5
+bot cmd abi_sky_day
+await abi sky tag=0 passed=true
+cmd setblock 3007 299 3000 quark:stone_brick_lamp
+wait 5
+bot cmd abi_sky_day
+await abi sky tag=0 passed=true
+cmd time set midnight
+wait 2
+bot cmd abi_sky_night
+await abi sky tag=1 passed=true
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 10 \[bot\] joined as tester
+cmd tp tester 3000.5 300 3000.5
+cmd weather clear 100000
+cmd time set noon
+wait 5
+cmd execute if block 3007 299 3000 quark:stone_brick_lamp
+await 5 Test passed
+bot cmd abi_sky_day
+await abi sky tag=0 passed=true
+cmd tp tester 1028.5 105 1028.5
+wait 2
+cmd execute if block 1027 105 1028 quark:stone_lamp if block 1027 106 1028 quark:stone_brick_lamp
+await 5 Test passed
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|some content pack assets are missing|\[bot\] error
+bot quit
+stop

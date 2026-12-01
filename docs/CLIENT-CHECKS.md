@@ -73,6 +73,10 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 - Craft a lantern from six paper, two bamboo and a glowstone dust; decorate with a sapling. Place singly and stacked, compare the paper textures, post/body collision, light level 15 and propagation, axe mining, bass note, snow map color and sound against Quark 4.1-489. Check drops and restart. Bot verified both recipes, placement, loot and persistence; generated pack includes the two exact collision boxes. Fire behavior needs #279, paper walls #354, and official-client visuals and light remain pending.
 
+## Quark celebratory lamps (issue #270; checkpoint, pending manual execution)
+
+- Craft three Stone Lamps from six stone, two glass and a torch; repeat with stone bricks. Compare the original textures, full cube collision, stone sounds, stone map color, pickaxe harvest, note-block instrument and piston behavior. Compare light level 15 and propagation during day/night and after restart. With advanced tooltips enabled, expect the original anniversary line; it and configurable emission are pending. The bot verifies both recipes, conservation, placement, tags, loot, persistence and enclosed brightness 14; it does not verify client rendering or tooltip behavior.
+
 ## Create logistics (issue #70; pending)
 
 - Place Packagers facing a chest from each of the six directions and power them.
