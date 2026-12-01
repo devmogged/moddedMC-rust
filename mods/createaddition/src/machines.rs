@@ -448,7 +448,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     let _ = CONTENT.set(api);
     let _ = KINETICS.set(create_kinetics::require()?);
     let _ = PUMPS.set(create_fluid_pumps::require()?);
-    let _ = STATIONARY.set(stationary_energy::require()?);
+    let _ = STATIONARY.set(stationary_energy::require_extraction()?);
     let _ = BEARINGS.set(moddedmc_api::services::create_bearings::require()?);
     let _ = COMMANDS.set(commands::require()?);
     crate::rolling_runtime::require(api)?;
@@ -1684,6 +1684,24 @@ pub(crate) fn endpoint_transfer(
         .get()
         .unwrap()
         .transfer(world, pos, face, i64::from(amount), receive, simulate) as i32
+}
+
+pub(crate) fn move_energy(
+    world: World<'_>,
+    source: Pos,
+    source_face: u8,
+    target: Pos,
+    target_face: u8,
+    amount: i32,
+) -> i32 {
+    STATIONARY.get().unwrap().move_to(
+        world,
+        source,
+        source_face,
+        target,
+        target_face,
+        i64::from(amount),
+    ) as i32
 }
 
 fn transfer_machine(world: World<'_>, pos: Pos, amount: i32, receive: bool, simulate: bool) -> i32 {
