@@ -247,6 +247,20 @@ impl Species {
         if let Some(speed) = flying {
             attributes.push(("minecraft:flying_speed", speed));
         }
+        // DragonEntity.causeFallDamage returns false, including on ground dragons.
+        // Keep direct fall-tagged damage (e.g. /damage) on the normal hurt path.
+        if matches!(
+            self.name,
+            "raevyx"
+                | "ignivorus"
+                | "volitans"
+                | "nulljaw"
+                | "stegonaut"
+                | "varasuchus"
+                | "atroxiia"
+        ) {
+            attributes.push(("minecraft:fall_damage_multiplier", 0.0));
+        }
         attributes
     }
 
@@ -1135,6 +1149,30 @@ mod tests {
             ] {
                 assert!(attributes.contains(&(key, value)), "{name}: {key}");
             }
+        }
+    }
+
+    #[test]
+    fn dragons_do_not_take_landing_damage_from_their_carriers() {
+        for species in SPECIES {
+            let dragon = matches!(
+                species.name,
+                "raevyx"
+                    | "ignivorus"
+                    | "volitans"
+                    | "nulljaw"
+                    | "stegonaut"
+                    | "varasuchus"
+                    | "atroxiia"
+            );
+            assert_eq!(
+                species
+                    .attributes()
+                    .contains(&("minecraft:fall_damage_multiplier", 0.0)),
+                dragon,
+                "{}",
+                species.name
+            );
         }
     }
 

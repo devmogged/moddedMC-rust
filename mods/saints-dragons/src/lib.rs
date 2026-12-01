@@ -98,6 +98,7 @@ const CINDERVANE_ATTRIBUTES: &[(&str, f64)] = &[
     ("minecraft:follow_range", 64.0),
     ("minecraft:knockback_resistance", 0.0),
     ("minecraft:attack_damage", 0.0),
+    ("minecraft:fall_damage_multiplier", 0.0),
 ];
 
 const SPAWN: u64 = 1;
