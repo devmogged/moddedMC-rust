@@ -221,18 +221,31 @@ impl Store {
             .values()
             .any(|bag| bag.references().any(|child| child == id))
     }
+    fn root_lockout(&self, id: u64, tier: u8) -> Option<&'static str> {
+        let Some(bag) = self.bags.get(&id) else {
+            return Some("Backpack storage record is missing or unavailable.");
+        };
+        if !bag.valid() {
+            return Some("Backpack storage record is invalid.");
+        }
+        if bag.tier > tier {
+            return Some("Backpack tier is lower than its saved storage tier.");
+        }
+        // A self-reference or a cycle is also an incoming carrier.
+        // Opening it would let a second physical carrier escape.
+        self.nested(id)
+            .then_some("Backpack storage is referenced by another stored carrier.")
+    }
     fn accessible(&self, id: u64, tier: u8, parent: Option<Parent>) -> bool {
+        let Some(parent) = parent else {
+            return self.root_lockout(id, tier).is_none();
+        };
         let Some(bag) = self.bags.get(&id) else {
             return false;
         };
         if !bag.valid() || bag.tier > tier {
             return false;
         }
-        let Some(parent) = parent else {
-            // A self-reference or a cycle is also an incoming carrier.
-            // Opening it would let a second physical carrier escape.
-            return !self.nested(id);
-        };
         let Some(root) = self.bags.get(&parent.bag) else {
             return false;
         };
@@ -800,13 +813,24 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
         OpenRequest::Root { bag, tier } => (bag, tier),
         OpenRequest::From { context, .. } => context.root(),
     };
+    let root_request = matches!(request, OpenRequest::Root { .. });
     if !has_bag(entity, root_id, root_tier) {
+        if root_request {
+            player.action_bar("Backpack carrier changed, is missing, or is duplicated.");
+        }
         return false;
     }
-    let Ok(store_lock) = STORE_LOCK.lock() else {
+    let Some(store_lock) = STORE_LOCK.lock().ok() else {
+        if root_request {
+            player.action_bar("Backpack storage is unavailable.");
+        }
         return false;
     };
     let Some(mut store) = read(world) else {
+        drop(store_lock);
+        if root_request {
+            player.action_bar("Backpack storage is unavailable.");
+        }
         return false;
     };
     let (bag_id, tier, page, parent, initialized) = match request {
@@ -842,7 +866,13 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
             }
         }
     };
-    if !store.accessible(bag_id, tier, parent) {
+    if root_request {
+        if let Some(message) = store.root_lockout(bag_id, tier) {
+            drop(store_lock);
+            player.action_bar(message);
+            return false;
+        }
+    } else if !store.accessible(bag_id, tier, parent) {
         return false;
     }
     let selector = (SELECTOR..SELECTOR + UPGRADES).contains(&page);
@@ -862,6 +892,10 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
     }
     let bag = bag.clone();
     if (grew || initialized) && !write(world, &store) {
+        drop(store_lock);
+        if root_request {
+            player.action_bar("Backpack storage could not be saved.");
+        }
         return false;
     }
     let Some(contents) = bag.page(storage_page) else {
@@ -1633,6 +1667,47 @@ mod tests {
         assert!(!store.bags.contains_key(&u64::MAX));
     }
     #[test]
+    fn root_lockout_explains_denials_without_changing_storage() {
+        let mut store = Store::default();
+        store.bags.insert(1, Bag::new(2));
+        let mut invalid = Bag::new(0);
+        invalid.items.pop();
+        store.bags.insert(2, invalid);
+        let mut parent = Bag::new(3);
+        parent.upgrades[0] = marker(INCEPTION);
+        parent.items[0] = Some(identified("sophisticatedbackpacks:backpack", 4));
+        parent.items[1] = parent.items[0].clone();
+        store.bags.insert(3, parent);
+        store.bags.insert(4, Bag::new(0));
+        let store = Store::decode(&serde_json::to_vec(&store).unwrap()).unwrap();
+        let before = serde_json::to_vec(&store).unwrap();
+        for (id, tier, expected) in [
+            (
+                99,
+                0,
+                Some("Backpack storage record is missing or unavailable."),
+            ),
+            (2, 0, Some("Backpack storage record is invalid.")),
+            (
+                1,
+                0,
+                Some("Backpack tier is lower than its saved storage tier."),
+            ),
+            (
+                4,
+                0,
+                Some("Backpack storage is referenced by another stored carrier."),
+            ),
+            (1, 2, None),
+            (1, 5, None),
+            (3, 3, None),
+        ] {
+            assert_eq!(store.root_lockout(id, tier), expected);
+            assert_eq!(store.accessible(id, tier, None), expected.is_none());
+        }
+        assert_eq!(serde_json::to_vec(&store).unwrap(), before);
+    }
+    #[test]
     fn legacy_self_and_mutual_references_stay_locked_without_mutation() {
         let mut store = Store::default();
         let mut root = Bag::new(0);
@@ -1652,6 +1727,7 @@ mod tests {
         };
         let mut store = Store::decode(&serde_json::to_vec(&store).unwrap()).unwrap();
         let before = serde_json::to_vec(&store).unwrap();
+        assert!(store.root_lockout(1, 0).is_some());
         assert!(!store.accessible(1, 0, None));
         assert!(!store.valid_change(ctx, &vec![None; 27]));
         assert!(
@@ -1674,6 +1750,8 @@ mod tests {
         store.bags.get_mut(&1).unwrap().items[0] =
             Some(identified("sophisticatedbackpacks:backpack", 2));
         let before = serde_json::to_vec(&store).unwrap();
+        assert!(store.root_lockout(1, 0).is_some());
+        assert!(store.root_lockout(2, 0).is_some());
         assert!(!store.accessible(1, 0, None));
         assert!(!store.accessible(2, 0, None));
         assert!(!store.accessible(

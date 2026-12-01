@@ -44,6 +44,15 @@ Legacy self-references and mutual reference cycles remain locked: opening
 them to extract the conflicting carrier could release a duplicate identity.
 Recovery needs a trusted ownership audit and an atomic repair that preserves
 the stored contents; no automatic deletion or reassignment is performed.
+Hand and B-key root opens report a lockout above the hotbar when the carrier
+is missing, changed or duplicated in the player's inventory, the saved record
+is missing/unavailable or invalid, the carrier tier is too low, or the storage
+identity is referenced by a stored carrier (including cycles). Feedback is
+sent only to the verified requesting player after releasing the store lock.
+The first valid key carrier keeps priority even when its storage is locked.
+For real-client acceptance, try each locked carrier by hand and by B: expect
+the reason above the hotbar, no editable menu, and unchanged carrier and saved
+contents. A valid higher-tier carrier must still open and grow its storage.
 This adapts the release's slot-selected
 navigation (BackpackOpenPayload.java:60–70) to stock inventory screens.
 Storage rejects vanilla shulker boxes by default. Upgrade slots accept registered
