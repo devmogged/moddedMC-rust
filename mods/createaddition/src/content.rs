@@ -190,16 +190,34 @@ impl Mod for CreateAddition {
                 },
             )?;
         }
-        items.add_item(
-            registry,
-            &Item {
-                id: "createaddition:diamond_grit_sandpaper",
-                display_name: "Diamond Grit Sandpaper",
-                carrier: "minecraft:paper",
-                model: "createaddition:item/diamond_grit_sandpaper",
-            },
-        )?;
-        items.item_durability(registry, "createaddition:diamond_grit_sandpaper", 1024)?;
+        let sandpaper_defaults = fastnbt::to_bytes(&HashMap::from([
+            ("id", fastnbt::Value::String("minecraft:paper".into())),
+            (
+                "components",
+                fastnbt::Value::Compound(HashMap::from([
+                    ("minecraft:max_stack_size".into(), fastnbt::Value::Int(1)),
+                    (
+                        "minecraft:max_damage".into(),
+                        fastnbt::Value::Int(crate::config::get().sandpaper_uses),
+                    ),
+                    ("minecraft:damage".into(), fastnbt::Value::Int(0)),
+                ])),
+            ),
+        ]))
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+        DEFAULTS
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .add_item(
+                registry,
+                &Item {
+                    id: "createaddition:diamond_grit_sandpaper",
+                    display_name: "Diamond Grit Sandpaper",
+                    carrier: "minecraft:paper",
+                    model: "createaddition:item/diamond_grit_sandpaper",
+                },
+                &sandpaper_defaults,
+            )?;
         let interaction = INTERACTION
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?;

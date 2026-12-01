@@ -50,7 +50,7 @@ unsafe extern "C" fn replace_cell(raw: WorldRef, cell: abi::VolumeCell, next: u3
         .is_some()
 }
 
-fn bounding_box(bounds: CollisionBox) -> BoundingBox {
+const fn bounding_box(bounds: CollisionBox) -> BoundingBox {
     let [x0, y0, z0] = bounds.min;
     let [x1, y1, z1] = bounds.max;
     BoundingBox {
@@ -97,17 +97,16 @@ unsafe extern "C" fn contact_blocks(
     };
     if !out.is_null() {
         for (index, (pos, state)) in cells.iter().take(capacity).enumerate() {
-            // SAFETY: index is within the caller's output capacity.
-            unsafe {
-                out.add(index).write(abi::VolumeCell {
-                    pos: abi::Pos {
-                        x: pos.0.x,
-                        y: pos.0.y,
-                        z: pos.0.z,
-                    },
-                    state: state.as_u32(),
-                })
+            let cell = abi::VolumeCell {
+                pos: abi::Pos {
+                    x: pos.0.x,
+                    y: pos.0.y,
+                    z: pos.0.z,
+                },
+                state: state.as_u32(),
             };
+            // SAFETY: index is within the caller's output capacity.
+            unsafe { out.add(index).write(cell) };
         }
     }
     cells.len()

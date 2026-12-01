@@ -335,7 +335,7 @@ fn valid_word(name: &str) -> bool {
     !name.is_empty() && !name.contains(char::is_whitespace)
 }
 
-fn permission_level(level: u8) -> Option<PermissionLvl> {
+const fn permission_level(level: u8) -> Option<PermissionLvl> {
     match level {
         0 => Some(PermissionLvl::Zero),
         1 => Some(PermissionLvl::One),
@@ -349,52 +349,6 @@ fn permission_level(level: u8) -> Option<PermissionLvl> {
 fn float_bounds(min: i32, max: i32) -> Option<(f32, f32)> {
     let (min, max) = (f32::from_bits(min as u32), f32::from_bits(max as u32));
     (min.is_finite() && max.is_finite() && min <= max).then_some((min, max))
-}
-
-#[cfg(test)]
-mod command_tests {
-    use super::*;
-
-    #[test]
-    fn validates_numeric_bounds_and_permissions() -> Result<(), i32> {
-        let bits = |value: f32| value.to_bits() as i32;
-        assert_eq!(float_bounds(bits(-0.5), bits(1.25)), Some((-0.5, 1.25)));
-        assert_eq!(float_bounds(bits(1.0), bits(1.0)), Some((1.0, 1.0)));
-        assert_eq!(float_bounds(bits(1.0), bits(0.0)), None);
-        assert_eq!(float_bounds(bits(f32::NAN), bits(1.0)), None);
-        assert_eq!(float_bounds(bits(0.0), bits(f32::INFINITY)), None);
-
-        let nodes = [
-            abi::CommandNode {
-                name: Str::from("change"),
-                parent: abi::COMMAND_ROOT,
-                kind: abi::COMMAND_LITERAL,
-                min: 0,
-                max: 0,
-                executable: false,
-                tag: 0,
-            },
-            abi::CommandNode {
-                name: Str::from("value"),
-                parent: 0,
-                kind: abi::COMMAND_FLOAT,
-                min: bits(0.0),
-                max: bits(1.0),
-                executable: true,
-                tag: 7,
-            },
-        ];
-        let tree = command_tree("test".into(), "".into(), 0, nodes.iter().zip([2, 0]))?;
-        assert_eq!(tree.level, PermissionLvl::Zero);
-        assert_eq!(tree.nodes[0].level, PermissionLvl::Two);
-        assert_eq!(tree.nodes[1].parent, Some(0));
-        assert_eq!(tree.nodes[1].tag, Some(7));
-        assert!(matches!(
-            command_tree("test".into(), "".into(), 0, nodes.iter().zip([5, 0])),
-            Err(code::INVALID_DEFINITION)
-        ));
-        Ok(())
-    }
 }
 
 unsafe extern "C" fn add_command(
@@ -739,5 +693,51 @@ unsafe extern "C" fn failure(source: *const c_void, message: Str) {
                 .source
                 .send_error(TextComponent::text(text(message)));
         }
+    }
+}
+
+#[cfg(test)]
+mod command_tests {
+    use super::*;
+
+    #[test]
+    fn validates_numeric_bounds_and_permissions() -> Result<(), i32> {
+        let bits = |value: f32| value.to_bits() as i32;
+        assert_eq!(float_bounds(bits(-0.5), bits(1.25)), Some((-0.5, 1.25)));
+        assert_eq!(float_bounds(bits(1.0), bits(1.0)), Some((1.0, 1.0)));
+        assert_eq!(float_bounds(bits(1.0), bits(0.0)), None);
+        assert_eq!(float_bounds(bits(f32::NAN), bits(1.0)), None);
+        assert_eq!(float_bounds(bits(0.0), bits(f32::INFINITY)), None);
+
+        let nodes = [
+            abi::CommandNode {
+                name: Str::from("change"),
+                parent: abi::COMMAND_ROOT,
+                kind: abi::COMMAND_LITERAL,
+                min: 0,
+                max: 0,
+                executable: false,
+                tag: 0,
+            },
+            abi::CommandNode {
+                name: Str::from("value"),
+                parent: 0,
+                kind: abi::COMMAND_FLOAT,
+                min: bits(0.0),
+                max: bits(1.0),
+                executable: true,
+                tag: 7,
+            },
+        ];
+        let tree = command_tree("test".into(), String::new(), 0, nodes.iter().zip([2, 0]))?;
+        assert_eq!(tree.level, PermissionLvl::Zero);
+        assert_eq!(tree.nodes[0].level, PermissionLvl::Two);
+        assert_eq!(tree.nodes[1].parent, Some(0));
+        assert_eq!(tree.nodes[1].tag, Some(7));
+        assert!(matches!(
+            command_tree("test".into(), String::new(), 0, nodes.iter().zip([5, 0])),
+            Err(code::INVALID_DEFINITION)
+        ));
+        Ok(())
     }
 }

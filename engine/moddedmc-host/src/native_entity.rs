@@ -78,7 +78,7 @@ thread_local! {
     static CLICKED_HIT: Cell<ClickedHit> = const { Cell::new(None) };
 }
 
-pub(crate) fn with_clicked_hit<R>(
+pub fn with_clicked_hit<R>(
     target: &dyn EntityBase,
     hit: Option<Vector3<f64>>,
     callback: impl FnOnce() -> R,

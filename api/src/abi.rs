@@ -2680,7 +2680,7 @@ pub struct ActorTransactionV1 {
     pub compare: unsafe extern "C" fn(
         world: WorldRef,
         actor: EntityRef,
-        uuid: [u8; 16],
+        uuid: *const [u8; 16],
         player: EntityRef,
         slots: *const PlayerSlotEdit,
         slot_count: usize,
@@ -2697,7 +2697,7 @@ pub struct ActorTransactionV2 {
     pub compare: unsafe extern "C" fn(
         world: WorldRef,
         actor: EntityRef,
-        uuid: [u8; 16],
+        uuid: *const [u8; 16],
         player: EntityRef,
         slots: *const PlayerSlotEdit,
         slot_count: usize,

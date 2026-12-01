@@ -20,13 +20,6 @@ fn valid_rider(carrier: &InteractionEntity, rider: &dyn EntityBase) -> bool {
 }
 
 unsafe extern "C" fn submit(actor: EntityRef, rider: EntityRef, keys: i32) -> bool {
-    // SAFETY: both entities are borrowed for the call.
-    let (Some(carrier), Some(rider)) = (
-        unsafe { crate::content::entity(actor) }.and_then(crate::actor_leashes::actor),
-        unsafe { crate::content::entity(rider) },
-    ) else {
-        return false;
-    };
     const VALID: i32 = abi::PLAYER_INPUT_FORWARD
         | abi::PLAYER_INPUT_BACKWARD
         | abi::PLAYER_INPUT_LEFT
@@ -34,6 +27,13 @@ unsafe extern "C" fn submit(actor: EntityRef, rider: EntityRef, keys: i32) -> bo
         | abi::PLAYER_INPUT_JUMP
         | abi::PLAYER_INPUT_SNEAK
         | abi::PLAYER_INPUT_SPRINT;
+    // SAFETY: both entities are borrowed for the call.
+    let (Some(carrier), Some(rider)) = (
+        unsafe { crate::content::entity(actor) }.and_then(crate::actor_leashes::actor),
+        unsafe { crate::content::entity(rider) },
+    ) else {
+        return false;
+    };
     if keys & !VALID != 0 || rider.get_player().is_some() || !valid_rider(carrier, rider) {
         return false;
     }

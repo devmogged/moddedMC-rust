@@ -1655,7 +1655,8 @@ mod sound_volume_tests {
         let root = std::env::temp_dir().join(&namespace);
         let path = format!("assets/{namespace}/moddedmc/sound_volumes.json");
         let file = root.join(&path);
-        fs::create_dir_all(file.parent().expect("catalog parent"))?;
+        let directory = root.join("assets").join(&namespace).join("moddedmc");
+        fs::create_dir_all(&directory)?;
         let catalog = br#"{"noise":["minecraft:block.stone.hit"]}"#;
         fs::write(&file, catalog)?;
         add_asset_root(root.clone());
@@ -1672,7 +1673,7 @@ mod sound_volume_tests {
             .unwrap_or_else(PoisonError::into_inner)
             .retain(|path| path != &root);
         fs::remove_file(&file)?;
-        fs::remove_dir(file.parent().expect("catalog parent"))?;
+        fs::remove_dir(directory)?;
         fs::remove_dir(root.join("assets").join(&namespace))?;
         fs::remove_dir(root.join("assets"))?;
         fs::remove_dir(&root)?;

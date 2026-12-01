@@ -874,8 +874,8 @@ unsafe extern "C" fn lookup_mob(
     unsafe {
         *out_chunk = chunk;
         (out_dimension.put)(out_dimension.ctx, 0, Str::new(dimension.as_bytes()));
+        status
     }
-    status
 }
 
 unsafe extern "C" fn transfer_mob(raw: EntityRef, destination: WorldRef, at: Vec3) -> i32 {

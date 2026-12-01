@@ -2,7 +2,10 @@
 use std::sync::{Mutex, MutexGuard, RwLockWriteGuard};
 
 use moddedmc_api::abi::{self, EntityRef, Str, WorldRef};
-use pumpkin_core::entity::{EntityBase, interaction::InteractionEntity};
+use pumpkin_core::{
+    entity::{EntityBase, interaction::InteractionEntity},
+    world::World,
+};
 use pumpkin_data::{BlockStateId, data_component_impl::EquippableImpl, item_stack::ItemStack};
 use pumpkin_inventory::{
     entity_equipment::EntityEquipment, player::player_inventory::PlayerInventory,
@@ -246,19 +249,21 @@ struct DataEdit {
     replacement: Option<NbtTag>,
 }
 
-fn valid_bytes(bytes: Str) -> bool {
+const fn valid_bytes(bytes: Str) -> bool {
     bytes.len <= abi::MAX_ENTITY_DATA_BYTES && (bytes.len == 0 || !bytes.ptr.is_null())
 }
 
-fn compound(bytes: Str) -> Option<Option<NbtTag>> {
+fn compound(bytes: Str) -> Result<Option<NbtTag>, ()> {
     if !valid_bytes(bytes) {
-        return None;
+        return Err(());
     }
     if bytes.len == 0 {
-        return Some(None);
+        return Ok(None);
     }
     // SAFETY: the caller borrows its descriptors for the synchronous ABI call.
-    crate::content::read_nbt(unsafe { bytes.bytes() }).map(|nbt| Some(NbtTag::Compound(nbt)))
+    crate::content::read_nbt(unsafe { bytes.bytes() })
+        .map(|nbt| Some(NbtTag::Compound(nbt)))
+        .ok_or(())
 }
 
 fn parse_data(edits: &[abi::ActorDataEdit]) -> Option<Vec<DataEdit>> {
@@ -285,8 +290,8 @@ fn parse_data(edits: &[abi::ActorDataEdit]) -> Option<Vec<DataEdit>> {
         }
         result.push(DataEdit {
             key: key.to_owned(),
-            expected: compound(edit.expected)?,
-            replacement: compound(edit.replacement)?,
+            expected: compound(edit.expected).ok()?,
+            replacement: compound(edit.replacement).ok()?,
         });
     }
     Some(result)
@@ -322,12 +327,12 @@ fn actor_matches(
             .all(|edit| saved.get(&edit.key) == edit.expected.as_ref())
 }
 
-/// Called only after actor_matches succeeds under the same custom-data guard.
+/// Called only after `actor_matches` succeeds under the same custom-data guard.
 fn commit_actor(saved: &mut NbtCompound, payload: Option<(NbtTag, NbtTag)>, edits: Vec<DataEdit>) {
-    if let Some((_, replacement)) = payload {
-        if let Some(NbtTag::Compound(namespace)) = saved.child_tags.get_mut("moddedmc") {
-            namespace.put("native_actor_data", replacement);
-        }
+    if let Some((_, replacement)) = payload
+        && let Some(NbtTag::Compound(namespace)) = saved.child_tags.get_mut("moddedmc")
+    {
+        namespace.put("native_actor_data", replacement);
     }
     for edit in edits {
         if let Some(replacement) = edit.replacement {
@@ -362,7 +367,7 @@ fn prepare_actor<'a>(
 unsafe extern "C" fn compare_actor(
     raw: WorldRef,
     actor: EntityRef,
-    uuid: [u8; 16],
+    uuid: *const [u8; 16],
     player: EntityRef,
     slots: *const abi::PlayerSlotEdit,
     slot_count: usize,
@@ -390,7 +395,7 @@ unsafe extern "C" fn compare_actor(
 unsafe extern "C" fn compare_actor_with_block(
     raw: WorldRef,
     actor: EntityRef,
-    uuid: [u8; 16],
+    uuid: *const [u8; 16],
     player: EntityRef,
     slots: *const abi::PlayerSlotEdit,
     slot_count: usize,
@@ -399,7 +404,11 @@ unsafe extern "C" fn compare_actor_with_block(
     data_count: usize,
     block: *const abi::ContentEntityEdit,
 ) -> bool {
-    if uuid == [0; 16]
+    // SAFETY: the caller borrows the UUID array for this call.
+    let Some(uuid) = (unsafe { uuid.as_ref() }) else {
+        return false;
+    };
+    if *uuid == [0; 16]
         || slot_count > 37
         || data_count > 32
         || player.is_null() != (slot_count == 0)
@@ -418,24 +427,25 @@ unsafe extern "C" fn compare_actor_with_block(
         return false;
     };
     let actor = &actor.entity;
-    if actor.entity_uuid.as_bytes() != &uuid
+    if actor.entity_uuid.as_bytes() != uuid
         || actor.is_removed()
         || !std::ptr::eq(world, actor.world.load().as_ref())
     {
         return false;
     }
-    // SAFETY: arrays with nonzero counts have non-null borrowed pointers.
     let slots = if slot_count == 0 {
         &[]
     } else {
+        // SAFETY: the non-null slots slice is borrowed by the caller.
         unsafe { std::slice::from_raw_parts(slots, slot_count) }
     };
     let data = if data_count == 0 {
         &[]
     } else {
+        // SAFETY: the non-null data slice is borrowed by the caller.
         unsafe { std::slice::from_raw_parts(data, data_count) }
     };
-    let (Some(slots), Some(edits)) = (parse_edits(slots), parse_data(data)) else {
+    let (Some(slots), Some(edits)) = (parse_edits(slots, false), parse_data(data)) else {
         return false;
     };
     // SAFETY: the optional descriptor is borrowed for this call.
@@ -472,7 +482,7 @@ unsafe extern "C" fn compare_actor_with_block(
     let prepare_participants = || {
         prepare_actor(
             &actor.custom_data,
-            player.map(|player| player.inventory()),
+            player.map(|player| player.inventory().as_ref()),
             &slots,
             payload.as_ref(),
             &edits,
@@ -480,32 +490,9 @@ unsafe extern "C" fn compare_actor_with_block(
         )
     };
     // SAFETY: an optional block descriptor and its NBT are borrowed for this call.
-    let prepared = if let Some(block) = unsafe { block.as_ref() } {
-        if block.expected.len > abi::MAX_BLOCK_ENTITY_BYTES
-            || block.replacement.len > abi::MAX_BLOCK_ENTITY_BYTES
-            || block.expected.ptr.is_null()
-            || block.replacement.ptr.is_null()
-        {
-            return false;
-        }
-        let (Some(state), Some(expected), Some(replacement)) = (
-            BlockStateId::from_runtime_id(block.state),
-            crate::content::read_nbt(unsafe { block.expected.bytes() }),
-            crate::content::read_nbt(unsafe { block.replacement.bytes() }),
-        ) else {
-            return false;
-        };
-        world.compare_content_entity_with(
-            &crate::content::block_pos(block.position),
-            state,
-            block.incarnation,
-            &expected,
-            &replacement,
-            prepare_participants,
-        )
-    } else {
-        prepare_participants()
-    };
+    let prepared = unsafe { block.as_ref() }.map_or_else(prepare_participants, |block| {
+        compare_block(world, block, prepare_participants)
+    });
     let Some((mut saved, prepared)) = prepared else {
         return false;
     };
@@ -522,6 +509,31 @@ unsafe extern "C" fn compare_actor_with_block(
         }
     }
     true
+}
+
+fn compare_block<T>(
+    world: &World,
+    block: &abi::ContentEntityEdit,
+    prepare: impl Fn() -> Option<T>,
+) -> Option<T> {
+    if block.expected.len > abi::MAX_BLOCK_ENTITY_BYTES
+        || block.replacement.len > abi::MAX_BLOCK_ENTITY_BYTES
+        || block.expected.ptr.is_null()
+        || block.replacement.ptr.is_null()
+    {
+        return None;
+    }
+    let state = BlockStateId::from_runtime_id(block.state)?;
+    // SAFETY: both NBT slices are borrowed by the caller for the ABI call.
+    let (expected, replacement) = unsafe { (block.expected.bytes(), block.replacement.bytes()) };
+    world.compare_content_entity_with(
+        &crate::content::block_pos(block.position),
+        state,
+        block.incarnation,
+        &crate::content::read_nbt(expected)?,
+        &crate::content::read_nbt(replacement)?,
+        prepare,
+    )
 }
 
 unsafe extern "C" fn compare(
@@ -574,33 +586,9 @@ fn compare_impl(
     };
     let prepare_player = || prepare(player.inventory(), &edits);
     // SAFETY: a non-null optional participant is borrowed for this call.
-    let prepared = if let Some(entity) = unsafe { entity.as_ref() } {
-        if entity.expected.len > abi::MAX_BLOCK_ENTITY_BYTES
-            || entity.replacement.len > abi::MAX_BLOCK_ENTITY_BYTES
-            || entity.expected.ptr.is_null()
-            || entity.replacement.ptr.is_null()
-        {
-            return false;
-        }
-        // SAFETY: both NBT byte slices are borrowed for this call.
-        let (Some(state), Some(expected), Some(replacement)) = (
-            BlockStateId::from_runtime_id(entity.state),
-            crate::content::read_nbt(unsafe { entity.expected.bytes() }),
-            crate::content::read_nbt(unsafe { entity.replacement.bytes() }),
-        ) else {
-            return false;
-        };
-        world.compare_content_entity_with(
-            &crate::content::block_pos(entity.position),
-            state,
-            entity.incarnation,
-            &expected,
-            &replacement,
-            prepare_player,
-        )
-    } else {
-        prepare_player()
-    };
+    let prepared = unsafe { entity.as_ref() }.map_or_else(prepare_player, |entity| {
+        compare_block(world, entity, prepare_player)
+    });
     let Some(prepared) = prepared else {
         return false;
     };
@@ -629,7 +617,7 @@ mod tests {
     fn actor_data() -> NbtCompound {
         let mut namespace = NbtCompound::new();
         namespace.put("native_actor", NbtTag::from("test"));
-        namespace.put("native_actor_data", NbtTag::ByteArray(vec![1]));
+        namespace.put("native_actor_data", NbtTag::ByteArray(Box::new([1])));
         let mut actor = NbtCompound::new();
         actor.put_compound("moddedmc", namespace);
         actor
@@ -647,7 +635,12 @@ mod tests {
         actor.put("test:hold/0", page(5));
         actor.put("test:hold/1", page(7));
         let initial = actor.clone();
-        let payload = || Some((NbtTag::ByteArray(vec![1]), NbtTag::ByteArray(vec![2])));
+        let payload = || {
+            Some((
+                NbtTag::ByteArray(Box::new([1])),
+                NbtTag::ByteArray(Box::new([2])),
+            ))
+        };
         let edits = |second| {
             vec![
                 DataEdit {
@@ -702,7 +695,10 @@ mod tests {
         let actor = Mutex::new(actor_data());
         let inv = inventory();
         inv.main_inventory.write().unwrap()[0] = stack(5);
-        let payload = (NbtTag::ByteArray(vec![1]), NbtTag::ByteArray(vec![2]));
+        let payload = (
+            NbtTag::ByteArray(Box::new([1])),
+            NbtTag::ByteArray(Box::new([2])),
+        );
         let mut slots = [Edit {
             slot: 0,
             expected: stack(4),
@@ -716,7 +712,7 @@ mod tests {
         assert!(attempt(&before, &slots, &payload).is_none());
         slots[0].expected = stack(5);
         assert!(attempt(&after, &slots, &payload).is_none());
-        let stale = (NbtTag::ByteArray(vec![9]), payload.1.clone());
+        let stale = (NbtTag::ByteArray(Box::new([9])), payload.1.clone());
         assert!(attempt(&before, &slots, &stale).is_none());
         assert!(block.data_matches(&before));
         assert_eq!(*actor.lock().unwrap(), actor_data());
@@ -735,7 +731,7 @@ mod tests {
                 .get_compound("moddedmc")
                 .unwrap()
                 .get("native_actor_data"),
-            Some(&NbtTag::ByteArray(vec![2]))
+            Some(&NbtTag::ByteArray(Box::new([2])))
         );
         assert!(same(&inv.main_inventory.read().unwrap()[0], &stack(3)));
     }
@@ -895,7 +891,7 @@ mod tests {
             },
         ];
         assert!(prepare(&inv, &edits).is_none());
-        edits[1].expected = chest.clone();
+        edits[1].expected = chest;
         edits[1].replacement = stack(1);
         assert!(prepare(&inv, &edits).is_none());
         assert!(inv.main_inventory.read().unwrap()[0].is_empty());

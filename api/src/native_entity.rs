@@ -363,7 +363,7 @@ impl Transactions {
                 TransactionTable::V1(table) => (table.compare)(
                     world.raw(),
                     actor.raw(),
-                    uuid,
+                    &raw const uuid,
                     player,
                     slots.as_ptr(),
                     slots.len(),
@@ -374,7 +374,7 @@ impl Transactions {
                 TransactionTable::V2(table) => (table.compare)(
                     world.raw(),
                     actor.raw(),
-                    uuid,
+                    &raw const uuid,
                     player,
                     slots.as_ptr(),
                     slots.len(),
