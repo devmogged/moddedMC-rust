@@ -262,6 +262,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn branch_extension_requires_complete_prefix() {
+        for size in [
+            offset_of!(abi::CommandsV1, add_branches),
+            offset_of!(abi::CommandsV1, float),
+        ] {
+            let commands = Commands(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert!(commands.require_selectors().is_ok());
+            assert!(commands.require_branches().is_err());
+        }
+        let commands = Commands(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: size_of::<abi::CommandsV1>(),
+        });
+        assert!(commands.require_branches().is_ok());
+    }
+
+    #[test]
     fn float_argument_preserves_fractional_signed_bounds() {
         let raw = Node {
             parent: Some(2),

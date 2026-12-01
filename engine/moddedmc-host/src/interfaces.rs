@@ -16,7 +16,7 @@ use pumpkin_core::{
             },
             entity::EntityArgumentType,
         },
-        context::CommandContext,
+        context::{CommandContext, command_source::CommandSource},
         node::detached::DetachedNode,
     },
     entity::EntityBase,
@@ -331,7 +331,7 @@ mod command_tests {
     use super::*;
 
     #[test]
-    fn validates_numeric_bounds_and_permissions() {
+    fn validates_numeric_bounds_and_permissions() -> Result<(), i32> {
         let bits = |value: f32| value.to_bits() as i32;
         assert_eq!(float_bounds(bits(-0.5), bits(1.25)), Some((-0.5, 1.25)));
         assert_eq!(float_bounds(bits(1.0), bits(1.0)), Some((1.0, 1.0)));
@@ -359,8 +359,7 @@ mod command_tests {
                 tag: 7,
             },
         ];
-        let tree = command_tree("test".into(), "".into(), 0, nodes.iter().zip([2, 0]))
-            .unwrap_or_else(|_| unreachable!("valid command tree"));
+        let tree = command_tree("test".into(), "".into(), 0, nodes.iter().zip([2, 0]))?;
         assert_eq!(tree.level, PermissionLvl::Zero);
         assert_eq!(tree.nodes[0].level, PermissionLvl::Two);
         assert_eq!(tree.nodes[1].parent, Some(0));
@@ -369,6 +368,7 @@ mod command_tests {
             command_tree("test".into(), "".into(), 0, nodes.iter().zip([5, 0])),
             Err(code::INVALID_DEFINITION)
         ));
+        Ok(())
     }
 }
 
@@ -518,33 +518,20 @@ pub fn register_tree(server: &Server, module: Native, tree: CommandTree) {
         );
         return;
     }
-    let mut root = command(tree.name.clone(), tree.description).requires(permission.clone());
+    let mut root = command(tree.name.clone(), tree.description).requires(permission);
     let mut children = vec![Vec::new(); tree.nodes.len()];
     for (index, node) in tree.nodes.into_iter().enumerate().rev() {
         let descendants = std::mem::take(&mut children[index]);
         let exec = node.tag.map(|tag| Forward { module, tag });
-        let branch_permission = if node.level != PermissionLvl::Zero {
-            let name = format!("{permission}.branch.{index}");
-            if let Err(error) = server
-                .permission_manager
-                .register_permission(Permission::new(
-                    &name,
-                    &node.name,
-                    PermissionDefault::Op(node.level),
-                ))
-            {
-                tracing::error!("moddedmc: cannot register command branch {name}: {error}");
-                return;
-            }
-            Some(name)
-        } else {
-            None
-        };
+        let level = node.level;
         macro_rules! build {
             ($builder:expr) => {{
                 let mut arg = $builder;
-                if let Some(permission) = branch_permission {
-                    arg = arg.requires(permission);
+                if level != PermissionLvl::Zero {
+                    // A root permission grant must not bypass a branch's operator level.
+                    arg = arg.requires(move |source: &CommandSource| {
+                        source.output.has_permission_lvl(level)
+                    });
                 }
                 if let Some(exec) = exec {
                     arg = arg.executes(exec);
