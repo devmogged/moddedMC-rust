@@ -1308,7 +1308,7 @@ pub fn registered_kind(base: &dyn EntityBase) -> Option<&'static str> {
 }
 
 /// The registered mod kind or the explicitly supported vanilla villager.
-pub(crate) fn storage_kind(base: &dyn EntityBase) -> Option<&'static str> {
+pub fn storage_kind(base: &dyn EntityBase) -> Option<&'static str> {
     registered_kind(base).or_else(|| {
         (base.get_entity().entity_type == &EntityType::VILLAGER
             && base

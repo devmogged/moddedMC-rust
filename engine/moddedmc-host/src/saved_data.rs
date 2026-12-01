@@ -25,7 +25,7 @@ use pumpkin_core::data::player_server::ServerPlayerData;
 use pumpkin_world::data::player_data::PlayerDataError;
 use uuid::Uuid;
 
-pub(crate) const CHECKPOINT_PREFIX: &str = "@menu/";
+const CHECKPOINT_PREFIX: &str = "@menu/";
 
 const MAX_TOTAL_BYTES: usize = 64 << 20;
 const MAX_KEYS: usize = 4096;
@@ -156,6 +156,7 @@ impl Transaction {
             transaction.checkpoint_committed = result;
             result
         } else {
+            // SAFETY: the transaction borrows the live world and value for this synchronous write.
             unsafe { write_value(transaction.world, key, value, Some(transaction.owner), true) }
         };
         transaction.committed
@@ -180,7 +181,7 @@ fn valid_name(name: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"_.-/".contains(&c))
 }
 
-pub(crate) fn valid_checkpoint_participant(name: &str) -> bool {
+pub fn valid_checkpoint_participant(name: &str) -> bool {
     name.split_once(':')
         .is_some_and(|(owner, name)| crate::valid_namespace(owner) && valid_name(name))
 }

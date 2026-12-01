@@ -460,6 +460,10 @@ pub unsafe extern "C" fn spawn_controlled_projectile(
     unsafe { spawn_projectile_inner(raw, kind, owner, -1, position, velocity, true) }
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "Keep projectile validation and spawning together."
+)]
 unsafe fn spawn_projectile_inner(
     raw: WorldRef,
     kind: Str,

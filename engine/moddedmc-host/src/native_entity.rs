@@ -36,6 +36,7 @@ struct Kind {
     use_item: Option<abi::UseMobFn>,
 }
 
+#[derive(Clone, Copy)]
 pub struct Registration {
     id: u64,
     callback: abi::NativeEntityCallback,

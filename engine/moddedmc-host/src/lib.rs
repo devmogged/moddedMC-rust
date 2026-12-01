@@ -246,6 +246,10 @@ pub fn load_mods() {
 
 /// Hooks the host into the server's tick and block events and loads the mods in `mods/`.
 /// Call before the server starts ticking.
+#[allow(
+    clippy::too_many_lines,
+    reason = "Keep the ordered server hook registration in one place."
+)]
 pub fn attach(server: &Arc<Server>) {
     let _ = native::SERVER.set(server.clone());
     let _ = pumpkin_core::data::player_server::install_menu_recovery(saved_data::recover_menu);

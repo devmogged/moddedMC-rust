@@ -842,7 +842,7 @@ fn with_borrowed_hand<R>(player: &Player, callback: impl FnOnce() -> R) -> R {
     callback()
 }
 
-pub(crate) fn has_staged_hand_use(player: &Player) -> bool {
+pub fn has_staged_hand_use(player: &Player) -> bool {
     BORROWED_HANDS.with_borrow(|hands| hands.contains(&ptr::from_ref(player)))
 }
 

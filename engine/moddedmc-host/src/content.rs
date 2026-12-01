@@ -574,10 +574,10 @@ unsafe extern "C" fn filtered_outline(
         .map(|b| b.id)
         .collect();
     let read = |pos: &BlockPos| {
-        if !world.is_in_height_limit(pos.0.y) {
-            Some(Block::AIR.default_state)
-        } else {
+        if world.is_in_height_limit(pos.0.y) {
             world.get_block_state_if_loaded(pos)
+        } else {
+            Some(Block::AIR.default_state)
         }
     };
     let mut unavailable = false;
@@ -1439,7 +1439,7 @@ fn install_arrow_ammo(bindings: Vec<(String, ArrowRegistration)>) -> io::Result<
                                 ptr::from_ref(world.as_ref()).cast(),
                                 ptr::from_ref(&arrow).cast(),
                                 impacted,
-                            )
+                            );
                         };
                     })
                         as Box<pumpkin_core::entity::projectile::arrow::ArrowTick>
@@ -2873,9 +2873,9 @@ fn queue(world: &World, pos: BlockPos, old: BlockStateId, state: BlockStateId, r
             .and_then(|runtime| runtime.replaced.get(&owner))
         && Block::from_state_id(old) != Block::from_state_id(state)
     {
-        // SAFETY: the world and event are borrowed for this synchronous callback.
         let raw = ptr::from_ref(world).cast();
         let previous = REPLACED_ENTITY.with(|current| current.replace(Some((raw, pos))));
+        // SAFETY: the world and event are borrowed for this synchronous callback.
         unsafe { callback(raw, &raw const event) };
         REPLACED_ENTITY.with(|current| current.set(previous));
     }

@@ -817,7 +817,7 @@ unsafe extern "C" fn particles(
 }
 
 // Option-bearing particles cannot be sent with the legacy option-free API.
-fn simple_particle(particle: Particle) -> bool {
+const fn simple_particle(particle: Particle) -> bool {
     !matches!(
         particle,
         Particle::Block
