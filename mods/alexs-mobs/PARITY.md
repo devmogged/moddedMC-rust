@@ -130,6 +130,8 @@ Banana compost/trade: native registration gives banana 65% and peel 100% compost
 
 Kangaroo water retaliation: samples fifteen nearby columns for a water surface, moves toward it at the released distance-scaled speed for up to 1400 submerged ticks, and pushes the last living attacker downward by 0.09 while subtracting 30 air at the source's close-range water contact (KangarooAIMelee.java:29–104). Uses loaded block queries and native air/motion; direct move-control, water path malus, standing pose and the extra water attack lunge remain pending. Runtime verification belongs to the coordinator.
 
+Gorilla caravans: priority-2 movement goal prefers existing open tails over free silverbacks in the released 15/7.5/15 search box, checks reciprocal UUID links and the eight-level silverback chain, follows at two-block spacing, accelerates beyond 26 blocks and releases after the source 40-evaluation grace (GorillaAIFollowCaravan.java). Saved links are checked against loaded entities and reconstructed when goals restart; exact native navigation and unload/rejoin timing remain provisional. Runtime verification pending.
+
 ### am-pack-4 (5 primary creatures)
 
 - Creatures: `hummingbird`, `fly`, `crimson_mosquito`, `cockroach`, `leafcutter_ant`.

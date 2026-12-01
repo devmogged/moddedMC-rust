@@ -877,6 +877,10 @@ fn variant(mob: Entity<'_>, key: &str) -> i32 {
     }
 }
 
+pub(super) fn silverback(mob: Entity<'_>) -> bool {
+    variant(mob, "Silverback") != 0
+}
+
 fn set_variant(mob: Entity<'_>, key: &str, value: Value) {
     let mut state = read_state(mob, VARIANT_STATE).unwrap_or_default();
     state.insert(key.into(), value);
@@ -2001,6 +2005,15 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: GORILLA,
+            key: super::pack3_caravan::FOLLOW,
+            priority: 2,
+            controls: goal_control::MOVE,
+        },
+    )?;
     ai.add_goal(
         reg,
         &Goal {
