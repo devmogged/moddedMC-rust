@@ -436,3 +436,15 @@ port 25610, seed 20261126, base a1c62ae5. Create SHA-256
 Additions SHA-256 `b5b96d23763b0d5176a7f863b9058dc8bc89f37d6fa2632bfe47479bf0a445ca`.
 No new states. Direct funnel acceptance, all recipe variants and real-client
 roller/particle/sound checks remain separate evidence requirements.
+
+Rolling recipe and funnel acceptance: the 1.7.2 archive contains 16 rolling
+recipes: 11 unconditional (five rods, four wires, bamboo and paper straw) and
+five conditional Immersive Engineering recipes. All 16 JSON files are present.
+Fresh/restart `ws4-createaddition-rolling-recipes.txt` passed all 11 active
+recipes using the same fresh packages and engine as the rolling-transport V2
+run. A survival funnel consumed exactly one copper ingot from the player;
+ten other stopped mills were fed by native hoppers. Every exact ingredient
+survived restart and produced the released output and count (two rods/wires,
+one straw), leaving its input empty. Log `run/additions-rolling-recipes-v1/scenario.log`,
+base 330044ef. Optional Immersive Engineering execution is not tested because
+that mod is absent. Roller rendering, audio and crash atomicity remain open.

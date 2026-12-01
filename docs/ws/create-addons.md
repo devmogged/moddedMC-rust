@@ -229,6 +229,11 @@ and restarted full-package scenario conserved five copper ingots as ten rods
 in the output barrel and rejected a stick. No additional block states; see
 the release ledger for artifact hashes and remaining automation checks.
 
+W1 rolling recipe acceptance: all eleven unconditional 1.7.2 recipes passed
+fresh/restart with exact input and output counts, including survival funnel
+insertion. Five conditional Immersive Engineering recipes remain packaged but
+untested without their dependency. No additional states.
+
 ### M2 preparation: New Age generator coil (logic only)
 
 - Source: New Age `1.2.0+mc1.21.1` NeoForge release, public 1.21.1 source `GeneratorCoilBlockEntity`, `RelativeBlockPos` and `ServerConfig` at `57f66eb`. The generator `tick()` bytecode was cross-checked using `javap -c -p` directly on the released jar, including the float multiplication before applying the double `suToEnergy` conversion.
