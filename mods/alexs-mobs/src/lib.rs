@@ -1,5 +1,6 @@
 //! Alex's Mobs 1.22.9: savanna and desert species.
 mod desert;
+mod eggs;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     commands::{self, Argument, Node},
@@ -287,6 +288,7 @@ impl Mod for AlexsMobs {
         let content = content::require()?;
         content.require_extension(WorldExtension::GameTime)?;
         content.require_extension(WorldExtension::FluidId)?;
+        eggs::require()?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::NaturalSpawns)?;
         mobs.require_extension(MobsExtension::Taming)?;
@@ -358,6 +360,7 @@ impl Mod for AlexsMobs {
         let ai = mob_ai::require().map_err(missing)?;
         ai.on_goal(goal)?;
         desert::register(reg)?;
+        eggs::register(reg)?;
         ai.add_goal(
             reg,
             &Goal {
