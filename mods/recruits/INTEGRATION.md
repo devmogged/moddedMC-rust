@@ -119,8 +119,13 @@ Do not report any tests run until their actual output is inspected.
   floor(10 + distance / 44 * 10). Crossbow reload and aim each take 40 ticks
   (CrossbowWeapon 44–46; crossbow goal 172–230). Transient draw state
   resets on target/weapon changes or goal stop. Stage transitions, actual
-  charged stacks, bow retreat/formation navigation and exact long-distance
-  aim/spread still differ. The LOS fixture adds a lone blacklisted creeper
+  charged stacks and bow retreat/formation navigation still differ.
+  Bow and crossbow aim now use the release's separate squared-range height
+  corrections, bow speed boosts, integer angle jitter and morale-dependent
+  triangular spread (IRangedRecruit 12–93, BowmanEntity 171–183,
+  CrossbowWeapon 81–100). A per-shot seed replaces Java's random stream;
+  exact launch physics, damage and moving-target results require live comparison.
+  The LOS fixture adds a lone blacklisted creeper
   and a target beyond the former scan range, with a held position assertion.
   Timing and range regressions are authored but not executed.
 - `RecruitEvents.canAttackRecruit` protects same-owner and same-group units.

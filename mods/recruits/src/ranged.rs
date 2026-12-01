@@ -14,7 +14,7 @@ use moddedmc_api::{
 
 use crate::{
     ENTITIES, MOBS, ai,
-    model::{Class, Recruit},
+    model::{Class, NEED_SCALE, Recruit},
 };
 
 const MAX_AGE: u8 = 80;
@@ -81,20 +81,95 @@ impl Draw {
     }
 }
 
-fn aim(class: Class, from: [f64; 3], to: [f64; 3]) -> Option<[f64; 3]> {
+// IRangedRecruit's distance-dependent launch corrections use squared
+// distance, including different height terms for bows and crossbows.
+fn launch_parameters(class: Class, distance: f64, height: f64, jitter: f64) -> (f64, f64) {
+    let (divisor, force, height_steps): (f64, f64, &[(f64, f64)]) = if class == Class::Crossbowman {
+        (
+            85.,
+            2.25,
+            &[
+                (2500., 0.3),
+                (2000., 0.25),
+                (1750., 0.2),
+                (1500., 0.15),
+                (1250., 0.125),
+                (1000., 0.1),
+                (750., 0.05),
+                (500., 0.025),
+            ],
+        )
+    } else {
+        let boost = [
+            (4000., 0.09),
+            (3750., 0.075),
+            (3500., 0.055),
+            (3000., 0.030),
+            (2500., 0.010),
+        ]
+        .into_iter()
+        .find(|(threshold, _)| distance > *threshold)
+        .map_or(0., |(_, boost)| boost);
+        (
+            47.,
+            1.90 * (1. + boost),
+            &[
+                (2000., 1.15),
+                (1750., 1.05),
+                (1500., 0.6),
+                (1250., 0.5),
+                (1000., 0.4),
+                (750., 0.3),
+                (500., 0.2),
+            ],
+        )
+    };
+    let height_factor = height_steps
+        .iter()
+        .find(|(threshold, _)| distance >= *threshold)
+        .map_or(0., |(_, factor)| *factor);
+    (
+        (distance / divisor - jitter + height * height_factor) / 100.,
+        force,
+    )
+}
+
+// A per-shot seed supplies the upstream's integer angle jitter and the
+// vanilla projectile's independent triangular spread on each axis.
+fn next_random(seed: &mut u64) -> u64 {
+    *seed = seed.wrapping_add(0x9E3779B97F4A7C15);
+    let mut value = *seed;
+    value = (value ^ (value >> 30)).wrapping_mul(0xBF58476D1CE4E5B9);
+    value = (value ^ (value >> 27)).wrapping_mul(0x94D049BB133111EB);
+    value ^ (value >> 31)
+}
+
+fn unit_random(seed: &mut u64) -> f64 {
+    (next_random(seed) >> 11) as f64 / (1u64 << 53) as f64
+}
+
+fn aim(
+    class: Class,
+    from: [f64; 3],
+    to: [f64; 3],
+    height: f64,
+    morale: u16,
+    mut seed: u64,
+) -> Option<[f64; 3]> {
     let mut d = std::array::from_fn::<_, 3, _>(|i| to[i] - from[i]);
     let horizontal = d[0].hypot(d[2]);
-    let distance = d.iter().map(|x| x * x).sum::<f64>();
-    // Source BowmanEntity and CrossbowWeapon use 47 and 85 for the
-    // squared-distance elevation term, respectively.
-    let (divisor, force) = if class == Class::Crossbowman {
-        (85., 2.25)
-    } else {
-        (47., 1.90)
-    };
-    d[1] += horizontal * distance / divisor / 100.;
+    let distance = horizontal * horizontal + height * height;
+    let jitter = (next_random(&mut seed) % 8) as f64 - 4.;
+    let (angle, force) = launch_parameters(class, distance, height, jitter);
+    d[1] += horizontal * angle;
     let len = d.iter().map(|x| x * x).sum::<f64>().sqrt();
-    (len.is_finite() && len > 0.).then(|| d.map(|x| x * force / len))
+    let accuracy = (6. - f64::from(morale) / f64::from(NEED_SCALE) * 0.1).max(0.);
+    (len.is_finite() && len > 0.).then(|| {
+        d.map(|x| {
+            let spread = (unit_random(&mut seed) - unit_random(&mut seed)) * 0.017_227_5 * accuracy;
+            (x / len + spread) * force
+        })
+    })
 }
 
 pub(crate) fn fire(
@@ -115,18 +190,29 @@ pub(crate) fn fire(
     };
     let mut from = view.position;
     from[1] += shooter.eye_height().unwrap_or(1.62) - 0.1;
-    let Some(to) = entities
+    let Some((to, height)) = entities
         .with_entity(world, target, |enemy| {
             let mut to = enemy.view()?.position;
-            // Aim within the hitbox instead of above it.
-            to[1] += enemy.eye_height().unwrap_or(1.62) * 0.85;
-            Some(to)
+            let feet_height = to[1] - view.position[1];
+            let eye = enemy.eye_height().unwrap_or(1.62);
+            to[1] += eye;
+            // Bowman computes squared range from feet to feet. CrossbowWeapon
+            // receives the target's eye position from its attack goal.
+            let height = if state.class == Class::Crossbowman {
+                feet_height + eye
+            } else {
+                feet_height
+            };
+            Some((to, height))
         })
         .flatten()
     else {
         return;
     };
-    let Some(velocity) = aim(state.class, from, to) else {
+    let seed = moddedmc_api::tick_count()
+        ^ (shooter.id() as u32 as u64).rotate_left(32)
+        ^ u64::from(target as u32);
+    let Some(velocity) = aim(state.class, from, to, height, state.morale, seed) else {
         return;
     };
     let Some(id) =
@@ -260,15 +346,69 @@ mod tests {
 
     #[test]
     fn source_launch_speed_and_elevation_differ_by_weapon() {
-        let bow = aim(Class::Bowman, [0.; 3], [12., 0., 0.]).unwrap();
-        let crossbow = aim(Class::Crossbowman, [0.; 3], [12., 0., 0.]).unwrap();
+        let bow = aim(
+            Class::Bowman,
+            [0.; 3],
+            [12., 0., 0.],
+            0.,
+            100 * NEED_SCALE,
+            1,
+        )
+        .unwrap();
+        let crossbow = aim(
+            Class::Crossbowman,
+            [0.; 3],
+            [12., 0., 0.],
+            0.,
+            100 * NEED_SCALE,
+            1,
+        )
+        .unwrap();
         assert!((bow[0].hypot(bow[1]) - 1.90).abs() < 1e-9);
         assert!((crossbow[0].hypot(crossbow[1]) - 2.25).abs() < 1e-9);
-        assert!(bow[1] > crossbow[1] && crossbow[1] > 0.);
-        assert!(aim(Class::Bowman, [0.; 3], [0.; 3]).is_none());
+        assert!(bow[1] > crossbow[1]);
+        assert!(aim(Class::Bowman, [0.; 3], [0.; 3], 0., 100 * NEED_SCALE, 1).is_none());
         assert_eq!(interval(Class::Crossbowman, 44.), 80);
         assert_eq!(interval(Class::Bowman, 44.), 40);
         assert_eq!(interval(Class::Nomad, 22.), 35);
+    }
+
+    #[test]
+    fn launch_corrections_and_morale_spread_follow_source_thresholds() {
+        let (level, speed) = launch_parameters(Class::Bowman, 2500., 0., 0.);
+        assert_eq!(speed, 1.90);
+        let (up, boosted) = launch_parameters(Class::Bowman, 2501., 10., 0.);
+        assert!((boosted - 1.919).abs() < 1e-9);
+        assert!(up > level + 0.11);
+        let (down, crossbow_speed) = launch_parameters(Class::Crossbowman, 2500., -10., 0.);
+        assert_eq!(crossbow_speed, 2.25);
+        assert!((down - (2500. / 85. - 3.) / 100.).abs() < 1e-9);
+        let high = aim(
+            Class::Bowman,
+            [0.; 3],
+            [12., 0., 0.],
+            0.,
+            60 * NEED_SCALE,
+            9,
+        )
+        .unwrap();
+        let full = aim(
+            Class::Bowman,
+            [0.; 3],
+            [12., 0., 0.],
+            0.,
+            100 * NEED_SCALE,
+            9,
+        )
+        .unwrap();
+        let low = aim(Class::Bowman, [0.; 3], [12., 0., 0.], 0., 0, 9).unwrap();
+        assert_eq!(high, full);
+        assert_ne!(low, full);
+        assert!(
+            low.iter()
+                .zip(full)
+                .all(|(a, b)| (a - b).abs() <= 1.90 * 0.017_227_5 * 6.)
+        );
     }
 
     #[test]
