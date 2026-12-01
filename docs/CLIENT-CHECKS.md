@@ -661,6 +661,12 @@ selected endpoint, shows festive colors and stops emitting when deselected.
 It is a particle approximation rather than the original interpolated mesh.
 Unloaded-end rendering remains pending.
 
+Cross-owner energy: link an Additions pull/push graph through a New Age
+copper wire to a separate Additions graph feeding a Tesla. Compare connector
+mode textures and wire attachment on both networks, including after restart.
+The bot checks exact delivery of 5000 FE and empty source/buffers; it does
+not establish the graphical presentation.
+
 Tesla audio: hear one loud zap per pulse with an exposed living target and
 occasional little zaps during sustained power; compare volume and the released
 audio assets. The bot verified both event packets and restart; audible playback
