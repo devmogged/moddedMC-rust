@@ -29,6 +29,16 @@ pub(crate) fn is_interface(world: World<'_>, pos: Pos) -> bool {
     let mut state = [content::UNLOADED_STATE];
     world.read(&[pos], &mut state) && handles(state[0])
 }
+fn transfer_limit(amount: i32, receive: bool) -> i32 {
+    transfer_limit_with(amount, receive, crate::config::get())
+}
+fn transfer_limit_with(amount: i32, receive: bool, settings: &crate::config::Settings) -> i32 {
+    amount.max(0).min(if receive {
+        settings.pei_max_input
+    } else {
+        settings.pei_max_output
+    })
+}
 pub(crate) fn transfer(
     world: World<'_>,
     pos: Pos,
@@ -36,16 +46,26 @@ pub(crate) fn transfer(
     receive: bool,
     simulate: bool,
 ) -> i32 {
-    MOUNTED
-        .get()
-        .map_or(0, |m| m.transfer(world, pos, amount, receive, simulate))
+    MOUNTED.get().map_or(0, |m| {
+        m.transfer(
+            world,
+            pos,
+            transfer_limit(amount, receive),
+            receive,
+            simulate,
+        )
+    })
 }
 pub(crate) fn quote(
     world: World<'_>,
     pos: Pos,
     receive: bool,
 ) -> Option<moddedmc_api::services::stationary_energy::StoreQuote> {
-    MOUNTED.get()?.quote(world, pos, receive)
+    let mut quote = MOUNTED.get()?.quote(world, pos, receive)?;
+    quote.available = quote
+        .available
+        .min(i64::from(transfer_limit(i32::MAX, receive)));
+    Some(quote)
 }
 pub(crate) fn extract_to(
     world: World<'_>,
@@ -53,9 +73,9 @@ pub(crate) fn extract_to(
     amount: i32,
     sink: moddedmc_api::services::stationary_energy::Sink<'_>,
 ) -> i64 {
-    MOUNTED
-        .get()
-        .map_or(0, |m| m.extract_to(world, pos, amount, sink))
+    MOUNTED.get().map_or(0, |m| {
+        m.extract_to(world, pos, transfer_limit(amount, false), sink)
+    })
 }
 pub(crate) fn place(args: Placement<'_>, look: u8) -> Option<u32> {
     CONTENT
@@ -137,4 +157,22 @@ pub(crate) fn register(
         return Err(RegistrationError::InvalidDefinition);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn portable_interface_obeys_configured_input_and_output_limits() {
+        let settings = crate::config::parse(
+            &toml::from_str(include_str!(
+                "../../../tests/fixtures/createaddition-network-config/createaddition-common.toml"
+            ))
+            .unwrap(),
+        );
+        assert_eq!(transfer_limit_with(1000, true, &settings), 400);
+        assert_eq!(transfer_limit_with(1000, false, &settings), 500);
+        assert_eq!(transfer_limit_with(-1, true, &settings), 0);
+    }
 }

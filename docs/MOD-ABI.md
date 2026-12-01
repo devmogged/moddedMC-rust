@@ -1668,3 +1668,40 @@ table size.
 The appended `World::set_door_open(pos, open)` operation runs the loaded
 door's normal server behavior, including its other half, sound and game event.
 Require `WorldExtension::DoorOpen` when the operation is needed.
+
+### Create Display Link source providers
+
+Create publishes the versioned `create:display_sources` service (v1) through
+`moddedmc:services`. Add-ons register a source block ID, saved source ID, mode
+integer, menu label, flags and a synchronous read callback during their own
+registration callback. Multiple modes may share a source ID. The block and
+source IDs must use the add-on's namespace.
+
+The callback receives a borrowed world handle, source/display-link/target
+positions, target width, available line count, target line, selected mode and
+the source configuration as UTF-8 JSON. It emits zero-based UTF-8 text lines
+through the sink. Create copies the lines before the callback returns and
+clears unused rows for `MULTI_LINE` providers. `ALLOW_LABEL` enables the
+Display Link's label editor. The context, world handle, source configuration
+and sink are valid only during the callback; providers must never retain them.
+
+### Create scroll value setting providers
+
+`create:value_settings` v1 lets an owner register one scroll setting per block
+ID, its released clipboard key (`Settings`, or `Speed` for signed RPM), a menu
+label, and synchronous read/write callbacks. `Context` supplies the borrowed
+world, position, exact state and live incarnation, hit face and coordinates,
+and purpose (`EDIT` or `COPY`). `EDIT` is the provider's sided value-box hit
+test; `COPY` reads the current setting for clipboard capture without that hit
+restriction. The reading contains the released row/value and integer range,
+step and row count (one ordinary row or two signed motor rows).
+
+Create opens a paginated value menu for wrench interactions accepted by the
+provider and validates the player, reach, dimension, incarnation and original
+reading again before dispatching a write. The owner must independently check
+the supplied state/incarnation and expected reading and commit its own
+released clamping, callbacks and state changes with the appropriate guarded
+world operation. Callback pointers, contexts and output storage are borrowed
+only for the synchronous call. Owners must not retain pointers or unwind.
+Clipboard right-click capture writes the released `Row`/`Value` compound under
+the registered key; left-click paste depends on the cancellable attack hook.

@@ -74,6 +74,7 @@ mod directed_detector;
 mod display_board;
 mod display_link;
 mod display_model;
+mod display_value_list;
 mod door_control;
 mod drill;
 mod elevator;
@@ -92,6 +93,7 @@ mod nixie_tube;
 mod placard;
 mod redstone_link;
 mod toolbox;
+mod value_settings;
 // WS-2 Create fluids
 mod addon_polishing;
 pub mod fluids;
@@ -330,6 +332,8 @@ impl Mod for Create {
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let content = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
+        display_link::publish(registry)?;
+        value_settings::publish(registry)?;
         addon_kinetics::publish(registry)?;
         addon_mounted_energy::publish(registry)?;
         addon_bearings::publish(registry)?;
@@ -654,6 +658,7 @@ impl Mod for Create {
         linked_controller::click(&player, action);
         toolbox::click(&player, action);
         display_link::click(&player, action);
+        value_settings::click(&player, action);
         brass_diodes::click(&player, action);
         clipboard::click(&player, action);
         logistics_config::click(&player, action);
@@ -2749,7 +2754,10 @@ fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
 }
 
 fn pre_use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
-    display_link::pre_use(context).unwrap_or_else(|| lectern_controller::pre_use(context))
+    display_link::pre_use(context)
+        .or_else(|| clipboard::pre_use(context))
+        .or_else(|| value_settings::pre_use(context))
+        .unwrap_or_else(|| lectern_controller::pre_use(context))
 }
 
 fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
@@ -2890,6 +2898,9 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
 
 /// `useItemOn` for the mod's blocks.
 fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
+    if let Some(result) = value_settings::use_block(context) {
+        return result;
+    }
     if let Some(result) = display_board::use_block(context) {
         return result;
     }

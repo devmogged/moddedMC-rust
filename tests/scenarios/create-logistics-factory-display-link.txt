@@ -86,6 +86,33 @@ bot use 3166 100 3165 up main 0.5 0.5 0.5
 await-cmd 5 following block data: .*3162, 100, 3165 && data get block 3166 100 3165 LinkedGauges[1].pos
 await-cmd 5 following block data: .*3166, 100, 3165 && data get block 3162 100 3165 bottom_left.TargetedByLinks
 await-cmd 5 following block data: .*3166, 100, 3165 && data get block 3164 100 3165 bottom_left.TargetedByLinks
+# The Display Link's source block is a Factory Gauge; its own support behaviour
+# supplies the ordered list of the two connected panels to gauge_status.
+cmd setblock 3166 98 3165 minecraft:stone
+cmd setblock 3166 99 3165 create:factory_gauge[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 3169 101 3165 create:display_board[facing=north]
+cmd setblock 3168 101 3165 create:display_board[facing=north]
+cmd setblock 3169 100 3165 create:display_board[facing=north]
+cmd setblock 3168 100 3165 create:display_board[facing=north]
+await-cmd 5 following block data: 2$ && data get block 3169 101 3165 YSize
+cmd setblock 3170 101 3165 create:cogwheel[axis=z]
+cmd setblock 3170 101 3166 create:creative_motor[facing=north]
+await-cmd 5 ^create:creative_motor.*Speed= && kinetics 3170 101 3166
+cmd kinetics 3170 101 3166 64
+await-cmd 5 ^create:display_board.*Speed=-?64 && kinetics 3169 101 3165
+await-cmd 8 following block data: 1b$ && data get block 3169 101 3165 "moddedmc:Running"
+cmd data merge block 3166 100 3165 {TargetOffset:[I;3,1,0]}
+bot use 3166 100 3165 north
+wait 0.5
+bot click-label Factory Gauge Status
+await-cmd 5 following block data: "create:gauge_status" && data get block 3166 100 3165 Source.Id
+await-cmd 5 following block data: 0$ && data get block 3166 100 3165 Source.Format
+await-cmd 8 following block data: .*item.minecraft.diamond.* && data get block 3169 101 3165 Display0.Sections[2].Text
+await-cmd 8 following block data: .*item.minecraft.iron_ingot.* && data get block 3169 101 3165 Display1.Sections[2].Text
+bot use 3166 100 3165 north
+wait 0.5
+bot click-label Factory Gauge Status - Full Number
+await-cmd 5 following block data: 1$ && data get block 3166 100 3165 Source.Format
 cmd setblock 3166 100 3166 minecraft:redstone_block
 await-cmd 8 Test passed && execute if block 3166 100 3165 create:display_link[facing=up,powered=true]
 # An untouched false flag is absent in the compact panel NBT. Seed a stale true
@@ -100,6 +127,10 @@ botstart tester
 wait 3
 await-cmd 8 following block data: .*3164, 100, 3165 && data get block 3166 100 3165 LinkedGauges[0].pos
 await-cmd 5 following block data: .*3162, 100, 3165 && data get block 3166 100 3165 LinkedGauges[1].pos
+await-cmd 5 following block data: "create:gauge_status" && data get block 3166 100 3165 Source.Id
+await-cmd 5 following block data: 1$ && data get block 3166 100 3165 Source.Format
+await-cmd 8 following block data: .*item.minecraft.diamond.* && data get block 3169 101 3165 Display0.Sections[1].Text
+await-cmd 8 following block data: .*item.minecraft.iron_ingot.* && data get block 3169 101 3165 Display1.Sections[1].Text
 cmd tp tester 3164.5 100 3167.5 180 30
 wait 0.5
 bot use 3164 100 3165 up main 0.75 0.125 0.25

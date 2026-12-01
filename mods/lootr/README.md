@@ -389,3 +389,73 @@ including another restart and empty private claims. The retained scenario
 logs are `run/w9-lootr-checkpoint-boundaries-v2/scenario.log` and
 `run/w9-lootr-checkpoint-fence-v1/scenario.log`.
 This is not evidence of crash-atomic block replacement or world item drops.
+
+### Conversion restrictions and private world-drop regression (2026-12-02)
+
+`config/lootr/lifecycle.txt` accepts `dimension_whitelist`,
+`dimension_blacklist`, `modid_dimension_whitelist`,
+`modid_dimension_blacklist`, `loot_table_blacklist`,
+`loot_table_modid_blacklist`, and `loot_table_force_whitelist` as comma-separated
+IDs or namespaces. Dimension blacklists take precedence over whitelists;
+an exact forced loot table bypasses the exact table blacklist (including
+the built-in entries), but not a namespace blacklist. The filters run
+before assigning a new container identity or requesting replacement.
+
+The retained debug package (SHA-256
+`6BA6F72B2EDA2D891032ECC183E4BCA3F4E1B5315E13463C69B6CBE12FC8E476`)
+passed `lootr-conversion-restrictions` v1: a denied vanilla chest stays
+unchanged with its original seed, and two allowed tables remain converted
+across restart, including the checked forced table's original seed. The same package passed
+`lootr-durable-world-drops` v3 with forced termination before slot-throw
+entity persistence and after outside-window cursor-throw entity persistence.
+Bob's private claim remained empty; he recovered exactly seven diamonds
+with custom data marker 71 and three gold ingots with marker 32, while Alice
+retained two gold ingots in her claim. The final restart preserved Bob's
+counts and found no matching marked item entities. The first recovered throw
+was moved clear of the second login to prevent ordinary player pickup from
+interfering with the fixture. The crash test used the standard scenario
+harness with a local 120-second process-exit allowance instead of 15 seconds;
+the scenario assertions and crash injection remained unchanged.
+Logs: `run/w9-lootr-conversion-restrictions-v1/scenario.log` and
+`run/w9-lootr-durable-world-drops-v3/scenario.log`.
+The rebased root workspace gate at `6dd8afbb` printed `check: passed`.
+The fresh debug build (561013 bytes, SHA-256
+`A088C3C7C24B47B191C7CFF74C977265450BDD6E43FFF074CCC1ADFB67BE9D30`)
+repeated both complete scenarios successfully on shared server `8ca489424864`
+(seed 20261126, port 25720). Logs:
+`run/w9-lootr-conversion-restrictions-v2/scenario.log` and
+`run/w9-lootr-durable-world-drops-v4/scenario.log`.
+
+Set `disable=true` in `config/lootr/lifecycle.txt` to stop automatic
+conversion without disabling existing Lootr containers. Default: `false`.
+This follows the release's `Conversion.disable` and `BlockEntityTicker`.
+The fresh gated debug package (560965 bytes, SHA-256
+`26FFAB0235F8611A92E9DAEBCA7892596FBCD1CED0B39F9C128C56B3B4721216`)
+passed `lootr-conversion-disabled` v1 on shared server `ef192e716cb1`:
+the vanilla chest retained its original seed and type, while an explicit
+Lootr chest stored seven diamonds before and after restart. The full root
+gate at `1c1a6283` printed `check: passed`. Log:
+`run/w9-lootr-conversion-disabled-v1/scenario.log`.
+
+### Administrative selector clear (2026-12-02)
+
+`/lootr cclear <entities>` uses the operator-protected command selector,
+ignores non-player targets and clears each selected player's private claims
+across initialized and legacy-bearing shards. Successful writes preserve
+container bindings, allocation high-water marks and other owners' claims.
+Affected live menu epochs are retired after the shard commit, allowing the
+host to return held cursor items. Each changed shard is committed separately;
+a fenced or failed shard reports partial completion rather than global success.
+Offline profile-name lookup for `/lootr clear <profile>` and upstream team
+identity resolution remain separate parity gaps.
+
+The full root gate at `e97d14c2` printed `check: passed`, including legacy
+migration and partial-commit retry unit regressions. The gated debug package
+(565980 bytes, SHA-256
+`F9F5416DEAF5C75B6319B8DA68DC91E5E96BA633969FA5FDD83442A557714F76`)
+passed `lootr-cclear` v1 on shared server `ef192e716cb1`, seed 20261126,
+port 25720. Alice's two claims were cleared, three gold ingots held on the
+cursor returned to her inventory, a repeated clear reported no inventories,
+and Bob's four emeralds remained in his own claim after restart. Both cleared
+chests reopened empty. Log: `run/w9-lootr-cclear-v1/scenario.log`.
+Graphical menu-close and cursor correction remain manual client checks.
