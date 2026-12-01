@@ -884,9 +884,11 @@ fn preview_selection(saved: &[u8]) -> Option<(WireType, Pos)> {
 }
 
 /// Render only to the viewer, without mutating a link, inventory or world.
-/// The exact first-person renderer and attribute-dependent reach need #394.
+/// The exact first-person renderer and unfiltered outline trace need #394.
 fn held_previews(world: World<'_>) {
-    use crate::wire_visuals::{collider_distance, endpoint, preview_points, view_direction};
+    use crate::wire_visuals::{
+        collider_distance, endpoint, preview_points, preview_reach, view_direction,
+    };
     let (Some(&entities), Some(&effects), Some(&mobs)) =
         (ENTITIES.get(), EFFECTS.get(), MOBS.get())
     else {
@@ -914,7 +916,10 @@ fn held_previews(world: World<'_>) {
                 let mut eye = view.position;
                 eye[1] += entity.eye_height()?;
                 let mode = mobs.game_mode(entity)?;
-                let range = if mode == 1 { 5.0 } else { 4.5 };
+                let range = preview_reach(
+                    mode == 1,
+                    entity.attribute_value("minecraft:block_interaction_range"),
+                );
                 Some((
                     wire,
                     bound,
