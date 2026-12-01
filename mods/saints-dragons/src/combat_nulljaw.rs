@@ -9,8 +9,8 @@ use moddedmc_api::{
     content::World,
     effects::SOUND_NEUTRAL,
     entities::{
-        ENTITY_ALIVE, ENTITY_PLAYER, Entity, EntityChange, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION,
-        SET_YAW,
+        ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, Entity, EntityChange, SET_BODY_YAW,
+        SET_HEAD_YAW, SET_MOTION, SET_YAW,
     },
     mob_ai::goal_phase,
     tick_count,
@@ -1165,7 +1165,7 @@ fn start_bite(world: World<'_>, mob: Entity<'_>, now: u64) -> bool {
 }
 
 /// DragonMeleeGeometry.findBodySweepTargets: horizontal body facing, not rider pitch.
-fn bite_bounds(at: Point, yaw: f32, width: f64, height: f64) -> (Point, Point) {
+fn bite_sweep(at: Point, yaw: f32, width: f64, height: f64) -> (Point, Point, Point) {
     let dir = direction(yaw, 0.0);
     let start = flight::add(
         flight::add(at, [0.0, height * 0.52, 0.0]),
@@ -1173,9 +1173,18 @@ fn bite_bounds(at: Point, yaw: f32, width: f64, height: f64) -> (Point, Point) {
     );
     let end = flight::add(start, scale(dir, 2.75));
     (
+        start,
         std::array::from_fn(|i| start[i].min(end[i]) - 3.3),
         std::array::from_fn(|i| start[i].max(end[i]) + 3.3),
     )
+}
+
+// DragonMeleeGeometry orders hits by distance from the offset attack origin
+// to the closest point of each target's box, rather than its entity position.
+fn point_box_distance_squared(point: Point, min: Point, max: Point) -> f64 {
+    (0..3)
+        .map(|i| (min[i] - point[i]).max(point[i] - max[i]).max(0.0).powi(2))
+        .sum()
 }
 
 fn bite_tick(world: World<'_>, mob: Entity<'_>, now: u64) {
@@ -1189,14 +1198,36 @@ fn bite_tick(world: World<'_>, mob: Entity<'_>, now: u64) {
         let Some(own) = mob.body() else { return };
         let width = own.max[0] - own.min[0];
         let height = own.max[1] - view.position[1];
-        let (ids, direct) = match bite_victims(
-            MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty()),
-            ai.target(mob),
-        ) {
+        // Nulljaw.getControllingPassenger returns only the first passenger
+        // if it is living; a nonliving passenger is not a mounted attacker.
+        let mounted = MOBS.get().is_some_and(|m| {
+            m.passengers(mob).first().is_some_and(|&id| {
+                entities.with_entity(world, id, |e| {
+                    e.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
+                }) == Some(true)
+            })
+        });
+        let (ids, direct) = match bite_victims(mounted, ai.target(mob)) {
             BiteVictims::Direct(id) => (vec![id], true),
             BiteVictims::Sweep => {
-                let (min, max) = bite_bounds(view.position, view.body_yaw, width, height);
-                (entities.entities_in(world, min, max, mob.id()), false)
+                let (origin, min, max) = bite_sweep(view.position, view.body_yaw, width, height);
+                let mut targets: Vec<_> = entities
+                    .entities_matching(world, min, max, mob.id(), 0)
+                    .into_iter()
+                    .filter_map(|id| {
+                        entities
+                            .with_entity(world, id, |e| {
+                                let body = e.body()?;
+                                enemy(world, mob, e).then_some((
+                                    id,
+                                    point_box_distance_squared(origin, body.min, body.max),
+                                ))
+                            })
+                            .flatten()
+                    })
+                    .collect();
+                targets.sort_by(|a, b| a.1.total_cmp(&b.1));
+                (targets.into_iter().map(|(id, _)| id).collect(), false)
             }
             BiteVictims::None => return,
         };
@@ -1583,14 +1614,28 @@ mod tests {
 
     #[test]
     fn rider_bite_sweep_uses_body_forward_offset() {
-        let (min, max) = bite_bounds([0.0; 3], 0.0, 1.2, 1.15);
+        let (origin, min, max) = bite_sweep([0.0; 3], 0.0, 1.2, 1.15);
+        assert!((origin[2] - 2.17).abs() < 1e-8);
         assert!((min[2] + 1.13).abs() < 1e-8);
         assert!((max[2] - 8.22).abs() < 1e-8);
         assert_eq!(min[0], -3.3);
         assert_eq!(max[0], 3.3);
-        let (min, max) = bite_bounds([0.0; 3], 0.0, 2.4, 2.3);
+        let (_, min, max) = bite_sweep([0.0; 3], 0.0, 2.4, 2.3);
         assert!((max[2] - 8.64).abs() < 1e-8);
         assert!((min[1] - (2.3 * 0.52 - 3.3)).abs() < 1e-8);
+    }
+    #[test]
+    fn mounted_bite_orders_by_nearest_box_face_from_offset_origin() {
+        let (origin, _, _) = bite_sweep([0.0; 3], 0.0, 1.2, 1.15);
+        let large = point_box_distance_squared(origin, [-1.0, 0.0, 2.0], [1.0, 2.0, 7.0]);
+        let small = point_box_distance_squared(origin, [-0.5, 0.0, 3.0], [0.5, 1.0, 3.5]);
+        assert_eq!(large, 0.0);
+        assert!((small - 0.83_f64.powi(2)).abs() < 1e-8);
+        assert!(large < small);
+        assert_eq!(
+            point_box_distance_squared([0.0; 3], [1.0, 2.0, 3.0], [4.0; 3]),
+            14.0
+        );
     }
     #[test]
     fn village_defenders_include_ivy_and_both_villager_types() {
