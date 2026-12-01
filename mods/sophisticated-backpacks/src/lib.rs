@@ -1,5 +1,6 @@
 //! Independent implementation of the observable backpack item behavior.
 mod filters;
+mod settings;
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
@@ -40,7 +41,16 @@ const FILTER_PRIMARY: u64 = 123;
 const FILTER_DAMAGE: u64 = 124;
 const FILTER_COMPONENTS: u64 = 125;
 const FILTER_BLOCK_PICK: u64 = 126;
+const FILTER_TAG_ADD: u64 = 127;
+const FILTER_TAG_REMOVE: u64 = 128;
+const FILTER_ANY_TAG: u64 = 129;
 const FILTER_TARGET: u64 = 140;
+const MEMORY_PAGE: u8 = 24;
+const NOSORT_PAGE: u8 = 27;
+const MEMORY_TOGGLE: u64 = 220;
+const NOSORT_TOGGLE: u64 = 270;
+const MEMORY_COMPONENTS: u64 = 320;
+const SORT_COUNT: u64 = 321;
 const TIER_RECIPES: &[&str] = &[
     "sophisticated-backpacks:copper_backpack",
     "sophisticated-backpacks:iron_backpack",
@@ -228,6 +238,8 @@ struct Bag {
     tier: u8,
     items: Vec<Stack>,
     upgrades: Vec<Stack>,
+    #[serde(default)]
+    settings: settings::Settings,
 }
 impl Bag {
     fn new(tier: u8) -> Self {
@@ -236,6 +248,7 @@ impl Bag {
             tier,
             items: vec![None; slots],
             upgrades: vec![None; upgrades],
+            settings: settings::Settings::default(),
         }
     }
     fn valid(&self) -> bool {
@@ -467,7 +480,7 @@ impl Store {
         Ok((id, tier, parent, true))
     }
     fn valid_change(&self, ctx: Context, slots: &[Stack]) -> bool {
-        if ctx.selector_page().is_some() || ctx.filter_slot().is_some() || !self.valid_context(ctx)
+        if ctx.selector_page().is_some() || ctx.filter_slot().is_some() || ctx.settings_page().is_some() || !self.valid_context(ctx)
         {
             return false;
         }
@@ -497,7 +510,7 @@ impl Store {
                     || !bag.has_children());
         }
         if let Some(host) = HOST.get() {
-            for (new, old) in slots.iter().zip(previous) {
+            for (index, (new, old)) in slots.iter().zip(previous).enumerate() {
                 if same_stack(new, old) {
                     continue;
                 }
@@ -509,7 +522,8 @@ impl Store {
                 };
                 if let Some(raw) = new
                     && (!same || new_count > old_count)
-                    && !filters::io_allowed(&bag.upgrades, raw, true, &bag.items, &[], &host.stacks)
+                    && (!bag.settings.accepts(usize::from(ctx.page) * PAGE_SIZE + index, raw, &host.stacks)
+                        || !filters::io_allowed(&bag.upgrades, raw, true, &bag.items, &bag.settings, &host.stacks))
                 {
                     return false;
                 }
@@ -520,7 +534,7 @@ impl Store {
                         raw,
                         false,
                         &bag.items,
-                        &[],
+                        &bag.settings,
                         &host.stacks,
                     )
                 {
@@ -631,6 +645,11 @@ impl Context {
             .contains(&self.page)
             .then(|| usize::from(self.page - FILTER_PAGE))
     }
+    fn settings_page(self) -> Option<(bool, u8)> {
+        if (MEMORY_PAGE..MEMORY_PAGE+3).contains(&self.page) { Some((true, self.page-MEMORY_PAGE)) }
+        else if (NOSORT_PAGE..NOSORT_PAGE+3).contains(&self.page) { Some((false, self.page-NOSORT_PAGE)) }
+        else { None }
+    }
 }
 struct Host {
     entities: Entities,
@@ -638,6 +657,7 @@ struct Host {
     menus: Managed,
     cursor: inventory_menu::Cursor,
     stacks: moddedmc_api::stacks::ItemStacks,
+    tags: moddedmc_api::tags::Tags,
     saved: SavedData,
 }
 static HOST: OnceLock<Host> = OnceLock::new();
@@ -1009,12 +1029,13 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
                 return None;
             }
             let bag = view.bag.as_ref()?;
-            Some(filters::io_allowed(
+            Some(bag.settings.accepts(usize::from(ctx.page) * PAGE_SIZE + usize::from(slot), stack, &host.stacks)
+                && filters::io_allowed(
                 &bag.upgrades,
                 stack,
                 true,
                 &bag.items,
-                &[],
+                &bag.settings,
                 &host.stacks,
             ))
         })
@@ -1023,6 +1044,7 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
 fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
     if ctx.selector_page().is_some()
         || ctx.filter_slot().is_some()
+        || ctx.settings_page().is_some()
         || usize::from(slot) >= ctx.slots
     {
         return false;
@@ -1046,10 +1068,10 @@ fn route(context: &[u8], stack: &[u8]) -> u64 {
     let Ok(ctx) = serde_json::from_slice::<Context>(context) else {
         return 0;
     };
-    if ctx.slots > PAGE_SIZE || !accepts(context, 0, stack) {
+    if ctx.slots > PAGE_SIZE {
         return 0;
     }
-    (1u64 << ctx.slots) - 1
+    (0..ctx.slots).filter(|&slot| accepts(context, slot as u8, stack)).fold(0, |mask, slot| mask | (1 << slot))
 }
 fn changed(mut event: ManagedChange<'_>) {
     let Ok(ctx) = serde_json::from_slice::<Context>(event.context) else {
@@ -1205,10 +1227,15 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
         page - SELECTOR
     } else if filter_slot.is_some() {
         UPGRADES
+    } else if (MEMORY_PAGE..MEMORY_PAGE+3).contains(&page) {
+        page - MEMORY_PAGE
+    } else if (NOSORT_PAGE..NOSORT_PAGE+3).contains(&page) {
+        page - NOSORT_PAGE
     } else {
         page
     };
-    if page > UPGRADES && !selector && filter_slot.is_none() {
+    if page > UPGRADES && !selector && filter_slot.is_none()
+        && !(MEMORY_PAGE..NOSORT_PAGE+3).contains(&page) {
         return false;
     }
     let Some(bag) = store.bags.get_mut(&bag_id) else {
@@ -1279,6 +1306,17 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
                 slot: slot as u8,
                 tag: GHOST + slot as u64,
             });
+        }
+    } else if let Some((memory, storage_page)) = ctx.settings_page() {
+        for (slot, raw) in contents.iter().enumerate() {
+            let index = usize::from(storage_page) * PAGE_SIZE + slot;
+            stacks[slot] = if memory {
+                bag.settings.memory.get(&index).cloned().or_else(|| raw.clone())
+            } else { raw.clone() };
+            if stacks[slot].is_none() {
+                stacks[slot] = marker(if !memory && bag.settings.no_sort.contains(&index) { "minecraft:red_stained_glass_pane" } else { "minecraft:gray_stained_glass_pane" });
+            }
+            controls.push(Control { slot: slot as u8, tag: (if memory { MEMORY_TOGGLE } else { NOSORT_TOGGLE }) + slot as u64 });
         }
     } else if selector {
         for (slot, raw) in contents.iter().enumerate() {
@@ -1366,6 +1404,11 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
                     "minecraft:book"
                 },
             );
+            if settings.primary == filters::Primary::Tags {
+                control(32, FILTER_TAG_ADD, "minecraft:name_tag");
+                control(33, FILTER_TAG_REMOVE, "minecraft:shears");
+                control(34, FILTER_ANY_TAG, if settings.any_tag { "minecraft:lever" } else { "minecraft:repeater" });
+            }
         }
         if *advanced && *kind == filters::Kind::Refill {
             control(
@@ -1386,6 +1429,11 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
                     );
                 }
             }
+        }
+    } else if let Some((memory, storage_page)) = ctx.settings_page() {
+        control(45, u64::from(storage_page), "minecraft:arrow");
+        if memory {
+            control(49, MEMORY_COMPONENTS, if bag.settings.ignore_components { "minecraft:book" } else { "minecraft:enchanted_book" });
         }
     } else if selector {
         control(45, u64::from(storage_page), "minecraft:arrow");
@@ -1408,11 +1456,14 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
             control(53, u64::from(page + 1), "minecraft:arrow");
         }
         control(49, u64::from(UPGRADES), "minecraft:smithing_table");
+        control(50, u64::from(MEMORY_PAGE + page), "minecraft:book");
+        control(51, u64::from(NOSORT_PAGE + page), "minecraft:barrier");
+        control(52, SORT_COUNT, "minecraft:comparator");
         if ctx.inception && parent.is_none() {
             control(47, u64::from(SELECTOR + page), "minecraft:bundle");
         }
     }
-    if parent.is_some() && filter.is_none() {
+    if parent.is_some() && filter.is_none() && ctx.settings_page().is_none() {
         control(47, RETURN_PARENT, "minecraft:arrow");
     }
     let prefix = if parent.is_some() { "Nested " } else { "" };
@@ -1432,6 +1483,8 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
             },
             settings.primary
         )
+    } else if let Some((memory, storage_page)) = ctx.settings_page() {
+        format!("{} settings ({})", if memory { "Memory" } else { "No-sort" }, storage_page + 1)
     } else if selector {
         format!(
             "Choose nested backpack ({}/{})",
@@ -1495,7 +1548,7 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
             &player,
             kind,
             ctx.menu,
-            (1u64 << settings.templates.len()) - 1,
+            ((1u64 << settings.templates.len()) - 1) | (1u64 << 32),
         );
     }
     if !result
@@ -1532,6 +1585,18 @@ fn action(event: Action<'_>) {
     if !valid {
         return;
     }
+    if let Some((memory, page)) = ctx.settings_page() {
+        if event.tag == u64::from(page) {
+            queue(event.world, ctx.owner, OpenRequest::From { context: ctx, destination: Destination::Page(page) });
+        } else {
+            edit_settings(&event, ctx, memory, page);
+        }
+        return;
+    }
+    if ctx.page < UPGRADES && event.tag == SORT_COUNT {
+        edit_settings(&event, ctx, false, ctx.page);
+        return;
+    }
     if let Some(slot) = ctx.filter_slot() {
         if event.tag == u64::from(UPGRADES) {
             queue(
@@ -1560,6 +1625,8 @@ fn action(event: Action<'_>) {
         } else {
             return;
         }
+    } else if ctx.page < UPGRADES && (event.tag == u64::from(MEMORY_PAGE + ctx.page) || event.tag == u64::from(NOSORT_PAGE + ctx.page)) {
+        Destination::Page(event.tag as u8)
     } else if ctx.page == UPGRADES
         && (u64::from(FILTER_PAGE)..u64::from(FILTER_PAGE + 7)).contains(&event.tag)
     {
@@ -1586,11 +1653,58 @@ fn action(event: Action<'_>) {
     );
 }
 
+fn edit_settings(event: &Action<'_>, ctx: Context, memory: bool, page: u8) {
+    let Some(host) = HOST.get() else { return; };
+    let Ok(_guard) = STORE_LOCK.lock() else { return; };
+    let Some(snapshot) = ACTIVE.lock().ok().and_then(|active| {
+        let view = active.get(&ctx.root().0)?;
+        (view.context == ctx).then(|| view.bag.clone()).flatten()
+    }) else { return; };
+    let Some(mut store) = read(event.world) else { return; };
+    if !store.valid_context(ctx) { return; }
+    let Some(bag) = store.bags.get_mut(&ctx.bag) else { return; };
+    if bag.settings != snapshot.settings || bag.items.len() != snapshot.items.len()
+        || !bag.items.iter().zip(&snapshot.items).all(|(a,b)| same_stack(a,b)) { return; }
+    match event.tag {
+        SORT_COUNT if ctx.page < UPGRADES => {
+            let Some(sorted) = bag.settings.sort_count(&bag.items, &host.stacks, |raw| host.stacks.info(raw).map(|i| i.max_count)) else {
+                event.player.action_bar("Cannot sort without changing reserved slots or exceeding capacity.");
+                return;
+            };
+            bag.items = sorted;
+        }
+        MEMORY_COMPONENTS if memory => {
+            bag.settings.ignore_components = !bag.settings.ignore_components;
+            if !bag.settings.ignore_components {
+                for (&index, template) in &mut bag.settings.memory {
+                    if let Some(raw) = bag.items.get(index).and_then(|s| s.as_deref()).and_then(filters::ghost) { *template = raw; }
+                }
+            }
+        }
+        tag if memory && (MEMORY_TOGGLE..MEMORY_TOGGLE+PAGE_SIZE as u64).contains(&tag) => {
+            let index = usize::from(page) * PAGE_SIZE + (tag-MEMORY_TOGGLE) as usize;
+            let Some(raw) = bag.items.get(index) else { return; };
+            if !bag.settings.select(index, raw.as_deref()) { return; }
+            event.player.action_bar(if bag.settings.memory.contains_key(&index) { "Memory slot selected" } else { "Memory slot cleared" });
+        }
+        tag if !memory && (NOSORT_TOGGLE..NOSORT_TOGGLE+PAGE_SIZE as u64).contains(&tag) => {
+            let index = usize::from(page) * PAGE_SIZE + (tag-NOSORT_TOGGLE) as usize;
+            if index >= bag.items.len() { return; }
+            bag.settings.toggle_no_sort(index);
+            event.player.action_bar(if bag.settings.no_sort.contains(&index) { "Slot excluded from sorting" } else { "Slot included in sorting" });
+        }
+        _ => return,
+    }
+    if write(event.world, &store) {
+        queue(event.world, ctx.owner, OpenRequest::From { context: ctx, destination: Destination::Page(ctx.page) });
+    }
+}
+
 fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
     let (Some(host), Some(&kind)) = (HOST.get(), KIND.get()) else {
         return;
     };
-    let cursor = if (GHOST..GHOST + 16).contains(&event.tag) {
+    let cursor = if (GHOST..GHOST + 16).contains(&event.tag) || event.tag == FILTER_TAG_ADD {
         let Some(cursor) = host.cursor.get(&event.player, kind, ctx.menu) else {
             return;
         };
@@ -1669,6 +1783,24 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
         FILTER_DAMAGE if advanced && kind != Kind::Refill => filter.durability = !filter.durability,
         FILTER_COMPONENTS if advanced && kind != Kind::Refill => {
             filter.components = !filter.components
+        }
+        FILTER_TAG_ADD if advanced && kind != Kind::Refill && filter.primary == Primary::Tags => {
+            let Some(id) = cursor.as_deref().and_then(item_id) else { return; };
+            let Some(tags) = host.tags.memberships("item", &id) else { return; };
+            let Some(tag) = tags.into_iter().find(|t| !filter.tags.contains(t)) else {
+                event.player.action_bar("No additional tags on held item.");
+                return;
+            };
+            event.player.action_bar(&format!("Added filter tag #{tag}"));
+            filter.tags.push(tag);
+        }
+        FILTER_TAG_REMOVE if advanced && kind != Kind::Refill && filter.primary == Primary::Tags => {
+            let Some(tag) = filter.tags.pop() else { return; };
+            event.player.action_bar(&format!("Removed filter tag #{tag}"));
+        }
+        FILTER_ANY_TAG if advanced && kind != Kind::Refill && filter.primary == Primary::Tags => {
+            filter.any_tag = !filter.any_tag;
+            event.player.action_bar(if filter.any_tag { "Match any selected tag" } else { "Match all selected tags" });
         }
         FILTER_BLOCK_PICK if advanced && kind == Kind::Refill => {
             filter.block_pick = !filter.block_pick
@@ -1923,12 +2055,14 @@ impl Mod for Backpacks {
         let cursor = inventory_menu::require_cursor()?;
         let stacks = moddedmc_api::stacks::require()?;
         stacks.require_extension(moddedmc_api::stacks::StacksExtension::Match)?;
+        let tags = moddedmc_api::tags::require()?;
         let _ = HOST.set(Host {
             entities,
             mobs,
             menus,
             cursor,
             stacks,
+            tags,
             saved: saved_data::require()?,
         });
         Ok(())

@@ -1,0 +1,113 @@
+//! Bag-local memory and no-sort settings. Missing fields migrate old records.
+use super::{Stack, filters, item_id, stack_count, stack_fields, Value};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(super) struct Settings {
+    pub memory: BTreeMap<usize, Vec<u8>>,
+    pub no_sort: BTreeSet<usize>,
+    pub ignore_components: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self { memory: BTreeMap::new(), no_sort: BTreeSet::new(), ignore_components: true }
+    }
+}
+
+impl Settings {
+    pub fn accepts(&self, slot: usize, raw: &[u8], native: &impl filters::Native) -> bool {
+        self.memory.get(&slot).is_none_or(|template| self.matches(template, raw, native))
+    }
+    pub fn matches(&self, template: &[u8], raw: &[u8], native: &impl filters::Native) -> bool {
+        item_id(template).is_some_and(|id| Some(id) == item_id(raw))
+            && (self.ignore_components || native.components(template, raw, true, true) == Some(true))
+    }
+    pub fn select(&mut self, slot: usize, raw: Option<&[u8]>) -> bool {
+        if self.memory.remove(&slot).is_some() { return true; }
+        let Some(template) = raw.and_then(filters::ghost) else { return false; };
+        self.memory.insert(slot, template);
+        true
+    }
+    pub fn toggle_no_sort(&mut self, slot: usize) {
+        if !self.no_sort.remove(&slot) { self.no_sort.insert(slot); }
+    }
+    /// Exact count sort (InventorySorter.BY_COUNT), preserving every byte of
+    /// component data. Plan the complete inventory before replacing anything.
+    /// A native capacity failure or an impossible memory layout rejects the sort.
+    pub fn sort_count(&self, slots: &[Stack], native: &impl filters::Native,
+        max: impl Fn(&[u8]) -> Option<u32>) -> Option<Vec<Stack>> {
+        let mut result = vec![None; slots.len()];
+        let mut groups: Vec<(Vec<u8>, u32, u32)> = Vec::new();
+        for (index, slot) in slots.iter().enumerate() {
+            if self.no_sort.contains(&index) {
+                result[index] = slot.clone();
+                continue;
+            }
+            let Some(raw) = slot else { continue; };
+            let count = u32::try_from(stack_count(raw)?).ok()?;
+            let limit = max(raw)?;
+            if limit == 0 || count > limit { return None; }
+            let template = filters::ghost(raw)?;
+            if let Some((_, total, old_limit)) = groups.iter_mut().find(|(s, _, _)| {
+                super::same_stack(&Some(s.clone()), &Some(template.clone()))
+            }) {
+                if *old_limit != limit { return None; }
+                *total = total.checked_add(count)?;
+            } else {
+                groups.push((template, count, limit));
+            }
+        }
+        groups.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| item_id(&a.0).cmp(&item_id(&b.0))));
+        fn fill(slot: &mut Stack, group: &mut (Vec<u8>, u32, u32)) -> Option<()> {
+            let n = group.1.min(group.2);
+            let mut fields = stack_fields(&group.0)?;
+            fields.insert("count".into(), Value::Int(i32::try_from(n).ok()?));
+            *slot = Some(fastnbt::to_bytes(&fields).ok()?);
+            group.1 -= n;
+            Some(())
+        }
+        for (index, slot) in result.iter_mut().enumerate() {
+            if self.no_sort.contains(&index) || !self.memory.contains_key(&index) { continue; }
+            if let Some(group) = groups.iter_mut().find(|(raw, n, _)| *n > 0 && self.accepts(index, raw, native)) {
+                fill(slot, group)?;
+            }
+        }
+        for (index, slot) in result.iter_mut().enumerate() {
+            if self.no_sort.contains(&index) || self.memory.contains_key(&index) { continue; }
+            if let Some(group) = groups.iter_mut().find(|(_, n, _)| *n > 0) {
+                fill(slot, group)?;
+            }
+        }
+        groups.iter().all(|(_, n, _)| *n == 0).then_some(result)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    struct Native;
+    impl filters::Native for Native {
+        fn components(&self, a: &[u8], b: &[u8], _: bool, _: bool) -> Option<bool> {
+            Some(super::super::same_stack(&filters::ghost(a), &filters::ghost(b)))
+        }
+        fn tag(&self, _: &[u8], _: &str) -> Option<bool> { Some(false) }
+    }
+    #[test]
+    fn memory_and_no_sort_survive_reload_and_sort_preserves_counts() {
+        let diamond = super::super::marker("minecraft:diamond").unwrap();
+        let stone = super::super::marker("minecraft:stone").unwrap();
+        let mut settings = Settings::default();
+        assert!(settings.select(3, Some(&diamond)));
+        settings.toggle_no_sort(1);
+        let settings: Settings = serde_json::from_slice(&serde_json::to_vec(&settings).unwrap()).unwrap();
+        assert!(!settings.accepts(3, &stone, &Native));
+        let before = vec![Some(diamond.clone()), Some(stone.clone()), Some(diamond), None];
+        let after = settings.sort_count(&before, &Native, |_| Some(64)).unwrap();
+        assert_eq!(after[1], Some(stone));
+        assert_eq!(stack_count(after[3].as_deref().unwrap()), Some(2));
+        assert!(after[0].is_none() && after[2].is_none());
+    }
+}

@@ -214,7 +214,7 @@ impl Filter {
         &self,
         raw: &[u8],
         storage: &[Stack],
-        memory: &[Stack],
+        memory: &super::settings::Settings,
         native: &impl Native,
     ) -> Option<bool> {
         ghost(raw)?;
@@ -224,8 +224,8 @@ impl Filter {
                     return Some(true);
                 }
             }
-            for template in memory.iter().flatten() {
-                if item_id(template)? == item_id(raw)? {
+            for template in memory.memory.values() {
+                if memory.matches(template, raw, native) {
                     return Some(true);
                 }
             }
@@ -279,7 +279,7 @@ pub(super) fn io_allowed(
     raw: &[u8],
     input: bool,
     storage: &[Stack],
-    memory: &[Stack],
+    memory: &super::settings::Settings,
     native: &impl Native,
 ) -> bool {
     let mut filters = Vec::new();
