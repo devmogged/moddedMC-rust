@@ -2802,6 +2802,36 @@ pub struct MobHealthV1 {
     pub set_death_animation_ticks: unsafe extern "C" fn(entity: EntityRef, ticks: u8) -> bool,
 }
 
+pub const MOB_LIFECYCLE: &str = "moddedmc:mob_lifecycle";
+
+/// Carrier features that a registered mob can suppress independently of its goals.
+pub mod carrier_behavior {
+    pub const EGG_LAYING: u8 = 1;
+    pub const FLUTTER: u8 = 2;
+    pub const CURL: u8 = 4;
+    pub const ALL: u8 = EGG_LAYING | FLUTTER | CURL;
+}
+
+pub type MobTickFn = unsafe extern "C" fn(WorldRef, EntityRef);
+/// Return true to use the supplied movement input in standard native travel.
+pub type MobTravelFn = unsafe extern "C" fn(WorldRef, EntityRef, *mut Vec3) -> bool;
+
+#[repr(C)]
+pub struct MobLifecycleV1 {
+    pub size: usize,
+    pub configure: unsafe extern "C" fn(
+        reg: Reg,
+        kind: Str,
+        suppress: u8,
+        tick: Option<MobTickFn>,
+        travel: Option<MobTravelFn>,
+    ) -> i32,
+    pub age: unsafe extern "C" fn(entity: EntityRef, out: *mut i32) -> bool,
+    pub name: unsafe extern "C" fn(entity: EntityRef, out: Sink) -> bool,
+    pub attribute_base:
+        unsafe extern "C" fn(entity: EntityRef, attribute: Str, out: *mut f64) -> bool,
+}
+
 /// Vanilla `Input` bits, as the client sends them.
 pub const PLAYER_INPUT_FORWARD: i32 = 1;
 pub const PLAYER_INPUT_BACKWARD: i32 = 2;
