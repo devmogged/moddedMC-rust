@@ -104,6 +104,9 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   collision and restart. Check the partial/full charge range and short-charge
   cancellation; the released bow animation needs host support (#418).
   Damage, per-hand selection and entity collision parity remain pending.
+  Put a package in water and a waterlogged block; check the package disappears
+  and its original contents drop once. The release's pop particles/sound
+  and spawn-egg behavior remain pending.
 
 - Put a hopper below a Packager and a chute below a Re-Packager. Expect the
   finished package to transfer intact only after the outward animation, with

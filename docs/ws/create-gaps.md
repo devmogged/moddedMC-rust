@@ -102,7 +102,7 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   placement debits the hand, an occupied selected slot prevents pickup,
   the loaded actor/display reappear after restart, and exact package contents
   return once to the selected slot. The actor is not yet a full living package:
-  dropped item conversion, damage, water destruction, stacking collision,
+  dropped item conversion, damage, stacking collision,
   per-hand pickup, spawn-egg opening, transport centering and real-client
   visual parity remain. The actor/player transaction is not crash-atomic.
   Charged throwing uses the release's charge curve, 0.1 cutoff and initial
@@ -113,6 +113,13 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   was retrieved after restart. The host uses the generic eating animation
   and a 65,535-tick timer, not the released bow animation and 72,000 ticks.
   Host hand, damage, dropped-item and animation parity is tracked in #418.
+  Water contact transitions a physical package to a persistent pending spill
+  and emits each complete stack once, compensating on rejected spawns.
+  `create-logistics-package-water.txt` passed on SHA-256
+  `DF6387C81D326F060D6328B5C58A5B7164EEFAF413677C8D9C998C58F611E385`:
+  the carrier/display vanished, two item entities survived restart, and the
+  player collected exactly 17 diamonds and 11 emeralds. Waterlogged-block
+  and spawn-egg cases still need acceptance; spill is not crash-atomic.
 - First implementation slice: 36 Packager/Re-Packager block states, package payloads,
   address matching, redstone packaging, manual intake and pickup, fragmented order
   reassembly and persisted output queue. Unit-verified; fresh server and restart

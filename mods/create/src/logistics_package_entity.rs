@@ -1,9 +1,9 @@
 //! Persistent package carriers. The host supplies a stock interaction hitbox;
 //! the package itself is a transient item display recreated on chunk load.
-use crate::{DISPLAYS, ENTITIES, logistics_package as package, logistics_stock};
+use crate::{DISPLAYS, ENTITIES, STACKS, logistics_package as package, logistics_stock};
 use fastnbt::Value;
 use moddedmc_api::{
-    InterfaceUnavailable, RegistrationError, Registry,
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::{EntityChange, SET_MOTION},
     content::World,
     entities::{self, EntitiesExtension},
@@ -38,6 +38,8 @@ struct Data {
     box_item: Option<Value>,
     #[serde(rename = "Launch", default, skip_serializing_if = "Option::is_none")]
     launch: Option<[f64; 3]>,
+    #[serde(rename = "Spill", default, skip_serializing_if = "Vec::is_empty")]
+    spill: Vec<Value>,
 }
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
@@ -145,6 +147,7 @@ fn spawn(world: World<'_>, item: Value, point: [f64; 3], launch: Option<[f64; 3]
         fastnbt::to_bytes(&Data {
             box_item: Some(item),
             launch,
+            spill: Vec::new(),
         }),
     ) else {
         return false;
@@ -280,6 +283,7 @@ fn pickup(event: &Event<'_>, old: &[u8], item: &Value) -> bool {
         fastnbt::to_bytes(&Data {
             box_item: None,
             launch: None,
+            spill: Vec::new(),
         }),
     ) else {
         return false;
@@ -334,6 +338,9 @@ fn event(event: Event<'_>) -> bool {
     let Ok(mut data) = fastnbt::from_bytes::<Data>(&bytes) else {
         return false;
     };
+    if !data.spill.is_empty() {
+        return event.phase == Phase::Tick && spill(&event, &mut data, &bytes);
+    }
     let Some(item) = data.box_item.as_ref() else {
         event.actor.entity.discard();
         return true;
@@ -344,6 +351,41 @@ fn event(event: Event<'_>) -> bool {
     match event.phase {
         Phase::Used => return pickup(&event, &bytes, item),
         Phase::Tick => {
+            if inside_water(&event) {
+                let Some(contents) = package::contents(item) else {
+                    return false;
+                };
+                let Some(stacks) = STACKS.get() else {
+                    return false;
+                };
+                // Validate every stack before surrendering the sealed box.
+                if !contents.iter().all(|item| {
+                    fastnbt::to_bytes(item)
+                        .ok()
+                        .and_then(|bytes| stacks.info(&bytes))
+                        .is_some_and(|info| info.count > 0 && info.count <= info.max_count)
+                }) {
+                    return false;
+                }
+                let pending = contents.into_iter().cloned().collect();
+                let mut next = Data {
+                    box_item: None,
+                    launch: None,
+                    spill: pending,
+                };
+                let Ok(saved) = fastnbt::to_bytes(&next) else {
+                    return false;
+                };
+                if !event.actor.set_data(&saved) {
+                    return false;
+                }
+                remove_visual(&event);
+                if next.spill.is_empty() {
+                    event.actor.entity.discard();
+                    return true;
+                }
+                return spill(&event, &mut next, &saved);
+            }
             let initial = data.launch.take();
             if initial.is_some()
                 && !fastnbt::to_bytes(&data).is_ok_and(|bytes| event.actor.set_data(&bytes))
@@ -367,6 +409,60 @@ fn event(event: Event<'_>) -> bool {
     }
     if let Some(view) = event.actor.entity.view() {
         render(&event, item, view.position);
+    }
+    true
+}
+
+fn inside_water(event: &Event<'_>) -> bool {
+    let Some(body) = event.actor.entity.body() else {
+        return false;
+    };
+    let min = body.min.map(|v| v.floor() as i32);
+    let max = body.max.map(|v| (v - 1e-6).floor() as i32);
+    for x in min[0]..=max[0] {
+        for y in min[1]..=max[1] {
+            for z in min[2]..=max[2] {
+                if matches!(
+                    event.world.fluid_id(Pos { x, y, z }).as_deref(),
+                    Some("minecraft:water" | "minecraft:flowing_water")
+                ) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+/// The pending contents stay in the persistent actor until each exact stack
+/// has been emitted. On spawn rejection restore the preimage and retry later.
+/// This is serial compensation, not a durable entity/chunk transaction.
+fn spill(event: &Event<'_>, data: &mut Data, before: &[u8]) -> bool {
+    let (Some(stacks), Some(view)) = (STACKS.get(), event.actor.entity.view()) else {
+        return false;
+    };
+    let Some(item) = data.spill.first() else {
+        return false;
+    };
+    let Ok(bytes) = fastnbt::to_bytes(item) else {
+        return false;
+    };
+    data.spill.remove(0);
+    let Ok(saved) = fastnbt::to_bytes(data) else {
+        return false;
+    };
+    if !event.actor.set_data(&saved) {
+        return false;
+    }
+    if stacks
+        .spawn(event.world, view.position, [0.; 3], &bytes)
+        .is_none()
+    {
+        let _ = event.actor.set_data(before);
+        return false;
+    }
+    if data.spill.is_empty() {
+        event.actor.entity.discard();
     }
     true
 }
