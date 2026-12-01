@@ -474,6 +474,13 @@ The item id and target reference live for the call. The SDK requires
 for its bound arrows. The projectile saves its ammunition stack and pickup
 rules with the chunk.
 
+The appended `bind_post_hit(reg, item, callback)` field adds contextual effects
+after the existing successful-hit callback. The callback receives the target,
+the arrow's unscaled base damage and the target's native underwater breathing
+ability. The host applies the returned active blocking item wear to players
+and any positive finite bonus as ordinary arrow damage with the actual
+projectile and its owner, retaining vanilla invulnerability handling.
+
 ## Worn and held equipment (`moddedmc:equipment` v1)
 
 The hook calls stage a hook for an item this mod registered. Each item takes at

@@ -173,7 +173,7 @@ const SPECIES: &[Species] = &[
 pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(WorldExtension::DescribeState)?;
     mobs::require_fish_buckets()?;
-    items::require_arrow_ammo()?;
+    items::require_arrow_ammo()?.require_post_hit()?;
     items::require_defaults()?;
     effects::require()?.require_custom_effects()?;
     entities::require()?.require_extension(EntitiesExtension::PlayerFlight)?;
@@ -330,12 +330,42 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         0.99_f32 as f64,
         arrow_hurt,
     )?;
+    items::require_arrow_ammo()
+        .map_err(missing)?
+        .bind_post_hit(reg, "alexsmobs:shark_tooth_arrow", shark_tooth_post_hit)?;
     Ok(())
 }
 
-// shortcut: source-aware bonus damage and shield damage need an arrow
-// callback with the actual projectile, shooter and native blocking context.
 fn arrow_hurt(_: &str, _: Entity<'_>) {}
+
+fn shark_tooth_post_hit(
+    _: &str,
+    target: Entity<'_>,
+    base_damage: f64,
+    breathes_underwater: bool,
+) -> moddedmc_api::abi::ArrowPostHit {
+    let kind = mobs::require()
+        .ok()
+        .and_then(|m| m.kind(target))
+        .unwrap_or_else(|| target.type_id());
+    let (aquatic, undead) = tags::require().ok().map_or((false, false), |tags| {
+        (
+            tags.contains("entity_type", "minecraft:aquatic", kind),
+            tags.contains("entity_type", "minecraft:undead", kind),
+        )
+    });
+    let bonus = matches!(kind, ORCA | SHARK | LOBSTER | "minecraft:drowned")
+        || aquatic
+        || (!undead && breathes_underwater && !matches!(kind, SUNBIRD | ENDERGRADE));
+    moddedmc_api::abi::ArrowPostHit {
+        bonus_damage: if bonus { 7.0 } else { 0.0 },
+        blocking_item_damage: if base_damage >= 3.0 {
+            (base_damage.floor() as u32).saturating_add(1)
+        } else {
+            0
+        },
+    }
+}
 
 fn might(_: World<'_>, _: Entity<'_>, _: EffectInstance) -> bool {
     true

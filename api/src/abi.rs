@@ -2775,6 +2775,21 @@ pub const ARROW_AMMO: &str = "moddedmc:arrow_ammo";
 /// A living target was successfully damaged by this arrow. The target is borrowed for the call.
 pub type ArrowHurtFn = unsafe extern "C" fn(item: Str, target: EntityRef);
 
+/// Additional effects after a successful native arrow hit.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ArrowPostHit {
+    pub bonus_damage: f32,
+    pub blocking_item_damage: u32,
+}
+
+pub type ArrowPostHitFn = unsafe extern "C" fn(
+    item: Str,
+    target: EntityRef,
+    base_damage: f64,
+    breathes_underwater: bool,
+) -> ArrowPostHit;
+
 #[repr(C)]
 pub struct ArrowAmmoV1 {
     pub size: usize,
@@ -2786,6 +2801,8 @@ pub struct ArrowAmmoV1 {
         water_inertia: f64,
         after_hurt: ArrowHurtFn,
     ) -> i32,
+    /// Optional contextual effects, applied with the native projectile and owner.
+    pub bind_post_hit: unsafe extern "C" fn(Reg, Str, ArrowPostHitFn) -> i32,
 }
 
 pub const MOB_HEALTH: &str = "moddedmc:mob_health";
