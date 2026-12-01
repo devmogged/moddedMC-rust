@@ -840,6 +840,8 @@ value-box appearance and feedback sounds remain client checks.
 
 ## Lootr 1.25.42.124 (#36; pending graphical client)
 
+- With default configuration and then `power_comparators=false`, place each supported Lootr chest or barrel against a comparator. Confirm strength one or zero respectively and observe the comparator lamp and dust after reopening and restarting. Protocol scenarios verify the seven output values with a neighbor update; visual feedback remains unchecked.
+
 - As an operator, run `/lootr cclear <player>` while that player holds a stack on the cursor in a private chest. Confirm the old screen closes, the cursor stack returns once, and reopening both cleared chests yields fresh claims while another player's stored inventory remains unchanged. The two-shard protocol scenario verifies cursor return and restart; inspect actual screen closure and cursor correction in the official client.
 
 - Repeat the private chest slot throw and outside-window cursor throw using two survival clients and two separately marked items. Verify the actual stack names, cursor correction, dropped item model, pickup and empty private view of the second player. The Lootr-specific protocol regression covers both injected crash boundaries and exact counts/components across a second player's pickup and restart; graphical behavior still needs an official client.

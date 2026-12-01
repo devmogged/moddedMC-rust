@@ -140,6 +140,7 @@ impl Variant {
 pub(crate) fn register(
     content: Content,
     registry: &mut Registry<'_>,
+    power_comparators: bool,
 ) -> Result<(), RegistrationError> {
     for variant in VARIANTS {
         let properties: Vec<_> = variant
@@ -197,7 +198,11 @@ pub(crate) fn register(
         // Java's default powerComparators=true yields strength one irrespective
         // of inventory contents. Trapped direct/weak power is a separate hook.
         for properties in &properties {
-            content.set_comparator_output(registry, &format!("{}[{properties}]", variant.id), 1)?;
+            content.set_comparator_output(
+                registry,
+                &format!("{}[{properties}]", variant.id),
+                u8::from(power_comparators),
+            )?;
         }
     }
     Ok(())
