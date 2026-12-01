@@ -233,6 +233,14 @@ pub(crate) fn damage_allowed(_: World<'_>, mob: Entity<'_>, damage: &str, _: f32
     match kind {
         Some(ROADRUNNER) => !roadrunner_immune(damage),
         Some(super::jerboa::JERBOA) => damage != "minecraft:fall",
+        Some(super::pack6a::SUNBIRD) => !matches!(
+            damage,
+            "minecraft:fall"
+                | "minecraft:in_fire"
+                | "minecraft:on_fire"
+                | "minecraft:lava"
+                | "minecraft:hot_floor"
+        ),
         _ => true,
     }
 }

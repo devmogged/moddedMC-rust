@@ -95,13 +95,21 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         &bytes,
     )?;
     let ai = mob_ai::require().map_err(missing)?;
-    for kind in [super::GAZELLE, super::desert::ROADRUNNER] {
+    for kind in [
+        super::GAZELLE,
+        super::desert::ROADRUNNER,
+        super::pack6a::ENDERGRADE,
+    ] {
         ai.add_goal(
             reg,
             &Goal {
                 kind,
                 key: TEMPT,
-                priority: 4,
+                priority: if kind == super::pack6a::ENDERGRADE {
+                    3
+                } else {
+                    4
+                },
                 controls: goal_control::MOVE | goal_control::LOOK,
             },
         )?;
@@ -113,6 +121,7 @@ fn food_tag(kind: &str) -> Option<&'static str> {
     match kind {
         super::GAZELLE => Some("alexsmobs:gazelle_breedables"),
         super::desert::ROADRUNNER => Some("alexsmobs:roadrunner_breedables"),
+        super::pack6a::ENDERGRADE => Some("alexsmobs:endergrade_breedables"),
         _ => None,
     }
 }

@@ -6,6 +6,7 @@ mod food;
 mod jerboa;
 mod pack6_food;
 mod pack6_ingredients;
+mod pack6a;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     commands::{self, Argument, Node},
@@ -374,6 +375,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
+    if pack6a::is_species(check.kind) {
+        return pack6a::spawn_rule(world, check);
+    }
     if check.kind == jerboa::JERBOA {
         return jerboa::spawn_rule(world, check);
     }
@@ -410,6 +414,7 @@ impl Mod for AlexsMobs {
         commands::require()?;
         desert::require()?;
         jerboa::require()?;
+        pack6a::require()?;
         Ok(())
     }
 
@@ -470,6 +475,7 @@ impl Mod for AlexsMobs {
         ai.on_goal(goal)?;
         desert::register(reg)?;
         jerboa::register(reg)?;
+        pack6a::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
         pack6_food::register(reg)?;
