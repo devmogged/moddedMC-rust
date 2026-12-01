@@ -124,7 +124,7 @@ pub enum ReplayError {
 
 impl Transfer {
     pub fn encode(&self) -> Option<Vec<u8>> {
-        if !(2..=MAX_PARTICIPANTS).contains(&self.edits.len()) {
+        if !(1..=MAX_PARTICIPANTS).contains(&self.edits.len()) {
             return None;
         }
         let mut seen = HashSet::new();
@@ -178,7 +178,7 @@ impl Transfer {
             return None;
         }
         let list = tag.get_list("edits")?;
-        if !(2..=MAX_PARTICIPANTS).contains(&list.len()) {
+        if !(1..=MAX_PARTICIPANTS).contains(&list.len()) {
             return None;
         }
         let edits = list

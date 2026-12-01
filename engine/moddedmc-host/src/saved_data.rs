@@ -71,7 +71,86 @@ pub struct Transaction {
     pub checkpoint_committed: bool,
 }
 
+#[derive(Clone)]
+pub(crate) struct ExternalCheckpoint {
+    pub path: PathBuf,
+    pub player: Uuid,
+    pub before_order: u64,
+    pub before_nbt: NbtCompound,
+    pub before: Vec<u8>,
+    pub after: Vec<u8>,
+}
+
+thread_local! {
+    static EXTERNAL_CHECKPOINT: std::cell::RefCell<Option<(ExternalCheckpoint, bool)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+pub(crate) fn external_checkpoint() -> Option<(ExternalCheckpoint, bool)> {
+    EXTERNAL_CHECKPOINT.with(|slot| slot.borrow().clone())
+}
+
+pub(crate) fn acknowledge_external_checkpoint() {
+    EXTERNAL_CHECKPOINT.with(|slot| {
+        if let Some((_, committed)) = slot.borrow_mut().as_mut() {
+            *committed = true;
+        }
+    });
+}
+
+struct ExternalScope;
+
+impl Drop for ExternalScope {
+    fn drop(&mut self) {
+        if EXTERNAL_CHECKPOINT.with(|slot| {
+            slot.borrow_mut()
+                .take()
+                .is_some_and(|(_, committed)| committed)
+        }) {
+            fail_stop("external checkpoint unwound after durable commit");
+        }
+    }
+}
+
 impl Transaction {
+    pub fn persist_external(&mut self, persist: impl FnOnce() -> bool) -> bool {
+        if self.committed || self.has_world_drops() || external_checkpoint().is_some() {
+            return false;
+        }
+        if let Some(pending) = &self.checkpoint {
+            let (Some(path), Some(before_nbt)) =
+                (data_path(self.world), pending.before_nbt.clone())
+            else {
+                return false;
+            };
+            let checkpoint = ExternalCheckpoint {
+                path,
+                player: pending.player,
+                before_order: pending.before_order,
+                before_nbt,
+                before: pending.before.clone(),
+                after: pending.after.clone(),
+            };
+            EXTERNAL_CHECKPOINT.with(|slot| *slot.borrow_mut() = Some((checkpoint, false)));
+            let scope = ExternalScope;
+            let success = persist();
+            let committed = EXTERNAL_CHECKPOINT.with(|slot| {
+                slot.borrow_mut()
+                    .take()
+                    .is_some_and(|(_, committed)| committed)
+            });
+            drop(scope);
+            if committed && !success {
+                fail_stop("external callback rejected an already committed checkpoint");
+            }
+            self.checkpoint_committed = committed;
+            self.committed = success;
+        } else {
+            self.committed = !self.checkpoint_required && persist();
+        }
+        self.committed
+    }
+
     pub const fn new(world: WorldRef, owner: &'static str) -> Self {
         Self {
             world,
@@ -653,7 +732,7 @@ fn retire_checkpoint(
     (values.len() <= MAX_KEYS && encoded_size(&values) <= MAX_TOTAL_BYTES).then_some(values)
 }
 
-fn world_save_path(world: &pumpkin_core::world::World) -> PathBuf {
+pub(crate) fn world_save_path(world: &pumpkin_core::world::World) -> PathBuf {
     world
         .level
         .level_folder
@@ -765,7 +844,7 @@ fn crash_at(boundary: &str) {
     }
 }
 
-fn fail_stop(reason: &str) -> ! {
+pub(crate) fn fail_stop(reason: &str) -> ! {
     tracing::error!("moddedmc: durable menu transaction requires restart: {reason}");
     std::process::abort()
 }
@@ -1082,6 +1161,24 @@ mod tests {
             },
             disk,
         )
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn actor_only_decision_round_trips_and_replays_once() {
+        let (mut transfer, mut disk) = transfer_fixture();
+        transfer
+            .edits
+            .retain(|edit| matches!(edit.target, Target::Entity(_)));
+        let edit = &mut transfer.edits[0];
+        edit.after = Some(vec![3]);
+        let encoded = transfer.encode().unwrap();
+        let decoded = Transfer::decode(transfer.id, &encoded).unwrap();
+        decoded.check_preimages(&mut disk).unwrap();
+        decoded.replay(&mut disk).unwrap();
+        decoded.replay(&mut disk).unwrap();
+        assert_eq!(disk.writes, 1);
+        assert_eq!(disk.values.get(&decoded.edits[0].target), Some(&vec![3]));
     }
 
     // Spawned explicitly by the boundary test. A real process abort ensures

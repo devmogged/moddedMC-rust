@@ -1182,8 +1182,11 @@ Version 2 (`native_entity::require_block_transactions()` and
 block entity, using the same position, state, incarnation and complete saved
 NBT guards as `player_item_transaction`. A stale block, actor or player
 preimage rejects the entire transaction. The v1 signature remains available.
-Neither version is a durable journal or unloaded-actor identity ledger. Do not
-use it alone for paid jobs, crash-safe item transfers or spawn-once guarantees.
+The actor-only and actor/player paths flush exact preimages and journal the
+decision before publishing live changes, including the player/cursor image
+of a managed-menu actor commit. These paths reject unavailable saves and
+ambiguous identities. The optional block participant remains an in-memory
+CAS; spawn-once and unloaded-actor ownership are not provided by this interface.
 
 `Actors::require_visual` checks the visual extension. `Actor::show_sleeping`
 attaches a stock mannequin or skeleton to an actor.
