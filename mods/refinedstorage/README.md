@@ -22,7 +22,7 @@ removed.
 The registered blocks include `controller`, `cable`, `disk_drive`,
 `grid`, `crafting_grid`, `pattern_grid`, `autocrafter`, `external_storage`,
 `importer`, `exporter`, `wireless_transmitter`, `autocrafting_monitor`, and four
-`1k`/`4k`/`16k`/`64k` Storage Blocks. Network
+`1k`/`4k`/`16k`/`64k` and Creative Storage Blocks. Network
 discovery uses the live loaded-world graph, caps nodes at 4096, rejects multiple
 controllers, and never silently connects across unloaded chunks. It checks the
 v3.2.1 directional connection strategy at both ends of every edge: operating
@@ -381,7 +381,11 @@ The native Storage Blocks follow `StorageBlockBlockEntity`, but persist
 inside their own block entity in lieu of source UUID-indexed storage repository
 support from the host.
 The exact `ItemStorageVariant` constants are `1k=1024`, `4k=4096`,
-`16k=16384` and `64k=65536`. The source progression JSONs are placed
+`16k=16384` and `64k=65536`. Creative disks and blocks have no finite
+tier capacity (per-resource counts use the saved signed-long representation).
+The native bounded component-record and cartridge NBT limits still apply.
+The Grid aggregates stored counts directly rather than expanding them into
+synthetic stacks. The source progression JSONs are placed
 without rewriting their recipe definitions; the 14 fallback `c:` tags are
 separate additive compatibility resources.
 

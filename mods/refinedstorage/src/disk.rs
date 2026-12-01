@@ -25,6 +25,7 @@ pub enum Tier {
     FourK,
     SixteenK,
     SixtyFourK,
+    Creative,
 }
 
 impl Tier {
@@ -34,6 +35,7 @@ impl Tier {
             "refinedstorage:4k_storage_disk" => Some(Self::FourK),
             "refinedstorage:16k_storage_disk" => Some(Self::SixteenK),
             "refinedstorage:64k_storage_disk" => Some(Self::SixtyFourK),
+            "refinedstorage:creative_storage_disk" => Some(Self::Creative),
             _ => None,
         }
     }
@@ -43,6 +45,7 @@ impl Tier {
             Self::FourK => "refinedstorage:4k_storage_disk",
             Self::SixteenK => "refinedstorage:16k_storage_disk",
             Self::SixtyFourK => "refinedstorage:64k_storage_disk",
+            Self::Creative => "refinedstorage:creative_storage_disk",
         }
     }
     pub fn from_block(id: &str) -> Option<Self> {
@@ -51,11 +54,12 @@ impl Tier {
             "refinedstorage:4k_storage_block" => Some(Self::FourK),
             "refinedstorage:16k_storage_block" => Some(Self::SixteenK),
             "refinedstorage:64k_storage_block" => Some(Self::SixtyFourK),
+            "refinedstorage:creative_storage_block" => Some(Self::Creative),
             _ => None,
         }
     }
-    pub fn part(self) -> String {
-        format!("refinedstorage:{}_storage_part", self.name())
+    pub fn part(self) -> Option<String> {
+        (self != Self::Creative).then(|| format!("refinedstorage:{}_storage_part", self.name()))
     }
     fn name(self) -> &'static str {
         match self {
@@ -63,6 +67,7 @@ impl Tier {
             Self::FourK => "4k",
             Self::SixteenK => "16k",
             Self::SixtyFourK => "64k",
+            Self::Creative => "creative",
         }
     }
     fn from_name(name: &str) -> Option<Self> {
@@ -71,6 +76,7 @@ impl Tier {
             "4k" => Some(Self::FourK),
             "16k" => Some(Self::SixteenK),
             "64k" => Some(Self::SixtyFourK),
+            "creative" => Some(Self::Creative),
             _ => None,
         }
     }
@@ -80,6 +86,15 @@ impl Tier {
             Self::FourK => 4096,
             Self::SixteenK => 16384,
             Self::SixtyFourK => 65536,
+            Self::Creative => u64::MAX,
+        }
+    }
+
+    pub fn capacity_label(self) -> String {
+        if self == Self::Creative {
+            "Unlimited".into()
+        } else {
+            self.capacity().to_string()
         }
     }
 }
@@ -118,7 +133,11 @@ impl Disk {
             .fold(0u64, |acc, entry| acc.saturating_add(entry.count))
     }
     pub fn remaining(&self) -> u64 {
-        self.tier.capacity().saturating_sub(self.used())
+        if self.tier == Tier::Creative {
+            u64::MAX
+        } else {
+            self.tier.capacity().saturating_sub(self.used())
+        }
     }
     pub(crate) fn validate(&self) -> bool {
         self.items.len() <= MAX_TYPES
@@ -126,6 +145,7 @@ impl Disk {
             && self.used() <= self.tier.capacity()
             && self.items.iter().all(|entry| {
                 entry.count > 0
+                    && entry.count <= i64::MAX as u64
                     && entry.sample.count == 1
                     && Tier::from_item(&entry.sample.id).is_none()
             } /* storage disks cannot nest */)
@@ -134,11 +154,16 @@ impl Disk {
         if Tier::from_item(&item.id).is_some() {
             return 0;
         }
-        let accepted = amount.min(self.remaining().min(u64::from(u32::MAX)) as u32);
+        let mut accepted = amount.min(self.remaining().min(u64::from(u32::MAX)) as u32);
         if accepted == 0 {
             return 0;
         }
         if let Some(record) = self.items.iter_mut().find(|r| r.sample.same_item(item)) {
+            accepted = accepted.min(
+                (i64::MAX as u64)
+                    .saturating_sub(record.count)
+                    .min(u64::from(u32::MAX)) as u32,
+            );
             record.count += u64::from(accepted);
         } else {
             if self.items.len() >= MAX_TYPES {
@@ -346,14 +371,14 @@ impl Drive {
             .iter()
             .filter_map(Option::as_ref)
             .map(|d| d.tier.capacity())
-            .sum()
+            .fold(0u64, u64::saturating_add)
     }
     pub fn used(&self) -> u64 {
         self.disks
             .iter()
             .filter_map(Option::as_ref)
             .map(Disk::used)
-            .sum()
+            .fold(0u64, u64::saturating_add)
     }
     pub fn install(&mut self, disk: Disk) -> bool {
         if !disk.validate() {
@@ -602,6 +627,29 @@ pub fn prepare_block<T>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn creative_storage_has_no_finite_tier_limit_and_preserves_signed_counts() {
+        let item = Stack::of("minecraft:diamond").unwrap();
+        let mut disk = Disk::empty(Tier::Creative);
+        assert_eq!(disk.insert(&item, 100_000_000), 100_000_000);
+        assert_eq!(disk.used(), 100_000_000);
+        let raw = cartridge_item(&disk).unwrap();
+        let mut restored = load_cartridge(&Stack::parse(&raw).unwrap()).unwrap();
+        assert_eq!(restored.tier, Tier::Creative);
+        assert_eq!(restored.withdraw(&item, 64), 64);
+        assert_eq!(restored.used(), 99_999_936);
+        assert!(Tier::Creative.part().is_none());
+        restored.items[0].count = i64::MAX as u64 - 1;
+        assert_eq!(restored.insert(&item, 10), 1);
+        assert_eq!(restored.insert(&item, 1), 0);
+        assert!(restored.validate());
+        let mut drive = Drive::default();
+        assert!(drive.install(restored.clone()));
+        assert!(drive.install(restored));
+        assert_eq!(drive.capacity(), u64::MAX);
+        assert_eq!(drive.used(), 2 * i64::MAX as u64);
+    }
 
     #[test]
     fn tracked_player_history_survives_empty_disk_and_cartridge_roundtrip() {

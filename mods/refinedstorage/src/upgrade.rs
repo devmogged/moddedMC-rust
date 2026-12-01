@@ -98,7 +98,7 @@ pub fn finish(finish: &Finish<'_>) -> Option<Finished> {
         }
     };
     let part = fastnbt::to_bytes(&HashMap::from([
-        ("id".to_owned(), Value::String(tier.part())),
+        ("id".to_owned(), Value::String(tier.part()?)),
         ("count".to_owned(), Value::Int(1)),
     ]))
     .ok()?;
