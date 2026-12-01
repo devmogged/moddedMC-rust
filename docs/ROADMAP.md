@@ -64,9 +64,26 @@ First ports, in order: Create core (kinetics, contraptions, fluids, trains), Sai
 ## How we work
 
 - Read this file, [BACKLOG.md](BACKLOG.md) and [ARCHITECTURE.md](ARCHITECTURE.md) first.
-- Take a task in BACKLOG.md by putting your name and branch on it. One task per branch.
+- Take the first unclaimed job in the BACKLOG.md Next list; claim it on its GitHub issue with your worker label and branch. One task per branch.
 - Vanilla behavior comes from the decompiled 26.3 server, never memory or the wiki. Mod behavior comes from the mod's own source (or decompiled jar if there is none).
 - Every gameplay change gets a harness scenario. Every performance claim gets before and after numbers on the same machine.
 - Run fmt, clippy and tests locally before pushing. Commit messages: conventional commits with a scope, subject line only.
 - Never commit restricted assets to a public repo.
 - The work does not stop at milestones. When a task is done, take the next one.
+
+
+## After the ports - planned, not started
+
+The optimisation phase starts only after the whole BUJA pack is playable and
+correct, including the combined scenario and owner client checks. Measure
+first: F5 Pi bench, then E11 worldgen speed, C3/C4/C7 network, then W1-W6
+storage and RAM. Record same-machine before/after MSPT, RSS, disk and traffic,
+and verify unchanged behavior with the differential harness.
+
+Use one engine binary with performance profiles. Optimisations that preserve
+vanilla behavior are always on. Gameplay-changing options (TNT handling,
+entity caps, alternate redstone algorithms, tick budgets that throttle a
+lagging area, contraption limits) are configurable, grouped into **vanilla**
+(default; lag machines and update-order tricks keep working) and
+**performance** presets. Mod-specific limits belong in each mod's own
+configuration, not hard-coded engine policy.
