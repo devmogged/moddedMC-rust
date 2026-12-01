@@ -183,8 +183,8 @@ impl Member {
         }
     }
 
-    fn in_reach(self, distance_sq: f64, width: f64) -> bool {
-        distance_sq <= (self.width() * 0.5 + width * 0.5 + self.melee().0).powi(2)
+    fn in_reach(self, distance_sq: f64, width: f64, target_width: f64) -> bool {
+        distance_sq <= (width * 0.5 + target_width * 0.5 + self.melee().0).powi(2)
     }
 }
 
@@ -496,20 +496,17 @@ fn move_direct(world: World<'_>, mob: Entity<'_>, view: EntityView, at: [f64; 3]
     });
 }
 
-fn nearby(world: World<'_>, mob: Entity<'_>, member: Member, radius: f64) -> Vec<i32> {
-    let (Some(entities), Some(view)) = (ENTITIES.get(), mob.view()) else {
+fn attack_bounds(body: EntityBody, radius: f64) -> ([f64; 3], [f64; 3]) {
+    (body.min.map(|v| v - radius), body.max.map(|v| v + radius))
+}
+
+fn nearby(world: World<'_>, mob: Entity<'_>, body: EntityBody, radius: f64) -> Vec<i32> {
+    let Some(entities) = ENTITIES.get() else {
         return vec![];
     };
-    let center = add(view.position, [0.0, member.width() * 0.5, 0.0]);
-    let extent = member.width() * 0.5 + radius;
+    let (min, max) = attack_bounds(body, radius);
     entities
-        .entities_matching(
-            world,
-            center.map(|v| v - extent),
-            center.map(|v| v + extent),
-            mob.id(),
-            0,
-        )
+        .entities_matching(world, min, max, mob.id(), 0)
         .into_iter()
         .filter(|&id| victim(world, mob, id).is_some())
         .collect()
@@ -700,10 +697,12 @@ fn tick_fight(
     now: u64,
     f: &mut Fight,
 ) {
-    let Some(ai) = MOB_AI.get() else { return };
+    let (Some(ai), Some(body)) = (MOB_AI.get(), mob.body()) else {
+        return;
+    };
     let distance_sq = length_squared(offset(target.view.position, view.position));
-    let in_reach = member.in_reach(distance_sq, target.width);
-    let center = add(view.position, [0.0, member.width() * 0.5, 0.0]);
+    let in_reach = member.in_reach(distance_sq, body.max[0] - body.min[0], target.width);
+    let center = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
     if let Some((at, until)) = f.retreat {
         if now < until && length_squared(offset(at, view.position)) >= 2.25 {
             move_direct(world, mob, view, at, member.speed() * 1.1);
@@ -759,7 +758,7 @@ fn tick_fight(
             let (_, impact, interval, damage) = member.melee();
             if now == start + impact {
                 let victims = if member == Member::Whettled {
-                    nearby(world, mob, member, 1.25)
+                    nearby(world, mob, body, 1.25)
                 } else if in_reach {
                     vec![id]
                 } else {
@@ -820,7 +819,7 @@ fn tick_fight(
                 return;
             }
             move_direct(world, mob, view, add(view.position, remaining), 1.5);
-            let hits = nearby(world, mob, member, 0.85);
+            let hits = nearby(world, mob, body, 0.85);
             let hit = hits
                 .iter()
                 .find(|&&v| v == id)
@@ -917,7 +916,7 @@ fn tick_fight(
                 add(view.position, velocity),
                 length_squared(velocity).sqrt(),
             );
-            let hits = nearby(world, mob, member, 0.85);
+            let hits = nearby(world, mob, body, 0.85);
             let hit = hits
                 .iter()
                 .find(|&&v| v == id)
@@ -1203,10 +1202,27 @@ mod tests {
 
     #[test]
     fn released_melee_reach_and_timing() {
-        assert!(Member::Latcher.in_reach(2.425_f64.powi(2), 0.6));
-        assert!(!Member::Latcher.in_reach(2.426_f64.powi(2), 0.6));
+        assert!(Member::Latcher.in_reach(2.425_f64.powi(2), 1.75, 0.6));
+        assert!(!Member::Latcher.in_reach(2.426_f64.powi(2), 1.75, 0.6));
+        assert!(!Member::Latcher.in_reach(2.425_f64.powi(2), 1.0, 0.6));
         assert_eq!(Member::Winged.melee(), (1.75, 5, 16, 1.5));
         assert_eq!(Member::Whettled.melee(), (2.5, 5, 18, 4.0));
+    }
+
+    #[test]
+    fn swarm_area_attacks_inflate_actual_non_cubic_body() {
+        let body = EntityBody {
+            min: [1.0, 5.0, 2.0],
+            max: [2.5, 7.5, 3.5],
+            ..EntityBody::default()
+        };
+        assert_eq!(
+            attack_bounds(body, 1.25),
+            ([-0.25, 3.75, 0.75], [3.75, 8.75, 4.75])
+        );
+        let (min, max) = attack_bounds(body, 0.85);
+        assert!((min[1] - 4.15).abs() < 1e-9);
+        assert!((max[1] - 8.35).abs() < 1e-9);
     }
 
     #[test]
