@@ -3,7 +3,11 @@ use super::{
     Context, HOST, STORE_LOCK, Stack, Store, has_bag, read, single_item_id, stack_fields, write,
 };
 use fastnbt::{ByteArray, Value};
-use moddedmc_api::{content::World, effects::SOUND_RECORDS, entities::Entity};
+use moddedmc_api::{
+    content::World,
+    effects::SOUND_RECORDS,
+    entities::{ENTITY_ALIVE, Entity},
+};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
@@ -60,6 +64,43 @@ pub(super) struct Song {
     pub ticks: u32,
 }
 
+fn inline_song(fields: &HashMap<String, Value>) -> Option<Song> {
+    let sound = match fields.get("sound_event")? {
+        Value::String(id) => id,
+        Value::Compound(event) => match event.get("sound_id")? {
+            Value::String(id) => id,
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let (namespace, path) = sound.split_once(':')?;
+    if namespace.is_empty()
+        || path.is_empty()
+        || !namespace
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-".contains(&b))
+        || !path
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-/".contains(&b))
+    {
+        return None;
+    }
+    let seconds = match fields.get("length_in_seconds")? {
+        Value::Float(value) => f64::from(*value),
+        Value::Double(value) => *value,
+        Value::Int(value) => f64::from(*value),
+        _ => return None,
+    };
+    let ticks = (seconds * 20.0).ceil();
+    if !ticks.is_finite() || ticks <= 0.0 || ticks > f64::from(i32::MAX) {
+        return None;
+    }
+    Some(Song {
+        sound: sound.clone(),
+        ticks: ticks as u32,
+    })
+}
+
 // Vanilla 26.3 jukebox registry durations. The drop-in mod cannot depend on
 // Pumpkin's generated registry. Explicit song overrides take precedence.
 pub(super) fn song(raw: &[u8]) -> Option<Song> {
@@ -72,8 +113,10 @@ pub(super) fn song(raw: &[u8]) -> Option<Song> {
             }
             match components.get("minecraft:jukebox_playable") {
                 Some(Value::String(name)) => name.strip_prefix("minecraft:")?,
-                Some(Value::Compound(value)) => match value.get("song")? {
-                    Value::String(name) => name.strip_prefix("minecraft:")?,
+                Some(Value::Compound(value)) => match value.get("song") {
+                    Some(Value::String(name)) => name.strip_prefix("minecraft:")?,
+                    Some(Value::Compound(fields)) => return inline_song(fields),
+                    None => return inline_song(value),
                     _ => return None,
                 },
                 Some(_) => return None,
@@ -383,8 +426,7 @@ impl Session {
         let Some(host) = HOST.get() else { return false };
         host.entities
             .with_entity(world, self.context.owner.entity, |entity| {
-                self.context.owner.matches(entity)
-                    && has_bag(entity, self.context.root().0, self.context.root().1)
+                carried_anchor(entity, self.context)
             })
             .unwrap_or(false)
     }
@@ -400,6 +442,16 @@ impl Session {
                 });
         }
     }
+}
+
+// The source ticks inventory backpacks (including the chest slot) by default.
+// A nested backpack uses the containing player's root carrier as its emitter.
+fn carried_anchor(entity: Entity<'_>, context: Context) -> bool {
+    let Some(host) = HOST.get() else { return false };
+    context.owner.matches(entity)
+        && entity.flags() & ENTITY_ALIVE != 0
+        && host.mobs.game_mode(entity) != Some(3)
+        && has_bag(entity, context.root().0, context.root().1)
 }
 
 fn upgrade(store: &mut Store, context: Context) -> Option<&mut Vec<u8>> {
@@ -424,7 +476,15 @@ pub(super) fn transport(
         return false;
     };
     let key = (world.id(), context.bag, slot);
-    if !store.valid_context(context) || !context.owner.matches(entity) {
+    if !store.valid_context(context) || !carried_anchor(entity, context) {
+        return false;
+    }
+    // Saved data is shared across dimensions. The old world's tick must
+    // retire its session before the same upgrade can be started elsewhere.
+    if sessions
+        .keys()
+        .any(|other| other.0 != key.0 && other.1 == key.1 && other.2 == key.2)
+    {
         return false;
     }
     transition(world, context, store, control, now, key, &mut sessions)
@@ -537,7 +597,7 @@ fn transition(
             context.owner.entity,
             &song.sound,
             SOUND_RECORDS,
-            4.0,
+            2.0,
             1.0,
             song.ticks,
             false,
@@ -570,6 +630,15 @@ fn transition(
 
 /// Advance completed tracks and stop removed or inaccessible playback.
 pub(super) fn tick(world: World<'_>, now: u64) {
+    // The source sends its keep-alive every five ticks; still process a track
+    // finishing between those checks on its exact deadline.
+    if !SESSIONS.lock().is_ok_and(|sessions| {
+        sessions.iter().any(|(key, session)| {
+            key.0 == world.id() && (now.is_multiple_of(5) || now >= session.until)
+        })
+    }) {
+        return;
+    }
     let Ok(_guard) = STORE_LOCK.lock() else {
         return;
     };
@@ -656,6 +725,83 @@ mod tests {
         state.discs[3] = marker("minecraft:music_disc_13");
         state.discs[9] = marker("minecraft:music_disc_5");
         (raw, state)
+    }
+
+    #[test]
+    fn custom_inline_record_resolves_its_event_and_duration_and_never_falls_back() {
+        let raw = marker("minecraft:music_disc_cat").unwrap();
+        let mut fields = stack_fields(&raw).unwrap();
+        let inline = |seconds| {
+            Value::Compound(HashMap::from([
+                (
+                    "sound_event".into(),
+                    Value::Compound(HashMap::from([(
+                        "sound_id".into(),
+                        Value::String("test:music.custom".into()),
+                    )])),
+                ),
+                ("length_in_seconds".into(), Value::Float(seconds)),
+            ]))
+        };
+        for (seconds, expected) in [(12.25, Some(245)), (0.0, None), (f32::NAN, None)] {
+            fields.insert(
+                "components".into(),
+                Value::Compound(HashMap::from([(
+                    "minecraft:jukebox_playable".into(),
+                    inline(seconds),
+                )])),
+            );
+            let raw = fastnbt::to_bytes(&fields).unwrap();
+            assert!(accepts_disc(&raw));
+            assert_eq!(
+                song(&raw),
+                expected.map(|ticks| Song {
+                    sound: "test:music.custom".into(),
+                    ticks
+                })
+            );
+        }
+        fields.insert(
+            "components".into(),
+            Value::Compound(HashMap::from([(
+                "!minecraft:jukebox_playable".into(),
+                Value::Compound(HashMap::new()),
+            )])),
+        );
+        let raw = fastnbt::to_bytes(&fields).unwrap();
+        assert!(!accepts_disc(&raw));
+        assert!(song(&raw).is_none());
+    }
+
+    #[test]
+    fn active_session_rejects_replaced_disc_or_stale_playback_flag() {
+        let (_, mut state) = playlist();
+        let track = state.start(0).unwrap();
+        let session = Session {
+            context: Context {
+                bag: 7,
+                owner: super::super::Owner {
+                    entity: 11,
+                    uuid: [1; 16],
+                },
+                tier: 0,
+                page: super::super::JUKEBOX_PAGE,
+                menu: 1,
+                slots: 12,
+                inception: false,
+                parent: None,
+            },
+            song: track,
+            index: 0,
+            until: 100,
+        };
+        assert!(session.matches(&state));
+        let mut slots = state.discs.clone();
+        slots[0] = marker("minecraft:music_disc_stal");
+        assert!(state.replace_discs(&slots));
+        assert!(!session.matches(&state));
+        assert!(state.start(0).is_some());
+        assert!(!session.matches(&state));
     }
 
     #[test]
