@@ -139,6 +139,16 @@ impl Policy {
         found == self.allowlist
     }
     fn change(&self, cell: &mut dyn Cell, item: &Stack, amount: u32, insert: bool) -> Moved {
+        self.change_as(cell, item, amount, insert, None)
+    }
+    fn change_as(
+        &self,
+        cell: &mut dyn Cell,
+        item: &Stack,
+        amount: u32,
+        insert: bool,
+        actor: Option<(&str, u64)>,
+    ) -> Moved {
         if insert {
             if self.access == Access::Extract
                 || !self.allows(item)
@@ -146,7 +156,7 @@ impl Policy {
             {
                 return Moved::default();
             }
-            let stored = cell.insert(item, amount);
+            let stored = cell.change(item, amount, true, actor);
             Moved {
                 accepted: if self.allowlist && self.void_excess {
                     amount
@@ -159,7 +169,7 @@ impl Policy {
             if self.access == Access::Insert {
                 return Moved::default();
             }
-            let taken = cell.withdraw(item, amount);
+            let taken = cell.change(item, amount, false, actor);
             Moved {
                 accepted: taken,
                 stored: taken,
@@ -265,24 +275,51 @@ pub fn update(world: World<'_>, site: Pos, change: impl FnOnce(&mut Policy) -> b
 
 /// A single drive (all its disks) or one built-in storage block.
 pub trait Cell {
-    fn insert(&mut self, item: &Stack, amount: u32) -> u32;
-    fn withdraw(&mut self, item: &Stack, amount: u32) -> u32;
+    fn change(
+        &mut self,
+        item: &Stack,
+        amount: u32,
+        insert: bool,
+        actor: Option<(&str, u64)>,
+    ) -> u32;
 }
 
 impl Cell for disk::Drive {
-    fn insert(&mut self, item: &Stack, amount: u32) -> u32 {
-        self.insert(item, amount)
-    }
-    fn withdraw(&mut self, item: &Stack, amount: u32) -> u32 {
-        self.withdraw(item, amount)
+    fn change(
+        &mut self,
+        item: &Stack,
+        amount: u32,
+        insert: bool,
+        actor: Option<(&str, u64)>,
+    ) -> u32 {
+        if actor.is_some() {
+            self.change(item, amount, insert, actor)
+        } else if insert {
+            self.insert(item, amount)
+        } else {
+            self.withdraw(item, amount)
+        }
     }
 }
 impl Cell for disk::Disk {
-    fn insert(&mut self, item: &Stack, amount: u32) -> u32 {
-        self.insert(item, amount)
-    }
-    fn withdraw(&mut self, item: &Stack, amount: u32) -> u32 {
-        self.withdraw(item, amount)
+    fn change(
+        &mut self,
+        item: &Stack,
+        amount: u32,
+        insert: bool,
+        actor: Option<(&str, u64)>,
+    ) -> u32 {
+        let moved = if insert {
+            self.insert(item, amount)
+        } else {
+            self.withdraw(item, amount)
+        };
+        if moved > 0
+            && let Some((actor, time)) = actor
+        {
+            self.track(item, actor, time);
+        }
+        moved
     }
 }
 
@@ -341,17 +378,47 @@ impl Target {
         amount: u32,
         insert: bool,
     ) -> Option<(EntitySnapshot, Vec<u8>, Moved)> {
+        self.prepare_move_as(world, item, amount, insert, None)
+    }
+    pub fn prepare_move_as(
+        &self,
+        world: World<'_>,
+        item: &Stack,
+        amount: u32,
+        insert: bool,
+        actor: Option<&str>,
+    ) -> Option<(EntitySnapshot, Vec<u8>, Moved)> {
         self.prepare(world, |cell| {
-            let moved = self.policy.change(cell, item, amount, insert);
+            let moved = self.policy.change_as(
+                cell,
+                item,
+                amount,
+                insert,
+                actor.map(|name| (name, crate::autocrafting::now_millis())),
+            );
             (moved.accepted > 0).then_some(moved)
         })
     }
     pub fn move_items(&self, world: World<'_>, item: &Stack, amount: u32, insert: bool) -> Moved {
-        self.prepare_move(world, item, amount, insert)
-            .filter(|(snapshot, replacement, _)| {
-                world.compare_entity(self.site, snapshot, replacement)
-            })
-            .map_or_else(Moved::default, |(_, _, moved)| moved)
+        self.move_items_as(world, item, amount, insert, None)
+    }
+    pub fn move_items_as(
+        &self,
+        world: World<'_>,
+        item: &Stack,
+        amount: u32,
+        insert: bool,
+        actor: Option<&str>,
+    ) -> Moved {
+        let edit = if actor.is_some() {
+            self.prepare_move_as(world, item, amount, insert, actor)
+        } else {
+            self.prepare_move(world, item, amount, insert)
+        };
+        edit.filter(|(snapshot, replacement, _)| {
+            world.compare_entity(self.site, snapshot, replacement)
+        })
+        .map_or_else(Moved::default, |(_, _, moved)| moved)
     }
     /// Simulate a batch on one working copy so capacity is shared across the items.
     pub fn simulate_insert(
@@ -383,6 +450,20 @@ impl Target {
         match self.tier {
             None => Some(disk::Drive::decode(&root)?.records().cloned().collect()),
             Some(tier) => Some(disk::decode_block(&root, tier)?.items),
+        }
+    }
+    pub fn tracked(&self, world: World<'_>) -> Option<Vec<disk::Tracked>> {
+        if !self.active(world) || self.policy.access == Access::Extract {
+            return Some(Vec::new());
+        }
+        let snapshot = world.entity_snapshot(self.site)?;
+        if !self.matches(&snapshot) {
+            return None;
+        }
+        let root = fastnbt::from_bytes::<Compound>(&snapshot.nbt).ok()?;
+        match self.tier {
+            None => Some(disk::Drive::decode(&root)?.tracked().cloned().collect()),
+            Some(tier) => Some(disk::decode_block(&root, tier)?.tracked),
         }
     }
 }
