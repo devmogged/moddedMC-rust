@@ -53,12 +53,39 @@ struct Combat {
     decision: u64,
     repath: i32,
     chase_commit: i32,
-    previous_gap: Option<(i32, f64)>,
+    previous_gap: Option<f64>,
     abilities: Abilities,
     slash_mode: bool,
     flex_until: u64,
     flex_cooldown: u64,
     air: cinder_air::Course,
+}
+
+impl Combat {
+    fn start_ground_decisions(&mut self) {
+        self.decision = 0;
+        self.repath = 0;
+        self.chase_commit = 12;
+        self.previous_gap = None;
+        self.abilities.reset_decision_history();
+    }
+
+    fn ground_chase_committed(&mut self, gap: f64, visible: bool, opening: bool) -> bool {
+        if !visible {
+            self.chase_commit = self.chase_commit.max(18);
+            return true;
+        }
+        if gap > TURN_RANGE {
+            if opening {
+                self.chase_commit = self.chase_commit.max(18);
+            }
+            if self.chase_commit > 0 {
+                self.chase_commit -= 1;
+                return true;
+            }
+        }
+        false
+    }
 }
 
 static COMBAT: Mutex<Option<HashMap<i32, Combat>>> = Mutex::new(None);
@@ -484,12 +511,7 @@ pub fn ground_combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         goal_phase::CAN_START => in_range,
         goal_phase::CONTINUE => in_range || with_combat(mob, |c| c.abilities.busy()),
         goal_phase::START => {
-            with_combat(mob, |c| {
-                c.decision = 0;
-                c.repath = 0;
-                c.chase_commit = 12;
-                c.previous_gap = None;
-            });
+            with_combat(mob, Combat::start_ground_decisions);
             false
         }
         goal_phase::STOP => {
@@ -536,6 +558,7 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
     let stop_air = with_combat(mob, |c| {
         if c.air.active() && (wet || target_lost || (grounded && attacks.busy())) {
             c.air = Default::default();
+            c.start_ground_decisions();
             true
         } else {
             false
@@ -543,6 +566,7 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
     });
     if stop_air {
         attacks.cancel(world, mob);
+        attacks.reset_decision_history();
         air::stop(mob);
         crate::landing::forget(mob.id());
         with_combat(mob, |c| c.abilities = attacks);
@@ -552,12 +576,21 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
         let was_busy = attacks.busy();
         attacks.enforce_prey_bite(now);
         if was_busy && !attacks.busy() {
-            with_combat(mob, |c| c.air.attack_finished(now));
+            with_combat(mob, |c| {
+                c.chase_commit = c.chase_commit.max(8);
+                c.air.attack_finished(now);
+            });
         }
     }
     if attacks.busy() {
-        if let Some((_, (at, _))) = target {
+        if let Some((_, (at, width))) = target {
             ai.look_at(mob, [at[0], at[1] + 1.0, at[2]]);
+            with_combat(mob, |c| {
+                if !c.air.active() {
+                    c.previous_gap =
+                        Some((distance(at, position) - (WIDTH + width) * 0.5).max(0.0));
+                }
+            });
         }
         attacks.tick_attack(world, mob);
         let surface_active = with_combat(mob, |c| {
@@ -610,6 +643,7 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
         .is_some_and(|(block, _)| block.is_none());
     if let Some(view) = mob.view() {
         let mut course = with_combat(mob, |c| std::mem::take(&mut c.air));
+        let was_air = course.active();
         let mut abilities = with_combat(mob, |c| std::mem::take(&mut c.abilities));
         let handled = course.tick(
             world,
@@ -626,6 +660,9 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
         with_combat(mob, |c| {
             c.air = course;
             c.abilities = abilities;
+            if was_air && !c.air.active() {
+                c.start_ground_decisions();
+            }
         });
         if handled {
             return;
@@ -643,21 +680,9 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
     } else {
         0.0
     };
-    let committed = with_combat(mob, |c| {
-        let gap_delta = c
-            .previous_gap
-            .replace((target, gap))
-            .filter(|(id, _)| *id == target)
-            .map_or(0.0, |(_, old)| gap - old);
-        if !visible || (gap > 6.25 && (gap_delta > 0.08 || away_speed > 0.16)) {
-            c.chase_commit = c.chase_commit.max(18);
-        }
-        if c.chase_commit > 0 && gap > 6.25 {
-            c.chase_commit -= 1;
-            true
-        } else {
-            false
-        }
+    let opening = with_combat(mob, |c| {
+        let gap_delta = c.previous_gap.replace(gap).map_or(0.0, |old| gap - old);
+        gap_delta > 0.08 || away_speed > 0.16
     });
     let mut attack_yaw = yaw;
     if !prey && visible && gap <= TURN_RANGE && dx * dx + dz * dz > 1.0e-6 {
@@ -721,7 +746,14 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
         crate::audio::fire_body_start(world, mob);
         return;
     }
-    if wet || !visible || (committed && !prey) {
+    if wet {
+        return;
+    }
+    // Stance activation and prey handling precede ordinary chase commitment.
+    if !prey && with_combat(mob, |c| c.ground_chase_committed(gap, visible, opening)) {
+        return;
+    }
+    if !visible {
         return;
     }
     let decide = with_combat(mob, |c| {
@@ -1033,5 +1065,22 @@ mod tests {
         assert!(facing(-90.0, 5.0, 0.0, CLOSE_FACING_DOT));
         assert_eq!(wrap(350.0), -10.0);
         assert_eq!(wrap(-190.0), 170.0);
+    }
+
+    #[test]
+    fn ground_chase_only_counts_down_on_visible_distant_chase() {
+        let mut state = Combat::default();
+        state.start_ground_decisions();
+        assert_eq!(state.chase_commit, 12);
+        assert!(state.ground_chase_committed(9.0, false, false));
+        assert_eq!(state.chase_commit, 18);
+        assert!(!state.ground_chase_committed(3.0, true, true));
+        assert_eq!(state.chase_commit, 18);
+        assert!(state.ground_chase_committed(9.0, true, true));
+        assert_eq!(state.chase_commit, 17);
+        for _ in 0..17 {
+            assert!(state.ground_chase_committed(9.0, true, false));
+        }
+        assert!(!state.ground_chase_committed(9.0, true, false));
     }
 }

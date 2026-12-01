@@ -141,6 +141,7 @@ pub struct Abilities {
     crash_height: Option<f64>,
     shots: Vec<Shot>,
     pub last: Option<Attack>,
+    decision_last: Option<Attack>,
     previous: Option<Attack>,
 }
 
@@ -189,7 +190,9 @@ impl Abilities {
         serde_json::json!({
             "ability":self.running.as_ref().map(|a| a.kind.name()),
             "age":self.running.as_ref().map(|a| now.saturating_sub(a.start)),
-            "last":self.last.map(Attack::name), "previous":self.previous.map(Attack::name),
+            "last":self.last.map(Attack::name),
+            "decisionLast":self.decision_last.map(Attack::name),
+            "previous":self.previous.map(Attack::name),
             "cooldowns":cooldowns,"cadence":self.cadence.saturating_sub(now),
             "majorCooldown":self.major_until.saturating_sub(now),
             "globalRecovery":self.recovery_until.saturating_sub(now),
@@ -241,13 +244,7 @@ impl Abilities {
             if !self.ai_attack_available(now, i, kind) || !configured_enabled(kind) {
                 return None;
             }
-            let penalty = if self.last == Some(kind) {
-                26.0
-            } else if self.previous == Some(kind) {
-                10.0
-            } else {
-                0.0
-            };
+            let penalty = self.decision_penalty(kind);
             let score = snapshot.score(kind)? - penalty
                 + (crate::ai::random(10_000) as f64 / 10_000.0 - 0.5) * 4.0;
             Some((i, score))
@@ -256,6 +253,7 @@ impl Abilities {
         .map(|(i, _)| i);
         let Some(i) = index else { return false };
         self.start_ai_attack(now, target, i);
+        self.remember_decision(ATTACKS[i]);
         true
     }
 
@@ -272,6 +270,7 @@ impl Abilities {
             return false;
         }
         self.start_ai_attack(now, target, 0);
+        self.remember_decision(Attack::Bite);
         true
     }
 
@@ -289,8 +288,35 @@ impl Abilities {
             first_hits: Vec::new(),
         });
         self.record_ai_attack(now, i, kind, cadence, cooldown);
-        self.previous = self.last;
         self.last = Some(kind);
+    }
+
+    // Each released ground/air behavior starts with empty choice history.
+    // Cooldowns and the last actual attack are entity-owned instead.
+    pub(super) fn reset_decision_history(&mut self) {
+        self.decision_last = None;
+        self.previous = None;
+    }
+
+    pub(super) fn reset_fire_decision_age(&mut self, now: u64) {
+        if self.ai_fire_started.is_some() {
+            self.ai_fire_started = Some(now);
+        }
+    }
+
+    fn remember_decision(&mut self, kind: Attack) {
+        self.previous = self.decision_last;
+        self.decision_last = Some(kind);
+    }
+
+    fn decision_penalty(&self, kind: Attack) -> f64 {
+        if self.decision_last == Some(kind) {
+            26.0
+        } else if self.previous == Some(kind) {
+            10.0
+        } else {
+            0.0
+        }
     }
 
     /// The release shares the major lock across ground and air behaviors.
@@ -369,8 +395,7 @@ impl Abilities {
         (gap <= 3.25 || (nearby_enemies >= 2 && gap <= 6.5)) && self.start_ai_fire(now)
     }
 
-    pub(crate) fn air_fire(&mut self, now: u64, gap: f64, visible: bool, wet: bool) -> bool {
-        self.update_ai_fire(now, gap, visible, wet, true);
+    pub(crate) fn air_fire(&mut self, now: u64, gap: f64, wet: bool) -> bool {
         !wet && gap <= 3.5 && self.start_ai_fire(now)
     }
 
@@ -418,13 +443,7 @@ impl Abilities {
                 {
                     return None;
                 }
-                let penalty = if self.last == Some(kind) {
-                    26.0
-                } else if self.previous == Some(kind) {
-                    10.0
-                } else {
-                    0.0
-                };
+                let penalty = self.decision_penalty(kind);
                 Some((
                     kind,
                     index,
@@ -436,6 +455,10 @@ impl Abilities {
             return false;
         };
         self.start_ai_attack(now, target, index);
+        // Surface bombardment is an opportunity, not a scored melee choice.
+        if !bomb {
+            self.remember_decision(ATTACKS[index]);
+        }
         true
     }
 
@@ -455,11 +478,12 @@ impl Abilities {
         self.end_ai_fire(now);
     }
 
+    // DragonCombatHandler's prey gate recognizes both bite ability names.
+    // It interrupts only the primary non-bite ability, not an existing overlay.
     pub(super) fn enforce_prey_bite(&mut self, now: u64) {
-        if self.active().is_some_and(|kind| kind != Attack::Bite) {
+        if matches!(self.active(), Some(Attack::SlashGrab | Attack::MagmaVolley)) {
             self.end_attack(now);
         }
-        self.end_ai_fire(now);
     }
 
     /// The release starts its cooldown when the ability ends.
@@ -1429,7 +1453,7 @@ mod tests {
         assert_eq!(ground.ai_fire_started, None);
 
         let mut air = Abilities::default();
-        assert!(air.air_fire(10, 3.5, true, false));
+        assert!(air.air_fire(10, 3.5, false));
         air.update_ai_fire(169, 2.0, true, false, true);
         assert_eq!(air.ai_fire_started, Some(10));
         assert!(air.air_attack(169, 1, 2.0, true, false, false));
@@ -1437,6 +1461,17 @@ mod tests {
         assert_eq!(air.ai_fire_started, Some(10));
         air.update_ai_fire(171, 2.0, true, true, true);
         assert_eq!(air.ai_fire_started, None);
+
+        let mut surface = Abilities::default();
+        assert!(surface.air_fire(10, 3.5, false));
+        let expiration = surface.fire_until;
+        surface.reset_fire_decision_age(100);
+        assert_eq!(surface.fire_until, expiration);
+        assert_eq!(surface.ai_fire_cooldown, 250);
+        surface.update_ai_fire(259, 2.0, true, false, true);
+        assert_eq!(surface.ai_fire_started, Some(100));
+        surface.update_ai_fire(260, 2.0, true, false, true);
+        assert_eq!(surface.ai_fire_started, None);
     }
 
     #[test]
@@ -1522,16 +1557,32 @@ mod tests {
     }
 
     #[test]
-    fn prey_transition_cancels_non_bite_and_overlay_without_overlay_global_recovery() {
+    fn prey_transition_preserves_double_bite_and_overlay_but_interrupts_non_bites() {
         let mut state = Abilities::default();
         assert!(state.ground_fire(10, 3.0, 1));
         assert!(state.air_attack(20, 1, 2.0, true, false, false));
         state.enforce_prey_bite(25);
-        assert!(!state.busy());
-        assert_eq!(state.cooldown[1], 45);
-        assert_eq!(state.recovery_until, 35);
-        assert_eq!(state.fire_cooldown, 65);
+        assert!(!state.ground_prey_bite(25, 2, 2.0));
+        assert!(!state.air_attack(25, 2, 2.0, true, true, false));
+        assert_eq!(state.active(), Some(Attack::DoubleBite));
+        assert_eq!(state.ai_fire_started, Some(10));
         assert_eq!(state.ai_fire_cooldown, 250);
+
+        let mut slash = Abilities::default();
+        slash.start_ai_attack(10, 1, 2);
+        slash.enforce_prey_bite(15);
+        assert!(!slash.busy());
+        assert_eq!(slash.cooldown[2], 22);
+        assert_eq!(slash.recovery_until, 25);
+
+        let mut volley = Abilities::default();
+        assert!(volley.ground_fire(10, 3.0, 1));
+        assert!(volley.air_attack(110, 1, 12.0, true, false, true));
+        volley.enforce_prey_bite(115);
+        assert!(!volley.busy());
+        assert_eq!(volley.cooldown[3], 515);
+        assert_eq!(volley.recovery_until, 125);
+        assert_eq!(volley.ai_fire_started, Some(10));
 
         let mut overlay = Abilities::default();
         assert!(overlay.ground_fire(10, 3.0, 1));
@@ -1546,6 +1597,32 @@ mod tests {
         late.end_ai_fire(240);
         assert!(!late.ground_fire(279, 3.0, 1));
         assert!(late.ground_fire(280, 3.0, 1));
+    }
+
+    #[test]
+    fn decision_history_resets_without_erasing_attack_telemetry_or_cooldowns() {
+        let mut state = Abilities::default();
+        assert!(state.ground_prey_bite(10, 1, 2.0));
+        state.end_attack(22);
+        assert_eq!(state.decision_penalty(Attack::Bite), 26.0);
+        assert!(state.air_attack(100, 1, 12.0, true, false, true));
+        assert_eq!(state.last, Some(Attack::MagmaVolley));
+        assert_eq!(state.decision_penalty(Attack::MagmaVolley), 0.0);
+        assert_eq!(state.decision_penalty(Attack::Bite), 26.0);
+        state.end_attack(129);
+        assert!(state.start_rider(140, 1, Attack::DoubleBite));
+        assert_eq!(state.decision_penalty(Attack::DoubleBite), 0.0);
+        state.end_attack(160);
+        state.remember_decision(Attack::DoubleBite);
+        assert_eq!(state.decision_penalty(Attack::Bite), 10.0);
+        let cooldowns = state.cooldown;
+        let ai_cooldowns = state.ai_cooldown;
+        state.reset_decision_history();
+        assert_eq!(state.last, Some(Attack::DoubleBite));
+        assert_eq!(state.decision_penalty(Attack::Bite), 0.0);
+        assert_eq!(state.decision_penalty(Attack::DoubleBite), 0.0);
+        assert_eq!(state.cooldown, cooldowns);
+        assert_eq!(state.ai_cooldown, ai_cooldowns);
     }
 
     #[test]

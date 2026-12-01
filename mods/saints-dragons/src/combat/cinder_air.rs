@@ -69,6 +69,24 @@ impl Course {
         }
     }
 
+    fn restart_decisions(&mut self, now: u64, abilities: &mut Abilities) {
+        self.next_bomb = now + 160;
+        self.decision = now;
+        self.next_chase = 0;
+        self.was_busy = false;
+        abilities.reset_decision_history();
+        abilities.reset_fire_decision_age(now);
+    }
+
+    fn engage(&mut self, now: u64, id: i32, abilities: &mut Abilities) {
+        if !self.active() {
+            abilities.end_ai_fire(now);
+            self.restart_decisions(now, abilities);
+        }
+        // A valid replacement target does not restart the released behavior.
+        self.target = Some(id);
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(super) fn tick(
         &mut self,
@@ -123,14 +141,7 @@ impl Course {
             }
             return false;
         }
-        if self.target != Some(id) {
-            abilities.end_ai_fire(now);
-            *self = Self {
-                target: Some(id),
-                next_bomb: now + 160,
-                ..Self::default()
-            };
-        }
+        self.engage(now, id, abilities);
         if takeoff && self.launch_until.is_none() {
             self.launch_until = Some(now + TAKEOFF_TICKS);
         }
@@ -183,16 +194,9 @@ impl Course {
         }
         if self.surface.take().is_some() {
             crate::flight_route::forget(mob.id());
-            self.next_bomb = now + 160;
-            self.decision = now;
+            self.restart_decisions(now, abilities);
         }
-        if prey {
-            abilities.update_ai_fire(now, gap, visible, wet, true);
-        } else if abilities.air_fire(now, gap, visible, wet) {
-            crate::audio::fire_body_start(world, mob);
-            air::hold(mob);
-            return true;
-        }
+        abilities.update_ai_fire(now, gap, visible, wet, true);
         if abilities.busy() {
             self.was_busy = true;
             air::hold(mob);
@@ -200,6 +204,12 @@ impl Course {
         }
         if self.was_busy {
             self.attack_finished(now);
+        }
+        // The stance precedes attack selection and claims no movement intent.
+        // DragonCombatHandler rejects a new non-bite ability against prey.
+        if !prey && abilities.air_fire(now, gap, wet) {
+            crate::audio::fire_body_start(world, mob);
+            return true;
         }
         if visible && !target_air && !surface && !takeoff {
             let since = *self.grounded_since.get_or_insert(now);
@@ -813,5 +823,31 @@ mod tests {
         course.attack_finished(130);
         assert_eq!(course.next_chase, 138);
         assert!(!course.was_busy);
+    }
+
+    #[test]
+    fn air_decisions_restart_on_entry_and_surface_exit_but_not_retarget() {
+        let mut abilities = Abilities::default();
+        assert!(abilities.ground_prey_bite(10, 1, 2.0));
+        let mut course = Course::default();
+        course.engage(12, 1, &mut abilities);
+        assert_eq!(course.next_bomb, 172);
+        assert!(abilities.debug_snapshot(12)["decisionLast"].is_null());
+        course.decision = 40;
+        course.next_chase = 44;
+        course.was_busy = true;
+        course.engage(20, 2, &mut abilities);
+        assert_eq!(course.target, Some(2));
+        assert_eq!(course.next_bomb, 172);
+        assert_eq!(course.decision, 40);
+        assert_eq!(course.next_chase, 44);
+        assert!(course.was_busy);
+        assert!(abilities.busy());
+        course.restart_decisions(50, &mut abilities);
+        assert_eq!(course.next_bomb, 210);
+        assert_eq!(course.decision, 50);
+        assert_eq!(course.next_chase, 0);
+        assert!(!course.was_busy);
+        assert!(abilities.busy());
     }
 }

@@ -142,8 +142,9 @@ Regression: `abilities::tests::bite_outputs_are_once_only_and_double_bite_has_re
 - [x] Ground turns only within 6.25 blocks with line of sight, then uses
   the updated yaw for selection. An unsuccessful distant decision commits
   to chase for six ticks.
-- [x] Ground hunting uses only Bite within 4.5 blocks; air hunting selects
-  Bite and cannot start Fire Body or Volley. Retaliation overrides hunting.
+- [x] Ground hunting selects only Bite within 4.5 blocks; air hunting
+  selects Bite too. The combat handler rejects new non-bite abilities
+  against prey, including Fire Body and Volley. Retaliation overrides hunting.
   The current hunt-active flag plus prey type approximates the source's
   per-target passive hunt marker without modifying shared hunt state.
 - [x] Intrinsic cooldown starts on actual ability completion or interruption,
@@ -151,9 +152,20 @@ Regression: `abilities::tests::bite_outputs_are_once_only_and_double_bite_has_re
   recovery before AI or rider ability starts; Fire Body ends with its
   forty-tick intrinsic cooldown and no global recovery. A forced early end
   no longer waits for the unused portion of the original attack duration.
-- [x] Switching to a bite-only target interrupts committed non-Bite attacks
-  and removes Fire Body before another output. The target classification
-  remains the hunt proxy described above.
+- [x] Switching to a bite-only target interrupts active Slash Grab or Volley
+  but preserves committed Bite/Double Bite and the existing Fire Body overlay.
+  Fire Body still ends on ordinary unsafe/disengagement/goal-stop rules.
+  The target classification remains the hunt proxy described above.
+- [x] Ground and air choice history resets at behavior entry and on leaving
+  the shared surface route, independently of cooldowns and last-attack
+  telemetry. Valid retargeting preserves the active air behavior. Rider
+  attacks and opportunistic surface volleys do not affect choice history.
+  Returning from a surface pass also resets the stance age without renewing
+  its intrinsic duration or cooldown.
+- [x] Ground stance activation precedes chase commitment. Loss of sight
+  refreshes the 18-tick commitment without spending a tick; only visible
+  distant pursuit consumes it. Ground target motion history is sampled
+  during committed attacks as well.
 - [x] Targeting excludes village defenders; surface bombardment measures
   the actual target position rather than the adjusted water surface.
 - [ ] Exact passive hunt target identity requires shared hunt/target-source
@@ -162,15 +174,19 @@ Regression: `abilities::tests::bite_outputs_are_once_only_and_double_bite_has_re
   checks must confirm decision timing, early dismount, flight loss, prey
   transitions, overlay-only cancellation and interruption recovery.
 
-Source: `CindervaneGroundCombatBehaviour.java:88-199,264-279,339-420`,
-`CindervaneAirCombatMovementBehaviour.java:69-149,172-186`,
+Source: `CindervaneGroundCombatBehaviour.java:75-216,264-279,322-420,424-435,487-496`,
+`CindervaneAirCombatMovementBehaviour.java:56-167,172-196,227-267,343-346`,
+`AirCombatMovementBehaviour.java:105-113`,
 `DragonTargetingHelper.java:71-95`, `DragonEntity.java:755-768`,
 `DragonAbility.java:54-92,144-150`,
-`DragonCombatHandler.java:83-115,314-341,369-431`,
+`DragonCombatHandler.java:83-115,289-303,314-341,369-431`,
 `CindervaneFireBodyAbility.java:46-54`.
 Regression: `abilities::tests::prey_bite_observes_intrinsic_cooldown_and_committed_attack`,
 `interrupted_attacks_start_intrinsic_cooldown_and_global_recovery_at_end`,
-`prey_transition_cancels_non_bite_and_overlay_without_overlay_global_recovery`.
+`prey_transition_preserves_double_bite_and_overlay_but_interrupts_non_bites`,
+`decision_history_resets_without_erasing_attack_telemetry_or_cooldowns`,
+`combat::tests::ground_chase_only_counts_down_on_visible_distant_chase`,
+`combat::cinder_air::tests::air_decisions_restart_on_entry_and_surface_exit_but_not_retarget`.
 
 ## Water surface combat
 
