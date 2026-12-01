@@ -7,6 +7,7 @@ mod loot;
 pub mod player_upgrades;
 mod settings;
 mod stack_effects;
+mod processing;
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
@@ -16,7 +17,8 @@ use moddedmc_api::{
     entities::{self, Entities, EntitiesExtension, Entity},
     interaction::{self, InteractionExtension, UseItem, UseResult},
     inventory_menu::{
-        self, Access, Action, Control, Managed, ManagedChange, ManagedSlots, MenuKind, Validity,
+        self, Access, Action, Control, Infinity, Managed, ManagedChange, ManagedSlots, MenuKind,
+        Validity,
     },
     items::{self, Item},
     mobs::{self, Mobs, MobsExtension},
@@ -255,6 +257,10 @@ struct Bag {
     upgrades: Vec<Stack>,
     #[serde(default)]
     settings: settings::Settings,
+    #[serde(default)]
+    void_filter: Stack,
+    #[serde(default)]
+    cooking: processing::Cooking,
 }
 impl Bag {
     fn new(tier: u8) -> Self {
@@ -264,6 +270,8 @@ impl Bag {
             items: vec![None; slots],
             upgrades: vec![None; upgrades],
             settings: settings::Settings::default(),
+            void_filter: None,
+            cooking: processing::Cooking::default(),
         }
     }
     fn valid(&self) -> bool {
@@ -286,6 +294,9 @@ impl Bag {
     fn has_inception(&self) -> bool {
         self.upgrades.iter().flatten().any(|s| is_inception(s))
     }
+    fn infinity(&self) -> u8 {
+        infinity_mode(&self.upgrades)
+    }
     fn has_children(&self) -> bool {
         self.items
             .iter()
@@ -302,6 +313,7 @@ impl Bag {
             .filter_map(|raw| stack_bag(raw).map(|(id, _)| id))
     }
     fn count(&self, page: u8) -> usize {
+        let page = if page == processing::PAGE { 0 } else { page };
         if page == UPGRADES {
             self.upgrades.len()
         } else {
@@ -312,6 +324,7 @@ impl Bag {
         }
     }
     fn page(&self, page: u8) -> Option<&[Stack]> {
+        let page = if page == processing::PAGE { 0 } else { page };
         if page == UPGRADES {
             Some(&self.upgrades)
         } else {
@@ -320,11 +333,15 @@ impl Bag {
         }
     }
     fn replace_page(&mut self, page: u8, slots: &[Stack]) -> bool {
+        let page = if page == processing::PAGE { 0 } else { page };
         if slots.len() != self.count(page) || slots.is_empty() {
             return false;
         }
         if page == UPGRADES {
             self.upgrades.clone_from_slice(slots);
+            if !processing::has_void(self) {
+                self.void_filter = None;
+            }
         } else {
             let start = usize::from(page) * PAGE_SIZE;
             self.items[start..start + slots.len()].clone_from_slice(slots);
@@ -589,6 +606,26 @@ impl Store {
             return false;
         }
         if ctx.page == UPGRADES {
+            if bag.cooking.busy() && !processing::same_cooking_upgrade(bag, slots) {
+                return false;
+            }
+            if !ctx.admin
+                && previous.iter().zip(slots).any(|(old, new)| {
+                    old.as_deref().is_some_and(admin_infinity) && !same_stack(old, new)
+                })
+            {
+                return false;
+            }
+            if bag.infinity() == 0
+                && infinity_mode(slots) != 0
+                && bag
+                    .items
+                    .iter()
+                    .flatten()
+                    .any(|raw| !processing::safe_stack(raw))
+            {
+                return false;
+            }
             return valid_upgrades(previous, slots)
                 && (!bag.has_inception()
                     || slots.iter().flatten().any(|s| is_inception(s))
@@ -608,7 +645,7 @@ impl Store {
                 if let Some(raw) = new
                     && (!same || new_count > old_count)
                     && (!bag.settings.accepts(
-                        usize::from(ctx.page) * PAGE_SIZE + index,
+                        usize::from(ctx.storage_page()) * PAGE_SIZE + index,
                         raw,
                         &host.stacks,
                     ) || !filters::io_allowed(
@@ -722,11 +759,18 @@ struct Context {
     menu: u64,
     slots: usize,
     inception: bool,
+    #[serde(default)]
+    infinity: u8,
+    #[serde(default)]
+    admin: bool,
     parent: Option<Parent>,
     #[serde(default)]
     link: Option<linked::View>,
 }
 impl Context {
+    fn storage_page(self) -> u8 {
+        if self.page == processing::PAGE { 0 } else { self.page }
+    }
     fn jukebox_slot(self) -> Option<usize> {
         jukebox_slot(self.page)
     }
@@ -785,6 +829,9 @@ struct ActiveView {
     context: Context,
     selector: Option<Vec<Stack>>,
     bag: Option<Bag>,
+    processing_slots: Option<Vec<Stack>>,
+    choices: Option<Vec<processing::Choice>>,
+    projection: Vec<Stack>,
 }
 impl ActiveView {
     fn displayed_child(&self, context: Context, slot: usize) -> Option<&Stack> {
@@ -805,6 +852,8 @@ enum Destination {
     Unlink,
     ClearLinker,
     Jukebox(jukebox::Control),
+    Process(processing::Operation),
+    RecipeChoice(usize),
 }
 #[derive(Clone, Copy)]
 enum OpenRequest {
@@ -829,6 +878,20 @@ fn tier(id: &str) -> Option<u8> {
 fn upgrade(id: &str) -> bool {
     id.strip_prefix(NS)
         .is_some_and(|id| UPGRADE_ITEMS.contains(&id))
+}
+fn admin_infinity(raw: &[u8]) -> bool {
+    single_item_id(raw).as_deref() == Some("sophisticatedbackpacks:infinity_upgrade")
+}
+fn infinity_mode(slots: &[Stack]) -> u8 {
+    if slots.iter().flatten().any(|raw| admin_infinity(raw)) {
+        2
+    } else if slots.iter().flatten().any(|raw| {
+        single_item_id(raw).as_deref() == Some("sophisticatedbackpacks:survival_infinity_upgrade")
+    }) {
+        1
+    } else {
+        0
+    }
 }
 fn upgrade_counts(slots: &[Stack]) -> [usize; 7] {
     let mut groups = [0; 7];
@@ -861,6 +924,15 @@ fn upgrade_counts(slots: &[Stack]) -> [usize; 7] {
     groups
 }
 fn valid_upgrades(previous: &[Stack], slots: &[Stack]) -> bool {
+    if infinity_mode(slots) != 0
+        && slots.iter().flatten().count() > 1
+        && slots
+            .iter()
+            .zip(previous)
+            .any(|(new, old)| new.is_some() && !same_stack(new, old))
+    {
+        return false;
+    }
     let (old, new) = (upgrade_counts(previous), upgrade_counts(slots));
     // Existing worlds may contain upgrades installed before all conflicts were enforced.
     // Allow taking them out, but never increase an over-limit group.
@@ -1154,6 +1226,14 @@ fn valid(event: Validity<'_>) -> bool {
     if context.menu != event.inventory || !active(context) {
         return false;
     }
+    if context.page == UPGRADES
+        && context.admin
+        && !HOST
+            .get()
+            .is_some_and(|h| h.menus.gamemaster(&event.player))
+    {
+        return false;
+    }
     HOST.get()
         .and_then(|h| {
             h.entities
@@ -1191,7 +1271,7 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
             let bag = view.bag.as_ref()?;
             Some(
                 bag.settings.accepts(
-                    usize::from(ctx.page) * PAGE_SIZE + usize::from(slot),
+                    usize::from(ctx.storage_page()) * PAGE_SIZE + usize::from(slot),
                     stack,
                     &host.stacks,
                 ) && filters::io_allowed(
@@ -1208,6 +1288,7 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
 }
 fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
     if ctx.selector_page().is_some()
+        || processing::is_choice_page(ctx.page)
         || ctx.filter_slot().is_some()
         || ctx.settings_page().is_some()
         || usize::from(slot) >= ctx.slots
@@ -1217,10 +1298,16 @@ fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
     if ctx.jukebox_slot().is_some() {
         ctx.link.is_none() && jukebox::accepts_disc(stack)
     } else if ctx.page == UPGRADES {
+        if admin_infinity(stack) && !ctx.admin {
+            return false;
+        }
         single_item_id(stack).is_some_and(|id| {
             upgrade(&id) && ((ctx.parent.is_none() && ctx.link.is_none()) || id != INCEPTION)
         })
     } else {
+        if ctx.infinity != 0 && !processing::safe_stack(stack) {
+            return false;
+        }
         let Some(id) = item_id(stack) else {
             return false;
         };
@@ -1250,6 +1337,7 @@ fn changed(mut event: ManagedChange<'_>) {
     if !ctx.owns_change(event.change.inventory, event.change.player_uuid)
         || !active(ctx)
         || ctx.slots > PAGE_SIZE
+        || processing::is_choice_page(ctx.page)
     {
         return;
     }
@@ -1328,6 +1416,15 @@ fn changed(mut event: ManagedChange<'_>) {
         return;
     };
     if ctx.page == UPGRADES
+        && bag.infinity() == 0
+        && infinity_mode(&slots) != 0
+        && HOST.get().is_none_or(|host| {
+            bag.items.iter().flatten().any(|raw| !processing::fits_native(raw, host.stacks))
+        })
+    {
+        return;
+    }
+    if ctx.page == UPGRADES
         && !stack_effects::permits_upgrade_change(bag, &slots, |raw| {
             moddedmc_api::stacks::require()
                 .ok()?
@@ -1344,13 +1441,30 @@ fn changed(mut event: ManagedChange<'_>) {
         return;
     };
     let snapshot = bag.clone();
+    let mut trial = snapshot.clone();
+    let auto = ctx.page != UPGRADES
+        && ctx.link.is_none()
+        && (processing::filtered_void(&mut trial)
+            | processing::automatic_compaction(world, &mut trial));
     if let Ok(bytes) = serde_json::to_vec(&store)
         && event.change.commit(key, &bytes)
-        && let Ok(mut active) = ACTIVE.lock()
-        && let Some(view) = active.get_mut(&ctx.root().0)
-        && view.context == ctx
     {
-        view.bag = Some(snapshot);
+        if auto {
+            queue(world, ctx.owner, OpenRequest::From {
+                context: ctx,
+                destination: Destination::Page(ctx.page),
+            });
+        }
+        if let Ok(mut views) = ACTIVE.lock()
+            && let Some(view) = views.get_mut(&ctx.root().0)
+            && view.context == ctx
+        {
+            view.bag = Some(snapshot);
+            view.projection[..ctx.slots].clone_from_slice(&slots);
+            if ctx.page == processing::PAGE {
+                view.processing_slots = Some(slots);
+            }
+        }
     }
 }
 fn open(
@@ -1453,6 +1567,71 @@ fn open(
                         false,
                     ))
                 }
+                Destination::RecipeChoice(index) => {
+                    if !processing::is_choice_page(context.page) || context.parent.is_some() {
+                        return Err("Recipe selection is no longer active.");
+                    }
+                    let (expected, choice) = ACTIVE
+                        .lock()
+                        .ok()
+                        .and_then(|views| {
+                            let view =
+                                views.get(&root_id).filter(|view| view.context == context)?;
+                            Some((
+                                view.processing_slots.clone()?,
+                                view.choices.as_ref()?.get(index)?.clone(),
+                            ))
+                        })
+                        .ok_or("Recipe selection is no longer active.")?;
+                    let bag = store
+                        .bags
+                        .get_mut(&context.bag)
+                        .ok_or("Backpack is missing.")?;
+                    processing::execute_choice(world, bag, context.page, &expected, &choice)?;
+                    ACTIVE
+                        .lock()
+                        .map_err(|_| "Backpack menu is unavailable.")?
+                        .remove(&root_id);
+                    Ok((context.bag, context.tier, processing::PAGE, None, true))
+                }
+                Destination::Process(op) => {
+                    if context.page != processing::PAGE || context.parent.is_some() {
+                        return Err("Open the processing page first.");
+                    }
+                    let expected = ACTIVE
+                        .lock()
+                        .ok()
+                        .and_then(|views| {
+                            views
+                                .get(&root_id)
+                                .filter(|view| view.context == context)
+                                .and_then(|view| view.processing_slots.clone())
+                        })
+                        .ok_or("Processing menu is no longer active.")?;
+                    let paid = op == processing::Operation::Anvil;
+                    if paid {
+                        processing::execute_anvil(
+                            world,
+                            player,
+                            &mut store,
+                            context.bag,
+                            &expected,
+                        )?;
+                    } else {
+                        let bag = store
+                            .bags
+                            .get_mut(&context.bag)
+                            .ok_or("Backpack is missing.")?;
+                        processing::execute(world, bag, op, &expected)?;
+                    }
+                    // All source and destination slots are in the same record.
+                    // Retire the old projection before saving and reopening.
+                    ACTIVE
+                        .lock()
+                        .map_err(|_| "Backpack menu is unavailable.")?
+                        .remove(&root_id);
+                    Ok((context.bag, context.tier, processing::PAGE, None, !paid))
+                }
                 Destination::Parent => {
                     let Some(parent) = context.parent else {
                         return Err("Nested backpack parent is no longer available.");
@@ -1489,12 +1668,15 @@ fn open(
         return false;
     }
     let selector = (SELECTOR..SELECTOR + UPGRADES).contains(&page);
+    let choice_page = processing::is_choice_page(page);
     let jukebox_index = jukebox_slot(page);
     let filter_slot = (FILTER_PAGE..FILTER_PAGE + 7)
         .contains(&page)
         .then(|| usize::from(page - FILTER_PAGE));
     let storage_page = if selector {
         page - SELECTOR
+    } else if page == processing::PAGE || choice_page {
+        0
     } else if filter_slot.is_some() {
         UPGRADES
     } else if (MEMORY_PAGE..MEMORY_PAGE + 3).contains(&page) {
@@ -1506,6 +1688,8 @@ fn open(
     };
     if page > UPGRADES
         && !selector
+        && page != processing::PAGE
+        && !choice_page
         && filter_slot.is_none()
         && jukebox_index.is_none()
         && !(MEMORY_PAGE..NOSORT_PAGE + 3).contains(&page)
@@ -1522,6 +1706,13 @@ fn open(
     };
     let tier = if canonical != bag_id { bag.tier } else { tier };
     let grew = bag.tier != tier;
+    if (page == processing::PAGE || choice_page)
+        && (parent.is_some() || link.is_some() || !processing::enabled(bag))
+    {
+        drop(store_lock);
+        player.action_bar("Install a supported processing upgrade first.");
+        return false;
+    }
     if selector && (parent.is_some() || !bag.has_inception()) {
         drop(store_lock);
         player.action_bar("Nested backpack selector requires a parent with Inception.");
@@ -1532,8 +1723,11 @@ fn open(
         player.action_bar("Backpack storage page is no longer available. Reopen the backpack.");
         return false;
     }
+    let compacted = link.is_none()
+        && (page < UPGRADES || page == processing::PAGE)
+        && (processing::filtered_void(bag) | processing::automatic_compaction(world, bag));
     let bag = bag.clone();
-    if (grew || initialized) && !write(world, &store) {
+    if (grew || initialized || compacted) && !write(world, &store) {
         drop(store_lock);
         player.action_bar("Backpack storage could not be saved.");
         return false;
@@ -1565,6 +1759,11 @@ fn open(
     } else {
         None
     };
+    let choices = if choice_page {
+        Some(processing::choices(world, &bag, page).unwrap_or_default())
+    } else {
+        None
+    };
     let ctx = Context {
         bag: bag_id,
         owner,
@@ -1573,6 +1772,8 @@ fn open(
         menu: NEXT_MENU.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         slots: contents.len(),
         inception: bag.has_inception(),
+        infinity: bag.infinity(),
+        admin: host.menus.gamemaster(&player),
         parent,
         link,
     };
@@ -1592,7 +1793,15 @@ fn open(
     ];
     let mut stacks = vec![None; SLOTS];
     let mut controls = Vec::new();
-    if let Some((_, settings, _)) = &filter {
+    if let Some(choices) = &choices {
+        for (slot, choice) in choices.iter().enumerate() {
+            stacks[slot] = Some(choice.result.clone());
+            controls.push(Control {
+                slot: slot as u8,
+                tag: processing::CHOICE_TAG + slot as u64,
+            });
+        }
+    } else if let Some((_, settings, _)) = &filter {
         for (slot, template) in settings.templates.iter().enumerate() {
             stacks[slot] = template
                 .clone()
@@ -1654,7 +1863,9 @@ fn open(
             _ => marker(icon),
         };
     };
-    if let Some((_, settings, (kind, advanced, _))) = &filter {
+    if choice_page {
+        control(45, u64::from(processing::PAGE), "minecraft:arrow");
+    } else if let Some((_, settings, (kind, advanced, _))) = &filter {
         control(45, u64::from(UPGRADES), "minecraft:arrow");
         control(
             46,
@@ -1766,7 +1977,7 @@ fn open(
         }
     } else if selector {
         control(45, u64::from(storage_page), "minecraft:arrow");
-    } else if page == UPGRADES {
+    } else if page == processing::PAGE || page == UPGRADES {
         control(45, 0, "minecraft:arrow");
         for (slot, raw) in contents.iter().enumerate() {
             if raw.as_deref().and_then(filters::kind).is_some() {
@@ -1825,12 +2036,21 @@ fn open(
         control(50, u64::from(MEMORY_PAGE + page), "minecraft:book");
         control(51, u64::from(NOSORT_PAGE + page), "minecraft:barrier");
         control(52, SORT_COUNT, "minecraft:comparator");
+        if page == 0 && parent.is_none() && link.is_none() && processing::enabled(&bag) {
+            control(48, u64::from(processing::PAGE), "minecraft:crafting_table");
+        }
         if ctx.inception && parent.is_none() {
             control(47, u64::from(SELECTOR + page), "minecraft:bundle");
         }
     }
     if parent.is_some() && filter.is_none() && ctx.settings_page().is_none() {
         control(47, RETURN_PARENT, "minecraft:arrow");
+    }
+    if page == processing::PAGE {
+        for (slot, tag, item, label) in processing::controls(&bag) {
+            controls.push(Control { slot, tag });
+            stacks[usize::from(slot)] = processing::icon(item, label);
+        }
     }
     if parent.is_none() && page == 0 {
         control(45, linked::LINK, linked::LINKER);
@@ -1866,6 +2086,11 @@ fn open(
             },
             settings.primary
         )
+    } else if choice_page {
+        format!(
+            "Choose {} recipe",
+            if page == processing::CRAFT_CHOICES { "crafting" } else { "stonecutting" }
+        )
     } else if let Some((memory, storage_page)) = ctx.settings_page() {
         format!(
             "{} settings ({})",
@@ -1880,6 +2105,8 @@ fn open(
         )
     } else if jukebox_index.is_some() {
         format!("{prefix}{} - Jukebox", TIERS[usize::from(tier)].1)
+    } else if page == processing::PAGE {
+        format!("{} - Processing", TIERS[usize::from(tier)].1)
     } else if page == UPGRADES {
         format!("{prefix}{} - Upgrades", TIERS[usize::from(tier)].1)
     } else {
@@ -1895,6 +2122,10 @@ fn open(
             root_id,
             ActiveView {
                 context: ctx,
+                processing_slots: (page == processing::PAGE || choice_page)
+                    .then(|| contents.to_vec()),
+                choices,
+                projection: stacks.clone(),
                 // Keep preimages only for displayed child markers.
                 selector: if let Some((raw, _, _)) = &filter {
                     Some(vec![Some(raw.to_vec())])
@@ -1914,13 +2145,43 @@ fn open(
         return false;
     }
     drop(store_lock);
+    let storage_view = page < UPGRADES || page == processing::PAGE;
+    let mut limits = vec![0; SLOTS];
+    let mut policies = vec![Infinity::Finite; SLOTS];
+    if page == UPGRADES {
+        limits[..ctx.slots].fill(1);
+        if !ctx.admin {
+            for (slot, raw) in contents.iter().enumerate() {
+                if raw.as_deref().is_some_and(admin_infinity) {
+                    access[slot] = Access {
+                        take: false,
+                        insert: false,
+                    };
+                }
+            }
+        }
+    } else if storage_view && ctx.infinity != 0 {
+        for (slot, raw) in contents.iter().enumerate() {
+            if raw.as_deref().is_none_or(processing::safe_stack) {
+                policies[slot] = if ctx.infinity == 2 {
+                    Infinity::Admin
+                } else {
+                    Infinity::Survival
+                };
+            }
+        }
+    }
     let managed = ManagedSlots {
         world,
         access: &access,
         controls: &controls,
         context: &context,
     };
-    let result = if jukebox_index.is_some() {
+    let result = if storage_view && ctx.infinity != 0 {
+        host.menus.open_infinite(&player, kind, ctx.menu, &title, managed, &limits, &policies, || Some(stacks))
+    } else if storage_view && link.is_none() && processing::native_cooking_view(&bag) {
+        host.menus.open_limited(&player, kind, ctx.menu, &title, managed, &limits, || Some(stacks))
+    } else if jukebox_index.is_some() {
         let mut limits = [0; SLOTS];
         limits[..ctx.slots].fill(1);
         host.menus.open_limited(&player, kind, ctx.menu, &title, managed, &limits, || Some(stacks))
@@ -2017,7 +2278,19 @@ fn action(event: Action<'_>) {
         }
         return;
     }
-    let destination = if let Some(page) = ctx.selector_page() {
+    let destination = if processing::is_choice_page(ctx.page) {
+        if event.tag == u64::from(processing::PAGE) {
+            Destination::Page(processing::PAGE)
+        } else if let Some(index) = event
+            .tag
+            .checked_sub(processing::CHOICE_TAG)
+            .and_then(|i| usize::try_from(i).ok())
+        {
+            Destination::RecipeChoice(index)
+        } else {
+            return;
+        }
+    } else if let Some(page) = ctx.selector_page() {
         if event.tag == u64::from(page) {
             Destination::Page(page)
         } else if let Some(slot) = event
@@ -2055,6 +2328,16 @@ fn action(event: Action<'_>) {
         && let Some(control) = jukebox::Control::from_tag(event.tag)
     {
         Destination::Jukebox(control)
+    } else if ctx.page == processing::PAGE
+        && let Some(op) = processing::Operation::from_tag(event.tag)
+    {
+        match op {
+            processing::Operation::Craft => Destination::Page(processing::CRAFT_CHOICES),
+            processing::Operation::Stonecut => Destination::Page(processing::STONE_CHOICES),
+            _ => Destination::Process(op),
+        }
+    } else if ctx.page == 0 && ctx.parent.is_none() && event.tag == u64::from(processing::PAGE) {
+        Destination::Page(processing::PAGE)
     } else if event.tag <= u64::from(UPGRADES)
         || (ctx.parent.is_none()
             && ctx.inception
@@ -2343,6 +2626,166 @@ fn queue(world: World<'_>, owner: Owner, request: OpenRequest) {
         pending.insert((world.id(), owner.entity), (owner, request));
     }
 }
+fn tick_cooking(world: World<'_>, host: &Host, owner: Owner, id: u64, tier: u8) -> u32 {
+    let Some(&key) = KEY.get() else { return 0 };
+    let Some(lock) = STORE_LOCK.lock().ok() else {
+        return 0;
+    };
+    let Some(before) = host.saved.read(&world, key) else {
+        return 0;
+    };
+    let Some(mut store) = Store::decode(&before) else {
+        return 0;
+    };
+    if store.root_lockout(id, tier).is_some() || store.group_view(id, tier).is_some() {
+        return 0;
+    }
+    let Some(bag) = store.bags.get_mut(&id) else {
+        return 0;
+    };
+    if bag.infinity() != 0 {
+        return 0;
+    }
+    let (changed, xp) = processing::cooking_tick(world, bag, 20);
+    if !changed {
+        return 0;
+    }
+    let native_view = processing::native_cooking_view(bag);
+    let snapshot = bag.clone();
+    let (context, projection) = {
+        let Ok(mut views) = ACTIVE.lock() else {
+            return 0;
+        };
+        if views
+            .get(&id)
+            .is_some_and(|view| view.context.owner != owner)
+        {
+            views.remove(&id);
+        }
+        let context = views.get(&id).map(|view| view.context);
+        let projection = views.get(&id).and_then(|view| {
+            let ctx = view.context;
+            if ctx.bag != id
+                || (ctx.page >= UPGRADES && ctx.page != processing::PAGE)
+            {
+                return None;
+            }
+            let page = bag.page(ctx.page)?;
+            if page.len() != ctx.slots || view.projection.len() != SLOTS {
+                return None;
+            }
+            if page.iter().zip(&view.projection).all(|(a, b)| same_stack(a, b)) {
+                return None;
+            }
+            let mut projection = view.projection.clone();
+            projection[..ctx.slots].clone_from_slice(page);
+            Some(projection)
+        });
+        (context, projection)
+    };
+    drop(lock);
+    // The native managed view lock precedes STORE_LOCK, as it does for click
+    // transactions. Compare the exact backing preimage again inside the callback.
+    let persist = || {
+        let Ok(_lock) = STORE_LOCK.lock() else {
+            return false;
+        };
+        let Ok(mut views) = ACTIVE.lock() else {
+            return false;
+        };
+        if views.get(&id).map(|view| view.context) != context
+            || host.saved.read(&world, key).as_deref() != Some(before.as_slice())
+            || !write(world, &store)
+        {
+            return false;
+        }
+        if let Some(view) = views.get_mut(&id) {
+            view.bag = Some(snapshot);
+            if let Some(projection) = &projection {
+                view.projection.clone_from(projection);
+                if view.context.page == processing::PAGE {
+                    view.processing_slots = Some(projection[..view.context.slots].to_vec());
+                }
+            }
+        }
+        true
+    };
+    let committed =
+        if native_view && let (Some(ctx), Some(projection), Some(&kind)) = (context, &projection, KIND.get()) {
+            let mut access = vec![
+                Access {
+                    take: false,
+                    insert: false
+                };
+                SLOTS
+            ];
+            access[..ctx.slots].fill(Access {
+                take: true,
+                insert: true,
+            });
+            host.menus
+                .mutate(world, kind, ctx.menu, &access, projection, persist)
+        } else {
+            persist()
+        };
+    if committed && !native_view && projection.is_some() && let Some(context) = context {
+        queue(world, owner, OpenRequest::From {
+            context,
+            destination: Destination::Page(context.page),
+        });
+    }
+    if committed { xp } else { 0 }
+}
+
+fn carried_cooking(world: World<'_>, host: &Host) {
+    let mut carriers = HashMap::<u64, Option<(Owner, u8)>>::new();
+    for entity_id in host.entities.players(world) {
+        host.entities.with_entity(world, entity_id, |entity| {
+            let Some(owner) = Owner::capture(entity) else {
+                return;
+            };
+            for slot in 0..=40 {
+                if entity
+                    .player_inventory_item(slot)
+                    .as_deref()
+                    .and_then(tier)
+                    .is_none()
+                {
+                    continue;
+                }
+                let Some(raw) = entity.player_inventory_stack(slot) else {
+                    continue;
+                };
+                let Some((id, _)) = stack_bag(&raw) else {
+                    continue;
+                };
+                let candidate = single_bag(&raw).map(|(_, tier)| (owner, tier));
+                carriers
+                    .entry(id)
+                    .and_modify(|value| *value = None)
+                    .or_insert(candidate);
+            }
+        });
+    }
+    for (id, candidate) in carriers {
+        let Some((owner, tier)) = candidate else {
+            continue;
+        };
+        host.entities.with_entity(world, owner.entity, |entity| {
+            if !owner.matches(entity) || !has_bag(entity, id, tier) {
+                return;
+            }
+            let xp = tick_cooking(world, host, owner, id, tier);
+            if xp > 0
+                && let Some(player) = entity.as_player()
+            {
+                let p = player.position();
+                let _ = host.mobs.award_experience(world, [p.x, p.y, p.z], xp);
+            }
+        });
+    }
+}
+
 fn tick(world: World<'_>, now: u64, _: &[content::ContentEvent]) {
     jukebox::tick(world, now);
     let jobs = if let Ok(mut pending) = PENDING.lock() {
@@ -2361,6 +2804,9 @@ fn tick(world: World<'_>, now: u64, _: &[content::ContentEvent]) {
         for (owner, request) in jobs {
             host.entities
                 .with_entity(world, owner.entity, |e| open(world, e, owner, request, now));
+        }
+        if now.is_multiple_of(20) {
+            carried_cooking(world, host);
         }
     }
 }
@@ -2530,12 +2976,15 @@ impl Mod for Backpacks {
         content::require()?;
         moddedmc_api::resources::require()?;
         moddedmc_api::container_loot::require()?.require_tables()?;
-        crafting::require()?;
+        let crafting = crafting::require()?;
+        crafting.require_anvil()?;
+        crafting.require_cooking()?;
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::Player)?;
         entities.require_extension(EntitiesExtension::PlayerInventory)?;
         entities.require_extension(EntitiesExtension::ItemLoss)?;
+        entities.require_extension(EntitiesExtension::Players)?;
         let mobs = mobs::require()?;
         let effects = effects::require()?;
         effects.require_entity_audio()?;
@@ -2547,6 +2996,7 @@ impl Mod for Backpacks {
         player_transactions::require()?.require_equipment()?;
         let menus = inventory_menu::require_managed()?;
         menus.require_limits()?;
+        menus.require_infinity()?;
         menus.require_conversion()?;
         inventory_menu::require_before_slots()?;
         inventory_menu::require_durable_checkpoint()?;
@@ -2896,6 +3346,8 @@ mod tests {
             menu: 9,
             slots: 27,
             inception: false,
+            infinity: 0,
+            admin: false,
             parent: None,
             link: None,
         };
@@ -2975,6 +3427,8 @@ mod tests {
             menu: 1,
             slots: 27,
             inception: true,
+            infinity: 0,
+            admin: false,
             parent: None,
             link: None,
         };
@@ -3117,6 +3571,8 @@ mod tests {
             menu: 1,
             slots: 27,
             inception: true,
+            infinity: 0,
+            admin: false,
             parent: None,
             link: None,
         };
@@ -3179,6 +3635,8 @@ mod tests {
             menu: 1,
             slots: 36,
             inception: true,
+            infinity: 0,
+            admin: false,
             parent: None,
             link: None,
         };
@@ -3341,6 +3799,8 @@ mod tests {
             menu: 1,
             slots: 27,
             inception: true,
+            infinity: 0,
+            admin: false,
             parent: None,
             link: None,
         };
@@ -3420,6 +3880,8 @@ mod tests {
             menu: 1,
             slots: 27,
             inception: false,
+            infinity: 0,
+            admin: false,
             parent: None,
             link: None,
         };
@@ -3536,6 +3998,8 @@ mod tests {
             menu: 1,
             slots: 45,
             inception: true,
+            infinity: 0,
+            admin: false,
             parent: None,
             link: None,
         };
@@ -3574,6 +4038,8 @@ mod tests {
             menu: 9,
             slots: 27,
             inception: true,
+            infinity: 0,
+            admin: false,
             parent: None,
             link: None,
         };
@@ -3581,6 +4047,9 @@ mod tests {
             context: ctx,
             selector: Some(store.bags[&1].items.clone()),
             bag: None,
+            processing_slots: None,
+            choices: None,
+            projection: vec![None; SLOTS],
         };
         assert_eq!(view.displayed_child(ctx, 0), Some(&child));
         assert!(
@@ -3694,6 +4163,8 @@ mod tests {
             menu: 1,
             slots: 36,
             inception: true,
+            infinity: 0,
+            admin: false,
             parent: None,
             link: None,
         };
@@ -3714,6 +4185,8 @@ mod tests {
             menu: 2,
             slots: 45,
             inception: false,
+            infinity: 0,
+            admin: false,
             parent: Some(parent),
             link: None,
         };
@@ -3800,6 +4273,8 @@ mod tests {
             menu: 1,
             slots: 27,
             inception: false,
+            infinity: 0,
+            admin: false,
             parent: None,
             link: None,
         };
@@ -3839,6 +4314,8 @@ mod tests {
             menu: 1,
             slots: 36,
             inception: true,
+            infinity: 0,
+            admin: false,
             parent: None,
             link: None,
         };
@@ -3890,6 +4367,8 @@ mod tests {
             menu: 1,
             slots: 36,
             inception: true,
+            infinity: 0,
+            admin: false,
             parent: None,
             link: None,
         };
@@ -3920,6 +4399,8 @@ mod tests {
         root.upgrades[0] = marker("sophisticatedbackpacks:pickup_upgrade");
         let ctx = Context {
             inception: false,
+            infinity: 0,
+            admin: false,
             ..ctx
         };
         assert!(store.valid_change(
@@ -3962,6 +4443,8 @@ mod tests {
             menu: 1,
             slots: 3,
             inception: false,
+            infinity: 0,
+            admin: false,
             parent: None,
             link: None,
         };
@@ -4016,6 +4499,8 @@ mod tests {
             menu: 1,
             slots: 27,
             inception: true,
+            infinity: 0,
+            admin: false,
             parent: None,
             link: None,
         };

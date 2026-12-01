@@ -346,6 +346,8 @@ mod tests {
             menu: entity as u64,
             slots: PAGE_SIZE,
             inception: false,
+            infinity: 0,
+            admin: false,
             parent: None,
             link: store.group_view(endpoint, tier),
         };

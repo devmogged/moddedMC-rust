@@ -835,6 +835,8 @@ mod tests {
                 menu: 1,
                 slots: 12,
                 inception: false,
+                infinity: 0,
+                admin: false,
                 parent: None,
                 link: None,
             },
