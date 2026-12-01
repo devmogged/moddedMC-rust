@@ -190,6 +190,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = INTERACTION.set(interaction);
     let _ = STACKS.set(stacks::require()?);
     let _ = EFFECTS.set(effects::require()?);
+    crate::wire_visuals::require()?;
     Ok(())
 }
 
@@ -434,7 +435,7 @@ fn light_selector(state: u32) -> Option<String> {
         .filter(|s| s.starts_with("create_new_age:street_light["))
 }
 
-fn connector_kind(state: u32) -> Option<&'static str> {
+pub(crate) fn connector_kind(state: u32) -> Option<&'static str> {
     if selector(state).is_some() {
         Some(ID)
     } else if light_selector(state).is_some() {
@@ -1304,6 +1305,16 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         .get_mut(&world.id())
     {
         network.tick();
+    }
+    // Rendering is read-only and deliberately outside the graph lock.
+    if time.is_multiple_of(20) {
+        let edges = NETWORKS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&world.id())
+            .map(|network| network.visual_edges().collect::<Vec<_>>())
+            .unwrap_or_default();
+        crate::wire_visuals::tick(world, edges);
     }
     if let Some(content) = CONTENT.get().copied() {
         crate::thermal::tick(content, world, time, events);
