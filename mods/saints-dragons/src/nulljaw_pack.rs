@@ -349,6 +349,51 @@ fn stop_motion(mob: Entity<'_>) {
     });
 }
 
+fn assigned_baby(
+    kind: Option<&str>,
+    alive: bool,
+    juvenile: bool,
+    parent: Option<Uuid>,
+    owner: Uuid,
+) -> bool {
+    kind == Some(KIND) && alive && juvenile && parent == Some(owner)
+}
+
+// DragonEntity.hasNearbyAssignedBabies checks the stored parent UUID,
+// regardless of the adult's sex or whether the juvenile has been attacked.
+fn has_nearby_assigned_babies(world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Some(entities), Some(mobs), Some(body)) = (ENTITIES.get(), MOBS.get(), mob.body()) else {
+        return false;
+    };
+    let Some(uuid) = mobs.uuid(mob) else {
+        return false;
+    };
+    entities
+        .entities_matching(
+            world,
+            body.min.map(|v| v - 16.0),
+            body.max.map(|v| v + 16.0),
+            mob.id(),
+            0,
+        )
+        .into_iter()
+        .any(|id| {
+            entities.with_entity(world, id, |baby| {
+                let kind = mobs.kind(baby);
+                if kind != Some(KIND) {
+                    return false;
+                }
+                assigned_baby(
+                    kind,
+                    baby.flags() & ENTITY_ALIVE != 0,
+                    crate::eggs::is_juvenile(baby),
+                    crate::family::assigned_parent(baby),
+                    uuid,
+                )
+            }) == Some(true)
+        })
+}
+
 pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Some(ai), Some(mobs), Some(v), Some(entities)) =
         (MOB_AI.get(), MOBS.get(), mob.view(), ENTITIES.get())
@@ -376,6 +421,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         || mob.vehicle().is_some()
         || crate::breed::in_love(mob)
         || crate::family::protecting(mob.id())
+        || has_nearby_assigned_babies(world, mob)
     {
         return false;
     }
@@ -944,6 +990,40 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pack_follow_only_yields_to_living_assigned_nulljaw_babies() {
+        let parent = [1; 16];
+        assert!(assigned_baby(Some(KIND), true, true, Some(parent), parent));
+        assert!(!assigned_baby(
+            Some(KIND),
+            false,
+            true,
+            Some(parent),
+            parent
+        ));
+        assert!(!assigned_baby(
+            Some(KIND),
+            true,
+            false,
+            Some(parent),
+            parent
+        ));
+        assert!(!assigned_baby(
+            Some(KIND),
+            true,
+            true,
+            Some([2; 16]),
+            parent
+        ));
+        assert!(!assigned_baby(Some(KIND), true, true, None, parent));
+        assert!(!assigned_baby(
+            Some("saintsdragons:raevyx"),
+            true,
+            true,
+            Some(parent),
+            parent
+        ));
+    }
     #[test]
     fn follow_intents_use_release_cadence_and_retarget_thresholds() {
         let target = [0.0; 3];
