@@ -1193,6 +1193,8 @@ pub struct BlockWorldV1 {
     pub biome_water_color: unsafe extern "C" fn(world: WorldRef, pos: Pos) -> i32,
     /// Normal resistance, owner attribution and MOB explosion gamerules.
     pub mob_explosion_from: unsafe extern "C" fn(WorldRef, EntityRef, Vec3, f32, bool) -> bool,
+    /// Run native bonemeal behavior on a loaded block matching the expected state.
+    pub bonemeal: unsafe extern "C" fn(WorldRef, Pos, u32) -> bool,
 }
 
 /// Result of a filtered outline trace, including the endpoint on a miss.
@@ -1295,10 +1297,8 @@ mod block_world_layout {
             offset_of!(BlockWorldV1, mob_explosion_from),
             offset_of!(BlockWorldV1, biome_water_color) + size_of::<usize>()
         );
-        assert_eq!(
-            size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, mob_explosion_from) + size_of::<usize>()
-        );
+        assert_eq!(offset_of!(BlockWorldV1, bonemeal), offset_of!(BlockWorldV1, mob_explosion_from) + size_of::<usize>());
+        assert_eq!(size_of::<BlockWorldV1>(), offset_of!(BlockWorldV1, bonemeal) + size_of::<usize>());
         assert_eq!(size_of::<OutlineHit>(), 40);
         assert_eq!(size_of::<BlockMovementProperties>(), 3);
         assert_eq!(size_of::<WeatherState>(), 16);

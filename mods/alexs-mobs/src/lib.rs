@@ -276,7 +276,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if matches!(key, pack3::EAT | pack3::PICK_UP_FOOD) {
         return pack3::goal(phase, key, world, mob);
     }
-    if matches!(key, feeder::SIP | feeder::COOLDOWNS) {
+    if matches!(key, feeder::SIP | feeder::COOLDOWNS | feeder::POLLINATE) {
         return feeder::goal(key, phase, world, mob);
     }
     if key == insects::ROACH_TICK {

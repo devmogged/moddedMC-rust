@@ -175,6 +175,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     filtered_outline,
     biome_water_color,
     mob_explosion_from,
+    bonemeal,
 };
 
 unsafe extern "C" fn biome_water_color(raw: WorldRef, pos: Pos) -> i32 {
@@ -187,6 +188,23 @@ unsafe extern "C" fn biome_water_color(raw: WorldRef, pos: Pos) -> i32 {
         .and_then(|biome| biome.water_color)
         .and_then(|rgb| i32::try_from(rgb).ok())
         .unwrap_or(-1)
+}
+
+unsafe extern "C" fn bonemeal(raw: WorldRef, pos: Pos, expected: u32) -> bool {
+    // SAFETY: the world is borrowed for the call.
+    let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
+        return false;
+    };
+    let pos = block_pos(pos);
+    let Some(state) = world.get_block_state_id_if_loaded(&pos) else {
+        return false;
+    };
+    if state.as_u32() != expected {
+        return false;
+    }
+    world
+        .block_registry
+        .bone_meal(state.to_block(), &world, &pos, state)
 }
 
 unsafe extern "C" fn set_door_open(raw: WorldRef, pos: Pos, open: bool) -> bool {
