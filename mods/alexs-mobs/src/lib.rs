@@ -3,6 +3,7 @@ mod desert;
 mod eggs;
 mod equipment;
 mod food;
+mod pack3;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     commands::{self, Argument, Node},
@@ -462,6 +463,7 @@ impl Mod for AlexsMobs {
         let ai = mob_ai::require().map_err(missing)?;
         ai.on_goal(goal)?;
         desert::register(reg)?;
+        pack3::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
         equipment::register(reg)?;
@@ -489,7 +491,7 @@ impl Mod for AlexsMobs {
                 .on_damage_accepted(reg, kind, hurt)?;
         }
         let mut nodes = Vec::new();
-        for (index, species) in ["gazelle", "roadrunner", "rattlesnake"]
+        for (index, species) in ["gazelle", "roadrunner", "rattlesnake", "elephant", "gorilla", "kangaroo", "emu", "capuchin_monkey"]
             .into_iter()
             .enumerate()
         {
@@ -527,6 +529,7 @@ impl Mod for AlexsMobs {
             1 => (GAZELLE, "Gazelle"),
             2 => (desert::ROADRUNNER, "Roadrunner"),
             3 => (desert::RATTLESNAKE, "Rattlesnake"),
+            4..=8 => { let (id, name, _, _) = pack3::SPECIES[(tag - 4) as usize]; (id, name) },
             _ => return 0,
         };
         let (Ok(commands), Ok(content), Ok(mobs)) =
