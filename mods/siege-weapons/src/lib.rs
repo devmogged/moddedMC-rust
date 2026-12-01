@@ -31,6 +31,7 @@ use moddedmc_api::{
     mobs::{self, Mobs, MobsExtension},
     native_entity::{self, ActorKind, Actors, Event, Phase, Spawn},
     saved_data::{self, Key, SavedData},
+    stacks::{self, ItemStacks},
 };
 use serde::{Deserialize, Serialize};
 
@@ -68,6 +69,7 @@ struct Apis {
     actors: Actors,
     displays: BlockDisplays,
     saved: SavedData,
+    stacks: ItemStacks,
 }
 
 #[derive(Clone, Copy)]
@@ -148,6 +150,7 @@ impl Mod for SiegeWeapons {
             actors,
             displays,
             saved,
+            stacks: stacks::require()?,
         });
         Ok(())
     }
@@ -1383,7 +1386,7 @@ fn tick_projectile(
     // Collision order must depend on geometry, not the host's entity iteration order.
     hits.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
     let shooter = runtime.apis.mobs.by_uuid(world, &projectile.owner);
-    for (_, target_id, target) in hits {
+    for (fraction, target_id, target) in hits {
         let damage = projectile.impact_damage(speed);
         let damage_type = if projectile.ammunition == Ammunition::BallistaBolt {
             "minecraft:arrow"
@@ -1391,8 +1394,10 @@ fn tick_projectile(
             "minecraft:mob_projectile"
         };
         let hurt = match target {
-            ProjectileTarget::Machine(key) => damage_machine_direct(runtime, world, &key, damage),
-            ProjectileTarget::Living(id) => shooter.is_some_and(|shooter| {
+            ProjectileTarget::Machine(key) => {
+                damage_machine_direct(runtime, world, &key, damage).then_some(true)
+            }
+            ProjectileTarget::Living(id) => shooter.and_then(|shooter| {
                 runtime
                     .apis
                     .entities
@@ -1401,18 +1406,37 @@ fn tick_projectile(
                             .apis
                             .entities
                             .with_entity(world, id, |target| {
-                                runtime
-                                    .apis
-                                    .mobs
-                                    .hurt_from(target, actor.entity, owner, damage_type, damage)
-                                    .unwrap_or(false)
+                                runtime.apis.mobs.hurt_from(
+                                    target,
+                                    actor.entity,
+                                    owner,
+                                    damage_type,
+                                    damage,
+                                )
                             })
-                            .unwrap_or(false)
+                            .flatten()
                     })
-                    .unwrap_or(false)
+                    .flatten()
             }),
         };
-        if !hurt {
+        if hurt == Some(false) && projectile.ammunition == Ammunition::BallistaBolt {
+            if !projectile.bounce(previous, incoming, fraction) {
+                if let Some(stack) = bolt_stack() {
+                    let _ = runtime
+                        .apis
+                        .stacks
+                        .spawn(world, projectile.position, [0.0; 3], &stack);
+                }
+                actor.entity.discard();
+                return false;
+            }
+            actor.entity.set_position(projectile.position);
+            if let Some(data) = encode_actor(&ActorData::Projectile(projectile.clone())) {
+                let _ = actor.set_data(&data);
+            }
+            return true;
+        }
+        if hurt != Some(true) {
             continue;
         }
         let _ = projectile.mark_hit(target_id);
@@ -1458,21 +1482,26 @@ fn tick_projectile(
     true
 }
 
+fn bolt_stack() -> Option<Vec<u8>> {
+    #[derive(Serialize)]
+    struct BoltStack<'a> {
+        id: &'a str,
+        count: i32,
+    }
+    fastnbt::to_bytes(&BoltStack {
+        id: BALLISTA_BOLT,
+        count: 1,
+    })
+    .ok()
+}
+
 fn recover_bolt(
     runtime: Runtime,
     world: World<'_>,
     actor: native_entity::Actor<'_>,
     position: [f64; 3],
 ) -> bool {
-    #[derive(Serialize)]
-    struct BoltStack<'a> {
-        id: &'a str,
-        count: i32,
-    }
-    let Ok(stack) = fastnbt::to_bytes(&BoltStack {
-        id: BALLISTA_BOLT,
-        count: 1,
-    }) else {
+    let Some(stack) = bolt_stack() else {
         return false;
     };
     let min = position.map(|v| v - 0.25);

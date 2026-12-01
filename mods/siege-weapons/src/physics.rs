@@ -787,6 +787,21 @@ impl Projectile {
         self.velocity = velocity;
     }
 
+    /// A rejected arrow hit reverses motion at one tenth of incoming speed.
+    /// Stop on the near side of the contact so the next sweep travels away
+    /// from the rejecting entity rather than through it.
+    pub fn bounce(&mut self, from: [f64; 3], incoming: [f64; 3], fraction: f64) -> bool {
+        let speed = incoming.iter().map(|v| v * v).sum::<f64>().sqrt();
+        let fraction = if speed > 0.0 {
+            (fraction - 0.001 / speed).max(0.0)
+        } else {
+            0.0
+        };
+        self.position = std::array::from_fn(|i| from[i] + incoming[i] * fraction);
+        self.velocity = incoming.map(|v| -0.1 * v);
+        self.velocity.iter().map(|v| v * v).sum::<f64>() >= 1.0e-7
+    }
+
     pub fn embed(&mut self, block: [i32; 3], impact: [f64; 3], direction: [f64; 3]) {
         self.position = impact;
         let speed = direction.iter().map(|v| v * v).sum::<f64>().sqrt();
@@ -937,6 +952,32 @@ mod tests {
         })
         .unwrap();
         assert_eq!(stone.impact_damage(3.5), 65.0);
+    }
+
+    #[test]
+    fn rejected_bolt_reverses_and_retains_piercing_history_across_save() {
+        let mut bolt = Projectile::new(Shot {
+            ammunition: Ammunition::BallistaBolt,
+            origin: [0.0; 3],
+            velocity: [3.5, 0.0, 0.0],
+            owner: OWNER,
+            team_owner: OWNER,
+            pellet_index: 0,
+            pellet_count: 1,
+        })
+        .unwrap();
+        assert!(bolt.mark_hit([8; 16]));
+        bolt.hit_count = 1;
+        assert!(bolt.advance(false));
+        assert!(bolt.bounce([0.0; 3], [3.5, 0.0, 0.0], 0.5));
+        assert!((bolt.position[0] - 1.749).abs() < 1.0e-9);
+        assert!((bolt.velocity[0] + 0.35).abs() < 1.0e-9);
+        let mut restored = Projectile::decode(&bolt.encode().unwrap()).unwrap();
+        assert_eq!(restored.hit_count, 1);
+        assert_eq!(restored.hit_entities, vec![[8; 16]]);
+        assert!(restored.advance(false));
+        assert!(restored.position[0] < bolt.position[0]);
+        assert!(!restored.bounce([0.0; 3], [0.0001, 0.0, 0.0], 0.0));
     }
 
     #[test]
