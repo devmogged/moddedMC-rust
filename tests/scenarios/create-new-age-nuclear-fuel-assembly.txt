@@ -1,0 +1,65 @@
+# Exact released nuclear fuel assembly: press, deploy iron plate, press.
+# The Create 6.0.10 serializer defaults an omitted loops field to one.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2792.5 301 2790.5
+await-cmd 30 ^Test passed && execute if loaded 2787 300 2787 if loaded 2797 305 2794
+wait 5
+cmd fill 2787 300 2787 2797 300 2794 minecraft:stone
+cmd fill 2787 301 2787 2797 305 2794 minecraft:air
+await 30 Successfully filled|No blocks were filled
+wait 2
+cmd setblock 2790 301 2792 create:depot
+cmd setblock 2790 303 2792 create:mechanical_press[facing=east]
+cmd setblock 2789 303 2792 create:creative_motor[facing=east]
+cmd setblock 2794 301 2792 create:depot
+cmd setblock 2794 303 2792 create:deployer[axis_along_first=true,facing=down]
+cmd setblock 2793 303 2792 create:creative_motor[facing=east]
+await-cmd 15 ^create:creative_motor.*2793 303 2792 Speed= && kinetics 2793 303 2792
+cmd kinetics 2789 303 2792 128
+cmd kinetics 2793 303 2792 128
+await-cmd 10 ^create:mechanical_press.*Speed=128 && kinetics 2790 303 2792
+await-cmd 10 ^create:deployer.*Speed=128 && kinetics 2794 303 2792
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with create_new_age:radioactive_thorium 1
+await 10 Replaced a slot on tester
+bot use 2790 301 2792
+await-cmd 15 block data: "create_new_age:incomplete_fuel"$ && data get block 2790 301 2792 HeldItem.Item.id
+await-cmd 6 block data: 1$ && data get block 2790 301 2792 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+bot use 2790 301 2792
+await-cmd 6 Found 1 matching item && clear tester create_new_age:incomplete_fuel 0
+bot use 2794 301 2792
+await-cmd 6 block data: 1$ && data get block 2794 301 2792 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+# Restart before feeding the iron plate; the exact assembly identity must survive.
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 10 block data: 1$ && data get block 2794 301 2792 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+cmd item replace entity tester weapon.mainhand with create:iron_sheet 1
+await 10 Replaced a slot on tester
+bot use 2794 303 2792 down
+await-cmd 15 block data: 2$ && data get block 2794 301 2792 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+await-cmd 6 No items were found && clear tester create:iron_sheet 0
+bot use 2794 301 2792
+await-cmd 6 Found 1 matching item && clear tester create_new_age:incomplete_fuel 0
+bot use 2790 301 2792
+await-cmd 15 block data: "create_new_age:nuclear_fuel"$ && data get block 2790 301 2792 HeldItem.Item.id
+cmd data get block 2790 301 2792 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly"
+await 5 Found no elements matching
+bot use 2790 301 2792
+await-cmd 6 Found 1 matching item && clear tester create_new_age:nuclear_fuel 0
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 10 Found 1 matching item && clear tester create_new_age:nuclear_fuel 0
+await-cmd 6 No items were found && clear tester create_new_age:incomplete_fuel 0
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop
