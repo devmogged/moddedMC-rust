@@ -1,0 +1,134 @@
+# Paid upgrades: components and ownership survive a full inventory and restart.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1021 100 1021 1031 105 1030 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1031 99 1030 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1024 100 1025 refinedstorage:importer
+await Changed the block
+cmd setblock 1025 100 1025 refinedstorage:exporter
+await Changed the block
+cmd setblock 1026 100 1025 refinedstorage:destructor
+await Changed the block
+cmd setblock 1025 100 1026 refinedstorage:wireless_transmitter
+await Changed the block
+cmd item replace entity tester hotbar.0 with refinedstorage:speed_upgrade[minecraft:custom_data={w8_paid:42}] 2
+await Replaced a slot on tester
+bot hotbar 0
+bot use 1024 100 1025
+wait 0.5
+expect Transfer speed upgraded
+bot use 1025 100 1025
+wait 0.5
+expect Transfer speed upgraded
+bot expect slot 36 minecraft:air 0
+cmd item replace entity tester hotbar.0 with refinedstorage:silk_touch_upgrade 1
+await Replaced a slot on tester
+bot use 1026 100 1025
+wait 0.5
+expect Upgrade installed
+bot expect slot 36 minecraft:air 0
+cmd item replace entity tester hotbar.0 with refinedstorage:range_upgrade 1
+await Replaced a slot on tester
+bot use 1025 100 1026
+wait 0.5
+expect Wireless Transmitter range upgraded
+bot expect slot 36 minecraft:air 0
+cmd item replace entity tester hotbar.0 with refinedstorage:creative_range_upgrade 2
+await Replaced a slot on tester
+bot use 1025 100 1026
+wait 0.5
+expect Wireless Transmitter range upgraded
+bot use 1025 100 1026
+wait 0.5
+expect Wireless Transmitter has no room for this upgrade
+cmd clear tester refinedstorage:creative_range_upgrade 0
+wait 0.5
+expect Found 1 matching item
+cmd clear tester
+wait 0.5
+bot use 1024 100 1025
+wait 0.5
+bot expect slot 18 minecraft:clock 1
+cmd give tester minecraft:cobblestone 2304
+wait 1
+bot inventory-click 18 left
+wait 0.5
+expect Upgrade delivery unavailable; port unchanged
+bot expect slot 18 minecraft:clock 1
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
+bot inventory-click 18 left
+wait 0.5
+bot expect slot 18 minecraft:air 0
+bot inventory-close
+await-cmd 5 following entity data: 42$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".w8_paid
+cmd clear tester
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+bot hotbar 0
+bot use 1024 100 1025
+wait 0.5
+bot expect slot 18 minecraft:air 0
+bot inventory-close
+bot use 1025 100 1025
+wait 0.5
+bot expect slot 18 minecraft:clock 1
+bot inventory-click 18 left
+wait 0.5
+bot expect slot 18 minecraft:air 0
+bot inventory-close
+await-cmd 5 following entity data: 42$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".w8_paid
+cmd clear tester
+wait 0.5
+bot use 1026 100 1025
+wait 0.5
+cmd give tester minecraft:cobblestone 2304
+wait 1
+bot inventory-click 18 left
+wait 0.5
+expect Upgrade delivery unavailable; Destructor unchanged
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
+bot inventory-click 18 left
+wait 0.5
+bot expect slot 18 minecraft:air 0
+bot inventory-close
+await-cmd 5 following entity data: "refinedstorage:silk_touch_upgrade" && data get entity tester Inventory[{Slot:0b}].id
+cmd clear tester
+wait 0.5
+bot use 1025 100 1026
+wait 0.5
+bot expect slot 18 minecraft:repeater 1
+bot expect slot 19 minecraft:repeater 1
+bot inventory-click 19 left
+wait 0.5
+bot expect slot 19 minecraft:air 0
+bot inventory-close
+await-cmd 5 following entity data: "refinedstorage:creative_range_upgrade" && data get entity tester Inventory[{Slot:0b}].id
+cmd item replace entity tester hotbar.0 with minecraft:iron_pickaxe 1
+await Replaced a slot on tester
+bot dig start 1025 100 1026 north
+wait 4
+bot dig finish
+wait 1
+cmd execute positioned 1025.5 100.5 1026.5 if entity @e[type=minecraft:item,distance=..1.5,nbt={Item:{id:"refinedstorage:range_upgrade"}}]
+wait 0.5
+expect Test passed
+reject (?i)panicked|upgrade could not be dropped|\[bot\] error:
+bot quit
+stop

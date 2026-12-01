@@ -2,55 +2,97 @@
 //! named-root stack/block NBT. A transmitter must be in the same connected
 //! controller graph.
 
+use crate::{
+    settings::{self, Settings},
+    stack::Stack,
+    upgrade,
+};
 use fastnbt::Value;
 use moddedmc_api::{Pos, content::World};
 use std::collections::HashMap;
 
 type Compound = HashMap<String, Value>;
 const KEY: &str = "refinedstorage_wireless";
-const MAX_UPGRADES: u8 = 4;
+const MAX_UPGRADES: usize = 4;
+pub const RANGE: &str = "refinedstorage:range_upgrade";
+pub const CREATIVE_RANGE: &str = "refinedstorage:creative_range_upgrade";
 /// The source's `DefaultEnergyUsage` config defaults.
 const WIRELESS_TRANSMITTER_BASE_RANGE: u32 = 16;
 const RANGE_UPGRADE_RANGE: u32 = 8;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default)]
 pub struct Transmitter {
-    pub upgrades: u8,
+    pub upgrades: Vec<Stack>,
 }
 impl Transmitter {
     /// `getRange`: the base range, then `RANGE_UPGRADE_RANGE` per range upgrade.
-    pub fn range(self) -> u32 {
-        WIRELESS_TRANSMITTER_BASE_RANGE + u32::from(self.upgrades) * RANGE_UPGRADE_RANGE
+    pub fn range(&self) -> u32 {
+        if self.upgrades.iter().any(|item| item.id == CREATIVE_RANGE) {
+            return i32::MAX as u32;
+        }
+        WIRELESS_TRANSMITTER_BASE_RANGE + self.upgrades.len() as u32 * RANGE_UPGRADE_RANGE
     }
-    pub fn install(&mut self) -> bool {
-        if self.upgrades >= MAX_UPGRADES {
+    pub fn install(&mut self, item: &Stack) -> bool {
+        if self.upgrades.len() >= MAX_UPGRADES
+            || !matches!(item.id.as_str(), RANGE | CREATIVE_RANGE)
+            || (item.id == CREATIVE_RANGE && self.upgrades.iter().any(|u| u.id == CREATIVE_RANGE))
+        {
             return false;
         }
-        self.upgrades += 1;
+        let Some(one) = item.with_count(1).and_then(|raw| Stack::parse(&raw)) else {
+            return false;
+        };
+        self.upgrades.push(one);
         true
     }
-    pub fn decode(root: &Compound) -> Option<Self> {
+}
+impl Settings for Transmitter {
+    fn decode(root: &Compound) -> Option<Self> {
         let Some(value) = root.get(KEY) else {
             return Some(Self::default());
         };
         let Value::Compound(data) = value else {
             return None;
         };
-        let Some(Value::Byte(count)) = data.get("rangeUpgrades") else {
-            return None;
-        };
-        let upgrades = u8::try_from(*count).ok()?;
-        (upgrades <= MAX_UPGRADES).then_some(Self { upgrades })
+        let mut state = Self::default();
+        match (data.get("upgrades"), data.get("rangeUpgrades")) {
+            (Some(Value::List(items)), None) => {
+                if items.len() > MAX_UPGRADES {
+                    return None;
+                }
+                for entry in items {
+                    if !state.install(&upgrade::decode_installed(entry)?) {
+                        return None;
+                    }
+                }
+            }
+            (None, Some(Value::Byte(count))) => {
+                let count = usize::try_from(*count).ok()?;
+                if count > MAX_UPGRADES {
+                    return None;
+                }
+                for _ in 0..count {
+                    state.upgrades.push(Stack::of(RANGE)?);
+                }
+            }
+            _ => return None,
+        }
+        Some(state)
     }
-    pub fn encode(self, root: &mut Compound) -> Option<()> {
-        if self.upgrades > MAX_UPGRADES {
+    fn encode(&self, root: &mut Compound) -> Option<()> {
+        if self.upgrades.len() > MAX_UPGRADES {
             return None;
         }
         root.insert(
             KEY.into(),
             Value::Compound(Compound::from([(
-                "rangeUpgrades".into(),
-                Value::Byte(i8::try_from(self.upgrades).ok()?),
+                "upgrades".into(),
+                Value::List(
+                    self.upgrades
+                        .iter()
+                        .map(upgrade::encode_installed)
+                        .collect(),
+                ),
             )])),
         );
         Some(())
@@ -58,27 +100,10 @@ impl Transmitter {
 }
 
 pub fn load(world: World<'_>, site: Pos) -> Option<Transmitter> {
-    let snapshot = world.entity_snapshot(site)?;
-    let root: Compound = fastnbt::from_bytes(&snapshot.nbt).ok()?;
-    Transmitter::decode(&root)
+    settings::load(world, site)
 }
 pub fn update(world: World<'_>, site: Pos, change: impl FnOnce(&mut Transmitter) -> bool) -> bool {
-    let Some(snapshot) = world.entity_snapshot(site) else {
-        return false;
-    };
-    let Ok(mut root) = fastnbt::from_bytes::<Compound>(&snapshot.nbt) else {
-        return false;
-    };
-    let Some(mut transmitter) = Transmitter::decode(&root) else {
-        return false;
-    };
-    if !change(&mut transmitter) || transmitter.encode(&mut root).is_none() {
-        return false;
-    }
-    let Ok(bytes) = fastnbt::to_bytes(&root) else {
-        return false;
-    };
-    world.compare_entity(site, &snapshot, &bytes)
+    settings::update(world, site, change)
 }
 
 /// Network Grid item binding follows the source's explicit controller
@@ -160,22 +185,45 @@ mod tests {
         // Without upgrades the source's 16-block base range applies.
         assert!(in_range([1.0, 80.0, 17.0], at, transmitter.range()));
         assert!(!in_range([1.0, 80.0, 17.5], at, transmitter.range()));
-        assert!(transmitter.install());
+        let range_upgrade = Stack::of(RANGE).unwrap();
+        assert!(transmitter.install(&range_upgrade));
         assert!(in_range([1.0, 80.0, 25.0], at, transmitter.range()));
         assert!(!in_range([1.0, 80.0, 25.5], at, transmitter.range()));
         for _ in 0..3 {
-            assert!(transmitter.install());
+            assert!(transmitter.install(&range_upgrade));
         }
-        assert!(!transmitter.install());
+        assert!(!transmitter.install(&range_upgrade));
         let mut root = Compound::from([("foreign".into(), Value::Int(6))]);
         transmitter.encode(&mut root).unwrap();
         let copy: Compound = fastnbt::from_bytes(&fastnbt::to_bytes(&root).unwrap()).unwrap();
-        assert_eq!(Transmitter::decode(&copy).unwrap(), transmitter);
+        assert_eq!(
+            Transmitter::decode(&copy).unwrap().range(),
+            transmitter.range()
+        );
         assert_eq!(copy.get("foreign"), Some(&Value::Int(6)));
         let Value::Compound(saved) = root.get_mut(KEY).unwrap() else {
             unreachable!()
         };
         saved.insert("rangeUpgrades".into(), Value::Byte(7));
         assert!(Transmitter::decode(&root).is_none());
+    }
+
+    #[test]
+    fn creative_range_occupies_one_slot_and_legacy_range_counts_migrate() {
+        let root = Compound::from([(
+            KEY.into(),
+            Value::Compound(Compound::from([("rangeUpgrades".into(), Value::Byte(2))])),
+        )]);
+        let mut state = Transmitter::decode(&root).unwrap();
+        assert_eq!(state.range(), 32);
+        let creative = Stack::of(CREATIVE_RANGE).unwrap();
+        assert!(state.install(&creative));
+        assert!(!state.install(&creative));
+        assert_eq!(state.range(), i32::MAX as u32);
+        let mut saved = Compound::new();
+        state.encode(&mut saved).unwrap();
+        let mut restored = Transmitter::decode(&saved).unwrap();
+        assert!(restored.upgrades.remove(2).same_item(&creative));
+        assert_eq!(restored.range(), 32);
     }
 }

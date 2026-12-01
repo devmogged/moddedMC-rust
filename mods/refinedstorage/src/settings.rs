@@ -1,7 +1,10 @@
 //! Device settings saved in a block entity's NBT under their own key.
 
 use fastnbt::Value;
-use moddedmc_api::{Pos, content::World};
+use moddedmc_api::{
+    Pos,
+    content::{EntitySnapshot, World},
+};
 use std::collections::HashMap;
 
 pub type Compound = HashMap<String, Value>;
@@ -23,20 +26,20 @@ pub fn update<T: Settings>(
     site: Pos,
     change: impl FnOnce(&mut T) -> bool,
 ) -> bool {
-    let Some(snapshot) = world.entity_snapshot(site) else {
-        return false;
-    };
-    let Ok(mut root) = fastnbt::from_bytes::<Compound>(&snapshot.nbt) else {
-        return false;
-    };
-    let Some(mut settings) = T::decode(&root) else {
-        return false;
-    };
-    if !change(&mut settings) || settings.encode(&mut root).is_none() {
-        return false;
-    }
-    let Ok(bytes) = fastnbt::to_bytes(&root) else {
-        return false;
-    };
-    world.compare_entity(site, &snapshot, &bytes)
+    prepare::<T, _>(world, site, |state| change(state).then_some(()))
+        .is_some_and(|(snapshot, bytes, ())| world.compare_entity(site, &snapshot, &bytes))
+}
+
+/// Prepare an exact entity edit for a transaction with another owner.
+pub fn prepare<T: Settings, R>(
+    world: World<'_>,
+    site: Pos,
+    change: impl FnOnce(&mut T) -> Option<R>,
+) -> Option<(EntitySnapshot, Vec<u8>, R)> {
+    let snapshot = world.entity_snapshot(site)?;
+    let mut root = fastnbt::from_bytes::<Compound>(&snapshot.nbt).ok()?;
+    let mut settings = T::decode(&root)?;
+    let result = change(&mut settings)?;
+    settings.encode(&mut root)?;
+    Some((snapshot, fastnbt::to_bytes(&root).ok()?, result))
 }

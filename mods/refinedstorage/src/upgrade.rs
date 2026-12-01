@@ -13,6 +13,22 @@ use fastnbt::Value;
 use moddedmc_api::crafting::{Finish, Finished};
 use std::collections::HashMap;
 
+/// Older saves contain plain upgrade IDs. New saves retain all item components.
+pub fn decode_installed(entry: &Value) -> Option<Stack> {
+    let stack = match entry {
+        Value::String(id) => Stack::of(id)?,
+        Value::Compound(fields) => Stack::parse(&fastnbt::to_bytes(fields).ok()?)?,
+        _ => return None,
+    };
+    (stack.count == 1).then_some(stack)
+}
+
+pub fn encode_installed(stack: &Stack) -> Value {
+    let mut fields = stack.key.clone();
+    fields.insert("count".into(), Value::Int(1));
+    Value::Compound(fields)
+}
+
 pub const RECIPES: [&str; 10] = [
     "refinedstorage:4k_storage_disk_upgrade",
     "refinedstorage:16k_storage_disk_upgrade",

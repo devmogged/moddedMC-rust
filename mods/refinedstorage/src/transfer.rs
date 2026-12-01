@@ -10,7 +10,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     Pos,
     containers::{Containers, Transfers},
-    content::World,
+    content::{EntitySnapshot, World},
 };
 use std::collections::HashMap;
 
@@ -172,7 +172,7 @@ pub struct Port {
     pub allowlist: bool,
     pub filters: Vec<Stack>,
     pub needs_signal: bool,
-    pub upgrades: Vec<Upgrade>,
+    pub upgrades: Vec<Stack>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -205,19 +205,29 @@ impl Port {
             upgrades: Vec::new(),
         }
     }
-    pub fn install(&mut self, upgrade: Upgrade) -> bool {
+    #[cfg(test)]
+    fn install(&mut self, upgrade: Upgrade) -> bool {
+        Stack::of(upgrade.id()).is_some_and(|item| self.install_item(&item))
+    }
+    pub fn install_item(&mut self, item: &Stack) -> bool {
+        let Some(upgrade) = Upgrade::from_item(&item.id) else {
+            return false;
+        };
         if self.upgrades.len() >= 4
-            || (upgrade == Upgrade::Stack && self.upgrades.contains(&upgrade))
+            || (upgrade == Upgrade::Stack && self.upgrades.iter().any(|u| u.id == upgrade.id()))
         {
             return false;
         }
-        self.upgrades.push(upgrade);
+        let Some(one) = item.with_count(1).and_then(|raw| Stack::parse(&raw)) else {
+            return false;
+        };
+        self.upgrades.push(one);
         true
     }
     fn speed_count(&self) -> u32 {
         self.upgrades
             .iter()
-            .filter(|&&u| u == Upgrade::Speed)
+            .filter(|u| u.id == Upgrade::Speed.id())
             .count() as u32
     }
     /// UpgradeContainer's default work interval in v3.2.1 is nine ticks.
@@ -226,7 +236,7 @@ impl Port {
     }
     /// The item transfer quota is independent of speed upgrades.
     pub fn rate(&self) -> u32 {
-        if self.upgrades.contains(&Upgrade::Stack) {
+        if self.upgrades.iter().any(|u| u.id == Upgrade::Stack.id()) {
             64
         } else {
             1
@@ -289,14 +299,14 @@ impl Port {
                 return None;
             }
             for entry in entries {
-                let Value::String(id) = entry else {
-                    return None;
-                };
-                let upgrade = Upgrade::from_item(id)?;
-                if upgrade == Upgrade::Stack && upgrades.contains(&upgrade) {
+                let item = crate::upgrade::decode_installed(entry)?;
+                let upgrade = Upgrade::from_item(&item.id)?;
+                if upgrade == Upgrade::Stack
+                    && upgrades.iter().any(|u: &Stack| u.id == upgrade.id())
+                {
                     return None;
                 }
-                upgrades.push(upgrade);
+                upgrades.push(item);
             }
         }
         // Migrate valid prototype rates, but derive the actual quota solely
@@ -353,7 +363,7 @@ impl Port {
                     Value::List(
                         self.upgrades
                             .iter()
-                            .map(|upgrade| Value::String(upgrade.id().into()))
+                            .map(crate::upgrade::encode_installed)
                             .collect(),
                     ),
                 ),
@@ -375,22 +385,22 @@ pub fn update(
     exporter: bool,
     apply: impl FnOnce(&mut Port) -> bool,
 ) -> bool {
-    let Some(snapshot) = world.entity_snapshot(pos) else {
-        return false;
-    };
-    let Ok(mut nbt) = fastnbt::from_bytes::<Compound>(&snapshot.nbt) else {
-        return false;
-    };
-    let Some(mut port) = Port::decode(&nbt, exporter) else {
-        return false;
-    };
-    if !apply(&mut port) || port.encode(&mut nbt).is_none() {
-        return false;
-    }
-    let Ok(encoded) = fastnbt::to_bytes(&nbt) else {
-        return false;
-    };
-    world.compare_entity(pos, &snapshot, &encoded)
+    prepare(world, pos, exporter, |port| apply(port).then_some(()))
+        .is_some_and(|(snapshot, bytes, ())| world.compare_entity(pos, &snapshot, &bytes))
+}
+
+pub fn prepare<R>(
+    world: World<'_>,
+    pos: Pos,
+    exporter: bool,
+    apply: impl FnOnce(&mut Port) -> Option<R>,
+) -> Option<(EntitySnapshot, Vec<u8>, R)> {
+    let snapshot = world.entity_snapshot(pos)?;
+    let mut nbt = fastnbt::from_bytes::<Compound>(&snapshot.nbt).ok()?;
+    let mut port = Port::decode(&nbt, exporter)?;
+    let result = apply(&mut port)?;
+    port.encode(&mut nbt)?;
+    Some((snapshot, fastnbt::to_bytes(&nbt).ok()?, result))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -754,13 +764,52 @@ mod tests {
         let restored = Port::decode(&root, false).unwrap();
         assert_eq!((restored.rate(), restored.work_tick_rate()), (64, 5));
         assert_eq!(
-            restored.upgrades,
-            vec![Upgrade::Speed, Upgrade::Speed, Upgrade::Stack]
+            restored
+                .upgrades
+                .iter()
+                .map(|u| u.id.as_str())
+                .collect::<Vec<_>>(),
+            vec![
+                Upgrade::Speed.id(),
+                Upgrade::Speed.id(),
+                Upgrade::Stack.id()
+            ]
         );
         if let Some(Value::Compound(saved)) = root.get_mut(POLICY) {
             saved.insert("rate".into(), Value::Int(4));
         }
         assert!(Port::decode(&root, false).is_none());
+    }
+
+    #[test]
+    fn upgrade_slots_round_trip_components_and_migrate_plain_ids() {
+        let mut fields = Stack::of(Upgrade::Speed.id()).unwrap().key;
+        fields.insert("count".into(), Value::Int(2));
+        fields.insert(
+            "components".into(),
+            Value::Compound(Compound::from([(
+                "minecraft:custom_name".into(),
+                Value::String("Paid upgrade".into()),
+            )])),
+        );
+        let paid = Stack::parse(&fastnbt::to_bytes(&fields).unwrap()).unwrap();
+        let mut port = Port::defaults(false);
+        assert!(port.install_item(&paid));
+        assert_eq!(port.upgrades[0].count, 1);
+        let mut root = Compound::new();
+        port.encode(&mut root).unwrap();
+        let mut loaded = Port::decode(&root, false).unwrap();
+        assert!(loaded.upgrades.remove(0).same_item(&paid));
+        let Value::Compound(saved) = root.get_mut(POLICY).unwrap() else {
+            unreachable!()
+        };
+        saved.insert(
+            "upgrades".into(),
+            Value::List(vec![Value::String(Upgrade::Speed.id().into())]),
+        );
+        let legacy = Port::decode(&root, false).unwrap();
+        assert_eq!(legacy.work_tick_rate(), 7);
+        assert!(legacy.upgrades[0].same_item(&Stack::of(Upgrade::Speed.id()).unwrap()));
     }
 
     #[test]

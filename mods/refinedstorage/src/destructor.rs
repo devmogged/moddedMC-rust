@@ -64,7 +64,7 @@ pub struct Destructor {
     pub filters: Vec<Stack>,
     pub needs_signal: bool,
     pub pickup: bool,
-    pub upgrades: Vec<Upgrade>,
+    pub upgrades: Vec<Stack>,
 }
 
 impl Destructor {
@@ -88,12 +88,27 @@ impl Destructor {
     }
 
     /// `UpgradeContainer.canPlaceItem`.
-    pub fn install(&mut self, upgrade: Upgrade) -> bool {
-        let installed = self.upgrades.iter().filter(|&&u| u == upgrade).count();
+    #[cfg(test)]
+    fn install(&mut self, upgrade: Upgrade) -> bool {
+        Stack::of(upgrade.id()).is_some_and(|item| self.install_item(&item))
+    }
+
+    pub fn install_item(&mut self, item: &Stack) -> bool {
+        let Some(upgrade) = Upgrade::from_item(&item.id) else {
+            return false;
+        };
+        let installed = self
+            .upgrades
+            .iter()
+            .filter(|u| u.id == upgrade.id())
+            .count();
         if self.upgrades.len() >= UPGRADE_SLOTS || installed >= upgrade.max_amount() {
             return false;
         }
-        self.upgrades.push(upgrade);
+        let Some(one) = item.with_count(1).and_then(|raw| Stack::parse(&raw)) else {
+            return false;
+        };
+        self.upgrades.push(one);
         true
     }
 
@@ -102,7 +117,7 @@ impl Destructor {
         let speed = self
             .upgrades
             .iter()
-            .filter(|&&u| u == Upgrade::Speed)
+            .filter(|u| u.id == Upgrade::Speed.id())
             .count() as u64;
         DEFAULT_WORK_TICK_RATE - speed * 2
     }
@@ -117,7 +132,7 @@ impl Destructor {
             Upgrade::Fortune(1),
         ]
         .into_iter()
-        .find(|upgrade| self.upgrades.contains(upgrade))
+        .find(|upgrade| self.upgrades.iter().any(|u| u.id == upgrade.id()))
         .map(|upgrade| match upgrade {
             Upgrade::Fortune(level) => ("minecraft:fortune", level),
             _ => ("minecraft:silk_touch", 1),
@@ -179,10 +194,8 @@ impl Settings for Destructor {
             }
         }
         for entry in upgrades {
-            let Value::String(id) = entry else {
-                return None;
-            };
-            if !decoded.install(Upgrade::from_item(id)?) {
+            let item = crate::upgrade::decode_installed(entry)?;
+            if !decoded.install_item(&item) {
                 return None;
             }
         }
@@ -202,7 +215,7 @@ impl Settings for Destructor {
         let upgrades = self
             .upgrades
             .iter()
-            .map(|upgrade| Value::String(upgrade.id().into()))
+            .map(crate::upgrade::encode_installed)
             .collect();
         root.insert(
             KEY.into(),
@@ -373,6 +386,13 @@ mod tests {
         let mut root = Compound::new();
         destructor.encode(&mut root).unwrap();
         let decoded = Destructor::decode(&root).unwrap();
-        assert_eq!(decoded.upgrades, destructor.upgrades);
+        assert_eq!(decoded.upgrades.len(), destructor.upgrades.len());
+        assert!(
+            decoded
+                .upgrades
+                .iter()
+                .zip(&destructor.upgrades)
+                .all(|(a, b)| a.same_item(b))
+        );
     }
 }
