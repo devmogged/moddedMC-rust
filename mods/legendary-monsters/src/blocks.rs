@@ -1,4 +1,4 @@
-//! Full-cube materials with source-derived physical properties and loot.
+//! Decorative materials with source-derived physical properties and loot.
 use moddedmc_api::{
     RegistrationError, Registry,
     block_physics::BlockPhysics,
@@ -59,6 +59,98 @@ fn place_pillar(placement: Placement<'_>) -> Option<u32> {
         }
     }
     None
+}
+
+// The release uses ordinary SlabBlock constructors. Its model paths use
+// singular brick/tile names for slabs and plural names for their double models.
+const SLABS: &[(&str, &str, &str, f32, &str)] = &[
+    (
+        "ancient_dripstone_brick",
+        "Ancient Dripstone Brick",
+        "ancient_dripstone_bricks",
+        2.0,
+        "minecraft:dripstone_block",
+    ),
+    (
+        "ancient_dripstone_tile",
+        "Ancient Dripstone Tile",
+        "ancient_dripstone_tiles",
+        2.0,
+        "minecraft:dripstone_block",
+    ),
+    (
+        "enderstone_brick",
+        "Enderstone Brick",
+        "enderstone_bricks",
+        2.5,
+        "minecraft:stone",
+    ),
+    (
+        "enderstone",
+        "Enderstone",
+        "enderstone",
+        2.5,
+        "minecraft:stone",
+    ),
+    (
+        "cobbled_enderstone",
+        "Cobbled Enderstone",
+        "cobbled_enderstone",
+        2.5,
+        "minecraft:stone",
+    ),
+    (
+        "smooth_enderstone",
+        "Smooth Enderstone",
+        "smooth_enderstone",
+        2.5,
+        "minecraft:stone",
+    ),
+];
+
+fn register_slabs(
+    content: Content,
+    physics: BlockPhysics,
+    registry: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    for &(base, name, double, strength, sound) in SLABS {
+        let id = format!("legendary_monsters:{base}_slab");
+        let bottom = format!("legendary_monsters:block/{base}_slab");
+        let top = format!("{bottom}_top");
+        let double = format!("legendary_monsters:block/{double}");
+        let variants = [
+            ("type=bottom,waterlogged=false", bottom.as_str()),
+            ("type=bottom,waterlogged=true", bottom.as_str()),
+            ("type=top,waterlogged=false", top.as_str()),
+            ("type=top,waterlogged=true", top.as_str()),
+            ("type=double,waterlogged=false", double.as_str()),
+            ("type=double,waterlogged=true", double.as_str()),
+        ];
+        let physical = variants.map(|(props, _)| format!("minecraft:stone_slab[{props}]"));
+        let states = std::array::from_fn::<_, 6, _>(|i| State {
+            properties: variants[i].0,
+            physical: &physical[i],
+            model: variants[i].1,
+            rotating_model: "",
+            x: 0,
+            y: 0,
+            orientation: [0., 0., 0., 1.],
+            shape: &[],
+        });
+        content.add_block(
+            registry,
+            &Block {
+                id: &id,
+                display_name: &format!("{name} Slab"),
+                entity: "",
+                item_model: &format!("legendary_monsters:item/{base}_slab"),
+                states: &states,
+            },
+            None,
+        )?;
+        physics.set(registry, &id, strength, strength, true, sound)?;
+    }
+    Ok(())
 }
 
 pub fn register(
@@ -259,5 +351,5 @@ pub fn register(
             "minecraft:stone",
         )?;
     }
-    Ok(())
+    register_slabs(content, physics, registry)
 }

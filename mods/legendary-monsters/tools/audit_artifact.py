@@ -206,7 +206,17 @@ def verify(jar_path: Path, java_path: Path | None) -> None:
         "chiseled_diorite",
     ]
     no_source_loot = {"ancient_dripstone_brick_pillar", "cloud_block", "cloud_bricks"}
-    block_names = alloy_blocks + dripstone_blocks + decorative_blocks
+    slab_bases = {
+        "ancient_dripstone_brick": "ancient_dripstone_bricks",
+        "ancient_dripstone_tile": "ancient_dripstone_tiles",
+        "enderstone_brick": "enderstone_bricks",
+        "enderstone": "enderstone",
+        "cobbled_enderstone": "cobbled_enderstone",
+        "smooth_enderstone": "smooth_enderstone",
+    }
+    block_names = alloy_blocks + dripstone_blocks + decorative_blocks + [
+        base + "_slab" for base in slab_bases
+    ]
     assert len(set(names)) == len(names), "duplicate Rust item IDs"
     assert all(carrier for _, _, carrier in registrations)
     with ZipFile(jar_path) as original:
@@ -226,9 +236,18 @@ def verify(jar_path: Path, java_path: Path | None) -> None:
                 "axis=z": {"model": f"{NAMESPACE}:block/{name}_horizontal", "x": 90},
             }
             assert f"assets/{NAMESPACE}/models/block/{name}_horizontal.json" in archive
+        for base, double in slab_bases.items():
+            name = base + "_slab"
+            variants = json.loads(original.read(f"assets/{NAMESPACE}/blockstates/{name}.json"))["variants"]
+            assert variants == {
+                "type=bottom": {"model": f"{NAMESPACE}:block/{name}"},
+                "type=top": {"model": f"{NAMESPACE}:block/{name}_top"},
+                "type=double": {"model": f"{NAMESPACE}:block/{double}"},
+            }
+            assert f"assets/{NAMESPACE}/models/block/{name}_top.json" in archive
         # The original models and textures are intentionally never copied.
         recipes = sorted((MOD / "resources/data/legendary_monsters/recipe").glob("*.json"))
-        assert len(recipes) == 41, f"unexpected locally shipped recipes: {len(recipes)}"
+        assert len(recipes) == 57, f"unexpected locally shipped recipes: {len(recipes)}"
         for recipe in recipes:
             archive_name = "data/legendary_monsters/recipe/" + recipe.name
             assert archive_name in archive, f"unknown source recipe {archive_name}"
