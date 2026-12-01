@@ -729,6 +729,9 @@ unsafe extern "C" fn stack_count(raw: abi::StackRef) -> u32 {
 }
 
 unsafe extern "C" fn stack_shrink(raw: abi::StackRef, count: u32) {
+    if committed_stack(raw) {
+        return;
+    }
     // SAFETY: the stack is live for the callback.
     if let Some(stack) = unsafe { stack(raw) } {
         let count = u8::try_from(count).unwrap_or(u8::MAX);
@@ -754,6 +757,9 @@ unsafe extern "C" fn stack_data(raw: abi::StackRef, out: *mut u8, capacity: usiz
 }
 
 unsafe extern "C" fn set_stack_data(raw: abi::StackRef, data: *const u8, len: usize) -> bool {
+    if committed_stack(raw) {
+        return false;
+    }
     // SAFETY: the stack is live for the callback.
     let Some(stack) = (unsafe { stack(raw) }) else {
         return false;
@@ -830,6 +836,9 @@ unsafe extern "C" fn stack_read(raw: abi::StackRef, out: abi::Sink) -> bool {
 }
 
 unsafe extern "C" fn stack_write(raw: abi::StackRef, nbt: Str) -> bool {
+    if committed_stack(raw) {
+        return false;
+    }
     // SAFETY: the stack is live for the callback.
     let Some(stack) = (unsafe { stack(raw) }) else {
         return false;
@@ -852,6 +861,49 @@ struct HandUse {
     player: *const Player,
     hand: Hand,
     stack: *mut ItemStack,
+    transaction: Option<TransactionHand>,
+}
+
+/// A single block-use hand copy, valid only inside its synchronous callback.
+/// The live inventory is authoritative once a transaction changes this slot.
+#[derive(Clone, Copy)]
+pub(crate) struct TransactionHand {
+    slot: usize,
+    hand: Hand,
+    stack: *mut ItemStack,
+    committed: *const Cell<bool>,
+}
+
+impl TransactionHand {
+    pub(crate) fn matches(self, player: &Player, slot: usize, expected: &ItemStack) -> bool {
+        if self.hand == Hand::Right
+            && usize::from(player.inventory().get_selected_slot()) != self.slot
+        {
+            return false;
+        }
+        if slot != self.slot {
+            return true;
+        }
+        // SAFETY: the active block callback exclusively lends this stack for
+        // synchronous ABI operations, and no borrowed reference escapes.
+        let staged = unsafe { &*self.stack };
+        (staged.is_empty() && expected.is_empty()) || staged.are_equal(expected)
+    }
+
+    pub(crate) fn mirror(self, slot: usize, replacement: &ItemStack) {
+        if slot == self.slot {
+            // SAFETY: both pointers belong to the still-active block callback.
+            unsafe {
+                *self.stack = replacement.clone();
+                (*self.committed).set(true);
+            }
+        }
+    }
+
+    fn committed(self) -> bool {
+        // SAFETY: the flag belongs to the active block callback.
+        unsafe { (*self.committed).get() }
+    }
 }
 
 thread_local! {
@@ -887,6 +939,30 @@ pub fn has_staged_hand_use(player: &Player) -> bool {
     BORROWED_HANDS.with_borrow(|hands| hands.contains(&ptr::from_ref(player)))
 }
 
+/// Only the innermost, non-nested block-use hand supports exact slot CAS.
+/// Other copy-based callback phases retain their existing fail-closed policy.
+pub(crate) fn transaction_hand(player: &Player) -> Result<Option<TransactionHand>, ()> {
+    let count = BORROWED_HANDS
+        .with_borrow(|hands| hands.iter().filter(|raw| ptr::eq(**raw, player)).count());
+    match count {
+        0 => Ok(None),
+        1 => HAND_USE
+            .get()
+            .filter(|used| ptr::eq(used.player, player))
+            .and_then(|used| used.transaction)
+            .map(Some)
+            .ok_or(()),
+        _ => Err(()),
+    }
+}
+
+fn committed_stack(raw: abi::StackRef) -> bool {
+    HAND_USE.get().is_some_and(|used| {
+        ptr::eq(used.stack, raw.cast::<ItemStack>())
+            && used.transaction.is_some_and(TransactionHand::committed)
+    })
+}
+
 unsafe extern "C" fn place_held_block(raw: abi::EntityRef, clicked: abi::Pos, face: u8) -> bool {
     // SAFETY: the player is live for this callback.
     let Some(player) = (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_player)
@@ -896,6 +972,9 @@ unsafe extern "C" fn place_held_block(raw: abi::EntityRef, clicked: abi::Pos, fa
     let Some(used) = HAND_USE.get().filter(|used| ptr::eq(used.player, player)) else {
         return false;
     };
+    if used.transaction.is_some_and(TransactionHand::committed) {
+        return false;
+    }
     let Some(face) = BlockDirection::all().get(usize::from(face)).copied() else {
         return false;
     };
@@ -951,6 +1030,9 @@ unsafe extern "C" fn give(player: abi::EntityRef, nbt: Str) -> bool {
         // Vanilla `Inventory.add` merges into the live held slot, so the copy has to be in the
         // slot while it runs and come back out with the result.
         Some(used) => {
+            if used.transaction.is_some_and(TransactionHand::committed) {
+                return false;
+            }
             // SAFETY: the use callback that set HAND_USE is still running and only reaches its
             // stack through the pointer it was given.
             let held = unsafe { &mut *used.stack };
@@ -971,14 +1053,26 @@ pub fn use_block(
     player: &Player,
     (stack, hand): (&mut ItemStack, Option<Hand>),
     context: &abi::UseBlock,
-) -> i32 {
+) -> (i32, bool) {
     let entity: &dyn EntityBase = player;
+    let committed = Cell::new(false);
     let stack = ptr::from_mut(stack);
     let _guard = hand.map(|_| BorrowedHandGuard::new(player));
     let previous = HAND_USE.replace(hand.map(|hand| HandUse {
         player: ptr::from_ref(player),
         hand,
         stack,
+        transaction: Some(TransactionHand {
+            slot: match hand {
+                Hand::Right => usize::from(player.inventory().get_selected_slot()),
+                Hand::Left => {
+                    pumpkin_inventory::player::player_inventory::PlayerInventory::OFF_HAND_SLOT
+                }
+            },
+            hand,
+            stack,
+            committed: ptr::from_ref(&committed),
+        }),
     }));
     // SAFETY: the world, player, stack and context outlive this synchronous callback.
     let result = unsafe {
@@ -990,7 +1084,9 @@ pub fn use_block(
         )
     };
     HAND_USE.set(previous);
-    result
+    // Report an explicit live hand commit to the native caller. It must not
+    // overwrite that slot from its local copy or fall through to item use.
+    (result, committed.get())
 }
 
 /// Vanilla `Mob.mobInteract` for a mod mob. `stack` is a copy of the stack in `hand`, which the
@@ -1010,6 +1106,7 @@ pub fn use_mob(
         player: ptr::from_ref(player),
         hand,
         stack,
+        transaction: None,
     }));
     // SAFETY: the world, player, stack, mob and context outlive this synchronous callback.
     let result = unsafe {
