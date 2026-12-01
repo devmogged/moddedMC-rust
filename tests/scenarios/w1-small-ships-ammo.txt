@@ -148,10 +148,14 @@ bot expect slot 36 minecraft:air 0
 await 15 \[bot\] expect inventory ok slot 36 air 0
 # Occupy slots 1 and 2: the starboard volley now has two guns and port has one.
 wait 6
-cmd item replace entity captain hotbar.0 with smallships:cannon 2
+cmd item replace entity captain hotbar.0 with smallships:cannon 1
 await 15 Replaced a slot on captain with \[Ship cannon\]
 wait 1
 bot use-item main
+await-cmd 15 No items were found on player captain && clear captain smallships:cannon 0
+cmd item replace entity captain hotbar.0 with smallships:cannon 1
+await 15 Replaced a slot on captain with \[Ship cannon\]
+wait 1
 bot use-item main
 await-cmd 15 No items were found on player captain && clear captain smallships:cannon 0
 cmd item replace entity captain hotbar.0 with smallships:cannon_ball 3

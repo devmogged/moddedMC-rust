@@ -12,7 +12,7 @@ use moddedmc_api::{
     content::{self, Content, ContentEvent, World, WorldExtension},
     entities::{self, Entities, EntitiesExtension, Entity},
     interaction::{self, Interaction, ItemUse, ItemUsePhase, ItemUseResult, UseOnBlock, UseResult},
-    items::{self, Item, Items},
+    items::{self, Item, ItemDefaults, Items},
     mobs::{self, Mobs, MobsExtension, ProjectileStep},
     native_entity::{self, ActorKind, Actors, Event, Phase, Spawn},
 };
@@ -30,6 +30,7 @@ struct Interfaces {
     mobs: Mobs,
     interaction: Interaction,
     items: Items,
+    defaults: ItemDefaults,
     actors: Actors,
     displays: BlockDisplays,
 }
@@ -87,6 +88,7 @@ impl Mod for SmallShips {
             mobs,
             interaction: interaction::require()?,
             items: items::require()?,
+            defaults: items::require_defaults()?,
             actors: native_entity::require()?,
             displays: block_displays::require()?,
         });
@@ -109,25 +111,35 @@ impl Mod for SmallShips {
                 )?;
             }
         }
-        for (id, name, carrier) in [
-            ("smallships:cannon", "Ship cannon", "minecraft:iron_ingot"),
+        for (id, name, carrier, max_count) in [
+            (
+                "smallships:cannon",
+                "Ship cannon",
+                "minecraft:iron_ingot",
+                1,
+            ),
             (
                 "smallships:cannon_ball",
                 "Cannon ball",
                 "minecraft:iron_nugget",
+                16,
             ),
             (
                 "smallships:chained_shot",
                 "Chained shot",
                 "minecraft:iron_nugget",
+                16,
             ),
             (
                 "smallships:grape_shot",
                 "Grape shot",
                 "minecraft:iron_nugget",
+                16,
             ),
         ] {
-            api.items.add_item(
+            let defaults = stack_defaults(carrier, max_count)
+                .map_err(|_| RegistrationError::InvalidDefinition)?;
+            api.defaults.add_item(
                 registry,
                 &Item {
                     id,
@@ -139,6 +151,7 @@ impl Mod for SmallShips {
                         "minecraft:item/iron_nugget"
                     },
                 },
+                &defaults,
             )?;
         }
         let _ = KIND.set(api.actors.register(registry, actor_event)?);
@@ -152,6 +165,21 @@ impl Mod for SmallShips {
     fn menu_click(&self, player: moddedmc_api::Player<'_>, action: &str) {
         cargo::click(player, action);
     }
+}
+
+fn stack_defaults(carrier: &str, max_count: i32) -> Result<Vec<u8>, fastnbt::error::Error> {
+    use fastnbt::Value;
+    fastnbt::to_bytes(&HashMap::from([
+        ("id", Value::String(carrier.into())),
+        ("count", Value::Int(1)),
+        (
+            "components",
+            Value::Compound(HashMap::from([(
+                "minecraft:max_stack_size".into(),
+                Value::Int(max_count),
+            )])),
+        ),
+    ]))
 }
 
 fn block_pos(p: [f64; 3]) -> Pos {

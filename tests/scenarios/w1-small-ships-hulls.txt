@@ -115,10 +115,13 @@ wait 1
 bot expect slot 36 minecraft:air 0
 await 15 \[bot\] expect inventory ok slot 36 air 0
 # The galley has precisely two gun positions; a third installation cannot spend an item.
-cmd item replace entity captain hotbar.0 with smallships:cannon 2
+cmd item replace entity captain hotbar.0 with smallships:cannon 1
 await 15 Replaced a slot on captain with \[Ship cannon\]
 wait 1
 bot use-item main
+await-cmd 15 No items were found on player captain && clear captain smallships:cannon 0
+cmd item replace entity captain hotbar.0 with smallships:cannon 1
+await 15 Replaced a slot on captain with \[Ship cannon\]
 wait 1
 bot expect slot 36 minecraft:iron_ingot 1
 await 15 \[bot\] expect inventory ok slot 36 iron_ingot 1

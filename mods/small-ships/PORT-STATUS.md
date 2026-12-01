@@ -135,3 +135,10 @@ and installation; malformed NBT is not replaced by a new empty cannon record.
 The held-item shortcut still installs the first vacant slot. No dockyard
 debit/removal/refund is enabled by this state change. Added sparse-slot,
 legacy migration and invalid-slot regression cases; execution pending.
+
+Fabric `ModItemsImpl.java:73-77` sets the cannon stack limit to one and
+all three ammunition limits to 16. The existing item-defaults interface
+now supplies these components while preserving the vanilla carrier models.
+The ammo and hull fixtures install single cannons one at a time and retain
+the exact-count assertions for rejected installation and broadside use.
+Native inventory merge and wire component acceptance remain runtime pending.
