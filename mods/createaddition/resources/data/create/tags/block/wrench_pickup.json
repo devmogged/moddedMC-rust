@@ -9,6 +9,10 @@
     "createaddition:barbed_wire",
     "createaddition:modular_accumulator",
     "createaddition:digital_adapter",
-    "createaddition:liquid_blaze_burner"
+    "createaddition:liquid_blaze_burner",
+    "createaddition:connector",
+    "createaddition:small_light_connector",
+    "createaddition:large_connector",
+    "createaddition:redstone_relay"
   ]
 }

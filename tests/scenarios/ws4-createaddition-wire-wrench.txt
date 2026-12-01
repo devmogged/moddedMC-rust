@@ -1,0 +1,129 @@
+# Survival wrench mode changes, restart, and source spool refunds.
+mods target\mods\create.mmc target\mods\createaddition.mmc
+start
+botstart tester
+wait 3
+cmd op tester
+cmd gamemode creative tester
+cmd difficulty peaceful
+cmd tp tester 1026.5 101 1023.5
+await-cmd 30 Test passed && execute if loaded 1020 99 1018 if loaded 1033 108 1033
+cmd fill 1020 99 1018 1033 99 1033 minecraft:stone
+cmd fill 1020 100 1018 1033 108 1033 minecraft:air
+cmd setblock 1024 100 1025 createaddition:creative_energy
+cmd setblock 1029 100 1025 createaddition:electric_motor[facing=east,powered=false]
+cmd item replace entity tester weapon.mainhand with createaddition:connector
+wait 0.5
+bot use 1024 100 1025 east
+wait 0.5
+bot use 1029 100 1025 west
+await-cmd 8 Test passed && execute if block 1025 100 1025 createaddition:connector if block 1028 100 1025 createaddition:connector
+cmd clear tester
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with createaddition:copper_spool
+wait 0.5
+bot use 1025 100 1025
+wait 0.5
+bot use 1028 100 1025
+await-cmd 8 nodes=1 healthy=true && createaddition_wire 1025 100 1025
+await-cmd 5 Found 1 matching && clear tester createaddition:spool 0
+cmd item replace entity tester weapon.mainhand with create:wrench
+wait 0.5
+bot use 1025 100 1025
+await 5 \[bot\] sound: block\.bone_block\.hit
+await-cmd 5 mode=push,.*nodes=1 healthy=true && createaddition_wire 1025 100 1025
+bot use 1025 100 1025
+await-cmd 5 mode=none,.*nodes=1 healthy=true && createaddition_wire 1025 100 1025
+bot use 1025 100 1025
+await-cmd 5 mode=pull,.*nodes=1 healthy=true && createaddition_wire 1025 100 1025
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1026.5 101 1023.5
+wait 3
+await-cmd 8 nodes=1 healthy=true && createaddition_wire 1025 100 1025
+cmd item replace entity tester weapon.mainhand with create:wrench
+bot input sneak
+wait 0.5
+bot use 1025 100 1025 up
+bot input none
+await-cmd 5 Test passed && execute if block 1025 100 1025 minecraft:air
+await-cmd 5 nodes=0 healthy=true && createaddition_wire 1028 100 1025
+await-cmd 5 Found 1 matching && clear tester createaddition:connector 0
+await-cmd 5 Found 1 matching && clear tester createaddition:copper_spool 0
+await-cmd 5 No items were found && clear tester createaddition:spool 0
+await-cmd 5 No items were found && clear tester createaddition:copper_wire 0
+# Without an empty spool, the source refunds four raw wires.
+cmd gamemode creative tester
+cmd item replace entity tester weapon.mainhand with createaddition:connector
+wait 0.5
+bot use 1024 100 1025 east
+await-cmd 8 Test passed && execute if block 1025 100 1025 createaddition:connector
+cmd clear tester
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with createaddition:copper_spool
+wait 0.5
+bot use 1025 100 1025
+wait 0.5
+bot use 1028 100 1025
+await-cmd 5 nodes=1 healthy=true && createaddition_wire 1028 100 1025
+cmd clear tester createaddition:spool
+cmd item replace entity tester weapon.mainhand with create:wrench
+bot input sneak
+wait 0.5
+bot use 1028 100 1025 up
+bot input none
+await-cmd 5 Test passed && execute if block 1028 100 1025 minecraft:air
+await-cmd 5 nodes=0 healthy=true && createaddition_wire 1025 100 1025
+await-cmd 5 Found 1 matching && clear tester createaddition:connector 0
+await-cmd 5 Found 4 matching && clear tester createaddition:copper_wire 0
+await-cmd 5 No items were found && clear tester createaddition:copper_spool 0
+# A relay has the same released survival refund, but no mode cycle.
+cmd setblock 1028 100 1025 createaddition:redstone_relay[facing=north,vertical=false,powered=false,rotation=none]
+await-cmd 5 Test passed && execute if block 1028 100 1025 createaddition:redstone_relay
+cmd clear tester
+cmd item replace entity tester weapon.mainhand with createaddition:copper_spool
+wait 0.5
+bot use 1025 100 1025
+wait 0.5
+bot use 1028 100 1025
+await-cmd 5 nodes=1 healthy=true && createaddition_wire 1028 100 1025
+cmd item replace entity tester weapon.mainhand with create:wrench
+wait 0.5
+bot input sneak
+wait 0.5
+bot use 1028 100 1025 up
+bot input none
+await-cmd 5 Test passed && execute if block 1028 100 1025 minecraft:air
+await-cmd 5 nodes=0 healthy=true && createaddition_wire 1025 100 1025
+await-cmd 5 Found 1 matching && clear tester createaddition:redstone_relay 0
+await-cmd 5 Found 1 matching && clear tester createaddition:copper_spool 0
+await-cmd 5 No items were found && clear tester createaddition:spool 0
+# Creative pickup removes both graph endpoints without any loot or refunds.
+cmd setblock 1028 100 1025 createaddition:redstone_relay[facing=north,vertical=false,powered=false,rotation=none]
+cmd clear tester
+cmd gamemode creative tester
+cmd item replace entity tester weapon.mainhand with createaddition:copper_spool
+wait 0.5
+bot use 1025 100 1025
+wait 0.5
+bot use 1028 100 1025
+await-cmd 5 nodes=1 healthy=true && createaddition_wire 1028 100 1025
+cmd clear tester
+cmd item replace entity tester weapon.mainhand with create:wrench
+wait 0.5
+bot input sneak
+wait 0.5
+bot use 1028 100 1025 up
+bot input none
+await-cmd 5 Test passed && execute if block 1028 100 1025 minecraft:air
+await-cmd 5 nodes=0 healthy=true && createaddition_wire 1025 100 1025
+await-cmd 5 No items were found && clear tester createaddition:redstone_relay 0
+await-cmd 5 No items were found && clear tester createaddition:copper_spool 0
+await-cmd 5 No items were found && clear tester createaddition:copper_wire 0
+reject (?i)panicked|trapped|wire endpoint rollback failed|failed to register|dependencies missing
+bot quit
+stop
