@@ -24,6 +24,17 @@ cmd tp tester 1043.5 105 1025.5
 cmd item replace entity tester weapon.offhand with minecraft:chorus_fruit
 await-cmd 90 Test passed && execute at tester if entity @e[tag=floating_wander,distance=..7]
 cmd item replace entity tester weapon.offhand with minecraft:air
+# A stationary male leader and distant female follower isolate pack following.
+cmd kill @e[tag=floating_wander]
+cmd saintsdragons spawn nulljaw 1040 105 1025
+await 30 saintsdragons:nulljaw: spawned
+cmd data merge entity @e[type=minecraft:spider,x=1040,y=105,z=1025,distance=..3,limit=1] {Tags:["nulljaw_pack_leader"],NoAI:1b,NoGravity:1b,data:{"saintsdragons:appearance":{female:0b,variant:0b}}}
+await 10 Modified entity data of Spider
+cmd saintsdragons spawn nulljaw 1018 105 1025
+await 30 saintsdragons:nulljaw: spawned
+cmd data merge entity @e[type=minecraft:spider,x=1018,y=105,z=1025,distance=..3,limit=1] {Tags:["nulljaw_pack_follower"],data:{"saintsdragons:appearance":{female:1b,variant:0b}}}
+await 10 Modified entity data of Spider
+await-cmd 60 Test passed && execute at @e[tag=nulljaw_pack_leader,limit=1] if entity @e[tag=nulljaw_pack_follower,distance=..9,nbt={NoGravity:1b}]
 reject (?i)panic|panicked
 bot quit
 stop

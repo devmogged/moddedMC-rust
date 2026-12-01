@@ -27,6 +27,15 @@ Source: `DragonEntity.isAlly/canTarget`, `DragonTargetingHelper.isVillageDefende
 `Nulljaw.isValidRetaliationTarget`, `DragonMeleeGeometry`, `NulljawBiteAbility`.
 Implemented; compile, scenario and real-client verification pending.
 
+Nulljaw airborne pack movement now stops within one block of its formation
+destination, uses the released vertical-look lateral fallback, and clears
+stale velocity on stop or blocked movement (including temptation, owner
+follow and wander). The [wander/pack scenario](../tests/scenarios/w1-sd-nulljaw-wander.txt)
+includes an isolated female follower approaching a stationary male leader.
+Source: `DragonPackFollowBehaviour.followInAir/airTarget`,
+`NulljawFollowOwnerBehaviour.tick`, `NulljawFloatWanderBehaviour.stop`.
+Implemented; compile and scenario verification pending.
+
 | Area | Current P2 coverage | Remaining parity work |
 | --- | --- | --- |
 | Adult creature roster | Fourteen creature types with carriers, saved identity, spawn eggs and released adult base attribute values. The Draconian Swarm egg spawns a Latcher, Winged and Whettled together. Swarm weighted 26-neighbor flight route search with Pellucida exclusion, target selection, retaliation and species-specific combat with bite, pull, dive, claw and horn charge. Ivy trades from the released table, has persistent companion inventory, recruited melee and dash attacks, inventory totem self-rescue, lethal-hit downed entry, dialogue resumption after trading, saved downed/revival counters, owner offense targeting, passive cooked-food recovery, portable binder aura and named-tag refusal; four flying dragon species have a falling-owner interception and mount controller; juveniles and Ivy scan for actively playing jukeboxes | Ivy's original inventory UI, combat retreat and milk recovery, water clutch and projectile combat, carrier-specific flight movement collision, carrier-independent spawn predicates and attribute presence; exact rescue flight and landing, exact Ivy dance eligibility and Ivy chatter (see ranked gaps below) |

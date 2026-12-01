@@ -227,6 +227,41 @@ fn choose_combat(members: &[Member]) -> Option<Member> {
     })
 }
 
+fn pack_destination(position: Point, yaw: f32, pitch: f32, height: f64, slot: i32) -> Point {
+    let lateral = match slot {
+        0 => -3.0,
+        1 => 3.0,
+        _ => 0.0,
+    };
+    let trailing = if slot == 2 { 5.0 } else { 3.5 };
+    let hover = if slot == 2 { 1.5 } else { 2.0 };
+    let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
+    let (pitch_sin, pitch_cos) = f64::from(pitch).to_radians().sin_cos();
+    // DragonPackFollowBehaviour.airTarget normalizes the horizontal lateral
+    // vector, with +X as the fallback for a nearly vertical leader.
+    let (lx, lz) = if pitch_cos * pitch_cos < 1.0e-4 {
+        (1.0, 0.0)
+    } else {
+        (-cos * pitch_cos.signum(), -sin * pitch_cos.signum())
+    };
+    add(
+        position,
+        [
+            sin * pitch_cos * trailing + lx * lateral,
+            height + hover + pitch_sin * trailing,
+            -cos * pitch_cos * trailing + lz * lateral,
+        ],
+    )
+}
+
+fn stop_motion(mob: Entity<'_>) {
+    mob.change(&EntityChange {
+        mask: SET_MOTION,
+        motion: [0.0; 3],
+        ..Default::default()
+    });
+}
+
 pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Some(ai), Some(mobs), Some(v), Some(entities)) =
         (MOB_AI.get(), MOBS.get(), mob.view(), ENTITIES.get())
@@ -236,6 +271,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase == goal_phase::STOP {
         crate::flight_route::forget(mob.id());
         ai.stop(mob);
+        stop_motion(mob);
         return false;
     }
     if !participating(mob) {
@@ -280,25 +316,13 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 .map(|b| i32::from_be_bytes(*b))
                 .fold(0, |a, b| a ^ b);
             let slot = hash.rem_euclid(3);
-            let lateral = if slot == 0 {
-                -3.0
-            } else if slot == 1 {
-                3.0
-            } else {
-                0.0
-            };
-            let trailing = if slot == 2 { 5.0 } else { 3.5 };
-            let hover = if slot == 2 { 1.5 } else { 2.0 };
-            let (sin, cos) = f64::from(lv.yaw).to_radians().sin_cos();
-            let (pitch_sin, pitch_cos) = f64::from(lv.pitch).to_radians().sin_cos();
-            let target = add(
-                lv.position,
-                [
-                    sin * pitch_cos * trailing - cos * lateral,
-                    height + hover + pitch_sin * trailing,
-                    -cos * pitch_cos * trailing - sin * lateral,
-                ],
-            );
+            let target = pack_destination(lv.position, lv.yaw, lv.pitch, height, slot);
+            if length_squared(offset(target, v.position)) <= 1.0 {
+                crate::flight_route::forget(mob.id());
+                ai.stop(mob);
+                stop_motion(mob);
+                return false;
+            }
             let waypoint = crate::flight_route::waypoint(world, mob, v.position, target, false);
             let d = offset(waypoint, v.position);
             let speed = flight_speed(mob)
@@ -316,7 +340,11 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 crate::flight_route::blocked(mob.id());
                 [0.0; 3]
             };
-            let yaw = d[2].atan2(d[0]).to_degrees() as f32 - 90.0;
+            let yaw = if d[0].hypot(d[2]) > 0.01 {
+                d[2].atan2(d[0]).to_degrees() as f32 - 90.0
+            } else {
+                v.yaw
+            };
             ai.stop(mob);
             mob.reset_fall_distance();
             mob.change(&EntityChange {
@@ -419,6 +447,7 @@ pub fn tempt(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         mob.change(&EntityChange { mask: SET_MOTION, motion, ..Default::default() });
                     } else {
                         crate::flight_route::blocked(mob.id());
+                        stop_motion(mob);
                     }
                 }
             }
@@ -503,6 +532,12 @@ pub fn follow_owner(phase: u32, world: World<'_>, mob: Entity<'_>, owner: Uuid) 
                     -cos * pitch * 3.0,
                 ],
             );
+            if length_squared(offset(target, v.position)) <= 1.0 {
+                crate::flight_route::forget(mob.id());
+                ai.stop(mob);
+                stop_motion(mob);
+                return false;
+            }
             let waypoint = crate::flight_route::waypoint(world, mob, v.position, target, false);
             let d = offset(waypoint, v.position);
             let catchup: f64 = if baby { 10.0 } else { 18.0 };
@@ -523,6 +558,7 @@ pub fn follow_owner(phase: u32, world: World<'_>, mob: Entity<'_>, owner: Uuid) 
                 });
             } else {
                 crate::flight_route::blocked(mob.id());
+                stop_motion(mob);
             }
             false
         }
@@ -692,6 +728,7 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     });
                 } else {
                     crate::flight_route::blocked(mob.id());
+                    stop_motion(mob);
                 }
             }
             false
@@ -748,5 +785,29 @@ mod tests {
             m(3, None, false, 0.8),
         ];
         assert_eq!(choose_combat(&members).unwrap().id, 3);
+    }
+
+    #[test]
+    fn pack_formation_uses_released_lateral_fallback_for_vertical_look() {
+        let p = pack_destination([0.0; 3], 0.0, 0.0, 1.15, 0);
+        assert_eq!(p, [3.0, 3.15, -3.5]);
+        let p = pack_destination([0.0; 3], 0.0, 90.0, 1.15, 0);
+        assert!((p[0] + 3.0).abs() < 1e-8);
+        assert!((p[1] - 6.65).abs() < 1e-8);
+        assert!(p[2].abs() < 1e-8);
+    }
+
+    #[test]
+    fn full_pack_retains_only_three_lowest_uuid_followers() {
+        let leader = m(9, Some(9), false, 1.0);
+        let followers = [
+            m(1, Some(9), true, 1.0),
+            m(2, Some(9), true, 1.0),
+            m(3, Some(9), true, 1.0),
+            m(4, Some(9), true, 1.0),
+        ];
+        assert!(capacity(&followers, followers[2], leader));
+        assert!(!capacity(&followers, followers[3], leader));
+        assert!(!capacity(&followers, m(5, None, true, 1.0), leader));
     }
 }
