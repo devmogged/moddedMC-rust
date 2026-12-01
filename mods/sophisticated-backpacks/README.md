@@ -97,9 +97,23 @@ External datapacks or commands that refer to these upstream recipe IDs must
 use the new recipe namespace; existing backpack stacks and stored contents
 are unaffected.
 
+Portable processing: install a compacting, advanced compacting, crafting,
+stonecutter or smithing upgrade and open the crafting-table control on the
+first storage page. The processing page operates on the same saved slots:
+compacting uses the item in slot 1 (reversible native 2x2 recipes, also 3x3
+for the advanced upgrade); crafting uses slots 1–9 as a 3x3 grid;
+stonecutting uses slot 1 if there is exactly one native result; smithing
+uses slots 1–3 for template, base and addition. Each click performs one
+operation and saves debits, outputs and crafting remainders together only
+if everything fits. Stale menus, missing upgrades, opaque carrier data and
+unsupported recipes fail without changing inventory. This is a manual
+stock-screen adaptation, not automatic insert-time compaction or the
+release's dedicated tool menus. Cooking requires native typed recipe,
+time and XP queries; anvil needs native cost and result handling.
+
 Limitations: Inception does not yet run nested upgrades. Other upgrade effects
 (pickup/filter/magnet, feeding,
-compacting/void, refill/restock/deposit, cooking and crafting tools, tank/pump,
+automatic compacting/void, refill/restock/deposit, cooking and anvil, tank/pump,
 XP, battery, mob catcher, jukebox, everlasting, alchemy and infinity) are
 unimplemented. Crafting an upgrade does not imply its effect is available.
 Stack upgrades need a host capability that raises the native stack maximum;

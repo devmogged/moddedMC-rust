@@ -1,4 +1,5 @@
 //! Independent implementation of the observable backpack item behavior.
+mod processing;
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
@@ -263,6 +264,7 @@ impl Bag {
             .filter_map(|raw| stack_bag(raw).map(|(id, _)| id))
     }
     fn count(&self, page: u8) -> usize {
+        let page = if page == processing::PAGE { 0 } else { page };
         if page == UPGRADES {
             self.upgrades.len()
         } else {
@@ -273,6 +275,7 @@ impl Bag {
         }
     }
     fn page(&self, page: u8) -> Option<&[Stack]> {
+        let page = if page == processing::PAGE { 0 } else { page };
         if page == UPGRADES {
             Some(&self.upgrades)
         } else {
@@ -281,6 +284,7 @@ impl Bag {
         }
     }
     fn replace_page(&mut self, page: u8, slots: &[Stack]) -> bool {
+        let page = if page == processing::PAGE { 0 } else { page };
         if slots.len() != self.count(page) || slots.is_empty() {
             return false;
         }
@@ -598,6 +602,7 @@ static NEXT_MENU: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::n
 struct ActiveView {
     context: Context,
     selector: Option<Vec<Stack>>,
+    processing_slots: Option<Vec<Stack>>,
 }
 impl ActiveView {
     fn displayed_child(&self, context: Context, slot: usize) -> Option<&Stack> {
@@ -614,6 +619,7 @@ enum Destination {
     Page(u8),
     Child(usize),
     Parent,
+    Process(processing::Operation),
 }
 #[derive(Clone, Copy)]
 enum OpenRequest {
@@ -991,6 +997,26 @@ fn changed(mut event: ManagedChange<'_>) {
     let Some(mut store) = read(world) else {
         return;
     };
+    if ctx.page == processing::PAGE {
+        let Some(before) = event.change.before_slots() else {
+            return;
+        };
+        let before: Vec<_> = before
+            .take(ctx.slots)
+            .map(|slot| slot.map(<[u8]>::to_vec))
+            .collect();
+        if store
+            .bags
+            .get(&ctx.bag)
+            .and_then(|bag| bag.page(ctx.page))
+            .is_none_or(|current| {
+                current.len() != before.len()
+                    || current.iter().zip(&before).any(|(a, b)| !same_stack(a, b))
+            })
+        {
+            return;
+        }
+    }
     if !store.valid_change(ctx, &slots) {
         return;
     }
@@ -1003,8 +1029,14 @@ fn changed(mut event: ManagedChange<'_>) {
     let Some(&key) = KEY.get() else {
         return;
     };
-    if let Ok(bytes) = serde_json::to_vec(&store) {
-        event.change.commit(key, &bytes);
+    if let Ok(bytes) = serde_json::to_vec(&store)
+        && event.change.commit(key, &bytes)
+        && ctx.page == processing::PAGE
+        && let Ok(mut views) = ACTIVE.lock()
+        && let Some(view) = views.get_mut(&ctx.root().0)
+        && view.context == ctx
+    {
+        view.processing_slots = Some(slots);
     }
 }
 fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest) -> bool {
@@ -1053,6 +1085,33 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
                 Destination::Page(page) => {
                     Ok((context.bag, context.tier, page, context.parent, false))
                 }
+                Destination::Process(op) => {
+                    if context.page != processing::PAGE || context.parent.is_some() {
+                        return Err("Open the processing page first.");
+                    }
+                    let expected = ACTIVE
+                        .lock()
+                        .ok()
+                        .and_then(|views| {
+                            views
+                                .get(&root_id)
+                                .filter(|view| view.context == context)
+                                .and_then(|view| view.processing_slots.clone())
+                        })
+                        .ok_or("Processing menu is no longer active.")?;
+                    let bag = store
+                        .bags
+                        .get_mut(&context.bag)
+                        .ok_or("Backpack is missing.")?;
+                    processing::execute(world, bag, op, &expected)?;
+                    // All source and destination slots are in the same record.
+                    // Retire the old projection before saving and reopening.
+                    ACTIVE
+                        .lock()
+                        .map_err(|_| "Backpack menu is unavailable.")?
+                        .remove(&root_id);
+                    Ok((context.bag, context.tier, processing::PAGE, None, true))
+                }
                 Destination::Parent => {
                     let Some(parent) = context.parent else {
                         return Err("Nested backpack parent is no longer available.");
@@ -1089,14 +1148,25 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
         return false;
     }
     let selector = (SELECTOR..SELECTOR + UPGRADES).contains(&page);
-    let storage_page = if selector { page - SELECTOR } else { page };
-    if page > UPGRADES && !selector {
+    let storage_page = if selector {
+        page - SELECTOR
+    } else if page == processing::PAGE {
+        0
+    } else {
+        page
+    };
+    if page > UPGRADES && !selector && page != processing::PAGE {
         return false;
     }
     let Some(bag) = store.bags.get_mut(&bag_id) else {
         return false;
     };
     let grew = bag.tier != tier;
+    if page == processing::PAGE && (parent.is_some() || !processing::enabled(bag)) {
+        drop(store_lock);
+        player.action_bar("Install a supported processing upgrade first.");
+        return false;
+    }
     if selector && (parent.is_some() || !bag.has_inception()) {
         drop(store_lock);
         player.action_bar("Nested backpack selector requires a parent with Inception.");
@@ -1163,7 +1233,7 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
     };
     if selector {
         control(45, u64::from(storage_page), "minecraft:arrow");
-    } else if page == UPGRADES {
+    } else if page == processing::PAGE || page == UPGRADES {
         control(45, 0, "minecraft:arrow");
     } else {
         if page > 0 {
@@ -1173,12 +1243,21 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
             control(53, u64::from(page + 1), "minecraft:arrow");
         }
         control(49, u64::from(UPGRADES), "minecraft:smithing_table");
+        if page == 0 && parent.is_none() && processing::enabled(&bag) {
+            control(46, u64::from(processing::PAGE), "minecraft:crafting_table");
+        }
         if ctx.inception && parent.is_none() {
             control(47, u64::from(SELECTOR + page), "minecraft:bundle");
         }
     }
     if parent.is_some() {
         control(47, RETURN_PARENT, "minecraft:arrow");
+    }
+    if page == processing::PAGE {
+        for (slot, tag, item, label) in processing::controls(&bag) {
+            controls.push(Control { slot, tag });
+            stacks[usize::from(slot)] = processing::icon(item, label);
+        }
     }
     let prefix = if parent.is_some() { "Nested " } else { "" };
     let title = if selector {
@@ -1187,6 +1266,8 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
             storage_page + 1,
             bag.items.len().div_ceil(PAGE_SIZE)
         )
+    } else if page == processing::PAGE {
+        format!("{} - Processing", TIERS[usize::from(tier)].1)
     } else if page == UPGRADES {
         format!("{prefix}{} - Upgrades", TIERS[usize::from(tier)].1)
     } else {
@@ -1202,6 +1283,7 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
             root_id,
             ActiveView {
                 context: ctx,
+                processing_slots: (page == processing::PAGE).then(|| contents.to_vec()),
                 // Keep preimages only for displayed child markers.
                 selector: selector.then(|| {
                     contents
@@ -1283,6 +1365,12 @@ fn action(event: Action<'_>) {
         }
     } else if event.tag == RETURN_PARENT && ctx.parent.is_some() {
         Destination::Parent
+    } else if ctx.page == processing::PAGE
+        && let Some(op) = processing::Operation::from_tag(event.tag)
+    {
+        Destination::Process(op)
+    } else if ctx.page == 0 && ctx.parent.is_none() && event.tag == u64::from(processing::PAGE) {
+        Destination::Page(processing::PAGE)
     } else if event.tag <= u64::from(UPGRADES)
         || (ctx.parent.is_none()
             && ctx.inception
@@ -1512,6 +1600,7 @@ impl Mod for Backpacks {
         player_actions::require()?;
         let menus = inventory_menu::require_managed()?;
         menus.require_limits()?;
+        inventory_menu::require_before_slots()?;
         let _ = HOST.set(Host {
             entities,
             mobs,
@@ -2387,6 +2476,7 @@ mod tests {
         let view = ActiveView {
             context: ctx,
             selector: Some(store.bags[&1].items.clone()),
+            processing_slots: None,
         };
         assert_eq!(view.displayed_child(ctx, 0), Some(&child));
         assert!(
