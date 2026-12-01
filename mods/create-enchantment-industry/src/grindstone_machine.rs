@@ -26,7 +26,7 @@ fn drive(axis: usize) -> Drive {
     }
 }
 
-fn axis(state: u32) -> Option<usize> {
+pub(crate) fn axis(state: u32) -> Option<usize> {
     let c = CONTENT.get()?;
     AXES.iter()
         .position(|p| c.state(&format!("{ID}[{p}]")) == Some(state))
@@ -309,7 +309,7 @@ fn tick(world: World<'_>, _: u64, events: &[ContentEvent]) {
                     (kinetics.read(world, pos), kinetics.read(world, above))
             {
                 let speed = crate::drain_processing::relative_speed(drain.rpm, wheel.rpm);
-                crate::drain_processing::tick(world, pos, &snapshot, speed, drain.rpm);
+                crate::drain_processing::tick(world, pos, &snapshot, speed);
             }
         }
         true

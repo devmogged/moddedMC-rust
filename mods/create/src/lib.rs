@@ -32,6 +32,7 @@ use serde::{Deserialize, Serialize};
 mod addon_bearings;
 mod addon_heat;
 mod addon_item_input;
+mod addon_item_output;
 mod addon_kinetics;
 mod addon_mounted_energy;
 mod addon_pumps;
@@ -331,6 +332,7 @@ impl Mod for Create {
         sandpaper::publish(registry)?;
         addon_polishing::publish(registry)?;
         addon_item_input::publish(registry)?;
+        addon_item_output::publish(registry)?;
         addon_transport::publish(registry)?;
         addon_wrench::publish(registry)?;
         addon_pumps::publish(registry)?;
@@ -2495,6 +2497,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         belt_inventory::tick(world, kinetics);
         brass_tunnel::tick(world, states, kinetics);
         fluids::item_drain::tick(world, kinetics);
+        addon_item_output::tick(world, kinetics);
         chute::tick(world, states, kinetics);
         funnel::tick(world, kinetics);
         content_observer::tick(world, states, kinetics);

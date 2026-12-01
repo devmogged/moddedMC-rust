@@ -955,6 +955,22 @@ pub fn direct_input_present(funnels: &Funnels, pos: Pos) -> bool {
         .is_some_and(|funnel| funnel.state.shape.is_none())
 }
 
+/// A matching pulling belt funnel takes priority over adjacent transport, even
+/// when powered, filtered, or full. None means no matching funnel.
+pub(crate) fn addon_output(
+    world: World<'_>,
+    kinetics: &mut Kinetics,
+    pos: Pos,
+    facing: u8,
+    item: &TransportedItemStack,
+    simulate: bool,
+) -> Option<i32> {
+    let state = kinetics.funnels.entries.get(&pos)?.state;
+    state
+        .pulls_towards(facing)
+        .then(|| try_insert(world, kinetics, pos, state, item, false, simulate))
+}
+
 pub(crate) fn insert_from_arm(
     world: World<'_>,
     kinetics: &mut Kinetics,

@@ -34,6 +34,15 @@ struct DirectInput {
 }
 
 static DIRECT_INPUT: OnceLock<&'static DirectInput> = OnceLock::new();
+type Output = unsafe extern "C" fn(u32, u32, f32, f32, abi::Str, abi::Sink, abi::Sink) -> u8;
+
+#[repr(C)]
+struct DirectOutput {
+    size: usize,
+    declare: unsafe extern "C" fn(abi::Str, Output) -> bool,
+}
+
+static DIRECT_OUTPUT: OnceLock<&'static DirectOutput> = OnceLock::new();
 type Drops = HashMap<usize, Vec<(Pos, Vec<u8>)>>;
 static DROPS: LazyLock<Mutex<Drops>> = LazyLock::new(Mutex::default);
 
@@ -43,6 +52,8 @@ pub fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     let _ = CONTENT.set(content);
     // SAFETY: the service name and version identify this immutable C table.
     let _ = DIRECT_INPUT.set(unsafe { services::require("create:direct_item_input", 1)? });
+    // SAFETY: the service name/version identify this immutable C table.
+    let _ = DIRECT_OUTPUT.set(unsafe { services::require("create:direct_item_output", 1)? });
     Ok(())
 }
 
@@ -50,10 +61,16 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
     let input = DIRECT_INPUT
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;
+    let output = DIRECT_OUTPUT
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?;
     for facing in ["north", "south", "west", "east"] {
         let selector = format!("create_enchantment_industry:grindstone_drain[facing={facing}]");
         // SAFETY: selector is borrowed synchronously; callback is process-lifetime.
-        if !unsafe { (input.declare)(abi::Str::from(selector.as_str()), offer) } {
+        if !unsafe {
+            (input.declare)(abi::Str::from(selector.as_str()), offer)
+                && (output.declare)(abi::Str::from(selector.as_str()), propose_output)
+        } {
             return Err(RegistrationError::InvalidDefinition);
         }
     }
@@ -274,7 +291,7 @@ pub fn relative_speed(drain: f32, wheel: f32) -> f32 {
 
 // All four material recipes omit processingTime, so the release's <5 threshold
 // is reached on the first powered tick. There are no item outputs.
-pub fn tick(world: World<'_>, pos: Pos, snapshot: &EntitySnapshot, speed: f32, drain_rpm: f32) {
+pub fn tick(world: World<'_>, pos: Pos, snapshot: &EntitySnapshot, speed: f32) {
     if speed <= 0. {
         return;
     }
@@ -283,10 +300,11 @@ pub fn tick(world: World<'_>, pos: Pos, snapshot: &EntitySnapshot, speed: f32, d
     };
     let step = (speed / 24.).clamp(1., 128.);
     if data.contains_key(OUTPUT) {
-        if advance(&mut data, step, 20.) > 0. {
+        // Create owns routing once the timer reaches zero. No writes while a
+        // ready item waits for its destination to accept it.
+        if !matches!(data.get(TIMER), Some(Value::Float(t)) if *t == 0.) {
+            advance(&mut data, step, 20.);
             save(world, pos, snapshot, &data);
-        } else {
-            eject(world, pos, snapshot, data, drain_rpm);
         }
         return;
     }
@@ -377,49 +395,55 @@ fn output_direction(kind: usize, rpm: f32) -> [i32; 2] {
     }
 }
 
-fn eject(world: World<'_>, pos: Pos, old: &EntitySnapshot, mut data: Compound, rpm: f32) {
-    let Some(kind) = crate::grindstone_machine::drain_kind(old.state) else {
-        return;
-    };
-    let [dx, dz] = output_direction(kind, rpm);
-    let target = Pos {
-        x: pos.x + dx,
-        z: pos.z + dz,
-        ..pos
-    };
-    let Some(air) = CONTENT.get().and_then(|c| c.state("minecraft:air")) else {
-        return;
-    };
-    let mut state = [content::UNLOADED_STATE];
-    // shortcut: free-air ejection only; keep output if adjacent transport or
-    // obstruction is present until the direct belt/funnel transfer hook lands.
-    if !world.read(&[target], &mut state) || state[0] != air {
-        return;
-    }
-    let Some(Value::Compound(item)) = data.remove(OUTPUT) else {
-        return;
-    };
-    let Ok(bytes) = fastnbt::to_bytes(&item) else {
-        return;
-    };
-    let Some(stacks) = STACKS.get() else { return };
-    data.remove(TIMER);
-    if !save(world, pos, old, &data) {
-        return;
-    }
-    let position = [
-        f64::from(pos.x) + 0.5 + f64::from(dx) * 0.5,
-        f64::from(pos.y) + 1.,
-        f64::from(pos.z) + 0.5 + f64::from(dz) * 0.5,
-    ];
-    let motion = [f64::from(dx) * 0.0625, 0.125, f64::from(dz) * 0.0625];
-    if stacks.spawn(world, position, motion, &bytes).is_none()
-        && let Some((current, current_data)) = load(world, pos)
-        && current.incarnation == old.incarnation
-        && current_data == data
-    {
-        world.compare_entity(pos, &current, &old.nbt);
-    }
+unsafe extern "C" fn propose_output(
+    state: u32,
+    above_state: u32,
+    rpm: f32,
+    above_rpm: f32,
+    saved: abi::Str,
+    item_sink: abi::Sink,
+    replacement_sink: abi::Sink,
+) -> u8 {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let Some(kind) = crate::grindstone_machine::drain_kind(state) else {
+            return 0;
+        };
+        let expected_axis = if kind < 5 { 2 } else { 0 };
+        if crate::grindstone_machine::axis(above_state) != Some(expected_axis)
+            || relative_speed(rpm, above_rpm) <= 0.
+        {
+            return 0;
+        }
+        // SAFETY: saved bytes are borrowed for this synchronous call.
+        let Ok(mut data) = fastnbt::from_bytes::<Compound>(unsafe { saved.bytes() }) else {
+            return 0;
+        };
+        if !matches!(data.get(TIMER), Some(Value::Float(t)) if *t == 0.) {
+            return 0;
+        }
+        let Some(Value::Compound(item)) = data.remove(OUTPUT) else {
+            return 0;
+        };
+        data.remove(TIMER);
+        let (Ok(bytes), Ok(replacement)) = (fastnbt::to_bytes(&item), fastnbt::to_bytes(&data))
+        else {
+            return 0;
+        };
+        let face = match output_direction(kind, rpm) {
+            [0, -1] => 2,
+            [0, 1] => 3,
+            [-1, 0] => 4,
+            [1, 0] => 5,
+            _ => return 0,
+        };
+        // SAFETY: sinks are borrowed, and the encoded NBT lives through the calls.
+        unsafe {
+            (item_sink.put)(item_sink.ctx, 0, abi::Str::new(&bytes));
+            (replacement_sink.put)(replacement_sink.ctx, 0, abi::Str::new(&replacement));
+        }
+        face
+    }))
+    .unwrap_or(0)
 }
 
 fn replaced(world: World<'_>, event: &ContentEvent) {
