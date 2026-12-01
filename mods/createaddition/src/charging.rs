@@ -54,7 +54,7 @@ impl ChargePlan<'_> {
         self.energy
             .saturating_sub(paid)
             .min(self.rate)
-            .min(2000)
+            .min(crate::config::get().tesla_recipe_rate)
             .min(available)
             .max(0)
     }
