@@ -1,0 +1,772 @@
+//! Alex's Mobs 1.22.9 insect and hummingbird registrations.
+use moddedmc_api::{
+    InterfaceUnavailable, RegistrationError, Registry,
+    content::{self, World, WorldExtension},
+    entities::{self, Entity},
+    interaction::{self, InteractionExtension, UseMob, UseResult},
+    items::{self, Item},
+    mob_ai::{self, Goal, goal_phase},
+    mobs::{self, Mob, MobsExtension, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
+    tags,
+};
+
+pub const ROACH_TICK: u64 = 11;
+pub const FLY_TICK: u64 = 12;
+const ROACH: &str = "alexsmobs:cockroach";
+const FLY: &str = "alexsmobs:fly";
+const MOSQUITO: &str = "alexsmobs:crimson_mosquito";
+
+type Species = (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static [(&'static str, f64)],
+);
+pub const SPECIES: &[Species] = &[
+    (
+        "alexsmobs:hummingbird",
+        "Hummingbird",
+        "minecraft:parrot",
+        &[
+            ("minecraft:max_health", 4.),
+            ("minecraft:flying_speed", 7.),
+            ("minecraft:attack_damage", 0.),
+            ("minecraft:movement_speed", 0.45_f32 as f64),
+        ],
+    ),
+    (
+        "alexsmobs:fly",
+        "Fly",
+        "minecraft:bat",
+        &[
+            ("minecraft:max_health", 2.),
+            ("minecraft:flying_speed", 0.8_f32 as f64),
+            ("minecraft:attack_damage", 1.),
+            ("minecraft:movement_speed", 0.25_f32 as f64),
+        ],
+    ),
+    (
+        "alexsmobs:crimson_mosquito",
+        "Crimson Mosquito",
+        "minecraft:spider",
+        &[
+            ("minecraft:max_health", 10.),
+            ("minecraft:follow_range", 32.),
+            ("minecraft:armor", 0.),
+            ("minecraft:attack_damage", 5.),
+            ("minecraft:movement_speed", 0.25_f32 as f64),
+        ],
+    ),
+    (
+        "alexsmobs:cockroach",
+        "Cockroach",
+        "minecraft:rabbit",
+        &[
+            ("minecraft:max_health", 6.),
+            ("minecraft:movement_speed", 0.35_f32 as f64),
+        ],
+    ),
+    (
+        "alexsmobs:leafcutter_ant",
+        "Leafcutter Ant",
+        "minecraft:rabbit",
+        &[
+            ("minecraft:max_health", 8.),
+            ("minecraft:follow_range", 32.),
+            ("minecraft:movement_speed", 0.25_f32 as f64),
+            ("minecraft:attack_damage", 2.),
+        ],
+    ),
+];
+
+pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let missing = |_| RegistrationError::InvalidDefinition;
+    let mobs = mobs::require().map_err(missing)?;
+    let items = items::require().map_err(missing)?;
+    // shortcut: stock carriers supply living actors; released flight, native
+    // goal replacement, geometry and client assets are separate capabilities.
+    for &(id, _, carrier, attributes) in SPECIES {
+        mobs.add_mob(
+            reg,
+            &Mob {
+                id,
+                carrier,
+                attributes,
+            },
+        )?;
+    }
+    for kind in ["alexsmobs:fly", "alexsmobs:cockroach"] {
+        interaction::require()
+            .map_err(missing)?
+            .on_use_mob(reg, kind, interact)?;
+    }
+    let ai = mob_ai::require().map_err(missing)?;
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: ROACH,
+            key: ROACH_TICK,
+            priority: 0,
+            controls: 0,
+        },
+    )?;
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: FLY,
+            key: FLY_TICK,
+            priority: 0,
+            controls: 0,
+        },
+    )?;
+    for kind in ["alexsmobs:crimson_mosquito", "alexsmobs:cockroach"] {
+        ai.on_hurt(reg, kind, super::allow_hurt)?;
+    }
+    for kind in [
+        "alexsmobs:crimson_mosquito",
+        "alexsmobs:cockroach",
+        "alexsmobs:leafcutter_ant",
+    ] {
+        mobs.on_death(reg, kind, select_loot)?;
+    }
+    for (kind, category, weight, min_count, max_count, biomes) in SPAWNS {
+        for biome in *biomes {
+            mobs.add_spawn(
+                reg,
+                &Spawn {
+                    kind,
+                    biomes: biome,
+                    category: *category,
+                    weight: *weight,
+                    min_count: *min_count,
+                    max_count: *max_count,
+                    location: SpawnLocation::OnGround,
+                    carrier_rules: false,
+                },
+                super::spawn_rule,
+            )?;
+        }
+    }
+    for (id, display_name, model) in [
+        (
+            "alexsmobs:blood_sac",
+            "Blood Sac",
+            "minecraft:item/redstone",
+        ),
+        (
+            "alexsmobs:cockroach_wing_fragment",
+            "Cockroach Wing Fragment",
+            "minecraft:item/feather",
+        ),
+        (
+            "alexsmobs:cockroach_wing",
+            "Cockroach Wing",
+            "minecraft:item/phantom_membrane",
+        ),
+        (
+            "alexsmobs:cockroach_ootheca",
+            "Cockroach Ootheca",
+            "minecraft:item/cocoa_beans",
+        ),
+    ] {
+        items.add_item(
+            reg,
+            &Item {
+                id,
+                display_name,
+                carrier: "minecraft:paper",
+                model,
+            },
+        )?;
+    }
+    Ok(())
+}
+
+type SpawnPool = (
+    &'static str,
+    SpawnCategory,
+    i32,
+    i32,
+    i32,
+    &'static [&'static str],
+);
+const SPAWNS: &[SpawnPool] = &[
+    (
+        "alexsmobs:fly",
+        SpawnCategory::Ambient,
+        3,
+        2,
+        3,
+        &["#minecraft:is_overworld"],
+    ),
+    (
+        "alexsmobs:hummingbird",
+        SpawnCategory::Creature,
+        19,
+        7,
+        7,
+        &[
+            "minecraft:flower_forest",
+            "minecraft:sunflower_plains",
+            "#minecraft:is_jungle",
+            "minecraft:meadow",
+            "minecraft:cherry_grove",
+            "terralith:blooming_valley",
+            "terralith:lavender_forest",
+            "terralith:lavender_valley",
+            "terralith:moonlight_grove",
+            "terralith:moonlight_valley",
+            "terralith:sakura_grove",
+            "terralith:sakura_valley",
+            "terralith:amethyst_canyon",
+            "terralith:amethyst_rainforest",
+            "terralith:jungle_mountains",
+            "terralith:rocky_jungle",
+            "terralith:tropical_jungle",
+            "terralith:blooming_plateau",
+            "terralith:valley_clearing",
+            "terralith:orchid_swamp",
+            "terralith:skylands_autumn",
+            "terralith:skylands_spring",
+            "terralith:skylands_summer",
+        ],
+    ),
+    (
+        "alexsmobs:crimson_mosquito",
+        SpawnCategory::Monster,
+        15,
+        4,
+        4,
+        &[
+            "minecraft:crimson_forest",
+            "byg:crimson_gardens",
+            "biomesoplenty:visceral_heap",
+            "incendium:ash_barrens",
+            "incendium:infernal_dunes",
+        ],
+    ),
+    (
+        "alexsmobs:cockroach",
+        SpawnCategory::Ambient,
+        4,
+        5,
+        5,
+        &["#minecraft:is_overworld"],
+    ),
+    // Leafcutter ants originate from anthill world generation, not a mob pool.
+];
+
+pub fn require() -> Result<(), InterfaceUnavailable> {
+    mobs::require()?.require_extension(MobsExtension::AgeAndBreeding)?;
+    mobs::require_loot()?.require_select_default()?;
+    let interaction = interaction::require()?;
+    interaction.require_extension(InteractionExtension::MobUse)?;
+    interaction.require_extension(InteractionExtension::BlockUse)?;
+    moddedmc_api::stacks::require()?;
+    let content = content::require()?;
+    for extension in [
+        WorldExtension::Surface,
+        WorldExtension::SkyLight,
+        WorldExtension::WeatherState,
+        WorldExtension::BlockSolid,
+        WorldExtension::MonsterSpawnDark,
+        WorldExtension::Dimension,
+    ] {
+        content.require_extension(extension)?;
+    }
+    Ok(())
+}
+
+fn roach_state(mob: Entity<'_>) -> super::MobNbt {
+    mob.data(ROACH)
+        .and_then(|bytes| fastnbt::from_bytes(&bytes).ok())
+        .unwrap_or_default()
+}
+
+// EntityFly.tick: conversionTime advances only in the Nether and does not
+// reset when a fly returns to another dimension.
+fn conversion_tick(elapsed: i32, nether: bool) -> (i32, bool) {
+    let elapsed = if nether {
+        elapsed.saturating_add(1)
+    } else {
+        elapsed
+    };
+    (elapsed, nether && elapsed > 300)
+}
+
+pub fn fly_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    use fastnbt::Value;
+    if phase != goal_phase::TICK {
+        return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
+    }
+    let (Ok(mobs), Ok(entities), Some(view)) = (mobs::require(), entities::require(), mob.view())
+    else {
+        return false;
+    };
+    if mob.flags() & entities::ENTITY_ALIVE == 0 {
+        return false;
+    }
+    let nether = world.dimension_id() == Some("minecraft:the_nether");
+    if nether || mobs.is_in_love(mob) == Some(true) {
+        mobs.make_persistent(mob);
+    }
+    let mut state = mob
+        .data(FLY)
+        .and_then(|bytes| fastnbt::from_bytes::<super::MobNbt>(&bytes).ok())
+        .unwrap_or_default();
+    let elapsed = match state.get("ConversionTime") {
+        Some(Value::Int(n)) => *n,
+        _ => 0,
+    };
+    let (next, due) = conversion_tick(elapsed, nether);
+    // shortcut: no transient per-entity mod storage; this timer survives saves
+    // unlike the Java field. A selector tick also pauses when NoAI is set.
+    if next != elapsed {
+        state.insert("ConversionTime".into(), Value::Int(next));
+        if !fastnbt::to_bytes(&state).is_ok_and(|bytes| mob.set_data(FLY, &bytes)) {
+            return false;
+        }
+    }
+    if due {
+        let converted = super::MobNbt::from([
+            ("IsFromFly".into(), Value::Byte(1)),
+            ("Shrinking".into(), Value::Byte(0)),
+            ("MosquitoScale".into(), Value::Float(0.2)),
+        ]);
+        if let Ok(bytes) = fastnbt::to_bytes(&converted)
+            && let Some(id) = mobs.spawn(world, MOSQUITO, view.position)
+        {
+            entities.with_entity(world, id, |mosquito| {
+                if !mosquito.set_data(MOSQUITO, &bytes) || !mob.discard() {
+                    mosquito.discard();
+                }
+            });
+        }
+    }
+    false
+}
+
+fn flag(state: &super::MobNbt, key: &str) -> bool {
+    matches!(state.get(key), Some(fastnbt::Value::Byte(1)))
+}
+
+fn save_roach(mob: Entity<'_>, state: &super::MobNbt) -> bool {
+    fastnbt::to_bytes(state).is_ok_and(|bytes| mob.set_data(ROACH, &bytes))
+}
+
+fn next_egg() -> i32 {
+    24000 + super::random(24000) as i32
+}
+
+fn egg_due(state: &mut super::MobNbt, adult: bool) -> bool {
+    use fastnbt::Value;
+    let time = match state.get("EggTime") {
+        Some(Value::Int(time)) => *time,
+        _ => next_egg(),
+    };
+    let time = if adult { time.saturating_sub(1) } else { time };
+    state.insert("EggTime".into(), Value::Int(time));
+    adult && time <= 0
+}
+
+pub fn roach_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    use fastnbt::Value;
+    if phase != goal_phase::TICK {
+        return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
+    }
+    let (Ok(mobs), Ok(entities), Some(view)) = (mobs::require(), entities::require(), mob.view())
+    else {
+        return false;
+    };
+    if mob.flags() & entities::ENTITY_ALIVE == 0 {
+        return false;
+    }
+    let mut state = roach_state(mob);
+    let maracas = flag(&state, "Maracas");
+    let dancing = flag(&state, "Dancing");
+    // The musician broadcasts on starting and on 30% of every twentieth tick.
+    if maracas {
+        let timer = match state.get("MusicianTimer") {
+            Some(Value::Int(n)) => (n + 1) % 20,
+            _ => 1,
+        };
+        state.insert("MusicianTimer".into(), Value::Int(timer));
+        if (!dancing || (timer == 0 && super::random(10) < 3))
+            && let Some(uuid) = mobs.uuid(mob)
+        {
+            for id in entities.entities_matching(
+                world,
+                view.position.map(|n| n - 10.),
+                view.position.map(|n| n + 10.),
+                mob.id(),
+                0,
+            ) {
+                entities.with_entity(world, id, |other| {
+                    if mobs.kind(other) == Some(ROACH)
+                        && other.flags() & entities::ENTITY_ALIVE != 0
+                    {
+                        let mut other_state = roach_state(other);
+                        if !flag(&other_state, "Maracas") {
+                            other_state.insert("MusicianId".into(), Value::Int(mob.id()));
+                            other_state.insert(
+                                "Musician".into(),
+                                Value::ByteArray(fastnbt::ByteArray::new(
+                                    uuid.into_iter().map(|b| b as i8).collect(),
+                                )),
+                            );
+                            save_roach(other, &other_state);
+                        }
+                    }
+                });
+            }
+        }
+        state.insert("Dancing".into(), Value::Byte(1));
+    } else {
+        state.remove("MusicianTimer");
+        if let (Some(Value::Int(id)), Some(Value::ByteArray(musician))) =
+            (state.get("MusicianId"), state.get("Musician"))
+        {
+            let found = entities
+                .with_entity(world, *id, |other| {
+                    mobs.kind(other) == Some(ROACH)
+                        && other.flags() & entities::ENTITY_ALIVE != 0
+                        && mobs.uuid(other).is_some_and(|uuid| {
+                            uuid.iter().map(|b| *b as i8).eq(musician.iter().copied())
+                        })
+                        && flag(&roach_state(other), "Maracas")
+                        && other.view().is_some_and(|other| {
+                            other
+                                .position
+                                .into_iter()
+                                .zip(view.position)
+                                .map(|(a, b)| (a - b).powi(2))
+                                .sum::<f64>()
+                                <= 100.
+                        })
+                })
+                .unwrap_or(false);
+            if !found {
+                state.remove("Musician");
+                state.remove("MusicianId");
+            }
+            state.insert("Dancing".into(), Value::Byte(i8::from(found)));
+        }
+    }
+    // shortcut: the native persistence bit cannot be cleared by the current ABI;
+    // reversible dancing persistence must be supplied by host-mob-lifecycle.
+    if flag(&state, "Breaded") || flag(&state, "Headless") {
+        mobs.make_persistent(mob);
+    }
+    if egg_due(&mut state, mobs.age(mob).is_some_and(|age| age >= 0)) {
+        let stack = super::MobNbt::from([
+            (
+                "id".into(),
+                Value::String("alexsmobs:cockroach_ootheca".into()),
+            ),
+            ("count".into(), Value::Int(1)),
+        ]);
+        if let (Ok(stacks), Ok(bytes)) =
+            (moddedmc_api::stacks::require(), fastnbt::to_bytes(&stack))
+            && stacks
+                .spawn(world, view.position, [0.; 3], &bytes)
+                .is_some()
+        {
+            state.insert("EggTime".into(), Value::Int(next_egg()));
+        }
+    }
+    save_roach(mob, &state);
+    false
+}
+
+pub fn roach_hurt(mob: Entity<'_>) {
+    let Ok(mobs) = mobs::require() else {
+        return;
+    };
+    if mobs.kind(mob) != Some(ROACH) || !mobs.health(mob).is_some_and(|(health, _)| health <= 1.) {
+        return;
+    }
+    let mut state = roach_state(mob);
+    if !flag(&state, "Headless") && super::random(3) == 0 {
+        state.insert("Headless".into(), fastnbt::Value::Byte(1));
+        save_roach(mob, &state);
+    }
+}
+
+fn conditional_table(kind: &str, state: &super::MobNbt) -> Option<&'static str> {
+    use fastnbt::Value;
+    let flag = |key| matches!(state.get(key), Some(Value::Byte(1)));
+    match kind {
+        "alexsmobs:cockroach" if flag("Maracas") => Some(if flag("Headless") {
+            "alexsmobs:entities/cockroach_maracas_headless"
+        } else {
+            "alexsmobs:entities/cockroach_maracas"
+        }),
+        "alexsmobs:crimson_mosquito" => match (
+            flag("IsFromFly"),
+            matches!(state.get("BloodLevel"), Some(Value::Int(n)) if *n > 0),
+        ) {
+            (true, true) => Some("alexsmobs:entities/crimson_mosquito_fly_full"),
+            (true, false) => Some("alexsmobs:entities/crimson_mosquito_fly"),
+            (false, true) => Some("alexsmobs:entities/crimson_mosquito_full"),
+            _ => None,
+        },
+        "alexsmobs:leafcutter_ant" if flag("Queen") => {
+            Some("alexsmobs:entities/leafcutter_ant_queen")
+        }
+        _ => None,
+    }
+}
+
+fn select_loot(_: World<'_>, mob: Entity<'_>) {
+    let Some(kind) = mobs::require().ok().and_then(|mobs| mobs.kind(mob)) else {
+        return;
+    };
+    let Some(state) = mob
+        .data(kind)
+        .and_then(|bytes| fastnbt::from_bytes::<super::MobNbt>(&bytes).ok())
+    else {
+        return;
+    };
+    if let (Some(table), Ok(loot)) = (conditional_table(kind, &state), mobs::require_loot()) {
+        loot.select_default(mob, table);
+    }
+}
+
+fn interact(click: &mut UseMob<'_>) -> UseResult {
+    let (Some(mob), Ok(mobs)) = (click.mob, mobs::require()) else {
+        return UseResult::Pass;
+    };
+    if mob.flags() & entities::ENTITY_ALIVE == 0 {
+        return UseResult::Pass;
+    }
+    let held = click
+        .stack
+        .read()
+        .and_then(|bytes| fastnbt::from_bytes::<super::MobNbt>(&bytes).ok())
+        .and_then(|mut stack| match stack.remove("id") {
+            Some(fastnbt::Value::String(id)) => Some(id),
+            _ => None,
+        });
+    match mobs.kind(mob) {
+        Some("alexsmobs:fly")
+            if held.as_deref().is_some_and(|id| {
+                tags::require()
+                    .is_ok_and(|tags| tags.contains("item", "alexsmobs:fly_foodstuffs", id))
+            }) && click.stack.count() > 0 =>
+        {
+            if !mobs.make_persistent(mob) {
+                return UseResult::Fail;
+            }
+            mobs.heal(mob, 2.);
+            if !click.creative {
+                click.stack.shrink(1);
+            }
+            UseResult::Success
+        }
+        Some("alexsmobs:cockroach") => maraca(click, mob, held.as_deref()),
+        _ => UseResult::Pass,
+    }
+}
+
+pub(super) fn immune(kind: &str, damage: &str) -> bool {
+    let in_tag = |tag| tags::require().is_ok_and(|tags| tags.contains("damage_type", tag, damage));
+    match kind {
+        "alexsmobs:crimson_mosquito" => {
+            matches!(
+                damage,
+                "minecraft:fall" | "minecraft:drown" | "minecraft:in_wall" | "minecraft:lava"
+            ) || in_tag("minecraft:is_fire")
+        }
+        "alexsmobs:cockroach" => {
+            matches!(
+                damage,
+                "minecraft:fall"
+                    | "minecraft:drown"
+                    | "minecraft:in_wall"
+                    | "minecraft:falling_anvil"
+            ) || in_tag("minecraft:is_explosion")
+        }
+        _ => false,
+    }
+}
+
+fn maraca(click: &mut UseMob<'_>, mob: Entity<'_>, held: Option<&str>) -> UseResult {
+    use fastnbt::Value;
+    const STATE: &str = "alexsmobs:cockroach";
+    const ITEM: &str = "alexsmobs:maraca";
+    let mut state = mob
+        .data(STATE)
+        .and_then(|bytes| fastnbt::from_bytes::<super::MobNbt>(&bytes).ok())
+        .unwrap_or_default();
+    let has_maracas = matches!(state.get("Maracas"), Some(Value::Byte(1)));
+    let giving = held == Some(ITEM) && click.stack.count() > 0;
+    if giving == has_maracas {
+        return UseResult::Pass;
+    }
+    let old = state.clone();
+    state.insert("Maracas".into(), Value::Byte(i8::from(giving)));
+    if !giving {
+        state.insert("Dancing".into(), Value::Byte(0));
+    }
+    if !fastnbt::to_bytes(&state).is_ok_and(|bytes| mob.set_data(STATE, &bytes)) {
+        return UseResult::Fail;
+    }
+    if giving {
+        click.stack.shrink(1);
+    } else {
+        let stack = super::MobNbt::from([
+            ("id".into(), Value::String(ITEM.into())),
+            ("count".into(), Value::Int(1)),
+        ]);
+        let spawned = mob.view().and_then(|view| {
+            let bytes = fastnbt::to_bytes(&stack).ok()?;
+            moddedmc_api::stacks::require()
+                .ok()?
+                .spawn(click.world, view.position, [0.; 3], &bytes)
+        });
+        if spawned.is_none() {
+            if let Ok(bytes) = fastnbt::to_bytes(&old) {
+                mob.set_data(STATE, &bytes);
+            }
+            return UseResult::Fail;
+        }
+    }
+    UseResult::Success
+}
+
+pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> Option<bool> {
+    let pos = check.position;
+    let floor = moddedmc_api::Pos {
+        y: pos.y - 1,
+        ..pos
+    };
+    let block = || {
+        let mut states = [0];
+        if !world.read(&[floor], &mut states) {
+            return None;
+        }
+        content::require()
+            .ok()?
+            .describe_state(states[0])
+            .map(|s| s.split('[').next().unwrap_or(&s).to_owned())
+    };
+    let valid_floor = |tag| {
+        block().is_some_and(|id| tags::require().is_ok_and(|tags| tags.contains("block", tag, &id)))
+    };
+    let bright = || world.raw_brightness(pos, 0).is_some_and(|light| light > 8);
+    Some(match check.kind {
+        "alexsmobs:fly" => {
+            pos.y > 63
+                && super::random(4) == 0
+                && bright()
+                && world.raw_brightness(pos, 15) == Some(0)
+                && valid_floor("alexsmobs:fly_spawns")
+        }
+        "alexsmobs:hummingbird" => {
+            bright()
+                && (block().as_deref() == Some("minecraft:air")
+                    || valid_floor("alexsmobs:hummingbird_spawns"))
+        }
+        "alexsmobs:crimson_mosquito" => {
+            // shortcut: solid floor is the available approximation of canOcclude/isValidSpawn.
+            world.in_biome(pos, "#forge:no_default_monsters") != Some(true)
+                && world.block_solid(floor) == Some(true)
+                && world.monster_spawn_dark(pos) == Some(true)
+        }
+        "alexsmobs:cockroach" => {
+            if pos.y > 64
+                || world.can_see_sky(pos)
+                || world.in_biome(pos, "#minecraft:is_ocean") == Some(true)
+                || world.in_biome(pos, "#forge:is_mushroom") == Some(true)
+                || matches!(
+                    check.biome,
+                    "minecraft:mushroom_fields" | "minecraft:deep_dark"
+                )
+            {
+                return Some(false);
+            }
+            let Some(sky) = world.sky_light(pos) else {
+                return Some(false);
+            };
+            if u64::from(sky) > super::random(32) {
+                return Some(false);
+            }
+            let darken = if world.weather_state().is_some_and(|s| s.thundering) {
+                10
+            } else {
+                let Some(darken) = world.sky_darken() else {
+                    return Some(false);
+                };
+                darken
+            };
+            world
+                .raw_brightness(pos, darken)
+                .is_some_and(|light| u64::from(light) <= super::random(8))
+        }
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fastnbt::Value;
+
+    #[test]
+    fn fly_converts_on_nether_tick_301_and_pauses_outside() {
+        assert_eq!(conversion_tick(299, true), (300, false));
+        assert_eq!(conversion_tick(300, false), (300, false));
+        assert_eq!(conversion_tick(300, true), (301, true));
+        assert_eq!(conversion_tick(301, false), (301, false));
+    }
+
+    #[test]
+    fn adult_egg_timer_pauses_for_babies_and_preserves_due_egg() {
+        let mut state = super::super::MobNbt::from([("EggTime".into(), Value::Int(2))]);
+        assert!(!egg_due(&mut state, false));
+        assert_eq!(state.get("EggTime"), Some(&Value::Int(2)));
+        assert!(!egg_due(&mut state, true));
+        assert!(egg_due(&mut state, true));
+        assert!(egg_due(&mut state, true));
+        assert!((24000..48000).contains(&next_egg()));
+    }
+
+    #[test]
+    fn conditional_death_tables_match_release_states() {
+        let mut state = super::super::MobNbt::new();
+        assert_eq!(
+            conditional_table("alexsmobs:crimson_mosquito", &state),
+            None
+        );
+        state.insert("BloodLevel".into(), Value::Int(1));
+        assert_eq!(
+            conditional_table("alexsmobs:crimson_mosquito", &state),
+            Some("alexsmobs:entities/crimson_mosquito_full")
+        );
+        state.insert("IsFromFly".into(), Value::Byte(1));
+        assert_eq!(
+            conditional_table("alexsmobs:crimson_mosquito", &state),
+            Some("alexsmobs:entities/crimson_mosquito_fly_full")
+        );
+        state.insert("BloodLevel".into(), Value::Int(0));
+        assert_eq!(
+            conditional_table("alexsmobs:crimson_mosquito", &state),
+            Some("alexsmobs:entities/crimson_mosquito_fly")
+        );
+        state.insert("Maracas".into(), Value::Byte(1));
+        assert_eq!(
+            conditional_table("alexsmobs:cockroach", &state),
+            Some("alexsmobs:entities/cockroach_maracas")
+        );
+        state.insert("Headless".into(), Value::Byte(1));
+        assert_eq!(
+            conditional_table("alexsmobs:cockroach", &state),
+            Some("alexsmobs:entities/cockroach_maracas_headless")
+        );
+        state.insert("Queen".into(), Value::Byte(1));
+        assert_eq!(
+            conditional_table("alexsmobs:leafcutter_ant", &state),
+            Some("alexsmobs:entities/leafcutter_ant_queen")
+        );
+    }
+}

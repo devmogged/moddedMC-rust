@@ -61,6 +61,36 @@ const EGGS: &[(&str, &str, &str, &str)] = &[
     ("alexsmobs:spawn_egg_grizzly_bear", super::pack2::BEAR, "Grizzly Bear Spawn Egg", "minecraft:item/polar_bear_spawn_egg"),
     ("alexsmobs:spawn_egg_raccoon", super::pack2::RACCOON, "Raccoon Spawn Egg", "minecraft:item/fox_spawn_egg"),
     ("alexsmobs:spawn_egg_crow", super::pack2::CROW, "Crow Spawn Egg", "minecraft:item/parrot_spawn_egg"),
+    (
+        "alexsmobs:spawn_egg_hummingbird",
+        "alexsmobs:hummingbird",
+        "Hummingbird Spawn Egg",
+        "minecraft:item/parrot_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_fly",
+        "alexsmobs:fly",
+        "Fly Spawn Egg",
+        "minecraft:item/bat_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_crimson_mosquito",
+        "alexsmobs:crimson_mosquito",
+        "Crimson Mosquito Spawn Egg",
+        "minecraft:item/spider_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_cockroach",
+        "alexsmobs:cockroach",
+        "Cockroach Spawn Egg",
+        "minecraft:item/rabbit_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_leafcutter_ant",
+        "alexsmobs:leafcutter_ant",
+        "Leafcutter Ant Spawn Egg",
+        "minecraft:item/rabbit_spawn_egg",
+    ),
 ];
 
 pub fn require() -> Result<(), InterfaceUnavailable> {

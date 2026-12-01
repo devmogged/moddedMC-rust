@@ -2,9 +2,11 @@
 mod desert;
 mod eggs;
 mod equipment;
+mod feeder;
 mod food;
 mod pack2;
 mod pack3;
+mod insects;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     commands::{self, Argument, Node},
@@ -38,6 +40,14 @@ fn random(bound: u64) -> u64 {
 }
 
 type MobNbt = std::collections::HashMap<String, fastnbt::Value>;
+
+fn allow_hurt(_: World<'_>, mob: Entity<'_>, damage: &str, _: f32) -> bool {
+    match mobs::require().ok().and_then(|mobs| mobs.kind(mob)) {
+        Some(desert::ROADRUNNER) => !desert::roadrunner_immune(damage),
+        Some(kind) => !insects::immune(kind, damage) && !pack2::immune(kind, damage),
+        None => true,
+    }
+}
 
 fn mob_nbt(mob: Entity<'_>) -> Option<MobNbt> {
     mobs::require_storage()
@@ -123,6 +133,7 @@ fn panic_state(world: World<'_>, mob: Entity<'_>) -> Option<PanicState> {
 }
 
 fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
+    insects::roach_hurt(mob);
     let (Ok(mobs), Ok(ai), Ok(entities), Ok(health), Some(view), Some(now)) = (
         mobs::require(),
         mob_ai::require(),
@@ -255,6 +266,15 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if matches!(key, pack3::EAT | pack3::PICK_UP_FOOD) {
         return pack3::goal(phase, key, world, mob);
     }
+    if matches!(key, feeder::SIP | feeder::COOLDOWNS) {
+        return feeder::goal(key, phase, world, mob);
+    }
+    if key == insects::ROACH_TICK {
+        return insects::roach_goal(phase, world, mob);
+    }
+    if key == insects::FLY_TICK {
+        return insects::fly_goal(phase, world, mob);
+    }
     if key == food::TEMPT {
         return food::goal(phase, world, mob);
     }
@@ -385,6 +405,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if pack3::SPECIES.iter().any(|species| species.0 == check.kind) {
         return pack3::spawn_rule(world, check);
     }
+    if let Some(allowed) = insects::spawn_rule(world, check) {
+        return allowed;
+    }
     // Animal.checkAnimalSpawnRules is supplied by the sheep carrier. Gazelle's
     // default config roll is zero, so it adds no random rejection.
     true
@@ -417,6 +440,8 @@ impl Mod for AlexsMobs {
         commands::require()?;
         desert::require()?;
         pack3::require()?;
+        insects::require()?;
+        feeder::require()?;
         Ok(())
     }
 
@@ -478,6 +503,8 @@ impl Mod for AlexsMobs {
         pack2::register(reg)?;
         desert::register(reg)?;
         pack3::register(reg)?;
+        insects::register(reg)?;
+        feeder::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
         equipment::register(reg)?;
@@ -499,7 +526,12 @@ impl Mod for AlexsMobs {
                 controls: 0,
             },
         )?;
-        for kind in [GAZELLE, desert::ROADRUNNER, desert::RATTLESNAKE] {
+        for kind in [
+            GAZELLE,
+            desert::ROADRUNNER,
+            desert::RATTLESNAKE,
+            "alexsmobs:cockroach",
+        ] {
             entities::require()
                 .map_err(missing)?
                 .on_damage_accepted(reg, kind, hurt)?;
@@ -519,6 +551,11 @@ impl Mod for AlexsMobs {
             "kangaroo",
             "emu",
             "capuchin_monkey",
+            "hummingbird",
+            "fly",
+            "crimson_mosquito",
+            "cockroach",
+            "leafcutter_ant",
         ]
         .into_iter()
         .enumerate()
@@ -565,6 +602,10 @@ impl Mod for AlexsMobs {
             9..=13 => {
                 let (id, name, _, _) = pack3::SPECIES[(tag - 9) as usize];
                 (id, name)
+            }
+            14..=18 => {
+                let (kind, name, _, _) = insects::SPECIES[(tag - 14) as usize];
+                (kind, name)
             }
             _ => return 0,
         };
