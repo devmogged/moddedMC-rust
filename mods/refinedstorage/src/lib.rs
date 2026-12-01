@@ -73,6 +73,9 @@ const DETECTOR_MODE: u64 = 511;
 const SORTING_TYPE: u64 = 512;
 const SORTING_DIRECTION: u64 = 513;
 const CLEAR_TO_INVENTORY: u64 = 514;
+const WIRELESS_DEPOSIT: u64 = 515;
+const WIRELESS_DEPOSIT_BACK: u64 = 516;
+const WIRELESS_DEPOSIT_SLOT: u64 = 1700;
 const STORAGE_ACCESS: u64 = 1600;
 const STORAGE_FILTER: u64 = 1601;
 const STORAGE_FUZZY: u64 = 1602;
@@ -183,6 +186,8 @@ struct Session {
     snapshot: Vec<u8>,
     /// The autocrafting request screen's resource and amount, over this site.
     request: Option<(Stack, u64)>,
+    /// Exact displayed inventory stacks for a wireless deposit selection.
+    deposit: Option<Vec<Option<Stack>>>,
     /// The Autocrafting Monitor's tasks, in the order it listed them.
     tasks: Vec<monitor::Listed>,
     monitor_selected: Option<monitor::Listed>,
@@ -1012,7 +1017,7 @@ fn network_amount(api: Runtime, world: World<'_>, net: &Network, item: &Stack) -
 }
 
 fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, opened: Opened) -> bool {
-    show_view(player, world, site, page, opened, None)
+    show_view(player, world, site, page, opened, None, false)
 }
 
 /// `show`, or with `request` the autocrafting request screen over the same site.
@@ -1023,6 +1028,7 @@ fn show_view(
     page: usize,
     opened: Opened,
     request: Option<(Stack, u64)>,
+    deposit: bool,
 ) -> bool {
     let Some(api) = RUNTIME.get().copied() else {
         return false;
@@ -1057,8 +1063,46 @@ fn show_view(
     let mut tasks = Vec::new();
     let mut monitor_selected = None;
     let mut shown_matrix = None;
+    let mut shown_deposit = None;
     let mut page = page;
     let title = match role {
+        Role::Controller if deposit && opened.wireless() && !opened.monitor() => {
+            let Some((remote, _)) = opened.remote() else {
+                return false;
+            };
+            let Some(inventory) = player.with_entity_context(|_, entity| {
+                (0..36)
+                    .map(|slot| {
+                        if slot == remote.slot {
+                            return None;
+                        }
+                        entity
+                            .player_inventory_stack(slot)
+                            .as_deref()
+                            .and_then(Stack::parse)
+                    })
+                    .collect::<Vec<_>>()
+            }) else {
+                return false;
+            };
+            for (slot, item) in inventory.iter().enumerate() {
+                if let Some(item) = item {
+                    slots[slot] = Some(item.raw.clone());
+                    controls.push(Control {
+                        slot: slot as u8,
+                        tag: WIRELESS_DEPOSIT_SLOT + slot as u64,
+                    });
+                }
+            }
+            slots[45] = Stack::of("minecraft:arrow")
+                .and_then(|icon| decorated(&icon, Some("Back to Grid"), &[], false));
+            controls.push(Control {
+                slot: 45,
+                tag: WIRELESS_DEPOSIT_BACK,
+            });
+            shown_deposit = Some(inventory);
+            format!("{} - Deposit inventory", opened.label())
+        }
         _ if request.is_some() => {
             let Some((resource, amount)) = &request else {
                 return false;
@@ -1561,6 +1605,14 @@ fn show_view(
                 slot: 52,
                 tag: SORTING_DIRECTION,
             });
+            if opened.wireless() {
+                slots[49] = Stack::of("minecraft:hopper")
+                    .and_then(|icon| decorated(&icon, Some("Deposit from inventory"), &[], false));
+                controls.push(Control {
+                    slot: 49,
+                    tag: WIRELESS_DEPOSIT,
+                });
+            }
             let processing_editor = if role == Role::PatternGrid {
                 let Some(editor) = processing::load_editor(world, site) else {
                     return false;
@@ -1860,6 +1912,7 @@ fn show_view(
         requests,
         snapshot: snapshot.nbt,
         request,
+        deposit: shown_deposit,
         tasks,
         monitor_selected,
         shown: if is_matrix || is_monitor {
@@ -2908,6 +2961,79 @@ fn action(ctx: Action<'_>) {
     {
         return;
     }
+    if let Some(inventory) = &session.deposit {
+        if ctx.tag == WIRELESS_DEPOSIT_BACK {
+            let _ = show(
+                &ctx.player,
+                ctx.world,
+                session.site,
+                session.page,
+                session.opened,
+            );
+            return;
+        }
+        let Some(slot) = ctx
+            .tag
+            .checked_sub(WIRELESS_DEPOSIT_SLOT)
+            .and_then(|slot| u32::try_from(slot).ok())
+            .filter(|slot| *slot < 36)
+        else {
+            return;
+        };
+        let Some(item) = inventory.get(slot as usize).and_then(Option::as_ref) else {
+            return;
+        };
+        let Ok(net) = graph(api, ctx.world, session.site) else {
+            return;
+        };
+        let Some(charge) = session.opened.charge(
+            &ctx.player,
+            &session.dimension,
+            session.site,
+            wireless_energy::Cost::Insert,
+        ) else {
+            return;
+        };
+        let (accepted, voided) = ctx
+            .player
+            .with_entity_context(|_, entity| {
+                let Some(mut debit) =
+                    player_storage::HeldDebit::from_slot(entity, ctx.world, slot, item, charge)
+                else {
+                    return (0, 0);
+                };
+                network_insert_debit(api, ctx.world, &net, item, ctx.player.name(), &mut debit)
+            })
+            .unwrap_or((0, 0));
+        ctx.player
+            .action_bar(&format!("Deposited {accepted} items ({voided} voided)"));
+        let _ = show_view(
+            &ctx.player,
+            ctx.world,
+            session.site,
+            session.page,
+            session.opened,
+            None,
+            true,
+        );
+        return;
+    }
+    if ctx.tag == WIRELESS_DEPOSIT
+        && session.opened.wireless()
+        && !session.opened.monitor()
+        && session.request.is_none()
+    {
+        let _ = show_view(
+            &ctx.player,
+            ctx.world,
+            session.site,
+            session.page,
+            session.opened,
+            None,
+            true,
+        );
+        return;
+    }
     if let Some((resource, amount)) = &session.request {
         if ctx.tag == request::START {
             match request::start(api, ctx.world, session.site, resource, *amount) {
@@ -2933,6 +3059,7 @@ fn action(ctx: Action<'_>) {
                 session.page,
                 session.opened,
                 Some((resource.clone(), amount)),
+                false,
             );
         }
         return;
@@ -3311,6 +3438,7 @@ fn action(ctx: Action<'_>) {
                     session.page,
                     session.opened,
                     Some((record.sample.clone(), 1)),
+                    false,
                 );
                 return;
             }
@@ -4299,7 +4427,17 @@ fn network_insert_held(
     let Some(mut held) = player_storage::HeldDebit::new(ctx, item) else {
         return (0, 0);
     };
-    let world = ctx.world;
+    network_insert_debit(api, ctx.world, net, item, actor, &mut held)
+}
+
+fn network_insert_debit(
+    api: Runtime,
+    world: World<'_>,
+    net: &Network,
+    item: &Stack,
+    actor: &str,
+    held: &mut player_storage::HeldDebit<'_>,
+) -> (u32, u32) {
     let Some(targets) = storage_policy::targets(api, world, net, true) else {
         return (0, 0);
     };

@@ -96,6 +96,36 @@ expect Found 1 matching item
 cmd clear tester create_new_age:reactor_glass 0
 wait 0.5
 expect Found 1 matching item
+# Rejected active pickup gives no rod. Once fuel ends, the same position
+# can be picked up in survival, while creative pickup yields no item.
+await-cmd 5 No items were found && clear tester create_new_age:reactor_rod 0
+cmd data merge block 2541 100 2540 {fuel:0}
+await-cmd 5 ^Test passed && execute if block 2541 100 2540 create_new_age:reactor_rod[lit=false]
+bot input sneak
+wait 0.5
+bot use 2541 100 2540 south
+await-cmd 5 ^Test passed && execute if block 2541 100 2540 minecraft:air
+await-cmd 5 Found 1 matching item && clear tester create_new_age:reactor_rod 0
+cmd gamemode creative tester
+cmd setblock 2541 100 2540 create_new_age:reactor_rod[axis=z,lit=false]
+cmd data merge block 2541 100 2540 {fuel:1000}
+await-cmd 5 ^Test passed && execute if block 2541 100 2540 create_new_age:reactor_rod[lit=true]
+bot use 2541 100 2540 south
+wait 1
+await-cmd 5 ^Test passed && execute if block 2541 100 2540 create_new_age:reactor_rod[lit=true]
+cmd data merge block 2541 100 2540 {fuel:0}
+await-cmd 5 ^Test passed && execute if block 2541 100 2540 create_new_age:reactor_rod[lit=false]
+bot use 2541 100 2540 south
+await-cmd 5 ^Test passed && execute if block 2541 100 2540 minecraft:air
+await-cmd 5 Found 1 matching item && clear tester create_new_age:reactor_rod 0
+bot input none
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+await-cmd 5 ^Test passed && execute if block 2541 100 2540 minecraft:air
+await-cmd 5 Found 1 matching item && clear tester create_new_age:reactor_rod 0
 reject (?i)panicked|trapped|failed to register
 bot quit
 stop

@@ -14,6 +14,7 @@ use moddedmc_api::{
     item_input::{self, ItemInput, Offer, Take},
     services::create_heat::{self, BoilerHeatSources, Heat, HeatSources},
     services::create_kinetics::{self, Drive, Kinetics},
+    services::create_wrench::{self, Wrench},
     stacks::{self, ItemStacks},
     tags::{self, Tags},
 };
@@ -33,6 +34,7 @@ const MAX_FUEL: i32 = 345600;
 static AUTOMATION: OnceLock<ItemInput> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static CONTENT: OnceLock<Content> = OnceLock::new();
+static WRENCH: OnceLock<Wrench> = OnceLock::new();
 static PHYSICS: OnceLock<BlockPhysics> = OnceLock::new();
 static INTERACTION: OnceLock<Interaction> = OnceLock::new();
 const PIPE: &str = "create_new_age:heat_pipe";
@@ -242,7 +244,19 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     interaction.require_extension(InteractionExtension::PlayerDestroyed)?;
     let _ = INTERACTION.set(interaction);
     let _ = CONTENT.set(content);
+    moddedmc_api::entities::require()?;
+    let _ = WRENCH.set(create_wrench::require()?);
     Ok(())
+}
+
+// The released rod refuses sneaking wrench pickup while active. Check the
+// live state, not the fuel counter, and fail closed for unloaded/replaced rods.
+fn rod_pickup(world: World<'_>, _: moddedmc_api::entities::Entity<'_>, pos: Pos, _: bool) -> bool {
+    let Some(&content) = CONTENT.get() else {
+        return false;
+    };
+    let mut state = [content::UNLOADED_STATE];
+    world.read(&[pos], &mut state) && matches!(kind(content, state[0]), Some(Kind::Rod(_, false)))
 }
 pub(crate) fn pipe_shape(mask: u8) -> Vec<ShapeBox> {
     let mut shapes = vec![ShapeBox {
@@ -475,6 +489,13 @@ pub fn register(
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?
         .on_player_destroyed(registry, rod_destroyed)?;
+    if !WRENCH
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?
+        .declare(ROD, rod_pickup)
+    {
+        return Err(RegistrationError::InvalidDefinition);
+    }
     let automation = AUTOMATION
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;
