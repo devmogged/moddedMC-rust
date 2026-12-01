@@ -94,6 +94,17 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   ten rare styles (Creeper, Darcy, Evan, Jinx, Kryppers, Simi, Starlotte, Thunder, Up,
   Vector), Package Filter and Shopping List. Each block also has its corresponding item.
 - Entity: `create:package` (physical package).
+  Stationary physical package placement and empty selected-hand pickup now
+  use a persistent native interaction carrier with a transient item display.
+  The release style dimensions and face offsets are used. The fresh-world
+  and two-restart `create-logistics-package-entity.txt` scenario passed with
+  artifact SHA-256 `468DA37F6E7F4D9C29A61D00AFCF205D28B9BE90ED3917BFE437CF233DAFA660`:
+  placement debits the hand, an occupied selected slot prevents pickup,
+  the loaded actor/display reappear after restart, and exact package contents
+  return once to the selected slot. The actor is not yet a full living package:
+  thrown/dropped item conversion, damage, water destruction, stacking collision,
+  per-hand pickup, spawn-egg opening, transport centering and real-client
+  visual parity remain. The actor/player transaction is not crash-atomic.
 - First implementation slice: 36 Packager/Re-Packager block states, package payloads,
   address matching, redstone packaging, manual intake and pickup, fragmented order
   reassembly and persisted output queue. Unit-verified; fresh server and restart

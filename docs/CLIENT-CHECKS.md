@@ -96,6 +96,13 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 ## Create logistics (issue #70; pending)
 
+- Place each package style on a floor, wall and underside. Check the release
+  size, display orientation, face offset and gravity. Restart before picking
+  it up; the model should reappear once and an empty selected slot should
+  receive exactly the same addressed package. A held item should prevent
+  pickup. Damage, throwing, per-hand selection and entity collision parity
+  remain pending.
+
 - Put a hopper below a Packager and a chute below a Re-Packager. Expect the
   finished package to transfer intact only after the outward animation, with
   its address and payload unchanged. Repeat after restart and with a full
