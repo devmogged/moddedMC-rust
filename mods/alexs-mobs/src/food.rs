@@ -1,4 +1,4 @@
-//! Released non-scared TemptGoal variants and their item tags.
+//! Released TemptGoal variants and their item tags.
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
@@ -102,6 +102,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "alexsmobs:gorilla",
         "alexsmobs:kangaroo",
         "alexsmobs:emu",
+        "alexsmobs:capuchin_monkey",
     ] {
         ai.add_goal(
             reg,
@@ -124,6 +125,7 @@ fn food_tag(kind: &str) -> Option<&'static str> {
         "alexsmobs:gorilla" => Some("alexsmobs:gorilla_tameables"),
         "alexsmobs:kangaroo" => Some("alexsmobs:kangaroo_tameables"),
         "alexsmobs:emu" => Some("alexsmobs:emu_breedables"),
+        "alexsmobs:capuchin_monkey" => Some("alexsmobs:capuchin_monkey_tameables"),
         _ => None,
     }
 }
@@ -175,6 +177,68 @@ fn distance_squared(origin: [f64; 3], position: [f64; 3]) -> f64 {
         .zip(position)
         .map(|(a, b)| (a - b).powi(2))
         .sum()
+}
+
+#[derive(Clone, Copy)]
+struct ScareSample {
+    position: [f64; 3],
+    yaw: f32,
+    pitch: f32,
+}
+
+impl ScareSample {
+    fn read(player: Entity<'_>) -> Option<Self> {
+        let view = player.view()?;
+        Some(Self {
+            position: view.position,
+            yaw: view.yaw,
+            pitch: view.pitch,
+        })
+    }
+
+    fn decode(state: &super::MobNbt) -> Option<Self> {
+        let (Value::List(pos), Value::Float(yaw), Value::Float(pitch)) =
+            (state.get("Pos")?, state.get("Yaw")?, state.get("Pitch")?)
+        else {
+            return None;
+        };
+        let [Value::Double(x), Value::Double(y), Value::Double(z)] = pos.as_slice() else {
+            return None;
+        };
+        Some(Self {
+            position: [*x, *y, *z],
+            yaw: *yaw,
+            pitch: *pitch,
+        })
+    }
+
+    fn encode(self, state: &mut super::MobNbt) {
+        state.insert(
+            "Pos".into(),
+            Value::List(self.position.into_iter().map(Value::Double).collect()),
+        );
+        state.insert("Yaw".into(), Value::Float(self.yaw));
+        state.insert("Pitch".into(), Value::Float(self.pitch));
+    }
+
+    fn scared(self, current: Self, mob: [f64; 3]) -> bool {
+        distance_squared(mob, current.position) < 36.
+            && (distance_squared(self.position, current.position) > 0.01
+                || (self.pitch - current.pitch).abs() > 5.
+                || (self.yaw - current.yaw).abs() > 5.)
+    }
+}
+
+fn sample(world: World<'_>, target: Target) -> Option<ScareSample> {
+    let (entities, mobs) = (entities::require().ok()?, mobs::require().ok()?);
+    entities
+        .with_entity(world, target.id, |player| {
+            if mobs.uuid(player) != Some(target.uuid) {
+                return None;
+            }
+            ScareSample::read(player)
+        })
+        .flatten()
 }
 
 fn nearest(world: World<'_>, mob: Entity<'_>) -> Option<Target> {
@@ -260,6 +324,33 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let Some(target) = nearest(world, mob) else {
                 return false;
             };
+            if mobs::require().ok().and_then(|mobs| mobs.kind(mob))
+                == Some("alexsmobs:capuchin_monkey")
+            {
+                let (Some(current), Some(view)) = (sample(world, target), mob.view()) else {
+                    return false;
+                };
+                let mut next = target.encode();
+                let mut stored = current;
+                if phase == goal_phase::CONTINUE {
+                    if let Some((previous_target, previous)) = state.as_ref().and_then(|state| {
+                        Some((Target::decode(state)?, ScareSample::decode(state)?))
+                    }) {
+                        if previous_target == target {
+                            if previous.scared(current, view.position) {
+                                return false;
+                            }
+                            // Vanilla retains the position anchor inside six blocks,
+                            // but updates its rotation on each continuation.
+                            if distance_squared(view.position, current.position) < 36. {
+                                stored.position = previous.position;
+                            }
+                        }
+                    }
+                }
+                stored.encode(&mut next);
+                return fastnbt::to_bytes(&next).is_ok_and(|bytes| mob.set_data(STATE, &bytes));
+            }
             if state.as_ref().and_then(Target::decode) == Some(target) {
                 return true;
             }
@@ -332,9 +423,29 @@ mod tests {
             Some("alexsmobs:kangaroo_tameables")
         );
         assert_eq!(food_tag("alexsmobs:emu"), Some("alexsmobs:emu_breedables"));
-        assert_eq!(food_tag("alexsmobs:capuchin_monkey"), None);
+        assert_eq!(
+            food_tag("alexsmobs:capuchin_monkey"),
+            Some("alexsmobs:capuchin_monkey_tameables")
+        );
         assert_eq!(speed("alexsmobs:elephant"), 1.);
         assert_eq!(speed("alexsmobs:kangaroo"), 1.2);
+    }
+
+    #[test]
+    fn scared_tempt_uses_close_range_motion_and_rotation_thresholds() {
+        let base = ScareSample {
+            position: [0.; 3],
+            yaw: 0.,
+            pitch: 0.,
+        };
+        let moved = ScareSample {
+            position: [0.11, 0., 0.],
+            ..base
+        };
+        assert!(base.scared(moved, [1., 0., 0.]));
+        assert!(!base.scared(moved, [8., 0., 0.]));
+        assert!(!base.scared(ScareSample { yaw: 5., ..base }, [1., 0., 0.]));
+        assert!(base.scared(ScareSample { pitch: 5.1, ..base }, [1., 0., 0.]));
     }
 
     #[test]

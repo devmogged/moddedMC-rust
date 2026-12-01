@@ -9,7 +9,13 @@ use moddedmc_api::{
 };
 use std::collections::HashMap;
 
-pub const SPECIES: &[(&str, &str, &str, &[(&str, f64)])] = &[
+type Species = (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static [(&'static str, f64)],
+);
+pub const SPECIES: &[Species] = &[
     (
         "alexsmobs:elephant",
         "Elephant",
@@ -333,7 +339,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 "id",
                 string(&format!(
                     "alexsmobs:emu_leggings/{}",
-                    attribute.split(':').last().unwrap_or(attribute)
+                    attribute.split(':').next_back().unwrap_or(attribute)
                 )),
             ),
             ("amount", Value::Double(amount)),
