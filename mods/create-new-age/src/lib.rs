@@ -12,6 +12,7 @@ mod lamp_post;
 mod machines;
 mod motors;
 pub mod radiation;
+mod stationary;
 mod stirling_visual;
 pub mod street_light;
 mod thermal;

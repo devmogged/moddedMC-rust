@@ -1,0 +1,76 @@
+# Shared stationary FE: direct producer, extraction via foreign connectors,
+# and New Age brush output to foreign storage. No debug energy injection
+# except the initial finite energiser charge.
+mods target/mods/create.mmc target/mods/createaddition.mmc target/mods/create-new-age.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3156.5 301 3153.5
+await-cmd 30 ^Test passed && execute if loaded 3147 300 3147 if loaded 3166 307 3164
+cmd fill 3147 300 3147 3166 300 3164 minecraft:stone
+cmd fill 3147 301 3147 3166 307 3164 minecraft:air
+wait 2
+# Source beside three receiving blocks; motor disabled by redstone, lamp by scroll zero.
+cmd setblock 3151 301 3151 create_new_age:basic_motor[facing=east]
+cmd setblock 3151 302 3151 minecraft:redstone_block
+cmd setblock 3150 301 3152 create_new_age:basic_energiser[facing=east]
+cmd setblock 3152 301 3152 create_new_age:street_light
+await-cmd 5 new_age_fe 3151 301 3151 access=1 receive=16000 extract=0$ && new_age_state 3151 301 3151
+await-cmd 5 new_age_fe 3150 301 3152 access=3 receive=10000 extract=0$ && new_age_state 3150 301 3152
+await-cmd 5 new_age_fe 3152 301 3152 access=1 receive=10000 extract=0$ && new_age_state 3152 301 3152
+cmd data merge block 3152 301 3152 {ScrollValue:0}
+cmd setblock 3151 301 3152 createaddition:creative_energy
+await-cmd 10 new_age_fe 3151 301 3151 access=1 receive=0 extract=0$ && new_age_state 3151 301 3151
+await-cmd 10 new_age_fe 3150 301 3152 access=3 receive=0 extract=10000$ && new_age_state 3150 301 3152
+await-cmd 10 new_age_fe 3152 301 3152 access=1 receive=0 extract=0$ && new_age_state 3152 301 3152
+cmd setblock 3151 301 3152 minecraft:air
+await-cmd 5 block data: 16000L$ && data get block 3151 301 3151 energy
+await-cmd 5 block data: 10000L$ && data get block 3150 301 3152 Energy
+await-cmd 5 block data: 10000L$ && data get block 3152 301 3152 energy
+# Foreign pull connector extracts from a finite New Age energiser.
+cmd setblock 3154 301 3155 create_new_age:basic_energiser[facing=east]
+cmd setblock 3155 301 3155 createaddition:connector[facing=west,mode=pull,variant=default,rotation=none]
+cmd setblock 3159 301 3155 createaddition:tesla_coil[facing=up,powered=false]
+cmd setblock 3158 301 3155 createaddition:connector[facing=east,mode=push,variant=default,rotation=none]
+cmd tp tester 3156.5 301 3153.5
+cmd item replace entity tester hotbar.0 with createaddition:copper_spool
+bot hotbar 0
+wait 1
+bot use 3155 301 3155
+wait 0.5
+bot use 3158 301 3155
+await-cmd 8 nodes=1 healthy=true && createaddition_wire 3155 301 3155
+cmd data merge block 3154 301 3155 {Energy:5000L}
+await-cmd 20 block data: 5000$ && data get block 3159 301 3155 energy
+await-cmd 10 block data: 0L$ && data get block 3154 301 3155 Energy
+# Actual coil/brush generation feeds a CCA Tesla store directly.
+cmd setblock 3160 301 3160 create:creative_motor[facing=east]
+cmd setblock 3161 301 3160 create_new_age:generator_coil[axis=x]
+cmd setblock 3162 301 3160 create_new_age:carbon_brushes[facing=east]
+cmd setblock 3161 303 3160 create_new_age:netherite_magnet
+cmd setblock 3162 301 3161 createaddition:tesla_coil[facing=up,powered=false]
+await-cmd 15 ^create:creative_motor.*3160 301 3160 Speed= && kinetics 3160 301 3160
+cmd kinetics 3160 301 3160 64
+await-cmd 15 block data: 45$ && data get block 3162 301 3160 lastOutput
+await-cmd 10 block data: [1-9][0-9]*$ && data get block 3162 301 3161 energy
+await-cmd 5 new_age_fe 3162 301 3160 access=2 receive=0 extract=[0-9]+$ && new_age_state 3162 301 3160
+cmd setblock 3160 301 3160 minecraft:air
+await-cmd 10 block data: 0$ && data get block 3162 301 3160 lastOutput
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 3156.5 301 3153.5
+await-cmd 10 block data: 16000L$ && data get block 3151 301 3151 energy
+await-cmd 5 block data: 10000L$ && data get block 3150 301 3152 Energy
+await-cmd 5 block data: 10000L$ && data get block 3152 301 3152 energy
+await-cmd 5 new_age_fe 3150 301 3152 access=3 receive=0 extract=10000$ && new_age_state 3150 301 3152
+await-cmd 5 block data: 5000$ && data get block 3159 301 3155 energy
+await-cmd 5 block data: 0L$ && data get block 3154 301 3155 Energy
+await-cmd 5 block data: [1-9][0-9]*$ && data get block 3162 301 3161 energy
+await-cmd 5 new_age_fe 3162 301 3160 access=2 receive=0 extract=0$ && new_age_state 3162 301 3160
+reject (?i)panicked|trapped|reservation refund failed|failed to register|dependencies missing|\[bot\] error
+stop

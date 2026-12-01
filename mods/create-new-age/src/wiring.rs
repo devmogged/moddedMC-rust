@@ -457,6 +457,10 @@ pub(crate) fn connector_kind(state: u32) -> Option<&'static str> {
 }
 
 fn receive_light(world: World<'_>, pos: Pos, amount: i64) -> i64 {
+    receive_light_energy(world, pos, amount, false)
+}
+
+pub(crate) fn receive_light_energy(world: World<'_>, pos: Pos, amount: i64, simulate: bool) -> i64 {
     let Some(snapshot) = world
         .entity_snapshot(pos)
         .filter(|s| light_selector(s.state).is_some())
@@ -471,8 +475,8 @@ fn receive_light(world: World<'_>, pos: Pos, amount: i64) -> i64 {
         _ => 0,
     };
     let accepted = amount.clamp(0, crate::config::get().light_capacity - stored);
-    if accepted == 0 {
-        return 0;
+    if accepted == 0 || simulate {
+        return accepted;
     }
     tag.insert("energy".into(), Value::Long(stored + accepted));
     if fastnbt::to_bytes(&tag).is_ok_and(|bytes| world.compare_entity(pos, &snapshot, &bytes)) {

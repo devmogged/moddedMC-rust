@@ -117,6 +117,46 @@ pub fn is_machine(content: Content, state: u32) -> bool {
     kind(content, state).is_some()
 }
 
+pub(crate) fn is_brush(content: Content, state: u32) -> bool {
+    matches!(kind(content, state), Some(Kind::Brush(_)))
+}
+
+/// The release does not persist the brush's temporary energy buffer, only
+/// lastOutput. Reject stale incarnations and reentrant producer callbacks.
+pub(crate) fn extract_brush(
+    content: Content,
+    world: World<'_>,
+    pos: Pos,
+    amount: i64,
+    simulate: bool,
+) -> i64 {
+    let Some(snapshot) = world
+        .entity_snapshot(pos)
+        .filter(|s| is_brush(content, s.state))
+    else {
+        return 0;
+    };
+    let Ok(mut worlds) = WORLDS.try_lock() else {
+        return 0;
+    };
+    let Some(brush) = worlds
+        .get_mut(&world.id())
+        .and_then(|machines| machines.get_mut(&pos))
+        .filter(|m| {
+            matches!(m.kind, Kind::Brush(_))
+                && m.incarnation == snapshot.incarnation
+                && m.registered
+        })
+    else {
+        return 0;
+    };
+    let moved = amount.max(0).min(brush.brush_energy.max(0));
+    if !simulate {
+        brush.brush_energy -= moved;
+    }
+    moved
+}
+
 /// Both released generation blocks inherit Create's default wrench rotation.
 pub fn wrench(content: Content, world: World<'_>, pos: Pos, face: u8) -> Option<bool> {
     let snapshot = world.entity_snapshot(pos)?;
@@ -579,7 +619,7 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
     // Stable ordering makes multiple brushes claiming one coil deterministic;
     // the generated buffer itself is taken exactly once.
     brushes.sort_unstable_by_key(|(p, _)| (p.x, p.y, p.z));
-    for (pos, face) in brushes {
+    for &(pos, face) in &brushes {
         let Some(brush) = machines.get(&pos) else {
             continue;
         };
@@ -603,49 +643,101 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
                 left -= 1;
             }
         }
-        // ESL EnergyHelper.insertToSurrounding enumerates storage capabilities
-        // in Direction.values order. The original offered amount is divided
-        // by the remaining receiver count, not by the remaining stored amount.
-        let positions = OFFSETS.map(|delta| offset(pos, delta));
-        let mut states = [content::UNLOADED_STATE; 6];
-        world.read(&positions, &mut states);
-        let receivers: Vec<_> = positions
-            .into_iter()
-            .zip(states)
-            .filter(|(_, state)| {
-                crate::wiring::has_energy_storage(*state)
-                    || matches!(kind(content, *state), Some(Kind::Brush(_)))
-            })
-            .map(|(pos, _)| pos)
-            .collect();
-        let original = stored;
-        for (index, &receiver) in receivers.iter().enumerate() {
-            let offered = (original / (receivers.len() - index) as i64).min(stored);
-            if offered > 0 {
-                stored -= crate::wiring::accept_energy(world, receiver, offered);
-            }
-        }
         let brush = machines.get_mut(&pos).expect("brush still loaded");
         brush.brush_energy = stored;
         brush.last_output = output;
         save_output(world, pos, brush.incarnation, output);
     }
+    // Foreign callbacks must never run under the producer-cache mutex.
+    drop(worlds);
+    for &(pos, _) in &brushes {
+        push_brush(content, world, pos);
+    }
     // NetworkTicker pulls from extraction-capable supporting blocks after
     // normal generation/push. Reuse the same per-tick wire budgets.
-    for (&pos, brush) in machines.iter_mut() {
-        if !matches!(brush.kind, Kind::Brush(_)) || !brush.registered {
-            continue;
-        }
+    for (pos, _) in brushes {
         for (direction, facing) in FACES.into_iter().enumerate() {
-            if brush.brush_energy <= 0 {
+            let available = extract_brush(content, world, pos, i64::MAX, true);
+            if available <= 0 {
                 break;
             }
             let connector = relative(pos, direction as u8);
             if crate::wiring::pulls_from(world, connector, facing) {
-                brush.brush_energy -=
-                    crate::wiring::accept_energy(world, connector, brush.brush_energy);
+                deliver_brush(content, world, pos, available, |amount| {
+                    crate::wiring::accept_energy(world, connector, amount)
+                });
             }
         }
+    }
+}
+
+/// Reserve from the temporary producer store before committing to a target.
+/// Refund the unaccepted part to the same brush incarnation.
+fn deliver_brush(
+    content: Content,
+    world: World<'_>,
+    source: Pos,
+    amount: i64,
+    accept: impl FnOnce(i64) -> i64,
+) {
+    let Some(snapshot) = world.entity_snapshot(source) else {
+        return;
+    };
+    let reserved = extract_brush(content, world, source, amount, false);
+    if reserved <= 0 {
+        return;
+    }
+    let moved = accept(reserved).clamp(0, reserved);
+    if moved == reserved {
+        return;
+    }
+    let mut worlds = WORLDS.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(brush) = worlds
+        .get_mut(&world.id())
+        .and_then(|m| m.get_mut(&source))
+        .filter(|m| m.incarnation == snapshot.incarnation && matches!(m.kind, Kind::Brush(_)))
+    {
+        brush.brush_energy = brush.brush_energy.saturating_add(reserved - moved);
+    } else {
+        moddedmc_api::error("New Age brush energy reservation refund failed");
+    }
+}
+
+fn push_brush(content: Content, world: World<'_>, source: Pos) {
+    let original = extract_brush(content, world, source, i64::MAX, true);
+    if original <= 0 {
+        return;
+    }
+    let Some(service) = crate::stationary::service() else {
+        return;
+    };
+    // ESL EnergyHelper.insertToSurrounding enumerates storage capabilities
+    // in Direction.values order. Preserve that share calculation even for
+    // a storage endpoint which cannot receive.
+    let positions = OFFSETS.map(|delta| offset(source, delta));
+    let mut states = [content::UNLOADED_STATE; 6];
+    if !world.read(&positions, &mut states) {
+        return;
+    }
+    let receivers: Vec<_> = positions
+        .into_iter()
+        .zip(states)
+        .enumerate()
+        .filter_map(|(i, (pos, state))| {
+            let local = crate::wiring::has_energy_storage(state) || is_brush(content, state);
+            let face = i as u8 ^ 1;
+            (local || service.access(world, pos, face) != 0).then_some((pos, face, local))
+        })
+        .collect();
+    for (index, &(target, face, local)) in receivers.iter().enumerate() {
+        let offered = original / (receivers.len() - index) as i64;
+        deliver_brush(content, world, source, offered, |amount| {
+            if local {
+                crate::wiring::accept_energy(world, target, amount)
+            } else {
+                service.transfer(world, target, face, amount, true, false)
+            }
+        });
     }
 }
 

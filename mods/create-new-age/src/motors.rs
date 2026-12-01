@@ -288,6 +288,16 @@ fn step(tier: usize, energy: i64, rpm: i32, multiplier: f32, extra: i64, enabled
 }
 
 pub fn receive(content: Content, world: World<'_>, pos: Pos, amount: i64) -> i64 {
+    receive_energy(content, world, pos, amount, false)
+}
+
+pub(crate) fn receive_energy(
+    content: Content,
+    world: World<'_>,
+    pos: Pos,
+    amount: i64,
+    simulate: bool,
+) -> i64 {
     let Some(snapshot) = world.entity_snapshot(pos) else {
         return 0;
     };
@@ -301,8 +311,8 @@ pub fn receive(content: Content, world: World<'_>, pos: Pos, amount: i64) -> i64
     let cap = crate::config::get().motor_capacity[motor.tier] + extra;
     let stored = energy(&tag).clamp(0, cap);
     let accepted = amount.clamp(0, cap - stored);
-    if accepted == 0 {
-        return 0;
+    if accepted == 0 || simulate {
+        return accepted;
     }
     tag.insert("energy".into(), Value::Long(stored + accepted));
     if fastnbt::to_bytes(&tag).is_ok_and(|nbt| world.compare_entity(pos, &snapshot, &nbt)) {
