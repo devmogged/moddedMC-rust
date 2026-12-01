@@ -30,15 +30,15 @@ await-cmd 5 Found 2 matching && clear tester create_new_age:copper_wire 0
 # Live reach changes must not consume the held wire or create a world entity.
 # Exact preview extent is a graphical client check.
 cmd attribute tester minecraft:block_interaction_range base set 8
-await-cmd 5 (?i)attribute.*8(?:\.0)?$ && attribute tester minecraft:block_interaction_range get
+await-cmd 5 ^The value of attribute Block Interaction Range for entity tester is 8(?:\.0)?$ && attribute tester minecraft:block_interaction_range get
 wait 1
 cmd attribute tester minecraft:block_interaction_range base set 2
-await-cmd 5 (?i)attribute.*2(?:\.0)?$ && attribute tester minecraft:block_interaction_range get
+await-cmd 5 ^The value of attribute Block Interaction Range for entity tester is 2(?:\.0)?$ && attribute tester minecraft:block_interaction_range get
 wait 1
 await-cmd 5 Found 2 matching && clear tester create_new_age:copper_wire 0
 await-cmd 5 Found no elements matching connections && data get block 3140 301 3142 connections
 cmd attribute tester minecraft:block_interaction_range base set 4.5
-await-cmd 5 (?i)attribute.*4\.5$ && attribute tester minecraft:block_interaction_range get
+await-cmd 5 ^The value of attribute Block Interaction Range for entity tester is 4\.5$ && attribute tester minecraft:block_interaction_range get
 bot hotbar 1
 wait 1
 await-cmd 5 following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
