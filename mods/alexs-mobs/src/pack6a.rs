@@ -2,10 +2,12 @@
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     content::{self, World, WorldExtension},
-    entities::Entity,
+    effects::{self, EffectCategory, EffectInstance, EffectModifier, EffectModifierOperation},
+    entities::{self, EntitiesExtension, Entity},
     items::{self, Item},
-    mob_ai,
+    mob_ai::{self, Goal, goal_phase},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
+    tags,
 };
 
 pub const ORCA: &str = "alexsmobs:orca";
@@ -13,6 +15,10 @@ pub const SUNBIRD: &str = "alexsmobs:sunbird";
 pub const ENDERGRADE: &str = "alexsmobs:endergrade";
 pub const SHARK: &str = "alexsmobs:hammerhead_shark";
 pub const LOBSTER: &str = "alexsmobs:lobster";
+pub const SUNBIRD_TICK: u64 = 11;
+const BLESSING: &str = "alexsmobs:sunbird_blessing";
+const CURSE: &str = "alexsmobs:sunbird_curse";
+const MIGHT: &str = "alexsmobs:orcas_might";
 
 pub fn is_species(kind: &str) -> bool {
     matches!(kind, ORCA | SUNBIRD | ENDERGRADE | SHARK | LOBSTER)
@@ -168,6 +174,10 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require_fish_buckets()?;
     items::require_arrow_ammo()?;
     items::require_defaults()?;
+    effects::require()?.require_custom_effects()?;
+    entities::require()?.require_extension(EntitiesExtension::PlayerFlight)?;
+    entities::require()?.require_extension(EntitiesExtension::CombatEffects)?;
+    tags::require()?;
     Ok(())
 }
 
@@ -205,6 +215,41 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     mob_ai::require()
         .map_err(missing)?
         .on_hurt(reg, SUNBIRD, super::desert::damage_allowed)?;
+    mob_ai::require()
+        .map_err(missing)?
+        .on_hurt(reg, LOBSTER, super::desert::damage_allowed)?;
+    mob_ai::require().map_err(missing)?.add_goal(
+        reg,
+        &Goal {
+            kind: SUNBIRD,
+            key: SUNBIRD_TICK,
+            priority: 0,
+            controls: 0,
+        },
+    )?;
+    let effects = effects::require().map_err(missing)?;
+    effects.register_custom_effect(
+        reg,
+        BLESSING,
+        EffectCategory::Beneficial,
+        0xffeab9,
+        &[],
+        blessing,
+    )?;
+    effects.register_custom_effect(reg, CURSE, EffectCategory::Harmful, 0xffeab9, &[], curse)?;
+    effects.register_custom_effect(
+        reg,
+        MIGHT,
+        EffectCategory::Beneficial,
+        0x4a4a52,
+        &[EffectModifier {
+            attribute: "minecraft:attack_speed",
+            id: "alexsmobs:orcas_might",
+            amount: 3.0,
+            operation: EffectModifierOperation::AddValue,
+        }],
+        might,
+    )?;
     let items = items::require().map_err(missing)?;
     for (id, display_name, carrier, model) in [
         (
@@ -278,6 +323,137 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 // shortcut: source-aware bonus damage and shield damage need an arrow
 // callback with the actual projectile, shooter and native blocking context.
 fn arrow_hurt(_: &str, _: Entity<'_>) {}
+
+fn might(_: World<'_>, _: Entity<'_>, _: EffectInstance) -> bool {
+    true
+}
+
+fn set_vertical(entity: Entity<'_>, mut motion: [f64; 3], vertical: f64) {
+    motion[1] = vertical;
+    entity.change(&entities::EntityChange {
+        mask: entities::SET_MOTION,
+        motion,
+        ..Default::default()
+    });
+}
+
+// EffectSunbird.applyEffectTick. The host exposes player elytra flight but
+// currently cannot query fall-flying for other living entities.
+fn blessing(_: World<'_>, entity: Entity<'_>, _: EffectInstance) -> bool {
+    entity.reset_fall_distance();
+    if let Some(view) = entity.view() {
+        if entity.player_fall_flying() == Some(true) {
+            if view.pitch < -10.0 {
+                let lift = 0.02 + f64::from(view.pitch.abs() / 90.0) * 0.02;
+                set_vertical(entity, view.motion, view.motion[1] + lift);
+            }
+        } else if !view.on_ground
+            && entity.flags() & entities::ENTITY_SNEAKING == 0
+            && view.motion[1] < 0.0
+        {
+            set_vertical(entity, view.motion, view.motion[1] * 0.6);
+        }
+    }
+    true
+}
+
+fn curse(_: World<'_>, entity: Entity<'_>, _: EffectInstance) -> bool {
+    if let Some(view) = entity.view() {
+        let player = view.kind & entities::ENTITY_PLAYER != 0;
+        if player && entity.player_fall_flying() == Some(true) {
+            entity.set_player_fall_flying(false);
+        }
+        let creative_flight = player
+            && mobs::require().ok().and_then(|mobs| mobs.game_mode(entity)) == Some(1)
+            && entity.flags() & entities::ENTITY_FLYING != 0;
+        if !view.on_ground && !creative_flight {
+            set_vertical(entity, view.motion, view.motion[1] - 0.2_f32 as f64);
+        }
+    }
+    true
+}
+
+pub fn sunbird_hurt(world: World<'_>) {
+    let (Ok(ai), Ok(entities)) = (mob_ai::require(), entities::require()) else {
+        return;
+    };
+    if let Some((attacker, _)) = ai.damage_source() {
+        entities.with_entity(world, attacker, |entity| {
+            if entity
+                .view()
+                .is_some_and(|v| v.kind & entities::ENTITY_LIVING != 0)
+            {
+                entity.remove_effect(BLESSING);
+                entity.add_effect(CURSE, 600, 0, false, true);
+            }
+        });
+    }
+}
+
+// EntitySunbird.tick: 100-tick scans, 20-tick charge, then 7 pulses over
+// 31 ticks. Store progress per entity rather than global transient state.
+pub fn sunbird_goal(phase: u32, world: World<'_>, bird: Entity<'_>) -> bool {
+    if phase != goal_phase::TICK {
+        return true;
+    }
+    let (Ok(mobs), Ok(entities), Ok(effects), Ok(tags), Some(body), Some(age)) = (
+        mobs::require(),
+        entities::require(),
+        effects::require(),
+        tags::require(),
+        bird.body(),
+        bird.age(),
+    ) else {
+        return true;
+    };
+    mobs.set_no_gravity(bird, true);
+    let mut state = mobs
+        .state(bird)
+        .and_then(|s| <[u8; 2]>::try_from(s).ok())
+        .unwrap_or([0, 0]);
+    let scan = age % 100 == 0;
+    if scan || (state[0] >= 19 && (state[0] - 19) % 5 == 0 && state[0] <= 49) {
+        let min = [body.min[0] - 15.0, body.min[1] - 32.0, body.min[2] - 15.0];
+        let max = [body.max[0] + 15.0, body.max[1] + 32.0, body.max[2] + 15.0];
+        let mut target = false;
+        for id in entities.entities_matching(world, min, max, bird.id(), 0) {
+            entities.with_entity(world, id, |entity| {
+                let Some(view) = entity.view() else { return };
+                if scan
+                    && view.kind & entities::ENTITY_PLAYER != 0
+                    && effects.effect_instance(entity, BLESSING).is_none()
+                    && effects.effect_instance(entity, CURSE).is_none()
+                {
+                    entity.add_effect(BLESSING, 600, 0, false, true);
+                }
+                if entity.flags() & entities::ENTITY_ALIVE != 0
+                    && view.kind & entities::ENTITY_LIVING != 0
+                    && tags.contains(
+                        "entity_type",
+                        "alexsmobs:sunbird_scorch_targets",
+                        mobs.kind(entity).unwrap_or_else(|| entity.type_id()),
+                    )
+                {
+                    target = true;
+                    if state[0] >= 19 && state[0] <= 49 && (state[0] - 19) % 5 == 0 {
+                        mobs.set_on_fire(entity, 80);
+                        if entity.type_id() == "minecraft:phantom" {
+                            entity.add_effect(CURSE, 200, 0, false, true);
+                        }
+                    }
+                }
+            });
+        }
+        if scan && state[0] == 0 && target {
+            state[0] = 1;
+        }
+    }
+    if state[0] != 0 {
+        state[0] = if state[0] == 50 { 0 } else { state[0] + 1 };
+    }
+    mobs.set_state(bird, &state);
+    true
+}
 
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     let water = || {
