@@ -2,8 +2,9 @@
 use moddedmc_api::{Pos, RegistrationError, Registry, abi, services};
 
 use super::{
-    cei_drain, flow_runtime::EndpointKind, item_drain, network::FluidHandler,
-    pipe_connection::FluidStack, runtime, smart_tank, spout, tank::TankInventory, tank_runtime,
+    basin_tanks::BasinTanks, cei_drain, flow_runtime::EndpointKind, item_drain,
+    network::FluidHandler, pipe_connection::FluidStack, runtime, smart_tank, spout,
+    tank::TankInventory, tank_runtime,
 };
 
 fn transfer(tank: &mut TankInventory, request: &FluidStack, drain: bool) -> u32 {
@@ -65,6 +66,18 @@ unsafe extern "C" fn exchange(
             }
             let moved = transfer(&mut tank, &request, drain);
             data = tank_runtime::controller_tag(data, &tank);
+            moved
+        } else if kind == EndpointKind::Basin {
+            if attached != owner {
+                return 0;
+            }
+            let Some(mut tanks) = BasinTanks::load(&data) else {
+                return 0;
+            };
+            let moved = tanks.exchange(&request, drain);
+            if moved > 0 {
+                tanks.store(&mut data);
+            }
             moved
         } else {
             if attached != owner {

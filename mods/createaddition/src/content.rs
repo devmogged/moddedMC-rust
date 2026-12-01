@@ -157,6 +157,7 @@ pub struct CreateAddition;
 
 impl Mod for CreateAddition {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        crate::config::load();
         let content = content::require()?;
         content.require_block_material()?;
         crate::machines::require(content)?;
