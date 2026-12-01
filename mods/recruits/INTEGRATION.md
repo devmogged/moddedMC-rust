@@ -249,7 +249,13 @@ Do not report any tests run until their actual output is inspected.
   the previous stack. The source also wears melee weapons on unsuccessful
   native attacks; the port retains the successful-hit boundary. The LOS
   fixture checks the returned bow has wear; promotion checks the sword's
-  six-hit damage increment after reload. Both are unexecuted.
+  six-hit damage increment after reload. The weapon-wear fixture checks a
+  single hit with Unbreaking III returns a sword with damage 7 or 8 and
+  unchanged enchantment/custom data, then one hit with an unenchanted iron
+  sword at damage 249 breaks it. A restart and replacement must not return
+  the broken sword. These scenarios are authored and unexecuted; accepting
+  either legal Unbreaking result avoids a probabilistic assertion, but does
+  not independently prove the enchantment's statistical effect.
   Automatic weapon switching in `RecruitMeleeAttackGoal` (78-94) still
   needs the remaining recruit inventory slots.
 - Companion promotion: `RecruitEvents.promoteRecruit` (64-100) replaces

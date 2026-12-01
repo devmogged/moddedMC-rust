@@ -1,0 +1,91 @@
+# Native weapon wear: one attributed hit preserves all other stack components,
+# a final durability point breaks an unenchanted weapon, and restart does not
+# resurrect the broken stack. Unbreaking may skip the point; accept both outcomes.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1036 1036
+wait 2
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd fill 1020 101 1020 1036 108 1036 minecraft:air
+cmd fill 1020 100 1020 1036 100 1036 minecraft:stone
+cmd setblock 1027 101 1025 recruits:recruit_block
+botstart alice
+wait 3
+cmd gamemode survival alice
+cmd clear alice
+cmd tp alice 1024.5 101 1024.5
+wait 1
+cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,Age:0,Tags:["wear_original"],VillagerData:{type:"minecraft:plains",profession:"minecraft:farmer",level:2}}
+await 15 Summoned new Villager
+cmd item replace entity alice hotbar.0 with minecraft:emerald 4
+wait 1
+bot hotbar 0
+bot use 1027 101 1025
+await 15 Recruited a recruits:recruit for 4 emeralds
+wait 1
+bot expect slot 36 minecraft:air 0
+await 10 \[bot\] did: expect slot 36 minecraft:air 0
+cmd setblock 1027 101 1025 minecraft:air
+bot cmd recruits hold
+await 15 Order hold: updated 1/1
+bot cmd recruits passive
+await 15 Order passive: updated 1/1
+cmd item replace entity alice hotbar.0 with minecraft:diamond_sword[minecraft:damage=7,minecraft:enchantments={"minecraft:unbreaking":3},minecraft:custom_data={WearMarker:19}]
+wait 1
+bot use-entity villager 1025.5 101 1025.5 main
+await 15 Equipped minecraft:diamond_sword
+bot cmd recruits aggressive
+await 15 Order aggressive: updated 1/1
+cmd execute at @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] run summon minecraft:zombie ~2 ~ ~ {NoAI:1b,Health:1.0f,attributes:[{id:"minecraft:max_health",base:1.0}],PersistenceRequired:1b,Tags:["wear_target_1"]}
+await 15 Summoned new Zombie
+await-cmd 20 following entity data: 1b$ && data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] data.moddedmc.state[70]
+bot cmd recruits passive
+await 15 Order passive: updated 1/1
+# Iron sword's native durability is 250. Verify the actual input before transfer.
+cmd item replace entity alice hotbar.0 with minecraft:iron_sword[minecraft:damage=249]
+await-cmd 15 following entity data: 249$ && data get entity alice Inventory[{Slot:0b}].components."minecraft:damage"
+bot use-entity villager 1025.5 101 1025.5 main
+await 15 Equipped minecraft:iron_sword
+await-cmd 15 following entity data: [78]$ && data get entity alice Inventory[{id:"minecraft:diamond_sword"}].components."minecraft:damage"
+await-cmd 15 following entity data: 3$ && data get entity alice Inventory[{id:"minecraft:diamond_sword"}].components."minecraft:enchantments"."minecraft:unbreaking"
+await-cmd 15 following entity data: 19$ && data get entity alice Inventory[{id:"minecraft:diamond_sword"}].components."minecraft:custom_data".WearMarker
+await-cmd 15 following entity data: 1$ && data get entity alice Inventory[{id:"minecraft:diamond_sword"}].count
+await-cmd 15 Found no elements matching && data get entity alice Inventory[{id:"minecraft:iron_sword"}]
+bot cmd recruits aggressive
+await 15 Order aggressive: updated 1/1
+cmd execute at @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] run summon minecraft:zombie ~2 ~ ~ {NoAI:1b,Health:1.0f,attributes:[{id:"minecraft:max_health",base:1.0}],PersistenceRequired:1b,Tags:["wear_target_2"]}
+await 15 Summoned new Zombie
+await-cmd 20 following entity data: 2b$ && data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] data.moddedmc.state[70]
+bot cmd recruits passive
+await 15 Order passive: updated 1/1
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start
+cmd forceload add 1020 1020 1036 1036
+botstart alice
+wait 3
+cmd tp alice 1024.5 101 1024.5
+wait 1
+bot cmd recruits status
+await 15 Your 1 loaded recruits
+cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] data.moddedmc.state[70]
+await 15 following entity data: 2b$
+cmd item replace entity alice hotbar.0 with minecraft:stone_sword
+wait 1
+bot hotbar 0
+bot use-entity villager 1025.5 101 1025.5 main
+await 15 Equipped minecraft:stone_sword
+# A broken item must not reappear in the inventory when replacing the slot.
+await-cmd 15 Found no elements matching && data get entity alice Inventory[{id:"minecraft:iron_sword"}]
+wait 1
+bot expect slot 36 minecraft:air 0
+await 10 \[bot\] did: expect slot 36 minecraft:air 0
+bot quit
+reject (?i)panic|panicked|duplicate.*uuid
+stop
