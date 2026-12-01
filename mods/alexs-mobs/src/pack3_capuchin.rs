@@ -8,6 +8,7 @@ use moddedmc_api::{
 };
 
 const STATE: &str = "alexsmobs:capuchin_tricks";
+const RIDE: &str = "alexsmobs:capuchin_ride";
 pub const FOLLOW: u64 = 3005;
 
 #[derive(Clone, Copy, Default)]
@@ -95,9 +96,18 @@ pub fn owner_use(click: &mut UseMob<'_>, item: &str) -> UseResult {
             return UseResult::Fail;
         }
     } else {
-        // Head riding is installed separately; keep sneak clicks available for it.
         if click.sneaking && mobs.passengers(player).is_empty() {
-            return UseResult::Pass;
+            let Some(now) = click.world.game_time() else {
+                return UseResult::Fail;
+            };
+            if !mob.set_data(RIDE, &now.saturating_add(20).to_le_bytes()) {
+                return UseResult::Fail;
+            }
+            if !mob.start_riding(player.id(), false) {
+                mob.set_data(RIDE, &[]);
+                return UseResult::Fail;
+            }
+            return UseResult::Success;
         }
         state.command = state.next_command();
         if !state.save(mob) {
@@ -116,6 +126,56 @@ pub fn owner_use(click: &mut UseMob<'_>, item: &str) -> UseResult {
         );
     }
     UseResult::Success
+}
+
+fn should_dismount(now: i64, until: i64, alive: bool, sneaking: bool) -> bool {
+    !alive || (sneaking && now >= until)
+}
+
+pub fn ride_tick(world: World<'_>, mob: Entity<'_>) {
+    let (Some(vehicle), Some(owner), Some(now), Ok(mobs), Ok(entities)) = (
+        mob.vehicle(),
+        super::pack3::owner(mob),
+        world.game_time(),
+        mobs::require(),
+        entities::require(),
+    ) else {
+        return;
+    };
+    let until = mob
+        .data(RIDE)
+        .and_then(|bytes| <[u8; 8]>::try_from(bytes).ok())
+        .map(i64::from_le_bytes)
+        .unwrap_or(now);
+    entities.with_entity(world, vehicle, |player| {
+        if mobs.uuid(player) != Some(owner) || player.type_id() != "minecraft:player" {
+            return;
+        }
+        let flags = player.flags();
+        if should_dismount(
+            now,
+            until,
+            flags & entities::ENTITY_ALIVE != 0,
+            flags & entities::ENTITY_SNEAKING != 0,
+        ) {
+            mob.stop_riding();
+            mob.set_data(RIDE, &[]);
+            return;
+        }
+        if let Some(view) = player.view() {
+            mob.change(&entities::EntityChange {
+                mask: entities::SET_YAW
+                    | entities::SET_HEAD_YAW
+                    | entities::SET_BODY_YAW
+                    | entities::SET_MOTION,
+                yaw: view.yaw,
+                head_yaw: view.head_yaw,
+                body_yaw: view.body_yaw,
+                motion: [0.; 3],
+                ..Default::default()
+            });
+        }
+    });
 }
 
 pub fn follow(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
@@ -198,5 +258,13 @@ mod tests {
         }
         assert_eq!(Tricks::decode(&[3, 1]).command, 0);
         assert!(!Tricks::decode(&[1, 2]).dart);
+    }
+
+    #[test]
+    fn mounting_sneak_grace_lasts_twenty_ticks() {
+        assert!(!should_dismount(119, 120, true, true));
+        assert!(should_dismount(120, 120, true, true));
+        assert!(!should_dismount(130, 120, true, false));
+        assert!(should_dismount(100, 120, false, false));
     }
 }

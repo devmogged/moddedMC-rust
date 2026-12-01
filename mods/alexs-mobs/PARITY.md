@@ -106,6 +106,8 @@ Emu combat checkpoint: projectile impacts initiate a ten-tick sideways dodge, ca
 
 Capuchin owner tricks checkpoint: a saved three-state wander/follow/stay command, follow at the source 10/2-block thresholds, forced sitting, five-health food healing, ancient dart equipment, shears removal and death drop. The native head ride, ranged attack, random sitting, teleport following and exact rendering remain outstanding.
 
+Capuchin riding checkpoint: owner sneak-click mounts the monkey as a native passenger if the player has no passengers; yaw follows the owner and sneaking dismounts after the 20-tick grace period. The player's exact above-head attachment requires generic per-rider seat positioning; the host currently permits seat offsets only on registered mod vehicles.
+
 ### am-pack-4 (5 primary creatures)
 
 - Creatures: `hummingbird`, `fly`, `crimson_mosquito`, `cockroach`, `leafcutter_ant`.

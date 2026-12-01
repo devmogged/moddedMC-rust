@@ -778,6 +778,9 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
     if kind == EMU {
         super::pack3_emu::tick(world, mob);
     }
+    if kind == CAPUCHIN {
+        super::pack3_capuchin::ride_tick(world, mob);
+    }
     if matches!(kind, GORILLA | ELEPHANT | KANGAROO)
         && mob.age() == Some(1)
         && let Ok(goals) = mob_ai::require_goal_control()
@@ -834,7 +837,9 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
             },
             _ => "",
         };
-        let pose = if kind == GORILLA && gorilla_sitting(mob) {
+        let pose = if kind == CAPUCHIN && mob.vehicle().is_some() {
+            "ride"
+        } else if (kind == CAPUCHIN && super::pack3_capuchin::sitting(mob)) || (kind == GORILLA && gorilla_sitting(mob)) {
             "sit"
         } else if kind == GORILLA && read_state(mob, GORILLA_ATTACK).is_some_and(|s| {
             matches!(s.get("Start"), Some(Value::Long(start)) if world.game_time().is_some_and(|now| (0..20).contains(&now.saturating_sub(*start))))
