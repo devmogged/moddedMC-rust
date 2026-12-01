@@ -1,5 +1,5 @@
 //! Default-rate heat transport and thermal machines from the published 1.2.0 release.
-use crate::machines::{FACES, face_axis, look_face, preferred, relative};
+use crate::machines::{FACES, face_axis, look_face, orientation, preferred, relative};
 use crate::thermal_model::{self, PumpState};
 use fastnbt::Value;
 use moddedmc_api::{
@@ -378,10 +378,17 @@ pub fn register(
                     properties: &props[i],
                     physical: &physical[i],
                     model: &models[i],
-                    rotating_model: "",
+                    rotating_model: if matches!(k, Kind::Stirling(_)) {
+                        "create:block/shaft"
+                    } else {
+                        ""
+                    },
                     x,
                     y,
-                    orientation: [0., 0., 0., 1.],
+                    orientation: match k {
+                        Kind::Stirling(axis) => orientation(*axis),
+                        _ => [0., 0., 0., 1.],
+                    },
                     shape: &shapes[i],
                 }
             })
