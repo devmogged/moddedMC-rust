@@ -11,6 +11,11 @@ default connector support-ignore behavior pass fresh/restart scenarios.
 Partial-block shape support (#389) and staged-hand inventory transactions
 for wrench spool exchange (#273) remain open.
 
+W1 conditional electrum: the released gold/silver heated mixing recipe
+and missing bucket/upright tags are restored. Fresh/restart positive and
+empty-silver-tag scenarios pass; the bucket registrations and belt visuals
+await their shared providers. No added states.
+
 Branch: `ws/create-addons`. Survey date: 2026-11-20. The target server is Java 26.3; versions below are the **mod's own latest available releases**, even when built for another Minecraft version. Work in a separate `.mmc` crate for each addon. The Create host is provided by `mods/create`, and WS-0 owns the shared ABI and inter-mod services.
 
 ## M0: addon inventory and dependencies

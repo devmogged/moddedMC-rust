@@ -807,3 +807,20 @@ The wrench regression v3 preserves and verifies an empty spool in a separate
 slot before pickup, but both filled-spool exchanges fail: host transactions
 reject staged hand use (#273). Raw-wire, creative, shears and graph-cleanup
 assertions pass. The failure is recorded, not counted as acceptance.
+
+Conditional electrum: restored the exact 1.7.2 heated gold/silver mixing
+recipe and the original buckets and upright-on-belt tags. The generic
+mixer excludes recipes with an empty ingredient tag, so the published
+nonempty-silver condition is effective without an unconditional recipe.
+The test-only silver provider uses an iron ingot as a tagged surrogate;
+the production pack does not tag iron as silver. Fresh/restart v1 tests
+verify cold refusal, two electrum ingots after heating, exact input
+consumption and saved output; without a provider, both inputs remain
+unchanged even under heat and across restart. Logs:
+`run/ca-electrum-tag-v1/scenario.log` and
+`run/ca-electrum-no-silver-v1/scenario.log`.
+Create SHA-256 01FE88D2DCA5B850A92248D914A5304CAF72735F1581B9B20ED4D5B6D1892872;
+Additions SHA-256 9BA42CE5F7C9627D71708C7FF750EA8E8736C7C185E0C41161883F1CD7D70B98.
+The two bucket IDs still await #406; generic belt orientation was requested
+on #70. Optional external-mod recipes remain excluded until their providers
+exist. No additional runtime states.
