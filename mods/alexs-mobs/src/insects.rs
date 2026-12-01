@@ -5,9 +5,13 @@ use moddedmc_api::{
     entities::{self, Entity},
     interaction::{self, InteractionExtension, UseMob, UseResult},
     items::{self, Item},
-    mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
+    mob_ai::{self, Goal, goal_phase},
+    mobs::{self, Mob, MobsExtension, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
     tags,
 };
+
+pub const ROACH_TICK: u64 = 11;
+const ROACH: &str = "alexsmobs:cockroach";
 
 type Species = (
     &'static str,
@@ -93,7 +97,16 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             .map_err(missing)?
             .on_use_mob(reg, kind, interact)?;
     }
-    let ai = moddedmc_api::mob_ai::require().map_err(missing)?;
+    let ai = mob_ai::require().map_err(missing)?;
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: ROACH,
+            key: ROACH_TICK,
+            priority: 0,
+            controls: 0,
+        },
+    )?;
     for kind in ["alexsmobs:crimson_mosquito", "alexsmobs:cockroach"] {
         ai.on_hurt(reg, kind, super::allow_hurt)?;
     }
@@ -232,6 +245,7 @@ const SPAWNS: &[SpawnPool] = &[
 ];
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    mobs::require()?.require_extension(MobsExtension::AgeAndBreeding)?;
     mobs::require_loot()?.require_select_default()?;
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::MobUse)?;
@@ -248,6 +262,158 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
         content.require_extension(extension)?;
     }
     Ok(())
+}
+
+fn roach_state(mob: Entity<'_>) -> super::MobNbt {
+    mob.data(ROACH)
+        .and_then(|bytes| fastnbt::from_bytes(&bytes).ok())
+        .unwrap_or_default()
+}
+
+fn flag(state: &super::MobNbt, key: &str) -> bool {
+    matches!(state.get(key), Some(fastnbt::Value::Byte(1)))
+}
+
+fn save_roach(mob: Entity<'_>, state: &super::MobNbt) -> bool {
+    fastnbt::to_bytes(state).is_ok_and(|bytes| mob.set_data(ROACH, &bytes))
+}
+
+fn next_egg() -> i32 {
+    24000 + super::random(24000) as i32
+}
+
+fn egg_due(state: &mut super::MobNbt, adult: bool) -> bool {
+    use fastnbt::Value;
+    let time = match state.get("EggTime") {
+        Some(Value::Int(time)) => *time,
+        _ => next_egg(),
+    };
+    let time = if adult { time.saturating_sub(1) } else { time };
+    state.insert("EggTime".into(), Value::Int(time));
+    adult && time <= 0
+}
+
+pub fn roach_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    use fastnbt::Value;
+    if phase != goal_phase::TICK {
+        return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
+    }
+    let (Ok(mobs), Ok(entities), Some(view)) = (mobs::require(), entities::require(), mob.view())
+    else {
+        return false;
+    };
+    if mob.flags() & entities::ENTITY_ALIVE == 0 {
+        return false;
+    }
+    let mut state = roach_state(mob);
+    let maracas = flag(&state, "Maracas");
+    let dancing = flag(&state, "Dancing");
+    // The musician broadcasts on starting and on 30% of every twentieth tick.
+    if maracas {
+        let timer = match state.get("MusicianTimer") {
+            Some(Value::Int(n)) => (n + 1) % 20,
+            _ => 1,
+        };
+        state.insert("MusicianTimer".into(), Value::Int(timer));
+        if (!dancing || (timer == 0 && super::random(10) < 3))
+            && let Some(uuid) = mobs.uuid(mob)
+        {
+            for id in entities.entities_matching(
+                world,
+                view.position.map(|n| n - 10.),
+                view.position.map(|n| n + 10.),
+                mob.id(),
+                0,
+            ) {
+                entities.with_entity(world, id, |other| {
+                    if mobs.kind(other) == Some(ROACH)
+                        && other.flags() & entities::ENTITY_ALIVE != 0
+                    {
+                        let mut other_state = roach_state(other);
+                        if !flag(&other_state, "Maracas") {
+                            other_state.insert("MusicianId".into(), Value::Int(mob.id()));
+                            other_state.insert(
+                                "Musician".into(),
+                                Value::ByteArray(fastnbt::ByteArray::new(
+                                    uuid.into_iter().map(|b| b as i8).collect(),
+                                )),
+                            );
+                            save_roach(other, &other_state);
+                        }
+                    }
+                });
+            }
+        }
+        state.insert("Dancing".into(), Value::Byte(1));
+    } else {
+        state.remove("MusicianTimer");
+        if let (Some(Value::Int(id)), Some(Value::ByteArray(musician))) =
+            (state.get("MusicianId"), state.get("Musician"))
+        {
+            let found = entities
+                .with_entity(world, *id, |other| {
+                    mobs.kind(other) == Some(ROACH)
+                        && other.flags() & entities::ENTITY_ALIVE != 0
+                        && mobs.uuid(other).is_some_and(|uuid| {
+                            uuid.iter().map(|b| *b as i8).eq(musician.iter().copied())
+                        })
+                        && flag(&roach_state(other), "Maracas")
+                        && other.view().is_some_and(|other| {
+                            other
+                                .position
+                                .into_iter()
+                                .zip(view.position)
+                                .map(|(a, b)| (a - b).powi(2))
+                                .sum::<f64>()
+                                <= 100.
+                        })
+                })
+                .unwrap_or(false);
+            if !found {
+                state.remove("Musician");
+                state.remove("MusicianId");
+            }
+            state.insert("Dancing".into(), Value::Byte(i8::from(found)));
+        }
+    }
+    // shortcut: the native persistence bit cannot be cleared by the current ABI;
+    // reversible dancing persistence must be supplied by host-mob-lifecycle.
+    if flag(&state, "Breaded") || flag(&state, "Headless") {
+        mobs.make_persistent(mob);
+    }
+    if egg_due(&mut state, mobs.age(mob).is_some_and(|age| age >= 0)) {
+        let stack = super::MobNbt::from([
+            (
+                "id".into(),
+                Value::String("alexsmobs:cockroach_ootheca".into()),
+            ),
+            ("count".into(), Value::Int(1)),
+        ]);
+        if let (Ok(stacks), Ok(bytes)) =
+            (moddedmc_api::stacks::require(), fastnbt::to_bytes(&stack))
+            && stacks
+                .spawn(world, view.position, [0.; 3], &bytes)
+                .is_some()
+        {
+            state.insert("EggTime".into(), Value::Int(next_egg()));
+        }
+    }
+    save_roach(mob, &state);
+    false
+}
+
+pub fn roach_hurt(mob: Entity<'_>) {
+    let Ok(mobs) = mobs::require() else {
+        return;
+    };
+    if mobs.kind(mob) != Some(ROACH) || !mobs.health(mob).is_some_and(|(health, _)| health <= 1.) {
+        return;
+    }
+    let mut state = roach_state(mob);
+    if !flag(&state, "Headless") && super::random(3) == 0 {
+        state.insert("Headless".into(), fastnbt::Value::Byte(1));
+        save_roach(mob, &state);
+    }
 }
 
 fn conditional_table(kind: &str, state: &super::MobNbt) -> Option<&'static str> {
@@ -294,6 +460,17 @@ fn select_loot(_: World<'_>, mob: Entity<'_>) {
 mod tests {
     use super::*;
     use fastnbt::Value;
+
+    #[test]
+    fn adult_egg_timer_pauses_for_babies_and_preserves_due_egg() {
+        let mut state = super::super::MobNbt::from([("EggTime".into(), Value::Int(2))]);
+        assert!(!egg_due(&mut state, false));
+        assert_eq!(state.get("EggTime"), Some(&Value::Int(2)));
+        assert!(!egg_due(&mut state, true));
+        assert!(egg_due(&mut state, true));
+        assert!(egg_due(&mut state, true));
+        assert!((24000..48000).contains(&next_egg()));
+    }
 
     #[test]
     fn conditional_death_tables_match_release_states() {

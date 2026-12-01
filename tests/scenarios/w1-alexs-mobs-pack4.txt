@@ -40,6 +40,10 @@ cmd tag @e[x=1033.5,y=105,z=1033.5,distance=..3,nbt={data:{moddedmc:{mob:"alexsm
 await 15 Added tag 'pack4_4'
 await-cmd 5 following entity data: "alexsmobs:entities/cockroach"$ && data get entity @e[tag=pack4_4,limit=1] DeathLootTable
 await-cmd 5 ^Test passed && execute if entity @e[tag=pack4_4,nbt={Health:6.0f}]
+cmd data merge entity @e[tag=pack4_4,limit=1] {data:{"alexsmobs:cockroach":{EggTime:1,Maracas:1b}}}
+await 15 Modified entity data
+await-cmd 10 ^Test passed && execute if entity @e[tag=pack4_4,nbt={data:{"alexsmobs:cockroach":{Dancing:1b}}}]
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:item,x=1033.5,y=105,z=1033.5,distance=..4,nbt={Item:{id:"alexsmobs:cockroach_ootheca",count:1}}]
 
 cmd alexsmobs leafcutter_ant 1038 105 1038
 await 15 Leafcutter Ant spawned:

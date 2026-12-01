@@ -130,6 +130,7 @@ fn panic_state(world: World<'_>, mob: Entity<'_>) -> Option<PanicState> {
 }
 
 fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
+    insects::roach_hurt(mob);
     let (Ok(mobs), Ok(ai), Ok(entities), Ok(health), Some(view), Some(now)) = (
         mobs::require(),
         mob_ai::require(),
@@ -259,6 +260,9 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if key == insects::ROACH_TICK {
+        return insects::roach_goal(phase, world, mob);
+    }
     if key == food::TEMPT {
         return food::goal(phase, world, mob);
     }
@@ -497,7 +501,12 @@ impl Mod for AlexsMobs {
                 controls: 0,
             },
         )?;
-        for kind in [GAZELLE, desert::ROADRUNNER, desert::RATTLESNAKE] {
+        for kind in [
+            GAZELLE,
+            desert::ROADRUNNER,
+            desert::RATTLESNAKE,
+            "alexsmobs:cockroach",
+        ] {
             entities::require()
                 .map_err(missing)?
                 .on_damage_accepted(reg, kind, hurt)?;
