@@ -46,8 +46,27 @@ botstart tester
 await 15 \[bot\] joined as tester
 await-cmd 10 ^Test passed && execute if entity @e[tag=cna_exposed,nbt={active_effects:[{id:"create_new_age:radiation_poisoning",amplifier:1b}]}]
 await-cmd 5 ^Test passed && execute if entity @e[tag=cna_shielded,nbt=!{active_effects:[{id:"create_new_age:radiation_poisoning"}]}] if entity @a[name=tester,nbt=!{active_effects:[{id:"create_new_age:radiation_poisoning"}]}]
-# Removing the shielding face exposes the previously protected golem.
+# An open source face still cannot irradiate through an intervening shield.
+cmd fill 2805 301 2788 2805 305 2792 create_new_age:reactor_glass
 cmd setblock 2804 301 2790 minecraft:air
+wait 3
+await-cmd 5 ^Test passed && execute if entity @e[tag=cna_shielded,nbt=!{active_effects:[{id:"create_new_age:radiation_poisoning"}]}]
+# Removing the intervening shielding exposes the previously protected golem.
+cmd fill 2805 301 2788 2805 305 2792 minecraft:air
 await-cmd 10 ^Test passed && execute if entity @e[tag=cna_shielded,nbt={active_effects:[{id:"create_new_age:radiation_poisoning",amplifier:1b}]}]
+# Solid corium reaches the nearby golem, while molten corium reaches both.
+cmd setblock 2785 301 2790 minecraft:air
+cmd setblock 2803 301 2790 minecraft:air
+cmd effect clear @e[tag=cna_exposed,limit=1]
+cmd effect clear @e[tag=cna_shielded,limit=1]
+cmd setblock 2785 301 2790 create_new_age:solid_corium
+cmd gamerule minecraft:random_tick_speed 4096
+await-cmd 15 ^Test passed && execute if entity @e[tag=cna_exposed,nbt={active_effects:[{id:"create_new_age:radiation_poisoning",amplifier:1b}]}] if entity @e[tag=cna_shielded,nbt=!{active_effects:[{id:"create_new_age:radiation_poisoning"}]}]
+cmd gamerule minecraft:random_tick_speed 0
+cmd setblock 2785 301 2790 minecraft:air
+cmd setblock 2790 301 2790 create_new_age:corium
+cmd gamerule minecraft:random_tick_speed 4096
+await-cmd 15 ^Test passed && execute if entity @e[tag=cna_shielded,nbt={active_effects:[{id:"create_new_age:radiation_poisoning",amplifier:1b}]}]
+cmd gamerule minecraft:random_tick_speed 0
 reject (?i)panicked|trapped|failed to register|dependencies missing|Unable to read effect from nbt|\[bot\] error
 stop
