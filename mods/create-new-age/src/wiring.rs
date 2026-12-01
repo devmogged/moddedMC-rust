@@ -510,24 +510,51 @@ pub fn accept_energy(world: World<'_>, pos: Pos, amount: i64) -> i64 {
     if selector(state[0]).is_none() {
         return 0;
     }
-    let mut networks = NETWORKS.lock().unwrap_or_else(PoisonError::into_inner);
-    networks.get_mut(&world.id()).map_or(0, |network| {
-        network.distribute_committed(
-            pos,
-            amount,
-            |p| receiver(content, world, p).is_some(),
-            |p, n| match receiver(content, world, p) {
-                Some((target, Receiver::Light)) => receive_light(world, target, n),
-                Some((target, Receiver::Motor)) => {
-                    crate::motors::receive(content, world, target, n)
-                }
-                Some((target, Receiver::Energiser)) => {
-                    crate::energising::receive(content, world, target, n)
-                }
-                None => 0,
-            },
-        )
-    })
+    receive_connector(world, pos, amount, false)
+}
+
+/// Transparent connector input, limited to native receivers until the shared
+/// composite-routing service can safely compose independent providers.
+pub(crate) fn receive_connector(world: World<'_>, pos: Pos, amount: i64, simulate: bool) -> i64 {
+    if amount <= 0 {
+        return 0;
+    }
+    let Some(content) = CONTENT.get().copied() else {
+        return 0;
+    };
+    let mut state = [content::UNLOADED_STATE];
+    if !world.read(&[pos], &mut state) || selector(state[0]).is_none() {
+        return 0;
+    }
+    let Ok(mut networks) = NETWORKS.try_lock() else {
+        return 0;
+    };
+    let Some(network) = networks.get_mut(&world.id()) else {
+        return 0;
+    };
+    let eligible = |p| receiver(content, world, p).is_some();
+    if simulate {
+        // Multiple connectors may terminate at the same physical storage.
+        // Share its remaining capacity within this one simulated request.
+        let mut remaining = HashMap::new();
+        network.distribute_simulated(pos, amount, eligible, |p, n| {
+            let Some((target, kind)) = receiver(content, world, p) else {
+                return 0;
+            };
+            let capacity = remaining
+                .entry(target)
+                .or_insert_with(|| kind.receive(content, world, target, i64::MAX, true));
+            let taken = n.min(*capacity);
+            *capacity -= taken;
+            taken
+        })
+    } else {
+        network.distribute_committed(pos, amount, eligible, |p, n| {
+            receiver(content, world, p).map_or(0, |(target, kind)| {
+                kind.receive(content, world, target, n, false)
+            })
+        })
+    }
 }
 
 pub fn has_energy_storage(state: u32) -> bool {
@@ -541,6 +568,25 @@ enum Receiver {
     Light,
     Motor,
     Energiser,
+}
+
+impl Receiver {
+    fn receive(
+        self,
+        content: Content,
+        world: World<'_>,
+        target: Pos,
+        amount: i64,
+        simulate: bool,
+    ) -> i64 {
+        match self {
+            Self::Light => receive_light_energy(world, target, amount, simulate),
+            Self::Motor => crate::motors::receive_energy(content, world, target, amount, simulate),
+            Self::Energiser => {
+                crate::energising::transfer_energy(content, world, target, amount, true, simulate)
+            }
+        }
+    }
 }
 
 fn receiver(content: Content, world: World<'_>, node: Pos) -> Option<(Pos, Receiver)> {

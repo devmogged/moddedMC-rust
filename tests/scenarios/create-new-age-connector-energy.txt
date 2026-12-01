@@ -1,0 +1,48 @@
+# A foreign FE producer feeds a native transparent wire network, without a
+# storage buffer on the source connector. Simulation must not fill the target.
+mods target/mods/create.mmc target/mods/createaddition.mmc target/mods/create-new-age.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3156.5 301 3153.5
+await-cmd 30 ^Test passed && execute if loaded 3147 300 3147 if loaded 3166 307 3164
+cmd fill 3147 300 3147 3166 300 3164 minecraft:stone
+cmd fill 3147 301 3147 3166 307 3164 minecraft:air
+cmd setblock 3151 301 3155 create_new_age:electrical_connector[facing=up,mode=inert]
+cmd setblock 3155 301 3155 create_new_age:street_light
+cmd data merge block 3155 301 3155 {ScrollValue:0,energy:0L}
+await-cmd 5 new_age_fe 3151 301 3155 access=1 receive=0 extract=0$ && new_age_state 3151 301 3155
+cmd item replace entity tester hotbar.0 with create_new_age:copper_wire
+bot hotbar 0
+cmd tp tester 3153.5 301 3153.5
+wait 1
+bot use 3151 301 3155
+wait 0.5
+bot use 3155 301 3155
+await-cmd 8 new_age_fe 3151 301 3155 access=1 receive=1024 extract=0$ && new_age_state 3151 301 3155
+await-cmd 5 new_age_fe 3151 301 3155 access=1 receive=1024 extract=0$ && new_age_state 3151 301 3155
+await-cmd 5 block data: 0L$ && data get block 3155 301 3155 energy
+cmd setblock 3150 301 3155 createaddition:creative_energy
+await-cmd 15 block data: 10000L$ && data get block 3155 301 3155 energy
+cmd setblock 3150 301 3155 minecraft:air
+await-cmd 5 new_age_fe 3151 301 3155 access=1 receive=0 extract=0$ && new_age_state 3151 301 3155
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 3153.5 301 3153.5
+await-cmd 10 block data: 10000L$ && data get block 3155 301 3155 energy
+await-cmd 5 new_age_fe 3151 301 3155 access=1 receive=0 extract=0$ && new_age_state 3151 301 3155
+cmd data merge block 3155 301 3155 {energy:9000L}
+await-cmd 5 new_age_fe 3151 301 3155 access=1 receive=1000 extract=0$ && new_age_state 3151 301 3155
+await-cmd 5 block data: 9000L$ && data get block 3155 301 3155 energy
+cmd setblock 3150 301 3155 createaddition:creative_energy
+await-cmd 10 block data: 10000L$ && data get block 3155 301 3155 energy
+cmd setblock 3150 301 3155 minecraft:air
+cmd setblock 3155 301 3155 minecraft:air
+await-cmd 5 new_age_fe 3151 301 3155 access=1 receive=0 extract=0$ && new_age_state 3151 301 3155
+reject (?i)panicked|trapped|reservation refund failed|failed to register|dependencies missing|\[bot\] error
+stop

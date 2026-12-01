@@ -1,6 +1,6 @@
 //! Released stationary FE capabilities, routed via Create's shared service.
-//! The leaf stores never recurse into another provider. Each callback owns
-//! only its block's guarded state change (brush storage is transient).
+//! Callbacks never recurse into another provider. Connector input forwards
+//! only to this mod's own stores (brush storage is transient).
 use std::sync::OnceLock;
 
 use moddedmc_api::{
@@ -12,7 +12,7 @@ use moddedmc_api::{
 static SERVICE: OnceLock<StationaryEnergy> = OnceLock::new();
 static CONTENT: OnceLock<Content> = OnceLock::new();
 
-const LEAVES: [&str; 8] = [
+const ENDPOINTS: [&str; 9] = [
     "create_new_age:basic_motor",
     "create_new_age:advanced_motor",
     "create_new_age:reinforced_motor",
@@ -21,6 +21,7 @@ const LEAVES: [&str; 8] = [
     "create_new_age:reinforced_energiser",
     "create_new_age:street_light",
     "create_new_age:carbon_brushes",
+    "create_new_age:electrical_connector",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,12 +30,13 @@ enum Leaf {
     Energiser,
     Light,
     Brush,
+    Connector,
 }
 
 impl Leaf {
     fn flags(self) -> u8 {
         match self {
-            Self::Motor | Self::Light => RECEIVE,
+            Self::Motor | Self::Light | Self::Connector => RECEIVE,
             Self::Energiser => BOTH,
             Self::Brush => EXTRACT,
         }
@@ -56,6 +58,8 @@ fn leaf(world: World<'_>, pos: Pos) -> Option<(Content, Leaf)> {
         Leaf::Brush
     } else if crate::wiring::connector_kind(state) == Some("create_new_age:street_light") {
         Leaf::Light
+    } else if crate::wiring::connector_kind(state) == Some("create_new_age:electrical_connector") {
+        Leaf::Connector
     } else {
         return None;
     };
@@ -70,7 +74,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
 
 pub(crate) fn register() -> Result<(), RegistrationError> {
     let service = SERVICE.get().ok_or(RegistrationError::InvalidDefinition)?;
-    for id in LEAVES {
+    for id in ENDPOINTS {
         if !service.declare(id, access, transfer) {
             return Err(RegistrationError::InvalidDefinition);
         }
@@ -108,6 +112,7 @@ fn transfer(
         (Leaf::Brush, false) => {
             crate::machines::extract_brush(content, world, pos, amount, simulate)
         }
+        (Leaf::Connector, true) => crate::wiring::receive_connector(world, pos, amount, simulate),
         _ => 0,
     }
 }
@@ -125,6 +130,7 @@ mod tests {
         assert_eq!(Leaf::Light.flags(), RECEIVE);
         assert_eq!(Leaf::Energiser.flags(), BOTH);
         assert_eq!(Leaf::Brush.flags(), EXTRACT);
-        assert_eq!(LEAVES.len(), 8);
+        assert_eq!(Leaf::Connector.flags(), RECEIVE);
+        assert_eq!(ENDPOINTS.len(), 9);
     }
 }

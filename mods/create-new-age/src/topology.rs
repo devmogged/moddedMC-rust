@@ -140,12 +140,40 @@ impl Topology {
         &mut self,
         source: Pos,
         requested: i64,
-        mut eligible: impl FnMut(Pos) -> bool,
+        eligible: impl FnMut(Pos) -> bool,
         mut accept: impl FnMut(Pos, i64) -> i64,
     ) -> i64 {
-        let Some(source) = self.nodes.get(&source).map(|n| n.id) else {
+        let Some((source, consumers)) = self.consumer_ids(source, eligible) else {
             return 0;
         };
+        self.graph
+            .distribute_with(source, requested, &consumers, |id, n| {
+                accept(self.positions[&id], n)
+            })
+    }
+
+    pub fn distribute_simulated(
+        &self,
+        source: Pos,
+        requested: i64,
+        eligible: impl FnMut(Pos) -> bool,
+        mut accept: impl FnMut(Pos, i64) -> i64,
+    ) -> i64 {
+        let Some((source, consumers)) = self.consumer_ids(source, eligible) else {
+            return 0;
+        };
+        self.graph
+            .simulate_with(source, requested, &consumers, |id, n| {
+                accept(self.positions[&id], n)
+            })
+    }
+
+    fn consumer_ids(
+        &self,
+        source: Pos,
+        mut eligible: impl FnMut(Pos) -> bool,
+    ) -> Option<(u32, Vec<u32>)> {
+        let source = self.nodes.get(&source)?.id;
         let mut consumers: Vec<_> = self
             .graph
             .component(source)
@@ -156,10 +184,7 @@ impl Topology {
             let p = self.positions[id];
             (p.x, p.y, p.z)
         });
-        self.graph
-            .distribute_with(source, requested, &consumers, |id, n| {
-                accept(self.positions[&id], n)
-            })
+        Some((source, consumers))
     }
 }
 
