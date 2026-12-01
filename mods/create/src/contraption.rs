@@ -193,6 +193,7 @@ impl BlockMovementChecks {
             || train_trapdoor::is_trapdoor(&entry.name)
             || sliding_door::is_door(&entry.name)
             || entry.is_mounted_chest()
+            || entry.name == crate::item_vault::ID
             || crate::encased_cogwheel::is_encased_cogwheel(&entry.name)
             || crate::chain_drive::is_chain_drive(&entry.name)
             || matches!(
@@ -292,6 +293,9 @@ impl BlockMovementChecks {
         attached.extend(entry.connected_chest(pos));
         if entry.name == tank_runtime::ID {
             attached.extend(mounted_tank::attachments(world, pos)?);
+        }
+        if entry.name == crate::item_vault::ID {
+            attached.extend(crate::item_vault::mounted::attachments(world, pos)?);
         }
         if crate::addon_mounted_energy::registered(&entry.name) {
             attached.extend(crate::addon_mounted_energy::attachments(
@@ -430,6 +434,16 @@ impl Blocks {
         };
         for merge in [true, false] {
             for block in &mut self.block_list {
+                if self.palette[block.palette_index()].name == crate::item_vault::ID {
+                    if let Some(tag) = &mut block.nbt {
+                        count =
+                            crate::item_vault::mounted::insert(tag, item, max_count, count, merge);
+                    }
+                    if count == 0 {
+                        return 0;
+                    }
+                    continue;
+                }
                 if !self.palette[block.palette_index()].is_mounted_chest() {
                     continue;
                 }
@@ -523,6 +537,7 @@ impl Blocks {
             };
             let entry = other.palette[block.palette_index()].clone();
             let tank = entry.name == tank_runtime::ID
+                || entry.name == crate::item_vault::ID
                 || crate::addon_mounted_energy::registered(&entry.name);
             let inserted = self.push(local, entry, &mut palette);
             inserted.nbt.clone_from(&block.nbt);
@@ -787,6 +802,10 @@ impl Blocks {
                 block.nbt = Some(fastnbt::from_bytes(&fastnbt::to_bytes(&data).ok()?).ok()?);
             } else if entry.name == tank_runtime::ID {
                 block.nbt = Some(mounted_tank::capture(world, position, anchor)?);
+            } else if entry.name == crate::item_vault::ID {
+                block.nbt = Some(crate::item_vault::mounted::capture(
+                    world, position, anchor,
+                )?);
             } else if crate::addon_mounted_energy::registered(&entry.name) {
                 block.nbt = Some(crate::addon_mounted_energy::capture(
                     world,
@@ -816,6 +835,7 @@ impl Blocks {
             self.set_palette_and_collider(index, entry, shape);
         }
         mounted_tank::validate(self)?;
+        crate::item_vault::mounted::validate(self)?;
         crate::addon_mounted_energy::validate(self)
     }
 
@@ -969,6 +989,10 @@ impl Blocks {
         let Some(mut tanks) = mounted_tank::placements(self, transform, tilted, controller) else {
             return false;
         };
+        let Some(mut vaults) = crate::item_vault::mounted::placements(self, transform, controller)
+        else {
+            return false;
+        };
         let Some(mut energy) =
             crate::addon_mounted_energy::placements(self, transform, tilted, controller)
         else {
@@ -991,6 +1015,17 @@ impl Blocks {
                 }
                 if entry.name == tank_runtime::ID {
                     let (state, data) = tanks.remove(&position)?;
+                    return Some((
+                        BlockUpdate {
+                            position,
+                            state,
+                            flags: content::UPDATE_ALL | content::UPDATE_MOVED,
+                        },
+                        (entry.name.as_str(), Some(data)),
+                    ));
+                }
+                if entry.name == crate::item_vault::ID {
+                    let (state, data) = vaults.remove(&position)?;
                     return Some((
                         BlockUpdate {
                             position,
@@ -1098,6 +1133,7 @@ impl Blocks {
                 && !match name {
                     BELT => crate::restore_moved_belt(world, update.position, &saved),
                     tank_runtime::ID => world.set_entity(update.position, &saved),
+                    crate::item_vault::ID => world.set_entity(update.position, &saved),
                     name if crate::addon_mounted_energy::registered(name) => {
                         world.set_entity(update.position, &saved)
                     }

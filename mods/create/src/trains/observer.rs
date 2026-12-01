@@ -730,6 +730,15 @@ fn matches_cargo(observer: &TrackObserver, train: &Train) -> bool {
     train.carriages.iter().any(|carriage| {
         let blocks = &carriage.blocks;
         blocks.block_list.iter().any(|block| {
+            if blocks
+                .palette
+                .get(block.palette_index())
+                .is_some_and(|entry| entry.name == crate::item_vault::ID)
+            {
+                return block.nbt.as_ref().is_some_and(|tag| {
+                    crate::item_vault::mounted::any_item(tag, |item| filter.matches(item))
+                });
+            }
             block
                 .nbt
                 .as_ref()
