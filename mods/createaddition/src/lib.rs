@@ -6,6 +6,7 @@ mod amulet;
 mod barbed_wire;
 pub mod capacitor;
 mod charging;
+mod config;
 mod content;
 pub mod electricity;
 pub mod energy_storage;
