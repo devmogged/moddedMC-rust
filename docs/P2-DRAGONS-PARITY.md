@@ -325,7 +325,15 @@ the 24 active impact ticks, and the horn clip and sound wait for forward motion
 of at least 0.22 blocks/tick or a successful impact, once per charge.
 Winged tracks for eight goal ticks, commits a 21-tick dive curve using the
 released look-direction fallback at overlap, and steers only during its early
-55%; a missed dive returns to orbit. Combat and wandering share a transient
+55%; a missed dive restarts orbit, and a missed charge restarts approach.
+Special attacks may take over an eligible melee sequence, releasing the
+movement goal's reservation and resetting melee. Accepted damage requests
+retreat without interrupting a running special; the replacement movement
+goal consumes the request on exit. A successful special also queues retreat.
+Orbit angle follows the target entity's age and refreshes when a waypoint
+is reached, even before its normal ten-check refresh interval.
+The combined native callback still approximates Java selector cadence.
+Combat and wandering share a transient
 flight executor with the released 0.16/0.12 horizontal/vertical velocity lerp,
 0.86 idle drag, width-based arrival and final-waypoint slowdown, smoothed
 heading, and 7/4-degree yaw/pitch steps. Direct and routed movement check

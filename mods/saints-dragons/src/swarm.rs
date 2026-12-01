@@ -270,6 +270,7 @@ fn can_hit(mob: Entity<'_>, target: Entity<'_>) -> bool {
 #[derive(Clone, Copy)]
 struct Victim {
     view: EntityView,
+    age: Option<i32>,
     width: f64,
     height: f64,
     center: [f64; 3],
@@ -286,6 +287,7 @@ fn victim(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<Victim> {
         let eye = add(view.position, [0.0, target.eye_height()?, 0.0]);
         Some(Victim {
             view,
+            age: target.age(),
             width: body.max[0] - body.min[0],
             height: body.max[1] - body.min[1],
             center: std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5),
@@ -414,6 +416,24 @@ enum Action {
     Melee(u64),
     Charge(u8, Option<ChargePath>),
     Dive(u8, Option<DiveCurve>),
+}
+
+impl Action {
+    fn is_special(self) -> bool {
+        matches!(self, Self::Charge(..) | Self::Dive(..))
+    }
+
+    fn finished(self, center: [f64; 3]) -> bool {
+        match self {
+            Self::Charge(sequence, path) => {
+                sequence >= HORN_WARNING_TICKS + HORN_ACTIVE_TICKS
+                    || (sequence >= HORN_WARNING_TICKS
+                        && path.is_some_and(|path| path.passed(center)))
+            }
+            Self::Dive(sequence, _) => sequence >= DIVE_TRACK_TICKS + DIVE_CURVE_TICKS,
+            Self::Melee(_) => false,
+        }
+    }
 }
 
 const HORN_WARNING_TICKS: u8 = 12;
@@ -559,6 +579,30 @@ fn cancel_action(f: &mut Fight, now: u64) {
         f.charge_cooldown = 55;
     }
     f.next_melee = now;
+}
+
+// The special goals replace the MOVE/LOOK combat movement goal. Its stop
+// releases the reservation and the interrupted melee goal resets on swooping.
+fn start_special(f: &mut Fight, id: i32, action: Action, now: u64) {
+    debug_assert!(action.is_special());
+    cancel_action(f, now);
+    f.action = Some(action);
+    f.orbit_point = None;
+    release(id);
+}
+
+fn finish_special(f: &mut Fight, id: i32, member: Member, now: u64) {
+    cancel_action(f, now);
+    release(id);
+    // Restarting movement selects the initial phase, or consumes a pending
+    // retreat in the next movement update.
+    if !f.retreat_requested {
+        orbit(f, member, now);
+    }
+}
+
+fn take_retreat_request(f: &mut Fight) -> bool {
+    !f.action.is_some_and(Action::is_special) && std::mem::take(&mut f.retreat_requested)
 }
 
 // HornChargeGoal.canUse only spends cooldown on an open attack window.
@@ -1035,6 +1079,16 @@ fn orbit(f: &mut Fight, member: Member, now: u64) {
     f.orbit_refresh = now;
 }
 
+fn orbit_angle(target: i32, age: Option<i32>, now: u64, slot: f64) -> f64 {
+    age.map_or(now as f64, f64::from) * 0.07 * if target & 1 == 0 { 1.0 } else { -1.0 } + slot
+}
+
+fn orbit_refresh_due(f: &Fight, now: u64, position: [f64; 3], arrival: f64) -> bool {
+    now >= f.orbit_refresh
+        || f.orbit_point
+            .is_none_or(|at| length_squared(offset(at, position)) <= arrival * arrival)
+}
+
 fn orbit_slot(world: World<'_>, mob: Entity<'_>, target: i32, center: [f64; 3]) -> f64 {
     let (Some(entities), Some(ai)) = (ENTITIES.get(), MOB_AI.get()) else {
         return 0.0;
@@ -1136,10 +1190,6 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         orbit(&mut f, member, now);
     }
     ai.look_at(mob, target.center);
-    if std::mem::take(&mut f.retreat_requested) {
-        release(mob.id());
-        retreat(&mut f, member, mob, view, target, now);
-    }
     tick_fight(world, mob, member, view, id, target, now, &mut f);
     if mob.flags() & ENTITY_ALIVE != 0 {
         restore_fight(mob.id(), f);
@@ -1154,7 +1204,7 @@ fn tick_fight(
     world: World<'_>,
     mob: Entity<'_>,
     member: Member,
-    view: EntityView,
+    mut view: EntityView,
     id: i32,
     target: Victim,
     now: u64,
@@ -1165,6 +1215,20 @@ fn tick_fight(
     let in_reach = member.in_reach(distance_sq, target.width);
     let Some(body) = mob.body() else { return };
     let center = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
+    let special_ended = f.action.is_some_and(|action| action.finished(center));
+    if special_ended {
+        finish_special(f, mob.id(), member, now);
+        // The replacement movement goal can supply a waypoint on this
+        // update, preserving the released executor's current momentum.
+        crate::flight_route::forget(mob.id());
+    }
+    let special_running = f.action.is_some_and(Action::is_special);
+    // A surviving hit requests retreat; only the movement goal consumes
+    // that request. A running special retains control until it stops.
+    if take_retreat_request(f) {
+        release(mob.id());
+        retreat(f, member, mob, view, target, now);
+    }
     if let Some((at, until)) = f.retreat {
         if now < until && length_squared(offset(at, view.position)) >= 2.25 {
             move_direct(world, mob, view, at, member.speed() * 1.1);
@@ -1179,7 +1243,7 @@ fn tick_fight(
         cancel_action(f, now);
         release(mob.id());
     }
-    if f.action.is_none()
+    if !special_running
         && now >= f.orbit_until
         && member != Member::Latcher
         && reserved_by_other(mob.id(), id, now)
@@ -1192,38 +1256,49 @@ fn tick_fight(
             };
         f.orbit_refresh = now;
     }
-    let attack_window = now >= f.orbit_until;
+    let attack_window = !special_running && now >= f.orbit_until;
     let can_charge = member == Member::Whettled
-        && !matches!(f.action, Some(Action::Charge(..)))
-        && charge_ready(&mut f.charge_cooldown, attack_window);
-    if f.action.is_none() && attack_window && claim(mob.id(), id, now) {
-        if member == Member::Whettled && can_charge && (12.25..=225.0).contains(&distance_sq) {
-            crate::flight_route::forget(mob.id());
-            f.orbit_point = None;
-            f.action = Some(Action::Charge(0, None));
+        && charge_ready(&mut f.charge_cooldown, attack_window && !special_ended);
+    let special = if attack_window && !special_ended {
+        if can_charge && (12.25..=225.0).contains(&distance_sq) {
+            Some(Action::Charge(0, None))
         } else if member == Member::Winged && f.pulls >= 2 && distance_sq <= 256.0 {
-            crate::flight_route::forget(mob.id());
-            f.orbit_point = None;
+            Some(Action::Dive(0, None))
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    if let Some(action) = special.filter(|_| claim(mob.id(), id, now)) {
+        crate::flight_route::forget(mob.id());
+        stop_motion(mob);
+        view.motion = [0.0; 3];
+        start_special(f, mob.id(), action, now);
+        if matches!(action, Action::Dive(..)) {
             f.pulls = 0;
             save_pull_hits(mob, f.pulls);
-            f.action = Some(Action::Dive(0, None));
-        } else if in_reach && now >= f.next_melee && !(member == Member::Winged && f.pulls >= 2) {
-            f.action = Some(Action::Melee(now));
-            f.next_melee = now + member.melee().2 + 1;
-            let (clip, sound) = match member {
-                Member::Latcher => (
-                    if length_squared(view.motion) > 0.003 {
-                        "bite_move"
-                    } else {
-                        "bite"
-                    },
-                    Some("saintsdragons:latcher_bite"),
-                ),
-                Member::Winged => ("attack", None),
-                Member::Whettled => ("clawattack", Some("saintsdragons:whettled_strike")),
-            };
-            start_clip(world, mob, f, clip, now + member.melee().2, sound);
-        } else if !in_reach || (member == Member::Winged && f.pulls >= 2) {
+        }
+    } else if f.action.is_none() && attack_window {
+        if in_reach && !(member == Member::Winged && f.pulls >= 2) && claim(mob.id(), id, now) {
+            if now >= f.next_melee {
+                f.action = Some(Action::Melee(now));
+                f.next_melee = now + member.melee().2 + 1;
+                let (clip, sound) = match member {
+                    Member::Latcher => (
+                        if length_squared(view.motion) > 0.003 {
+                            "bite_move"
+                        } else {
+                            "bite"
+                        },
+                        Some("saintsdragons:latcher_bite"),
+                    ),
+                    Member::Winged => ("attack", None),
+                    Member::Whettled => ("clawattack", Some("saintsdragons:whettled_strike")),
+                };
+                start_clip(world, mob, f, clip, now + member.melee().2, sound);
+            }
+        } else {
             f.next_melee = now;
             release(mob.id());
         }
@@ -1274,14 +1349,6 @@ fn tick_fight(
             let mut path = committed.unwrap_or_else(|| {
                 ChargePath::new(center, target.center, look_direction(view.yaw, view.pitch))
             });
-            if sequence > HORN_WARNING_TICKS + HORN_ACTIVE_TICKS
-                || (sequence > HORN_WARNING_TICKS && path.passed(center))
-            {
-                cancel_action(f, now);
-                release(mob.id());
-                stop_motion(mob);
-                return;
-            }
             move_direct(world, mob, view, path.destination, 1.5);
             let yaw = -path.direction[0].atan2(path.direction[2]).to_degrees() as f32;
             mob.change(&EntityChange {
@@ -1338,8 +1405,8 @@ fn tick_fight(
                     );
                 }
                 impulse(world, v, path.direction, 0.2, 1.25, 0.16);
-                retreat(f, member, mob, view, target, now);
-                release(mob.id());
+                f.retreat_requested = true;
+                finish_special(f, mob.id(), member, now);
             }
             return;
         }
@@ -1358,9 +1425,6 @@ fn tick_fight(
                 return;
             }
             let Some(frame) = dive_frame(sequence) else {
-                f.action = None;
-                release(mob.id());
-                orbit(f, member, now);
                 return;
             };
             let difference = offset(target.center, center);
@@ -1408,17 +1472,21 @@ fn tick_fight(
                 });
             if let Some(v) = hit {
                 impulse(world, v, curve.attack_direction, 0.25, 0.9, 0.12);
-                retreat(f, member, mob, view, target, now);
-                release(mob.id());
+                f.retreat_requested = true;
+                finish_special(f, mob.id(), member, now);
             }
             return;
         }
         None => {}
     }
     if now < f.orbit_until {
-        if now >= f.orbit_refresh || f.orbit_point.is_none() {
-            let angle = now as f64 * 0.07 * if id & 1 == 0 { 1.0 } else { -1.0 }
-                + orbit_slot(world, mob, id, target.center);
+        if orbit_refresh_due(f, now, view.position, arrival_distance(body)) {
+            let angle = orbit_angle(
+                id,
+                target.age,
+                now,
+                orbit_slot(world, mob, id, target.center),
+            );
             let (radius, height) = if member == Member::Winged {
                 (8.0, 3.0)
             } else {
@@ -1913,6 +1981,72 @@ mod tests {
             assert!(!charge_ready(&mut fight.charge_cooldown, true));
         }
         assert!(charge_ready(&mut fight.charge_cooldown, true));
+    }
+
+    #[test]
+    fn special_takeover_releases_movement_claim_and_defers_retreat() {
+        let attacker = -401;
+        let target = -402;
+        let other = -403;
+        let mut fight = Fight {
+            action: Some(Action::Melee(10)),
+            next_melee: 29,
+            orbit_point: Some([1.0; 3]),
+            ..Fight::default()
+        };
+        assert!(claim(attacker, target, 12));
+        start_special(&mut fight, attacker, Action::Charge(0, None), 12);
+        assert!(matches!(fight.action, Some(Action::Charge(0, None))));
+        assert_eq!(fight.next_melee, 12);
+        assert!(fight.orbit_point.is_none());
+        assert!(claim(other, target, 12));
+        fight.retreat_requested = true;
+        assert!(!take_retreat_request(&mut fight));
+        assert!(fight.retreat_requested);
+        finish_special(&mut fight, attacker, Member::Whettled, 48);
+        assert!(fight.action.is_none());
+        assert_eq!(fight.charge_cooldown, 55);
+        assert!(take_retreat_request(&mut fight));
+        assert!(!take_retreat_request(&mut fight));
+        assert!(reserved_by_other(attacker, target, 48));
+        release(other);
+    }
+
+    #[test]
+    fn missed_special_restarts_species_movement_at_continuation_boundary() {
+        let path = ChargePath::new([0.0; 3], [5.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+        assert!(!Action::Charge(11, None).finished([0.0; 3]));
+        assert!(!Action::Charge(35, Some(path)).finished([0.0; 3]));
+        assert!(Action::Charge(36, Some(path)).finished([0.0; 3]));
+        assert!(Action::Charge(12, Some(path)).finished(path.destination));
+        assert!(!Action::Dive(28, None).finished([0.0; 3]));
+        assert!(Action::Dive(29, None).finished([0.0; 3]));
+        let mut fight = Fight {
+            action: Some(Action::Charge(36, Some(path))),
+            ..Fight::default()
+        };
+        finish_special(&mut fight, -404, Member::Whettled, 100);
+        assert_eq!(fight.orbit_until, 100);
+        assert_eq!(fight.charge_cooldown, 55);
+        fight.action = Some(Action::Dive(29, None));
+        finish_special(&mut fight, -404, Member::Winged, 200);
+        assert!((225..250).contains(&fight.orbit_until));
+        assert!(!fight.retreat_requested);
+    }
+
+    #[test]
+    fn orbit_uses_target_age_and_refreshes_on_arrival() {
+        assert!((orbit_angle(2, Some(10), 999, 0.5) - 1.2).abs() < 1.0e-9);
+        assert!((orbit_angle(3, Some(10), 999, 0.5) + 0.2).abs() < 1.0e-9);
+        assert!((orbit_angle(2, None, 10, 0.5) - 1.2).abs() < 1.0e-9);
+        let fight = Fight {
+            orbit_point: Some([4.0, 0.0, 0.0]),
+            orbit_refresh: 20,
+            ..Fight::default()
+        };
+        assert!(!orbit_refresh_due(&fight, 11, [2.9, 0.0, 0.0], 1.0));
+        assert!(orbit_refresh_due(&fight, 11, [3.0, 0.0, 0.0], 1.0));
+        assert!(orbit_refresh_due(&fight, 20, [0.0; 3], 1.0));
     }
 
     #[test]
