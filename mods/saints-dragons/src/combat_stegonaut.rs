@@ -31,7 +31,7 @@ struct State {
     bite_cooldown: i32,
     chin_cooldown: i32,
     last_hurt: Option<i32>,
-    owner_hurt: Option<i32>,
+    player_poll: i32,
     parent: Option<[i32; 4]>,
     poll: i32,
 }
@@ -91,12 +91,21 @@ fn enemy(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
 }
 
 fn can_fight(mob: Entity<'_>) -> bool {
-    !eggs::is_juvenile(mob)
-        && taming::order_name(mob) != "stay"
-        && MOBS
-            .get()
-            .is_some_and(|mobs| mobs.passengers(mob).is_empty())
-        && mob.vehicle().is_none()
+    crate::senses::free(mob)
+}
+
+fn follow_range(mob: Entity<'_>) -> f64 {
+    mob.attribute_value("minecraft:follow_range")
+        .unwrap_or(FOLLOW)
+        .max(16.0)
+}
+
+fn retention_range(mob: Entity<'_>) -> f64 {
+    if crate::senses::ground_target_priority(mob) == 3 {
+        72.0
+    } else {
+        follow_range(mob)
+    }
 }
 
 #[cfg(test)]
@@ -187,13 +196,12 @@ fn baby_threat(world: World<'_>, mob: Entity<'_>) -> (bool, Option<i32>) {
 }
 
 /// Retaliation, owner defense, baby protection and compatible packmates' combat targets.
-/// shortcut: owner last-attack history, active raid membership and last projectile damager
-/// need host support; see parity notes.
+/// Active raid membership still needs host support; see parity notes.
 pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase != goal_phase::TICK {
         return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
     }
-    let (Some(ai), Some(mobs), Some(entities)) = (MOB_AI.get(), MOBS.get(), ENTITIES.get()) else {
+    let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get()) else {
         return false;
     };
     let mut state = State::load(mob);
@@ -209,8 +217,10 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     let (protecting, threat) = baby_threat(world, mob);
     if protecting {
-        if ai.target(mob) != threat {
-            ai.set_target(world, mob, threat);
+        if let Some(id) = threat {
+            crate::senses::choose_ground_target(world, mob, id, 0, true, state.attack != 0);
+        } else if ai.target(mob).is_some() {
+            ai.set_target(world, mob, None);
         }
         if state != old {
             state.save(mob);
@@ -218,28 +228,18 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     }
     if let Some(id) = ai.target(mob)
-        && !usable(world, mob, id, FOLLOW)
+        && !usable(world, mob, id, retention_range(mob))
     {
         ai.set_target(world, mob, None);
     }
-    let owner_hurt = taming::owner(mob)
-        .and_then(|uuid| mobs.by_uuid(world, &uuid))
-        .and_then(|id| {
-            entities
-                .with_entity(world, id, |owner| ai.last_hurt_by(owner))
-                .flatten()
-        });
+    let valid = |id| usable(world, mob, id, f64::INFINITY);
     let self_hurt = ai.last_hurt_by(mob);
     let mut chosen = None;
-    if let Some((id, stamp)) = owner_hurt
-        && state.owner_hurt != Some(stamp)
-        && usable(world, mob, id, FOLLOW)
-    {
-        state.owner_hurt = Some(stamp);
-        chosen = Some(id);
+    if let Some(id) = crate::senses::owner_target(world, mob, true, valid) {
+        chosen = Some((id, 1, true));
     }
     if chosen.is_none() {
-        chosen = crate::senses::owner_attack(world, mob, |id| usable(world, mob, id, FOLLOW));
+        chosen = crate::senses::owner_attack(world, mob, valid).map(|id| (id, 2, true));
     }
     if chosen.is_none() && state.poll <= 0 {
         state.poll = 20 + crate::ai::random(20) as i32;
@@ -258,7 +258,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 if let Some(id) = threat
                     && usable(world, mob, id, 36.0)
                 {
-                    chosen = Some(id);
+                    chosen = Some((id, 3, false));
                     break;
                 }
             }
@@ -269,13 +269,26 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if chosen.is_none()
         && let Some((id, stamp)) = self_hurt
         && state.last_hurt != Some(stamp)
-        && usable(world, mob, id, FOLLOW)
+        && valid(id)
     {
         state.last_hurt = Some(stamp);
-        chosen = Some(id);
+        chosen = Some((id, 4, true));
     }
-    if let Some(id) = chosen {
-        ai.set_target(world, mob, Some(id));
+    if chosen.is_none() {
+        if state.player_poll <= 0 {
+            state.player_poll = 10;
+            if !taming::is_tamed(mob) && crate::dragon_config::aggressive_wild(KIND) {
+                chosen =
+                    crate::senses::recognized_player(world, mob, valid).map(|id| (id, 5, false));
+            }
+        } else {
+            state.player_poll -= 1;
+        }
+    }
+    if let Some((id, priority, immediate)) = chosen {
+        let immediate =
+            immediate || (priority == 3 && priority < crate::senses::ground_target_priority(mob));
+        crate::senses::choose_ground_target(world, mob, id, priority, immediate, state.attack != 0);
     }
     if state != old {
         state.save(mob);
@@ -332,20 +345,28 @@ fn finish_attack(state: &mut State) {
     state.age = 0;
 }
 
-/// Approximate the vanilla eye ray with collision boxes (no host sensing callback).
-fn clear_sight(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> bool {
-    let n = (distance(from, to) * 4.0).ceil().max(1.0) as u32;
-    (1..n).all(|i| {
-        let point: [f64; 3] = std::array::from_fn(|axis| {
-            from[axis] + (to[axis] - from[axis]) * f64::from(i) / f64::from(n)
-        });
-        let cell = flight::cell(point);
-        let local = point.map(|v| v - v.floor());
-        world.collision_shape(cell).is_some_and(|boxes| {
-            !boxes
-                .iter()
-                .any(|b| (0..3).all(|axis| (b.min[axis]..=b.max[axis]).contains(&local[axis])))
-        })
+fn clear_sight(world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
+    let Some(from) = mob
+        .view()
+        .zip(mob.eye_height())
+        .map(|(v, eye)| flight::add(v.position, [0.0, eye, 0.0]))
+    else {
+        return false;
+    };
+    let to = ENTITIES.get().and_then(|entities| {
+        entities
+            .with_entity(world, id, |target| {
+                target
+                    .view()
+                    .zip(target.eye_height())
+                    .map(|(v, eye)| flight::add(v.position, [0.0, eye, 0.0]))
+            })
+            .flatten()
+    });
+    to.is_some_and(|to| {
+        world
+            .raycast(from, to, Some(mob.id()))
+            .is_some_and(|(block, _)| block.is_none())
     })
 }
 
@@ -420,12 +441,13 @@ pub fn fight(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     let mut state = State::load(mob);
-    let target = ai.target(mob).filter(|&id| usable(world, mob, id, FOLLOW));
+    let target = ai
+        .target(mob)
+        .filter(|&id| usable(world, mob, id, retention_range(mob)));
     let active = can_fight(mob) && !crate::breed::wants_mate(world, mob) && target.is_some();
     match phase {
         goal_phase::CAN_START | goal_phase::CONTINUE => return active,
         goal_phase::STOP => {
-            finish_attack(&mut state);
             state.cooldown = 0;
             state.save(mob);
             ai.stop(mob);
@@ -435,25 +457,16 @@ pub fn fight(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             state.cooldown = (state.cooldown - 1).max(0);
             if state.attack != 0 {
                 ai.stop(mob);
-                state.age += 1;
-                if state.age == 13
-                    && let Some(id) = target
-                {
-                    hit(world, mob, id, state.attack);
-                }
-                if state.age >= attack_spec(state.attack).0 {
-                    finish_attack(&mut state);
-                }
-            } else if let Some(id) = target {
+            } else if RiderState::load(mob).action == 0
+                && let Some(id) = target
+            {
                 let Some((at, other)) = entities
                     .with_entity(world, id, |e| Some((e.view()?, e.body()?)))
                     .flatten()
                 else {
                     return false;
                 };
-                let wet = world
-                    .fluid_id(flight::cell(view.position))
-                    .is_some_and(|s| s.ends_with("water"));
+                let wet = wet(world, mob);
                 let radii = (body.max[0] - body.min[0] + other.max[0] - other.min[0]) * 0.5;
                 let gap = distance(view.position, at.position) - radii;
                 let delta = flight::offset(at.position, view.position);
@@ -484,14 +497,7 @@ pub fn fight(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 } else {
                     ai.stop(mob);
                 }
-                if state.cooldown == 0
-                    && gap <= attack_range(wet)
-                    && clear_sight(
-                        world,
-                        [view.position[0], body.max[1] - 0.2, view.position[2]],
-                        [at.position[0], other.max[1] - 0.2, at.position[2]],
-                    )
-                {
+                if state.cooldown == 0 && gap <= attack_range(wet) && clear_sight(world, mob, id) {
                     state.attack = choose_attack(
                         state.bite_cooldown,
                         state.chin_cooldown,
@@ -612,11 +618,15 @@ fn normalized(a: [f64; 3], fallback: [f64; 3]) -> [f64; 3] {
 }
 
 fn wet(world: World<'_>, mob: Entity<'_>) -> bool {
-    mob.view().is_some_and(|v| {
-        world
-            .fluid_id(flight::cell(v.position))
-            .is_some_and(|id| id.ends_with("water"))
-    })
+    mob.water_contact()
+        .map(|(water, _, _)| water)
+        .unwrap_or_else(|| {
+            mob.view().is_some_and(|v| {
+                world
+                    .fluid_id(flight::cell(v.position))
+                    .is_some_and(|id| id.ends_with("water"))
+            })
+        })
 }
 
 fn rider_sound(world: World<'_>, mob: Entity<'_>, name: &str, volume: f32) {
@@ -675,12 +685,14 @@ pub fn rider_action(
         match key {
             "toggle_melee" => s.melee = 1 - s.melee,
             "moddedmc:mounted_attack" => {
-                let combat = State::load(mob);
+                let mut combat = State::load(mob);
                 let attack = if s.melee == 0 { 1 } else { 2 };
                 if (attack == 1 && combat.bite_cooldown == 0)
                     || (attack == 2 && combat.chin_cooldown == 0)
                 {
-                    s.begin(attack);
+                    combat.attack = attack;
+                    combat.age = 0;
+                    combat.save(mob);
                     play(world, mob, attack);
                 }
             }
@@ -1082,6 +1094,35 @@ fn rider_tick(world: World<'_>, mob: Entity<'_>) {
     }
 }
 
+/// The inherited combat manager advances melee even when its movement goal stops.
+fn melee_tick(world: World<'_>, mob: Entity<'_>) {
+    let mut state = State::load(mob);
+    if state.attack == 0 {
+        return;
+    }
+    state.age += 1;
+    if state.age == 13 {
+        let aim = MOBS
+            .get()
+            .and_then(|mobs| mobs.passengers(mob).first().copied())
+            .and_then(|id| {
+                ENTITIES
+                    .get()?
+                    .with_entity(world, id, |r| r.view().map(|v| look(v.yaw, v.pitch)))
+                    .flatten()
+            });
+        if let Some(aim) = aim {
+            rider_melee(world, mob, aim, state.attack);
+        } else if let Some(id) = MOB_AI.get().and_then(|ai| ai.target(mob)) {
+            hit(world, mob, id, state.attack);
+        }
+    }
+    if state.age >= attack_spec(state.attack).0 {
+        finish_attack(&mut state);
+    }
+    state.save(mob);
+}
+
 type Uuid = [u8; 16];
 type AuraKey = (&'static str, Uuid);
 type AuraTargets = HashMap<AuraKey, HashSet<Uuid>>;
@@ -1259,6 +1300,7 @@ pub fn aura(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase != goal_phase::TICK {
         return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
     }
+    melee_tick(world, mob);
     rider_tick(world, mob);
     if !crate::config::gameplay("stegonautBuffsEnabled")
         || !moddedmc_api::tick_count().is_multiple_of(20)

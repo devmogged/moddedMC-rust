@@ -928,6 +928,9 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         crate::nulljaw_pack::hover(world, mob);
         crate::combat_nulljaw::ability_tick(world, mob);
     }
+    if name == "varasuchus" {
+        crate::combat_varasuchus::ability_tick(world, mob);
+    }
     let Some(species) = SPECIES.iter().find(|species| species.name == name) else {
         return false;
     };

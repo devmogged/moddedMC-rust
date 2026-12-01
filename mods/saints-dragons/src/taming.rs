@@ -19,6 +19,7 @@ use moddedmc_api::{
 use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS, STACKS, TAGS, ai::random, appearance};
 
 pub(crate) mod cargo;
+mod ground_follow;
 
 pub const RIDE_OR_SIT: u64 = 5;
 pub const FOLLOW: u64 = 6;
@@ -864,7 +865,7 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
     let Some(profile) = mount_profile(kind) else {
         return UseResult::Pass;
     };
-    if !click.main_hand || crate::eggs::is_juvenile(mob) {
+    if !click.main_hand {
         return UseResult::Pass;
     }
     let _guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -879,12 +880,30 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
         if !owner
             || !matches!(
                 kind,
-                crate::CINDERVANE | crate::wild::VARASUCHUS | "saintsdragons:stegonaut"
+                crate::CINDERVANE
+                    | crate::wild::VARASUCHUS
+                    | "saintsdragons:stegonaut"
+                    | "saintsdragons:nulljaw"
+                    | "saintsdragons:atroxiia"
             )
+            || (!item.is_empty() && kind == "saintsdragons:nulljaw")
         {
             return UseResult::Pass;
         }
         let (order, label) = match state.order {
+            Order::Follow
+                if kind != "saintsdragons:nulljaw"
+                    && matches!(
+                        kind,
+                        "saintsdragons:atroxiia"
+                            | "saintsdragons:stegonaut"
+                            | crate::wild::VARASUCHUS
+                    )
+                    && mob.view().is_some_and(|v| !v.on_ground)
+                    && mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER == 0 =>
+            {
+                (Order::Wander, "wandering")
+            }
             Order::Follow => (Order::Sit, "sitting"),
             Order::Sit => (Order::Wander, "wandering"),
             Order::Wander => (Order::Follow, "following"),
@@ -894,10 +913,12 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
             return UseResult::Fail;
         }
         ai.stop(mob);
-        if kind == crate::CINDERVANE {
-            mobs.message(player, &format!("Cindervane is {label}."), true);
-        }
+        let name = crate::roster::display(kind.trim_start_matches("saintsdragons:"));
+        mobs.message(player, &format!("{name} is {label}."), true);
         return UseResult::Success;
+    }
+    if crate::eggs::is_juvenile(mob) {
+        return UseResult::Pass;
     }
     if owner && profile.saddle && !state.saddle {
         let name = crate::binders::saved_name(mob).unwrap_or_else(|| {
@@ -1052,9 +1073,15 @@ fn attach_equipment(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     Some(UseResult::Success)
 }
 
-/// A successful taming feed: owned, sitting, persistent and calm.
+/// A successful taming feed: Nulljaw retains its initial follow command;
+/// the other food taming handlers order the dragon to sit.
 pub fn tame(world: World<'_>, mob: Entity<'_>, owner: [u8; 16]) -> bool {
-    tame_with_order(world, mob, owner, Order::Sit)
+    let order = if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:nulljaw") {
+        Order::Follow
+    } else {
+        Order::Sit
+    };
+    tame_with_order(world, mob, owner, order)
 }
 
 /// DragonTameCommand and natural taming share ownership initialization and
@@ -1332,6 +1359,18 @@ pub fn follow(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if released_in_flight(mob) {
         return false;
     }
+    let ground_dragon = matches!(
+        mobs.kind(mob),
+        Some("saintsdragons:varasuchus" | "saintsdragons:stegonaut" | "saintsdragons:atroxiia")
+    );
+    if ground_dragon
+        && (crate::breed::in_love(mob)
+            || mob.vehicle().is_some()
+            || mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0
+            || ai.target(mob).is_some())
+    {
+        return false;
+    }
     // `DragonFollowOwnerBehaviour` excludes sleep-locked dragons.
     // shortcut: owner bed state is unavailable in the ABI; only roost sleep exists today.
     if mobs.kind(mob) == Some(crate::wild::VARASUCHUS)
@@ -1342,14 +1381,18 @@ pub fn follow(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(at) = mob.view().map(|view| view.position) else {
         return false;
     };
-    let Some(owner) = mobs
+    let Some(owner_id) = mobs
         .by_uuid(world, &state.owner)
         .filter(|_| state.order == Order::Follow)
-        .and_then(|id| {
-            entities
-                .with_entity(world, id, |e| e.view().map(|v| v.position))
-                .flatten()
-        })
+    else {
+        return false;
+    };
+    if ground_dragon {
+        return ground_follow::follow(phase, world, mob, owner_id);
+    }
+    let Some(owner) = entities
+        .with_entity(world, owner_id, |e| e.view().map(|v| v.position))
+        .flatten()
     else {
         return false;
     };
@@ -1358,12 +1401,13 @@ pub fn follow(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         .zip(owner)
         .map(|(a, b)| (a - b).powi(2))
         .sum::<f64>();
+    let (start, stop, speed) = (6.0, 3.0, 1.0);
     match phase {
-        goal_phase::CAN_START => distance > 6.0_f64.powi(2),
-        goal_phase::CONTINUE => distance > 3.0_f64.powi(2),
+        goal_phase::CAN_START => distance > start * start,
+        goal_phase::CONTINUE => distance > stop * stop,
         goal_phase::START | goal_phase::TICK => {
             if phase == goal_phase::START || tick_count().is_multiple_of(10) {
-                ai.walk_to(mob, owner, 1.0);
+                ai.walk_to(mob, owner, speed);
             }
             false
         }
@@ -1371,9 +1415,24 @@ pub fn follow(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 
+fn ground_follow_tuning(baby: bool, distance_squared: f64) -> (f64, f64, f64) {
+    (
+        if baby { 10.0 } else { 20.0 },
+        8.0,
+        if distance_squared > 100.0 { 1.1 } else { 0.7 },
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ground_owner_follow_uses_released_hysteresis_and_speed() {
+        assert_eq!(ground_follow_tuning(false, 401.0), (20.0, 8.0, 1.1));
+        assert_eq!(ground_follow_tuning(true, 100.0), (10.0, 8.0, 0.7));
+        assert_eq!(ground_follow_tuning(true, 100.01), (10.0, 8.0, 1.1));
+    }
 
     #[test]
     fn ground_dismount_search_respects_body_height_and_side_order() {

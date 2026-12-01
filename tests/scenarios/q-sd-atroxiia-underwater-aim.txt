@@ -1,0 +1,45 @@
+# A mounted underwater bite follows rider pitch, including targets above the body.
+mods target\mods\saints-dragons-roosts\saints-dragons.mmc
+start
+botstart tester
+wait 3
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1025.5 100 1029.5 0 0
+cmd forceload add 1013 1013 1037 1037
+wait 5
+cmd fill 1013 99 1013 1037 99 1037 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1013 100 1013 1037 112 1037 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd saintsdragons spawn atroxiia 1025 100 1025
+await 30 saintsdragons:atroxiia: spawned
+cmd data merge entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:atroxiia"}}},limit=1] {NoGravity:1b,Tags:["q_atroxiia"]}
+cmd tp @e[tag=q_atroxiia,limit=1] 1025.5 100 1025.5 0 0
+cmd item replace entity tester weapon.offhand with saintsdragons:creative_dragon_tame_meal
+wait 0.5
+bot use-entity ravager 1025.5 100 1025.5 off
+await 15 Dragon tamed\.
+cmd item replace entity tester weapon.offhand with minecraft:air
+cmd item replace entity tester weapon.mainhand with minecraft:saddle
+wait 0.5
+bot use-entity ravager 1025.5 100 1025.5 main
+wait 0.5
+cmd item replace entity tester weapon.mainhand with minecraft:air
+wait 0.5
+bot use-entity ravager 1025.5 100 1025.5 main
+wait 0.75
+bot expect riding ravager
+await 15 \[bot\] expect riding ok ravager
+cmd fill 1019 100 1019 1031 111 1031 minecraft:water
+await 30 Successfully filled|No blocks were filled
+cmd summon minecraft:husk 1025.5 107 1026.5 {NoAI:1b,NoGravity:1b,Tags:["q_atroxiia_bite"]}
+await 15 Summoned new Husk
+bot look 0 -90
+wait 0.25
+bot action moddedmc:mounted_attack pressed
+await-cmd 15 has the following entity data: (?:[0-9]|1[0-9])(?:\.[0-9]+)?f$ && data get entity @e[tag=q_atroxiia_bite,limit=1] Health
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop
