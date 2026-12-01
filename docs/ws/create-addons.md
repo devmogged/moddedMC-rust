@@ -226,6 +226,10 @@ plus sugar and cinder flour to 125 mB bioethanol. Native pipe transfer
 superheats the liquid burner and leaves 25 mB after restart. See release
 ledger for exact hashes and remaining world-fluid registration dependency.
 
+W1 processing variant fixture: all five common seed families and all eight
+heated biomass recipes pass, with the exact ingredient counts and remaining
+200 mB of 1000 mB seed oil after two restarts.
+
 W1 wire wrench: Create publishes the generic `create:wrench_pickup` v1
 preparation service, used by all four wire-node block identities. The source
 mode cycle keeps reciprocal links; sneak pickup exchanges an inventory empty
@@ -268,6 +272,16 @@ foreign code and rejects reentrant calls. This is a synchronous one-owner
 capability, not a crash-atomic cross-block transaction. Consumers must use
 actual acceptance for debit; multi-entity atomic commit is a separate host
 requirement. Providers and integrated scenario acceptance are separate slices.
+
+The additive routing suffix keeps existing leaf declarations unchanged and
+allows a provider to explicitly declare a composite transfer callback. The
+dispatcher permits nested calls only inside such a transfer, within the same
+world and at distinct block positions, to a maximum depth of 32. Access
+callbacks remain leaf queries; simulated routes cannot initiate real nested
+transfers. The provider must release its own locks before entering a nested
+endpoint. This is the cycle-safety foundation for #470; it does not by itself
+implement shared physical-store identities, simulated reservations, or New Age
+foreign receiver routing.
 
 W1 mechanical crafting: all four exact release recipes (alternator, electric
 motor, electric pump and Tesla coil) passed native mechanical crafter survival

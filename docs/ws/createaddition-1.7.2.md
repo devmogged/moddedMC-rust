@@ -588,7 +588,16 @@ Log `run/ca-biofuel-processing-v2/scenario.log`; Create SHA-256
 `00edccd1ed406ae6cdee43110c6c4f047841587f73cd9f9e0b64691a6165731e`;
 Additions SHA-256
 `081c2fd91c5ae0d40c27068bcc188922a1fe7a10f26c116a3cebca01cee4c470`.
-No new block states. Only the honeycomb biomass variant has live acceptance
-in this fixture; remaining variants need individual checks. Native
+No new block states. Native
 source/flowing world-fluid registration and custom bucket interactions
 still require #406.
+
+Full recipe variant acceptance: `ws4-createaddition-biomass-variants.txt`
+V1 processed two seeds of each of the five common seed families (wheat,
+beetroot, melon, pumpkin and torchflower), exactly 200 mB per family.
+All 1000 mB persisted across restart and transferred to the mixer. All
+eight biomass ingredient families passed independently (wheat, dandelion,
+honeycomb, oak leaves, apple, vine, oak sapling and sticks) with the release
+input counts and exactly 100 mB per output. Eight biomass and the remaining
+200 mB survived a second restart. Same artifacts, engine, seed and port
+as the full biofuel chain above. Log `run/ca-biomass-variants-v1/scenario.log`.

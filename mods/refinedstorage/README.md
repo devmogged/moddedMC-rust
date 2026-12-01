@@ -220,7 +220,11 @@ The **Destructor** follows v3.2.1's `BlockBreakDestructorStrategy`: every
 pickaxe, enchanted by its silk touch or highest fortune upgrade, but only when
 the network can store every drop. Its filter defaults to a deny-list of block
 items. With pickup on, it inserts the item entities touching the faced block.
-It saves up to nine filters, the redstone requirement, pickup and four upgrades
+It saves nine independently editable ghost filter slots (including empty slots),
+the redstone mode, pickup and four upgrades. Clicking a filter with a cursor
+stack copies its exact components without consuming it; an empty cursor clears
+the selected slot. Legacy compact filter lists load into their original indices.
+The four upgrade slots accept
 (four speed, one each of silk touch and fortune I to III), which drop when it is
 mined. Its menu removes an upgrade by clicking it, using the same atomic
 inventory transfer as the ports. The fortune and silk touch

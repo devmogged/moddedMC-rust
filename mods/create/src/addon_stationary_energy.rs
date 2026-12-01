@@ -6,7 +6,7 @@ use moddedmc_api::{
     services::{self, stationary_energy::*},
 };
 use std::{
-    cell::Cell,
+    cell::RefCell,
     collections::{HashMap, hash_map::Entry},
     panic::{AssertUnwindSafe, catch_unwind},
     sync::{LazyLock, Mutex, PoisonError},
@@ -16,11 +16,13 @@ use std::{
 struct Endpoint {
     access: AccessCallback,
     transfer: TransferCallback,
+    composite: bool,
 }
 impl Endpoint {
     fn same(self, other: Self) -> bool {
         std::ptr::fn_addr_eq(self.access, other.access)
             && std::ptr::fn_addr_eq(self.transfer, other.transfer)
+            && self.composite == other.composite
     }
 }
 #[derive(Default)]
@@ -70,28 +72,68 @@ impl Endpoints {
 }
 static ENDPOINTS: LazyLock<Mutex<Endpoints>> = LazyLock::new(Mutex::default);
 thread_local! {
-    static ACTIVE: Cell<bool> = const { Cell::new(false) };
+    static ACTIVE: RefCell<Vec<Frame>> = const { RefCell::new(Vec::new()) };
+}
+const MAX_ROUTE_DEPTH: usize = 32;
+struct Frame {
+    world: usize,
+    pos: Pos,
+    // None means this callback cannot enter another endpoint. Some(true)
+    // allows only simulation; Some(false) also permits real transfers.
+    nested: Option<bool>,
 }
 struct Guard;
 impl Guard {
-    fn enter() -> Option<Self> {
-        if ACTIVE.with(|active| active.replace(true)) {
-            None
-        } else {
+    fn enter(world: usize, pos: Pos, simulate: bool) -> Option<Self> {
+        ACTIVE.with(|active| {
+            let mut stack = active.borrow_mut();
+            if stack.len() >= MAX_ROUTE_DEPTH
+                || stack
+                    .iter()
+                    .any(|frame| frame.world == world && frame.pos == pos)
+                || stack.last().is_some_and(|parent| {
+                    parent.world != world
+                        || match parent.nested {
+                            None => true,
+                            Some(true) => !simulate,
+                            Some(false) => false,
+                        }
+                })
+            {
+                return None;
+            }
+            stack.push(Frame {
+                world,
+                pos,
+                nested: None,
+            });
             Some(Self)
-        }
+        })
+    }
+
+    fn allow_nested(&self, simulate: bool) {
+        ACTIVE.with(|active| {
+            if let Some(frame) = active.borrow_mut().last_mut() {
+                frame.nested = Some(simulate);
+            }
+        });
     }
 }
 impl Drop for Guard {
     fn drop(&mut self) {
-        ACTIVE.with(|active| active.set(false));
+        ACTIVE.with(|active| {
+            active.borrow_mut().pop();
+        });
     }
 }
-static TABLE: Table = Table {
-    size: size_of::<Table>(),
-    declare,
-    access,
-    transfer,
+static TABLE: RoutingTable = RoutingTable {
+    base: Table {
+        size: size_of::<RoutingTable>(),
+        declare,
+        access,
+        transfer,
+    },
+    declare_composite,
 };
 
 pub(crate) fn publish(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -105,6 +147,23 @@ unsafe extern "C" fn declare(
     access: AccessCallback,
     transfer: TransferCallback,
 ) -> bool {
+    register(block, access, transfer, false)
+}
+
+unsafe extern "C" fn declare_composite(
+    block: abi::Str,
+    access: AccessCallback,
+    transfer: TransferCallback,
+) -> bool {
+    register(block, access, transfer, true)
+}
+
+fn register(
+    block: abi::Str,
+    access: AccessCallback,
+    transfer: TransferCallback,
+    composite: bool,
+) -> bool {
     catch_unwind(AssertUnwindSafe(|| {
         if block.len > 256 {
             return false;
@@ -113,7 +172,14 @@ unsafe extern "C" fn declare(
         ENDPOINTS
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .declare(block, Endpoint { access, transfer })
+            .declare(
+                block,
+                Endpoint {
+                    access,
+                    transfer,
+                    composite,
+                },
+            )
     }))
     .unwrap_or(false)
 }
@@ -135,11 +201,11 @@ unsafe extern "C" fn access(raw: abi::WorldRef, pos: Pos, face: u8) -> u8 {
         if face >= 6 {
             return 0;
         }
-        let Some(_guard) = Guard::enter() else {
-            return 0;
-        };
         unsafe {
             services::with_borrowed_world(raw, |world| {
+                let Some(_guard) = Guard::enter(world.id(), pos, true) else {
+                    return 0;
+                };
                 endpoint(world, pos).map_or(0, |e| invoke_access(e.access, world, pos, face))
             })
         }
@@ -160,17 +226,20 @@ unsafe extern "C" fn transfer(
         if face >= 6 || amount <= 0 {
             return 0;
         }
-        let Some(_guard) = Guard::enter() else {
-            return 0;
-        };
         unsafe {
             services::with_borrowed_world(raw, |world| {
+                let Some(guard) = Guard::enter(world.id(), pos, simulate) else {
+                    return 0;
+                };
                 let Some(e) = endpoint(world, pos) else {
                     return 0;
                 };
                 let required = if receive { RECEIVE } else { EXTRACT };
                 if invoke_access(e.access, world, pos, face) & required == 0 {
                     return 0;
+                }
+                if e.composite {
+                    guard.allow_nested(simulate);
                 }
                 invoke_transfer(e.transfer, world, pos, face, amount, receive, simulate)
             })
@@ -198,6 +267,7 @@ mod tests {
         let a = Endpoint {
             access: query,
             transfer: send,
+            composite: false,
         };
         assert!(!r.declare("plain", a));
         assert!(!r.declare("test:machine[face=east]", a));
@@ -207,7 +277,8 @@ mod tests {
             "test:machine",
             Endpoint {
                 access: query,
-                transfer: other
+                transfer: other,
+                composite: false,
             }
         ));
         assert!(
@@ -226,10 +297,56 @@ mod tests {
     }
     #[test]
     fn recursive_provider_calls_fail_closed() {
-        let guard = Guard::enter().unwrap();
-        assert!(Guard::enter().is_none());
-        assert!(Guard::enter().is_none());
+        let p = Pos::default();
+        let q = Pos { x: 1, ..p };
+        let guard = Guard::enter(1, p, false).unwrap();
+        assert!(Guard::enter(1, p, false).is_none());
+        assert!(Guard::enter(1, q, true).is_none());
         drop(guard);
-        assert!(Guard::enter().is_some());
+        assert!(Guard::enter(1, p, false).is_some());
+    }
+
+    #[test]
+    fn composite_routes_are_scoped_and_simulation_cannot_commit() {
+        let p = Pos::default();
+        let q = Pos { x: 1, ..p };
+        let root = Guard::enter(1, p, true).unwrap();
+        root.allow_nested(true);
+        assert!(Guard::enter(1, p, true).is_none());
+        assert!(Guard::enter(2, q, true).is_none());
+        assert!(Guard::enter(1, q, false).is_none());
+        let child = Guard::enter(1, q, true).unwrap();
+        child.allow_nested(true);
+        assert!(Guard::enter(1, p, true).is_none());
+        drop(child);
+        assert!(Guard::enter(1, q, true).is_some());
+        drop(root);
+        let root = Guard::enter(1, p, false).unwrap();
+        root.allow_nested(false);
+        assert!(Guard::enter(1, q, false).is_some());
+    }
+
+    #[test]
+    fn route_depth_is_bounded() {
+        fn descend(depth: usize) {
+            let guard = Guard::enter(
+                1,
+                Pos {
+                    x: depth as i32,
+                    y: 0,
+                    z: 0,
+                },
+                true,
+            );
+            if depth == MAX_ROUTE_DEPTH {
+                assert!(guard.is_none());
+                return;
+            }
+            let guard = guard.unwrap();
+            guard.allow_nested(true);
+            descend(depth + 1);
+        }
+        descend(0);
+        assert!(Guard::enter(1, Pos::default(), false).is_some());
     }
 }
