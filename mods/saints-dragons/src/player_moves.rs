@@ -23,7 +23,6 @@ const DIRECTIONS: [i32; 4] = [
     PLAYER_INPUT_LEFT,
     PLAYER_INPUT_RIGHT,
 ];
-const JUMP: f64 = 0.85;
 const DODGE_SPEED: f64 = 4.0;
 const DODGE_COOLDOWN: u64 = 30;
 const DODGE_IFRAMES: u64 = 8;
@@ -75,8 +74,8 @@ fn sound(world: World<'_>, at: [f64; 3], id: &str, volume: f32, pitch: f32) {
     }
 }
 
-fn jump_velocity(mut velocity: [f64; 3]) -> [f64; 3] {
-    velocity[1] = JUMP.max(velocity[1] + JUMP);
+fn jump_velocity(mut velocity: [f64; 3], jump: f64) -> [f64; 3] {
+    velocity[1] = jump.max(velocity[1] + jump);
     velocity
 }
 
@@ -140,7 +139,10 @@ fn try_jump(world: World<'_>, player: Entity<'_>, view: EntityView, state: &mut 
         && state.airborne
         && state.peak.is_none()
         && player.player_fall_flying() == Some(false)
-        && motion(player, jump_velocity(view.motion))
+        && motion(
+            player,
+            jump_velocity(view.motion, crate::config::dragonlord_jump_velocity()),
+        )
     {
         player.reset_fall_distance();
         state.peak = Some(view.position[1]);
@@ -664,8 +666,9 @@ mod tests {
     }
     #[test]
     fn jump_preserves_horizontal_motion_and_adds_to_upward_velocity() {
-        assert_eq!(jump_velocity([2.0, -1.0, -3.0]), [2.0, 0.85, -3.0]);
-        assert_eq!(jump_velocity([0.0, 0.5, 0.0])[1], 1.35);
+        assert_eq!(jump_velocity([2.0, -1.0, -3.0], 0.85), [2.0, 0.85, -3.0]);
+        assert_eq!(jump_velocity([0.0, 0.5, 0.0], 0.85)[1], 1.35);
+        assert_eq!(jump_velocity([2.0, 0.5, -3.0], 2.5), [2.0, 3.0, -3.0]);
     }
     #[test]
     fn double_tap_window_is_inclusive_and_resets() {

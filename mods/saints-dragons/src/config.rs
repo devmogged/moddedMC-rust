@@ -101,6 +101,21 @@ fn dragonlord_flight_enabled_from(root: Option<&Value>) -> bool {
     boolean(root, "dragonlordFlightEnabled", true)
 }
 
+pub fn dragonlord_jump_velocity() -> f64 {
+    dragonlord_jump_velocity_from(
+        SETTINGS
+            .get()
+            .and_then(|s| s.tools_armor.as_ref()?.get("dragonlord")),
+    )
+}
+
+fn dragonlord_jump_velocity_from(root: Option<&Value>) -> f64 {
+    root.and_then(|root| root.get("dragonlordDoubleJumpVerticalVelocity"))
+        .and_then(|v| v.as_float().or_else(|| v.as_integer().map(|n| n as f64)))
+        .filter(|v| (0.0..=10.0).contains(v))
+        .unwrap_or(0.85)
+}
+
 fn fissure_settings_from(root: Option<&Value>) -> Option<(f32, f64, u32)> {
     if !boolean(root, "dragonlordLavaFissureEnabled", true) {
         return None;
@@ -158,6 +173,22 @@ mod tests {
         assert!(dragonlord_flight_enabled_from(None));
         let disabled: Value = toml::from_str("dragonlordFlightEnabled = false").unwrap();
         assert!(!dragonlord_flight_enabled_from(Some(&disabled)));
+    }
+
+    #[test]
+    fn dragonlord_jump_velocity_uses_released_range() {
+        assert_eq!(dragonlord_jump_velocity_from(None), 0.85);
+        for (input, expected) in [
+            ("0", 0.0),
+            ("2.5", 2.5),
+            ("10", 10.0),
+            ("-1", 0.85),
+            ("11", 0.85),
+        ] {
+            let root: Value =
+                toml::from_str(&format!("dragonlordDoubleJumpVerticalVelocity = {input}")).unwrap();
+            assert_eq!(dragonlord_jump_velocity_from(Some(&root)), expected);
+        }
     }
 
     #[test]
