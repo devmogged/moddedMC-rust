@@ -70,6 +70,7 @@ cmd setblock 3003 200 3004 minecraft:target[power=7]
 await-cmd 8 following block data: .*7.* && data get block 3002 201 3006 Display2.Sections[0].Text
 cmd setblock 3003 200 3004 minecraft:target[power=12]
 await-cmd 8 following block data: .*12.* && data get block 3002 201 3006 Display2.Sections[0].Text
+await-cmd 5 following block data: .*L$ && data get block 3002 201 3006 DisplayLink.Line2
 stop
 start
 botstart tester
@@ -77,6 +78,12 @@ wait 4
 await-cmd 8 following block data: .*45.* && data get block 3002 201 3006 Display0.Sections[0].Text
 await-cmd 5 following block data: .*First.* && data get block 3002 201 3006 Display0.Sections[1].Text
 await-cmd 8 following block data: .*12.* && data get block 3002 201 3006 Display2.Sections[0].Text
+await-cmd 5 following block data: .*L$ && data get block 3002 201 3006 DisplayLink.Line2
+cmd setblock 3003 201 3005 minecraft:redstone_block
+await-cmd 5 Test passed && execute if block 3003 201 3004 create:display_link[powered=true]
+cmd item replace block 3001 200 3004 container.0 with minecraft:iron_ingot[minecraft:custom_name="First"] 30
+await-cmd 8 following block data: .*50.* && data get block 3002 201 3006 Display0.Sections[0].Text
+await-cmd 5 following block data: .*12.* && data get block 3002 201 3006 Display2.Sections[0].Text
 cmd setblock 3003 201 3004 minecraft:air
 cmd item replace block 3001 200 3004 container.0 with minecraft:air
 cmd item replace block 3001 200 3004 container.3 with minecraft:air
@@ -86,6 +93,7 @@ await-cmd 5 following block data: .*Second.* && data get block 3002 201 3006 Dis
 await-cmd 5 following block data: .*20.* && data get block 3002 201 3006 Display1.Sections[0].Text
 await-cmd 5 following block data: .*First.* && data get block 3002 201 3006 Display1.Sections[1].Text
 await-cmd 5 Found no elements matching && data get block 3002 201 3006 Display2.Sections[0].Text
+await-cmd 5 Found no elements matching && data get block 3002 201 3006 DisplayLink.Line2
 await-cmd 5 following block data: .*KEEP && data get block 3002 201 3006 Display3.Sections[0].Text
 cmd setblock 3001 200 3004 create:fluid_tank
 cmd gamemode creative tester

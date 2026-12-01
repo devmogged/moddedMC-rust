@@ -783,6 +783,15 @@ pub(crate) fn is_toolbox(state: u32) -> bool {
         .is_some_and(|entry| blocks().any(|block| block == entry.block))
 }
 
+pub(crate) fn visible_items(world: World<'_>, pos: Pos) -> Option<Vec<Stack>> {
+    let before = world.entity_snapshot(pos)?;
+    if !is_toolbox(before.state) {
+        return None;
+    }
+    let tag = fastnbt::from_bytes(&before.nbt).ok()?;
+    Some(Inventory::load(&tag)?.items.into_iter().flatten().collect())
+}
+
 fn mutate(
     world: moddedmc_api::content::World<'_>,
     pos: moddedmc_api::Pos,
