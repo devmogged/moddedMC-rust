@@ -406,6 +406,10 @@ fn source_choices(source: &str) -> &'static [SourceChoice] {
         "create:count_items" => &[
             ("create:count_items", 0, "Count Items"),
             ("create:count_fluids", 0, "Fluid Amount"),
+            ("create:list_items", 0, "List Items - Shortened"),
+            ("create:list_items", 1, "List Items - Full Number"),
+            ("create:list_fluids", 0, "List Fluids - Shortened"),
+            ("create:list_fluids", 1, "List Fluids - Full Number"),
         ],
         _ => &[],
     }
@@ -432,6 +436,103 @@ fn depot_item_name(item: &Value, block_item: bool) -> Option<serde_json::Value> 
     // Preserve the translation key for displays that render components. The
     // literal-only sign bridge cannot localize it without a server language table.
     Some(serde_json::json!({"translate": format!("{kind}.{namespace}.{}", path.replace('/', "."))}))
+}
+
+fn ranked_items(items: Vec<Value>) -> Vec<(Value, i32)> {
+    let mut ranked: Vec<(Value, i32)> = Vec::new();
+    for item in items {
+        let amount = crate::belt_inventory::count(&item);
+        if amount <= 0 {
+            continue;
+        }
+        if let Some((_, count)) = ranked
+            .iter_mut()
+            .find(|(existing, _)| crate::filtering::same_item(existing, &item, true))
+        {
+            *count = count.saturating_add(amount);
+        } else {
+            ranked.push((item, amount));
+        }
+    }
+    ranked.sort_by_key(|entry| std::cmp::Reverse(entry.1));
+    ranked
+}
+
+fn list_number(amount: i32, full: bool) -> String {
+    if !full && amount >= 1_000_000 {
+        format!("{}m ", amount / 1_000_000)
+    } else if !full && amount >= 1_000 {
+        format!("{}k ", amount / 1_000)
+    } else {
+        format!("{amount} ")
+    }
+}
+
+fn is_list(id: &str) -> bool {
+    matches!(id, "create:list_items" | "create:list_fluids")
+}
+
+fn source_list(
+    world: World<'_>,
+    states: &StateIds,
+    kinetics: &crate::kinetics::Kinetics,
+    pos: Pos,
+    source: &Compound,
+    id: &str,
+    limit: usize,
+) -> Option<Vec<String>> {
+    let state = *states.observers.get(&read(world, pos))?;
+    let observer = kinetics.content_observers.get(&pos)?;
+    let full = matches!(source.get("Format"), Some(Value::Int(1)));
+    let content = *CONTENT.get()?;
+    if id == "create:list_items" {
+        return Some(
+            ranked_items(observer.display_items(world, pos, state))
+                .into_iter()
+                .take(limit)
+                .filter_map(|(item, amount)| {
+                    let id = crate::processing_recipes::item_id(&item)?;
+                    let block_item = content
+                        .state(id)
+                        .and_then(|state| content.block_item(state))
+                        .as_deref()
+                        == Some(id);
+                    let name = depot_item_name(&item, block_item)?;
+                    serde_json::to_string(&serde_json::json!([
+                        list_number(amount, full),
+                        name,
+                        " "
+                    ]))
+                    .ok()
+                })
+                .collect(),
+        );
+    }
+    let Some(fluid) = observer
+        .display_tank(world, pos, state)
+        .flatten()
+        .filter(|fluid| !fluid.is_empty())
+    else {
+        return Some(Vec::new());
+    };
+    let amount = if !full && fluid.amount >= 1_000 {
+        format!("{:.1} B ", fluid.amount as f64 / 1000.0)
+    } else {
+        format!("{} mB ", fluid.amount)
+    };
+    let (namespace, path) = fluid.id.split_once(':')?;
+    let name = if namespace == "minecraft" {
+        format!("block.minecraft.{path}")
+    } else {
+        format!("fluid.{namespace}.{path}")
+    };
+    Some(
+        serde_json::to_string(&serde_json::json!([amount, {"translate": name}, " "]))
+            .ok()
+            .into_iter()
+            .take(limit)
+            .collect(),
+    )
 }
 
 #[derive(Deserialize)]
@@ -766,6 +867,9 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         if id == "create:fill_level" {
             source.insert("Mode".into(), Value::Int(mode));
         }
+        if is_list(id) {
+            source.insert("Format".into(), Value::Int(mode));
+        }
         if let Some(Value::Compound(previous)) = fields.get("Source")
             && previous.get("Id") == Some(&Value::String(id.into()))
             && let Some(Value::String(label)) = previous.get("Label")
@@ -803,11 +907,18 @@ impl Active {
             Some(c) => *c,
             None => return,
         };
+        let mut due = Vec::new();
         for (&pos, next) in &mut self.links {
             let dirty = self.dirty.remove(&pos);
             if !dirty && time < *next {
                 continue;
             }
+            *next = time.saturating_add(REFRESH);
+            due.push(pos);
+        }
+        // Build the reservation index only when a multiline source actually refreshes.
+        let mut reservations: Option<HashMap<Pos, Vec<(Pos, i32)>>> = None;
+        for pos in due {
             let Some(&link) = states.display_links.get(&read(world, pos)) else {
                 continue;
             };
@@ -826,10 +937,8 @@ impl Active {
                 }]);
             }
             if now_powered {
-                *next = time.saturating_add(REFRESH);
                 continue;
             }
-            *next = time.saturating_add(REFRESH);
             let Some(before) = world.entity_snapshot(pos) else {
                 continue;
             };
@@ -842,13 +951,97 @@ impl Active {
             let Some(Value::Compound(source)) = fields.get("Source") else {
                 continue;
             };
-            let Some(Value::String(_)) = source.get("Id") else {
+            let Some(Value::String(id)) = source.get("Id") else {
                 continue;
             };
             let source_pos = shift(pos, link.facing ^ 1);
             if read(world, source_pos) == content::UNLOADED_STATE
                 || read(world, dest) == content::UNLOADED_STATE
             {
+                continue;
+            }
+            let line = match fields.get("TargetLine") {
+                Some(Value::Int(line)) => *line,
+                _ => 0,
+            };
+            if is_list(id) && states.observers.contains_key(&read(world, source_pos)) {
+                let Some(lines) = target_lines(world, states, dest) else {
+                    continue;
+                };
+                if !(0..lines).contains(&line) {
+                    continue;
+                }
+                let Some(rows) = source_list(
+                    world,
+                    states,
+                    kinetics,
+                    source_pos,
+                    source,
+                    id,
+                    (lines - line) as usize,
+                ) else {
+                    continue;
+                };
+                let canonical =
+                    crate::display_board::controller(world, states, dest).unwrap_or(dest);
+                let index = reservations.get_or_insert_with(|| {
+                    let mut index: HashMap<Pos, Vec<(Pos, i32)>> = HashMap::new();
+                    for other in self.links.keys().copied() {
+                        let Some(data) = world
+                            .entity(other)
+                            .and_then(|bytes| fastnbt::from_bytes::<Compound>(&bytes).ok())
+                        else {
+                            continue;
+                        };
+                        if !matches!(data.get("Source"), Some(Value::Compound(_))) {
+                            continue;
+                        }
+                        let Some(other_dest) = offset(&data).and_then(|o| target(other, o)) else {
+                            continue;
+                        };
+                        let other_dest =
+                            crate::display_board::controller(world, states, other_dest)
+                                .unwrap_or(other_dest);
+                        if let Some(Value::Int(line)) = data.get("TargetLine") {
+                            index.entry(other_dest).or_default().push((other, *line));
+                        }
+                    }
+                    index
+                });
+                let reserved: Vec<i32> = index
+                    .get(&canonical)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|&(other, line)| (other != pos).then_some(line))
+                    .collect();
+                let empty = "\"\"";
+                crate::nixie_tube::display_from_link(
+                    world,
+                    states,
+                    dest,
+                    rows.first().map_or(empty, String::as_str),
+                );
+                crate::display_board::display_list_from_link(
+                    world, states, dest, line, &rows, &reserved,
+                );
+                if let Some(mut sign) = sign_data(world, dest) {
+                    let mut changed = false;
+                    for (i, row) in rows
+                        .iter()
+                        .map(String::as_str)
+                        .chain(rows.is_empty().then_some(empty))
+                        .enumerate()
+                    {
+                        let at = line + i as i32;
+                        if i > 0 && reserved.contains(&at) {
+                            break;
+                        }
+                        changed |= set_sign_line(&mut sign, at as usize, row);
+                    }
+                    if changed && let Ok(bytes) = fastnbt::to_bytes(&sign) {
+                        world.restore_block_entity(dest, &bytes);
+                    }
+                }
                 continue;
             }
             let Some(text) = source_text(
@@ -868,10 +1061,6 @@ impl Active {
                 continue;
             };
             crate::nixie_tube::display_from_link(world, states, dest, &text);
-            let line = match fields.get("TargetLine") {
-                Some(Value::Int(line)) => *line,
-                _ => 0,
-            };
             crate::display_board::display_from_link(world, states, dest, line, &text);
             display_on_sign(world, dest, line, &text);
         }
@@ -880,6 +1069,17 @@ impl Active {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn list_groups_exact_components_and_ranks_by_count() {
+        let named = |name: &str, count: i32| fastnbt::nbt!({"id":"minecraft:iron_ingot", "count":count, "components":{"minecraft:custom_name":name}});
+        let first = named("First", 25);
+        let second = named("Second", 40);
+        let ranked = ranked_items(vec![first.clone(), second.clone(), named("First", 20)]);
+        assert_eq!(ranked, vec![(first, 45), (second, 40)]);
+        assert_eq!(list_number(1999, false), "1k ");
+        assert_eq!(list_number(1999, true), "1999 ");
+        assert_eq!(list_number(1_999_999, false), "1m ");
+    }
     #[test]
     fn fill_level_formats_release_percent_and_target_scaled_bar() {
         assert_eq!(fill_text(0.499, 10, "", 0, (1, 1)), "49%");

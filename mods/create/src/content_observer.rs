@@ -192,13 +192,47 @@ impl Observer {
         pos: Pos,
         state: ObserverState,
     ) -> Option<u32> {
+        self.display_tank(world, pos, state)
+            .map(|fluid| fluid.map_or(0, |fluid| fluid.amount))
+    }
+
+    pub(crate) fn display_tank(
+        &self,
+        world: World<'_>,
+        pos: Pos,
+        state: ObserverState,
+    ) -> Option<Option<crate::fluids::pipe_connection::FluidStack>> {
         let target = shift(pos, state.mount.target);
         let tank = threshold_switch::fluid_tank(world, target, read(world, target))?;
         Some(
             tank.fluid()
                 .filter(|fluid| self.data.filter.matches_fluid(fluid))
-                .map_or(0, |fluid| fluid.amount),
+                .cloned(),
         )
+    }
+
+    pub(crate) fn display_items(
+        &self,
+        world: World<'_>,
+        pos: Pos,
+        state: ObserverState,
+    ) -> Vec<Value> {
+        let target = shift(pos, state.mount.target);
+        let Some(container) = crate::CONTAINERS
+            .get()
+            .and_then(|containers| containers.at(world, target, NO_FACE))
+        else {
+            return Vec::new();
+        };
+        // Unlike Count Items, the release lists the visible slot contents, not simulated extraction.
+        (0..container.slots().unwrap_or_default())
+            .filter_map(|slot| fastnbt::from_bytes::<Value>(&container.stack(slot)?).ok())
+            .filter(|stack| {
+                item_id(stack).is_some()
+                    && belt_inventory::count(stack) > 0
+                    && self.data.filter.matches(stack)
+            })
+            .collect()
     }
 
     fn detects_block(&mut self, id: u32) -> bool {
