@@ -11,6 +11,7 @@
     "refinedstorage:4k_storage_block",
     "refinedstorage:16k_storage_block",
     "refinedstorage:64k_storage_block",
+    "refinedstorage:creative_storage_block",
     "refinedstorage:importer",
     "refinedstorage:exporter",
     "refinedstorage:external_storage",

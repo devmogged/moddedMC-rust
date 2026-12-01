@@ -65,6 +65,12 @@ pub const BLOCKS: &[Definition] = &[
         model: "minecraft:block/barrel",
     },
     Definition {
+        id: "refinedstorage:creative_storage_block",
+        label: "Creative Storage Block",
+        role: Role::Storage,
+        model: "minecraft:block/barrel",
+    },
+    Definition {
         id: "refinedstorage:grid",
         label: "Grid",
         role: Role::Grid,
