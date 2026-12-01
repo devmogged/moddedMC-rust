@@ -192,9 +192,9 @@ glints while locked. A locked Autocrafter refuses iterations as `LOCKED`.
 It locks after an accepted iteration until a redstone pulse ends or until
 the iteration's outputs arrive, while the container it faces holds anything,
 or while the redstone signal is low or high. Lock state is saved with it, as
-the source's `lm`, `locked` and `wp` tags. The port also keeps a redstone
-power toggle, in addition to the network activity derived from Controller
-energy.
+the source's `lm`, `locked` and `wp` tags. The Autocrafter also supports
+ignore, high and low redstone operation, independently of the lock mode and
+the network activity derived from Controller energy.
 
 **Importers and exporters** transfer between real vanilla containers and
 connected External Storage faces. Their automation uses the new host
@@ -204,7 +204,7 @@ every partial destination acceptance. The host returns the real moved count;
 a rejected transfer leaves both slots alone. The source-facing inventory
 cannot be its own destination. Import filters default to a deny-list and
 exporters to an empty allow-list. Each port saves up to nine ghost filters,
-redstone requirement, and up to four consumed speed/stack upgrades. The menu
+ignore/high/low redstone operation, and up to four consumed speed/stack upgrades. The menu
 shows the installed stacks and allows their removal; they also drop when
 the port is mined. Installation and removal commit the exact inventory and
 device edits together, preserving the upgrade's components and refusing
@@ -238,7 +238,7 @@ connects to it.
 
 Each External Storage interface has its own saved stock menu for item
 allow/deny filters, highest-first priority, insertion and extraction
-permissions, and powered-only operation. Importers, Exporters and External
+permissions, and ignore/high/low redstone operation. Importers, Exporters and External
 Storage also expose a persistent fuzzy-mode toggle (slot 51): matching by
 canonical item ID ignores the component patch, but the actual transferred stack
 retains its full components. The default is exact matching, including old saves.

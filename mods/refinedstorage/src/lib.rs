@@ -1198,11 +1198,7 @@ fn show_view(
             } else {
                 "minecraft:red_dye"
             });
-            slots[49] = indicator(if policy.needs_signal {
-                "minecraft:redstone_torch"
-            } else {
-                "minecraft:lever"
-            });
+            slots[49] = indicator(policy.redstone.icon());
             slots[51] = Stack::of(if policy.fuzzy {
                 "minecraft:lime_dye"
             } else {
@@ -1349,11 +1345,7 @@ fn show_view(
             } else {
                 "minecraft:gray_dye"
             });
-            slots[49] = indicator(if config.needs_signal {
-                "minecraft:redstone_torch"
-            } else {
-                "minecraft:lever"
-            });
+            slots[49] = indicator(config.redstone.icon());
             slots[53] = indicator("minecraft:barrier");
             controls.extend([
                 Control {
@@ -1412,11 +1404,7 @@ fn show_view(
             });
             slots[48] = indicator("minecraft:gold_nugget");
             slots[49] = indicator("minecraft:iron_nugget");
-            slots[50] = indicator(if policy.needs_signal {
-                "minecraft:redstone_torch"
-            } else {
-                "minecraft:lever"
-            });
+            slots[50] = indicator(policy.redstone.icon());
             slots[51] = Stack::of(if policy.fuzzy {
                 "minecraft:lime_dye"
             } else {
@@ -1474,11 +1462,7 @@ fn show_view(
                 policy.priority,
                 if policy.can_insert { "In" } else { "No In" },
                 if policy.can_extract { "Out" } else { "No Out" },
-                if policy.needs_signal {
-                    "Power"
-                } else {
-                    "Always"
-                },
+                policy.redstone.name(),
             )
         }
         Role::Autocrafter => {
@@ -1510,11 +1494,7 @@ fn show_view(
             };
             slots[50] = Stack::of(chain_icon)
                 .and_then(|icon| decorated(&icon, Some(status), &[detail.to_owned()], false));
-            slots[53] = indicator(if state.needs_signal {
-                "minecraft:redstone_torch"
-            } else {
-                "minecraft:lever"
-            });
+            slots[53] = indicator(state.redstone.icon());
             controls.push(Control {
                 slot: 53,
                 tag: AUTO_POWER,
@@ -1584,11 +1564,7 @@ fn show_view(
                 status,
                 state.patterns.len(),
                 state.tasks.len(),
-                if state.needs_signal {
-                    "Powered"
-                } else {
-                    "Always"
-                }
+                state.redstone.name()
             )
         }
         Role::Controller if !opened.wireless() => {
@@ -3606,7 +3582,7 @@ fn action(ctx: Action<'_>) {
                 }
                 if autocrafting::update(ctx.world, session.site, |state| {
                     if ctx.tag == AUTO_POWER {
-                        state.needs_signal = !state.needs_signal;
+                        state.redstone = state.redstone.next();
                     } else {
                         state.set_lock_mode(state.lock_mode.toggle());
                     }
@@ -3707,7 +3683,7 @@ fn action(ctx: Action<'_>) {
                     true
                 }),
                 PORT_POWER => transfer::update(ctx.world, session.site, exporter, |port| {
-                    port.needs_signal = !port.needs_signal;
+                    port.redstone = port.redstone.next();
                     true
                 }),
                 PORT_FUZZY => transfer::update(ctx.world, session.site, exporter, |port| {
@@ -3773,7 +3749,7 @@ fn action(ctx: Action<'_>) {
                     true
                 }),
                 PORT_POWER => destructor::update(ctx.world, session.site, |config| {
-                    config.needs_signal = !config.needs_signal;
+                    config.redstone = config.redstone.next();
                     true
                 }),
                 PORT_CLEAR => destructor::update(ctx.world, session.site, |config| {
@@ -3881,7 +3857,7 @@ fn action(ctx: Action<'_>) {
                     })
                 }
                 EXTERNAL_POWER => transfer::update_external(ctx.world, session.site, |policy| {
-                    policy.needs_signal = !policy.needs_signal;
+                    policy.redstone = policy.redstone.next();
                     true
                 }),
                 EXTERNAL_FUZZY => transfer::update_external(ctx.world, session.site, |policy| {
@@ -4975,7 +4951,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
             let Some(config) = destructor::load(world, site) else {
                 continue;
             };
-            if config.needs_signal && !world.has_neighbor_signal(site) {
+            if !config.redstone.active(world.has_neighbor_signal(site)) {
                 continue;
             }
             Some(config)
