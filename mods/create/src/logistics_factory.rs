@@ -591,6 +591,71 @@ fn disconnect_panel(world: World<'_>, position: &PanelPosition, panel: &Compound
     }
 }
 
+/// The release stores the bend of an outgoing arrow on the receiving panel.
+/// All visible outgoing and redstone arrows of the clicked panel share one mode.
+fn cycle_arrow_paths(ctx: &UseBlock<'_>) -> Option<BlockUseResult> {
+    let (_, s, fields) = snapshot(ctx.world, ctx.position)?;
+    let slot = s.slot(ctx.hit);
+    let panel = slot_fields(&fields, slot)?;
+    let targets = list::<PanelPosition>(&panel, "Targeting")?;
+    let links = list::<Connection>(&panel, "TargetedByLinks")?;
+    if targets.is_empty() && links.is_empty() {
+        return None;
+    }
+    let Some(player) = ctx.player.filter(|p| p.may_build()) else {
+        return Some(BlockUseResult::Fail);
+    };
+    if !stock::frequency(&panel).is_some_and(|f| network::may_interact(ctx.world, f, player)) {
+        return Some(BlockUseResult::Fail);
+    }
+    let source = PanelPosition::new(ctx.position, slot);
+    let mut mode = None;
+    for target in targets {
+        let Some((pos, target_slot)) = target.location() else {
+            continue;
+        };
+        let Some((before, _, mut fields)) = snapshot(ctx.world, pos) else {
+            continue;
+        };
+        let Some(mut panel) = slot_fields(&fields, target_slot) else {
+            continue;
+        };
+        let Some(mut incoming) = list::<Connection>(&panel, "TargetedBy") else {
+            continue;
+        };
+        let Some(connection) = incoming.iter_mut().find(|c| c.position == source) else {
+            continue;
+        };
+        let next = *mode.get_or_insert_with(|| (connection.arrow_bending.clamp(-1, 3) + 1) % 4);
+        connection.arrow_bending = next;
+        if put_list(&mut panel, "TargetedBy", &incoming) {
+            put(&mut fields, target_slot, panel);
+            let _ = save(ctx.world, pos, &before, &fields);
+        }
+    }
+    // Re-read the source because an outgoing arrow may end at another slot
+    // in this same block. Never overwrite that newly committed peer state.
+    if !links.is_empty()
+        && let Some((before, _, mut fields)) = snapshot(ctx.world, ctx.position)
+        && let Some(mut panel) = slot_fields(&fields, slot)
+        && let Some(mut links) = list::<Connection>(&panel, "TargetedByLinks")
+    {
+        for connection in &mut links {
+            connection.arrow_bending =
+                *mode.get_or_insert_with(|| (connection.arrow_bending.clamp(-1, 3) + 1) % 4);
+        }
+        if put_list(&mut panel, "TargetedByLinks", &links) {
+            put(&mut fields, slot, panel);
+            let _ = save(ctx.world, ctx.position, &before, &fields);
+        }
+    }
+    if let Some(mode) = mode {
+        let boxes: String = (0..4).map(|i| if i == mode { '■' } else { '□' }).collect();
+        ctx.action_bar(&format!("Arrow path: {boxes}"));
+    }
+    Some(BlockUseResult::Success)
+}
+
 fn remove_clicked_panel(ctx: &UseOnBlock<'_>) -> UseResult {
     let Some(player) = ctx.player.filter(|p| p.may_build()) else {
         return UseResult::Fail;
@@ -1384,6 +1449,14 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     if !network::may_interact(ctx.world, freq, entity) {
         ctx.action_bar("Stock network locked");
         return Some(BlockUseResult::Success);
+    }
+    if !ctx.sneaking
+        && held
+            .as_ref()
+            .is_some_and(|i| item_id(i) == Some(crate::WRENCH))
+        && let Some(result) = cycle_arrow_paths(ctx)
+    {
+        return Some(result);
     }
     if let Some(target) = CONNECTIONS
         .lock()

@@ -219,6 +219,13 @@ milk makes one vanilla cake. The 2x2 accumulator extends a layer for four
 items, falls back to single placement with insufficient stock, rejects player
 collision and preserves 7.5M FE through two restarts. See release ledger.
 
+W1 biofuel production: all ten released processing recipes and associated
+tags restored. Actual press/basin/pipe/mixer chain converts two wheat seeds
+to 200 mB seed oil, two honeycomb to two heated biomass, then those biomass
+plus sugar and cinder flour to 125 mB bioethanol. Native pipe transfer
+superheats the liquid burner and leaves 25 mB after restart. See release
+ledger for exact hashes and remaining world-fluid registration dependency.
+
 W1 wire wrench: Create publishes the generic `create:wrench_pickup` v1
 preparation service, used by all four wire-node block identities. The source
 mode cycle keeps reciprocal links; sneak pickup exchanges an inventory empty
