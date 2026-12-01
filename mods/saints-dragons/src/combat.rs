@@ -524,8 +524,9 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
         return;
     }
     let wet = mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0 || air::water(world, position);
+    let now = moddedmc_api::tick_count();
     if wet || target.is_none() {
-        attacks.end_ai_fire();
+        attacks.end_ai_fire(now);
     }
     // The airborne behaviour force-ends its committed ability when the
     // flight medium is lost. Do this before the busy fast path can hover
@@ -546,6 +547,13 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
         crate::landing::forget(mob.id());
         with_combat(mob, |c| c.abilities = attacks);
         return;
+    }
+    if target.is_some_and(|(id, _)| bite_only_prey(world, mob, id)) {
+        let was_busy = attacks.busy();
+        attacks.enforce_prey_bite(now);
+        if was_busy && !attacks.busy() {
+            with_combat(mob, |c| c.air.attack_finished(now));
+        }
     }
     if attacks.busy() {
         if let Some((_, (at, _))) = target {
@@ -783,7 +791,7 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) {
     if mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0
         || mob.view().is_some_and(|v| air::water(world, v.position))
     {
-        abilities.end_ai_fire();
+        abilities.end_ai_fire(moddedmc_api::tick_count());
     }
     abilities.rider_tick(world, mob, rider);
     crate::audio::fire_body_loop(world, mob, abilities.fire_active());

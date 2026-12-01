@@ -112,18 +112,18 @@ impl Course {
             && !abilities.busy()
             && air::takeoff_clear(world, mob, view)
             && air::prefers_air(false, true, gap, false);
+        let now = tick_count();
         if wet || (view.on_ground && !takeoff) {
             if self.active() {
                 air::stop(mob);
                 crate::landing::forget(mob.id());
-                abilities.end_ai_fire();
+                abilities.end_ai_fire(now);
                 *self = Self::default();
             }
             return false;
         }
-        let now = tick_count();
         if self.target != Some(id) {
-            abilities.end_ai_fire();
+            abilities.end_ai_fire(now);
             *self = Self {
                 target: Some(id),
                 next_bomb: now + 160,
@@ -208,7 +208,7 @@ impl Course {
             if now.saturating_sub(since) >= 30 && landing_available(world, mob, view, feet) {
                 self.landing = true;
                 self.diving = false;
-                abilities.end_ai_fire();
+                abilities.end_ai_fire(now);
                 air::land(world, mob, view, feet, 0.45);
                 return true;
             }

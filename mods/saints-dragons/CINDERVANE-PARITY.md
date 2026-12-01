@@ -119,18 +119,31 @@ Regression: `abilities::tests::bite_outputs_are_once_only_and_double_bite_has_re
   Bite and cannot start Fire Body or Volley. Retaliation overrides hunting.
   The current hunt-active flag plus prey type approximates the source's
   per-target passive hunt marker without modifying shared hunt state.
-- [x] AI cooldown includes the intrinsic ability duration plus cooldown,
-  when longer than the AI pacing lock (Bite: 27 ticks).
+- [x] Intrinsic cooldown starts on actual ability completion or interruption,
+  independently of AI pacing. Primary attacks impose ten ticks of global
+  recovery before AI or rider ability starts; Fire Body ends with its
+  forty-tick intrinsic cooldown and no global recovery. A forced early end
+  no longer waits for the unused portion of the original attack duration.
+- [x] Switching to a bite-only target interrupts committed non-Bite attacks
+  and removes Fire Body before another output. The target classification
+  remains the hunt proxy described above.
 - [x] Targeting excludes village defenders; surface bombardment measures
   the actual target position rather than the adjusted water surface.
-- [ ] Exact passive hunt target identity remains to be reconciled. Runtime
-  checks must confirm decision timing and interruption recovery.
+- [ ] Exact passive hunt target identity requires shared hunt/target-source
+  ownership: `hunt::active` includes drop-site activity, and the shared
+  hunt tick adopts existing prey-type targets regardless of source. Runtime
+  checks must confirm decision timing, early dismount, flight loss, prey
+  transitions, overlay-only cancellation and interruption recovery.
 
 Source: `CindervaneGroundCombatBehaviour.java:88-199,264-279,339-420`,
 `CindervaneAirCombatMovementBehaviour.java:69-149,172-186`,
 `DragonTargetingHelper.java:71-95`, `DragonEntity.java:755-768`,
-`DragonAbility.java:54-85`.
-Regression: `abilities::tests::prey_bite_observes_intrinsic_cooldown_and_committed_attack`.
+`DragonAbility.java:54-92,144-150`,
+`DragonCombatHandler.java:83-115,314-341,369-431`,
+`CindervaneFireBodyAbility.java:46-54`.
+Regression: `abilities::tests::prey_bite_observes_intrinsic_cooldown_and_committed_attack`,
+`interrupted_attacks_start_intrinsic_cooldown_and_global_recovery_at_end`,
+`prey_transition_cancels_non_bite_and_overlay_without_overlay_global_recovery`.
 
 ## Water surface combat
 

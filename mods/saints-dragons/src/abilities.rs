@@ -129,10 +129,13 @@ impl CombatSnapshot {
 pub struct Abilities {
     running: Option<Running>,
     cooldown: [u64; 4],
+    ai_cooldown: [u64; 4],
+    recovery_until: u64,
     cadence: u64,
     major_until: u64,
     fire_until: u64,
     fire_cooldown: u64,
+    ai_fire_cooldown: u64,
     ai_fire_started: Option<u64>,
     rider_fire: Option<i32>,
     crash_height: Option<f64>,
@@ -174,7 +177,14 @@ impl Abilities {
         let cooldowns: std::collections::BTreeMap<_, _> = ATTACKS
             .iter()
             .enumerate()
-            .map(|(i, attack)| (attack.name(), self.cooldown[i].saturating_sub(now)))
+            .map(|(i, attack)| {
+                (
+                    attack.name(),
+                    self.cooldown[i]
+                        .max(self.ai_cooldown[i])
+                        .saturating_sub(now),
+                )
+            })
             .collect();
         serde_json::json!({
             "ability":self.running.as_ref().map(|a| a.kind.name()),
@@ -182,7 +192,8 @@ impl Abilities {
             "last":self.last.map(Attack::name), "previous":self.previous.map(Attack::name),
             "cooldowns":cooldowns,"cadence":self.cadence.saturating_sub(now),
             "majorCooldown":self.major_until.saturating_sub(now),
-            "fireCooldown":self.fire_cooldown.saturating_sub(now),"fire":now<self.fire_until
+            "globalRecovery":self.recovery_until.saturating_sub(now),
+            "fireCooldown":self.fire_cooldown.max(self.ai_fire_cooldown).saturating_sub(now),"fire":now<self.fire_until
         })
     }
 
@@ -249,7 +260,7 @@ impl Abilities {
     }
 
     pub(super) fn ai_ready(&self, now: u64) -> bool {
-        !self.busy() && now >= self.cadence
+        !self.busy() && now >= self.cadence && now >= self.recovery_until
     }
 
     pub(super) fn ground_prey_bite(&mut self, now: u64, target: i32, gap: f64) -> bool {
@@ -285,7 +296,9 @@ impl Abilities {
     /// The release shares the major lock across ground and air behaviors.
     /// Its repeat lockouts are shorter than the corresponding AI cooldowns.
     fn ai_attack_available(&self, now: u64, index: usize, kind: Attack) -> bool {
-        now >= self.cooldown[index] && (kind.major_lock() == 0 || now >= self.major_until)
+        now >= self.cooldown[index]
+            && now >= self.ai_cooldown[index]
+            && (kind.major_lock() == 0 || now >= self.major_until)
     }
 
     fn record_ai_attack(
@@ -297,14 +310,12 @@ impl Abilities {
         cooldown: u64,
     ) {
         self.cadence = now + cadence;
-        let (duration, intrinsic) = rider_timers(kind);
         let ai_minimum = if kind == Attack::MagmaVolley {
             400
         } else {
             cooldown
         };
-        let cooldown = ai_minimum.max(duration.saturating_add(intrinsic));
-        self.cooldown[index] = now.saturating_add(cooldown);
+        self.ai_cooldown[index] = now.saturating_add(ai_minimum);
         self.major_until = self.major_until.max(now + kind.major_lock());
     }
 
@@ -313,23 +324,26 @@ impl Abilities {
             || now < self.fire_until
             || self.busy()
             || now < self.cadence
+            || now < self.recovery_until
             || now < self.major_until
             || now < self.fire_cooldown
+            || now < self.ai_fire_cooldown
             || !crate::dragon_config::enabled("cindervane", "fire_body")
         {
             return false;
         }
         self.ai_fire_started = Some(now);
         self.fire_until = now + 1001;
-        self.fire_cooldown = now + 240;
+        self.ai_fire_cooldown = now + 240;
         self.cadence = now + 10;
         self.major_until = now + 100;
         true
     }
 
-    pub(crate) fn end_ai_fire(&mut self) {
+    pub(crate) fn end_ai_fire(&mut self, now: u64) {
         if self.ai_fire_started.take().is_some() {
             self.fire_until = 0;
+            self.fire_cooldown = self.fire_cooldown.max(now + 40);
         }
     }
 
@@ -346,7 +360,7 @@ impl Abilities {
             let age = now.saturating_sub(start);
             let max_age = if airborne { 160 } else { 180 };
             if wet || !self.busy() && (age >= max_age || age >= 60 && (gap > 11.0 || !visible)) {
-                self.end_ai_fire();
+                self.end_ai_fire(now);
             }
         }
     }
@@ -425,19 +439,39 @@ impl Abilities {
         true
     }
 
+    // DragonAbility.end and DragonCombatHandler apply the same intrinsic
+    // cooldown and ten-tick recovery on completion and forced interruption.
+    fn end_attack(&mut self, now: u64) {
+        if let Some(action) = self.running.take() {
+            let index = ATTACKS.iter().position(|&a| a == action.kind).unwrap();
+            self.cooldown[index] = now.saturating_add(rider_timers(action.kind).1);
+            self.recovery_until = self.recovery_until.max(now.saturating_add(10));
+        }
+    }
+
     pub fn cancel(&mut self, _world: World<'_>, _mob: Entity<'_>) {
-        self.running = None;
-        self.end_ai_fire();
+        let now = tick_count();
+        self.end_attack(now);
+        self.end_ai_fire(now);
+    }
+
+    pub(super) fn enforce_prey_bite(&mut self, now: u64) {
+        if self.active().is_some_and(|kind| kind != Attack::Bite) {
+            self.end_attack(now);
+        }
+        self.end_ai_fire(now);
     }
 
     /// The release starts its cooldown when the ability ends.
     pub fn start_rider(&mut self, now: u64, rider: i32, kind: Attack) -> bool {
         let index = ATTACKS.iter().position(|&a| a == kind).unwrap();
-        if self.busy() || now < self.cooldown[index] || !configured_enabled(kind) {
+        if self.busy()
+            || now < self.recovery_until
+            || now < self.cooldown[index]
+            || !configured_enabled(kind)
+        {
             return false;
         }
-        let (duration, cooldown) = rider_timers(kind);
-        self.cooldown[index] = now + duration + cooldown;
         self.running = Some(Running {
             kind,
             target: -1,
@@ -459,6 +493,7 @@ impl Abilities {
     pub fn start_fire(&mut self, now: u64, rider: i32) -> bool {
         if now < self.fire_until
             || now < self.fire_cooldown
+            || now < self.recovery_until
             || !crate::dragon_config::enabled("cindervane", "fire_body")
         {
             return false;
@@ -482,7 +517,7 @@ impl Abilities {
             if self.running.as_ref().and_then(|a| a.rider) == rider {
                 self.tick_attack(world, mob);
             } else {
-                self.running = None;
+                self.end_attack(now);
             }
         }
         if let Some(owner) = self.rider_fire {
@@ -532,7 +567,7 @@ impl Abilities {
             if let Some(impact) = forward_crash {
                 fire_crash(world, mob, impact);
                 self.stop_fire(now);
-                self.running = None;
+                self.end_attack(now);
             } else if !view.on_ground {
                 self.crash_height = Some(
                     self.crash_height
@@ -545,20 +580,21 @@ impl Abilities {
             {
                 fire_crash(world, mob, view.position);
                 self.stop_fire(now);
-                self.running = None;
+                self.end_attack(now);
             }
         }
     }
 
     pub fn tick_attack(&mut self, world: World<'_>, mob: Entity<'_>) {
+        let now = tick_count();
         let Some(action) = self.running.as_mut() else {
             return;
         };
-        let age = tick_count().saturating_sub(action.start);
+        let age = now.saturating_sub(action.start);
         if action.kind == Attack::SlashGrab {
             tick_slash(world, mob, action, age);
             if age >= 40 {
-                self.running = None;
+                self.end_attack(now);
             }
             return;
         }
@@ -579,7 +615,7 @@ impl Abilities {
                 }
             }
             if age >= action.kind.timers().0 {
-                self.running = None;
+                self.end_attack(now);
             }
             return;
         }
@@ -592,7 +628,7 @@ impl Abilities {
                 _ => {}
             }
             if age >= rider_timers(action.kind).0 {
-                self.running = None;
+                self.end_attack(now);
             }
             return;
         }
@@ -607,7 +643,7 @@ impl Abilities {
             _ => {}
         }
         if age >= action.kind.timers().0 {
-            self.running = None;
+            self.end_attack(now);
         }
     }
 
@@ -1367,8 +1403,9 @@ mod tests {
         assert!(state.ai_attack_available(20, 0, Attack::Bite));
         assert!(state.air_attack(110, 1, 10.0, true, false, true));
         assert_eq!(state.major_until, 250);
+        assert_eq!(state.ai_cooldown[3], 510);
+        state.end_attack(139);
         assert_eq!(state.cooldown[3], 539);
-        state.running = None;
         assert!(!state.ai_attack_available(249, 2, Attack::SlashGrab));
         assert!(state.ai_attack_available(250, 2, Attack::SlashGrab));
         assert!(!state.ai_attack_available(538, 3, Attack::MagmaVolley));
@@ -1446,7 +1483,7 @@ mod tests {
     #[test]
     fn rider_cooldowns_begin_at_ability_end() {
         for (kind, duration, cooldown) in [
-            (Attack::Bite, 12, 15),
+            (Attack::Bite, 12, 15u64),
             (Attack::DoubleBite, 20, 20),
             (Attack::SlashGrab, 40, 7),
             (Attack::MagmaVolley, 29, 400),
@@ -1455,10 +1492,60 @@ mod tests {
             assert!(state.start_rider(10, 1, kind));
             assert!(state.rider_attack());
             assert!(!state.start_rider(11, 1, kind));
-            state.running = None;
-            assert!(!state.start_rider(10 + duration + cooldown - 1, 1, kind));
-            assert!(state.start_rider(10 + duration + cooldown, 1, kind));
+            state.end_attack(10 + duration);
+            let ready = 10 + duration + cooldown.max(10);
+            assert!(!state.start_rider(ready - 1, 1, kind));
+            assert!(state.start_rider(ready, 1, kind));
         }
+    }
+
+    #[test]
+    fn interrupted_attacks_start_intrinsic_cooldown_and_global_recovery_at_end() {
+        let mut state = Abilities::default();
+        state.start_ai_attack(10, 1, 2);
+        state.end_attack(15);
+        assert_eq!(state.cooldown[2], 22);
+        assert_eq!(state.ai_cooldown[2], 150);
+        assert!(!state.start_rider(24, 1, Attack::Bite));
+        assert!(!state.start_fire(24, 1));
+        assert!(state.start_rider(25, 1, Attack::SlashGrab));
+        state.end_attack(30);
+        assert_eq!(state.recovery_until, 40);
+        assert!(!state.ai_attack_available(149, 2, Attack::SlashGrab));
+        assert!(state.ai_attack_available(150, 2, Attack::SlashGrab));
+
+        let mut late = Abilities::default();
+        assert!(late.start_rider(10, 1, Attack::Bite));
+        late.end_attack(30);
+        assert!(!late.start_rider(44, 1, Attack::Bite));
+        assert!(late.start_rider(45, 1, Attack::Bite));
+    }
+
+    #[test]
+    fn prey_transition_cancels_non_bite_and_overlay_without_overlay_global_recovery() {
+        let mut state = Abilities::default();
+        assert!(state.ground_fire(10, 3.0, 1));
+        assert!(state.air_attack(20, 1, 2.0, true, false, false));
+        state.enforce_prey_bite(25);
+        assert!(!state.busy());
+        assert_eq!(state.cooldown[1], 45);
+        assert_eq!(state.recovery_until, 35);
+        assert_eq!(state.fire_cooldown, 65);
+        assert_eq!(state.ai_fire_cooldown, 250);
+
+        let mut overlay = Abilities::default();
+        assert!(overlay.ground_fire(10, 3.0, 1));
+        overlay.end_ai_fire(20);
+        assert_eq!(overlay.recovery_until, 0);
+        assert!(overlay.start_rider(20, 1, Attack::Bite));
+        assert!(!overlay.start_fire(59, 1));
+        assert!(overlay.start_fire(60, 1));
+
+        let mut late = Abilities::default();
+        assert!(late.ground_fire(10, 3.0, 1));
+        late.end_ai_fire(240);
+        assert!(!late.ground_fire(279, 3.0, 1));
+        assert!(late.ground_fire(280, 3.0, 1));
     }
 
     #[test]
@@ -1496,8 +1583,9 @@ mod tests {
         let mut state = Abilities::default();
         assert!(state.choose(0, 1, snapshot(1.0)));
         assert!(!state.choose(28, 1, snapshot(1.0)));
-        state.running = None;
-        assert!(state.choose(28, 1, snapshot(1.0)));
+        state.end_attack(20);
+        assert!(!state.choose(29, 1, snapshot(1.0)));
+        assert!(state.choose(30, 1, snapshot(1.0)));
         assert_eq!(state.last, Some(Attack::Bite));
     }
 
@@ -1508,9 +1596,9 @@ mod tests {
         assert!(state.ground_prey_bite(0, 1, 4.5));
         assert_eq!(state.last, Some(Attack::Bite));
         assert!(!state.ai_ready(20));
-        state.running = None;
-        assert!(!state.ai_ready(19));
-        assert!(state.ai_ready(20));
+        state.end_attack(12);
+        assert!(!state.ai_ready(21));
+        assert!(state.ai_ready(22));
         assert!(!state.ground_prey_bite(26, 1, 4.5));
         assert!(state.ground_prey_bite(27, 1, 4.5));
         let mut air = Abilities::default();
