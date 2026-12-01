@@ -310,3 +310,17 @@ Cross-DLL New Age consumer acceptance is pending; no new states or host ABI
 fields. Consumers must validate stack identity/count and guard the preimage
 before committing and debiting the source. This is not arbitrary Forge FE
 capability discovery.
+
+RPM control checkpoint: the rear motor face and the pump's perpendicular
+faces expose signed and unsigned speed adjustment respectively, using the
+stock-client click convention (sneak for coarse steps). The motor's released
+settings board skips zero; the pump allows zero. The fresh full-package
+`ws4-createaddition-speed-controls.txt` scenario passed on base da04d967,
+including 32 to 33 RPM, rejection of the shaft face, signed 1 to -1 crossing,
+coarse -17, pump stop at 0 and resume at 1, and both settings after restart.
+No new states. Log `run/additions-speed-controls-v2/scenario.log`; shared
+engine ef6410af9d14, port 25610, seed 20261126. Create SHA-256
+`0c1cd341df66fc33a56f9de0ba97dfcf08ab5eea6a071f57022e843d67aa281a`;
+Additions SHA-256 `3fc7fa1c074261e5ea7154e309f20d85465460530501e010782ae65065db37b0`.
+The original Create scroll/settings UI and visual feedback still need a
+companion client; the stock click convention is not identical to that UI.
