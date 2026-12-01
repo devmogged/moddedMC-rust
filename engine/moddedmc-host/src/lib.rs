@@ -253,6 +253,7 @@ pub fn attach(server: &Arc<Server>) {
     player_actions::attach(server);
     let _ = pumpkin_core::entity::item::install_item_destroyed_hook(entities::item_destroyed);
     let _ = pumpkin_core::entity::living::install_armor_wear_hook(mob_ai::armor_wear);
+    let _ = pumpkin_core::entity::mob::install_target_change_hook(mob_ai::target_changed);
     let _ = pumpkin_core::entity::effect::install_custom_effect_tick(custom_effects::tick);
     let _ = pumpkin_core::entity::install_death_name_hook(mobs::death_name);
     let _ = pumpkin_core::entity::mob::install_embedded_mob_tick(mobs::lifecycle_tick);

@@ -70,7 +70,7 @@ static HOST: AtomicPtr<HostApi> = AtomicPtr::new(std::ptr::null_mut());
 // Read individual fields. An older ABI 1 server owns only the published prefix.
 macro_rules! host_field {
     ($field:ident) => {{
-        let host = HOST.load(Ordering::Acquire);
+        let host = $crate::HOST.load(std::sync::atomic::Ordering::Acquire);
         assert!(
             !host.is_null(),
             "moddedmc: host API used before the mod was loaded"
@@ -176,7 +176,9 @@ impl<T> InterfacePrefix<T> {
     ) -> Result<Self, InterfaceUnavailable> {
         let unavailable = InterfaceUnavailable { name, version };
         // SAFETY: size is part of the checked ABI 1 prefix.
-        if unsafe { host_field!(size) } < size_of::<HostApi>() {
+        if unsafe { host_field!(size) }
+            < std::mem::offset_of!(HostApi, get_interface) + size_of::<usize>()
+        {
             return Err(unavailable);
         }
         // SAFETY: the size check includes get_interface and the name is borrowed for the call.
