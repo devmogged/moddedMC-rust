@@ -304,7 +304,11 @@ unless the wearer is their last attacker. Target selection and attacks read
 the four worn item IDs through the generic equipment interface.
 Target sight checks use native eye heights; invalid targets release attack
 reservations, stop motion and clear the active movement route immediately.
-Interrupted horn charges enter their 55-tick cooldown. Winged and Whettled
+Interrupted horn charges enter their 55-check cooldown, which advances only
+while the combat attack window is open. Latcher and Whettled refresh their
+melee reservation and check reach before impact, retaining the reservation
+between consecutive attacks; Winged finishes an active pull even outside
+reach, checking reach at impact. Winged and Whettled
 approach with the released 55%-body-height prediction and direct waypoints;
 Latcher retains its routed half-height pursuit, refreshing after eight goal
 ticks or when idle; entering bite range does not cancel an active waypoint.

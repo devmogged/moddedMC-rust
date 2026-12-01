@@ -484,7 +484,7 @@ struct Fight {
     retreat_requested: bool,
     action: Option<Action>,
     next_melee: u64,
-    next_charge: u64,
+    charge_cooldown: u32,
     pulls: u8,
     orbit_until: u64,
     orbit_point: Option<[f64; 3]>,
@@ -556,9 +556,21 @@ fn restore_fight(id: i32, mut fight: Fight) {
 // disappeared during the warning or committed charge.
 fn cancel_action(f: &mut Fight, now: u64) {
     if matches!(f.action.take(), Some(Action::Charge(..))) {
-        f.next_charge = now + 55;
+        f.charge_cooldown = 55;
     }
     f.next_melee = now;
+}
+
+// HornChargeGoal.canUse only spends cooldown on an open attack window.
+fn charge_ready(cooldown: &mut u32, attack_window: bool) -> bool {
+    if !attack_window {
+        return false;
+    }
+    if *cooldown == 0 {
+        return true;
+    }
+    *cooldown -= 1;
+    false
 }
 
 fn stop_motion(mob: Entity<'_>) {
@@ -618,6 +630,13 @@ fn reserved_by_other(id: i32, target: i32, now: u64) -> bool {
         .as_ref()
         .and_then(|all| all.get(&target))
         .is_some_and(|(owner, until)| *owner != id && *until > now)
+}
+
+// LatcherBiteGoal and WhettledClawAttackGoal delegate continuation to
+// canUse, including reach and a refreshed reservation. WingedPullAttackGoal
+// instead finishes its active animation even if its target moves out of reach.
+fn continue_melee(member: Member, in_reach: bool, refresh: impl FnOnce() -> bool) -> bool {
+    member == Member::Winged || (in_reach && refresh())
 }
 
 fn unit(v: [f64; 3]) -> [f64; 3] {
@@ -1154,6 +1173,12 @@ fn tick_fight(
         f.retreat = None;
         orbit(f, member, now);
     }
+    if matches!(f.action, Some(Action::Melee(_)))
+        && !continue_melee(member, in_reach, || claim(mob.id(), id, now))
+    {
+        cancel_action(f, now);
+        release(mob.id());
+    }
     if f.action.is_none()
         && now >= f.orbit_until
         && member != Member::Latcher
@@ -1167,11 +1192,12 @@ fn tick_fight(
             };
         f.orbit_refresh = now;
     }
-    if f.action.is_none() && now >= f.orbit_until && claim(mob.id(), id, now) {
-        if member == Member::Whettled
-            && now >= f.next_charge
-            && (12.25..=225.0).contains(&distance_sq)
-        {
+    let attack_window = now >= f.orbit_until;
+    let can_charge = member == Member::Whettled
+        && !matches!(f.action, Some(Action::Charge(..)))
+        && charge_ready(&mut f.charge_cooldown, attack_window);
+    if f.action.is_none() && attack_window && claim(mob.id(), id, now) {
+        if member == Member::Whettled && can_charge && (12.25..=225.0).contains(&distance_sq) {
             crate::flight_route::forget(mob.id());
             f.orbit_point = None;
             f.action = Some(Action::Charge(0, None));
@@ -1197,7 +1223,8 @@ fn tick_fight(
                 Member::Whettled => ("clawattack", Some("saintsdragons:whettled_strike")),
             };
             start_clip(world, mob, f, clip, now + member.melee().2, sound);
-        } else {
+        } else if !in_reach || (member == Member::Winged && f.pulls >= 2) {
+            f.next_melee = now;
             release(mob.id());
         }
     }
@@ -1231,9 +1258,10 @@ fn tick_fight(
                     return;
                 }
             }
-            if now >= start + interval || (!in_reach && member != Member::Winged) {
+            if now >= start + interval {
+                // The goal is still running between consecutive attack cycles.
+                // Its next continuation/start check refreshes or releases the claim.
                 f.action = None;
-                release(mob.id());
             }
         }
         Some(Action::Charge(sequence, committed)) => {
@@ -1778,6 +1806,30 @@ mod tests {
     }
 
     #[test]
+    fn melee_continuation_refreshes_claim_and_checks_range_before_impact() {
+        let attacker = -111;
+        let target = -112;
+        let other = -113;
+        assert!(claim(attacker, target, 0));
+        assert!(continue_melee(Member::Latcher, true, || claim(
+            attacker, target, 79
+        )));
+        assert!(!claim(other, target, 80));
+        assert!(!continue_melee(Member::Whettled, false, || panic!(
+            "out-of-range claw must not refresh a reservation"
+        )));
+        assert!(!continue_melee(Member::Whettled, true, || claim(
+            other, target, 81
+        )));
+        assert!(continue_melee(Member::Winged, false, || panic!(
+            "active pull does not re-claim"
+        )));
+        release(attacker);
+        assert!(claim(other, target, 82));
+        release(other);
+    }
+
+    #[test]
     fn encounter_return_uses_three_dimensional_leash_and_inner_orbit() {
         let center = [100.5, 60.5, -10.5];
         assert!(!needs_return(add(center, [20.0, 0.0, 0.0]), center));
@@ -1840,10 +1892,27 @@ mod tests {
         with_fight(attacker, |f| {
             assert!(f.target.is_none() && f.action.is_none() && f.retreat.is_none());
             assert!(f.orbit_point.is_none());
-            assert_eq!(f.next_charge, 56);
+            assert_eq!(f.charge_cooldown, 55);
         });
         release(other);
         forget(attacker);
+    }
+
+    #[test]
+    fn horn_cooldown_only_advances_in_open_attack_window() {
+        let mut fight = Fight {
+            action: Some(Action::Charge(0, None)),
+            ..Fight::default()
+        };
+        cancel_action(&mut fight, 100);
+        for _ in 0..100 {
+            assert!(!charge_ready(&mut fight.charge_cooldown, false));
+        }
+        assert_eq!(fight.charge_cooldown, 55);
+        for _ in 0..55 {
+            assert!(!charge_ready(&mut fight.charge_cooldown, true));
+        }
+        assert!(charge_ready(&mut fight.charge_cooldown, true));
     }
 
     #[test]
