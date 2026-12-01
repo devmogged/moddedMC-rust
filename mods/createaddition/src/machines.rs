@@ -14,6 +14,7 @@ use moddedmc_api::{
     content::{self, Block, BlockUpdate, Content, ContentEvent, Placement, ShapeBox, State, World},
     services::create_fluid_pumps::{self, Pumps},
     services::create_kinetics::{self, Drive, Kinetics},
+    services::stationary_energy::{self, BOTH, EXTRACT, RECEIVE, StationaryEnergy},
 };
 
 use crate::{
@@ -456,6 +457,7 @@ static CONTENT: OnceLock<Content> = OnceLock::new();
 static COMMANDS: OnceLock<Commands> = OnceLock::new();
 static KINETICS: OnceLock<Kinetics> = OnceLock::new();
 static PUMPS: OnceLock<Pumps> = OnceLock::new();
+static STATIONARY: OnceLock<StationaryEnergy> = OnceLock::new();
 static BEARINGS: OnceLock<moddedmc_api::services::create_bearings::Bearings> = OnceLock::new();
 static STATES: OnceLock<HashMap<u32, Kind>> = OnceLock::new();
 static WORLDS: Mutex<Option<HashMap<usize, Machines>>> = Mutex::new(None);
@@ -466,6 +468,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     let _ = CONTENT.set(api);
     let _ = KINETICS.set(create_kinetics::require()?);
     let _ = PUMPS.set(create_fluid_pumps::require()?);
+    let _ = STATIONARY.set(stationary_energy::require()?);
     let _ = BEARINGS.set(moddedmc_api::services::create_bearings::require()?);
     let _ = COMMANDS.set(commands::require()?);
     crate::rolling_runtime::require(api)?;
@@ -945,6 +948,24 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     crate::tesla::register(registry, placement)?;
     crate::barbed_wire::register(registry, placement)?;
     crate::liquid_burner::register(registry)?;
+    for block in [
+        MOTOR,
+        ALTERNATOR,
+        CREATIVE,
+        PUMP,
+        SERVO,
+        "createaddition:modular_accumulator",
+        "createaddition:portable_energy_interface",
+        "createaddition:tesla_coil",
+    ] {
+        if !STATIONARY
+            .get()
+            .unwrap()
+            .declare(block, energy_access, energy_transfer)
+        {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+    }
     content.on_tick(registry, tick)?;
     COMMANDS
         .get()
@@ -987,24 +1008,31 @@ const fn number(parent: Option<u32>, name: &str, min: i32, max: i32, tag: Option
 }
 
 fn flush(world: World<'_>, pos: Pos, machine: &mut Machine) {
+    flush_checked(world, pos, machine);
+}
+
+fn flush_checked(world: World<'_>, pos: Pos, machine: &mut Machine) -> bool {
     if !machine.dirty {
-        return;
+        return true;
     }
     let Some(snapshot) = world.entity_snapshot(pos) else {
-        return;
+        return false;
     };
     if snapshot.incarnation != machine.incarnation {
-        return;
+        return false;
     }
     let Ok(mut data) = fastnbt::from_bytes::<HashMap<String, Value>>(&snapshot.nbt) else {
-        return;
+        return false;
     };
     machine.save_fields(&mut data);
     let Ok(nbt) = fastnbt::to_bytes(&data) else {
-        return;
+        return false;
     };
     if world.compare_entity(pos, &snapshot, &nbt) {
         machine.dirty = false;
+        true
+    } else {
+        false
     }
 }
 
@@ -1404,27 +1432,111 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     crate::amulet::tick(world, tick);
 }
 
-// Stationary add-on FE adapter. Generic cross-mod FE remains a separate API
-// requirement. The callback never holds a wire lock while entering Create.
-pub(crate) fn connector_mode(world: World<'_>, pos: Pos) -> u8 {
+// All six faces expose the released leaf-machine energy capability.
+fn energy_access(world: World<'_>, pos: Pos, face: u8) -> u8 {
+    if face >= 6 {
+        return 0;
+    }
     if crate::portable_energy::is_interface(world, pos) {
-        return 1;
+        return BOTH;
     }
     if crate::tesla::is_coil(world, pos) {
-        return 2;
+        return RECEIVE;
     }
     if crate::accumulator::is_accumulator(world, pos) {
-        return 1;
+        return BOTH;
     }
     let mut ids = [content::UNLOADED_STATE];
     if !world.read(&[pos], &mut ids) {
         return 0;
     }
     match states().get(&ids[0]) {
-        Some(Kind::Creative | Kind::Alternator { .. }) => 1,
-        Some(Kind::Motor { .. } | Kind::Pump { .. } | Kind::Servo { .. }) => 2,
+        Some(Kind::Creative | Kind::Alternator { .. }) => EXTRACT,
+        Some(Kind::Motor { .. } | Kind::Pump { .. } | Kind::Servo { .. }) => RECEIVE,
         _ => 0,
     }
+}
+
+fn energy_transfer(
+    world: World<'_>,
+    pos: Pos,
+    face: u8,
+    amount: i64,
+    receive: bool,
+    simulate: bool,
+) -> i64 {
+    let needed = if receive { RECEIVE } else { EXTRACT };
+    if amount <= 0 || energy_access(world, pos, face) & needed == 0 {
+        return 0;
+    }
+    let amount = amount.min(i64::from(i32::MAX)) as i32;
+    i64::from(if receive {
+        connector_receive(world, pos, amount, simulate)
+    } else {
+        connector_extract(world, pos, amount, simulate)
+    })
+}
+
+pub(crate) fn connector_mode(world: World<'_>, pos: Pos, face: u8) -> u8 {
+    let access = STATIONARY.get().unwrap().access(world, pos, face);
+    if access & EXTRACT != 0 {
+        1
+    } else if access & RECEIVE != 0 {
+        2
+    } else {
+        0
+    }
+}
+
+pub(crate) fn endpoint_transfer(
+    world: World<'_>,
+    pos: Pos,
+    face: u8,
+    amount: i32,
+    receive: bool,
+    simulate: bool,
+) -> i32 {
+    STATIONARY
+        .get()
+        .unwrap()
+        .transfer(world, pos, face, i64::from(amount), receive, simulate) as i32
+}
+
+fn transfer_machine(world: World<'_>, pos: Pos, amount: i32, receive: bool, simulate: bool) -> i32 {
+    with_world(world, |machines| {
+        let Some(machine) = machines.by_pos.get_mut(&pos) else {
+            return 0;
+        };
+        if amount <= 0
+            || world.entity_snapshot(pos).is_none_or(|s| {
+                s.incarnation != machine.incarnation
+                    || states()
+                        .get(&s.state)
+                        .is_none_or(|kind| !kind.same_block(machine.kind))
+            })
+        {
+            return 0;
+        }
+        if machine.kind == Kind::Creative {
+            return if receive { 0 } else { amount };
+        }
+        let previous = machine.energy;
+        let dirty = machine.dirty;
+        let n = if receive {
+            machine.energy.receive(amount, simulate)
+        } else {
+            machine.energy.extract(amount, simulate)
+        };
+        if !simulate && n != 0 {
+            machine.dirty = true;
+            if !flush_checked(world, pos, machine) {
+                machine.energy = previous;
+                machine.dirty = dirty;
+                return 0;
+            }
+        }
+        n
+    })
 }
 
 pub(crate) fn connector_extract(world: World<'_>, pos: Pos, amount: i32, simulate: bool) -> i32 {
@@ -1434,27 +1546,7 @@ pub(crate) fn connector_extract(world: World<'_>, pos: Pos, amount: i32, simulat
     if crate::accumulator::is_accumulator(world, pos) {
         return crate::accumulator::transfer(world, pos, amount, false, simulate);
     }
-    with_world(world, |machines| {
-        let Some(machine) = machines.by_pos.get_mut(&pos) else {
-            return 0;
-        };
-        if world
-            .entity_snapshot(pos)
-            .is_none_or(|s| s.incarnation != machine.incarnation)
-        {
-            return 0;
-        }
-        let n = if machine.kind == Kind::Creative {
-            amount.max(0)
-        } else {
-            machine.energy.extract(amount, simulate)
-        };
-        if !simulate && n != 0 && machine.kind != Kind::Creative {
-            machine.dirty = true;
-            flush(world, pos, machine);
-        }
-        n
-    })
+    transfer_machine(world, pos, amount, false, simulate)
 }
 
 pub(crate) fn connector_receive(world: World<'_>, pos: Pos, amount: i32, simulate: bool) -> i32 {
@@ -1467,23 +1559,7 @@ pub(crate) fn connector_receive(world: World<'_>, pos: Pos, amount: i32, simulat
     if crate::accumulator::is_accumulator(world, pos) {
         return crate::accumulator::transfer(world, pos, amount, true, simulate);
     }
-    with_world(world, |machines| {
-        let Some(machine) = machines.by_pos.get_mut(&pos) else {
-            return 0;
-        };
-        if world
-            .entity_snapshot(pos)
-            .is_none_or(|s| s.incarnation != machine.incarnation)
-        {
-            return 0;
-        }
-        let n = machine.energy.receive(amount, simulate);
-        if !simulate && n != 0 {
-            machine.dirty = true;
-            flush(world, pos, machine);
-        }
-        n
-    })
+    transfer_machine(world, pos, amount, true, simulate)
 }
 
 pub fn command(tag: u64, command: Command<'_>) -> i32 {
