@@ -316,6 +316,13 @@ from the exact release archive. Actual item pickup unlocks all 25 and the
 unlocks survive restart. The ComputerCraft-only adapter recipe and advancement
 remain conditional on that absent mod. See the release ledger.
 
+W1 charging/item configuration: released Tesla and miscellaneous settings
+now load at startup. Non-default scenarios verify 1800 FE capacitor capacity,
+10000 FE coil capacity, 4000 FE conversion, 750 FE discharge, disabled
+amulet/audio and eight-use handheld/deployer polishing with restart.
+Five default regressions pass. See the release ledger for artifact hashes,
+fixture corrections and remaining client/host dependencies. No added states.
+
 ### M2 preparation: New Age generator coil (logic only)
 
 - Source: New Age `1.2.0+mc1.21.1` NeoForge release, public 1.21.1 source `GeneratorCoilBlockEntity`, `RelativeBlockPos` and `ServerConfig` at `57f66eb`. The generator `tick()` bytecode was cross-checked using `javap -c -p` directly on the released jar, including the float multiplication before applying the double `suToEnergy` conversion.
