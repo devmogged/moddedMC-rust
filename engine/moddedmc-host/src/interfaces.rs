@@ -128,6 +128,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::PLAYER_ITEM_TRANSACTION, 1) => {
             ptr::from_ref(&crate::player_transactions::TRANSACTIONS).cast()
         }
+        (abi::ATOMIC_GIVE, 1) => ptr::from_ref(&crate::player_transactions::ATOMIC_GIVE).cast(),
         (abi::CONTAINERS, 1) => ptr::from_ref(&crate::containers::CONTAINERS).cast(),
         (abi::CONTAINER_CONVERSION, 1) => {
             ptr::from_ref(&crate::content::CONTAINER_CONVERSION).cast()

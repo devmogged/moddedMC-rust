@@ -2325,6 +2325,16 @@ pub struct PlayerItemTransactionV1 {
     ) -> bool,
 }
 
+pub const ATOMIC_GIVE: &str = "moddedmc:atomic_give";
+
+#[repr(C)]
+pub struct AtomicGiveV1 {
+    pub size: usize,
+    /// Insert the entire saved stack into a live player's inventory or fail
+    /// without changing slots or spawning an overflow drop.
+    pub give: unsafe extern "C" fn(WorldRef, EntityRef, Str) -> bool,
+}
+
 /// Active structure-set membership, independent of a dimension's enabled placements.
 pub const WORLDGEN_STRUCTURE_GROUPS: &str = "moddedmc:worldgen_structure_groups";
 
