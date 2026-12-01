@@ -210,6 +210,85 @@ fn distance_sq(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
 }
 
+const ALERT: &str = "alexsmobs:roadrunner_alert";
+
+// The released HurtByTargetGoal.setAlertOthers calls idle members of the same
+// species. Keep the pending alert separate from the feather/attack state.
+fn alert_others(world: World<'_>, mob: Entity<'_>, attacker: i32) {
+    let (Ok(entities), Ok(mobs), Ok(ai), Some(view), Some(now)) = (
+        entities::require(),
+        mobs::require(),
+        mob_ai::require(),
+        mob.view(),
+        world.game_time(),
+    ) else {
+        return;
+    };
+    let [x, y, z] = view.position;
+    entities.with_entity(world, attacker, |target| {
+        let Some(uuid) = mobs.uuid(target) else {
+            return;
+        };
+        let data = MobNbt::from([
+            ("Target".into(), fastnbt::Value::Int(attacker)),
+            (
+                "Uuid".into(),
+                fastnbt::Value::ByteArray(fastnbt::ByteArray::new(
+                    uuid.into_iter().map(|b| b as i8).collect(),
+                )),
+            ),
+            ("Until".into(), fastnbt::Value::Long(now + 100)),
+        ]);
+        let Ok(bytes) = fastnbt::to_bytes(&data) else {
+            return;
+        };
+        for id in entities.entities_matching(
+            world,
+            [x - 10., y - 10., z - 10.],
+            [x + 11., y + 11., z + 11.],
+            mob.id(),
+            0,
+        ) {
+            if id == attacker {
+                continue;
+            }
+            entities.with_entity(world, id, |ally| {
+                if mobs.kind(ally) == Some(ROADRUNNER)
+                    && ally.flags() & entities::ENTITY_ALIVE != 0
+                    && ai.target(ally).is_none()
+                    && !mobs.allied(ally, target)
+                {
+                    ally.set_data(ALERT, &bytes);
+                }
+            });
+        }
+    });
+}
+
+fn alerted_target(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
+    use fastnbt::Value;
+    let data: MobNbt = fastnbt::from_bytes(&mob.data(ALERT)?).ok()?;
+    let (Some(Value::Int(id)), Some(Value::ByteArray(uuid)), Some(Value::Long(until))) =
+        (data.get("Target"), data.get("Uuid"), data.get("Until"))
+    else {
+        return None;
+    };
+    if world.game_time()? >= *until {
+        mob.set_data(ALERT, &[]);
+        return None;
+    }
+    let (entities, mobs) = (entities::require().ok()?, mobs::require().ok()?);
+    entities
+        .with_entity(world, *id, |target| {
+            let actual = mobs.uuid(target)?;
+            (actual.iter().map(|b| *b as i8).eq(uuid.iter().copied())
+                && target.is_attackable() == Some(true)
+                && !mobs.allied(mob, target))
+            .then_some(*id)
+        })
+        .flatten()
+}
+
 #[derive(Clone, Copy, Default)]
 struct TargetSearch {
     prey: bool,
@@ -759,14 +838,20 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase == goal_phase::CAN_START {
         // Java's NearestAttackableTargetGoal reduces its configured delay by half
         // because the selector evaluates new goals every other tick.
+        let direct = ai
+            .last_hurt_by(mob)
+            .filter(|(_, hit)| mob.age().is_some_and(|age| age.saturating_sub(*hit) < 100))
+            .map(|(id, _)| id);
+        let alert = if kind == ROADRUNNER {
+            alerted_target(world, mob)
+        } else {
+            None
+        };
         let search = TargetSearch {
             prey: random(if kind == ROADRUNNER { 28 } else { 8 }) == 0,
             jerboa: kind == RATTLESNAKE && random(8) == 0,
             player: kind == RATTLESNAKE && random(2) == 0,
-            retaliator: ai
-                .last_hurt_by(mob)
-                .filter(|(_, hit)| mob.age().is_some_and(|age| age.saturating_sub(*hit) < 100))
-                .map(|(id, _)| id),
+            retaliator: direct.or(alert),
         };
         if !search.prey && !search.jerboa && !search.player && search.retaliator.is_none() {
             return false;
@@ -778,6 +863,14 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         // ungated search cannot change which target won.
         state.pending_target = Some(target);
         state.short_target = priority == 4;
+        if kind == ROADRUNNER && priority == 2 {
+            if direct == Some(target) {
+                alert_others(world, mob, target);
+            }
+            if alert == Some(target) {
+                mob.set_data(ALERT, &[]);
+            }
+        }
         mobs.set_state(mob, &state.encode());
         return true;
     }

@@ -1,0 +1,32 @@
+# The struck road alerts an idle member; only that second road can damage the attacker.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+wait 3
+cmd fill 1017 104 1017 1033 104 1033 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1017 105 1017 1033 110 1033 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd alexsmobs roadrunner 1025 105 1027
+await 15 Roadrunner spawned:
+cmd tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:roadrunner"}}},limit=1] add hit_road
+cmd alexsmobs roadrunner 1028 105 1027
+await 15 Roadrunner spawned:
+cmd tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:roadrunner"}}},tag=!hit_road,limit=1] add ally_road
+cmd data merge entity @e[tag=ally_road,limit=1] {NoAI:1b}
+cmd summon minecraft:pig 1025.5 105 1028.5 {NoAI:1b,Tags:["attacker"]}
+cmd damage @e[tag=hit_road,limit=1] 1 minecraft:mob_attack by @e[tag=attacker,limit=1]
+await 15 Applied 1 damage to Chicken
+await-cmd 5 following entity data: .*Target:.* && data get entity @e[tag=ally_road,limit=1] data."alexsmobs:roadrunner_alert"
+cmd kill @e[tag=hit_road,limit=1]
+cmd data merge entity @e[tag=attacker,limit=1] {Health:10.0f}
+cmd data merge entity @e[tag=ally_road,limit=1] {NoAI:0b}
+await-cmd 10 following entity data: [2468](?:\.0)?f && data get entity @e[tag=attacker,limit=1] Health
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop
