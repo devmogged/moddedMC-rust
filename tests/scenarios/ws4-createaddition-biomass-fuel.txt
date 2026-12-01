@@ -1,0 +1,35 @@
+# Released pellet fuel component and cake-base smoking in native cooking blocks.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2330.5 101 2330.5
+await-cmd 30 Test passed && execute if loaded 2325 99 2325 if loaded 2335 106 2335
+cmd fill 2325 100 2325 2335 106 2335 minecraft:air
+cmd fill 2325 99 2325 2335 99 2335 minecraft:stone
+cmd setblock 2330 100 2332 minecraft:furnace
+cmd setblock 2332 100 2332 minecraft:smoker
+cmd item replace block 2330 100 2332 container.0 with minecraft:raw_iron 3
+cmd item replace block 2332 100 2332 container.0 with createaddition:cake_base 3
+cmd item replace block 2330 100 2332 container.1 with createaddition:biomass_pellet 1
+cmd item replace block 2332 100 2332 container.1 with createaddition:biomass_pellet 1
+await-cmd 8 block data: 6400s?$ && data get block 2330 100 2332 lit_total_time
+await-cmd 8 block data: 3200s?$ && data get block 2332 100 2332 lit_total_time
+await-cmd 12 block data: "createaddition:cake_base_baked"$ && data get block 2332 100 2332 Items[{Slot:2b}].id
+await-cmd 12 block data: "minecraft:iron_ingot"$ && data get block 2330 100 2332 Items[{Slot:2b}].id
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 2330.5 101 2330.5
+await-cmd 30 block data: 3$ && data get block 2330 100 2332 Items[{Slot:2b}].count
+await-cmd 10 block data: 3$ && data get block 2332 100 2332 Items[{Slot:2b}].count
+await-cmd 5 block data: 6400s?$ && data get block 2330 100 2332 lit_total_time
+await-cmd 5 block data: 3200s?$ && data get block 2332 100 2332 lit_total_time
+await-cmd 5 Found no elements matching Items && data get block 2330 100 2332 Items[{Slot:1b}]
+await-cmd 5 Found no elements matching Items && data get block 2332 100 2332 Items[{Slot:1b}]
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop

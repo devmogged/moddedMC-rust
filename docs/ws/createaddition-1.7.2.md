@@ -378,3 +378,18 @@ port 25610, seed 20261126. Base da04d967 package SHA-256: Additions
 `ad969a98814ab95e80bc03e428dca57709bd12d863927987128727f0cdfe6f2d`, Create
 `0c1cd341df66fc33a56f9de0ba97dfcf08ab5eea6a071f57022e843d67aa281a`.
 Other contraption kinds, exact client extension and crash atomicity remain open.
+
+Full-package polishing and fuel checkpoint: `ws4-createaddition-deployer-polishing.txt`
+passed diamond-grit sandpaper wear 1022 -> 1023 -> broken on use 1024,
+two actual polished rose quartz outputs, restart and rejection after break.
+The original handheld scenario also passed with full Create and Additions
+registrations. `ws4-createaddition-biomass-fuel.txt` passed native furnace
+6400 burn ticks and smoker 3200 burn ticks, three iron ingots and three
+released baked cake bases after restart, with a single pellet consumed in each.
+Logs `run/additions-deployer-polish-v1/scenario.log`,
+`run/additions-handheld-full-v1/scenario.log`,
+`run/additions-biomass-fuel-v1/scenario.log`; shared engine ef6410af9d14,
+port 25610, seed 20261126, base da04d967. Additions SHA-256
+`0e2fdd1aa82add4d7e19da290b5b719650cd220f2ac9cd8030f1ec9ee6b58921`;
+Create SHA-256 `0c1cd341df66fc33a56f9de0ba97dfcf08ab5eea6a071f57022e843d67aa281a`.
+Biomass block fuel and actual cake consumption still require shared host hooks.

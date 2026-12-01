@@ -209,6 +209,11 @@ release, the actual copper network delivers 30,000 FE, with zero residual
 buffers. Fresh/restart/disassembly preserves all energy and capacity. See
 release ledger for the fixture and artifacts. No runtime changes in this test.
 
+W1 full-package polishing and fuel acceptance: handheld and deployer diamond
+grit sandpaper pass their 1024-use limit across restart; the native furnace
+and smoker consume a pellet at 6400/3200 burn ticks and finish the released
+cake-base smoking recipe across restart. See release ledger for logs/hashes.
+
 ### M2 preparation: New Age generator coil (logic only)
 
 - Source: New Age `1.2.0+mc1.21.1` NeoForge release, public 1.21.1 source `GeneratorCoilBlockEntity`, `RelativeBlockPos` and `ServerConfig` at `57f66eb`. The generator `tick()` bytecode was cross-checked using `javap -c -p` directly on the released jar, including the float multiplication before applying the double `suToEnergy` conversion.
