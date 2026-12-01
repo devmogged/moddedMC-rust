@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use super::{bytes, digest, put_bytes};
 
+pub mod block;
 pub mod player;
 
 const MAX_PARTICIPANTS: usize = 16;
