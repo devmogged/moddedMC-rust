@@ -270,6 +270,9 @@ struct Port {
     failed_last_export: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     target: Option<ChainTarget>,
+    /// Persistent identity, independent of the host's live entity incarnation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mail_id: Option<[i32; 4]>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(super) struct ChainTarget {
@@ -289,6 +292,7 @@ impl Default for Port {
             inventory: Inventory::default(),
             failed_last_export: false,
             target: None,
+            mail_id: None,
         }
     }
 }
@@ -298,6 +302,38 @@ fn valid_box(item: &Value) -> bool {
         && package::contents(item).is_some()
 }
 impl Port {
+    fn station_target(&self, position: Pos) -> Option<Pos> {
+        let target = self.target.as_ref()?;
+        if target.kind != "create:train_station" {
+            return None;
+        }
+        let [x, y, z] = <[i32; 3]>::try_from(target.relative_pos.as_ref()).ok()?;
+        let station = Pos {
+            x: position.x.checked_add(x)?,
+            y: position.y.checked_add(y)?,
+            z: position.z.checked_add(z)?,
+        };
+        station_in_range(position, station).then_some(station)
+    }
+
+    fn exchange_mail(&self, cargo: &mut crate::contraption::Blocks) -> Option<Self> {
+        let mut updated = self.clone();
+        let mut slots = updated.slots()?;
+        for slot in &mut slots {
+            if slot
+                .as_ref()
+                .is_some_and(|item| !updated.inbound(item) && cargo.insert_mail(item))
+            {
+                *slot = None;
+            }
+        }
+        if !updated.update(slots) {
+            return None;
+        }
+        cargo.unload_mail(|item| updated.insert(item.clone(), true));
+        Some(updated)
+    }
+
     fn slots(&self) -> Option<Vec<Option<Value>>> {
         if self.inventory.size != SLOTS as i32 {
             return None;
@@ -389,11 +425,18 @@ impl Port {
         Some(item)
     }
 }
-fn snapshot(world: World<'_>, pos: Pos) -> Option<(EntitySnapshot, Port)> {
+fn raw_snapshot(world: World<'_>, pos: Pos) -> Option<(EntitySnapshot, Port)> {
     let before = world.entity_snapshot(pos)?;
     state(before.state)?;
     let port: Port = fastnbt::from_bytes(&before.nbt).ok()?;
     port.slots()?;
+    Some((before, port))
+}
+fn snapshot(world: World<'_>, pos: Pos) -> Option<(EntitySnapshot, Port)> {
+    let (before, port) = raw_snapshot(world, pos)?;
+    if port.station_target(pos).is_some() && !mail_access(world, pos) {
+        return None;
+    }
     Some((before, port))
 }
 fn replacement(before: &EntitySnapshot, port: &Port) -> Option<Vec<u8>> {
@@ -405,6 +448,16 @@ fn replacement(before: &EntitySnapshot, port: &Port) -> Option<Vec<u8>> {
     (bytes.len() <= 60_000).then_some(bytes)
 }
 fn mutate(world: World<'_>, pos: Pos, before: &EntitySnapshot, port: &Port) -> bool {
+    mutate_with(world, pos, before, port, false)
+}
+
+fn mutate_with(
+    world: World<'_>,
+    pos: Pos,
+    before: &EntitySnapshot,
+    port: &Port,
+    reconcile: bool,
+) -> bool {
     let (Some(menus), Some(kind), Some(slots), Some(bytes)) = (
         MENUS.get(),
         KIND.get(),
@@ -414,7 +467,11 @@ fn mutate(world: World<'_>, pos: Pos, before: &EntitySnapshot, port: &Port) -> b
         return false;
     };
     menus.mutate(world, *kind, before.incarnation, &ACCESS, &slots, || {
-        world.compare_entity(pos, before, &bytes)
+        if reconcile {
+            world.compare_entity(pos, before, &bytes)
+        } else {
+            compare_port(world, pos, before, port, &bytes)
+        }
     })
 }
 pub(crate) fn receive_item(offer: &Offer<'_>) -> Option<u32> {
@@ -579,6 +636,7 @@ pub(crate) fn player_placed(
         connection: None,
         flipped: false,
     });
+    port.mail_id = Some(crate::logistics_stock::uuid());
     let _ = mutate(world, pos, &before, &port);
 }
 
@@ -796,7 +854,7 @@ fn changed(mut event: ManagedChange<'_>) {
     let Some(bytes) = replacement(&before, &port) else {
         return;
     };
-    event.commit_external(|| world.compare_entity(pos, &before, &bytes));
+    event.commit_external(|| compare_port(world, pos, &before, &port, &bytes));
 }
 pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     let s = state(ctx.state)?;
@@ -949,22 +1007,21 @@ pub(super) fn receive_from_chain(world: World<'_>, pos: Pos, item: &Value) -> bo
 }
 
 fn targets_station(port: &Port, position: Pos, station: Pos) -> bool {
-    port.target.as_ref().is_some_and(|target| {
-        target.kind == "create:train_station"
-            && target.relative_pos.as_ref() == crate::logistics_chain::difference(position, station)
-            && station_in_range(position, station)
-    })
+    port.station_target(position) == Some(station)
 }
 
-pub(crate) fn station_ports(world: World<'_>, station: Pos) -> Vec<Pos> {
-    let positions = LOADED
+fn loaded_positions(world: World<'_>) -> Vec<Pos> {
+    LOADED
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
         .and_then(|loaded| loaded.get(&world.id()))
         .map(|positions| positions.iter().copied().collect::<Vec<_>>())
-        .unwrap_or_default();
-    let mut ports: Vec<_> = positions
+        .unwrap_or_default()
+}
+
+pub(crate) fn station_ports(world: World<'_>, station: Pos) -> Vec<Pos> {
+    let mut ports: Vec<_> = loaded_positions(world)
         .into_iter()
         .filter(|&position| {
             station_in_range(position, station)
@@ -976,6 +1033,317 @@ pub(crate) fn station_ports(world: World<'_>, station: Pos) -> Vec<Pos> {
         .collect();
     ports.sort_by_key(|p| (p.x, p.y, p.z));
     ports
+}
+
+/// The station save owns the offline inventory while the Postbox is unloaded.
+/// `previous` is the exact still-saved chunk inventory, not another available
+/// copy of its contents. Keep it until the loaded block has accepted `current`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct OfflineMail {
+    pub(crate) dimension: String,
+    pub(crate) position: [i32; 3],
+    pub(crate) station: [i32; 3],
+    current: Port,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    previous: Option<Port>,
+}
+
+fn coordinates(p: Pos) -> [i32; 3] {
+    [p.x, p.y, p.z]
+}
+
+fn from_coordinates([x, y, z]: [i32; 3]) -> Pos {
+    Pos { x, y, z }
+}
+
+impl OfflineMail {
+    fn observed(world: World<'_>, position: Pos, port: &Port) -> Option<Self> {
+        port.mail_id?;
+        Some(Self {
+            dimension: world.dimension_id()?.into(),
+            position: coordinates(position),
+            station: coordinates(port.station_target(position)?),
+            current: port.clone(),
+            previous: None,
+        })
+    }
+
+    pub(crate) fn position(&self) -> Pos {
+        from_coordinates(self.position)
+    }
+
+    pub(crate) fn pending(&self) -> bool {
+        self.previous.is_some()
+    }
+
+    pub(crate) fn package_count(&self) -> usize {
+        self.current.inventory.items.len()
+    }
+
+    fn accepts_preimage(&self, live: &Port) -> bool {
+        self.current.mail_id.is_some()
+            && live.mail_id == self.current.mail_id
+            && (live == &self.current || self.previous.as_ref() == Some(live))
+    }
+
+    pub(crate) fn exchange(&mut self, cargo: &mut crate::contraption::Blocks) -> bool {
+        if self.current.mail_id.is_none() {
+            return false;
+        }
+        let Some(next) = self.current.exchange_mail(cargo) else {
+            return false;
+        };
+        if next == self.current || !fastnbt::to_bytes(&next).is_ok_and(|b| b.len() <= 58_000) {
+            return false;
+        }
+        if self.previous.is_none() {
+            self.previous = Some(self.current.clone());
+        }
+        self.current = next;
+        true
+    }
+}
+
+#[derive(Default)]
+struct MailCache {
+    initialized: bool,
+    pending: HashMap<Pos, OfflineMail>,
+    // Every successful live mutation is captured before its chunk can unload.
+    dirty: HashMap<Pos, Option<OfflineMail>>,
+}
+static MAIL: Mutex<Option<HashMap<usize, MailCache>>> = Mutex::new(None);
+
+fn with_mail<T>(world: World<'_>, f: impl FnOnce(&mut MailCache) -> T) -> T {
+    let mut cache = MAIL.lock().unwrap_or_else(PoisonError::into_inner);
+    f(cache
+        .get_or_insert_with(HashMap::new)
+        .entry(world.id())
+        .or_default())
+}
+
+fn mail_access(world: World<'_>, pos: Pos) -> bool {
+    with_mail(world, |cache| {
+        cache.initialized && !cache.pending.contains_key(&pos)
+    })
+}
+
+fn compare_port(
+    world: World<'_>,
+    pos: Pos,
+    before: &EntitySnapshot,
+    port: &Port,
+    bytes: &[u8],
+) -> bool {
+    if port.station_target(pos).is_none() {
+        return world.compare_entity(pos, before, bytes);
+    }
+    with_mail(world, |cache| {
+        if !cache.initialized || cache.pending.contains_key(&pos) {
+            return false;
+        }
+        if !world.compare_entity(pos, before, bytes) {
+            return false;
+        }
+        if let Some(record) = OfflineMail::observed(world, pos, port) {
+            cache.dirty.insert(pos, Some(record));
+        }
+        true
+    })
+}
+
+fn mail_on_break(world: World<'_>, pos: Pos, data: Port) -> Option<Port> {
+    if data.station_target(pos).is_none() {
+        return Some(data);
+    }
+    // The first content tick normally initializes the index before interaction.
+    // A break before that tick still has to honor a saved pending exchange.
+    let persisted = (!with_mail(world, |cache| cache.initialized))
+        .then(|| crate::trains::station::pending_mail_at(world, pos))
+        .flatten();
+    with_mail(world, |cache| {
+        let pending = cache.pending.get(&pos).or(persisted.as_ref());
+        let output = match pending {
+            Some(record) if record.current.mail_id == data.mail_id => {
+                if !record.accepts_preimage(&data) {
+                    moddedmc_api::warn("Postbox offline mail preimage changed before break");
+                    return None;
+                }
+                record.current.clone()
+            }
+            Some(_) => return Some(data),
+            None => data,
+        };
+        cache.dirty.insert(pos, None);
+        Some(output)
+    })
+}
+
+pub(crate) fn mail_needs_sync(world: World<'_>, time: u64, events: &[ContentEvent]) -> bool {
+    with_mail(world, |cache| !cache.initialized || !cache.dirty.is_empty())
+        || events.iter().any(|event| {
+            state(event.previous).is_some_and(|s| s.block != FROG)
+                || state(event.state).is_some_and(|s| s.block != FROG)
+        })
+        || (time.is_multiple_of(20) && !loaded_positions(world).is_empty())
+}
+
+pub(crate) struct MailSync {
+    dirty: HashMap<Pos, Option<OfflineMail>>,
+    pub(crate) changed: bool,
+}
+
+fn set_record(
+    records: &mut Vec<OfflineMail>,
+    dimension: &str,
+    pos: Pos,
+    record: Option<OfflineMail>,
+) {
+    let old = records
+        .iter()
+        .position(|old| old.dimension == dimension && old.position == coordinates(pos));
+    match (old, record) {
+        (Some(index), Some(record)) => records[index] = record,
+        (Some(index), None) => {
+            records.remove(index);
+        }
+        (None, Some(record)) => records.push(record),
+        (None, None) => {}
+    }
+}
+
+pub(crate) fn reconcile_mail(
+    world: World<'_>,
+    dimension: &str,
+    records: &mut Vec<OfflineMail>,
+    station_exists: impl Fn(Pos) -> bool,
+) -> MailSync {
+    let before = records.clone();
+    let dirty = with_mail(world, |cache| {
+        cache.pending = records
+            .iter()
+            .filter(|record| record.dimension == dimension && record.pending())
+            .map(|record| (record.position(), record.clone()))
+            .collect();
+        cache.initialized = true;
+        cache.dirty.clone()
+    });
+    for (&pos, record) in &dirty {
+        let record = record
+            .clone()
+            .filter(|record| station_exists(from_coordinates(record.station)));
+        set_record(records, dimension, pos, record);
+    }
+    let mut loaded = loaded_positions(world);
+    loaded.extend(
+        records
+            .iter()
+            .filter(|record| record.dimension == dimension)
+            .map(OfflineMail::position),
+    );
+    loaded.sort_by_key(|p| (p.x, p.y, p.z));
+    loaded.dedup();
+    for position in loaded {
+        if read(world, position) == moddedmc_api::content::UNLOADED_STATE {
+            continue;
+        }
+        let pending = records
+            .iter()
+            .find(|record| {
+                record.dimension == dimension && record.position() == position && record.pending()
+            })
+            .cloned();
+        let Some((snapshot, mut live)) = raw_snapshot(world, position)
+            .filter(|(before, _)| state(before.state).is_some_and(|s| s.block != FROG))
+        else {
+            if pending.is_none() {
+                set_record(records, dimension, position, None);
+            }
+            continue;
+        };
+        if let Some(pending) = pending {
+            if !pending.accepts_preimage(&live) {
+                // Keep the pending inventory and close the live port to access.
+                // A stale or replaced block is never treated as another copy.
+                continue;
+            }
+            if live != pending.current
+                && !mutate_with(world, position, &snapshot, &pending.current, true)
+            {
+                continue;
+            }
+            live = pending.current;
+        }
+        let Some(station) = live
+            .station_target(position)
+            .filter(|station| station_exists(*station))
+        else {
+            set_record(records, dimension, position, None);
+            continue;
+        };
+        if live.mail_id.is_none() {
+            live.mail_id = Some(crate::logistics_stock::uuid());
+            if !mutate_with(world, position, &snapshot, &live, true) {
+                continue;
+            }
+        }
+        debug_assert_eq!(live.station_target(position), Some(station));
+        set_record(
+            records,
+            dimension,
+            position,
+            OfflineMail::observed(world, position, &live),
+        );
+    }
+    records.retain(|record| {
+        record.dimension != dimension
+            || record.pending()
+            || station_exists(from_coordinates(record.station))
+    });
+    MailSync {
+        dirty,
+        changed: *records != before,
+    }
+}
+
+pub(crate) fn acknowledge_mail(
+    world: World<'_>,
+    dimension: &str,
+    records: &[OfflineMail],
+    sync: MailSync,
+) {
+    with_mail(world, |cache| {
+        cache.pending = records
+            .iter()
+            .filter(|record| record.dimension == dimension && record.pending())
+            .map(|record| (record.position(), record.clone()))
+            .collect();
+        for (pos, record) in sync.dirty {
+            if cache.dirty.get(&pos) == Some(&record) {
+                cache.dirty.remove(&pos);
+            }
+        }
+    });
+}
+
+/// Publish both owners in one station save. A concurrent live mutation or a
+/// chunk loading during planning invalidates the draft before publication.
+pub(crate) fn commit_offline_mail(
+    world: World<'_>,
+    record: &OfflineMail,
+    persist: impl FnOnce() -> bool,
+) -> bool {
+    let pos = record.position();
+    with_mail(world, |cache| {
+        if !cache.initialized
+            || cache.dirty.contains_key(&pos)
+            || read(world, pos) != moddedmc_api::content::UNLOADED_STATE
+            || !persist()
+        {
+            return false;
+        }
+        cache.pending.insert(pos, record.clone());
+        true
+    })
 }
 
 pub(crate) struct MailExchange {
@@ -1001,7 +1369,7 @@ impl MailExchange {
 }
 
 /// Plan both directions against private drafts before touching either owner.
-/// Loaded ports only; offline buffers need a separate durable transfer protocol.
+/// Loaded ports use a block-entity compare; offline buffers use the station save.
 pub(crate) fn plan_mail(
     world: World<'_>,
     station: Pos,
@@ -1014,20 +1382,7 @@ pub(crate) fn plan_mail(
     {
         return None;
     }
-    let mut updated = original.clone();
-    let mut slots = updated.slots()?;
-    for slot in &mut slots {
-        if slot
-            .as_ref()
-            .is_some_and(|item| !updated.inbound(item) && cargo.insert_mail(item))
-        {
-            *slot = None;
-        }
-    }
-    if !updated.update(slots) {
-        return None;
-    }
-    cargo.unload_mail(|item| updated.insert(item.clone(), true));
+    let updated = original.exchange_mail(cargo)?;
     if updated == original || replacement(&before, &updated).is_none() {
         return None;
     }
@@ -1140,13 +1495,16 @@ pub(crate) fn replaced(world: World<'_>, event: &ContentEvent) {
     else {
         return;
     };
+    let pos = event.position;
+    let Some(data) = mail_on_break(world, pos, data) else {
+        return;
+    };
     let Some(stacks) = STACKS.get() else {
         return;
     };
     let Some(slots) = data.slots() else {
         return;
     };
-    let pos = event.position;
     for item in slots.into_iter().flatten() {
         if let Ok(bytes) = fastnbt::to_bytes(&item) {
             let _ = stacks.spawn(
@@ -1274,5 +1632,55 @@ mod tests {
         assert_eq!(port.extract(0, Some(&inbound)), Some(inbound));
         assert!(port.extract(0, None).is_none());
         assert_eq!(port.slots().unwrap()[1], Some(outbound));
+    }
+
+    #[test]
+    fn offline_mail_keeps_first_preimage_across_exchanges_and_restart() {
+        use crate::contraption::{Blocks, PaletteEntry};
+        let position = Pos { x: 0, y: 0, z: 0 };
+        let mut original = Port {
+            address_filter: "Local".into(),
+            mail_id: Some([1, 2, 3, 4]),
+            ..Port::default()
+        };
+        let outbound = box_item("Remote");
+        assert!(original.insert(outbound.clone(), false));
+        let mut record = OfflineMail {
+            dimension: "minecraft:overworld".into(),
+            position: [0; 3],
+            station: [1, 0, 0],
+            current: original.clone(),
+            previous: None,
+        };
+        let mut cargo = Blocks::default();
+        cargo
+            .push(
+                position,
+                PaletteEntry::parse("minecraft:chest"),
+                &mut HashMap::new(),
+            )
+            .nbt = Some(HashMap::new());
+        assert!(record.exchange(&mut cargo));
+        assert!(record.current.slots().unwrap().iter().all(Option::is_none));
+        let intermediate = record.current.clone();
+        let inbound = box_item("Local");
+        assert!(cargo.insert_mail(&inbound));
+        assert!(record.exchange(&mut cargo));
+        assert_eq!(record.current.slots().unwrap()[0], Some(inbound));
+        let encoded = fastnbt::to_bytes(&record).unwrap();
+        let restored: OfflineMail = fastnbt::from_bytes(&encoded).unwrap();
+        assert_eq!(record, restored);
+        assert_eq!(restored.previous, Some(original.clone()));
+        assert!(restored.accepts_preimage(&original));
+        assert!(restored.accepts_preimage(&restored.current));
+        assert!(!restored.accepts_preimage(&intermediate));
+        original.mail_id = Some([5, 6, 7, 8]);
+        assert!(!restored.accepts_preimage(&original));
+        let mut remaining = Vec::new();
+        cargo.unload_mail(|item| {
+            remaining.push(item.clone());
+            true
+        });
+        assert_eq!(remaining, vec![outbound]);
     }
 }

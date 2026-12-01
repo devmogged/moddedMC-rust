@@ -416,7 +416,7 @@ impl TrainRuntime {
                     .and_then(|dock| self.stations.get(dock))
                     .copied()
                 && state_at(world, position)
-                    .is_some_and(|state| station::is_station_state(content, state))
+                    .is_none_or(|state| station::is_station_state(content, state))
             {
                 station::transfer_mail(world, train, position);
             }
