@@ -1,0 +1,40 @@
+# A backing record can change behind an open native view. The callback must
+# reject the stale exact preimage without giving the viewer anything.
+mods target/fixtures/abi_inventory_menu.dll
+start
+expect abi_inventory_menu ready
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode survival tester
+bot cmd abi_menu_preimage
+wait 0.5
+bot expect slot 0 minecraft:diamond 7
+await expect inventory ok slot 0 diamond 7
+botstart witness
+await 15 \[bot\] joined as witness
+bot cmd abi_menu_probe_stale
+await abi_preimage stale backing change=true
+botselect tester
+bot inventory-click 0 shift-left
+await abi_preimage mismatch
+wait 0.5
+bot expect slot 0 minecraft:diamond 7
+await expect inventory ok slot 0 diamond 7
+bot inventory-close
+wait 0.5
+bot cmd abi_menu_probe_items
+await abi_preimage recovered exact=0 other=0
+bot cmd abi_menu_preimage
+wait 0.5
+bot expect slot 0 minecraft:diamond 5
+await expect inventory ok slot 0 diamond 5
+bot inventory-click 0 shift-left
+await abi_preimage id=6 before=5 after=0 passed=true
+bot inventory-close
+wait 0.5
+bot cmd abi_menu_probe_items
+await abi_preimage recovered exact=5 other=0
+bot quit
+botselect witness
+bot quit
+stop

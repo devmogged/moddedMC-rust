@@ -251,6 +251,11 @@ impl Mod for Fixture {
         registry.add_command("abi_menu_preimage", "Open legacy preimage fixture", 6)?;
         registry.add_command("abi_menu_probe_fence", "Probe a pending archive write", 8)?;
         registry.add_command(
+            "abi_menu_probe_stale",
+            "Change the backing record behind a view",
+            10,
+        )?;
+        registry.add_command(
             "abi_menu_probe_items",
             "Count exact recovered diamond components",
             9,
@@ -336,6 +341,33 @@ impl Mod for Fixture {
                 moddedmc_api::info(&format!("abi_preimage recovered exact={exact} other={other}"));
                 true
             }) == Some(true));
+        }
+        if tag == 10 {
+            return i32::from(
+                player.with_entity_context(|world, _| {
+                    use fastnbt::Value;
+                    let Some(key) = preimage_key(6) else {
+                        return false;
+                    };
+                    let Some(record) = preimage_record(&world, 6) else {
+                        return false;
+                    };
+                    let Ok(Value::Compound(mut stack)) = fastnbt::from_bytes::<Value>(&record)
+                    else {
+                        return false;
+                    };
+                    stack.insert("count".to_owned(), Value::Int(5));
+                    let Ok(bytes) = fastnbt::to_bytes(&Value::Compound(stack)) else {
+                        return false;
+                    };
+                    let Ok(save) = saved_data::require() else {
+                        return false;
+                    };
+                    let committed = save.commit(&world, key, &bytes) == Some(true);
+                    moddedmc_api::info(&format!("abi_preimage stale backing change={committed}"));
+                    committed
+                }) == Some(true),
+            );
         }
         if (6..=7).contains(&tag) {
             let access = [Access {
