@@ -223,6 +223,12 @@ cleanup, one block and exactly one filled spool or four copper wires, and
 survival/creative relay pickup. No new states. Inventory compare is guarded;
 cross-entity changes and subsequent loot insertion are not crash-atomic.
 
+W1 rolling transport: direct belt input now uses the released rolling mill's
+recipe and inventory rules, sharing the existing native hopper path. A fresh
+and restarted full-package scenario conserved five copper ingots as ten rods
+in the output barrel and rejected a stick. No additional block states; see
+the release ledger for artifact hashes and remaining automation checks.
+
 ### M2 preparation: New Age generator coil (logic only)
 
 - Source: New Age `1.2.0+mc1.21.1` NeoForge release, public 1.21.1 source `GeneratorCoilBlockEntity`, `RelativeBlockPos` and `ServerConfig` at `57f66eb`. The generator `tick()` bytecode was cross-checked using `javap -c -p` directly on the released jar, including the float multiplication before applying the double `suToEnergy` conversion.

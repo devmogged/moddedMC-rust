@@ -9,7 +9,7 @@ use std::{
 
 use fastnbt::Value;
 use moddedmc_api::{
-    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
     content::{
         self, Block, Content, ContentEvent, EntitySnapshot, Place, Placement, ShapeBox, State,
         World,
@@ -18,6 +18,7 @@ use moddedmc_api::{
     interaction::{self, BlockUseResult, Interaction, InteractionExtension, UseBlock},
     item_input::{self, ItemInput, Offer, Take},
     resources::{self, Resources},
+    services,
     services::create_kinetics::{Drive, Kinetics},
     stacks::{self, ItemStacks},
     tags::{self, Tags},
@@ -38,6 +39,15 @@ static INTERACTION: OnceLock<Interaction> = OnceLock::new();
 static INPUT: OnceLock<ItemInput> = OnceLock::new();
 static RESOURCES: OnceLock<Resources> = OnceLock::new();
 static TAGS: OnceLock<Tags> = OnceLock::new();
+// Create's direct transport service accepts a pure NBT proposal. Its caller
+// commits the destination snapshot before debiting the transported stack.
+type DirectOffer = unsafe extern "C" fn(abi::Str, abi::Str, u8, abi::Sink) -> u32;
+#[repr(C)]
+struct DirectInput {
+    size: usize,
+    declare: unsafe extern "C" fn(abi::Str, DirectOffer) -> bool,
+}
+static DIRECT_INPUT: OnceLock<&'static DirectInput> = OnceLock::new();
 static STATES: OnceLock<[u32; 4]> = OnceLock::new();
 // (incarnation, facing, registered, restore pending). Failed registration
 // must be retried even if no new block event arrives.
@@ -60,6 +70,8 @@ pub fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     let _ = INPUT.set(input);
     let _ = RESOURCES.set(resources::require()?);
     let _ = TAGS.set(tags::require()?);
+    // SAFETY: the name and version identify Create's immutable C table.
+    let _ = DIRECT_INPUT.set(unsafe { services::require("create:direct_item_input", 1)? });
     Ok(())
 }
 
@@ -160,6 +172,16 @@ pub fn register(registry: &mut Registry<'_>, place: Place) -> Result<(), Registr
         .on_use_block(registry, use_block)?;
     let input = INPUT.get().ok_or(RegistrationError::InvalidDefinition)?;
     input.register(registry, &[ID], offer)?;
+    let direct = DIRECT_INPUT
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?;
+    for face in FACES {
+        let selector = format!("{ID}[facing={face}]");
+        // SAFETY: the selector is borrowed synchronously and the callback is static.
+        if !unsafe { (direct.declare)(abi::Str::from(selector.as_str()), direct_offer) } {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+    }
     input.register_output(registry, ID, OUTPUT_SLOTS as u32, take)
 }
 
@@ -536,6 +558,42 @@ fn offer(args: Offer<'_>) -> u32 {
     }
 }
 
+fn propose_input(saved: &[u8], item: &Value, book: &Book, limit: i32) -> Option<(u32, Vec<u8>)> {
+    let mut data = fastnbt::from_bytes::<Compound>(saved).ok()?;
+    let mut mill = Mill::load(&data);
+    let accepted = mill.insert(item, limit, book);
+    if accepted <= 0 {
+        return None;
+    }
+    mill.save(&mut data);
+    Some((accepted as u32, fastnbt::to_bytes(&data).ok()?))
+}
+
+unsafe extern "C" fn direct_offer(
+    saved: abi::Str,
+    item: abi::Str,
+    face: u8,
+    out: abi::Sink,
+) -> u32 {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if face >= 6 {
+            return 0;
+        }
+        // SAFETY: the caller borrows both byte strings for this synchronous call.
+        let (saved, item) = unsafe { (saved.bytes(), item.bytes()) };
+        let (Some(book), Ok(item)) = (current(), fastnbt::from_bytes::<Value>(item)) else {
+            return 0;
+        };
+        let Some((accepted, next)) = propose_input(saved, &item, &book, max_count(&item)) else {
+            return 0;
+        };
+        // SAFETY: Create owns the sink and copies the proposed NBT before returning.
+        unsafe { (out.put)(out.ctx, 0, abi::Str::new(&next)) };
+        accepted
+    }))
+    .unwrap_or(0)
+}
+
 fn take(args: Take<'_>) -> Option<Vec<u8>> {
     let expected = args
         .expected
@@ -870,5 +928,29 @@ mod tests {
         let before = mill.clone();
         assert!(!mill.tick(256.0, &book));
         assert_eq!(before, mill);
+    }
+
+    #[test]
+    fn direct_transport_proposal_preserves_saved_fields_and_partial_remainder() {
+        let book = book();
+        let mut mill = Mill::default();
+        mill.insert(&item("minecraft:copper_ingot", 63), 64, &book);
+        let mut data = Compound::from([("CreateKinetics".into(), Value::Int(123))]);
+        mill.save(&mut data);
+        let saved = fastnbt::to_bytes(&data).unwrap();
+        let (accepted, next) =
+            propose_input(&saved, &item("minecraft:copper_ingot", 3), &book, 64).unwrap();
+        assert_eq!(accepted, 1);
+        let next: Compound = fastnbt::from_bytes(&next).unwrap();
+        assert_eq!(next["CreateKinetics"], Value::Int(123));
+        assert_eq!(
+            Mill::load(&next).input,
+            Some(item("minecraft:copper_ingot", 64))
+        );
+        assert_eq!(
+            Mill::load(&data).input,
+            Some(item("minecraft:copper_ingot", 63))
+        );
+        assert!(propose_input(&saved, &item("minecraft:stick", 1), &book, 64).is_none());
     }
 }
