@@ -35,6 +35,19 @@ struct Assignment {
     next: u64,
     touched: u64,
 }
+impl Assignment {
+    fn live_at(&self, now: u64) -> bool {
+        now.saturating_sub(self.touched) <= 200
+    }
+
+    fn touch_if_live(&mut self, now: u64) -> bool {
+        if !self.live_at(now) {
+            return false;
+        }
+        self.touched = now;
+        true
+    }
+}
 static ASSIGNMENTS: LazyLock<Mutex<HashMap<Uuid, Assignment>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 type Point = [f64; 3];
@@ -186,6 +199,7 @@ fn member(mob: Entity<'_>) -> Option<Member> {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .get(&uuid)
+            .filter(|a| a.live_at(tick_count()))
             .and_then(|a| a.leader),
         health: hp / max.max(1.0),
         can_lead: participating(mob) && !female,
@@ -197,11 +211,12 @@ fn nearby(world: World<'_>, mob: Entity<'_>) -> Vec<Member> {
         return Vec::new();
     };
     entities
-        .entities_in(
+        .entities_matching(
             world,
             body.min.map(|x| x - 28.0),
             body.max.map(|x| x + 28.0),
             mob.id(),
+            0,
         )
         .into_iter()
         .filter_map(|id| {
@@ -228,7 +243,7 @@ fn capacity(others: &[Member], me: Member, candidate: Member) -> bool {
         .iter()
         .filter(|m| m.uuid != candidate.uuid && m.leader == Some(candidate.uuid));
     if me.leader == Some(candidate.uuid) {
-        followers.filter(|m| m.uuid < me.uuid).count() < 3
+        followers.clone().count() <= 3 || followers.filter(|m| m.uuid < me.uuid).count() < 3
     } else {
         followers.count() < 3
     }
@@ -255,17 +270,21 @@ fn select(
 }
 
 fn resolve(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
-    let me = member(mob)?;
     let now = tick_count();
+    let uuid = MOBS.get()?.uuid(mob)?;
     let cached = {
         let mut states = ASSIGNMENTS.lock().unwrap_or_else(PoisonError::into_inner);
         if now.is_multiple_of(100) {
-            states.retain(|_, a| now.saturating_sub(a.touched) <= 200);
+            states.retain(|_, a| a.live_at(now));
         }
-        let a = states.entry(me.uuid).or_default();
+        let a = states.entry(uuid).or_default();
+        if !a.live_at(now) {
+            *a = Assignment::default();
+        }
         a.touched = now;
         (a.next > now).then_some(a.leader)
     };
+    let me = member(mob)?;
     if let Some(leader) = cached {
         let uuid = leader?;
         if uuid == me.uuid {
@@ -831,6 +850,22 @@ pub fn hover(world: World<'_>, mob: Entity<'_>) {
     let (Some(mobs), Some(v)) = (MOBS.get(), mob.view()) else {
         return;
     };
+    // The ordinary leader UUID belongs to the loaded dragon, not the follow
+    // goal. Keep it while combat, temptation or family goals own movement.
+    let now = tick_count();
+    if now.is_multiple_of(20)
+        && let Some(uuid) = mobs.uuid(mob)
+    {
+        let eligible = participating(mob);
+        let mut states = ASSIGNMENTS.lock().unwrap_or_else(PoisonError::into_inner);
+        if !eligible {
+            states.remove(&uuid);
+        } else if let Some(state) = states.get_mut(&uuid)
+            && !state.touch_if_live(now)
+        {
+            states.remove(&uuid);
+        }
+    }
     mobs.set_no_gravity(mob, true);
     mob.reset_fall_distance();
     if mob.flags() & ENTITY_ALIVE != 0
@@ -878,6 +913,7 @@ fn wander_allowed(world: World<'_>, mob: Entity<'_>, at: Point) -> bool {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .get(&uuid)
+            .filter(|a| a.live_at(tick_count()))
             .and_then(|a| a.leader)
             .filter(|leader| *leader != uuid)
     });
@@ -1168,5 +1204,25 @@ mod tests {
         assert!(capacity(&followers, followers[2], leader));
         assert!(!capacity(&followers, followers[3], leader));
         assert!(!capacity(&followers, m(5, None, true, 1.0), leader));
+        // The existing follower can retain its assignment outside the search
+        // box when the leader has no more than three visible followers.
+        assert!(capacity(&followers[..3], followers[3], leader));
+    }
+
+    #[test]
+    fn loaded_pack_assignment_outlives_follow_goal_interruptions() {
+        let mut state = Assignment {
+            leader: Some([9; 16]),
+            next: 60,
+            touched: 0,
+        };
+        for now in (20..=600).step_by(20) {
+            assert!(state.touch_if_live(now));
+        }
+        assert_eq!(state.leader, Some([9; 16]));
+        assert_eq!(state.next, 60);
+        assert!(state.live_at(800));
+        assert!(!state.live_at(801));
+        assert!(!state.touch_if_live(801));
     }
 }
