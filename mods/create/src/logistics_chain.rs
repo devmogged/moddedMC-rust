@@ -259,6 +259,49 @@ fn stats(step: Offset, reverse: bool) -> Stats {
     }
 }
 
+/// Released ChainConveyorBlockEntity.getPackagePosition, shared by the port
+/// render projection. It uses the persisted signed target after reversal.
+pub(super) fn visual_target_position(
+    world: World<'_>,
+    port: Pos,
+    target: &crate::logistics_port::ChainTarget,
+) -> Option<[f64; 3]> {
+    let [dx, dy, dz] = <Offset>::try_from(&target.relative_pos[..]).ok()?;
+    let from = Pos {
+        x: port.x.checked_add(dx)?,
+        y: port.y.checked_add(dy)?,
+        z: port.z.checked_add(dz)?,
+    };
+    if crate::states()?.kind(read(world, from)) != Some(Kind::ChainConveyor)
+        || !target.chain_pos.is_finite()
+    {
+        return None;
+    }
+    let mut base = [
+        f64::from(from.x) + 0.5,
+        f64::from(from.y) + 0.375,
+        f64::from(from.z) + 0.5,
+    ];
+    if let Some(connection) = &target.connection {
+        let step = decode(connection)?;
+        if !valid_connection(step) {
+            return None;
+        }
+        let geometry = stats(step, target.flipped);
+        let (sx, sz) = geometry.tangent.to_radians().sin_cos();
+        let (ex, ez) = geometry.opposite.to_radians().sin_cos();
+        let t = (target.chain_pos / geometry.length).clamp(0., 1.);
+        base[0] += f64::from(1.25 * sx + t * (step[0] as f32 + 1.25 * (ex - sx)));
+        base[1] += f64::from(t * step[1] as f32);
+        base[2] += f64::from(1.25 * sz + t * (step[2] as f32 + 1.25 * (ez - sz)));
+    } else {
+        let (x, z) = target.chain_pos.to_radians().sin_cos();
+        base[0] += f64::from(0.875 * x);
+        base[2] += f64::from(0.875 * z);
+    }
+    Some(base)
+}
+
 /// Nearest point on the released straight-chain geometry, in blocks along
 /// the link. The Frogport must reach upwards and no farther than five blocks.
 fn projected_target(from: Pos, to: Pos, port: Pos, reverse: bool) -> Option<f32> {
@@ -902,15 +945,23 @@ pub(super) fn tick(world: World<'_>, kinetics: &mut Kinetics) {
                     if connected_travel_ports
                         .iter()
                         .any(|(port, connection, threshold, filter)| {
-                            *connection == step
-                                && previous <= *threshold
-                                && item.position >= *threshold
-                                && filter.as_ref().is_some_and(|f| {
+                            if *connection != step
+                                || previous > *threshold
+                                || !filter.as_ref().is_some_and(|f| {
                                     package::match_address(package::address(&item.item), f)
                                 })
-                                && crate::logistics_port::receive_from_chain(
+                            {
+                                return false;
+                            }
+                            if item.position >= *threshold {
+                                return crate::logistics_port::receive_from_chain(
                                     world, *port, &item.item,
-                                )
+                                );
+                            }
+                            if (item.position + distance * 4.).min(stats.length) >= *threshold {
+                                crate::logistics_port::anticipate_chain(world, *port);
+                            }
+                            false
                         })
                     {
                         changed = true;
@@ -938,11 +989,19 @@ pub(super) fn tick(world: World<'_>, kinetics: &mut Kinetics) {
                 item.position = wrap(before + degrees);
                 changed |= before != item.position;
                 if connected_ports.iter().any(|(port, angle, filter)| {
-                    filter
+                    if !filter
                         .as_ref()
                         .is_some_and(|f| package::match_address(package::address(&item.item), f))
-                        && crossed(before, item.position, *angle, reverse)
-                        && crate::logistics_port::receive_from_chain(world, *port, &item.item)
+                    {
+                        return false;
+                    }
+                    if crossed(before, item.position, *angle, reverse) {
+                        return crate::logistics_port::receive_from_chain(world, *port, &item.item);
+                    }
+                    if crossed(before, wrap(item.position + degrees * 4.), *angle, reverse) {
+                        crate::logistics_port::anticipate_chain(world, *port);
+                    }
+                    false
                 }) {
                     changed = true;
                     continue;
