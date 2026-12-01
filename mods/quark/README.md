@@ -446,6 +446,39 @@ two crates. Root gate stopped at unrelated Saints Dragons rustfmt differences
 MMC `B6AC62563D00F5292B581973B93A2822764B6DA361309527FD94E993505E0AD5`,
 log `200C7EFEB1FD6EC20DCD3BD42CE047AA2E540A148217AF9267FD09D7898990B5`.
 
+## Bamboo mats (checkpoint)
+
+The two JapanesePaletteModule mat blocks have five states each, matching the
+released north/east/south/west/down models and names. Both recipes and both loot
+tables match Quark 4.1-489. Placement follows BambooMatBlock: yaw determines
+horizontal facing; a pitch strictly above 70 degrees selects the borderless
+down model; a matching mat ahead reverses direction unless the opposite-facing
+mat behind takes priority. Carpet support is checked against the three vanilla
+air states on relevant native events. Material strength/resistance is 0.5/0.5,
+map color yellow, sound bamboo. Both forms are destroyed by pistons.
+
+Fresh/restart `quark-bamboo-mats.txt` passed on base
+`da04d96774f01bd0966b256743109a4ee90076e9`, engine tree
+`ef6410af9d14ec0cbf1998b1d612147a59abdef0`: two blocks from four sticks and five
+bamboo, four carpets from two blocks, conservation, paired orientations,
+steep-look and lateral placement, axe tag, loot, carpet support removal, piston
+destruction of both forms, and restart. All four released models and their
+referenced Quark textures are in the generated resource pack. Six Quark unit
+tests and focused strict Clippy passed. The first run failed registration code
+1 because Content accepts one placement dispatcher per mod; routing through
+the existing dispatcher fixed it. No evidence of full physical parity yet:
+opaque full-mat lighting/side support and independent physics predicates need
+#388; immediate rejection of unsupported placement and synchronous support
+updates need #389; lava ignition and flammability 20/spread 5 need #279. The initial
+checkpoint preceded the #405 workspace gate restoration.
+
+SHA-256: DLL `5C2F480C52F2C2FFD49C9A0771C9CCD84D9FB855E86DF0D32AD1CED3AF0F0F01`,
+MMC `E3776D5D1A9ADBC080B7EC6440FC1056A652EEC88866A37BFFBB6F1EFE219158`,
+scenario `016657BE6E0520383E13F5566B836D8CBA27A972A78B4A30AFD8D66F9D29F628`,
+log `0C0DF10EFEFB69C42F00A7649D6B6C712A33A8344EBC23204EAB00BCE2F60E88`.
+Failed initial run: MMC `96976254DCE13073728E911AD5A16B5729B2CB4AF655F2B48E94A390D7F0FDD9`,
+log `B25C89E49E1F09D1F1265FF76C26DFA8A714ECD1E0A3065BDB191FE28757EB66`.
+
 ## Assets and license
 
 Use the original release jar via `MODDEDMC_ASSET_JARS` (or the host's local asset lookup). Do not

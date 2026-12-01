@@ -81,6 +81,10 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 - Craft every non-oak vanilla wood bookshelf from six matching planks and three books; verify the exact wood texture and sound, axe mining, wood map color, full cube collision and three book drops, then repeat with Silk Touch for one intact shelf. Craft a lectern from each variant. Arrange fifteen mixed shelves around an enchanting table with a one-block air gap and check for the same level-30 offer as fifteen vanilla shelves; interrupt the air gap and compare the resulting offer. Check crimson/warped fire immunity and other woods' fire behavior, reconnect and restart. The bot verifies representative crafting, ingredient conservation, tags, loot and persistence, not actual enchanting offers or visuals. Generic vanilla recipe suppression (#376), exact fire behavior (#279), oak name/config and Quark woodset variants remain pending.
 
+## Quark bamboo mats (issue #270; checkpoint, pending manual execution)
+
+- Craft two Bamboo Mat Blocks from four sticks/five bamboo and four Bamboo Mats from two blocks; compare the four horizontal orientations and steep-down borderless model with Quark 4.1-489. Place adjacent mats facing the same and opposite directions, including both possible neighbors; compare border pairing, top/side textures and UV rotations. Test full cube and 1/16-height carpet collision, bamboo sounds, yellow map color, axe mining, normal loot, support removal, piston destruction and restart. Check full-mat skylight/face support and nonconducting redstone behavior (#388), unsupported carpet placement rejection with no item consumption (#389), and fire/lava behavior (#279). The bot verifies representative recipes, orientation, loot, support removal, pistons and persistence; real-client collision and exact host predicates remain pending.
+
 ## Create logistics (issue #70; pending)
 
 - Place Packagers facing a chest from each of the six directions and power them.
