@@ -37,6 +37,8 @@ pub struct Settings {
     pub audio_enabled: bool,
     pub amulet_effect_enabled: bool,
     pub barbed_wire_damage: f64,
+    pub burner_capacity: i32,
+    pub burner_max_heat: i32,
 }
 const DEFAULT: Settings = Settings {
     fe_at_max_rpm: 480,
@@ -72,6 +74,8 @@ const DEFAULT: Settings = Settings {
     audio_enabled: true,
     amulet_effect_enabled: true,
     barbed_wire_damage: 2.0,
+    burner_capacity: 1000,
+    burner_max_heat: 10000,
 };
 static SETTINGS: OnceLock<Settings> = OnceLock::new();
 
@@ -344,6 +348,22 @@ fn parse(root: &Value) -> Settings {
             .and_then(|v| v.as_float().or_else(|| v.as_integer().map(|n| n as f64)))
             .filter(|n| (0.0..=f64::from(f32::MAX)).contains(n))
             .unwrap_or(DEFAULT.barbed_wire_damage),
+        burner_capacity: integer(
+            root,
+            "liquid_blaze_burner",
+            "liquid_blaze_burner_max_liquid_capacity",
+            DEFAULT.burner_capacity,
+            100,
+            i32::MAX,
+        ),
+        burner_max_heat: integer(
+            root,
+            "liquid_blaze_burner",
+            "liquid_blaze_burner_max_heat_capacity",
+            DEFAULT.burner_max_heat,
+            0,
+            i32::MAX,
+        ),
     }
 }
 
@@ -425,5 +445,31 @@ mod tests {
         assert!(!configured.audio_enabled);
         let invalid = parse(&toml::from_str("[tesla_coil]\ntesla_coil_capacity = -1\n[misc]\ncapacitor_capacity = 0\ndiamond_grit_sandpaper_uses = 2\nbarbed_wire_damage = -1.0").unwrap());
         assert_eq!(invalid, DEFAULT);
+    }
+
+    #[test]
+    fn liquid_burner_fixture_and_invalid_values() {
+        let configured = parse(
+            &toml::from_str(include_str!(
+                "../../../tests/fixtures/createaddition-burner-config/createaddition-common.toml"
+            ))
+            .unwrap(),
+        );
+        assert_eq!(configured.burner_capacity, 2500);
+        assert_eq!(configured.burner_max_heat, 0);
+        let positive_heat = parse(
+            &toml::from_str("[liquid_blaze_burner]\nliquid_blaze_burner_max_heat_capacity = 4000")
+                .unwrap(),
+        );
+        assert_eq!(positive_heat.burner_max_heat, 4000);
+
+        let invalid = parse(
+            &toml::from_str(
+                "[liquid_blaze_burner]\nliquid_blaze_burner_max_liquid_capacity = 99\nliquid_blaze_burner_max_heat_capacity = -1",
+            )
+            .unwrap(),
+        );
+        assert_eq!(invalid.burner_capacity, DEFAULT.burner_capacity);
+        assert_eq!(invalid.burner_max_heat, DEFAULT.burner_max_heat);
     }
 }

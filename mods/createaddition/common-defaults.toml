@@ -46,3 +46,7 @@ electrum_amulet_charge_rate = 2
 capacitor_capacity = 5000
 capacitor_charge_rate = 500
 diamond_grit_sandpaper_uses = 1024
+
+[liquid_blaze_burner]
+liquid_blaze_burner_max_liquid_capacity = 1000
+liquid_blaze_burner_max_heat_capacity = 10000
