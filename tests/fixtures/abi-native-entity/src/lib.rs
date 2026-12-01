@@ -5,9 +5,14 @@ use std::sync::{
 
 use moddedmc_api::{
     BlockDef, BlockEntityDef, Command, InterfaceUnavailable, Mod, RegistrationError, Registry,
+    abi::{MultipartRegion, Pos},
+    content::{self, WorldExtension},
     entities::{self, EntitiesExtension},
     interaction::{self, InteractionExtension, UseMob, UseResult},
-    native_entity::{self, Actor, ActorKind, Actors, Event, Model, Phase, SleepingVisual, Spawn},
+    mobs::{self, MobsExtension, ProjectileContact},
+    native_entity::{
+        self, Actor, ActorKind, Actors, DamageEvent, Event, Model, Phase, SleepingVisual, Spawn,
+    },
 };
 use serde::{Deserialize, Serialize};
 
@@ -15,6 +20,147 @@ static ACTORS: OnceLock<Actors> = OnceLock::new();
 static KIND: OnceLock<ActorKind> = OnceLock::new();
 static TICK_REPORTED: AtomicBool = AtomicBool::new(false);
 const TOKEN: &str = "abi_native_entity:token";
+const COMBAT_DATA: &[u8] = b"combat";
+const NEAR: [u8; 16] = *b"combat-fixture-1";
+const FAR: [u8; 16] = *b"combat-fixture-2";
+
+fn combat_damage(event: DamageEvent<'_>) -> bool {
+    let (Some(actors), Some(source), Some(cause)) = (ACTORS.get(), event.source, event.cause)
+    else {
+        return false;
+    };
+    if actors.data(event.actor).as_deref() != Some(COMBAT_DATA)
+        || event.amount != 7.0
+        || source.id() == cause.id()
+        || event.message_id != "thrown"
+    {
+        return false;
+    }
+    moddedmc_api::info("abi_actor_combat attributed damage");
+    event.actor.discard()
+}
+
+fn combat_lifecycle(event: Event<'_>) -> bool {
+    if event.phase == Phase::Loaded {
+        let Ok(mobs) = mobs::require() else {
+            return false;
+        };
+        let published = mobs.set_multipart_regions(
+            event.actor.entity,
+            &[
+                MultipartRegion {
+                    min: [1.0, 1.0, -0.4],
+                    max: [1.5, 2.0, 0.4],
+                    damage_multiplier: 1.0,
+                },
+                MultipartRegion {
+                    min: [0.0, 1.0, -0.4],
+                    max: [0.5, 2.0, 0.4],
+                    damage_multiplier: 1.0,
+                },
+            ],
+        );
+        if published {
+            moddedmc_api::info(if event.actor.uuid == NEAR {
+                "abi_actor_combat near ready"
+            } else {
+                "abi_actor_combat far ready"
+            });
+        }
+        return published;
+    }
+    if event.phase == Phase::Removed {
+        moddedmc_api::info(if event.actor.uuid == NEAR {
+            "abi_actor_combat near removed"
+        } else {
+            "abi_actor_combat far removed"
+        });
+    }
+    true
+}
+
+fn combat_command(
+    tag: u64,
+    player: &moddedmc_api::Player<'_>,
+    actors: Actors,
+    kind: ActorKind,
+) -> bool {
+    let (Ok(mobs), Ok(entities)) = (mobs::require(), entities::require()) else {
+        return false;
+    };
+    player.with_entity_context(|world, owner| {
+        if tag == 2 {
+            return [(NEAR, 1029.5), (FAR, 1033.5)]
+                .into_iter()
+                .all(|(uuid, x)| {
+                    actors.spawn(
+                        &world,
+                        kind,
+                        &Spawn {
+                            uuid,
+                            position: [x, 300.0, 1025.5],
+                            width: 0.8,
+                            height: 0.6,
+                            physics: false,
+                            data: COMBAT_DATA,
+                        },
+                    )
+                });
+        }
+        let velocity = [10.0, 0.0, 0.0];
+        let Some(id) = mobs.spawn_controlled_projectile(
+            world,
+            "minecraft:snowball",
+            owner.id(),
+            [1025.5, 301.5, 1025.5],
+            velocity,
+        ) else {
+            return false;
+        };
+        entities.with_entity(world, id, |projectile| {
+            let contact =
+                mobs.step_controlled_projectile_contact(projectile, velocity, true, |candidate| {
+                    actors.data(candidate).as_deref() == Some(COMBAT_DATA)
+                });
+            let ok = match contact {
+                Some(ProjectileContact::Entity {
+                    target,
+                    region: Some(1),
+                    multiplier: 1.0,
+                    ..
+                }) if tag == 3 => {
+                    entities.with_entity(world, target, |target| {
+                        if mobs.uuid(target) != Some(NEAR) {
+                            return false;
+                        }
+                        moddedmc_api::info("abi_actor_combat nearest region 1");
+                        mobs.hurt_from(target, projectile, owner, "minecraft:thrown", 7.0)
+                            == Some(true)
+                    }) == Some(true)
+                }
+                Some(ProjectileContact::Block {
+                    position,
+                    block:
+                        Some(Pos {
+                            x: 1027,
+                            y: 301,
+                            z: 1025,
+                        }),
+                }) if tag == 4 => {
+                    let dispatched =
+                        world.mob_explosion_from(owner, position, 3.0, false) == Some(true);
+                    if dispatched {
+                        moddedmc_api::info("abi_actor_combat block explosion dispatched");
+                    }
+                    dispatched
+                }
+                _ => false,
+            };
+            projectile.discard();
+            ok
+        }) == Some(true)
+    }) == Some(true)
+}
 
 #[derive(Serialize)]
 struct SavedStack {
@@ -80,6 +226,9 @@ fn lifecycle(event: Event<'_>) -> bool {
     let Some(mut data) = event.actor.data() else {
         return false;
     };
+    if data == COMBAT_DATA {
+        return combat_lifecycle(event);
+    }
     let [count, _, ..] = data.as_slice() else {
         return false;
     };
@@ -140,6 +289,12 @@ impl Mod for Fixture {
         entities::require()?.require_extension(EntitiesExtension::Player)?;
         let actors = native_entity::require()?;
         actors.require_visual()?;
+        actors.require_combat()?;
+        let mobs = mobs::require()?;
+        mobs.require_extension(MobsExtension::ControlledProjectiles)?;
+        mobs.require_extension(MobsExtension::MultipartRegions)?;
+        mobs.require_extension(MobsExtension::ControlledProjectileContact)?;
+        content::require()?.require_extension(WorldExtension::MobExplosion)?;
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::ActorUse)?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
@@ -150,6 +305,7 @@ impl Mod for Fixture {
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let actors = ACTORS.get().expect("actors required in start");
         let _ = KIND.set(actors.register(registry, lifecycle)?);
+        actors.on_damage(registry, combat_damage)?;
         interaction::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .on_use_actor(registry, use_actor)?;
@@ -171,6 +327,21 @@ impl Mod for Fixture {
             "Spawn a visual across a chunk edge",
             1,
         )?;
+        registry.add_command(
+            "abi_actor_combat_spawn",
+            "Spawn two multipart test actors",
+            2,
+        )?;
+        registry.add_command(
+            "abi_actor_combat_hit",
+            "Hit the nearest exact actor region",
+            3,
+        )?;
+        registry.add_command(
+            "abi_actor_combat_block",
+            "Resolve a terrain contact and blast",
+            4,
+        )?;
         moddedmc_api::info("abi_native_entity ready");
         Ok(())
     }
@@ -180,6 +351,9 @@ impl Mod for Fixture {
         else {
             return 0;
         };
+        if tag >= 2 {
+            return i32::from(combat_command(tag, &player, actors, kind));
+        }
         let Some(profile) = actors.player_profile(&player) else {
             return 0;
         };
