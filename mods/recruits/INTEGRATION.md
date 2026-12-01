@@ -147,15 +147,36 @@ Do not report any tests run until their actual output is inspected.
   swap on an archer, and the returned axe's damage component after restart.
   Automatic weapon switching in `RecruitMeleeAttackGoal` (78-94) still
   needs the remaining recruit inventory slots.
+- Companion promotion: `RecruitEvents.promoteRecruit` (64-100) replaces
+  the entity and `ICompanion.applyRecruitValues` (43-84) carries ownership,
+  progression, orders, inventory and group, restores health and adds 20
+  morale. `RecruitInventoryScreen` (113, 305-350) opens promotion at level 3;
+  `PromoteScreen` (113-117) also requires level 5 for patrol leader and
+  compatible external mods for siege engineer and captain. The native
+  command implements messenger/scout/patrol-leader class replacement
+  with owner, level, single nearby target and mount checks; its record
+  roundtrip test covers preserved fields and rejection. The multiplayer
+  scenario verifies under-level and foreign-only selection refusal.
+  Spawn initialization precedes original removal, with ordinary rollback;
+  crash-atomic replacement needs the generic entity transaction journal.
+  Destination class attributes are used rather than copying arbitrary
+  upstream attributes; naming and job-specific mission behavior remain
+  unimplemented. Siege engineer/captain remain gated on their integrations.
+  `work` now rejects explicitly instead of setting an inactive order.
 - Reproduction of the generic save barrier issue: on the integration base
   `14e55057`, `recruits-recruit-crash-checkpoint.txt` confirmed recruitment,
   emerald deduction and armor 6 before `save-all flush`. It immediately
   crashed on the success message; after restart the player's payment was
   saved but `/recruits status` returned zero and no recruit was found.
-  `pumpkin-core/src/command/commands/saveall.rs` registers ordinary and
-  flush forms with the same executor, while `world/mod.rs::save` snapshots
-  entity chunks and signals the asynchronous scheduler. The success reply
-  does not prove the entity region write was flushed to disk. Fix and verify
+  In the reproduced engine checkout, `crates/pumpkin-core/src/command/commands/saveall.rs:64-67`
+  registers ordinary and flush forms with the same executor;
+  `crates/pumpkin-core/src/server/mod.rs:701-729` calls `world.save()`;
+  `crates/pumpkin-core/src/world/mod.rs:8794-8833` snapshots dirty entity
+  records, sets `should_save` and notifies the asynchronous scheduler.
+  The flush executor must await successful durable writes of the entity
+  regions (as well as player and chunk data) before sending the success
+  reply. A scheduler notification or snapshot alone is insufficient.
+  The success reply does not prove that barrier was reached. Fix and verify
   that generic durability barrier before declaring crash recovery complete;
   do not add a delay before the crash in the scenario.
 

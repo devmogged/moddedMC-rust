@@ -342,6 +342,25 @@ pub struct Recruit {
 }
 
 impl Recruit {
+    /// Preserve the original soldier record when changing to a companion.
+    pub fn promoted(&self, owner: [u8; 16], job: Class) -> Option<Self> {
+        let minimum = match job {
+            Class::Messenger | Class::Scout => 3,
+            Class::PatrolLeader => 5,
+            _ => return None,
+        };
+        if self.owner != Some(owner)
+            || self.class.profile().worksite.is_none()
+            || self.level < minimum
+        {
+            return None;
+        }
+        let mut next = self.clone();
+        next.class = job;
+        next.morale = next.morale.saturating_add(20).min(100);
+        Some(next)
+    }
+
     pub fn new(class: Class, anchor: [f64; 3]) -> Self {
         let mut equipment = [None, None, None, None, None, None];
         let seed = anchor[0].to_bits() ^ anchor[2].to_bits();
@@ -856,6 +875,32 @@ mod tests {
         assert_eq!(recruit.weapon_damage_bonus(), 7.0);
         recruit.equipment[0] = stack("minecraft:iron_axe");
         assert_eq!(recruit.weapon_damage_bonus(), 9.0);
+    }
+
+    #[test]
+    fn promotion_preserves_record_and_requires_owner_and_level() {
+        let owner = [7; 16];
+        let mut soldier = Recruit::new(Class::Shieldman, [1., 64., 2.]);
+        assert!(soldier.hire(owner, [1., 64., 2.]));
+        soldier.group = Some([3; 16]);
+        soldier.original_villager = Some(vec![10, 0, 0, 0]);
+        soldier.order = Order::Hold;
+        soldier.morale = 85;
+        soldier.level = 2;
+        assert!(soldier.promoted(owner, Class::Scout).is_none());
+        soldier.level = 3;
+        assert!(soldier.promoted([8; 16], Class::Scout).is_none());
+        assert!(soldier.promoted(owner, Class::Captain).is_none());
+        assert!(soldier.promoted(owner, Class::PatrolLeader).is_none());
+        let scout = soldier.promoted(owner, Class::Scout).unwrap();
+        let mut expected = soldier.clone();
+        expected.class = Class::Scout;
+        expected.morale = 100;
+        assert_eq!(scout, expected);
+        assert_eq!(Recruit::decode(&scout.encode()), Some(expected));
+        assert!(scout.promoted(owner, Class::Messenger).is_none());
+        soldier.level = 5;
+        assert!(soldier.promoted(owner, Class::PatrolLeader).is_some());
     }
 
     #[test]

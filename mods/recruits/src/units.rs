@@ -47,7 +47,10 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
         "return" => Some(Order::Return),
         "wander" => Some(Order::Wander),
         "protect" => Some(Order::Protect),
-        "work" => Some(Order::Work),
+        "work" => {
+            command.reply("Worker jobs are not implemented for native recruits");
+            return 0;
+        }
         "status" | "neutral" | "aggressive" | "raid" | "passive" => None,
         _ => {
             command.reply("Unknown Recruits order. Use /recruits for help");
@@ -131,6 +134,105 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
         ));
     }
     1
+}
+
+/// A stock-client promotion requires exactly one owned ordinary recruit
+/// within sixteen blocks. Reject ambiguity and mounted targets.
+pub fn promote_command(command: moddedmc_api::Command<'_>, job: Class) -> i32 {
+    let Some(player) = command.player else {
+        command.reply("Promotion requires an online owner");
+        return 0;
+    };
+    let result = player.with_entity_context(|world, player| {
+        let (Some(mobs), Some(entities), Some(health)) =
+            (MOBS.get(), ENTITIES.get(), crate::MOB_HEALTH.get())
+        else {
+            return Err("Recruit services unavailable");
+        };
+        let owner = mobs.uuid(player).ok_or("Cannot resolve owner")?;
+        let center = player.view().ok_or("Cannot resolve position")?.position;
+        let mut candidates = Vec::new();
+        for id in entities.entities_matching(
+            world,
+            center.map(|v| v - 16.),
+            center.map(|v| v + 16.),
+            player.id(),
+            0,
+        ) {
+            if let Some(candidate) = entities
+                .with_entity(world, id, |mob| {
+                    let state = read_state(mob)?;
+                    let position = mob.view()?.position;
+                    let distance: f64 = position
+                        .iter()
+                        .zip(center)
+                        .map(|(a, b)| (a - b).powi(2))
+                        .sum();
+                    (state.owner == Some(owner)
+                        && state.class.profile().worksite.is_some()
+                        && mob.flags() & ENTITY_ALIVE != 0
+                        && distance <= 256.)
+                        .then_some((id, position, state))
+                })
+                .flatten()
+            {
+                candidates.push(candidate);
+            }
+        }
+        if candidates.len() != 1 {
+            return Err("Promotion requires exactly one nearby owned ordinary recruit");
+        }
+        let (id, position, state) = candidates.pop().unwrap();
+        let next = state
+            .promoted(owner, job)
+            .ok_or("Recruit level is too low for this promotion")?;
+        let eligible = entities
+            .with_entity(world, id, |mob| {
+                mobs.passengers(mob).is_empty() && mob.vehicle().is_none()
+            })
+            .unwrap_or(false);
+        if !eligible {
+            return Err("Dismount the recruit before promotion");
+        }
+        let new_id = mobs
+            .spawn(world, job.profile().id, position)
+            .ok_or("Could not spawn promoted recruit")?;
+        let initialized = entities
+            .with_entity(world, new_id, |mob| {
+                write_state(mob, &next)
+                    && sync_equipment_attributes(mob, &next)
+                    && health.set(mob, job.profile().health as f32)
+                    && mobs.make_persistent(mob)
+            })
+            .unwrap_or(false);
+        if !initialized {
+            let _ = entities.with_entity(world, new_id, |mob| mob.discard());
+            return Err("Promotion initialization failed; original retained");
+        }
+        if !entities
+            .with_entity(world, id, |mob| mob.discard())
+            .unwrap_or(false)
+        {
+            let _ = entities.with_entity(world, new_id, |mob| mob.discard());
+            return Err("Original recruit could not be removed; promotion rolled back");
+        }
+        ai::clear(id);
+        Ok(())
+    });
+    match result {
+        Some(Ok(())) => {
+            command.reply(&format!("Promoted recruit to {}", job.profile().id));
+            1
+        }
+        Some(Err(reason)) => {
+            command.reply(reason);
+            0
+        }
+        None => {
+            command.reply("Cannot resolve current dimension");
+            0
+        }
+    }
 }
 
 type Nbt = HashMap<String, Value>;

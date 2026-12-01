@@ -70,6 +70,10 @@ await 10 \[bot\] did: expect slot 36 minecraft:diamond_chestplate 1
 botselect alice
 bot cmd recruits status
 await 15 Your 1 loaded recruits
+bot cmd recruits promote scout
+await 15 Recruit level is too low for this promotion
+bot cmd recruits work
+await 15 Worker jobs are not implemented for native recruits
 botselect bob
 bot cmd recruits hold
 await 15 Order hold: updated 1/1
@@ -178,6 +182,8 @@ wait 3
 botselect alice
 bot cmd recruits status
 await 15 Your 0 loaded recruits
+bot cmd recruits promote messenger
+await 15 Promotion requires exactly one nearby owned ordinary recruit
 botselect bob
 bot cmd recruits status
 await 15 Your 1 loaded recruits

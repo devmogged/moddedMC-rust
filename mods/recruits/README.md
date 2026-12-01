@@ -71,7 +71,7 @@ The native `/recruits` command controls your **loaded** nearby units within
 96 blocks, with ownership checked independently on each unit. Use
 `/recruits status` for a class breakdown, `/recruits follow`, `hold` (keep
 the recruit's position), `holdhere` (move to the commander's position),
-`return`, `wander`, `protect` or `work` for squad orders and `/recruits
+`return`, `wander` or `protect` for squad orders and `/recruits
 neutral`, `aggressive`, `raid` or `passive` for aggression. To select a
 specific colored banner group, use `/recruits group red follow` (or any
 other vanilla banner color plus an order). Use `/recruits group none status`
@@ -79,6 +79,15 @@ to find unassigned units. Horn and bell affect only the selected soldier
 when it has no group. Commands deliberately do not
 alter other players' units. Distant or unloaded armies need the host's
 cross-dimensional ownership ledger and cannot be addressed this way yet.
+
+`/recruits promote messenger`, `scout` or `patrol_leader` changes one
+owned ordinary recruit within 16 blocks to that companion class. Messenger
+and scout require level 3, patrol leader level 5. Stand near exactly one
+ordinary recruit to avoid ambiguous selection. Promotion preserves equipment,
+group, orders and the original villager snapshot. Companion-specific missions,
+custom naming, and the siege engineer/captain integration are not implemented.
+The legacy `work` command reports that worker jobs are unavailable rather
+than reporting success for an inactive movement state.
 
 ## Implementation boundaries
 

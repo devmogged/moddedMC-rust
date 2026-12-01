@@ -50,6 +50,7 @@ const ORDERS: [&str; 12] = [
     "holdhere",
 ];
 const GROUP_TAG: u64 = 100;
+const PROMOTE_TAG: u64 = 200;
 
 pub struct Recruits;
 
@@ -192,6 +193,24 @@ impl Mod for Recruits {
                 tag: Some(GROUP_TAG + index as u64 + 1),
             });
         }
+        let promote = nodes.len() as u32;
+        nodes.push(Node {
+            parent: None,
+            name: "promote",
+            argument: Argument::Literal,
+            tag: None,
+        });
+        for (index, name) in ["messenger", "scout", "patrol_leader"]
+            .into_iter()
+            .enumerate()
+        {
+            nodes.push(Node {
+                parent: Some(promote),
+                name,
+                argument: Argument::Literal,
+                tag: Some(PROMOTE_TAG + index as u64),
+            });
+        }
         commands.add(
             reg,
             "recruits",
@@ -203,6 +222,14 @@ impl Mod for Recruits {
     }
 
     fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
+        if tag >= PROMOTE_TAG {
+            return match tag - PROMOTE_TAG {
+                0 => units::promote_command(command, model::Class::Messenger),
+                1 => units::promote_command(command, model::Class::Scout),
+                2 => units::promote_command(command, model::Class::PatrolLeader),
+                _ => 0,
+            };
+        }
         let (index, color) = if tag >= GROUP_TAG {
             let Some(color) = COMMANDS
                 .get()
