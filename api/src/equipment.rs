@@ -199,6 +199,35 @@ impl Equipment {
         let index = unsafe { ((&raw const (*api).stack_slot).read())(abi::Str::new(stack)) };
         Slot::from_index(index)
     }
+
+    pub fn require_armor_change(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::EquipmentV1,
+                stack_prevents_armor_change
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.stack_prevents_armor_change",
+                version: 1,
+            })
+    }
+
+    /// Whether the stack's effective enchantment effects prevent armor removal.
+    pub fn stack_prevents_armor_change(self, stack: &[u8]) -> Option<bool> {
+        let api = self.0.upto(std::mem::offset_of!(
+            abi::EquipmentV1,
+            stack_prevents_armor_change
+        ))?;
+        // SAFETY: the checked table contains the field, and the stack is borrowed.
+        match unsafe {
+            ((&raw const (*api).stack_prevents_armor_change).read())(abi::Str::new(stack))
+        } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -392,7 +421,9 @@ mod tests {
         });
         assert!(equipment.require_living_armor().is_ok());
         assert!(equipment.require_stack_slot().is_err());
+        assert!(equipment.require_armor_change().is_err());
         assert_eq!(equipment.stack_slot(b"invalid"), None);
+        assert_eq!(equipment.stack_prevents_armor_change(b"invalid"), None);
         assert_eq!(Slot::from_index(0), Some(Slot::MainHand));
         assert_eq!(Slot::from_index(4), Some(Slot::Head));
         assert_eq!(Slot::from_index(7), Some(Slot::Saddle));

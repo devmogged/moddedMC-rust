@@ -513,6 +513,10 @@ and the handler receives the item id. Require the table with
   custom item defaults and stack patches. Returns -1 for invalid or empty stacks;
   indices 0–7 are main hand, feet, legs, chest, head, offhand, body and saddle.
   Require `Equipment::require_stack_slot` at startup.
+- `stack_prevents_armor_change(stack)` (offset 56 on 64-bit): resolve the
+  effective enchantment effects through Pumpkin, including the native
+  prevent-armor-change effect. Returns 1 for prevented, 0 for allowed, or -1
+  for invalid or empty stacks. Require `Equipment::require_armor_change`.
 - `EntitiesV1::is_attackable(entity)` (offset 408 on 64-bit): whether the
   entity is living, alive and can be hit (excludes spectators and marker armor
   stands). Damage immunity is checked by

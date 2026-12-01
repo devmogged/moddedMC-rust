@@ -679,6 +679,7 @@ fn armor_slot(id: &str) -> Option<usize> {
     }
 }
 
+#[cfg(test)]
 fn binding_curse(item: &[u8]) -> bool {
     let Ok(fields) = fastnbt::from_bytes::<Compound>(item) else {
         return true;
@@ -732,6 +733,7 @@ fn viewer_put_inventory(villager: &mut Vec<u8>, incoming: &[u8], limit: u32) -> 
     received
 }
 
+#[cfg(test)]
 fn viewer_take(villager: &mut Vec<u8>, selected: usize, creative: bool) -> Option<Vec<u8>> {
     if selected >= 8 {
         let mut armor = viewer_armor(villager)?;
@@ -926,7 +928,14 @@ fn viewer_changed(mut event: ManagedChange<'_>) {
         if same_viewer_stack(current[index].as_deref(), next[index].as_deref()) {
             continue;
         }
-        if !creative && current[index].as_deref().is_some_and(binding_curse) {
+        if !creative
+            && current[index].as_deref().is_some_and(|stack| {
+                RUNTIME
+                    .get()
+                    .and_then(|runtime| runtime.equipment.stack_prevents_armor_change(stack))
+                    != Some(false)
+            })
+        {
             return;
         }
         if next[index].as_deref().is_some_and(|stack| {
@@ -2008,6 +2017,39 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(mut machine) = Machine::read(kind, &snapshot.nbt) else {
         return BlockUseResult::Fail;
     };
+    if kind == Kind::InventoryViewer {
+        if machine.villagers[0].is_some() {
+            if ctx.sneaking {
+                let Some(item) = machine.extract(true) else {
+                    return BlockUseResult::Fail;
+                };
+                machine.invalidate_viewer();
+                return give_extracted(ctx, &snapshot, &machine, &item);
+            }
+            return open_viewer(ctx, &snapshot, &machine);
+        }
+        // An empty viewer accepts only a villager capsule. With a resident,
+        // every held item opens the same editable menu, as in the release.
+        let Some(saved) = ctx.stack.read() else {
+            return BlockUseResult::Success;
+        };
+        if stack_id(&saved).as_deref() != Some(capsule::ITEM) {
+            return BlockUseResult::Success;
+        }
+        if machine.install_single(&saved) != 1 {
+            return BlockUseResult::Fail;
+        }
+        machine.invalidate_viewer();
+        let Some(next) = machine.write(ctx.position) else {
+            return BlockUseResult::Fail;
+        };
+        if !ctx.world.compare_entity(ctx.position, &snapshot, &next) {
+            return BlockUseResult::Fail;
+        }
+        // Preserve the port's single-owner capsule invariant, including creative.
+        ctx.stack.shrink(1);
+        return BlockUseResult::Success;
+    }
     // Placements via structures or early player callbacks can encounter a
     // block entity before its owner field exists. The first actual player
     // interaction supplies a durable owner UUID for cure reputation.
@@ -2020,40 +2062,6 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         let Some(saved) = ctx.stack.read() else {
             return BlockUseResult::Fail;
         };
-        if kind == Kind::InventoryViewer {
-            match stack_id(&saved).as_deref() {
-                Some("minecraft:clock") => {
-                    if machine.villagers[0].is_none() {
-                        ctx.action_bar("Install a villager before selecting inventory slots");
-                        return BlockUseResult::Success;
-                    }
-                    machine.selected = (machine.selected + 1) % 12;
-                    let Some(next) = machine.write(ctx.position) else {
-                        return BlockUseResult::Fail;
-                    };
-                    if !ctx.world.compare_entity(ctx.position, &snapshot, &next) {
-                        return BlockUseResult::Fail;
-                    }
-                    ctx.action_bar(&format!(
-                        "Villager inventory/equipment slot {} selected",
-                        machine.selected + 1
-                    ));
-                    return BlockUseResult::Success;
-                }
-                Some("minecraft:hopper") => {
-                    let Some(villager) = machine.villagers[0].as_mut() else {
-                        return BlockUseResult::Fail;
-                    };
-                    let Some(item) = viewer_take(villager, machine.selected, ctx.creative) else {
-                        ctx.action_bar("The selected villager inventory slot is empty");
-                        return BlockUseResult::Success;
-                    };
-                    machine.invalidate_viewer();
-                    return give_extracted(ctx, &snapshot, &machine, &item);
-                }
-                _ => {}
-            }
-        }
         if kind == Kind::Trader && stack_id(&saved).as_deref() == Some("minecraft:clock") {
             let count = machine.offer_count();
             if count == 0 {
@@ -2089,51 +2097,6 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         ctx.stack.shrink(accepted);
         return BlockUseResult::Success;
     }
-    if kind == Kind::InventoryViewer && !ctx.sneaking {
-        let Some(villager) = machine.villagers[0].as_deref() else {
-            ctx.action_bar("Inventory Viewer: insert a villager first");
-            return BlockUseResult::Success;
-        };
-        let Some(player) = ctx.player.and_then(|entity| entity.as_player()) else {
-            return BlockUseResult::Fail;
-        };
-        let Some(&menu_kind) = VIEWER_MENU.get() else {
-            return BlockUseResult::Fail;
-        };
-        let Some(contents) = viewer_preview(villager) else {
-            return BlockUseResult::Fail;
-        };
-        let context = ViewerContext {
-            position: ctx.position,
-            incarnation: snapshot.incarnation,
-            generation: machine.viewer_generation,
-            farmer: farmer_profession(villager),
-        };
-        let view = scramble(context.incarnation ^ scramble(context.generation));
-        let access = std::array::from_fn::<_, 18, _>(|slot| Access {
-            take: slot < 12,
-            insert: slot < 12,
-        });
-        let limits = std::array::from_fn::<_, 18, _>(|slot| u8::from((8..12).contains(&slot)));
-        if runtime.menus.open_limited(
-            &player,
-            menu_kind,
-            view,
-            "Villager Inventory",
-            ManagedSlots {
-                world: ctx.world,
-                access: &access,
-                controls: &[],
-                context: &context.encode(),
-            },
-            &limits,
-            || Some(contents),
-        ) {
-            return BlockUseResult::Success;
-        }
-        ctx.action_bar("Villager inventory is unavailable");
-        return BlockUseResult::Fail;
-    }
     // Stock Java clients have no Easy Villagers GUI. An empty-hand click
     // performs one selected manual trade if all four output slots are empty;
     // the next empty-hand click collects its result. The full merchant price
@@ -2165,14 +2128,60 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             Kind::Farmer => "Farmer: insert a villager and plantable seed",
             Kind::IronFarm => "Iron Farm: insert a villager",
             Kind::Trader => "Trader: insert a villager and profession workstation",
-            Kind::InventoryViewer => {
-                "Inventory Viewer: insert a villager and open its inventory empty-handed"
-            }
+            Kind::InventoryViewer => "Inventory Viewer: insert a villager and open its inventory",
         });
         return BlockUseResult::Success;
     };
     machine.invalidate_viewer();
     give_extracted(ctx, &snapshot, &machine, &item)
+}
+
+fn open_viewer(
+    ctx: &mut UseBlock<'_>,
+    snapshot: &content::EntitySnapshot,
+    machine: &Machine,
+) -> BlockUseResult {
+    let (Some(runtime), Some(villager), Some(player), Some(&menu_kind)) = (
+        RUNTIME.get(),
+        machine.villagers[0].as_deref(),
+        ctx.player.and_then(|entity| entity.as_player()),
+        VIEWER_MENU.get(),
+    ) else {
+        return BlockUseResult::Fail;
+    };
+    let Some(contents) = viewer_preview(villager) else {
+        return BlockUseResult::Fail;
+    };
+    let context = ViewerContext {
+        position: ctx.position,
+        incarnation: snapshot.incarnation,
+        generation: machine.viewer_generation,
+        farmer: farmer_profession(villager),
+    };
+    let view = scramble(context.incarnation ^ scramble(context.generation));
+    let access = std::array::from_fn::<_, 18, _>(|slot| Access {
+        take: slot < 12,
+        insert: slot < 12,
+    });
+    let limits = std::array::from_fn::<_, 18, _>(|slot| u8::from((8..12).contains(&slot)));
+    if runtime.menus.open_limited(
+        &player,
+        menu_kind,
+        view,
+        "Villager Inventory",
+        ManagedSlots {
+            world: ctx.world,
+            access: &access,
+            controls: &[],
+            context: &context.encode(),
+        },
+        &limits,
+        || Some(contents),
+    ) {
+        BlockUseResult::Success
+    } else {
+        BlockUseResult::Fail
+    }
 }
 
 fn give_extracted(

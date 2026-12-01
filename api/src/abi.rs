@@ -3637,6 +3637,8 @@ pub struct EquipmentV1 {
     /// Native preferred equipment slot index (0 main hand, 1 feet, 2 legs,
     /// 3 chest, 4 head, 5 offhand, 6 body, 7 saddle); -1 for invalid stacks.
     pub stack_slot: unsafe extern "C" fn(stack: Str) -> i32,
+    /// Effective enchantment prevents armor removal: 1 yes, 0 no, -1 invalid.
+    pub stack_prevents_armor_change: unsafe extern "C" fn(stack: Str) -> i32,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
@@ -3652,6 +3654,7 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, on_successful_weapon_hit), 32);
         assert_eq!(offset_of!(EquipmentV1, living_armor), 40);
         assert_eq!(offset_of!(EquipmentV1, stack_slot), 48);
-        assert_eq!(size_of::<EquipmentV1>(), 56);
+        assert_eq!(offset_of!(EquipmentV1, stack_prevents_armor_change), 56);
+        assert_eq!(size_of::<EquipmentV1>(), 64);
     }
 }

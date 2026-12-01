@@ -53,11 +53,12 @@ Target is Easy Villagers **1.1.49+26.3** with unmodified Java 26.3 clients.
 - `trading.rs` rejects villager capsules as merchant inputs or results and
   rejects malformed/non-stackable-overflow output items before any trade
   mutates the staged inventory or villager NBT.
-- Inventory Viewer reads eight vanilla villager inventory slots and four
-  serialized armor slots, opens a safe read-only stock chest UI, accepts item
-  deposits into the villager's NBT, and controls per-slot retrieval with a
-  held clock (selection) or hopper (non-consuming extraction). Armor fitting
-  honors the equipment type and removal rejects Curse of Binding.
+- Inventory Viewer opens an editable stock chest UI for eight native inventory
+  and four serialized armor slots. Native equipment fitting and binding effects
+  govern armor edits; villager pickup predicates govern inventory insertion.
+  Managed menu changes compare exact slot preimages and commit using block
+  entity incarnation and NBT CAS. Resident removal or external inventory changes
+  invalidate old views.
 - The recovered implementation was checked against the 1.1.49+26.3 source
   and its stale test call and Clippy warnings fixed. The current host had no
   vanilla-villager interaction or storage support; the Wave 1 branch adds
@@ -122,12 +123,10 @@ persisted contents and their one-shot withdrawal after restart.
   already functional with source-specific price behavior. Hero-of-the-Village
   player-effect discounts and the source config switch for universal reputation
   remain unavailable through the current player/config API.
-- **Editable Inventory Viewer menu:** Existing `inventory_menu` opens an
-  ordinary stock chest screen, but transaction commits use world saved-data
-  keys rather than direct block-entity CAS records. A generic menu-to-BE
-  atomic commit and live validity context are needed for actual click/drag
-  edits. Current Viewer exposes read-only inspection plus controlled in-world
-  deposit/withdraw, while preserving the villager's native inventory and armor.
+- **Inventory Viewer durability:** Live edits use managed menu transactions
+  and incarnation-aware block-entity CAS. Cross-file crash recovery for player,
+  cursor and block entity is still a separate durable-transfer dependency.
+  The coordinator must run the updated live viewer scenario.
 - **Datapack loot/harvest:** Farmer supports wheat, beetroot, carrot and
   potato crop cycles; Iron Farm simulates vanilla golem loot. To be
   data-pack-faithful, host APIs must expose crop tags, block loot and

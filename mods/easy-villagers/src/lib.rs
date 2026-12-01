@@ -108,6 +108,7 @@ impl Mod for EasyVillagers {
         inventory_menu::require_before_slots()?;
         let equipment = moddedmc_api::equipment::require()?;
         equipment.require_stack_slot()?;
+        equipment.require_armor_change()?;
         let stacks = stacks::require()?;
         stacks.require_extension(moddedmc_api::stacks::StacksExtension::Component)?;
         let runtime = Runtime {

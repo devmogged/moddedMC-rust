@@ -37,7 +37,7 @@ Exact block-entity snapshot comparisons reject concurrent stale updates.
 | Converter | Insert villager capsule, one golden apple and a weakness potion; cure through 6,180 loaded ticks, then wait for the recorded placer/first user to be online before awarding the cure gossip and returning the capsule. |
 | Farmer | Install a seed to grow the internal crop, even without a villager. Harvests require an adult farmer; an unemployed villager can adopt the profession. |
 | Iron Farm | Install a villager; every 4,800 loaded ticks an internal golem cycle inserts 3–5 iron ingots and 0–2 poppies if output has space. |
-| Inventory Viewer | Install a villager to inspect its eight native inventory and four equipment slots through an 18-slot, read-only stock chest menu. Held items deposit into its own persistent villager inventory (armor equips in a matching empty slot), a clock cycles the 12 indexed slots, and holding a hopper item while right-clicking retrieves the selected item except armor with Curse of Binding. Sneak-empty-hand retrieves the original villager capsule, preserving any remaining items. |
+| Inventory Viewer | Install a villager, then right-click to open its eight editable inventory and four equipment slots in an 18-slot stock chest menu. Native equipment fitting, villager pickup rules, and one-item armor limits govern insertion; binding effects prevent noncreative armor removal. Viewers share the same contents, and stale clicks cannot overwrite external changes. Sneak-right-click retrieves the original villager capsule with its remaining items. |
 
 Seven craftable station items have matching source recipes in
 `resources/data/easy_villagers/recipe/`; the pinned Inventory Viewer has no
@@ -51,7 +51,6 @@ production without destroying ingredients.
 ## Remaining parity and safety boundaries
 
 The host currently cannot expose the original interactive merchant GUI,
-or an editable Inventory Viewer inventory menu tied to the block entity,
 generate fresh villager merchant offers after level-up, apply Hero-of-the-Village
 player effects or the source's universal-reputation config toggle, resolve datapack loot
 tables for crop harvests or iron golems. Farmer and iron-farm results use
