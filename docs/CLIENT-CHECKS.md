@@ -733,6 +733,15 @@ downwards, including insufficient items, obstruction and player collision.
 Compare connected textures, goggles and the release's quieter extra placement
 sounds; native fresh/restart tests verify four-item debit and FE conservation.
 
+Network and storage configuration: use the fixtures under
+`tests/fixtures/createaddition-{wire,accumulator,pei}-config`. Link the
+20-block small and 40-block large wire pairs, check the powered light, and
+restart. Verify the configured accumulator capacity and formation limits in
+goggles and on a moving contraption, and compare docked interface animation
+at the configured rate. Automated scenarios verify the server's links,
+capacity, FE conservation and restart; visual feedback, exact center-support
+shape handling and support-loss behavior remain unchecked or incomplete.
+
 Servo: place it facing each axis, use a wrench to rotate its facing and roll,
 and compare the four side settings and the rear RPM control to the release.
 Power it with FE and apply unequal redstone strengths to opposite limit faces;
