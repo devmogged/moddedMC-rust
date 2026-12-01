@@ -1,5 +1,6 @@
 # Tag filter, outline vs fluid, exact endpoint and vanilla interaction override.
 mods target\fixtures\host_filtered_outline_fixture.dll
+datapack tests/fixtures/host-filtered-outline/datapack outline-tags
 start
 cmd difficulty peaceful
 botstart tester

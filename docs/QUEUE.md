@@ -10,7 +10,7 @@ Unfinished work from the November 27 agents is saved as one untested snapshot: b
 verify it, and land it in that job's own PR. Never merge the snapshot as a whole.
 
 ~~0. **Companion build (#60).** `gradlew test` failed to resolve the floating Loom marker; pinned to 1.19.6, with the companion build and all 13 tests passing.~~
-~~1. **Shared host APIs.** Container transfer (#226) and the player-stack XP debit (#227).~~
+~~1. **Shared host APIs.** Container transfer (#50, #226), player-stack XP debit and transfer (#51, #227), pre-block-use item callback (#151), player/block-entity transactions (#306), and New Age thermal/nuclear hooks (#139), including raw sky light/darkening, blast resistance, TNT-style explosions, post-destroy callbacks, armor, persistent effects, falling transitions and filtered outline rays.~~
 2. **Refined Storage.** ~~Compass (#228).~~ ~~Stage 1 (#232): ghost-slot clicks, 1.12.4 Crafter removed, v3.2.1 recipes.~~ ~~Stage 2 (#234): disk and Storage Block upgrade recipes.~~ ~~Stage 3a (#235): v3.2.1 autocrafting engine, recursive crafting tasks.~~ ~~Stage 3b: processing
    patterns as external tasks.~~
    ~~Grid inserts claimed (#237).~~ ~~v3.2.1 processing format with allowed alternatives (#238).~~

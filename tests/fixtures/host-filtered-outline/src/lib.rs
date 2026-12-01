@@ -22,14 +22,16 @@ impl Mod for Fixture {
             let from = [3200.5, 300.5, 3200.5];
             let end = [3205.5, 300.5, 3200.5];
             let log = ray(from, end, "#minecraft:logs");
+            let custom = ray(from, end, "abi_outline:shield");
             let endpoint = ray(from, [3203., 300.5, 3200.5], "minecraft:logs");
             let inside = ray([3203.5, 300.5, 3200.5], end, "minecraft:logs");
             let miss = ray([3200.5, 300.75, 3202.5], [3205.5, 300.75, 3202.5], "minecraft:slabs");
             let slab = ray([3200.5, 300.25, 3202.5], [3205.5, 300.25, 3202.5], "minecraft:slabs");
             let cauldron = ray([3203.5, 302., 3204.5], [3204., 300.4, 3204.5], "minecraft:cauldrons");
-            moddedmc_api::info(&format!("outline fixture log={log:?} endpoint={endpoint:?} inside={inside:?} miss={miss:?} slab={slab:?} cauldron={cauldron:?}"));
+            moddedmc_api::info(&format!("outline fixture log={log:?} custom={custom:?} endpoint={endpoint:?} inside={inside:?} miss={miss:?} slab={slab:?} cauldron={cauldron:?}"));
             let at = |x, z| Pos { x, y: 300, z };
             log.is_some_and(|h| h.hit && h.tagged && !h.inside && h.face == 4 && h.block == at(3203, 3200) && h.location == Vec3([3203., 300.5, 3200.5]))
+                && custom.is_some_and(|h| h.hit && h.tagged && h.block == at(3201, 3200) && h.location == Vec3([3201., 300.5, 3200.5]))
                 && endpoint.is_some_and(|h| !h.hit && h.tagged && h.block == at(3203, 3200) && h.location == Vec3([3203., 300.5, 3200.5]))
                 && inside.is_some_and(|h| h.hit && h.inside && h.tagged && (h.location.0[0] - 3203.502).abs() < 1e-8)
                 && miss.is_some_and(|h| !h.hit && !h.tagged && h.block == at(3205, 3202))
