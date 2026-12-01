@@ -4,7 +4,8 @@ use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, RegistrationError, Registry,
     entities::{self, EntitiesExtension},
     inventory_menu::{
-        self, Access, Action, ActionSlots, Actions, Change, Control, MenuKind, Target,
+        self, Access, Action, ActionSlots, Actions, Change, Control, Managed, ManagedChange,
+        ManagedSlots, MenuKind, Target, Validity,
     },
     saved_data::{self, Key},
 };
@@ -14,6 +15,9 @@ static MENUS: OnceLock<Actions> = OnceLock::new();
 static KIND: OnceLock<MenuKind> = OnceLock::new();
 static RECORD: OnceLock<Key> = OnceLock::new();
 static OVERFLOW: OnceLock<Key> = OnceLock::new();
+static MANAGED: OnceLock<Managed> = OnceLock::new();
+static MANAGED_KIND: OnceLock<MenuKind> = OnceLock::new();
+static PREIMAGE_KEYS: OnceLock<[Key; 2]> = OnceLock::new();
 
 #[derive(Serialize)]
 struct Stack {
@@ -76,6 +80,10 @@ fn restore(menus: Actions, kind: MenuKind, player: &moddedmc_api::Player<'_>) ->
 }
 
 fn changed(mut change: Change<'_>) {
+    if (6..=7).contains(&change.inventory) {
+        check_preimage(change);
+        return;
+    }
     if change.inventory == 1 {
         moddedmc_api::info("abi_inventory_menu rejected");
         return;
@@ -108,6 +116,100 @@ fn changed(mut change: Change<'_>) {
     }
 }
 
+fn initial_preimage() -> Vec<u8> {
+    use fastnbt::Value;
+    let custom = Value::Compound(std::collections::HashMap::from([(
+        "w7_marker".to_owned(),
+        Value::String("exact".to_owned()),
+    )]));
+    let components = Value::Compound(std::collections::HashMap::from([(
+        "minecraft:custom_data".to_owned(),
+        custom,
+    )]));
+    fastnbt::to_bytes(&Value::Compound(std::collections::HashMap::from([
+        (
+            "id".to_owned(),
+            Value::String("minecraft:diamond".to_owned()),
+        ),
+        ("count".to_owned(), Value::Int(7)),
+        ("components".to_owned(), components),
+    ])))
+    .expect("fixture stack")
+}
+
+fn preimage_key(inventory: u64) -> Option<Key> {
+    PREIMAGE_KEYS
+        .get()?
+        .get(inventory.checked_sub(6)? as usize)
+        .copied()
+}
+
+fn preimage_record(world: &moddedmc_api::content::World<'_>, inventory: u64) -> Option<Vec<u8>> {
+    let key = preimage_key(inventory)?;
+    Some(
+        saved_data::require()
+            .ok()?
+            .read(world, key)
+            .unwrap_or_else(initial_preimage),
+    )
+}
+
+fn check_preimage(mut change: Change<'_>) {
+    let Some(before) = change.before_slots().map(|slots| slots.collect::<Vec<_>>()) else {
+        moddedmc_api::info("abi_preimage unavailable");
+        return;
+    };
+    let Some(record) = preimage_record(&change.world, change.inventory) else {
+        return;
+    };
+    let expected = fastnbt::from_bytes::<fastnbt::Value>(&record).ok();
+    let actual = before
+        .first()
+        .copied()
+        .flatten()
+        .and_then(|bytes| fastnbt::from_bytes::<fastnbt::Value>(bytes).ok());
+    let after: Vec<_> = change.slots().collect();
+    if before.len() != 9
+        || before[1..].iter().any(Option::is_some)
+        || actual != expected
+        || expected.is_none()
+        || after.len() != 9
+        || after[1..].iter().any(Option::is_some)
+    {
+        moddedmc_api::info("abi_preimage mismatch");
+        return;
+    }
+    let count = before[0]
+        .and_then(|bytes| fastnbt::from_bytes::<SavedStack>(bytes).ok())
+        .map_or(0, |stack| stack.count);
+    let after_count = after[0]
+        .and_then(|bytes| fastnbt::from_bytes::<SavedStack>(bytes).ok())
+        .map_or(0, |stack| stack.count);
+    if let Some(key) = preimage_key(change.inventory)
+        && change.commit(key, after[0].unwrap_or_default())
+    {
+        moddedmc_api::info(&format!(
+            "abi_preimage id={} before={count} after={after_count} passed=true",
+            change.inventory
+        ));
+    }
+}
+
+fn managed_changed(change: ManagedChange<'_>) {
+    check_preimage(change.change);
+}
+
+fn managed_action(_: Action<'_>) {}
+fn managed_validity(_: Validity<'_>) -> bool {
+    true
+}
+fn managed_accept(_: &[u8], _: u8, _: &[u8]) -> bool {
+    false
+}
+fn managed_route(_: &[u8], _: &[u8]) -> u64 {
+    0
+}
+
 struct Fixture;
 
 impl Mod for Fixture {
@@ -115,6 +217,8 @@ impl Mod for Fixture {
         entities::require()?.require_extension(EntitiesExtension::Player)?;
         let _ = MENUS.set(inventory_menu::require_actions()?);
         saved_data::require()?;
+        inventory_menu::require_before_slots()?;
+        let _ = MANAGED.set(inventory_menu::require_managed()?);
         Ok(())
     }
 
@@ -125,6 +229,25 @@ impl Mod for Fixture {
         let _ = OVERFLOW.set(save.register(registry, "fixture_overflow")?);
         let _ = KIND.set(menus.menus().register(registry, changed)?);
         menus.on_action(registry, clicked)?;
+        let _ = PREIMAGE_KEYS.set([
+            save.register(registry, "legacy_preimage")?,
+            save.register(registry, "managed_preimage")?,
+        ]);
+        let managed = MANAGED.get().expect("managed required in start");
+        let _ = MANAGED_KIND.set(managed.register(
+            registry,
+            managed_changed,
+            managed_action,
+            managed_validity,
+            managed_accept,
+            managed_route,
+        )?);
+        registry.add_command("abi_menu_preimage", "Open legacy preimage fixture", 6)?;
+        registry.add_command(
+            "abi_menu_preimage_managed",
+            "Open managed preimage fixture",
+            7,
+        )?;
         registry.add_command("abi_menu", "Open the fixture inventory", 0)?;
         registry.add_command("abi_menu_deny", "Open an inventory that declines edits", 1)?;
         registry.add_command("abi_menu_equipment", "Open matching equipment", 2)?;
@@ -159,6 +282,46 @@ impl Mod for Fixture {
                 moddedmc_api::info("abi_inventory_menu rejected unlocked alias");
             }
             return i32::from(!opened);
+        }
+        if (6..=7).contains(&tag) {
+            let access = [Access {
+                take: true,
+                insert: false,
+            }; 9];
+            return i32::from(
+                player.with_entity_context(|world, _| {
+                    let load = || {
+                        let bytes = preimage_record(&world, tag)?;
+                        let mut slots = vec![None; 9];
+                        slots[0] = (!bytes.is_empty()).then_some(bytes);
+                        Some(slots)
+                    };
+                    if tag == 6 {
+                        menus
+                            .menus()
+                            .open(&player, kind, tag, "Legacy preimage", &access, load)
+                    } else {
+                        let (Some(&managed), Some(&managed_kind)) =
+                            (MANAGED.get(), MANAGED_KIND.get())
+                        else {
+                            return false;
+                        };
+                        managed.open(
+                            &player,
+                            managed_kind,
+                            tag,
+                            "Managed preimage",
+                            ManagedSlots {
+                                world,
+                                access: &access,
+                                controls: &[],
+                                context: &[],
+                            },
+                            load,
+                        )
+                    }
+                }) == Some(true),
+            );
         }
         let item = if tag == 2 {
             Stack {

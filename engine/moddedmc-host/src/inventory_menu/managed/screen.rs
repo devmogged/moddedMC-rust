@@ -36,7 +36,7 @@ pub(super) struct State {
 pub(super) type View = Arc<Mutex<Option<State>>>;
 pub(super) type Rule = dyn Fn(u8, &ItemStack) -> bool + Send + Sync;
 pub(super) type Route = dyn Fn(&ItemStack) -> u64 + Send + Sync;
-type Persist = dyn Fn(&dyn InventoryPlayer, &[ItemStack]) -> bool + Send + Sync;
+type Persist = dyn Fn(&dyn InventoryPlayer, &[ItemStack], &[ItemStack]) -> bool + Send + Sync;
 
 struct MenuSlot {
     slot: NormalSlot,
@@ -497,7 +497,7 @@ impl ScreenHandler for ManagedScreen {
         let after = PlayerSnapshot::capture(&self.trial_player);
         after.record_equipment_changes(&before, &self.player_inventory, &mut effects);
         let committed = after.commit(&self.player_inventory, &before, || {
-            !changed || (self.persist)(player, &proposed)
+            !changed || (self.persist)(player, &state.stacks, &proposed)
         });
         if committed {
             if changed {

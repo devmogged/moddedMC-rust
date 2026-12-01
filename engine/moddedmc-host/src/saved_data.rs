@@ -54,6 +54,7 @@ pub struct Transaction {
     world: WorldRef,
     owner: &'static str,
     pub committed: bool,
+    before_slots: Option<Vec<Option<bytes::Bytes>>>,
 }
 
 impl Transaction {
@@ -62,7 +63,37 @@ impl Transaction {
             world,
             owner,
             committed: false,
+            before_slots: None,
         }
+    }
+
+    pub fn with_before_slots(mut self, before_slots: Vec<Option<bytes::Bytes>>) -> Self {
+        self.before_slots = Some(before_slots);
+        self
+    }
+
+    pub unsafe extern "C" fn before_slots(
+        transaction: *mut c_void,
+        out: *mut Str,
+        count: usize,
+    ) -> bool {
+        // SAFETY: the caller borrows the live transaction for the callback.
+        let Some(transaction) = (unsafe { transaction.cast::<Self>().as_ref() }) else {
+            return false;
+        };
+        let Some(before) = transaction.before_slots.as_ref() else {
+            return false;
+        };
+        if out.is_null() || count != before.len() {
+            return false;
+        }
+        // SAFETY: caller supplies count writable descriptors; the transaction
+        // owns the underlying immutable bytes until its callback returns.
+        let out = unsafe { std::slice::from_raw_parts_mut(out, count) };
+        for (out, stack) in out.iter_mut().zip(before) {
+            *out = stack.as_deref().map_or(Str::EMPTY, Str::new);
+        }
+        true
     }
 
     pub unsafe extern "C" fn commit(transaction: *mut c_void, key: u64, value: Str) -> bool {
@@ -403,6 +434,23 @@ pub fn flush_all() {
 mod tests {
     use super::{decode, encode, encoded_size, persist, replace_committed, valid_name};
     use std::collections::HashMap;
+
+    #[test]
+    fn menu_preimage_preserves_empty_positions_and_rejects_wrong_count() {
+        use super::{Str, Transaction};
+        let mut tx = Transaction::new(std::ptr::null(), "fixture")
+            .with_before_slots(vec![Some(bytes::Bytes::from_static(b"exact")), None]);
+        let ptr = (&raw mut tx).cast();
+        let mut output = [Str::EMPTY; 2];
+        // SAFETY: the test borrows the transaction and output for the call.
+        unsafe {
+            assert!(!Transaction::before_slots(ptr, output.as_mut_ptr(), 1));
+            assert!(Transaction::before_slots(ptr, output.as_mut_ptr(), 2));
+            assert_eq!(output[0].bytes(), b"exact");
+            assert!(output[1].bytes().is_empty());
+            assert!(!Transaction::before_slots(ptr, std::ptr::null_mut(), 2));
+        }
+    }
 
     #[test]
     fn keys_are_bounded_and_safe() {

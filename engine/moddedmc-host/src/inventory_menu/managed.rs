@@ -178,8 +178,8 @@ fn open_impl(raw: *const abi::InventoryMenuManagedOpen, limits: *const u8) -> bo
         &rule,
         route,
         &limits,
-        Arc::new(move |player, stacks| {
-            persist_managed(kind, callback, id, &context, player, stacks)
+        Arc::new(move |player, before, stacks| {
+            persist_managed(kind, callback, id, &context, player, before, stacks)
         }),
     ) else {
         return false;
@@ -288,6 +288,7 @@ fn persist_managed(
     id: InventoryId,
     context: &[u8],
     player: &dyn InventoryPlayer,
+    before: &[ItemStack],
     proposed: &[ItemStack],
 ) -> bool {
     let Some(player) = player.as_any().downcast_ref::<Player>() else {
@@ -297,7 +298,7 @@ fn persist_managed(
     if world.uuid != id.0 {
         return false;
     }
-    let Some(bytes) = encode(proposed) else {
+    let (Some(before), Some(bytes)) = (encode(before), encode(proposed)) else {
         return false;
     };
     let slots: Vec<_> = bytes
@@ -305,7 +306,7 @@ fn persist_managed(
         .map(|bytes| bytes.as_deref().map_or(Str::EMPTY, Str::new))
         .collect();
     let raw_world = ptr::from_ref(world.as_ref()).cast();
-    let mut transaction = Transaction::new(raw_world, kind.owner);
+    let mut transaction = Transaction::new(raw_world, kind.owner).with_before_slots(before);
     let change = abi::InventoryMenuManagedChange {
         base: abi::InventoryMenuChange {
             world: raw_world,
