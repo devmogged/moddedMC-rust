@@ -71,6 +71,8 @@ The release registers 116 entity types (90 primary creatures, including the spec
 
 ### am-pack-5 (5 primary creatures)
 
+Initial slice: the five creature IDs, source attributes, biome pools, spawn rolls, five eggs, eight items, death loot, four static recipes, food/prey/floor tags and poison/wither/fire damage vetoes are implemented in `pack5.rs`. Vanilla carriers are temporary. Remaining: source combat, flight/swimming/jump navigation, taming, feeding and breeding, shedding/spit/sting, multipart actors, mount controls, brewing, equipment effects, config and client assets. Sea level and floor occlusion are currently approximated; the spawn config dependency must supply the exact queries. Coordinator must run `w1-alexs-mobs-pack5`.
+
 - Creatures: `anaconda`, `komodo_dragon`, `warped_toad`, `tarantula_hawk`, `bone_serpent`.
 - Supporting entity types: `anaconda_part`, `bone_serpent_part`.
 - Standalone items: `bone_serpent_tooth`, `komodo_spit`, `komodo_spit_bottle`, `poison_bottle`, `tarantula_hawk_wing_fragment`, `tarantula_hawk_wing`, `tarantula_hawk_elytra`, `shed_snake_skin`.

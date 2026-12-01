@@ -3,6 +3,7 @@ mod desert;
 mod eggs;
 mod equipment;
 mod food;
+mod pack5;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     commands::{self, Argument, Node},
@@ -371,6 +372,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
+    if pack5::owns(check.kind) {
+        return pack5::spawn_rule(world, check);
+    }
     if matches!(check.kind, desert::ROADRUNNER | desert::RATTLESNAKE) {
         return desert::spawn_rule(world, check);
     }
@@ -381,12 +385,34 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
 
 struct AlexsMobs;
 
+fn hurt_veto(_: World<'_>, mob: Entity<'_>, damage: &str, _: f32) -> bool {
+    let kind = mobs::require().ok().and_then(|m| m.kind(mob));
+    match kind {
+        Some(desert::ROADRUNNER) => !desert::roadrunner_immune(damage),
+        Some(pack5::TOAD | pack5::SERPENT) => !matches!(
+            damage,
+            "minecraft:in_fire" | "minecraft:on_fire" | "minecraft:lava" | "minecraft:hot_floor"
+        ),
+        _ => true,
+    }
+}
+
+fn effect_veto(_: World<'_>, mob: Entity<'_>, effect: &str, _: i32, _: u8) -> bool {
+    let kind = mobs::require().ok().and_then(|m| m.kind(mob));
+    match kind {
+        Some(desert::RATTLESNAKE | pack5::KOMODO) => effect != "minecraft:poison",
+        Some(pack5::SERPENT) => effect != "minecraft:wither",
+        _ => true,
+    }
+}
+
 impl Mod for AlexsMobs {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         items::require()?;
         let content = content::require()?;
         content.require_extension(WorldExtension::GameTime)?;
         content.require_extension(WorldExtension::FluidId)?;
+        content.require_extension(WorldExtension::FaceSturdy)?;
         eggs::require()?;
         food::require()?;
         equipment::require()?;
@@ -462,6 +488,7 @@ impl Mod for AlexsMobs {
         let ai = mob_ai::require().map_err(missing)?;
         ai.on_goal(goal)?;
         desert::register(reg)?;
+        pack5::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
         equipment::register(reg)?;
@@ -489,9 +516,18 @@ impl Mod for AlexsMobs {
                 .on_damage_accepted(reg, kind, hurt)?;
         }
         let mut nodes = Vec::new();
-        for (index, species) in ["gazelle", "roadrunner", "rattlesnake"]
-            .into_iter()
-            .enumerate()
+        for (index, species) in [
+            "gazelle",
+            "roadrunner",
+            "rattlesnake",
+            "anaconda",
+            "komodo_dragon",
+            "warped_toad",
+            "tarantula_hawk",
+            "bone_serpent",
+        ]
+        .into_iter()
+        .enumerate()
         {
             let base = nodes.len() as u32;
             nodes.push(Node {
@@ -527,6 +563,11 @@ impl Mod for AlexsMobs {
             1 => (GAZELLE, "Gazelle"),
             2 => (desert::ROADRUNNER, "Roadrunner"),
             3 => (desert::RATTLESNAKE, "Rattlesnake"),
+            4 => (pack5::ANACONDA, "Anaconda"),
+            5 => (pack5::KOMODO, "Komodo Dragon"),
+            6 => (pack5::TOAD, "Warped Toad"),
+            7 => (pack5::HAWK, "Tarantula Hawk"),
+            8 => (pack5::SERPENT, "Bone Serpent"),
             _ => return 0,
         };
         let (Ok(commands), Ok(content), Ok(mobs)) =

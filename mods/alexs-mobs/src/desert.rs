@@ -211,18 +211,14 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             controls: goal_control::MOVE | goal_control::LOOK,
         },
     )?;
-    ai.on_hurt(reg, ROADRUNNER, |_, _, damage, _| {
-        !roadrunner_immune(damage)
-    })?;
+    ai.on_hurt(reg, ROADRUNNER, super::hurt_veto)?;
     effects::require()
         .map_err(missing)?
-        .on_effect(reg, RATTLESNAKE, |_, _, effect, _, _| {
-            effect != "minecraft:poison"
-        })?;
+        .on_effect(reg, RATTLESNAKE, super::effect_veto)?;
     Ok(())
 }
 
-fn roadrunner_immune(damage: &str) -> bool {
+pub(super) fn roadrunner_immune(damage: &str) -> bool {
     matches!(
         damage,
         "minecraft:cactus" | "minecraft:falling_anvil" | "minecraft:fall"
