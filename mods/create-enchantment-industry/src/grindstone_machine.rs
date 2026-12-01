@@ -138,8 +138,11 @@ fn drain_facing(yaw: f32) -> usize {
     [0, 3, 1, 2][((yaw / 90.0).round() as i32).rem_euclid(4) as usize]
 }
 
-fn place(ctx: Placement<'_>) -> Option<u32> {
+pub(crate) fn place(ctx: Placement<'_>) -> Option<u32> {
     let c = CONTENT.get()?;
+    if crate::experience_hatch::is_state(ctx.state) {
+        return crate::experience_hatch::place(ctx);
+    }
     if axis(ctx.state).is_some_and(|kind| kind >= 3) {
         return c.state(&format!("{DRAIN}[{}]", FACINGS[drain_facing(ctx.yaw)]));
     }

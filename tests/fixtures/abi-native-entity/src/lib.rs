@@ -6,9 +6,10 @@ use std::sync::{
 use moddedmc_api::{
     BlockDef, BlockEntityDef, Command, InterfaceUnavailable, Mod, RegistrationError, Registry,
     entities::{self, EntitiesExtension},
+    interaction::{self, InteractionExtension, UseMob, UseResult},
     native_entity::{self, Actor, ActorKind, Actors, Event, Model, Phase, SleepingVisual, Spawn},
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 static ACTORS: OnceLock<Actors> = OnceLock::new();
 static KIND: OnceLock<ActorKind> = OnceLock::new();
@@ -19,6 +20,43 @@ const TOKEN: &str = "abi_native_entity:token";
 struct SavedStack {
     id: &'static str,
     count: i32,
+}
+
+#[derive(Deserialize)]
+struct HeldStack {
+    id: String,
+}
+
+fn use_actor(event: &mut UseMob<'_>) -> UseResult {
+    let Some(held) = event
+        .stack
+        .read()
+        .and_then(|data| fastnbt::from_bytes::<HeldStack>(&data).ok())
+    else {
+        return UseResult::Pass;
+    };
+    if held.id != "minecraft:red_dye" {
+        return UseResult::Pass;
+    }
+    let (Some(actors), Some(actor)) = (ACTORS.get(), event.mob) else {
+        return UseResult::Fail;
+    };
+    let Some(data) = actors.data(actor) else {
+        return UseResult::Fail;
+    };
+    if data.first() != Some(&0) || !actors.set_data(actor, &data) {
+        return UseResult::Fail;
+    }
+    moddedmc_api::info(&format!(
+        "abi_native_entity dye main={} creative={} count={}",
+        event.main_hand,
+        event.creative,
+        event.stack.count()
+    ));
+    if !event.creative {
+        event.stack.shrink(1);
+    }
+    UseResult::Success
 }
 
 fn show(actor: Actor<'_>, data: &[u8], model: Model) -> bool {
@@ -102,6 +140,9 @@ impl Mod for Fixture {
         entities::require()?.require_extension(EntitiesExtension::Player)?;
         let actors = native_entity::require()?;
         actors.require_visual()?;
+        let interaction = interaction::require()?;
+        interaction.require_extension(InteractionExtension::ActorUse)?;
+        interaction.require_extension(InteractionExtension::BlockUse)?;
         let _ = ACTORS.set(actors);
         Ok(())
     }
@@ -109,6 +150,9 @@ impl Mod for Fixture {
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let actors = ACTORS.get().expect("actors required in start");
         let _ = KIND.set(actors.register(registry, lifecycle)?);
+        interaction::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .on_use_actor(registry, use_actor)?;
         registry.add_block_entity(BlockEntityDef {
             id: TOKEN.into(),
             state_version: 1,

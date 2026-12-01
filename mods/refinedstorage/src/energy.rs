@@ -11,7 +11,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     Pos, RegistrationError,
     content::World,
-    services::stationary_energy::{self, RECEIVE},
+    services::stationary_energy::{self, RECEIVE, StoreQuote},
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -175,7 +175,7 @@ impl Usage {
                 }
                 c[15]
                     .saturating_add(c[16].saturating_mul(state.patterns.len() as i64))
-                    .saturating_add(c[19].saturating_mul(i64::from(state.speed_upgrades)))
+                    .saturating_add(c[19].saturating_mul(i64::from(state.speed_upgrades())))
             }
             Role::Monitor => c[17],
             Role::Wireless => {
@@ -433,6 +433,23 @@ fn access(world: World<'_>, site: Pos, face: u8) -> u8 {
     }
 }
 
+fn quote(world: World<'_>, site: Pos, face: u8, receive: bool) -> Option<StoreQuote> {
+    if !receive || face >= 6 {
+        return None;
+    }
+    let api = RUNTIME.get().copied()?;
+    let snapshot = world.entity_snapshot(site)?;
+    if !ordinary_state(api, snapshot.state) {
+        return None;
+    }
+    let buffer = Buffer::decode(&fastnbt::from_bytes(&snapshot.nbt).ok()?)?;
+    Some(StoreQuote {
+        pos: site,
+        slot: 0,
+        available: buffer.capacity - buffer.stored,
+    })
+}
+
 fn transfer(
     world: World<'_>,
     site: Pos,
@@ -472,7 +489,7 @@ fn transfer(
 /// pack Create is registered eagerly as a dependency of its add-ons.
 pub fn register() -> Result<(), RegistrationError> {
     if let Ok(service) = stationary_energy::require() {
-        if !service.declare(CONTROLLER, access, transfer) {
+        if !service.declare_identified(CONTROLLER, access, transfer, quote) {
             return Err(RegistrationError::InvalidDefinition);
         }
         moddedmc_api::info("refinedstorage: stationary controller FE endpoint registered");

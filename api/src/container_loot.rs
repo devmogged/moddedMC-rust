@@ -28,6 +28,17 @@ pub struct LootPool {
 pub type LootPools = fn(&str) -> Vec<LootPool>;
 static POOLS: std::sync::OnceLock<LootPools> = std::sync::OnceLock::new();
 
+/// The actual loot roll's tool, not the player's currently selected item.
+pub struct LootContext<'a> {
+    pub tool_id: Option<&'a str>,
+    pub tool_nbt: &'a [u8],
+    pub silk_touch: i32,
+    pub fortune: i32,
+    pub luck: f32,
+}
+pub type ContextLootPools = fn(&str, LootContext<'_>) -> Vec<LootPool>;
+static CONTEXT_POOLS: std::sync::OnceLock<ContextLootPools> = std::sync::OnceLock::new();
+
 unsafe extern "C" fn supply_pools(table: abi::Str, out: abi::LootPoolSink) {
     crate::guard("loot pools", (), || {
         if let Some(callback) = POOLS.get() {
@@ -41,6 +52,42 @@ unsafe extern "C" fn supply_pools(table: abi::Str, out: abi::LootPoolSink) {
                     )
                 };
             }
+        }
+    });
+}
+
+unsafe extern "C" fn supply_context_pools(
+    table: abi::Str,
+    context: *const abi::LootPoolContext,
+    out: abi::LootPoolSink,
+) {
+    crate::guard("context loot pools", (), || {
+        // SAFETY: the host borrows the context and its fields for this call.
+        let Some(context) = (unsafe { context.as_ref() }) else {
+            return;
+        };
+        let Some(callback) = CONTEXT_POOLS.get() else {
+            return;
+        };
+        // SAFETY: the host supplies valid borrowed strings and bytes.
+        let tool_id = unsafe { context.tool_id.str() };
+        let context = LootContext {
+            tool_id: (!tool_id.is_empty()).then_some(tool_id),
+            tool_nbt: unsafe { context.tool_nbt.bytes() },
+            silk_touch: context.silk_touch,
+            fortune: context.fortune,
+            luck: context.luck,
+        };
+        for pool in callback(unsafe { table.str() }, context) {
+            // SAFETY: the item and sink remain valid for this synchronous call.
+            unsafe {
+                (out.put)(
+                    out.ctx,
+                    abi::Str::from(pool.item.as_str()),
+                    pool.count,
+                    pool.chance,
+                )
+            };
         }
     });
 }
@@ -69,6 +116,41 @@ unsafe extern "C" fn collect(ctx: *mut c_void, index: u64, bytes: abi::Str) {
 }
 
 impl ContainerLoot {
+    pub fn require_context_pools(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::ContainerLootV1,
+                register_context_pools
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::CONTAINER_LOOT,
+                version: 1,
+            })
+    }
+
+    /// Register one supplier per mod, in place of the legacy supplier.
+    pub fn register_context_pools(
+        self,
+        reg: &mut Registry<'_>,
+        callback: ContextLootPools,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::ContainerLootV1,
+                register_context_pools
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        if !std::ptr::fn_addr_eq(*CONTEXT_POOLS.get_or_init(|| callback), callback) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: the registration handle and table extension are live.
+        RegistrationError::from_code(unsafe {
+            ((*table).register_context_pools)(reg.reg, supply_context_pools)
+        })
+    }
+
     pub fn require_pools(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::ContainerLootV1, register_pools))
@@ -137,5 +219,9 @@ fn pools_are_appended() {
         std::mem::offset_of!(abi::ContainerLootV1, register_pools),
         16
     );
-    assert_eq!(std::mem::size_of::<abi::ContainerLootV1>(), 24);
+    assert_eq!(
+        std::mem::offset_of!(abi::ContainerLootV1, register_context_pools),
+        24
+    );
+    assert_eq!(std::mem::size_of::<abi::ContainerLootV1>(), 32);
 }

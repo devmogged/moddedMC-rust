@@ -259,6 +259,27 @@ impl FishBuckets {
 }
 
 #[derive(Clone, Copy)]
+pub struct SpawnEggs(&'static abi::SpawnEggsV1);
+
+pub fn require_spawn_eggs() -> Result<SpawnEggs, InterfaceUnavailable> {
+    // SAFETY: this is the published table type for moddedmc:spawn_eggs v1.
+    unsafe { crate::require_interface(abi::SPAWN_EGGS, 1) }.map(SpawnEggs)
+}
+
+impl SpawnEggs {
+    /// Bind a custom spawn egg to a mob staged in the same registration.
+    pub fn bind(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        mob: &str,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: registration and both identifiers are borrowed for this call.
+        RegistrationError::from_code(unsafe { (self.0.bind)(reg.reg, s(item), s(mob)) })
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct MobHealth(InterfacePrefix<abi::MobHealthV1>);
 
 pub fn require_health() -> Result<MobHealth, InterfaceUnavailable> {
@@ -476,7 +497,8 @@ mod combat_history_tests {
                 size,
             });
             assert_eq!(
-                mobs.require_extension(MobsExtension::AgeAndBreeding).is_ok(),
+                mobs.require_extension(MobsExtension::AgeAndBreeding)
+                    .is_ok(),
                 size == 440
             );
         }
@@ -1461,7 +1483,10 @@ impl Mobs {
     }
 
     pub fn set_love_ticks(self, entity: Entity<'_>, ticks: i32) -> bool {
-        let Some(api) = self.0.upto(std::mem::offset_of!(abi::MobsV1, set_love_ticks)) else {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, set_love_ticks))
+        else {
             return false;
         };
         // SAFETY: the entity is borrowed for the call.
@@ -1469,11 +1494,19 @@ impl Mobs {
     }
 
     pub fn is_breeding_food(self, entity: Entity<'_>, item: &str) -> bool {
-        let Some(api) = self.0.upto(std::mem::offset_of!(abi::MobsV1, is_breeding_food)) else {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, is_breeding_food))
+        else {
             return false;
         };
         // SAFETY: the entity and item identifier are borrowed for the call.
-        unsafe { ((&raw const (*api).is_breeding_food).read())(entity.raw(), abi::Str::new(item.as_bytes())) }
+        unsafe {
+            ((&raw const (*api).is_breeding_food).read())(
+                entity.raw(),
+                abi::Str::new(item.as_bytes()),
+            )
+        }
     }
 
     /// Health and max health of a living entity.

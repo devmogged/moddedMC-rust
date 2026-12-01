@@ -19,4 +19,11 @@ The full release is not implemented. Shared generic FE, fluid, belt processing, 
 
 ## Packaging
 
+Machine settings are read once at startup from
+`config/createaddition/createaddition-common.toml`. The file is created from
+`common-defaults.toml` when absent. It uses the released 1.7.2 section/key
+names for motor, servo, pump, alternator and rolling mill energy, speed,
+stress and duration; invalid individual values fall back to release defaults.
+Restart after editing. Other release settings are not yet configurable.
+
 Create is a required dependency. On the coordinated Windows workspace, set the isolated `CARGO_TARGET_DIR` and run Cargo and packaging builds through the shared `.wt/build.ps1` gate using an explicit `-Rest` argument array; do not use an unconstrained Cargo invocation. The checked-in normal packer still forces release mode, contrary to the current no-release build rule. Use a gated dev build and the fixture packaging helper with `-Profile dev -SkipBuild -FixtureOnly -WithAdditions -AdditionsAssets cache/createaddition-1.7.2.jar` until the standard packer is corrected. Original art, local references and generated packages are not committed.

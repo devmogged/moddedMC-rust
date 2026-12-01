@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "group": "smallships_upgrade",
+  "pattern": [
+    " I ",
+    "IBI",
+    " I "
+  ],
+  "key": {
+    "I": "minecraft:copper_ingot",
+    "B": "minecraft:copper_block"
+  },
+  "result": {
+    "id": "smallships:copper_plating",
+    "count": 1
+  }
+}

@@ -1,0 +1,43 @@
+# A dangling identity stays on its carrier, and both hand and B report the lockout.
+mods target\mods\sophisticated-backpacks.mmc
+start
+expect sophisticated_backpacks ready
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:backpack[minecraft:custom_data={"moddedmc:data":[B;99b,0b,0b,0b,0b,0b,0b,0b]}]
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:copper_backpack
+bot hotbar 0
+wait 0.5
+bot use-item main
+await 5 \[bot\] chat: .*Backpack storage record is missing or unavailable
+bot expect slot 36 minecraft:paper 1
+bot action sophisticatedbackpacks:open_backpack pressed
+await 5 \[bot\] chat: .*Backpack storage record is missing or unavailable
+bot expect slot 36 minecraft:paper 1
+cmd data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+await 5 following entity data: \[B; 99B, 0B, 0B, 0B, 0B, 0B, 0B, 0B\]
+# Opening the healthy bag directly still works.
+bot hotbar 1
+wait 0.5
+bot use-item main
+wait 1
+bot expect slot 0 minecraft:air 0
+bot expect slot 49 minecraft:smithing_table 1
+bot inventory-close
+# Malformed hand data is reported and retained; B skips it for the healthy bag.
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:backpack[minecraft:custom_data={"moddedmc:data":[B;0b]}]
+bot hotbar 0
+wait 0.5
+bot use-item main
+await 5 \[bot\] chat: .*Backpack carrier is malformed
+bot expect slot 36 minecraft:paper 1
+cmd data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+await 5 following entity data: \[B; 0B\]
+bot action sophisticatedbackpacks:open_backpack pressed
+wait 1
+bot expect slot 49 minecraft:smithing_table 1
+bot inventory-close
+bot quit
+reject (?i)panicked|failed to register|cannot finish recipe|\[bot\] error
+stop

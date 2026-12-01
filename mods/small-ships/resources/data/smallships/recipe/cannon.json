@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "  S",
+    "III",
+    " LL"
+  ],
+  "key": {
+    "S": "minecraft:string",
+    "I": "minecraft:iron_block",
+    "L": {
+      "tag": "minecraft:logs"
+    }
+  },
+  "result": {
+    "id": "smallships:cannon",
+    "count": 1
+  }
+}
