@@ -2731,6 +2731,43 @@ mod tests {
     }
 
     #[test]
+    fn inventory_viewer_previews_captured_equipment_before_any_transfer() {
+        let mut villager: Compound = fastnbt::from_bytes(&capsule::tests::sample()).unwrap();
+        let helmet = make_stack("minecraft:iron_helmet", 1).unwrap();
+        let legacy_helmet = make_stack("minecraft:diamond_helmet", 1).unwrap();
+        villager.insert(
+            "equipment".into(),
+            Value::Compound(Compound::from([(
+                "head".into(),
+                Value::Compound(fastnbt::from_bytes(&helmet).unwrap()),
+            )])),
+        );
+        villager.insert(
+            "ArmorItems".into(),
+            Value::List(vec![
+                Value::Compound(Compound::new()),
+                Value::Compound(Compound::new()),
+                Value::Compound(Compound::new()),
+                Value::Compound(fastnbt::from_bytes(&legacy_helmet).unwrap()),
+            ]),
+        );
+        let snapshot = fastnbt::to_bytes(&villager).unwrap();
+        let mut viewer = Machine::empty(Kind::InventoryViewer);
+        assert_eq!(
+            viewer.receive(&capsule::encode_item(&snapshot).unwrap(), 1),
+            1
+        );
+        let checkpoint = viewer.write(POS).unwrap();
+        let restored = Machine::read(Kind::InventoryViewer, &checkpoint).unwrap();
+        let screen = viewer_preview(restored.villagers[0].as_deref().unwrap()).unwrap();
+        assert_eq!(
+            stack_id(screen[11].as_deref().unwrap()).as_deref(),
+            Some("minecraft:iron_helmet")
+        );
+        assert_eq!(stack_count(screen[11].as_deref().unwrap()), Some(1));
+    }
+
+    #[test]
     fn inventory_viewer_preserves_villager_inventory_armor_and_uuid_after_restart() {
         let mut villager: Compound = fastnbt::from_bytes(&capsule::tests::sample()).unwrap();
         villager.insert(
