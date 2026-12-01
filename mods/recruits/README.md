@@ -68,7 +68,8 @@ intervals; starving soldiers are not killed under the pinned default setting.
 
 The native `/recruits` command controls your **loaded** nearby units within
 96 blocks, with ownership checked independently on each unit. Use
-`/recruits status` for a class breakdown, `/recruits follow`, `hold`,
+`/recruits status` for a class breakdown, `/recruits follow`, `hold` (keep
+the recruit's position), `holdhere` (move to the commander's position),
 `return`, `wander`, `protect` or `work` for squad orders and `/recruits
 neutral`, `aggressive`, `raid` or `passive` for aggression. To select a
 specific colored banner group, use `/recruits group red follow` (or any

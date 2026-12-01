@@ -456,10 +456,19 @@ impl Recruit {
     }
 
     pub fn cycle_order(&mut self, at: [f64; 3]) {
-        self.order = self.order.cycle();
-        if matches!(self.order, Order::HoldHere | Order::Hold) && at.iter().all(|x| x.is_finite()) {
+        self.set_order(self.order.cycle(), at);
+    }
+
+    /// Follow state 2 captures the recruit's position only on entry.
+    /// State 4 explicitly replaces the anchor with the owner's position.
+    /// Returning to a saved position must never overwrite that anchor.
+    pub fn set_order(&mut self, order: Order, at: [f64; 3]) {
+        if (order == Order::HoldHere || (order == Order::Hold && self.order != order))
+            && at.iter().all(|x| x.is_finite())
+        {
             self.anchor = at;
         }
+        self.order = order;
     }
 
     pub fn reward_kill(&mut self) {
@@ -730,6 +739,22 @@ mod tests {
         assert_eq!(unit.anchor, [7., 65., 8.]);
         unit.cycle_order([8., 64., 8.]);
         assert_eq!(unit.order, Order::Wander);
+    }
+
+    #[test]
+    fn repeated_hold_and_return_preserve_the_saved_position() {
+        let mut unit = Recruit::new(Class::Recruit, [0., 64., 0.]);
+        unit.set_order(Order::Hold, [2., 64., 3.]);
+        unit.set_order(Order::Hold, [10., 64., 10.]);
+        assert_eq!(unit.anchor, [2., 64., 3.]);
+        unit.set_order(Order::Follow, [15., 64., 15.]);
+        unit.set_order(Order::Return, [15., 64., 15.]);
+        assert_eq!(unit.anchor, [2., 64., 3.]);
+        unit.set_order(Order::HoldHere, [8., 65., 9.]);
+        assert_eq!(
+            Recruit::decode(&unit.encode()).unwrap().anchor,
+            [8., 65., 9.]
+        );
     }
 
     #[test]

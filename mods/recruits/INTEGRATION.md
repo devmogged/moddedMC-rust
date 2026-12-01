@@ -117,6 +117,13 @@ Do not report any tests run until their actual output is inspected.
   hold/return anchor. Its deterministic planar destinations are a fallback
   for the source's terrain-aware random positions, and the 1.5-block hold
   tolerance remains wider than the source's 0.3 squared distance threshold.
+- `AbstractRecruitEntity.setFollowState` (993–1038) distinguishes holding
+  the recruit's current position (2), keeping a saved hold position (3)
+  and holding the owner's location (4). `CommandEvents.onMovementCommand`
+  (106–132) avoids resetting a repeated state-2 order. Native hold now
+  preserves its anchor on repeated orders; holdhere explicitly sets the
+  owner's location. The follow-and-rehire scenario checks both after forced
+  displacement. Static review only in this wave; compile and live gates pending.
 - Equipment records encode full stack NBT, not just armor values; their six
   slots and original-villager snapshot fit within the 64 KiB host state limit
   (60,000 + 6 × 512 + 97 bytes). The crash scenario now verifies an equipped

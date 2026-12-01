@@ -45,7 +45,12 @@ wait 3
 cmd execute positioned 1033.5 101 1025.5 run data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},distance=..4.5,limit=1] Pos
 await 15 has the following entity data: \[
 cmd tp @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] 1025.5 101 1025.5
+bot cmd recruits hold
+await 15 Order hold: updated 1/1
 await-cmd 30 has the following entity data: \[ && execute positioned 1033.5 101 1025.5 run data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},distance=..4.5,limit=1] Pos
+bot cmd recruits holdhere
+await 15 Order holdhere: updated 1/1
+await-cmd 30 has the following entity data: \[ && execute positioned 1024.5 101 1024.5 run data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},distance=..2.5,limit=1] Pos
 bot quit
 reject (?i)panic|panicked|duplicate.*uuid
 stop

@@ -40,7 +40,8 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
     };
     let order = match requested {
         "follow" => Some(Order::Follow),
-        "hold" => Some(Order::HoldHere),
+        "hold" => Some(Order::Hold),
+        "holdhere" => Some(Order::HoldHere),
         "return" => Some(Order::Return),
         "wander" => Some(Order::Wander),
         "protect" => Some(Order::Protect),
@@ -82,10 +83,14 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                         }
                         let class = recruit.class.profile().id;
                         if let Some(order) = order {
-                            recruit.order = order;
-                            if matches!(order, Order::HoldHere | Order::Hold) {
-                                recruit.anchor = mob.view()?.position;
-                            }
+                            let at = if order == Order::HoldHere {
+                                center
+                            } else if order == Order::Hold {
+                                mob.view()?.position
+                            } else {
+                                recruit.anchor
+                            };
+                            recruit.set_order(order, at);
                         }
                         if let Some(aggression) = aggression {
                             recruit.aggression = aggression;
@@ -566,12 +571,10 @@ fn order_group(world: World<'_>, leader: Entity<'_>, state: &Recruit, command: O
                 if other.owner != Some(owner) || other.group != Some(group) {
                     return false;
                 }
-                other.order = command;
-                if matches!(command, Order::HoldHere | Order::Hold)
-                    && let Some(location) = entity.view().map(|view| view.position)
-                {
-                    other.anchor = location;
-                }
+                let Some(location) = entity.view().map(|view| view.position) else {
+                    return false;
+                };
+                other.set_order(command, location);
                 write_state(entity, &other)
             })
             .unwrap_or(false);
@@ -666,7 +669,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             return UseResult::Success;
         }
         if id == "minecraft:bell" && !ctx.sneaking {
-            let changed = order_group(ctx.world, mob, &state, Order::HoldHere);
+            let changed = order_group(ctx.world, mob, &state, Order::Hold);
             notify(
                 Some(player),
                 &format!("Ordered {changed} nearby formation members to hold"),
@@ -740,8 +743,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         if id == "minecraft:map"
             && let Some(at) = player.view().map(|view| view.position)
         {
-            state.anchor = at;
-            state.order = Order::HoldHere;
+            state.set_order(Order::HoldHere, at);
             if !write_state(mob, &state) {
                 return UseResult::Fail;
             }

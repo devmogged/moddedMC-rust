@@ -35,7 +35,7 @@ pub static MOB_AI: OnceLock<MobAi> = OnceLock::new();
 pub static MOB_HEALTH: OnceLock<MobHealth> = OnceLock::new();
 static COMMANDS: OnceLock<Commands> = OnceLock::new();
 
-const ORDERS: [&str; 11] = [
+const ORDERS: [&str; 12] = [
     "status",
     "follow",
     "hold",
@@ -47,6 +47,7 @@ const ORDERS: [&str; 11] = [
     "aggressive",
     "raid",
     "passive",
+    "holdhere",
 ];
 const GROUP_TAG: u64 = 100;
 

@@ -688,7 +688,8 @@ fn wander(phase: u32, mob: Entity<'_>, state: &Recruit) -> bool {
                 && let Some(mobs) = MOBS.get()
             {
                 let mut next = state.clone();
-                next.order = Order::HoldHere;
+                // Keep the saved anchor when return completes.
+                next.order = Order::Hold;
                 let _ = mobs.set_state(mob, &next.encode());
             }
             ai.stop(mob);
