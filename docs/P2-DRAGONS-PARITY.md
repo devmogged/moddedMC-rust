@@ -612,6 +612,16 @@ entry or sleep, and decays at the awake rate during exit, matching release
 `updateSleepDisturbance` (lines 411–475, 514–519). A scoped unit fixture
 covers the source exclusions and transition phases; runtime acceptance is pending.
 
+Roost sleep retains its animation and lock while inside the anchor radius,
+even if ground contact is briefly lost. Moving outside the anchor starts
+the wake transition; an active target or ability interrupts settling and
+requires a fresh settling interval before sleep. Release
+`DragonRoostComponent.canSleepAtRoost` and `tickSleepReadiness` (lines 90–104,
+267–290), and `DragonSleepComponent.canSleepInCurrentEnvironment` (lines
+559–582). The sensing scenario checks displacement after returning to sleep
+following the explosion alert; static regression and live acceptance remain
+separate.
+
 Nulljaw juveniles accept chorus fruit, with a one-in-five wild taming roll and
 no wild feeding cooldown or hunger reward. Once tame, chorus fruit advances
 growth by 2,400 ticks and adds 10 hunger; raw moop stunts growth for the owner.

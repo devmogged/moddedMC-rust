@@ -566,6 +566,24 @@ struct Return {
 }
 
 impl Return {
+    fn at_sleep_site(&self, position: [f64; 3]) -> bool {
+        let site = self.roost.anchor.unwrap_or(self.roost.home);
+        flight::length_squared(flight::offset(
+            block(position).map(f64::from),
+            site.map(f64::from),
+        )) <= self.profile.sleep_radius.powi(2)
+    }
+
+    // DragonRoostComponent.tickSleepReadiness: an interrupted settling period
+    // must start over. Ground contact is required for entry, not ongoing sleep.
+    fn settled(&mut self, now: u64, eligible: bool) -> bool {
+        if !eligible {
+            self.settled_since = None;
+            return false;
+        }
+        now.saturating_sub(*self.settled_since.get_or_insert(now)) >= SETTLE_TICKS
+    }
+
     fn reset_route(&mut self) {
         self.ground_target = None;
         self.ground_attempt = None;
@@ -867,7 +885,13 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let unsafe_fluid = mob.water_contact().is_none_or(|(wet, _, lava)| wet || lava);
             let rested = Pressure::read(mob).is_some_and(|p| p.value <= RESTED_PRESSURE);
             if state.clip(now).is_some()
-                && (target || busy || ability || unsafe_fluid || !is_night || rested)
+                && (target
+                    || busy
+                    || ability
+                    || unsafe_fluid
+                    || !is_night
+                    || rested
+                    || !state.at_sleep_site(view.position))
             {
                 state.wake(now, unsafe_fluid && !target);
                 if target || unsafe_fluid {
@@ -907,32 +931,27 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         goal_phase::TICK => {
             state.seen = now;
             // Running goals also tick between selector continuation checks.
-            // Dawn must begin waking before the daytime return path clears sleep_since.
-            if !is_night && state.sleep_since.is_some() {
+            // Leaving the anchor or reaching dawn starts the exit rather than
+            // dropping straight into return movement between selector checks.
+            let at_sleep_site = state.at_sleep_site(view.position);
+            if (!is_night || !at_sleep_site) && state.sleep_since.is_some() {
                 state.wake(now, false);
             }
-            if state.waking_since.is_some() {
+            if state.clip(now).is_some() {
                 ai.stop(mob);
                 return false;
             }
-            let sleep_site = state.roost.anchor.unwrap_or(state.roost.home);
-            let distance = flight::length_squared(flight::offset(
-                block(view.position).map(f64::from),
-                sleep_site.map(f64::from),
-            ));
             let (wet, _, lava) = mob.water_contact().unwrap_or((true, false, true));
-            if is_night && distance <= state.profile.sleep_radius.powi(2) {
+            if is_night && at_sleep_site {
                 if ai.navigating(mob) {
                     ai.stop(mob);
                 }
                 if view.on_ground && !wet && !lava {
-                    let settled = *state.settled_since.get_or_insert(now);
-                    if now.saturating_sub(settled) >= SETTLE_TICKS
+                    let eligible = ai.target(mob).is_none() && !ability;
+                    if state.settled(now, eligible)
                         && !crate::hunt::active(id)
                         && !recent_combat(world, mob)
                         && !suppressed(id, now)
-                        && ai.target(mob).is_none()
-                        && !ability
                         && Pressure::read(mob).is_some_and(|p| {
                             p.ready(is_night, crate::hunger::level(mob), health_ratio(mob))
                         })
@@ -1046,7 +1065,7 @@ mod tests {
             },
             seen: 0,
             next_path: 0,
-            settled_since: Some(100),
+            settled_since: Some(10),
             sleep_since: None,
             waking_since: None,
             ground_target: None,
@@ -1054,6 +1073,13 @@ mod tests {
             water_entry: None,
             route_retry_at: 0,
         };
+        assert!(state.at_sleep_site([3.9, 0.0, 0.0]));
+        assert!(!state.at_sleep_site([4.0, 0.0, 0.0]));
+        assert!(!state.at_sleep_site([0.0, 4.0, 0.0]));
+        assert!(!state.settled(99, false));
+        assert!(!state.settled(100, true));
+        assert!(!state.settled(159, true));
+        assert!(state.settled(160, true));
         assert_eq!(state.clip(159), None);
         state.sleep_since = Some(160);
         assert_eq!(state.clip(160), Some("sit_down"));
