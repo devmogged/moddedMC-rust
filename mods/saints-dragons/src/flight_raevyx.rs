@@ -274,6 +274,27 @@ fn cruise_target(
     now: u64,
     wider: bool,
 ) -> Option<Cruise> {
+    let ignivorus = MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:ignivorus");
+    // Ignivorus retries the complete sixteen-candidate search up to ten times.
+    for _ in 0..if ignivorus { 10 } else { 1 } {
+        let cruise = cruise_candidate(world, mob, view, p, now, wider);
+        if let Some(cruise) = cruise
+            && (!ignivorus || crate::roost::allows_wander_target(world, mob, cruise.target))
+        {
+            return Some(cruise);
+        }
+    }
+    None
+}
+
+fn cruise_candidate(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+    p: Profile,
+    now: u64,
+    wider: bool,
+) -> Option<Cruise> {
     let body = mob.body()?;
     let height = body.max[1] - body.min[1];
     let at = view.position;
@@ -288,13 +309,12 @@ fn cruise_target(
             })
     });
     let wanted = fit_height(wanted.clamp(at[1] - 6.0, at[1] + 6.0), &local, height)?;
-    let ignivorus = MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:ignivorus");
-    for attempt in 0..if ignivorus { 10 } else { 16 } {
+    for attempt in 0..16 {
         let nearby = enclosed || attempt >= 8;
         let range = if nearby {
             6.0 + random_unit() * 18.0
         } else {
-            p.range.0 + random_unit() * p.range.1
+            (p.range.0 + random_unit() * p.range.1).min(192.0)
         };
         let turn = if nearby || wider { 360.0 } else { 180.0 };
         let angle = (f64::from(view.yaw) + (random_unit() - 0.5) * turn).to_radians();
@@ -313,9 +333,6 @@ fn cruise_target(
             continue;
         }
         target[1] = y;
-        if ignivorus && !crate::roost::allows_wander_target(world, mob, target) {
-            continue;
-        }
         if (view.on_ground && !corridor(world, body, at, target))
             || (!view.on_ground && !clear(world, body, offset(target, at), [0.0; 3]))
         {
@@ -438,8 +455,8 @@ pub(super) fn goal(
     );
     let free =
         mobs.passengers(mob).is_empty() && mob.vehicle().is_none() && ai.target(mob).is_none();
-    let protecting =
-        crate::family::protecting(mob.id()) && (!cinder || !danger(world, view.position));
+    let protecting = crate::family::protecting(mob.id())
+        && (!matches!(species, "cindervane" | "raevyx") || !danger(world, view.position));
     let storm = species == "raevyx" && crate::combat_raevyx::storm_casting(mob);
     let night = world
         .day_time()
@@ -463,7 +480,7 @@ pub(super) fn goal(
                     weather.raining,
                 );
             }
-            if (protecting || phase_two) && free && !view.on_ground && !storm && !wet {
+            if (protecting || (phase_two && !wet)) && free && !view.on_ground && !storm {
                 state.pending = None;
                 return true;
             }
@@ -495,7 +512,7 @@ pub(super) fn goal(
                 || random(p.takeoff) == 0
                     && mob
                         .body()
-                        .is_some_and(|body| clear(world, body, [0.0; 3], [0.0, 10.0, 0.0]));
+                        .is_some_and(|body| clear(world, body, [0.0; 3], [0.0, 3.0, 0.0]));
             if !should_fly {
                 return false;
             }
@@ -561,11 +578,12 @@ pub(super) fn goal(
                 return false;
             };
             let distance = length_squared(offset(cruise.target, view.position));
+            let exhausted = crate::flight_route::exhausted(mob.id(), cruise.target);
             let retarget = distance < p.reached_sq && !view.on_ground
                 || now.saturating_sub(cruise.since) > p.target_age
-                || crate::flight_route::exhausted(mob.id(), cruise.target);
+                || exhausted;
             if retarget {
-                flight.cruise = cruise_target(world, mob, view, p, now, false);
+                flight.cruise = cruise_target(world, mob, view, p, now, exhausted);
             }
             if let Some(cruise) = flight.cruise {
                 let speed = crate::combat::air::flight_speed(mob, species, p.base_speed)
