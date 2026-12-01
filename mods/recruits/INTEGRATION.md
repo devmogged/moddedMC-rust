@@ -42,7 +42,7 @@ The source module contains:
   shooter-attributed arrow damage and kill credit. Bow draw and recovery
   intervals vary with distance; crossbow reload and aim use 80 ticks combined.
   Default unlimited ammo matches upstream; configurable
-  ammunition, exact damage/spread, charge stages, recovery and wear are pending.
+  ammunition, exact damage, charge stages and recovery are pending.
 - `resources/data/recruits/recipe/*.json`: six stock-client fallback
   profession table recipes. Unlike the source's merchant trade registration,
   recipes are an explicit compatibility approximation and not exact GUI parity.
@@ -86,7 +86,7 @@ Do not report any tests run until their actual output is inspected.
 4. Add generic **villager trade generation and registration**, unlock new
    source profession worksite sales and native recruitment UI.
 5. Add **durable player-to-mob equipment transactions**, visible armor/weapon
-   rendering, item durability/shield blocking and the source's 15-slot recruit
+   rendering, armor/shield durability and blocking and the source's 15-slot recruit
    inventory. The six equipment slots and armor/weapon gameplay values now
    persist in mob state; the held-stack handoff still needs the host journal
    to be crash-atomic.
@@ -221,6 +221,15 @@ Do not report any tests run until their actual output is inspected.
   Only the actual class/weapon pair enables a ranged goal; a bow or crossbow
   no longer adds melee damage. Multiplayer coverage checks refusal, an axe
   swap on an archer, and the returned axe's damage component after restart.
+  The existing `moddedmc:item_stacks.damage` extension applies one native
+  durability point on successful melee hits and launched arrows
+  (AbstractRecruitEntity 1747–1760, BowmanEntity 194–195, CrossbowWeapon
+  152–159), honoring native Unbreaking and break behavior. Empty output
+  clears the saved main hand, and oversized or refused stack results retain
+  the previous stack. The source also wears melee weapons on unsuccessful
+  native attacks; the port retains the successful-hit boundary. The LOS
+  fixture checks the returned bow has wear; promotion checks the sword's
+  six-hit damage increment after reload. Both are unexecuted.
   Automatic weapon switching in `RecruitMeleeAttackGoal` (78-94) still
   needs the remaining recruit inventory slots.
 - Companion promotion: `RecruitEvents.promoteRecruit` (64-100) replaces

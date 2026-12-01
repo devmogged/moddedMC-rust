@@ -16,7 +16,7 @@ use moddedmc_api::{
 
 use crate::{
     CONTENT, ENTITIES, MOBS, ai,
-    model::{Aggression, Class, Food, Order, Recruit},
+    model::{Aggression, Class, Food, MAX_EQUIPMENT_ITEM_BYTES, Order, Recruit},
 };
 
 /// Stock Java command alternative to the original NeoForge army screen.
@@ -242,7 +242,9 @@ static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 
 pub fn initialize() -> Result<(), moddedmc_api::InterfaceUnavailable> {
     let _ = STORAGE.set(mobs::require_storage()?);
-    let _ = STACKS.set(stacks::require()?);
+    let stacks = stacks::require()?;
+    stacks.require_damage()?;
+    let _ = STACKS.set(stacks);
     Ok(())
 }
 
@@ -314,7 +316,23 @@ fn single_item_stack(bytes: &[u8], count: u32) -> Option<Vec<u8>> {
         fields.insert("Count".into(), Value::Byte(1));
     }
     let encoded = fastnbt::to_bytes(&fields).ok()?;
-    (encoded.len() <= 512).then_some(encoded)
+    (encoded.len() <= MAX_EQUIPMENT_ITEM_BYTES).then_some(encoded)
+}
+
+/// Apply the native stack wear operation, preserving all other components.
+/// Empty output means the equipped single item broke.
+pub(crate) fn wear_mainhand(state: &mut Recruit) -> bool {
+    let Some(stack) = state.equipment[0].as_deref() else {
+        return false;
+    };
+    let Some(worn) = STACKS.get().and_then(|stacks| stacks.damage(stack, 1)) else {
+        return false;
+    };
+    if worn.len() > MAX_EQUIPMENT_ITEM_BYTES || worn.as_slice() == stack {
+        return false;
+    }
+    state.equipment[0] = (!worn.is_empty()).then_some(worn);
+    true
 }
 
 pub(crate) fn sync_equipment_attributes(mob: Entity<'_>, state: &Recruit) -> bool {

@@ -633,6 +633,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                             heals += u8::from(next.reward_kill(kind));
                         }
                         heals += u8::from(next.reward_hit(false));
+                        crate::units::wear_mainhand(&mut next);
                         if mobs.set_state(mob, &next.encode()) && heals > 0 {
                             let _ = mobs.heal(mob, f32::from(heals) * 10.0);
                         }

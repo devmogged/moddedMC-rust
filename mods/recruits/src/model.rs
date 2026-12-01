@@ -287,7 +287,7 @@ impl Order {
 }
 
 const EQUIPMENT_SLOTS: usize = 6;
-const MAX_EQUIPMENT_ITEM_BYTES: usize = 512;
+pub(crate) const MAX_EQUIPMENT_ITEM_BYTES: usize = 512;
 
 fn stack(id: &str) -> Option<Vec<u8>> {
     fastnbt::to_bytes(&std::collections::HashMap::from([

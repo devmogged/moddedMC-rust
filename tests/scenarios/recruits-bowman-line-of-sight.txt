@@ -87,6 +87,15 @@ await 15 Summoned new Zombie
 await-cmd 20 has the following entity data: [1-3][0-9](?:\.\d+)?f$ && data get entity @e[tag=long_range_target,limit=1] Health
 cmd execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:bowman"}}},distance=..1.5,limit=1] Pos
 await 15 has the following entity data: \[
+# The original bow must have accumulated wear from successful launches.
+bot cmd recruits passive
+await 15 Order passive: updated 1/1
+cmd item replace entity alice hotbar.0 with minecraft:iron_axe
+wait 1
+bot hotbar 0
+bot use-entity villager 1025.5 101 1025.5 main
+await 15 Equipped minecraft:iron_axe
+await-cmd 15 following entity data: [1-9][0-9]*$ && data get entity alice Inventory[{id:"minecraft:bow"}].components."minecraft:damage"
 cmd save-all flush
 await 4 Saved the game
 bot quit

@@ -233,6 +233,11 @@ pub(crate) fn fire(
             damage,
             age: 0,
         });
+    // A miss still wears the weapon; only a successfully spawned shot counts.
+    let mut next = state.clone();
+    if crate::units::wear_mainhand(&mut next) {
+        let _ = mobs.set_state(shooter, &next.encode());
+    }
 }
 
 fn advance_velocity(mut v: [f64; 3]) -> [f64; 3] {

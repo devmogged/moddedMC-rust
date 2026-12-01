@@ -49,6 +49,10 @@ await 15 Equipped minecraft:iron_chestplate
 wait 1
 bot expect slot 36 minecraft:air 0
 await 10 \[bot\] did: expect slot 36 minecraft:air 0
+cmd item replace entity alice hotbar.0 with minecraft:iron_sword[minecraft:damage=7]
+wait 1
+bot use-entity villager 1025.5 101 1025.5 main
+await 15 Equipped minecraft:iron_sword
 bot cmd recruits group red aggressive
 await 15 Order aggressive: updated 1/1
 cmd execute at @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] run summon minecraft:wither ~2 ~ ~ {NoAI:1b,NoGravity:1b,Invul:0,Health:1.0f,attributes:[{id:"minecraft:max_health",base:1.0}],PersistenceRequired:1b,Tags:["promotion_target_1"]}
@@ -138,6 +142,12 @@ bot use-entity villager 1029.5 101 1025.5 main
 await 15 Equipped minecraft:diamond_chestplate
 await-cmd 15 following entity data: 7$ && data get entity alice Inventory[{id:"minecraft:iron_chestplate"}].components."minecraft:damage"
 await-cmd 15 following entity data: .*\{base: 8d, id: "minecraft:armor"\} && data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:scout"}}},limit=1] attributes
+# Six successful melee hits wore the iron sword from damage 7 to 13.
+cmd item replace entity alice hotbar.0 with minecraft:diamond_sword
+wait 1
+bot use-entity villager 1029.5 101 1025.5 main
+await 15 Equipped minecraft:diamond_sword
+await-cmd 15 following entity data: 13$ && data get entity alice Inventory[{id:"minecraft:iron_sword"}].components."minecraft:damage"
 cmd item replace entity alice hotbar.0 with minecraft:bell
 wait 1
 bot input sneak
