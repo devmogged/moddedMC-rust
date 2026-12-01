@@ -17,6 +17,7 @@ mod network;
 mod player_storage;
 mod processing;
 mod request;
+mod security_card;
 mod settings;
 mod special;
 mod stack;
@@ -333,6 +334,7 @@ impl Mod for RefinedStorage {
         entities.require_extension(EntitiesExtension::Player)?;
         entities.require_extension(EntitiesExtension::PlayerInventory)?;
         entities.require_extension(EntitiesExtension::Movement)?;
+        entities.require_extension(EntitiesExtension::Players)?;
         let _ = EARLY.set(Early {
             content,
             containers: containers::require()?,
@@ -543,18 +545,29 @@ impl Mod for RefinedStorage {
                 "Configuration Card",
                 "minecraft:compass",
             ),
+            (security_card::CARD, "Security Card", "minecraft:paper"),
+            (
+                security_card::FALLBACK,
+                "Fallback Security Card",
+                "minecraft:paper",
+            ),
         ] {
             let item = Item {
                 id,
                 display_name: label,
                 carrier,
-                model: "minecraft:item/compass",
+                model: if security_card::is_card(id) {
+                    "minecraft:item/paper"
+                } else {
+                    "minecraft:item/compass"
+                },
             };
             if id == configuration_card::ID
+                || security_card::is_card(id)
                 || Opened::item(id, wireless_energy::Remote::default()).is_some()
             {
                 let defaults =
-                    wireless::item_defaults().ok_or(RegistrationError::InvalidDefinition)?;
+                    wireless::item_defaults(carrier).ok_or(RegistrationError::InvalidDefinition)?;
                 early.item_defaults.add_item(reg, &item, &defaults)?;
             } else {
                 early.items.add_item(reg, &item)?;
@@ -575,9 +588,7 @@ impl Mod for RefinedStorage {
         early
             .interaction
             .on_pre_use_on_block(reg, configuration_card::use_on)?;
-        early
-            .interaction
-            .on_use_item(reg, configuration_card::use_item)?;
+        early.interaction.on_use_item(reg, use_immediate_item)?;
         early.interaction.on_player_will_destroy(reg, destroyed)?;
         early
             .interaction
@@ -2969,10 +2980,21 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
     }
 }
 
+fn use_immediate_item(ctx: &mut interaction::UseItem<'_>) -> interaction::UseResult {
+    if security_card::is_card(ctx.item) {
+        security_card::use_item(ctx)
+    } else {
+        configuration_card::use_item(ctx)
+    }
+}
+
 fn action(ctx: Action<'_>) {
     let Some(api) = RUNTIME.get().copied() else {
         return;
     };
+    if security_card::action(api, &ctx) {
+        return;
+    }
     let Some(session) = SESSIONS
         .lock()
         .ok()
