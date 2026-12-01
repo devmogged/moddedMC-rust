@@ -29,12 +29,14 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
         command.reply("Recruits army commands must be run by an online player");
         return 0;
     };
-    let group = if let Some(color) = color {
+    let group = if color == Some("none") {
+        Some(GroupFilter::Ungrouped)
+    } else if let Some(color) = color {
         let Some(color) = banner_color(&format!("minecraft:{color}_banner")) else {
-            command.reply("Usage: /recruits group <white|red|blue|...> <follow|hold|return|wander|protect|passive|aggressive>");
+            command.reply("Usage: /recruits group <none|white|red|blue|...> <status|follow|hold|holdhere|return|wander|protect|passive|aggressive>");
             return 0;
         };
-        Some(color)
+        Some(GroupFilter::Color(color))
     } else {
         None
     };
@@ -76,8 +78,7 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                     .with_entity(world, id, |mob| {
                         let mut recruit = read_state(mob)?;
                         if recruit.owner != Some(owner)
-                            || group
-                                .is_some_and(|color| recruit.group != Some(set_group(owner, color)))
+                            || group.is_some_and(|group| !group.matches(&recruit, owner))
                         {
                             return None;
                         }
@@ -474,7 +475,6 @@ pub fn used_worksite(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         let _ = entities.with_entity(ctx.world, new_id, |mob| mob.discard());
         return BlockUseResult::Fail;
     }
-    state.group = Some(owner);
     let initialized = entities
         .with_entity(ctx.world, new_id, |mob| {
             write_state(mob, &state)
@@ -526,6 +526,23 @@ fn set_group(owner: [u8; 16], color: u8) -> [u8; 16] {
     group
 }
 
+#[derive(Clone, Copy)]
+enum GroupFilter {
+    Ungrouped,
+    Color(u8),
+}
+
+impl GroupFilter {
+    fn matches(self, recruit: &Recruit, owner: [u8; 16]) -> bool {
+        recruit.owner == Some(owner)
+            && match self {
+                // Earlier port records used the owner's UUID as the default group.
+                Self::Ungrouped => recruit.group.is_none() || recruit.group == Some(owner),
+                Self::Color(color) => recruit.group == Some(set_group(owner, color)),
+            }
+    }
+}
+
 fn banner_color(id: &str) -> Option<u8> {
     const COLORS: [&str; 16] = [
         "white",
@@ -552,13 +569,17 @@ fn banner_color(id: &str) -> Option<u8> {
 }
 
 fn order_group(world: World<'_>, leader: Entity<'_>, state: &Recruit, command: Order) -> usize {
-    let (Some(owner), Some(group), Some(entities)) = (state.owner, state.group, ENTITIES.get())
-    else {
+    let (Some(owner), Some(entities)) = (state.owner, ENTITIES.get()) else {
         return 0;
     };
     let Some(position) = leader.view().map(|view| view.position) else {
         return 0;
     };
+    if GroupFilter::Ungrouped.matches(state, owner) {
+        let mut unit = state.clone();
+        unit.set_order(command, position);
+        return write_state(leader, &unit) as usize;
+    }
     let min = position.map(|n| n - 48.);
     let max = position.map(|n| n + 48.);
     let mut changed = 0;
@@ -568,7 +589,7 @@ fn order_group(world: World<'_>, leader: Entity<'_>, state: &Recruit, command: O
                 let Some(mut other) = read_state(entity) else {
                     return false;
                 };
-                if other.owner != Some(owner) || other.group != Some(group) {
+                if other.owner != Some(owner) || other.group != state.group {
                     return false;
                 }
                 let Some(location) = entity.view().map(|view| view.position) else {
@@ -622,7 +643,6 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         if !state.hire(uuid, home) {
             return UseResult::Fail;
         }
-        state.group = Some(uuid);
         if !write_state(mob, &state) || !sync_equipment_attributes(mob, &state) {
             let _ = write_state(mob, &previous);
             let _ = sync_equipment_attributes(mob, &previous);
@@ -677,15 +697,24 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             return UseResult::Success;
         }
         if let Some(color) = banner_color(id) {
-            state.color = color;
-            state.group = Some(set_group(uuid, color));
+            if ctx.sneaking {
+                state.color = 0;
+                state.group = None;
+            } else {
+                state.color = color;
+                state.group = Some(set_group(uuid, color));
+            }
             if !write_state(mob, &state) {
                 return UseResult::Fail;
             }
-            notify(
-                Some(player),
-                &format!("Unit assigned to banner group {color}"),
-            );
+            if ctx.sneaking {
+                notify(Some(player), "Unit removed from banner group");
+            } else {
+                notify(
+                    Some(player),
+                    &format!("Unit assigned to banner group {color}"),
+                );
+            }
             return UseResult::Success;
         }
         if id == "minecraft:bread" || id == "minecraft:cooked_beef" {
@@ -850,6 +879,25 @@ mod tests {
         assert_eq!(banner_color("minecraft:red_banner"), Some(14));
         assert_eq!(banner_color("minecraft:cyan_banner"), Some(9));
         assert_eq!(banner_color("minecraft:written_book"), None);
+    }
+
+    #[test]
+    fn group_filter_distinguishes_unassigned_and_foreign_members_after_reload() {
+        let owner = [0x15; 16];
+        let foreign = [0x16; 16];
+        let mut unit = Recruit::new(Class::Recruit, [0., 64., 0.]);
+        assert!(unit.hire(owner, [0., 64., 0.]));
+        assert!(GroupFilter::Ungrouped.matches(&unit, owner));
+        unit.group = Some(owner);
+        assert!(GroupFilter::Ungrouped.matches(&unit, owner));
+        unit.group = Some(set_group(owner, 14));
+        unit.color = 14;
+        let mut unit = Recruit::decode(&unit.encode()).unwrap();
+        assert!(GroupFilter::Color(14).matches(&unit, owner));
+        assert!(!GroupFilter::Ungrouped.matches(&unit, owner));
+        assert!(!GroupFilter::Color(14).matches(&unit, foreign));
+        unit.group = None;
+        assert!(GroupFilter::Ungrouped.matches(&unit, owner));
     }
 
     #[test]

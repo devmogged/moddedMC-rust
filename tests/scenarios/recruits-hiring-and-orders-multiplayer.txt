@@ -76,10 +76,43 @@ await 15 Order hold: updated 1/1
 botselect alice
 bot cmd recruits group white hold
 await 15 Order hold: updated 0/0
+bot cmd recruits group none status
+await 15 Your 1 loaded recruits
+cmd item replace entity alice hotbar.0 with minecraft:red_banner
+wait 1
+bot use-entity villager 1026.5 101 1025.5 main
+await 15 Unit assigned to banner group 14
+bot cmd recruits group red status
+await 15 Your 1 loaded recruits
+bot cmd recruits group none status
+await 15 Your 0 loaded recruits
 botselect bob
+bot cmd recruits group red status
+await 15 Your 0 loaded recruits
+cmd item replace entity bob hotbar.0 with minecraft:red_banner
+wait 1
+bot use-entity villager 1026.5 101 1025.5 main
+await 15 This soldier belongs to a different commander
+cmd tp bob 1032.5 101 1032.5
+wait 1
+bot use-entity villager 1029.5 101 1030.5 main
+await 15 Unit assigned to banner group 14
+bot cmd recruits group red hold
+await 15 Order hold: updated 1/1
 bot cmd recruits aggressive
 await 15 Order aggressive: updated 1/1
 botselect alice
+bot cmd recruits group red hold
+await 15 Order hold: updated 1/1
+bot input sneak
+wait 1
+bot use-entity villager 1026.5 101 1025.5 main
+await 15 Unit removed from banner group
+bot input none
+bot cmd recruits group red status
+await 15 Your 0 loaded recruits
+bot cmd recruits group none status
+await 15 Your 1 loaded recruits
 bot cmd recruits status
 await 15 Your 1 loaded recruits
 # Alice can equip her own unit. The vanilla armor attribute is persisted with
@@ -131,6 +164,10 @@ await 15 Your 0 loaded recruits
 botselect bob
 bot cmd recruits status
 await 15 Your 1 loaded recruits
+bot cmd recruits group red status
+await 15 Your 1 loaded recruits
+bot cmd recruits group none status
+await 15 Your 0 loaded recruits
 bot quit
 botselect alice
 bot quit

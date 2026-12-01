@@ -124,6 +124,15 @@ Do not report any tests run until their actual output is inspected.
   preserves its anchor on repeated orders; holdhere explicitly sets the
   owner's location. The follow-and-rehire scenario checks both after forced
   displacement. Static review only in this wave; compile and live gates pending.
+- `AbstractRecruitEntity.hire` (1322–1337) assigns a group only if one was
+  selected; `MessageApplyNoGroup.executeServerSide` clears group membership.
+  New recruits now start unassigned, legacy default owner-UUID groups are
+  accepted as unassigned, and sneak-banner clears membership. Group filters
+  independently require the invoking owner UUID. The multiplayer regression
+  assigns both owners' recruits to red, verifies separate counts and orders,
+  and checks Bob's membership after reconnect. Arbitrary named groups,
+  membership redirects and offline ownership transfer remain dependent on
+  the upstream-style persistent group ledger (see host work above).
 - Equipment records encode full stack NBT, not just armor values; their six
   slots and original-villager snapshot fit within the 64 KiB host state limit
   (60,000 + 6 × 512 + 97 bytes). The crash scenario now verifies an equipped

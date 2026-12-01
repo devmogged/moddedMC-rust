@@ -48,6 +48,7 @@ Passive**. Other stock-client shortcuts:
 | Compass | Return toward the soldier's recorded position |
 | Map | Move the anchor to the commander's position; hold there |
 | Color banner | Assign soldier to its commander's corresponding banner group |
+| Sneak + color banner | Remove soldier from its banner group |
 | Goat horn | Order nearby same-group soldiers to follow |
 | Bell | Order nearby same-group soldiers to hold |
 | Sneak + bell | Dismiss this soldier, restoring its original villager and saved inventory |
@@ -73,7 +74,9 @@ the recruit's position), `holdhere` (move to the commander's position),
 `return`, `wander`, `protect` or `work` for squad orders and `/recruits
 neutral`, `aggressive`, `raid` or `passive` for aggression. To select a
 specific colored banner group, use `/recruits group red follow` (or any
-other vanilla banner color plus an order). Commands deliberately do not
+other vanilla banner color plus an order). Use `/recruits group none status`
+to find unassigned units. Horn and bell affect only the selected soldier
+when it has no group. Commands deliberately do not
 alter other players' units. Distant or unloaded armies need the host's
 cross-dimensional ownership ledger and cannot be addressed this way yet.
 
