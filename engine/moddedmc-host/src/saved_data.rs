@@ -1084,6 +1084,88 @@ mod tests {
         )
     }
 
+    // Spawned explicitly by the boundary test. A real process abort ensures
+    // that neither unwinding nor a final save can mask the crash.
+    #[test]
+    #[ignore = "subprocess for transfer crash injection"]
+    #[allow(clippy::unwrap_used)]
+    fn transfer_crash_child() {
+        let root =
+            std::path::PathBuf::from(std::env::var_os("MODDEDMC_TEST_TRANSFER_ROOT").unwrap());
+        let id =
+            uuid::Uuid::parse_str(&std::env::var("MODDEDMC_TEST_TRANSFER_ID").unwrap()).unwrap();
+        let transfer = Transfer::decode(id, &std::fs::read(root.join("fixture")).unwrap()).unwrap();
+        let mut disk = DiskImages::default();
+        for edit in &transfer.edits {
+            if !matches!(edit.target, Target::Archive(_)) {
+                if let Some(before) = &edit.before {
+                    disk.values.insert(edit.target.clone(), before.clone());
+                }
+            }
+        }
+        let _ = super::commit_transfer(&root.join("data.nbt"), &transfer, &mut disk);
+        panic!("crash injection did not terminate the process");
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn startup_replays_only_committed_crash_boundary() -> std::io::Result<()> {
+        for (boundary, committed) in [
+            ("host_before_transfer_commit", false),
+            ("host_after_transfer_commit", true),
+        ] {
+            let root =
+                std::env::temp_dir().join(format!("mmc-transfer-crash-{}", uuid::Uuid::new_v4()));
+            let path = root.join("data.nbt");
+            let (transfer, mut disk) = transfer_fixture();
+            std::fs::create_dir_all(&root)?;
+            persist(&path, &HashMap::new())?;
+            std::fs::write(root.join("fixture"), transfer.encode().unwrap())?;
+            let result = std::process::Command::new(std::env::current_exe()?)
+                .args([
+                    "--ignored",
+                    "--exact",
+                    "saved_data::tests::transfer_crash_child",
+                    "--nocapture",
+                ])
+                .env("MODDEDMC_TEST_TRANSFER_ROOT", &root)
+                .env("MODDEDMC_TEST_TRANSFER_ID", transfer.id.to_string())
+                .env("MODDEDMC_CRASH_AT", boundary)
+                .current_dir(&root)
+                .output()?;
+            assert!(!result.status.success(), "{result:?}");
+            assert_ne!(
+                result.status.code(),
+                Some(101),
+                "child panicked instead of aborting: {result:?}"
+            );
+            let values = decode(&std::fs::read(&path)?).unwrap();
+            assert_eq!(
+                values.contains_key(&super::transfer_key(transfer.id)),
+                committed
+            );
+            assert_eq!(values.contains_key("fixture:backpack"), committed);
+            assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+            assert_eq!(disk.writes, if committed { 3 } else { 0 });
+            for edit in &transfer.edits[..3] {
+                assert_eq!(
+                    disk.read(&edit.target),
+                    Ok(if committed {
+                        edit.after.clone()
+                    } else {
+                        edit.before.clone()
+                    })
+                );
+            }
+            saves().remove(&path);
+            assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+            assert_eq!(disk.writes, if committed { 3 } else { 0 });
+            saves().remove(&path);
+            std::fs::remove_dir_all(root)?;
+        }
+        Ok(())
+    }
+
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn transfer_rejects_stale_preimage_before_durable_commit() -> std::io::Result<()> {

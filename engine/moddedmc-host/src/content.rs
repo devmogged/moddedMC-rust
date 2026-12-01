@@ -2128,6 +2128,9 @@ fn assign_block_display_carriers(
     reason = "install the registry, callbacks, and pack together"
 )]
 pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result<()> {
+    let _ = pumpkin_core::server::install_world_recovery_hook(
+        crate::menu_checkpoint::transfer::recover_startup,
+    );
     load_mods();
     let Pending {
         mut blocks,
