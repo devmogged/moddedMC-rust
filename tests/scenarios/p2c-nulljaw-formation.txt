@@ -40,6 +40,13 @@ await-cmd 10 ^Test passed\. Count: 3$ && execute if entity @e[tag=formation_surv
 # Exact tick boundaries are deterministic unit fixtures in combat_nulljaw.rs;
 # companion dragonvision exposes phase, formation_slot, formation_size,
 # attack_reserved, move_refresh and waypoint for the Java trace comparison.
+# Manual crowded-query regression: repeat with more than 256 intersecting
+# unrelated entities spawned before the four Nulljaws. Confirm every eligible
+# responder is alerted and the four formation slots remain in unsigned UUID order.
+# Repeat with the struck wild adult mounted (or ordered to sit if applicable);
+# nearby wild adults must receive the alert even when the victim cannot fight.
+# An accepted lethal hit must also alert the surviving adults; juvenile victims,
+# same-species attackers and village defenders must not trigger retaliation.
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop

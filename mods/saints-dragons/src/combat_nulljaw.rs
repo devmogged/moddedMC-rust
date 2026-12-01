@@ -647,16 +647,28 @@ fn village_defender(entity_type: &str, kind: Option<&str>) -> bool {
 }
 
 fn retaliation_enemy(world: World<'_>, mob: Entity<'_>, other: Entity<'_>) -> bool {
-    enemy(world, mob, other) && MOBS.get().is_some_and(|m| m.kind(other) != Some(KIND))
+    // Nulljaw.isValidRetaliationTarget is distinct from tactical acquisition:
+    // damage alerts do not require the attacker to be attackable.
+    other.id() != mob.id()
+        && other.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
+        && other.flags() & ENTITY_ALIVE != 0
+        && !crate::allies::is_ally(world, mob, other)
+        && MOBS.get().is_some_and(|m| {
+            m.kind(other) != Some(KIND)
+                && !matches!(m.game_mode(other), Some(1 | 3))
+                && !village_defender(other.type_id(), m.kind(other))
+                && !(taming::owner(mob).is_some() && taming::owner(mob) == taming::owner(other))
+        })
 }
 
 fn near(world: World<'_>, at: Point, radius: f64, except: i32) -> Vec<i32> {
     ENTITIES.get().map_or_else(Vec::new, |e| {
-        e.entities_in(
+        e.entities_matching(
             world,
             at.map(|v| v - radius),
             at.map(|v| v + radius),
             except,
+            0,
         )
     })
 }
@@ -696,7 +708,9 @@ fn retaliate(world: World<'_>, mob: Entity<'_>, attacker: i32, at: Point) {
     let (Some(entities), Some(mobs), Some(ai)) = (ENTITIES.get(), MOBS.get(), MOB_AI.get()) else {
         return;
     };
-    if !eligible(mob)
+    // An accepted hit can alert the pack even if the hurt adult is seated,
+    // mounted, or dying. Tactical eligibility is checked by the goal itself.
+    if crate::eggs::is_juvenile(mob)
         || !entities
             .with_entity(world, attacker, |e| retaliation_enemy(world, mob, e))
             .unwrap_or(false)
@@ -709,7 +723,7 @@ fn retaliate(world: World<'_>, mob: Entity<'_>, attacker: i32, at: Point) {
             || (at.map(|v| v - 28.0), at.map(|v| v + 28.0)),
             |body| (body.min.map(|v| v - 28.0), body.max.map(|v| v + 28.0)),
         );
-        for id in entities.entities_in(world, min, max, mob.id()) {
+        for id in entities.entities_matching(world, min, max, mob.id(), 0) {
             if let Some(Some(uuid)) = entities.with_entity(world, id, |e| {
                 (mobs.kind(e) == Some(KIND)
                     && e.flags() & ENTITY_ALIVE != 0
@@ -1446,11 +1460,12 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     .unwrap_or(FOLLOW)
                     .max(28.0);
                 let mut candidates = vec![(own_uuid, mob.id())];
-                for member in entities.entities_in(
+                for member in entities.entities_matching(
                     world,
                     body.min.map(|x| x - radius),
                     body.max.map(|x| x + radius),
                     mob.id(),
+                    0,
                 ) {
                     let same_leader = state(|s| {
                         s.brains.get(&member).and_then(|b| b.formation_leader) == Some(leader)
@@ -1836,6 +1851,22 @@ mod tests {
         };
         solo.replace_members(vec![([1; 16], 11)], 200);
         assert_eq!(solo.next_attack, 200);
+    }
+    #[test]
+    fn formation_slots_include_low_unsigned_uuids_after_first_query_page() {
+        let mut group = Group::default();
+        let mut candidates: Vec<(Uuid, i32)> = (1_i32..=300)
+            .rev()
+            .map(|id| {
+                let mut uuid = [0; 16];
+                uuid[12..].copy_from_slice(&(id as u32).to_be_bytes());
+                (uuid, id)
+            })
+            .collect();
+        // A signed Java long comparison would incorrectly put this first.
+        candidates.push(([0xff; 16], 301));
+        group.replace_members(candidates, 0);
+        assert_eq!(group.members, [1, 2, 3, 4]);
     }
     #[test]
     fn attack_run_uses_exact_timeouts_and_keeps_committed_exit() {
