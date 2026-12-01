@@ -71,3 +71,15 @@ skeletosaurus_egg (SkeletosaurusEggBlock), ender_anchor (EnderAnchorBlock), tele
 - Block models: 37, item models: 46.
 - Custom behavior classes: 9, ordinary shapes: 37.
 - Pending host request: N:/mmc-coord/requests/WS-6-02.md.
+
+## W9 full-cube and pillar milestone
+
+The ordinary full cubes and rotated pillars (19 registered IDs, 29 states) are
+implemented. Exact source bytecode confirms that `enderstone` and
+`chiseled_diorite` both retain `axis=x/y/z` despite their axis-independent
+models; `ancient_dripstone_brick_pillar` has no axis property. The three IDs
+without source loot (that pillar and the two cloud blocks) explicitly use
+empty tables to avoid the native engine's self-drop fallback. Six slab, six
+stair and six wall families remain, followed by the nine custom behavior
+classes. The state survey's exact release count is 2,679 states, not the 405
+estimated from visible asset combinations.

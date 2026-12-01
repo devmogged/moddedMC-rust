@@ -22,6 +22,40 @@ JAR. The current source inventory checks **60** original item model paths,
 including native encounter drops, spawn eggs, equipment and three jukebox
 records, against the exact pinned release artifact.
 
+### Decorative full cubes and pillars
+
+The native block catalog now includes 19 block IDs (29 states): six previous
+materials and thirteen additional decorative blocks. The latter comprise the
+ancient dripstone brick pillar, both cloud blocks, four full-cube Enderstone
+variants, Annihilation Lantern, and five axis-bearing blocks. The released
+`ModBlocks` bytecode registers even plain Enderstone and Chiseled Diorite as
+`RotatedPillarBlock`; their model is axis-independent, but all three placement
+axes are retained. The ancient dripstone brick pillar is a plain `Block`, not
+a rotated pillar. The cloud blocks copy glass behavior with wool sound; the
+lantern copies sea-lantern behavior with stone sound. Exact strength, mining
+tags and source loot are staged. Empty tables prevent the engine's implicit
+self-drop for the three IDs lacking source loot tables. The legacy Enderstone
+Silk Touch predicate is translated to the 26.3 component predicate, retaining
+the source's ordinary cobbled drop and enchanted self-drop.
+
+The port includes 41 source recipes, of which 18 are new decorative recipes.
+The source's unusual self-smelting cobbled Enderstone recipe is preserved,
+not silently changed. Slabs, stairs, walls and custom behavior blocks remain
+separate slices; graphical rendering, lighting and sound need real-client
+comparison with the original asset pack.
+
+`legendary-monsters-decorative.txt` passed on shared server `50297f496df8`
+with debug MMC SHA-256
+`E29228DA60C5132570D68DCB7AA4B2836849945875DA1CDC433C12D2383177F7` (583735 bytes),
+seed 20261126, port 25720 (`run/w9-legendary-decorative-v2/scenario.log`).
+The protocol bot placed all thirteen IDs in survival (all three axes of every
+pillar), consumed the precise item quantities, crafted four bricks from four
+Enderstone, smelted Smooth Enderstone, unlocked a stonecutting recipe, confirmed
+ordinary and exact Silk Touch loot and three zero-drop cases, then verified
+all placed states and the furnace output after restart. The first run exposed
+a legacy loot predicate and overly broad regex; both were corrected before
+this passing run.
+
 The Ancient Sandstone Shard drop, Corrupted Soul and both Somber Key parts
 now preserve their original English hover text through vanilla item lore.
 The source's rich gray/italic styling needs a richer text-component path in
