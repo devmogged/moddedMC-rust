@@ -307,8 +307,12 @@ reservations, stop motion and clear the active movement route immediately.
 Interrupted horn charges enter their 55-tick cooldown. Winged and Whettled
 approach with the released 55%-body-height prediction and direct waypoints;
 Latcher retains its routed half-height pursuit. Committed horn charge locks
-its facing and uses the fixed destination; dive tracking uses direct movement.
-Winged and
+its facing and uses the fixed destination. The 12-tick warning commits before
+the 24 active impact ticks, and the horn clip and sound wait for forward motion
+of at least 0.22 blocks/tick or a successful impact, once per charge.
+Winged tracks for eight goal ticks, commits a 21-tick dive curve using the
+released look-direction fallback at overlap, and steers only during its early
+55%; a missed dive returns to orbit. Winged and
 Whettled retreat after accepted surviving hits, using the released body-center
 direction, reverse-look fallback and direct retreat waypoint. Idle encounter
 members beyond 20 blocks return toward the nucleus. Static implementation;

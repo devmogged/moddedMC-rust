@@ -382,8 +382,31 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[derive(Clone, Copy)]
 enum Action {
     Melee(u64),
-    Charge(u64, [f64; 3], [f64; 3]),
-    Dive(u64, [f64; 3], f64, f64),
+    Charge(u8, Option<ChargePath>),
+    Dive(u8, Option<DiveCurve>),
+}
+
+const HORN_WARNING_TICKS: u8 = 12;
+const HORN_ACTIVE_TICKS: u8 = 24;
+const DIVE_TRACK_TICKS: u8 = 8;
+const DIVE_CURVE_TICKS: u8 = 21;
+// Released animation assets: 0.7292 s and 1 s respectively, rounded up to ticks.
+const HORN_CLIP_TICKS: u64 = 15;
+const DIVE_CLIP_TICKS: u64 = 20;
+
+#[derive(Clone, Copy)]
+struct ChargePath {
+    direction: [f64; 3],
+    destination: [f64; 3],
+    animated: bool,
+}
+
+#[derive(Clone, Copy)]
+struct DiveCurve {
+    direction: [f64; 3],
+    horizontal: f64,
+    vertical: f64,
+    attack_direction: [f64; 3],
 }
 
 #[derive(Default)]
@@ -533,6 +556,109 @@ fn unit(v: [f64; 3]) -> [f64; 3] {
     } else {
         v.map(|x| x / distance)
     }
+}
+
+// Vec3.normalize returns zero for a near-zero vector in the Java release.
+fn normalized(v: [f64; 3]) -> [f64; 3] {
+    let distance = length_squared(v).sqrt();
+    if distance < 1.0e-4 {
+        [0.0; 3]
+    } else {
+        v.map(|x| x / distance)
+    }
+}
+
+fn look_direction(yaw: f32, pitch: f32) -> [f64; 3] {
+    let (sy, cy) = f64::from(yaw).to_radians().sin_cos();
+    let (sp, cp) = f64::from(pitch).to_radians().sin_cos();
+    [-sy * cp, -sp, cy * cp]
+}
+
+fn horizontal(v: [f64; 3]) -> [f64; 3] {
+    [v[0], 0.0, v[2]]
+}
+
+fn direction_or_look(delta: [f64; 3], look: [f64; 3]) -> [f64; 3] {
+    if length_squared(delta) < 1.0e-4 {
+        look
+    } else {
+        delta
+    }
+}
+
+impl ChargePath {
+    fn new(center: [f64; 3], target: [f64; 3], look: [f64; 3]) -> Self {
+        let direction = normalized(direction_or_look(offset(target, center), look));
+        Self {
+            direction,
+            destination: add(target, direction.map(|v| v * 7.0)),
+            animated: false,
+        }
+    }
+
+    fn passed(self, center: [f64; 3]) -> bool {
+        let remaining = offset(self.destination, center);
+        (0..3)
+            .map(|i| remaining[i] * self.direction[i])
+            .sum::<f64>()
+            <= 0.0
+    }
+
+    fn trigger_animation(&mut self, motion: [f64; 3], hit: bool) -> bool {
+        if self.animated
+            || (!hit && (0..3).map(|i| motion[i] * self.direction[i]).sum::<f64>() < 0.22)
+        {
+            return false;
+        }
+        self.animated = true;
+        true
+    }
+}
+
+fn dive_setup(feet: [f64; 3], target: [f64; 3], look: [f64; 3]) -> [f64; 3] {
+    let away = direction_or_look(
+        horizontal(offset(feet, target)),
+        horizontal(look.map(|v| -v)),
+    );
+    add(
+        add(target, normalized(away).map(|v| v * 3.0)),
+        [0.0, 6.0, 0.0],
+    )
+}
+
+impl DiveCurve {
+    fn new(difference: [f64; 3], look: [f64; 3]) -> Self {
+        let horizontal = direction_or_look(horizontal(difference), horizontal(look));
+        Self {
+            direction: normalized(horizontal),
+            horizontal: (0.1 * length_squared(horizontal).sqrt()).min(1.8),
+            vertical: (0.09 * difference[1].abs()).min(2.0),
+            attack_direction: [0.0; 3],
+        }
+    }
+
+    fn velocity(&mut self, frame: f64, difference: [f64; 3]) -> [f64; 3] {
+        let horizontal = horizontal(difference);
+        if frame < 0.55 && length_squared(horizontal) > 1.0e-4 {
+            self.direction = normalized(add(
+                self.direction.map(|v| v * 0.82),
+                normalized(horizontal).map(|v| v * 0.18),
+            ));
+            self.horizontal +=
+                0.18 * ((0.1 * length_squared(horizontal).sqrt()).min(1.8) - self.horizontal);
+        }
+        let forward =
+            (self.horizontal * 1.4 * (1.0 - (2.0 * (frame - 1.0)).exp())).clamp(0.08, 1.85);
+        let vertical =
+            (self.vertical * -1.35 * ((frame / 0.8).min(1.0) * std::f64::consts::PI).cos())
+                .clamp(-1.45, 0.95);
+        add(self.direction.map(|v| v * forward), [0.0, vertical, 0.0])
+    }
+}
+
+fn dive_frame(sequence: u8) -> Option<f64> {
+    (sequence > DIVE_TRACK_TICKS && sequence <= DIVE_TRACK_TICKS + DIVE_CURVE_TICKS)
+        .then(|| f64::from(sequence - DIVE_TRACK_TICKS - 1) / f64::from(DIVE_CURVE_TICKS))
 }
 
 fn predicted_approach(member: Member, feet: [f64; 3], height: f64, velocity: [f64; 3]) -> [f64; 3] {
@@ -835,13 +961,13 @@ fn tick_fight(
         {
             crate::flight_route::forget(mob.id());
             f.orbit_point = None;
-            f.action = Some(Action::Charge(now, [0.0; 3], [0.0; 3]));
+            f.action = Some(Action::Charge(0, None));
         } else if member == Member::Winged && f.pulls >= 2 && distance_sq <= 256.0 {
             crate::flight_route::forget(mob.id());
             f.orbit_point = None;
             f.pulls = 0;
             save_pull_hits(mob, f.pulls);
-            f.action = Some(Action::Dive(now, [0.0; 3], 1.0, 1.0));
+            f.action = Some(Action::Dive(0, None));
         } else if in_reach && now >= f.next_melee && !(member == Member::Winged && f.pulls >= 2) {
             f.action = Some(Action::Melee(now));
             f.next_melee = now + member.melee().2 + 1;
@@ -897,34 +1023,26 @@ fn tick_fight(
                 release(mob.id());
             }
         }
-        Some(Action::Charge(start, mut direction, mut destination)) => {
-            let elapsed = now - start;
-            if elapsed < 12 {
-                move_toward(world, mob, view, view.position, 0.0);
+        Some(Action::Charge(sequence, committed)) => {
+            let sequence = sequence + 1;
+            if sequence < HORN_WARNING_TICKS {
+                stop_motion(mob);
+                f.action = Some(Action::Charge(sequence, None));
                 return;
             }
-            if direction == [0.0; 3] {
-                direction = unit(offset(target.center, center));
-                destination = add(target.center, direction.map(|v| v * 7.0));
-                f.action = Some(Action::Charge(start, direction, destination));
-                start_clip(
-                    world,
-                    mob,
-                    f,
-                    "movehornattack",
-                    now + 24,
-                    Some("saintsdragons:whettled_strike2"),
-                );
-            }
-            let remaining = offset(destination, center);
-            if elapsed >= 36 || (0..3).map(|i| remaining[i] * direction[i]).sum::<f64>() <= 0.0 {
+            let mut path = committed.unwrap_or_else(|| {
+                ChargePath::new(center, target.center, look_direction(view.yaw, view.pitch))
+            });
+            if sequence > HORN_WARNING_TICKS + HORN_ACTIVE_TICKS
+                || (sequence > HORN_WARNING_TICKS && path.passed(center))
+            {
                 cancel_action(f, now);
                 release(mob.id());
                 stop_motion(mob);
                 return;
             }
-            move_direct(world, mob, view, destination, 1.5);
-            let yaw = -direction[0].atan2(direction[2]).to_degrees() as f32;
+            move_direct(world, mob, view, path.destination, 1.5);
+            let yaw = -path.direction[0].atan2(path.direction[2]).to_degrees() as f32;
             mob.change(&EntityChange {
                 mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
                 yaw,
@@ -932,6 +1050,23 @@ fn tick_fight(
                 head_yaw: yaw,
                 ..EntityChange::default()
             });
+            // Commit on the twelfth warning tick, but do not test impact until
+            // the next goal tick. The sound/clip starts on actual forward motion.
+            if sequence == HORN_WARNING_TICKS {
+                f.action = Some(Action::Charge(sequence, Some(path)));
+                return;
+            }
+            if path.trigger_animation(view.motion, false) {
+                start_clip(
+                    world,
+                    mob,
+                    f,
+                    "movehornattack",
+                    now + HORN_CLIP_TICKS,
+                    Some("saintsdragons:whettled_strike2"),
+                );
+            }
+            f.action = Some(Action::Charge(sequence, Some(path)));
             let hits = nearby(world, mob, 0.85);
             let hit = hits
                 .iter()
@@ -951,84 +1086,69 @@ fn tick_fight(
                     )
                 });
             if let Some(v) = hit {
-                impulse(world, v, direction, 0.2, 1.25, 0.16);
+                if path.trigger_animation(view.motion, true) {
+                    start_clip(
+                        world,
+                        mob,
+                        f,
+                        "movehornattack",
+                        now + HORN_CLIP_TICKS,
+                        Some("saintsdragons:whettled_strike2"),
+                    );
+                }
+                impulse(world, v, path.direction, 0.2, 1.25, 0.16);
                 retreat(f, member, mob, view, target, now);
-            }
-            if hit.is_some() || elapsed >= 36 {
-                f.action = None;
-                f.next_charge = now + 55;
                 release(mob.id());
             }
             return;
         }
-        Some(Action::Dive(
-            start,
-            mut direction,
-            mut horizontal_correction,
-            mut vertical_correction,
-        )) => {
-            let elapsed = now - start;
-            if elapsed <= 8 {
-                let away = unit([
-                    center[0] - target.center[0],
-                    0.0,
-                    center[2] - target.center[2],
-                ]);
+        Some(Action::Dive(sequence, curve)) => {
+            let sequence = sequence + 1;
+            let look = look_direction(view.yaw, view.pitch);
+            if sequence <= DIVE_TRACK_TICKS {
                 move_direct(
                     world,
                     mob,
                     view,
-                    add(add(target.center, away.map(|v| v * 3.0)), [0.0, 6.0, 0.0]),
+                    dive_setup(view.position, target.center, look),
                     0.85,
                 );
+                f.action = Some(Action::Dive(sequence, None));
                 return;
             }
-            // WingedDiveBombGoal: track for eight ticks, then follow the 21-tick arc.
-            let frame = ((elapsed - 9) as f64 / 21.0).clamp(0.0, 1.0);
+            let Some(frame) = dive_frame(sequence) else {
+                f.action = None;
+                release(mob.id());
+                orbit(f, member, now);
+                return;
+            };
             let difference = offset(target.center, center);
-            let horizontal = [difference[0], 0.0, difference[2]];
-            if direction == [0.0; 3] {
-                direction = unit(horizontal);
-                horizontal_correction = (0.1 * length_squared(horizontal).sqrt()).min(1.8);
-                vertical_correction = (0.09 * difference[1].abs()).min(2.0);
-                start_clip(world, mob, f, "attack2", now + 21, None);
-            } else if frame < 0.55 && length_squared(horizontal) > 0.0001 {
-                direction = unit(add(
-                    direction.map(|v| v * 0.82),
-                    unit(horizontal).map(|v| v * 0.18),
-                ));
-                horizontal_correction += 0.18
-                    * ((0.1 * length_squared(horizontal).sqrt()).min(1.8) - horizontal_correction);
-            }
-            f.action = Some(Action::Dive(
-                start,
-                direction,
-                horizontal_correction,
-                vertical_correction,
-            ));
-            let forward = (horizontal_correction * 1.4 * (1.0 - (2.0 * (frame - 1.0)).exp()))
-                .clamp(0.08, 1.85);
-            let mut vertical = (vertical_correction
-                * -1.35
-                * ((frame / 0.8).min(1.0) * std::f64::consts::PI).cos())
-            .clamp(-1.45, 0.95);
+            let mut curve = curve.unwrap_or_else(|| {
+                stop_motion(mob);
+                start_clip(world, mob, f, "attack2", now + DIVE_CLIP_TICKS, None);
+                DiveCurve::new(difference, look)
+            });
+            let mut velocity = curve.velocity(frame, difference);
             if view.position[1] <= target.view.position[1] + 0.45 {
-                vertical = vertical.max(0.35);
-            } else if vertical < 0.0
+                velocity[1] = velocity[1].max(0.35);
+            } else if velocity[1] < 0.0
                 && !mob
                     .body()
-                    .is_some_and(|body| clear_body(world, body, [0.0, vertical * 1.5, 0.0]))
+                    .is_some_and(|body| clear_body(world, body, [0.0, velocity[1] * 1.5, 0.0]))
             {
-                vertical = 0.45;
+                velocity[1] = 0.45;
             }
-            let velocity = add(direction.map(|v| v * forward), [0.0, vertical, 0.0]);
-            move_direct(
-                world,
-                mob,
-                view,
-                add(view.position, velocity),
-                length_squared(velocity).sqrt(),
-            );
+            if length_squared(velocity) >= 1.0e-4 {
+                curve.attack_direction = normalized(velocity);
+                move_direct(
+                    world,
+                    mob,
+                    view,
+                    add(view.position, curve.attack_direction.map(|v| v * 8.0)),
+                    length_squared(velocity).sqrt(),
+                );
+            }
+            f.action = Some(Action::Dive(sequence, Some(curve)));
             let hits = nearby(world, mob, 0.85);
             let hit = hits
                 .iter()
@@ -1044,11 +1164,8 @@ fn tick_fight(
                     )
                 });
             if let Some(v) = hit {
-                impulse(world, v, unit(velocity), 0.25, 0.9, 0.12);
+                impulse(world, v, curve.attack_direction, 0.25, 0.9, 0.12);
                 retreat(f, member, mob, view, target, now);
-            }
-            if hit.is_some() || elapsed >= 29 {
-                f.action = None;
                 release(mob.id());
             }
             return;
@@ -1440,7 +1557,7 @@ mod tests {
         let other = -303;
         with_fight(attacker, |f| {
             f.target = Some(target);
-            f.action = Some(Action::Charge(0, [0.0; 3], [0.0; 3]));
+            f.action = Some(Action::Charge(0, None));
             f.retreat = Some(([1.0; 3], 30));
             f.orbit_point = Some([2.0; 3]);
         });
@@ -1472,5 +1589,59 @@ mod tests {
             predicted_approach(Member::Whettled, feet, 2.0, velocity),
             [12.0, 21.6, 26.0]
         );
+    }
+
+    #[test]
+    fn horn_animation_waits_for_forward_motion_or_successful_impact() {
+        let mut path = ChargePath::new([0.0; 3], [4.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
+        assert_eq!(path.direction, [1.0, 0.0, 0.0]);
+        assert_eq!(path.destination, [11.0, 0.0, 0.0]);
+        assert!(!path.passed([10.99, 0.0, 0.0]));
+        assert!(path.passed([11.0, 0.0, 0.0]));
+        assert!(!path.trigger_animation([0.0; 3], false));
+        assert!(!path.trigger_animation([-1.5, 0.0, 0.0], false));
+        assert!(!path.trigger_animation([0.0, 0.0, 1.5], false));
+        assert!(!path.trigger_animation([0.219, 0.0, 0.0], false));
+        assert!(path.trigger_animation([0.22, 0.0, 0.0], false));
+        assert!(!path.trigger_animation([1.5, 0.0, 0.0], true));
+
+        let mut overlap = ChargePath::new([0.0; 3], [0.0; 3], [-1.0, 0.0, 0.0]);
+        assert_eq!(overlap.direction, [-1.0, 0.0, 0.0]);
+        assert_eq!(overlap.destination, [-7.0, 0.0, 0.0]);
+        assert!(overlap.trigger_animation([0.0; 3], true));
+        assert!(!overlap.trigger_animation([0.0; 3], true));
+    }
+
+    #[test]
+    fn dive_tracks_eight_ticks_and_has_twenty_one_curve_frames() {
+        assert!((0..=8).all(|tick| dive_frame(tick).is_none()));
+        assert_eq!(dive_frame(9), Some(0.0));
+        assert_eq!(dive_frame(29), Some(20.0 / 21.0));
+        assert_eq!((0..=40).filter_map(dive_frame).count(), 21);
+        assert_eq!(dive_frame(30), None);
+    }
+
+    #[test]
+    fn dive_uses_release_overlap_fallback_and_early_steering() {
+        let look = [1.0, 0.0, 0.0];
+        assert_eq!(
+            dive_setup([4.0, 0.0, 2.0], [4.0, 2.0, 2.0], look),
+            [1.0, 8.0, 2.0]
+        );
+        let mut curve = DiveCurve::new([0.0, -5.0, 0.0], look);
+        assert_eq!(curve.direction, look);
+        assert_eq!(curve.horizontal, 0.1);
+        assert!((curve.vertical - 0.45).abs() < 1e-9);
+        let initial = curve.velocity(0.0, [0.0, -5.0, 4.0]);
+        assert!(initial[0] > 0.0 && initial[2] > 0.0 && initial[1] < 0.0);
+        assert!(curve.horizontal > 0.1);
+        let direction = curve.direction;
+        let correction = curve.horizontal;
+        let late = curve.velocity(0.55, [-4.0, -5.0, 0.0]);
+        assert_eq!(curve.direction, direction);
+        assert_eq!(curve.horizontal, correction);
+        assert!(late[0] > 0.0 && late[2] > 0.0 && late[1] > 0.0);
+        let mut vertical = DiveCurve::new([0.0; 3], [0.0, 1.0, 0.0]);
+        assert_eq!(vertical.velocity(0.0, [0.0; 3]), [0.0; 3]);
     }
 }
