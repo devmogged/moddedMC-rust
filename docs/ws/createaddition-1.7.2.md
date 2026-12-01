@@ -653,3 +653,37 @@ wireless charging regressions on 690f7e68c198. The complete assembly fixture
 passed again on the exact f5db1e15 shared engine e8c79b994504, including both
 restarts (log `run/ca-charging-assembly-exact-base-v2/scenario.log`).
 Actual client assembly presentation remains pending.
+
+Material parity: the released barbed wire uses COBWEB with strength(4.0)
+and requires a correct tool. Register that explicit physics override for
+all wet/dry states, retaining the existing state carriers. The portable
+energy interface and liquid burner inherit Create's soft-metal material;
+use the gold-block template independently of their rendering/light states.
+Restore the released map colors for electrum (terracotta yellow), biomass
+pellet block (green), and the liquid burner (gray). Fresh/restart
+`ws4-createaddition-material-physics.txt` verified server-side hardness and
+blast resistance: dry and wet wire 4/4; portable interface, burner and
+electrum 3/6; biomass pellet block 0.5/2.5. A separate survival scenario,
+`ws4-createaddition-barbed-wire-mining.txt`, verified that a wooden shovel
+breaks wire without drops while an iron pickaxe yields exactly one wire,
+which survives restart. V1 left a delayed break pending before switching
+tools, contaminating the drop count; V2 uses a dry elevated platform and
+haste for the wrong-tool break, verifies removal before changing tools, and
+separates the two targets. Log `run/ca-barbed-wire-mining-v2/scenario.log`.
+Map colors still need client checks beyond these numeric assertions.
+Base b1b2e5a3, engine 917b8e6f54a1, port 25610, seed 20261126.
+Create SHA-256 `1bcbcd7918e4c938ba9facf6c92787729538cacf959f53b6498ee3dc7945bd9a`;
+Additions SHA-256 `58ccb3bec3ea457c23fb606555ba11215beb89ae600a217cdc7c0ccf21562f22`.
+Log `run/ca-material-physics-v1/scenario.log`. All 74 Additions tests
+and strict Clippy passed, as did the full workspace gate. No new states.
+After rebase onto 049275c8 (including identified stationary energy #526),
+both physics and harvest scenarios passed again on engine 917b8e6f54a1.
+Logs `run/ca-material-physics-rebased-v3/scenario.log` and
+`run/ca-barbed-wire-mining-rebased-v3/scenario.log`.
+Create SHA-256 `f60d79e11b6ea7bb2c174bd9715ae6d5e62ecb2533963c86da17d1c63f4d84af`;
+Additions SHA-256 `1d630a0546a45c150cfae404cf006bf4d63722183ad65108a50de9575e0bdbce`.
+
+Charging refresh: the merged generic charging and external assembly
+scenarios both passed on the subsequent 917b8e6f54a1 engine; logs
+`run/ca-charging-assembly-current-engine-v2/scenario.log` and
+`run/ca-wireless-charge-current-engine-v2/scenario.log`.

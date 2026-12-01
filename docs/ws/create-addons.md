@@ -288,6 +288,16 @@ motor, electric pump and Tesla coil) passed native mechanical crafter survival
 insertion, stopped-grid restart, one-item output and a second restart. See
 the 1.7.2 release ledger for package hashes and the scenario log.
 
+W1 charging: #521 charges foreign item FE providers through #516, including
+Refined Storage batteries and the electrum amulet; #523 uses Create's external
+sequenced assembly service for exact stage energy/rate and one-item
+consumption. Both passed fresh/restart on the refreshed 917b8e6f54a1 engine.
+Material registration now specifies barbed-wire strength/tool requirement,
+portable interface and burner soft metal, and released electrum/biomass/
+burner map colors. Fresh/restart numeric physics and correct-tool survival
+drops passed; map presentation and stuck movement remain distinct checks.
+See release ledger.
+
 ### M2 preparation: New Age generator coil (logic only)
 
 - Source: New Age `1.2.0+mc1.21.1` NeoForge release, public 1.21.1 source `GeneratorCoilBlockEntity`, `RelativeBlockPos` and `ServerConfig` at `57f66eb`. The generator `tick()` bytecode was cross-checked using `javap -c -p` directly on the released jar, including the float multiplication before applying the double `suToEnergy` conversion.
