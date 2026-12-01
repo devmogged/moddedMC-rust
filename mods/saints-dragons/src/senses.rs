@@ -1336,6 +1336,44 @@ pub(crate) fn recognized_player(
         .map(|(_, id)| id)
 }
 
+/// Select a recognized active raid member, independently of the dragon's raid membership.
+pub(crate) fn recognized_raider(
+    world: World<'_>,
+    mob: Entity<'_>,
+    valid: impl Fn(i32) -> bool,
+) -> Option<i32> {
+    let (entities, mobs, view) = (ENTITIES.get()?, MOBS.get()?, mob.view()?);
+    let range = mob
+        .attribute_value("minecraft:follow_range")
+        .unwrap_or(32.0);
+    entities
+        .entities_matching(
+            world,
+            view.position.map(|v| v - range),
+            view.position.map(|v| v + range),
+            mob.id(),
+            0,
+        )
+        .into_iter()
+        .filter_map(|id| {
+            entities
+                .with_entity(world, id, |target| {
+                    if mobs.raid_member(world, target) != Some(true)
+                        || !abilities::enemy(world, mob, target)
+                        || !recognizes(mob, target)
+                    {
+                        return None;
+                    }
+                    let d = distance(view.position, target.view()?.position);
+                    (d <= range).then_some((d, id))
+                })
+                .flatten()
+        })
+        .filter(|(_, id)| valid(*id))
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, id)| id)
+}
+
 pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     if !hunger::DRAGONS.contains(&name) {
         return;
@@ -1741,10 +1779,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     if ai_api.target(mob).is_none()
         && free(mob)
         && now.is_multiple_of(10)
-        && matches!(
-            name,
-            "cindervane" | "raevyx" | "ignivorus" | "volitans" | "varasuchus" | "stegonaut"
-        )
+        && matches!(name, "cindervane" | "raevyx" | "ignivorus" | "volitans")
         && mobs.active_raid(world, mob) == Some(true)
     {
         let range = mob

@@ -977,6 +977,42 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         state(mob, |s| s.last_hurt = Some(stamp));
         found = Some((id, 3, true));
     }
+    if found.is_none()
+        && !defending_roost
+        && !protecting
+        && (tick_count() + mob.id() as u64).is_multiple_of(10)
+    {
+        if !taming::is_tamed(mob)
+            && crate::dragon_config::aggressive_wild(KIND)
+            && ENTITIES.get().is_some_and(|entities| {
+                mob.body().is_some_and(|body| {
+                    entities
+                        .entities_in(
+                            world,
+                            body.min.map(|v| v - 16.0),
+                            body.max.map(|v| v + 16.0),
+                            mob.id(),
+                        )
+                        .into_iter()
+                        .any(|id| {
+                            entities
+                                .with_entity(world, id, |baby| {
+                                    mobs.kind(baby) == Some(KIND)
+                                        && mobs.health(baby).is_some_and(|(hp, _)| hp > 0.0)
+                                        && crate::eggs::is_juvenile(baby)
+                                        && !taming::is_tamed(baby)
+                                })
+                                .unwrap_or(false)
+                        })
+                })
+            })
+        {
+            found = crate::senses::recognized_player(world, mob, usable).map(|id| (id, 5, false));
+        }
+        if found.is_none() {
+            found = crate::senses::recognized_raider(world, mob, usable).map(|id| (id, 6, false));
+        }
+    }
     if let Some((id, priority, immediate)) = found {
         if crate::senses::choose_ground_target(
             world,
