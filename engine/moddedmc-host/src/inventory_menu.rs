@@ -667,6 +667,7 @@ mod registration_tests {
             disabled_structure_sets: Vec::new(),
             loot_pools: None,
             crafting_finishers: Vec::new(),
+            custom_effects: Vec::new(),
         };
         let reg = (&raw mut staging).cast();
         let mut legacy_id = 0;
