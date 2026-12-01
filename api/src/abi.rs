@@ -467,6 +467,10 @@ mod layout {
             offset_of!(MobStorageV1Transfer, transfer),
             size_of::<MobStorageV1>()
         );
+        assert_eq!(
+            offset_of!(MobStorageV1Lookup, lookup),
+            size_of::<MobStorageV1Transfer>()
+        );
         assert_eq!(offset_of!(BlockWorldV1, size), 0);
         assert_eq!(offset_of!(BlockWorldV1, read), 8);
         assert_eq!(offset_of!(BlockWorldV1, write), 16);
@@ -2782,6 +2786,14 @@ pub struct MobStorageV1Transfer {
     /// Transfer a live registered mob to a loaded destination, preserving its UUID and NBT.
     /// Returns the new entity ID; failure leaves the original in place.
     pub transfer: unsafe extern "C" fn(EntityRef, WorldRef, Vec3) -> i32,
+}
+
+#[repr(C)]
+pub struct MobStorageV1Lookup {
+    pub base: MobStorageV1Transfer,
+    /// -1 unknown/ambiguous, 0 absent, 1 live, 2 dormant. For 1 and 2,
+    /// writes chunk coordinates and a save-relative dimension path to the sink.
+    pub lookup: unsafe extern "C" fn(WorldRef, *const [u8; 16], *mut [i32; 2], Sink) -> i32,
 }
 
 pub const FISH_BUCKETS: &str = "moddedmc:fish_buckets";

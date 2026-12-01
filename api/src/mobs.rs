@@ -92,6 +92,59 @@ pub fn require_transfer() -> Result<MobTransfer, InterfaceUnavailable> {
     unsafe { crate::require_interface(abi::MOB_STORAGE, 1) }.map(MobTransfer)
 }
 
+#[derive(Clone, Copy)]
+pub struct MobLookup(&'static abi::MobStorageV1Lookup);
+
+pub fn require_lookup() -> Result<MobLookup, InterfaceUnavailable> {
+    // SAFETY: the interface negotiation checks the extended table size.
+    unsafe { crate::require_interface(abi::MOB_STORAGE, 1) }.map(MobLookup)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MobLocation {
+    /// Save-relative dimension folder. Empty for the root dimension.
+    pub dimension: String,
+    pub chunk: [i32; 2],
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MobIdentity {
+    Unknown,
+    Absent,
+    Live(MobLocation),
+    Dormant(MobLocation),
+}
+
+impl MobLookup {
+    /// Locate a saved UUID across the server's dimensions without loading chunks.
+    /// This is an observation, not a reservation or a transaction.
+    pub fn lookup(self, world: World<'_>, uuid: [u8; 16]) -> MobIdentity {
+        let mut chunk = [0; 2];
+        let mut dimension = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut dimension).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: UUID, outputs and borrowed world remain live for the call.
+        let status = unsafe { (self.0.lookup)(world.raw(), &uuid, &mut chunk, sink) };
+        match status {
+            0 => MobIdentity::Absent,
+            1 | 2 => {
+                let Ok(dimension) = String::from_utf8(dimension) else {
+                    return MobIdentity::Unknown;
+                };
+                let location = MobLocation { dimension, chunk };
+                if status == 1 {
+                    MobIdentity::Live(location)
+                } else {
+                    MobIdentity::Dormant(location)
+                }
+            }
+            _ => MobIdentity::Unknown,
+        }
+    }
+}
+
 impl MobTransfer {
     pub fn transfer(
         self,

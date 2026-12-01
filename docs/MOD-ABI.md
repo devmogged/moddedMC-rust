@@ -449,6 +449,12 @@ during asynchronous chunk unloads. This guard is not a cross-file crash
 transaction for removing or giving a capsule. The SDK exposes
 the calls through `mobs::require_storage()`. The saved data is limited to 64 KiB.
 
+The v1 table also appends `lookup(world, uuid, out_chunk, out_dimension)`.
+`mobs::require_lookup()` returns a live or dormant location (save-relative
+dimension folder and signed chunk coordinates), absent, or unknown. An
+incomplete index, in-flight unload, or duplicate UUID returns unknown. No
+chunk is loaded or activated; the result is a snapshot, not a reservation.
+
 `moddedmc:interaction` v1 appends `on_use_item(reg, callback)`
 (`InteractionExtension::ItemUse`). One callback per mod receives the held
 content item, world and player, and the look angles for the action. It edits
