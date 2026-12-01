@@ -11,7 +11,7 @@ All identifiers below are in the siegeweapons namespace.
 
 | Release registration | Native implementation and residual gap |
 | --- | --- |
-| siege_table_block (block and item) | Registered, five iron blocks + wooden chest tag + three crafting tables. Timed crafting, selection UI, custom name, block-entity lifecycle and original geometry require siege-table and client-siege-assets. |
+| siege_table_block (block and item) | Registered with a custom block entity, six-recipe inventory preview and loaded-job progress updates. Starting paid jobs, delivery, source selection UI, custom name and original geometry remain open. |
 | catapult_item, ballista_item | Registered, stack limit one; deploy already drawn, owner and yaw persisted. Exact placement/held-stack rules require siege-vehicle-interactions. |
 | fire_pot_item, explosion_pot_item | Registered with one-item carriers; separate vanilla display models. |
 | cobble_cluster_item, ballista_projectile_item | Registered, 64-stack carriers; ammunition and pickup logic present. |
@@ -59,7 +59,7 @@ the user's local upstream jar is not a sound source for this path.
 | Mechanic | Concrete residual work |
 | --- | --- |
 | Source ammo/repair use directly on actor, including vanilla cobblestone, iron nugget + plank, name tags and interaction priority | host-held-item-use (held stack, selected hand, actor) and siege-vehicle-interactions. Exact guarded multi-stack debit requires host-native-actor-transactions. |
-| Timed table craft, recipe input quantities, output, busy state, interruption and restart | Recipe/debit/job logic implemented. Remaining: block-entity registration and selection menu, guarded inventory+job start, loaded tick dispatch, and crash-safe block-to-actor/item completion. The live actor/block transaction requires an already spawned actor and is not a durable spawn-once guarantee. |
+| Timed table craft, recipe input quantities, output, busy state, interruption and restart | Recipe/debit/job logic, custom block entity, read-only recipe and inventory preview, and guarded loaded-tick progress are implemented. Completed jobs remain pending. Starting paid jobs, source selection UI, crash-safe completion and block-break recovery remain open; the live actor/block transaction requires an already spawned actor and is not a durable spawn-once guarantee. |
 | Team friendly fire including 0.2.5 fix, left-owner rules, vanilla explosion and arrow handling, hit/ignite events, portal ignition and large radius | Native scoreboard admission, persisted owner clearance, resistance/exposure/knockback explosions, native ignition and game events are wired. Exact native arrow side effects, machine explosion damage/vehicle passenger admission, very large radii and portal runtime verification remain open. |
 | Vehicle push, gravity/fall/fire, attacks and death, collision, seat/dismount positions, NPC aiming/driver input, horse positioning/AI, inventory automation | host-native-actor-combat, host-native-actor-seats, host-vessel-motion, host-mob-goal-control, siege-vehicle-interactions. |
 | Cross-save item conservation (held stack, machine, projectile, cart archive, player/cursor, destruction/drop) | host-atomic-give, host-durable-transfer and host-native-actor-transactions; then crash-injection and concurrent scenarios. |

@@ -1,8 +1,24 @@
 //! Release 0.2.5 table recipes and saved crafting state.
-use std::collections::BTreeMap;
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    sync::{Mutex, OnceLock},
+};
 
 use fastnbt::Value;
+use moddedmc_api::{
+    Menu, MenuButton, Pos,
+    content::{self, ContentEvent, World},
+    interaction::{BlockUseResult, UseBlock},
+};
 use serde::{Deserialize, Serialize};
+
+const JOB_KEY: &str = "siegeweapons:job";
+type Sites = HashMap<String, HashSet<Pos>>;
+static ACTIVE: OnceLock<Mutex<Sites>> = OnceLock::new();
+
+fn active() -> &'static Mutex<Sites> {
+    ACTIVE.get_or_init(|| Mutex::new(HashMap::new()))
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Product {
@@ -33,6 +49,17 @@ impl Product {
 
     pub fn from_index(index: usize) -> Option<Self> {
         Self::ALL.get(index).copied()
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Catapult => "Catapult",
+            Self::Ballista => "Ballista",
+            Self::Bolt => "Ballista bolts",
+            Self::Cluster => "Cobble cluster",
+            Self::FirePot => "Fire pot",
+            Self::ExplosionPot => "Explosive pot",
+        }
     }
 
     pub const fn recipe(self) -> Recipe {
@@ -179,6 +206,160 @@ impl Job {
     }
 }
 
+type TableTag = BTreeMap<String, Value>;
+
+fn read_table(bytes: &[u8]) -> Option<(TableTag, Option<Job>)> {
+    let tag: TableTag = if bytes.is_empty() {
+        TableTag::new()
+    } else {
+        fastnbt::from_bytes(bytes).ok()?
+    };
+    let job = match tag.get(JOB_KEY) {
+        None => None,
+        Some(value) => {
+            let job: Job = fastnbt::from_value(value).ok()?;
+            if !job.valid() {
+                return None;
+            }
+            Some(job)
+        }
+    };
+    Some((tag, job))
+}
+
+fn write_job(mut tag: TableTag, job: Job) -> Option<Vec<u8>> {
+    tag.insert(JOB_KEY.to_owned(), fastnbt::to_value(job).ok()?);
+    fastnbt::to_bytes(&tag).ok()
+}
+
+fn is_table(state: u32) -> bool {
+    crate::APIS
+        .get()
+        .is_some_and(|api| api.content.state(crate::SIEGE_TABLE) == Some(state))
+}
+
+fn preview(job: Option<Job>, slots: &[Option<Vec<u8>>]) -> String {
+    if let Some(job) = job {
+        return format!(
+            "{}: {}/{} ticks{}",
+            job.product().label(),
+            job.progress(),
+            job.product().recipe().ticks,
+            if job.progress() == job.product().recipe().ticks {
+                " (awaiting delivery)"
+            } else {
+                ""
+            }
+        );
+    }
+    let mut body = String::from("Recipes (timed crafting unavailable):\n");
+    for product in Product::ALL {
+        let recipe = product.recipe();
+        let ingredients = recipe
+            .materials
+            .iter()
+            .map(|(id, count)| {
+                format!(
+                    "{count} {}",
+                    id.trim_start_matches("minecraft:").replace('_', " ")
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        body.push_str(&format!(
+            "\n{} ×{} ({} ticks): {} [{}]",
+            product.label(),
+            recipe.amount,
+            recipe.ticks,
+            ingredients,
+            if plan_debit(product, slots).is_some() {
+                "ready"
+            } else {
+                "missing materials"
+            }
+        ));
+    }
+    body
+}
+
+pub(super) fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
+    if !ctx.main_hand || !is_table(ctx.state) {
+        return BlockUseResult::Pass;
+    }
+    let Some(rider) = ctx.player else {
+        return BlockUseResult::Fail;
+    };
+    let Some(player) = rider.as_player() else {
+        return BlockUseResult::Fail;
+    };
+    let Some(snapshot) = ctx.world.entity_snapshot(ctx.position) else {
+        return BlockUseResult::Fail;
+    };
+    if snapshot.state != ctx.state {
+        return BlockUseResult::Fail;
+    }
+    let Some((_, job)) = read_table(&snapshot.nbt) else {
+        ctx.action_bar("Siege table data could not be read.");
+        return BlockUseResult::Fail;
+    };
+    let slots: Vec<_> = (0..36)
+        .map(|slot| rider.player_inventory_stack(slot))
+        .collect();
+    player.show_menu(&Menu {
+        title: "Siege Table".into(),
+        body: preview(job, &slots),
+        buttons: vec![MenuButton {
+            label: "Close".into(),
+            tooltip: String::new(),
+            action: "siegeweapons:table/close".into(),
+        }],
+    });
+    BlockUseResult::Consume
+}
+
+pub(super) fn tick(world: World<'_>, _: u64, events: &[ContentEvent]) {
+    let Some(dimension) = world.dimension_id() else {
+        return;
+    };
+    let sites = {
+        let Ok(mut index) = active().lock() else {
+            return;
+        };
+        let sites = index.entry(dimension.into()).or_default();
+        for event in events {
+            if event.reason == content::UNLOADED || !is_table(event.state) {
+                sites.remove(&event.position);
+            } else if world
+                .entity_snapshot(event.position)
+                .and_then(|snapshot| read_table(&snapshot.nbt))
+                .is_some_and(|(_, job)| job.is_some())
+            {
+                sites.insert(event.position);
+            }
+        }
+        sites.iter().copied().collect::<Vec<_>>()
+    };
+    for pos in sites {
+        let Some(snapshot) = world.entity_snapshot(pos).filter(|s| is_table(s.state)) else {
+            continue;
+        };
+        let Some((tag, Some(mut job))) = read_table(&snapshot.nbt) else {
+            if let Ok(mut index) = active().lock()
+                && let Some(sites) = index.get_mut(dimension)
+            {
+                sites.remove(&pos);
+            }
+            continue;
+        };
+        if job.progress() < job.product().recipe().ticks {
+            job.tick();
+            if let Some(bytes) = write_job(tag, job) {
+                world.compare_entity(pos, &snapshot, &bytes);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -247,5 +428,28 @@ mod tests {
         assert!(restored.tick());
         assert!(restored.tick());
         assert_eq!(restored.progress(), 10);
+    }
+
+    #[test]
+    fn table_state_preserves_other_fields_and_rejects_invalid_job() {
+        let mut tag = TableTag::new();
+        tag.insert("CustomName".into(), Value::String("Workshop".into()));
+        let bytes = write_job(tag.clone(), Job::start(Product::Bolt)).unwrap();
+        let (saved, job) = read_table(&bytes).unwrap();
+        assert_eq!(saved["CustomName"], tag["CustomName"]);
+        assert_eq!(job, Some(Job::start(Product::Bolt)));
+        assert!(
+            read_table(
+                &write_job(
+                    tag,
+                    Job {
+                        product: Product::Bolt,
+                        progress: 0
+                    }
+                )
+                .unwrap()
+            )
+            .is_none()
+        );
     }
 }
