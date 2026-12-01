@@ -77,6 +77,10 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 - Craft three Stone Lamps from six stone, two glass and a torch; repeat with stone bricks. Compare the original textures, full cube collision, stone sounds, stone map color, pickaxe harvest, note-block instrument and piston behavior. Compare light level 15 and propagation during day/night and after restart. With advanced tooltips enabled, expect the original anniversary line; it and configurable emission are pending. The bot verifies both recipes, conservation, placement, tags, loot, persistence and enclosed brightness 14; it does not verify client rendering or tooltip behavior.
 
+## Quark variant bookshelves (issue #270; pending manual execution)
+
+- Craft every non-oak vanilla wood bookshelf from six matching planks and three books; verify the exact wood texture and sound, axe mining, wood map color, full cube collision and three book drops, then repeat with Silk Touch for one intact shelf. Craft a lectern from each variant. Arrange fifteen mixed shelves around an enchanting table with a one-block air gap and check for the same level-30 offer as fifteen vanilla shelves; interrupt the air gap and compare the resulting offer. Check crimson/warped fire immunity and other woods' fire behavior, reconnect and restart. The bot verifies representative crafting, ingredient conservation, tags, loot and persistence, not actual enchanting offers or visuals. Generic vanilla recipe suppression (#376), exact fire behavior (#279), oak name/config and Quark woodset variants remain pending.
+
 ## Create logistics (issue #70; pending)
 
 - Place Packagers facing a chest from each of the six directions and power them.
