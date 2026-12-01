@@ -2018,6 +2018,16 @@ pub struct ItemStacksV1Damage {
 }
 
 #[repr(C)]
+pub struct ItemStacksV1Match {
+    pub base: ItemStacksV1Damage,
+    /// Compare effective component maps; optionally compare damage values too.
+    /// Returns -1 for invalid stacks, 0 for different, 1 for equal.
+    pub match_components: unsafe extern "C" fn(Str, Str, bool, bool) -> i32,
+    /// Current item tag membership; -1 for an invalid stack.
+    pub in_tag: unsafe extern "C" fn(Str, Str) -> i32,
+}
+
+#[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StackInfo {
     pub count: u32,
