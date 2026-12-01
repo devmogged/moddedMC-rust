@@ -1,6 +1,7 @@
 //! Farmer's Delight 1.3.4 crops, food, ingredients and storage crates.
 //! Source: ModBlocks and ModItems in vectorwing/FarmersDelight branch 1.21.
 
+mod baking;
 mod crops;
 pub mod cutting;
 mod drinks;
@@ -158,6 +159,7 @@ impl Mod for FarmersDelight {
         let _ = ITEM_DEFAULTS.set(items::require_defaults()?);
         crops::start(content)?;
         drinks::start()?;
+        baking::start()?;
         Ok(())
     }
 
@@ -188,6 +190,7 @@ impl Mod for FarmersDelight {
             ("egg_sandwich", "Egg Sandwich", "EGG_SANDWICH"),
             ("honey_cookie", "Honey Cookie", "COOKIES"),
             ("sweet_berry_cookie", "Sweet Berry Cookie", "COOKIES"),
+            ("pie_crust", "Pie Crust", "PIE_CRUST"),
         ] {
             register_food(defaults, registry, name, display_name, profile, false)?;
         }
@@ -226,6 +229,7 @@ impl Mod for FarmersDelight {
         }
         knives::register(defaults, registry)?;
         drinks::register(defaults, registry)?;
+        baking::register(registry)?;
         crops::register(*content, registry)
     }
 }

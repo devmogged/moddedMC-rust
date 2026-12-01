@@ -33,6 +33,8 @@ green foliage and red fruit are visible on the port's block carrier.
 - One milk bucket and four glass bottles craft four Milk Bottles and return the
   bucket. Each 1.6-second drink removes one randomly selected active effect and
   returns an empty bottle in Survival.
+- Pie Crust uses three wheat and either bucketed or bottled milk, returning
+  the milk container. Eating it restores 2 hunger and 0.8 saturation.
 - Plant onions and cabbage seeds in farmland, rice in source water over soil,
   and tomato seeds in farmland. The crops use scheduled random ticks and raw
   light, with rice forming a second block and budding tomatoes becoming a

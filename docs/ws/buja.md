@@ -138,3 +138,9 @@ The Survival scenario verified crafting, an interrupted drink, the one-heart hea
 The 1.21.1-1.3.4 recipe fills four bottles from one milk bucket and returns the bucket. Milk Bottles stack to 16. Each serving takes 32 ticks to drink, removes one randomly selected active effect, and returns a glass bottle in Survival.
 
 The Survival scenario verified the recipe, interrupting a drink, clearing two effects in two servings, and drinking with no effects remaining. In Java 26.3 Fabric with the companion, the crafting table produced four bottles with the released model and the "Clears 1 Effect" tooltip. The first drink removed Night Vision and kept Speed. The second removed Speed. Both drinks returned empty bottles and left hunger at 20.
+
+## Farmer's Delight Pie Crust
+
+The 1.21.1-1.3.4 shaped recipe uses three wheat and either bucketed or bottled milk. The crafting table returns the corresponding empty container. Eating the crust restores 2 hunger and 0.8 saturation from empty.
+
+The Survival scenario and Java 26.3 Fabric check both crafted the crust with each type of milk. A second milk bottle in the crafting slot stayed full while the spent bottle returned empty. The Fabric client rendered the released crust and eating particles. The server confirmed 2 hunger and 0.8 saturation after one serving.
