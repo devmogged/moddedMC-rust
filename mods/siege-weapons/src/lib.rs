@@ -423,33 +423,29 @@ fn on_actor(event: Event<'_>) -> bool {
                                         },
                                     );
                                 }
-                                let direction = match (
-                                    flags & PLAYER_INPUT_FORWARD != 0,
-                                    flags & PLAYER_INPUT_BACKWARD != 0,
-                                ) {
-                                    (true, false) => 1.0,
-                                    (false, true) => -1.0,
-                                    _ => 0.0,
-                                };
-                                if direction != 0.0 {
-                                    let speed = if machine.kind() == WeaponKind::Catapult {
-                                        0.045
-                                    } else {
-                                        0.075
-                                    };
-                                    let yaw_radians = f64::from(yaw).to_radians();
-                                    let distance = speed * direction;
-                                    event.actor.entity.move_by([
-                                        -yaw_radians.sin() * distance,
-                                        0.0,
-                                        yaw_radians.cos() * distance,
-                                    ]);
-                                }
                             }
                             (Some(flags & PLAYER_INPUT_JUMP != 0), shooter)
                         } else {
                             (None, [0; 16])
                         };
+                        let movement =
+                            control.filter(|(_, _, flags, _)| flags & PLAYER_INPUT_SNEAK == 0);
+                        let motion = machine.movement(
+                            movement.map_or(0, |(_, _, flags, _)| flags),
+                            movement.is_some(),
+                        );
+                        if motion[0] != 0.0 || motion[2] != 0.0 {
+                            event.actor.entity.move_by(motion);
+                        }
+                        // The host may clip movement against blocks. Launch and
+                        // save from the actual post-movement carrier location.
+                        let moved_position = event
+                            .actor
+                            .entity
+                            .view()
+                            .map_or(position, |view| view.position);
+                        let position_changed = position_changed || moved_position != position;
+                        let position = moved_position;
                         let launch_height = if machine.kind() == WeaponKind::Catapult {
                             3.75
                         } else {

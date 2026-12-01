@@ -298,6 +298,8 @@ pub struct Machine {
     pub health: f32,
     pub yaw: f32,
     pub pitch: f32,
+    #[serde(default)]
+    pub speed: f32,
     pub weapon: Weapon,
     pub cooldown: u16,
     #[serde(default)]
@@ -345,6 +347,7 @@ impl Machine {
             health: kind.max_health(),
             yaw: yaw.rem_euclid(360.0),
             pitch: 0.0,
+            speed: 0.0,
             weapon,
             cooldown: 0,
             triggering: false,
@@ -369,6 +372,8 @@ impl Machine {
             || !(0.0..360.0).contains(&self.yaw)
             || !self.pitch.is_finite()
             || !(-40.0..=40.0).contains(&self.pitch)
+            || !self.speed.is_finite()
+            || self.speed.abs() > self.max_speed()
             || self.unmanned_ticks > 20
             || self
                 .last_operator
@@ -626,6 +631,36 @@ impl Machine {
             self.revision = self.revision.saturating_add(1);
         }
         true
+    }
+
+    fn max_speed(&self) -> f32 {
+        match self.kind() {
+            WeaponKind::Catapult => 10.0 / 69.0,
+            WeaponKind::Ballista => 7.0 / 69.0,
+        }
+    }
+
+    /// The release's shared vehicle control applies roll resistance before
+    /// acceleration, including while dismounted. Look-based yaw and A/D
+    /// range control remain the stock-client substitutions.
+    pub fn movement(&mut self, flags: i32, driven: bool) -> [f64; 3] {
+        let old = self.speed;
+        let max = self.max_speed();
+        self.speed = approach_zero(self.speed, 0.005);
+        if driven {
+            if flags & crate::PLAYER_INPUT_FORWARD != 0 {
+                self.speed = (self.speed + 0.01).min(max);
+            }
+            if flags & crate::PLAYER_INPUT_BACKWARD != 0 {
+                self.speed = (self.speed - 0.01).max(-max);
+            }
+        }
+        if self.speed != old {
+            self.revision = self.revision.saturating_add(1);
+        }
+        let yaw = f64::from(self.yaw).to_radians();
+        let speed = f64::from(self.speed);
+        [-yaw.sin() * speed, 0.0, yaw.cos() * speed]
     }
 
     pub fn set_range(&mut self, range: f32) -> bool {
@@ -1150,6 +1185,34 @@ mod tests {
             (shots[0].velocity.iter().map(|v| v * v).sum::<f64>().sqrt() - BALLISTA_SPEED).abs()
                 < 1e-9
         );
+    }
+
+    #[test]
+    fn emplacement_acceleration_limits_and_coasting_survive_restart() {
+        for (kind, limit) in [
+            (WeaponKind::Catapult, 10.0 / 69.0),
+            (WeaponKind::Ballista, 7.0 / 69.0),
+        ] {
+            let mut machine = Machine::new(kind, OWNER, 90.0).unwrap();
+            let first = machine.movement(crate::PLAYER_INPUT_FORWARD, true);
+            assert!((first[0] + 0.01).abs() < 1e-8);
+            for _ in 0..100 {
+                machine.movement(crate::PLAYER_INPUT_FORWARD, true);
+            }
+            assert_eq!(machine.speed, limit);
+            let mut machine = Machine::decode(&machine.encode().unwrap()).unwrap();
+            let motion = machine.movement(0, false);
+            assert_eq!(machine.speed, limit - 0.005);
+            assert!(motion[0] < 0.0);
+            for _ in 0..100 {
+                machine.movement(0, false);
+            }
+            assert_eq!(machine.speed, 0.0);
+            for _ in 0..100 {
+                machine.movement(crate::PLAYER_INPUT_BACKWARD, true);
+            }
+            assert_eq!(machine.speed, -limit);
+        }
     }
 
     #[test]
