@@ -2,8 +2,9 @@
 
 Status: proposed integration contract, not a published ABI or an implemented
 upgrade. Release reference is the pinned Backpack source in README. The
-matching SophisticatedCore source is not in the cache; do not infer the
-behavior of its pickup/filter wrappers from their names. In particular, do
+local SophisticatedCore 26.3-1.5.44 checkout is within its declared dependency
+range. Use its wrappers, settings and tests instead of inferring behavior
+from their names. In particular, do
 not make every installed pickup upgrade an unconditional collector.
 
 ## Reuse the interfaces that already exist
@@ -100,7 +101,7 @@ carrier ID remain a known ownership gap.
 
 ### Filter controls and matching
 
-First obtain the matching SophisticatedCore release source, particularly
+Use the cached SophisticatedCore release source, particularly
 the filter attributes, matching and pickup response wrappers, plus
 configuration defaults and their enabled/disabled behavior. Backpack
 `ModItems.java:172–179` delegates pickup/filter behavior to that core.
@@ -160,6 +161,6 @@ survival player and an eligible item entity with delay zero.
 | Crash after durable decision | terminate at every boundary between saved/player/entity publication; restart twice | all-new after each restart, exact original total, no replay or second pickup |
 
 Filter allow/deny, component/tag matching, basic/advanced UI behavior and
-multi-upgrade precedence need additional exact expected fixtures once the
-matching core source is available. These are acceptance specifications;
+multi-upgrade precedence need additional exact expected fixtures traced
+through the cached core source. These are acceptance specifications;
 they have not been run and do not claim gameplay parity.

@@ -37,6 +37,113 @@ const TIER_RECIPES: &[&str] = &[
     "sophisticated-backpacks:gold_backpack",
     "sophisticated-backpacks:diamond_backpack",
 ];
+// The core's next-tier recipes carry the source upgrade's component patch.
+// Entries are (recipe, input upgrade, output upgrade), without namespaces.
+const UPGRADE_TRANSITIONS: &[(&str, &str, &str)] = &[
+    (
+        "advanced_alchemy_upgrade",
+        "alchemy_upgrade",
+        "advanced_alchemy_upgrade",
+    ),
+    (
+        "advanced_compacting_upgrade",
+        "compacting_upgrade",
+        "advanced_compacting_upgrade",
+    ),
+    (
+        "advanced_deposit_upgrade",
+        "deposit_upgrade",
+        "advanced_deposit_upgrade",
+    ),
+    (
+        "advanced_feeding_upgrade",
+        "feeding_upgrade",
+        "advanced_feeding_upgrade",
+    ),
+    (
+        "advanced_filter_upgrade",
+        "filter_upgrade",
+        "advanced_filter_upgrade",
+    ),
+    (
+        "advanced_jukebox_upgrade",
+        "jukebox_upgrade",
+        "advanced_jukebox_upgrade",
+    ),
+    (
+        "advanced_magnet_upgrade",
+        "advanced_pickup_upgrade",
+        "advanced_magnet_upgrade",
+    ),
+    (
+        "advanced_magnet_upgrade_from_basic",
+        "magnet_upgrade",
+        "advanced_magnet_upgrade",
+    ),
+    (
+        "advanced_mob_catcher_upgrade",
+        "mob_catcher_upgrade",
+        "advanced_mob_catcher_upgrade",
+    ),
+    (
+        "advanced_pickup_upgrade",
+        "pickup_upgrade",
+        "advanced_pickup_upgrade",
+    ),
+    (
+        "advanced_pump_upgrade",
+        "pump_upgrade",
+        "advanced_pump_upgrade",
+    ),
+    (
+        "advanced_refill_upgrade",
+        "refill_upgrade",
+        "advanced_refill_upgrade",
+    ),
+    (
+        "advanced_restock_upgrade",
+        "restock_upgrade",
+        "advanced_restock_upgrade",
+    ),
+    (
+        "advanced_tool_swapper_upgrade",
+        "tool_swapper_upgrade",
+        "advanced_tool_swapper_upgrade",
+    ),
+    (
+        "advanced_void_upgrade",
+        "void_upgrade",
+        "advanced_void_upgrade",
+    ),
+    (
+        "auto_blasting_upgrade",
+        "blasting_upgrade",
+        "auto_blasting_upgrade",
+    ),
+    (
+        "auto_smelting_upgrade",
+        "smelting_upgrade",
+        "auto_smelting_upgrade",
+    ),
+    (
+        "auto_smoking_upgrade",
+        "smoking_upgrade",
+        "auto_smoking_upgrade",
+    ),
+    ("magnet_upgrade", "pickup_upgrade", "magnet_upgrade"),
+];
+const CONVERSION_ITEMS: &[&str] = &[
+    "stack_upgrade_starter_tier_to_tier_1_conversion",
+    "stack_upgrade_starter_tier_to_tier_2_conversion",
+    "stack_upgrade_starter_tier_to_tier_3_conversion",
+    "stack_upgrade_starter_tier_to_tier_4_conversion",
+    "stack_upgrade_tier_1_to_tier_2_conversion",
+    "stack_upgrade_tier_1_to_tier_3_conversion",
+    "stack_upgrade_tier_1_to_tier_4_conversion",
+    "stack_upgrade_tier_2_to_tier_3_conversion",
+    "stack_upgrade_tier_2_to_tier_4_conversion",
+    "stack_upgrade_tier_3_to_tier_4_conversion",
+];
 const INCEPTION: &str = "sophisticatedbackpacks:inception_upgrade";
 const TIERS: [(&str, &str, usize, usize); 6] = [
     ("backpack", "Backpack", 27, 1),
@@ -401,8 +508,8 @@ impl Store {
             }
             // An unopened bag has no identity yet. An initialized child must be
             // distinct, backed by saved data, and not itself an Inception bag.
-            if let Identity::Existing(child) = identity {
-                if child == ctx.bag
+            if let Identity::Existing(child) = identity
+                && (child == ctx.bag
                     || proposed.items.iter().enumerate().any(|(other, raw)| {
                         other != index
                             && raw
@@ -420,10 +527,9 @@ impl Store {
                         .any(|raw| stack_bag(raw).is_some_and(|(id, _)| id == child))
                     || self.bags.iter().any(|(&id, b)| {
                         id != ctx.bag && b.references().any(|nested| nested == child)
-                    })
-                {
-                    return false;
-                }
+                    }))
+            {
+                return false;
             }
         }
         true
@@ -695,6 +801,35 @@ fn finish_tier(finish: &Finish<'_>) -> Option<Finished> {
     }
     Some(Finished {
         result: fastnbt::to_bytes(&output).ok()?,
+        remainders: Vec::new(),
+    })
+}
+fn finish_recipe(finish: &Finish<'_>) -> Option<Finished> {
+    if TIER_RECIPES.contains(&finish.recipe) {
+        return finish_tier(finish);
+    }
+    let name = finish.recipe.strip_prefix(RECIPE_NS)?;
+    let &(_, input, output) = UPGRADE_TRANSITIONS.iter().find(|entry| entry.0 == name)?;
+    let mut sources = finish
+        .grid
+        .iter()
+        .filter(|raw| item_id(raw).is_some_and(|id| upgrade(&id)));
+    let source = *sources.next()?;
+    if sources.next().is_some()
+        || single_item_id(source)?.strip_prefix(NS) != Some(input)
+        || single_item_id(finish.result)?.strip_prefix(NS) != Some(output)
+    {
+        return None;
+    }
+    let mut result = stack_fields(finish.result)?;
+    if let Some(components) = stack_fields(source)?.remove("components") {
+        if !matches!(components, Value::Compound(_)) {
+            return None;
+        }
+        result.insert("components".into(), components);
+    }
+    Some(Finished {
+        result: fastnbt::to_bytes(&result).ok()?,
         remainders: Vec::new(),
     })
 }
@@ -1327,8 +1462,21 @@ fn key_action(world: World<'_>, player: Entity<'_>, _: &str, phase: u8) {
         requester.action_bar("Backpack carrier could not be updated. Try opening it again.");
     }
 }
-fn defaults(carrier: &str, equippable: bool) -> Result<Vec<u8>, RegistrationError> {
+fn defaults(
+    carrier: &str,
+    equippable: bool,
+    fire_resistant: bool,
+) -> Result<Vec<u8>, RegistrationError> {
     let mut components = HashMap::from([("minecraft:max_stack_size".to_string(), Value::Int(1))]);
+    if fire_resistant {
+        components.insert(
+            "minecraft:damage_resistant".into(),
+            Value::Compound(HashMap::from([(
+                "types".into(),
+                Value::String("#minecraft:is_fire".into()),
+            )])),
+        );
+    }
     if equippable {
         components.insert(
             "minecraft:equippable".into(),
@@ -1381,8 +1529,9 @@ impl Mod for Backpacks {
         );
         let item_defaults =
             items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
-        let bag_defaults = defaults("minecraft:paper", true)?;
-        let upgrade_defaults = defaults("minecraft:paper", false)?;
+        let bag_defaults = defaults("minecraft:paper", true, false)?;
+        let netherite_defaults = defaults("minecraft:paper", true, true)?;
+        let upgrade_defaults = defaults("minecraft:paper", false, false)?;
         let base_defaults = fastnbt::to_bytes(&HashMap::from([
             ("id", Value::String("minecraft:paper".into())),
             (
@@ -1404,9 +1553,18 @@ impl Mod for Backpacks {
             },
             &base_defaults,
         )?;
+        let upgrade_recipes: Vec<_> = UPGRADE_TRANSITIONS
+            .iter()
+            .map(|entry| format!("{RECIPE_NS}{}", entry.0))
+            .collect();
+        let recipe_ids: Vec<_> = TIER_RECIPES
+            .iter()
+            .copied()
+            .chain(upgrade_recipes.iter().map(String::as_str))
+            .collect();
         crafting::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
-            .finish_recipes(reg, TIER_RECIPES, finish_tier)?;
+            .finish_recipes(reg, &recipe_ids, finish_recipe)?;
         for (id, name, _, _) in TIERS {
             item_defaults.add_item(
                 reg,
@@ -1416,7 +1574,11 @@ impl Mod for Backpacks {
                     carrier: "minecraft:paper",
                     model: "minecraft:item/bundle",
                 },
-                &bag_defaults,
+                if id == "netherite_backpack" {
+                    &netherite_defaults
+                } else {
+                    &bag_defaults
+                },
             )?;
         }
         for id in UPGRADE_ITEMS {
@@ -1430,6 +1592,18 @@ impl Mod for Backpacks {
                     model: "minecraft:item/paper",
                 },
                 &upgrade_defaults,
+            )?;
+        }
+        let plain_items = items::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+        for id in CONVERSION_ITEMS {
+            plain_items.add_item(
+                reg,
+                &Item {
+                    id: &format!("{NS}{id}"),
+                    display_name: &id.replace('_', " "),
+                    carrier: "minecraft:paper",
+                    model: "minecraft:item/paper",
+                },
             )?;
         }
         content::require()
@@ -1457,6 +1631,130 @@ moddedmc_api::export_mod!(Backpacks);
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn upgrade_recipe_transitions_keep_components_and_match_resource_ids() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("resources/data/sophisticated-backpacks/recipe");
+        for &(recipe, input, output) in UPGRADE_TRANSITIONS {
+            let source_id = format!("{NS}{input}");
+            let result_id = format!("{NS}{output}");
+            let recipe_id = format!("{RECIPE_NS}{recipe}");
+            let resource: serde_json::Value = serde_json::from_slice(
+                &std::fs::read(root.join(format!("{recipe}.json"))).unwrap(),
+            )
+            .unwrap();
+            assert_eq!(resource["type"], "minecraft:crafting_shaped");
+            assert_eq!(resource["result"]["id"], result_id);
+            assert!(
+                resource["key"]
+                    .as_object()
+                    .unwrap()
+                    .values()
+                    .any(|value| value == &source_id)
+            );
+            assert!(upgrade(&source_id) && upgrade(&result_id));
+            let mut source = stack_fields(&marker(&source_id).unwrap()).unwrap();
+            let patch = Value::Compound(HashMap::from([(
+                "minecraft:custom_data".into(),
+                Value::Compound(HashMap::from([("settings".into(), Value::Int(17))])),
+            )]));
+            source.insert("components".into(), patch.clone());
+            let source = fastnbt::to_bytes(&source).unwrap();
+            let result = marker(&result_id).unwrap();
+            let finished = finish_recipe(&Finish {
+                recipe: &recipe_id,
+                grid: vec![&source],
+                result: &result,
+            })
+            .unwrap();
+            assert_eq!(
+                single_item_id(&finished.result).as_deref(),
+                Some(result_id.as_str())
+            );
+            assert_eq!(
+                stack_fields(&finished.result).unwrap().get("components"),
+                Some(&patch)
+            );
+            assert!(
+                finish_recipe(&Finish {
+                    recipe: &recipe_id,
+                    grid: vec![&source, &source],
+                    result: &result,
+                })
+                .is_none()
+            );
+            assert!(
+                finish_recipe(&Finish {
+                    recipe: &recipe_id,
+                    grid: vec![&result],
+                    result: &result,
+                })
+                .is_none()
+            );
+        }
+    }
+    #[test]
+    fn all_shipped_recipe_outputs_and_mod_ingredients_are_registered() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/data");
+        let registered = |id: &str| {
+            tier(id).is_some()
+                || upgrade(id)
+                || id == "sophisticatedbackpacks:upgrade_base"
+                || id
+                    .strip_prefix(NS)
+                    .is_some_and(|name| CONVERSION_ITEMS.contains(&name))
+        };
+        let mut names = std::collections::HashSet::new();
+        for namespace in ["sophisticated-backpacks", "sophisticatedbackpacks"] {
+            for entry in std::fs::read_dir(root.join(namespace).join("recipe")).unwrap() {
+                let path = entry.unwrap().path();
+                if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
+                    continue;
+                }
+                assert!(
+                    names.insert(path.file_stem().unwrap().to_owned()),
+                    "duplicate recipe {path:?}"
+                );
+                let recipe: serde_json::Value =
+                    serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+                assert!(
+                    registered(recipe["result"]["id"].as_str().unwrap()),
+                    "{path:?}"
+                );
+                for id in recipe["key"]
+                    .as_object()
+                    .into_iter()
+                    .flat_map(|key| key.values())
+                    .filter_map(serde_json::Value::as_str)
+                {
+                    if id.starts_with(NS) {
+                        assert!(registered(id), "unregistered ingredient {id} in {path:?}");
+                    }
+                }
+            }
+        }
+        assert_eq!(names.len(), 76);
+        for item in CONVERSION_ITEMS {
+            assert!(!upgrade(&format!("{NS}{item}")));
+            assert!(names.contains(std::ffi::OsStr::new(item)));
+        }
+    }
+    #[test]
+    fn netherite_defaults_preserve_equipment_and_add_fire_resistance() {
+        let ordinary = stack_fields(&defaults("minecraft:paper", true, false).unwrap()).unwrap();
+        let resistant = stack_fields(&defaults("minecraft:paper", true, true).unwrap()).unwrap();
+        let Value::Compound(mut components) = resistant["components"].clone() else {
+            panic!("missing components");
+        };
+        assert_eq!(
+            components.remove("minecraft:damage_resistant"),
+            Some(Value::Compound(HashMap::from([(
+                "types".into(),
+                Value::String("#minecraft:is_fire".into())
+            )])))
+        );
+        assert_eq!(ordinary["components"], Value::Compound(components));
+    }
     fn select_current_child(
         store: &mut Store,
         ctx: Context,

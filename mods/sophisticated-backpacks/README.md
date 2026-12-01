@@ -1,7 +1,12 @@
 # Sophisticated Backpacks (partial independent implementation)
 
-Behavior reference: 1.21.11-3.26.4.2261, upstream 1.21.11 branch commit
-`607ac96b9ebd9189ec819d306978a99cd7a03a21`. Upstream code and assets are
+Behavior reference: 26.3-3.26.23.2266, upstream commit
+`98c17fc2e94339fb735842c410a3ea36f8e03b48`. The carried-over storage code
+was originally checked against 1.21.11-3.26.4.2261. The six default tier
+capacities and upgrade registry were rechecked against 26.3. Core recipe
+semantics were checked against SophisticatedCore 26.3-1.5.44
+(`576e6c4e30a4abdd849173bbb3fe6829b3f47781`), within the release's declared
+dependency range. Upstream code and assets are
 all rights reserved; this crate contains independently written Rust and
 uses vanilla item models.
 
@@ -77,11 +82,18 @@ Tier crafting retains the input components and identity; capacity expands
 when the upgraded carrier is next opened. The shaped tier finisher rejects
 non-singleton inputs and results to avoid copying a shared identity. Netherite
 uses the native smithing transform; malformed input rejection there depends on
-the host. Recipes use vanilla equivalents of loader tags.
-The five shaped tier recipes use the mod ID namespace
+the host. Recipes use vanilla equivalents of loader tags. All 76 non-dye
+release recipes have vanilla-shaped or native smithing equivalents.
+The 19 next-tier recipes with a real input upgrade preserve its component
+patch (Core UpgradeNextTierRecipe.java); next-tier recipes that consume
+only an upgrade base use ordinary shaped crafting. Conversion items are
+registered separately from installable upgrades; applying them still
+requires the stack-limit mechanic. Netherite backpacks have the native
+fire-resistance component in their item defaults (ModItems.java:165–167).
+The five shaped tier recipes and 19 upgrade finishers use the mod ID namespace
 `sophisticated-backpacks:` required by the crafting finisher interface; item
 IDs retain the original `sophisticatedbackpacks:` namespace.
-External datapacks or commands that refer to the old five recipe IDs must
+External datapacks or commands that refer to these upstream recipe IDs must
 use the new recipe namespace; existing backpack stacks and stored contents
 are unaffected.
 
@@ -89,9 +101,10 @@ Limitations: Inception does not yet run nested upgrades. Other upgrade effects
 (pickup/filter/magnet, feeding,
 compacting/void, refill/restock/deposit, cooking and crafting tools, tank/pump,
 XP, battery, mob catcher, jukebox, everlasting, alchemy and infinity) are
-unimplemented. Stack upgrades need a host capability that raises the native
-stack maximum; stack conversion items, other upgrade recipes and dyeing are
-missing. Settings, linked storage, deduplication across players, worn
+unimplemented. Crafting an upgrade does not imply its effect is available.
+Stack upgrades need a host capability that raises the native stack maximum;
+conversion application and dyeing are missing. Settings, linked storage,
+deduplication across players, worn
 rendering, the dedicated companion screen, placed backpacks, entity backpack
 spawns and loot are also missing. No blocks are added.
 The saved-data map is serialized as a whole, so large inventories may
@@ -103,7 +116,7 @@ The allocation watermark includes identifiable legacy carriers in storage and
 upgrade slots, including references to missing records. Extracting such a
 carrier persists that watermark so it cannot later acquire unrelated contents.
 
-Release parity checklist (source and static checks only for the latest change):
+Release parity checklist (unit-checked; live scenarios remain pending):
 - [x] Tier capacities, identity-preserving tier recipes and storage pages.
 - [x] One-level Inception storage and upgrade installation constraints.
 - [x] First-open key initialization for main/offhand; armor CAS is pending.
@@ -114,10 +127,15 @@ Release parity checklist (source and static checks only for the latest change):
 - [ ] Pickup: pre-pickup interception and a transaction including the item
   entity and saved storage (CommonEventHandler.java:310–338).
 - [ ] Filter: SophisticatedCore filter semantics and persistent filter
-  controls (ModItems.java:172–179); core source is not in the pinned cache.
+  controls (ModItems.java:173–180); matching-range core source is cached,
+  but the port has not implemented the controls or matcher.
 - [ ] Refill: persistent filter slots, target selection and atomic transfer
   between player slots and saved storage (RefillUpgradeWrapper.java:105–149).
 - [ ] Runtime verification of the new key-initialization and nested-view scenarios.
+- [x] Non-dye recipes and component-preserving upgrade transitions.
+- [ ] Dye recipe and independent body/trim model colors.
+- [ ] Conversion application and stack limit changes; see the upgrade contract.
+- [ ] Runtime verification of upgrade crafting and netherite fire resistance.
 
 The [upgrade dependency contract](UPGRADE-CONTRACT.md) specifies the remaining
 generic operations, existing SDK support and deterministic acceptance cases.
