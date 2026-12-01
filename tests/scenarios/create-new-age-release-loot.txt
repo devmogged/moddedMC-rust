@@ -1,0 +1,205 @@
+# Exercise the release loot table against every registered block and verify inventory after restart.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2490.5 101 2488.5
+await-cmd 30 ^Test passed && execute if loaded 2488 99 2489 if loaded 2495 103 2495
+cmd fill 2488 99 2489 2495 99 2495 minecraft:stone
+cmd fill 2488 100 2489 2495 103 2495 minecraft:air
+cmd clear tester
+cmd setblock 2490 100 2490 create_new_age:advanced_energiser
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:advanced_energiser
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:advanced_energiser 0
+cmd setblock 2490 100 2490 create_new_age:advanced_motor
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:advanced_motor
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:advanced_motor 0
+cmd setblock 2490 100 2490 create_new_age:advanced_motor_extension
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:advanced_motor_extension
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:advanced_motor_extension 0
+cmd setblock 2490 100 2490 create_new_age:advanced_solar_heating_plate
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:advanced_solar_heating_plate
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:advanced_solar_heating_plate 0
+cmd setblock 2490 100 2490 create_new_age:basic_energiser
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:basic_energiser
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:basic_energiser 0
+cmd setblock 2490 100 2490 create_new_age:basic_motor
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:basic_motor
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:basic_motor 0
+cmd setblock 2490 100 2490 create_new_age:basic_motor_extension
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:basic_motor_extension
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:basic_motor_extension 0
+cmd setblock 2490 100 2490 create_new_age:basic_solar_heating_plate
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:basic_solar_heating_plate
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:basic_solar_heating_plate 0
+cmd setblock 2490 100 2490 create_new_age:carbon_brushes
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:carbon_brushes
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:carbon_brushes 0
+cmd setblock 2490 100 2490 create_new_age:copper_wire_block
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:copper_wire_block
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:copper_wire_block 0
+cmd setblock 2490 100 2490 create_new_age:corium
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:corium
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:corium 0
+cmd setblock 2490 100 2490 create_new_age:electrical_connector
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:electrical_connector
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:electrical_connector 0
+cmd setblock 2490 100 2490 create_new_age:fluxuated_magnetite
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:fluxuated_magnetite
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:fluxuated_magnetite 0
+cmd setblock 2490 100 2490 create_new_age:generator_coil
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:generator_coil
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:generator_coil 0
+cmd setblock 2490 100 2490 create_new_age:heater
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:heater
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:heater 0
+cmd setblock 2490 100 2490 create_new_age:heat_pipe
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:heat_pipe
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:heat_pipe 0
+cmd setblock 2490 100 2490 create_new_age:heat_pump
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:heat_pump
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:heat_pump 0
+cmd setblock 2490 100 2490 create_new_age:lamp_post
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:lamp_post
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:lamp_post 0
+cmd setblock 2490 100 2490 create_new_age:layered_magnet
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:layered_magnet
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:layered_magnet 0
+cmd setblock 2490 100 2490 create_new_age:magnetite_block
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:magnetite_block
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:magnetite_block 0
+cmd setblock 2490 100 2490 create_new_age:netherite_magnet
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:netherite_magnet
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:netherite_magnet 0
+cmd setblock 2490 100 2490 create_new_age:overcharged_diamond_wire_block
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:overcharged_diamond_wire_block
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:overcharged_diamond_wire_block 0
+cmd setblock 2490 100 2490 create_new_age:overcharged_golden_wire_block
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:overcharged_golden_wire_block
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:overcharged_golden_wire_block 0
+cmd setblock 2490 100 2490 create_new_age:overcharged_iron_wire_block
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:overcharged_iron_wire_block
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:overcharged_iron_wire_block 0
+cmd setblock 2490 100 2490 create_new_age:reactor_casing
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:reactor_casing
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:reactor_casing 0
+cmd setblock 2490 100 2490 create_new_age:reactor_fuel_acceptor
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:reactor_fuel_acceptor
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:reactor_fuel_acceptor 0
+cmd setblock 2490 100 2490 create_new_age:reactor_glass
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:reactor_glass
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:reactor_glass 0
+cmd setblock 2490 100 2490 create_new_age:reactor_heat_vent
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:reactor_heat_vent
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:reactor_heat_vent 0
+cmd setblock 2490 100 2490 create_new_age:reactor_rod[axis=x,lit=false]
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:reactor_rod
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:reactor_rod 0
+cmd setblock 2490 100 2490 create_new_age:redstone_magnet
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:redstone_magnet
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:redstone_magnet 0
+cmd setblock 2490 100 2490 create_new_age:reinforced_energiser
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:reinforced_energiser
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:reinforced_energiser 0
+cmd setblock 2490 100 2490 create_new_age:reinforced_motor
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:reinforced_motor
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:reinforced_motor 0
+cmd setblock 2490 100 2490 create_new_age:solid_corium
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:solid_corium
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:solid_corium 0
+cmd setblock 2490 100 2490 create_new_age:stirling_engine
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:stirling_engine
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:stirling_engine 0
+cmd setblock 2490 100 2490 create_new_age:street_light
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:street_light
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:street_light 0
+cmd setblock 2490 100 2490 create_new_age:thorium_ore
+await-cmd 5 ^Test passed && execute if block 2490 100 2490 create_new_age:thorium_ore
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create_new_age:thorium 0
+# Thirty-five other distinct drops plus thorium fill the 36 inventory slots.
+# Remove the verified raw drop before checking the Silk Touch alternative.
+cmd clear tester create_new_age:thorium
+cmd loot give tester mine 2490 100 2490 minecraft:diamond_pickaxe[minecraft:enchantments={silk_touch:1}]
+await-cmd 5 Found 1 matching item && clear tester create_new_age:thorium_ore 0
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 2490.5 101 2488.5
+await-cmd 5 Found 1 matching item && clear tester create_new_age:advanced_energiser 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:advanced_motor 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:advanced_motor_extension 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:advanced_solar_heating_plate 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:basic_energiser 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:basic_motor 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:basic_motor_extension 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:basic_solar_heating_plate 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:carbon_brushes 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:copper_wire_block 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:corium 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:electrical_connector 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:fluxuated_magnetite 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:generator_coil 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:heater 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:heat_pipe 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:heat_pump 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:lamp_post 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:layered_magnet 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:magnetite_block 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:netherite_magnet 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:overcharged_diamond_wire_block 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:overcharged_golden_wire_block 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:overcharged_iron_wire_block 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:reactor_casing 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:reactor_fuel_acceptor 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:reactor_glass 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:reactor_heat_vent 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:reactor_rod 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:redstone_magnet 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:reinforced_energiser 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:reinforced_motor 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:solid_corium 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:stirling_engine 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:street_light 0
+await-cmd 5 Found 1 matching item && clear tester create_new_age:thorium_ore 0
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop
