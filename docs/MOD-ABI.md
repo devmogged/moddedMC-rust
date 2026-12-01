@@ -887,6 +887,26 @@ opaque bytes. The carrier saves this data with the entity. It stays nonliving
 and the host applies no gravity. Set `Spawn::physics` to enable collision for
 movement that the mod applies through `actor.entity`.
 
+`moddedmc:actor_transaction` v1 is a separate named interface; require it
+with `native_entity::require_transactions()`. It compares the actor's full
+UUID, optional opaque payload, up to 32 distinct namespaced saved compounds
+(the same keys used by `Entity::data`) and optionally up to 37 exact physical
+player slots in one live operation. Absent compounds are represented by empty
+bytes; a payload can itself be empty. Compounds are compared as complete NBT,
+including item components, and each is limited to 64 KiB. The reserved
+`moddedmc` namespace is not writable through this operation.
+
+Pass no player and no slots for an actor-only commit, including inside a
+managed-menu commit callback. Player slot edits use the same exact-stack
+validation and client synchronization as `player_item_transaction`; calls
+from a staged held-stack interaction must defer to a context where the
+player inventory is not borrowed. Invalid or stale inputs, actor removal
+observed before commit, or lock contention return false without applying
+the edits. The mod owns accounting inside its opaque compounds.
+This is a live CAS, not a durable journal, block-entity transaction or
+unloaded-actor identity ledger. Do not use it alone for paid jobs, crash-safe
+item transfers or spawn-once guarantees.
+
 `Actors::require_visual` checks the visual extension. `Actor::show_sleeping`
 attaches a stock mannequin or skeleton to an actor.
 The model follows the actor with the supplied offset, and Java right-clicks on

@@ -2330,6 +2330,40 @@ pub struct PlayerItemTransactionV1 {
 
 pub const ATOMIC_GIVE: &str = "moddedmc:atomic_give";
 
+pub const ACTOR_TRANSACTION: &str = "moddedmc:actor_transaction";
+
+/// One exact saved compound edit. Empty expected/replacement denotes absence.
+#[repr(C)]
+pub struct ActorDataEdit {
+    pub key: Str,
+    pub expected: Str,
+    pub replacement: Str,
+}
+
+/// Optional opaque native actor payload edit; empty is a valid payload.
+#[repr(C)]
+pub struct ActorPayloadEdit {
+    pub expected: Str,
+    pub replacement: Str,
+}
+
+#[repr(C)]
+pub struct ActorTransactionV1 {
+    pub size: usize,
+    /// Live CAS over one actor, its named compounds, and optional player slots.
+    pub compare: unsafe extern "C" fn(
+        world: WorldRef,
+        actor: EntityRef,
+        uuid: [u8; 16],
+        player: EntityRef,
+        slots: *const PlayerSlotEdit,
+        slot_count: usize,
+        payload: *const ActorPayloadEdit,
+        data: *const ActorDataEdit,
+        data_count: usize,
+    ) -> bool,
+}
+
 #[repr(C)]
 pub struct AtomicGiveV1 {
     pub size: usize,
