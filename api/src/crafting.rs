@@ -525,6 +525,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn cooking_decoder_preserves_native_duration_and_experience() {
+        let mut recipe = CookingRecipe::default();
+        let ctx = (&raw mut recipe).cast();
+        // SAFETY: all borrowed buffers and the recipe live throughout each call.
+        unsafe {
+            cooking_match(ctx, 0, abi::Str::new(b"stack"));
+            cooking_match(ctx, 1, abi::Str::from("minecraft:iron_ingot"));
+            cooking_match(ctx, 2, abi::Str::new(&200u32.to_le_bytes()));
+            cooking_match(ctx, 3, abi::Str::new(&0.7f32.to_le_bytes()));
+        }
+        assert_eq!(recipe.result, b"stack");
+        assert_eq!(recipe.id, "minecraft:iron_ingot");
+        assert_eq!(recipe.ticks, 200);
+        assert_eq!(recipe.experience, 0.7);
+    }
+
+    #[test]
     fn choice_decoder_preserves_order_and_recipe_identity() {
         let mut matches = Vec::<RecipeMatch>::new();
         let sink = abi::Sink {
