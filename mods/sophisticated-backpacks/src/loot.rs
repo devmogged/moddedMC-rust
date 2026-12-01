@@ -154,6 +154,12 @@ mod tests {
         ];
         assert_eq!(TARGETS.len(), expected.len());
         for (name, entries) in expected {
+            // The source mineshaft pool deliberately totals 102, not 100.
+            let total = if *name == "abandoned_mineshaft" {
+                102
+            } else {
+                100
+            };
             assert_eq!(target(&format!("minecraft:chests/{name}")), Some(*name));
             let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("resources/data/sophisticatedbackpacks/loot_table/inject/chests")
@@ -169,7 +175,7 @@ mod tests {
                     .iter()
                     .map(|v| v["weight"].as_u64().unwrap())
                     .sum::<u64>(),
-                100
+                total
             );
             let actual: Vec<_> = entries_json
                 .iter()
