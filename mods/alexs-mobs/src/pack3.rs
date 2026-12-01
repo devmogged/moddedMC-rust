@@ -20,8 +20,8 @@ const ELEPHANT: &str = "alexsmobs:elephant";
 const GORILLA: &str = "alexsmobs:gorilla";
 const EMU: &str = "alexsmobs:emu";
 const CAPUCHIN: &str = "alexsmobs:capuchin_monkey";
-pub const EAT: u64 = 11;
-pub const PICK_UP_FOOD: u64 = 12;
+pub const EAT: u64 = 17;
+pub const PICK_UP_FOOD: u64 = 18;
 
 #[derive(Default)]
 struct Taming {
@@ -724,7 +724,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     }
     let interaction = interaction::require().map_err(missing)?;
     let ai = mob_ai::require().map_err(missing)?;
-    ai.on_hurt(reg, GORILLA, super::before_hurt)?;
+    ai.on_hurt(reg, GORILLA, super::hurt_veto)?;
     for (kind, priority) in [(ELEPHANT, 4), (GORILLA, 1)] {
         ai.add_goal(
             reg,

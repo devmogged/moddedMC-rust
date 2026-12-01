@@ -20,6 +20,7 @@ pub const PREY_TARGET: u64 = 7;
 pub const JERBOA_TARGET: u64 = 8;
 pub const RETALIATION_TARGET: u64 = 9;
 pub const PLAYER_TARGET: u64 = 10;
+pub const PRESENTATION: u64 = 0x414d_5649;
 const FEATHER: &str = "alexsmobs:roadrunner_feather";
 const ROAD_SPEED: f64 = 0.45_f32 as f64;
 const MEEP_SPEED: f64 = 1.;
@@ -192,6 +193,15 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 },
             )?;
         }
+        ai.add_goal(
+            reg,
+            &Goal {
+                kind,
+                key: PRESENTATION,
+                priority: 0,
+                controls: 0,
+            },
+        )?;
     }
     ai.add_goal(
         reg,
@@ -211,22 +221,28 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             controls: goal_control::MOVE | goal_control::LOOK,
         },
     )?;
-    ai.on_hurt(reg, ROADRUNNER, super::before_hurt)?;
+    for kind in [
+        ROADRUNNER,
+        super::pack2::CROCODILE,
+        super::pack2::BEAR,
+        super::pack2::CROW,
+    ] {
+        ai.on_hurt(reg, kind, super::hurt_veto)?;
+    }
     effects::require()
         .map_err(missing)?
-        .on_effect(reg, RATTLESNAKE, |_, _, effect, _, _| {
-            effect != "minecraft:poison"
-        })?;
+        .on_effect(reg, RATTLESNAKE, super::effect_veto)?;
     Ok(())
 }
 
-pub(crate) fn roadrunner_immune(damage: &str) -> bool {
+pub(super) fn roadrunner_immune(damage: &str) -> bool {
     matches!(
         damage,
         "minecraft:cactus" | "minecraft:falling_anvil" | "minecraft:fall"
     )
 }
 
+// The SDK dispatches one pre-damage handler per mod, across registered kinds.
 fn distance_sq(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
 }
@@ -608,6 +624,28 @@ impl State {
 fn read_state(mobs: mobs::Mobs, mob: Entity<'_>) -> State {
     mobs.state(mob)
         .map_or_else(State::default, |data| State::decode(&data))
+}
+
+fn visual_state(kind: &str, state: State, now: i64) -> (&'static str, &'static str) {
+    // Both attacks begin a twenty-tick cooldown in the simulation. The source
+    // roadrunner ramps its bite for five ticks and then releases over five,
+    // while the rattlesnake's Citadel bite animation lasts twenty ticks.
+    let bite_age = now.saturating_sub(state.next_attack.saturating_sub(20));
+    let biting = state.next_attack > 0 && now < state.next_attack && bite_age >= 0;
+    if kind == ROADRUNNER {
+        let pose = if biting && bite_age < 10 { "bite" } else { "" };
+        return (pose, if state.meep { "meep" } else { "" });
+    }
+    let pose = if biting {
+        "bite"
+    } else {
+        match state.curl.mode {
+            WARNING => "rattle",
+            CURLED => "curl",
+            _ => "",
+        }
+    };
+    (pose, "")
 }
 
 fn feather_interval() -> u32 {
@@ -1054,6 +1092,15 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(kind) = mobs.kind(mob) else {
         return false;
     };
+    if key == PRESENTATION {
+        if phase == goal_phase::TICK
+            && let (Ok(presentation), Some(now)) = (mobs::require_presentation(), world.game_time())
+        {
+            let (pose, variant) = visual_state(kind, read_state(mobs, mob), now);
+            presentation.set(world, mob, pose, variant);
+        }
+        return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
+    }
     if key == FEATHERS {
         if phase == goal_phase::TICK {
             feather_tick(world, mob, mobs);
@@ -1170,6 +1217,26 @@ mod tests {
             (state.unseen, state.attack_at, state.next_attack),
             (0, 0, 0)
         );
+    }
+
+    #[test]
+    fn presentation_preserves_attack_windows_and_variants() {
+        let mut state = State {
+            next_attack: 120,
+            meep: true,
+            ..State::default()
+        };
+        assert_eq!(visual_state(ROADRUNNER, state, 99), ("", "meep"));
+        assert_eq!(visual_state(ROADRUNNER, state, 100), ("bite", "meep"));
+        assert_eq!(visual_state(ROADRUNNER, state, 109), ("bite", "meep"));
+        assert_eq!(visual_state(ROADRUNNER, state, 110), ("", "meep"));
+        state.curl.mode = WARNING;
+        assert_eq!(visual_state(RATTLESNAKE, state, 119), ("bite", ""));
+        assert_eq!(visual_state(RATTLESNAKE, state, 120), ("rattle", ""));
+        state.curl.mode = CURLED;
+        assert_eq!(visual_state(RATTLESNAKE, state, 121), ("curl", ""));
+        state.curl.mode = 0;
+        assert_eq!(visual_state(RATTLESNAKE, state, 122), ("", ""));
     }
 
     #[test]

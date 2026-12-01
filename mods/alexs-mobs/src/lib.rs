@@ -2,8 +2,17 @@
 mod desert;
 mod eggs;
 mod equipment;
+mod feeder;
 mod food;
+mod insects;
+mod jerboa;
+mod pack2;
 mod pack3;
+mod pack5;
+mod pack6_food;
+mod pack6_ingredients;
+mod pack6a;
+mod pack6a_combat;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     commands::{self, Argument, Node},
@@ -37,6 +46,14 @@ fn random(bound: u64) -> u64 {
 }
 
 type MobNbt = std::collections::HashMap<String, fastnbt::Value>;
+
+fn allow_hurt(_: World<'_>, mob: Entity<'_>, damage: &str, _: f32) -> bool {
+    match mobs::require().ok().and_then(|mobs| mobs.kind(mob)) {
+        Some(desert::ROADRUNNER) => !desert::roadrunner_immune(damage),
+        Some(kind) => !insects::immune(kind, damage) && !pack2::immune(kind, damage),
+        None => true,
+    }
+}
 
 fn mob_nbt(mob: Entity<'_>) -> Option<MobNbt> {
     mobs::require_storage()
@@ -121,18 +138,8 @@ fn panic_state(world: World<'_>, mob: Entity<'_>) -> Option<PanicState> {
     state.has_threat(world.game_time()?).then_some(state)
 }
 
-fn before_hurt(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
-    match mobs::require().ok().and_then(|mobs| mobs.kind(mob)) {
-        Some(desert::ROADRUNNER) => !desert::roadrunner_immune(damage),
-        Some("alexsmobs:gorilla") => {
-            pack3::gorilla_hurt(world, mob, amount);
-            true
-        }
-        _ => true,
-    }
-}
-
 fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
+    insects::roach_hurt(mob);
     let (Ok(mobs), Ok(ai), Ok(entities), Ok(health), Some(view), Some(now)) = (
         mobs::require(),
         mob_ai::require(),
@@ -147,6 +154,10 @@ fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
         return;
     };
     desert::hurt_sound(world, mob, kind);
+    if kind == pack6a::SUNBIRD {
+        pack6a::sunbird_hurt(world);
+        return;
+    }
     if kind != GAZELLE {
         return;
     }
@@ -265,6 +276,39 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if matches!(key, pack3::EAT | pack3::PICK_UP_FOOD) {
         return pack3::goal(phase, key, world, mob);
     }
+    if matches!(key, feeder::SIP | feeder::COOLDOWNS) {
+        return feeder::goal(key, phase, world, mob);
+    }
+    if key == insects::ROACH_TICK {
+        return insects::roach_goal(phase, world, mob);
+    }
+    if key == insects::FLY_TICK {
+        return insects::fly_goal(phase, world, mob);
+    }
+    if matches!(
+        key,
+        pack5::ANACONDA_MELEE
+            | pack5::ANACONDA_PREY
+            | pack5::ANACONDA_RETALIATION
+            | pack5::TOAD_TONGUE
+            | pack5::TOAD_PREY
+            | pack5::TOAD_RETALIATION
+            | pack5::KOMODO_BREED
+            | pack5::KOMODO_SIT
+            | pack5::KOMODO_FOLLOW
+            | pack5::TOAD_LEAP
+    ) {
+        return pack5::goal(phase, key, world, mob);
+    }
+    if pack6a_combat::owns(key) {
+        return pack6a_combat::goal(phase, key, world, mob);
+    }
+    if key == pack6a::SUNBIRD_TICK {
+        return pack6a::sunbird_goal(phase, world, mob);
+    }
+    if key == pack6a::ENDERGRADE_TICK {
+        return pack6a::endergrade_tick(phase, mob);
+    }
     if key == food::TEMPT {
         return food::goal(phase, world, mob);
     }
@@ -277,6 +321,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             | desert::JERBOA_TARGET
             | desert::RETALIATION_TARGET
             | desert::PLAYER_TARGET
+            | desert::PRESENTATION
     ) {
         return desert::goal(phase, key, world, mob);
     }
@@ -290,14 +335,20 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if key == RUNNING {
         if phase == goal_phase::TICK
             && let Ok(mobs) = mobs::require()
-            && let Some(state) = mobs.state(mob).and_then(|bytes| PanicState::decode(&bytes))
             && let Some(now) = world.game_time()
         {
-            if state.until > 0 && now >= state.until {
-                health.set_attribute(mob, "minecraft:movement_speed", WALK);
-                mobs.set_state(mob, &[]);
-            } else if state.until == 0 && !state.has_threat(now) {
-                mobs.set_state(mob, &[]);
+            let state = mobs.state(mob).and_then(|bytes| PanicState::decode(&bytes));
+            let running = state.is_some_and(|state| now < state.until);
+            if let Some(state) = state {
+                if state.until > 0 && now >= state.until {
+                    health.set_attribute(mob, "minecraft:movement_speed", WALK);
+                    mobs.set_state(mob, &[]);
+                } else if state.until == 0 && !state.has_threat(now) {
+                    mobs.set_state(mob, &[]);
+                }
+            }
+            if let Ok(presentation) = mobs::require_presentation() {
+                presentation.set(world, mob, if running { "running" } else { "" }, "");
             }
         }
         return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
@@ -386,11 +437,26 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
+    if pack2::owns(check.kind) {
+        return pack2::spawn_rule(world, check);
+    }
+    if pack5::owns(check.kind) {
+        return pack5::spawn_rule(world, check);
+    }
+    if pack6a::is_species(check.kind) {
+        return pack6a::spawn_rule(world, check);
+    }
+    if check.kind == jerboa::JERBOA {
+        return jerboa::spawn_rule(world, check);
+    }
     if matches!(check.kind, desert::ROADRUNNER | desert::RATTLESNAKE) {
         return desert::spawn_rule(world, check);
     }
     if pack3::SPECIES.iter().any(|species| species.0 == check.kind) {
         return pack3::spawn_rule(world, check);
+    }
+    if let Some(allowed) = insects::spawn_rule(world, check) {
+        return allowed;
     }
     // Animal.checkAnimalSpawnRules is supplied by the sheep carrier. Gazelle's
     // default config roll is zero, so it adds no random rejection.
@@ -399,19 +465,66 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
 
 struct AlexsMobs;
 
+fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
+    let kind = mobs::require().ok().and_then(|m| m.kind(mob));
+    match kind {
+        Some(desert::ROADRUNNER) => !desert::roadrunner_immune(damage),
+        Some("alexsmobs:gorilla") => {
+            pack3::gorilla_hurt(world, mob, amount);
+            true
+        }
+        Some(jerboa::JERBOA | pack6a::ENDERGRADE) => damage != "minecraft:fall",
+        Some(pack6a::LOBSTER) => damage != "minecraft:dry_out",
+        Some(pack6a::SUNBIRD) => !matches!(
+            damage,
+            "minecraft:fall"
+                | "minecraft:in_fire"
+                | "minecraft:on_fire"
+                | "minecraft:lava"
+                | "minecraft:hot_floor"
+        ),
+        Some(pack5::TOAD | pack5::SERPENT) => !matches!(
+            damage,
+            "minecraft:in_fire" | "minecraft:on_fire" | "minecraft:lava" | "minecraft:hot_floor"
+        ),
+        _ => allow_hurt(world, mob, damage, amount),
+    }
+}
+
+fn effect_veto(_: World<'_>, mob: Entity<'_>, effect: &str, _: i32, _: u8) -> bool {
+    let kind = mobs::require().ok().and_then(|m| m.kind(mob));
+    match kind {
+        Some(desert::RATTLESNAKE | pack5::KOMODO) => effect != "minecraft:poison",
+        Some(pack5::SERPENT) => effect != "minecraft:wither",
+        _ => true,
+    }
+}
+
 impl Mod for AlexsMobs {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         items::require()?;
+        items::require_defaults()?;
         let content = content::require()?;
         content.require_extension(WorldExtension::GameTime)?;
+        content.require_extension(WorldExtension::Raycast)?;
+        content.require_extension(WorldExtension::BlockSolid)?;
         content.require_extension(WorldExtension::FluidId)?;
+        content.require_extension(WorldExtension::FaceSturdy)?;
         eggs::require()?;
         food::require()?;
         equipment::require()?;
+        pack2::require()?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::NaturalSpawns)?;
         mobs.require_extension(MobsExtension::Taming)?;
         mobs.require_extension(MobsExtension::PetsSeats)?;
+        mobs.require_extension(MobsExtension::AgeAndBreeding)?;
+        mobs::require_lifecycle()?;
+        mob_ai::require_goal_control()?;
+        moddedmc_api::interaction::require()?
+            .require_extension(moddedmc_api::interaction::InteractionExtension::MobUse)?;
+        moddedmc_api::interaction::require()?
+            .require_extension(moddedmc_api::interaction::InteractionExtension::BlockUse)?;
         mobs::require_health()?.require_attributes()?;
         let ai = mob_ai::require()?;
         ai.require_extension(MobAiExtension::Combat)?;
@@ -420,9 +533,14 @@ impl Mod for AlexsMobs {
         entities.require_extension(EntitiesExtension::Carriers)?;
         entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::DamageAccepted)?;
+        entities.require_extension(EntitiesExtension::Data)?;
         commands::require()?;
         desert::require()?;
         pack3::require()?;
+        insects::require()?;
+        feeder::require()?;
+        jerboa::require()?;
+        pack6a::require()?;
         Ok(())
     }
 
@@ -481,10 +599,19 @@ impl Mod for AlexsMobs {
         }
         let ai = mob_ai::require().map_err(missing)?;
         ai.on_goal(goal)?;
+        pack2::register(reg)?;
         desert::register(reg)?;
         pack3::register(reg)?;
+        insects::register(reg)?;
+        feeder::register(reg)?;
+        pack5::register(reg)?;
+        jerboa::register(reg)?;
+        pack6a::register(reg)?;
+        pack6a_combat::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
+        pack6_food::register(reg)?;
+        pack6_ingredients::register(reg)?;
         equipment::register(reg)?;
         ai.add_goal(
             reg,
@@ -504,7 +631,13 @@ impl Mod for AlexsMobs {
                 controls: 0,
             },
         )?;
-        for kind in [GAZELLE, desert::ROADRUNNER, desert::RATTLESNAKE] {
+        for kind in [
+            GAZELLE,
+            desert::ROADRUNNER,
+            desert::RATTLESNAKE,
+            "alexsmobs:cockroach",
+            pack6a::SUNBIRD,
+        ] {
             entities::require()
                 .map_err(missing)?
                 .on_damage_accepted(reg, kind, hurt)?;
@@ -514,11 +647,26 @@ impl Mod for AlexsMobs {
             "gazelle",
             "roadrunner",
             "rattlesnake",
+            "crocodile",
+            "mimic_octopus",
+            "grizzly_bear",
+            "raccoon",
+            "crow",
             "elephant",
             "gorilla",
             "kangaroo",
             "emu",
             "capuchin_monkey",
+            "hummingbird",
+            "fly",
+            "crimson_mosquito",
+            "cockroach",
+            "leafcutter_ant",
+            "anaconda",
+            "komodo_dragon",
+            "warped_toad",
+            "tarantula_hawk",
+            "bone_serpent",
         ]
         .into_iter()
         .enumerate()
@@ -557,10 +705,24 @@ impl Mod for AlexsMobs {
             1 => (GAZELLE, "Gazelle"),
             2 => (desert::ROADRUNNER, "Roadrunner"),
             3 => (desert::RATTLESNAKE, "Rattlesnake"),
-            4..=8 => {
-                let (id, name, _, _) = pack3::SPECIES[(tag - 4) as usize];
+            4 => (pack2::CROCODILE, "Crocodile"),
+            5 => (pack2::OCTOPUS, "Mimic Octopus"),
+            6 => (pack2::BEAR, "Grizzly Bear"),
+            7 => (pack2::RACCOON, "Raccoon"),
+            8 => (pack2::CROW, "Crow"),
+            9..=13 => {
+                let (id, name, _, _) = pack3::SPECIES[(tag - 9) as usize];
                 (id, name)
             }
+            14..=18 => {
+                let (kind, name, _, _) = insects::SPECIES[(tag - 14) as usize];
+                (kind, name)
+            }
+            19 => (pack5::ANACONDA, "Anaconda"),
+            20 => (pack5::KOMODO, "Komodo Dragon"),
+            21 => (pack5::TOAD, "Warped Toad"),
+            22 => (pack5::HAWK, "Tarantula Hawk"),
+            23 => (pack5::SERPENT, "Bone Serpent"),
             _ => return 0,
         };
         let (Ok(commands), Ok(content), Ok(mobs)) =
@@ -590,6 +752,47 @@ moddedmc_api::export_mod!(AlexsMobs);
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn goal_keys_are_unique_across_packs() {
+        let keys = [
+            PANIC,
+            RUNNING,
+            desert::COMBAT,
+            desert::FEATHERS,
+            desert::CURL,
+            desert::PRESENTATION,
+            food::TEMPT,
+            desert::PREY_TARGET,
+            desert::JERBOA_TARGET,
+            desert::RETALIATION_TARGET,
+            desert::PLAYER_TARGET,
+            insects::ROACH_TICK,
+            insects::FLY_TICK,
+            feeder::SIP,
+            feeder::COOLDOWNS,
+            pack3::EAT,
+            pack3::PICK_UP_FOOD,
+            pack6a::SUNBIRD_TICK,
+            pack6a::ENDERGRADE_TICK,
+            pack6a_combat::TARGET,
+            pack6a_combat::CIRCLE,
+            pack6a_combat::PINCH,
+            pack6a_combat::ORCA_MELEE,
+            pack5::ANACONDA_MELEE,
+            pack5::ANACONDA_PREY,
+            pack5::ANACONDA_RETALIATION,
+            pack5::TOAD_TONGUE,
+            pack5::TOAD_PREY,
+            pack5::TOAD_RETALIATION,
+            pack5::KOMODO_BREED,
+            pack5::KOMODO_SIT,
+            pack5::KOMODO_FOLLOW,
+            pack5::TOAD_LEAP,
+        ];
+        let unique: std::collections::HashSet<_> = keys.into_iter().collect();
+        assert_eq!(unique.len(), keys.len());
+    }
+
     #[test]
     fn panic_state_round_trip_and_reject_truncated_data() {
         let state = PanicState {

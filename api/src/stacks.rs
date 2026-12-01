@@ -18,6 +18,7 @@ const COMPONENT: usize = offset_of!(Table, base.base.base.base.component);
 const FUEL: usize = offset_of!(Table, base.base.base.fuel);
 const MAX_ENCHANTMENT: usize = offset_of!(Table, base.base.has_maxed_enchantment);
 const DAMAGE: usize = offset_of!(Table, base.damage);
+const PORTABLE: usize = offset_of!(Table, portable_block_entity);
 const PICKUP: usize = offset_of!(Table, take_one);
 
 #[derive(Clone, Copy)]
@@ -84,6 +85,36 @@ impl ItemStacks {
             name: "moddedmc:item_stacks.damage",
             version: 1,
         })
+    }
+
+    pub fn require_portable_block_entity(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(PORTABLE)
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:item_stacks.portable_block_entity",
+                version: 1,
+            })
+    }
+
+    /// Attach full saved custom block entity NBT to a matching single block item.
+    /// Normal placement restores it at the new position. Does not remove the source.
+    pub fn portable_block_entity(self, stack: &[u8], saved: &[u8]) -> Option<Vec<u8>> {
+        let table = self.0.upto(PORTABLE)?;
+        let mut data = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut data).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the prefix covers the field, inputs and sink are borrowed synchronously.
+        unsafe {
+            ((&raw const (*table).portable_block_entity).read())(
+                abi::Str::new(stack),
+                abi::Str::new(saved),
+                sink,
+            )
+        }
+        .then_some(data)
     }
     /// The stack an item entity carries; `None` for other entities.
     pub fn entity_stack(self, entity: Entity<'_>) -> Option<Vec<u8>> {

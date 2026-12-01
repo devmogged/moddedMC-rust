@@ -85,10 +85,10 @@ impl Breeder {
     }
 
     fn feed_ticks(&self) -> u64 {
-        if self.name == "nulljaw" {
-            24
-        } else {
-            FEED_COOLDOWN
+        match self.name {
+            "nulljaw" => 24,
+            "stegonaut" => 0,
+            _ => FEED_COOLDOWN,
         }
     }
 }
@@ -215,7 +215,9 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         message(player, "Dragon breeding is disabled on this server", "");
         return Some(UseResult::Success);
     }
-    if breeder.name == "varasuchus" && crate::MOBS.get()?.game_mode(player) == Some(3) {
+    if matches!(breeder.name, "varasuchus" | "nulljaw" | "stegonaut")
+        && crate::MOBS.get()?.game_mode(player) == Some(3)
+    {
         return None;
     }
     let name = crate::roster::display(breeder.name);
@@ -225,7 +227,8 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         state.fed.retain(|_, until| *until > now);
         state.fed.contains_key(&id)
     });
-    if busy || (breeder.name == "varasuchus" && !crate::baby::start_eating(id, 0)) {
+    let shared_cooldown = matches!(breeder.name, "varasuchus" | "nulljaw" | "stegonaut");
+    if busy || (shared_cooldown && !crate::baby::start_eating(id, 0)) {
         message(player, "%s is still eating...", name);
         return Some(UseResult::Consume);
     }
@@ -242,7 +245,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         message(player, "%s is already ready to breed", name);
         return Some(UseResult::Success);
     }
-    if breeder.name == "varasuchus" && !crate::baby::start_eating(id, FEED_COOLDOWN) {
+    if shared_cooldown && !crate::baby::start_eating(id, breeder.feed_ticks()) {
         message(player, "%s is still eating...", name);
         return Some(UseResult::Consume);
     }
@@ -250,7 +253,9 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         click.stack.shrink(1);
     }
     crate::audio::eat(click.world, mob, item);
-    with(|state| state.fed.insert(id, now + breeder.feed_ticks()));
+    if breeder.feed_ticks() > 0 {
+        with(|state| state.fed.insert(id, now + breeder.feed_ticks()));
+    }
     breeding.love = LOVE_TICKS as i32;
     breeding.cause = MOBS.get().and_then(|mobs| mobs.uuid(player)).map(|uuid| {
         std::array::from_fn(|i| i32::from_be_bytes(uuid[i * 4..i * 4 + 4].try_into().unwrap()))

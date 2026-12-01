@@ -80,11 +80,12 @@ Target is Easy Villagers **1.1.49+26.3** with unmodified Java 26.3 clients.
 - `trading.rs` rejects villager capsules as merchant inputs or results and
   rejects malformed/non-stackable-overflow output items before any trade
   mutates the staged inventory or villager NBT.
-- Inventory Viewer reads eight vanilla villager inventory slots and four
-  serialized armor slots, opens a safe read-only stock chest UI, accepts item
-  deposits into the villager's NBT, and controls per-slot retrieval with a
-  held clock (selection) or hopper (non-consuming extraction). Armor fitting
-  honors the equipment type and removal rejects Curse of Binding.
+- Inventory Viewer opens an editable stock chest UI for eight native inventory
+  and four serialized armor slots. Native equipment fitting and binding effects
+  govern armor edits; villager pickup predicates govern inventory insertion.
+  Managed menu changes compare exact slot preimages and commit using block
+  entity incarnation and NBT CAS. Resident removal or external inventory changes
+  invalidate old views.
 - The recovered implementation was checked against the 1.1.49+26.3 source
   and its stale test call and Clippy warnings fixed. The current host had no
   vanilla-villager interaction or storage support; the Wave 1 branch adds
@@ -152,14 +153,10 @@ persisted contents and their one-shot withdrawal after restart.
   player-effect discounts remain unavailable through the current player API.
   The optional server JSON now exposes the source universal reputation switch
   and machine timers; client controls and audio still need separate work.
-- **Editable Inventory Viewer menu:** Existing `inventory_menu` opens an
-  ordinary stock chest screen, but transaction commits use world saved-data
-  keys rather than direct block-entity CAS records. A generic menu-to-BE
-  atomic commit and live validity context are needed for actual click/drag
-  edits. Current Viewer exposes read-only inspection plus controlled in-world
-  deposit/withdraw, while preserving the villager's native inventory and armor.
-  A registry-backed item equipment-slot query is also needed to replace the
-  stock armor-name mapping with full modded equipment support.
+- **Inventory Viewer durability:** Live edits use managed menu transactions
+  and incarnation-aware block-entity CAS. Cross-file crash recovery for player,
+  cursor and block entity is still a separate durable-transfer dependency.
+  The coordinator must run the updated live viewer scenario.
 - **Datapack loot/harvest:** Farmer supports wheat, beetroot, carrot and
   potato crop cycles; Iron Farm simulates vanilla golem loot. To be
   data-pack-faithful, host APIs must expose crop tags, block loot and
@@ -192,7 +189,7 @@ pull horizontally.
 | Converter | 4 typed inputs / 4 capsule outputs, one apple + one weakness-component carrier + one capsule; 6,180 ticks to finalization, online owner and free output required. | `utility-converter-iron`, `utility-automation` now routes the capsule through a real hopper menu and uses long-weakness tipped arrows; regression covers distinct ingredient consumption, offline/full output/restart. | Verify hopper menu slot 32 transfer, pending ownerless cure at 6,180, empty-hand ownership claim, exactly one cure, one arrow retained, original UUID/XP and owner gossip, no repeat after restart. |
 | Farmer | 4 output-only slots; seed installed manually; crop grows without resident, harvest needs adult farmer; 1 in 10 chance per 20 ticks; source discards newly generated overflow and resets. | `utility-breeder-farmer`, `utility-automation` checks blocked seed hopper and harvested wheat; full/partial output cycle regressions. | Verify seed remains in feeder, correct farmer profession and crop reset, full bank retains existing contents, next harvest only after new growth. Datapack crop tags/loot and blacklist configuration require host support. |
 | Iron Farm | 4 output-only slots; any resident advances 4,800-tick timer; source commits fitting golem loot and resets even when bank full. | `utility-converter-iron` now covers rejected top input, lower iron output and restart; full/partial bank regressions. | Verify 3–5 ingots per cycle, 0–2 poppies, stone feeder unchanged, existing full bank unchanged and timer reset, no retroactive loot after restart. Datapack golem loot evaluation requires host support. |
-| Inventory Viewer | Eight ordinary inventory slots available on all faces, armor excluded; resident age is frozen; no hopper install of a resident. | `utility-inventory-viewer` now tests full player inventory retry, side hopper boots in ordinary slot, lower hopper extraction, retained helmet, UUID and equipment after restart/release. | Verify all extracted stacks exactly (7 diamonds, 2 carrots, 1 boots), helmet never extracted, released UUID and equipment match. Editable GUI, dynamic equipment registry, live menu invalidation require host support. |
+| Inventory Viewer | Eight ordinary inventory slots available on all faces, armor excluded; resident age is frozen; no hopper install of a resident. | `utility-inventory-viewer` exercises full inventory rejection, concurrent editable views, slot preservation, native head equipment, stale resident removal and restart/release; `utility-viewer-lifecycle` covers component-bearing hopper transfers and block replacement. | Verify exact items, UUID, one-item equipment limits and stale-click rejection; run both scenarios on the integrated host. Cross-file crash durability remains separate. |
 
 For every machine with a full destination, verify the receiving hopper cannot
 void the source item, then free a slot and verify the same component-bearing

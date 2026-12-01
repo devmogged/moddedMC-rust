@@ -109,6 +109,7 @@ pub fn configure(
 ) -> io::Result<HashMap<u32, OverlayModel>> {
     let mut pack = Pack::default();
     pack.action_translations();
+    pack.mob_assets();
     if blocks.is_empty() && items.is_empty() && pack.files.is_empty() {
         return Ok(HashMap::new());
     }
@@ -698,6 +699,73 @@ impl Pack {
         Ok(())
     }
 
+    /// Deliver only models for registered mobs, with their complete texture sets.
+    fn mob_assets(&mut self) {
+        let kinds = crate::mobs::registered_kinds();
+        let namespaces: BTreeSet<_> = kinds
+            .iter()
+            .filter_map(|id| id.split_once(':').map(|(namespace, _)| namespace))
+            .collect();
+        for namespace in namespaces {
+            self.sounds(namespace);
+        }
+        for kind in kinds {
+            if !valid_model(kind) {
+                continue;
+            }
+            let Some((namespace, name)) = kind.split_once(':') else {
+                continue;
+            };
+            let path = format!("assets/{namespace}/moddedmc/mob_models/{name}.json");
+            let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file))
+            else {
+                continue;
+            };
+            let Ok(model) = serde_json::from_slice::<Value>(&bytes) else {
+                tracing::warn!("moddedmc: invalid mob model {path}");
+                continue;
+            };
+            let Some(textures) = model.get("textures").and_then(Value::as_array) else {
+                continue;
+            };
+            if model.get("version").and_then(Value::as_u64) != Some(1)
+                || textures.is_empty()
+                || textures.len() > 64
+            {
+                continue;
+            }
+            let mut assets = Vec::new();
+            let complete = textures.iter().all(|value| {
+                let Some((source, texture)) = value
+                    .as_str()
+                    .filter(|id| valid_model(id))
+                    .and_then(|id| id.split_once(':'))
+                else {
+                    return false;
+                };
+                if !texture.starts_with("textures/entity/")
+                    || std::path::Path::new(texture)
+                        .extension()
+                        .and_then(|ext| ext.to_str())
+                        != Some("png")
+                {
+                    return false;
+                }
+                let key = format!("assets/{source}/{texture}");
+                let Some(data) = self.read_asset(source, &key) else {
+                    tracing::warn!("moddedmc: missing mob texture {key}");
+                    return false;
+                };
+                assets.push((key, data));
+                true
+            });
+            if complete {
+                self.files.extend(assets);
+                self.files.insert(path, bytes);
+            }
+        }
+    }
+
     /// Worn armor definitions are keyed by set and reference the pack's released models/textures.
     fn armor_assets(&mut self, namespace: &str) -> io::Result<()> {
         let path = format!("assets/{namespace}/moddedmc/armor.json");
@@ -844,6 +912,39 @@ impl Pack {
                         shipped_asset(&key).and_then(|file| read_shipped_asset(&file))
                 {
                     self.files.insert(key, audio);
+                }
+            }
+        }
+        // Sound subtitles are ordinary language keys. Only include the keys
+        // referenced by the shipped sound definitions, preserving other
+        // translations already selected by the pack.
+        let subtitles: HashSet<_> = events
+            .values()
+            .filter_map(|event| event.get("subtitle").and_then(Value::as_str))
+            .collect();
+        if !subtitles.is_empty() {
+            for path in shipped_languages(namespace) {
+                let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file))
+                else {
+                    continue;
+                };
+                let Ok(language) = serde_json::from_slice::<BTreeMap<String, Value>>(&bytes) else {
+                    continue;
+                };
+                let mut selected = self
+                    .files
+                    .get(&path)
+                    .and_then(|bytes| serde_json::from_slice::<BTreeMap<String, Value>>(bytes).ok())
+                    .unwrap_or_default();
+                for (key, value) in language {
+                    if subtitles.contains(key.as_str()) && value.is_string() {
+                        selected.entry(key).or_insert(value);
+                    }
+                }
+                if !selected.is_empty()
+                    && let Ok(bytes) = serde_json::to_vec(&selected)
+                {
+                    self.files.insert(path, bytes);
                 }
             }
         }
@@ -1387,6 +1488,26 @@ fn shipped_asset(path: &str) -> Option<PathBuf> {
         .iter()
         .map(|root| root.join(path))
         .find(|file| file.is_file())
+}
+
+fn shipped_languages(namespace: &str) -> BTreeSet<String> {
+    let directory = format!("assets/{namespace}/lang");
+    ASSET_ROOTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .iter()
+        .flat_map(|root| fs::read_dir(root.join(&directory)).into_iter().flatten())
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            let locale = name.strip_suffix(".json")?;
+            (!locale.is_empty()
+                && locale
+                    .bytes()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_'))
+            .then(|| format!("{directory}/{name}"))
+        })
+        .collect()
 }
 
 fn read_shipped_asset(file: &std::path::Path) -> Option<Vec<u8>> {

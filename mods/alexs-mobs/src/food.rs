@@ -63,53 +63,75 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
-    // AMItemRegistry: nutrition 1, saturation modifier 0.2; regular eating time.
-    let food = Value::Compound(HashMap::from([
-        ("nutrition".into(), Value::Int(1)),
-        ("saturation".into(), Value::Float(0.4)),
-    ]));
-    let consumable = Value::Compound(HashMap::from([
-        ("consume_seconds".into(), Value::Float(1.6)),
-        ("animation".into(), Value::String("eat".into())),
-        ("has_consume_particles".into(), Value::Byte(1)),
-    ]));
-    let stack = HashMap::from([
-        ("id".to_owned(), Value::String("minecraft:paper".into())),
+    // AMItemRegistry: saturation is nutrition * modifier * 2.
+    for (id, name, model, nutrition, saturation) in [
         (
-            "components".to_owned(),
-            Value::Compound(HashMap::from([
-                ("minecraft:food".into(), food),
-                ("minecraft:consumable".into(), consumable),
-            ])),
+            "alexsmobs:maggot",
+            "Maggot",
+            "minecraft:item/wheat_seeds",
+            1,
+            0.4,
         ),
-    ]);
-    let bytes = fastnbt::to_bytes(&stack).map_err(|_| RegistrationError::InvalidDefinition)?;
-    items::require_defaults().map_err(missing)?.add_item(
-        reg,
-        &Item {
-            id: "alexsmobs:maggot",
-            display_name: "Maggot",
-            carrier: "minecraft:paper",
-            model: "minecraft:item/wheat_seeds",
-        },
-        &bytes,
-    )?;
+        (
+            "alexsmobs:gongylidia",
+            "Gongylidia",
+            "minecraft:item/brown_mushroom",
+            3,
+            7.2,
+        ),
+    ] {
+        let food = Value::Compound(HashMap::from([
+            ("nutrition".into(), Value::Int(nutrition)),
+            ("saturation".into(), Value::Float(saturation)),
+        ]));
+        let consumable = Value::Compound(HashMap::from([
+            ("consume_seconds".into(), Value::Float(1.6)),
+            ("animation".into(), Value::String("eat".into())),
+            ("has_consume_particles".into(), Value::Byte(1)),
+        ]));
+        let stack = HashMap::from([
+            ("id".to_owned(), Value::String("minecraft:paper".into())),
+            (
+                "components".to_owned(),
+                Value::Compound(HashMap::from([
+                    ("minecraft:food".into(), food),
+                    ("minecraft:consumable".into(), consumable),
+                ])),
+            ),
+        ]);
+        let bytes = fastnbt::to_bytes(&stack).map_err(|_| RegistrationError::InvalidDefinition)?;
+        items::require_defaults().map_err(missing)?.add_item(
+            reg,
+            &Item {
+                id,
+                display_name: name,
+                carrier: "minecraft:paper",
+                model,
+            },
+            &bytes,
+        )?;
+    }
     let ai = mob_ai::require().map_err(missing)?;
-    for kind in [
-        super::GAZELLE,
-        super::desert::ROADRUNNER,
-        "alexsmobs:elephant",
-        "alexsmobs:gorilla",
-        "alexsmobs:kangaroo",
-        "alexsmobs:emu",
-        "alexsmobs:capuchin_monkey",
+    for (kind, priority) in [
+        (super::GAZELLE, 4),
+        (super::desert::ROADRUNNER, 4),
+        ("alexsmobs:elephant", 4),
+        ("alexsmobs:gorilla", 4),
+        ("alexsmobs:kangaroo", 4),
+        ("alexsmobs:emu", 4),
+        ("alexsmobs:capuchin_monkey", 4),
+        ("alexsmobs:hummingbird", 2),
+        ("alexsmobs:fly", 2),
+        ("alexsmobs:cockroach", 3),
+        ("alexsmobs:leafcutter_ant", 3),
+        (super::pack6a::ENDERGRADE, 3),
     ] {
         ai.add_goal(
             reg,
             &Goal {
                 kind,
                 key: TEMPT,
-                priority: 4,
+                priority,
                 controls: goal_control::MOVE | goal_control::LOOK,
             },
         )?;
@@ -117,22 +139,28 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     Ok(())
 }
 
-fn food_tag(kind: &str) -> Option<&'static str> {
+fn food_tags(kind: &str) -> &'static [&'static str] {
     match kind {
-        super::GAZELLE => Some("alexsmobs:gazelle_breedables"),
-        super::desert::ROADRUNNER => Some("alexsmobs:roadrunner_breedables"),
-        "alexsmobs:elephant" => Some("alexsmobs:elephant_tameables"),
-        "alexsmobs:gorilla" => Some("alexsmobs:gorilla_tameables"),
-        "alexsmobs:kangaroo" => Some("alexsmobs:kangaroo_tameables"),
-        "alexsmobs:emu" => Some("alexsmobs:emu_breedables"),
-        "alexsmobs:capuchin_monkey" => Some("alexsmobs:capuchin_monkey_tameables"),
-        _ => None,
+        super::GAZELLE => &["alexsmobs:gazelle_breedables"],
+        super::desert::ROADRUNNER => &["alexsmobs:roadrunner_breedables"],
+        "alexsmobs:hummingbird" => &["alexsmobs:hummingbird_breedables"],
+        "alexsmobs:fly" => &["alexsmobs:fly_breedables", "alexsmobs:fly_foodstuffs"],
+        "alexsmobs:cockroach" => &["alexsmobs:cockroach_foodstuffs"],
+        "alexsmobs:leafcutter_ant" => &["alexsmobs:leafcutter_ant_foodstuffs"],
+        "alexsmobs:elephant" => &["alexsmobs:elephant_tameables"],
+        "alexsmobs:gorilla" => &["alexsmobs:gorilla_tameables"],
+        "alexsmobs:kangaroo" => &["alexsmobs:kangaroo_tameables"],
+        "alexsmobs:emu" => &["alexsmobs:emu_breedables"],
+        "alexsmobs:capuchin_monkey" => &["alexsmobs:capuchin_monkey_tameables"],
+        super::pack6a::ENDERGRADE => &["alexsmobs:endergrade_breedables"],
+        _ => &[],
     }
 }
 
 fn speed(kind: &str) -> f64 {
     match kind {
-        "alexsmobs:elephant" => 1.,
+        "alexsmobs:elephant" | "alexsmobs:hummingbird" | "alexsmobs:cockroach" => 1.,
+        "alexsmobs:fly" => 1.25,
         "alexsmobs:kangaroo" => 1.2,
         _ => 1.1,
     }
@@ -252,7 +280,7 @@ fn nearest(world: World<'_>, mob: Entity<'_>) -> Option<Target> {
     if kind == "alexsmobs:gorilla" && super::pack3::owner(mob).is_some() {
         return None;
     }
-    let tag = food_tag(kind)?;
+    let food = food_tags(kind);
     let origin = mob.view()?.position;
     entities
         .players(world)
@@ -274,9 +302,9 @@ fn nearest(world: World<'_>, mob: Entity<'_>) -> Option<Target> {
                         .into_iter()
                         .flatten()
                         .any(|slot| {
-                            player
-                                .player_inventory_item(slot)
-                                .is_some_and(|item| tags.contains("item", tag, &item))
+                            player.player_inventory_item(slot).is_some_and(|item| {
+                                food.iter().any(|tag| tags.contains("item", tag, &item))
+                            })
                         });
                     if !held {
                         return None;
@@ -401,35 +429,41 @@ mod tests {
     use super::*;
 
     #[test]
-    fn non_scared_tempt_goals_use_released_food_tags_and_speeds() {
+    fn released_tempt_goals_use_species_food_tags_and_speed() {
         assert_eq!(
-            food_tag(super::super::GAZELLE),
-            Some("alexsmobs:gazelle_breedables")
+            food_tags(super::super::GAZELLE),
+            ["alexsmobs:gazelle_breedables"]
         );
         assert_eq!(
-            food_tag(super::super::desert::ROADRUNNER),
-            Some("alexsmobs:roadrunner_breedables")
-        );
-        assert_eq!(food_tag(super::super::desert::RATTLESNAKE), None);
-        assert_eq!(
-            food_tag("alexsmobs:elephant"),
-            Some("alexsmobs:elephant_tameables")
+            food_tags(super::super::desert::ROADRUNNER),
+            ["alexsmobs:roadrunner_breedables"]
         );
         assert_eq!(
-            food_tag("alexsmobs:gorilla"),
-            Some("alexsmobs:gorilla_tameables")
+            food_tags("alexsmobs:elephant"),
+            ["alexsmobs:elephant_tameables"]
         );
         assert_eq!(
-            food_tag("alexsmobs:kangaroo"),
-            Some("alexsmobs:kangaroo_tameables")
+            food_tags("alexsmobs:gorilla"),
+            ["alexsmobs:gorilla_tameables"]
         );
-        assert_eq!(food_tag("alexsmobs:emu"), Some("alexsmobs:emu_breedables"));
         assert_eq!(
-            food_tag("alexsmobs:capuchin_monkey"),
-            Some("alexsmobs:capuchin_monkey_tameables")
+            food_tags("alexsmobs:kangaroo"),
+            ["alexsmobs:kangaroo_tameables"]
+        );
+        assert_eq!(food_tags("alexsmobs:emu"), ["alexsmobs:emu_breedables"]);
+        assert_eq!(
+            food_tags("alexsmobs:capuchin_monkey"),
+            ["alexsmobs:capuchin_monkey_tameables"]
         );
         assert_eq!(speed("alexsmobs:elephant"), 1.);
         assert_eq!(speed("alexsmobs:kangaroo"), 1.2);
+        assert!(food_tags(super::super::desert::RATTLESNAKE).is_empty());
+        assert_eq!(
+            food_tags("alexsmobs:fly"),
+            ["alexsmobs:fly_breedables", "alexsmobs:fly_foodstuffs"]
+        );
+        assert_eq!(speed("alexsmobs:fly"), 1.25);
+        assert_eq!(speed("alexsmobs:cockroach"), 1.);
     }
 
     #[test]

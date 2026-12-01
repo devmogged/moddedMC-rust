@@ -2,6 +2,12 @@
 
 Run these checks with the official client and the server resource pack.
 
+## Alex's Mobs desert presentation (pending coordinator execution)
+
+- Stage the permitted 1.22.9 assets as described in COMPANION.md. Join with two matching 26.3 companions, summon a gazelle, roadrunner and rattlesnake with unique tags, and verify that both clients see the corresponding source textures and geometry in place of their vanilla carriers. Check a nearby ordinary carrier of each species to ensure it retains its vanilla model and layers.
+- Name the exact roadrunner Meep and verify its alternate texture on both clients. Trigger the tagged rattlesnake's bite with a nearby target; compare the explicit keyframe timing with the release. Walk one viewer out of tracking range, then re-enter during a later pose and verify that its state agrees with the other viewer.
+- Unload or kill the tagged mobs, reconnect, change dimension and reload the pack; verify that reused entity IDs do not inherit stale presentation. Repeat with the optional model assets absent and verify ordinary carrier rendering. Check zero-thickness model planes, lighting, hurt overlay, visibility, and fallback audio. Procedural locomotion and juvenile rendering are not yet equivalent to the release.
+
 ## Farmer's Delight Nether Salad (issue #18)
 
 - In Java 26.3 Fabric with the companion, collect crimson fungus, warped fungus and a bowl. Check that the recipe unlocks and that placing all three ingredients in a crafting table produces the released Nether Salad model.

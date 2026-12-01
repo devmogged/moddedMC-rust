@@ -210,6 +210,32 @@ unsafe extern "C" fn damage(stack: Str, amount: i32, out: Sink) -> bool {
     true
 }
 
+unsafe extern "C" fn portable_block_entity(stack: Str, saved: Str, out: Sink) -> bool {
+    if saved.len > abi::MAX_STACK_BYTES {
+        return false;
+    }
+    let Some(mut stack) = read_stack(stack) else {
+        return false;
+    };
+    // SAFETY: the caller borrows the NBT bytes for this call.
+    let Some(saved) = crate::content::read_nbt(unsafe { saved.bytes() }) else {
+        return false;
+    };
+    if !pumpkin_core::block::entities::portable::attach(&mut stack, saved) {
+        return false;
+    }
+    let Some(nbt) = stack.to_nbt() else {
+        return false;
+    };
+    let bytes = Nbt::from(nbt).write_canonical();
+    if bytes.len() > abi::MAX_STACK_BYTES {
+        return false;
+    }
+    // SAFETY: output bytes are borrowed for this synchronous call.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    true
+}
+
 pub unsafe extern "C" fn thrower(raw: EntityRef, out: *mut [u8; 16]) -> bool {
     let Some(uuid) = item_entity(raw).and_then(ItemEntity::get_thrower) else {
         return false;
@@ -272,6 +298,7 @@ pub static ITEM_STACKS: abi::ItemStacksV1Pickup = abi::ItemStacksV1Pickup {
         },
         damage,
     },
+    portable_block_entity,
     thrower,
     take_one,
 };

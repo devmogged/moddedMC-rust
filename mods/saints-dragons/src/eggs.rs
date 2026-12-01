@@ -147,6 +147,11 @@ struct Egg {
     hatch_progress: f64,
     #[serde(rename = "OwnerUUID", skip_serializing_if = "Option::is_none")]
     owner: Option<IntArray>,
+    #[serde(
+        rename = "HatchAdvancementOwnerUUID",
+        skip_serializing_if = "Option::is_none"
+    )]
+    hatch_advancement_owner: Option<IntArray>,
     #[serde(skip_serializing_if = "Option::is_none")]
     baby_gender: Option<i8>,
     paused_hatching_particles_shown: bool,
@@ -327,7 +332,15 @@ fn center(pos: Pos, y_offset: f64) -> [f64; 3] {
 
 fn sound(world: World<'_>, pos: Pos, name: &str) {
     if let Some(effects) = EFFECTS.get() {
-        effects.play_sound(world, center(pos, 0.5), name, SOUND_BLOCKS, 0.7, 1.0);
+        let pitch = if matches!(
+            name,
+            "minecraft:entity.turtle.egg_hatch" | "minecraft:entity.turtle.egg_crack"
+        ) {
+            0.9 + random(1 << 24) as f32 / (1 << 24) as f32 * 0.2
+        } else {
+            1.0
+        };
+        effects.play_sound(world, center(pos, 0.5), name, SOUND_BLOCKS, 0.7, pitch);
     }
 }
 
@@ -539,7 +552,13 @@ fn init_hatchling(world: World<'_>, mob: Entity<'_>, species: &Species, egg: &Eg
 }
 
 fn owner_uuid(egg: &Egg) -> Option<[u8; 16]> {
-    let owner = egg.owner.as_ref().filter(|owner| owner.len() == 4)?;
+    decode_uuid(egg.owner.as_ref()?)
+}
+
+fn decode_uuid(owner: &IntArray) -> Option<[u8; 16]> {
+    if owner.len() != 4 {
+        return None;
+    }
     let mut uuid = [0; 16];
     for (dst, value) in uuid.as_chunks_mut::<4>().0.iter_mut().zip(owner.iter()) {
         dst.copy_from_slice(&value.to_be_bytes());
@@ -547,11 +566,53 @@ fn owner_uuid(egg: &Egg) -> Option<[u8; 16]> {
     Some(uuid)
 }
 
-/// `awardHatchAdvancement`: the egg's owner when online, otherwise every player within 32 blocks.
+fn encode_uuid(uuid: [u8; 16]) -> IntArray {
+    IntArray::new(
+        uuid.as_chunks::<4>()
+            .0
+            .iter()
+            .map(|chunk| i32::from_be_bytes(*chunk))
+            .collect(),
+    )
+}
+
+fn advancement_owner(egg: &Egg) -> Option<[u8; 16]> {
+    egg.hatch_advancement_owner
+        .as_ref()
+        .and_then(decode_uuid)
+        .or_else(|| owner_uuid(egg))
+}
+
+/// Placement grants hatch credit, but does not make a wild hatchling tame.
+pub fn placed(world: World<'_>, player: Entity<'_>, pos: Pos, state: u32) {
+    if !ids().is_some_and(|ids| ids.stages.iter().any(|stages| stages.contains(&state))) {
+        return;
+    }
+    let Some(uuid) = MOBS.get().and_then(|mobs| mobs.uuid(player)) else {
+        return;
+    };
+    let Some(mut egg) = world
+        .entity(pos)
+        .and_then(|bytes| fastnbt::from_bytes::<Egg>(&bytes).ok())
+    else {
+        return;
+    };
+    egg.hatch_advancement_owner = Some(encode_uuid(uuid));
+    save(world, pos, &egg);
+}
+
+/// `awardHatchAdvancement`: prefer the placer (or inherited owner) in any dimension.
 fn award_hatch(world: World<'_>, pos: Pos, egg: &Egg, advancement: &str, criterion: &str) {
-    if owner_uuid(egg)
-        .is_some_and(|uuid| crate::advancements::award_uuid(world, uuid, advancement, criterion))
-    {
+    if advancement_owner(egg).is_some_and(|uuid| {
+        ENTITIES
+            .get()
+            .and_then(|entities| {
+                entities.with_entity_uuid(world, uuid, |_, player| {
+                    crate::advancements::award(player, advancement, criterion);
+                })
+            })
+            .is_some()
+    }) {
         return;
     }
     let center = [pos.x, pos.y, pos.z].map(|c| f64::from(c) + 0.5);
@@ -845,6 +906,7 @@ fn advance(world: World<'_>, pos: Pos, ids: &EggStates) -> bool {
             f64::from(species.ticks),
         )
     }
+    .round()
     .max(1.0);
     egg.hatch_progress = (egg.hatch_progress + 1.0 / ticks).min(1.0);
     if egg.hatch_progress >= 1.0 || (raevyx && nearby_lightning(world, pos)) {
@@ -1002,15 +1064,7 @@ pub fn lay(world: World<'_>, centers: [Pos; 2], species: &str, owner: Option<[u8
     {
         return false;
     }
-    let owner = owner.map(|uuid| {
-        IntArray::new(
-            uuid.as_chunks::<4>()
-                .0
-                .iter()
-                .map(|chunk| i32::from_be_bytes(*chunk))
-                .collect(),
-        )
-    });
+    let owner = owner.map(encode_uuid);
     save(
         world,
         pos,
@@ -1060,6 +1114,25 @@ fn cindervane_piebald(female: bool, roll: u64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn placed_egg_credit_is_independent_of_hatchling_ownership() {
+        let mut egg = Egg {
+            owner: Some(encode_uuid([1; 16])),
+            ..Egg::default()
+        };
+        assert_eq!(advancement_owner(&egg), Some([1; 16]));
+        egg.hatch_advancement_owner = Some(encode_uuid([2; 16]));
+        let egg: Egg = fastnbt::from_bytes(&fastnbt::to_bytes(&egg).unwrap()).unwrap();
+        assert_eq!(owner_uuid(&egg), Some([1; 16]));
+        assert_eq!(advancement_owner(&egg), Some([2; 16]));
+        let wild = Egg {
+            hatch_advancement_owner: Some(encode_uuid([2; 16])),
+            ..Egg::default()
+        };
+        assert_eq!(owner_uuid(&wild), None);
+        assert_eq!(advancement_owner(&wild), Some([2; 16]));
+    }
 
     #[test]
     fn juvenile_dimensions_include_both_age_and_species_scale() {
