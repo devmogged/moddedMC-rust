@@ -44,6 +44,7 @@ struct MenuSlot {
     index: u8,
     access: Arc<Mutex<Vec<SlotAccess>>>,
     policies: Arc<Mutex<Vec<u8>>>,
+    seeded: Arc<Mutex<Vec<bool>>>,
     admin: Arc<AtomicBool>,
     accepts: Arc<Rule>,
     limit: u8,
@@ -67,7 +68,7 @@ impl Slot for MenuSlot {
         let policy = lock(&self.policies)[index];
         lock(&self.access)[index].insert
             && (policy == 0
-                || (self.slot.get_stack().is_empty()
+                || (!lock(&self.seeded)[index]
                     && (policy != MENU_INFINITE_ADMIN || self.admin.load(Ordering::Relaxed))))
             && (self.accepts)(self.index, stack)
     }
@@ -215,6 +216,79 @@ fn projected_seed(stack: &ItemStack, policy: u8) -> ItemStack {
     }
 }
 
+fn projected_matches(state: &State, stacks: &[ItemStack]) -> bool {
+    state.stacks.len() == stacks.len()
+        && state
+            .stacks
+            .iter()
+            .zip(&state.policies)
+            .zip(stacks)
+            .all(|((seed, policy), actual)| {
+                if *policy == 0 || seed.is_empty() {
+                    same_stack(seed, actual)
+                } else {
+                    actual.item_count == seed.get_max_stack_size()
+                        && seed.are_items_and_components_equal(actual)
+                }
+            })
+}
+
+#[cfg(test)]
+mod infinity_tests {
+    use super::*;
+    use moddedmc_api::abi::MENU_INFINITE;
+    use pumpkin_data::item::Item;
+
+    #[test]
+    fn infinite_extraction_retains_exact_seed_and_rejects_replacement() {
+        let seed = ItemStack::new(3, &Item::STONE);
+        let state = State {
+            stacks: vec![seed.clone()],
+            access: vec![SlotAccess {
+                take: true,
+                insert: true,
+            }],
+            policies: vec![MENU_INFINITE],
+            controls: 0,
+        };
+        let mut trial = vec![ItemStack::EMPTY.clone()];
+        assert!(restore_seeds(&state, &mut trial, false));
+        assert!(same_stack(&seed, &trial[0]));
+        assert!(projected_matches(
+            &state,
+            &[projected_seed(&seed, MENU_INFINITE)]
+        ));
+        assert!(!restore_seeds(
+            &state,
+            &mut [ItemStack::new(1, &Item::DIRT)],
+            false
+        ));
+    }
+
+    #[test]
+    fn admin_permission_is_required_to_seed_but_not_to_extract() {
+        let state = State {
+            stacks: vec![ItemStack::EMPTY.clone()],
+            access: vec![SlotAccess {
+                take: true,
+                insert: true,
+            }],
+            policies: vec![MENU_INFINITE_ADMIN],
+            controls: 0,
+        };
+        let seed = ItemStack::new(1, &Item::STONE);
+        assert!(!restore_seeds(&state, &mut [seed.clone()], false));
+        assert!(restore_seeds(&state, &mut [seed.clone()], true));
+        let state = State {
+            stacks: vec![seed.clone()],
+            ..state
+        };
+        let mut trial = vec![ItemStack::EMPTY.clone()];
+        assert!(restore_seeds(&state, &mut trial, false));
+        assert!(same_stack(&trial[0], &seed));
+    }
+}
+
 /// Only extraction may change an occupied infinite slot. Restore its exact
 /// original seed after the trial so the persisted bag never gains fake items.
 fn restore_seeds(state: &State, proposed: &mut [ItemStack], admin: bool) -> bool {
@@ -244,6 +318,7 @@ pub(super) struct ManagedScreen {
     view: View,
     access: Arc<Mutex<Vec<SlotAccess>>>,
     policies: Arc<Mutex<Vec<u8>>>,
+    seeded: Arc<Mutex<Vec<bool>>>,
     admin: Arc<AtomicBool>,
     player_inventory: Arc<PlayerInventory>,
     trial_inventory: Arc<SimpleInventory>,
@@ -285,6 +360,7 @@ impl ManagedScreen {
         ));
         let access = Arc::new(Mutex::new(lock(&view).as_ref()?.access.clone()));
         let policies = Arc::new(Mutex::new(lock(&view).as_ref()?.policies.clone()));
+        let seeded = Arc::new(Mutex::new(vec![false; count]));
         let admin = Arc::new(AtomicBool::new(false));
         let mut inner = TrialScreen {
             behaviour: ScreenHandlerBehaviour::new(sync_id, Some(window)),
@@ -298,6 +374,7 @@ impl ManagedScreen {
                 index: u8::try_from(index).ok()?,
                 access: Arc::clone(&access),
                 policies: Arc::clone(&policies),
+                seeded: Arc::clone(&seeded),
                 admin: Arc::clone(&admin),
                 accepts: Arc::clone(accepts),
                 limit: *limits.get(index)?,
@@ -310,6 +387,7 @@ impl ManagedScreen {
             view,
             access,
             policies,
+            seeded,
             admin,
             player_inventory,
             trial_inventory,
@@ -326,15 +404,22 @@ impl ManagedScreen {
     fn project(&self, state: &State) {
         lock(&self.access).clone_from(&state.access);
         lock(&self.policies).clone_from(&state.policies);
+        for (occupied, stack) in lock(&self.seeded).iter_mut().zip(&state.stacks) {
+            *occupied = !stack.is_empty();
+        }
         let mut slots = self
             .trial_inventory
             .stacks
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         for ((slot, stack), policy) in slots.iter_mut().zip(&state.stacks).zip(&state.policies) {
-            let projected = projected_seed(stack, *policy);
-            if !same_stack(slot, &projected) {
-                *slot = projected;
+            let expected_count = if *policy == 0 || stack.is_empty() {
+                stack.item_count
+            } else {
+                stack.get_max_stack_size()
+            };
+            if slot.item_count != expected_count || !slot.are_items_and_components_equal(stack) {
+                *slot = projected_seed(stack, *policy);
                 if let Some(bundle) = slot.get_data_component_mut::<BundleContentsImpl>() {
                     bundle.selected_item = BundleContentsImpl::NO_SELECTED_ITEM_INDEX;
                 }
@@ -442,13 +527,8 @@ impl ScreenHandler for ManagedScreen {
         };
         if *lock(&self.access) != state.access
             || *lock(&self.policies) != state.policies
-            || !same_stacks(
-                &state
-                    .stacks
-                    .iter()
-                    .zip(&state.policies)
-                    .map(|(stack, policy)| projected_seed(stack, *policy))
-                    .collect::<Vec<_>>(),
+            || !projected_matches(
+                state,
                 &self
                     .trial_inventory
                     .stacks
@@ -532,6 +612,7 @@ impl ScreenHandler for ManagedScreen {
         } else {
             *lock(&cursor) = old_cursor;
         }
+        let infinite = state.policies.iter().any(|policy| *policy != 0);
         drop(view);
         if committed {
             for effect in effects {
@@ -545,7 +626,9 @@ impl ScreenHandler for ManagedScreen {
             }
             // The trial may have depleted an infinite display stack. Restore the
             // projection before the next click or client synchronization.
-            self.refresh();
+            if infinite {
+                self.refresh();
+            }
         } else {
             self.refresh();
             self.inner.sync_state();
