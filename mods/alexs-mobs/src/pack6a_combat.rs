@@ -54,6 +54,10 @@ struct State {
     radius: f32,
     clockwise: bool,
     cooldown: u8,
+    jump_cooldown: u8,
+    jump_hit: u8,
+    jumping: bool,
+    jump_in_water: bool,
 }
 
 impl Default for State {
@@ -67,13 +71,17 @@ impl Default for State {
             radius: 5.0,
             clockwise: false,
             cooldown: 0,
+            jump_cooldown: 0,
+            jump_hit: 0,
+            jumping: false,
+            jump_in_water: false,
         }
     }
 }
 
 impl State {
     fn read(mobs: mobs::Mobs, mob: Entity<'_>) -> Self {
-        let Some(b) = mobs.state(mob).and_then(|b| <[u8; 34]>::try_from(b).ok()) else {
+        let Some(b) = mobs.state(mob).filter(|b| matches!(b.len(), 34 | 38)) else {
             return Self::default();
         };
         let state = Self {
@@ -85,6 +93,10 @@ impl State {
             radius: f32::from_le_bytes(b[28..32].try_into().unwrap()),
             clockwise: b[32] != 0,
             cooldown: b[33],
+            jump_cooldown: b.get(34).copied().unwrap_or(0),
+            jump_hit: b.get(35).copied().unwrap_or(0),
+            jumping: b.get(36).copied() == Some(1),
+            jump_in_water: b.get(37).copied() == Some(1),
         };
         if !(5.0..=10.0).contains(&state.radius) || state.limit > 439 {
             return Self::default();
@@ -93,7 +105,7 @@ impl State {
     }
 
     fn save(self, mobs: mobs::Mobs, mob: Entity<'_>) {
-        let mut b = [0; 34];
+        let mut b = [0; 38];
         b[0..4].copy_from_slice(&self.target.to_le_bytes());
         b[4..20].copy_from_slice(&self.uuid);
         b[20..24].copy_from_slice(&self.last_hit.to_le_bytes());
@@ -102,6 +114,10 @@ impl State {
         b[28..32].copy_from_slice(&self.radius.to_le_bytes());
         b[32] = u8::from(self.clockwise);
         b[33] = self.cooldown;
+        b[34] = self.jump_cooldown;
+        b[35] = self.jump_hit;
+        b[36] = u8::from(self.jumping);
+        b[37] = u8::from(self.jump_in_water);
         mobs.set_state(mob, &b);
     }
 
@@ -372,7 +388,139 @@ fn pinch(world: World<'_>, lobster: Entity<'_>, state: &mut State) {
 }
 
 // EntityOrca's bite and tail swing inflict damage on animation ticks 4 and 6.
-// shortcut: the separate breach goal still needs its own jump state.
+fn block_at(pos: [f64; 3]) -> Pos {
+    Pos {
+        x: pos[0].floor() as i32,
+        y: pos[1].floor() as i32,
+        z: pos[2].floor() as i32,
+    }
+}
+
+fn fluid_empty(world: World<'_>, pos: Pos) -> bool {
+    world
+        .fluid_id(pos)
+        .is_some_and(|id| id == "minecraft:empty")
+}
+
+// OrcaAIMeleeJump: breach only for a near-surface or dry target, with a
+// 64–95 tick cooldown and a separate 20-tick contact damage cooldown.
+fn orca_jump(
+    world: World<'_>,
+    orca: Entity<'_>,
+    target: Entity<'_>,
+    state: &mut State,
+    view: entities::EntityView,
+    pos: [f64; 3],
+) -> bool {
+    let Ok(ai) = mob_ai::require() else {
+        return false;
+    };
+    let in_water = orca.water_contact().is_some_and(|(water, _, _)| water);
+    state.jump_cooldown = state.jump_cooldown.saturating_sub(1);
+    let target_water = target.water_contact().is_some_and(|(water, _, _)| water);
+    let block = block_at(pos);
+    let near_surface = !target_water
+        || (fluid_empty(
+            world,
+            Pos {
+                y: block.y + 2,
+                ..block
+            },
+        ) && fluid_empty(
+            world,
+            Pos {
+                y: block.y + 3,
+                ..block
+            },
+        ));
+    if state.jumping {
+        if state.jump_cooldown == 0
+            || view.on_ground
+            || (view.motion[1] * view.motion[1] < 0.03_f32 as f64
+                && view.pitch != 0.0
+                && view.pitch.abs() < 10.0
+                && in_water)
+        {
+            state.jumping = false;
+            state.jump_hit = 0;
+            state.jump_in_water = false;
+            orca.set_pitch(0.0);
+            return false;
+        }
+        state.jump_hit = state.jump_hit.saturating_sub(1);
+        if in_water && !state.jump_in_water {
+            if let Ok(effects) = effects::require() {
+                effects.play_sound(
+                    world,
+                    view.position,
+                    "minecraft:entity.dolphin.jump",
+                    effects::SOUND_NEUTRAL,
+                    1.0,
+                    1.0,
+                );
+            }
+            state.jump_in_water = true;
+        }
+        let dist = distance(view.position, pos);
+        if dist < 3.0 && state.jump_hit == 0 {
+            let damage = orca
+                .attribute_value("minecraft:attack_damage")
+                .unwrap_or(10.0)
+                .trunc() as f32;
+            if ai.attack(world, orca, state.target, damage)
+                && let Ok(effects) = effects::require()
+            {
+                effects.play_sound(
+                    world,
+                    view.position,
+                    "minecraft:entity.dolphin.attack",
+                    effects::SOUND_NEUTRAL,
+                    1.0,
+                    1.0,
+                );
+            }
+            state.jump_hit = 20;
+        } else if dist < 5.0 && state.limit == 0 {
+            state.limit = 8;
+            state.elapsed = 0;
+        }
+        let [x, y, z] = view.motion;
+        let pitch = if y * y < 0.1_f32 as f64 && view.pitch != 0.0 {
+            view.pitch * 0.8
+        } else {
+            (-y).atan2(x.hypot(z)).to_degrees() as f32
+        };
+        orca.set_pitch(pitch);
+        return true;
+    }
+    if near_surface && state.jump_cooldown == 0 && in_water && !view.on_ground {
+        let dx = pos[0] - view.position[0];
+        let dz = pos[2] - view.position[2];
+        if dx * dx + dz * dz < 150.0 {
+            ai.look_at(orca, pos);
+            ai.stop(orca);
+            let up = 1.0 + random(1 << 24) as f64 / (1 << 24) as f64 * 0.8;
+            let motion = [
+                view.motion[0] + dx * 0.09 * dx.abs().min(1.0),
+                view.motion[1] + up,
+                view.motion[2] + dz * 0.09 * dz.abs().min(1.0),
+            ];
+            orca.change(&entities::EntityChange {
+                mask: entities::SET_MOTION,
+                motion,
+                ..Default::default()
+            });
+            state.jump_cooldown = 64 + random(32) as u8;
+            state.jumping = true;
+            state.jump_in_water = false;
+        } else {
+            ai.walk_to(orca, pos, 1.0);
+        }
+        return true;
+    }
+    false
+}
+
 fn orca_melee(world: World<'_>, orca: Entity<'_>, state: &mut State) {
     let (Ok(ai), Ok(entities), Some(view), Some(body), Some(pos)) = (
         mob_ai::require(),
@@ -384,8 +532,6 @@ fn orca_melee(world: World<'_>, orca: Entity<'_>, state: &mut State) {
         return;
     };
     state.cooldown = state.cooldown.saturating_sub(1);
-    ai.look_at(orca, pos);
-    ai.walk_to(orca, pos, 1.2);
     entities.with_entity(world, state.target, |target| {
         let Some(target_body) = target.body() else {
             return;
@@ -398,7 +544,12 @@ fn orca_melee(world: World<'_>, orca: Entity<'_>, state: &mut State) {
         }
         let range = body.max[0] - body.min[0] + target_body.max[0] - target_body.min[0] + 2.0;
         let near = distance(view.position, pos) < range;
-        if state.limit == 0 && state.cooldown == 0 && near {
+        let jumping = orca_jump(world, orca, target, state, view, pos);
+        if !jumping {
+            ai.look_at(orca, pos);
+            ai.walk_to(orca, pos, 1.2);
+        }
+        if !jumping && state.limit == 0 && state.cooldown == 0 && near {
             let water = world
                 .fluid_id(Pos {
                     x: view.position[0].floor() as i32,
