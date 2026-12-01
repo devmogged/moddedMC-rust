@@ -681,9 +681,11 @@ didgeridoo at volume 0.7 against the release, including the original
 client-local audience versus the server's nearby-player delivery.
 
 Wire wrench: automated fresh/restart checks verify mode cycle, bone-block hit
-sound, survival empty-spool exchange versus four raw copper wires, and relay
-pickup with no creative refund. Check actual connector mode textures, wire
-removal visuals and pickup sounds in the companion client.
+sound, raw copper-wire refund, and relay pickup with no creative refund.
+The empty-spool exchange currently fails with the staged-hand transaction
+restriction (#273), even with a verified spool in a different slot. Check
+actual connector mode textures, wire removal visuals and pickup sounds in the
+companion client once the exchange works again.
 
 Stationary wire displays: connect copper, gold, electrum and festive spools
 between differently oriented connectors and relay ports. Compare the sag,
@@ -745,8 +747,10 @@ Network and storage configuration: use the fixtures under
 restart. Verify the configured accumulator capacity and formation limits in
 goggles and on a moving contraption, and compare docked interface animation
 at the configured rate. Automated scenarios verify the server's links,
-capacity, FE conservation and restart; visual feedback, exact center-support
-shape handling and support-loss behavior remain unchecked or incomplete.
+capacity, FE conservation and restart. Loaded-air support loss, exact raw-wire
+drops and default connector support-ignore pass fresh/restart scenarios.
+Visual feedback and exact center-support shape handling remain unchecked or
+incomplete (#389).
 
 Servo: place it facing each axis, use a wrench to rotate its facing and roll,
 and compare the four side settings and the rear RPM control to the release.
