@@ -70,6 +70,7 @@ const DESTRUCTOR_PICKUP: u64 = 510;
 const DETECTOR_MODE: u64 = 511;
 const SORTING_TYPE: u64 = 512;
 const SORTING_DIRECTION: u64 = 513;
+const CLEAR_TO_INVENTORY: u64 = 514;
 const STORAGE_ACCESS: u64 = 1600;
 const STORAGE_FILTER: u64 = 1601;
 const STORAGE_FUZZY: u64 = 1602;
@@ -1595,6 +1596,13 @@ fn show_view(
                 }
                 matrix_menu::result_slots(api, world, &pattern, &mut slots);
                 controls.extend(matrix_menu::controls());
+                slots[35] = Stack::of("minecraft:chest").and_then(|icon| {
+                    decorated(&icon, Some("Clear matrix to inventory"), &[], false)
+                });
+                controls.push(Control {
+                    slot: 35,
+                    tag: CLEAR_TO_INVENTORY,
+                });
                 slots[46] = indicator("minecraft:barrier");
                 controls.push(Control {
                     slot: 46,
@@ -2901,11 +2909,14 @@ fn action(ctx: Action<'_>) {
             if session.role == Role::CraftingGrid
                 && matches!(
                     ctx.tag,
-                    CRAFT_RECIPE | CRAFT_STACK | CLEAR_PATTERN | CYCLE_RECIPE
+                    CRAFT_RECIPE | CRAFT_STACK | CLEAR_PATTERN | CYCLE_RECIPE | CLEAR_TO_INVENTORY
                 )
             {
                 let changed = match ctx.tag {
                     CLEAR_PATTERN => matrix_menu::clear(api, ctx.world, session.site, &ctx.player),
+                    CLEAR_TO_INVENTORY => {
+                        matrix_menu::clear_to_inventory(api, ctx.world, session.site, &ctx.player)
+                    }
                     CYCLE_RECIPE => {
                         matrix::load(ctx.world, session.site).is_some_and(|(_, pattern)| {
                             matching_recipes(api.crafting, ctx.world, &pattern).is_some_and(
@@ -3855,7 +3866,9 @@ fn pattern_type_button(
 fn per_page(role: Role, pattern_type: special::PatternType) -> usize {
     if pattern_type != special::PatternType::Crafting {
         27
-    } else if matches!(role, Role::CraftingGrid | Role::PatternGrid) {
+    } else if role == Role::CraftingGrid {
+        35
+    } else if role == Role::PatternGrid {
         36
     } else {
         PER_PAGE

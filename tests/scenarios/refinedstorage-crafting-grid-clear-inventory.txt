@@ -1,0 +1,69 @@
+# Clear-to-player uses exact matrix and inventory preimages. A full
+# inventory retains the matrix; partial capacity accepts only that amount.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd difficulty peaceful
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1021 100 1021 1031 105 1030 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1031 99 1030 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:controller
+await Changed the block
+cmd setblock 1026 100 1025 refinedstorage:crafting_grid
+await Changed the block
+cmd item replace entity tester hotbar.1 with minecraft:diamond 7
+await Replaced a slot on tester
+bot hotbar 0
+bot use 1026 100 1025
+wait 0.5
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 36 left
+wait 0.5
+bot expect slot 36 minecraft:diamond 7
+bot expect cursor minecraft:air 0
+# Fill inventory, then replace one slot with 60 diamonds (4 room).
+cmd give tester minecraft:cobblestone 2304
+wait 1
+bot inventory-click 35 left
+wait 0.5
+bot expect slot 36 minecraft:diamond 7
+cmd item replace entity tester hotbar.0 with minecraft:diamond 60
+await Replaced a slot on tester
+bot inventory-click 35 left
+wait 0.5
+bot expect slot 36 minecraft:diamond 3
+bot expect slot 81 minecraft:diamond 64
+bot inventory-close
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+bot hotbar 8
+cmd item replace entity tester hotbar.8 with minecraft:air
+await Replaced a slot on tester
+bot use 1026 100 1025
+wait 0.5
+bot expect slot 36 minecraft:diamond 3
+bot expect slot 81 minecraft:diamond 64
+bot inventory-click 35 left
+wait 0.5
+bot expect slot 36 minecraft:air 0
+bot expect slot 89 minecraft:diamond 3
+bot inventory-close
+bot expect slot 36 minecraft:diamond 64
+bot expect slot 44 minecraft:diamond 3
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop

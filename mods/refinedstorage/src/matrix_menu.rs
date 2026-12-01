@@ -378,3 +378,40 @@ pub fn clear(api: Runtime, world: World<'_>, site: Pos, player: &Player<'_>) -> 
     }
     true
 }
+
+/// RecipeMatrixContainer.clearToPlayerInventory. Move each cell into the
+/// available player slots, leaving any remainder in that cell. No detached
+/// inventory write or dropping a stack on refusal.
+pub fn clear_to_inventory(api: Runtime, world: World<'_>, site: Pos, player: &Player<'_>) -> bool {
+    let mut changed = false;
+    for index in 0..matrix::SLOTS {
+        let Some(before) = world.entity_snapshot(site) else {
+            break;
+        };
+        let Some((current, _)) = matrix::decode(&before.nbt) else {
+            break;
+        };
+        let Some(item) = current.items[index].clone() else {
+            continue;
+        };
+        let moved = super::player_storage::receive_up_to(
+            api,
+            player,
+            world,
+            site,
+            &before,
+            &item,
+            |moved| {
+                let mut next = current;
+                next.items[index] = if moved == item.count {
+                    None
+                } else {
+                    Some(Stack::parse(&item.with_count(item.count - moved)?)?)
+                };
+                matrix::replacement(&before, &next)
+            },
+        );
+        changed |= moved != 0;
+    }
+    changed
+}

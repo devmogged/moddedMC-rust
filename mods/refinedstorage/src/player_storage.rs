@@ -117,6 +117,13 @@ impl<'a> HeldDebit<'a> {
 /// Plan delivery into matching stacks first, then empty main-inventory slots.
 /// Never publish a partial edit when the full request cannot fit.
 fn plan(inventory: &[Option<Vec<u8>>], item: &Stack, limit: u32) -> Option<Vec<Edit>> {
+    let (edits, moved) = plan_up_to(inventory, item, limit)?;
+    (moved == item.count).then_some(edits)
+}
+
+/// Like player inventory insertion, first fill matching stacks, then empty
+/// slots, retaining any remainder in the original participant.
+fn plan_up_to(inventory: &[Option<Vec<u8>>], item: &Stack, limit: u32) -> Option<(Vec<Edit>, u32)> {
     if limit == 0 {
         return None;
     }
@@ -141,7 +148,7 @@ fn plan(inventory: &[Option<Vec<u8>>], item: &Stack, limit: u32) -> Option<Vec<E
         });
         left -= moved;
         if left == 0 {
-            return Some(edits);
+            return Some((edits, item.count));
         }
     }
     for (slot, before) in inventory.iter().enumerate() {
@@ -156,10 +163,66 @@ fn plan(inventory: &[Option<Vec<u8>>], item: &Stack, limit: u32) -> Option<Vec<E
         });
         left -= moved;
         if left == 0 {
-            return Some(edits);
+            return Some((edits, item.count));
         }
     }
-    None
+    (left < item.count).then_some((edits, item.count - left))
+}
+
+/// Atomically publish a partial delivery with a matching entity edit.
+/// The replacement is computed only for the actually available inventory
+/// capacity; a failed preimage comparison leaves both participants alone.
+pub(crate) fn receive_up_to(
+    api: Runtime,
+    player: &Player<'_>,
+    world: World<'_>,
+    site: Pos,
+    snapshot: &EntitySnapshot,
+    item: &Stack,
+    replacement: impl FnOnce(u32) -> Option<Vec<u8>>,
+) -> u32 {
+    let Some(limit) = item
+        .with_count(1)
+        .and_then(|one| api.stacks.info(&one))
+        .map(|info| info.max_count)
+    else {
+        return 0;
+    };
+    player
+        .with_entity_context(|_, entity| {
+            let inventory: Vec<_> = (0..36)
+                .map(|slot| entity.player_inventory_stack(slot))
+                .collect();
+            let Some((edits, moved)) = plan_up_to(&inventory, item, limit) else {
+                return 0;
+            };
+            let Some(replacement) = replacement(moved) else {
+                return 0;
+            };
+            let slots: Vec<_> = edits
+                .iter()
+                .map(|edit| SlotEdit {
+                    slot: edit.slot,
+                    expected: &edit.before,
+                    replacement: &edit.after,
+                })
+                .collect();
+            if api.player_transactions.compare(
+                world,
+                entity,
+                &slots,
+                Some(BlockEntityEdit {
+                    position: site,
+                    expected: snapshot,
+                    replacement: &replacement,
+                }),
+            ) {
+                moved
+            } else {
+                0
+            }
+        })
+        .unwrap_or(0)
 }
 
 pub(crate) fn receive(
@@ -249,5 +312,15 @@ mod tests {
         assert!(plan(&inventory, &diamonds(5), 64).is_none());
         assert_eq!(plan(&inventory, &diamonds(4), 64).unwrap().len(), 1);
         assert!(plan(&[None], &diamonds(2), 1).is_none());
+    }
+
+    #[test]
+    fn partial_delivery_keeps_unaccepted_items_at_source() {
+        let inventory = vec![Some(diamonds(60).raw), Some(diamonds(64).raw)];
+        let (edits, moved) = plan_up_to(&inventory, &diamonds(7), 64).unwrap();
+        assert_eq!(moved, 4);
+        assert_eq!(edits.len(), 1);
+        assert_eq!(Stack::parse(&edits[0].after).unwrap().count, 64);
+        assert!(plan_up_to(&[Some(diamonds(64).raw)], &diamonds(1), 64).is_none());
     }
 }
