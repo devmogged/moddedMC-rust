@@ -55,6 +55,33 @@ static SHIP_ACTION_LOCK: Mutex<()> = Mutex::new(());
 const CANNON_DATA: &str = "smallships:cannons";
 const SEAT_DATA: &str = "smallships:seats";
 
+// Released non-block items; use inert vanilla carriers for the crafting materials.
+const MATERIAL_ITEMS: [(&str, &str, &str, i32); 8] = [
+    ("smallships:cannon", "Ship cannon", "iron_ingot", 1),
+    ("smallships:cannon_ball", "Cannon ball", "iron_nugget", 16),
+    ("smallships:chained_shot", "Chained shot", "iron_nugget", 16),
+    ("smallships:grape_shot", "Grape shot", "iron_nugget", 16),
+    (
+        "smallships:fine_grain_powder",
+        "Fine grain powder",
+        "gunpowder",
+        64,
+    ),
+    (
+        "smallships:iron_scantlings",
+        "Iron scantlings",
+        "iron_ingot",
+        1,
+    ),
+    (
+        "smallships:copper_plating",
+        "Copper plating",
+        "copper_ingot",
+        1,
+    ),
+    ("smallships:cotton_sails", "Cotton sails", "paper", 1),
+];
+
 struct SmallShips;
 impl Mod for SmallShips {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
@@ -122,45 +149,17 @@ impl Mod for SmallShips {
                 )?;
             }
         }
-        for (id, name, carrier, max_count) in [
-            (
-                "smallships:cannon",
-                "Ship cannon",
-                "minecraft:iron_ingot",
-                1,
-            ),
-            (
-                "smallships:cannon_ball",
-                "Cannon ball",
-                "minecraft:iron_nugget",
-                16,
-            ),
-            (
-                "smallships:chained_shot",
-                "Chained shot",
-                "minecraft:iron_nugget",
-                16,
-            ),
-            (
-                "smallships:grape_shot",
-                "Grape shot",
-                "minecraft:iron_nugget",
-                16,
-            ),
-        ] {
-            let defaults = stack_defaults(carrier, max_count)
+        for (id, name, carrier, max_count) in MATERIAL_ITEMS {
+            let carrier_id = format!("minecraft:{carrier}");
+            let defaults = stack_defaults(&carrier_id, max_count)
                 .map_err(|_| RegistrationError::InvalidDefinition)?;
             api.defaults.add_item(
                 registry,
                 &Item {
                     id,
                     display_name: name,
-                    carrier,
-                    model: if id == "smallships:cannon" {
-                        "minecraft:item/iron_ingot"
-                    } else {
-                        "minecraft:item/iron_nugget"
-                    },
+                    carrier: &carrier_id,
+                    model: &format!("minecraft:item/{carrier}"),
                 },
                 &defaults,
             )?;
@@ -905,6 +904,155 @@ fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
             })
             .unwrap_or(false)
     });
+}
+
+#[cfg(test)]
+mod content_tests {
+    use super::*;
+    use serde_json::Value;
+    use std::{collections::BTreeMap, fs, path::Path};
+
+    #[test]
+    fn released_crafting_outputs_and_material_costs() {
+        let directory =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/data/smallships/recipe");
+        type RecipeCost<'a> = (&'a str, u64, &'a [(&'a str, usize)]);
+        let expected: [RecipeCost<'_>; 9] = [
+            (
+                "cannon",
+                1,
+                &[
+                    ("minecraft:string", 1),
+                    ("minecraft:iron_block", 3),
+                    ("#minecraft:logs", 2),
+                ],
+            ),
+            (
+                "cannon_ball",
+                2,
+                &[("minecraft:iron_nugget", 4), ("minecraft:gunpowder", 1)],
+            ),
+            (
+                "chained_shot",
+                2,
+                &[("smallships:cannon_ball", 4), ("minecraft:iron_chain", 1)],
+            ),
+            (
+                "grape_shot",
+                1,
+                &[("minecraft:iron_nugget", 8), ("minecraft:gunpowder", 1)],
+            ),
+            (
+                "fine_grain_powder",
+                3,
+                &[
+                    ("minecraft:bone_meal", 1),
+                    ("minecraft:gunpowder", 1),
+                    ("minecraft:charcoal", 1),
+                ],
+            ),
+            (
+                "dockyard",
+                1,
+                &[
+                    ("minecraft:paper", 1),
+                    ("minecraft:white_wool", 1),
+                    ("minecraft:lead", 2),
+                    ("minecraft:string", 2),
+                    ("minecraft:barrel", 1),
+                    ("minecraft:iron_ingot", 1),
+                    ("minecraft:crafting_table", 1),
+                ],
+            ),
+            (
+                "iron_scantlings",
+                1,
+                &[("minecraft:iron_ingot", 4), ("minecraft:iron_block", 1)],
+            ),
+            (
+                "copper_plating",
+                1,
+                &[("minecraft:copper_ingot", 4), ("minecraft:copper_block", 1)],
+            ),
+            (
+                "cotton_sails",
+                1,
+                &[
+                    ("minecraft:white_wool", 7),
+                    ("minecraft:lead", 1),
+                    ("minecraft:string", 1),
+                ],
+            ),
+        ];
+        assert_eq!(fs::read_dir(&directory).unwrap().count(), expected.len());
+        for (name, count, ingredients) in expected {
+            let recipe: Value =
+                serde_json::from_slice(&fs::read(directory.join(format!("{name}.json"))).unwrap())
+                    .unwrap();
+            let id = format!("smallships:{name}");
+            assert_eq!(recipe["result"]["id"].as_str(), Some(id.as_str()));
+            assert_eq!(recipe["result"]["count"].as_u64(), Some(count));
+            assert!(name == "dockyard" || MATERIAL_ITEMS.iter().any(|item| item.0 == id.as_str()));
+            let mut actual = BTreeMap::<String, usize>::new();
+            let mut record = |ingredient: &Value| {
+                let item = if let Some(tag) = ingredient["tag"].as_str() {
+                    format!("#{tag}")
+                } else {
+                    ingredient.as_str().unwrap().to_owned()
+                };
+                *actual.entry(item).or_default() += 1;
+            };
+            if name == "fine_grain_powder" {
+                assert_eq!(recipe["type"], "minecraft:crafting_shapeless");
+                for ingredient in recipe["ingredients"].as_array().unwrap() {
+                    record(ingredient);
+                }
+            } else {
+                assert_eq!(recipe["type"], "minecraft:crafting_shaped");
+                let rows = recipe["pattern"].as_array().unwrap();
+                assert_eq!(rows.len(), 3);
+                for row in rows {
+                    let row = row.as_str().unwrap();
+                    assert_eq!(row.len(), 3);
+                    for symbol in row.chars().filter(|&symbol| symbol != ' ') {
+                        record(&recipe["key"][symbol.to_string().as_str()]);
+                    }
+                }
+            }
+            assert_eq!(
+                actual,
+                ingredients
+                    .iter()
+                    .map(|&(id, count)| (id.to_owned(), count))
+                    .collect::<BTreeMap<_, _>>(),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn released_material_stack_limits() {
+        for (id, _, carrier, limit) in MATERIAL_ITEMS {
+            let expected = match id {
+                "smallships:cannon_ball" | "smallships:chained_shot" | "smallships:grape_shot" => {
+                    16
+                }
+                "smallships:fine_grain_powder" => 64,
+                _ => 1,
+            };
+            let data: HashMap<String, fastnbt::Value> = fastnbt::from_bytes(
+                &stack_defaults(&format!("minecraft:{carrier}"), limit).unwrap(),
+            )
+            .unwrap();
+            let fastnbt::Value::Compound(components) = &data["components"] else {
+                panic!("missing stack components");
+            };
+            assert_eq!(
+                components["minecraft:max_stack_size"],
+                fastnbt::Value::Int(expected)
+            );
+        }
+    }
 }
 
 moddedmc_api::export_mod!(SmallShips);

@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "SPS",
+    "ITW",
+    "LBL"
+  ],
+  "key": {
+    "S": "minecraft:string",
+    "P": "minecraft:paper",
+    "I": "minecraft:iron_ingot",
+    "T": "minecraft:crafting_table",
+    "W": "minecraft:white_wool",
+    "L": "minecraft:lead",
+    "B": "minecraft:barrel"
+  },
+  "result": {
+    "id": "smallships:dockyard",
+    "count": 1
+  }
+}

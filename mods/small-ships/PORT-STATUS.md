@@ -56,7 +56,8 @@ land launch and full buoyancy; wind, biome speed penalties, automatic
 mob boarding, fixed seats, seat switching, individual gunner stations,
 hold-first ammo selection, hull/mast-specific ammo impacts, block destruction, fine-grain powder,
 ground cannons, sail dyes/banners/shields, sails/hull damage and repair,
-leashing, ship upgrades, dockyard jobs, recipes, loot, sounds and animations remain.
+leashing, ship upgrades, dockyard jobs, dockyard ship construction, loot,
+sounds and animations remain.
 The release mounts cannons through dockyard work; field installation is a
 temporary shortcut until that system exists. Dyeing an actor needs a held-stack
 interaction with the actual hand, which the native actor callback lacks.
@@ -152,7 +153,7 @@ barrel-backed dockyard has four horizontal facings and wood hardness 3.5
 Using it reports the nearest eligible hull and cannon occupancy; opening
 an idle yard never claims or changes the ship. The bounded host entity
 query can omit candidates in a very crowded area. The stock dialog and
-action bar stand in for the upstream GUI; recipes are absent.
+action bar stand in for the upstream GUI; ship construction is absent.
 
 An actor-side reservation record holds dimension, yard position, nonzero
 job identity and last refresh tick. A 40-tick expiry follows the source's
@@ -239,3 +240,28 @@ This does not establish a durable ammo debit or a crash-safe refund.
 Per-shooter preference input, powder consumption and durable cross-record
 admission remain outstanding.
 All new fixtures are authored but not executed in the static-only wave.
+
+### Content registration and configuration audit
+
+Fabric `ModItemsImpl.java:73-83` registers eight non-block items plus the
+dockyard. The missing powder and three upgrade materials now have their
+released stack limits (64 for powder, one each for upgrades) and inert
+vanilla item carriers. The existing 77 ship kits use single-stack boat
+carriers, matching `ShipItems.java:69-74`. Nine ordinary crafting recipes
+reproduce the released ingredient layouts and output counts via the
+existing datapack loader; chain shot uses the target's renamed iron_chain
+item and cannon construction retains the logs tag. Regression fixtures
+check material counts, registered outputs and stack limits. The seven
+separate dockyard construction recipes require paid job admission and are
+not exposed as ordinary crafting recipes. Powder and upgrade materials
+can be crafted but have no new use or debit behavior yet.
+
+`SmallShipsConfig.java:239-243,297-315,331-360` defaults to a mob mount
+blacklist, recruits captains as permitted non-player drivers, all registered
+ship types eligible for construction, and enabled upgrades. The existing
+player-only boarding path does not admit blacklisted mobs or other
+non-player drivers; no claim of mob boarding or configurable policy
+parity is made. Existing quotes use the release defaults. Config file
+overrides, dockyard construction and authoritative affordability remain
+outstanding. Verify registration, tag matching, crafting and custom
+ingredient identity on the coordinator's fresh artifact.
