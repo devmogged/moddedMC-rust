@@ -649,7 +649,14 @@ fn stop_action(f: &mut Fight, now: u64) {
     if matches!(f.action, Some(Action::Charge(..))) {
         f.next_charge = now + 55;
     }
+    if matches!(f.action, Some(Action::Melee(..))) {
+        f.next_melee = now;
+    }
     f.action = None;
+}
+
+fn melee_can_continue(member: Member, in_reach: bool) -> bool {
+    member == Member::Winged || in_reach
 }
 
 fn orbit(f: &mut Fight, member: Member, now: u64) {
@@ -840,6 +847,13 @@ fn tick_fight(
     }
     match f.action {
         Some(Action::Melee(start)) => {
+            // The claw and bite goals recheck reach before their attack tick.
+            // The pull goal alone may finish its animation out of range.
+            if !melee_can_continue(member, in_reach) {
+                stop_action(f, now);
+                release(mob.id());
+                return;
+            }
             let (_, impact, interval, damage) = member.melee();
             if now == start + impact {
                 let victims = if member == Member::Whettled {
@@ -867,7 +881,7 @@ fn tick_fight(
                     return;
                 }
             }
-            if now >= start + interval || (!in_reach && member != Member::Winged) {
+            if now >= start + interval {
                 f.action = None;
                 release(mob.id());
             }
@@ -1221,6 +1235,22 @@ fn destination(world: World<'_>, mob: Entity<'_>, from: [f64; 3], yaw: f32) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn melee_goal_cancels_before_impact_on_lost_reach_and_resets_cooldown() {
+        assert!(!melee_can_continue(Member::Whettled, false));
+        assert!(!melee_can_continue(Member::Latcher, false));
+        assert!(melee_can_continue(Member::Winged, false));
+        assert!(melee_can_continue(Member::Whettled, true));
+        let mut fight = Fight {
+            action: Some(Action::Melee(10)),
+            next_melee: 29,
+            ..Fight::default()
+        };
+        stop_action(&mut fight, 15);
+        assert!(fight.action.is_none());
+        assert_eq!(fight.next_melee, 15);
+    }
 
     #[test]
     fn winged_pull_preserves_motion_when_centers_nearly_overlap() {
