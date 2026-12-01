@@ -106,6 +106,7 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     feed_breeding,
     set_egg_lay_table,
     on_bred,
+    step_controlled_projectile_contact: crate::entities::step_controlled_projectile_contact,
 };
 
 unsafe extern "C" fn set_egg_lay_table(reg: Reg, kind: Str, table: Str) -> i32 {
@@ -467,7 +468,10 @@ unsafe extern "C" fn set_multipart_regions(
     let Some(mob) = (unsafe { entity(raw) }) else {
         return false;
     };
-    if registered_kind(mob).is_none() || len > 64 || (len != 0 && regions.is_null()) {
+    if (registered_kind(mob).is_none() && !crate::native_entity::damageable(mob))
+        || len > 64
+        || (len != 0 && regions.is_null())
+    {
         return false;
     }
     let regions = if len == 0 {
@@ -811,17 +815,68 @@ unsafe extern "C" fn suppress_loot(raw: EntityRef) -> bool {
     true
 }
 
-pub static MOB_STORAGE: abi::MobStorageV1Transfer = abi::MobStorageV1Transfer {
-    base: abi::MobStorageV1 {
-        size: size_of::<abi::MobStorageV1Transfer>(),
-        save: save_mob,
-        restore: restore_mob,
+pub static MOB_STORAGE: abi::MobStorageV1Lookup = abi::MobStorageV1Lookup {
+    base: abi::MobStorageV1Transfer {
+        base: abi::MobStorageV1 {
+            size: size_of::<abi::MobStorageV1Lookup>(),
+            save: save_mob,
+            restore: restore_mob,
+        },
+        transfer: transfer_mob,
     },
-    transfer: transfer_mob,
+    lookup: lookup_mob,
 };
 
 // Serialize transfers so two simultaneous recalls cannot move the same UUID twice.
 static TRANSFER: Mutex<()> = Mutex::new(());
+
+unsafe extern "C" fn lookup_mob(
+    raw: WorldRef,
+    id: *const [u8; 16],
+    out_chunk: *mut [i32; 2],
+    out_dimension: Sink,
+) -> i32 {
+    if id.is_null() || out_chunk.is_null() {
+        return -1;
+    }
+    // SAFETY: the caller borrows the world and UUID for this call.
+    let Some(server) = (unsafe { world(raw) }).and_then(|world| world.server.upgrade()) else {
+        return -1;
+    };
+    // SAFETY: the caller supplies a readable UUID for this call.
+    let id = Uuid::from_bytes(unsafe { *id });
+    let Ok(_gate) = TRANSFER.try_lock() else {
+        return -1;
+    };
+    let mut found = None;
+    for level in server.worlds.load().iter() {
+        let Some((live, dormant)) = level.entity_uuid_locations(id) else {
+            return -1;
+        };
+        for (status, locations) in [(1, live), (2, dormant)] {
+            for chunk in locations {
+                let Some(dimension) = crate::menu_checkpoint::dimension_key(level) else {
+                    return -1;
+                };
+                if found
+                    .replace((status, [chunk.x, chunk.y], dimension))
+                    .is_some()
+                {
+                    return -1;
+                }
+            }
+        }
+    }
+    let Some((status, chunk, dimension)) = found else {
+        return 0;
+    };
+    // SAFETY: outputs are borrowed for this synchronous call; sink copies bytes.
+    unsafe {
+        *out_chunk = chunk;
+        (out_dimension.put)(out_dimension.ctx, 0, Str::new(dimension.as_bytes()));
+        status
+    }
+}
 
 unsafe extern "C" fn transfer_mob(raw: EntityRef, destination: WorldRef, at: Vec3) -> i32 {
     // SAFETY: entity and destination are live for this call.
@@ -837,7 +892,9 @@ unsafe extern "C" fn transfer_mob(raw: EntityRef, destination: WorldRef, at: Vec
     let Some(carrier) = types().get(kind).map(|ty| ty.carrier) else {
         return -1;
     };
-    let _lock = TRANSFER.lock().unwrap_or_else(PoisonError::into_inner);
+    let Ok(_lock) = TRANSFER.try_lock() else {
+        return -1;
+    };
     let original = base.get_entity();
     let source = original.world.load_full();
     let [x, y, z] = at.0;
@@ -847,9 +904,7 @@ unsafe extern "C" fn transfer_mob(raw: EntityRef, destination: WorldRef, at: Vec
         || !original.is_alive()
         || original.removed.load(Ordering::Acquire)
         || !destination.is_loaded(&cell)
-        || destination
-            .get_entity_by_uuid(original.entity_uuid)
-            .is_some()
+        || destination.entity_uuid_present_or_unknown(original.entity_uuid)
         || source.get_entity_by_uuid(original.entity_uuid).is_none()
     {
         return -1;
@@ -922,6 +977,9 @@ unsafe extern "C" fn restore_mob(raw: WorldRef, kind: Str, saved: Str, at: Vec3)
 }
 
 fn restore_saved(world: &Arc<World>, kind: &str, bytes: &[u8], at: [f64; 3]) -> Option<i32> {
+    // Share the transfer gate; a reentrant spawn hook must fail rather than
+    // deadlock or publish another copy of the same saved identity.
+    let _lock = TRANSFER.try_lock().ok()?;
     let carrier = if kind == "minecraft:villager" {
         &EntityType::VILLAGER
     } else {
@@ -940,11 +998,13 @@ fn restore_saved(world: &Arc<World>, kind: &str, bytes: &[u8], at: [f64; 3]) -> 
     if reader.position() != bytes.len() as u64
         || vanilla(saved.get_string("id")?) != Some(carrier)
         || (kind == "minecraft:villager" && saved.child_tags.contains_key("Passengers"))
-        || world.server.upgrade()?.worlds.load().iter().any(|level| {
-            level
-                .get_entity_by_uuid(uuid)
-                .is_some_and(|entity| !entity.get_entity().removed.load(Ordering::Acquire))
-        })
+        || world
+            .server
+            .upgrade()?
+            .worlds
+            .load()
+            .iter()
+            .any(|level| level.entity_uuid_present_or_unknown(uuid))
     {
         return None;
     }
@@ -958,7 +1018,8 @@ fn restore_saved(world: &Arc<World>, kind: &str, bytes: &[u8], at: [f64; 3]) -> 
     saved.put_double("fall_distance", 0.0);
     let mob = load_entity(carrier, Vector3::new(x, y, z), &saved, world);
     let base = mob.get_entity();
-    if storage_kind(mob.as_ref()) != Some(kind)
+    if base.entity_uuid != uuid
+        || storage_kind(mob.as_ref()) != Some(kind)
         || !base.is_alive()
         || !world.no_collision(mob.as_ref(), base.bounding_box.load())
     {
@@ -1269,6 +1330,7 @@ const STATE_KEY: &str = "state";
 
 pub struct Registration {
     id: &'static str,
+    owner: &'static str,
     carrier: &'static EntityType,
     attributes: Vec<(&'static Attributes, f64)>,
     structure_init: Option<abi::StructureMobInitFn>,
@@ -1532,6 +1594,7 @@ unsafe extern "C" fn add_mob(reg: Reg, def: *const abi::MobDefinition) -> i32 {
     }
     staging.mobs.push(Registration {
         id: String::leak(id.to_owned()),
+        owner: "",
         carrier,
         attributes,
         structure_init: None,
@@ -1548,9 +1611,10 @@ unsafe extern "C" fn add_mob(reg: Reg, def: *const abi::MobDefinition) -> i32 {
 }
 
 /// Commit a mod's staged mob types after its registration succeeded.
-pub fn register(mobs: Vec<Registration>) {
+pub fn register(owner: &'static str, mobs: Vec<Registration>) {
     let mut types = types();
-    for mob in mobs {
+    for mut mob in mobs {
+        mob.owner = owner;
         tracing::info!(
             "moddedmc: registered mob {} (carrier minecraft:{})",
             mob.id,
@@ -1558,6 +1622,8 @@ pub fn register(mobs: Vec<Registration>) {
         );
         types.insert(mob.id, mob);
     }
+    drop(types);
+    *POOLS.lock().unwrap_or_else(PoisonError::into_inner) = None;
 }
 
 unsafe extern "C" fn spawn(raw: WorldRef, kind: Str, position: Vec3) -> i32 {
@@ -1648,7 +1714,8 @@ unsafe extern "C" fn add_spawn(
     let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
         return code::INVALID_DEFINITION;
     };
-    if def.weight < 0 || def.min_count < 1 || def.max_count < def.min_count || biomes.is_empty() {
+    if def.weight < 0 || def.min_count < 1 || def.max_count < def.min_count || !valid_biomes(biomes)
+    {
         return code::INVALID_DEFINITION;
     }
     mob.spawns.push(NaturalSpawn {
@@ -1731,7 +1798,7 @@ unsafe extern "C" fn on_spawned(reg: Reg, kind: Str, callback: abi::MobSpawnedFn
 
 fn successful_spawn(
     world: &Arc<World>,
-    spawn: &'static EmbedderSpawn,
+    spawn: &EmbedderSpawn,
     mob: &dyn EntityBase,
     reason: EntitySpawnReason,
     group: u64,
@@ -1758,57 +1825,225 @@ fn successful_spawn(
     }
 }
 
-/// Each biome and category's mod entries, built on first use after registration.
-static POOLS: Mutex<BTreeMap<(u8, usize), &'static [EmbedderSpawn]>> = Mutex::new(BTreeMap::new());
+#[derive(Clone, Debug, Default, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SpawnOverride {
+    weight: Option<i32>,
+    min_count: Option<i32>,
+    max_count: Option<i32>,
+    biomes: Option<String>,
+}
 
-fn spawn_entries(
-    biome: &'static Biome,
-    category: &'static MobCategory,
-) -> &'static [EmbedderSpawn] {
+impl SpawnOverride {
+    fn apply<'a>(&'a self, spawn: &'a NaturalSpawn) -> Option<(&'a str, i32, i32, i32)> {
+        let biomes = self.biomes.as_deref().unwrap_or(&spawn.biomes);
+        let weight = self.weight.unwrap_or(spawn.weight);
+        let min = self.min_count.unwrap_or(spawn.min_count);
+        let max = self.max_count.unwrap_or(spawn.max_count);
+        (weight >= 0 && min >= 1 && max >= min && max <= 1024 && valid_biomes(biomes))
+            .then_some((biomes, weight, min, max))
+    }
+}
+
+type SpawnOverrides = BTreeMap<String, SpawnOverride>;
+
+fn read_overrides(owner: &str) -> SpawnOverrides {
+    let path = std::path::Path::new("config")
+        .join(owner)
+        .join("spawns.json");
+    match std::fs::read(&path) {
+        Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|error| {
+            tracing::warn!("moddedmc: invalid {}: {error}", path.display());
+            BTreeMap::new()
+        }),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => BTreeMap::new(),
+        Err(error) => {
+            tracing::warn!("moddedmc: cannot read {}: {error}", path.display());
+            BTreeMap::new()
+        }
+    }
+}
+
+#[derive(Default)]
+struct SpawnPools {
+    generation: Option<u64>,
+    overrides: BTreeMap<&'static str, SpawnOverrides>,
+    pools: BTreeMap<(u8, usize), Arc<[EmbedderSpawn]>>,
+}
+
+/// Own each generation's snapshots, so reloads release old pools after in-flight users finish.
+static POOLS: Mutex<Option<SpawnPools>> = Mutex::new(None);
+
+fn spawn_generation() -> u64 {
+    native::SERVER
+        .get()
+        .map_or(0, |server| server.datapack_manager.generation())
+}
+
+const fn location_ref(location: &SpawnLocation) -> &'static SpawnLocation {
+    match location {
+        SpawnLocation::Unrestricted => &SpawnLocation::Unrestricted,
+        SpawnLocation::OnGround => &SpawnLocation::OnGround,
+        SpawnLocation::InWater => &SpawnLocation::InWater,
+        SpawnLocation::InLava => &SpawnLocation::InLava,
+    }
+}
+
+fn spawn_entries(biome: &'static Biome, category: &'static MobCategory) -> Arc<[EmbedderSpawn]> {
     let mut pools = POOLS.lock().unwrap_or_else(PoisonError::into_inner);
-    pools.entry((biome.id, category.id)).or_insert_with(|| {
-        let types = types();
-        let entries = types
-            .values()
-            .flat_map(|mob| mob.spawns.iter().map(move |spawn| (mob, spawn)))
-            .filter(|(_, spawn)| spawn.category == category && in_biomes(&spawn.biomes, biome))
-            .map(|(mob, spawn)| EmbedderSpawn {
-                id: mob.id,
-                carrier: mob.carrier,
-                dimensions: mob.geometry.as_ref().map(|geometry| geometry.dimensions),
-                category,
-                location: spawn.location.clone(),
-                weight: spawn.weight,
-                min_count: spawn.min_count,
-                max_count: spawn.max_count,
-                carrier_rules: spawn.carrier_rules,
+    let pools = pools.get_or_insert_with(SpawnPools::default);
+    let generation = spawn_generation();
+    if pools.generation != Some(generation) {
+        pools.generation = Some(generation);
+        pools.pools.clear();
+        pools.overrides.clear();
+        for mob in types().values().filter(|mob| !mob.spawns.is_empty()) {
+            pools
+                .overrides
+                .entry(mob.owner)
+                .or_insert_with(|| read_overrides(mob.owner));
+        }
+    }
+    let overrides = &pools.overrides;
+    pools
+        .pools
+        .entry((biome.id, category.id))
+        .or_insert_with(|| {
+            let types = types();
+            let entries = types
+                .values()
+                .flat_map(|mob| {
+                    mob.spawns
+                        .iter()
+                        .enumerate()
+                        .map(move |(index, spawn)| (mob, index, spawn))
+                })
+                .filter_map(|(mob, index, spawn)| {
+                    if spawn.category != category {
+                        return None;
+                    }
+                    let config = overrides.get(mob.owner).and_then(|config| {
+                        config.get(&format!("{}@{index}", mob.id)).or_else(|| {
+                            config
+                                .get(mob.id)
+                                .filter(|entry| entry.biomes.is_none() || mob.spawns.len() == 1)
+                        })
+                    });
+                    let (biomes, weight, min_count, max_count) =
+                        config.and_then(|config| config.apply(spawn)).unwrap_or((
+                            &spawn.biomes,
+                            spawn.weight,
+                            spawn.min_count,
+                            spawn.max_count,
+                        ));
+                    if weight == 0 || !in_biomes(biomes, biome) {
+                        return None;
+                    }
+                    Some(EmbedderSpawn {
+                        id: mob.id,
+                        index,
+                        carrier: mob.carrier,
+                        dimensions: mob.geometry.as_ref().map(|geometry| geometry.dimensions),
+                        category,
+                        location: location_ref(&spawn.location),
+                        weight,
+                        min_count,
+                        max_count,
+                        carrier_rules: spawn.carrier_rules,
+                    })
+                })
+                .collect::<Vec<_>>();
+            Arc::from(entries)
+        })
+        .clone()
+}
+
+fn valid_biomes(expression: &str) -> bool {
+    !expression.is_empty()
+        && expression.split('|').all(|group| {
+            group.split('&').all(|term| {
+                let term = term.trim().strip_prefix('!').unwrap_or(term.trim());
+                let term = term.strip_prefix('#').unwrap_or(term);
+                !term.is_empty()
+                    && term.chars().all(|c| {
+                        c.is_ascii_lowercase() || c.is_ascii_digit() || ":_./-".contains(c)
+                    })
             })
-            .collect::<Vec<_>>();
-        Box::leak(entries.into_boxed_slice())
-    })
+        })
+}
+
+fn matches_biomes(expression: &str, mut contains: impl FnMut(&str) -> bool) -> bool {
+    valid_biomes(expression)
+        && expression.split('|').any(|group| {
+            group.split('&').all(|term| {
+                let term = term.trim();
+                if let Some(term) = term.strip_prefix('!') {
+                    !contains(term)
+                } else {
+                    contains(term)
+                }
+            })
+        })
+}
+
+#[cfg(test)]
+#[test]
+fn biome_expressions_combine_alternatives_intersections_and_exclusions() {
+    let expression = "#badlands|#dry&#hot&#sandy&!#cold";
+    for (tags, expected) in [
+        (vec!["#badlands"], true),
+        (vec!["#dry", "#hot", "#sandy"], true),
+        (vec!["#dry", "#hot"], false),
+        (vec!["#dry", "#hot", "#sandy", "#cold"], false),
+        (vec![], false),
+    ] {
+        assert_eq!(
+            matches_biomes(expression, |term| tags.contains(&term)),
+            expected
+        );
+    }
+    for invalid in ["", "#dry|", "#dry&&#hot", "!", "#", "##dry"] {
+        assert!(!matches_biomes(invalid, |_| true));
+    }
 }
 
 pub fn in_biomes(biomes: &str, biome: &Biome) -> bool {
-    biomes.strip_prefix('#').map_or_else(
-        || full_id(biomes) == full_id(biome.registry_id),
-        |tag| biome_tag(tag).is_some_and(|ids| ids.contains(&u16::from(biome.id))),
-    )
+    let id = full_id(biome.registry_id);
+    matches_biomes(biomes, |term| {
+        term.strip_prefix('#').map_or_else(
+            || full_id(term) == id,
+            |tag| {
+                if native::SERVER.get().is_some() {
+                    crate::tags::resolve(Str::from("worldgen/biome"), Str::from(tag))
+                        .is_some_and(|ids| ids.contains(&id))
+                } else {
+                    biome_tag(tag).is_some_and(|ids| ids.contains(&u16::from(biome.id)))
+                }
+            },
+        )
+    })
 }
 
 fn spawn_check(
     world: &Arc<World>,
-    spawn: &'static EmbedderSpawn,
+    spawn: &EmbedderSpawn,
     pos: &BlockPos,
     reason: EntitySpawnReason,
 ) -> bool {
+    let biome = world.level.get_rough_biome(pos);
+    if !spawn_entries(biome, spawn.category)
+        .iter()
+        .any(|entry| entry.id == spawn.id && entry.index == spawn.index)
+    {
+        return false;
+    }
     let Some(check) = types()
         .get(spawn.id)
-        .and_then(|mob| mob.spawns.first())
+        .and_then(|mob| mob.spawns.get(spawn.index))
         .map(|first| first.check)
     else {
         return false;
     };
-    let biome = world.level.get_rough_biome(pos);
     let name = full_id(biome.registry_id);
     let vanilla_weight = pool(biome, spawn.category)
         .iter()

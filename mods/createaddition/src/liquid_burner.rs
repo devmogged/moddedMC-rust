@@ -19,8 +19,7 @@ use moddedmc_api::{
 use serde_json::Value as Json;
 
 pub const ID: &str = "createaddition:liquid_blaze_burner";
-const CAPACITY: i32 = 1000;
-const MAX_HEAT: i32 = 10_000;
+const BUCKET: i32 = 1000;
 const FACES: [&str; 4] = ["north", "south", "west", "east"];
 const HEATS: [Heat; 5] = [
     Heat::None,
@@ -133,7 +132,7 @@ impl Burner {
                 None => None,
                 Some(Value::Compound(fluid))
                     if matches!(fluid.get("id"), Some(Value::String(id)) if !id.is_empty() && id != "minecraft:empty")
-                        && matches!(fluid.get("amount"), Some(Value::Int(n)) if (1..=CAPACITY).contains(n)) =>
+                        && matches!(fluid.get("amount"), Some(Value::Int(n)) if *n > 0) =>
                 {
                     Some(fluid.clone())
                 }
@@ -185,22 +184,45 @@ impl Burner {
     fn heat(&self) -> Heat {
         match self.fuel {
             Fuel::None => Heat::Smouldering,
-            Fuel::Normal if self.remaining < MAX_HEAT / 80 => Heat::Fading,
+            Fuel::Normal
+                if i64::from(self.remaining) * 80
+                    < i64::from(crate::config::get().burner_max_heat) =>
+            {
+                Heat::Fading
+            }
             Fuel::Normal => Heat::Kindled,
             Fuel::Special => Heat::Seething,
         }
     }
     fn fill_bucket(&mut self, id: &str) -> bool {
-        if self.creative || self.amount() != 0 {
+        self.fill_bucket_with_capacity(id, crate::config::get().burner_capacity)
+    }
+    fn fill_bucket_with_capacity(&mut self, id: &str, capacity: i32) -> bool {
+        let amount = self.amount();
+        if self.creative || capacity.saturating_sub(amount) < BUCKET {
             return false;
         }
-        self.fluid = Some(Tag::from([
-            ("id".into(), Value::String(id.into())),
-            ("amount".into(), Value::Int(CAPACITY)),
-        ]));
+        if let Some(fluid) = self.fluid.as_mut() {
+            if fluid.get("id") != Some(&Value::String(id.into()))
+                || !match fluid.get("components") {
+                    None => true,
+                    Some(Value::Compound(components)) => components.is_empty(),
+                    _ => false,
+                }
+            {
+                return false;
+            }
+            fluid.insert("amount".into(), Value::Int(amount + BUCKET));
+        } else {
+            self.fluid = Some(Tag::from([
+                ("id".into(), Value::String(id.into())),
+                ("amount".into(), Value::Int(BUCKET)),
+            ]));
+        }
         true
     }
     fn insert_fuel(&mut self, recipe: Recipe, force_overflow: bool) -> bool {
+        let max_heat = crate::config::get().burner_max_heat;
         if self.creative
             || recipe.fuel == Fuel::None
             || (recipe.fuel as u8) < self.fuel as u8
@@ -211,10 +233,10 @@ impl Burner {
         let mut duration = recipe.burn_time;
         if recipe.fuel == self.fuel {
             duration = self.remaining.saturating_add(duration);
-            if duration > MAX_HEAT && !force_overflow {
+            if duration > max_heat && !force_overflow {
                 return false;
             }
-            duration = duration.min(MAX_HEAT);
+            duration = duration.min(max_heat);
         }
         self.fuel = recipe.fuel;
         self.remaining = duration;
@@ -224,9 +246,10 @@ impl Burner {
     // greater than MAX_HEAT, and liquid fuel can replace a different fuel type.
     // Normal heat does not fade on every tick: Java updates it on refuel/expiry.
     fn tick(&mut self, recipe: Option<Recipe>) -> Option<Heat> {
+        let max_heat = crate::config::get().burner_max_heat;
         let mut heat = None;
         if self.amount() >= 100
-            && self.remaining <= MAX_HEAT
+            && self.remaining <= max_heat
             && let Some(recipe) = recipe
         {
             let duration = recipe.burn_time / 10;
@@ -253,7 +276,7 @@ impl Burner {
         if self.remaining == 0 {
             if self.fuel == Fuel::Special {
                 self.fuel = Fuel::Normal;
-                self.remaining = MAX_HEAT / 2;
+                self.remaining = max_heat / 2;
             } else {
                 self.fuel = Fuel::None;
             }
@@ -428,7 +451,12 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         if !FLUID_TANKS
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?
-            .declare_state(&selector, CAPACITY as u32, 0x3f, "TankContent")
+            .declare_state(
+                &selector,
+                crate::config::get().burner_capacity as u32,
+                0x3f,
+                "TankContent",
+            )
         {
             return Err(RegistrationError::InvalidDefinition);
         }
@@ -742,6 +770,35 @@ mod tests {
         assert_eq!(burner.amount(), 400);
         assert_eq!(burner.remaining, 11_993);
     }
+
+    #[test]
+    fn configured_capacity_accepts_only_whole_matching_buckets() {
+        let mut burner = Burner::default();
+        assert!(burner.fill_bucket_with_capacity("minecraft:lava", 2500));
+        assert!(burner.fill_bucket_with_capacity("minecraft:lava", 2500));
+        assert_eq!(burner.amount(), 2000);
+        assert!(!burner.fill_bucket_with_capacity("minecraft:lava", 2500));
+        assert!(!burner.fill_bucket_with_capacity("createaddition:seed_oil", 2500));
+        assert_eq!(burner.amount(), 2000);
+
+        let mut small = Burner::default();
+        assert!(!small.fill_bucket_with_capacity("minecraft:lava", 999));
+        assert_eq!(small.amount(), 0);
+    }
+
+    #[test]
+    fn saved_fluid_survives_a_lowered_capacity_setting() {
+        let fluid = Tag::from([
+            ("id".into(), Value::String("minecraft:lava".into())),
+            ("amount".into(), Value::Int(1500)),
+        ]);
+        let tank = Tag::from([("Fluid".into(), Value::Compound(fluid))]);
+        let data = Tag::from([("TankContent".into(), Value::Compound(tank))]);
+
+        let burner = Burner::load(&data).unwrap();
+        assert_eq!(burner.amount(), 1500);
+    }
+
     #[test]
     fn special_expiry_and_solid_fuel_rules_match_source() {
         let mut burner = Burner {
@@ -767,7 +824,7 @@ mod tests {
         burner.remaining = 9900;
         assert!(!burner.insert_fuel(coal, false));
         assert!(burner.insert_fuel(coal, true));
-        assert_eq!(burner.remaining, MAX_HEAT);
+        assert_eq!(burner.remaining, 10_000);
         burner.remaining = 1;
         assert_eq!(burner.tick(None), Some(Heat::Smouldering));
     }

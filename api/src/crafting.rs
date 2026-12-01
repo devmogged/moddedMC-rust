@@ -23,6 +23,66 @@ pub struct RecipeMatch {
     pub serializer: String,
 }
 
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CookingKind {
+    Smelting = 0,
+    Smoking = 1,
+    Blasting = 2,
+}
+
+#[derive(Default, Clone, Debug, PartialEq)]
+pub struct CookingRecipe {
+    pub result: Vec<u8>,
+    pub id: String,
+    pub ticks: u32,
+    pub experience: f32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AnvilResult {
+    pub result: Vec<u8>,
+    pub levels: i32,
+    pub base_count: u8,
+    pub addition_count: u8,
+}
+
+unsafe extern "C" fn anvil_callback<F: FnOnce(AnvilResult) -> bool>(
+    ctx: *mut std::ffi::c_void,
+    result: abi::Str,
+    levels: i32,
+    base_count: u8,
+    addition_count: u8,
+) -> bool {
+    guard("anvil transaction", false, || {
+        if result.len == 0 || levels <= 0 || base_count == 0 {
+            return false;
+        }
+        // SAFETY: callback and result bytes are borrowed for the synchronous call.
+        let callback = unsafe { &mut *ctx.cast::<Option<F>>() }.take();
+        callback.is_some_and(|callback| {
+            callback(AnvilResult {
+                result: unsafe { result.bytes() }.to_vec(),
+                levels,
+                base_count,
+                addition_count,
+            })
+        })
+    })
+}
+
+unsafe extern "C" fn cooking_match(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
+    // SAFETY: caller supplies its local recipe and the sink's borrowed bytes.
+    let (recipe, value) = unsafe { (&mut *ctx.cast::<CookingRecipe>(), value.bytes()) };
+    match key {
+        0 => recipe.result = value.to_vec(),
+        1 => recipe.id = std::str::from_utf8(value).unwrap_or_default().to_owned(),
+        2 => recipe.ticks = value.try_into().map(u32::from_le_bytes).unwrap_or(0),
+        3 => recipe.experience = value.try_into().map(f32::from_le_bytes).unwrap_or(f32::NAN),
+        _ => {}
+    }
+}
+
 /// Matches in the same stable engine order as normal crafting, without
 /// deduplicating conflicting recipes that happen to share an output.
 pub struct RecipeChoices {
@@ -180,8 +240,136 @@ fn collect_choices(
 }
 
 impl Crafting {
+    /// Query the native anvil without consuming inputs or experience.
+    pub fn anvil_result(
+        self,
+        player: Player<'_>,
+        base: &[u8],
+        addition: &[u8],
+        name: Option<&str>,
+    ) -> Option<AnvilResult> {
+        let mut result = None;
+        self.anvil_call(player, base, addition, name, false, |value| {
+            result = Some(value);
+            true
+        })
+        .then_some(result)
+        .flatten()
+    }
+
+    /// Recompute the result and debit native experience levels only if the caller
+    /// commits the supplied result and ingredient debits. The callback must use
+    /// nonblocking persistence and must not call any experience operation.
+    pub fn anvil_commit(
+        self,
+        player: Player<'_>,
+        base: &[u8],
+        addition: &[u8],
+        name: Option<&str>,
+        commit: impl FnOnce(AnvilResult) -> bool,
+    ) -> bool {
+        self.anvil_call(player, base, addition, name, true, commit)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn anvil_call<F: FnOnce(AnvilResult) -> bool>(
+        self,
+        player: Player<'_>,
+        base: &[u8],
+        addition: &[u8],
+        name: Option<&str>,
+        pay: bool,
+        callback: F,
+    ) -> bool {
+        let Some(table) = self.0.upto(offset_of!(abi::CraftingV1, anvil)) else {
+            return false;
+        };
+        let mut callback = Some(callback);
+        // SAFETY: the table prefix covers anvil and all inputs/callback are borrowed.
+        unsafe {
+            ((&raw const (*table).anvil).read())(
+                player.raw,
+                abi::Str::new(base),
+                abi::Str::new(addition),
+                name.is_some(),
+                abi::Str::from(name.unwrap_or_default()),
+                pay,
+                (&raw mut callback).cast(),
+                anvil_callback::<F>,
+            )
+        }
+    }
+
+    pub fn require_anvil(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::CraftingV1, anvil))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:crafting.anvil",
+                version: 1,
+            })
+    }
+
+    pub fn cooking_recipe(
+        self,
+        world: World<'_>,
+        kind: CookingKind,
+        input: &[u8],
+    ) -> Option<CookingRecipe> {
+        let table = self.0.upto(offset_of!(abi::CraftingV1, cooking_recipe))?;
+        let mut recipe = CookingRecipe {
+            experience: f32::NAN,
+            ..Default::default()
+        };
+        let sink = abi::Sink {
+            ctx: (&raw mut recipe).cast(),
+            put: cooking_match,
+        };
+        // SAFETY: checked appended field; input and sink are borrowed synchronously.
+        let found = unsafe {
+            ((&raw const (*table).cooking_recipe).read())(
+                world.raw(),
+                kind as u8,
+                abi::Str::new(input),
+                sink,
+            )
+        };
+        (found
+            && !recipe.result.is_empty()
+            && !recipe.id.is_empty()
+            && recipe.ticks > 0
+            && recipe.experience.is_finite()
+            && recipe.experience >= 0.0)
+            .then_some(recipe)
+    }
+
+    pub fn cooking_fuel(self, kind: CookingKind, input: &[u8]) -> Option<(u32, Vec<u8>)> {
+        let table = self.0.upto(offset_of!(abi::CraftingV1, cooking_fuel))?;
+        let mut remainder = Vec::new();
+        // SAFETY: checked appended field; input and sink are borrowed synchronously.
+        let ticks = unsafe {
+            ((&raw const (*table).cooking_fuel).read())(
+                kind as u8,
+                abi::Str::new(input),
+                crate::content::sink(&mut remainder),
+            )
+        };
+        (ticks > 0).then_some((ticks, remainder))
+    }
+
+    pub fn require_cooking(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::CraftingV1, cooking_fuel))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:crafting.cooking",
+                version: 1,
+            })
+    }
     /// Finish these datapack crafting recipes of this mod after they match, like a Java
-    /// recipe overriding `assemble` and `getRemainingItems`. All share one function.
+    /// recipe overriding `assemble` and `getRemainingItems`. On hosts supporting
+    /// smithing finishers, dynamic smithing transforms also use this callback with
+    /// template, base and addition in order; they cannot return remainders.
     pub fn finish_recipes(
         self,
         registry: &mut Registry<'_>,
@@ -439,6 +627,23 @@ impl Crafting {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cooking_decoder_preserves_native_duration_and_experience() {
+        let mut recipe = CookingRecipe::default();
+        let ctx = (&raw mut recipe).cast();
+        // SAFETY: all borrowed buffers and the recipe live throughout each call.
+        unsafe {
+            cooking_match(ctx, 0, abi::Str::new(b"stack"));
+            cooking_match(ctx, 1, abi::Str::from("minecraft:iron_ingot"));
+            cooking_match(ctx, 2, abi::Str::new(&200u32.to_le_bytes()));
+            cooking_match(ctx, 3, abi::Str::new(&0.7f32.to_le_bytes()));
+        }
+        assert_eq!(recipe.result, b"stack");
+        assert_eq!(recipe.id, "minecraft:iron_ingot");
+        assert_eq!(recipe.ticks, 200);
+        assert_eq!(recipe.experience, 0.7);
+    }
 
     #[test]
     fn choice_decoder_preserves_order_and_recipe_identity() {

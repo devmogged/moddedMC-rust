@@ -4,11 +4,25 @@ use std::{ffi::c_void, sync::Arc};
 use super::{
     HashMap, IN_CALLBACK, InventoryId, InventoryPlayer, ItemStack, KINDS, Kind, LazyLock, Mutex,
     Nbt, Ordering, Player, Str, TextComponent, Transaction, ValidateMenu, Weak, abi, decode_access,
-    encode, initialize_stacks, invoke_callback, lock, menu_actions, ptr, stacks,
+    encode, initialize_descriptors, initialize_stacks, invoke_callback, lock, menu_actions, ptr,
+    stacks,
 };
 
 mod screen;
-use screen::{ManagedScreen, Route, Rule, State, View};
+use pumpkin_inventory::wide_stack::WideStack;
+use screen::{CapacityRule, ConversionRule, ManagedScreen, Route, Rule, State, View, WideState};
+
+fn decode_managed_access(value: u8) -> Option<(super::SlotAccess, u8)> {
+    let policy = value & (abi::MENU_INFINITE | abi::MENU_INFINITE_ADMIN);
+    if policy == (abi::MENU_INFINITE | abi::MENU_INFINITE_ADMIN) {
+        return None;
+    }
+    let access = decode_access(value & !policy)?;
+    if policy != 0 && !access.take {
+        return None;
+    }
+    Some((access, policy))
+}
 
 type WeakView = Weak<Mutex<Option<State>>>;
 static VIEWS: LazyLock<Mutex<HashMap<InventoryId, WeakView>>> = LazyLock::new(Mutex::default);
@@ -69,7 +83,7 @@ fn move_route(context: Arc<[u8]>, route: abi::InventoryMenuRoute) -> Arc<Route> 
 }
 
 pub(super) unsafe extern "C" fn open(raw: *const abi::InventoryMenuManagedOpen) -> bool {
-    open_impl(raw, ptr::null())
+    open_impl(raw, ptr::null(), ptr::null(), None, None)
 }
 
 pub(super) unsafe extern "C" fn open_limited(
@@ -79,10 +93,50 @@ pub(super) unsafe extern "C" fn open_limited(
     if limits.is_null() {
         return false;
     }
-    open_impl(raw, limits)
+    open_impl(raw, limits, ptr::null(), None, None)
 }
 
-fn open_impl(raw: *const abi::InventoryMenuManagedOpen, limits: *const u8) -> bool {
+pub(super) unsafe extern "C" fn open_wide(
+    raw: *const abi::InventoryMenuManagedOpen,
+    limits: *const u32,
+) -> bool {
+    if limits.is_null() {
+        return false;
+    }
+    open_impl(raw, ptr::null(), limits, None, None)
+}
+
+pub(super) unsafe extern "C" fn open_capacity(
+    raw: *const abi::InventoryMenuManagedOpen,
+    limits: *const u32,
+    capacity: abi::InventoryMenuCapacity,
+) -> bool {
+    if limits.is_null() {
+        return false;
+    }
+    open_impl(raw, ptr::null(), limits, Some(capacity), None)
+}
+
+pub(super) unsafe extern "C" fn open_conversion(
+    raw: *const abi::InventoryMenuManagedOpen,
+    limits: *const u32,
+    capacity: abi::InventoryMenuCapacity,
+    conversion: abi::InventoryMenuConversion,
+) -> bool {
+    if limits.is_null() {
+        return false;
+    }
+    open_impl(raw, ptr::null(), limits, Some(capacity), Some(conversion))
+}
+
+#[expect(clippy::too_many_lines, reason = "one checked open transaction")]
+fn open_impl(
+    raw: *const abi::InventoryMenuManagedOpen,
+    limits: *const u8,
+    wide_limits: *const u32,
+    capacity: Option<abi::InventoryMenuCapacity>,
+    conversion: Option<abi::InventoryMenuConversion>,
+) -> bool {
     if IN_CALLBACK.get() {
         return false;
     }
@@ -118,11 +172,11 @@ fn open_impl(raw: *const abi::InventoryMenuManagedOpen, limits: *const u8) -> bo
     }
     let id = (world.uuid, request.kind, request.inventory);
     // SAFETY: the validated count covers the borrowed access array.
-    let Some(access): Option<Vec<_>> =
+    let Some((access, policies)): Option<(Vec<_>, Vec<_>)> =
         (unsafe { std::slice::from_raw_parts(request.access, request.count) })
             .iter()
             .copied()
-            .map(decode_access)
+            .map(decode_managed_access)
             .collect()
     else {
         return false;
@@ -137,8 +191,42 @@ fn open_impl(raw: *const abi::InventoryMenuManagedOpen, limits: *const u8) -> bo
         return false;
     };
     let control_mask = actions.iter().fold(0, |mask, (slot, _)| mask | (1 << slot));
+    let wide_limits = if wide_limits.is_null() {
+        None
+    } else {
+        // SAFETY: one limit for each validated container slot, borrowed for this call.
+        let limits = unsafe { std::slice::from_raw_parts(wide_limits, request.count) };
+        if policies.iter().any(|&policy| policy != 0)
+            || limits
+                .iter()
+                .enumerate()
+                .any(|(i, &limit)| control_mask & (1 << i) != 0 && limit != 0)
+        {
+            return false;
+        }
+        Some(limits)
+    };
     // SAFETY: the caller borrows the immutable context for this call.
     let context: Arc<[u8]> = unsafe { raw.context.bytes() }.into();
+    let dynamic_capacity: Option<Arc<CapacityRule>> = capacity.map(|callback| {
+        let context = Arc::clone(&context);
+        Arc::new(move |slot: usize, stack: &ItemStack| {
+            if control_mask & (1 << slot) != 0 || stack.is_empty() {
+                return 0;
+            }
+            stack_bytes(&stack.copy_with_count(1)).map_or(0, |bytes| {
+                // SAFETY: callback receives borrowed, native-safe item bytes and copied context.
+                invoke_callback(|| unsafe {
+                    callback(
+                        Str::new(&context),
+                        slot as u8,
+                        Str::new(&bytes),
+                        u32::from(stack.get_max_stack_size()),
+                    )
+                })
+            })
+        }) as Arc<CapacityRule>
+    });
     let validity = validity_check(id, Arc::clone(&context), raw.validity);
     if !validity(player) {
         return false;
@@ -147,28 +235,81 @@ fn open_impl(raw: *const abi::InventoryMenuManagedOpen, limits: *const u8) -> bo
     {
         let mut current = lock(&view);
         if current.is_none() {
-            let Some(stacks) = initialize_stacks(request) else {
-                return false;
+            let (stacks, wide) = if let Some(limits) = wide_limits {
+                let Some(descriptors) = initialize_descriptors(request) else {
+                    return false;
+                };
+                let Some(wide) = decode_wide_with(&descriptors, limits, dynamic_capacity.clone())
+                else {
+                    return false;
+                };
+                (wide.project(), Some(wide))
+            } else {
+                let Some(stacks) = initialize_stacks(request) else {
+                    return false;
+                };
+                (stacks, None)
             };
             *current = Some(State {
                 stacks,
-                access,
+                access: access.clone(),
+                policies,
                 controls: control_mask,
+                wide,
             });
         }
         if current.as_ref().is_none_or(|state| {
-            state.stacks.len() != request.count || state.controls != control_mask
+            state.stacks.len() != request.count
+                || state.controls != control_mask
+                || (wide_limits.is_some() && state.access != access)
+                || state.wide.as_ref().map(|state| state.limits.as_slice()) != wide_limits
+                || state.wide.as_ref().is_some_and(|wide| {
+                    match (&wide.capacity, &dynamic_capacity) {
+                        (None, None) => false,
+                        (Some(a), Some(b)) => !Arc::ptr_eq(a, b),
+                        _ => true,
+                    }
+                })
         }) {
             return false;
         }
     }
     let rule = item_rule(Arc::clone(&context), raw.accepts);
+    let conversion: Option<Arc<ConversionRule>> = conversion.map(|callback| {
+        let context = Arc::clone(&context);
+        Arc::new(move |slot: usize, old: &ItemStack, token: &ItemStack| {
+            let old = stack_bytes(old)?;
+            let token = stack_bytes(&token.copy_with_count(1))?;
+            let mut returned = crate::native::Returned::default();
+            let sink = crate::native::sink(&mut returned);
+            // SAFETY: all arguments are borrowed for the synchronous pure callback.
+            if !invoke_callback(|| unsafe {
+                callback(
+                    Str::new(&context),
+                    slot as u8,
+                    Str::new(&old),
+                    Str::new(&token),
+                    sink,
+                )
+            }) {
+                return None;
+            }
+            let [(0, bytes)] = returned.as_slice() else {
+                return None;
+            };
+            let result = stacks::read_stack(Str::new(bytes))?;
+            (result.item_count == 1 && !result.is_empty()).then_some(result)
+        }) as Arc<ConversionRule>
+    });
     let route = move_route(Arc::clone(&context), raw.quick_move);
     let limits = slot_limits(limits, request.count);
     if !Arc::ptr_eq(&world, &player.world()) {
         return false;
     }
     player.increment_screen_handler_sync_id();
+    let owner = world
+        .get_player_by_id(player.entity_id())
+        .map(|p| Arc::downgrade(&p));
     let Some(menu) = ManagedScreen::new(
         player.screen_handler_sync_id.load(Ordering::Relaxed),
         player,
@@ -178,9 +319,18 @@ fn open_impl(raw: *const abi::InventoryMenuManagedOpen, limits: *const u8) -> bo
         &rule,
         route,
         &limits,
-        Arc::new(move |player, transfer| {
-            persist_managed(kind, callback, id, &context, player, transfer)
+        Arc::new(move |player, transfer, wide, converted| {
+            persist_managed(
+                kind, callback, id, &context, player, transfer, wide, converted,
+            )
         }),
+        Arc::new(move |sync_id, counts| {
+            owner
+                .as_ref()
+                .and_then(Weak::upgrade)
+                .is_some_and(|p| crate::player_actions::wide_menu_counts(&p, sync_id, counts))
+        }),
+        conversion,
     ) else {
         return false;
     };
@@ -204,7 +354,74 @@ fn stack_bytes(stack: &ItemStack) -> Option<bytes::Bytes> {
     (bytes.len() <= abi::MAX_STACK_BYTES).then_some(bytes)
 }
 
+fn decode_wide(stacks: &[Str], limits: &[u32]) -> Option<WideState> {
+    decode_wide_with(stacks, limits, None)
+}
+
+fn decode_wide_with(
+    stacks: &[Str],
+    limits: &[u32],
+    capacity: Option<Arc<CapacityRule>>,
+) -> Option<WideState> {
+    if stacks.len() != limits.len() {
+        return None;
+    }
+    let slots = stacks
+        .iter()
+        .zip(limits)
+        .enumerate()
+        .map(|(index, (stack, &limit))| {
+            if stack.len > abi::MAX_STACK_BYTES {
+                return None;
+            }
+            let stack = if stack.len == 0 {
+                WideStack::empty()
+            } else {
+                // SAFETY: descriptors are borrowed for the validated initializer/mutation call.
+                crate::menu_checkpoint::read_wide(unsafe { stack.bytes() })?
+            };
+            let limit = capacity
+                .as_ref()
+                .map_or(limit, |f| f(index, stack.template()));
+            stack.fits(limit).then_some(stack)
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(WideState {
+        slots,
+        limits: limits.to_vec(),
+        capacity,
+    })
+}
+
+fn encode_wide(stacks: &[WideStack]) -> Option<Vec<Option<bytes::Bytes>>> {
+    stacks
+        .iter()
+        .map(|stack| {
+            if stack.is_empty() {
+                Some(None)
+            } else {
+                let bytes = Nbt::from(stack.to_nbt()?).write_canonical();
+                (bytes.len() <= abi::MAX_STACK_BYTES).then_some(Some(bytes))
+            }
+        })
+        .collect()
+}
+
 pub(super) unsafe extern "C" fn mutate(raw: *const abi::InventoryMenuMutation) -> bool {
+    mutate_impl(raw, ptr::null())
+}
+
+pub(super) unsafe extern "C" fn mutate_wide(
+    raw: *const abi::InventoryMenuMutation,
+    limits: *const u32,
+) -> bool {
+    if limits.is_null() {
+        return false;
+    }
+    mutate_impl(raw, limits)
+}
+
+fn mutate_impl(raw: *const abi::InventoryMenuMutation, limits: *const u32) -> bool {
     if IN_CALLBACK.get() {
         return false;
     }
@@ -227,18 +444,19 @@ pub(super) unsafe extern "C" fn mutate(raw: *const abi::InventoryMenuMutation) -
         return false;
     };
     // SAFETY: validated arrays are borrowed for this call.
-    let Some(access): Option<Vec<_>> =
+    let Some((access, policies)): Option<(Vec<_>, Vec<_>)> =
         (unsafe { std::slice::from_raw_parts(raw.access, raw.count) })
             .iter()
             .copied()
-            .map(decode_access)
+            .map(decode_managed_access)
             .collect()
     else {
         return false;
     };
     // SAFETY: the request borrows the complete stack array.
-    let Some(stacks): Option<Vec<_>> =
-        (unsafe { std::slice::from_raw_parts(raw.stacks, raw.count) })
+    let descriptors = unsafe { std::slice::from_raw_parts(raw.stacks, raw.count) };
+    let (stacks, wide) = if limits.is_null() {
+        let Some(stacks): Option<Vec<_>> = descriptors
             .iter()
             .copied()
             .map(|stack| {
@@ -249,11 +467,23 @@ pub(super) unsafe extern "C" fn mutate(raw: *const abi::InventoryMenuMutation) -
                 }
             })
             .collect()
-    else {
-        return false;
+        else {
+            return false;
+        };
+        (stacks, None)
+    } else {
+        if policies.iter().any(|&policy| policy != 0) {
+            return false;
+        }
+        // SAFETY: one logical limit per validated slot.
+        let limits = unsafe { std::slice::from_raw_parts(limits, raw.count) };
+        let Some(wide) = decode_wide(descriptors, limits) else {
+            return false;
+        };
+        (wide.project(), Some(wide))
     };
     let view = view((world.uuid, raw.kind, raw.inventory));
-    apply_mutation(&view, stacks, access, || {
+    apply_mutation(&view, stacks, access, policies, wide, || {
         // SAFETY: the mod supplies a synchronous guarded write with a live callback context.
         invoke_callback(|| unsafe { (raw.persist)(raw.persist_context) })
     })
@@ -263,11 +493,24 @@ fn apply_mutation(
     view: &View,
     stacks: Vec<ItemStack>,
     access: Vec<super::SlotAccess>,
+    policies: Vec<u8>,
+    wide: Option<WideState>,
     persist: impl FnOnce() -> bool,
 ) -> bool {
     let mut current = lock(view);
     if current.as_ref().is_some_and(|state| {
         state.stacks.len() != stacks.len()
+            || state.wide.is_some() != wide.is_some()
+            || state
+                .wide
+                .as_ref()
+                .is_some_and(|wide| wide.capacity.is_some())
+            || wide.as_ref().is_some_and(|wide| {
+                wide.limits
+                    .iter()
+                    .enumerate()
+                    .any(|(i, &limit)| state.controls & (1 << i) != 0 && limit != 0)
+            })
             || access.iter().enumerate().any(|(slot, access)| {
                 state.controls & (1 << slot) != 0 && (access.take || access.insert)
             })
@@ -278,10 +521,13 @@ fn apply_mutation(
     if let Some(state) = current.as_mut() {
         state.stacks = stacks;
         state.access = access;
+        state.wide = wide;
+        state.policies = policies;
     }
     true
 }
 
+#[allow(clippy::too_many_arguments)] // Mirrors the managed-inventory callback ABI one-to-one.
 fn persist_managed(
     kind: Kind,
     callback: abi::InventoryMenuManagedCallback,
@@ -289,6 +535,8 @@ fn persist_managed(
     context: &[u8],
     player: &dyn InventoryPlayer,
     transfer: &super::MenuTransfer<'_>,
+    wide: Option<(&[WideStack], &[WideStack])>,
+    converted: Option<usize>,
 ) -> bool {
     let Some(player) = player.as_any().downcast_ref::<Player>() else {
         return false;
@@ -302,19 +550,32 @@ fn persist_managed(
         return false;
     }
     let checkpoint = match transfer.player_save {
-        Some(_) => match crate::menu_checkpoint::Pending::prepare(player, transfer) {
+        Some(_) => match crate::menu_checkpoint::Pending::prepare_with_conversion(
+            player, transfer, wide, converted,
+        ) {
             Some(checkpoint) => Some(checkpoint),
             None => return false,
         },
+        None if converted.is_some() => return false,
         None => None,
     };
-    if !transfer.container_changed() {
+    let changed = wide.map_or_else(
+        || transfer.container_changed(),
+        |(before, after)| !before.iter().zip(after).all(|(a, b)| a.same(b)),
+    );
+    if !changed {
         return super::persist_player_only(player, raw_world, checkpoint.as_ref());
     }
-    let (Some(before), Some(bytes)) = (
-        encode(transfer.before_container),
-        encode(transfer.after_container),
-    ) else {
+    let encoded = wide.map_or_else(
+        || {
+            (
+                encode(transfer.before_container),
+                encode(transfer.after_container),
+            )
+        },
+        |(before, after)| (encode_wide(before), encode_wide(after)),
+    );
+    let (Some(before), Some(bytes)) = encoded else {
         return false;
     };
     let slots: Vec<_> = bytes
@@ -368,6 +629,26 @@ mod tests {
     use pumpkin_inventory::native_menu::SlotAccess;
 
     #[test]
+    fn logical_slot_downgrade_is_rejected_before_persistence() {
+        use super::{WideStack, decode_wide, encode_wide};
+        use moddedmc_api::abi::Str;
+        use pumpkin_data::item::Item;
+        let stack = WideStack::new(&ItemStack::new(1, &Item::DIAMOND), 1024);
+        assert!(stack.is_some());
+        let Some(stack) = stack else { return };
+        let encoded = encode_wide(&[stack]);
+        assert!(encoded.is_some());
+        let Some(encoded) = encoded else { return };
+        let descriptors = encoded
+            .iter()
+            .map(|bytes| bytes.as_deref().map_or(Str::EMPTY, Str::new))
+            .collect::<Vec<_>>();
+        assert!(decode_wide(&descriptors, &[1024]).is_some());
+        assert!(decode_wide(&descriptors, &[1023]).is_none());
+        assert!(decode_wide(&descriptors, &[0]).is_none());
+    }
+
+    #[test]
     fn external_write_updates_both_slots_and_permissions_only_on_success() {
         let closed = SlotAccess {
             take: false,
@@ -380,7 +661,9 @@ mod tests {
         let view: View = Arc::new(Mutex::new(Some(State {
             stacks: vec![ItemStack::EMPTY.clone(); 9],
             access: vec![closed; 9],
+            policies: vec![0; 9],
             controls: 1 << 8,
+            wide: None,
         })));
         let witness = Arc::clone(&view);
         let mut permissions = vec![open; 9];
@@ -390,6 +673,8 @@ mod tests {
             &view,
             slots.clone(),
             permissions.clone(),
+            vec![0; 9],
+            None,
             || false
         ));
         assert!(
@@ -397,10 +682,22 @@ mod tests {
                 .as_ref()
                 .is_some_and(|state| state.access[0] == closed)
         );
-        assert!(!apply_mutation(&view, slots.clone(), vec![open; 9], || {
-            false
-        }));
-        assert!(apply_mutation(&view, slots, permissions, || true));
+        assert!(!apply_mutation(
+            &view,
+            slots.clone(),
+            vec![open; 9],
+            vec![0; 9],
+            None,
+            || { false }
+        ));
+        assert!(apply_mutation(
+            &view,
+            slots,
+            permissions,
+            vec![0; 9],
+            None,
+            || true
+        ));
         assert!(
             lock(&witness)
                 .as_ref()
@@ -411,6 +708,8 @@ mod tests {
             &empty,
             vec![ItemStack::EMPTY.clone(); 9],
             vec![closed; 9],
+            vec![0; 9],
+            None,
             || true
         ));
         assert!(lock(&empty).is_none());

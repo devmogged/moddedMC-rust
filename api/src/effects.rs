@@ -355,6 +355,116 @@ impl Effects {
         }
     }
 
+    /// Require native mob explosions and scoreboard damage admission.
+    pub fn require_mob_explosion(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, teams_allow_damage))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.mob_explosion",
+                version: 1,
+            })
+    }
+
+    pub fn mob_explosion(
+        self,
+        world: World<'_>,
+        position: [f64; 3],
+        power: f32,
+        fire: bool,
+        source: Option<i32>,
+    ) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, mob_explosion)) else {
+            return false;
+        };
+        // SAFETY: checked table prefix; the world is borrowed for this call.
+        unsafe {
+            ((&raw const (*api).mob_explosion).read())(
+                world.raw(),
+                abi::Vec3(position),
+                power,
+                fire,
+                source.unwrap_or(-1),
+            )
+        }
+    }
+
+    pub fn teams_allow_damage(self, world: World<'_>, owner: i32, target: i32) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, teams_allow_damage)) else {
+            return false;
+        };
+        // SAFETY: checked table prefix; the world is borrowed for this call.
+        unsafe { ((&raw const (*api).teams_allow_damage).read())(world.raw(), owner, target) }
+    }
+
+    pub fn require_projectile_owner(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, projectile_can_hit))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.projectile_can_hit",
+                version: 1,
+            })
+    }
+
+    pub fn projectile_left_owner(
+        self,
+        world: World<'_>,
+        owner: i32,
+        min: [f64; 3],
+        max: [f64; 3],
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, projectile_left_owner))
+        else {
+            return false;
+        };
+        // SAFETY: checked table prefix; the world is borrowed for this call.
+        unsafe {
+            ((&raw const (*api).projectile_left_owner).read())(
+                world.raw(),
+                owner,
+                abi::Vec3(min),
+                abi::Vec3(max),
+            )
+        }
+    }
+
+    pub fn projectile_can_hit(
+        self,
+        world: World<'_>,
+        owner: i32,
+        target: i32,
+        left_owner: bool,
+    ) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, projectile_can_hit)) else {
+            return false;
+        };
+        // SAFETY: checked table prefix; the world is borrowed for this call.
+        unsafe {
+            ((&raw const (*api).projectile_can_hit).read())(world.raw(), owner, target, left_owner)
+        }
+    }
+
+    pub fn require_ignition(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, ignite_at))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.ignite_at",
+                version: 1,
+            })
+    }
+
+    pub fn ignite_at(self, world: World<'_>, position: Pos, volume: f32) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, ignite_at)) else {
+            return false;
+        };
+        // SAFETY: checked table prefix; world is borrowed for this call.
+        unsafe { ((&raw const (*api).ignite_at).read())(world.raw(), position, volume) }
+    }
+
     pub fn require_active_effects(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(offset_of!(abi::EffectsV1, entity_chatter))
@@ -907,6 +1017,42 @@ impl Effects {
             })
     }
 
+    pub fn require_player_sound(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, play_player_sound))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.play_player_sound",
+                version: 1,
+            })
+    }
+
+    /// Play a positional sound exclusively on this player's client.
+    pub fn play_player_sound(
+        self,
+        player: Entity<'_>,
+        position: [f64; 3],
+        sound: &str,
+        source: u8,
+        volume: f32,
+        pitch: f32,
+    ) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, play_player_sound)) else {
+            return false;
+        };
+        // SAFETY: player and sound are borrowed for this synchronous call.
+        unsafe {
+            ((&raw const (*api).play_player_sound).read())(
+                player.raw(),
+                abi::Vec3(position),
+                s(sound),
+                source,
+                volume,
+                pitch,
+            )
+        }
+    }
+
     /// Follow an entity's position. Stock Java clients stop the sound when it is removed.
     pub fn play_entity_sound(
         self,
@@ -1062,5 +1208,44 @@ mod tests {
             size: std::mem::size_of::<abi::EffectsV1>(),
         });
         assert!(effects.require_mob_sounds().is_ok());
+    }
+
+    #[test]
+    fn previous_effect_table_rejects_private_sound() {
+        let effects = Effects(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: offset_of!(abi::EffectsV1, play_player_sound),
+        });
+        assert!(effects.require_player_sound().is_err());
+    }
+
+    #[test]
+    fn mob_explosion_requires_both_appended_operations() {
+        let start = offset_of!(abi::EffectsV1, mob_explosion);
+        for size in start..offset_of!(abi::EffectsV1, projectile_left_owner) {
+            let effects = Effects(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert!(effects.require_mob_sounds().is_ok());
+            assert!(effects.require_mob_explosion().is_err());
+        }
+        let effects = Effects(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::size_of::<abi::EffectsV1>(),
+        });
+        assert!(effects.require_mob_explosion().is_ok());
+        let start = offset_of!(abi::EffectsV1, projectile_left_owner);
+        for size in
+            start..offset_of!(abi::EffectsV1, projectile_can_hit) + std::mem::size_of::<usize>()
+        {
+            let effects = Effects(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert!(effects.require_mob_explosion().is_ok());
+            assert!(effects.require_projectile_owner().is_err());
+        }
+        assert!(effects.require_projectile_owner().is_ok());
     }
 }

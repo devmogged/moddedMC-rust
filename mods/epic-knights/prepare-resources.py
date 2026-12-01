@@ -53,7 +53,7 @@ def normalize_recipe_tags(recipe):
         recipe["key"] = {key: ingredient(value) for key, value in recipe["key"].items()}
     if "ingredients" in recipe:
         recipe["ingredients"] = [ingredient(value) for value in recipe["ingredients"]]
-    for key in ("ingredient", "template", "base", "addition"):
+    for key in ("ingredient", "template", "base", "addition", "target", "dye"):
         if key in recipe:
             recipe[key] = ingredient(recipe[key])
 
@@ -75,11 +75,11 @@ def main(jar):
                     if not any(s.startswith("magistuarmory:") and s not in known for s in strings(value))
                 ]
             elif "/recipe/" in entry:
-                if data.get("type") not in {"minecraft:crafting_shaped", "minecraft:crafting_shapeless", "minecraft:blasting", "minecraft:smelting", "minecraft:smithing_transform"}:
+                if data.get("type") not in {"minecraft:crafting_shaped", "minecraft:crafting_shapeless", "minecraft:blasting", "minecraft:smelting", "minecraft:smithing_transform", "minecraft:crafting_dye"}:
                     continue
                 if "neoforge:conditions" in data or "fabric:load_conditions" in data:
                     continue
-                refs = [s for s in strings(data) if s.startswith("magistuarmory:")]
+                refs = [s for key, value in data.items() if key != "group" for s in strings(value) if s.startswith("magistuarmory:")]
                 if any(s not in known for s in refs):
                     continue
             elif any(s.startswith("magistuarmory:") and s not in known for s in strings(data)):

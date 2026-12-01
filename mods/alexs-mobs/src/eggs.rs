@@ -187,22 +187,35 @@ const EGGS: &[(&str, &str, &str, &str)] = &[
 pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(WorldExtension::CollisionShape)?;
     interaction::require()?;
+    mobs::require_spawn_eggs()?;
     Ok(())
 }
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let items = items::require().map_err(missing)?;
-    for &(id, _, display_name, model) in EGGS {
+    let native = mobs::require_spawn_eggs().map_err(missing)?;
+    for &(id, kind, display_name, model) in EGGS {
+        let carrier = if super::pack2::owns(kind) {
+            model
+                .strip_prefix("minecraft:item/")
+                .map(|path| format!("minecraft:{path}"))
+                .ok_or(RegistrationError::InvalidDefinition)?
+        } else {
+            "minecraft:paper".to_owned()
+        };
         items.add_item(
             reg,
             &Item {
                 id,
                 display_name,
-                carrier: "minecraft:paper",
+                carrier: &carrier,
                 model,
             },
         )?;
+        if super::pack2::owns(kind) {
+            native.bind(reg, id, kind)?;
+        }
     }
     interaction::require()
         .map_err(missing)?
@@ -213,6 +226,9 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
     let Some(&(_, kind, _, _)) = EGGS.iter().find(|egg| egg.0 == context.item) else {
         return UseResult::Pass;
     };
+    if super::pack2::owns(kind) {
+        return UseResult::Pass;
+    }
     if context.stack.count() == 0 {
         return UseResult::Fail;
     }

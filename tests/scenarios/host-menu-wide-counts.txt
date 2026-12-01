@@ -1,0 +1,40 @@
+# Exact logical storage, native-safe withdrawal, durable reopen.
+mods target/fixtures/abi_inventory_menu.dll
+start
+expect abi_inventory_menu ready
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode survival tester
+bot cmd abi_menu_wide
+wait 0.5
+bot expect slot 0 minecraft:diamond 64
+await expect inventory ok slot 0 diamond 64
+bot inventory-click 0 left
+await abi_wide before=1024 after=960
+wait 0.5
+bot expect cursor minecraft:diamond 64
+await expect inventory ok cursor diamond 64
+bot inventory-close
+wait 0.5
+bot quit
+stop
+start
+expect abi_inventory_menu ready
+botstart tester
+await 15 \[bot\] joined as tester
+bot cmd abi_menu_wide
+wait 0.5
+bot expect slot 0 minecraft:diamond 64
+await expect inventory ok slot 0 diamond 64
+bot inventory-click 0 left
+await abi_wide before=960 after=896
+wait 0.5
+bot expect cursor minecraft:diamond 64
+await expect inventory ok cursor diamond 64
+bot inventory-close
+wait 0.5
+cmd clear tester minecraft:diamond 0
+await Found 128 matching item
+reject (?i)abi_wide mismatch|panicked|trapped|\[bot\] error
+bot quit
+stop

@@ -20,6 +20,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 
 /** Timed positional sounds attached to tracked entities, independent of carrier audio. */
 public final class EntityAudio {
@@ -75,7 +76,8 @@ public final class EntityAudio {
                 if (source < 0 || source >= SoundSource.values().length || duration <= 0
                         || !Float.isFinite(volume) || volume < 0 || !Float.isFinite(pitch) || pitch <= 0) return;
                 var previous = ACTIVE.get(key);
-                if (previous != null && previous.playback.equals(playback)) {
+                if (previous != null && previous.playback.equals(playback)
+                        && (previous.sound == null || !previous.sound.isStopped())) {
                     // A leave/re-enter transition can arrive before the client tick
                     // discards the old sound. Consume its paired vanilla trigger.
                     previous.duplicateTrigger = true;
@@ -157,14 +159,16 @@ public final class EntityAudio {
     private static final class MovingSound extends AbstractTickableSoundInstance {
         private final Key key;
         private final Entry entry;
+        private final boolean direct;
 
         MovingSound(Key key, Entry entry, Entity entity) {
             super(SoundEvent.createVariableRangeEvent(key.sound), entry.source, SoundInstance.createUnseededRandom());
             this.key = key;
             this.entry = entry;
+            direct = entry.source == SoundSource.RECORDS && entity == Minecraft.getInstance().player;
             looping = entry.loop;
-            relative = false;
-            attenuation = Attenuation.LINEAR;
+            relative = direct;
+            attenuation = direct ? Attenuation.NONE : Attenuation.LINEAR;
             delay = 0;
             volume = entry.volume;
             pitch = entry.pitch;
@@ -172,6 +176,17 @@ public final class EntityAudio {
         }
 
         private void move(Entity entity) {
+            if (direct) {
+                x = y = z = 0;
+                return;
+            }
+            if (entry.source == SoundSource.RECORDS && entity instanceof Player player) {
+                var look = player.getLookAngle();
+                x = player.getX() + look.x;
+                y = player.getEyeY() + look.y;
+                z = player.getZ() + look.z;
+                return;
+            }
             x = entity.getX();
             y = entity.getY();
             z = entity.getZ();

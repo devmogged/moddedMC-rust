@@ -122,8 +122,8 @@ await 15 Wind degrees set to 180\.00
 cmd smallships wind setStrength 0
 await 15 Wind strength set to 0\.00
 await-cmd 15 Wind: 180 degrees, strength 0\.00 && smallships wind info
-bot input jump
-wait 1
+bot action smallships:ship_sail pressed
+await 15 \[bot\] did: action smallships:ship_sail pressed
 bot input forward
 wait 3
 bot input none

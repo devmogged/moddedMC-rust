@@ -13,6 +13,84 @@ use crate::{
 pub struct Actors(&'static abi::NativeEntitiesV1);
 
 #[derive(Clone, Copy)]
+pub struct Leashes(&'static abi::ActorLeashesV1);
+
+#[derive(Clone, Copy)]
+pub struct Controls(&'static abi::ActorControlsV1);
+
+pub fn require_controls() -> Result<Controls, InterfaceUnavailable> {
+    // SAFETY: this is the registered actor controls table.
+    unsafe { require_interface(abi::ACTOR_CONTROLS, 1) }.map(Controls)
+}
+
+impl Controls {
+    /// AI or another mod can submit the same key bits as a player. The
+    /// actor's owning mod must still validate the selected helm/seat.
+    pub fn submit(self, actor: Entity<'_>, rider: Entity<'_>, keys: i32) -> bool {
+        // SAFETY: both entities are borrowed for this call.
+        unsafe { (self.0.submit)(actor.raw(), rider.raw(), keys) }
+    }
+
+    /// Read native player keys or the NPC's current submitted frame.
+    pub fn input(self, actor: Entity<'_>, rider: Entity<'_>) -> Option<i32> {
+        // SAFETY: both entities are borrowed for this call.
+        let keys = unsafe { (self.0.input)(actor.raw(), rider.raw()) };
+        (keys >= 0).then_some(keys)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LeashHolder {
+    Unbound,
+    Expired,
+    Entity(i32),
+}
+
+impl LeashHolder {
+    fn raw(self) -> i32 {
+        match self {
+            Self::Unbound => abi::LEASH_NONE,
+            Self::Expired => abi::LEASH_EXPIRED,
+            Self::Entity(id) if id > 0 => id,
+            Self::Entity(_) => abi::LEASH_INVALID,
+        }
+    }
+}
+
+pub fn require_leashes() -> Result<Leashes, InterfaceUnavailable> {
+    // SAFETY: this is the registered actor leash table.
+    unsafe { require_interface(abi::ACTOR_LEASHES, 1) }.map(Leashes)
+}
+
+impl Leashes {
+    /// Live native connection, independent of the mod's saved rope target.
+    pub fn holder(self, actor: Entity<'_>) -> Option<LeashHolder> {
+        // SAFETY: the actor is borrowed for this call.
+        match unsafe { (self.0.holder)(actor.raw()) } {
+            abi::LEASH_NONE => Some(LeashHolder::Unbound),
+            abi::LEASH_EXPIRED => Some(LeashHolder::Expired),
+            id if id > 0 => Some(LeashHolder::Entity(id)),
+            _ => None,
+        }
+    }
+
+    pub fn attach(self, actor: Entity<'_>, expected: LeashHolder, holder: i32) -> bool {
+        // SAFETY: the actor is borrowed for this call.
+        unsafe { (self.0.attach)(actor.raw(), expected.raw(), holder) }
+    }
+
+    pub fn attach_fence(self, actor: Entity<'_>, expected: LeashHolder, pos: abi::Pos) -> bool {
+        // SAFETY: the actor is borrowed for this call.
+        unsafe { (self.0.attach_fence)(actor.raw(), expected.raw(), pos) }
+    }
+
+    pub fn detach(self, actor: Entity<'_>, expected: LeashHolder, drop_lead: bool) -> bool {
+        // SAFETY: the actor is borrowed for this call.
+        unsafe { (self.0.detach)(actor.raw(), expected.raw(), drop_lead) }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct ActorKind(u64);
 
 pub struct Spawn<'a> {
@@ -57,6 +135,62 @@ pub struct SleepingVisual<'a> {
 }
 
 impl Actor<'_> {
+    /// Configure one seat per offset and ordered dismount candidates, in local blocks.
+    /// Reapply on Loaded; the configuration is runtime state.
+    pub fn configure_seats(self, seats: &[[f64; 3]], dismounts: &[[f64; 3]]) -> bool {
+        let Some(table) = SEATS.get() else {
+            return false;
+        };
+        // SAFETY: Vec3 is a repr(C) single array field; both slices are borrowed for the call.
+        unsafe {
+            (table.configure_seats)(
+                self.raw,
+                seats.as_ptr().cast(),
+                seats.len(),
+                dismounts.as_ptr().cast(),
+                dismounts.len(),
+            )
+        }
+    }
+
+    /// Mount a rider in the specified vacant seat.
+    pub fn mount_seat(self, rider: Entity<'_>, seat: usize, force: bool) -> bool {
+        let Some(table) = SEATS.get() else {
+            return false;
+        };
+        // SAFETY: both handles are borrowed for this call.
+        unsafe { (table.mount_seat)(self.raw, rider.raw(), seat, force) }
+    }
+
+    /// Return the assigned seat index for a direct passenger.
+    pub fn passenger_seat(self, passenger_id: i32) -> Option<usize> {
+        let table = SEATS.get()?;
+        // SAFETY: the actor is borrowed for this call.
+        usize::try_from(unsafe { (table.passenger_seat)(self.raw, passenger_id) }).ok()
+    }
+
+    pub fn switch_seat(self, passenger_id: i32, seat: usize) -> bool {
+        let Some(table) = SEATS.get() else {
+            return false;
+        };
+        // SAFETY: the actor is borrowed for this call.
+        unsafe { (table.switch_seat)(self.raw, passenger_id, seat) }
+    }
+
+    /// Set one exact dismount offset per seat, or clear the override with an empty slice.
+    pub fn set_seat_dismounts(self, offsets: &[[f64; 3]]) -> bool {
+        let Some(table) = SEATS.get() else {
+            return false;
+        };
+        // SAFETY: Vec3 has one repr(C) array field; the slice is borrowed for this call.
+        unsafe { (table.seat_dismounts)(self.raw, offsets.as_ptr().cast(), offsets.len()) }
+    }
+
+    /// Entity-relative hit in world axes, present during a positioned use callback.
+    pub fn clicked_hit(self) -> Option<[f64; 3]> {
+        Actors(self.table).clicked_hit(self.entity)
+    }
+
     pub fn data(self) -> Option<Vec<u8>> {
         Actors(self.table).data(self.entity)
     }
@@ -98,6 +232,161 @@ pub type OnEvent = fn(Event<'_>) -> bool;
 static CALLBACK: OnceLock<OnEvent> = OnceLock::new();
 static TABLE: OnceLock<&'static abi::NativeEntitiesV1> = OnceLock::new();
 static VISUALS: OnceLock<&'static abi::NativeEntitiesV1Visual> = OnceLock::new();
+static SEATS: OnceLock<&'static abi::NativeEntitiesV1Seats> = OnceLock::new();
+static COMBAT: OnceLock<&'static abi::NativeEntitiesV1Combat> = OnceLock::new();
+static DAMAGE: OnceLock<OnDamage> = OnceLock::new();
+
+/// The native damage event is delivered synchronously to the actor's owner.
+pub struct DamageEvent<'a> {
+    pub world: World<'a>,
+    pub actor: Entity<'a>,
+    pub source: Option<Entity<'a>>,
+    pub cause: Option<Entity<'a>>,
+    pub position: Option<[f64; 3]>,
+    pub amount: f32,
+    pub message_id: &'a str,
+}
+
+pub type OnDamage = fn(DamageEvent<'_>) -> bool;
+
+#[derive(Clone, Copy)]
+pub struct Transactions(TransactionTable);
+
+#[derive(Clone, Copy)]
+enum TransactionTable {
+    V1(&'static abi::ActorTransactionV1),
+    V2(&'static abi::ActorTransactionV2),
+}
+
+pub struct DataEdit<'a> {
+    pub key: &'a str,
+    pub expected: Option<&'a [u8]>,
+    pub replacement: Option<&'a [u8]>,
+}
+
+pub struct PayloadEdit<'a> {
+    pub expected: &'a [u8],
+    pub replacement: &'a [u8],
+}
+
+pub fn require_transactions() -> Result<Transactions, InterfaceUnavailable> {
+    // SAFETY: the host publishes the complete named v1 interface.
+    unsafe { require_interface(abi::ACTOR_TRANSACTION, 1) }
+        .map(|table| Transactions(TransactionTable::V1(table)))
+}
+
+/// Require actor transactions with optional custom block-entity coordination.
+pub fn require_block_transactions() -> Result<Transactions, InterfaceUnavailable> {
+    // SAFETY: the host publishes the complete named v2 interface.
+    unsafe { require_interface(abi::ACTOR_TRANSACTION, 2) }
+        .map(|table| Transactions(TransactionTable::V2(table)))
+}
+
+impl Transactions {
+    /// Compare and replace actor payload, named compounds and optional exact
+    /// physical player slots in one live operation. No cross-file crash guarantee.
+    #[allow(clippy::too_many_arguments)]
+    pub fn compare(
+        self,
+        world: World<'_>,
+        actor: Entity<'_>,
+        uuid: [u8; 16],
+        player: Option<Entity<'_>>,
+        slots: &[crate::player_transactions::SlotEdit<'_>],
+        payload: Option<PayloadEdit<'_>>,
+        data: &[DataEdit<'_>],
+    ) -> bool {
+        self.compare_with_block(world, actor, uuid, player, slots, payload, data, None)
+    }
+
+    /// Include a loaded custom block entity guarded by state, incarnation and
+    /// complete saved NBT. Requires v2 when a block is supplied. This is live
+    /// atomicity only; it does not provide cross-file crash durability.
+    #[allow(clippy::too_many_arguments)]
+    pub fn compare_with_block(
+        self,
+        world: World<'_>,
+        actor: Entity<'_>,
+        uuid: [u8; 16],
+        player: Option<Entity<'_>>,
+        slots: &[crate::player_transactions::SlotEdit<'_>],
+        payload: Option<PayloadEdit<'_>>,
+        data: &[DataEdit<'_>],
+        block: Option<crate::player_transactions::BlockEntityEdit<'_>>,
+    ) -> bool {
+        if slots.len() > 37
+            || data.len() > 32
+            || player.is_some() == slots.is_empty()
+            || (payload.is_none() && data.is_empty() && block.is_none())
+            || (block.is_some() && matches!(self.0, TransactionTable::V1(_)))
+            || data.iter().any(|edit| {
+                edit.expected.is_some_and(<[u8]>::is_empty)
+                    || edit.replacement.is_some_and(<[u8]>::is_empty)
+            })
+        {
+            return false;
+        }
+        let slots: Vec<_> = slots
+            .iter()
+            .map(|edit| abi::PlayerSlotEdit {
+                slot: edit.slot,
+                expected: abi::Str::new(edit.expected),
+                replacement: abi::Str::new(edit.replacement),
+            })
+            .collect();
+        let payload = payload.map(|edit| abi::ActorPayloadEdit {
+            expected: abi::Str::new(edit.expected),
+            replacement: abi::Str::new(edit.replacement),
+        });
+        let data: Vec<_> = data
+            .iter()
+            .map(|edit| abi::ActorDataEdit {
+                key: abi::Str::new(edit.key.as_bytes()),
+                expected: edit.expected.map_or(abi::Str::EMPTY, abi::Str::new),
+                replacement: edit.replacement.map_or(abi::Str::EMPTY, abi::Str::new),
+            })
+            .collect();
+        let block = block.map(|edit| abi::ContentEntityEdit {
+            position: edit.position,
+            state: edit.expected.state,
+            incarnation: edit.expected.incarnation,
+            expected: abi::Str::new(&edit.expected.nbt),
+            replacement: abi::Str::new(edit.replacement),
+        });
+        let payload = payload
+            .as_ref()
+            .map_or(std::ptr::null(), std::ptr::from_ref);
+        let player = player.map_or(std::ptr::null(), Entity::raw);
+        // SAFETY: handles, descriptors and bytes are borrowed for the call.
+        unsafe {
+            match self.0 {
+                TransactionTable::V1(table) => (table.compare)(
+                    world.raw(),
+                    actor.raw(),
+                    &raw const uuid,
+                    player,
+                    slots.as_ptr(),
+                    slots.len(),
+                    payload,
+                    data.as_ptr(),
+                    data.len(),
+                ),
+                TransactionTable::V2(table) => (table.compare)(
+                    world.raw(),
+                    actor.raw(),
+                    &raw const uuid,
+                    player,
+                    slots.as_ptr(),
+                    slots.len(),
+                    payload,
+                    data.as_ptr(),
+                    data.len(),
+                    block.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+                ),
+            }
+        }
+    }
+}
 
 pub fn require() -> Result<Actors, InterfaceUnavailable> {
     content::require()?;
@@ -110,6 +399,21 @@ pub fn require() -> Result<Actors, InterfaceUnavailable> {
 }
 
 impl Actors {
+    pub fn require_seats(self) -> Result<(), InterfaceUnavailable> {
+        // SAFETY: the published seats extension starts with the original visual table.
+        let table = unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;
+        let _ = SEATS.set(table);
+        Ok(())
+    }
+
+    /// Read the exact click in either an actor event or held-item use callback.
+    pub fn clicked_hit(self, actor: Entity<'_>) -> Option<[f64; 3]> {
+        let table = SEATS.get()?;
+        let mut hit = abi::Vec3::default();
+        // SAFETY: the entity and output are borrowed for this call.
+        unsafe { (table.clicked_hit)(actor.raw(), &raw mut hit) }.then_some(hit.0)
+    }
+
     /// Read a native actor's saved payload from a borrowed entity, including in
     /// `Interaction::on_use_actor` callbacks.
     pub fn data(self, actor: Entity<'_>) -> Option<Vec<u8>> {
@@ -134,6 +438,29 @@ impl Actors {
         let table = unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;
         let _ = VISUALS.set(table);
         Ok(())
+    }
+
+    /// Require native actor damage and projectile admission.
+    pub fn require_combat(self) -> Result<(), InterfaceUnavailable> {
+        // SAFETY: this is the native entity table with the appended combat extension.
+        let table = unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;
+        let _ = COMBAT.set(table);
+        Ok(())
+    }
+
+    /// Register after registering the actor kind. Return true when damage was
+    /// applied. The mod owns health, immunity and permanent destruction.
+    pub fn on_damage(
+        self,
+        registry: &mut Registry<'_>,
+        callback: OnDamage,
+    ) -> Result<(), RegistrationError> {
+        let table = COMBAT.get().ok_or(RegistrationError::InvalidDefinition)?;
+        DAMAGE
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: registration and callback are valid for this mod.
+        RegistrationError::from_code(unsafe { (table.on_damage)(registry.reg, dispatch_damage) })
     }
 
     pub fn player_profile(self, player: &Player<'_>) -> Option<Vec<u8>> {
@@ -212,6 +539,35 @@ unsafe extern "C" fn dispatch(context: *const abi::NativeEntityContext) -> bool 
             world,
             player: Player::new(context.player),
             phase,
+        })
+    })
+}
+
+unsafe extern "C" fn dispatch_damage(context: *const abi::NativeEntityDamage) -> bool {
+    guard("native entity damage", false, || {
+        // SAFETY: the context and all of its handles are borrowed for the callback.
+        let (Some(context), Some(callback)) = (unsafe { context.as_ref() }, DAMAGE.get()) else {
+            return false;
+        };
+        let (Some(world), Some(actor), Ok(message_id)) = (
+            World::borrowed(context.world),
+            Entity::borrowed(context.entity),
+            std::str::from_utf8(unsafe { context.message_id.bytes() }),
+        ) else {
+            return false;
+        };
+        if !context.amount.is_finite() || context.amount <= 0.0 {
+            return false;
+        }
+        callback(DamageEvent {
+            world,
+            actor,
+            source: Entity::borrowed(context.source),
+            cause: Entity::borrowed(context.cause),
+            // SAFETY: position is either null or borrowed for this callback.
+            position: unsafe { context.position.as_ref() }.map(|position| position.0),
+            amount: context.amount,
+            message_id,
         })
     })
 }

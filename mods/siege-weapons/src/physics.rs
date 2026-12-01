@@ -3,7 +3,7 @@
 //! Reference: Siege Weapons 0.2.5, Modrinth version `wtETPu9o` (ARR).
 //! No upstream implementation or assets are included in this crate.
 
-use crate::config::{Config, MAX_RADIUS, MAX_STAT};
+use crate::config::{Config, MAX_BLAST_POWER, MAX_RADIUS, MAX_STAT};
 use serde::{Deserialize, Serialize};
 
 pub const STATE_VERSION: u32 = 1;
@@ -210,6 +210,14 @@ pub enum Ammunition {
 }
 
 impl Ammunition {
+    pub const fn projectile_size(self) -> f32 {
+        if matches!(self, Self::Cluster) {
+            0.5
+        } else {
+            0.85
+        }
+    }
+
     pub const fn valid_for(self, weapon: WeaponKind) -> bool {
         match weapon {
             WeaponKind::Catapult => !matches!(self, Self::BallistaBolt),
@@ -888,6 +896,8 @@ pub struct Projectile {
     pub team_owner: Option<[u8; 16]>,
     #[serde(default)]
     pub source_machine: Option<[u8; 16]>,
+    #[serde(default)]
+    pub left_owner: bool,
     pub position: [f64; 3],
     pub velocity: [f64; 3],
     pub age: u16,
@@ -920,6 +930,7 @@ impl Projectile {
             owner: shot.owner,
             team_owner: Some(shot.team_owner),
             source_machine: None,
+            left_owner: false,
             position: shot.origin,
             velocity: shot.velocity,
             age: 0,
@@ -951,7 +962,7 @@ impl Projectile {
             _ => self.ammunition.damage(),
         };
         let blast_limit = match self.ammunition {
-            Ammunition::Cobble | Ammunition::ExplosivePot => f32::from(MAX_RADIUS),
+            Ammunition::Cobble | Ammunition::ExplosivePot => MAX_BLAST_POWER,
             _ => self.ammunition.blast_power(),
         };
         self.version == STATE_VERSION
@@ -1152,12 +1163,22 @@ impl Projectile {
         }
     }
 
-    /// The operator and launcher are protected as a local launch-crew
-    /// approximation. The placement owner has no unconditional immunity.
-    /// Exact scoreboard friendly-fire and vanilla left-owner checks need
-    /// host support; the historical team_owner field is metadata only.
+    /// Preserve clearance across saves; the launcher and operator only
+    /// receive collision immunity until the projectile leaves their group.
     pub fn is_launch_crew(&self, uuid: [u8; 16]) -> bool {
-        uuid == self.owner || self.source_machine == Some(uuid)
+        !self.left_owner && (uuid == self.owner || self.source_machine == Some(uuid))
+    }
+
+    /// Release-sized projectile bounds swept by the incoming velocity and
+    /// inflated by one block, as in vanilla Projectile's owner-clearance test.
+    pub fn owner_clearance_bounds(&self) -> ([f64; 3], [f64; 3]) {
+        let size = f64::from(self.ammunition.projectile_size());
+        let lower = [size / 2.0, 0.0, size / 2.0];
+        let upper = [size / 2.0, size, size / 2.0];
+        (
+            std::array::from_fn(|i| self.position[i] - lower[i] + self.velocity[i].min(0.0) - 1.0),
+            std::array::from_fn(|i| self.position[i] + upper[i] + self.velocity[i].max(0.0) + 1.0),
+        )
     }
 }
 
@@ -1777,8 +1798,15 @@ mod tests {
         assert!(projectile.is_launch_crew(OWNER));
         assert!(!projectile.is_launch_crew([6; 16]));
         assert!(!projectile.is_launch_crew([4; 16]));
+        let (min, max) = projectile.owner_clearance_bounds();
+        assert!((min[0] - (1.0 - 0.425 - 1.0)).abs() < 1e-6);
+        assert_eq!(min[1], 4.0);
+        assert!((max[1] - 8.85).abs() < 1e-6);
+        projectile.left_owner = true;
         let bytes = projectile.encode().unwrap();
         projectile = Projectile::decode(&bytes).unwrap();
+        assert!(projectile.left_owner);
+        assert!(!projectile.is_launch_crew(OWNER));
         assert!(projectile.advance(false));
         assert_eq!(projectile.position, [2.0, 7.0, -2.0]);
         assert!((projectile.velocity[0] - 0.99).abs() < 1e-9);

@@ -6,6 +6,7 @@ pub const MAX_STAT: f32 = 1453.0;
 // The current impact implementation visits blocks synchronously. Larger
 // configured areas require a bounded host explosion/ignition operation.
 pub const MAX_RADIUS: u8 = 8;
+pub const MAX_BLAST_POWER: f32 = 64.0;
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
@@ -51,7 +52,7 @@ impl Config {
                 self.explosion_pot_destruction,
             ]
             .into_iter()
-            .all(|value| (0.0..=f32::from(MAX_RADIUS)).contains(&value))
+            .all(|value| (0.0..=MAX_BLAST_POWER).contains(&value))
             && self.fire_pot_range <= MAX_RADIUS
     }
 
@@ -62,7 +63,7 @@ impl Config {
                 Ok(config) if config.valid() => config,
                 _ => {
                     moddedmc_api::warn(
-                        "siegeweapons: invalid server.json (health/damage 0..1453, blast/fire 0..8); using defaults",
+                        "siegeweapons: invalid server.json (health/damage 0..1453, blast 0..64, fire 0..8); using defaults",
                     );
                     Self::default()
                 }
@@ -126,21 +127,21 @@ mod tests {
 
     #[test]
     fn release_keys_defaults_and_bounds() {
-        let config: Config = serde_json::from_str(r#"{"catapultHealth":1453,"catapultCobbleClusterDamage":0,"catapultCobbleDamage":100,"catapultCobbleDestruction":8,"firePotRange":0,"explosionPotDestruction":7,"ballistaHealth":350,"ballistaProjectileDamage":30}"#).unwrap();
+        let config: Config = serde_json::from_str(r#"{"catapultHealth":1453,"catapultCobbleClusterDamage":0,"catapultCobbleDamage":100,"catapultCobbleDestruction":64,"firePotRange":0,"explosionPotDestruction":7,"ballistaHealth":350,"ballistaProjectileDamage":30}"#).unwrap();
         assert!(config.valid());
         assert_eq!(config.health(WeaponKind::Catapult), 1453.0);
         assert_eq!(config.health(WeaponKind::Ballista), 350.0);
         assert_eq!(config.damage(Ammunition::Cluster), 0.0);
         assert_eq!(config.damage(Ammunition::Cobble), 100.0);
         assert_eq!(config.damage(Ammunition::BallistaBolt), 30.0);
-        assert_eq!(config.blast(Ammunition::Cobble), 8.0);
+        assert_eq!(config.blast(Ammunition::Cobble), 64.0);
         assert_eq!(config.blast(Ammunition::ExplosivePot), 7.0);
         assert_eq!(config.fire_radius(Ammunition::FirePot), 0);
         for invalid in [
             r#"{"catapultHealth":-1}"#,
             r#"{"ballistaProjectileDamage":1454}"#,
             r#"{"firePotRange":9}"#,
-            r#"{"explosionPotDestruction":8.1}"#,
+            r#"{"explosionPotDestruction":64.1}"#,
         ] {
             assert!(!serde_json::from_str::<Config>(invalid).unwrap().valid());
         }

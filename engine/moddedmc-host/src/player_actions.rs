@@ -20,9 +20,27 @@ use pumpkin_core::{
 };
 
 use crate::{lock, native};
+use pumpkin_protocol::java::client::play::CCustomPayload;
 
 const CHANNEL: &str = "moddedmc:player_actions";
 const VERSION: u8 = 1;
+const WIDE_MENU_COUNTS: u8 = 32;
+
+/// Send exact logical counts after the vanilla-safe slot projection.
+pub fn wide_menu_counts(player: &Player, sync_id: u8, counts: &[u32]) -> bool {
+    if !(9..=54).contains(&counts.len())
+        || !counts.len().is_multiple_of(9)
+        || !lock(&CLIENTS).contains_key(&player.entity_id())
+    {
+        return false;
+    }
+    let mut packet = vec![VERSION, WIDE_MENU_COUNTS, sync_id, counts.len() as u8];
+    for count in counts {
+        packet.extend_from_slice(&count.to_be_bytes());
+    }
+    player.try_send_client_packet(&CCustomPayload::new(CHANNEL, &packet));
+    true
+}
 const MAX_ACTIONS: usize = 128;
 const PHASES: u8 = abi::ACTION_PRESSED | abi::ACTION_HELD | abi::ACTION_RELEASED;
 const BUILTIN_KEY: &str = "moddedmc:mounted";

@@ -66,7 +66,9 @@ public final class Companion implements ClientModInitializer {
         DragonDebug.register();
         PlayerAfterimages.register();
         dev.moddedmc.companion.rig.DragonCamera.register();
+        dev.moddedmc.companion.rig.ShipCamera.register();
         ArmorCatalog.register();
+        SoundVolumes.register();
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> clearSession());
         ClientConfigurationConnectionEvents.INIT.register((listener, client) -> clearSession());
         ClientConfigurationConnectionEvents.DISCONNECT.register((listener, client) -> clearSession());

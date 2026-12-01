@@ -19,6 +19,9 @@ use std::{
 use moddedmc_api::abi::{self, Reg, Sink, Str, WorldRef, code};
 use pumpkin_nbt::{Nbt, compound::NbtCompound, deserializer::NbtReadHelperJava, tag::NbtTag};
 
+use crate::menu_checkpoint::transfer::{
+    Edit as TransferEdit, ReplayError, Storage, Target, Transfer,
+};
 use crate::menu_checkpoint::{self, DropPlan, Journal, Pending};
 use crate::{content, native};
 use pumpkin_core::data::player_server::ServerPlayerData;
@@ -27,6 +30,7 @@ use uuid::Uuid;
 
 const CHECKPOINT_PREFIX: &str = "@menu/";
 const DROP_PREFIX: &str = "@drop/";
+const TRANSFER_PREFIX: &str = "@transfer/";
 
 const MAX_TOTAL_BYTES: usize = 64 << 20;
 const MAX_KEYS: usize = 4096;
@@ -440,6 +444,197 @@ fn drop_key(id: Uuid) -> String {
     format!("{DROP_PREFIX}{id}")
 }
 
+fn transfer_key(id: Uuid) -> String {
+    format!("{TRANSFER_PREFIX}{id}")
+}
+
+fn transfer_available(values: &HashMap<String, Vec<u8>>, target: &Target) -> bool {
+    values
+        .iter()
+        .filter(|(key, _)| key.starts_with(TRANSFER_PREFIX))
+        .all(|(key, bytes)| {
+            key.strip_prefix(TRANSFER_PREFIX)
+                .and_then(|id| Uuid::parse_str(id).ok())
+                .and_then(|id| Transfer::decode(id, bytes))
+                .is_some_and(|transfer| !transfer.edits.iter().any(|edit| &edit.target == target))
+        })
+}
+
+fn target_available(values: &HashMap<String, Vec<u8>>, target: &Target) -> bool {
+    match target {
+        Target::Player(id) => {
+            !values.contains_key(&checkpoint_key(*id)) && transfer_available(values, target)
+        }
+        Target::Entity(id) => {
+            !values.contains_key(&drop_key(*id)) && transfer_available(values, target)
+        }
+        Target::Archive(key) => participant_available(values, key),
+        Target::Block { .. } => transfer_available(values, target),
+    }
+}
+
+/// The archive participants commit in the very same replacement as the
+/// journal; other participants must be read from authoritative disk storage.
+struct TransferStorage<'a, S> {
+    values: &'a HashMap<String, Vec<u8>>,
+    external: &'a mut S,
+}
+
+impl<S: Storage> Storage for TransferStorage<'_, S> {
+    fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+        if let Target::Archive(key) = target {
+            return Ok(self.values.get(key).cloned());
+        }
+        self.external.read(target)
+    }
+
+    fn apply(&mut self, edit: &TransferEdit) -> Result<(), ReplayError> {
+        if matches!(&edit.target, Target::Archive(_)) {
+            // An archive edit that is still at its preimage after the commit
+            // is evidence of a corrupt/inconsistent decision file.
+            return Err(ReplayError::Stale);
+        }
+        self.external.apply(edit)
+    }
+}
+
+/// All external preimages must already have been flushed while the caller
+/// holds its participant fences. This is the sole commit point.
+fn stage_transfer(
+    save: &mut Save,
+    path: &Path,
+    transfer: &Transfer,
+    external: &mut impl Storage,
+) -> Result<(), ReplayError> {
+    let key = transfer_key(transfer.id);
+    let encoded = transfer.encode().ok_or(ReplayError::Stale)?;
+    if save.values.contains_key(&key)
+        || transfer
+            .edits
+            .iter()
+            .any(|edit| !target_available(&save.values, &edit.target))
+    {
+        return Err(ReplayError::Stale);
+    }
+    transfer.check_preimages(&mut TransferStorage {
+        values: &save.values,
+        external,
+    })?;
+    let mut values = save.values.clone();
+    for edit in &transfer.edits {
+        if let Target::Archive(key) = &edit.target {
+            if let Some(after) = &edit.after {
+                values.insert(key.clone(), after.clone());
+            } else {
+                values.remove(key);
+            }
+        }
+    }
+    values.insert(key, encoded);
+    crash_at("host_before_transfer_commit");
+    if !replace_values(save, path, values) {
+        return Err(ReplayError::Unavailable);
+    }
+    crash_at("host_after_transfer_commit");
+    Ok(())
+}
+
+fn finish_transfer(
+    save: &mut Save,
+    path: &Path,
+    id: Uuid,
+    external: &mut impl Storage,
+) -> Result<(), ReplayError> {
+    let key = transfer_key(id);
+    let Some(encoded) = save.values.get(&key) else {
+        // A completed decision can be acknowledged repeatedly.
+        return Ok(());
+    };
+    let transfer = Transfer::decode(id, encoded).ok_or(ReplayError::Stale)?;
+    // Check the archive decision before touching any external participant.
+    if transfer.edits.iter().any(|edit| {
+        matches!(&edit.target, Target::Archive(key) if save.values.get(key) != edit.after.as_ref())
+    }) {
+        return Err(ReplayError::Stale);
+    }
+    transfer.replay(&mut TransferStorage {
+        values: &save.values,
+        external,
+    })?;
+    crash_at("host_before_transfer_retirement");
+    let mut values = save.values.clone();
+    values.remove(&key);
+    if !replace_values(save, path, values) {
+        return Err(ReplayError::Unavailable);
+    }
+    Ok(())
+}
+
+/// After the commit point, a failed acknowledgement is a pending decision,
+/// never an instruction to repeat or roll back the transfer.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TransferOutcome {
+    Rejected(ReplayError),
+    CommittedPending(ReplayError),
+    Applied,
+}
+
+// Live world adapters are added separately; they must hold their mutation
+// fences through both phases and fail-stop after CommittedPending.
+#[allow(
+    dead_code,
+    reason = "entry point for the fenced world transfer adapters"
+)]
+pub fn commit_transfer(
+    path: &Path,
+    transfer: &Transfer,
+    external: &mut impl Storage,
+) -> TransferOutcome {
+    let _flush = FLUSH.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut all = saves();
+    let Loaded::Ready(save) = get_or_load(&mut all, path) else {
+        return TransferOutcome::Rejected(ReplayError::Unavailable);
+    };
+    if let Err(error) = stage_transfer(save, path, transfer, external) {
+        return TransferOutcome::Rejected(error);
+    }
+    match finish_transfer(save, path, transfer.id, external) {
+        Ok(()) => TransferOutcome::Applied,
+        Err(error) => TransferOutcome::CommittedPending(error),
+    }
+}
+
+#[allow(
+    dead_code,
+    reason = "entry point for the startup transfer recovery adapter"
+)]
+pub fn recover_transfers(path: &Path, external: &mut impl Storage) -> Result<(), ReplayError> {
+    let _flush = FLUSH.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut all = saves();
+    let Loaded::Ready(save) = get_or_load(&mut all, path) else {
+        return Err(ReplayError::Unavailable);
+    };
+    let mut targets = std::collections::HashSet::new();
+    let mut ids = Vec::new();
+    for (key, bytes) in &save.values {
+        let Some(id) = key.strip_prefix(TRANSFER_PREFIX) else {
+            continue;
+        };
+        let id = Uuid::parse_str(id).map_err(|_| ReplayError::Stale)?;
+        let transfer = Transfer::decode(id, bytes).ok_or(ReplayError::Stale)?;
+        for edit in transfer.edits {
+            if !targets.insert(edit.target) {
+                return Err(ReplayError::Stale);
+            }
+        }
+        ids.push(id);
+    }
+    for id in ids {
+        finish_transfer(save, path, id, external)?;
+    }
+    Ok(())
+}
+
 fn retire_checkpoint(
     values: &HashMap<String, Vec<u8>>,
     key: &str,
@@ -473,7 +668,10 @@ pub fn drop_pending(world: &pumpkin_core::world::World, id: Uuid) -> bool {
     let path = world_save_path(world);
     let mut all = saves();
     match get_or_load(&mut all, &path) {
-        Loaded::Ready(save) => save.values.contains_key(&drop_key(id)),
+        Loaded::Ready(save) => {
+            save.values.contains_key(&drop_key(id))
+                || !transfer_available(&save.values, &Target::Entity(id))
+        }
         Loaded::Failed => true,
     }
 }
@@ -530,19 +728,20 @@ pub async fn publish_drops(server: &pumpkin_core::server::Server) {
 }
 
 fn participant_available(values: &HashMap<String, Vec<u8>>, key: &str) -> bool {
-    values
-        .iter()
-        .filter(|(name, _)| name.starts_with(CHECKPOINT_PREFIX))
-        .all(|(name, bytes)| {
-            name.strip_prefix(CHECKPOINT_PREFIX)
-                .and_then(|name| Uuid::parse_str(name).ok())
-                .and_then(|player| Journal::decode(player, bytes))
-                .is_some_and(|journal| {
-                    journal
-                        .participant
-                        .is_none_or(|(participant, _, _)| participant != key)
-                })
-        })
+    transfer_available(values, &Target::Archive(key.to_owned()))
+        && values
+            .iter()
+            .filter(|(name, _)| name.starts_with(CHECKPOINT_PREFIX))
+            .all(|(name, bytes)| {
+                name.strip_prefix(CHECKPOINT_PREFIX)
+                    .and_then(|name| Uuid::parse_str(name).ok())
+                    .and_then(|player| Journal::decode(player, bytes))
+                    .is_some_and(|journal| {
+                        journal
+                            .participant
+                            .is_none_or(|(participant, _, _)| participant != key)
+                    })
+            })
 }
 
 fn replace_values(save: &mut Save, path: &Path, values: HashMap<String, Vec<u8>>) -> bool {
@@ -597,7 +796,7 @@ pub fn commit_menu(raw: WorldRef, pending: &Pending, participant: Option<(String
     let Loaded::Ready(save) = get_or_load(&mut all, &path) else {
         return false;
     };
-    if save.values.contains_key(&key) {
+    if !target_available(&save.values, &Target::Player(pending.player)) {
         return false;
     }
     let mut values = save.values.clone();
@@ -696,6 +895,9 @@ pub fn recover_menu(
     let Loaded::Ready(save) = get_or_load(&mut all, &path) else {
         return Err(invalid());
     };
+    if !transfer_available(&save.values, &Target::Player(*player)) {
+        return Err(invalid());
+    }
     let Some(encoded) = save.values.get(&key) else {
         if data
             .as_ref()
@@ -804,10 +1006,264 @@ pub fn flush_all() {
 
 #[cfg(test)]
 mod tests {
+    use super::{ReplayError, Storage, Target, Transfer, TransferEdit, TransferOutcome};
     use super::{checkpoint_key, participant_available, recover_menu, saves};
     use super::{decode, encode, encoded_size, persist, replace_committed, valid_name};
     use crate::menu_checkpoint::fixture_journal;
     use std::collections::HashMap;
+
+    #[derive(Default)]
+    struct DiskImages {
+        values: HashMap<Target, Vec<u8>>,
+        writes: usize,
+        fail_after: Option<usize>,
+    }
+
+    impl Storage for DiskImages {
+        fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+            Ok(self.values.get(target).cloned())
+        }
+
+        fn apply(&mut self, edit: &TransferEdit) -> Result<(), ReplayError> {
+            if self.fail_after == Some(self.writes) {
+                return Err(ReplayError::Unavailable);
+            }
+            if self.read(&edit.target)? != edit.before {
+                return Err(ReplayError::Stale);
+            }
+            if let Some(value) = &edit.after {
+                self.values.insert(edit.target.clone(), value.clone());
+            } else {
+                self.values.remove(&edit.target);
+            }
+            self.writes += 1;
+            Ok(())
+        }
+    }
+
+    fn transfer_fixture() -> (Transfer, DiskImages) {
+        let player = Target::Player(uuid::Uuid::new_v4());
+        let block = Target::Block {
+            dimension: "world".into(),
+            pos: [-12, 64, 99],
+        };
+        let entity = Target::Entity(uuid::Uuid::new_v4());
+        let archive = Target::Archive("fixture:backpack".into());
+        let edits = vec![
+            TransferEdit {
+                target: player.clone(),
+                before: Some(vec![1]),
+                after: Some(vec![]),
+            },
+            TransferEdit {
+                target: block.clone(),
+                before: Some(vec![]),
+                after: Some(vec![1]),
+            },
+            TransferEdit {
+                target: entity.clone(),
+                before: Some(vec![2]),
+                after: None,
+            },
+            TransferEdit {
+                target: archive,
+                before: None,
+                after: Some(vec![2]),
+            },
+        ];
+        let disk = DiskImages {
+            values: HashMap::from([(player, vec![1]), (block, vec![]), (entity, vec![2])]),
+            ..DiskImages::default()
+        };
+        (
+            Transfer {
+                id: uuid::Uuid::new_v4(),
+                edits,
+            },
+            disk,
+        )
+    }
+
+    // Spawned explicitly by the boundary test. A real process abort ensures
+    // that neither unwinding nor a final save can mask the crash.
+    #[test]
+    #[ignore = "subprocess for transfer crash injection"]
+    #[allow(clippy::unwrap_used, clippy::panic)]
+    fn transfer_crash_child() {
+        let root =
+            std::path::PathBuf::from(std::env::var_os("MODDEDMC_TEST_TRANSFER_ROOT").unwrap());
+        let id =
+            uuid::Uuid::parse_str(&std::env::var("MODDEDMC_TEST_TRANSFER_ID").unwrap()).unwrap();
+        let transfer = Transfer::decode(id, &std::fs::read(root.join("fixture")).unwrap()).unwrap();
+        let mut disk = DiskImages::default();
+        for edit in &transfer.edits {
+            if !matches!(edit.target, Target::Archive(_))
+                && let Some(before) = &edit.before
+            {
+                disk.values.insert(edit.target.clone(), before.clone());
+            }
+        }
+        let _ = super::commit_transfer(&root.join("data.nbt"), &transfer, &mut disk);
+        panic!("crash injection did not terminate the process");
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn startup_replays_only_committed_crash_boundary() -> std::io::Result<()> {
+        for (boundary, committed) in [
+            ("host_before_transfer_commit", false),
+            ("host_after_transfer_commit", true),
+        ] {
+            let root =
+                std::env::temp_dir().join(format!("mmc-transfer-crash-{}", uuid::Uuid::new_v4()));
+            let path = root.join("data.nbt");
+            let (transfer, mut disk) = transfer_fixture();
+            std::fs::create_dir_all(&root)?;
+            persist(&path, &HashMap::new())?;
+            std::fs::write(root.join("fixture"), transfer.encode().unwrap())?;
+            let result = std::process::Command::new(std::env::current_exe()?)
+                .args([
+                    "--ignored",
+                    "--exact",
+                    "saved_data::tests::transfer_crash_child",
+                    "--nocapture",
+                ])
+                .env("MODDEDMC_TEST_TRANSFER_ROOT", &root)
+                .env("MODDEDMC_TEST_TRANSFER_ID", transfer.id.to_string())
+                .env("MODDEDMC_CRASH_AT", boundary)
+                .current_dir(&root)
+                .output()?;
+            assert!(!result.status.success(), "{result:?}");
+            assert_ne!(
+                result.status.code(),
+                Some(101),
+                "child panicked instead of aborting: {result:?}"
+            );
+            let values = decode(&std::fs::read(&path)?).unwrap();
+            assert_eq!(
+                values.contains_key(&super::transfer_key(transfer.id)),
+                committed
+            );
+            assert_eq!(values.contains_key("fixture:backpack"), committed);
+            assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+            assert_eq!(disk.writes, if committed { 3 } else { 0 });
+            for edit in &transfer.edits[..3] {
+                assert_eq!(
+                    disk.read(&edit.target),
+                    Ok(if committed {
+                        edit.after.clone()
+                    } else {
+                        edit.before.clone()
+                    })
+                );
+            }
+            saves().remove(&path);
+            assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+            assert_eq!(disk.writes, if committed { 3 } else { 0 });
+            saves().remove(&path);
+            std::fs::remove_dir_all(root)?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn transfer_rejects_stale_preimage_before_durable_commit() -> std::io::Result<()> {
+        let root =
+            std::env::temp_dir().join(format!("mmc-transfer-before-{}", uuid::Uuid::new_v4()));
+        let path = root.join("data.nbt");
+        let (transfer, mut disk) = transfer_fixture();
+        persist(&path, &HashMap::new())?;
+        disk.values
+            .insert(transfer.edits[1].target.clone(), vec![99]);
+        let original = disk.values.clone();
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut disk),
+            TransferOutcome::Rejected(ReplayError::Stale)
+        );
+        assert_eq!(disk.values, original);
+        assert_eq!(disk.writes, 0);
+        assert!(decode(&std::fs::read(&path)?).unwrap().is_empty());
+        saves().remove(&path);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn transfer_replays_partially_applied_commit_once_after_restart() -> std::io::Result<()> {
+        let root =
+            std::env::temp_dir().join(format!("mmc-transfer-after-{}", uuid::Uuid::new_v4()));
+        let path = root.join("data.nbt");
+        let (transfer, mut disk) = transfer_fixture();
+        let key = super::transfer_key(transfer.id);
+        disk.fail_after = Some(1);
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut disk),
+            TransferOutcome::CommittedPending(ReplayError::Unavailable)
+        );
+        assert_eq!(disk.writes, 1);
+        let values = decode(&std::fs::read(&path)?).unwrap();
+        assert_eq!(
+            Transfer::decode(transfer.id, &values[&key]),
+            Some(transfer.clone())
+        );
+        assert_eq!(values["fixture:backpack"], vec![2]);
+        assert!(!participant_available(&values, "fixture:backpack"));
+        for edit in &transfer.edits {
+            assert!(!super::target_available(&values, &edit.target));
+        }
+        // Simulate process restart: discard the in-memory archive, preserve disk images.
+        saves().remove(&path);
+        disk.fail_after = None;
+        let original = disk.values.clone();
+        disk.values
+            .insert(transfer.edits[1].target.clone(), vec![99]);
+        assert_eq!(
+            super::recover_transfers(&path, &mut disk),
+            Err(ReplayError::Stale)
+        );
+        assert_eq!(disk.writes, 1);
+        assert_eq!(decode(&std::fs::read(&path)?).unwrap(), values);
+        disk.values = original;
+        assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+        assert_eq!(disk.writes, 3);
+        for edit in &transfer.edits[..3] {
+            assert_eq!(disk.read(&edit.target), Ok(edit.after.clone()));
+        }
+        let retired = decode(&std::fs::read(&path)?).unwrap();
+        assert_eq!(
+            retired,
+            HashMap::from([("fixture:backpack".into(), vec![2])])
+        );
+        saves().remove(&path);
+        assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+        assert_eq!(disk.writes, 3);
+        saves().remove(&path);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn transfer_commit_retires_only_after_all_images_acknowledge() -> std::io::Result<()> {
+        let root =
+            std::env::temp_dir().join(format!("mmc-transfer-complete-{}", uuid::Uuid::new_v4()));
+        let path = root.join("data.nbt");
+        let (transfer, mut disk) = transfer_fixture();
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut disk),
+            TransferOutcome::Applied
+        );
+        assert_eq!(disk.writes, 3);
+        assert_eq!(
+            decode(&std::fs::read(&path)?).unwrap(),
+            HashMap::from([("fixture:backpack".into(), vec![2])])
+        );
+        saves().remove(&path);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
 
     #[test]
     fn menu_preimage_preserves_empty_positions_and_rejects_wrong_count() {

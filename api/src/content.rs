@@ -150,6 +150,25 @@ mod extension_tests {
             ..api
         }));
     }
+
+    #[test]
+    fn biome_water_color_requires_appended_field() {
+        let api = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::BlockWorldV1, biome_water_color),
+        };
+        let world = World {
+            raw: std::ptr::null(),
+            api,
+            scope: PhantomData,
+        };
+        assert!(!WorldExtension::BiomeWaterColor.available(api));
+        assert_eq!(world.biome_water_color(Pos::default()), None);
+        assert!(WorldExtension::BiomeWaterColor.available(InterfacePrefix {
+            size: size_of::<abi::BlockWorldV1>(),
+            ..api
+        }));
+    }
 }
 
 /// The state, process-local identity and complete saved NBT of a custom block entity.
@@ -234,6 +253,9 @@ pub enum WorldExtension {
     TntExplosion,
     FallingBlock,
     FilteredOutline,
+    BiomeWaterColor,
+    MobExplosion,
+    Bonemeal,
 }
 
 impl WorldExtension {
@@ -390,6 +412,18 @@ impl WorldExtension {
             Self::FilteredOutline => (
                 std::mem::offset_of!(abi::BlockWorldV1, filtered_outline),
                 "moddedmc:block_world.filtered_outline",
+            ),
+            Self::BiomeWaterColor => (
+                std::mem::offset_of!(abi::BlockWorldV1, biome_water_color),
+                "moddedmc:block_world.biome_water_color",
+            ),
+            Self::MobExplosion => (
+                std::mem::offset_of!(abi::BlockWorldV1, mob_explosion_from),
+                "moddedmc:block_world.mob_explosion_from",
+            ),
+            Self::Bonemeal => (
+                std::mem::offset_of!(abi::BlockWorldV1, bonemeal),
+                "moddedmc:block_world.bonemeal",
             ),
         }
     }
@@ -846,6 +880,19 @@ impl World<'_> {
             && unsafe {
                 ((&raw const (*self.api.ptr).compare_state).read())(self.raw, pos, expected, next)
             }
+    }
+
+    /// Invoke native fertilization, including block-specific growth and plugin events.
+    /// False for an unloaded/stale state or a rejected target.
+    pub fn bonemeal(self, pos: Pos, expected: u32) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, bonemeal))
+        else {
+            return false;
+        };
+        // SAFETY: field size checked; the world is borrowed for the call.
+        unsafe { ((&raw const (*api).bonemeal).read())(self.raw, pos, expected) }
     }
 
     /// Apply an ordered batch, resolving neighbor shapes for entries that request it.
@@ -1318,6 +1365,31 @@ impl World<'_> {
         })
     }
 
+    /// Dispatch a source-attributed explosion with native blast resistance,
+    /// damage, knockback, mob griefing and mob explosion drop-decay rules.
+    /// The source must be in this loaded world; finite power in (0, 64].
+    pub fn mob_explosion_from(
+        self,
+        source: crate::entities::Entity<'_>,
+        center: [f64; 3],
+        power: f32,
+        fire: bool,
+    ) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, mob_explosion_from))?;
+        // SAFETY: field size checked; world and source are borrowed.
+        Some(unsafe {
+            ((&raw const (*api).mob_explosion_from).read())(
+                self.raw,
+                source.raw(),
+                abi::Vec3(center),
+                power,
+                fire,
+            )
+        })
+    }
+
     /// Convert an exact unsupported block to a native falling entity, retaining
     /// its state through landing and saving. None if unavailable, cancelled,
     /// supported, unloaded, stale, air, liquid, a vanilla block entity, or a
@@ -1449,6 +1521,16 @@ impl World<'_> {
             1 => Some(true),
             _ => None,
         }
+    }
+
+    /// Loaded biome water color as packed 0xRRGGBB, or None if unavailable.
+    pub fn biome_water_color(self, pos: Pos) -> Option<u32> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, biome_water_color))?;
+        // SAFETY: the field is size-checked and the world is borrowed for the call.
+        let rgb = unsafe { ((&raw const (*api).biome_water_color).read())(self.raw, pos) };
+        u32::try_from(rgb).ok().filter(|rgb| *rgb <= 0xff_ffff)
     }
 
     /// Vanilla `Level.getHeight` for an [`abi::heightmap`] type; `None` when unloaded.

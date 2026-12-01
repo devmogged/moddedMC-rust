@@ -27,7 +27,7 @@ static CONTROLLERS: LazyLock<Mutex<HashMap<String, HashSet<Pos>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// Keys and defaults from the released Fabric ConfigImpl and DefaultEnergyUsage.
-const COSTS: [(&str, &str, i64); 31] = [
+const COSTS: [(&str, &str, i64); 36] = [
     ("cable", "energyUsage", 0),
     ("importer", "energyUsage", 2),
     ("exporter", "energyUsage", 2),
@@ -59,6 +59,11 @@ const COSTS: [(&str, &str, i64); 31] = [
     ("securityManager", "energyUsage", 16),
     ("securityCard", "energyUsage", 2),
     ("fallbackSecurityCard", "energyUsage", 4),
+    ("fluidStorageBlock", "sixtyFourBEnergyUsage", 2),
+    ("fluidStorageBlock", "twoHundredFiftySixBEnergyUsage", 4),
+    ("fluidStorageBlock", "thousandTwentyFourBEnergyUsage", 6),
+    ("fluidStorageBlock", "fourThousandNinetySixBEnergyUsage", 8),
+    ("fluidStorageBlock", "creativeEnergyUsage", 16),
 ];
 
 struct Usage {
@@ -169,6 +174,11 @@ impl Usage {
                     disk::Tier::SixteenK => 13,
                     disk::Tier::SixtyFourK => 14,
                     disk::Tier::Creative => 27,
+                    disk::Tier::Fluid64 => 31,
+                    disk::Tier::Fluid256 => 32,
+                    disk::Tier::Fluid1024 => 33,
+                    disk::Tier::Fluid4096 => 34,
+                    disk::Tier::FluidCreative => 35,
                 }]
             }
             Role::Autocrafter => {

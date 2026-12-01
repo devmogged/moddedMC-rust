@@ -4,7 +4,8 @@ use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{self, Block, BlockMaterial, State, World},
     effects,
-    interaction::{UseItem, UseResult},
+    entities::{self, Entity},
+    interaction::{self, UseItem, UseMob, UseResult},
     items::{self, Item},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
     tags,
@@ -210,6 +211,18 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     Ok(())
 }
 
+// The SDK installs one interaction callback per library, not per species.
+fn use_mob(click: &mut UseMob<'_>) -> UseResult {
+    match click.mob.and_then(|mob| mobs::require().ok()?.kind(mob)) {
+        Some(CROCODILE) => super::crocodile::interact(click),
+        Some(CROW) => super::crow::interact(click),
+        Some(OCTOPUS) => super::mimic_octopus::interact(click),
+        Some(super::pack5::KOMODO) => super::pack5::use_pet(click),
+        Some("alexsmobs:fly" | "alexsmobs:cockroach") => super::insects::interact(click),
+        _ => super::pack3::use_mob(click),
+    }
+}
+
 fn floor_matches(world: World<'_>, pos: Pos, tag: &str) -> bool {
     let (Ok(content), Ok(tags)) = (content::require(), tags::require()) else {
         return false;
@@ -237,6 +250,19 @@ pub fn immune(kind: &str, damage: &str) -> bool {
         ),
         _ => false,
     }
+}
+
+pub fn hurt_sound(world: World<'_>, mob: Entity<'_>, kind: &str) {
+    let sound = match kind {
+        CROCODILE => "alexsmobs:crocodile_hurt",
+        OCTOPUS => "alexsmobs:mimic_octopus_hurt",
+        BEAR if mob.flags() & entities::ENTITY_ALIVE == 0 => "alexsmobs:grizzly_bear_die",
+        BEAR => "alexsmobs:grizzly_bear_hurt",
+        RACCOON => "alexsmobs:raccoon_hurt",
+        CROW => "alexsmobs:crow_hurt",
+        _ => return,
+    };
+    super::desert::mob_sound(world, mob, sound, 1.);
 }
 
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
@@ -556,7 +582,17 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     }
     mobs::require_fish_buckets()
         .map_err(missing)?
-        .bind(reg, BUCKET, OCTOPUS)
+        .bind(reg, BUCKET, OCTOPUS)?;
+    super::crocodile::register(reg)?;
+    super::grizzly::register(reg)?;
+    super::raccoon::register(reg)?;
+    super::crow::register(reg)?;
+    super::mimic_octopus::register(reg)?;
+    let interaction = interaction::require().map_err(missing)?;
+    for kind in [CROCODILE, CROW, OCTOPUS] {
+        interaction.on_use_mob(reg, kind, use_mob)?;
+    }
+    Ok(())
 }
 
 pub fn use_item(context: &mut UseItem<'_>) -> UseResult {
