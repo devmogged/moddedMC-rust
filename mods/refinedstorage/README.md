@@ -236,7 +236,11 @@ connects to it.
 
 Each External Storage interface has its own saved stock menu for item
 allow/deny filters, highest-first priority, insertion and extraction
-permissions, and powered-only operation. A physical inventory exposed through
+permissions, and powered-only operation. Importers, Exporters and External
+Storage also expose a persistent fuzzy-mode toggle (slot 51): matching by
+canonical item ID ignores the component patch, but the actual transferred stack
+retains its full components. The default is exact matching, including old saves.
+A physical inventory exposed through
 multiple interfaces appears once in the network catalogue. The automation
 router checks both source extraction and destination insertion permissions
 before invoking the host transfer. An empty allow-list denies every item, while
