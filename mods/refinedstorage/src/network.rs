@@ -24,6 +24,7 @@ pub enum Role {
     Monitor,
     Destructor,
     Detector,
+    SecurityManager,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,6 +41,7 @@ impl Node {
             Role::Controller | Role::Cable | Role::Storage => true,
             Role::Wireless => side == self.face,
             Role::Detector => side != (self.face ^ 1),
+            Role::SecurityManager => side != 1,
             Role::Autocrafter => {
                 side != self.face || other.is_none() || other == Some(Role::Autocrafter)
             }
@@ -56,6 +58,12 @@ pub fn placement_face(role: Role, support: u8, yaw: f32, pitch: f32) -> Option<u
         return None;
     }
     Some(match role {
+        Role::SecurityManager => {
+            if !yaw.is_finite() {
+                return None;
+            }
+            [2, 5, 3, 4][((yaw / 90.0 + 0.5).floor() as i32).rem_euclid(4) as usize]
+        }
         Role::Drive | Role::Grid | Role::CraftingGrid | Role::PatternGrid | Role::Monitor => {
             if !yaw.is_finite() || !pitch.is_finite() {
                 return None;
