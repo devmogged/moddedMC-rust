@@ -255,6 +255,8 @@ pub fn attach(server: &Arc<Server>) {
     let _ = pumpkin_core::entity::living::install_armor_wear_hook(mob_ai::armor_wear);
     let _ = pumpkin_core::entity::effect::install_custom_effect_tick(custom_effects::tick);
     let _ = pumpkin_core::entity::install_death_name_hook(mobs::death_name);
+    let _ = pumpkin_core::entity::mob::install_embedded_mob_tick(mobs::lifecycle_tick);
+    let _ = pumpkin_core::entity::mob::install_embedded_mob_travel(mobs::lifecycle_travel);
     let _ = pumpkin_core::block::registry::install_block_placed_hook(block_placed);
     pack_screen::attach(server);
     let pm = &server.plugin_manager;

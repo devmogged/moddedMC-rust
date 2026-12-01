@@ -568,6 +568,147 @@ pub static MOB_HEALTH: abi::MobHealthV1 = abi::MobHealthV1 {
     set_death_animation_ticks,
 };
 
+pub static MOB_LIFECYCLE: abi::MobLifecycleV1 = abi::MobLifecycleV1 {
+    size: size_of::<abi::MobLifecycleV1>(),
+    configure: configure_lifecycle,
+    age: native_age,
+    name: native_name,
+    attribute_base: native_attribute_base,
+};
+
+#[derive(Clone, Copy)]
+struct Lifecycle {
+    suppress: u8,
+    tick: Option<abi::MobTickFn>,
+    travel: Option<abi::MobTravelFn>,
+}
+
+unsafe extern "C" fn configure_lifecycle(
+    reg: Reg,
+    kind: Str,
+    suppress: u8,
+    tick: Option<abi::MobTickFn>,
+    travel: Option<abi::MobTravelFn>,
+) -> i32 {
+    // SAFETY: staging and kind belong to the registration call.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    if suppress & !abi::carrier_behavior::ALL != 0 {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
+        return code::INVALID_DEFINITION;
+    };
+    if mob.lifecycle.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    mob.lifecycle = Some(Lifecycle {
+        suppress,
+        tick,
+        travel,
+    });
+    code::OK
+}
+
+pub fn restore_lifecycle(base: &dyn EntityBase, kind: &str) {
+    use pumpkin_core::entity::mob::carrier_behavior as native_flags;
+    let Some(mob) = base.get_mob() else { return };
+    let lifecycle = types().get(kind).and_then(|entry| entry.lifecycle);
+    let mut flags = 0;
+    if let Some(config) = lifecycle {
+        for (flag, native) in [
+            (abi::carrier_behavior::EGG_LAYING, native_flags::EGG_LAYING),
+            (abi::carrier_behavior::FLUTTER, native_flags::FLUTTER),
+            (abi::carrier_behavior::CURL, native_flags::CURL),
+        ] {
+            if config.suppress & flag != 0 {
+                flags |= native;
+            }
+        }
+        if config.tick.is_some() {
+            flags |= native_flags::TICK;
+        }
+        if config.travel.is_some() {
+            flags |= native_flags::TRAVEL;
+        }
+    }
+    mob.get_mob_entity().set_carrier_overrides(flags);
+}
+
+fn lifecycle(base: &dyn EntityBase) -> Option<Lifecycle> {
+    let kind = registered_kind(base)?;
+    types().get(kind)?.lifecycle
+}
+
+pub fn lifecycle_tick(base: &dyn EntityBase) {
+    let Some(callback) = lifecycle(base).and_then(|config| config.tick) else {
+        return;
+    };
+    let world = base.get_entity().world.load_full();
+    // SAFETY: world and entity remain alive for the synchronous callback.
+    unsafe {
+        callback(
+            ptr::from_ref(world.as_ref()).cast(),
+            ptr::from_ref(&base).cast(),
+        )
+    };
+}
+
+pub fn lifecycle_travel(base: &dyn EntityBase, input: Vector3<f64>) -> Option<Vector3<f64>> {
+    let callback = lifecycle(base)?.travel?;
+    let world = base.get_entity().world.load_full();
+    let mut input = Vec3([input.x, input.y, input.z]);
+    // SAFETY: world, entity and the mutable input live for the synchronous callback.
+    let handled = unsafe {
+        callback(
+            ptr::from_ref(world.as_ref()).cast(),
+            ptr::from_ref(&base).cast(),
+            &mut input,
+        )
+    };
+    let [x, y, z] = input.0;
+    (handled && input.0.into_iter().all(f64::is_finite)).then(|| Vector3::new(x, y, z))
+}
+
+unsafe extern "C" fn native_age(raw: EntityRef, out: *mut i32) -> bool {
+    // SAFETY: entity and output are borrowed for this call.
+    let (Some(ageable), Some(out)) = (
+        unsafe { entity(raw) }
+            .and_then(EntityBase::get_mob)
+            .and_then(|mob| mob.as_ageable()),
+        unsafe { out.as_mut() },
+    ) else {
+        return false;
+    };
+    *out = ageable.get_age();
+    true
+}
+
+unsafe extern "C" fn native_name(raw: EntityRef, out: Sink) -> bool {
+    // SAFETY: entity is borrowed for this call.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    let name = death_name(base)
+        .unwrap_or_else(|| base.get_name())
+        .get_text();
+    // SAFETY: the name and sink remain alive through this call.
+    unsafe { (out.put)(out.ctx, 0, Str::new(name.as_bytes())) };
+    true
+}
+
+unsafe extern "C" fn native_attribute_base(raw: EntityRef, attribute: Str, out: *mut f64) -> bool {
+    // SAFETY: entity, identifier and output are borrowed for this call.
+    let (Some(living), Some(attribute), Some(out)) = (
+        unsafe { entity(raw) }.and_then(EntityBase::get_living_entity),
+        attribute_from_name(unsafe { attribute.str() }),
+        unsafe { out.as_mut() },
+    ) else {
+        return false;
+    };
+    *out = living.get_attribute_base(attribute);
+    true
+}
+
 unsafe extern "C" fn set_death_animation_ticks(raw: EntityRef, ticks: u8) -> bool {
     // SAFETY: the entity is borrowed for the call.
     let Some(living) = (unsafe { entity(raw) })
@@ -653,6 +794,7 @@ pub struct Registration {
     spawns: Vec<NaturalSpawn>,
     spawned: Option<abi::MobSpawnedFn>,
     geometry: Option<Geometry>,
+    lifecycle: Option<Lifecycle>,
 }
 
 struct Geometry {
@@ -840,6 +982,7 @@ unsafe extern "C" fn add_mob(reg: Reg, def: *const abi::MobDefinition) -> i32 {
         spawns: Vec::new(),
         spawned: None,
         geometry: None,
+        lifecycle: None,
     });
     code::OK
 }
