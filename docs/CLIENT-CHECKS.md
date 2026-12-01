@@ -175,7 +175,10 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   Expect two chains consumed and the remote conveyor to turn at the source
   RPM. Select a conveyor with a Frogport item, then place the port nearby.
   Address a package to the receiving port and check delivery into the chest
-  below it. Verify wheel model, orientation and selection feedback; moving
+  below it. The ten-tick catch holds the package outside the inventory and
+  survives restart (bot-verified while frozen at nine ticks remaining).
+  Check the actual tongue motion and package rendering once implemented.
+  Verify wheel model, orientation and selection feedback; moving
   package models, rendered chain links and riding are not yet implemented.
   Select both connected endpoints with the Frogport item and place it under
   the straight segment. Send an addressed package from each direction after
