@@ -329,9 +329,28 @@ Source Refined Storage 2.x is a much larger system. In particular, the native
 port does not yet implement fluid disks,
 full 3×3 native graphics and advanced filter variants,
 direct cursor-based Grid insertion gestures (the stock deposit selector is supported),
-full charging-machine integration, security
-manager, interdimensional network bridges, disk interfaces, the Constructor,
+full charging-machine integration, complete security enforcement,
+interdimensional network bridges, disk interfaces, the Constructor,
 Destructor fluid pickup, fuzzy ore normalization or multi-disk transactions.
+The v3.2.1 Security Card and Fallback Security Card have their released
+recipes, single-stack defaults, and six editable permissions (insert,
+extract, autocrafting, open, build, security). Unset permissions default to
+allowed. Normal cards bind to the user's UUID on first use and can be
+rebound to another loaded player in the current dimension; fallback cards
+have no player binding. Each menu edit compares the exact physical inventory
+slot and saved card components. Sneak-use clears permissions but retains the
+binding and unrelated components. The Security Manager stores 18 player cards
+and one fallback, with the actual placer's UUID and redstone mode persisted.
+Active managers use player decisions before fallback decisions, deny overriding
+allow within each tier, and deny if neither tier makes a decision. Grid access,
+insertion, extraction, autocrafting actions and configuration access recheck
+the live policy. Card installation and retrieval use exact inventory and block
+preimages. Configuration Cards copy redstone mode, not ownership or card contents.
+The released BUILD permission (including physical block removal and placement)
+and operator bypass still need host hooks (#540 and #43); the port must not be
+relied on as complete network security against physical modification. The host's
+immediate-use callback does not identify the hand, so two identical held cards
+are refused rather than risk editing the wrong one.
 The Constructor needs a block placement path without a connected player, which
 the engine lacks. The Destructor breaks through the host's `destroyBlock`, so it
 shows break particles that the source's `removeBlock` does not, and it runs no
