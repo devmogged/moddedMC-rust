@@ -23,8 +23,10 @@ verify it, and land it in that job's own PR. Never merge the snapshot as a whole
    changes in the snapshot. ~~Chunky (#160).~~ One mod per PR. As of 2026-12-01:
    Lootr (#36) lifecycle, archive validation and orderly restart regressions pass;
    forced-termination recovery waits on the shared host checkpoint contract (#407, W7).
-   Legendary Monsters has W9's committed encounter work on `feat/merged-legendary-q3` (#35); Polymorph is in
-   `N:/mmc-wt/63-polymorph` (#63).
+   Legendary Monsters (#35) restores the native encounter snapshot, spawn eggs,
+   natural spawns, records and equipment actions; remaining release and host
+   parity gaps are listed in `mods/legendary-monsters/INTEGRATION.md`.
+   Polymorph is in `N:/mmc-wt/63-polymorph` (#63).
 4. **Block-state budget.** With Create loaded, only 4,730 of the 65,536 runtime block-state IDs
    are free (docs/ws/create-gaps.md), and the big ports still need thousands. Measure what each
    remaining BUJA port needs and write `docs/STATE-IDS.md` with the options and their costs.
