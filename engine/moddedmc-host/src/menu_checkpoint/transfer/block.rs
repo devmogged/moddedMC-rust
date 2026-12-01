@@ -1,6 +1,9 @@
 //! Stable block identity and complete, canonical block-entity NBT images.
 
-use pumpkin_core::{server::Server, world::World};
+use pumpkin_core::{
+    server::Server,
+    world::{BlockCellCheckpoint, BlockCellSnapshot, World},
+};
 use pumpkin_data::BlockStateId;
 use pumpkin_nbt::{Nbt, compound::NbtCompound};
 use pumpkin_util::math::position::BlockPos;
@@ -119,6 +122,8 @@ impl CellImage {
             Some(entity) => {
                 if entity.get_string("id") != expected_entity
                     || expected_entity.is_none()
+                    || entity.get("PumpkinCustomData").is_some()
+                    || entity.get("BukkitValues").is_some()
                     || [
                         entity.get_int("x")?,
                         entity.get_int("y")?,
@@ -161,6 +166,104 @@ impl CellImage {
             )?,
             entity: chunk.pending_block_entities.lock().ok()?.get(&pos).cloned(),
         })
+    }
+}
+
+/// Pair a live cell with the other journal participants. Every read remains
+/// under the pinned world checkpoint; the preimage is flushed before staging.
+pub struct LiveCellStorage<'a, 'b, S> {
+    server: &'a Server,
+    checkpoint: &'a mut BlockCellCheckpoint<'b>,
+    target: Target,
+    expected: BlockCellSnapshot,
+    other: S,
+}
+
+impl<'a, 'b, S: Storage> LiveCellStorage<'a, 'b, S> {
+    #[allow(clippy::too_many_arguments)]
+    pub fn prepare(
+        server: &'a Server,
+        checkpoint: &'a mut BlockCellCheckpoint<'b>,
+        dimension: String,
+        pos: [i32; 3],
+        expected: BlockCellSnapshot,
+        state: BlockStateId,
+        entity: Option<NbtCompound>,
+        other: S,
+    ) -> Option<(Self, Option<Edit>)> {
+        if checkpoint.snapshot().as_ref() != Some(&expected) {
+            return None;
+        }
+        let before = CellImage {
+            state: expected.state,
+            entity: expected.entity.clone(),
+        }
+        .encode(pos)?;
+        let after = CellImage { state, entity }.encode(pos)?;
+        wait(server, checkpoint.flush()).ok()?;
+        let target = Target::Cell { dimension, pos };
+        let edit = (before != after).then(|| Edit {
+            target: target.clone(),
+            before: Some(before),
+            after: Some(after),
+        });
+        Some((
+            Self {
+                server,
+                checkpoint,
+                target,
+                expected,
+                other,
+            },
+            edit,
+        ))
+    }
+}
+
+impl<S: Storage> Storage for LiveCellStorage<'_, '_, S> {
+    fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+        if target != &self.target {
+            return self.other.read(target);
+        }
+        let Target::Cell { pos, .. } = target else {
+            return Err(ReplayError::Stale);
+        };
+        let snapshot = self.checkpoint.snapshot().ok_or(ReplayError::Unavailable)?;
+        CellImage {
+            state: snapshot.state,
+            entity: snapshot.entity,
+        }
+        .encode(*pos)
+        .map(Some)
+        .ok_or(ReplayError::Stale)
+    }
+
+    fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError> {
+        if edit.target != self.target {
+            return self.other.apply(edit);
+        }
+        let Target::Cell { pos, .. } = &edit.target else {
+            return Err(ReplayError::Stale);
+        };
+        let before = edit
+            .before
+            .as_deref()
+            .and_then(|bytes| CellImage::decode(*pos, bytes))
+            .ok_or(ReplayError::Stale)?;
+        let after = edit
+            .after
+            .as_deref()
+            .and_then(|bytes| CellImage::decode(*pos, bytes))
+            .ok_or(ReplayError::Stale)?;
+        if before.state != self.expected.state
+            || before.entity != self.expected.entity
+            || !self
+                .checkpoint
+                .replace(&self.expected, after.state, after.entity.as_ref())
+        {
+            return Err(ReplayError::Stale);
+        }
+        wait(self.server, self.checkpoint.flush()).map_err(|_| ReplayError::Unavailable)
     }
 }
 
