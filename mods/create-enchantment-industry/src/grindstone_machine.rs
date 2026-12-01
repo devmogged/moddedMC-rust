@@ -146,6 +146,9 @@ pub(crate) fn place(ctx: Placement<'_>) -> Option<u32> {
     if crate::experience_lantern::is_state(ctx.state) {
         return crate::experience_lantern::place(ctx);
     }
+    if crate::printer::is_state(ctx.state) {
+        return crate::printer::place(ctx);
+    }
     if axis(ctx.state).is_some_and(|kind| kind >= 3) {
         return c.state(&format!("{DRAIN}[{}]", FACINGS[drain_facing(ctx.yaw)]));
     }

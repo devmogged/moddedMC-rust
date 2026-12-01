@@ -74,6 +74,7 @@ mod directed_detector;
 mod display_board;
 mod display_link;
 mod display_model;
+mod display_value_list;
 mod door_control;
 mod drill;
 mod elevator;

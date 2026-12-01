@@ -733,6 +733,15 @@ downwards, including insufficient items, obstruction and player collision.
 Compare connected textures, goggles and the release's quieter extra placement
 sounds; native fresh/restart tests verify four-item debit and FE conservation.
 
+Network and storage configuration: use the fixtures under
+`tests/fixtures/createaddition-{wire,accumulator,pei}-config`. Link the
+20-block small and 40-block large wire pairs, check the powered light, and
+restart. Verify the configured accumulator capacity and formation limits in
+goggles and on a moving contraption, and compare docked interface animation
+at the configured rate. Automated scenarios verify the server's links,
+capacity, FE conservation and restart; visual feedback, exact center-support
+shape handling and support-loss behavior remain unchecked or incomplete.
+
 Servo: place it facing each axis, use a wrench to rotate its facing and roll,
 and compare the four side settings and the rear RPM control to the release.
 Power it with FE and apply unequal redstone strengths to opposite limit faces;
@@ -824,6 +833,8 @@ value-box appearance and feedback sounds remain client checks.
 
 ## Lootr 1.25.42.124 (#36; pending graphical client)
 
+- As an operator, run `/lootr cclear <player>` while that player holds a stack on the cursor in a private chest. Confirm the old screen closes, the cursor stack returns once, and reopening both cleared chests yields fresh claims while another player's stored inventory remains unchanged. The two-shard protocol scenario verifies cursor return and restart; inspect actual screen closure and cursor correction in the official client.
+
 - Repeat the private chest slot throw and outside-window cursor throw using two survival clients and two separately marked items. Verify the actual stack names, cursor correction, dropped item model, pickup and empty private view of the second player. The Lootr-specific protocol regression covers both injected crash boundaries and exact counts/components across a second player's pickup and restart; graphical behavior still needs an official client.
 
 - With three Java 26.3 clients connected to the same private chest, have each open it, take a different stack and deposit a named item. Each view must show only its owner's changes. Close and reopen, then restart and repeat. Compare the released unopened/opened chest models, open/close animation and sound, cursor corrections, shift-click and tooltip components. The protocol scenarios cover three independent claims, successive clicks, replacement and reload with a held cursor, and orderly restart conservation.
@@ -899,3 +910,14 @@ value-box appearance and feedback sounds remain client checks.
 
 - With a stock Java 26.3 client, compare the idle/reset compass needle to a vanilla compass, select a biome or structure, and check that the found compass points to its actual location. Restart and change dimensions; the tracker retains the original dimension and the dialog must not advertise a same-coordinate target in the new world. Verify the resource pack models and needle animation, dialog pagination, group navigation, and result messages. Protocol scenarios validate target, component presence/absence, menu tokens and restart.
 - Set Nature's per-biome cost to three levels and Explorer's group and member costs to two and one/three levels. Verify the displayed cost, insufficient-funds refusal, XP debit once per accepted search, creative exemption, wear only on success, and a fresh stack after repair. The paid-search bot fixtures passed across restart. Graphical durability remains unimplemented; permission-checked teleport and global registry metadata remain outstanding.
+
+## CEI printer (issue #69; pending manual execution)
+
+- With Fabric 2.5.4 assets, place a printer facing each horizontal direction over a depot, click a named name tag in the front ghost slot (should retain the original), feed an iron ingot, and compare tank rendering, print head timing, sound and label. Supply 9 mB ordinary XP, then refill to 21 mB; expect exactly one renamed ingot and 11 mB remaining across restart. The headless scenario verifies name, template, fluid and restart; client appearance and other printing modes are pending.
+
+## Generic food, block-item defaults and stuck movement (#266)
+
+- [ ] Load the host-food-defaults-stuck fixture in a test world and join Java 26.3. Place its fuel block, right-click with full hunger, and expect no change. Deplete hunger and right-click once with an empty hand; expect three food points, 1.8 saturation points (clamped to the new food level), a single cake-slice statistic, and the health/hunger HUD to update immediately. Reconnect and check the saved values. The fixture intentionally does not advance a block's bites; the consuming mod owns that logic.
+- [ ] Give yourself the fixture fuel block and a plain fixture block. Place each and give yourself another fuel block, then insert the fuel block into a furnace with raw iron. Expect the fuel block to burn for 57,600 ticks, the plain block and ordinary paper to remain non-fuel, and both block-item identities/models to remain correct. Restart during burning; expect the remaining burn time to resume.
+- [ ] Run the fixture movement command beside the probe pig in its clear test volume. Expect the native move to scale once by the specified X/Y/Z vector and a second move to be unscaled. When W1 integrates the host API with the actual wire block, walk into and out of it in survival and compare client movement, damage, fall reset and creative-flight immunity with the original release. Native server movement validation alone does not establish player-side client prediction or rendering parity.
+\n
