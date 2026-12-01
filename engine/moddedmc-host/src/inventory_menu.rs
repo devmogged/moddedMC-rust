@@ -648,7 +648,7 @@ fn persist_player_only(
     checkpoint: Option<&crate::menu_checkpoint::Pending>,
 ) -> bool {
     let Some(checkpoint) = checkpoint else {
-        return true;
+        return !player.requires_durable_menu_checkpoint();
     };
     if !crate::saved_data::commit_menu(world, checkpoint, None) {
         return false;
