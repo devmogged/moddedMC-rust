@@ -372,8 +372,14 @@ port does not yet implement general fluid automation and container integration,
 full 3×3 native graphics and advanced filter variants,
 direct cursor-based Grid insertion gestures (the stock deposit selector is supported),
 full charging-machine integration, complete security enforcement,
-interdimensional network bridges, disk interfaces, the Constructor,
+interdimensional network bridges, automatic Disk Interface transfers, the Constructor,
 Destructor fluid pickup, fuzzy ore normalization or multi-disk transactions.
+The Disk Interface draft uses three input and three output cartridge slots,
+with exact item components, paid upgrades, persistent item ghost filters,
+redstone, fuzzy matching and direction settings. Configuration Cards copy
+settings without copying cartridges. Automatic resource transfers and
+completion into output slots require the atomic multi-block host operation
+in #541; survival held installation needs the #273 host regression fixed.
 Fluid Storage Disks and Blocks use the released 64B, 256B, 1024B, 4096B
 and creative tiers. The eight drive slots are shared with item disks, but
 their quantities, capacities and resource identities are separate. Native

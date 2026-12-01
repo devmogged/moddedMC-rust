@@ -12,6 +12,7 @@ pub enum Role {
     Controller,
     Cable,
     Drive,
+    DiskInterface,
     Storage,
     Grid,
     CraftingGrid,
@@ -45,7 +46,8 @@ impl Node {
             | Role::Cable
             | Role::Storage
             | Role::NetworkReceiver
-            | Role::NetworkTransmitter => true,
+            | Role::NetworkTransmitter
+            | Role::DiskInterface => true,
             Role::Wireless => side == self.face,
             Role::Detector => side != (self.face ^ 1),
             Role::SecurityManager => side != 1,
@@ -72,6 +74,7 @@ pub fn placement_face(role: Role, support: u8, yaw: f32, pitch: f32) -> Option<u
             [2, 5, 3, 4][((yaw / 90.0 + 0.5).floor() as i32).rem_euclid(4) as usize]
         }
         Role::Drive
+        | Role::DiskInterface
         | Role::Grid
         | Role::CraftingGrid
         | Role::PatternGrid

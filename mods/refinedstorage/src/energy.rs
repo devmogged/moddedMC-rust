@@ -27,7 +27,7 @@ static CONTROLLERS: LazyLock<Mutex<HashMap<String, HashSet<Pos>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// Keys and defaults from the released Fabric ConfigImpl and DefaultEnergyUsage.
-const COSTS: [(&str, &str, i64); 39] = [
+const COSTS: [(&str, &str, i64); 41] = [
     ("cable", "energyUsage", 0),
     ("importer", "energyUsage", 2),
     ("exporter", "energyUsage", 2),
@@ -67,6 +67,8 @@ const COSTS: [(&str, &str, i64); 39] = [
     ("networkReceiver", "energyUsage", 8),
     ("networkTransmitter", "energyUsage", 32),
     ("storageMonitor", "energyUsage", 4),
+    ("diskInterface", "energyUsage", 6),
+    ("diskInterface", "energyUsagePerDisk", 4),
 ];
 
 struct Usage {
@@ -156,6 +158,16 @@ impl Usage {
                 }
                 let disks = disk::load(world, pos)?.disks.iter().flatten().count() as i64;
                 c[8].saturating_add(c[9].saturating_mul(disks))
+            }
+            Role::DiskInterface => {
+                let interface = settings::load::<crate::disk_interface::Interface>(world, pos)?;
+                if !interface.policy.enabled(world.has_neighbor_signal(pos)) {
+                    return None;
+                }
+                let disks = interface.disks.iter().flatten().count() as i64;
+                c[39]
+                    .saturating_add(c[40].saturating_mul(disks))
+                    .saturating_add(self.upgrade_cost(&interface.policy.upgrades))
             }
             Role::Destructor => {
                 let config = destructor::load(world, pos)?;

@@ -1,0 +1,61 @@
+# The staged-hand host regression is independent of this settings/restart
+# scenario. Seed a cartridge to check exact ejection, ghost filters and mode.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1021 100 1021 1031 105 1030 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1031 99 1030 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+await Changed the block
+cmd setblock 1025 100 1026 refinedstorage:disk_interface
+await Changed the block
+cmd data merge block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,disks:[{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{w8_disk:42}}},{},{},{},{},{}]}}
+await Modified block data
+cmd item replace entity tester hotbar.1 with minecraft:diamond_sword[minecraft:damage=3] 1
+await Replaced a slot on tester
+bot hotbar 8
+bot use 1025 100 1026
+wait 0.5
+bot expect slot 0 minecraft:music_disc_13 1
+bot inventory-click 82 left
+wait 0.3
+bot expect cursor minecraft:diamond_sword 1
+bot inventory-click 16 left
+wait 0.3
+bot expect cursor minecraft:diamond_sword 1
+bot inventory-click 82 left
+wait 0.5
+bot expect cursor minecraft:air 0
+bot expect slot 16 minecraft:diamond_sword 1
+bot inventory-click 53 left
+wait 0.5
+bot inventory-close
+await-cmd 5 following block data: 1b$ && data get block 1025 100 1026 refinedstorage_disk_interface.extract
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+bot hotbar 8
+bot use 1025 100 1026
+wait 0.5
+bot expect slot 0 minecraft:music_disc_13 1
+bot expect slot 16 minecraft:diamond_sword 1
+bot inventory-click 0 left
+wait 0.5
+bot expect slot 0 minecraft:air 0
+bot inventory-close
+await-cmd 5 following entity data: 42$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".w8_disk
+bot quit
+stop

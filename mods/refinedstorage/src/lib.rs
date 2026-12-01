@@ -9,6 +9,7 @@ mod craft;
 mod destructor;
 mod detector;
 mod disk;
+mod disk_interface;
 mod energy;
 mod fluid_storage;
 mod grid_preferences;
@@ -1246,6 +1247,12 @@ fn show_view(
             title
         }
         Role::NetworkReceiver => return false,
+        Role::DiskInterface => {
+            let Some(title) = disk_interface::render(world, site, &mut slots, &mut controls) else {
+                return false;
+            };
+            title
+        }
         Role::Drive => {
             let Some(storage) = disk::load(world, site) else {
                 return false;
@@ -2266,6 +2273,7 @@ fn show_view(
                         | Role::External
                         | Role::Detector
                         | Role::StorageMonitor
+                        | Role::DiskInterface
                 ) && (REMOVE_FILTER..REMOVE_FILTER + transfer::FILTER_SLOTS as u64)
                     .contains(&control.tag))
         })
@@ -2320,6 +2328,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         Role::SecurityManager => security_manager::use_block(api, ctx, &player, held.as_ref()),
         Role::NetworkTransmitter => bridge::use_block(api, ctx, &player, held.as_ref()),
         Role::NetworkReceiver => BlockUseResult::Pass,
+        Role::DiskInterface => disk_interface::use_block(api, ctx, &player, held.as_ref()),
         Role::Drive => {
             if let Some(item) = held {
                 if disk::Tier::from_item(&item.id).is_some() {
@@ -2974,6 +2983,7 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
     if !matches!(
         role,
         Role::Drive
+            | Role::DiskInterface
             | Role::Storage
             | Role::Autocrafter
             | Role::CraftingGrid
@@ -2996,6 +3006,10 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
     }
     if role == Role::NetworkTransmitter {
         bridge::drop_card(api, ctx);
+        return;
+    }
+    if role == Role::DiskInterface {
+        disk_interface::drop_contents(api, ctx);
         return;
     }
     if role == Role::CraftingGrid {
@@ -3466,6 +3480,11 @@ fn action(ctx: Action<'_>) {
             }
         }
         Role::NetworkReceiver => {}
+        Role::DiskInterface => {
+            if disk_interface::menu_action(api, &ctx, session.site) {
+                let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
+            }
+        }
         Role::SecurityManager => {
             if security_manager::menu_action(api, &ctx, session.site) {
                 let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
