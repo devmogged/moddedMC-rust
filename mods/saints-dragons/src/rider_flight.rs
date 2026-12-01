@@ -126,6 +126,8 @@ struct Session {
     airborne: bool,
     takeoff_until: u64,
     last_landing: Option<u64>,
+    landing_lock_until: u64,
+    airborne_ticks: u32,
 }
 
 static SESSIONS: Mutex<Option<HashMap<i32, Session>>> = Mutex::new(None);
@@ -228,6 +230,19 @@ pub(crate) fn motion(
         session.airborne = false;
         session.last_landing = Some(now);
         session.throttle = Throttle::default();
+        if session.airborne_ticks >= 2 && current[1] <= 0.15 {
+            // Species onRiderLanded callbacks lock controls during touchdown.
+            session.landing_lock_until = now
+                + match kind {
+                    "saintsdragons:raevyx" => 30,
+                    "saintsdragons:ignivorus" => 13,
+                    _ => 34,
+                };
+        }
+        session.airborne_ticks = 0;
+    }
+    if now < session.landing_lock_until {
+        return Some([0.0, current[1].min(0.0), 0.0]);
     }
     if !session.airborne {
         if input.up
@@ -244,6 +259,11 @@ pub(crate) fn motion(
         } else {
             return None;
         }
+    }
+    if !input.grounded {
+        session.airborne_ticks = session.airborne_ticks.saturating_add(1);
+    } else {
+        session.airborne_ticks = 0;
     }
     let takeoff =
         (now < session.takeoff_until && (!requires_up || input.up)).then_some((boost, minimum));
@@ -327,7 +347,7 @@ fn biased_pitch(mouse: f64, forward: f64, up: bool, down: bool) -> f64 {
 mod tests {
     use super::*;
     #[test]
-    fn takeoff_boost_survives_release_and_landing_blocks_raevyx_for_five_ticks() {
+    fn takeoff_boost_survives_release_and_touchdown_locks_raevyx_for_thirty_ticks() {
         let kind = "saintsdragons:raevyx";
         let tick = |now, grounded, up, clear| {
             motion(
@@ -355,10 +375,10 @@ mod tests {
             assert_eq!(tick(now, false, false, false).unwrap()[1], 1.2);
         }
         assert_eq!(tick(31, false, false, false).unwrap()[1], 0.0);
-        for now in 32..37 {
-            assert!(tick(now, true, true, true).is_none());
+        for now in 32..62 {
+            assert_eq!(tick(now, true, true, true), Some([0.0; 3]));
         }
-        assert!(tick(37, true, true, true).is_some());
+        assert!(tick(62, true, true, true).unwrap()[1] > 0.0);
         forget(-101);
     }
     #[test]
