@@ -6,6 +6,7 @@ mod audio;
 mod cart_inventory;
 mod config;
 mod physics;
+mod vehicle_interactions;
 
 use std::{
     collections::BTreeMap,
@@ -30,7 +31,7 @@ use moddedmc_api::{
     inventory_menu::{self, Managed, MenuKind},
     items::{self, Item, Items},
     mobs::{self, Mobs, MobsExtension},
-    native_entity::{self, ActorKind, Actors, Event, Phase, Spawn},
+    native_entity::{self, ActorKind, Actors, Event, Phase, Spawn, Transactions},
     saved_data::{self, Key, SavedData},
     stacks::{self, ItemStacks},
 };
@@ -68,6 +69,7 @@ struct Apis {
     mobs: Mobs,
     entities: Entities,
     actors: Actors,
+    actor_transactions: Transactions,
     displays: BlockDisplays,
     saved: SavedData,
     stacks: ItemStacks,
@@ -130,6 +132,7 @@ impl Mod for SiegeWeapons {
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::ItemUse)?;
+        interaction.require_extension(InteractionExtension::ActorUse)?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
         mobs.require_extension(MobsExtension::ControlledProjectiles)?;
@@ -160,6 +163,7 @@ impl Mod for SiegeWeapons {
             mobs,
             entities,
             actors,
+            actor_transactions: native_entity::require_transactions()?,
             displays,
             saved,
             stacks: stacks::require()?,
@@ -171,6 +175,8 @@ impl Mod for SiegeWeapons {
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let apis = *APIS.get().ok_or(RegistrationError::InvalidDefinition)?;
         let actor_kind = apis.actors.register(registry, on_actor)?;
+        apis.interaction
+            .on_use_actor(registry, vehicle_interactions::use_vehicle)?;
         let machine_index = apis.saved.register(registry, MACHINE_INDEX_KEY)?;
         let cart_inventory_key = apis.saved.register(registry, "cart_inventories")?;
         let cart_menu = apis.cart_menus.register(

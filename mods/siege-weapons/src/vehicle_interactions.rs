@@ -1,0 +1,205 @@
+//! Exact-target held-stack interactions with live actor/slot compare-and-swap.
+use super::*;
+use fastnbt::Value;
+use moddedmc_api::{
+    interaction::UseMob, native_entity::PayloadEdit, player_transactions::SlotEdit,
+};
+
+fn ammunition(item: &str) -> Option<Ammunition> {
+    match item {
+        "minecraft:cobblestone" | COBBLE_SHOT => Some(Ammunition::Cobble),
+        COBBLE_CLUSTER => Some(Ammunition::Cluster),
+        FIRE_POT => Some(Ammunition::FirePot),
+        EXPLOSION_POT => Some(Ammunition::ExplosivePot),
+        BALLISTA_BOLT => Some(Ammunition::BallistaBolt),
+        _ => None,
+    }
+}
+
+fn debit_one(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut tag: BTreeMap<String, Value> = fastnbt::from_bytes(bytes).ok()?;
+    match tag.get_mut("count")? {
+        Value::Int(1) => Some(Vec::new()),
+        Value::Int(count) if *count > 1 => {
+            *count -= 1;
+            fastnbt::to_bytes(&tag).ok()
+        }
+        _ => None,
+    }
+}
+
+pub(super) fn use_vehicle(ctx: &mut UseMob<'_>) -> UseResult {
+    let (Some(runtime), Some(player), Some(actor)) = (RUNTIME.get().copied(), ctx.player, ctx.mob)
+    else {
+        return UseResult::Pass;
+    };
+    // The release checks the selected main-hand item even when an offhand
+    // interaction packet arrives. Let an empty/offhand click follow mounting.
+    if !ctx.main_hand {
+        return UseResult::Pass;
+    }
+    let Some(slot) = player.player_selected_slot().filter(|slot| *slot < 9) else {
+        return UseResult::Pass;
+    };
+    let Some(item) = player.player_inventory_item(slot) else {
+        return UseResult::Pass;
+    };
+    let ammo = ammunition(&item);
+    let repair = item == "minecraft:iron_nugget" || item == REPAIR_KIT;
+    if ammo.is_none() && !repair {
+        return UseResult::Pass;
+    }
+    let (Some(held), Some(expected), Some(uuid), Some(view)) = (
+        ctx.stack.read(),
+        runtime.apis.actors.data(actor),
+        runtime.apis.mobs.uuid(actor),
+        actor.view(),
+    ) else {
+        return UseResult::Fail;
+    };
+    let Ok(mut data) = serde_json::from_slice::<ActorData>(&expected) else {
+        return UseResult::Pass;
+    };
+    let key = uuid_key(&uuid);
+    if let ActorData::Machine(machine) = &mut data
+        && let Some(record) = cache_get(&key)
+        && record.machine.revision > machine.revision
+    {
+        *machine = record.machine;
+    }
+    let mut plank = None;
+    if item == "minecraft:iron_nugget" {
+        plank = (0..=40)
+            .filter(|&i| i != slot && !(36..40).contains(&i))
+            .find_map(|i| {
+                let stack = player.player_inventory_stack(i)?;
+                (runtime.apis.stacks.in_tag(&stack, "minecraft:planks") == Some(true))
+                    .then_some((i, stack))
+            });
+        if plank.is_none() {
+            return UseResult::Pass;
+        }
+    }
+    let mut loaded = None;
+    let changed = match &mut data {
+        ActorData::Machine(machine) if machine.validate() => {
+            if let Some(ammo) = ammo {
+                if machine.load_ammunition(ammo) {
+                    loaded = Some(machine.kind());
+                    true
+                } else {
+                    false
+                }
+            } else {
+                let amount = (machine.max_health() * 0.05) as u32 + rand::random_range(0..5);
+                machine.repair(amount) > 0
+            }
+        }
+        ActorData::Cart(cart) if repair => {
+            let amount = (cart.max_health() * 0.05) as u32 + rand::random_range(0..5);
+            cart.repair(amount)
+        }
+        _ => false,
+    };
+    if !changed {
+        return UseResult::Pass;
+    }
+    let Some(replacement) = encode_actor(&data) else {
+        return UseResult::Fail;
+    };
+    // The source consumes ammunition even for creative players, while repair
+    // exempts creative players from both debits.
+    let mut owned = Vec::new();
+    if !repair || !ctx.creative {
+        let Some(after) = debit_one(&held) else {
+            return UseResult::Fail;
+        };
+        owned.push((slot, held, after));
+        if let Some((slot, before)) = plank {
+            let Some(after) = debit_one(&before) else {
+                return UseResult::Fail;
+            };
+            owned.push((slot, before, after));
+        }
+    }
+    let edits: Vec<_> = owned
+        .iter()
+        .map(|(slot, before, after)| SlotEdit {
+            slot: *slot,
+            expected: before,
+            replacement: after,
+        })
+        .collect();
+    if !runtime.apis.actor_transactions.compare(
+        ctx.world,
+        actor,
+        uuid,
+        (!edits.is_empty()).then_some(player),
+        &edits,
+        Some(PayloadEdit {
+            expected: &expected,
+            replacement: &replacement,
+        }),
+        &[],
+    ) {
+        return UseResult::Fail;
+    }
+    if let ActorData::Machine(machine) = data {
+        cache_insert(
+            key,
+            MachineRecord {
+                dimension: ctx
+                    .world
+                    .dimension_id()
+                    .unwrap_or("minecraft:overworld")
+                    .to_owned(),
+                position: view.position,
+                machine,
+            },
+        );
+        if !persist_cache(runtime, ctx.world) {
+            moddedmc_api::warn("siegeweapons: failed to refresh weapon index after interaction");
+        }
+    }
+    if let Some(kind) = loaded {
+        let (sound, volume) = audio::loaded(kind);
+        play_sound(runtime, ctx.world, view.position, sound, volume);
+    }
+    UseResult::Consume
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vanilla_cobblestone_is_catapult_ammunition() {
+        assert_eq!(
+            ammunition("minecraft:cobblestone"),
+            Some(Ammunition::Cobble)
+        );
+        assert_eq!(ammunition("minecraft:stone"), None);
+        assert_eq!(ammunition(BALLISTA_BOLT), Some(Ammunition::BallistaBolt));
+    }
+
+    #[test]
+    fn debit_preserves_component_payload_and_clears_last_item() {
+        let mut tag = BTreeMap::from([
+            (
+                "id".to_owned(),
+                Value::String("minecraft:oak_planks".to_owned()),
+            ),
+            ("count".to_owned(), Value::Int(2)),
+            ("components".to_owned(), Value::Compound(Default::default())),
+        ]);
+        let bytes = fastnbt::to_bytes(&tag).unwrap();
+        let reduced = debit_one(&bytes).unwrap();
+        tag.insert("count".to_owned(), Value::Int(1));
+        assert_eq!(
+            fastnbt::from_bytes::<BTreeMap<String, Value>>(&reduced).unwrap(),
+            tag
+        );
+        assert!(debit_one(&reduced).unwrap().is_empty());
+        assert!(debit_one(&[]).is_none());
+    }
+}

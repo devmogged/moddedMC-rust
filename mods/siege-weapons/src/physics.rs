@@ -156,6 +156,16 @@ impl Cart {
         [-radians.sin() * distance, 0.0, radians.cos() * distance]
     }
 
+    pub fn repair(&mut self, amount: u32) -> bool {
+        if !self.validate() || self.health <= 0.0 || amount == 0 || self.health >= self.max_health()
+        {
+            return false;
+        }
+        self.health = (self.health + amount as f32).min(self.max_health());
+        self.revision = self.revision.saturating_add(1);
+        true
+    }
+
     // The cart damage transition is exercised independently until the live hook is wired.
     #[cfg(test)]
     pub fn damage(&mut self, amount: f32) -> bool {
