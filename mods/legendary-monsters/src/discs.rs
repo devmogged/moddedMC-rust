@@ -17,7 +17,7 @@ struct Disc {
 
 // Source: ModItems.java, ModSounds.java, jukebox_song/*.json and en_us.json
 // in the 2026-10-23 release. The records are epic, nonstacking items with
-// comparator strength 15; the descriptions are the original English strings.
+// comparator strength 15; descriptions use the original translation keys.
 const DISCS: &[Disc] = &[
     Disc {
         item: "music_disc_advance",

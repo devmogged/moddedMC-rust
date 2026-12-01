@@ -183,10 +183,10 @@ def verify(jar_path: Path, java_path: Path | None) -> None:
         discs_code,
     )
     assert {name: (sound, float(seconds), description) for name, sound, seconds, description in discs} == {
-        "music_disc_advance": ("cloud_golem_music", 176.0, "Light Canvas - Advance"),
-        "music_disc_obliterator": ("obliterator_mono", 105.0, "Ubjuara0 - Obliterator"),
-        "music_disc_possessed_paladin": ("possessed_paladin_mono", 121.0, "Makai Symphony - Collapsing Kingdom"),
-    }, "music disc IDs, source sounds, lengths or English descriptions differ"
+        "music_disc_advance": ("cloud_golem_music", 176.0, f"item.{NAMESPACE}.music_disc_advance.desc"),
+        "music_disc_obliterator": ("obliterator_mono", 105.0, f"item.{NAMESPACE}.music_disc_obliterator.desc"),
+        "music_disc_possessed_paladin": ("possessed_paladin_mono", 121.0, f"item.{NAMESPACE}.music_disc_possessed_paladin.desc"),
+    }, "music disc IDs, source sounds, lengths or translation keys differ"
     names = (
         [part[0] for part in registrations] + [part[0] for part in flavored]
         + ["infected_chorus_fruit"] + [egg[0] for egg in eggs]
@@ -260,8 +260,12 @@ def verify(jar_path: Path, java_path: Path | None) -> None:
             path = f"data/{NAMESPACE}/jukebox_song/{song}.json"
             actual = json.loads((MOD / "resources" / path).read_text(encoding="utf-8"))
             expected = json.loads(original.read(path))
+            # 26.3's inline jukebox component and registry matcher require a
+            # direct sound-event holder. Preserve the same original sound ID.
+            assert expected["sound_event"] == f"{NAMESPACE}:{song}"
+            expected["sound_event"] = {"sound_id": expected["sound_event"]}
             assert actual == expected, f"source jukebox-song metadata drift: {song}"
-            assert actual["sound_event"] == f"{NAMESPACE}:{song}"
+            assert actual["sound_event"] == {"sound_id": f"{NAMESPACE}:{song}"}
             assert actual["length_in_seconds"] == duration
             assert actual["comparator_output"] == 15
             assert actual["description"]["translate"] == f"item.{NAMESPACE}.{disc_name}.desc"

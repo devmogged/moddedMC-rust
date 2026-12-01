@@ -73,7 +73,7 @@ items and armor stands), nearest-first, to the player's location. It emits
 players. The original's offhand wear cannot be implemented without a used
 hand identifier and durable stack damage in generic `UseItem`.
 `discs.rs`: three 2.2.4 Epic nonstacking records with original song durations,
-English descriptions and comparator signal 15; only rights-cleared original
+translation keys and comparator signal 15; only rights-cleared original
 assets can supply the recorded audio. `wilds.rs` now emits the source
 `chorusling_attack` cue on swing animation boundaries to stock clients.
 `wandering_eye.rs`: additional native Space Station species with sourced
@@ -217,10 +217,10 @@ execution remains pending.
   blocking proxy; this cannot distinguish a blocked hit from other rejected
   damage. Bomber's curse and Haunted Knight's area sweep also need the explicit
   blocking predicate.
-- Add a generic incoming-damage modifier and per-mob health/damage multiplier
-  config. Flameborn Guard scales ordinary incoming damage by0.75 and uses the
+- Add per-mob health/damage multiplier config. Flameborn Guard scales ordinary
+  incoming damage by 0.75 through the existing generic modifier and uses the
   `FlamebornGuardDamageMutliplier` and `FlamebornGuardHealthMultiplier`
-  settings; the current hurt callback can only cancel a hit. Add
+  settings in the release, which are not yet configurable here. Add
   `Player::disable_shield(30)` for its source sweep and preserve the source
   spawn-egg tint pair (0x161616/4354919).
 - Expose `World::difficulty() -> Difficulty`. Chorusling's player-only
@@ -412,7 +412,22 @@ affecting the other across full world restart.
 
 Use the repository's existing `scripts/scenario.ps1` command format:
 `powershell -NoProfile -File scripts/scenario.ps1 -Scenario <scenario> -RunDir <fresh-distinct-dir> -Port <free-port> -Fresh`.
-The scenarios have **not** been run on the newly assembled host/package yet.
+W9's December 1 runtime checkpoint: the full workspace `scripts/check.ps1`
+gate printed `check: passed` on `1a03a499`. The subsequent debug package
+(569372 bytes, SHA-256
+`C2B9533781C16775C2FE91BF8E041886A3D91DA50259071540C4FDAF41C43C63`)
+was exercised with shared server `10ad761367ca`, seed 20261126, port 25720.
+`run/w9-legendary-discs-freshpack-v4/scenario.log` confirms survival consumption,
+all three exact record IDs, comparator output 15, and restart/ejection.
+`run/w9-legendary-guard-scaling-v4/scenario.log` confirms fall/projectile immunity,
+12-damage sweep, block teleport, restart state, original loot and the exact
+60-to-54 HP result for an 8-damage magic hit. Both scenarios exited 0.
+The release artifact audit and native-registry check also passed. The earlier
+disc failures used a stale archive whose sound event was a string instead of
+the required inline holder; rebuilding and checking the archive resolved it.
+The first rebuilt run exposed a startup-order-only assertion, removed in
+favor of the exact per-record insertion checks. These results establish the
+covered server interactions, not graphical-client or full-release parity.
 The two natural-spawn samples are stochastic (40–120 second windows); an
 isolated empty sample requires a second run and world evidence before
 declaring a source-rule failure. The optional `find x y z radius` command

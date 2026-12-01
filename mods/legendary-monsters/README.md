@@ -57,11 +57,13 @@ expose which hand triggered the callback; mainhand behavior is implemented.
 The original `music_disc_advance`, `music_disc_obliterator` and
 `music_disc_possessed_paladin` are registered as nonstacking Epic jukebox
 records. Each uses the original 176-, 105- or 121-second song, comparator
-signal **15**, and source English description. The source datapack song
-definitions are preserved under `resources/data/legendary_monsters/jukebox_song`;
+signal **15**, and source translation key. The source datapack song
+definitions are adapted to 26.3's direct sound-event holder under
+`resources/data/legendary_monsters/jukebox_song`;
 licensed sound files must be supplied from the original mod archive. The
 `legendary-monsters-discs.txt` scenario exercises all three records and
-jukebox state after a full server restart; live runtime validation is pending.
+jukebox state after a full server restart; all checks passed in W9's
+`w9-legendary-discs-freshpack-v4` run.
 
 Two source-matched Enderitium recipes and two additive vanilla item tags
 are packaged as data. The shapeless ingot-to-gems recipe was executed through a
@@ -481,13 +483,13 @@ storing entity IDs. The exact one-roll 1–7 Enderitium Gem loot table and origi
 spawn egg are registered. Dedicated gameplay and egg scenarios are prepared
 for the exclusive runtime gate.
 
-The current ABI exposes motion but not vanilla `fallDistance`, so the saved
-fall accumulator sums downward velocity as a bounded approximation. The native
-target selector also lacks a line-of-sight query; the host parity gate records
-both limits.
+The current ABI exposes vanilla `fallDistance`; the guard reads it directly
+for its escape check. The saved legacy accumulator is cleared on tick. The
+native target selector still lacks a line-of-sight query.
 
-The host still needs incoming-damage scaling and per-mob health/damage
-configuration for the source 0.75 damage reduction and multiplier settings,
+Incoming damage is scaled by 0.75 through the host modifier, with an exact
+8-to-6 magic damage regression. The host still needs per-mob health/damage
+configuration for the source multiplier settings,
 the 30-tick player shield disable, original two-color egg tint, custom 1x3
 collision dimensions, source teleport particles/game event/camera shake and
 the 60-tick Enderman-sound death animation. The carrier supplies fire immunity
@@ -524,7 +526,8 @@ populations. Existing omitted-radius calls keep their old local 12-block
 search. `legendary-monsters-natural-{bomber,chorusling}.txt` stage a flat
 source-biome arena, observe native identity after weighted spawning, restart,
 then replace the biome or required floor to prove the negative placement rule.
-These probabilistic scenarios have been authored and are pending live runs.
+These probabilistic scenarios have been exercised in live positive, restart
+and negative-control runs; see the integration record for scope and limits.
 
 Remaining work includes custom weapon actions, other item metadata, remaining food,
 shields, other spawn eggs, additional blocks, the other living entities,

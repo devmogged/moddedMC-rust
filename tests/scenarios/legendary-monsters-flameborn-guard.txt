@@ -65,6 +65,12 @@ reject id: "minecraft:bone"
 cmd execute positioned 1044 101 1021 run data get entity @e[type=minecraft:item,distance=..12,nbt={Item:{id:"minecraft:coal"}},limit=1] Item
 wait 0.5
 reject id: "minecraft:coal"
+# A fresh untargeted guard cannot enter its blocking animation. Magic bypasses
+# armor, so the released 0.75 multiplier must turn 8 damage into exactly 6.
+cmd legendary flameborn-guard spawn 1044 101 1021
+await 3 Flameborn Guard spawned: id=[0-9]+, kind=legendary_monsters:flameborn_guard
+cmd damage @e[type=minecraft:wither_skeleton,x=1044.5,y=101,z=1021.5,distance=..3,sort=nearest,limit=1] 8 minecraft:magic
+await-cmd 8 Flameborn Guard found 1: id=[0-9]+ health=54.0/60.0 && legendary flameborn-guard find 1044 101 1021
 reject (?i)panic|panicked|\[bot\] error:|Unknown item
 bot quit
 stop
