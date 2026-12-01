@@ -99,8 +99,8 @@ member ID. Infinite-material players are exempt. Damage increments only
 on success, not cancellation or failure, and a broken compass remains an
 item to repair. Sneak reset clears search state but not damage.
 
-Implement XP charging as a transaction with exact-stack CAS acceptance
-and sufficient-level validation. The native mod now implements
+XP charging is implemented via the #51 exact-stack CAS and level-debit
+transaction, with sufficient-level validation. The native mod implements
 successful-search wear as custom MCc3 state written atomically with the
 result and tracker through the existing CAS. It queries the existing
 player-mode interface at completion; creative players consume no wear.
@@ -119,9 +119,9 @@ group exhaustion, search interruption, cancellation, and world transfer
 do not consume wear. Stock-grid repair produces a fresh blank compass.
 See the scenario evidence for the full restart and creative-mode checks.
 The current default (zero cost and no durability) remains unchanged;
-positive XP settings reject startup with a precise error.
+positive XP settings reject startup only on hosts without the debit extension.
 
-Paid-search acceptance after the shared transaction interface is available:
+Paid-search acceptance (verified on the upgraded host, see scenario evidence):
 
 - Start a three-level Nature search with only two levels. It must neither
   replace the held stack nor debit XP nor enqueue a worker. Retry with

@@ -127,12 +127,14 @@ dialog and on successful search. It does not yet project a graphical
 vanilla durability bar; the original mod uses its own custom damage
 component rather than vanilla tool breakage.
 
-XP charging and permission-checked teleport still need generic host
-capabilities. Explicit disabled settings above (including valid per-target
-`"pattern,0"` XP overrides) are accepted to aid migration from the Java
-General config. A request to enable teleport or charge XP rejects
-registration with a field-specific error rather than silently dropping
-a gameplay cost. The parsed XP policy uses declaration order for
+XP charging uses the shared exact-stack and XP-level transaction introduced
+by #51. Costs accept 0–3 levels, including explicit zero-cost overrides.
+A search charges at admission, even when the search later fails; creative
+players are exempt and navigation/reset are free. Insufficient levels or
+stale stack identity leave the original stack, tracker, XP and wear unchanged.
+Positive costs reject registration only if the host lacks the debit extension.
+Permission-checked teleport remains unsupported and enabling it rejects
+registration with a field-specific error. The parsed XP policy uses declaration order for
 overlapping distinct globs and the last value for repeated identical
 patterns; Java's HashMap iteration order is unspecified.
 The upstream `allowTeleport` default is true; the native default remains
