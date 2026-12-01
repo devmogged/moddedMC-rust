@@ -1,5 +1,6 @@
 //! Default-rate heat transport and thermal machines from the published 1.2.0 release.
 use crate::machines::{FACES, face_axis, look_face, orientation, preferred, relative};
+use crate::stirling_visual::Flywheel;
 use crate::thermal_model::{self, PumpState};
 use fastnbt::Value;
 use moddedmc_api::{
@@ -221,6 +222,7 @@ pub fn wrench(content: Content, world: World<'_>, pos: Pos, face: u8) -> Option<
         .then_some(true)
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    crate::stirling_visual::require()?;
     let _ = KINETICS.set(create_kinetics::require()?);
     let _ = HEAT_SOURCES.set(create_heat::require()?);
     let _ = BOILER_HEAT.set(create_heat::require_boiler_heat()?);
@@ -1163,6 +1165,7 @@ struct Loaded {
     age: u8,
     drive: Option<Drive>,
     restore: bool,
+    flywheel: Flywheel,
 }
 type WorldHeat = BTreeMap<(i32, i32, i32), Loaded>;
 static WORLDS: LazyLock<Mutex<HashMap<usize, WorldHeat>>> = LazyLock::new(Mutex::default);
@@ -1385,14 +1388,20 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
             continue;
         }
         if event.reason == content::UNLOADED {
-            if loaded.remove(&k).is_some_and(|l| l.drive.is_some()) {
-                kinetics.unload(world, pos);
+            if let Some(mut old) = loaded.remove(&k) {
+                old.flywheel.clear(world);
+                if old.drive.is_some() {
+                    kinetics.unload(world, pos);
+                }
             }
             continue;
         }
         let Some(me) = Saved::get(content, world, pos) else {
-            if loaded.remove(&k).is_some_and(|l| l.drive.is_some()) {
-                kinetics.remove(world, pos);
+            if let Some(mut old) = loaded.remove(&k) {
+                old.flywheel.clear(world);
+                if old.drive.is_some() {
+                    kinetics.remove(world, pos);
+                }
             }
             continue;
         };
@@ -1421,7 +1430,10 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
         }) {
             continue;
         }
-        let previous = loaded.remove(&k);
+        let mut previous = loaded.remove(&k);
+        if let Some(old) = &mut previous {
+            old.flywheel.clear(world);
+        }
         if previous.as_ref().is_some_and(|l| l.drive.is_some()) {
             kinetics.remove(world, pos);
         }
@@ -1449,11 +1461,18 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
                 },
                 drive: None,
                 restore: event.reason == content::LOADED,
+                flywheel: Flywheel::default(),
             },
         );
     }
     loaded.retain(|&(x, y, z), entry| {
         let pos = Pos { x, y, z };
+        if let Kind::Stirling(axis) = entry.kind {
+            // Visuals run every tick independently of the scheduled thermal
+            // simulation. Events and the scheduled snapshot check own cleanup.
+            let rpm = kinetics.read(world, pos).map_or(0.0, |r| r.rpm);
+            entry.flywheel.tick(world, pos, axis, rpm, time);
+        }
         let phase = if entry.kind.phased() {
             u64::from(entry.phase)
         } else {
@@ -1475,12 +1494,14 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
             return true;
         }
         let Some(me) = Saved::get(content, world, pos) else {
+            entry.flywheel.clear(world);
             if entry.drive.is_some() {
                 kinetics.remove(world, pos);
             }
             return false;
         };
         if me.snapshot.incarnation != entry.incarnation || !entry.kind.same_type(me.kind) {
+            entry.flywheel.clear(world);
             if entry.drive.is_some() {
                 kinetics.remove(world, pos);
             }
@@ -1500,6 +1521,7 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
                 age: 0,
                 drive: None,
                 restore: false,
+                flywheel: Flywheel::default(),
             };
         }
         // Only scheduled thermal ticks deserialize neighboring entities.
