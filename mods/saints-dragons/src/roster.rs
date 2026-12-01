@@ -997,7 +997,6 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         );
     if swarm::damage(name).is_some() {
         if crate::nucleus::clean_up(world, mob) {
-            swarm::forget(mob.id());
             return false;
         }
         swarm::hover(mob, view.motion);

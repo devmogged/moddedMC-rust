@@ -35,18 +35,21 @@ expect following block data: 1b$
 cmd tick sprint 280t
 # tickSpawning starts after 220 ticks and spawns at 10-tick intervals.
 await-cmd 20 1026, 200, 1027 has the following block data: 6b$ && data get block 1026 200 1027 spawned
+cmd execute positioned 1026 200 1027 run tag @e[type=minecraft:spider,nbt={data:{"saintsdragons:nucleus_encounter":{}}},distance=..64,sort=nearest,limit=1] add nucleus_restart_member
+await 10 Added tag
 bot quit
 stop
 start
 botstart tester
 wait 4
 cmd data get block 1026 200 1027 spawned
-wait 0.5
-expect following block data: 6b$
-cmd execute positioned 1026 200 1027 run data get entity @e[type=minecraft:spider,distance=..60,limit=1] DeathLootTable
-wait 0.5
-expect following entity data: "minecraft:empty"
-cmd execute positioned 1026 200 1027 run damage @e[type=minecraft:spider,distance=..60,limit=1] 100 minecraft:generic
+await 10 following block data: 6b$
+# Six linked carriers must rejoin the saved encounter, including the tagged pre-restart member.
+await-cmd 15 ^Test passed\. Count: 6$ && execute positioned 1026 200 1027 if entity @e[nbt={data:{"saintsdragons:nucleus_encounter":{}}},distance=..64]
+cmd data get entity @e[tag=nucleus_restart_member,limit=1] DeathLootTable
+await 10 following entity data: "minecraft:empty"
+cmd damage @e[tag=nucleus_restart_member,limit=1] 100 minecraft:generic
+await 10 Applied 100 damage to Spider
 wait 1.5
 cmd execute positioned 1026 200 1027 unless entity @e[type=minecraft:item,distance=..60]
 wait 0.5
@@ -72,11 +75,9 @@ cmd execute if block 1026 200 1027 saintsdragons:draconian_nucleus
 wait 0.5
 expect Test passed
 cmd data get block 1026 200 1027 wave
-wait 0.5
-expect following block data: 0b$
-cmd execute positioned 1026 200 1027 unless entity @e[type=minecraft:ravager,distance=..60]
-wait 0.5
-expect Test passed
+await 10 following block data: 0b$
+# Cancellation must discard every remaining encounter member, including latchers.
+await-cmd 10 ^Test passed && execute positioned 1026 200 1027 unless entity @e[nbt={data:{"saintsdragons:nucleus_encounter":{}}},distance=..100]
 wait 2.1
 bot use-item main
 wait 0.5

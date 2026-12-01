@@ -475,7 +475,7 @@ fn spawn(world: World<'_>, origin: Pos, number: u8, controller_summoned: bool) -
             if !mob.set_data(ENCOUNTER, &link)
                 || (controller_summoned && !LOOT.get().is_some_and(|loot| loot.suppress(mob)))
             {
-                mob.discard();
+                discard_member(world, mob);
                 return None;
             }
             mobs.make_persistent(mob);
@@ -514,7 +514,18 @@ pub fn clean_up(world: World<'_>, mob: Entity<'_>) -> bool {
         && load(world, pos)
             .members
             .contains(&uuid.map(|byte| byte as i8));
-    !active && mob.discard()
+    !active && discard_member(world, mob)
+}
+
+/// A discarded encounter member never runs the native death callback.
+fn discard_member(world: World<'_>, mob: Entity<'_>) -> bool {
+    let id = mob.id();
+    crate::visuals::discard(world, mob);
+    if !mob.discard() {
+        return false;
+    }
+    swarm::forget(id);
+    true
 }
 
 pub fn defeated(world: World<'_>, mob: Entity<'_>) {
@@ -574,7 +585,7 @@ fn change_encounters(world: World<'_>, player: Entity<'_>, sneaking: bool) -> bo
         }
         for member in data.members.drain(..) {
             if let Some(id) = mobs.by_uuid(world, &member.map(|byte| byte as u8)) {
-                entities.with_entity(world, id, |mob| mob.discard());
+                entities.with_entity(world, id, |mob| discard_member(world, mob));
             }
         }
         stop_display(world, *pos);
