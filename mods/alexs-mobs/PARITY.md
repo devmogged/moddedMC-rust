@@ -126,6 +126,8 @@ Kangaroo owner commands: ordinary non-food owner interaction cycles saved wander
 
 Gorilla foraging: adults without a pending meal seek loaded tagged leaves/bamboo within the source 32-horizontal/3-vertical search, approach at speed 1, look at the target, spend 20 ticks there, break it only when mob griefing is enabled, drop the block item and have the source one-in-30 jungle-leaves banana chance (GorillaAIForageLeaves.java). The search cadence and path choice approximate vanilla MoveToBlockGoal; animated standing and native actor-aware griefing events are pending.
 
+Banana compost/trade: native registration gives banana 65% and peel 100% compost chances and adds the default rare trader offer of two peels for one emerald, one use, one XP and 0.05 price multiplier (AMItemRegistry.java:406–407; ServerEvents.java:322; ItemsForEmeraldsTrade.java:32–46). The source wandering-trader config switch is pending; native hand/hopper/trader validation belongs to the coordinator.
+
 ### am-pack-4 (5 primary creatures)
 
 - Creatures: `hummingbird`, `fly`, `crimson_mosquito`, `cockroach`, `leafcutter_ant`.
