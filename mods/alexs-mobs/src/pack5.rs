@@ -943,6 +943,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
     };
     match mobs.kind(mob) {
         Some(super::pack2::CROCODILE) => super::crocodile::tick(world, mob),
+        Some(super::pack2::BEAR) => super::grizzly::tick(world, mob),
         Some(KOMODO) => {
             if mob.age() == Some(1)
                 && let Ok(goals) = mob_ai::require_goal_control()
@@ -973,6 +974,7 @@ pub(super) fn lifecycle_travel(
     let mobs = mobs::require().ok()?;
     match mobs.kind(mob)? {
         super::pack2::CROCODILE => super::crocodile::travel(mob),
+        super::pack2::BEAR => super::grizzly::travel(mob),
         ANACONDA
             if mobs
                 .state(mob)

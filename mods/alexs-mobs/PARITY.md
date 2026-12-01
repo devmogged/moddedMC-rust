@@ -17,6 +17,8 @@ Scenarios require coordinator runtime validation; carrier visuals do not establi
 
 ## Pack 2 (work in progress)
 
+- Grizzly bear: tagged dropped food pickup and 101-tick meals, honey healing and 700-tick honeyed window, salmon-thrower taming, timed resting/sitting, and standing maul/swipe hit windows. The release uses sitting rather than a separate sleeping goal. Native pet synchronization, held-item rendering, beehive occupants/raid, precise knockback and runtime checks remain open.
+
 - Crocodile: independent tick tracks basking and swim timers, selects tagged prey and players, lunges, attempts a passenger grab, seeks water with prey, applies periodic death-roll damage and places an egg on suitable sand after mating. Carrier navigation/geometry, shield stun, precise animation and hatching remain provisional. Source: EntityCrocodile.java:213–363,455–459,492–509,552–580,636–646,678–759 and AnimalAIFindWater/AnimalAILeaveWater.
 
 - Release IDs, spawn pool weights/group sizes, base attributes, death loot, spawn eggs, item/block tags, crocodile egg states, mimic octopus bucket binding, armor defaults and recipes for crocodile, mimic octopus, grizzly bear, raccoon and crow are staged. The bear dust item dispatches the release sound and cooldown. Crocodile, grizzly and crow damage immunities use the shared native damage veto. Source: the five Entity classes, AMEntityRegistry, AMWorldRegistry, DefaultBiomes, AMItemRegistry, AMArmorMaterial and the release data tables.

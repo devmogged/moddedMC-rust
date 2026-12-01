@@ -582,6 +582,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         .map_err(missing)?
         .bind(reg, BUCKET, OCTOPUS)?;
     super::crocodile::register(reg)?;
+    super::grizzly::register(reg)?;
     interaction::require()
         .map_err(missing)?
         .on_use_mob(reg, CROCODILE, use_mob)
