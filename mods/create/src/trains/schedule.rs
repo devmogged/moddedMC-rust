@@ -517,11 +517,12 @@ impl ScheduleRunner {
             }
             self.route = station_point(world, content, network, &destination)
                 .and_then(|(edge, distance)| Route::new(graph, wheel, edge, distance));
-            if self.route.is_none()
-                && let Some(mail) = &mut train.schedule.as_mut().expect("active schedule").mail
-            {
-                mail.destination = None;
-                return (true, false);
+            if self.route.is_none() {
+                if let Some(mail) = &mut train.schedule.as_mut().expect("active schedule").mail {
+                    mail.destination = None;
+                    return (true, false);
+                }
+                return (false, false);
             }
         }
         let Some(route) = self.route.as_mut() else {
