@@ -184,6 +184,15 @@ Do not report any tests run until their actual output is inspected.
   with owner, level, single nearby target and mount checks; its record
   roundtrip test covers preserved fields and rejection. The multiplayer
   scenario verifies under-level and foreign-only selection refusal.
+  The dedicated `recruits-companion-promotion.txt` scenario and identical
+  fixture now exercise the positive path: recruit in survival, reject
+  early promotion, earn six actual Wither kills (source 104 XP each)
+  with one-health, no-AI targets, then promote at level 3. It verifies
+  exact replacement counts, group, kills, level, order, aggression,
+  recovery from damage, armor, anchor navigation after restart, return
+  of a damaged equipment stack and restoration of the original villager.
+  State offsets are read-only RC v3 probes; no direct XP or state mutation.
+  This is an unexecuted host acceptance fixture, not a runtime pass.
   Spawn initialization precedes original removal, with ordinary rollback;
   crash-atomic replacement needs the generic entity transaction journal.
   Destination class attributes are used rather than copying arbitrary

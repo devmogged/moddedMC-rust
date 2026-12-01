@@ -1,0 +1,159 @@
+# Positive companion promotion: real combat-earned level, owned group, full
+# equipment component, saved order and original villager across replacement/restart.
+# RC v3 read-only state offsets: order=38, aggression=39, level=68, kills=70.
+# Six weakened Withers (104 XP each + melee hit XP) reach level 3 in two
+# three-kill batches under source overflow-reset semantics. Never set recruit XP.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1036 1036
+wait 2
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:mob_griefing false
+cmd time set midnight
+cmd fill 1020 101 1020 1036 108 1036 minecraft:air
+cmd fill 1020 100 1020 1036 100 1036 minecraft:stone
+cmd setblock 1027 101 1025 recruits:recruit_block
+botstart alice
+wait 3
+cmd gamemode survival alice
+cmd tp alice 1024.5 101 1024.5
+wait 1
+cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,Age:0,Tags:["promotion_original"],VillagerData:{type:"minecraft:plains",profession:"minecraft:farmer",level:2},Xp:40,Inventory:[{id:"minecraft:bread",count:3}]}
+await 15 Summoned new Villager
+cmd item replace entity alice hotbar.0 with minecraft:emerald 4
+wait 1
+bot hotbar 0
+bot use 1027 101 1025
+await 15 Recruited a recruits:recruit for 4 emeralds
+wait 1
+bot expect slot 36 minecraft:air 0
+await 10 \[bot\] did: expect slot 36 minecraft:air 0
+bot cmd recruits promote scout
+await 15 Recruit level is too low for this promotion
+cmd execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}}]
+await 15 ^Test passed\. Count: 1$
+cmd execute unless entity @e[tag=promotion_original]
+await 15 ^Test passed$
+cmd setblock 1027 101 1025 minecraft:air
+cmd item replace entity alice hotbar.0 with minecraft:red_banner
+wait 1
+bot use-entity villager 1025.5 101 1025.5 main
+await 15 Unit assigned to banner group 14
+cmd item replace entity alice hotbar.0 with minecraft:iron_chestplate[minecraft:damage=7]
+wait 1
+bot use-entity villager 1025.5 101 1025.5 main
+await 15 Equipped minecraft:iron_chestplate
+wait 1
+bot expect slot 36 minecraft:air 0
+await 10 \[bot\] did: expect slot 36 minecraft:air 0
+bot cmd recruits group red aggressive
+await 15 Order aggressive: updated 1/1
+cmd execute at @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] run summon minecraft:wither ~2 ~ ~ {NoAI:1b,NoGravity:1b,Invul:0,Health:1.0f,attributes:[{id:"minecraft:max_health",base:1.0}],PersistenceRequired:1b,Tags:["promotion_target_1"]}
+await 15 Summoned new Wither
+await-cmd 20 following entity data: 1b$ && data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] data.moddedmc.state[70]
+cmd execute at @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] run summon minecraft:wither ~2 ~ ~ {NoAI:1b,NoGravity:1b,Invul:0,Health:1.0f,attributes:[{id:"minecraft:max_health",base:1.0}],PersistenceRequired:1b,Tags:["promotion_target_2"]}
+await 15 Summoned new Wither
+await-cmd 20 following entity data: 2b$ && data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] data.moddedmc.state[70]
+cmd execute at @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] run summon minecraft:wither ~2 ~ ~ {NoAI:1b,NoGravity:1b,Invul:0,Health:1.0f,attributes:[{id:"minecraft:max_health",base:1.0}],PersistenceRequired:1b,Tags:["promotion_target_3"]}
+await 15 Summoned new Wither
+await-cmd 20 following entity data: 3b$ && data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] data.moddedmc.state[70]
+cmd execute at @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] run summon minecraft:wither ~2 ~ ~ {NoAI:1b,NoGravity:1b,Invul:0,Health:1.0f,attributes:[{id:"minecraft:max_health",base:1.0}],PersistenceRequired:1b,Tags:["promotion_target_4"]}
+await 15 Summoned new Wither
+await-cmd 20 following entity data: 4b$ && data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] data.moddedmc.state[70]
+cmd execute at @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] run summon minecraft:wither ~2 ~ ~ {NoAI:1b,NoGravity:1b,Invul:0,Health:1.0f,attributes:[{id:"minecraft:max_health",base:1.0}],PersistenceRequired:1b,Tags:["promotion_target_5"]}
+await 15 Summoned new Wither
+await-cmd 20 following entity data: 5b$ && data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] data.moddedmc.state[70]
+cmd execute at @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] run summon minecraft:wither ~2 ~ ~ {NoAI:1b,NoGravity:1b,Invul:0,Health:1.0f,attributes:[{id:"minecraft:max_health",base:1.0}],PersistenceRequired:1b,Tags:["promotion_target_6"]}
+await 15 Summoned new Wither
+await-cmd 20 following entity data: 6b$ && data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] data.moddedmc.state[70]
+cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] data.moddedmc.state[68]
+await 15 following entity data: 3b$
+bot cmd recruits group red passive
+await 15 Order passive: updated 1/1
+cmd difficulty peaceful
+# Set an explicit owner-position anchor distinct from the hire position.
+cmd tp alice 1029.5 101 1025.5
+wait 1
+bot cmd recruits group red holdhere
+await 15 Order holdhere: updated 1/1
+await-cmd 30 following entity data: \[ && execute positioned 1029.5 101 1025.5 run data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1,distance=..1.6] Pos
+# Promotion must restore health, so establish actual damage beforehand.
+cmd damage @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] 10 minecraft:generic
+await-cmd 15 following entity data: (?:[1-9]|1[0-9])(?:\.\d+)?f$ && data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] Health
+bot cmd recruits promote scout
+await 15 Promoted recruit to recruits:scout
+bot cmd recruits group red status
+await 15 Your 1 loaded recruits within 96 blocks: scout: 1$
+cmd execute unless entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}}]
+await 15 ^Test passed$
+cmd execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:scout"}}}]
+await 15 ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:scout"}}},limit=1] data.moddedmc.state[68]
+await 15 following entity data: 3b$
+cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:scout"}}},limit=1] data.moddedmc.state[70]
+await 15 following entity data: 6b$
+cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:scout"}}},limit=1] data.moddedmc.state[38]
+await 15 following entity data: 4b$
+cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:scout"}}},limit=1] data.moddedmc.state[39]
+await 15 following entity data: 3b$
+await-cmd 15 following entity data: 20(?:\.0)?f$ && data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:scout"}}},limit=1] Health
+await-cmd 15 following entity data: .*\{base: 6d, id: "minecraft:armor"\} && data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:scout"}}},limit=1] attributes
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start
+cmd forceload add 1020 1020 1036 1036
+botstart alice
+wait 3
+cmd tp alice 1029.5 101 1025.5
+wait 1
+bot cmd recruits group red status
+await 15 Your 1 loaded recruits within 96 blocks: scout: 1$
+bot cmd recruits group none status
+await 15 Your 0 loaded recruits
+cmd execute unless entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}}]
+await 15 ^Test passed$
+cmd execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:scout"}}}]
+await 15 ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:scout"}}},limit=1] data.moddedmc.state[68]
+await 15 following entity data: 3b$
+cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:scout"}}},limit=1] data.moddedmc.state[70]
+await 15 following entity data: 6b$
+cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:scout"}}},limit=1] data.moddedmc.state[38]
+await 15 following entity data: 4b$
+cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:scout"}}},limit=1] data.moddedmc.state[39]
+await 15 following entity data: 3b$
+# Move it away without an order; the persisted HoldHere must bring it back.
+cmd tp @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:scout"}}},limit=1] 1024.5 101 1025.5
+await-cmd 30 following entity data: \[ && execute positioned 1029.5 101 1025.5 run data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:scout"}}},limit=1,distance=..1.6] Pos
+await-cmd 15 following entity data: .*\{base: 6d, id: "minecraft:armor"\} && data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:scout"}}},limit=1] attributes
+cmd item replace entity alice hotbar.0 with minecraft:diamond_chestplate
+wait 1
+bot hotbar 0
+bot use-entity villager 1029.5 101 1025.5 main
+await 15 Equipped minecraft:diamond_chestplate
+await-cmd 15 following entity data: 7$ && data get entity alice Inventory[{id:"minecraft:iron_chestplate"}].components."minecraft:damage"
+await-cmd 15 following entity data: .*\{base: 8d, id: "minecraft:armor"\} && data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:scout"}}},limit=1] attributes
+cmd item replace entity alice hotbar.0 with minecraft:bell
+wait 1
+bot input sneak
+bot use-entity villager 1029.5 101 1025.5 main
+await 15 Unit dismissed; original villager restored
+bot input none
+bot cmd recruits status
+await 15 Your 0 loaded recruits
+cmd execute unless entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:scout"}}}]
+await 15 ^Test passed$
+cmd execute if entity @e[tag=promotion_original]
+await 15 ^Test passed\. Count: 1$
+cmd data get entity @e[tag=promotion_original,limit=1] Xp
+await 15 following entity data: 40$
+cmd data get entity @e[tag=promotion_original,limit=1] Inventory
+await 15 minecraft:bread
+bot quit
+reject (?i)panic|panicked|duplicate.*uuid|failed to restore
+stop
