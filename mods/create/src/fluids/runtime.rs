@@ -78,6 +78,7 @@ impl StateIndex {
                 .chain(content.state(spout::ID).map(|id| (id, EndpointKind::Spout)))
                 .chain(super::cei_drain::states(content))
                 .chain(super::cei_lantern::states(content))
+                .chain(super::cei_printer::states(content))
                 .chain(
                     super::addon_tanks::states(content)
                         .keys()
@@ -222,6 +223,7 @@ pub fn use_item_on(context: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         | EndpointKind::Basin
         | EndpointKind::CeiDrain(_)
         | EndpointKind::CeiLantern(_)
+        | EndpointKind::CeiPrinter
         | EndpointKind::Addon(_) => return None,
     })
 }

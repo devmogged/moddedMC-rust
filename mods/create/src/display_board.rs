@@ -508,6 +508,12 @@ pub(crate) fn display_from_link(
         update_line(world, pos, line, Some(text), false);
     }
 }
+pub(crate) enum ListLayout<'a> {
+    Plain,
+    Boiler,
+    Values(&'a crate::display_value_list::ValueList),
+}
+
 pub(crate) fn display_list_from_link(
     world: World<'_>,
     states: &StateIds,
@@ -515,7 +521,7 @@ pub(crate) fn display_list_from_link(
     start: i32,
     rows: &[String],
     reserved: &[i32],
-    boiler_layout: bool,
+    layout: ListLayout<'_>,
 ) {
     let Some(pos) = controller(world, states, pos) else {
         return;
@@ -529,6 +535,10 @@ pub(crate) fn display_list_from_link(
         {
             return false;
         }
+        let value_rows = match layout {
+            ListLayout::Values(list) => Some(list.board_rows(width)),
+            _ => None,
+        };
         let mut changed = false;
         for line in start..height * 2 {
             if line != start
@@ -539,7 +549,11 @@ pub(crate) fn display_list_from_link(
             let key = format!("Display{line}");
             let row = (line - start) as usize;
             let text = rows.get(row).map(String::as_str);
-            let value = if boiler_layout && (1..=3).contains(&row) {
+            let value = if let Some(rows) = &value_rows {
+                rows.get(row)
+                    .cloned()
+                    .unwrap_or_else(|| line_data(width, None))
+            } else if matches!(layout, ListLayout::Boiler) && (1..=3).contains(&row) {
                 text.map_or_else(
                     || line_data(width, None),
                     |text| boiler_line_data(width, row, text),

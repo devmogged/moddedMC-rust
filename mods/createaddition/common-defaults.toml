@@ -50,3 +50,29 @@ diamond_grit_sandpaper_uses = 1024
 [liquid_blaze_burner]
 liquid_blaze_burner_max_liquid_capacity = 1000
 liquid_blaze_burner_max_heat_capacity = 10000
+
+[wires]
+connector_network_internal_buffer = 80000
+small_connector_max_input = 1000
+small_connector_max_output = 1000
+small_connector_wire_length = 16
+small_light_connector_consumption = 1
+large_connector_max_input = 5000
+large_connector_max_output = 5000
+large_connector_wire_length = 32
+connector_ignore_face_check = true
+connector_allow_passive_io = true
+
+[accumulator]
+accumulator_max_input = 5000
+accumulator_max_output = 5000
+accumulator_capacity = 2000000
+accumulator_max_height = 5
+accumulator_max_width = 3
+
+[portable_energy_interface]
+pei_max_input = 5000
+pei_max_output = 5000
+
+[compatibility]
+docking_connector_capacity = 80000
