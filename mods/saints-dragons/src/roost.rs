@@ -93,12 +93,21 @@ impl Pressure {
     }
 
     fn ready(self, preferred: bool, hunger: i32, health: f32) -> bool {
+        self.delay == 0 && self.wants_sleep(preferred, hunger, health)
+    }
+
+    fn wants_sleep(self, preferred: bool, hunger: i32, health: f32) -> bool {
         let threshold = READY_PRESSURE + if hunger < 35 { 15.0 } else { 0.0 }
             - if health < 0.35 { 10.0 } else { 0.0 };
-        self.delay == 0
-            && self.value >= threshold.clamp(45.0, CRITICAL_PRESSURE)
+        self.value >= threshold.clamp(45.0, CRITICAL_PRESSURE)
             && (preferred || self.value >= CRITICAL_PRESSURE)
     }
+}
+
+// Volitans.canSeekSleepDepthNow uses the entity's transient tickCount,
+// except when sleep or a sleep transition is already active.
+fn volitans_spawn_ready(age: Option<i32>, active: bool) -> bool {
+    active || age.is_some_and(|ticks| ticks >= 600)
 }
 
 fn preferred_time(name: &str, night: bool) -> bool {
@@ -289,8 +298,9 @@ pub fn depth_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         && mobs.passengers(mob).is_empty()
         && mob.vehicle().is_none()
         && mob.water_contact().is_some_and(|(wet, _, _)| wet)
+        && volitans_spawn_ready(mob.age(), false)
         && Pressure::read(mob).is_some_and(|p| {
-            p.age >= 600 && p.ready(!night(world), crate::hunger::level(mob), health_ratio(mob))
+            p.wants_sleep(!night(world), crate::hunger::level(mob), health_ratio(mob))
         })
         && !deep_water(world, mob);
     if !eligible {
@@ -515,9 +525,11 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         && !species_sleep_blocked(mob, name)
         && mobs.passengers(mob).is_empty()
         && mob.vehicle().is_none()
-        && (current.is_some() || !flight::active(mob.id()))
+        && ((current.is_some() && name != "volitans") || !flight::active(mob.id()))
         && (!wet || name == "volitans")
-        && (name != "volitans" || (pressure.age >= 600 && (!wet || deep_water(world, mob))))
+        && (name != "volitans"
+            || (volitans_spawn_ready(mob.age(), current.is_some())
+                && (!wet || deep_water(world, mob))))
         && (!matches!(name, "atroxiia" | "stegonaut" | "ignivorus") || is_night)
         && !lava
         && (current.is_some()
@@ -1417,6 +1429,31 @@ mod tests {
         let bytes = fastnbt::to_bytes(&p).unwrap();
         let saved: Pressure = fastnbt::from_bytes(&bytes).unwrap();
         assert_eq!(saved.value, p.value);
+    }
+
+    #[test]
+    fn volitans_depth_intent_ignores_action_delay_but_entry_does_not() {
+        let mut pressure = Pressure {
+            value: READY_PRESSURE,
+            age: 1200,
+            delay: 40,
+            command_snapshot: None,
+        };
+        assert!(pressure.wants_sleep(true, 100, 1.0));
+        assert!(!pressure.ready(true, 100, 1.0));
+        assert!(!pressure.wants_sleep(false, 100, 1.0));
+        assert!(!pressure.wants_sleep(true, 34, 1.0));
+        pressure.value = CRITICAL_PRESSURE;
+        assert!(pressure.wants_sleep(false, 100, 1.0));
+        pressure.delay = 0;
+        assert!(pressure.ready(false, 100, 1.0));
+
+        // Persisted pressure age cannot bypass the grace on a reloaded entity.
+        assert!(!volitans_spawn_ready(Some(0), false));
+        assert!(!volitans_spawn_ready(Some(599), false));
+        assert!(volitans_spawn_ready(Some(600), false));
+        assert!(volitans_spawn_ready(Some(0), true));
+        assert!(!volitans_spawn_ready(None, false));
     }
 
     #[test]

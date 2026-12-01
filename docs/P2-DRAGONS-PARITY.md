@@ -537,7 +537,11 @@ night and wake when the owner wakes or conditions no longer permit sleep.
 Wild sleep uses the released pressure thresholds, hunger/health adjustment,
 accumulation and rest rates, and saves pressure in entity NBT. Volitans seeks
 water ten blocks above its body using the released column search bounds; the
-async swimming controller is approximated by collision-checked motion.
+async swimming controller is approximated by collision-checked motion. Depth
+seeking uses pressure intent independently of the sleep action delay. Volitans
+uses the native entity age for the 600-tick spawn grace (including after
+reload), bypasses that grace during active sleep transitions, and still
+excludes active flight. Exact flight phase and route acceptance remain pending.
 Repeated passive sounds from familiar sources attenuate sleep disturbance.
 Owner bed sleep clears reentry suppression and the action cooldown, as in the
 released `DragonSleepComponent.handleTamedDragonSleep`. The action cooldown
