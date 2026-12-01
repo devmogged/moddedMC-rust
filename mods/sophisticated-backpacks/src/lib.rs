@@ -955,10 +955,14 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
         return false;
     };
     let grew = bag.tier != tier;
-    if !bag.grow(tier)
-        || bag.count(storage_page) == 0
-        || (selector && (parent.is_some() || !bag.has_inception()))
-    {
+    if selector && (parent.is_some() || !bag.has_inception()) {
+        drop(store_lock);
+        player.action_bar("Nested backpack selector requires a parent with Inception.");
+        return false;
+    }
+    if !bag.grow(tier) || bag.count(storage_page) == 0 {
+        drop(store_lock);
+        player.action_bar("Backpack storage page is no longer available. Reopen the backpack.");
         return false;
     }
     let bag = bag.clone();
