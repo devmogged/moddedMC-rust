@@ -311,6 +311,11 @@ fixture verifies signed RPM, storage, FE consumption, stress and rolled
 output, with 75 unit tests and full root gate passing. See release ledger.
 Remaining configuration categories and official client presentation stay open.
 
+W1 recipe acquisition: restored all 25 unconditional recipe advancements
+from the exact release archive. Actual item pickup unlocks all 25 and the
+unlocks survive restart. The ComputerCraft-only adapter recipe and advancement
+remain conditional on that absent mod. See the release ledger.
+
 ### M2 preparation: New Age generator coil (logic only)
 
 - Source: New Age `1.2.0+mc1.21.1` NeoForge release, public 1.21.1 source `GeneratorCoilBlockEntity`, `RelativeBlockPos` and `ServerConfig` at `57f66eb`. The generator `tick()` bytecode was cross-checked using `javap -c -p` directly on the released jar, including the float multiplication before applying the double `suToEnergy` conversion.
