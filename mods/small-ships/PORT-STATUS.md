@@ -292,3 +292,24 @@ The release disables helm eligibility while working
 match this within the port's motion approximation. Existing paid-job
 and multi-record debit prerequisites remain. Unit and dockyard scenario
 fixtures are authored, pending coordinator execution.
+
+### Loaded terrain site preview
+
+The construction dialog exposes a separate water-site inspection for each
+hull. Pinned `WaterSpawnFinder.java:73-149,182-195` supplies keel depth
+(1 for most hulls, 2 for brigg, 3 for galleon), the outward square-ring
+order (24 blocks horizontally, ±4 vertically), and three air blocks
+above every column of the rotated non-mast hull footprint. The center
+must also be a water surface. This uses the existing hull definitions,
+loaded fluid IDs and loaded block-state reads, with a per-click budget
+of 4096 cached column checks. Missing cells and budget exhaustion cannot
+establish a negative result. The preview is advisory and only reports a
+terrain candidate; it neither loads chunks nor changes blocks or items.
+
+`WaterSpawnFinder.java:162-175` also requires hull-versus-hull/vanilla
+boat clearance with a 0.5-block margin. The existing bounded entity
+query cannot guarantee complete occupancy, so the preview explicitly
+leaves this unchecked. Final admission needs a complete occupancy
+query and revalidation at both debit and completion; a terrain preview
+does not reserve the location. Unit and scenario fixtures are authored
+but not executed in this static-only wave.

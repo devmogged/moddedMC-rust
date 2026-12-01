@@ -55,6 +55,8 @@ bot click-label Construction quotes
 await 15 \[bot\] dialog: .*Default construction quotes: oak\. Main inventory: 96 planks.*galley: 96 oak planks, 24 white wool, 12 string, 18 iron nuggets; 2400 ticks \(materials available\).*cog: 192 oak planks, 24 white wool, 12 string, 48 iron nuggets; 3600 ticks \(materials missing\).*galleon: 336 oak planks, 72 white wool, 36 string, 12 iron ingots; 5400 ticks
 bot click-label warped quotes
 await 15 \[bot\] dialog: .*Default construction quotes: warped\. Main inventory: 1 planks
+bot click-label galley water site
+await 15 \[bot\] dialog: .*galley: requires 1 water blocks and 3 air blocks\. Terrain candidate at .*Advisory only; ship occupancy unchecked\. Construction unavailable
 bot click-label Close
 await-cmd 15 Found 96 matching item && clear captain minecraft:oak_planks 0
 await-cmd 15 Found 1 matching item && clear captain minecraft:warped_planks 0

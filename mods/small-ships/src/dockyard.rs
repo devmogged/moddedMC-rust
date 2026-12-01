@@ -107,7 +107,7 @@ fn placed(ctx: Placement<'_>) -> Option<u32> {
 
 // Square hull part footprints, expressed as (fore, vertical, lateral, width,
 // height). Release hull dimensions exclude mast definitions.
-fn hull_parts(kind: usize) -> &'static [[f64; 5]] {
+pub(crate) fn hull_parts(kind: usize) -> &'static [[f64; 5]] {
     match kind {
         0 => &[
             [-2.1, 0., 0., 2.8, 1.6],
@@ -411,7 +411,7 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-fn quote_action(yard: Pos, incarnation: u64, dimension: &str, wood: usize) -> String {
+fn quote_action(yard: Pos, incarnation: u64, dimension: &str, selection: usize) -> String {
     format!(
         "smallships:dockyard/{}/{}/{}/{incarnation}/{}/{}/{}",
         yard.x,
@@ -419,7 +419,7 @@ fn quote_action(yard: Pos, incarnation: u64, dimension: &str, wood: usize) -> St
         yard.z,
         hex(dimension.as_bytes()),
         hex(&[0; 16]),
-        wood + 2
+        selection + 2
     )
 }
 
@@ -466,6 +466,13 @@ fn construction_preview(
                 action: quote_action(yard, incarnation, dimension, index),
             });
         }
+    }
+    for (kind, name) in TYPES.iter().enumerate() {
+        buttons.push(MenuButton {
+            label: format!("{name} water site"),
+            tooltip: "Inspect loaded water and overhead air only.".into(),
+            action: quote_action(yard, incarnation, dimension, WOODS.len() + kind),
+        });
     }
     player.show_menu(&Menu {
         title: "Construction preview".into(),
@@ -610,7 +617,7 @@ pub fn click(player: Player<'_>, action: &str) {
     ) else {
         return;
     };
-    if !(-1..(2 + WOODS.len() as i32)).contains(&direction) {
+    if !(-1..(2 + (WOODS.len() + TYPES.len()) as i32)).contains(&direction) {
         return;
     }
     if direction >= 2 && uuid != 0 {
@@ -642,14 +649,20 @@ pub fn click(player: Player<'_>, action: &str) {
             return;
         }
         if direction >= 2 {
-            construction_preview(
-                &player,
-                world,
-                rider,
-                yard,
-                incarnation,
-                (direction - 2) as usize,
-            );
+            let selection = (direction - 2) as usize;
+            if selection >= WOODS.len() {
+                player.show_menu(&Menu {
+                    title: "Water site preview".into(),
+                    body: crate::water_site::preview(world, yard, selection - WOODS.len()),
+                    buttons: vec![MenuButton {
+                        label: "Close".into(),
+                        tooltip: String::new(),
+                        action: "smallships:dockyard/close".into(),
+                    }],
+                });
+                return;
+            }
+            construction_preview(&player, world, rider, yard, incarnation, selection);
             return;
         }
         if direction == 0 {

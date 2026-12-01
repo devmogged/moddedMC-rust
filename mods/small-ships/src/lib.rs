@@ -5,6 +5,7 @@ mod construction;
 mod dockyard;
 mod seats;
 mod ship;
+mod water_site;
 
 use ammo::{Ammo, CannonData, Charge, broadside, next_velocity};
 use moddedmc_api::{

@@ -111,7 +111,9 @@ pub fn quote(wood: usize, creative: bool, stock: &Stock) -> Option<String> {
             TYPES[kind]
         ));
     }
-    body.push_str("\nAdvisory only. Water spawn site unchecked; construction unavailable.");
+    body.push_str(
+        "\nAdvisory only. Choose a hull water site to inspect terrain; construction unavailable.",
+    );
     Some(body)
 }
 
