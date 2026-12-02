@@ -373,9 +373,11 @@ fn pickup_inner(
         });
         if eligible {
             let previous = remaining;
+            let before_items = bag.items.clone();
             remaining = insert_pickup(bag, raw, remaining, info.max_count, &host.stacks)?;
             if remaining < previous {
-                processing::automatic_compaction(world, bag, false);
+                processing::schedule_insert_compaction(bag, &before_items);
+                processing::automatic_compaction(world, bag);
             }
         }
         if remaining == 0 {
@@ -528,6 +530,9 @@ fn pick_inner(world: World<'_>, player: Entity<'_>, raw: &[u8]) -> Option<bool> 
             }
         }
         slots[selected] = counted(raw, moved)?;
+        processing::schedule_insert_compaction(&mut trial, &bag.items);
+        processing::schedule_extraction_compaction(world, &mut trial, &bag.items);
+        processing::automatic_compaction(world, &mut trial);
         *bag = trial;
         return commit(
             world,
@@ -634,6 +639,7 @@ fn refill(world: World<'_>, player: Entity<'_>) -> Option<bool> {
     let mut changed = false;
     for id in ids {
         let bag = store.bags.get_mut(&id)?;
+        let before_items = bag.items.clone();
         let filters: Vec<_> = bag
             .upgrades
             .iter()
@@ -665,6 +671,8 @@ fn refill(world: World<'_>, player: Entity<'_>) -> Option<bool> {
                 )? > 0;
             }
         }
+        processing::schedule_extraction_compaction(world, bag, &before_items);
+        changed |= processing::automatic_compaction(world, bag);
     }
     if !changed {
         return Some(false);
