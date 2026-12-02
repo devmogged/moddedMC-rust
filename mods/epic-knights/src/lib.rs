@@ -1,5 +1,6 @@
 //! Independent implementation of the equipment stat rules in release 10.18.
 mod catalog;
+mod combat;
 mod heraldry;
 mod loot;
 
@@ -123,7 +124,8 @@ fn weapon(
         name,
         tier.sword,
         weapon_components(&id, profile, tier),
-    )
+    )?;
+    combat::register_weapon(reg, &id, profile, tier)
 }
 
 fn weapon_components(
@@ -519,6 +521,7 @@ fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
             let heavy = main.as_deref().is_some_and(heavy_shield)
                 || offhand.as_deref().is_some_and(heavy_shield);
             sync_penalties(world, player);
+            combat::sync_lance(world, player);
             let jousting = (36..=39).any(|slot| {
                 player
                     .player_inventory_item(slot)
@@ -550,9 +553,11 @@ impl Mod for EpicKnights {
         }
         let _ = ENTITIES.set(entities);
         let _ = CONTENT.set(content::require()?);
+        combat::start()?;
         Ok(())
     }
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        combat::register(reg)?;
         moddedmc_api::crafting::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .finish_recipes(reg, &[heraldry::RECIPE], heraldry::finish)?;
@@ -629,7 +634,7 @@ impl Mod for EpicKnights {
                 HashMap::from([("minecraft:max_stack_size".into(), Value::Int(1))]),
             )?;
         }
-        // Range charging/speed and lance collision remain vanilla until the appropriate generic hooks exist.
+        // Ranged charging/speed and automatic lance collision still need generic hooks.
         for &(path, carrier, durability, pull_ticks, speed) in RANGED_WEAPONS {
             register_equipment(
                 reg,
