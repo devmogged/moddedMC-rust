@@ -136,12 +136,63 @@ fn pick_loop(kinetics: &Kinetics, eye: [f64; 3], end: [f64; 3]) -> Option<(Pos, 
             let b = sub(end, base);
             let hit = shape.clip(a, b)?;
             let point: [f64; 3] = std::array::from_fn(|i| a[i] + (b[i] - a[i]) * hit);
-            let angle = wrap((point[0].atan2(point[2]).to_degrees() / 45.).round() as f32 * 45.);
+            let angle = loop_angle(point[0], point[2]);
             let be = kinetics.get(pos)?;
             be.conveyor.as_ref()?;
             Some((pos, angle, be.get_speed() < 0., hit))
         })
         .min_by(|a, b| a.3.total_cmp(&b.3))
+}
+
+pub(super) fn loop_angle(x: f64, z: f64) -> f32 {
+    // Java Math.round rounds ties towards positive infinity.
+    wrap(((x.atan2(z).to_degrees() / 45. + 0.5).floor() * 45.) as f32)
+}
+
+fn select_loop(world: World<'_>, player: i32, from: Pos, angle: f32) -> Option<()> {
+    let now = moddedmc_api::tick_count();
+    let first = Selection {
+        pos: from,
+        incarnation: world.entity_snapshot(from)?.incarnation,
+        expires: now.saturating_add(1200),
+    };
+    let mut selections = PORT_SELECTIONS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    selections.retain(|_, s| s.first.expires > now);
+    selections.insert(
+        (world.id(), player),
+        PortSelection {
+            first,
+            angle,
+            second: None,
+            direct: None,
+        },
+    );
+    Some(())
+}
+
+pub(super) fn insert_loop(world: World<'_>, from: Pos, angle: f32, item: Value) -> bool {
+    if !package_valid(&item) {
+        return false;
+    }
+    crate::with_world(world, |kinetics| {
+        let Some(be) = kinetics.get_mut(from) else {
+            return false;
+        };
+        let Some(conveyor) = be.conveyor.as_mut().filter(|c| c.can_accept()) else {
+            return false;
+        };
+        conveyor.add_loop(ChainPackage {
+            position: angle,
+            item,
+            just_flipped: false,
+            visual_id: 0,
+        });
+        be.dirty = true;
+        crate::flush(world, kinetics);
+        true
+    })
 }
 
 pub(crate) fn use_item(ctx: &mut ItemUse<'_>) -> Option<ItemUseResult> {
@@ -180,7 +231,32 @@ pub(crate) fn use_item(ctx: &mut ItemUse<'_>) -> Option<ItemUseResult> {
         ctx.action_bar("Riding chain conveyor; sneak to dismount");
         return Some(ItemUseResult::Handled);
     }
-    let target = crate::with_world(ctx.world, |kinetics| pick(kinetics, eye, ctx.hit))?;
+    let (strand, loop_target) = crate::with_world(ctx.world, |kinetics| {
+        (
+            pick(kinetics, eye, ctx.hit),
+            (!rideable)
+                .then(|| pick_loop(kinetics, eye, ctx.hit))
+                .flatten(),
+        )
+    });
+    if let Some((from, angle, _, hit)) = loop_target
+        && strand.is_none_or(|target| hit <= target.hit)
+    {
+        if frog {
+            select_loop(ctx.world, player.id(), from, angle)?;
+            ctx.action_bar("Conveyor target selected; place Frogport nearby");
+        } else {
+            let item = ctx
+                .stack
+                .read()
+                .and_then(|b| fastnbt::from_bytes::<Value>(&b).ok())?;
+            if insert_loop(ctx.world, from, angle, item) && !ctx.creative {
+                ctx.stack.shrink(1);
+            }
+        }
+        return Some(ItemUseResult::Handled);
+    }
+    let target = strand?;
     let to = offset(target.from, target.step);
     if frog {
         let now = moddedmc_api::tick_count();
