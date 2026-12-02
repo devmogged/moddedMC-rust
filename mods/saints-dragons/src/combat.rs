@@ -941,9 +941,7 @@ pub fn rider_action(
             with_combat(mob, |c| c.abilities.stop_fire(now));
         } else if phase == ACTION_PRESSED
             && !flexing(mob)
-            && !world
-                .fluid_id(crate::flight::cell(view.position))
-                .is_some_and(|f| f.ends_with("water"))
+            && abilities::fire_body_can_continue(world, mob)
             && with_combat(mob, |c| c.abilities.start_fire(now, player.id()))
         {
             crate::audio::fire_body_start(world, mob);

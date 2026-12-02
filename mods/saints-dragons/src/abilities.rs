@@ -443,14 +443,14 @@ impl Abilities {
                 self.running = None;
             }
         }
+        if self.fire_active_at(now) && !fire_body_can_continue(world, mob) {
+            self.stop_fire(now);
+            self.end_ai_fire();
+            return;
+        }
         if let Some(owner) = self.rider_fire {
             let Some(view) = mob.view() else { return };
-            if rider != Some(owner)
-                || now >= self.fire_until
-                || world
-                    .fluid_id(crate::flight::cell(view.position))
-                    .is_some_and(|f| f.ends_with("water"))
-            {
+            if rider != Some(owner) || now >= self.fire_until {
                 self.stop_fire(now);
                 return;
             }
@@ -611,6 +611,22 @@ pub fn cook(world: World<'_>, mob: Entity<'_>, rider: i32) {
             crate::advancements::award(player, "cook_with_fire_dragon", "cook_with_fire_dragon");
         });
     }
+}
+
+pub(crate) fn fire_body_can_continue(world: World<'_>, mob: Entity<'_>) -> bool {
+    let Some(view) = mob.view() else { return false };
+    fire_body_environment_allows(
+        mob.flags() & ENTITY_ALIVE != 0,
+        mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0
+            || mob.water_contact().is_some_and(|(water, _, _)| water),
+        world
+            .fluid_id(crate::flight::cell(view.position))
+            .as_deref(),
+    )
+}
+
+fn fire_body_environment_allows(alive: bool, touching_water: bool, fluid: Option<&str>) -> bool {
+    alive && !touching_water && !fluid.is_some_and(|f| f.ends_with("water"))
 }
 
 fn rider_timers(kind: Attack) -> (u64, u64) {
@@ -1236,12 +1252,7 @@ fn slash_eligible(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool
 }
 
 pub fn effects(world: World<'_>, mob: Entity<'_>, shots: &mut Vec<Shot>, fire: bool) {
-    if fire
-        && let Some(view) = mob.view()
-        && !world
-            .fluid_id(crate::flight::cell(view.position))
-            .is_some_and(|fluid| fluid.ends_with("water"))
-    {
+    if fire && fire_body_can_continue(world, mob) {
         fire_aura(world, mob);
     }
     for shot in shots.drain(..) {
@@ -1252,6 +1263,22 @@ pub fn effects(world: World<'_>, mob: Entity<'_>, shots: &mut Vec<Shot>, fire: b
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fire_body_ends_on_death_or_water_contact_but_not_lava() {
+        assert!(fire_body_environment_allows(
+            true,
+            false,
+            Some("minecraft:lava")
+        ));
+        assert!(!fire_body_environment_allows(true, true, None));
+        assert!(!fire_body_environment_allows(
+            true,
+            false,
+            Some("minecraft:water")
+        ));
+        assert!(!fire_body_environment_allows(false, false, None));
+    }
 
     #[test]
     fn fire_body_push_normalizes_three_axes_and_ignores_coincident_targets() {
