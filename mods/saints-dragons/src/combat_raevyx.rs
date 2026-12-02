@@ -467,8 +467,36 @@ fn unit(delta: [f64; 3]) -> [f64; 3] {
 
 fn target_view(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<EntityView> {
     ENTITIES.get()?.with_entity(world, id, |target| {
-        enemy(world, mob, target).then(|| target.view()).flatten()
+        if !enemy(world, mob, target) || crate::eggs::is_juvenile(mob) {
+            return None;
+        }
+        if target.as_player().is_some()
+            && !taming::is_tamed(mob)
+            && !wild_player_targetable(
+                crate::dragon_config::aggressive_wild("raevyx"),
+                MOB_AI
+                    .get()
+                    .and_then(|ai| ai.last_hurt_by(mob))
+                    .is_some_and(|(attacker, _)| attacker == id),
+                MOB_AI.get().and_then(|ai| ai.target(mob)) == Some(id),
+            )
+        {
+            return None;
+        }
+        target.view()
     })?
+}
+
+fn wild_player_targetable(aggressive: bool, retaliating: bool, combat_source: bool) -> bool {
+    aggressive || retaliating || combat_source
+}
+
+#[test]
+fn wild_raevyx_targeting_requires_aggression_or_a_known_player() {
+    assert!(!wild_player_targetable(false, false, false));
+    assert!(wild_player_targetable(true, false, false));
+    assert!(wild_player_targetable(false, true, false));
+    assert!(wild_player_targetable(false, false, true));
 }
 
 fn passive_prey(kind: &str, retaliating: bool) -> bool {
