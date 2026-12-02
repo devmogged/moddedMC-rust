@@ -1028,6 +1028,9 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
         if kind == crate::CINDERVANE {
             crate::rider_actions::clear_cinder_movement(mob);
         }
+        if kind == "saintsdragons:stegonaut" {
+            crate::combat_stegonaut::clear_sit(mob);
+        }
         if state.order == Order::Sit {
             state.order = Order::Follow;
             mobs.set_state(mob, &state.encode());
@@ -1035,10 +1038,10 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
         crate::roost::wake(
             mob,
             true,
-            if kind == crate::wild::VARASUCHUS {
-                200
-            } else {
-                100
+            match kind {
+                crate::wild::VARASUCHUS => 200,
+                "saintsdragons:stegonaut" => 0,
+                _ => 100,
             },
         );
         ai.stop(mob);

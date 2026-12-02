@@ -431,8 +431,6 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     let all = lock.get_or_insert_default();
     if can_sleep && wants_sleep && !all.contains_key(&mob.id()) {
         let seated = wet || taming::order_name(mob) == "stay";
-        let skip_sit_down = seated
-            || (name == "stegonaut" && tamed && crate::combat_stegonaut::sit_progress_full(mob));
         let snapshot = taming::sleep_lock_command(mob, name);
         pressure.command_snapshot = snapshot;
         if let Ok(nbt) = fastnbt::to_bytes(&pressure) {
@@ -442,7 +440,7 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             mob.id(),
             OwnerSleep {
                 since: now,
-                sit_down: if skip_sit_down { 0 } else { sit_down },
+                sit_down: if seated { 0 } else { sit_down },
                 fall,
                 wake,
                 sit_up: if seated { 0 } else { sit_up },

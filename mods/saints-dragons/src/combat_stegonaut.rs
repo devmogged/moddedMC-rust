@@ -90,8 +90,10 @@ pub(crate) fn sitting_transition(mob: Entity<'_>) -> bool {
     SitTransition::load(mob).remaining > 0
 }
 
-pub(crate) fn sit_progress_full(mob: Entity<'_>) -> bool {
-    SitTransition::load(mob).progress >= SIT_TICKS
+pub(crate) fn clear_sit(mob: Entity<'_>) {
+    if let Ok(bytes) = fastnbt::to_bytes(&SitTransition::default()) {
+        mob.set_data(SIT_DATA, &bytes);
+    }
 }
 
 pub(crate) fn sit_tick(mob: Entity<'_>) -> Option<&'static str> {
