@@ -1913,7 +1913,7 @@ mod tests {
     use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
     use pumpkin_core::{
         data::VanillaData,
-        net::{ClientPlatform, GameProfile, PlayerConfig},
+        net::{ClientPlatform, GameProfile, PlayerConfig, SimulatedPlayerClient},
         server::Server,
     };
     use pumpkin_util::GameMode;
@@ -1941,11 +1941,13 @@ mod tests {
             .await?;
             let world = server.worlds.load().first().cloned().ok_or("No world")?;
             let player = Player::new(
-                Arc::new(ClientPlatform::SimulatedPlayer(Default::default())),
+                Arc::new(ClientPlatform::SimulatedPlayer(
+                    SimulatedPlayerClient::default(),
+                )),
                 GameProfile {
                     id: Uuid::new_v4(),
                     name: "ActivityTest".into(),
-                    properties: Default::default(),
+                    properties: Arc::new(Vec::new()).into(),
                     profile_actions: None,
                 },
                 PlayerConfig::default(),
@@ -1970,11 +1972,12 @@ mod tests {
                     .store(expected.sprinting, Ordering::Relaxed);
                 player.mining.store(expected.mining, Ordering::Relaxed);
                 // SAFETY: the player handle and state are live and borrowed.
-                assert!(unsafe { player_activity(raw, &mut state) });
+                assert!(unsafe { player_activity(raw, &raw mut state) });
                 assert_eq!(state, expected);
             }
             // SAFETY: null handles and outputs are explicitly supported.
-            assert!(!unsafe { player_activity(std::ptr::null(), &mut state) });
+            assert!(!unsafe { player_activity(std::ptr::null(), &raw mut state) });
+            // SAFETY: the player handle is live; null outputs are explicitly supported.
             assert!(!unsafe { player_activity(raw, std::ptr::null_mut()) });
             let other = Entity::new(
                 world.clone(),
@@ -1983,7 +1986,7 @@ mod tests {
             );
             let other: &dyn EntityBase = &other;
             // SAFETY: the non-player handle is live and borrowed.
-            assert!(!unsafe { player_activity((&raw const other).cast(), &mut state) });
+            assert!(!unsafe { player_activity((&raw const other).cast(), &raw mut state) });
             assert_eq!(
                 state,
                 abi::PlayerActivity {
