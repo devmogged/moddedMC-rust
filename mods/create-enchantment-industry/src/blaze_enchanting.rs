@@ -174,7 +174,8 @@ fn cancel(data: &mut Tag) {
 
 pub(super) fn replaced(world: World<'_>, event: &ContentEvent) {
     if !crate::blaze_fuel::is_state(event.previous)
-        || crate::blaze_fuel::is_state(event.state)
+        || crate::blaze_fuel::is_forger(event.previous)
+        || (crate::blaze_fuel::is_state(event.state) && !crate::blaze_fuel::is_forger(event.state))
         || matches!(
             event.reason,
             content::UNLOADED | content::MOVED_STATE_CHANGED
@@ -201,7 +202,7 @@ fn update(world: World<'_>, pos: moddedmc_api::Pos, old: &EntitySnapshot, data: 
 
 // Stock clients use a vanilla dialog in place of Create's hold-to-scroll
 // packet. The horizontal value-box center is (8,8,13.5)/16 in the source.
-fn plate_hit(face: u8, hit: [f32; 3]) -> bool {
+pub(super) fn plate_hit(face: u8, hit: [f32; 3]) -> bool {
     let [x, z] = match face {
         2 => [0., -1.],
         3 => [0., 1.],
@@ -388,7 +389,7 @@ fn settings(
         BlockUseResult::Fail
     })
 }
-fn transfer(
+pub(super) fn transfer(
     ctx: &UseBlock<'_>,
     old: &EntitySnapshot,
     data: &Tag,
