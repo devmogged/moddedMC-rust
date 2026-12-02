@@ -9,6 +9,7 @@ use moddedmc_api::{
 
 const STATE: &str = "alexsmobs:capuchin_tricks";
 const RIDE: &str = "alexsmobs:capuchin_ride";
+const IDLE: &str = "alexsmobs:capuchin_idle";
 pub const FOLLOW: u64 = 3005;
 
 #[derive(Clone, Copy, Default)]
@@ -38,8 +39,77 @@ impl Tricks {
     }
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+struct Idle {
+    sit: u16,
+    tilt: u8,
+}
+
+impl Idle {
+    fn load(mob: Entity<'_>) -> Self {
+        match mob.data(IDLE).as_deref() {
+            Some([lo, hi, tilt @ 0..=15]) => Self {
+                sit: u16::from_le_bytes([*lo, *hi]).min(550),
+                tilt: *tilt,
+            },
+            _ => Self::default(),
+        }
+    }
+
+    fn save(self, mob: Entity<'_>) -> bool {
+        let [lo, hi] = self.sit.to_le_bytes();
+        mob.set_data(IDLE, &[lo, hi, self.tilt])
+    }
+
+    fn step(
+        mut self,
+        command: u8,
+        target: bool,
+        animated: bool,
+        sit_roll: u64,
+        duration_roll: u64,
+        tilt_roll: u64,
+    ) -> Self {
+        self.sit = self.sit.saturating_sub(1);
+        self.tilt = self.tilt.saturating_sub(1);
+        if command == 1 || command == 2 || target {
+            self.sit = 0;
+        } else if self.sit == 0 && !animated && self.tilt == 0 && sit_roll == 0 {
+            self.sit = 301 + (duration_roll % 250) as u16;
+        }
+        if !animated && self.tilt == 0 && tilt_roll == 0 {
+            self.tilt = 15;
+        }
+        self
+    }
+}
+
 pub fn sitting(mob: Entity<'_>) -> bool {
-    Tricks::load(mob).command == 2
+    Tricks::load(mob).command == 2 || Idle::load(mob).sit > 0
+}
+
+pub(super) fn tilting(mob: Entity<'_>) -> bool {
+    Idle::load(mob).tilt > 0
+}
+
+pub(super) fn idle_tick(world: World<'_>, mob: Entity<'_>) {
+    let Ok(ai) = mob_ai::require() else { return };
+    let old = Idle::load(mob);
+    let command = Tricks::load(mob).command;
+    let next = old.step(
+        command,
+        ai.target(mob).is_some(),
+        !super::pack3_capuchin_combat::pose(world, mob).is_empty(),
+        super::random(1500),
+        super::random(250),
+        super::random(300),
+    );
+    if next != old {
+        next.save(mob);
+    }
+    if sitting(mob) {
+        ai.stop(mob);
+    }
 }
 
 pub fn has_dart(mob: Entity<'_>) -> bool {
@@ -113,6 +183,9 @@ pub fn owner_use(click: &mut UseMob<'_>, item: &str) -> UseResult {
         if !state.save(mob) {
             return UseResult::Fail;
         }
+        let mut idle = Idle::load(mob);
+        idle.sit = 0;
+        idle.save(mob);
         if state.command == 2
             && let Ok(ai) = mob_ai::require()
         {
@@ -259,6 +332,17 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn voluntary_sitting_and_head_tilt_use_source_windows() {
+        let state = Idle::default().step(0, false, false, 0, 249, 0);
+        assert_eq!(state.sit, 550);
+        assert_eq!(state.tilt, 15);
+        assert_eq!(state.step(1, false, false, 0, 0, 1).sit, 0);
+        assert_eq!(state.step(0, true, false, 0, 0, 1).sit, 0);
+        let blocked = Idle::default().step(0, false, true, 0, 0, 0);
+        assert_eq!(blocked.sit, 0);
+        assert_eq!(blocked.tilt, 0);
+    }
     #[test]
     fn command_cycles_without_losing_equipped_dart() {
         let mut state = Tricks::decode(&[0, 1]);
