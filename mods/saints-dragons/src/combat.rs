@@ -70,7 +70,7 @@ struct SitTransition {
 impl SitTransition {
     fn tick(&mut self, now: u64, ordered: bool, mounted: bool, sleeping: bool) {
         if mounted || sleeping {
-            self.ordered = ordered;
+            self.ordered = ordered && !mounted;
             self.transition = None;
             return;
         }
@@ -795,6 +795,9 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) {
     let rider = controlling_rider(world, mob);
     let ordered = crate::taming::order_name(mob) == "stay";
     let mounted = MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty());
+    if mounted && ordered {
+        crate::taming::clear_cindervane_sit_order(mob);
+    }
     let sleeping = crate::roost::sleep_clip(mob.id()).is_some();
     with_combat(mob, |c| {
         c.sitting
@@ -1028,6 +1031,16 @@ mod tests {
         assert_eq!(sit.clip(), None);
         sit.tick(62, true, false, false);
         sit.tick(63, false, true, false);
+        assert_eq!(sit.clip(), None);
+    }
+
+    #[test]
+    fn mounted_cindervane_clears_even_a_stale_sit_order() {
+        let mut sit = SitTransition::default();
+        sit.tick(1, true, false, false);
+        sit.tick(2, true, true, false);
+        assert_eq!(sit.clip(), None);
+        sit.tick(3, false, false, false);
         assert_eq!(sit.clip(), None);
     }
 
