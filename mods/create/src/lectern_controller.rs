@@ -287,7 +287,11 @@ pub(crate) fn use_block(
         {
             return Some(BlockUseResult::Fail);
         }
-        sound(context.world, context.position, "minecraft:entity.item_frame.remove_item");
+        sound(
+            context.world,
+            context.position,
+            "minecraft:entity.item_frame.remove_item",
+        );
         return Some(BlockUseResult::Success);
     }
     if in_range(player, context.position) && controller(context.world, context.position).is_some() {
