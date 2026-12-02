@@ -69,6 +69,7 @@ mod straddler;
 mod straddlite;
 mod stradpole;
 mod tasmanian_devil;
+mod terrapin;
 mod tiger;
 mod toucan;
 mod tusklin;
@@ -458,6 +459,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if alligator_snapping_turtle::owns(key) {
         return alligator_snapping_turtle::goal(phase, key, world, mob);
     }
+    if terrapin::owns(key) {
+        return terrapin::goal(phase, key, world, mob);
+    }
     if spectre::owns(key) {
         return spectre::goal(phase, key, world, mob);
     }
@@ -726,6 +730,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == platypus::KIND {
         return platypus::spawn_rule(world, check);
     }
+    if check.kind == terrapin::KIND {
+        return terrapin::spawn_rule(world, check);
+    }
     if check.kind == cachalot_whale::KIND {
         return cachalot_whale::spawn_rule(world, check);
     }
@@ -903,6 +910,7 @@ impl Mod for AlexsMobs {
         straddler::require()?;
         stradpole::require()?;
         platypus::require()?;
+        terrapin::require()?;
         cachalot_whale::require()?;
         tasmanian_devil::require()?;
         straddlite::require()?;
@@ -1008,6 +1016,7 @@ impl Mod for AlexsMobs {
         straddler::register(reg)?;
         stradpole::register(reg)?;
         platypus::register(reg)?;
+        terrapin::register(reg)?;
         cachalot_whale::register(reg)?;
         tasmanian_devil::register(reg)?;
         straddlite::register(reg)?;
@@ -1240,6 +1249,10 @@ mod tests {
             alligator_snapping_turtle::WATER,
             alligator_snapping_turtle::WANDER,
             alligator_snapping_turtle::LOOK,
+            terrapin::WATER,
+            terrapin::TEMPT,
+            terrapin::WANDER,
+            terrapin::MATE,
             guster::MELEE,
             guster::WANDER,
             warped_mosco::MELEE,

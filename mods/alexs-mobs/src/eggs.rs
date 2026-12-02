@@ -135,6 +135,12 @@ const EGGS: &[(&str, &str, &str, &str)] = &[
         "minecraft:item/husk_spawn_egg",
     ),
     (
+        "alexsmobs:spawn_egg_terrapin",
+        super::terrapin::KIND,
+        "Terrapin Spawn Egg",
+        "minecraft:item/turtle_spawn_egg",
+    ),
+    (
         "alexsmobs:spawn_egg_platypus",
         super::platypus::KIND,
         "Platypus Spawn Egg",
@@ -444,6 +450,9 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
     }
     if context.item == super::platypus::BUCKET {
         return super::platypus::empty_bucket(context);
+    }
+    if context.item == super::terrapin::BUCKET {
+        return super::terrapin::empty_bucket(context);
     }
     if context.item == super::stradpole::BUCKET {
         return super::stradpole::empty_bucket(context);
