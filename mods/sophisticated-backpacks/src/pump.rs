@@ -238,7 +238,7 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8) -> O
                     entity,
                     host,
                     key,
-                    &before,
+                    Some(&before),
                     &store,
                     &snapshot,
                     &replacement,
