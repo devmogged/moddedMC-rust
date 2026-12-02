@@ -312,6 +312,27 @@ impl State {
             .unwrap_or_default()
     }
 
+    // Only cooldowns and resource counters survive the Java ability manager's load.
+    fn reset_after_load(&mut self) {
+        *self = Self {
+            cooldowns: self.cooldowns.map(|ticks| ticks.max(0)),
+            rider_cooldowns: self.rider_cooldowns.map(|ticks| ticks.max(0)),
+            cadence: self.cadence.max(0),
+            major: self.major.max(0),
+            energy: if self.energy.is_finite() {
+                self.energy.clamp(0.0, 1.0)
+            } else {
+                1.0
+            },
+            depleted: self.depleted,
+            storm_cooldown: self.storm_cooldown.max(0),
+            supercharge: self.supercharge.max(0),
+            temp_invuln_ticks: Some(self.temporary_invulnerability().max(0)),
+            precharge_max: self.precharge_max,
+            ..Self::default()
+        };
+    }
+
     fn save(&self, mob: Entity<'_>) {
         if let Ok(nbt) = fastnbt::to_bytes(self) {
             mob.set_data(DATA, &nbt);
@@ -3465,6 +3486,7 @@ fn sync_supercharge_health(mob: Entity<'_>, charged: bool) {
 /// Reapply the transient modifier after a load, migrating saves that doubled the base.
 pub(crate) fn on_load(mob: Entity<'_>) {
     let mut state = State::load(mob);
+    state.reset_after_load();
     if state.precharge_max > 0.0
         && (state.supercharge == 0
             || crate::MOB_HEALTH.get().is_some_and(|health| {
@@ -3472,11 +3494,40 @@ pub(crate) fn on_load(mob: Entity<'_>) {
             }))
     {
         state.precharge_max = 0.0;
-        state.save(mob);
     }
     if state.supercharge > 0 {
         sync_supercharge_health(mob, true);
     }
+    state.save(mob);
+}
+
+#[test]
+fn raevyx_reload_preserves_cooldowns_and_energy_but_not_active_combat() {
+    let mut state = State {
+        active: Some(Attack::Beam),
+        target: 42,
+        rider: Some(7),
+        ascend: true,
+        recent_aggro: vec![RecentAggro {
+            id: 42,
+            expires: 500,
+        }],
+        cooldowns: [10, -1, 3, 0, 0, 0],
+        energy: 0.4,
+        depleted: true,
+        supercharge: 120,
+        temp_invuln_ticks: Some(30),
+        ..State::default()
+    };
+    state.reset_after_load();
+    assert_eq!(state.cooldowns, [10, 0, 3, 0, 0, 0]);
+    assert_eq!(state.energy, 0.4);
+    assert!(state.depleted);
+    assert_eq!(state.supercharge, 120);
+    assert_eq!(state.temporary_invulnerability(), 30);
+    assert!(state.active.is_none() && state.rider.is_none() && !state.ascend);
+    assert_eq!(state.target, 0);
+    assert!(state.recent_aggro.is_empty());
 }
 
 fn tick_charge(mob: Entity<'_>, state: &mut State, age: Option<i32>) {
