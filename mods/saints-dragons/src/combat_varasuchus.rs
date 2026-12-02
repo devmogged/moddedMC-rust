@@ -346,6 +346,14 @@ pub(crate) fn sitting_transition(mob: Entity<'_>) -> bool {
     snapshot(mob).sitting.transition.is_some()
 }
 
+pub(crate) fn seated(mob: Entity<'_>) -> bool {
+    snapshot(mob).sitting.progress >= 22
+}
+
+pub(crate) fn finish_sleep_sit_up(mob: Entity<'_>) {
+    state(mob, |s| s.sitting = SitTransition::default());
+}
+
 #[test]
 fn varasuchus_sit_transitions_clear_on_water_or_mount() {
     let mut sit = SitTransition::default();

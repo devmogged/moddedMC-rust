@@ -318,6 +318,16 @@ fn owner_durations(name: &str) -> Option<(u64, u64, u64, u64)> {
     })
 }
 
+fn sleep_sit_durations(name: &str, wet: bool, ordered: bool, fully_seated: bool, down: u64, up: u64) -> (u64, u64) {
+    if name == "varasuchus" {
+        (if ordered && fully_seated { 0 } else { down }, if ordered { 0 } else { up })
+    } else if wet || ordered {
+        (0, 0)
+    } else {
+        (down, up)
+    }
+}
+
 fn owner_clip(id: i32) -> Option<&'static str> {
     let lock = OWNER_SLEEP.lock().unwrap_or_else(PoisonError::into_inner);
     let state = lock.as_ref()?.get(&id)?;
@@ -430,7 +440,9 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     let mut lock = OWNER_SLEEP.lock().unwrap_or_else(PoisonError::into_inner);
     let all = lock.get_or_insert_default();
     if can_sleep && wants_sleep && !all.contains_key(&mob.id()) {
-        let seated = wet || taming::order_name(mob) == "stay";
+        let ordered = taming::order_name(mob) == "stay";
+        let (sit_down, sit_up) = sleep_sit_durations(name, wet, ordered,
+            name == "varasuchus" && crate::combat_varasuchus::seated(mob), sit_down, sit_up);
         let snapshot = taming::sleep_lock_command(mob, name);
         pressure.command_snapshot = snapshot;
         if let Ok(nbt) = fastnbt::to_bytes(&pressure) {
@@ -440,10 +452,10 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             mob.id(),
             OwnerSleep {
                 since: now,
-                sit_down: if seated { 0 } else { sit_down },
+                sit_down,
                 fall,
                 wake,
-                sit_up: if seated { 0 } else { sit_up },
+                sit_up,
                 waking: None,
                 seen: now,
                 exhaustion: !preferred && pressure.value >= CRITICAL_PRESSURE,
@@ -452,7 +464,7 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                 locked_rotation: [view.yaw, view.pitch],
             },
         );
-        if name == "volitans" {
+        if matches!(name, "volitans" | "varasuchus") {
             ai.set_target(world, mob, None);
         }
     }
@@ -470,6 +482,9 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             .waking
             .is_some_and(|since| now.saturating_sub(since) >= state.wake + state.sit_up)
         {
+            if name == "varasuchus" && state.sit_up > 0 {
+                crate::combat_varasuchus::finish_sleep_sit_up(mob);
+            }
             if let Some(snapshot) = state.command_snapshot {
                 taming::sleep_unlock_command(mob, name, snapshot);
             }
@@ -1074,6 +1089,14 @@ mod tests {
         assert_eq!(VOLITANS_SLEEP_SURFACE_SCAN, 16);
         assert_eq!(VOLITANS_SLEEP_CLEARANCE, 10.0);
         assert_eq!(VOLITANS_SLEEP_GRACE, 600);
+    }
+
+    #[test]
+    fn varasuchus_sleep_waits_for_seating_and_preserves_sit_command() {
+        assert_eq!(sleep_sit_durations("varasuchus", false, true, false, 22, 22), (22, 0));
+        assert_eq!(sleep_sit_durations("varasuchus", false, true, true, 22, 22), (0, 0));
+        assert_eq!(sleep_sit_durations("varasuchus", false, false, false, 22, 22), (22, 22));
+        assert_eq!(sleep_sit_durations("volitans", true, false, false, 51, 26), (0, 0));
     }
 
     #[test]
