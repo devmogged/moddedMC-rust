@@ -69,6 +69,8 @@ const COMPACT_NON_REVERSIBLE: u64 = 130;
 const COMPACT_IN_GUI: u64 = 131;
 const VOID_MODE: u64 = 132;
 const VOID_IN_GUI: u64 = 133;
+const FEEDING_HUNGER: u64 = 134;
+const FEEDING_HURT: u64 = 135;
 const FILTER_TARGET: u64 = 140;
 const MEMORY_PAGE: u8 = 24;
 const NOSORT_PAGE: u8 = 27;
@@ -2747,6 +2749,26 @@ fn open(
                 },
             );
         }
+        if *kind == filters::Kind::Feeding && *advanced {
+            control(
+                48,
+                FEEDING_HUNGER,
+                match settings.feeding.level {
+                    player_upgrades::HungerLevel::Any => "minecraft:apple",
+                    player_upgrades::HungerLevel::Half => "minecraft:bread",
+                    player_upgrades::HungerLevel::Full => "minecraft:cooked_beef",
+                },
+            );
+            control(
+                52,
+                FEEDING_HURT,
+                if settings.feeding.immediate_when_hurt {
+                    "minecraft:golden_apple"
+                } else {
+                    "minecraft:gray_dye"
+                },
+            );
+        }
         if *advanced && *kind != filters::Kind::Refill {
             control(
                 49,
@@ -4064,6 +4086,17 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
                     .action_bar("This item has no eligible compacting recipe.");
                 return;
             }
+            if kind == Kind::Feeding
+                && !cursor.is_empty()
+                && !filters::ghost(&cursor).is_some_and(|one| {
+                    moddedmc_api::stacks::require_inspection().is_ok_and(|inspect| {
+                        inspect.food(&one).is_some_and(|food| food.nutrition >= 1)
+                    })
+                })
+            {
+                event.player.action_bar("Select an edible food item.");
+                return;
+            }
             if !filter.set_template(
                 (tag - GHOST) as usize,
                 (!cursor.is_empty()).then_some(cursor.as_slice()),
@@ -4073,7 +4106,7 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
         }
         FILTER_ENABLED => filter.enabled = !filter.enabled,
         FILTER_MODE if kind != Kind::Refill => {
-            if matches!(kind, Kind::Compacting | Kind::Void) {
+            if matches!(kind, Kind::Compacting | Kind::Void | Kind::Feeding) {
                 filter.allow = !filter.allow;
             } else if filter.storage {
                 filter.storage = false;
@@ -4127,6 +4160,29 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
             } else {
                 "Do not void items placed in the storage screen"
             });
+        }
+        FEEDING_HUNGER if kind == Kind::Feeding && advanced => {
+            use player_upgrades::HungerLevel;
+            filter.feeding.level = match filter.feeding.level {
+                HungerLevel::Any => HungerLevel::Half,
+                HungerLevel::Half => HungerLevel::Full,
+                HungerLevel::Full => HungerLevel::Any,
+            };
+            event.player.action_bar(match filter.feeding.level {
+                HungerLevel::Any => "Feed whenever hungry",
+                HungerLevel::Half => "Feed when half the food nutrition is missing",
+                HungerLevel::Full => "Feed when the full food nutrition is missing",
+            });
+        }
+        FEEDING_HURT if kind == Kind::Feeding && advanced => {
+            filter.feeding.immediate_when_hurt = !filter.feeding.immediate_when_hurt;
+            event
+                .player
+                .action_bar(if filter.feeding.immediate_when_hurt {
+                    "Feed immediately when hurt and hungry"
+                } else {
+                    "Ignore health when feeding"
+                });
         }
         FILTER_PRIMARY if advanced && kind != Kind::Refill => {
             filter.primary = match filter.primary {
