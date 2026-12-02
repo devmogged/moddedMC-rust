@@ -131,9 +131,8 @@ pub(crate) fn raevyx_visual_bank(mob: Entity<'_>, view: moddedmc_api::entities::
     let rider_clip = crate::rider_flight::visual_clip(mob.id(), now);
     let rider_flying = crate::rider_flight::airborne(mob.id(), now);
     let flight = crate::flight::landing(mob.id());
-    let flying = rider_flying
-        || flight.is_some()
-        || crate::combat_raevyx::visual_combat_flight(mob, now);
+    let flying =
+        rider_flying || flight.is_some() || crate::combat_raevyx::visual_combat_flight(mob, now);
     let landing = flight == Some(true) || rider_clip == Some("landing");
     let hovering = rider_clip == Some("fly_idle")
         || (!rider_flying && view.motion[0].hypot(view.motion[2]) <= 0.035);
@@ -1219,7 +1218,11 @@ mod tests {
             (false, true, true, false),
             (false, true, false, true),
         ] {
-            bank.tick(raevyx_bank_active(grounded, flying, landing, hovering), false, 0.0);
+            bank.tick(
+                raevyx_bank_active(grounded, flying, landing, hovering),
+                false,
+                0.0,
+            );
             assert_eq!(bank.angle, 0.0);
         }
     }

@@ -2373,7 +2373,9 @@ fn rider_beam_aim(view: EntityView, rider: EntityView, previous: Option<[f64; 3]
         pitch + (wanted_pitch - pitch).clamp(-90.0, 90.0),
     );
     previous.map_or(desired, |old| {
-        unit(std::array::from_fn(|i| old[i] + (desired[i] - old[i]) * 0.35))
+        unit(std::array::from_fn(|i| {
+            old[i] + (desired[i] - old[i]) * 0.35
+        }))
     })
 }
 
@@ -2393,7 +2395,12 @@ fn rider_beam_facing(view: EntityView, direction: [f64; 3]) -> (f32, f32, Option
 fn apply_rider_beam_look(mob: Entity<'_>, view: EntityView, direction: [f64; 3]) {
     let (head_yaw, pitch, body) = rider_beam_facing(view, direction);
     mob.change(&EntityChange {
-        mask: SET_HEAD_YAW | if body.is_some() { SET_YAW | SET_BODY_YAW } else { 0 },
+        mask: SET_HEAD_YAW
+            | if body.is_some() {
+                SET_YAW | SET_BODY_YAW
+            } else {
+                0
+            },
         head_yaw,
         yaw: body.map_or(view.yaw, |_| {
             let (wanted, _) = direction_angles(direction, f64::from(view.head_yaw));
@@ -2407,8 +2414,16 @@ fn apply_rider_beam_look(mob: Entity<'_>, view: EntityView, direction: [f64; 3])
 
 #[test]
 fn rider_beam_clamps_wraps_smooths_and_limits_facing() {
-    let view = EntityView { head_yaw: 170.0, body_yaw: 170.0, ..Default::default() };
-    let rider = EntityView { yaw: -100.0, pitch: 45.0, ..Default::default() };
+    let view = EntityView {
+        head_yaw: 170.0,
+        body_yaw: 170.0,
+        ..Default::default()
+    };
+    let rider = EntityView {
+        yaw: -100.0,
+        pitch: 45.0,
+        ..Default::default()
+    };
     let shot = rider_beam_aim(view, rider, None);
     let (yaw, pitch) = direction_angles(shot, 170.0);
     assert!((yaw_error(170.0, yaw) - 40.0).abs() < 1e-6);
