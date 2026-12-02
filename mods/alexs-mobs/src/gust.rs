@@ -216,6 +216,9 @@ fn event(event: Event<'_>) -> bool {
             if v.get("mud_ball_owner").is_some() {
                 return super::mud_ball::event(event, &data);
             }
+            if v.get("pollen_owner").is_some() {
+                return super::pack6h_pollen::event(event, &data);
+            }
         }
         if serde_json::from_slice::<serde_json::Value>(&data)
             .is_ok_and(|v| v.get("cachalot_echo_owner").is_some())

@@ -1,7 +1,10 @@
 //! Released roadrunner boots item defaults; terrain modifier needs a host hook.
 use fastnbt::Value;
 use moddedmc_api::{
-    InterfaceUnavailable, RegistrationError, Registry, effects,
+    InterfaceUnavailable, RegistrationError, Registry,
+    content::World,
+    effects,
+    entities::{self, Entity, EntityChange},
     interaction::{self, InteractionExtension, UseItem, UseResult},
     items::{self, Item},
 };
@@ -13,6 +16,8 @@ const MARACA: &str = "alexsmobs:maraca";
 const SHELL: &str = "alexsmobs:spiked_turtle_shell";
 const SHELL_CARRIER: &str = "minecraft:turtle_helmet";
 const FROST_HELMET: &str = "alexsmobs:froststalker_helmet";
+const ROCKY: &str = "alexsmobs:rocky_chestplate";
+const ROLL_DATA: &str = "alexsmobs:rocky_roll";
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     moddedmc_api::equipment::require()?;
@@ -23,6 +28,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
         moddedmc_api::entities::EntitiesExtension::Players,
         moddedmc_api::entities::EntitiesExtension::CombatEffects,
         moddedmc_api::entities::EntitiesExtension::WaterContact,
+        moddedmc_api::entities::EntitiesExtension::PlayerActivity,
+        moddedmc_api::entities::EntitiesExtension::Data,
     ] {
         entities.require_extension(extension)?;
     }
@@ -118,7 +125,159 @@ fn retaliate(world: moddedmc_api::content::World<'_>, wearer: moddedmc_api::enti
     });
 }
 
-pub fn tick_shells(world: moddedmc_api::content::World<'_>) {
+#[derive(Clone, Copy, Default, serde::Serialize, serde::Deserialize, PartialEq, Debug)]
+struct Roll {
+    remaining: i32,
+    started: i64,
+}
+
+impl Roll {
+    fn ready(self, now: i64) -> bool {
+        now.saturating_sub(self.started) >= 20 || now < self.started
+    }
+
+    // The activation tick does not move the wearer. Once the counter
+    // reaches one, continued sprinting sustains the roll.
+    fn step(
+        &mut self,
+        now: i64,
+        sprinting: bool,
+        sneaking: bool,
+        flying: bool,
+        riding: bool,
+    ) -> bool {
+        if self.remaining == 0 {
+            if sprinting && !sneaking && !flying && !riding && self.ready(now) {
+                self.remaining = 30;
+                self.started = now;
+            }
+            return false;
+        }
+        if self.remaining > 1 || !sprinting {
+            self.remaining -= 1;
+        }
+        if (sneaking || flying) && self.ready(now) {
+            self.remaining = 0;
+        }
+        true
+    }
+}
+
+fn roll_motion(
+    mut motion: [f64; 3],
+    yaw: f32,
+    on_ground: bool,
+    water: bool,
+    sneaking: bool,
+    first: bool,
+) -> [f64; 3] {
+    if water {
+        motion[1] -= f64::from(0.015_f32);
+    }
+    let drag = if on_ground { 1. } else { 0.9 };
+    let speed = f64::from(if water { 0.05_f32 } else { 0.15_f32 });
+    let yaw = f64::from(yaw).to_radians();
+    [
+        motion[0] * drag - yaw.sin() * speed,
+        if water || sneaking {
+            f64::from(-0.1_f32)
+        } else if first {
+            0.27
+        } else {
+            motion[1]
+        },
+        motion[2] * drag + yaw.cos() * speed,
+    ]
+}
+
+fn tick_rocky(world: World<'_>, player: Entity<'_>, worn: bool, now: i64) {
+    let mut state = player
+        .data(ROLL_DATA)
+        .and_then(|raw| fastnbt::from_bytes::<Roll>(&raw).ok())
+        .unwrap_or_default();
+    if !worn {
+        if state.remaining != 0 {
+            player.set_data(ROLL_DATA, &[]);
+        }
+        return;
+    }
+    let (Some(view), Some(activity), Some((water, _, _))) = (
+        player.view(),
+        player.player_activity(),
+        player.water_contact(),
+    ) else {
+        return;
+    };
+    let flags = player.flags();
+    let sneaking = flags & entities::ENTITY_SNEAKING != 0;
+    let flying = flags & entities::ENTITY_FLYING != 0;
+    let before = state;
+    let rolling = state.step(
+        now,
+        activity.sprinting,
+        sneaking,
+        flying,
+        player.vehicle().is_some(),
+    );
+    if rolling {
+        player.change(&EntityChange {
+            mask: entities::SET_MOTION,
+            motion: roll_motion(
+                view.motion,
+                view.yaw,
+                view.on_ground,
+                water,
+                sneaking,
+                before.remaining == 30,
+            ),
+            ..Default::default()
+        });
+        if let (Ok(es), Ok(m), Some(body)) = (
+            entities::require(),
+            moddedmc_api::mobs::require(),
+            player.body(),
+        ) {
+            for id in es.entities_in(
+                world,
+                body.min.map(|x| x - 1.),
+                body.max.map(|x| x + 1.),
+                player.id(),
+            ) {
+                es.with_entity(world, id, |other| {
+                    if other.view().is_some_and(|v| {
+                        v.kind & (entities::ENTITY_LIVING | entities::ENTITY_PLAYER) != 0
+                    }) && other.flags() & entities::ENTITY_ALIVE != 0
+                        && !m.allied(player, other)
+                        && !m.allied(other, player)
+                    {
+                        other.hurt_by(
+                            player.id(),
+                            "minecraft:mob_attack",
+                            2. + super::random(1 << 24) as f32 / (1 << 24) as f32,
+                        );
+                    }
+                });
+            }
+        }
+        // shortcut: native forced swimming pose and incremental fall-distance
+        // writes are not exposed by the player API.
+    } else if water {
+        let mut motion = view.motion;
+        motion[1] -= f64::from(0.015_f32);
+        player.change(&EntityChange {
+            mask: entities::SET_MOTION,
+            motion,
+            ..Default::default()
+        });
+    }
+    if state != before
+        && let Ok(raw) = fastnbt::to_bytes(&state)
+    {
+        player.set_data(ROLL_DATA, &raw);
+    }
+}
+
+pub fn tick_shells(world: World<'_>, now: u64) {
     let (Ok(entities), Ok(equipment), Ok(effects)) = (
         moddedmc_api::entities::require(),
         moddedmc_api::equipment::require(),
@@ -128,9 +287,11 @@ pub fn tick_shells(world: moddedmc_api::content::World<'_>) {
     };
     for id in entities.players(world) {
         entities.with_entity(world, id, |player| {
-            if equipment
-                .living_armor(player)
-                .is_some_and(|armor| armor[0] == SHELL)
+            let Some(armor) = equipment.living_armor(player) else {
+                return;
+            };
+            tick_rocky(world, player, armor[1] == ROCKY, now as i64);
+            if armor[0] == SHELL
                 && player
                     .water_contact()
                     .is_some_and(|(_, underwater, _)| !underwater)
@@ -434,6 +595,44 @@ fn use_maraca(context: &mut UseItem<'_>) -> UseResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rocky_roll_starts_after_cooldown_and_sustains_while_sprinting() {
+        let mut r = Roll::default();
+        assert!(!r.step(19, true, false, false, false));
+        assert_eq!(r.remaining, 0);
+        assert!(!r.step(20, true, false, false, false));
+        assert_eq!(r.remaining, 30);
+        for now in 21..50 {
+            assert!(r.step(now, true, false, false, false));
+        }
+        assert_eq!(r.remaining, 1);
+        assert!(r.step(50, true, false, false, false));
+        assert_eq!(r.remaining, 1);
+        assert!(r.step(51, false, false, false, false));
+        assert_eq!(r.remaining, 0);
+        assert!(!r.step(52, true, true, false, false));
+        assert_eq!(r.remaining, 0);
+        assert_eq!(
+            fastnbt::from_bytes::<Roll>(&fastnbt::to_bytes(&r).unwrap()).unwrap(),
+            r
+        );
+        assert_eq!(
+            roll_motion([0.; 3], 0., true, false, false, true),
+            [0., 0.27, f64::from(0.15_f32)]
+        );
+        assert_eq!(
+            roll_motion([0.; 3], 0., true, true, false, true),
+            [0., f64::from(-0.1_f32), f64::from(0.05_f32)]
+        );
+        let recipe: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/alexsmobs/recipe/rocky_chestplate.json"
+        ))
+        .unwrap();
+        assert_eq!(recipe["result"]["id"], ROCKY);
+        assert_eq!(recipe["key"]["S"]["item"], "alexsmobs:rocky_shell");
+        assert_eq!(recipe["pattern"], serde_json::json!(["S S", "SSS", "SSS"]));
+    }
 
     #[test]
     fn shell_uses_release_armor_values_and_strict_contact_range() {
