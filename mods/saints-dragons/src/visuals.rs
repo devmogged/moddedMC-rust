@@ -439,6 +439,42 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     });
 }
 
+/// Raevyx suppresses powered flight within 45 degrees of any inverted roll.
+fn raevyx_inverted_clip(clip: &'static str, roll: f64) -> &'static str {
+    let nearest = ((roll - std::f64::consts::PI) / std::f64::consts::TAU).round()
+        * std::f64::consts::TAU
+        + std::f64::consts::PI;
+    if matches!(clip, "flap" | "sprint_flap" | "fly_idle")
+        && (roll - nearest).abs() <= std::f64::consts::FRAC_PI_4
+    {
+        "fly_glide"
+    } else {
+        clip
+    }
+}
+
+#[test]
+fn raevyx_inverted_glide_preserves_attack_and_transition_clips() {
+    for turn in [-1.0, 0.0, 1.0] {
+        let inverted = std::f64::consts::PI + turn * std::f64::consts::TAU;
+        assert_eq!(raevyx_inverted_clip("flap", inverted), "fly_glide");
+        assert_eq!(
+            raevyx_inverted_clip("flap", inverted + 44_f64.to_radians()),
+            "fly_glide"
+        );
+        assert_eq!(
+            raevyx_inverted_clip("flap", inverted + 46_f64.to_radians()),
+            "flap"
+        );
+        assert_eq!(
+            raevyx_inverted_clip("dodge_air_left", inverted),
+            "dodge_air_left"
+        );
+        assert_eq!(raevyx_inverted_clip("takeoff", inverted), "takeoff");
+    }
+    assert_eq!(raevyx_inverted_clip("flap", 0.0), "flap");
+}
+
 pub fn tick_species(
     world: World<'_>,
     mob: Entity<'_>,
@@ -478,6 +514,11 @@ pub fn tick_species(
         crate::combat_varasuchus::visual_angles(world, mob, view)
     } else {
         (0.0, 0.0, crate::rider_flight::roll(mob.id(), tick_count()))
+    };
+    let clip = if species == "raevyx" {
+        raevyx_inverted_clip(clip, roll)
+    } else {
+        clip
     };
     let description = ItemDisplay {
         position: view.position,
