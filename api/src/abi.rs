@@ -660,6 +660,7 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_player_destroyed), 216);
         assert_eq!(offset_of!(InteractionV1, on_use_actor), 224);
         assert_eq!(offset_of!(InteractionV1, on_player_block_permission), 232);
+        assert_eq!(offset_of!(InteractionV1, on_bonemeal), 240);
         assert_eq!(size_of::<NativeEntitiesV1>(), 40);
         assert_eq!(size_of::<NativeEntitiesV1Visual>(), 56);
         assert_eq!(offset_of!(NativeEntitiesV1Seats, configure_seats), 56);
