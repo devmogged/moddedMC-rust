@@ -70,5 +70,27 @@ await-cmd 5 following block data: 12$ && data get block 3000 100 3004 Items[{Slo
 await-cmd 5 following entity data: 40$ && data get entity tester Inventory[{Slot:12b}].count
 await-cmd 5 following entity data: 3$ && data get entity tester Inventory[{Slot:13b}].count
 await-cmd 5 following entity data: 4$ && data get entity tester Inventory[{Slot:14b}].count
+# Deposit all also disconnects a depleted binding when no items can move.
+bot hotbar 3
+bot input sneak
+wait 0.5
+bot use 3000 100 3004 south
+wait 0.5
+bot input none
+bot click-label Equip compartment 2 - minecraft:gold_ingot
+await-cmd 8 following entity data: 12$ && data get entity tester Inventory[{Slot:3b}].count
+await-cmd 5 Found no elements matching Items && data get block 3000 100 3004 Items[{Slot:4}]
+cmd item replace entity tester hotbar.3 with minecraft:air
+bot input sneak
+wait 0.5
+bot use 3000 100 3004 south
+wait 0.5
+bot input none
+bot click-label Deposit all matching items
+await 5 Matching items deposited
+cmd item replace block 3000 101 3004 container.0 with minecraft:gold_ingot 3
+await-cmd 8 following block data: 3$ && data get block 3000 100 3004 Items[{Slot:4}].count
+wait 2
+await-cmd 5 Found no elements matching Inventory && data get entity tester Inventory[{Slot:3b}]
 reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
 stop
