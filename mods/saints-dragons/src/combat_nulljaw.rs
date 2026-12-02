@@ -83,6 +83,10 @@ struct Bite {
 }
 
 impl Brain {
+    fn binder_blocked(&self, now: u64) -> bool {
+        self.bite.is_some() || self.teleport_ready.saturating_sub(now) > TELEPORT_COOLDOWN
+    }
+
     fn begin_bite(&mut self, now: u64) -> bool {
         if self.bite.is_some() || now < self.ready || now < self.global_ready {
             return false;
@@ -240,6 +244,10 @@ const INVISIBILITY: &str = "minecraft:invisibility";
 const CLOAK_DURATION: i32 = 6000;
 const TELEPORT_COOLDOWN: u64 = 40;
 
+fn cloak_duration(configured: f64) -> i32 {
+    configured.round().clamp(1.0, 72000.0) as i32
+}
+
 #[derive(Deserialize, Serialize)]
 struct Cloak {
     remaining: i32,
@@ -247,9 +255,9 @@ struct Cloak {
 }
 
 impl Cloak {
-    fn new(uuid: [u8; 16]) -> Self {
+    fn new(uuid: [u8; 16], duration: i32) -> Self {
         Self {
-            remaining: CLOAK_DURATION,
+            remaining: duration,
             rider: fastnbt::IntArray::new(
                 uuid.as_chunks::<4>()
                     .0
@@ -363,17 +371,22 @@ fn controlling_owner(mob: Entity<'_>, player: Entity<'_>) -> bool {
             .is_some_and(|m| m.passengers(mob).first() == Some(&player.id()))
 }
 
-/// Nulljaw.toggleCloak: secondary press toggles five minutes of invisibility.
+/// Nulljaw.toggleCloak: secondary press toggles configured invisibility.
 fn toggle_cloak(world: World<'_>, mob: Entity<'_>, player: Entity<'_>) {
+    let duration = cloak_duration(crate::dragon_config::extra(
+        "nulljaw",
+        "invisibility_duration_ticks",
+        f64::from(CLOAK_DURATION),
+    ));
     if let Some(cloak) = Cloak::load(mob) {
         deactivate_cloak(world, mob, &cloak);
     } else if let Some(uuid) = MOBS.get().and_then(|m| m.uuid(player))
-        && let Ok(nbt) = fastnbt::to_bytes(&Cloak::new(uuid))
+        && let Ok(nbt) = fastnbt::to_bytes(&Cloak::new(uuid, duration))
         && mob.set_data(CLOAK_DATA, &nbt)
         && let Some(effects) = EFFECTS.get()
     {
-        effects.add_effect_with_flags(mob, INVISIBILITY, CLOAK_DURATION, 0, false, false, true);
-        effects.add_effect_with_flags(player, INVISIBILITY, CLOAK_DURATION, 0, false, false, true);
+        effects.add_effect_with_flags(mob, INVISIBILITY, duration, 0, false, false, true);
+        effects.add_effect_with_flags(player, INVISIBILITY, duration, 0, false, false, true);
     }
 }
 
@@ -411,7 +424,7 @@ fn shell_bounds(at: Point, width: f64, height: f64) -> (Point, Point) {
     )
 }
 
-fn clear_shell(mob: Entity<'_>, at: Point) -> bool {
+pub(crate) fn clear_shell(mob: Entity<'_>, at: Point) -> bool {
     let Some(body) = mob.body() else { return false };
     let (min, max) = shell_bounds(at, body.max[0] - body.min[0], body.max[1] - body.min[1]);
     mob.collision_box_clear(at, min, max) == Some(true)
@@ -540,6 +553,10 @@ fn eligible(mob: Entity<'_>) -> bool {
         && mob.vehicle().is_none()
         && taming::order_name(mob) != "stay"
         && MOBS.get().is_some_and(|m| m.passengers(mob).is_empty())
+}
+
+pub(crate) fn can_bind(mob: Entity<'_>) -> bool {
+    mob.flags() & ENTITY_ALIVE != 0 && !brain(mob.id(), |b| b.binder_blocked(tick_count()))
 }
 
 fn enemy(world: World<'_>, mob: Entity<'_>, other: Entity<'_>) -> bool {
@@ -1280,6 +1297,20 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 mod tests {
     use super::*;
     #[test]
+    fn binder_rejects_active_bite_but_not_its_cooldown() {
+        let mut b = Brain::default();
+        assert!(!b.binder_blocked(100));
+        assert!(b.begin_bite(100));
+        assert!(b.binder_blocked(116));
+        b.advance_bite(117);
+        assert!(!b.binder_blocked(117));
+        // A teleport with an active section is distinct from its cooldown.
+        assert_eq!(b.begin_teleport(200, Some(4.5)), Some(4.5));
+        assert!(b.binder_blocked(200));
+        assert!(!b.binder_blocked(202));
+    }
+
+    #[test]
     fn bite_uses_ability_target_rules_instead_of_pack_ai_exclusions() {
         for direct in [false, true] {
             assert!(bite_target_allowed(direct, true, false, None));
@@ -1357,11 +1388,21 @@ mod tests {
         };
         let loaded: Cloak = fastnbt::from_bytes(&fastnbt::to_bytes(&cloak).unwrap()).unwrap();
         assert_eq!(loaded.remaining, 6000);
-        assert_eq!(Cloak::new(loaded.uuid()).rider, loaded.rider);
+        assert_eq!(Cloak::new(loaded.uuid(), 6000).rider, loaded.rider);
         assert_eq!(
             loaded.uuid(),
             [1, 2, 3, 4, 5, 6, 7, 8, 255, 255, 255, 255, 0, 0, 0, 0]
         );
+    }
+    #[test]
+    fn cloak_duration_matches_config_rounding_and_bounds() {
+        assert_eq!(cloak_duration(6000.0), 6000);
+        assert_eq!(cloak_duration(22.5), 23);
+        assert_eq!(cloak_duration(-5.0), 1);
+        assert_eq!(cloak_duration(72001.0), 72000);
+        let cloak = Cloak::new([0; 16], cloak_duration(1234.6));
+        let decoded: Cloak = fastnbt::from_bytes(&fastnbt::to_bytes(&cloak).unwrap()).unwrap();
+        assert_eq!(decoded.remaining, 1235);
     }
     #[test]
     fn teleport_stops_at_first_obstruction_and_requires_one_block() {

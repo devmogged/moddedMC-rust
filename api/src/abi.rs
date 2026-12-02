@@ -650,6 +650,7 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_pre_use_on_block), 208);
         assert_eq!(offset_of!(InteractionV1, on_player_destroyed), 216);
         assert_eq!(offset_of!(InteractionV1, on_use_actor), 224);
+        assert_eq!(offset_of!(InteractionV1, on_player_block_permission), 232);
         assert_eq!(size_of::<NativeEntitiesV1>(), 40);
         assert_eq!(size_of::<NativeEntitiesV1Visual>(), 56);
         assert_eq!(offset_of!(NativeEntitiesV1Seats, configure_seats), 56);
@@ -1909,7 +1910,22 @@ pub struct InteractionV1 {
     pub on_player_destroyed: unsafe extern "C" fn(reg: Reg, callback: PlayerWillDestroyFn) -> i32,
     /// Right-click on this mod's registered native actor, before its legacy Used event.
     pub on_use_actor: unsafe extern "C" fn(reg: Reg, callback: UseMobFn) -> i32,
+    /// Before a player places or destroys one of this mod's native blocks.
+    pub on_player_block_permission:
+        unsafe extern "C" fn(reg: Reg, callback: PlayerBlockPermissionFn) -> i32,
 }
+
+/// Return false to veto the action. State is the intended placement or existing destruction
+/// state; the world and player are borrowed for this synchronous, read-only decision.
+pub type PlayerBlockPermissionFn = unsafe extern "C" fn(
+    world: WorldRef,
+    player: EntityRef,
+    position: Pos,
+    state: u32,
+    placing: bool,
+    creative: bool,
+    sneaking: bool,
+) -> bool;
 
 /// The item identifier and saved stack NBT are borrowed for the callback.
 pub type BrewedPotionFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, Str);
