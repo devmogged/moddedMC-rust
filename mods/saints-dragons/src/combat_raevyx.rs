@@ -2398,21 +2398,72 @@ fn retreat_foot_accepts_partial_overlap_but_not_a_gap() {
 }
 
 fn clipped_beam(world: World<'_>, mob: Entity<'_>, from: [f64; 3], dir: [f64; 3]) -> [f64; 3] {
-    let endpoint = |len: f64| std::array::from_fn(|i| from[i] + dir[i] * len);
-    let mut lo = 0.0;
-    let mut hi = RANGE;
-    if clear_line(world, mob, from, endpoint(hi)) {
-        return endpoint(hi);
+    let reach = std::array::from_fn(|i| from[i] + dir[i] * RANGE);
+    match world.raycast(from, reach, Some(mob.id())) {
+        Some((None, _)) => reach,
+        Some((Some(pos), _)) => world
+            .collision_shape(pos)
+            .and_then(|shapes| {
+                beam_collider_entry(
+                    from,
+                    reach,
+                    [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)],
+                    &shapes,
+                )
+            })
+            .unwrap_or(from),
+        None => from,
     }
-    for _ in 0..12 {
-        let mid = (lo + hi) * 0.5;
-        if clear_line(world, mob, from, endpoint(mid)) {
-            lo = mid;
-        } else {
-            hi = mid;
-        }
-    }
-    endpoint(lo)
+}
+
+/// The release clips to the first collider's actual face, including partial blocks.
+fn beam_collider_entry(
+    from: [f64; 3],
+    reach: [f64; 3],
+    origin: [f64; 3],
+    shapes: &[moddedmc_api::abi::CollisionBox],
+) -> Option<[f64; 3]> {
+    shapes
+        .iter()
+        .filter_map(|shape| {
+            segment_entry(
+                from,
+                reach,
+                flight::add(origin, shape.min),
+                flight::add(origin, shape.max),
+            )
+        })
+        .min_by(|a, b| distance(from, *a).total_cmp(&distance(from, *b)))
+}
+
+#[test]
+fn beam_impact_is_the_nearest_collider_face() {
+    let shapes = [
+        moddedmc_api::abi::CollisionBox {
+            min: [0.8, 0.0, 0.0],
+            max: [1.0; 3],
+        },
+        moddedmc_api::abi::CollisionBox {
+            min: [0.2, 0.0, 0.0],
+            max: [0.4, 0.5, 1.0],
+        },
+    ];
+    let hit = beam_collider_entry(
+        [0.0, 2.25, 0.5],
+        [64.0, 2.25, 0.5],
+        [5.0, 2.0, 0.0],
+        &shapes,
+    )
+    .unwrap();
+    assert!((hit[0] - 5.2).abs() < 1e-9);
+    let hit = beam_collider_entry(
+        [0.0, 2.75, 0.5],
+        [64.0, 2.75, 0.5],
+        [5.0, 2.0, 0.0],
+        &shapes,
+    )
+    .unwrap();
+    assert!((hit[0] - 5.8).abs() < 1e-9);
 }
 
 /// Raevyx.computeBeamStartFallback: the actual current head rotation, not target aim.
