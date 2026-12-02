@@ -27,7 +27,9 @@ def registered_ids():
     names = {f"{tier}_{kind}" for tier in tiers for kind in weapons + shields}
     names.update(special + material + re.findall(r'id:\s*"([^"]+)"', armor))
     names.update(re.findall(r'"([^"]+)"', catalog.split("pub const DECORATIONS", 1)[1]))
-    names.update(["corruptedroundshield", "longbow", "heavy_crossbow"])
+    heraldry = (ROOT / "src/heraldry.rs").read_text(encoding="utf-8")
+    names.update(re.findall(r'"([^"]+)"', heraldry.split("pub const PATTERN_ITEMS", 1)[1].split("];", 1)[0]))
+    names.update(["corruptedroundshield", "longbow", "heavy_crossbow", "medieval_bag"])
     return {"magistuarmory:" + name for name in names}
 
 
@@ -68,7 +70,13 @@ def add_heraldry(resources, known):
     targets.update("minecraft:" + material + "_chestplate" for material in
                    ("leather", "chainmail", "copper", "iron", "golden", "diamond", "netherite"))
     targets.update("minecraft:" + material + "_horse_armor" for material in
-                   ("leather", "iron", "golden", "diamond"))
+                   ("leather", "copper", "iron", "golden", "diamond", "netherite"))
+    targets.update("minecraft:" + material + "_nautilus_armor" for material in
+                   ("copper", "iron", "golden", "diamond", "netherite"))
+    targets.update({"minecraft:elytra", "minecraft:wolf_armor"})
+    colors = ("white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray",
+              "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black")
+    targets.update(f"minecraft:{color}_{piece}" for color in colors for piece in ("carpet", "harness"))
     resources["data/magistuarmory/tags/item/native_heraldry_targets.json"] = {
         "replace": False, "values": sorted(targets)
     }
@@ -76,6 +84,33 @@ def add_heraldry(resources, known):
         "type": "minecraft:crafting_shapeless",
         "ingredients": [{"tag": "magistuarmory:native_heraldry_targets"}, {"tag": "minecraft:banners"}],
         "result": {"id": "magistuarmory:wood_heatershield", "count": 1},
+    }
+    decoration_ids = {item for item in known if item.endswith("_decoration")}
+    armor_ids = {"magistuarmory:" + name for name in re.findall(r'id:\s*"([^"]+)",\s*slot:\s*"(?:head|chest)"', armor)}
+    armor_ids.update("minecraft:" + material + "_" + piece for material in
+                     ("leather", "chainmail", "copper", "iron", "golden", "diamond", "netherite")
+                     for piece in ("helmet", "chestplate"))
+    for name, values in (("native_decoration_items", decoration_ids), ("native_decoration_targets", armor_ids)):
+        resources[f"data/magistuarmory/tags/item/{name}.json"] = {"replace": False, "values": sorted(values)}
+    resources["data/epic-knights/recipe/armor_decoration_recipes.json"] = {
+        "type": "minecraft:crafting_shapeless",
+        "ingredients": [{"tag": "magistuarmory:native_decoration_targets"}, {"tag": "magistuarmory:native_decoration_items"}],
+        "result": {"id": "magistuarmory:stechhelm", "count": 1},
+    }
+    catalog = (ROOT / "src/catalog.rs").read_text(encoding="utf-8")
+    shields = set(re.findall(r'id:\s*"([^"]+)"', catalog.split("pub const SHIELDS", 1)[1].split("pub const CORRUPTED", 1)[0]))
+    remove_targets = targets | armor_ids | {"minecraft:shield", "minecraft:turtle_helmet", "magistuarmory:corruptedroundshield"}
+    remove_targets.update(item for item in known if item.split(":", 1)[1].split("_", 1)[-1] in shields)
+    remove_targets.update("magistuarmory:" + name for name in re.findall(r'id:\s*"([^"]+)"', armor))
+    remove_targets.update(f"minecraft:{material}_{piece}" for material in
+                          ("leather", "chainmail", "copper", "iron", "golden", "diamond", "netherite")
+                          for piece in ("leggings", "boots"))
+    resources["data/magistuarmory/tags/item/native_decoration_remove_targets.json"] = {
+        "replace": False, "values": sorted(remove_targets)}
+    resources["data/epic-knights/recipe/decoration_remove_recipes.json"] = {
+        "type": "minecraft:crafting_shapeless",
+        "ingredients": [{"tag": "magistuarmory:native_decoration_remove_targets"}],
+        "result": {"id": "magistuarmory:medieval_bag", "count": 1},
     }
 
 
@@ -87,7 +122,7 @@ def main(jar):
     resources = {}
     with ZipFile(jar) as archive:
         for entry in archive.namelist():
-            if not re.fullmatch(r"data/(?:magistuarmory|c|minecraft)/(?:recipe|loot_table|tags/item)/[a-z0-9_/]+\.json", entry):
+            if not re.fullmatch(r"data/(?:magistuarmory|c|minecraft)/(?:recipe|loot_table|tags/item|banner_pattern|tags/banner_pattern)/[a-z0-9_/]+\.json", entry):
                 continue
             data = json.loads(archive.read(entry))
             if "/tags/item/" in entry:
@@ -103,7 +138,7 @@ def main(jar):
                 refs = [s for key, value in data.items() if key != "group" for s in strings(value) if s.startswith("magistuarmory:")]
                 if any(s not in known for s in refs):
                     continue
-            elif any(s.startswith("magistuarmory:") and s not in known for s in strings(data)):
+            elif "/banner_pattern/" not in entry and any(s.startswith("magistuarmory:") and s not in known for s in strings(data)):
                 continue
             resources[entry] = data
     add_heraldry(resources, known)
