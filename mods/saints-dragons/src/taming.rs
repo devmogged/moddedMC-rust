@@ -143,8 +143,8 @@ impl Tamed {
             happiness,
             plucked,
             order,
-            saddle: *saddle == 1,
-            chest: chest && *saddle == 1,
+            saddle: *saddle == 1 || chest,
+            chest,
         })
     }
 
