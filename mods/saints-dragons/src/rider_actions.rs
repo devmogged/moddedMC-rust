@@ -67,7 +67,7 @@ pub(crate) fn clear_flight_movement(mount: Entity<'_>) {
 }
 
 pub(crate) fn cinder_accelerating(mount: Entity<'_>) -> bool {
-    CINDER_INPUT
+    FLIGHT_INPUT
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .get(&mount.id())
