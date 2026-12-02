@@ -88,7 +88,9 @@ mod tests {
                 "alexsmobs:shed_snake_skin",
                 "alexsmobs:brazil",
                 include_str!("../resources/data/alexsmobs/recipe/banner_pattern_brazil.json"),
-                include_str!("../resources/data/alexsmobs/tags/banner_pattern/pattern_for_brazil.json"),
+                include_str!(
+                    "../resources/data/alexsmobs/tags/banner_pattern/pattern_for_brazil.json"
+                ),
                 include_str!("../resources/data/alexsmobs/banner_pattern/brazil.json"),
             ),
         ];
