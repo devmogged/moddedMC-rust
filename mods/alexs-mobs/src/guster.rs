@@ -427,7 +427,8 @@ struct Shot {
     uuid: [u8; 16],
     shooter: [u8; 16],
     velocity: [f64; 3],
-    age: u16,
+    variant: u8,
+    left_owner: bool,
 }
 static SHOTS: LazyLock<Mutex<HashMap<usize, Vec<Shot>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -448,7 +449,7 @@ fn aim(from: [f64; 3], center: [f64; 3], target: [f64; 3]) -> [f64; 3] {
         [0.; 3]
     }
 }
-fn fire(world: World<'_>, mob: Entity<'_>, target: i32, _variant: u8) {
+fn fire(world: World<'_>, mob: Entity<'_>, target: i32, variant: u8) {
     let (Ok(m), Ok(es), Some(v)) = (mobs::require(), entities::require(), mob.view()) else {
         return;
     };
@@ -467,12 +468,12 @@ fn fire(world: World<'_>, mob: Entity<'_>, target: i32, _variant: u8) {
     let offset = (WIDTH + 1.) * 0.35;
     let from = [
         v.position[0] - offset * yaw.sin(),
-        v.position[1] + 1.2,
+        v.position[1] + 1. + f64::from(0.2_f32),
         v.position[2] + offset * yaw.cos(),
     ];
-    let velocity = aim(from, v.position, at).map(|x| x + gaussian() * 0.075);
-    // shortcut: controlled snowball carrier for the minimum sand-shot actor;
-    // the full supporting-entity port will supply its own visuals and persistence.
+    let velocity = aim(from, v.position, at).map(|x| x + gaussian() * f64::from(0.0075_f32) * 10.);
+    // shortcut: the controlled projectile ABI uses a snowball carrier; custom
+    // projectile geometry, presentation and saved state need native actor support.
     let Some(id) =
         m.spawn_controlled_projectile(world, "minecraft:snowball", mob.id(), from, velocity)
     else {
@@ -491,7 +492,8 @@ fn fire(world: World<'_>, mob: Entity<'_>, target: i32, _variant: u8) {
             uuid,
             shooter,
             velocity,
-            age: 0,
+            variant,
+            left_owner: false,
         });
     if let Ok(fx) = effects::require() {
         fx.emit_game_event(
@@ -511,9 +513,125 @@ fn fire(world: World<'_>, mob: Entity<'_>, target: i32, _variant: u8) {
     }
 }
 fn drag(v: [f64; 3]) -> [f64; 3] {
-    let mut v = v.map(|x| x * 0.99);
-    v[1] -= 0.06;
+    let mut v = v.map(|x| x * f64::from(0.99_f32));
+    // EntitySandShot applies gravity twice for a normal shot. The carrier's
+    // native gravity is disabled by the controlled projectile host.
+    v[1] -= f64::from(0.03_f32);
+    v[1] -= f64::from(0.03_f32);
     v
+}
+
+fn shot_bounds(at: [f64; 3]) -> ([f64; 3], [f64; 3]) {
+    let half = f64::from(0.95_f32) / 2.;
+    (
+        [at[0] - half, at[1], at[2] - half],
+        [at[0] + half, at[1] + f64::from(0.65_f32), at[2] + half],
+    )
+}
+
+fn shot_blocks(at: [f64; 3]) -> Vec<Pos> {
+    let (min, max) = shot_bounds(at);
+    let (min, max) = (pos(min), pos(max.map(|x| x - 1e-7)));
+    let mut blocks = Vec::new();
+    for x in min.x..=max.x {
+        for y in min.y..=max.y {
+            for z in min.z..=max.z {
+                blocks.push(Pos { x, y, z });
+            }
+        }
+    }
+    blocks
+}
+
+fn air(id: &str) -> bool {
+    matches!(
+        id,
+        "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+    )
+}
+
+fn shot_can_continue(world: World<'_>, at: [f64; 3]) -> bool {
+    let Ok(content) = content::require() else {
+        return false;
+    };
+    let blocks = shot_blocks(at);
+    let mut states = vec![0; blocks.len()];
+    if !world.read(&blocks, &mut states) {
+        return false;
+    }
+    let mut has_air = false;
+    for (block, state) in blocks.into_iter().zip(states) {
+        let Some(name) = content.describe_state(state) else {
+            return false;
+        };
+        has_air |= air(name.split('[').next().unwrap_or(&name));
+        // The full source box, rather than just the carrier's center, can
+        // enter water (including waterlogged blocks and bubble columns).
+        if world
+            .fluid_id(block)
+            .is_some_and(|id| matches!(id.as_str(), "minecraft:water" | "minecraft:flowing_water"))
+        {
+            return false;
+        }
+    }
+    has_air
+}
+
+fn shot_color(variant: u8, index: usize) -> [u8; 3] {
+    let colors = match variant {
+        1 => [0xd57136_u32, 0xc66127, 0xbc5a21, 0xb2541b],
+        2 => [0x534238, 0x4e3d33, 0x3d2e25, 0x49372c],
+        _ => [0xf3c389, 0xefb578, 0xf8d49a, 0xffe6ad],
+    };
+    let [_, r, g, b] = colors[index].to_be_bytes();
+    [r, g, b]
+}
+
+fn shot_particles(world: World<'_>, at: [f64; 3], shot: &Shot) {
+    if let Ok(fx) = effects::require() {
+        // shortcut: colored vanilla dust approximates the custom client
+        // sand sprites and their gravity/lifetime.
+        let mut i = 0;
+        while i < 3 + random(6) {
+            let d = 0.1 + 0.3 * i as f64;
+            let origin = at.map(|x| x + 0.25 * (unit() - 0.5));
+            let [x, y, z] = shot.velocity;
+            fx.particles_with_options(
+                world,
+                "minecraft:dust",
+                origin,
+                [x * d, y, z * d],
+                1.,
+                0,
+                effects::ParticleOption::Dust {
+                    rgb: shot_color(shot.variant, random(4) as usize),
+                    scale: (0.6 + unit() * 1.4) as f32,
+                },
+                None,
+            );
+            i += 1;
+        }
+    }
+}
+
+fn root_vehicle(world: World<'_>, mut id: i32) -> i32 {
+    let Ok(es) = entities::require() else {
+        return id;
+    };
+    while let Some(parent) = es.with_entity(world, id, |e| e.vehicle()).flatten() {
+        if parent == id {
+            break;
+        }
+        id = parent;
+    }
+    id
+}
+
+fn shot_hit_policy(owner_kind: u8) -> (bool, bool) {
+    (
+        owner_kind & (abi::ENTITY_LIVING | abi::ENTITY_PLAYER) != 0,
+        owner_kind & abi::ENTITY_PLAYER != 0,
+    )
 }
 pub(super) fn tick_shots(world: World<'_>) {
     let (Ok(m), Ok(es)) = (mobs::require(), entities::require()) else {
@@ -530,18 +648,28 @@ pub(super) fn tick_shots(world: World<'_>) {
                 return false;
             }
             let Some(v) = actor.view() else { return false };
-            if shot.age >= 200
-                || world
-                    .fluid_id(pos(v.position))
-                    .is_some_and(|f| f == "minecraft:water")
-                || world.collision_shape(pos(v.position)).is_none()
-            {
-                actor.discard();
-                return false;
-            }
             let shooter = m.by_uuid(world, &shot.shooter);
+            let mut protected = Vec::new();
+            if !shot.left_owner {
+                if let Some(owner) = shooter {
+                    let root = root_vehicle(world, owner);
+                    let (min, max) = shot_bounds(v.position);
+                    let min = std::array::from_fn(|i| min[i] + shot.velocity[i].min(0.) - 1.);
+                    let max = std::array::from_fn(|i| max[i] + shot.velocity[i].max(0.) + 1.);
+                    protected = es
+                        .entities_matching(world, min, max, actor.id(), 0)
+                        .into_iter()
+                        .filter(|id| root_vehicle(world, *id) == root)
+                        .collect();
+                }
+                shot.left_owner = protected.is_empty();
+            }
+            shot_particles(world, v.position, shot);
+            let can_continue = shot_can_continue(world, v.position);
             let step = m.step_controlled_projectile_hit(actor, shot.velocity, |e| {
-                Some(e.id()) != shooter && e.flags() & entities::ENTITY_ALIVE != 0
+                !protected.contains(&e.id())
+                    && e.flags() & entities::ENTITY_ALIVE != 0
+                    && m.game_mode(e) != Some(3)
             });
             match step {
                 Some((ProjectileStep::Miss(_), _)) => {}
@@ -549,13 +677,20 @@ pub(super) fn tick_shots(world: World<'_>) {
                     if let Some(shooter) = shooter {
                         es.with_entity(world, shooter, |source| {
                             es.with_entity(world, id, |target| {
-                                m.hurt_from(
-                                    target,
-                                    actor,
-                                    source,
-                                    "minecraft:mob_projectile",
-                                    2.5 * multiplier,
-                                );
+                                let (damage, blindness) =
+                                    shot_hit_policy(source.view().map_or(0, |v| v.kind));
+                                if damage {
+                                    m.hurt_from(
+                                        target,
+                                        actor,
+                                        source,
+                                        "minecraft:mob_projectile",
+                                        2.5 * multiplier,
+                                    );
+                                }
+                                if blindness {
+                                    target.add_effect("minecraft:blindness", 100, 0, true, false);
+                                }
                             });
                         });
                     }
@@ -570,7 +705,12 @@ pub(super) fn tick_shots(world: World<'_>) {
                     return false;
                 }
             }
-            shot.age += 1;
+            // The release has no age cutoff: block contact, a fully occupied
+            // box or water terminates the shot, even after an entity impact.
+            if !can_continue {
+                actor.discard();
+                return false;
+            }
             shot.velocity = drag(shot.velocity);
             true
         })
@@ -593,6 +733,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require()?.require_extension(MobsExtension::ControlledProjectileHit)?;
     effects::require()?.require_mob_sounds()?;
     effects::require()?.require_game_events()?;
+    effects::require()?.require_particle_options()?;
     Ok(())
 }
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -692,8 +833,26 @@ mod tests {
     fn projectile_arc_and_loot_variants() {
         let a = aim([0., 1.2, 0.], [0.; 3], [10., 1.2, 0.]);
         assert!((a[1] / a[0] - 0.35).abs() < 1e-9);
-        assert_eq!(drag([1., 0., 0.]), [0.99, -0.06, 0.]);
+        let next = drag([1., 0., 0.]);
+        assert!((next[0] - 0.99).abs() < 1e-7);
+        assert!((next[1] + 0.06).abs() < 1e-7);
         assert_eq!(loot_table(2), "alexsmobs:entities/guster_soul");
         assert_eq!(loot_table(1), "alexsmobs:entities/guster_red");
+    }
+    #[test]
+    fn sand_shot_box_and_owner_effects() {
+        assert_eq!(shot_blocks([0.5, 0., 0.5]).len(), 1);
+        assert_eq!(shot_blocks([0., 0.75, 0.]).len(), 8);
+        assert!(air("minecraft:cave_air"));
+        assert!(!air("minecraft:water"));
+        assert_eq!(shot_hit_policy(abi::ENTITY_LIVING), (true, false));
+        assert_eq!(shot_hit_policy(abi::ENTITY_PLAYER), (true, true));
+        assert_eq!(shot_hit_policy(abi::ENTITY_ITEM), (false, false));
+    }
+    #[test]
+    fn sand_shot_color_matches_source_variants() {
+        assert_eq!(shot_color(0, 0), [0xf3, 0xc3, 0x89]);
+        assert_eq!(shot_color(1, 3), [0xb2, 0x54, 0x1b]);
+        assert_eq!(shot_color(2, 2), [0x3d, 0x2e, 0x25]);
     }
 }

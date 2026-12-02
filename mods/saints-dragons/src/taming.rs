@@ -1246,7 +1246,10 @@ pub fn ride_or_sit(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if passengers.is_empty() && mobs.kind(mob) == Some(crate::CINDERVANE) {
         crate::rider_actions::clear_cinder_movement(mob);
     }
-    let active = (state.order == Order::Sit
+    let standing_up = mobs.kind(mob) == Some("saintsdragons:volitans")
+        && passengers.is_empty()
+        && crate::combat_volitans::sitting_transition(mob);
+    let active = ((state.order == Order::Sit || standing_up)
         && !released_in_flight(mob)
         && !crate::breed::wants_mate(world, mob))
         || passengers

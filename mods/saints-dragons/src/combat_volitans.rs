@@ -302,6 +302,62 @@ struct Runtime {
     rider: RiderRuntime,
     water_preference: WaterPreference,
     flight_visuals: FlightVisuals,
+    burrow_shaking: bool,
+    sitting: SitTransition,
+}
+
+#[derive(Default)]
+struct SitTransition {
+    progress: u8,
+    transition: Option<(&'static str, u8)>,
+}
+
+impl SitTransition {
+    fn tick(&mut self, ordered: bool, wet: bool, mounted: bool) -> Option<&'static str> {
+        if wet || (!ordered && mounted) {
+            *self = Self::default();
+            return None;
+        }
+        if let Some((clip, remaining)) = self.transition {
+            self.transition = (remaining > 1).then(|| (clip, remaining - 1));
+        }
+        if ordered {
+            if (self.progress == 0 || self.transition.is_some_and(|(c, _)| c == "sit_up"))
+                && !self.transition.is_some_and(|(c, _)| c == "sit_down")
+            {
+                self.transition = Some(("sit_down", 50));
+            }
+            self.progress = (self.progress + 1).min(50);
+        } else if self.progress > 0 {
+            if (self.progress == 50 || self.transition.is_some_and(|(c, _)| c == "sit_down"))
+                && !self.transition.is_some_and(|(c, _)| c == "sit_up")
+            {
+                self.transition = Some(("sit_up", 25));
+            }
+            self.progress = self.progress.saturating_sub(2);
+        }
+        self.transition.map(|(c, _)| c).or(ordered.then_some("sit"))
+    }
+}
+
+pub(crate) fn sitting_transition(mob: Entity<'_>) -> bool {
+    with_runtime(mob, |rt| rt.sitting.transition.is_some())
+}
+
+#[test]
+fn volitans_sit_transition_timing_and_water_reset() {
+    let mut sit = SitTransition::default();
+    for _ in 0..50 {
+        assert_eq!(sit.tick(true, false, false), Some("sit_down"));
+    }
+    assert_eq!(sit.tick(true, false, false), Some("sit"));
+    for _ in 0..25 {
+        assert_eq!(sit.tick(false, false, false), Some("sit_up"));
+    }
+    assert_eq!(sit.tick(false, false, false), None);
+    assert_eq!(sit.tick(true, false, false), Some("sit_down"));
+    assert_eq!(sit.tick(true, true, false), None);
+    assert_eq!(sit.progress, 0);
 }
 
 #[derive(Default)]
@@ -312,6 +368,41 @@ struct FlightVisuals {
     yaw: Option<f32>,
     bank_yaw: f64,
     bank: f64,
+    roll: BarrelRoll,
+}
+
+#[derive(Default)]
+struct BarrelRoll {
+    accumulated: f64,
+    smoothed: f64,
+}
+
+impl BarrelRoll {
+    fn tick(&mut self, upright: bool, landing: bool, allowed: bool, ease: bool, input: [f64; 3]) {
+        if upright {
+            *self = Self::default();
+            return;
+        }
+        let strafe = input[0] * 0.45;
+        let forward = input[2] * 0.9;
+        let active = allowed && forward > 0.1 && strafe.abs() > 0.1;
+        if active {
+            self.accumulated += strafe * 0.275;
+        }
+        if landing {
+            self.accumulated = 0.0;
+        } else if !active && ease && strafe.abs() <= 0.05 {
+            let normalize = |v: f64| {
+                (v + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI
+            };
+            self.accumulated = normalize(self.accumulated) * 0.88;
+            self.smoothed = normalize(self.smoothed);
+            if self.accumulated.abs() < 0.005 {
+                self.accumulated = 0.0;
+            }
+        }
+        self.smoothed += (self.accumulated - self.smoothed) * 0.04;
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -412,9 +503,13 @@ impl FlightVisuals {
     }
 }
 
-pub(crate) fn visual_angles(world: World<'_>, mob: Entity<'_>, view: EntityView) -> (f64, f64) {
+pub(crate) fn visual_angles(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+) -> (f64, f64, f64) {
     let Some(mobs) = MOBS.get() else {
-        return (0.0, 0.0);
+        return (0.0, 0.0, 0.0);
     };
     let wet = mob.water_contact().map_or_else(
         || medium(world, view) == Medium::Water,
@@ -473,8 +568,50 @@ pub(crate) fn visual_angles(world: World<'_>, mob: Entity<'_>, view: EntityView)
             .tick_pitch(flying, landing, wet, view.motion, rider);
         rt.flight_visuals
             .tick_bank(flying && !landing, collided, view.yaw);
-        (rt.flight_visuals.pitch, rt.flight_visuals.bank.to_radians())
+        let locked = rt.rider.movement.locked(tick_count())
+            || rt
+                .rider
+                .action
+                .as_ref()
+                .is_some_and(|a| rider_locked(a, tick_count()));
+        let burrowing = rt
+            .rider
+            .action
+            .as_ref()
+            .is_some_and(|a| a.kind == Attack::Burrow);
+        rt.flight_visuals.roll.tick(
+            passenger.is_none() || view.on_ground || wet,
+            landing,
+            flying
+                && !locked
+                && !burrowing
+                && rt.rider.dash.is_none()
+                && crate::config::gameplay("barrelRollEnabled"),
+            flying && !locked && !wet,
+            passenger.map_or([0.0; 3], |(_, input, _)| input),
+        );
+        (
+            rt.flight_visuals.pitch,
+            rt.flight_visuals.bank.to_radians(),
+            rt.flight_visuals.roll.smoothed,
+        )
     })
+}
+
+#[test]
+fn volitans_barrel_roll_respects_locks_and_landing() {
+    let mut roll = BarrelRoll::default();
+    let input = [1.0, 0.0, 1.0];
+    roll.tick(false, false, false, false, input);
+    assert_eq!(roll.accumulated, 0.0);
+    roll.tick(false, false, true, true, input);
+    assert!((roll.accumulated - 0.45 * 0.275).abs() < 1e-9);
+    let previous = roll.smoothed;
+    roll.tick(false, true, false, false, input);
+    assert_eq!(roll.accumulated, 0.0);
+    assert!((roll.smoothed - previous * 0.96).abs() < 1e-9);
+    roll.tick(true, false, true, true, input);
+    assert_eq!(roll.smoothed, 0.0);
 }
 
 #[derive(Default, Clone, Copy)]
@@ -3514,6 +3651,25 @@ fn step_shot(
     shot.velocity = shot.velocity.map(|x| x * 0.997);
     true
 }
+fn burrow_shake(input: [f64; 3], motion: [f64; 3]) -> f32 {
+    if (input[0] * 0.4).abs() > 0.03
+        || (input[2] * if input[2] < 0.0 { 0.4 } else { 0.8 }).abs() > 0.03
+        || motion[0] * motion[0] + motion[2] * motion[2] > 0.0016
+    {
+        0.12
+    } else {
+        0.0
+    }
+}
+
+#[test]
+fn burrow_rumble_requires_horizontal_motion_or_input() {
+    assert_eq!(burrow_shake([0.0; 3], [0.0, 1.0, 0.0]), 0.0);
+    assert_eq!(burrow_shake([0.0; 3], [0.039, 0.0, 0.0]), 0.0);
+    assert_eq!(burrow_shake([0.0; 3], [0.041, 0.0, 0.0]), 0.12);
+    assert_eq!(burrow_shake([0.1, 0.0, 0.0], [0.0; 3]), 0.12);
+}
+
 pub fn ambient(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
     if let Some(view) = mob.view() {
         let in_water = mob
@@ -3542,12 +3698,53 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
     learning::expire(mob);
     // Drop pressed keys and unfinished abilities when the controlling passenger leaves.
     let rider = MOBS.get().and_then(|m| m.passengers(mob).first().copied());
+    let ordered = crate::taming::order_name(mob) == "stay";
+    let wet = mob.water_contact().map_or_else(
+        || {
+            mob.view()
+                .is_some_and(|v| medium(world, v) == Medium::Water)
+        },
+        |(water, eyes, _)| water || eyes,
+    );
+    let sit_clip = with_runtime(mob, |rt| rt.sitting.tick(ordered, wet, rider.is_some()));
     let stale = with_runtime(mob, |rt| rt.rider.id.is_some() && rt.rider.id != rider);
     if stale {
         let mut rt = with_runtime(mob, std::mem::take);
         finish_rider(world, mob, &mut rt);
         rt.rider = RiderRuntime::default();
         with_runtime(mob, |s| *s = rt);
+    }
+    let burrowing = with_runtime(mob, |rt| {
+        rt.rider
+            .action
+            .as_ref()
+            .or(rt.action.as_ref())
+            .is_some_and(|a| {
+                a.kind == Attack::Burrow
+                    && a.exit.is_none()
+                    && tick_count().saturating_sub(a.start) >= BURROW_STARTUP
+            })
+    });
+    let input = rider
+        .and_then(|id| {
+            ENTITIES
+                .get()?
+                .with_entity(world, id, |p| p.body().map(|b| b.input))
+                .flatten()
+        })
+        .unwrap_or_default();
+    let shake = if burrowing && crate::config::gameplay("screenShakeEnabled") {
+        mob.view().map_or(0.0, |v| burrow_shake(input, v.motion))
+    } else {
+        0.0
+    };
+    let was_shaking = with_runtime(mob, |rt| {
+        std::mem::replace(&mut rt.burrow_shaking, shake > 0.0)
+    });
+    if (shake > 0.0 || was_shaking)
+        && let Some(effects) = EFFECTS.get()
+    {
+        effects.screen_shake(world, mob.id(), 20.0, shake, 0, 0.0);
     }
     // Reactive ground movement is independent of the combat goal (including stay).
     if rider.is_none()
@@ -3622,7 +3819,8 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
             })
             .or_else(|| (tick_count() < rt.breath_end_until).then_some("breath_end"))
             .or_else(|| rt.rider.dash.as_ref().map(|d| DASH_CLIPS[d.direction]))
-            .or(rt.rider.movement.clip);
+            .or(rt.rider.movement.clip)
+            .or(sit_clip);
         (
             std::mem::take(&mut rt.shots),
             std::mem::take(&mut rt.breath_hits),
@@ -3635,7 +3833,7 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
         rt.shots = shots;
         rt.breath_hits = hits;
     });
-    clip
+    clip.or_else(|| crate::flight::autonomous_takeoff(mob.id()).then_some("takeoff"))
 }
 #[cfg(test)]
 mod tests {
