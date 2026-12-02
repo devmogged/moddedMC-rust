@@ -117,14 +117,97 @@ fn weapon(
     profile: catalog::Weapon,
 ) -> Result<(), RegistrationError> {
     let id = format!("magistuarmory:{path}");
-    let attributes = weapon_attributes(&id, profile, tier, 0);
-    let components = equipment_components(
+    register_equipment(
+        reg,
+        path,
+        name,
+        tier.sword,
+        weapon_components(&id, profile, tier),
+    )
+}
+
+fn weapon_components(
+    id: &str,
+    profile: catalog::Weapon,
+    tier: catalog::Tier,
+) -> HashMap<String, Value> {
+    let attributes = weapon_attributes(id, profile, tier, 0);
+    let mut components = equipment_components(
         profile.durability(tier),
         tier.enchant,
         tier.repair,
         attributes,
     );
-    register_equipment(reg, path, name, tier.sword, components)
+    if tier.id == "netherite" {
+        components.insert(
+            "minecraft:damage_resistant".into(),
+            map([("types", text("#minecraft:is_fire"))]),
+        );
+    }
+    components.insert("minecraft:lore".into(), weapon_lore(profile, tier));
+    components
+}
+
+fn weapon_lore(profile: catalog::Weapon, tier: catalog::Tier) -> Value {
+    let mut lines = Vec::new();
+    // Combat properties that still need host support are explicitly informational.
+    let mut line = |value: String| lines.push(map([("text", text(value))]));
+    if tier.id == "silver" {
+        line(format!(
+            "Release undead bonus: {}",
+            profile.silver_damage(tier)
+        ));
+    }
+    if profile.armor_piercing > 0 {
+        line(format!(
+            "Release armor piercing: {}%",
+            profile.armor_piercing
+        ));
+    }
+    if profile.flamebladed {
+        line("Release laceration".into());
+    }
+    if profile.halberd {
+        line("Release mounted-target dismount".into());
+    }
+    if profile.reach > 0.0 {
+        line(format!("Bonus attack reach: {}", profile.reach));
+    }
+    if profile.two_handed > 0 {
+        line(format!("Two-handed level {}", profile.two_handed));
+    }
+    if profile.block_limit > 0.0 {
+        line(format!("Release block limit: {}", profile.block_limit));
+    }
+    line(format!("Weight: {} kg", profile.weight));
+    Value::List(lines)
+}
+
+// The release does not assign a repair ingredient to either ranged weapon.
+const RANGED_WEAPONS: &[(&str, &str, i32, i32, f32)] = &[
+    ("longbow", "bow", 420, 36, 4.3),
+    ("heavy_crossbow", "crossbow", 500, 50, 4.3),
+];
+
+fn ranged_components(durability: i32, pull_ticks: i32, speed: f32) -> HashMap<String, Value> {
+    HashMap::from([
+        ("minecraft:max_damage".into(), Value::Int(durability)),
+        ("minecraft:max_stack_size".into(), Value::Int(1)),
+        (
+            "minecraft:enchantable".into(),
+            map([("value", Value::Int(1))]),
+        ),
+        (
+            "minecraft:lore".into(),
+            Value::List(vec![
+                map([(
+                    "text",
+                    text(format!("Release draw time: {pull_ticks} ticks")),
+                )]),
+                map([("text", text(format!("Release projectile speed: {speed}")))]),
+            ]),
+        ),
+    ])
 }
 fn shield(
     reg: &mut Registry<'_>,
@@ -167,25 +250,6 @@ fn shield_profile(item: &str) -> Option<(catalog::Shield, catalog::Tier)> {
 
 fn heavy_shield(item: &str) -> bool {
     shield_profile(item).is_some_and(|(profile, tier)| profile.weight(tier) >= 10.0)
-}
-
-// Release 10.18 distinguishes the speed-only penalty (level 1) from
-// the damage and speed penalty (level 2).
-fn two_handed_level(kind: &str) -> u8 {
-    match kind {
-        "pike" | "ahlspiess" | "claymore" | "zweihander" | "flamebladedsword"
-        | "concavehalberd" => 2,
-        "ranseur"
-        | "bastardsword"
-        | "estoc"
-        | "lochaberaxe"
-        | "lucernhammer"
-        | "guisarme"
-        | "noble_sword"
-        | "rusted_bastardsword"
-        | "club" => 1,
-        _ => 0,
-    }
 }
 
 fn weapon_profile(item: &str) -> Option<(catalog::Weapon, catalog::Tier)> {
@@ -243,7 +307,7 @@ fn two_handed_delta(item: &str, occupied_offhand: bool) -> (f64, f64) {
         return (0.0, 0.0);
     };
     let level = if occupied_offhand {
-        two_handed_level(weapon.id)
+        weapon.two_handed
     } else {
         0
     };
@@ -314,7 +378,7 @@ fn penalty_stack(before: &[u8], occupied_offhand: bool) -> Option<Vec<u8>> {
     let id = id.clone();
     let (weapon, tier) = weapon_profile(&id)?;
     let level = if occupied_offhand {
-        two_handed_level(weapon.id)
+        weapon.two_handed
     } else {
         0
     };
@@ -566,13 +630,14 @@ impl Mod for EpicKnights {
             )?;
         }
         // Range charging/speed and lance collision remain vanilla until the appropriate generic hooks exist.
-        for (path, carrier, durability) in
-            [("longbow", "bow", 420), ("heavy_crossbow", "crossbow", 500)]
-        {
-            let mut components =
-                equipment_components(durability, 1, "minecraft:string", Vec::new());
-            components.remove("minecraft:repairable");
-            register_equipment(reg, path, &label(path), carrier, components)?;
+        for &(path, carrier, durability, pull_ticks, speed) in RANGED_WEAPONS {
+            register_equipment(
+                reg,
+                path,
+                &label(path),
+                carrier,
+                ranged_components(durability, pull_ticks, speed),
+            )?;
         }
         Ok(())
     }
@@ -582,6 +647,8 @@ moddedmc_api::export_mod!(EpicKnights);
 
 #[cfg(test)]
 mod armor_release_tests;
+#[cfg(test)]
+mod weapon_release_tests;
 
 #[cfg(test)]
 mod tests {
