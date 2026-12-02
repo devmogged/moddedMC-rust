@@ -9,6 +9,36 @@ use moddedmc_api::{
 
 const EGGS: &[(&str, &str, &str, &str)] = &[
     (
+        "alexsmobs:spawn_egg_flying_fish",
+        super::flying_fish::KIND,
+        "Flying Fish Spawn Egg",
+        "minecraft:item/cod_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_rain_frog",
+        super::rain_frog::KIND,
+        "Rain Frog Spawn Egg",
+        "minecraft:item/frog_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_potoo",
+        super::potoo::KIND,
+        "Potoo Spawn Egg",
+        "minecraft:item/parrot_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_mudskipper",
+        super::mudskipper::KIND,
+        "Mudskipper Spawn Egg",
+        "minecraft:item/frog_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_rhinoceros",
+        super::rhinoceros::KIND,
+        "Rhinoceros Spawn Egg",
+        "minecraft:item/cow_spawn_egg",
+    ),
+    (
         "alexsmobs:spawn_egg_skelewag",
         super::skelewag::KIND,
         "Skelewag Spawn Egg",
@@ -478,6 +508,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
+    if context.item == super::mudskipper::BUCKET {
+        return super::mudskipper::empty_bucket(context);
+    }
     if super::catfish::is_bucket(context.item) {
         return super::catfish::empty_bucket(context);
     }

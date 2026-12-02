@@ -22,6 +22,7 @@ mod enderiophage_rocket;
 mod equipment;
 mod feeder;
 mod flutter;
+mod flying_fish;
 mod food;
 mod frilled_shark;
 mod froststalker;
@@ -37,6 +38,7 @@ mod laviathan;
 mod maned_wolf;
 mod mantis_shrimp;
 mod mimic_octopus;
+mod mudskipper;
 mod mungus;
 mod pack2;
 mod pack2_items;
@@ -61,7 +63,10 @@ mod pack6a_combat;
 mod pack6f_blocks;
 mod pack6f_extras;
 mod platypus;
+mod potoo;
 mod raccoon;
+mod rain_frog;
+mod rhinoceros;
 mod rocky_roller;
 mod sea_bear;
 mod seagull;
@@ -221,6 +226,10 @@ fn hurt(
     }
     if mobs::require().ok().and_then(|m| m.kind(mob)) == Some(cosmic_cod::KIND) {
         cosmic_cod::hurt(mob);
+        return;
+    }
+    if mobs::require().ok().and_then(|m| m.kind(mob)) == Some(flying_fish::KIND) {
+        flying_fish::hurt(world, mob, damage, amount, absorbed, final_damage);
         return;
     }
     if mobs::require().ok().and_then(|m| m.kind(mob)) == Some(shoebill::KIND) {
@@ -385,6 +394,9 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if mudskipper::owns(key) {
+        return mudskipper::goal(phase, key, world, mob);
+    }
     if devils_hole_pupfish::owns(key) {
         return devils_hole_pupfish::goal(phase, key, world, mob);
     }
@@ -437,8 +449,17 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if sea_bear::owns(key) {
         return sea_bear::goal(phase, key, world, mob);
     }
+    if flying_fish::owns(key) {
+        return flying_fish::goal(phase, key, world, mob);
+    }
     if skelewag::owns(key) {
         return skelewag::goal(phase, key, world, mob);
+    }
+    if rain_frog::owns(key) {
+        return rain_frog::goal(phase, key, world, mob);
+    }
+    if potoo::owns(key) {
+        return potoo::goal(phase, key, world, mob);
     }
     if giant_squid::owns(key) {
         return giant_squid::goal(phase, key, world, mob);
@@ -490,6 +511,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if rocky_roller::owns(key) {
         return rocky_roller::goal(phase, key, world, mob);
+    }
+    if rhinoceros::owns(key) {
+        return rhinoceros::goal(phase, key, world, mob);
     }
     if underminer::owns(key) {
         return underminer::goal(phase, key, world, mob);
@@ -720,8 +744,14 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == comb_jelly::KIND {
         return comb_jelly::spawn_rule(world, check);
     }
+    if check.kind == flying_fish::KIND {
+        return flying_fish::spawn_rule(world, check);
+    }
     if !config::spawn_allowed(check.kind) {
         return false;
+    }
+    if check.kind == mudskipper::KIND {
+        return mudskipper::spawn_rule(world, check);
     }
     if check.kind == catfish::KIND {
         return catfish::spawn_rule(world, check);
@@ -779,6 +809,15 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     }
     if check.kind == skelewag::KIND {
         return skelewag::spawn_rule(world, check);
+    }
+    if check.kind == rain_frog::KIND {
+        return rain_frog::spawn_rule(world, check);
+    }
+    if check.kind == potoo::KIND {
+        return potoo::spawn_rule(world, check);
+    }
+    if check.kind == rhinoceros::KIND {
+        return rhinoceros::spawn_rule(world, check);
     }
     if check.kind == underminer::KIND {
         return underminer::spawn_rule(world, check);
@@ -844,6 +883,7 @@ struct AlexsMobs;
 fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
     let kind = mobs::require().ok().and_then(|m| m.kind(mob));
     match kind {
+        Some(rain_frog::KIND) => rain_frog::hurt(world, mob, damage, amount),
         Some(anteater::KIND) => anteater::hurt_allowed(world),
         Some(cachalot_whale::KIND) => cachalot_whale::hurt_allowed(damage),
         Some(giant_squid::KIND) => damage != "minecraft:in_wall",
@@ -857,8 +897,10 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
         Some(bald_eagle::KIND) => bald_eagle::hurt_allowed(damage),
         Some(seagull::KIND) => seagull::hurt(world, mob, damage, amount),
         Some(toucan::KIND) => damage != "minecraft:fall",
+        Some(potoo::KIND) => potoo::hurt(world, mob, damage),
         Some(cosmaw::KIND) => cosmaw::hurt_allowed(damage),
         Some(cosmic_cod::KIND) => cosmic_cod::hurt_allowed(damage),
+        Some(flying_fish::KIND) => damage != "minecraft:fall",
         Some(flutter::KIND) => flutter::hurt_allowed(damage),
         Some(void_worm::KIND) => void_worm::hurt_allowed(damage),
         Some(stradpole::KIND) => stradpole::hurt_allowed(damage),
@@ -959,6 +1001,7 @@ impl Mod for AlexsMobs {
         shoebill::require()?;
         alligator_snapping_turtle::require()?;
         mantis_shrimp::require()?;
+        mudskipper::require()?;
         guster::require()?;
         gust::require()?;
         straddleboard::require()?;
@@ -970,6 +1013,8 @@ impl Mod for AlexsMobs {
         devils_hole_pupfish::require()?;
         catfish::require()?;
         rocky_roller::require()?;
+        potoo::require()?;
+        rhinoceros::require()?;
         underminer::require()?;
         cachalot_whale::require()?;
         tasmanian_devil::require()?;
@@ -992,7 +1037,9 @@ impl Mod for AlexsMobs {
         giant_squid::require()?;
         sea_bear::require()?;
         skelewag::require()?;
+        rain_frog::require()?;
         comb_jelly::require()?;
+        flying_fish::require()?;
         void_worm::require()?;
         pack6f_blocks::require()?;
         Ok(())
@@ -1072,6 +1119,7 @@ impl Mod for AlexsMobs {
         shoebill::register(reg)?;
         alligator_snapping_turtle::register(reg)?;
         mantis_shrimp::register(reg)?;
+        mudskipper::register(reg)?;
         guster::register(reg)?;
         gust::register(reg)?;
         straddleboard::register(reg)?;
@@ -1083,6 +1131,8 @@ impl Mod for AlexsMobs {
         devils_hole_pupfish::register(reg)?;
         catfish::register(reg)?;
         rocky_roller::register(reg)?;
+        potoo::register(reg)?;
+        rhinoceros::register(reg)?;
         underminer::register(reg)?;
         cachalot_whale::register(reg)?;
         tasmanian_devil::register(reg)?;
@@ -1105,7 +1155,9 @@ impl Mod for AlexsMobs {
         giant_squid::register(reg)?;
         sea_bear::register(reg)?;
         skelewag::register(reg)?;
+        rain_frog::register(reg)?;
         comb_jelly::register(reg)?;
+        flying_fish::register(reg)?;
         void_worm::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
@@ -1335,6 +1387,9 @@ mod tests {
             rocky_roller::MELEE,
             rocky_roller::IDLE_ROLL,
             rocky_roller::ROLL,
+            rhinoceros::MELEE,
+            rhinoceros::TEMPT,
+            rhinoceros::WANDER,
             underminer::MINE,
             guster::MELEE,
             guster::WANDER,
@@ -1415,9 +1470,21 @@ mod tests {
             sea_bear::ATTACK,
             sea_bear::AVOID,
             sea_bear::BOTTOM,
+            flying_fish::WATER,
+            flying_fish::GLIDE,
+            flying_fish::SWIM,
             skelewag::WATER,
             skelewag::ATTACK,
             skelewag::SWIM,
+            rain_frog::TEMPT,
+            rain_frog::AVOID,
+            rain_frog::BURROW,
+            rain_frog::WANDER,
+            rain_frog::ITEMS,
+            potoo::TEMPT,
+            potoo::PERCH,
+            potoo::MELEE,
+            potoo::IDLE,
             void_worm::ATTACK,
             void_worm::IDLE,
             void_worm::TARGET,
@@ -1429,6 +1496,13 @@ mod tests {
             mantis_shrimp::WANDER,
             mantis_shrimp::BREAK,
             mantis_shrimp::FRY,
+            mudskipper::SIT,
+            mudskipper::FOLLOW,
+            mudskipper::ATTACK,
+            mudskipper::WATER,
+            mudskipper::TEMPT,
+            mudskipper::DISPLAY,
+            mudskipper::WANDER,
             mungus::TEMPT,
             mungus::BEAM,
             mungus::ITEMS,
