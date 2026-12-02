@@ -290,10 +290,18 @@ impl State {
         occupied: bool,
         fighting: bool,
     ) -> bool {
-        if occupied || wet {
+        if occupied {
             self.ai_airborne_tick = None;
             self.landed_recovery_until = 0;
             return false;
+        }
+        if wet {
+            self.landed_recovery_until = 0;
+            // Water touchdown still suppresses sleep, but skips the landed animation.
+            return self
+                .ai_airborne_tick
+                .take()
+                .is_some_and(|last| now >= last && now - last <= 1);
         }
         if !grounded {
             self.landed_recovery_until = 0;
@@ -3373,11 +3381,20 @@ mod tests {
         let mut state = State::default();
         assert!(!state.update_landed_recovery(100, false, false, false, false, true));
         assert!(!state.update_landed_recovery(101, true, false, false, false, true));
-        for (wet, occupied, gap) in [(true, false, 1), (false, true, 1), (false, false, 5)] {
+        for (wet, occupied, gap) in [(true, true, 1), (false, true, 1), (false, false, 5)] {
             state.update_landed_recovery(110, false, false, true, false, true);
             assert!(!state.update_landed_recovery(110 + gap, true, wet, false, occupied, true));
             assert!(!state.landing_recovery_active(110 + gap));
         }
+    }
+
+    #[test]
+    fn raevyx_water_touchdown_suppresses_sleep_without_landed_recovery() {
+        let mut state = State::default();
+        assert!(!state.update_landed_recovery(100, false, false, true, false, false));
+        assert!(state.update_landed_recovery(101, false, true, false, false, false));
+        assert!(!state.landing_recovery_active(101));
+        assert!(!state.update_landed_recovery(102, false, true, false, false, false));
     }
 
     #[test]
