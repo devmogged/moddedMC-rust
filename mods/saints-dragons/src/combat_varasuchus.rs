@@ -93,6 +93,22 @@ impl Attack {
             Self::Shift => false,
         }
     }
+    fn moving_sound_ticks(self) -> Option<u32> {
+        match self {
+            Self::Bite2 => Some(24),
+            _ => None,
+        }
+    }
+    fn ridden_dimensions(self) -> Option<(f64, f64, f64, f64)> {
+        Some(match self {
+            Self::Bite => (6.0, 3.0, 1.35, 2.75),
+            Self::Bite2 => (6.0, 2.4, 1.55, 2.75),
+            Self::Horn => (5.0, 5.0, 5.0, 3.0),
+            Self::Claw | Self::Barrage => (6.5, 3.0, 4.0, 2.6),
+            Self::Tail => (9.8, 4.0, 7.0, 3.92),
+            Self::Shift => return None,
+        })
+    }
     fn damage(self, phase_two: bool) -> f32 {
         match self {
             Self::Bite => crate::dragon_config::damage("varasuchus", "bite_phase1", 15.0),
@@ -1695,7 +1711,22 @@ fn start(world: World<'_>, mob: Entity<'_>, attack: Attack, phase_two: bool, wet
         } else {
             "entity.ender_dragon.growl"
         };
-        effects.play_sound(world, view.position, sound, SOUND_NEUTRAL, 1.0, 1.0);
+        if !cfg!(feature = "original-assets")
+            || !attack.moving_sound_ticks().is_some_and(|ticks| {
+                effects.start_entity_audio(
+                    world,
+                    mob.id(),
+                    sound,
+                    SOUND_NEUTRAL,
+                    1.0,
+                    1.0,
+                    ticks,
+                    false,
+                )
+            })
+        {
+            effects.play_sound(world, view.position, sound, SOUND_NEUTRAL, 1.0, 1.0);
+        }
     }
 }
 /// Varasuchus.canSleepNow excludes an active ability or phase two.
@@ -2243,13 +2274,8 @@ fn ridden_targets(
     else {
         return Vec::new();
     };
-    let (range, horizontal, vertical, close) = match attack {
-        Attack::Bite => (6.0, 3.0, 1.35, 2.75),
-        Attack::Bite2 => (5.0, 2.4, 1.55, 2.5),
-        Attack::Horn => (5.0, 5.0, 5.0, 3.0),
-        Attack::Claw | Attack::Barrage => (6.5, 3.0, 4.0, 2.6),
-        Attack::Tail => (9.8, 4.0, 7.0, 3.92),
-        Attack::Shift => return Vec::new(),
+    let Some((range, horizontal, vertical, close)) = attack.ridden_dimensions() else {
+        return Vec::new();
     };
     let end: [f64; 3] = std::array::from_fn(|i| origin[i] + direction[i] * range);
     let inflate = [horizontal, vertical, horizontal];
@@ -2288,6 +2314,14 @@ fn ridden_targets(
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn phase_two_bite_uses_released_reach_and_audio() {
+        assert_eq!(
+            super::Attack::Bite2.ridden_dimensions(),
+            Some((6.0, 2.4, 1.55, 2.75))
+        );
+        assert_eq!(super::Attack::Bite2.moving_sound_ticks(), Some(24));
+    }
     #[test]
     fn water_history_saturates_and_resets_on_contact_changes() {
         let mut history = super::WaterHistory::default();
