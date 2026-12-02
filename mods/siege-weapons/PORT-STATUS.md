@@ -29,6 +29,26 @@ The local BUJA copy is 0.2.3 and is not treated as the parity reference. The exa
 - Siege table block, item registrations and independently authored crafting recipes; weapon production currently uses ordinary crafting instead of the original timed siege-table interface.
 - Stock-client block-display assemblies for both weapons and their projectiles; displays are recreated on actor load and cleared on unload/removal.
 
+### Optional local audio
+
+The default package contains only independently authored vanilla sound aliases.
+Operators with permission from the relevant rights holders can stage the 23
+release sound definitions and their 28 Ogg samples from the hash-pinned local
+JAR. The script retains the native-only trebuchet alias and imports referenced
+subtitle translations without including purchase certificates, Java code,
+textures or unrelated resources. Do not commit the staged archive or redistribute
+the resulting package without permission.
+
+```powershell
+python scripts/stage-siege-weapons-assets.py cache/siegeweapons-1.20.1-0.2.5.jar target/siege-weapons-audio.zip --authorized
+scripts/pack-mod.ps1 -Crate siege-weapons -AssetPack target/siege-weapons-audio.zip -ReplaceSoundDefinitions assets/siegeweapons/sounds.json
+```
+
+The explicit replacement is required because the ordinary packer rejects
+duplicate resource paths. Without that opt-in the default build is unchanged.
+The staging tests use only synthetic audio fixtures. Authorized package loading
+and audible client verification remain coordinator work.
+
 ## Known parity work remaining
 
 The reconciled queue branch passes strict Clippy and 41 unit tests. See
@@ -39,7 +59,7 @@ Statements below about pending compilation refer to the historical handoff;
 they do not override this branch's successful unit checks.
 
 - The upstream cart entities are registered in `ModEntityTypes` but no cart items are registered in upstream `ModItems`. This port adds independent cart items and placement. The small-horse-cart menu substitutes a stock 54-slot chest screen for the original GUI.
-- The native port uses stock vanilla block-display assemblies for visuals, including catapult arm movement. Original 3D models, sounds, trajectory preview and client GUI are not included.
+- The native port uses stock vanilla block-display assemblies for visuals, including catapult arm movement. Original 3D models, trajectory preview and client GUI are not included. Original audio is an authorized local packaging option only; the distributed defaults remain vanilla aliases.
 - A dedicated cobblestone-shot item wraps the upstream vanilla cobblestone ammunition so the native item-use hook can load it onto a nearby catapult.
 - Explosive block damage is a bounded hardness/radius approximation through the mod ABI's block-destroy operation, gated by the mob-griefing gamerule; submerged projectiles suppress blast and fire. Fire pots additionally light dry campfires, candles and candle cakes without altering their other properties, and search adjacent air for supported normal or soul fire (AbstractCatapultProjectile.java:313–350). Floor ignition checks actual dry replaceability rather than collision emptiness. The exact portal-lighting, additional replaceable tag, solid-render floor predicate, sound and game-event behavior remain approximations or unavailable through the present interfaces; this is not the exact vanilla explosion solver or upstream mob-explosion interaction. The repair kit is a crafted wrapper for the upstream iron-nugget-in-hand plus plank-in-inventory interaction.
 - Rejected ballista damage now stops the current sweep and reverses velocity at 10% of incoming speed, with a bolt item drop below the release's squared-speed threshold (BallistaProjectile.java:106–139 and inherited arrow behavior). The reversed trajectory and previous pierce history are saved. Catapult contacts halve direct damage and blast power even when the damage call returns false (AbstractCatapultProjectile.java:206–240); the bounded, persisted per-target history prevents repeating a contact during a deferred sweep. Missing entity handles do not consume damage. Team-specific friendly-fire decisions and ballista knockback remain incomplete. Siege-machine collision uses release dimensions and the same ordered sweep as living targets; the launching machine is excluded by its persisted identity. Bounce and rejected-contact regressions are static-only pending compile and runtime validation.

@@ -12,7 +12,8 @@ use moddedmc_api::{
     content::World,
     effects::SOUND_PLAYERS,
     entities::{
-        ENTITY_ALIVE, ENTITY_FLYING, ENTITY_LIVING, Entity, EntityChange, EntityView, SET_MOTION,
+        ENTITY_ALIVE, ENTITY_FLYING, ENTITY_LIVING, Entity, EntityBody, EntityChange, EntityView,
+        SET_MOTION,
     },
     tick_count,
 };
@@ -23,7 +24,6 @@ const DIRECTIONS: [i32; 4] = [
     PLAYER_INPUT_LEFT,
     PLAYER_INPUT_RIGHT,
 ];
-const JUMP: f64 = 0.85;
 const DODGE_SPEED: f64 = 4.0;
 const DODGE_COOLDOWN: u64 = 30;
 const DODGE_IFRAMES: u64 = 8;
@@ -34,12 +34,30 @@ struct Movement {
     last_seen: u64,
     keys: i32,
     airborne: bool,
+    used_midair_jump: bool,
     peak: Option<f64>,
     flight: bool,
     boost_until: u64,
     taps: [Option<u64>; 4],
     dodge_until: u64,
     immune_until: u64,
+}
+
+impl Movement {
+    fn record_jump(&mut self, y: f64) {
+        self.used_midair_jump = true;
+        self.peak = Some(y);
+    }
+
+    fn begin_flight(&mut self) {
+        self.flight = true;
+        self.peak = None;
+    }
+
+    fn reset_jump(&mut self) {
+        self.used_midair_jump = false;
+        self.peak = None;
+    }
 }
 
 static MOVEMENT: LazyLock<Mutex<HashMap<i32, Movement>>> =
@@ -75,8 +93,8 @@ fn sound(world: World<'_>, at: [f64; 3], id: &str, volume: f32, pitch: f32) {
     }
 }
 
-fn jump_velocity(mut velocity: [f64; 3]) -> [f64; 3] {
-    velocity[1] = JUMP.max(velocity[1] + JUMP);
+fn jump_velocity(mut velocity: [f64; 3], jump: f64) -> [f64; 3] {
+    velocity[1] = jump.max(velocity[1] + jump);
     velocity
 }
 
@@ -108,13 +126,16 @@ fn try_jump(world: World<'_>, player: Entity<'_>, view: EntityView, state: &mut 
     if view.on_ground {
         return;
     }
-    if state.flight || state.peak.is_some() {
+    if state.flight || state.used_midair_jump {
+        if !crate::config::dragonlord_flight_enabled() {
+            stop_flight(player, state);
+            return;
+        }
         if !state.flight {
             if !player.set_player_fall_flying(true) {
                 return;
             }
-            state.flight = true;
-            state.peak = None;
+            state.begin_flight();
             player.reset_fall_distance();
         }
         let now = tick_count();
@@ -134,12 +155,15 @@ fn try_jump(world: World<'_>, player: Entity<'_>, view: EntityView, state: &mut 
     }
     if !view.on_ground
         && state.airborne
-        && state.peak.is_none()
+        && !state.used_midair_jump
         && player.player_fall_flying() == Some(false)
-        && motion(player, jump_velocity(view.motion))
+        && motion(
+            player,
+            jump_velocity(view.motion, crate::config::dragonlord_jump_velocity()),
+        )
     {
         player.reset_fall_distance();
-        state.peak = Some(view.position[1]);
+        state.record_jump(view.position[1]);
         sound(
             world,
             view.position,
@@ -221,7 +245,7 @@ pub fn tick(world: World<'_>, now: u64) {
             let can_move = eligible(player);
             if !can_move || !dragonlord {
                 stop_flight(player, s);
-                s.peak = None;
+                s.reset_jump();
             }
             if !tempest {
                 s.taps = [None; 4];
@@ -234,12 +258,15 @@ pub fn tick(world: World<'_>, now: u64) {
             }
             let mut landing = false;
             if dragonlord && can_move {
+                if !crate::config::dragonlord_flight_enabled() {
+                    stop_flight(player, s);
+                }
                 if view.on_ground {
                     stop_flight(player, s);
-                    landing = s
-                        .peak
-                        .take()
-                        .is_some_and(|peak| peak - view.position[1] >= 4.0);
+                    landing = s.peak.take().is_some_and(|peak| {
+                        peak - view.position[1] >= crate::config::dragonlord_landing().minimum_drop
+                    });
+                    s.reset_jump();
                 } else {
                     if s.flight {
                         player.set_player_fall_flying(true);
@@ -403,11 +430,14 @@ fn sword_action(world: World<'_>, player: Entity<'_>) {
     let (sin, cos) = f64::from(view.yaw).to_radians().sin_cos();
     let forward = [-sin, 0.0, cos];
     if item == "saintsdragons:dragonlord_sword" {
-        // DragonlordSwordAbility uses the released config defaults (enabled, 50 ticks).
+        let Some(settings) = crate::config::dragonlord_sword() else {
+            return;
+        };
         let stack = player.player_inventory_stack(slot);
-        if stack.as_deref().is_some_and(is_dragonlord_stack) && player.player_item_ready(&item, 50)
+        if stack.as_deref().is_some_and(is_dragonlord_stack)
+            && player.player_item_ready(&item, settings.cooldown)
         {
-            crate::pillars::sword_wave(world, player, view.position, forward);
+            crate::pillars::sword_wave(world, player, view.position, forward, &settings);
         }
     } else if item == "saintsdragons:blood_tempest_katana"
         && eligible(player)
@@ -604,27 +634,38 @@ pub fn dodge_blocks(player: Entity<'_>, damage_type: &str) -> bool {
             .is_some_and(|s| tick_count() < s.immune_until)
 }
 
+fn shockwave_bounds(body: EntityBody, radius: f64) -> ([f64; 3], [f64; 3]) {
+    let expansion = [radius, 5.0, radius];
+    (
+        std::array::from_fn(|i| body.min[i] - expansion[i]),
+        std::array::from_fn(|i| body.max[i] + expansion[i]),
+    )
+}
+
 fn shockwave(world: World<'_>, player: Entity<'_>, at: [f64; 3]) {
     let Some(entities) = crate::ENTITIES.get() else {
         return;
     };
-    for id in entities.entities_in(
-        world,
-        [at[0] - 7.5, at[1] - 5.0, at[2] - 7.5],
-        [at[0] + 7.5, at[1] + 5.0, at[2] + 7.5],
-        player.id(),
-    ) {
+    let settings = crate::config::dragonlord_landing();
+    let radius = settings.radius;
+    let body = player.body().unwrap_or(EntityBody {
+        min: at,
+        max: at,
+        ..EntityBody::default()
+    });
+    let (min, max) = shockwave_bounds(body, radius);
+    for id in entities.entities_in(world, min, max, player.id()) {
         entities.with_entity(world, id, |target| {
             let Some(view) = target.view() else { return };
             if !sword_target(player, target)
                 || (view.position[0] - at[0]).powi(2) + (view.position[2] - at[2]).powi(2)
-                    > 7.5_f64.powi(2)
+                    > radius.powi(2)
             {
                 return;
             }
-            target.hurt_by(player.id(), "minecraft:player_attack", 20.0);
+            target.hurt_by(player.id(), "minecraft:player_attack", settings.damage);
             let mut velocity = view.motion;
-            velocity[1] += 0.75;
+            velocity[1] += settings.knock_up;
             motion(target, velocity);
         });
     }
@@ -645,6 +686,18 @@ fn shockwave(world: World<'_>, player: Entity<'_>, at: [f64; 3]) {
 mod tests {
     use super::*;
     #[test]
+    fn landing_shockwave_expands_the_full_player_body() {
+        let body = EntityBody {
+            min: [-0.3, 64.0, -0.3],
+            max: [0.3, 65.8, 0.3],
+            ..EntityBody::default()
+        };
+        assert_eq!(
+            shockwave_bounds(body, 4.0),
+            ([-4.3, 59.0, -4.3], [4.3, 70.8, 4.3])
+        );
+    }
+    #[test]
     fn only_dragonlord_main_hand_stack_activates_magma() {
         let stack = |id: &str| fastnbt::to_bytes(&HashMap::from([("id", id)])).unwrap();
         assert!(is_dragonlord_stack(&stack(
@@ -657,8 +710,25 @@ mod tests {
     }
     #[test]
     fn jump_preserves_horizontal_motion_and_adds_to_upward_velocity() {
-        assert_eq!(jump_velocity([2.0, -1.0, -3.0]), [2.0, 0.85, -3.0]);
-        assert_eq!(jump_velocity([0.0, 0.5, 0.0])[1], 1.35);
+        assert_eq!(jump_velocity([2.0, -1.0, -3.0], 0.85), [2.0, 0.85, -3.0]);
+        assert_eq!(jump_velocity([0.0, 0.5, 0.0], 0.85)[1], 1.35);
+        assert_eq!(jump_velocity([2.0, 0.5, -3.0], 2.5), [2.0, 3.0, -3.0]);
+    }
+    #[test]
+    fn beginning_flight_cancels_shockwave_but_does_not_refund_midair_jump() {
+        let mut state = Movement::default();
+        state.record_jump(80.0);
+        assert!(state.used_midair_jump);
+        assert_eq!(state.peak, Some(80.0));
+        state.begin_flight();
+        assert!(state.used_midair_jump);
+        assert!(state.peak.is_none());
+        // Flight can be stopped while airborne, for example by a config reload.
+        state.flight = false;
+        assert!(state.used_midair_jump);
+        state.reset_jump();
+        assert!(!state.used_midair_jump);
+        assert!(state.peak.is_none());
     }
     #[test]
     fn double_tap_window_is_inclusive_and_resets() {

@@ -388,10 +388,20 @@ pub struct Shield {
     pub name: &'static str,
     pub base: i32,
     pub factor: f32,
+    pub base_weight: f32,
+    pub base_block_damage: f32,
 }
 impl Shield {
     pub fn durability(self, tier: Tier) -> i32 {
         (self.base as f32 + self.factor * tier.uses as f32) as i32
+    }
+
+    pub fn weight(self, tier: Tier) -> f32 {
+        self.base_weight + tier.bonus
+    }
+
+    pub fn max_block_damage(self, tier: Tier) -> f32 {
+        self.base_block_damage + tier.bonus
     }
 }
 pub const SHIELDS: &[Shield] = &[
@@ -400,54 +410,72 @@ pub const SHIELDS: &[Shield] = &[
         name: "Heater Shield",
         base: 350,
         factor: 0.8,
+        base_weight: 4.0,
+        base_block_damage: 10.0,
     },
     Shield {
         id: "target",
         name: "Target",
         base: 350,
         factor: 0.8,
+        base_weight: 1.0,
+        base_block_damage: 6.0,
     },
     Shield {
         id: "buckler",
         name: "Buckler",
         base: 350,
         factor: 0.8,
+        base_weight: 1.0,
+        base_block_damage: 6.0,
     },
     Shield {
         id: "rondache",
         name: "Rondache",
         base: 420,
         factor: 1.2,
+        base_weight: 6.0,
+        base_block_damage: 13.0,
     },
     Shield {
         id: "tartsche",
         name: "Tartsche",
         base: 350,
         factor: 0.8,
+        base_weight: 4.0,
+        base_block_damage: 10.0,
     },
     Shield {
         id: "ellipticalshield",
         name: "Elliptical Shield",
         base: 370,
         factor: 0.8,
+        base_weight: 5.0,
+        base_block_damage: 10.0,
     },
     Shield {
         id: "roundshield",
         name: "Round Shield",
         base: 350,
         factor: 0.8,
+        base_weight: 3.0,
+        base_block_damage: 7.0,
     },
     Shield {
         id: "pavese",
         name: "Pavise",
         base: 450,
         factor: 0.7,
+        base_weight: 10.0,
+        base_block_damage: 17.0,
     },
     Shield {
         id: "kiteshield",
         name: "Kite Shield",
         base: 370,
         factor: 0.8,
+        base_weight: 5.0,
+        base_block_damage: 10.0,
     },
 ];
 pub const CORRUPTED: Shield = Shield {
@@ -455,6 +483,8 @@ pub const CORRUPTED: Shield = Shield {
     name: "Corrupted Round Shield",
     base: 100,
     factor: 0.8,
+    base_weight: 2.0,
+    base_block_damage: 4.0,
 };
 pub struct Armor {
     pub id: &'static str,

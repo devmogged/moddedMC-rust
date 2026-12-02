@@ -230,6 +230,9 @@ impl Mod for SaintsDragons {
         mobs.require_extension(MobsExtension::MovementCollision)?;
         mobs.require_extension(MobsExtension::ControlledProjectileHit)?;
         mobs.require_extension(MobsExtension::TradeRestock)?;
+        mobs.require_extension(MobsExtension::AgeAndBreeding)?;
+        mobs.require_extension(MobsExtension::LogicalBreeding)?;
+        mobs.require_extension(MobsExtension::OffspringInitialization)?;
         let _ = MOBS.set(mobs);
         let ai = mob_ai::require()?;
         ai.require_extension(MobAiExtension::Combat)?;

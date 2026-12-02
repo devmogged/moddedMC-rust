@@ -1,0 +1,319 @@
+//! Persistent two-slot battery. Energy providers propose a replacement item;
+//! the battery balance and both container slots are saved as one record.
+use super::*;
+use moddedmc_api::services::item_energy;
+
+pub(super) const FIRST_PAGE: u8 = 48;
+pub(super) const ID: &str = "sophisticatedbackpacks:battery_upgrade";
+const KEY: &str = "sophisticatedbackpacks:battery";
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+pub(super) struct Battery {
+    pub stored: u32,
+    pub slots: [Stack; 2],
+}
+
+pub(super) fn index(page: u8) -> Option<usize> {
+    page.checked_sub(FIRST_PAGE)
+        .filter(|&i| i < 7)
+        .map(usize::from)
+}
+
+impl Battery {
+    pub fn decode(raw: &[u8]) -> Option<Self> {
+        if single_item_id(raw).as_deref() != Some(ID) {
+            return None;
+        }
+        let state = match tank::field(raw, KEY)? {
+            None => Self::default(),
+            Some(Value::ByteArray(bytes)) => {
+                let bytes: Vec<_> = bytes.iter().map(|&v| v as u8).collect();
+                serde_json::from_slice::<Self>(&bytes).ok()?
+            }
+            _ => return None,
+        };
+        (state.stored <= i32::MAX as u32
+            && state
+                .slots
+                .iter()
+                .flatten()
+                .all(|s| single_item_id(s).is_some()))
+        .then_some(state)
+    }
+
+    pub fn encode(&self, raw: &[u8]) -> Stack {
+        let bytes = serde_json::to_vec(self).ok()?;
+        tank::set_field(
+            raw,
+            KEY,
+            Value::ByteArray(fastnbt::ByteArray::new(
+                bytes.into_iter().map(|v| v as i8).collect(),
+            )),
+        )
+    }
+
+    pub fn process(
+        &mut self,
+        cap: u32,
+        rate: u32,
+        transfer: impl Fn(&[u8], u32, bool) -> Option<(u32, Vec<u8>)>,
+    ) -> bool {
+        let mut changed = false;
+        for slot in 0..2 {
+            let receiving = slot == 1;
+            let limit = rate.min(if receiving {
+                self.stored
+            } else {
+                cap.saturating_sub(self.stored)
+            });
+            if limit == 0 {
+                continue;
+            }
+            let Some(raw) = self.slots[slot].as_deref() else {
+                continue;
+            };
+            let Some((moved, after)) = transfer(raw, limit, receiving) else {
+                continue;
+            };
+            if moved == 0
+                || moved > limit
+                || single_item_id(raw).is_none()
+                || single_item_id(raw) != single_item_id(&after)
+            {
+                continue;
+            }
+            if receiving {
+                self.stored -= moved;
+            } else {
+                self.stored += moved;
+            }
+            self.slots[slot] = Some(after);
+            changed = true;
+        }
+        changed
+    }
+}
+
+pub(super) fn accepts(raw: &[u8]) -> bool {
+    single_item_id(raw)
+        .and_then(|id| item_energy::for_item(&id))
+        .and_then(|provider| provider.inspect(raw))
+        .is_some()
+}
+
+fn transfer(raw: &[u8], amount: u32, receive: bool) -> Option<(u32, Vec<u8>)> {
+    let id = single_item_id(raw)?;
+    let provider = item_energy::for_item(&id)?;
+    let (moved, next) = provider.transfer(raw, amount.try_into().ok()?, receive, false)?;
+    Some((moved.try_into().ok()?, next?))
+}
+
+fn scaled(bag: &Bag, per_row: u32) -> u32 {
+    let columns = if bag.items.len() <= 81 { 9 } else { 12 };
+    (bag.items.len().div_ceil(columns) as u64
+        * u64::from(per_row)
+        * u64::from(stack_effects::base_limit(&bag.upgrades))
+        / 64)
+        .min(i32::MAX as u64) as u32
+}
+
+pub(super) fn capacity(bag: &Bag) -> u32 {
+    scaled(bag, 10_000)
+}
+
+fn rate(bag: &Bag) -> u32 {
+    scaled(bag, 20)
+}
+
+/// Both item slots and the FE balance belong to the same upgrade record.
+pub(super) fn process_bag(bag: &mut Bag) -> bool {
+    let cap = capacity(bag);
+    let max_rate = rate(bag);
+    let mut changed = false;
+    for raw in bag.upgrades.iter_mut().flatten() {
+        let Some(mut state) = Battery::decode(raw) else {
+            continue;
+        };
+        if state.process(cap, max_rate, transfer)
+            && let Some(next) = state.encode(raw)
+        {
+            *raw = next;
+            changed = true;
+        }
+    }
+    changed
+}
+
+pub(super) fn access() -> Vec<Access> {
+    let mut access = vec![
+        Access {
+            take: false,
+            insert: false
+        };
+        SLOTS
+    ];
+    access[..2].fill(Access {
+        take: true,
+        insert: true,
+    });
+    access
+}
+
+pub(super) fn screen(state: &Battery, capacity: u32) -> Vec<Stack> {
+    let mut stacks = vec![None; SLOTS];
+    stacks[..2].clone_from_slice(&state.slots);
+    stacks[45] = marker("minecraft:arrow");
+    stacks[13] = processing::icon(
+        "minecraft:redstone",
+        &format!("{} / {} FE", state.stored, capacity),
+    );
+    stacks
+}
+
+pub(super) fn tick(world: World<'_>) {
+    let Some(host) = HOST.get() else { return };
+    let Some(&kind) = KIND.get() else { return };
+    let contexts: Vec<_> = ACTIVE
+        .lock()
+        .map(|active| {
+            active
+                .values()
+                .map(|v| v.context)
+                .filter(|ctx| index(ctx.page).is_some())
+                .collect()
+        })
+        .unwrap_or_default();
+    for ctx in contexts {
+        if !host
+            .entities
+            .with_entity(world, ctx.owner.entity, |e| {
+                ctx.owner.matches(e) && has_bag(e, ctx.root().0, ctx.root().1)
+            })
+            .unwrap_or(false)
+        {
+            continue;
+        }
+        let Some(slot) = index(ctx.page) else {
+            continue;
+        };
+        let Some((before, mut state, cap, max_rate)) = (|| {
+            let _lock = STORE_LOCK.lock().ok()?;
+            let store = read(world)?;
+            if !active(ctx) || !store.valid_context(ctx) {
+                return None;
+            }
+            let bag = store.bags.get(&ctx.bag)?;
+            let raw = bag.upgrades.get(slot)?.as_ref()?;
+            Some((raw.clone(), Battery::decode(raw)?, capacity(bag), rate(bag)))
+        })() else {
+            continue;
+        };
+        if !state.process(cap, max_rate, transfer) {
+            continue;
+        }
+        let Some(after) = state.encode(&before) else {
+            continue;
+        };
+        host.menus.mutate(
+            world,
+            kind,
+            ctx.menu,
+            &access(),
+            &screen(&state, cap),
+            || {
+                let Ok(_lock) = STORE_LOCK.lock() else {
+                    return false;
+                };
+                let Some(mut store) = read(world) else {
+                    return false;
+                };
+                if !active(ctx) || !store.valid_context(ctx) {
+                    return false;
+                }
+                let Some(bag) = store.bags.get_mut(&ctx.bag) else {
+                    return false;
+                };
+                if capacity(bag) != cap
+                    || rate(bag) != max_rate
+                    || !same_stack(&bag.upgrades[slot], &Some(before.clone()))
+                {
+                    return false;
+                }
+                bag.upgrades[slot] = Some(after);
+                write(world, &store)
+            },
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(amount: i32) -> Vec<u8> {
+        tank::set_field(
+            &marker("test:cell").unwrap(),
+            "test:energy",
+            Value::Int(amount),
+        )
+        .unwrap()
+    }
+
+    fn amount(raw: &[u8]) -> u32 {
+        match tank::field(raw, "test:energy").unwrap().unwrap() {
+            Value::Int(n) => n as u32,
+            _ => panic!("invalid test cell"),
+        }
+    }
+
+    fn proposal(raw: &[u8], limit: u32, receive: bool) -> Option<(u32, Vec<u8>)> {
+        let before = amount(raw);
+        let moved = limit.min(if receive { 100 - before } else { before });
+        Some((
+            moved,
+            item(if receive {
+                before + moved
+            } else {
+                before - moved
+            } as i32),
+        ))
+    }
+
+    #[test]
+    fn partial_transfer_conserves_energy_and_persists() {
+        let raw = marker(ID).unwrap();
+        let mut battery = Battery {
+            stored: 10,
+            slots: [Some(item(7)), Some(item(95))],
+        };
+        assert!(battery.process(100, 20, proposal));
+        assert_eq!(battery.stored, 12);
+        assert_eq!(amount(battery.slots[0].as_deref().unwrap()), 0);
+        assert_eq!(amount(battery.slots[1].as_deref().unwrap()), 100);
+        let encoded = battery.encode(&raw).unwrap();
+        assert_eq!(Battery::decode(&encoded), Some(battery.clone()));
+        assert!(!battery.process(100, 20, proposal));
+    }
+
+    #[test]
+    fn rejects_overreported_and_wrong_identity_proposals() {
+        let mut battery = Battery {
+            stored: 95,
+            slots: [Some(item(50)), None],
+        };
+        let before = battery.clone();
+        assert!(!battery.process(100, 20, |_, limit, _| Some((limit + 1, item(0)))));
+        assert!(!battery.process(100, 20, |_, _, _| Some((1, marker("test:other").unwrap()))));
+        assert_eq!(battery, before);
+    }
+
+    #[test]
+    fn capacity_and_rate_scale_with_rows_and_stack_upgrade() {
+        let mut bag = Bag::new(5);
+        assert_eq!(capacity(&bag), 100_000);
+        assert_eq!(rate(&bag), 200);
+        bag.upgrades[0] = marker("sophisticatedbackpacks:stack_upgrade_starter_tier");
+        assert_eq!(capacity(&bag), 150_000);
+        assert_eq!(rate(&bag), 300);
+    }
+}
