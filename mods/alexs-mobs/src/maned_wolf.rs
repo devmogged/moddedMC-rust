@@ -12,9 +12,9 @@ use moddedmc_api::{
 };
 
 pub const KIND: &str = "alexsmobs:maned_wolf";
-pub const TEMPT: u64 = 64881;
-pub const ITEMS: u64 = 64882;
-pub const WANDER: u64 = 64883;
+pub const TEMPT: u64 = 64886;
+pub const ITEMS: u64 = 64887;
+pub const WANDER: u64 = 64888;
 const BIOMES: &str = "#minecraft:is_savanna|terralith:arid_highlands|terralith:brushland|terralith:fractured_savanna|terralith:savanna_badlands|terralith:savanna_slopes|terralith:shrubland";
 const BREED: &str = "alexsmobs:maned_wolf_breedables";
 const STENCH: &str = "alexsmobs:maned_wolf_stench_foods";
