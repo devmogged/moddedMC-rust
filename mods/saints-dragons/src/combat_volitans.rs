@@ -28,6 +28,7 @@ pub const TARGET: u64 = 130;
 pub const COMBAT: u64 = 131;
 const KEY: &str = "saintsdragons:volitans_combat";
 mod air;
+mod ridden;
 pub(crate) mod water;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -222,6 +223,8 @@ struct RiderRuntime {
     takeoff_block: u64,
     dash: Option<Dash>,
     dash_ready: u64,
+    movement: ridden::Movement,
+    key_pitch: bool,
 }
 struct Dash {
     direction: usize,
@@ -1901,7 +1904,8 @@ pub fn rider_input(world: World<'_>, mob: Entity<'_>, player: Entity<'_>, action
         .rider
         .action
         .as_ref()
-        .is_some_and(|a| rider_locked(a, tick_count()));
+        .is_some_and(|a| rider_locked(a, tick_count()))
+        || rt.rider.movement.locked(tick_count());
     match action {
         action if pressed && !locked && action.starts_with("moddedmc:double_tap/") => {
             if let Some(i) = ["forward", "back", "left", "right"]
@@ -1916,6 +1920,7 @@ pub fn rider_input(world: World<'_>, mob: Entity<'_>, player: Entity<'_>, action
         "saintsdragons:accelerate" => {
             rt.rider.accelerate = !released && active != Some(Attack::Burrow)
         }
+        "moddedmc:mounted_use" if released || !locked => rt.rider.key_pitch = !released,
         "saintsdragons:ability_primary" if pressed && !locked => {
             rt.rider.primary = Some(Instant::now());
         }
@@ -2017,7 +2022,7 @@ fn rider_locked(a: &Action, tick: u64) -> bool {
 }
 
 fn start_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, kind: Attack, v: EntityView) {
-    if rt.rider.action.is_some() {
+    if rt.rider.action.is_some() || rt.rider.movement.locked(tick_count()) {
         return;
     }
     let m = medium(world, v);
@@ -2479,77 +2484,43 @@ pub fn ride(
         let up = takeoff_allowed && (rt.rider.ascend || keys & PLAYER_INPUT_JUMP != 0);
         let down = !burrowing && tick_count() >= rt.rider.takeoff_block && rt.rider.descend;
         let sprint = !burrowing && (rt.rider.accelerate || keys & PLAYER_INPUT_SPRINT != 0);
-        let yaw = f64::from(look.yaw).to_radians();
-        let (sin, cos) = yaw.sin_cos();
-        let pitch = if up || down {
+        let yaw = ridden::yaw(v.yaw, look.yaw);
+        let key_pitch = rt.rider.key_pitch;
+        let velocity = rt.rider.movement.tick(
+            world,
+            mob,
+            v,
+            m,
+            ridden::Controls {
+                input,
+                yaw,
+                pitch: look.pitch,
+                up,
+                down,
+                sprint,
+                key_pitch,
+                burrowing,
+            },
+        );
+        mob.set_pitch(if m == Medium::Ground || key_pitch {
             0.0
         } else {
-            f64::from(look.pitch).to_radians()
-        };
-        let forward = input[2];
-        let strafe = input[0];
-        let speed = if burrowing {
-            0.40
-        } else if m == Medium::Water {
-            crate::dragon_config::extra("volitans", "rider_swim_speed", 1.42).max(0.0)
-                * if sprint { 1.6 } else { 1.0 }
-        } else if m == Medium::Air || up {
-            0.60 * if sprint { 5.0 } else { 4.0 }
-        } else if sprint {
-            0.34
-        } else {
-            0.24
-        };
-        let f = if m == Medium::Ground {
-            1.0
-        } else {
-            pitch.cos()
-        };
-        let desired = [
-            (-sin * forward * f + cos * strafe * 0.4) * speed,
-            -pitch.sin() * forward * speed,
-            (cos * forward * f + sin * strafe * 0.4) * speed,
-        ];
-        let mut velocity = match m {
-            Medium::Water => {
-                let dir = [desired[0], desired[1] * 0.65, desired[2]];
-                let desired = if forward.abs() > 0.01 || strafe.abs() > 0.01 {
-                    unit(dir).map(|x| x * speed)
-                } else {
-                    [0.0, v.motion[1] * 0.9, 0.0]
-                };
-                let mut next = std::array::from_fn(|i| {
-                    (v.motion[i] + (desired[i] - v.motion[i]) * 0.28)
-                        * if i == 1 { 0.96 } else { 0.92 }
-                });
-                if up {
-                    next[1] = (next[1] + 0.18).min(0.55);
-                } else if down {
-                    next[1] = (next[1] - 0.20).max(-0.55);
-                }
-                next
-            }
-            Medium::Air => std::array::from_fn(|i| v.motion[i] + (desired[i] - v.motion[i]) * 0.35),
-            Medium::Ground => [desired[0], v.motion[1].min(0.0), desired[2]],
-        };
-        if m != Medium::Water {
-            if up {
-                velocity[1] = (v.motion[1] + 0.45).min(1.5);
-            } else if down && m == Medium::Air {
-                velocity[1] = (v.motion[1] - 0.85).max(-1.5);
-            }
-        }
+            v.pitch + (look.pitch.clamp(-45.0, 45.0) - v.pitch) * 0.28
+        });
         mob.change(&EntityChange {
             mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW | SET_MOTION,
-            yaw: look.yaw,
-            body_yaw: look.yaw,
-            head_yaw: look.yaw,
+            yaw,
+            body_yaw: yaw,
+            head_yaw: yaw,
             motion: velocity,
             ..Default::default()
         });
     }
     mob.reset_fall_distance();
     player.reset_fall_distance();
+    if let Some(ai) = MOB_AI.get() {
+        ai.set_target(world, mob, None);
+    }
     with_runtime(mob, |s| *s = rt);
 }
 fn stun(t: Entity<'_>, ticks: i32) {
@@ -3078,7 +3049,8 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
                 Attack::Flex => "roar",
             })
             .or_else(|| (tick_count() < rt.breath_end_until).then_some("breath_end"))
-            .or_else(|| rt.rider.dash.as_ref().map(|d| DASH_CLIPS[d.direction]));
+            .or_else(|| rt.rider.dash.as_ref().map(|d| DASH_CLIPS[d.direction]))
+            .or(rt.rider.movement.clip);
         (
             std::mem::take(&mut rt.shots),
             std::mem::take(&mut rt.breath_hits),
