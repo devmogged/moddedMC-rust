@@ -13,5 +13,9 @@
     "liquid_burner/super_active": "create:block/blaze_burner/blaze/super_active",
     "liquid_burner/goggles": "create:block/blaze_burner/goggles",
     "liquid_burner/goggles_small": "create:block/blaze_burner/goggles_small",
-    "liquid_burner/hat": "createaddition:block/liquid_burner/hat"
+    "liquid_burner/hat": "createaddition:block/liquid_burner/hat",
+    "liquid_burner/rods_small": "createaddition:block/liquid_burner/rods_small",
+    "liquid_burner/rods_large": "createaddition:block/liquid_burner/rods_large",
+    "liquid_burner/super_rods_small": "createaddition:block/liquid_burner/super_rods_small",
+    "liquid_burner/super_rods_large": "createaddition:block/liquid_burner/super_rods_large"
 }

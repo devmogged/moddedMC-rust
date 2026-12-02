@@ -1,6 +1,6 @@
 //! Stationary projection of the released LiquidBlazeBurnerRenderer parts.
 //! The original viewer-local look and flame animation are client work; these
-//! transient displays carry the correct discrete head, hat and goggles pose.
+//! transient displays carry the discrete head, hat, goggles and animated rods.
 use super::{Heat, Spec};
 use moddedmc_api::{
     InterfaceUnavailable, Pos,
@@ -92,6 +92,42 @@ fn pose(pos: Pos, spec: Spec, active: bool, part: usize) -> ItemDisplay {
     }
 }
 
+fn rod_models(heat: Heat) -> [Option<&'static str>; 2] {
+    match heat {
+        Heat::None | Heat::Smouldering => [None; 2],
+        Heat::Seething => [Some("super_rods_small"), Some("super_rods_large")],
+        _ => [Some("rods_small"), Some("rods_large")],
+    }
+}
+
+fn rod_pose(pos: Pos, active: bool, tick: u64, small: bool) -> ItemDisplay {
+    // Java offsets the local render clock by an entity hash. A stable position
+    // phase avoids synchronizing all native burners and survives reload.
+    let phase =
+        (i64::from(pos.x) * 31 + i64::from(pos.y) * 17 + i64::from(pos.z)).rem_euclid(13) as f64;
+    let angle = (tick as f64 / 16. + phase).rem_euclid(std::f64::consts::TAU);
+    let bob = (angle
+        + if small {
+            std::f64::consts::PI
+        } else {
+            std::f64::consts::FRAC_PI_2
+        })
+    .sin()
+        / 64.;
+    let height = if active { 0.175 } else { 0. } + if small { 0.125 } else { -3. / 16. };
+    ItemDisplay {
+        position: [
+            f64::from(pos.x) + 0.5,
+            f64::from(pos.y) + 0.5 + bob + height,
+            f64::from(pos.z) + 0.5,
+        ],
+        rotation: [0., 0., 0., 1.],
+        scale: 1.,
+        context: 0,
+        interpolation: 1,
+    }
+}
+
 #[derive(Default)]
 struct Part {
     id: Option<i32>,
@@ -151,7 +187,7 @@ impl Part {
 }
 
 #[derive(Default)]
-struct Visual([Part; 3]);
+struct Visual([Part; 5]);
 impl Visual {
     fn clear(&mut self, world: World<'_>, displays: Displays) {
         for part in &mut self.0 {
@@ -160,7 +196,7 @@ impl Visual {
     }
 }
 
-pub(super) fn tick(world: World<'_>, visible: &[(Pos, Spec, bool)]) {
+pub(super) fn tick(world: World<'_>, tick: u64, visible: &[(Pos, Spec, bool)]) {
     let (Some(&displays), Some(&entities)) = (DISPLAYS.get(), ENTITIES.get()) else {
         return;
     };
@@ -174,6 +210,7 @@ pub(super) fn tick(world: World<'_>, visible: &[(Pos, Spec, bool)]) {
         seen.insert(pos);
         let active = spec.heat != Heat::Smouldering && valid_above(world, pos);
         let visual = visuals.entry(pos).or_default();
+        let rods = rod_models(spec.heat);
         let parts = [
             Some(part_model(spec.heat, active)),
             Some("hat"),
@@ -182,6 +219,8 @@ pub(super) fn tick(world: World<'_>, visible: &[(Pos, Spec, bool)]) {
             } else {
                 "goggles"
             }),
+            rods[0],
+            rods[1],
         ];
         for (index, model) in parts.into_iter().enumerate() {
             if let Some(model) = model {
@@ -190,7 +229,11 @@ pub(super) fn tick(world: World<'_>, visible: &[(Pos, Spec, bool)]) {
                     displays,
                     entities,
                     model,
-                    pose(pos, spec, active, index),
+                    if index < 3 {
+                        pose(pos, spec, active, index)
+                    } else {
+                        rod_pose(pos, active, tick, index == 3)
+                    },
                 );
             } else {
                 visual.0[index].clear(world, displays);
@@ -225,5 +268,31 @@ mod tests {
         assert_eq!(pose(pos, spec, false, 0).position, [0.5; 3]);
         assert_eq!(pose(pos, spec, false, 1).scale, 0.75);
         assert_eq!(pose(pos, spec, false, 2).position, [0.5, 1., 0.5]);
+    }
+
+    #[test]
+    fn rods_follow_heat_and_release_offsets() {
+        assert_eq!(rod_models(Heat::Smouldering), [None; 2]);
+        assert_eq!(
+            rod_models(Heat::Fading),
+            [Some("rods_small"), Some("rods_large")]
+        );
+        assert_eq!(
+            rod_models(Heat::Seething),
+            [Some("super_rods_small"), Some("super_rods_large")]
+        );
+        let p = Pos { x: 0, y: 0, z: 0 };
+        assert!((rod_pose(p, false, 0, true).position[1] - 0.625).abs() < 1e-9);
+        assert!(
+            (rod_pose(p, false, 0, false).position[1] - (0.5 - 3. / 16. + 1. / 64.)).abs() < 1e-9
+        );
+        assert!(
+            (rod_pose(p, true, 0, true).position[1]
+                - rod_pose(p, false, 0, true).position[1]
+                - 0.175)
+                .abs()
+                < 1e-9
+        );
+        assert_ne!(rod_pose(p, false, 0, true), rod_pose(p, false, 16, true));
     }
 }
