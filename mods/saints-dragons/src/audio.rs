@@ -320,6 +320,7 @@ fn moving_duration(sound: &str) -> Option<u32> {
         ("stegonaut", "grumble3") => 60,
         ("stegonaut", "flex") => 140,
         ("stegonaut", "bite") => 59,
+        ("stegonaut", "chin_slam") => 51,
         ("varasuchus", "grumble1") => 161,
         ("varasuchus", "grumble2") => 136,
         ("varasuchus", "grumble3") => 135,
@@ -784,6 +785,10 @@ mod tests {
         assert!((volume - 1.0).abs() < 1e-6);
         assert_eq!(moving_duration("saintsdragons:stegonaut_flex"), Some(140));
         assert_eq!(moving_duration("saintsdragons:stegonaut_bite"), Some(59));
+        assert_eq!(
+            moving_duration("saintsdragons:stegonaut_chin_slam"),
+            Some(51)
+        );
         let (volume, pitch) = atroxiia_flex_voice(0.5);
         assert!((volume - 1.4).abs() < 1e-6);
         assert!((pitch - 0.975).abs() < 1e-6);

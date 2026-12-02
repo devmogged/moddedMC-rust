@@ -568,15 +568,9 @@ fn melee_target(world: World<'_>, mob: Entity<'_>, target: Entity<'_>, mounted: 
         && target.flags() & ENTITY_ALIVE != 0
         && target.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
         && target.is_attackable().unwrap_or(true)
-        && !matches!(
-            target.type_id(),
-            "minecraft:villager" | "minecraft:wandering_trader" | "minecraft:iron_golem"
-        )
-        && if mounted {
-            !crate::allies::is_ally(world, mob, target)
-        } else {
-            !eggs::is_juvenile(mob) && enemy(world, mob, target)
-        }
+        && !abilities::impact_ally(world, mob, target)
+        && MOBS.get().and_then(|mobs| mobs.kind(target)) != Some(crate::ivy::KIND)
+        && (mounted || (!eggs::is_juvenile(mob) && enemy(world, mob, target)))
 }
 
 fn hit(world: World<'_>, mob: Entity<'_>, id: i32, attack: i32, mounted: bool) {
@@ -1060,16 +1054,43 @@ fn jump_motion(mut motion: [f64; 3], facing: [f64; 3], forward: f64) -> [f64; 3]
 
 /// DragonMeleeGeometry's mounted sweep uses the rider's view, dragon dimensions
 /// and closest point of each target box rather than the autonomous AI target.
+fn sweep_spec(attack: i32) -> (f64, f64, f64, f64) {
+    if attack == 1 {
+        (4.0, 4.0, 80.0, 4.0 * 0.35)
+    } else {
+        (5.0, 4.5, 95.0, 5.0 * 0.4)
+    }
+}
+
+fn sweep_horizontal(aim: [f64; 3], yaw: f32) -> [f64; 3] {
+    let horizontal = [aim[0], 0.0, aim[2]];
+    if flight::length_squared(horizontal) < 1e-6 {
+        look(yaw, 0.0)
+    } else {
+        normalized(horizontal, look(yaw, 0.0))
+    }
+}
+
+fn sweep_distance(attack: i32, aim: [f64; 3], delta: [f64; 3]) -> Option<f64> {
+    let (range, inflate, angle, close) = sweep_spec(attack);
+    let dist = flight::length_squared(delta).sqrt();
+    let dot: f64 = normalized(delta, aim)
+        .iter()
+        .zip(aim)
+        .map(|(a, b)| a * b)
+        .sum();
+    (dist <= range + inflate
+        && (dist <= close
+            || (dot > 0.0 && (dot >= angle.to_radians().cos() || dist < range * 0.35))))
+        .then_some(dist)
+}
+
 fn rider_melee(world: World<'_>, mob: Entity<'_>, aim: [f64; 3], attack: i32) {
     let (Some(entities), Some(v), Some(b)) = (ENTITIES.get(), mob.view(), mob.body()) else {
         return;
     };
-    let (range, inflate, angle, close): (f64, f64, f64, f64) = if attack == 1 {
-        (4.0, 4.0, 80.0, 1.4)
-    } else {
-        (5.0, 4.5, 95.0, 2.0)
-    };
-    let horizontal = normalized([aim[0], 0.0, aim[2]], look(v.yaw, 0.0));
+    let (range, inflate, _, _) = sweep_spec(attack);
+    let horizontal = sweep_horizontal(aim, v.yaw);
     let origin = flight::add(
         [
             v.position[0],
@@ -1090,17 +1111,7 @@ fn rider_melee(world: World<'_>, mob: Entity<'_>, aim: [f64; 3], attack: i32) {
                 }
                 let tb = target.body()?;
                 let nearest = std::array::from_fn(|i| origin[i].clamp(tb.min[i], tb.max[i]));
-                let delta = flight::offset(nearest, origin);
-                let dist = flight::length_squared(delta).sqrt();
-                let dot: f64 = normalized(delta, aim)
-                    .iter()
-                    .zip(aim)
-                    .map(|(a, b)| a * b)
-                    .sum();
-                (dist <= range + inflate
-                    && (dist <= close
-                        || (dot > 0.0 && (dot >= angle.to_radians().cos() || dist < range * 0.35))))
-                    .then_some(dist)
+                sweep_distance(attack, aim, flight::offset(nearest, origin))
             })
             .flatten();
         if let Some(dist) = dist {
@@ -1817,6 +1828,18 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![13]
         );
+    }
+
+    #[test]
+    fn mounted_melee_matches_chin_slam_and_bite_sweeps() {
+        let forward = [0.0, 0.0, 1.0];
+        assert_eq!(sweep_distance(2, forward, [0.0, 0.0, -2.0]), Some(2.0));
+        assert_eq!(sweep_distance(1, forward, [0.0, 0.0, -2.0]), None);
+        assert_eq!(sweep_distance(2, forward, [0.0, 0.0, -2.01]), None);
+        assert_eq!(sweep_distance(2, forward, [0.0, 0.0, 9.5]), Some(9.5));
+        assert_eq!(sweep_distance(2, forward, [0.0, 0.0, 9.51]), None);
+        assert_eq!(sweep_horizontal([0.0005, 1.0, 0.0], 0.0), forward);
+        assert_eq!(sweep_horizontal([0.002, 1.0, 0.0], 0.0), [1.0, 0.0, 0.0]);
     }
 
     #[test]
