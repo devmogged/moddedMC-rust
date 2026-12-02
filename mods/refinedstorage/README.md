@@ -319,6 +319,29 @@ client verification.
 
 ## Current boundaries
 
+The v3.2.1 Storage Monitor registers its released recipe and 4 FE/t
+default energy usage. Its exact item ghost, fuzzy display mode and
+redstone setting persist and can be copied by Configuration Cards.
+Held matching items are deposited into digital network storage; the
+stock menu provides single-item and full-stack withdrawal controls.
+Transfers preserve exact item components and use guarded player/storage
+edits. The menu title shows the amount at opening or refresh, not the
+released block-face rendering. Redstone is checked explicitly even on
+creative networks. Slot 47 selects the alternate fluid ghost factory;
+plain water/lava buckets can be configured as item or fluid keys. The
+typed fluid filter uses the existing exact whole-bucket player/digital
+storage transaction, and both extraction buttons withdraw one bucket.
+Network-provided empty buckets, overflow drops, arbitrary fluid containers,
+cross-block partial fluid moves, and the real front-face attack gesture
+(#332) remain pending. A second empty-hand use within the released 500 ms
+window visits exact matches of the last inserted item or filled bucket,
+including equipment slots when the host supports their transactions. The
+tracker is player-, dimension- and block-incarnation-specific and is not
+saved. Every accepted slot is committed with the destination preimage.
+External storage transfers and autocrafting fallback are also pending. The
+stock menu is a provisional alternative; fluid runtime verification
+and repeat-insertion verification are tracked by the dedicated scenarios.
+
 The host has no multi-stack container transaction, so an iteration is simulated one stack at a
 time. Chained Autocrafters route processing to their shared machine and its
 lock. Menus identify the head and members, use the head's machine name on
