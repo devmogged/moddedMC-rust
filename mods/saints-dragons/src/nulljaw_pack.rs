@@ -650,9 +650,10 @@ fn wander_allowed(world: World<'_>, mob: Entity<'_>, at: Point) -> bool {
         || crate::taming::order_name(mob) == "stay"
         || !mobs.passengers(mob).is_empty()
         || mob.vehicle().is_some()
-        || live_wander_target(ai.target(mob).and_then(|id| {
-            entities.with_entity(world, id, |e| e.flags())
-        }))
+        || live_wander_target(
+            ai.target(mob)
+                .and_then(|id| entities.with_entity(world, id, |e| e.flags())),
+        )
         || crate::breed::in_love(mob)
         || (tick_count().is_multiple_of(4) && tempting_player(world, mob).is_some())
     {

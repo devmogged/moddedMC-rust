@@ -1280,7 +1280,12 @@ pub fn ride_or_sit(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if passengers.is_empty() {
         crate::rider_flight::forget(mob.id());
     }
-    if passengers.is_empty() && matches!(mobs.kind(mob), Some(crate::CINDERVANE | "saintsdragons:nulljaw")) {
+    if passengers.is_empty()
+        && matches!(
+            mobs.kind(mob),
+            Some(crate::CINDERVANE | "saintsdragons:nulljaw")
+        )
+    {
         crate::rider_actions::clear_flight_movement(mob);
     }
     let standing_up = passengers.is_empty()
@@ -1352,22 +1357,25 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     let keys = mobs.player_input(rider).unwrap_or(0);
     if mobs.kind(mob) == Some("saintsdragons:nulljaw") {
         nudge_nulljaw_rider(world, mob, rider);
-        let Some(view) = mob.view() else { return; };
+        let Some(view) = mob.view() else {
+            return;
+        };
         let [ascend, descend, accelerate] = crate::rider_actions::flight_movement(mob, rider);
         let (yaw, desired) = nulljaw_rider_motion(
-            view.motion, view.yaw, look.yaw, look.pitch, body.input,
-            [ascend || keys & PLAYER_INPUT_JUMP != 0, descend, accelerate || keys & PLAYER_INPUT_SPRINT != 0],
+            view.motion,
+            view.yaw,
+            look.yaw,
+            look.pitch,
+            body.input,
+            [
+                ascend || keys & PLAYER_INPUT_JUMP != 0,
+                descend,
+                accelerate || keys & PLAYER_INPUT_SPRINT != 0,
+            ],
         );
         let motion = nulljaw_collision_motion(desired, |delta| {
-            let Some(body) = mob.body() else { return false; };
             let at = crate::flight::add(view.position, delta);
-            let half_width = (body.max[0] - body.min[0]) * 0.5;
-            let height = body.max[1] - body.min[1];
-            mob.collision_box_clear(
-                at,
-                crate::flight::add(at, [-half_width, -1.65, -half_width]),
-                crate::flight::add(at, [half_width, height, half_width]),
-            ) == Some(true)
+            crate::combat_nulljaw::clear_shell(mob, at)
         });
         if let Some(ai) = MOB_AI.get() {
             ai.stop(mob);
@@ -1632,7 +1640,8 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
 
 /// Nulljaw.nudgeUpIfCarriedRiderInWall.
 fn nudge_nulljaw_rider(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
-    let (Some(view), Some(rider_view), Some(body)) = (mob.view(), rider.view(), rider.body()) else {
+    let (Some(view), Some(rider_view), Some(body)) = (mob.view(), rider.view(), rider.body())
+    else {
         return;
     };
     let half_width = (body.max[0] - body.min[0]) * 0.4;
@@ -1652,9 +1661,12 @@ fn nudge_nulljaw_rider(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
                     }
                     let origin = [f64::from(x), f64::from(y), f64::from(z)];
                     if world.collision_shape(pos).is_some_and(|shapes| {
-                        shapes.iter().any(|shape| (0..3).all(|i| {
-                            min[i] < origin[i] + shape.max[i] && max[i] > origin[i] + shape.min[i]
-                        }))
+                        shapes.iter().any(|shape| {
+                            (0..3).all(|i| {
+                                min[i] < origin[i] + shape.max[i]
+                                    && max[i] > origin[i] + shape.min[i]
+                            })
+                        })
                     }) {
                         return true;
                     }
@@ -1714,7 +1726,14 @@ fn nulljaw_rider_motion(
         let speed = 0.32 * if accelerate { 1.35 } else { 1.0 };
         desired = desired.map(|v| v * speed / length2.sqrt());
     }
-    let vertical = desired[1] + if up { 0.16 } else if down { -0.18 } else { 0.0 };
+    let vertical = desired[1]
+        + if up {
+            0.16
+        } else if down {
+            -0.18
+        } else {
+            0.0
+        };
     (
         yaw,
         [
@@ -1725,23 +1744,43 @@ fn nulljaw_rider_motion(
     )
 }
 
-fn nulljaw_collision_motion(desired: [f64; 3], mut clear: impl FnMut([f64; 3]) -> bool) -> [f64; 3] {
+fn nulljaw_collision_motion(
+    desired: [f64; 3],
+    mut clear: impl FnMut([f64; 3]) -> bool,
+) -> [f64; 3] {
     let [x, y, z] = desired;
     [
         desired,
         [x, y.max(0.0), z],
         [x * 0.35, y.max(0.20), z * 0.35],
         [0.0, 0.20, 0.0],
-    ].into_iter().find(|&motion| clear(motion)).unwrap_or([0.0; 3])
+    ]
+    .into_iter()
+    .find(|&motion| clear(motion))
+    .unwrap_or([0.0; 3])
 }
 
 #[test]
 fn nulljaw_rider_motion_uses_release_speed_and_vertical_controls() {
     let (_, motion) = nulljaw_rider_motion([0.0; 3], 0.0, 0.0, 0.0, [0.0, 0.0, 1.0], [false; 3]);
     assert!((motion[2] - 0.0768).abs() < 1e-8);
-    let (_, motion) = nulljaw_rider_motion([0.0; 3], 0.0, 0.0, -90.0, [0.0, 0.0, 1.0], [true, true, true]);
+    let (_, motion) = nulljaw_rider_motion(
+        [0.0; 3],
+        0.0,
+        0.0,
+        -90.0,
+        [0.0, 0.0, 1.0],
+        [true, true, true],
+    );
     assert!((motion[1] - 0.45).abs() < 1e-8);
-    let (yaw, motion) = nulljaw_rider_motion([1.0, 0.0, 0.0], 170.0, -170.0, 0.0, [0.0; 3], [false, true, false]);
+    let (yaw, motion) = nulljaw_rider_motion(
+        [1.0, 0.0, 0.0],
+        170.0,
+        -170.0,
+        0.0,
+        [0.0; 3],
+        [false, true, false],
+    );
     assert!((yaw - 177.0).abs() < 1e-6);
     assert!((motion[0] - 0.72).abs() < 1e-8);
     assert!((motion[1] + 0.18).abs() < 1e-8);
@@ -1751,11 +1790,17 @@ fn nulljaw_rider_motion_uses_release_speed_and_vertical_controls() {
 fn nulljaw_collision_motion_tries_no_dive_then_climb_then_lift() {
     let desired = [0.4, -0.3, 0.2];
     assert_eq!(nulljaw_collision_motion(desired, |_| true), desired);
-    assert_eq!(nulljaw_collision_motion(desired, |v| v[1] >= 0.0), [0.4, 0.0, 0.2]);
+    assert_eq!(
+        nulljaw_collision_motion(desired, |v| v[1] >= 0.0),
+        [0.4, 0.0, 0.2]
+    );
     let climb = nulljaw_collision_motion(desired, |v| v[1] >= 0.2);
     assert!((climb[0] - 0.14).abs() < 1e-8);
     assert!((climb[2] - 0.07).abs() < 1e-8);
-    assert_eq!(nulljaw_collision_motion(desired, |v| v[0] == 0.0), [0.0, 0.2, 0.0]);
+    assert_eq!(
+        nulljaw_collision_motion(desired, |v| v[0] == 0.0),
+        [0.0, 0.2, 0.0]
+    );
     assert_eq!(nulljaw_collision_motion(desired, |_| false), [0.0; 3]);
 }
 

@@ -424,7 +424,7 @@ fn shell_bounds(at: Point, width: f64, height: f64) -> (Point, Point) {
     )
 }
 
-fn clear_shell(mob: Entity<'_>, at: Point) -> bool {
+pub(crate) fn clear_shell(mob: Entity<'_>, at: Point) -> bool {
     let Some(body) = mob.body() else { return false };
     let (min, max) = shell_bounds(at, body.max[0] - body.min[0], body.max[1] - body.min[1]);
     mob.collision_box_clear(at, min, max) == Some(true)
@@ -556,8 +556,7 @@ fn eligible(mob: Entity<'_>) -> bool {
 }
 
 pub(crate) fn can_bind(mob: Entity<'_>) -> bool {
-    mob.flags() & ENTITY_ALIVE != 0
-        && !brain(mob.id(), |b| b.binder_blocked(tick_count()))
+    mob.flags() & ENTITY_ALIVE != 0 && !brain(mob.id(), |b| b.binder_blocked(tick_count()))
 }
 
 fn enemy(world: World<'_>, mob: Entity<'_>, other: Entity<'_>) -> bool {
@@ -1311,7 +1310,7 @@ mod tests {
         b.advance_bite(117);
         assert!(!b.binder_blocked(117));
         // A teleport with an active section is distinct from its cooldown.
-        b.teleport_ready = 200 + TELEPORT_COOLDOWN + 2;
+        assert_eq!(b.begin_teleport(200, Some(4.5)), Some(4.5));
         assert!(b.binder_blocked(200));
         assert!(!b.binder_blocked(202));
     }

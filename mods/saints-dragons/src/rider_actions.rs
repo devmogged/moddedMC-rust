@@ -79,7 +79,10 @@ pub(crate) fn cinder_key_pitch(mount: Entity<'_>, rider: Entity<'_>) -> bool {
 fn remember_flight_movement(mount: Entity<'_>, rider: Entity<'_>, action: &str, phase: u8) -> bool {
     if !matches!(
         action,
-        "saintsdragons:ascend" | "saintsdragons:descend" | "saintsdragons:accelerate" | player_actions::MOUNTED_USE
+        "saintsdragons:ascend"
+            | "saintsdragons:descend"
+            | "saintsdragons:accelerate"
+            | player_actions::MOUNTED_USE
     ) {
         return false;
     }
