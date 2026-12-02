@@ -80,20 +80,25 @@ fn insert_with_void(
         if empty && allow_void && processing::slot_overflow_matches(bag, raw, native) {
             // A matching partial or full stack makes the empty-slot insertion
             // itself consume the remainder, even if components differ.
-            if bag
-                .items
-                .iter()
-                .enumerate()
-                .any(|(i, slot)| slot.is_none() && bag.settings.accepts(i, raw, native))
-            {
+            if bag.items.iter().enumerate().any(|(i, slot)| {
+                slot.is_none()
+                    && !mob_catcher::blocked(bag, i)
+                    && bag.settings.accepts(i, raw, native)
+            }) {
                 return Some(0);
             }
         }
+        let blocked: Vec<_> = (0..bag.items.len())
+            .map(|i| mob_catcher::blocked(bag, i))
+            .collect();
         for (index, slot) in bag.items.iter_mut().enumerate() {
             if remaining == 0 {
                 return Some(0);
             }
-            if slot.is_none() != empty || !bag.settings.accepts(index, raw, native) {
+            if blocked[index]
+                || slot.is_none() != empty
+                || !bag.settings.accepts(index, raw, native)
+            {
                 continue;
             }
             let current = match slot.as_deref() {
@@ -141,17 +146,13 @@ pub(super) fn tool_swap_plan(
 
 pub(super) fn restock_plan(
     bag: &Bag,
+    upgrade_slot: usize,
     raw: &[u8],
     limit: u32,
     native: &impl filters::Native,
 ) -> Option<(Bag, u32)> {
-    if !bag.upgrades.iter().flatten().any(|upgrade| {
-        single_item_id(upgrade).as_deref() == Some("sophisticatedbackpacks:restock_upgrade")
-            && filters::Filter::read(upgrade).is_some_and(|filter| {
-                filter.enabled
-                    && filter.matches(raw, &bag.items, &bag.settings, native) == Some(true)
-            })
-    }) {
+    let filter = restock::restock_filter(bag, upgrade_slot)?;
+    if filter.matches(raw, &bag.items, &bag.settings, native) != Some(true) {
         return None;
     }
     let count = amount(raw)?;
@@ -326,7 +327,7 @@ pub(super) fn commit(
     if snapshot.slots.len() != 41 || replacement.len() != 41 {
         return None;
     }
-    let bytes = serde_json::to_vec(store).ok()?;
+    let bytes = store.encode()?;
     let slots: Vec<_> = snapshot
         .slots
         .iter()
@@ -871,8 +872,15 @@ mod tests {
             let (b, bd) = attrs(b)?;
             Some((!components || a == b) && (!damage || ad == bd))
         }
-        fn tag(&self, _: &[u8], _: &str) -> Option<bool> {
-            Some(false)
+        fn tag(&self, raw: &[u8], tag: &str) -> Option<bool> {
+            Some(match tag {
+                "c:gems" => item_id(raw)? == "minecraft:diamond",
+                "c:materials" => matches!(
+                    item_id(raw)?.as_str(),
+                    "minecraft:diamond" | "minecraft:stone"
+                ),
+                _ => false,
+            })
         }
     }
     #[test]
@@ -1006,30 +1014,130 @@ mod tests {
         bag.items.fill(counted(&stone, 64));
         bag.items[0] = counted(&stone, 61);
         let source = counted(&stone, 10).unwrap();
-        assert!(restock_plan(&bag, &source, 64, &Exact).is_none());
+        assert!(restock_plan(&bag, 0, &source, 64, &Exact).is_none());
         bag.upgrades[0] = marker("sophisticatedbackpacks:advanced_restock_upgrade");
-        assert!(restock_plan(&bag, &source, 64, &Exact).is_none());
+        assert_eq!(restock_plan(&bag, 0, &source, 64, &Exact).unwrap().1, 3);
         bag.upgrades[0] = Some(upgrade.clone());
-        let (trial, moved) = restock_plan(&bag, &source, 64, &Exact).unwrap();
+        let (trial, moved) = restock_plan(&bag, 0, &source, 64, &Exact).unwrap();
         assert_eq!(moved, 3);
         assert_eq!(amount(trial.items[0].as_deref().unwrap()), Some(64));
         assert_eq!(amount(bag.items[0].as_deref().unwrap()), Some(61));
-        assert!(restock_plan(&trial, &source, 64, &Exact).is_none());
+        assert!(restock_plan(&trial, 0, &source, 64, &Exact).is_none());
 
         let mut filter = filters::Filter::read(&upgrade).unwrap();
         filter.allow = true;
         assert!(filter.set_template(0, Some(&diamond)));
         bag.upgrades[0] = filter.write(&upgrade);
-        assert!(restock_plan(&bag, &source, 64, &Exact).is_none());
+        assert!(restock_plan(&bag, 0, &source, 64, &Exact).is_none());
         bag.items[1] = None;
-        assert_eq!(restock_plan(&bag, &diamond, 64, &Exact).unwrap().1, 1);
+        assert_eq!(restock_plan(&bag, 0, &diamond, 64, &Exact).unwrap().1, 1);
         filter.storage = true;
         bag.upgrades[0] = filter.write(&upgrade);
-        assert!(restock_plan(&bag, &diamond, 64, &Exact).is_none());
-        assert_eq!(restock_plan(&bag, &source, 64, &Exact).unwrap().1, 10);
+        assert!(restock_plan(&bag, 0, &diamond, 64, &Exact).is_none());
+        assert_eq!(restock_plan(&bag, 0, &source, 64, &Exact).unwrap().1, 10);
         filter.enabled = false;
         bag.upgrades[0] = filter.write(&upgrade);
-        assert!(restock_plan(&bag, &source, 64, &Exact).is_none());
+        assert!(restock_plan(&bag, 0, &source, 64, &Exact).is_none());
+    }
+
+    #[test]
+    fn advanced_restock_allow_block_mod_and_independent_upgrade_slots() {
+        let advanced = marker("sophisticatedbackpacks:advanced_restock_upgrade").unwrap();
+        let basic = marker("sophisticatedbackpacks:restock_upgrade").unwrap();
+        let diamond = marker("minecraft:diamond").unwrap();
+        let stone = marker("minecraft:stone").unwrap();
+        let foreign = marker("example:stone").unwrap();
+        let mut bag = Bag::new(0);
+        bag.upgrades.resize(2, None);
+        bag.upgrades[0] = Some(basic);
+        let mut filter = filters::Filter::read(&advanced).unwrap();
+        assert_eq!(filter.templates.len(), 16);
+        filter.allow = true;
+        assert!(filter.set_template(15, Some(&diamond)));
+        bag.upgrades[1] = filter.write(&advanced);
+        assert!(restock_plan(&bag, 1, &stone, 64, &Exact).is_none());
+        assert!(restock_plan(&bag, 0, &stone, 64, &Exact).is_some());
+        assert!(restock_plan(&bag, 1, &diamond, 64, &Exact).is_some());
+        filter.allow = false;
+        bag.upgrades[1] = filter.write(&advanced);
+        assert!(restock_plan(&bag, 1, &diamond, 64, &Exact).is_none());
+        assert!(restock_plan(&bag, 1, &stone, 64, &Exact).is_some());
+        filter.allow = true;
+        filter.primary = filters::Primary::Mod;
+        bag.upgrades[1] = filter.write(&advanced);
+        assert!(restock_plan(&bag, 1, &stone, 64, &Exact).is_some());
+        assert!(restock_plan(&bag, 1, &foreign, 64, &Exact).is_none());
+        filter.enabled = false;
+        bag.upgrades[1] = filter.write(&advanced);
+        assert!(restock_plan(&bag, 1, &diamond, 64, &Exact).is_none());
+    }
+
+    #[test]
+    fn advanced_restock_tag_any_all_and_block() {
+        let upgrade = marker("sophisticatedbackpacks:advanced_restock_upgrade").unwrap();
+        let diamond = marker("minecraft:diamond").unwrap();
+        let stone = marker("minecraft:stone").unwrap();
+        let mut bag = Bag::new(0);
+        let mut filter = filters::Filter::read(&upgrade).unwrap();
+        filter.allow = true;
+        filter.primary = filters::Primary::Tags;
+        filter.tags = vec!["c:gems".into(), "c:materials".into()];
+        bag.upgrades[0] = filter.write(&upgrade);
+        assert!(restock_plan(&bag, 0, &stone, 64, &Exact).is_some());
+        filter.any_tag = false;
+        bag.upgrades[0] = filter.write(&upgrade);
+        assert!(restock_plan(&bag, 0, &stone, 64, &Exact).is_none());
+        assert!(restock_plan(&bag, 0, &diamond, 64, &Exact).is_some());
+        filter.allow = false;
+        bag.upgrades[0] = filter.write(&upgrade);
+        assert!(restock_plan(&bag, 0, &stone, 64, &Exact).is_some());
+        assert!(restock_plan(&bag, 0, &diamond, 64, &Exact).is_none());
+    }
+
+    #[test]
+    fn advanced_restock_components_and_damage_are_independent() {
+        let upgrade = marker("sophisticatedbackpacks:advanced_restock_upgrade").unwrap();
+        let tool = marker("minecraft:iron_pickaxe").unwrap();
+        let variant = |key: &str, value: Value| {
+            let mut fields = stack_fields(&tool).unwrap();
+            fields.insert(
+                "components".into(),
+                Value::Compound(HashMap::from([(key.into(), value)])),
+            );
+            fastnbt::to_bytes(&fields).unwrap()
+        };
+        let damaged = variant("minecraft:damage", Value::Int(4));
+        let named = variant("minecraft:custom_name", Value::String("Named".into()));
+        let mut bag = Bag::new(0);
+        let mut filter = filters::Filter::read(&upgrade).unwrap();
+        filter.allow = true;
+        filter.set_template(0, Some(&tool));
+        filter.components = true;
+        bag.upgrades[0] = filter.write(&upgrade);
+        assert!(restock_plan(&bag, 0, &damaged, 1, &Exact).is_some());
+        assert!(restock_plan(&bag, 0, &named, 1, &Exact).is_none());
+        filter.components = false;
+        filter.durability = true;
+        bag.upgrades[0] = filter.write(&upgrade);
+        assert!(restock_plan(&bag, 0, &damaged, 1, &Exact).is_none());
+        assert!(restock_plan(&bag, 0, &named, 1, &Exact).is_some());
+    }
+
+    #[test]
+    fn advanced_restock_storage_mode_uses_contents_and_memory() {
+        let upgrade = marker("sophisticatedbackpacks:advanced_restock_upgrade").unwrap();
+        let diamond = marker("minecraft:diamond").unwrap();
+        let stone = marker("minecraft:stone").unwrap();
+        let apple = marker("minecraft:apple").unwrap();
+        let mut bag = Bag::new(0);
+        let mut filter = filters::Filter::read(&upgrade).unwrap();
+        filter.storage = true;
+        bag.upgrades[0] = filter.write(&upgrade);
+        bag.items[0] = Some(stone.clone());
+        bag.settings.memory.insert(1, diamond.clone());
+        assert!(restock_plan(&bag, 0, &stone, 64, &Exact).is_some());
+        assert!(restock_plan(&bag, 0, &diamond, 64, &Exact).is_some());
+        assert!(restock_plan(&bag, 0, &apple, 64, &Exact).is_none());
     }
 
     #[test]

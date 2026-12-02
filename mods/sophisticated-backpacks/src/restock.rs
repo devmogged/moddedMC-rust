@@ -1,8 +1,7 @@
-//! Basic restock and deposit on sneak-use of a container with a backpack in hand.
+//! Restock (both tiers) and basic deposit on sneak-use of a container.
 use super::*;
 use moddedmc_api::{Pos, containers, interaction::UseOnBlock};
 
-const ID: &str = "sophisticatedbackpacks:restock_upgrade";
 const DEPOSIT: &str = "sophisticatedbackpacks:deposit_upgrade";
 
 #[derive(Clone, Copy)]
@@ -23,6 +22,17 @@ fn installed(bag: &Bag, id: &str) -> bool {
             single_item_id(raw).as_deref() == Some(id)
                 && filters::Filter::read(raw).is_some_and(|filter| filter.enabled)
         })
+}
+
+pub(super) fn restock_filter(bag: &Bag, slot: usize) -> Option<filters::Filter> {
+    if bag.infinity() != 0 {
+        return None;
+    }
+    let raw = bag.upgrades.get(slot)?.as_deref()?;
+    if filters::kind(raw)?.0 != filters::Kind::Restock {
+        return None;
+    }
+    filters::Filter::read(raw).filter(|filter| filter.enabled)
 }
 
 pub(super) fn use_on_block(event: &mut UseOnBlock<'_>) -> UseResult {
@@ -51,10 +61,10 @@ pub(super) fn use_on_block(event: &mut UseOnBlock<'_>) -> UseResult {
         return UseResult::Pass;
     };
     if store.root_lockout(id, tier).is_some()
-        || !store
-            .bags
-            .get(&store.canonical(id))
-            .is_some_and(|bag| installed(bag, ID) || installed(bag, DEPOSIT))
+        || !store.bags.get(&store.canonical(id)).is_some_and(|bag| {
+            (0..bag.upgrades.len()).any(|slot| restock_filter(bag, slot).is_some())
+                || installed(bag, DEPOSIT)
+        })
     {
         return UseResult::Pass;
     }
@@ -103,7 +113,7 @@ fn load(
     world: World<'_>,
     entity: Entity<'_>,
     request: Request,
-    upgrade: &str,
+    enabled: impl FnOnce(&Bag) -> bool,
 ) -> Option<(player_transactions::InventorySnapshot, Vec<u8>, Store, u64)> {
     let host = HOST.get()?;
     let key = *KEY.get()?;
@@ -130,10 +140,7 @@ fn load(
     {
         return None;
     }
-    store
-        .bags
-        .get(&canonical)
-        .filter(|bag| installed(bag, upgrade))?;
+    store.bags.get(&canonical).filter(|bag| enabled(bag))?;
     Some((snapshot, before, store, canonical))
 }
 
@@ -143,19 +150,20 @@ fn transfer_slot(
     request: Request,
     source: &containers::Container<'_>,
     slot: u32,
+    upgrade_slot: usize,
 ) -> Option<bool> {
     let host = HOST.get()?;
     let key = *KEY.get()?;
-    let (snapshot, before, mut store, canonical) = load(world, entity, request, ID)?;
+    let (snapshot, before, mut store, canonical) = load(world, entity, request, |bag| {
+        restock_filter(bag, upgrade_slot).is_some()
+    })?;
     let bag = store.bags.get(&canonical)?;
     let Some(raw) = source.extract(slot, u32::MAX, true) else {
         return Some(false);
     };
-    let Some((_, amount)) = host
-        .stacks
-        .info(&raw)
-        .and_then(|info| transfers::restock_plan(bag, &raw, info.max_count, &host.stacks))
-    else {
+    let Some((_, amount)) = host.stacks.info(&raw).and_then(|info| {
+        transfers::restock_plan(bag, upgrade_slot, &raw, info.max_count, &host.stacks)
+    }) else {
         return Some(false);
     };
     // shortcut: needs host exact container-slot plus archive compare-and-commit
@@ -164,10 +172,9 @@ fn transfer_slot(
     let Some(taken) = source.extract(slot, amount, false) else {
         return Some(false);
     };
-    let planned = host
-        .stacks
-        .info(&taken)
-        .and_then(|info| transfers::restock_plan(bag, &taken, info.max_count, &host.stacks));
+    let planned = host.stacks.info(&taken).and_then(|info| {
+        transfers::restock_plan(bag, upgrade_slot, &taken, info.max_count, &host.stacks)
+    });
     let Some((trial, moved)) = planned else {
         refund(world, entity, request, slot, &taken);
         return Some(false);
@@ -209,7 +216,8 @@ fn deposit_slot(
 ) -> Option<u32> {
     let host = HOST.get()?;
     let key = *KEY.get()?;
-    let (snapshot, before, mut store, canonical) = load(world, entity, request, DEPOSIT)?;
+    let (snapshot, before, mut store, canonical) =
+        load(world, entity, request, |bag| installed(bag, DEPOSIT))?;
     let bag = store.bags.get(&canonical)?;
     let Some(limit) = bag
         .items
@@ -299,7 +307,7 @@ fn deposit(
     request: Request,
     destination: &containers::Container<'_>,
 ) -> Option<()> {
-    let (_, _, store, canonical) = load(world, entity, request, DEPOSIT)?;
+    let (_, _, store, canonical) = load(world, entity, request, |bag| installed(bag, DEPOSIT))?;
     let slots = store.bags.get(&canonical)?.items.len();
     let target: Vec<_> = (0..destination.slots()?)
         .map(|slot| destination.stack(slot))
@@ -345,13 +353,12 @@ fn run(world: World<'_>, entity: Entity<'_>, request: Request) -> Option<()> {
     // them in the order in which they occur in the backpack.
     let store = read(world)?;
     let bag = store.bags.get(&store.canonical(request.id))?;
-    let mut restocked = false;
     let mut deposited = false;
-    for raw in bag.upgrades.iter().flatten() {
+    for (upgrade_slot, raw) in bag.upgrades.iter().enumerate() {
+        let Some(raw) = raw else { continue };
         let id = single_item_id(raw);
-        if id.as_deref() == Some(ID) && !restocked && installed(bag, ID) {
-            restocked = true;
-            restock(world, entity, request, &source)?;
+        if restock_filter(bag, upgrade_slot).is_some() {
+            restock(world, entity, request, &source, upgrade_slot)?;
         } else if id.as_deref() == Some(DEPOSIT) && !deposited && installed(bag, DEPOSIT) {
             deposited = true;
             deposit(world, entity, request, &source)?;
@@ -365,11 +372,12 @@ fn restock(
     entity: Entity<'_>,
     request: Request,
     source: &containers::Container<'_>,
+    upgrade_slot: usize,
 ) -> Option<()> {
     let player = entity.as_player()?;
     let mut moved = 0;
     for slot in 0..source.slots()? {
-        match transfer_slot(world, entity, request, source, slot) {
+        match transfer_slot(world, entity, request, source, slot, upgrade_slot) {
             Some(true) => moved += 1,
             Some(false) => {}
             None => break,
