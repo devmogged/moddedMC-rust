@@ -526,7 +526,7 @@ impl Abilities {
             }
             return;
         }
-        if let Some(rider) = action.rider {
+        if action.rider.is_some() {
             match (action.kind, age) {
                 (Attack::Bite, 5) => {
                     rider_bite(
@@ -545,7 +545,8 @@ impl Abilities {
                     age == 11,
                 ),
                 (Attack::MagmaVolley, 3 | 13 | 23) => {
-                    self.shots.extend(volley(world, mob, Some(rider)));
+                    self.shots.extend(volley(mob));
+                    mob.broadcast_event(78);
                     crate::audio::volley(world, mob);
                 }
                 _ => {}
@@ -571,7 +572,8 @@ impl Abilities {
                 age == 11,
             ),
             (Attack::MagmaVolley, 3 | 13 | 23) => {
-                let shots = volley(world, mob, None);
+                mob.broadcast_event(78);
+                let shots = volley(mob);
                 if !shots.is_empty() {
                     crate::audio::volley(world, mob);
                     self.shots.extend(shots);
@@ -894,22 +896,18 @@ fn rider_slash(world: World<'_>, mob: Entity<'_>, primary: i32, damage: f32) {
     slash(world, mob, primary, damage);
 }
 
-fn volley(world: World<'_>, mob: Entity<'_>, rider: Option<i32>) -> Vec<Shot> {
+fn volley(mob: Entity<'_>) -> Vec<Shot> {
     let (Some(view), Some(body)) = (mob.view(), mob.body()) else {
         return Vec::new();
     };
-    let rider_look = rider.and_then(|id| ENTITIES.get()?.with_entity(world, id, |p| p.view())?);
-    let (yaw, head_yaw, pitch) = rider_look.map_or((view.yaw, view.head_yaw, view.pitch), |look| {
-        (look.yaw, look.yaw, look.pitch)
-    });
     let center = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
     volley_shots(
         center,
         body.max[0] - body.min[0],
-        yaw,
-        head_yaw,
-        pitch,
-        |range| (crate::ai::random(1001) as f64 / 1000.0 - 0.5) * range,
+        view.yaw,
+        view.head_yaw,
+        view.pitch,
+        |range| (crate::ai::random(1 << 24) as f64 / f64::from(1 << 24) - 0.5) * range,
     )
 }
 
@@ -1348,14 +1346,30 @@ mod tests {
     fn magma_volley_uses_release_mouth_offsets_and_downward_velocity() {
         let shots = volley_shots([0.0, 11.25, 0.0], 2.5, 0.0, 0.0, 0.0, |_| 0.0);
         assert_eq!(shots.len(), 3);
-        assert_eq!(shots[1].position, [0.0, 12.75, 6.875]);
-        assert_eq!(shots[1].motion, [0.0, -0.15, 0.55]);
+        for (actual, expected) in [
+            (shots[1].position, [0.0, 12.75, 6.875]),
+            (shots[1].motion, [0.0, -0.15, 0.55]),
+        ] {
+            for (a, b) in actual.into_iter().zip(expected) {
+                assert!((a - b).abs() < 1e-9);
+            }
+        }
         assert!(shots[0].motion[0] > 0.0 && shots[2].motion[0] < 0.0);
         let downward = volley_shots([0.0, 11.25, 0.0], 2.5, 0.0, 0.0, 30.0, |_| 0.0);
         assert!(downward.iter().all(|shot| shot.motion[1] < -0.4));
         let turned = volley_shots([0.0, 11.25, 0.0], 2.5, 0.0, 90.0, 0.0, |_| 0.0);
         assert!((turned[1].position[0] + 5.0).abs() < 1e-9);
         assert!((turned[1].position[2] - 1.875).abs() < 1e-9);
+    }
+
+    #[test]
+    fn magma_volley_applies_independent_yaw_and_pitch_jitter_to_every_shot() {
+        let mut offsets = [1.0, 2.0, -1.0, -2.0, 0.0, 0.0].into_iter();
+        let shots = volley_shots([0.0; 3], 0.0, 0.0, 90.0, 0.0, |_| offsets.next().unwrap());
+        assert!(offsets.next().is_none());
+        assert!(shots[0].motion[1] < -0.15);
+        assert!(shots[1].motion[1] > -0.15);
+        assert!((shots[2].motion[1] + 0.15).abs() < 1e-9);
     }
 
     #[test]
