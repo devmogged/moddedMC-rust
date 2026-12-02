@@ -40,6 +40,20 @@ pub type MobSpawnEquipment = fn(World<'_>, Entity<'_>, u8, u64) -> [Option<Strin
 static MOB_SPAWN: OnceLock<MobSpawnEquipment> = OnceLock::new();
 pub type LivingEquipmentTick = fn(World<'_>, Entity<'_>, [&[u8]; 6]) -> [Option<Vec<u8>>; 6];
 static LIVING_TICK: OnceLock<LivingEquipmentTick> = OnceLock::new();
+pub struct SourceDamage<'a> {
+    pub world: World<'a>,
+    pub victim: Entity<'a>,
+    pub direct: Option<Entity<'a>>,
+    pub cause: Option<Entity<'a>>,
+    pub damage_type: &'a str,
+    pub main_hand: &'a [u8],
+    pub amount: f32,
+    pub incoming: f32,
+    pub blocked: f32,
+    pub roll20: u32,
+}
+pub type SourceDamageHandler = fn(SourceDamage<'_>);
+static SOURCE_DAMAGE: OnceLock<SourceDamageHandler> = OnceLock::new();
 
 pub fn require() -> Result<Equipment, InterfaceUnavailable> {
     // SAFETY: EquipmentV1 is the published table type; only the original prefix is required.
@@ -59,6 +73,35 @@ fn same<F: Copy>(slot: &OnceLock<F>, handler: F, eq: fn(F, F) -> bool) -> bool {
 }
 
 impl Equipment {
+    pub fn require_source_damage(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, on_source_damage))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.on_source_damage",
+                version: 1,
+            })
+    }
+
+    pub fn on_source_damage(
+        self,
+        reg: &mut Registry<'_>,
+        callback: SourceDamageHandler,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, on_source_damage))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        if SOURCE_DAMAGE.set(callback).is_err() {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: checked table extension and live registration.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_source_damage).read())(reg.reg, source_damage)
+        })
+    }
     pub fn require_living_equipment_tick(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(
@@ -353,6 +396,36 @@ unsafe extern "C" fn living_equipment_tick(
     });
 }
 
+unsafe extern "C" fn source_damage(raw: *const abi::SourceDamageContext) {
+    guard("source damage", (), || {
+        // SAFETY: the host borrows the context and its handles for this call.
+        let Some(raw) = (unsafe { raw.as_ref() }) else {
+            return;
+        };
+        let (Some(callback), Some(world), Some(victim)) = (
+            SOURCE_DAMAGE.get(),
+            World::borrowed(raw.world),
+            Entity::borrowed(raw.victim),
+        ) else {
+            return;
+        };
+        callback(SourceDamage {
+            world,
+            victim,
+            direct: Entity::borrowed(raw.direct),
+            cause: Entity::borrowed(raw.cause),
+            // SAFETY: the host borrows both strings throughout this callback.
+            damage_type: unsafe { raw.damage_type.str() },
+            // SAFETY: the saved stack bytes are borrowed for this call.
+            main_hand: unsafe { raw.main_hand.bytes() },
+            amount: raw.amount,
+            incoming: raw.incoming,
+            blocked: raw.blocked,
+            roll20: raw.roll20,
+        });
+    });
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Slot {
     MainHand,
@@ -547,6 +620,7 @@ mod tests {
         assert!(equipment.require_armor_change().is_err());
         assert!(equipment.require_mob_spawn_equipment().is_err());
         assert!(equipment.require_living_equipment_tick().is_err());
+        assert!(equipment.require_source_damage().is_err());
         assert_eq!(equipment.stack_slot(b"invalid"), None);
         assert_eq!(equipment.stack_prevents_armor_change(b"invalid"), None);
         assert_eq!(Slot::from_index(0), Some(Slot::MainHand));

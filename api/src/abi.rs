@@ -4594,6 +4594,8 @@ pub struct EquipmentV1 {
     pub on_mob_spawn_equipment: unsafe extern "C" fn(Reg, MobSpawnEquipmentFn) -> i32,
     /// Observe nonplayer equipped stacks and propose same-item component updates.
     pub on_living_equipment_tick: unsafe extern "C" fn(Reg, LivingEquipmentTickFn) -> i32,
+    /// Observe a living damage admission, after plugin admission and native blocking/cooldown.
+    pub on_source_damage: unsafe extern "C" fn(Reg, SourceDamageFn) -> i32,
 }
 
 /// Difficulty 0..=3, independent random seed. Sink keys 0..=5 are native
@@ -4602,6 +4604,22 @@ pub type MobSpawnEquipmentFn = unsafe extern "C" fn(WorldRef, EntityRef, u8, u64
 /// Six saved stacks (empty bytes for empty slots), native slot order 0..5.
 /// Output keys select replacement stacks of identical item and count.
 pub type LivingEquipmentTickFn = unsafe extern "C" fn(WorldRef, EntityRef, *const [Str; 6], Sink);
+
+/// Synchronous borrowed damage context. No handles or bytes survive the callback.
+#[repr(C)]
+pub struct SourceDamageContext {
+    pub world: WorldRef,
+    pub victim: EntityRef,
+    pub direct: EntityRef,
+    pub cause: EntityRef,
+    pub damage_type: Str,
+    pub main_hand: Str,
+    pub amount: f32,
+    pub incoming: f32,
+    pub blocked: f32,
+    pub roll20: u32,
+}
+pub type SourceDamageFn = unsafe extern "C" fn(*const SourceDamageContext);
 
 #[cfg(all(test, target_pointer_width = "64"))]
 mod equipment_layout {
@@ -4619,6 +4637,9 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, stack_prevents_armor_change), 56);
         assert_eq!(offset_of!(EquipmentV1, on_mob_spawn_equipment), 64);
         assert_eq!(offset_of!(EquipmentV1, on_living_equipment_tick), 72);
-        assert_eq!(size_of::<EquipmentV1>(), 80);
+        assert_eq!(offset_of!(EquipmentV1, on_source_damage), 80);
+        assert_eq!(size_of::<EquipmentV1>(), 88);
+        assert_eq!(offset_of!(SourceDamageContext, roll20), 76);
+        assert_eq!(size_of::<SourceDamageContext>(), 80);
     }
 }

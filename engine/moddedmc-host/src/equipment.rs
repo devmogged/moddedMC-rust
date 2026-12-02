@@ -29,6 +29,7 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     stack_prevents_armor_change,
     on_mob_spawn_equipment,
     on_living_equipment_tick,
+    on_source_damage,
 };
 
 unsafe extern "C" fn stack_prevents_armor_change(raw: Str) -> i32 {
@@ -54,6 +55,7 @@ pub enum Hook {
     SuccessfulWeapon(abi::SuccessfulWeaponHitFn),
     MobSpawn(abi::MobSpawnEquipmentFn),
     LivingTick(abi::LivingEquipmentTickFn),
+    SourceDamage(abi::SourceDamageFn),
 }
 
 #[derive(Default)]
@@ -63,6 +65,7 @@ struct Hooks {
     successful_weapon: HashMap<String, abi::SuccessfulWeaponHitFn>,
     mob_spawn: Vec<abi::MobSpawnEquipmentFn>,
     living_tick: Vec<abi::LivingEquipmentTickFn>,
+    source_damage: Vec<abi::SourceDamageFn>,
 }
 
 static HOOKS: Mutex<Option<Hooks>> = Mutex::new(None);
@@ -144,6 +147,22 @@ unsafe extern "C" fn on_successful_weapon_hit(
     unsafe { stage(reg, item, Hook::SuccessfulWeapon(callback)) }
 }
 
+unsafe extern "C" fn on_source_damage(reg: Reg, callback: abi::SourceDamageFn) -> i32 {
+    // SAFETY: registration is live.
+    let staging = unsafe { native::staging(reg) };
+    if staging
+        .equipment
+        .iter()
+        .any(|(_, hook)| matches!(hook, Hook::SourceDamage(_)))
+    {
+        return code::DUPLICATE_ID;
+    }
+    staging
+        .equipment
+        .push((String::new(), Hook::SourceDamage(callback)));
+    code::OK
+}
+
 /// Commit a mod's staged hooks after its registration succeeded.
 pub fn register(staged: Vec<(String, Hook)>) {
     if staged.is_empty() {
@@ -164,6 +183,10 @@ pub fn register(staged: Vec<(String, Hook)>) {
             }
             Hook::LivingTick(callback) => {
                 hooks.living_tick.push(callback);
+                false
+            }
+            Hook::SourceDamage(callback) => {
+                hooks.source_damage.push(callback);
                 false
             }
         };
@@ -314,6 +337,70 @@ pub fn living_equipment_tick(base: &dyn EntityBase) {
         }
         living.send_equipment_changes(&changes);
     }
+}
+
+thread_local! {
+    static SOURCE_ACTIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub fn source_damage(hit: pumpkin_core::entity::living::SourceDamageAdmission<'_>) {
+    let callbacks = lock(&HOOKS)
+        .as_ref()
+        .map(|hooks| hooks.source_damage.clone())
+        .unwrap_or_default();
+    if callbacks.is_empty() {
+        return;
+    }
+    SOURCE_ACTIVE.with(|active| {
+        if active.replace(true) {
+            return;
+        }
+        struct Reset<'a>(&'a std::cell::Cell<bool>);
+        impl Drop for Reset<'_> {
+            fn drop(&mut self) {
+                self.0.set(false);
+            }
+        }
+        let _reset = Reset(active);
+        let world = hit.victim.get_entity().world.load_full();
+        let Some(server) = world.server.upgrade() else {
+            return;
+        };
+        let damage_type = crate::mob_ai::damage_type_name(&server, &hit.damage_type);
+        let main = hit.cause.and_then(|cause| {
+            cause
+                .get_living_entity()
+                .map(|living| living.held_item(cause))
+        });
+        let bytes = main
+            .and_then(|stack| stack.to_nbt())
+            .map_or_else(Vec::new, |nbt| {
+                pumpkin_nbt::Nbt::from(nbt).write_canonical()
+            });
+        let direct = hit.direct;
+        let cause = hit.cause;
+        let victim = hit.victim;
+        let context = abi::SourceDamageContext {
+            world: ptr::from_ref(world.as_ref()).cast(),
+            victim: ptr::from_ref(&victim).cast(),
+            direct: direct
+                .as_ref()
+                .map_or(ptr::null(), |entity| ptr::from_ref(entity).cast()),
+            cause: cause
+                .as_ref()
+                .map_or(ptr::null(), |entity| ptr::from_ref(entity).cast()),
+            damage_type: Str::new(damage_type.as_bytes()),
+            main_hand: Str::new(&bytes),
+            amount: hit.amount,
+            incoming: hit.incoming,
+            blocked: hit.blocked,
+            roll20: hit.roll20,
+        };
+        for callback in callbacks {
+            // SAFETY: all context handles and bytes remain borrowed until the callback returns.
+            unsafe { callback(&raw const context) };
+        }
+    });
 }
 
 /// The damage `attacker` deals with a content weapon that registered a hit hook.

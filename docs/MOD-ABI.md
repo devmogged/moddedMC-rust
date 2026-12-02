@@ -623,6 +623,17 @@ projectile and its owner, retaining vanilla invulnerability handling.
 
 ## Worn and held equipment (`moddedmc:equipment` v1)
 
+`on_source_damage` (offset 80 on 64-bit) observes an admitted living hit
+after native block and cooldown decisions, immediately before armor and
+health processing. It provides direct and causing entities independently,
+the causing living entity's saved main-hand stack, registry damage key,
+pre-block amount, incoming cooldown-adjusted amount, blocked amount and
+an independent uniform roll in 0..20. Null entity handles and empty stack
+bytes represent missing values. Callbacks must not retain handles; nested
+damage skips this hook. Fully blocked or rejected hits do not invoke it.
+This is an observation stage, not an attack replacement or shield overflow
+transaction.
+
 The appended `on_living_equipment_tick` (offset 72 on 64-bit) runs once
 per nonplayer living tick before movement. It borrows six saved stacks in
 native slot order; an empty slot is empty bytes. It may propose replacement
