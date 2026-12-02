@@ -42,6 +42,19 @@ fn hatch_count(roll: u64) -> u64 {
     2 + roll % 2
 }
 
+fn egg_survives(below: &str, here: &str) -> bool {
+    below == "minecraft:water" && here == "minecraft:empty"
+}
+
+fn egg_site(world: World<'_>, pos: Pos) -> Option<bool> {
+    let below = world.fluid_id(Pos {
+        y: pos.y - 1,
+        ..pos
+    })?;
+    let here = world.fluid_id(pos)?;
+    Some(egg_survives(&below, &here))
+}
+
 /// Frogspawn inherits a 3600..12000 tick placement delay. The SDK has no
 /// scheduled block callback, so persist the absolute due time in the egg.
 pub(super) fn tick_eggs(world: World<'_>, events: &[ContentEvent]) {
@@ -72,13 +85,7 @@ pub(super) fn tick_eggs(world: World<'_>, events: &[ContentEvent]) {
             timers.remove(&p);
             continue;
         }
-        let below = Pos { y: p.y - 1, ..p };
-        if let Some(fluid) = world.fluid_id(below)
-            && !matches!(
-                fluid.as_str(),
-                "minecraft:water" | "minecraft:flowing_water"
-            )
-        {
+        if egg_site(world, p) == Some(false) {
             world.compare_state(p, egg, air);
             timers.remove(&p);
             continue;
@@ -104,16 +111,13 @@ pub(super) fn tick_eggs(world: World<'_>, events: &[ContentEvent]) {
         if !world.read(&[p], &mut state) || state[0] != egg {
             return false;
         }
-        let Some(fluid) = world.fluid_id(Pos { y: p.y - 1, ..p }) else {
+        let Some(survives) = egg_site(world, p) else {
             return true;
         };
         if !world.compare_state(p, egg, air) {
             return true;
         }
-        if !matches!(
-            fluid.as_str(),
-            "minecraft:water" | "minecraft:flowing_water"
-        ) {
+        if !survives {
             return false;
         }
         for _ in 0..hatch_count(random(2)) {
@@ -712,6 +716,10 @@ mod tests {
         assert_eq!(hatch_delay(8399), 11999);
         assert_eq!(hatch_count(0), 2);
         assert_eq!(hatch_count(1), 3);
+        assert!(egg_survives("minecraft:water", "minecraft:empty"));
+        assert!(!egg_survives("minecraft:flowing_water", "minecraft:empty"));
+        assert!(!egg_survives("minecraft:water", "minecraft:water"));
+        assert!(!egg_survives("minecraft:empty", "minecraft:empty"));
         let timer = EggTimer { due: 9000 };
         let saved = fastnbt::to_bytes(&timer).unwrap();
         assert_eq!(fastnbt::from_bytes::<EggTimer>(&saved).unwrap().due, 9000);
