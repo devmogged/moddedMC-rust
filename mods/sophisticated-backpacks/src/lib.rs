@@ -2419,7 +2419,7 @@ fn open(
                         "minecraft:anvil",
                     );
                 } else if parent.is_none()
-                    && let Some(kind) = raw.as_deref().and_then(processing::basic_cooking_kind)
+                    && let Some(kind) = raw.as_deref().and_then(processing::slot_cooking_kind)
                     && raw
                         .as_deref()
                         .and_then(processing::Smelting::decode)
@@ -2564,6 +2564,71 @@ fn open(
     } else {
         ""
     };
+    if let Some(auto) = smelting_state
+        .as_ref()
+        .and_then(|(_, s)| s.automatic.as_ref())
+    {
+        for (slot, filter) in [(9u8, &auto.input), (18, &auto.fuel)] {
+            for (i, template) in filter.templates.iter().enumerate() {
+                controls.push(Control {
+                    slot: slot + i as u8,
+                    tag: 500 + u64::from(slot) + i as u64,
+                });
+                stacks[usize::from(slot) + i] = template
+                    .clone()
+                    .or_else(|| marker("minecraft:gray_stained_glass_pane"));
+            }
+        }
+        for (slot, tag, icon, name) in [
+            (
+                27,
+                527,
+                "minecraft:comparator",
+                format!(
+                    "Input: {}",
+                    if auto.input.allow { "Allow" } else { "Block" }
+                ),
+            ),
+            (
+                28,
+                528,
+                "minecraft:compass",
+                format!("Input match: {:?}", auto.input.primary),
+            ),
+            (
+                29,
+                529,
+                "minecraft:iron_pickaxe",
+                format!("Match durability: {}", auto.input.durability),
+            ),
+            (
+                30,
+                530,
+                "minecraft:enchanted_book",
+                format!("Match components: {}", auto.input.components),
+            ),
+            (31, 531, "minecraft:name_tag", "Add held item's tag".into()),
+            (32, 532, "minecraft:paper", "Remove last tag".into()),
+            (
+                33,
+                533,
+                "minecraft:book",
+                format!(
+                    "Match {} tags",
+                    if auto.input.any_tag { "any" } else { "all" }
+                ),
+            ),
+            (
+                36,
+                536,
+                "minecraft:comparator",
+                format!("Fuel: {}", if auto.fuel.allow { "Allow" } else { "Block" }),
+            ),
+        ] {
+            controls.push(Control { slot, tag });
+            stacks[usize::from(slot)] = linked::control_icon(icon, &name);
+        }
+    }
     let title = if let Some((raw, settings, _)) = &filter {
         format!(
             "{}: {} / {:?}",
@@ -2591,7 +2656,14 @@ fn open(
         )
     } else if let Some(kind) = cooking_kind {
         let (_, title, _) = processing::cooking_tab(kind);
-        format!("{prefix}{title} - input | fuel | output")
+        let auto = smelting_state
+            .as_ref()
+            .is_some_and(|(_, state)| state.automatic.is_some());
+        if auto {
+            format!("{prefix}Auto {title} - input/fuel filters")
+        } else {
+            format!("{prefix}{title} - input | fuel | output")
+        }
     } else if anvil_slot.is_some() {
         format!(
             "{prefix}Anvil - {}",
@@ -2767,6 +2839,18 @@ fn open(
     }
     if result && pump_slot.is_some() {
         host.cursor.accept(&player, kind, ctx.menu, 0b1111 << 28);
+    }
+    if result
+        && smelting_state
+            .as_ref()
+            .is_some_and(|(_, state)| state.automatic.is_some())
+    {
+        host.cursor.accept(
+            &player,
+            kind,
+            ctx.menu,
+            (0xff << 9) | (0xf << 18) | (1 << 31),
+        );
     }
     if result && compacted && storage_view && link.is_none() && !bag.pending_compact.is_empty() {
         queue(
@@ -2986,6 +3070,12 @@ fn action(event: Action<'_>) {
         }
         return;
     }
+    if let Some(kind) = processing::cooking_page_kind(ctx.page)
+        && (509..=536).contains(&event.tag)
+    {
+        edit_auto_cooking(&event, ctx, kind);
+        return;
+    }
     let destination = if processing::is_choice_page(ctx.page) {
         if event.tag == u64::from(processing::PAGE) {
             Destination::Page(processing::PAGE)
@@ -3191,6 +3281,109 @@ fn edit_settings(event: &Action<'_>, ctx: Context, memory: bool, page: u8) {
         }
         _ => return,
     }
+    if write(event.world, &store) {
+        queue(
+            event.world,
+            ctx.owner,
+            OpenRequest::From {
+                context: ctx,
+                destination: Destination::Page(ctx.page),
+            },
+        );
+    }
+}
+
+fn edit_auto_cooking(event: &Action<'_>, ctx: Context, kind: crafting::CookingKind) {
+    let (Some(host), Some(&menu_kind)) = (HOST.get(), KIND.get()) else {
+        return;
+    };
+    let cursor =
+        if (509..517).contains(&event.tag) || (518..522).contains(&event.tag) || event.tag == 531 {
+            let Some(cursor) = host.cursor.get(&event.player, menu_kind, ctx.menu) else {
+                return;
+            };
+            cursor
+        } else {
+            Vec::new()
+        };
+    let Ok(_lock) = STORE_LOCK.lock() else { return };
+    let Some(mut store) = read(event.world) else {
+        return;
+    };
+    if !active(ctx) || !store.valid_context(ctx) || ctx.link.is_some() {
+        return;
+    }
+    let Some(bag) = store.bags.get_mut(&ctx.bag) else {
+        return;
+    };
+    let Some((index, mut state)) = processing::Smelting::on_page(bag, ctx.page) else {
+        return;
+    };
+    let Some(auto) = state.automatic.as_mut() else {
+        return;
+    };
+    let Ok(craft) = crafting::require() else {
+        return;
+    };
+    use filters::Primary;
+    match event.tag {
+        tag if (509..517).contains(&tag) => {
+            if !cursor.is_empty() && craft.cooking_recipe(event.world, kind, &cursor).is_none() {
+                return;
+            }
+            if !auto.input.set_template(
+                (tag - 509) as usize,
+                (!cursor.is_empty()).then_some(cursor.as_slice()),
+            ) {
+                return;
+            }
+        }
+        tag if (518..522).contains(&tag) => {
+            if !cursor.is_empty() && craft.cooking_fuel(kind, &cursor).is_none() {
+                return;
+            }
+            if !auto.fuel.set_template(
+                (tag - 518) as usize,
+                (!cursor.is_empty()).then_some(cursor.as_slice()),
+            ) {
+                return;
+            }
+        }
+        527 => auto.input.allow = !auto.input.allow,
+        528 => {
+            auto.input.primary = match auto.input.primary {
+                Primary::Item => Primary::Mod,
+                Primary::Mod => Primary::Tags,
+                Primary::Tags => Primary::Item,
+            }
+        }
+        529 => auto.input.durability = !auto.input.durability,
+        530 => auto.input.components = !auto.input.components,
+        531 if auto.input.primary == Primary::Tags => {
+            let Some(id) = item_id(&cursor) else { return };
+            let Some(tags) = host.tags.memberships("item", &id) else {
+                return;
+            };
+            let Some(tag) = tags.into_iter().find(|tag| !auto.input.tags.contains(tag)) else {
+                return;
+            };
+            auto.input.tags.push(tag);
+        }
+        532 if auto.input.primary == Primary::Tags => {
+            auto.input.tags.pop();
+        }
+        533 if auto.input.primary == Primary::Tags => auto.input.any_tag = !auto.input.any_tag,
+        536 => auto.fuel.allow = !auto.fuel.allow,
+        _ => return,
+    }
+    auto.reset_cooldowns();
+    let Some(next) = bag.upgrades[index]
+        .as_deref()
+        .and_then(|raw| state.encode(raw))
+    else {
+        return;
+    };
+    bag.upgrades[index] = Some(next);
     if write(event.world, &store) {
         queue(
             event.world,
