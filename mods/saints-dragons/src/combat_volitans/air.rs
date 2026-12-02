@@ -157,10 +157,6 @@ impl Course {
         };
         if let Some(mut a) = rt.action.take() {
             let kind = a.kind;
-            let age = tick.saturating_sub(a.start);
-            if kind == Attack::Orb && (!visible || !(8.0..=36.0).contains(&distance)) {
-                a.duration = a.duration.min(age + 8);
-            }
             if run_action(world, mob, rt, &mut a, view, target, gap, Medium::Air) {
                 rt.action = Some(a);
                 if kind == Attack::Breath {
