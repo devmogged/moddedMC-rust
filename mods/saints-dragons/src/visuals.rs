@@ -169,18 +169,30 @@ pub fn hurt_reaction(world: World<'_>, mob: Entity<'_>, kind: &str) {
     if !cfg!(feature = "original-assets") {
         return;
     }
-    let ticks = match kind {
+    let Some(ticks) = hurt_animation_ticks(kind) else {
+        return;
+    };
+    HURT.lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(mob.id(), display_tick(world) + ticks);
+}
+
+fn hurt_animation_ticks(kind: &str) -> Option<u64> {
+    Some(match kind {
         "saintsdragons:cindervane" => 50,
         "saintsdragons:ignivorus" => 35,
         "saintsdragons:varasuchus" => 40,
         "saintsdragons:stegonaut" => 25,
         "saintsdragons:raevyx" | "saintsdragons:volitans" => 17,
         "saintsdragons:atroxiia" => 15,
-        _ => return,
-    };
-    HURT.lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .insert(mob.id(), display_tick(world) + ticks);
+        "saintsdragons:nulljaw" => 13,
+        _ => return None,
+    })
+}
+
+#[test]
+fn nulljaw_hurt_animation_uses_released_clip_length() {
+    assert_eq!(hurt_animation_ticks("saintsdragons:nulljaw"), Some(13));
 }
 
 fn hurt_clip(id: i32, now: u64) -> Option<&'static str> {

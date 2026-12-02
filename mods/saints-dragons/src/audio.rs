@@ -101,6 +101,9 @@ fn vocal(kind: &str, death: bool) -> Option<(&'static str, f32, f32)> {
 }
 
 pub fn hurt(world: World<'_>, dragon: Entity<'_>, kind: &str) {
+    if kind == "saintsdragons:nulljaw" {
+        crate::visuals::hurt_reaction(world, dragon, kind);
+    }
     if kind == "saintsdragons:raevyx" {
         let now = moddedmc_api::tick_count();
         let mounted = MOBS.get().is_some_and(|m| !m.passengers(dragon).is_empty());
