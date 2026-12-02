@@ -11,6 +11,7 @@ struct Settings {
     super_secret_settings: bool,
     spawn_rolls: BTreeMap<String, u32>,
     emu_target_skeletons: bool,
+    soul_vulture_spawn_on_fossil: bool,
     #[serde(deserialize_with = "probability")]
     emu_pants_dodge_chance: f64,
 }
@@ -21,6 +22,7 @@ impl Default for Settings {
             super_secret_settings: false,
             spawn_rolls: BTreeMap::new(),
             emu_target_skeletons: true,
+            soul_vulture_spawn_on_fossil: true,
             emu_pants_dodge_chance: 0.45,
         }
     }
@@ -39,6 +41,10 @@ fn probability<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D::Error> 
 
 pub fn emu_target_skeletons() -> bool {
     with_settings(|s| s.emu_target_skeletons)
+}
+
+pub fn soul_vulture_spawn_on_fossil() -> bool {
+    with_settings(|s| s.soul_vulture_spawn_on_fossil)
 }
 
 pub fn emu_pants_dodge_chance() -> f64 {
