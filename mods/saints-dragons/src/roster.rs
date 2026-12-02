@@ -1195,11 +1195,13 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     });
     let clip = if name == "raevyx" {
         let combat = crate::combat_raevyx::ambient(world, mob, view);
+        let sit = crate::combat::raevyx_sit_tick(mob);
         crate::baby::eating_clip(mob.id())
             .or_else(|| crate::stun::raevyx_stunned(mob).then_some("stunned"))
             .or(combat)
             .or_else(|| crate::cindervane_wild::drinking(mob.id()).then_some("drinking"))
             .or(clip)
+            .or(sit)
     } else {
         clip
     };

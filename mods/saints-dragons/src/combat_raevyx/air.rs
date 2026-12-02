@@ -160,7 +160,7 @@ struct Dodge {
     start: u64,
     velocity: f::Point,
     clip: &'static str,
-    rider: bool,
+    rider_direction: Option<&'static str>,
 }
 static DODGES: Mutex<Option<HashMap<i32, Dodge>>> = Mutex::new(None);
 
@@ -178,13 +178,17 @@ pub(super) fn dodge_immune(mob: Entity<'_>) -> bool {
     dodge_active(mob, 8)
 }
 
-pub(super) fn start_dodge(world: World<'_>, mob: Entity<'_>, view: EntityView) -> bool {
-    let course_landing = COURSES
+pub(super) fn course_landing(mob: Entity<'_>) -> Option<bool> {
+    COURSES
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
         .and_then(|c| c.get(&mob.id()))
-        .map(|c| c.tactic.is_landing());
+        .map(|c| c.tactic.is_landing())
+}
+
+pub(super) fn start_dodge(world: World<'_>, mob: Entity<'_>, view: EntityView) -> bool {
+    let course_landing = course_landing(mob);
     if view.on_ground
         || mob
             .water_contact()
@@ -220,7 +224,7 @@ pub(super) fn start_dodge(world: World<'_>, mob: Entity<'_>, view: EntityView) -
             } else {
                 "dodge_air_right"
             },
-            rider: false,
+            rider_direction: None,
         },
     );
     crate::flight_route::forget(mob.id());
@@ -294,7 +298,7 @@ pub(super) fn start_ground_dodge(
             start: now,
             velocity,
             clip,
-            rider: false,
+            rider_direction: None,
         },
     );
     true
@@ -347,7 +351,7 @@ pub(super) fn start_rider_dodge(
     world: World<'_>,
     mob: Entity<'_>,
     view: EntityView,
-    direction: &str,
+    direction: &'static str,
 ) -> bool {
     if dodge_active(mob, 30) {
         return false;
@@ -366,7 +370,7 @@ pub(super) fn start_rider_dodge(
             start: now,
             velocity,
             clip,
-            rider: true,
+            rider_direction: Some(direction),
         },
     );
     if cfg!(feature = "original-assets") {
@@ -379,6 +383,26 @@ pub(super) fn rider_dodging(mob: Entity<'_>) -> bool {
     dodge_active(mob, 12)
 }
 
+fn steer_rider_dodge(velocity: f::Point, yaw: f32, direction: &str) -> f::Point {
+    let Some((steered, _)) = rider_dodge_motion(yaw, false, direction) else {
+        return velocity;
+    };
+    let [x, y, z] = velocity;
+    let speed = x.hypot(z) / steered[0].hypot(steered[2]);
+    [steered[0] * speed, y, steered[2] * speed]
+}
+
+#[test]
+fn rider_dodge_steers_sideways_at_its_original_speed() {
+    let steered = steer_rider_dodge([2.5, 0.125, 0.0], 90.0, "left");
+    assert!(steered[0].abs() < 1e-6);
+    assert!((steered[1] - 0.125).abs() < 1e-6);
+    assert!((steered[2] - 2.5).abs() < 1e-6);
+    let back = steer_rider_dodge([0.0, 0.0, -2.5], 90.0, "back");
+    assert!((back[0] - 2.5).abs() < 1e-6);
+    assert!(back[2].abs() < 1e-6);
+}
+
 pub(super) fn tick_dodge(
     world: World<'_>,
     mob: Entity<'_>,
@@ -388,8 +412,8 @@ pub(super) fn tick_dodge(
     let d = all.as_ref()?.get(&mob.id())?;
     if tick_count().saturating_sub(d.start) >= 12
         || d.uuid != crate::MOBS.get().and_then(|m| m.uuid(mob))
-        || (!d.rider && view.on_ground && d.clip.starts_with("dodge_air_"))
-        || (d.rider
+        || (d.rider_direction.is_none() && view.on_ground && d.clip.starts_with("dodge_air_"))
+        || (d.rider_direction.is_some()
             && !crate::MOBS
                 .get()
                 .is_some_and(|m| !m.passengers(mob).is_empty()))
@@ -397,9 +421,12 @@ pub(super) fn tick_dodge(
         return None;
     }
     let body = mob.body()?;
+    let steered = d.rider_direction.map_or(d.velocity, |direction| {
+        steer_rider_dodge(d.velocity, view.yaw, direction)
+    });
     let mut velocity =
-        if crate::flight_route::motion_clear(world, mob, body, view.position, d.velocity) {
-            d.velocity
+        if crate::flight_route::motion_clear(world, mob, body, view.position, steered) {
+            steered
         } else {
             [0.0; 3]
         };
