@@ -429,17 +429,25 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 goal_control::MOVE | goal_control::LOOK,
             )))
             .chain(
-                crate::swim_route::escape_supported(species.name).then_some((
-                    crate::swim_route::ESCAPE,
-                    0,
+                (crate::swim_route::escape_supported(species.name) || species.name == "volitans")
+                    .then_some((
+                        crate::swim_route::ESCAPE,
+                        0,
+                        goal_control::MOVE | goal_control::LOOK,
+                    )),
+            )
+            .chain((species.name == "volitans").then_some((
+                crate::swim_route::ENTER_WATER,
+                0,
+                goal_control::MOVE | goal_control::LOOK,
+            )))
+            .chain(
+                matches!(species.name, "varasuchus" | "volitans").then_some((
+                    crate::swim_route::SWIM_IDLE,
+                    2,
                     goal_control::MOVE | goal_control::LOOK,
                 )),
             )
-            .chain((species.name == "varasuchus").then_some((
-                crate::swim_route::SWIM_IDLE,
-                2,
-                goal_control::MOVE | goal_control::LOOK,
-            )))
             .chain((species.name == "nulljaw").then_some((
                 crate::nulljaw_pack::TEMPT,
                 2,

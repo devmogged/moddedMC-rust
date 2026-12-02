@@ -69,9 +69,17 @@ fn wild_chance(kind: &str, item: &str) -> Option<(f64, u64)> {
 
 /// Starts the feeding cooldown, or returns false while the dragon is still eating.
 /// A zero duration only checks whether the dragon can feed.
-pub(crate) fn start_eating(id: i32, cooldown: u64) -> bool {
+pub(crate) fn start_eating(mob: moddedmc_api::entities::Entity<'_>, cooldown: u64) -> bool {
     let mut fed = FED.lock().unwrap_or_else(PoisonError::into_inner);
-    start_eating_at(fed.get_or_insert_default(), id, tick_count(), cooldown)
+    if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:volitans") {
+        return crate::combat_volitans::start_eating(mob, cooldown);
+    }
+    start_eating_at(
+        fed.get_or_insert_default(),
+        mob.id(),
+        tick_count(),
+        cooldown,
+    )
 }
 
 fn start_eating_at(fed: &mut HashMap<i32, (u64, u64)>, id: i32, now: u64, cooldown: u64) -> bool {
@@ -138,7 +146,7 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
             mobs.message(player, &format!("{name} is not growing anymore"), true);
             return Some(UseResult::Success);
         }
-        if !start_eating(mob.id(), tamed_cooldown) {
+        if !start_eating(mob, tamed_cooldown) {
             mobs.message(player, &format!("{name} is still eating..."), true);
             return Some(UseResult::Consume);
         }
@@ -182,7 +190,7 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
             return Some(UseResult::Pass);
         }
         if click.sneaking {
-            if !start_eating(mob.id(), 0) {
+            if !start_eating(mob, 0) {
                 mobs.message(player, &format!("{name} is still eating..."), true);
                 return Some(UseResult::Consume);
             }
@@ -198,7 +206,7 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     };
     let cooldown = wild.map_or(tamed_cooldown, |(_, cooldown)| cooldown);
     // Stegonaut's normal feeding never calls canFeed or setFeedingCooldown.
-    if species != "stegonaut" && !start_eating(mob.id(), cooldown) {
+    if species != "stegonaut" && !start_eating(mob, cooldown) {
         mobs.message(player, &format!("{name} is still eating..."), true);
         return Some(UseResult::Consume);
     }

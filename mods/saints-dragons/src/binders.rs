@@ -278,6 +278,7 @@ pub fn capture(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     }
     Some(taming::with_attachment_lock(|| {
         if !binder.allows_age(crate::eggs::is_juvenile(mob))
+            || (binder.dragon == "saintsdragons:volitans" && !crate::combat_volitans::can_bind(mob))
             || !mobs.passengers(mob).is_empty()
             || mob.vehicle().is_some()
         {
@@ -358,6 +359,9 @@ fn capture_stack(
         crate::codex::remember_record(world, record);
     }
     flight::forget(mob.id());
+    if binder.dragon == "saintsdragons:volitans" {
+        crate::combat_volitans::forget(mob.id());
+    }
     say(player, &format!("Bound {name} in the binder!"));
     crate::advancements::award(player, "pocket_dragon", "bind_dragon");
     Some(UseResult::Success)
