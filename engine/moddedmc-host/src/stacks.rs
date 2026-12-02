@@ -359,13 +359,42 @@ pub static ITEM_STACKS: abi::ItemStacksV1Match = abi::ItemStacksV1Match {
     in_tag,
 };
 
-pub static ITEM_INSPECTION: abi::ItemInspectionV1 = abi::ItemInspectionV1 {
-    size: size_of::<abi::ItemInspectionV1>(),
-    food: inspect_food,
-    hunger: inspect_hunger,
-    tool: inspect_tool,
-    potion_effects: inspect_potion,
+pub static ITEM_INSPECTION: abi::ItemInspectionV1Mending = abi::ItemInspectionV1Mending {
+    base: abi::ItemInspectionV1 {
+        size: size_of::<abi::ItemInspectionV1Mending>(),
+        food: inspect_food,
+        hunger: inspect_hunger,
+        tool: inspect_tool,
+        potion_effects: inspect_potion,
+    },
+    mending_repair,
 };
+
+unsafe extern "C" fn mending_repair(raw: Str, max_damage: i32, out: Sink) -> i32 {
+    if !(1..=1024).contains(&max_damage) {
+        return 0;
+    }
+    let Some(mut stack) = read_stack(raw) else {
+        return 0;
+    };
+    if stack.is_empty()
+        || !stack.is_damageable()
+        || stack.get_enchantment_level(&pumpkin_data::Enchantment::MENDING) <= 0
+    {
+        return 0;
+    }
+    let restored = stack.repair_item(max_damage);
+    if restored <= 0 {
+        return 0;
+    }
+    let Some(nbt) = stack.to_nbt() else {
+        return 0;
+    };
+    let bytes = Nbt::from(nbt).write_canonical();
+    // SAFETY: output bytes are borrowed only for this synchronous call.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    restored
+}
 
 unsafe extern "C" fn inspect_food(raw: Str, out: *mut abi::FoodInfo) -> bool {
     let Some(stack) = read_stack(raw) else {

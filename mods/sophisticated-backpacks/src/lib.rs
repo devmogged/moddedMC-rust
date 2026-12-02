@@ -3207,6 +3207,7 @@ fn carried_upgrades(world: World<'_>, host: &Host, cooking: bool) {
                 return;
             }
             xp::exchange(world, entity, id, tier, None, None);
+            xp::mend(world, entity, id, tier);
             pump::tick(world, entity, id, tier);
             tick_closed_containers(world, host, entity, id, tier, cooking);
             let xp = if cooking {
