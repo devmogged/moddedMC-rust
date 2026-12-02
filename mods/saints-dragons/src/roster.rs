@@ -1038,7 +1038,10 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 "dance"
             } else if moving && name == "nulljaw" {
                 "hover"
-            } else if matches!(name, "varasuchus" | "volitans" | "ignivorus" | "atroxiia") {
+            } else if matches!(
+                name,
+                "varasuchus" | "volitans" | "ignivorus" | "atroxiia" | "raevyx"
+            ) {
                 crate::baby::eating_clip(mob.id()).unwrap_or(if moving { "walk" } else { "idle" })
             } else if moving {
                 "walk"
@@ -1092,7 +1095,11 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
     });
     let clip = if name == "raevyx" {
-        crate::combat_raevyx::ambient(world, mob, view).or(clip)
+        let combat = crate::combat_raevyx::ambient(world, mob, view);
+        crate::baby::eating_clip(mob.id())
+            .or_else(|| crate::stun::raevyx_stunned(mob).then_some("stunned"))
+            .or(combat)
+            .or(clip)
     } else {
         clip
     };

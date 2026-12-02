@@ -4317,7 +4317,7 @@ fn carried_upgrades(world: World<'_>, host: &Host, cooking: bool, now: u64) {
             if !owner.matches(entity) || !has_bag(entity, id, tier) {
                 return;
             }
-            xp::exchange(world, entity, id, tier, None, None);
+            xp::tick(world, entity, id, tier);
             feeding::tick(world, entity, id, tier, now);
             pump::tick(world, entity, id, tier, now);
             tick_closed_containers(world, host, entity, id, tier, now);
@@ -4441,6 +4441,7 @@ fn tick(world: World<'_>, now: u64, _: &[content::ContentEvent]) {
             carried_upgrades(world, host, now.is_multiple_of(20), now);
             feeding::tick_placed(world, now);
             pump::tick_placed(world, now);
+            xp::tick_placed(world);
         }
         if now.is_multiple_of(20) {
             tick_placed_smelting(world);
@@ -4741,6 +4742,7 @@ impl Mod for Backpacks {
         });
         tank::configure();
         pump::configure();
+        xp::configure();
         Ok(())
     }
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
