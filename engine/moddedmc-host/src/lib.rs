@@ -11,6 +11,7 @@ mod actor_leashes;
 mod actor_visual;
 mod beam_wires;
 mod block_displays;
+mod block_output;
 mod companion;
 mod console;
 mod container_loot;

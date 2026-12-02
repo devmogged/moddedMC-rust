@@ -2846,6 +2846,40 @@ pub struct PlayerItemTransactionV1 {
 
 pub const ATOMIC_GIVE: &str = "moddedmc:atomic_give";
 
+pub const BLOCK_OUTPUT: &str = "moddedmc:block_output";
+
+/// Complete loaded cell preimage and replacement. Empty NBT means no entity.
+#[repr(C)]
+pub struct OutputCellEdit {
+    pub position: Pos,
+    pub state: u32,
+    pub incarnation: u64,
+    pub expected: Str,
+    pub replacement_state: u32,
+    pub replacement: Str,
+}
+
+/// Registered archive participant. Absence is distinct from an empty value.
+#[repr(C)]
+pub struct OutputArchiveEdit {
+    pub key: u64,
+    pub expected_present: bool,
+    pub expected: Str,
+    pub replacement: Str,
+}
+
+#[repr(C)]
+pub struct BlockOutputV1 {
+    pub size: usize,
+    /// Durable cell/optional archive transition with exactly one native item output.
+    pub item: unsafe extern "C" fn(
+        WorldRef,
+        *const OutputCellEdit,
+        *const OutputArchiveEdit,
+        Str,
+    ) -> bool,
+}
+
 pub const ACTOR_TRANSACTION: &str = "moddedmc:actor_transaction";
 
 /// One exact saved compound edit. Empty expected/replacement denotes absence.

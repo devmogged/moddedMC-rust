@@ -1155,6 +1155,15 @@ saved-data operations while the archive lock is held. This is a journal
 foundation, not an advertised crash-durable cross-file ABI: live player,
 block, and entity persistence adapters and startup replay are still required.
 
+`moddedmc:block_output` v1 (SDK `block_output::require`) journals one
+complete loaded custom-cell state/NBT transition, an optional registered
+archive exact preimage/replacement, and one saved native item stack.
+The cell and archive are debited before the preselected entity record can
+enter the durable publication queue; restarting replays the same identity.
+The call rejects stale cells, unloaded participants, invalid stacks and
+cancellable external spawn handlers. Successful calls may publish the item
+on a later tick. The mod owns accounting inside its opaque archive.
+
 `tests/scenarios/abi-inventory-menu.txt` exercises taking and quick moves,
 two viewers, rejected changes, and equipment restoration with overflow.
 `tests/scenarios/abi-inventory-actions.txt` exercises matching-slot restoration
