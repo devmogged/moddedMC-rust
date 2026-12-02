@@ -12,7 +12,8 @@ cmd fill 1024 105 1024 1035 110 1035 minecraft:air
 cmd fill 1024 104 1024 1035 104 1035 minecraft:stone
 cmd setblock 1029 105 1030 minecraft:crafting_table
 cmd gamemode survival tester
-cmd recipe give tester quark:building/crafting/gold_bars
+# The release unlocks the recipe through its default tick advancement.
+await-cmd 20 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/gold_bars=true}]
 cmd clear tester
 cmd item replace entity tester hotbar.0 with minecraft:gold_ingot 6
 wait 1
