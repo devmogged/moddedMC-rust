@@ -167,6 +167,7 @@ pub fn amethyst(
     position: [f64; 3],
     direction: [f64; 3],
     damage: f32,
+    knockback: f64,
 ) {
     spawn(
         world,
@@ -175,7 +176,7 @@ pub fn amethyst(
         yaw(direction),
         Kind::Amethyst,
         damage,
-        0.9,
+        knockback,
     );
 }
 
