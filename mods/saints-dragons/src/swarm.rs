@@ -336,6 +336,11 @@ impl Member {
     fn in_reach(self, distance_sq: f64, width: f64, target_width: f64) -> bool {
         distance_sq <= (width * 0.5 + target_width * 0.5 + self.melee().0).powi(2)
     }
+
+    fn melee_clip_ticks(self, interval: u64) -> u64 {
+        // Both Latcher bite clips last 0.375 seconds (7.5 world ticks).
+        if self == Self::Latcher { 8 } else { interval }
+    }
 }
 
 /// DraconianArmorSet.pacifiesSwarm and AbstractDraconianSwarmEntity.isNeutralToward.
@@ -1288,7 +1293,14 @@ pub fn melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             Member::Winged => ("attack", None),
             Member::Whettled => ("clawattack", Some("saintsdragons:whettled_strike")),
         };
-        start_clip(world, mob, &mut f, clip, real_now + interval, sound);
+        start_clip(
+            world,
+            mob,
+            &mut f,
+            clip,
+            real_now + member.melee_clip_ticks(interval),
+            sound,
+        );
     }
     restore_fight(mob.id(), f);
     false
@@ -1962,6 +1974,21 @@ mod tests {
         assert!((melee_damage(Member::Latcher, 4.0, Some(6.5)) - 6.5).abs() < 1e-6);
         assert!((melee_damage(Member::Latcher, 4.0, None) - 4.0).abs() < 1e-6);
         assert!((melee_damage(Member::Winged, 1.5, Some(6.5)) - 1.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn latcher_bite_clip_ends_before_the_next_attack() {
+        let id = i32::MIN + 17;
+        let (_, _, interval, _) = Member::Latcher.melee();
+        for name in ["bite", "bite_move"] {
+            with_fight(id, |f| {
+                f.clip = Some((name, 100 + Member::Latcher.melee_clip_ticks(interval)));
+            });
+            assert_eq!(clip(id, 107), Some(name));
+            assert_eq!(clip(id, 108), None);
+        }
+        assert_eq!(interval, 12);
+        forget(id);
     }
 
     #[test]
