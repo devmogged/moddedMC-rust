@@ -2352,6 +2352,20 @@ fn rider_ready(state: &State) -> bool {
     state.active.is_none() && state.storm_age.is_none() && state.flex_ticks == 0
 }
 
+fn supports_rider_action(state: &State) -> bool {
+    state.active != Some(Attack::Rend)
+}
+
+#[test]
+fn ground_rend_rejects_rider_actions_until_it_ends() {
+    let mut state = State::default();
+    assert!(supports_rider_action(&state));
+    state.active = Some(Attack::Rend);
+    assert!(!supports_rider_action(&state));
+    state.active = Some(Attack::Beam);
+    assert!(supports_rider_action(&state));
+}
+
 fn rider_dash_speed(age: i32) -> f64 {
     32.0 * 0.9_f64.powi(age - 1) / (0..27).map(|i| 0.9_f64.powi(i)).sum::<f64>()
 }
@@ -2380,6 +2394,8 @@ fn rider_start(
     let yaw = f64::from(view.yaw).to_radians();
     state.start(attack, 0, [-yaw.sin(), 0.0, yaw.cos()]);
     if attack == Attack::Rend {
+        state.ascend = false;
+        state.descend = false;
         state.accelerate = false;
         state.key_pitch = false;
     }
@@ -2451,6 +2467,9 @@ pub fn rider_action(
         state.descend = false;
         state.accelerate = false;
         state.key_pitch = false;
+    }
+    if !supports_rider_action(&state) {
+        return;
     }
     match action {
         "moddedmc:double_tap/forward"
