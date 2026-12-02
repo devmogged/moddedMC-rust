@@ -148,6 +148,7 @@ pub(crate) static DISPLAYS: OnceLock<Displays> = OnceLock::new();
 // A mob changing dimension can briefly have an expiring rig in its previous world.
 static RIGS: LazyLock<Mutex<HashMap<i32, Vec<Rig>>>> = LazyLock::new(Mutex::default);
 static HURT: LazyLock<Mutex<HashMap<i32, u64>>> = LazyLock::new(Mutex::default);
+static STEGONAUT_EAT: LazyLock<Mutex<HashMap<i32, u64>>> = LazyLock::new(Mutex::default);
 // Dead carriers stop running visual goals; retain their rigs until the host removes them.
 static DYING: LazyLock<Mutex<HashMap<(usize, i32), DyingRig>>> = LazyLock::new(Mutex::default);
 
@@ -188,6 +189,25 @@ fn hurt_clip(id: i32, now: u64) -> Option<&'static str> {
         .get(&id)
         .filter(|until| now < **until)
         .map(|_| "hurt")
+}
+
+pub(crate) fn stegonaut_eat(world: World<'_>, mob: Entity<'_>) {
+    STEGONAUT_EAT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(mob.id(), display_tick(world) + 21);
+}
+
+fn eat_clip(until: Option<u64>, now: u64) -> Option<&'static str> {
+    until.filter(|&until| now < until).map(|_| "eat")
+}
+
+#[test]
+fn stegonaut_eating_clip_expires_after_21_ticks() {
+    assert_eq!(eat_clip(Some(121), 100), Some("eat"));
+    assert_eq!(eat_clip(Some(121), 120), Some("eat"));
+    assert_eq!(eat_clip(Some(121), 121), None);
+    assert_eq!(eat_clip(None, 100), None);
 }
 static STACKS: LazyLock<[Vec<u8>; PARTS]> = LazyLock::new(|| {
     MODELS.map(|(id, _, _)| {
@@ -323,7 +343,13 @@ impl Rotation {
     }
 }
 
-fn frames(view: EntityView, time: u64, striking: bool, roll: f64) -> [ItemDisplay; PARTS] {
+fn frames(
+    view: EntityView,
+    time: u64,
+    striking: bool,
+    roll: f64,
+    tail_bank: f64,
+) -> [ItemDisplay; PARTS] {
     let elapsed = (time % 20_000) as f64;
     let speed = view.motion[0].hypot(view.motion[2]);
     let air = !view.on_ground;
@@ -357,7 +383,8 @@ fn frames(view: EntityView, time: u64, striking: bool, roll: f64) -> [ItemDispla
             0,
             head_pitch + if striking { 0.24 } else { 0.0 },
         )),
-        Rotation::axis(1, (elapsed * if air { 0.28 } else { 0.14 }).sin() * 0.23),
+        Rotation::axis(1, (elapsed * if air { 0.28 } else { 0.14 }).sin() * 0.23)
+            .then(Rotation::axis(2, tail_bank)),
         Rotation::axis(2, -wing),
         Rotation::axis(2, wing),
     ];
@@ -393,15 +420,19 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     crate::audio::tick(world, mob.id(), view, tick_count());
     let attack = crate::combat::active_attack(mob);
     let landing = crate::flight::landing(mob.id());
+    let (bank, tail_bank) = crate::combat::visual_bank(mob, view);
     let descriptions = frames(
         view,
         now + (mob.id() as u64 % 47),
         attack.is_some(),
-        crate::rider_flight::roll(mob.id(), tick_count()),
+        crate::rider_flight::roll(mob.id(), tick_count()) - bank,
+        tail_bank,
     );
     draw(world, mob, "cindervane", view, &descriptions, |pose| {
         hurt_clip(mob.id(), now)
+            .or_else(|| crate::baby::cindervane_eating_clip(mob.id()))
             .or_else(|| crate::roost::sleep_clip(mob.id()))
+            .or_else(|| crate::combat::sit_clip(mob))
             .unwrap_or_else(|| {
                 if crate::combat::flexing(mob) {
                     "flex"
@@ -410,13 +441,68 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
                 } else {
                     let clip = pose.clip(view, now, landing, attack);
                     if attack.is_none() {
-                        crate::rider_flight::visual_clip(mob.id(), tick_count()).unwrap_or(clip)
+                        let aerial = crate::flight::released_active(mob.id())
+                            || crate::rider_flight::airborne(mob.id(), tick_count());
+                        let wet = mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0;
+                        cindervane_water_clip(
+                            wet,
+                            aerial,
+                            crate::rider_flight::visual_clip(mob.id(), tick_count())
+                                .unwrap_or(clip),
+                        )
                     } else {
                         clip
                     }
                 }
             })
     });
+}
+
+fn cindervane_water_clip(wet: bool, aerial: bool, clip: &'static str) -> &'static str {
+    if wet && !aerial { "swim" } else { clip }
+}
+
+#[test]
+fn cindervane_swims_only_outside_aerial_state() {
+    assert_eq!(cindervane_water_clip(true, false, "falling"), "swim");
+    assert_eq!(cindervane_water_clip(true, true, "takeoff"), "takeoff");
+    assert_eq!(cindervane_water_clip(false, false, "idle"), "idle");
+}
+
+/// Raevyx suppresses powered flight within 45 degrees of any inverted roll.
+fn raevyx_inverted_clip(clip: &'static str, roll: f64) -> &'static str {
+    let nearest = ((roll - std::f64::consts::PI) / std::f64::consts::TAU).round()
+        * std::f64::consts::TAU
+        + std::f64::consts::PI;
+    if matches!(clip, "flap" | "sprint_flap" | "fly_idle")
+        && (roll - nearest).abs() <= std::f64::consts::FRAC_PI_4
+    {
+        "fly_glide"
+    } else {
+        clip
+    }
+}
+
+#[test]
+fn raevyx_inverted_glide_preserves_attack_and_transition_clips() {
+    for turn in [-1.0, 0.0, 1.0] {
+        let inverted = std::f64::consts::PI + turn * std::f64::consts::TAU;
+        assert_eq!(raevyx_inverted_clip("flap", inverted), "fly_glide");
+        assert_eq!(
+            raevyx_inverted_clip("flap", inverted + 44_f64.to_radians()),
+            "fly_glide"
+        );
+        assert_eq!(
+            raevyx_inverted_clip("flap", inverted + 46_f64.to_radians()),
+            "flap"
+        );
+        assert_eq!(
+            raevyx_inverted_clip("dodge_air_left", inverted),
+            "dodge_air_left"
+        );
+        assert_eq!(raevyx_inverted_clip("takeoff", inverted), "takeoff");
+    }
+    assert_eq!(raevyx_inverted_clip("flap", 0.0), "flap");
 }
 
 pub fn tick_species(
@@ -452,13 +538,25 @@ pub fn tick_species(
         ("ignivorus", "landed") if crate::combat_ignivorus::phase_two(mob) => "phase2_landed",
         _ => clip,
     };
+    let (pitch, bank, roll) = if species == "volitans" {
+        crate::combat_volitans::visual_angles(world, mob, view)
+    } else if species == "varasuchus" {
+        crate::combat_varasuchus::visual_angles(world, mob, view)
+    } else if species == "atroxiia" {
+        crate::combat_atroxiia::visual_angles(world, mob, view)
+    } else {
+        (0.0, 0.0, crate::rider_flight::roll(mob.id(), tick_count()))
+    };
+    let clip = if species == "raevyx" {
+        raevyx_inverted_clip(clip, roll)
+    } else {
+        clip
+    };
     let description = ItemDisplay {
         position: view.position,
         rotation: Rotation::axis(1, -f64::from(view.yaw).to_radians())
-            .then(Rotation::axis(
-                2,
-                crate::rider_flight::roll(mob.id(), tick_count()),
-            ))
+            .then(Rotation::axis(0, pitch))
+            .then(Rotation::axis(2, roll - bank))
             .0
             .map(|value| value as f32),
         scale: 1.0,
@@ -466,7 +564,20 @@ pub fn tick_species(
         interpolation: 2,
     };
     draw(world, mob, species, view, &[description], |_| {
-        hurt_clip(mob.id(), display_tick(world)).unwrap_or(clip)
+        let now = display_tick(world);
+        let eat = if matches!(species, "stegonaut" | "baby_stegonaut") {
+            eat_clip(
+                STEGONAUT_EAT
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .get(&mob.id())
+                    .copied(),
+                now,
+            )
+        } else {
+            None
+        };
+        hurt_clip(mob.id(), now).or(eat).unwrap_or(clip)
     });
 }
 
@@ -639,6 +750,10 @@ pub fn sweep(world: World<'_>, time: u64, _events: &[ContentEvent]) {
     HURT.lock()
         .unwrap_or_else(PoisonError::into_inner)
         .retain(|_, until| *until > now);
+    STEGONAUT_EAT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .retain(|_, until| *until > now);
     RIGS.lock()
         .unwrap_or_else(PoisonError::into_inner)
         .retain(|_, rigs| {
@@ -683,6 +798,10 @@ fn death_animation(species: &str, recruited: bool) -> (&'static str, u8) {
 }
 
 pub fn death(world: World<'_>, mob: Entity<'_>) {
+    STEGONAUT_EAT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&mob.id());
     HURT.lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&mob.id());
@@ -722,7 +841,7 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
                 mob,
                 &species,
                 view,
-                &frames(view, display_tick(world), false, 0.0),
+                &frames(view, display_tick(world), false, 0.0, 0.0),
                 |_| clip,
             );
         } else {
@@ -816,6 +935,10 @@ fn sweep_dying(world: World<'_>, displays: &Displays, entities: &moddedmc_api::e
 
 /// A captured/discarded mob has no death animation.
 pub fn discard(world: World<'_>, mob: Entity<'_>) {
+    STEGONAUT_EAT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&mob.id());
     HURT.lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&mob.id());
@@ -956,8 +1079,8 @@ mod tests {
             yaw: 90.0,
             ..EntityView::default()
         };
-        let first = frames(view, 0, false, 0.0);
-        let next = frames(view, 5, false, 0.0);
+        let first = frames(view, 0, false, 0.0, 0.0);
+        let next = frames(view, 5, false, 0.0, 0.0);
         assert_ne!(first[3].rotation, next[3].rotation);
         assert_ne!(first[4].rotation, next[4].rotation);
         for sample in [first, next] {

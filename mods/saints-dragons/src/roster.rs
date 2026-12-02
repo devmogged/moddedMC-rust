@@ -23,7 +23,13 @@ fn ordinary_idle_goals(name: &str, is_swarm: bool) -> impl Iterator<Item = (u64,
     // float wander and pack follow goals, which also own LOOK.
     [(
         ai::IDLE_LOOK,
-        if name == "nulljaw" { 6 } else { 3 },
+        if is_swarm {
+            8
+        } else if name == "nulljaw" {
+            6
+        } else {
+            3
+        },
         goal_control::LOOK,
     )]
     .into_iter()
@@ -247,7 +253,13 @@ impl Species {
         if let Some(speed) = flying {
             attributes.push(("minecraft:flying_speed", speed));
         }
-        // DragonEntity.causeFallDamage returns false, including on ground dragons.
+        if matches!(
+            self.name,
+            "varasuchus" | "stegonaut" | "raevyx" | "atroxiia"
+        ) {
+            attributes.push(("minecraft:step_height", 1.25));
+        }
+        // DragonEntity and AbstractDraconianSwarmEntity.causeFallDamage return false.
         // Keep direct fall-tagged damage (e.g. /damage) on the normal hurt path.
         if matches!(
             self.name,
@@ -258,6 +270,9 @@ impl Species {
                 | "stegonaut"
                 | "varasuchus"
                 | "atroxiia"
+                | "latcher"
+                | "winged"
+                | "whettled"
         ) {
             attributes.push(("minecraft:fall_damage_multiplier", 0.0));
         }
@@ -288,6 +303,9 @@ impl Species {
             } else {
                 "idle"
             };
+        }
+        if wet && self.name == "volitans" && view.motion[0].hypot(view.motion[2]) <= 0.05 {
+            return "swim_idle";
         }
         if wet && let Some(swim) = self.swim {
             return swim;
@@ -420,17 +438,27 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 goal_control::MOVE | goal_control::LOOK,
             )))
             .chain(
-                crate::swim_route::escape_supported(species.name).then_some((
-                    crate::swim_route::ESCAPE,
+                (crate::swim_route::escape_supported(species.name) || species.name == "volitans")
+                    .then_some((
+                        crate::swim_route::ESCAPE,
+                        0,
+                        goal_control::MOVE | goal_control::LOOK,
+                    )),
+            )
+            .chain(
+                matches!(species.name, "volitans" | "varasuchus").then_some((
+                    crate::swim_route::ENTER_WATER,
                     0,
                     goal_control::MOVE | goal_control::LOOK,
                 )),
             )
-            .chain((species.name == "varasuchus").then_some((
-                crate::swim_route::SWIM_IDLE,
-                2,
-                goal_control::MOVE | goal_control::LOOK,
-            )))
+            .chain(
+                matches!(species.name, "varasuchus" | "volitans").then_some((
+                    crate::swim_route::SWIM_IDLE,
+                    2,
+                    goal_control::MOVE | goal_control::LOOK,
+                )),
+            )
             .chain((species.name == "nulljaw").then_some((
                 crate::nulljaw_pack::TEMPT,
                 2,
@@ -538,8 +566,16 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 if swarm_damage.is_some() {
                     for (key, priority, controls) in [
                         (swarm::TARGETING, 1, goal_control::TARGET),
-                        (swarm::COMBAT, 2, goal_control::MOVE | goal_control::LOOK),
-                    ] {
+                        (swarm::COMBAT, 3, goal_control::MOVE | goal_control::LOOK),
+                    ]
+                    .into_iter()
+                    .chain((species.name != "latcher").then_some((
+                        swarm::SWOOP,
+                        1,
+                        goal_control::MOVE | goal_control::LOOK,
+                    )))
+                    .chain([(swarm::MELEE, 2, 0)])
+                    {
                         ai.add_goal(
                             registry,
                             &Goal {
@@ -583,6 +619,11 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 (
                     crate::combat_ignivorus::COMBAT,
                     1,
+                    goal_control::MOVE | goal_control::LOOK,
+                ),
+                (
+                    crate::cindervane_wild::DRINK,
+                    2,
                     goal_control::MOVE | goal_control::LOOK,
                 ),
             ] {
@@ -675,6 +716,11 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 (
                     crate::combat_raevyx::COMBAT,
                     1,
+                    goal_control::MOVE | goal_control::LOOK,
+                ),
+                (
+                    crate::cindervane_wild::DRINK,
+                    2,
                     goal_control::MOVE | goal_control::LOOK,
                 ),
             ] {
@@ -898,6 +944,13 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
 /// an appearance.
 pub fn finalize_spawn(world: World<'_>, mob: Entity<'_>) {
     let kind = MOBS.get().and_then(|mobs| mobs.kind(mob));
+    if kind
+        .and_then(|kind| kind.strip_prefix("saintsdragons:"))
+        .and_then(swarm::damage)
+        .is_some()
+    {
+        swarm::attach_idle_goals(mob);
+    }
     // Dragons are `TamableAnimal`s, which never despawn far from players; their ravager and
     // spider carriers would.
     if let (Some(mobs), Some(kind)) = (MOBS.get(), kind)
@@ -945,8 +998,7 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(species) = SPECIES.iter().find(|species| species.name == name) else {
         return false;
     };
-    if matches!(name, "volitans" | "varasuchus") && crate::combat::air::water(world, view.position)
-    {
+    if name == "volitans" && crate::combat::air::water(world, view.position) {
         mob.set_air_supply(300);
     } else if name == "raevyx"
         && !crate::combat::air::water(world, view.position)
@@ -973,6 +1025,9 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if crate::hunger::DRAGONS.contains(&name) {
         crate::dragon_config::apply(mob, name, &species.attributes());
+        if name == "raevyx" {
+            crate::baby::tick_raevyx_feeding(mob);
+        }
         if crate::breed::breeds(name) {
             crate::breed::tick_age(mob);
         }
@@ -988,6 +1043,25 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         taming::regrow(mob);
     }
     if crate::eggs::grow(mob, name) {
+        if name == "stegonaut" {
+            crate::roost::owner_tick(world, mob, name);
+            let sit = crate::combat_stegonaut::sit_tick(mob);
+            let rest = crate::roost::sleep_clip(mob.id()).or(sit);
+            let wet = crate::combat_stegonaut::wet(world, mob);
+            let dancing = !wet && rest.is_none() && crate::dance::tick(world, mob, name);
+            let movement = crate::combat_stegonaut::ground_clip(
+                mob,
+                view.motion[0].hypot(view.motion[2]) > 0.035,
+            );
+            visuals::tick_species(
+                world,
+                mob,
+                "baby_stegonaut",
+                view,
+                stegonaut_baby_clip(wet, rest, dancing, movement),
+            );
+            return false;
+        }
         let dancing = crate::dance::tick(world, mob, name);
         let moving = view.motion[0].hypot(view.motion[2]) > 0.035;
         visuals::tick_species(
@@ -999,7 +1073,10 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 "dance"
             } else if moving && name == "nulljaw" {
                 "hover"
-            } else if name == "varasuchus" {
+            } else if matches!(
+                name,
+                "varasuchus" | "volitans" | "ignivorus" | "atroxiia" | "raevyx"
+            ) {
                 crate::baby::eating_clip(mob.id()).unwrap_or(if moving { "walk" } else { "idle" })
             } else if moving {
                 "walk"
@@ -1012,20 +1089,33 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     crate::hunt::tick(world, mob, name);
     crate::senses::tick(world, mob, name);
     crate::roost::owner_tick(world, mob, name);
-    let wet = species.swim.is_some()
-        && matches!(
-            world.fluid_id(flight::cell(view.position)).as_deref(),
-            Some("minecraft:water" | "minecraft:flowing_water")
-        );
+    let stegonaut_sit = (name == "stegonaut")
+        .then(|| crate::combat_stegonaut::sit_tick(mob))
+        .flatten();
+    let wet = if name == "varasuchus" {
+        crate::combat_varasuchus::wet(world, mob, view.position)
+    } else if name == "stegonaut" {
+        crate::combat_stegonaut::wet(world, mob)
+    } else {
+        species.swim.is_some()
+            && matches!(
+                world.fluid_id(flight::cell(view.position)).as_deref(),
+                Some("minecraft:water" | "minecraft:flowing_water")
+            )
+    };
     if swarm::damage(name).is_some() {
         if crate::nucleus::clean_up(world, mob) {
             swarm::forget(mob.id());
             return false;
         }
-        swarm::hover(mob, view.motion);
+        swarm::hover(world, mob, view);
     }
     let clip = if cfg!(feature = "original-assets") {
-        crate::roost::sleep_clip(mob.id()).or_else(|| crate::senses::assessment_clip(mob, name))
+        (!(name == "stegonaut" && wet))
+            .then(|| crate::roost::sleep_clip(mob.id()))
+            .flatten()
+            .map(|clip| crate::roost::water_sleep_clip(clip, name == "volitans" && wet))
+            .or_else(|| crate::senses::assessment_clip(mob, name))
     } else {
         None
     };
@@ -1034,7 +1124,15 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             return crate::combat_nulljaw::clip(mob);
         }
         if name == "stegonaut" {
-            return crate::combat_stegonaut::clip(mob);
+            return crate::combat_stegonaut::clip(mob)
+                .or(wet.then_some("swim"))
+                .or(stegonaut_sit)
+                .or_else(|| {
+                    Some(crate::combat_stegonaut::ground_clip(
+                        mob,
+                        view.motion[0].hypot(view.motion[2]) > 0.035,
+                    ))
+                });
         }
         if name == "varasuchus" {
             crate::combat_varasuchus::clip(mob).or_else(|| crate::baby::eating_clip(mob.id()))
@@ -1047,21 +1145,53 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
     });
     let clip = if name == "raevyx" {
-        crate::combat_raevyx::ambient(world, mob, view).or(clip)
+        let combat = crate::combat_raevyx::ambient(world, mob, view);
+        crate::baby::eating_clip(mob.id())
+            .or_else(|| crate::stun::raevyx_stunned(mob).then_some("stunned"))
+            .or(combat)
+            .or_else(|| crate::cindervane_wild::drinking(mob.id()).then_some("drinking"))
+            .or(clip)
     } else {
         clip
     };
-    let clip = clip.or_else(|| {
-        (name == "atroxiia")
-            .then(|| {
-                crate::combat_atroxiia::rider_clip(mob)
-                    .or_else(|| crate::combat_atroxiia::clip(mob))
-            })
-            .flatten()
-    });
     let clip = if name == "ignivorus" {
         crate::combat_ignivorus::ambient(world, mob);
-        crate::combat_ignivorus::clip(mob).or(clip)
+        crate::combat_ignivorus::clip(mob)
+            .or_else(|| crate::baby::eating_clip(mob.id()))
+            .or_else(|| crate::stun::ignivorus_stunned(mob).then_some("stunned"))
+            .or_else(|| crate::cindervane_wild::drinking(mob.id()).then_some("drinking"))
+            .or(clip)
+            .or_else(|| crate::combat_ignivorus::sit_clip(mob))
+    } else {
+        clip
+    };
+    let clip = if name == "volitans" {
+        crate::baby::eating_clip(mob.id())
+            .or_else(|| {
+                crate::stun::volitans_stunned(mob).then_some(if wet {
+                    "underwater_stunned"
+                } else {
+                    "stunned"
+                })
+            })
+            .or(clip)
+    } else {
+        clip
+    };
+    let clip = if name == "atroxiia" {
+        let wet = crate::combat_atroxiia::wet(world, mob);
+        let sit = crate::combat_atroxiia::sit_tick(mob, wet);
+        let rider = crate::combat_atroxiia::rider_clip(mob);
+        let jump = rider.filter(|c| matches!(*c, "jump" | "jump_landed"));
+        crate::baby::eating_clip(mob.id())
+            .or(jump)
+            .or_else(|| crate::stun::atroxiia_stunned(mob).then_some("stunned"))
+            .or_else(|| crate::senses::assessment_clip(mob, name))
+            .or(rider)
+            .or_else(|| crate::combat_atroxiia::clip(mob))
+            .or_else(|| (!wet).then(|| crate::roost::sleep_clip(mob.id())).flatten())
+            .or(sit)
+            .or_else(|| Some(crate::combat_atroxiia::movement_clip(mob, view, wet)))
     } else {
         clip
     };
@@ -1069,6 +1199,19 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         .or(volitans_clip)
         .or_else(|| swarm::clip(mob.id(), moddedmc_api::tick_count()))
         .or_else(|| crate::rider_flight::visual_clip(mob.id(), moddedmc_api::tick_count()))
+        .or_else(|| {
+            (name == "varasuchus").then(|| {
+                if crate::wild::active(mob) {
+                    crate::wild::ride_clip(wet)
+                } else if let Some(clip) = crate::combat_varasuchus::sit_clip(mob) {
+                    clip
+                } else if wet {
+                    crate::combat_varasuchus::swimming_clip(mob, view)
+                } else {
+                    crate::combat_varasuchus::ground_clip(mob, view)
+                }
+            })
+        })
         .unwrap_or_else(|| species.clip(view, wet));
     let clip = if name == crate::ivy::SPECIES && crate::dance::tick(world, mob, name) {
         "dance"
@@ -1079,9 +1222,34 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     false
 }
 
+fn stegonaut_baby_clip(
+    wet: bool,
+    rest: Option<&'static str>,
+    dancing: bool,
+    movement: &'static str,
+) -> &'static str {
+    if wet {
+        "swim"
+    } else if let Some(rest) = rest {
+        rest
+    } else if dancing {
+        "dance"
+    } else {
+        movement
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stegonaut_baby_movement_prioritizes_water_rest_and_dance() {
+        assert_eq!(stegonaut_baby_clip(true, Some("sit"), true, "walk"), "swim");
+        assert_eq!(stegonaut_baby_clip(false, Some("sit"), true, "walk"), "sit");
+        assert_eq!(stegonaut_baby_clip(false, None, true, "walk"), "dance");
+        assert_eq!(stegonaut_baby_clip(false, None, false, "run"), "run");
+    }
 
     #[test]
     fn nulljaw_idle_look_yields_to_flight_and_has_no_ground_wander() {
@@ -1099,7 +1267,7 @@ mod tests {
         assert_eq!(
             ordinary_idle_goals("winged", true).collect::<Vec<_>>(),
             [
-                (ai::IDLE_LOOK, 3, goal_control::LOOK),
+                (ai::IDLE_LOOK, 8, goal_control::LOOK),
                 (swarm::WANDER, 7, goal_control::MOVE),
             ]
         );
@@ -1115,6 +1283,35 @@ mod tests {
         assert_eq!(melee_base("ignivorus", true), Some(0.0));
         assert_eq!(melee_base("cindervane", false), None);
         assert_eq!(melee_base("mossback", false), None);
+    }
+
+    #[test]
+    fn atroxiia_step_height_matches_constructor() {
+        let height = SPECIES
+            .iter()
+            .find(|s| s.name == "atroxiia")
+            .unwrap()
+            .attributes()
+            .into_iter()
+            .find(|(key, _)| *key == "minecraft:step_height")
+            .unwrap()
+            .1;
+        assert!((height - 1.25).abs() < 1e-6);
+    }
+
+    #[test]
+    fn varasuchus_step_height_matches_constructor() {
+        let attributes = SPECIES
+            .iter()
+            .find(|s| s.name == "varasuchus")
+            .unwrap()
+            .attributes();
+        let step = attributes
+            .iter()
+            .find(|(key, _)| *key == "minecraft:step_height")
+            .unwrap()
+            .1;
+        assert!((step - 1.25).abs() < 1e-9);
     }
 
     #[test]
@@ -1151,6 +1348,36 @@ mod tests {
     }
 
     #[test]
+    fn raevyx_step_height_matches_constructor() {
+        let attributes = SPECIES
+            .iter()
+            .find(|s| s.name == "raevyx")
+            .unwrap()
+            .attributes();
+        let height = attributes
+            .iter()
+            .find(|(key, _)| *key == "minecraft:step_height")
+            .unwrap()
+            .1;
+        assert!((height - 1.25).abs() < 1e-9);
+    }
+
+    #[test]
+    fn stegonaut_steps_up_one_and_a_quarter_blocks() {
+        let attributes = SPECIES
+            .iter()
+            .find(|s| s.name == "stegonaut")
+            .unwrap()
+            .attributes();
+        let height = attributes
+            .iter()
+            .find(|(key, _)| *key == "minecraft:step_height")
+            .unwrap()
+            .1;
+        assert!((height - 1.25).abs() < 1e-6);
+    }
+
+    #[test]
     fn dragons_do_not_take_landing_damage_from_their_carriers() {
         for species in SPECIES {
             let dragon = matches!(
@@ -1162,6 +1389,9 @@ mod tests {
                     | "stegonaut"
                     | "varasuchus"
                     | "atroxiia"
+                    | "latcher"
+                    | "winged"
+                    | "whettled"
             );
             assert_eq!(
                 species

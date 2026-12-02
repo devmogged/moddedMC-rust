@@ -142,6 +142,10 @@ fn rate(bag: &Bag) -> u32 {
     scaled(bag, 20)
 }
 
+// shortcut: needs host world-aware transactional item/block energy provider
+// to expose a backpack's aggregate energy handler. The current item_energy
+// provider accepts only a serialized item, which contains an archive identity,
+// not the battery balances. Nested battery slots still tick with the carrier.
 /// Both item slots and the FE balance belong to the same upgrade record.
 pub(super) fn process_bag(bag: &mut Bag) -> bool {
     let cap = capacity(bag);

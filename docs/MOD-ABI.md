@@ -436,7 +436,7 @@ table sizes. Older hosts still serve all existing named interfaces.
 
 | Operation | Contract |
 | --- | --- |
-| `add(mob, kind, priority, speed, target_type)` | Add a native goal to a registered mod mob. Lower priority numbers take precedence. `SWIM`, `LOOK_AROUND`, `MELEE_ATTACK`, `WANDER`, `LEAP_AT_TARGET`, `ESCAPE_DANGER`, `FOLLOW_PARENT`, `RANDOM_SWIMMING`, `MOVE_TOWARDS_RESTRICTION` and `ZOMBIE_ATTACK` use the ordinary selector; `REVENGE` and `ACTIVE_TARGET` use the target selector. Speed is a positive finite movement multiplier (vertical impulse for leap); random swimming uses a 40-tick interval. Active target accepts a vanilla entity type or empty for any attackable target. Other parameters are ignored. |
+| `add(mob, kind, priority, speed, target_type)` | Add a native goal to a registered mod mob. Lower priority numbers take precedence. `SWIM`, `LOOK_AROUND`, `LOOK_AT_ENTITY`, `MELEE_ATTACK`, `WANDER`, `LEAP_AT_TARGET`, `ESCAPE_DANGER`, `FOLLOW_PARENT`, `RANDOM_SWIMMING`, `MOVE_TOWARDS_RESTRICTION` and `ZOMBIE_ATTACK` use the ordinary selector; `REVENGE` and `ACTIVE_TARGET` use the target selector. Speed is a positive finite movement multiplier (vertical impulse for leap); random swimming uses a 40-tick interval. Active target accepts a vanilla entity type or empty for any attackable target. `LOOK_AT_ENTITY` requires a vanilla entity type and uses speed as the look range, with vanilla 0.02 chance and normal eye targeting. Other parameters are ignored. Older hosts may reject newer goal kinds. |
 | `remove(mob, kind, priority)` | Retire all native goals of the specified class and priority, or all priorities with -1. Returns the number removed. |
 | `clear(mob, targets)` | Retire all native goals in the ordinary or target selector. Registered mod callbacks survive; running native goals stop through Pumpkin's scheduler lifecycle. |
 | `set_target(world, mob, id)`, `target(mob)` | Set a valid loaded attack target in the mob's own world, respecting Pumpkin target events, or clear with -1. Read returns the current valid target id or -1. |
@@ -1155,6 +1155,22 @@ saved-data operations while the archive lock is held. This is a journal
 foundation, not an advertised crash-durable cross-file ABI: live player,
 block, and entity persistence adapters and startup replay are still required.
 
+`moddedmc:block_output` v1 (SDK `block_output::require`) journals one
+complete loaded custom-cell state/NBT transition, an optional registered
+archive exact preimage/replacement, and one saved native item stack.
+The cell and archive are debited before the preselected entity record can
+enter the durable publication queue; restarting replays the same identity.
+The call rejects stale cells, unloaded participants, invalid stacks and
+cancellable external spawn handlers. Successful calls may publish the item
+on a later tick. The mod owns accounting inside its opaque archive.
+
+The append-only `protect` callback in the same table reserves the registering
+mod's custom block states for journal-only transitions. Ordinary native cell
+writes and piston movement are refused; break and explosion paths delegate
+to the owning mod before ordinary drops. The callback returns true only
+after the exact cell transition is durably committed; false retains the cell.
+The SDK requires the appended field with `require_protection`.
+
 `tests/scenarios/abi-inventory-menu.txt` exercises taking and quick moves,
 two viewers, rejected changes, and equipment restoration with overflow.
 `tests/scenarios/abi-inventory-actions.txt` exercises matching-slot restoration
@@ -1194,6 +1210,14 @@ health, immunity, persistence and destruction (discarding an actor delivers
 the existing permanent-removal event). Avoid recursively damaging the same
 actor from its own callbacks.
 
+The source-aware extension appends `on_damage_details` after the original
+combat prefix. `Actors::require_damage_details` selects this callback during
+`Actors::on_damage` registration. Its event retains the original prefix and
+adds the namespaced damage registry key and the native actor tick counter
+(signed 32-bit). Existing callbacks still receive the original event unchanged.
+The new SDK fields are absent on legacy callbacks; callers requiring registry
+identity must require the extension rather than infer it from a message ID.
+
 Opted-in actors may use `Mobs::set_multipart_regions` to publish origin-relative
 hitboxes. `Mobs::step_controlled_projectile_contact` selects the first
 intersected region before blocking terrain and returns the actor ID, region
@@ -1205,6 +1229,9 @@ Use `Actor::data` and `Actor::set_data` to read and replace up to 64 KiB of
 opaque bytes. The carrier saves this data with the entity. It stays nonliving
 and the host applies no gravity. Set `Spawn::physics` to enable collision for
 movement that the mod applies through `actor.entity`.
+Physical native actors whose kind registers a damage callback participate in
+native explosion exposure, damage and knockback. Vanilla interaction entities
+and actors spawned with `physics: false` remain explosion immune.
 
 `moddedmc:item_transfer_hooks` v1 (SDK `player_transactions::require_transfer_hooks`)
 registers synchronous pickup and block-pick handlers. Pickup is offered before
@@ -1789,3 +1816,5 @@ world operation. Callback pointers, contexts and output storage are borrowed
 only for the synchronous call. Owners must not retain pointers or unwind.
 Clipboard right-click capture writes the released `Row`/`Value` compound under
 the registered key; left-click paste depends on the cancellable attack hook.
+
+moddedmc:archive_item_transfer v3 appends foreign_player_clear after the complete v2 prefix. The synchronous stack predicate returns true on conflict; false from the host means conflict or unavailable evidence. The scan covers live players in all dimensions and persisted offline player inventories and cursors, excluding the specified live entity ID (or -1 for none). Live images supersede disk snapshots. The predicate must not reenter the host. This is an admission check, not a global custody reservation or transaction fence.

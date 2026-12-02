@@ -37,6 +37,16 @@ struct Recovery {
     descent_at: u64,
     until: u64,
 }
+impl Recovery {
+    fn start(&mut self, now: u64, duration: u64) -> bool {
+        if self.until == 0 && now.saturating_sub(self.descent_at) <= 5 {
+            self.until = now + duration;
+            true
+        } else {
+            false
+        }
+    }
+}
 static RECOVERIES: LazyLock<Mutex<HashMap<i32, Recovery>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -49,14 +59,32 @@ fn recovery_duration(mob: Entity<'_>) -> u64 {
         Some("saintsdragons:cindervane") => 34,
         Some("saintsdragons:volitans") => 23,
         Some("saintsdragons:ignivorus") => {
-            if crate::combat_ignivorus::phase_two(mob) {
-                20
-            } else {
-                18
-            }
+            ignivorus_duration(crate::combat_ignivorus::phase_two(mob))
         }
         _ => 0,
     }
+}
+
+fn ignivorus_duration(phase_two: bool) -> u64 {
+    if phase_two { 20 } else { 18 }
+}
+
+pub(crate) fn note_descent(mob: Entity<'_>) {
+    if recovery_duration(mob) == 0 {
+        return;
+    }
+    let now = tick_count();
+    let mut recoveries = RECOVERIES.lock().unwrap_or_else(PoisonError::into_inner);
+    if now.is_multiple_of(100) {
+        recoveries.retain(|_, r| now.saturating_sub(r.descent_at) <= 100);
+    }
+    recoveries.insert(
+        mob.id(),
+        Recovery {
+            descent_at: now,
+            until: 0,
+        },
+    );
 }
 
 pub fn recovery(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
@@ -71,9 +99,13 @@ pub fn recovery(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     let dry = !mob.water_contact().map_or_else(
         || crate::swim_route::wet(world, v.position),
-        |(water, _, _)| water,
+        |(water, _, lava)| water || lava,
     );
-    if !v.on_ground || !dry || !mobs.passengers(mob).is_empty() || mob.vehicle().is_some() {
+    if !dry || !mobs.passengers(mob).is_empty() || mob.vehicle().is_some() {
+        recoveries.remove(&mob.id());
+        return false;
+    }
+    if !v.on_ground {
         return false;
     }
     let Some(state) = recoveries.get_mut(&mob.id()) else {
@@ -81,8 +113,13 @@ pub fn recovery(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     match phase {
         goal_phase::CAN_START => {
-            if state.until == 0 && now.saturating_sub(state.descent_at) <= 5 {
-                state.until = now + recovery_duration(mob);
+            if state.start(now, recovery_duration(mob))
+                && matches!(
+                    mobs.kind(mob),
+                    Some("saintsdragons:volitans" | "saintsdragons:ignivorus")
+                )
+            {
+                crate::roost::wake(mob, true, 60);
             }
             state.until > now
         }
@@ -308,19 +345,8 @@ pub fn motion(
     };
     let delta = offset(point, v.position);
     if (-TOUCHDOWN_HEIGHT..=0.1).contains(&delta[1]) && delta[0].hypot(delta[2]) <= 1.0 {
-        if !v.on_ground && recovery_duration(mob) > 0 {
-            let now = tick_count();
-            let mut recoveries = RECOVERIES.lock().unwrap_or_else(PoisonError::into_inner);
-            if now.is_multiple_of(100) {
-                recoveries.retain(|_, r| now.saturating_sub(r.descent_at) <= 100);
-            }
-            recoveries.insert(
-                mob.id(),
-                Recovery {
-                    descent_at: now,
-                    until: 0,
-                },
-            );
+        if !v.on_ground {
+            note_descent(mob);
         }
         mob.reset_fall_distance();
         let velocity = touchdown_velocity(v.motion, delta, speed);
@@ -353,6 +379,23 @@ pub fn motion(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ignivorus_touchdown_recovery_has_phase_specific_duration_and_cannot_restart() {
+        for (phase_two, duration) in [(false, 18), (true, 20)] {
+            let mut recovery = Recovery {
+                descent_at: 100,
+                until: 0,
+            };
+            assert!(recovery.start(101, ignivorus_duration(phase_two)));
+            assert_eq!(recovery.until, 101 + duration);
+            assert!(!recovery.start(102, ignivorus_duration(phase_two)));
+        }
+        let mut stale = Recovery {
+            descent_at: 100,
+            until: 0,
+        };
+        assert!(!stale.start(106, ignivorus_duration(false)));
+    }
     #[test]
     fn final_descent_removes_upward_momentum_and_limits_horizontal_speed() {
         let m = touchdown_velocity([2.0, 1.0, 0.0], [0.2, -2.0, 0.0], 1.25);

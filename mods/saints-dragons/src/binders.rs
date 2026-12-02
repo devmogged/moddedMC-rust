@@ -278,6 +278,16 @@ pub fn capture(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     }
     Some(taming::with_attachment_lock(|| {
         if !binder.allows_age(crate::eggs::is_juvenile(mob))
+            || (binder.dragon == "saintsdragons:volitans" && !crate::combat_volitans::can_bind(mob))
+            || (binder.dragon == "saintsdragons:ignivorus"
+                && !crate::combat_ignivorus::can_bind(mob))
+            || (binder.dragon == crate::wild::VARASUCHUS
+                && !crate::combat_varasuchus::can_bind(mob))
+            || !sleeping_dragon_bindable(
+                binder.dragon,
+                mob.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0,
+                crate::roost::sleep_clip(mob.id()),
+            )
             || !mobs.passengers(mob).is_empty()
             || mob.vehicle().is_some()
         {
@@ -287,6 +297,31 @@ pub fn capture(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         capture_stack(click.world, &mut click.stack, binder, player, mob, *storage)
             .unwrap_or(UseResult::Fail)
     }))
+}
+
+fn sleeping_dragon_bindable(kind: &str, alive: bool, sleep_clip: Option<&str>) -> bool {
+    !matches!(kind, "saintsdragons:stegonaut" | "saintsdragons:atroxiia")
+        || (alive && sleep_clip != Some("sleep"))
+}
+
+#[test]
+fn stegonaut_cannot_be_bound_while_asleep_or_dying() {
+    let kind = "saintsdragons:stegonaut";
+    assert!(!sleeping_dragon_bindable(kind, false, None));
+    assert!(!sleeping_dragon_bindable(kind, true, Some("sleep")));
+    assert!(sleeping_dragon_bindable(kind, true, Some("fall_asleep")));
+    assert!(sleeping_dragon_bindable(kind, true, Some("wake_up")));
+    assert!(sleeping_dragon_bindable(kind, true, None));
+}
+
+#[test]
+fn atroxiia_cannot_be_bound_while_asleep_or_dying() {
+    let kind = "saintsdragons:atroxiia";
+    assert!(!sleeping_dragon_bindable(kind, false, None));
+    assert!(!sleeping_dragon_bindable(kind, true, Some("sleep")));
+    assert!(sleeping_dragon_bindable(kind, true, Some("fall_asleep")));
+    assert!(sleeping_dragon_bindable(kind, true, Some("wake_up")));
+    assert!(sleeping_dragon_bindable(kind, true, None));
 }
 
 pub fn saved_name(mob: Entity<'_>) -> Option<String> {
@@ -358,6 +393,9 @@ fn capture_stack(
         crate::codex::remember_record(world, record);
     }
     flight::forget(mob.id());
+    if binder.dragon == "saintsdragons:volitans" {
+        crate::combat_volitans::forget(mob.id());
+    }
     say(player, &format!("Bound {name} in the binder!"));
     crate::advancements::award(player, "pocket_dragon", "bind_dragon");
     Some(UseResult::Success)

@@ -10,11 +10,22 @@ use std::collections::HashMap;
 const BOOTS: &str = "alexsmobs:roadrunner_boots";
 const CARRIER: &str = "minecraft:iron_boots";
 const MARACA: &str = "alexsmobs:maraca";
+const SHELL: &str = "alexsmobs:spiked_turtle_shell";
+const SHELL_CARRIER: &str = "minecraft:turtle_helmet";
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     moddedmc_api::equipment::require()?;
     interaction::require()?.require_extension(InteractionExtension::ImmediateItemUse)?;
-    effects::require()?;
+    effects::require()?.require_effect_flags()?;
+    let entities = moddedmc_api::entities::require()?;
+    for extension in [
+        moddedmc_api::entities::EntitiesExtension::Players,
+        moddedmc_api::entities::EntitiesExtension::CombatEffects,
+        moddedmc_api::entities::EntitiesExtension::WaterContact,
+    ] {
+        entities.require_extension(extension)?;
+    }
+    moddedmc_api::equipment::require()?.require_living_armor()?;
     Ok(())
 }
 
@@ -25,14 +36,19 @@ fn emu_dodge(projectile: bool, roll: u64, chance: f64) -> bool {
 }
 
 pub fn worn_hurt(
-    _: moddedmc_api::content::World<'_>,
+    world: moddedmc_api::content::World<'_>,
     item: &str,
-    _: moddedmc_api::entities::Entity<'_>,
+    wearer: moddedmc_api::entities::Entity<'_>,
     armor: [&str; 4],
     damage: &str,
     amount: f32,
     _: f32,
 ) -> f32 {
+    // shortcut: the host exposes player worn damage before final mitigation;
+    // move this to a player accepted-damage hook when available.
+    if item == SHELL && armor[0] == item && damage != "minecraft:thorns" && amount > 0. {
+        retaliate(world, wearer);
+    }
     if item == "alexsmobs:emu_leggings"
         && armor[2] == item
         && emu_dodge(
@@ -45,6 +61,90 @@ pub fn worn_hurt(
         -1.
     } else {
         amount
+    }
+}
+
+fn in_reach(a: [f64; 3], b: [f64; 3], widths: f64) -> bool {
+    a.into_iter()
+        .zip(b)
+        .map(|(a, b)| (a - b).powi(2))
+        .sum::<f64>()
+        < (widths + 0.5).powi(2)
+}
+
+fn retaliate(world: moddedmc_api::content::World<'_>, wearer: moddedmc_api::entities::Entity<'_>) {
+    use moddedmc_api::{abi, entities, mob_ai};
+    let (Ok(entities), Some((attacker, _)), Some(player), Some(body)) = (
+        entities::require(),
+        mob_ai::require().ok().and_then(|ai| ai.damage_source()),
+        wearer.view(),
+        wearer.body(),
+    ) else {
+        return;
+    };
+    if attacker == wearer.id() || attacker < 0 {
+        return;
+    }
+    entities.with_entity(world, attacker, |target| {
+        let (Some(view), Some(target_body)) = (target.view(), target.body()) else {
+            return;
+        };
+        if view.kind & (abi::ENTITY_LIVING | abi::ENTITY_PLAYER) == 0
+            || !in_reach(
+                player.position,
+                view.position,
+                body.max[0] - body.min[0] + target_body.max[0] - target_body.min[0],
+            )
+        {
+            return;
+        }
+        target.hurt_by(wearer.id(), "minecraft:thorns", 1.);
+        if let Some(view) = target.view() {
+            target.change(&abi::EntityChange {
+                mask: abi::SET_MOTION,
+                motion: super::pack3::kangaroo_knockback(
+                    view.motion,
+                    view.yaw + 180.,
+                    0.5,
+                    target
+                        .attribute_value("minecraft:knockback_resistance")
+                        .unwrap_or(0.),
+                    view.on_ground,
+                ),
+                ..Default::default()
+            });
+        }
+    });
+}
+
+pub fn tick_shells(world: moddedmc_api::content::World<'_>) {
+    let (Ok(entities), Ok(equipment), Ok(effects)) = (
+        moddedmc_api::entities::require(),
+        moddedmc_api::equipment::require(),
+        effects::require(),
+    ) else {
+        return;
+    };
+    for id in entities.players(world) {
+        entities.with_entity(world, id, |player| {
+            if equipment
+                .living_armor(player)
+                .is_some_and(|armor| armor[0] == SHELL)
+                && player
+                    .water_contact()
+                    .is_some_and(|(_, underwater, _)| !underwater)
+            {
+                effects.add_effect_with_flags(
+                    player,
+                    "minecraft:water_breathing",
+                    310,
+                    0,
+                    false,
+                    false,
+                    true,
+                );
+            }
+        });
     }
 }
 
@@ -109,7 +209,75 @@ fn components() -> Value {
     ])
 }
 
+fn shell_components() -> Value {
+    let attributes = [
+        ("minecraft:armor", "alexsmobs:spiked_turtle_shell/armor", 3.),
+        (
+            "minecraft:armor_toughness",
+            "alexsmobs:spiked_turtle_shell/toughness",
+            1.,
+        ),
+        (
+            "minecraft:knockback_resistance",
+            "alexsmobs:spiked_turtle_shell/knockback",
+            f64::from(0.2_f32),
+        ),
+    ]
+    .map(|(kind, id, amount)| {
+        compound([
+            ("type", string(kind)),
+            ("id", string(id)),
+            ("amount", Value::Double(amount)),
+            ("operation", string("add_value")),
+            ("slot", string("head")),
+        ])
+    });
+    compound([
+        ("minecraft:max_damage", Value::Int(11 * 35)),
+        (
+            "minecraft:enchantable",
+            compound([("value", Value::Int(30))]),
+        ),
+        (
+            "minecraft:repairable",
+            compound([("items", string("alexsmobs:spiked_scute"))]),
+        ),
+        (
+            "minecraft:attribute_modifiers",
+            Value::List(attributes.into()),
+        ),
+        (
+            "minecraft:equippable",
+            compound([
+                ("slot", string("head")),
+                ("equip_sound", string("minecraft:item.armor.equip_turtle")),
+                ("asset_id", string("minecraft:turtle_scute")),
+            ]),
+        ),
+    ])
+}
+
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let shell = fastnbt::to_bytes(&HashMap::from([
+        ("id", string(SHELL_CARRIER)),
+        ("components", shell_components()),
+    ]))
+    .map_err(|_| RegistrationError::InvalidDefinition)?;
+    items::require_defaults()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .add_item(
+            reg,
+            &Item {
+                id: SHELL,
+                display_name: "Spiked Turtle Shell",
+                carrier: SHELL_CARRIER,
+                model: "minecraft:item/turtle_helmet",
+            },
+            &shell,
+        )?;
+    moddedmc_api::equipment::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .on_worn_hurt(reg, SHELL, worn_hurt)?;
     let bytes = fastnbt::to_bytes(&HashMap::from([
         ("id", string(CARRIER)),
         ("components", components()),
@@ -144,6 +312,12 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn use_maraca(context: &mut UseItem<'_>) -> UseResult {
+    if context.item == super::enderiophage_rocket::ITEM {
+        return super::enderiophage_rocket::use_item(context);
+    }
+    if context.item == super::pack6f_extras::ENDOLOCATOR {
+        return super::pack6f_extras::use_endolocator(context);
+    }
     if context.item != MARACA {
         return super::pack2::use_item(context);
     }
@@ -170,6 +344,59 @@ fn use_maraca(context: &mut UseItem<'_>) -> UseResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shell_uses_release_armor_values_and_strict_contact_range() {
+        let Value::Compound(data) = shell_components() else {
+            panic!("components");
+        };
+        assert_eq!(data["minecraft:max_damage"], Value::Int(385));
+        assert_eq!(
+            data["minecraft:enchantable"],
+            compound([("value", Value::Int(30))])
+        );
+        assert_eq!(
+            data["minecraft:repairable"],
+            compound([("items", string("alexsmobs:spiked_scute"))])
+        );
+        let Value::List(attributes) = &data["minecraft:attribute_modifiers"] else {
+            panic!("attributes");
+        };
+        for (attribute, expected) in attributes.iter().zip([3., 1., f64::from(0.2_f32)]) {
+            let Value::Compound(attribute) = attribute else {
+                panic!("attribute");
+            };
+            assert_eq!(attribute["amount"], Value::Double(expected));
+            assert_eq!(attribute["slot"], string("head"));
+        }
+        assert!(in_reach([0.; 3], [1.69, 0., 0.], 1.2));
+        assert!(!in_reach([0.; 3], [1.7, 0., 0.], 1.2));
+        assert!(!in_reach([0.; 3], [0., 2., 0.], 1.2));
+    }
+
+    #[test]
+    fn shell_recipe_and_vulture_loot_reference_registered_items() {
+        let recipe: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/alexsmobs/recipe/spiked_turtle_shell.json"
+        ))
+        .unwrap();
+        assert_eq!(recipe["result"]["id"], SHELL);
+        assert_eq!(recipe["key"]["H"]["item"], "alexsmobs:spiked_scute");
+        assert_eq!(recipe["key"]["C"]["item"], "minecraft:turtle_helmet");
+        assert_eq!(recipe["pattern"], serde_json::json!(["HHH", "HCH"]));
+        let loot: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/alexsmobs/loot_table/entities/soul_vulture_heart.json"
+        ))
+        .unwrap();
+        assert_eq!(
+            loot["pools"][2]["entries"][0]["name"],
+            "alexsmobs:soul_heart"
+        );
+        assert_eq!(
+            loot["pools"][2]["entries"][0]["functions"][0]["count"]["max"],
+            1
+        );
+    }
 
     #[test]
     fn released_boots_have_slot_specific_defense_and_repair() {

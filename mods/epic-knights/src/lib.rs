@@ -1,5 +1,6 @@
 //! Independent implementation of the equipment stat rules in release 10.18.
 mod catalog;
+mod combat;
 mod heraldry;
 mod loot;
 
@@ -117,14 +118,98 @@ fn weapon(
     profile: catalog::Weapon,
 ) -> Result<(), RegistrationError> {
     let id = format!("magistuarmory:{path}");
-    let attributes = weapon_attributes(&id, profile, tier, 0);
-    let components = equipment_components(
+    register_equipment(
+        reg,
+        path,
+        name,
+        tier.sword,
+        weapon_components(&id, profile, tier),
+    )?;
+    combat::register_weapon(reg, &id, profile, tier)
+}
+
+fn weapon_components(
+    id: &str,
+    profile: catalog::Weapon,
+    tier: catalog::Tier,
+) -> HashMap<String, Value> {
+    let attributes = weapon_attributes(id, profile, tier, 0);
+    let mut components = equipment_components(
         profile.durability(tier),
         tier.enchant,
         tier.repair,
         attributes,
     );
-    register_equipment(reg, path, name, tier.sword, components)
+    if tier.id == "netherite" {
+        components.insert(
+            "minecraft:damage_resistant".into(),
+            map([("types", text("#minecraft:is_fire"))]),
+        );
+    }
+    components.insert("minecraft:lore".into(), weapon_lore(profile, tier));
+    components
+}
+
+fn weapon_lore(profile: catalog::Weapon, tier: catalog::Tier) -> Value {
+    let mut lines = Vec::new();
+    // Combat properties that still need host support are explicitly informational.
+    let mut line = |value: String| lines.push(map([("text", text(value))]));
+    if tier.id == "silver" {
+        line(format!(
+            "Release undead bonus: {}",
+            profile.silver_damage(tier)
+        ));
+    }
+    if profile.armor_piercing > 0 {
+        line(format!(
+            "Release armor piercing: {}%",
+            profile.armor_piercing
+        ));
+    }
+    if profile.flamebladed {
+        line("Release laceration".into());
+    }
+    if profile.halberd {
+        line("Release mounted-target dismount".into());
+    }
+    if profile.reach > 0.0 {
+        line(format!("Bonus attack reach: {}", profile.reach));
+    }
+    if profile.two_handed > 0 {
+        line(format!("Two-handed level {}", profile.two_handed));
+    }
+    if profile.block_limit > 0.0 {
+        line(format!("Release block limit: {}", profile.block_limit));
+    }
+    line(format!("Weight: {} kg", profile.weight));
+    Value::List(lines)
+}
+
+// The release does not assign a repair ingredient to either ranged weapon.
+const RANGED_WEAPONS: &[(&str, &str, i32, i32, f32)] = &[
+    ("longbow", "bow", 420, 36, 4.3),
+    ("heavy_crossbow", "crossbow", 500, 50, 4.3),
+];
+
+fn ranged_components(durability: i32, pull_ticks: i32, speed: f32) -> HashMap<String, Value> {
+    HashMap::from([
+        ("minecraft:max_damage".into(), Value::Int(durability)),
+        ("minecraft:max_stack_size".into(), Value::Int(1)),
+        (
+            "minecraft:enchantable".into(),
+            map([("value", Value::Int(1))]),
+        ),
+        (
+            "minecraft:lore".into(),
+            Value::List(vec![
+                map([(
+                    "text",
+                    text(format!("Release draw time: {pull_ticks} ticks")),
+                )]),
+                map([("text", text(format!("Release projectile speed: {speed}")))]),
+            ]),
+        ),
+    ])
 }
 fn shield(
     reg: &mut Registry<'_>,
@@ -133,16 +218,56 @@ fn shield(
     tier: catalog::Tier,
     profile: catalog::Shield,
 ) -> Result<(), RegistrationError> {
-    // Stock shield blocking is retained; source-specific overflow and durability-on-block
-    // need host combat callbacks with the blocked damage and held stack.
+    register_equipment(reg, path, name, "shield", shield_components(profile, tier))
+}
+
+fn shield_components(profile: catalog::Shield, tier: catalog::Tier) -> HashMap<String, Value> {
     let mut components = equipment_components(profile.durability(tier), 1, tier.repair, Vec::new());
+    // The release blocks normally, then deals a separate hit for damage above
+    // its limit. The native component instead leaves that excess in the original hit.
+    // shortcut: exact additional damage and attacker-dependent wear need a block callback.
+    components.insert(
+        "minecraft:blocks_attacks".into(),
+        map([
+            ("block_delay_seconds", Value::Float(0.25)),
+            ("disable_cooldown_scale", Value::Float(1.0)),
+            (
+                "damage_reductions",
+                Value::List(vec![map([
+                    ("horizontal_blocking_angle", Value::Float(90.0)),
+                    ("base", Value::Float(profile.max_block_damage(tier))),
+                    ("factor", Value::Float(0.0)),
+                ])]),
+            ),
+            (
+                "item_damage",
+                map([
+                    ("threshold", Value::Float(3.0)),
+                    ("base", Value::Float(1.0)),
+                    ("factor", Value::Float(1.0)),
+                ]),
+            ),
+            ("bypassed_by", text("#minecraft:bypasses_shield")),
+            ("block_sound", text("minecraft:item.shield.block")),
+            ("disabled_sound", text("minecraft:item.shield.break")),
+        ]),
+    );
+    components.insert(
+        "minecraft:break_sound".into(),
+        text("minecraft:item.shield.break"),
+    );
+    if tier.id == "netherite" {
+        components.insert(
+            "minecraft:damage_resistant".into(),
+            map([("types", text("#minecraft:is_fire"))]),
+        );
+    }
     components.insert("minecraft:lore".into(), shield_lore(profile, tier));
-    register_equipment(reg, path, name, "shield", components)
+    components
 }
 fn shield_lore(profile: catalog::Shield, tier: catalog::Tier) -> Value {
     let mut lines = vec![
         text(format!("Weight: {} kg", profile.weight(tier))),
-        // The limit belongs to the release; the live overflow hook is pending.
         text(format!(
             "Release block limit: {}",
             profile.max_block_damage(tier)
@@ -167,25 +292,6 @@ fn shield_profile(item: &str) -> Option<(catalog::Shield, catalog::Tier)> {
 
 fn heavy_shield(item: &str) -> bool {
     shield_profile(item).is_some_and(|(profile, tier)| profile.weight(tier) >= 10.0)
-}
-
-// Release 10.18 distinguishes the speed-only penalty (level 1) from
-// the damage and speed penalty (level 2).
-fn two_handed_level(kind: &str) -> u8 {
-    match kind {
-        "pike" | "ahlspiess" | "claymore" | "zweihander" | "flamebladedsword"
-        | "concavehalberd" => 2,
-        "ranseur"
-        | "bastardsword"
-        | "estoc"
-        | "lochaberaxe"
-        | "lucernhammer"
-        | "guisarme"
-        | "noble_sword"
-        | "rusted_bastardsword"
-        | "club" => 1,
-        _ => 0,
-    }
 }
 
 fn weapon_profile(item: &str) -> Option<(catalog::Weapon, catalog::Tier)> {
@@ -243,7 +349,7 @@ fn two_handed_delta(item: &str, occupied_offhand: bool) -> (f64, f64) {
         return (0.0, 0.0);
     };
     let level = if occupied_offhand {
-        two_handed_level(weapon.id)
+        weapon.two_handed
     } else {
         0
     };
@@ -255,6 +361,54 @@ fn two_handed_delta(item: &str, occupied_offhand: bool) -> (f64, f64) {
 }
 
 const PENALTY_KEY: &str = "magistuarmory:two_handed_penalty";
+const PENALTY_LORE: [&str; 2] = [
+    "Reduced attack speed and/or damage",
+    "Two-handed weapon used with one hand",
+];
+
+fn penalty_lore_line(line: &str) -> Value {
+    map([
+        ("text", text(line)),
+        ("color", text("red")),
+        ("italic", Value::Byte(0)),
+    ])
+}
+
+// Keep other lore intact. The persisted warning is recognized by its full
+// component so clearing the penalty cannot remove unrelated custom lines.
+fn sync_penalty_lore(components: &mut HashMap<String, Value>, active: bool) {
+    let warnings = PENALTY_LORE.map(penalty_lore_line);
+    let key = "minecraft:lore";
+    let mut lines = match components.get(key) {
+        None if active && !components.contains_key("!minecraft:lore") => Vec::new(),
+        Some(Value::List(lines)) => lines.clone(),
+        _ => return,
+    };
+    let old_len = lines.len();
+    lines.retain(|line| !warnings.contains(line));
+    if active {
+        if lines.len() > 254 {
+            return;
+        }
+        // NBT lists are homogeneous. Normalize plain strings into equivalent
+        // literal text components before appending styled warning lines.
+        for line in &mut lines {
+            match line {
+                Value::String(s) => *line = map([("text", text(s.as_str()))]),
+                Value::Compound(_) => {}
+                _ => return,
+            }
+        }
+        lines.extend(warnings);
+    } else if old_len == lines.len() {
+        return;
+    }
+    if lines.is_empty() {
+        components.remove(key);
+    } else {
+        components.insert(key.into(), Value::List(lines));
+    }
+}
 
 // Mirror the release's inventoryTick transition: update the weapon stack,
 // not the owner. Only the penalty marker and attribute component are changed.
@@ -266,7 +420,7 @@ fn penalty_stack(before: &[u8], occupied_offhand: bool) -> Option<Vec<u8>> {
     let id = id.clone();
     let (weapon, tier) = weapon_profile(&id)?;
     let level = if occupied_offhand {
-        two_handed_level(weapon.id)
+        weapon.two_handed
     } else {
         0
     };
@@ -301,6 +455,7 @@ fn penalty_stack(before: &[u8], occupied_offhand: bool) -> Option<Vec<u8>> {
         "minecraft:attribute_modifiers".into(),
         Value::List(weapon_attributes(&id, weapon, tier, level)),
     );
+    sync_penalty_lore(components, level > 0);
     fastnbt::to_bytes(&stack).ok()
 }
 
@@ -353,6 +508,31 @@ fn jousting_armor(slot: u32, item: &str) -> bool {
     )
 }
 
+fn armor_components(armor: &catalog::Armor) -> HashMap<String, Value> {
+    let id = format!("magistuarmory:{}", armor.id);
+    let attributes = [
+        ("armor", armor.defense),
+        ("armor_toughness", armor.toughness),
+        ("knockback_resistance", armor.knockback),
+    ]
+    .into_iter()
+    .filter(|(_, amount)| *amount != 0.0)
+    .map(|(attribute, amount)| modifier(&id, attribute, amount, armor.slot))
+    .collect();
+    let mut components =
+        equipment_components(armor.durability, armor.enchant, armor.repair, attributes);
+    if let Some(color) = armor_color(armor.id) {
+        components.insert("minecraft:dyed_color".into(), Value::Int(color));
+    }
+    if (36..=39).any(|slot| jousting_armor(slot, &id)) {
+        components.insert(
+            "minecraft:lore".into(),
+            Value::List(vec![penalty_lore_line("Slow movement speed")]),
+        );
+    }
+    components
+}
+
 fn armor_color(path: &str) -> Option<i32> {
     Some(match path {
         "stechhelm" | "jousting_boots" | "jousting_leggings" | "jousting_chestplate" => 0xf5f5f5,
@@ -381,6 +561,7 @@ fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
             let heavy = main.as_deref().is_some_and(heavy_shield)
                 || offhand.as_deref().is_some_and(heavy_shield);
             sync_penalties(world, player);
+            combat::sync_lance(world, player);
             let jousting = (36..=39).any(|slot| {
                 player
                     .player_inventory_item(slot)
@@ -412,12 +593,22 @@ impl Mod for EpicKnights {
         }
         let _ = ENTITIES.set(entities);
         let _ = CONTENT.set(content::require()?);
+        combat::start()?;
         Ok(())
     }
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        combat::register(reg)?;
         moddedmc_api::crafting::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
-            .finish_recipes(reg, &[heraldry::RECIPE], heraldry::finish)?;
+            .finish_recipes(
+                reg,
+                &[
+                    heraldry::RECIPE,
+                    heraldry::DECORATION_RECIPE,
+                    heraldry::REMOVE_RECIPE,
+                ],
+                heraldry::finish,
+            )?;
         moddedmc_api::container_loot::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .register_tables(reg, loot::tables)?;
@@ -474,46 +665,72 @@ impl Mod for EpicKnights {
             catalog::CORRUPTED,
         )?;
         for armor in catalog::ARMOR {
-            let id = format!("magistuarmory:{}", armor.id);
-            let attributes = [
-                ("armor", armor.defense),
-                ("armor_toughness", armor.toughness),
-                ("knockback_resistance", armor.knockback),
-            ]
-            .into_iter()
-            .filter(|(_, amount)| *amount != 0.0)
-            .map(|(attribute, amount)| modifier(&id, attribute, amount, armor.slot))
-            .collect();
-            let mut components =
-                equipment_components(armor.durability, armor.enchant, armor.repair, attributes);
-            if let Some(color) = armor_color(armor.id) {
-                components.insert("minecraft:dyed_color".into(), Value::Int(color));
-            }
-            register_equipment(reg, armor.id, &label(armor.id), armor.carrier, components)?;
+            register_equipment(
+                reg,
+                armor.id,
+                &label(armor.id),
+                armor.carrier,
+                armor_components(armor),
+            )?;
         }
         for path in catalog::DECORATIONS {
+            let mut components =
+                HashMap::from([("minecraft:max_stack_size".into(), Value::Int(1))]);
+            if let Some(color) = heraldry::decoration_default_color(path) {
+                components.insert("minecraft:dyed_color".into(), Value::Int(color & 0xffffff));
+            }
+            register_equipment(reg, path, &label(path), "paper", components)?;
+        }
+        for path in heraldry::PATTERN_ITEMS {
+            let pattern = path
+                .strip_suffix("_pattern")
+                .ok_or(RegistrationError::InvalidDefinition)?;
             register_equipment(
                 reg,
                 path,
                 &label(path),
                 "paper",
-                HashMap::from([("minecraft:max_stack_size".into(), Value::Int(1))]),
+                HashMap::from([
+                    ("minecraft:max_stack_size".into(), Value::Int(1)),
+                    (
+                        "minecraft:provides_banner_patterns".into(),
+                        text(format!("#magistuarmory:pattern_item/{pattern}")),
+                    ),
+                ]),
             )?;
         }
-        // Range charging/speed and lance collision remain vanilla until the appropriate generic hooks exist.
-        for (path, carrier, durability) in
-            [("longbow", "bow", 420), ("heavy_crossbow", "crossbow", 500)]
-        {
-            let mut components =
-                equipment_components(durability, 1, "minecraft:string", Vec::new());
-            components.remove("minecraft:repairable");
-            register_equipment(reg, path, &label(path), carrier, components)?;
+        register_equipment(
+            reg,
+            "medieval_bag",
+            "Medieval Bag",
+            "rabbit_hide",
+            HashMap::from([
+                ("minecraft:max_stack_size".into(), Value::Int(1)),
+                ("minecraft:container".into(), Value::List(Vec::new())),
+            ]),
+        )?;
+        // Ranged charging/speed and automatic lance collision still need generic hooks.
+        for &(path, carrier, durability, pull_ticks, speed) in RANGED_WEAPONS {
+            register_equipment(
+                reg,
+                path,
+                &label(path),
+                carrier,
+                ranged_components(durability, pull_ticks, speed),
+            )?;
         }
         Ok(())
     }
 }
 
 moddedmc_api::export_mod!(EpicKnights);
+
+#[cfg(test)]
+mod armor_release_tests;
+#[cfg(test)]
+mod shield_release_tests;
+#[cfg(test)]
+mod weapon_release_tests;
 
 #[cfg(test)]
 mod tests {
@@ -566,7 +783,15 @@ mod tests {
         for id in catalog::DECORATIONS {
             assert!(ids.insert((*id).to_owned()));
         }
-        for id in ["corruptedroundshield", "longbow", "heavy_crossbow"] {
+        for id in heraldry::PATTERN_ITEMS {
+            assert!(ids.insert((*id).to_owned()));
+        }
+        for id in [
+            "corruptedroundshield",
+            "longbow",
+            "heavy_crossbow",
+            "medieval_bag",
+        ] {
             assert!(ids.insert(id.to_owned()));
         }
     }
@@ -668,7 +893,36 @@ mod tests {
                 components["minecraft:attribute_modifiers"],
                 Value::List(weapon_attributes(id, weapon, tier, level))
             );
+            if level > 0 {
+                assert_eq!(
+                    components["minecraft:lore"],
+                    Value::List(PENALTY_LORE.map(penalty_lore_line).to_vec())
+                );
+            } else {
+                assert!(!components.contains_key("minecraft:lore"));
+            }
         }
+    }
+
+    #[test]
+    fn penalty_lore_preserves_custom_lines_and_does_not_duplicate_warnings() {
+        let custom = map([("text", text("My pike")), ("color", text("gold"))]);
+        let mut components =
+            HashMap::from([("minecraft:lore".into(), Value::List(vec![custom.clone()]))]);
+        sync_penalty_lore(&mut components, true);
+        let active = components.clone();
+        sync_penalty_lore(&mut components, true);
+        assert_eq!(components, active);
+        sync_penalty_lore(&mut components, false);
+        assert_eq!(components["minecraft:lore"], Value::List(vec![custom]));
+        let mut plain =
+            HashMap::from([("minecraft:lore".into(), Value::List(vec![text("plain")]))]);
+        sync_penalty_lore(&mut plain, true);
+        sync_penalty_lore(&mut plain, false);
+        assert_eq!(
+            plain["minecraft:lore"],
+            Value::List(vec![map([("text", text("plain"))])])
+        );
     }
 
     #[test]

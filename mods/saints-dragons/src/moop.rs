@@ -113,7 +113,7 @@ struct Fire {
     ticks: i16,
 }
 
-fn burning(mob: Entity<'_>) -> bool {
+pub(crate) fn burning(mob: Entity<'_>) -> bool {
     // The host has no cheap fire-tick getter. The already-required storage interface can
     // read the vanilla saved Fire field; only do so out of water, which extinguishes fish.
     moddedmc_api::mobs::require_storage()

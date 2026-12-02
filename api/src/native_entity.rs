@@ -234,6 +234,7 @@ static TABLE: OnceLock<&'static abi::NativeEntitiesV1> = OnceLock::new();
 static VISUALS: OnceLock<&'static abi::NativeEntitiesV1Visual> = OnceLock::new();
 static SEATS: OnceLock<&'static abi::NativeEntitiesV1Seats> = OnceLock::new();
 static COMBAT: OnceLock<&'static abi::NativeEntitiesV1Combat> = OnceLock::new();
+static DAMAGE_DETAILS: OnceLock<&'static abi::NativeEntitiesV1DamageDetails> = OnceLock::new();
 static DAMAGE: OnceLock<OnDamage> = OnceLock::new();
 
 /// The native damage event is delivered synchronously to the actor's owner.
@@ -245,6 +246,9 @@ pub struct DamageEvent<'a> {
     pub position: Option<[f64; 3]>,
     pub amount: f32,
     pub message_id: &'a str,
+    /// Available when the source-aware extension was required at startup.
+    pub registry_key: Option<&'a str>,
+    pub actor_tick: Option<i32>,
 }
 
 pub type OnDamage = fn(DamageEvent<'_>) -> bool;
@@ -448,6 +452,15 @@ impl Actors {
         Ok(())
     }
 
+    /// Require registry identity and native actor tick in damage events.
+    pub fn require_damage_details(self) -> Result<(), InterfaceUnavailable> {
+        // SAFETY: the published table appends source-aware registration.
+        let table = unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;
+        let _ = DAMAGE_DETAILS.set(table);
+        let _ = COMBAT.set(&table.base);
+        Ok(())
+    }
+
     /// Register after registering the actor kind. Return true when damage was
     /// applied. The mod owns health, immunity and permanent destruction.
     pub fn on_damage(
@@ -460,6 +473,11 @@ impl Actors {
             .set(callback)
             .map_err(|_| RegistrationError::DuplicateId)?;
         // SAFETY: registration and callback are valid for this mod.
+        if let Some(details) = DAMAGE_DETAILS.get() {
+            return RegistrationError::from_code(unsafe {
+                (details.on_damage_details)(registry.reg, dispatch_damage_details)
+            });
+        }
         RegistrationError::from_code(unsafe { (table.on_damage)(registry.reg, dispatch_damage) })
     }
 
@@ -546,28 +564,59 @@ unsafe extern "C" fn dispatch(context: *const abi::NativeEntityContext) -> bool 
 unsafe extern "C" fn dispatch_damage(context: *const abi::NativeEntityDamage) -> bool {
     guard("native entity damage", false, || {
         // SAFETY: the context and all of its handles are borrowed for the callback.
-        let (Some(context), Some(callback)) = (unsafe { context.as_ref() }, DAMAGE.get()) else {
+        let Some(context) = (unsafe { context.as_ref() }) else {
             return false;
         };
-        let (Some(world), Some(actor), Ok(message_id)) = (
-            World::borrowed(context.world),
-            Entity::borrowed(context.entity),
-            std::str::from_utf8(unsafe { context.message_id.bytes() }),
-        ) else {
+        dispatch_damage_event(context, None, None)
+    })
+}
+
+unsafe extern "C" fn dispatch_damage_details(
+    context: *const abi::NativeEntityDamageDetails,
+) -> bool {
+    guard("native entity damage details", false, || {
+        // SAFETY: host borrows the complete extended context for this callback.
+        let Some(context) = (unsafe { context.as_ref() }) else {
             return false;
         };
-        if !context.amount.is_finite() || context.amount <= 0.0 {
+        let Ok(key) = std::str::from_utf8(unsafe { context.registry_key.bytes() }) else {
+            return false;
+        };
+        if key.is_empty() {
             return false;
         }
-        callback(DamageEvent {
-            world,
-            actor,
-            source: Entity::borrowed(context.source),
-            cause: Entity::borrowed(context.cause),
-            // SAFETY: position is either null or borrowed for this callback.
-            position: unsafe { context.position.as_ref() }.map(|position| position.0),
-            amount: context.amount,
-            message_id,
-        })
+        dispatch_damage_event(&context.base, Some(key), Some(context.actor_tick))
+    })
+}
+
+fn dispatch_damage_event(
+    context: &abi::NativeEntityDamage,
+    registry_key: Option<&str>,
+    actor_tick: Option<i32>,
+) -> bool {
+    let Some(callback) = DAMAGE.get() else {
+        return false;
+    };
+    let (Some(world), Some(actor), Ok(message_id)) = (
+        World::borrowed(context.world),
+        Entity::borrowed(context.entity),
+        std::str::from_utf8(unsafe { context.message_id.bytes() }),
+    ) else {
+        return false;
+    };
+    if !context.amount.is_finite() || context.amount <= 0.0 {
+        return false;
+    }
+    callback(DamageEvent {
+        world,
+        actor,
+        source: Entity::borrowed(context.source),
+        cause: Entity::borrowed(context.cause),
+        // SAFETY: position is either null or borrowed for this callback.
+        position: unsafe { context.position.as_ref() }.map(|position| position.0),
+        amount: context.amount,
+        message_id,
+        registry_key,
+        actor_tick,
     })
 }

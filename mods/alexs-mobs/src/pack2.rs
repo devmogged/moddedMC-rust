@@ -212,12 +212,29 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
 }
 
 // The SDK installs one interaction callback per library, not per species.
-fn use_mob(click: &mut UseMob<'_>) -> UseResult {
+pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
     match click.mob.and_then(|mob| mobs::require().ok()?.kind(mob)) {
+        Some(super::bald_eagle::KIND) => super::bald_eagle::interact(click),
+        Some(super::seagull::KIND) => super::seagull::interact(click),
+        Some(super::cachalot_whale::KIND) => super::cachalot_whale::interact(click),
         Some(CROCODILE) => super::crocodile::interact(click),
         Some(CROW) => super::crow::interact(click),
+        Some(super::stradpole::KIND) => super::stradpole::interact(click),
+        Some(super::platypus::KIND) => super::platypus::interact(click),
+        Some(super::tasmanian_devil::KIND) => super::tasmanian_devil::interact(click),
+        Some(super::spectre::KIND) => super::spectre::interact(click),
+        Some(super::shoebill::KIND) => super::shoebill::interact(click),
+        Some(super::mantis_shrimp::KIND) => super::mantis_shrimp::interact(click),
+        Some(super::mungus::KIND) => super::mungus::interact(click),
+        Some(super::alligator_snapping_turtle::KIND) => {
+            super::alligator_snapping_turtle::interact(click)
+        }
         Some(OCTOPUS) => super::mimic_octopus::interact(click),
         Some(super::pack5::KOMODO) => super::pack5::use_pet(click),
+        Some(super::snow_leopard::KIND) => super::snow_leopard::interact(click),
+        Some(super::tiger::KIND) => super::tiger::interact(click),
+        Some(super::tusklin::KIND) => super::tusklin::interact(click),
+        Some(super::froststalker::KIND) => super::froststalker::interact(click),
         Some("alexsmobs:fly" | "alexsmobs:cockroach") => super::insects::interact(click),
         _ => super::pack3::use_mob(click),
     }
@@ -596,6 +613,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 pub fn use_item(context: &mut UseItem<'_>) -> UseResult {
+    if context.item == super::cachalot_echo::ITEM {
+        return super::cachalot_echo::use_item(context);
+    }
     if context.item != DUST {
         return UseResult::Pass;
     }

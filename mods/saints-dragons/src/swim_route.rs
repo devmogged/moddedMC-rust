@@ -23,6 +23,7 @@ use crate::{
 type Point = [f64; 3];
 pub const ESCAPE: u64 = 640;
 pub const SWIM_IDLE: u64 = 641;
+pub const ENTER_WATER: u64 = 646;
 
 #[derive(Default)]
 struct Course {
@@ -37,6 +38,7 @@ struct Course {
     started: u64,
     roam: Option<Point>,
     breach: Option<(Point, u64)>,
+    preference_failed: bool,
 }
 static COURSES: LazyLock<Mutex<HashMap<i32, Course>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -419,6 +421,39 @@ fn owner_position(world: World<'_>, mob: Entity<'_>) -> Option<Point> {
         .flatten()
 }
 
+fn volitans_owner_ashore(
+    world: World<'_>,
+    mob: Entity<'_>,
+    position: Point,
+    distance: f64,
+) -> Option<bool> {
+    if crate::taming::order_name(mob) != "follow" {
+        return None;
+    }
+    let uuid = crate::taming::owner(mob)?;
+    let dimension = world.dimension_id()?;
+    ENTITIES
+        .get()?
+        .with_entity_uuid(world, uuid, |level, owner| {
+            if level.dimension_id() != Some(dimension)
+                || owner.flags() & moddedmc_api::abi::ENTITY_ALIVE == 0
+            {
+                return None;
+            }
+            let anchor = crate::combat_volitans::water::anchor(world, owner.id())?;
+            let grounded = ENTITIES
+                .get()?
+                .with_entity(world, anchor.id, |e| e.view().is_some_and(|v| v.on_ground))?;
+            Some(
+                grounded
+                    && !anchor.wet
+                    && !owner.water_contact().is_some_and(|(wet, _, _)| wet)
+                    && length_squared(offset(anchor.position, position)) > distance * distance,
+            )
+        })
+        .flatten()
+}
+
 /// Non-aquatic adult flyers prioritize a fitted vertical escape from water.
 fn breach_target(world: World<'_>, mob: Entity<'_>, v: EntityView) -> Option<Point> {
     let surface = crate::combat::air::surface_height(world, v.position)?;
@@ -478,14 +513,90 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         .water_contact()
         .map_or_else(|| wet(world, v.position), |(water, _, _)| water);
     let eligible = mobs.passengers(mob).is_empty()
+        && mob.vehicle().is_none()
         && crate::taming::order_name(mob) != "stay"
         && !crate::flight::active(mob.id());
     let fighting = ai.target(mob).is_some();
     let owner = owner_position(world, mob);
+    let volitans = name == "volitans";
+    if key == ENTER_WATER {
+        let dry_owner =
+            crate::taming::order_name(mob) == "follow" && owner.is_some_and(|p| !wet(world, p));
+        let allowed = eligible
+            && !water
+            && !dry_owner
+            && !crate::breed::in_love(mob)
+            && !crate::combat_volitans::sleep_blocked(mob);
+        return match phase {
+            goal_phase::CAN_START => {
+                if !allowed || !v.on_ground {
+                    return false;
+                }
+                let burning = crate::moop::burning(mob);
+                let wounded = fighting && mobs.health(mob).is_some_and(|(hp, max)| hp < max * 0.5);
+                if name == "varasuchus" {
+                    crate::combat_varasuchus::prefers_water(mob, burning, wounded)
+                        && (fighting || crate::ai::random(30) == 0)
+                } else {
+                    crate::combat_volitans::prefers_water(mob, burning, wounded)
+                        && (burning || fighting || crate::ai::random(30) == 0)
+                }
+            }
+            goal_phase::CONTINUE => {
+                allowed
+                    && COURSES
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .get(&mob.id())
+                        .is_none_or(|c| !c.preference_failed)
+            }
+            goal_phase::START => {
+                forget(mob.id());
+                false
+            }
+            goal_phase::STOP => {
+                forget(mob.id());
+                ai.stop(mob);
+                false
+            }
+            goal_phase::TICK => {
+                let mut c = take(mob);
+                c.preference_failed = !c.entry.tick_preference(world, mob, v, tick_count());
+                put(mob, c);
+                false
+            }
+            _ => false,
+        };
+    }
     let leave = if name == "varasuchus" {
-        !fighting
-            && owner
-                .is_some_and(|p| !wet(world, p) && length_squared(offset(p, v.position)) > 100.0)
+        crate::combat_varasuchus::prefers_land(
+            mob,
+            owner.is_some_and(|p| !wet(world, p) && length_squared(offset(p, v.position)) > 100.0),
+        )
+    } else if volitans {
+        if let Some(target) = ai
+            .target(mob)
+            .and_then(|id| crate::combat_volitans::water::anchor(world, id))
+        {
+            !target.wet
+        } else if let Some(ashore) = volitans_owner_ashore(
+            world,
+            mob,
+            v.position,
+            if phase == goal_phase::CONTINUE {
+                12.0
+            } else {
+                20.0
+            },
+        ) {
+            ashore
+        } else {
+            phase == goal_phase::CONTINUE
+                || (phase == goal_phase::CAN_START
+                    && key == ESCAPE
+                    && water
+                    && crate::combat_volitans::prefers_land(mob))
+        }
     } else {
         escape_supported(name)
             && (!fighting || matches!(name, "cindervane" | "raevyx" | "ignivorus"))
@@ -495,7 +606,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         && if key == ESCAPE {
             leave
         } else {
-            name == "varasuchus" && !fighting && !leave
+            (name == "varasuchus" || volitans) && !fighting && (!leave || volitans)
         };
     match phase {
         goal_phase::CAN_START => wanted,
@@ -584,7 +695,11 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     .filter(|&p| crate::taming::order_name(mob) == "follow" && !wet(world, p))
                     .unwrap_or(v.position);
                 find_shore(world, mob, v, &mut c, cell(origin));
-                let speed = if name == "varasuchus" { 0.30 } else { 0.12 };
+                let speed = match name {
+                    "varasuchus" => 0.30,
+                    "volitans" => 0.28,
+                    _ => 0.12,
+                };
                 if let Some((water, land)) = c.shore {
                     let reach = mob
                         .body()
@@ -620,10 +735,21 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     }
                 }
             } else {
-                let follow = owner
-                    .filter(|&p| wet(world, p) && length_squared(offset(p, v.position)) > 256.0);
+                let follow = owner.filter(|&p| {
+                    wet(world, p)
+                        && length_squared(offset(p, v.position))
+                            > if volitans { 400.0 } else { 256.0 }
+                });
                 if let Some(target) = follow {
-                    swim(world, mob, v, &mut c, target, 0.25, 8.0);
+                    swim(
+                        world,
+                        mob,
+                        v,
+                        &mut c,
+                        target,
+                        if volitans { 0.24 } else { 0.25 },
+                        8.0,
+                    );
                 } else {
                     let now = tick_count();
                     if c.roam

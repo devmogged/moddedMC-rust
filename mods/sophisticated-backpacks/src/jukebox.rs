@@ -1,6 +1,7 @@
 //! Persistent jukebox state; behavior is based on the pinned Sophisticated Backpacks and Core release.
 use super::{
-    Context, HOST, STORE_LOCK, Stack, Store, has_bag, read, single_item_id, stack_fields, write,
+    Context, HOST, Owner, STORE_LOCK, Stack, Store, has_bag, inception, read, single_item_id,
+    stack_fields, write,
 };
 use fastnbt::{ByteArray, Value};
 use moddedmc_api::{
@@ -31,7 +32,7 @@ pub(super) enum RepeatMode {
     One,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Control {
     Play,
     Stop,
@@ -45,12 +46,12 @@ pub(super) enum Control {
 impl Control {
     pub fn from_tag(tag: u64) -> Option<Self> {
         Some(match tag {
-            80 => Self::Play,
-            81 => Self::Stop,
-            82 => Self::Next,
-            83 => Self::Previous,
-            84 => Self::Shuffle,
-            85 => Self::Repeat,
+            super::JUKEBOX_PLAY => Self::Play,
+            super::JUKEBOX_STOP => Self::Stop,
+            super::JUKEBOX_NEXT => Self::Next,
+            super::JUKEBOX_PREVIOUS => Self::Previous,
+            super::JUKEBOX_SHUFFLE => Self::Shuffle,
+            super::JUKEBOX_REPEAT => Self::Repeat,
             _ => return None,
         })
     }
@@ -254,9 +255,26 @@ impl Jukebox {
     }
 
     pub fn start(&mut self, seed: u64) -> Option<Song> {
-        self.stop();
-        self.rebuild(false, seed);
-        self.next(false, seed)
+        // A persisted playing flag without a live session is stale. Normal
+        // stopped playback instead uses the queue prepared by disc edits or
+        // a shuffle toggle, rebuilding only when it is empty.
+        if self.playback == Playback::Playing {
+            self.stop();
+        }
+        self.next(true, seed)
+    }
+
+    fn toggle_shuffle(&mut self, seed: u64) {
+        self.shuffle = !self.shuffle;
+        self.rebuild(self.playback == Playback::Playing, seed);
+    }
+
+    fn cycle_repeat(&mut self) {
+        self.repeat = match self.repeat {
+            RepeatMode::Off => RepeatMode::All,
+            RepeatMode::All => RepeatMode::One,
+            RepeatMode::One => RepeatMode::Off,
+        };
     }
 
     fn next(&mut self, wrap: bool, seed: u64) -> Option<Song> {
@@ -278,9 +296,9 @@ impl Jukebox {
     fn previous(&mut self) -> Option<Song> {
         while let Some(index) = self.history.pop() {
             if let Some(song) = self.at(index) {
-                self.pending.retain(|&i| i != index);
                 if let Some(old) = self.active {
-                    self.pending.retain(|&i| i != old);
+                    // Java prepends the current track without removing any
+                    // existing occurrences from a rebuilt playlist.
                     self.pending.insert(0, old);
                 }
                 self.active = Some(index);
@@ -291,11 +309,18 @@ impl Jukebox {
     }
 
     fn finished(&mut self, seed: u64) -> Option<Song> {
-        if self.repeat == RepeatMode::One {
+        let next = if self.repeat == RepeatMode::One {
             self.active.and_then(|i| self.at(i))
         } else {
             self.next(self.repeat == RepeatMode::All, seed)
+        };
+        if next.is_none() {
+            // Natural exhaustion clears the playing flag and active slot;
+            // only an explicit stop clears the previous-track history.
+            self.active = None;
+            self.playback = Playback::Stopped;
         }
+        next
     }
 
     pub fn stop(&mut self) {
@@ -331,7 +356,9 @@ impl Jukebox {
             return None;
         }
         state.discs.resize(capacity, None);
-        if state.pending.len() > capacity
+        // A shuffle toggle rebuilds the queue but retains history. Going
+        // backwards can then prepend up to one full inventory of history.
+        if state.pending.len() > 2 * capacity
             || state.history.len() > capacity
             || state
                 .pending
@@ -383,14 +410,14 @@ impl Jukebox {
             .is_some_and(|i| !super::same_stack(&slots[i], &self.discs[i]))
         {
             self.stop();
-        } else if self.playback == Playback::Playing {
-            for (i, (new, old)) in slots.iter().zip(&self.discs).enumerate() {
-                if new.is_none() {
-                    self.pending.retain(|&slot| slot != i);
-                    self.history.retain(|&slot| slot != i);
-                } else if old.is_none() && !self.pending.contains(&i) {
-                    self.pending.push(i);
-                }
+        }
+        // The source processes inventory changes even while not playing.
+        for (i, (new, old)) in slots.iter().zip(&self.discs).enumerate() {
+            if new.is_none() {
+                self.pending.retain(|&slot| slot != i);
+                self.history.retain(|&slot| slot != i);
+            } else if old.is_none() && !self.pending.contains(&i) {
+                self.pending.push(i);
             }
         }
         self.discs.clone_from_slice(slots);
@@ -398,9 +425,43 @@ impl Jukebox {
     }
 }
 
+/// The physical carrier of a playing upgrade, independent of the menu and
+/// the inventory slot from which it was opened.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct CarriedAnchor {
+    owner: Owner,
+    root: (u64, u8),
+}
+
+impl CarriedAnchor {
+    fn from_context(context: Context) -> Self {
+        Self {
+            owner: context.owner,
+            root: context.root(),
+        }
+    }
+
+    fn storage_present(self, store: &Store, bag: u64) -> bool {
+        let (root, tier) = self.root;
+        store.root_lockout(root, tier).is_none()
+            && store.bags.get(&root).is_some_and(|b| b.tier == tier)
+            && store.group_view(root, tier).is_none()
+            && (root == bag
+                || inception::upgrade_bags(&inception::members(store, root)).any(|id| id == bag))
+    }
+
+    fn carrier_present(self, entity: Entity<'_>) -> bool {
+        let Some(host) = HOST.get() else { return false };
+        self.owner.matches(entity)
+            && entity.flags() & ENTITY_ALIVE != 0
+            && host.mobs.game_mode(entity) != Some(3)
+            && has_bag(entity, self.root.0, self.root.1)
+    }
+}
+
 #[derive(Clone)]
 struct Session {
-    context: Context,
+    anchor: CarriedAnchor,
     song: Song,
     index: usize,
     until: u64,
@@ -410,8 +471,6 @@ type SessionKey = (usize, u64, usize);
 static SESSIONS: LazyLock<Mutex<HashMap<SessionKey, Session>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-// A verified carrier in a different dimension belongs to the same player,
-// even if the native entity ID changed. Keep other owners fenced out.
 fn retired_sessions(
     sessions: &HashMap<SessionKey, Session>,
     key: SessionKey,
@@ -420,7 +479,7 @@ fn retired_sessions(
     let mut retired = Vec::new();
     for (other, session) in sessions {
         if other.0 != key.0 && other.1 == key.1 && other.2 == key.2 {
-            if session.context.owner.uuid != owner_uuid {
+            if session.anchor.owner.uuid != owner_uuid {
                 return None;
             }
             retired.push(*other);
@@ -444,8 +503,8 @@ impl Session {
     fn owner_present(&self, world: World<'_>) -> bool {
         let Some(host) = HOST.get() else { return false };
         host.entities
-            .with_entity(world, self.context.owner.entity, |entity| {
-                carried_anchor(entity, self.context)
+            .with_entity(world, self.anchor.owner.entity, |entity| {
+                self.anchor.carrier_present(entity)
             })
             .unwrap_or(false)
     }
@@ -453,8 +512,8 @@ impl Session {
     fn silence(&self, world: World<'_>) {
         if let Some(host) = HOST.get() {
             host.entities
-                .with_entity(world, self.context.owner.entity, |entity| {
-                    if self.context.owner.matches(entity) {
+                .with_entity(world, self.anchor.owner.entity, |entity| {
+                    if self.anchor.owner.matches(entity) {
                         host.effects
                             .stop_entity_audio(world, entity.id(), &self.song.sound);
                     }
@@ -465,13 +524,13 @@ impl Session {
     fn note(&self, world: World<'_>) {
         if let Some(host) = HOST.get() {
             host.entities
-                .with_entity(world, self.context.owner.entity, |entity| {
-                    if !self.context.owner.matches(entity)
+                .with_entity(world, self.anchor.owner.entity, |entity| {
+                    if !self.anchor.owner.matches(entity)
                         || entity
                             .player_inventory_stack(38)
                             .as_deref()
                             .and_then(super::single_bag)
-                            != Some(self.context.root())
+                            != Some(self.anchor.root)
                     {
                         return;
                     }
@@ -498,22 +557,12 @@ fn note_position(mut position: [f64; 3], yaw: f32) -> [f64; 3] {
     position
 }
 
-// The source ticks inventory backpacks (including the chest slot) by default.
-// A nested backpack uses the containing player's root carrier as its emitter.
-fn carried_anchor(entity: Entity<'_>, context: Context) -> bool {
-    let Some(host) = HOST.get() else { return false };
-    context.owner.matches(entity)
-        && entity.flags() & ENTITY_ALIVE != 0
-        && host.mobs.game_mode(entity) != Some(3)
-        && has_bag(entity, context.root().0, context.root().1)
-}
-
-fn upgrade(store: &mut Store, context: Context) -> Option<&mut Vec<u8>> {
+fn upgrade(store: &mut Store, key: SessionKey) -> Option<&mut Vec<u8>> {
     store
         .bags
-        .get_mut(&context.bag)?
+        .get_mut(&key.1)?
         .upgrades
-        .get_mut(context.jukebox_slot()?)?
+        .get_mut(key.2)?
         .as_mut()
 }
 
@@ -529,17 +578,26 @@ pub(super) fn transport(
     let (Some(slot), Ok(mut sessions)) = (context.jukebox_slot(), SESSIONS.lock()) else {
         return false;
     };
+    // shortcut: placed playback needs a placed menu and a stoppable,
+    // position-anchored record sound in the host. Do not substitute a sound
+    // following the player who happens to open the block.
     let key = (world.id(), context.bag, slot);
-    if !store.valid_context(context) || !carried_anchor(entity, context) {
+    let anchor = CarriedAnchor::from_context(context);
+    if !store.valid_context(context)
+        || !anchor.storage_present(store, context.bag)
+        || !anchor.carrier_present(entity)
+    {
         return false;
     }
-    // The old dimension may no longer be ticking. Once this owner's new
-    // transition succeeds, discard its stale session so it cannot overwrite
-    // the shared record. Native audio tracking expires the departed emitter.
-    let Some(retired) = retired_sessions(&sessions, key, context.owner.uuid) else {
+    // The old dimension may not be ticking. Retire its session only after
+    // a successful transition by the same verified carrier owner.
+    let Some(retired) = retired_sessions(&sessions, key, anchor.owner.uuid) else {
         return false;
     };
-    if !transition(world, context, store, control, now, key, &mut sessions) {
+    if !retired.is_empty() && matches!(control, Control::Next | Control::Previous) {
+        return true;
+    }
+    if !transition(world, anchor, store, control, now, key, &mut sessions) {
         return false;
     }
     for old in retired {
@@ -550,7 +608,7 @@ pub(super) fn transport(
 
 fn transition(
     world: World<'_>,
-    context: Context,
+    anchor: CarriedAnchor,
     store: &mut Store,
     control: Control,
     now: u64,
@@ -559,13 +617,10 @@ fn transition(
 ) -> bool {
     let Some(host) = HOST.get() else { return false };
     let current = sessions.get(&key).cloned();
-    if current
-        .as_ref()
-        .is_some_and(|s| s.context.owner != context.owner)
-    {
+    if current.as_ref().is_some_and(|s| s.anchor != anchor) {
         return false;
     }
-    let Some(raw) = upgrade(store, context) else {
+    let Some(raw) = upgrade(store, key) else {
         return false;
     };
     let previous = raw.clone();
@@ -576,7 +631,7 @@ fn transition(
     if !live && state.playback == Playback::Playing {
         state.stop();
     }
-    let seed = RandomState::new().hash_one((context.bag, now));
+    let seed = RandomState::new().hash_one((key.1, now));
     let (new_song, stop) = match control {
         Control::Play if live => return true,
         Control::Play => {
@@ -589,7 +644,8 @@ fn transition(
             state.stop();
             (None, true)
         }
-        Control::Next | Control::Previous | Control::Finished if !live => return false,
+        Control::Next | Control::Previous if !live => return true,
+        Control::Finished if !live => return false,
         Control::Next => {
             let Some(song) = state.next(true, seed) else {
                 return false;
@@ -604,9 +660,6 @@ fn transition(
         }
         Control::Finished => {
             let song = state.finished(seed);
-            if song.is_none() {
-                state.stop();
-            }
             let stop = song.is_none();
             (song, stop)
         }
@@ -614,21 +667,14 @@ fn transition(
             if state.discs.len() <= 1 {
                 return false;
             }
-            state.shuffle = !state.shuffle;
-            if live {
-                state.rebuild(true, seed);
-            }
+            state.toggle_shuffle(seed);
             (None, false)
         }
         Control::Repeat => {
             if state.discs.len() <= 1 {
                 return false;
             }
-            state.repeat = match state.repeat {
-                RepeatMode::Off => RepeatMode::All,
-                RepeatMode::All => RepeatMode::One,
-                RepeatMode::One => RepeatMode::Off,
-            };
+            state.cycle_repeat();
             (None, false)
         }
     };
@@ -636,7 +682,7 @@ fn transition(
         sessions.iter().any(|(other, s)| {
             *other != key
                 && other.0 == world.id()
-                && s.context.owner == context.owner
+                && s.anchor.owner == anchor.owner
                 && s.song.sound == song.sound
         })
     }) {
@@ -647,7 +693,7 @@ fn transition(
     };
     *raw = replacement;
     if !write(world, store) {
-        if let Some(raw) = upgrade(store, context) {
+        if let Some(raw) = upgrade(store, key) {
             *raw = previous;
         }
         return false;
@@ -655,7 +701,7 @@ fn transition(
     if let Some(song) = new_song {
         if !host.effects.start_entity_audio(
             world,
-            context.owner.entity,
+            anchor.owner.entity,
             &song.sound,
             SOUND_RECORDS,
             2.0,
@@ -663,7 +709,7 @@ fn transition(
             song.ticks,
             false,
         ) {
-            if let Some(raw) = upgrade(store, context) {
+            if let Some(raw) = upgrade(store, key) {
                 *raw = previous;
             }
             write(world, store);
@@ -677,7 +723,7 @@ fn transition(
         sessions.insert(
             key,
             Session {
-                context,
+                anchor,
                 index: state.active.expect("start selects a disc"),
                 until: now.saturating_add(u64::from(song.ticks)),
                 song,
@@ -711,16 +757,16 @@ pub(super) fn tick(world: World<'_>, now: u64) {
     }
     let Some(mut store) = read(world) else { return };
     let keys: Vec<_> = sessions
-        .iter()
-        .filter(|(k, session)| k.0 == world.id() && (now.is_multiple_of(5) || now >= session.until))
-        .map(|(key, _)| *key)
+        .keys()
+        .filter(|k| k.0 == world.id())
+        .copied()
         .collect();
     for key in keys {
         let Some(session) = sessions.get(&key).cloned() else {
             continue;
         };
-        let valid = store.valid_context(session.context) && session.owner_present(world);
-        let state = upgrade(&mut store, session.context).and_then(|raw| Jukebox::load(raw));
+        let valid = session.anchor.storage_present(&store, key.1) && session.owner_present(world);
+        let state = upgrade(&mut store, key).and_then(|raw| Jukebox::load(raw));
         let matches = state.as_ref().is_some_and(|state| session.matches(state));
         if valid && matches && now < session.until {
             session.note(world);
@@ -730,7 +776,7 @@ pub(super) fn tick(world: World<'_>, now: u64) {
             && matches
             && transition(
                 world,
-                session.context,
+                session.anchor,
                 &mut store,
                 Control::Finished,
                 now,
@@ -744,7 +790,7 @@ pub(super) fn tick(world: World<'_>, now: u64) {
         sessions.remove(&key);
         if matches
             && let Some(mut state) = state
-            && let Some(raw) = upgrade(&mut store, session.context)
+            && let Some(raw) = upgrade(&mut store, key)
         {
             state.stop();
             if let Some(replacement) = state.save(raw) {
@@ -758,7 +804,92 @@ pub(super) fn tick(world: World<'_>, now: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::marker;
+    use crate::{Bag, HorizontalFacing, INCEPTION, PlacedCarrier, marker, with_new_identity};
+
+    fn carrier(id: u64) -> Vec<u8> {
+        with_new_identity(&marker("sophisticatedbackpacks:backpack").unwrap(), id).unwrap()
+    }
+
+    fn anchor(root: u64, tier: u8) -> CarriedAnchor {
+        CarriedAnchor {
+            owner: Owner {
+                entity: 11,
+                uuid: [1; 16],
+            },
+            root: (root, tier),
+        }
+    }
+
+    #[test]
+    fn nested_playback_tracks_the_carrier_instead_of_its_old_menu_slot() {
+        let mut store = Store::default();
+        let mut root = Bag::new(2);
+        root.upgrades[0] = marker(INCEPTION);
+        root.items[2] = Some(carrier(2));
+        store.bags.insert(1, root);
+        store.bags.insert(2, Bag::new(0));
+        let anchor = anchor(1, 2);
+        assert!(anchor.storage_present(&store, 2));
+
+        store.bags.get_mut(&1).unwrap().items.swap(2, 5);
+        assert!(anchor.storage_present(&store, 2));
+
+        store.bags.get_mut(&1).unwrap().items[6] = Some(carrier(2));
+        assert!(!anchor.storage_present(&store, 2));
+        store.bags.get_mut(&1).unwrap().items[6] = None;
+        assert!(anchor.storage_present(&store, 2));
+
+        store.bags.get_mut(&1).unwrap().upgrades[0] = None;
+        assert!(!anchor.storage_present(&store, 2));
+        store.bags.get_mut(&1).unwrap().upgrades[0] = marker(INCEPTION);
+        store.bags.get_mut(&1).unwrap().items[5] = None;
+        assert!(!anchor.storage_present(&store, 2));
+    }
+
+    #[test]
+    fn placing_a_carrier_invalidates_its_entity_playback_anchor() {
+        let mut store = Store::default();
+        store.bags.insert(7, Bag::new(0));
+        let anchor = anchor(7, 0);
+        assert!(anchor.storage_present(&store, 7));
+        store.placed.insert(
+            7,
+            PlacedCarrier {
+                dimension: "minecraft:overworld".into(),
+                position: [10, 64, 20],
+                facing: HorizontalFacing::South,
+                waterlogged: false,
+                stack: carrier(7),
+            },
+        );
+        assert!(!anchor.storage_present(&store, 7));
+        store.placed.remove(&7);
+        assert!(anchor.storage_present(&store, 7));
+        store.bags.remove(&7);
+        assert!(!anchor.storage_present(&store, 7));
+    }
+
+    #[test]
+    fn menu_buttons_dispatch_their_own_controls() {
+        for (tag, control) in [
+            (crate::JUKEBOX_PLAY, Control::Play),
+            (crate::JUKEBOX_STOP, Control::Stop),
+            (crate::JUKEBOX_NEXT, Control::Next),
+            (crate::JUKEBOX_PREVIOUS, Control::Previous),
+            (crate::JUKEBOX_SHUFFLE, Control::Shuffle),
+            (crate::JUKEBOX_REPEAT, Control::Repeat),
+        ] {
+            assert_eq!(Control::from_tag(tag), Some(control));
+        }
+        for tag in [
+            crate::linked::LINK,
+            crate::linked::UNLINK,
+            crate::linked::CLEAR,
+            85,
+        ] {
+            assert_eq!(Control::from_tag(tag), None);
+        }
+    }
 
     #[test]
     fn start_selects_first_playable_disc_and_stop_clears_selection() {
@@ -850,21 +981,12 @@ mod tests {
         let (_, mut state) = playlist();
         let track = state.start(0).unwrap();
         let session = Session {
-            context: Context {
-                bag: 7,
-                owner: super::super::Owner {
+            anchor: CarriedAnchor {
+                owner: Owner {
                     entity: 11,
                     uuid: [1; 16],
                 },
-                tier: 0,
-                page: super::super::JUKEBOX_PAGE,
-                menu: 1,
-                slots: 12,
-                inception: false,
-                infinity: 0,
-                admin: false,
-                parent: None,
-                link: None,
+                root: (7, 0),
             },
             song: track,
             index: 0,
@@ -906,14 +1028,23 @@ mod tests {
         assert!(state.finished(42).is_some());
         assert_eq!(state.active, Some(9));
         assert!(state.finished(42).is_none());
-        state.repeat = RepeatMode::All;
+        assert_eq!(state.playback, Playback::Stopped);
+        assert_eq!(state.active, None);
+        state.cycle_repeat();
+        assert_eq!(state.repeat, RepeatMode::All);
+        state.start(42).unwrap();
+        state.next(true, 42).unwrap();
+        state.next(true, 42).unwrap();
         assert!(state.finished(42).is_some());
         assert_eq!(state.active, Some(0));
-        state.repeat = RepeatMode::One;
+        state.cycle_repeat();
+        assert_eq!(state.repeat, RepeatMode::One);
         assert!(state.finished(42).is_some());
         assert_eq!(state.active, Some(0));
         assert!(state.next(true, 42).is_some());
         assert_eq!(state.active, Some(3));
+        state.cycle_repeat();
+        assert_eq!(state.repeat, RepeatMode::Off);
     }
 
     #[test]
@@ -940,6 +1071,70 @@ mod tests {
         assert!(state.finished(42).is_some());
         assert_eq!(state.active, Some(5));
         assert!(state.finished(42).is_none());
+    }
+
+    #[test]
+    fn previous_after_shuffle_toggle_preserves_rebuilt_queue() {
+        let (raw, mut state) = playlist();
+        state.start(42).unwrap();
+        state.next(true, 42).unwrap();
+        assert_eq!(state.active, Some(3));
+        // Turning shuffle off rebuilds in slot order, excluding the active
+        // disc but retaining previously played tracks in history.
+        state.toggle_shuffle(42);
+        assert!(state.shuffle);
+        state.toggle_shuffle(42);
+        assert!(!state.shuffle);
+        state.previous().unwrap();
+        assert_eq!(state.active, Some(0));
+        state = Jukebox::load(&state.save(&raw).unwrap()).unwrap();
+        for index in [3, 0, 9] {
+            state.next(false, 42).unwrap();
+            assert_eq!(state.active, Some(index));
+        }
+        assert!(state.next(false, 42).is_none());
+    }
+
+    #[test]
+    fn rebuilt_playlist_and_full_history_survive_serialization() {
+        let (raw, mut state) = playlist();
+        state.discs.fill(marker("minecraft:music_disc_cat"));
+        state.start(42).unwrap();
+        for _ in 0..12 {
+            state.next(true, 42).unwrap();
+        }
+        state.toggle_shuffle(42);
+        for _ in 0..12 {
+            state.previous().unwrap();
+        }
+        assert_eq!(state.pending.len(), 23);
+        assert_eq!(Jukebox::load(&state.save(&raw).unwrap()), Some(state));
+    }
+
+    #[test]
+    fn stopped_playlist_keeps_disc_additions_and_shuffle_preparation() {
+        let (raw, mut state) = playlist();
+        state.toggle_shuffle(42);
+        let prepared = state.pending.clone();
+        assert_eq!(prepared.len(), 3);
+        let mut slots = state.discs.clone();
+        slots[1] = marker("minecraft:music_disc_stal");
+        assert!(state.replace_discs(&slots));
+        state = Jukebox::load(&state.save(&raw).unwrap()).unwrap();
+        state.start(123).unwrap();
+        assert_eq!(state.active, Some(prepared[0]));
+        for index in [prepared[1], prepared[2], 1] {
+            state.finished(123).unwrap();
+            assert_eq!(state.active, Some(index));
+        }
+        assert!(state.finished(123).is_none());
+        // A natural finish retains history. An explicit stop forgets it.
+        state.start(123).unwrap();
+        state.previous().unwrap();
+        assert_eq!(state.active, Some(prepared[2]));
+        state.stop();
+        state.start(123).unwrap();
+        assert!(state.previous().is_none());
     }
 
     #[test]

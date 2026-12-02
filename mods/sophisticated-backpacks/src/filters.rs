@@ -5,7 +5,6 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 const KEY: &str = "moddedmc:backpack_filter";
-const FUEL_KEY: &str = "moddedmc:backpack_cooking_fuel_filter";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum Primary {
@@ -54,6 +53,13 @@ pub(super) struct Filter {
     pub void_mode: VoidMode,
     #[serde(default, skip_serializing_if = "is_false")]
     pub void_in_gui: bool,
+    #[serde(
+        default,
+        skip_serializing_if = "super::player_upgrades::Feeding::is_default"
+    )]
+    pub feeding: super::player_upgrades::Feeding,
+    #[serde(default, skip_serializing_if = "super::magnet::Pickup::is_default")]
+    pub magnet: super::magnet::Pickup,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -70,8 +76,7 @@ pub(super) enum Kind {
     Deposit,
     Compacting,
     Void,
-    CookingInput,
-    CookingFuel,
+    Feeding,
 }
 
 pub(super) fn kind(raw: &[u8]) -> Option<(Kind, bool, usize)> {
@@ -87,9 +92,7 @@ pub(super) fn kind(raw: &[u8]) -> Option<(Kind, bool, usize)> {
         "deposit_upgrade" => Kind::Deposit,
         "compacting_upgrade" => Kind::Compacting,
         "void_upgrade" => Kind::Void,
-        "auto_smelting_upgrade" | "auto_smoking_upgrade" | "auto_blasting_upgrade" => {
-            return Some((Kind::CookingInput, true, 8));
-        }
+        "feeding_upgrade" => Kind::Feeding,
         _ => return None,
     };
     let slots = match (kind, advanced) {
@@ -99,15 +102,6 @@ pub(super) fn kind(raw: &[u8]) -> Option<(Kind, bool, usize)> {
         (_, true) => 16,
     };
     Some((kind, advanced, slots))
-}
-
-pub(super) fn kind_for(raw: &[u8], fuel: bool) -> Option<(Kind, bool, usize)> {
-    let kind = kind(raw)?;
-    if fuel {
-        (kind.0 == Kind::CookingInput).then_some((Kind::CookingFuel, false, 4))
-    } else {
-        Some(kind)
-    }
 }
 
 pub(super) fn ghost(raw: &[u8]) -> Option<Vec<u8>> {
@@ -121,23 +115,35 @@ pub(super) fn ghost(raw: &[u8]) -> Option<Vec<u8>> {
 }
 
 impl Filter {
-    /// Auto cooking has distinct input and fuel allowlists. Only fuel treats
-    /// an empty allowlist as unrestricted, as in AutoCookingUpgradeWrapper.
-    pub fn cooking_matches(&self, raw: &[u8], fuel: bool, native: &impl Native) -> bool {
-        if fuel && self.allow && self.templates.iter().all(Option::is_none) {
-            return ghost(raw).is_some();
+    pub fn cooking(slots: usize) -> Self {
+        Self {
+            enabled: true,
+            allow: true,
+            storage: false,
+            primary: Primary::Item,
+            durability: false,
+            components: false,
+            any_tag: true,
+            tags: Vec::new(),
+            direction: Direction::Both,
+            templates: vec![None; slots],
+            targets: vec![0; slots],
+            block_pick: false,
+            compact_non_reversible: false,
+            compact_in_gui: false,
+            void_mode: VoidMode::Always,
+            void_in_gui: false,
+            feeding: Default::default(),
+            magnet: Default::default(),
         }
-        self.matches(raw, &[], &super::settings::Settings::default(), native) == Some(true)
+    }
+    pub fn has_saved_settings(raw: &[u8]) -> bool {
+        custom_data(raw).is_some_and(|data| data.contains_key(KEY))
     }
 
     pub fn read(raw: &[u8]) -> Option<Self> {
-        Self::read_for(raw, false)
-    }
-
-    pub fn read_for(raw: &[u8], fuel: bool) -> Option<Self> {
-        let (kind, advanced, slots) = kind_for(raw, fuel)?;
-        let key = if fuel { FUEL_KEY } else { KEY };
-        let mut settings = match custom_data(raw).and_then(|mut data| data.remove(key)) {
+        let (kind, advanced, slots) = kind(raw)?;
+        let mut settings = match custom_data(raw).and_then(|mut data| data.remove(KEY)) {
             Some(Value::ByteArray(bytes)) => {
                 let bytes: Vec<u8> = bytes.iter().map(|b| *b as u8).collect();
                 serde_json::from_slice::<Self>(&bytes).ok()?
@@ -145,10 +151,7 @@ impl Filter {
             Some(_) => return None,
             None => Self {
                 enabled: true,
-                allow: matches!(
-                    kind,
-                    Kind::Refill | Kind::Void | Kind::CookingInput | Kind::CookingFuel
-                ),
+                allow: matches!(kind, Kind::Refill | Kind::Void),
                 storage: false,
                 primary: Primary::Item,
                 durability: false,
@@ -163,6 +166,8 @@ impl Filter {
                 compact_in_gui: false,
                 void_mode: VoidMode::Always,
                 void_in_gui: false,
+                feeding: Default::default(),
+                magnet: Default::default(),
             },
         };
         if settings.templates.len() > slots
@@ -187,24 +192,14 @@ impl Filter {
             settings.targets.fill(0);
             settings.block_pick = false;
         }
-        if matches!(
-            kind,
-            Kind::Compacting | Kind::Void | Kind::CookingInput | Kind::CookingFuel
-        ) {
+        if matches!(kind, Kind::Compacting | Kind::Void | Kind::Feeding) {
             settings.storage = false;
-        }
-        if kind == Kind::CookingFuel {
-            settings.enabled = true;
         }
         Some(settings)
     }
 
     pub fn write(&self, raw: &[u8]) -> Option<Vec<u8>> {
-        self.write_for(raw, false)
-    }
-
-    pub fn write_for(&self, raw: &[u8], fuel: bool) -> Option<Vec<u8>> {
-        kind_for(raw, fuel)?;
+        kind(raw)?;
         let mut fields = stack_fields(raw)?;
         let Value::Compound(components) = fields
             .entry("components".into())
@@ -220,7 +215,7 @@ impl Filter {
             return None;
         };
         custom.insert(
-            if fuel { FUEL_KEY.into() } else { KEY.into() },
+            KEY.into(),
             Value::ByteArray(fastnbt::ByteArray::new(
                 serde_json::to_vec(self)
                     .ok()?
@@ -233,7 +228,7 @@ impl Filter {
         if bytes.len() > moddedmc_api::stacks::MAX_STACK_BYTES {
             return None;
         }
-        Self::read_for(&bytes, fuel)?;
+        Self::read(&bytes)?;
         Some(bytes)
     }
 
@@ -438,6 +433,27 @@ mod tests {
                 .unwrap()
         );
     }
+    #[test]
+    fn magnet_settings_survive_basic_to_advanced_upgrade() {
+        let basic = stack("sophisticatedbackpacks:magnet_upgrade");
+        let mut settings = Filter::read(&basic).unwrap();
+        assert_eq!(settings.templates.len(), 9);
+        settings.magnet.items = false;
+        settings.magnet.xp = false;
+        assert!(settings.set_template(8, Some(&stack("minecraft:diamond"))));
+        let saved = settings.write(&basic).unwrap();
+        assert_eq!(Filter::read(&saved), Some(settings.clone()));
+        let mut fields = stack_fields(&saved).unwrap();
+        fields.insert(
+            "id".into(),
+            Value::String("sophisticatedbackpacks:advanced_magnet_upgrade".into()),
+        );
+        let advanced = Filter::read(&fastnbt::to_bytes(&fields).unwrap()).unwrap();
+        assert_eq!(advanced.templates.len(), 16);
+        assert_eq!(advanced.templates[8], settings.templates[8]);
+        assert_eq!(advanced.magnet, settings.magnet);
+    }
+
     #[test]
     fn mixed_allow_block_precedence_direction_and_tags() {
         let raw = stack("sophisticatedbackpacks:advanced_filter_upgrade");

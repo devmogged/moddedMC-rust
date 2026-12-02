@@ -34,7 +34,7 @@ const BRUSH_WEAR: i32 = 256;
 const BRUSH_COOLDOWN: u64 = 10;
 const SADDLE: &str = "minecraft:saddle";
 const CHEST: &str = "minecraft:chest";
-const FEED_COOLDOWN: u64 = 44;
+pub(crate) const CINDERVANE_FEED_COOLDOWN: u64 = 44;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct MountProfile {
@@ -80,7 +80,6 @@ impl MountProfile {
 
 #[derive(Default)]
 struct InteractionTimers {
-    feed: HashMap<i32, u64>,
     brush: HashMap<i32, u64>,
 }
 
@@ -143,8 +142,8 @@ impl Tamed {
             happiness,
             plucked,
             order,
-            saddle: *saddle == 1,
-            chest: chest && *saddle == 1,
+            saddle: *saddle == 1 || chest,
+            chest,
         })
     }
 
@@ -227,6 +226,16 @@ pub fn order_name(mob: Entity<'_>) -> &'static str {
         Some(Order::Follow) => "follow",
         Some(Order::Sit) => "stay",
         _ => "wander",
+    }
+}
+
+pub(crate) fn clear_cindervane_sit_order(mob: Entity<'_>) {
+    let _guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
+    if let (Some(mut state), Some(mobs)) = (tamed(mob), MOBS.get())
+        && state.order == Order::Sit
+    {
+        state.order = Order::Follow;
+        mobs.set_state(mob, &state.encode());
     }
 }
 
@@ -768,7 +777,13 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     // These Java handlers route crouch-feeding through breeding even for tame babies.
     if matches!(
         mobs.kind(mob),
-        Some("saintsdragons:volitans" | "saintsdragons:nulljaw")
+        Some(
+            "saintsdragons:volitans"
+                | "saintsdragons:nulljaw"
+                | "saintsdragons:ignivorus"
+                | "saintsdragons:raevyx"
+                | crate::CINDERVANE
+        )
     ) && let Some(result) = crate::breed::feed(click, item)
     {
         return result;
@@ -794,20 +809,16 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     if mobs.kind(mob) != Some(crate::CINDERVANE) {
         return mount_interact(click, item);
     }
-    let mut lock = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
-    let fed = &mut lock.get_or_insert_default().feed;
     let state = tamed(mob);
 
     if tags.contains("item", FOOD_TAG, item) {
-        let now = tick_count();
-        fed.retain(|_, until| *until > now);
-        if fed.contains_key(&mob.id()) {
+        if state.is_some() && mobs.game_mode(player) == Some(3) {
+            return UseResult::Pass;
+        }
+        if !crate::baby::start_eating(mob, CINDERVANE_FEED_COOLDOWN) {
             mobs.message(player, "Cindervane is still eating.", true);
             return UseResult::Consume;
         }
-        fed.insert(mob.id(), now + FEED_COOLDOWN);
-        // `add_happiness` takes the timer lock.
-        drop(lock);
         if !click.creative {
             click.stack.shrink(1);
         }
@@ -844,7 +855,6 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
         return UseResult::Success;
     }
 
-    drop(lock);
     mount_interact(click, item)
 }
 
@@ -876,6 +886,22 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
     if !owner && profile.seats == 1 {
         return UseResult::Pass;
     }
+    // Food clicks never cycle commands for these handlers, including refused feeds.
+    if matches!(
+        kind,
+        "saintsdragons:ignivorus" | "saintsdragons:atroxiia" | "saintsdragons:raevyx"
+    ) && TAGS.get().is_some_and(|tags| {
+        tags.contains(
+            "item",
+            &format!(
+                "saintsdragons:foods/{}",
+                kind.trim_start_matches("saintsdragons:")
+            ),
+            item,
+        )
+    }) {
+        return UseResult::Pass;
+    }
     if click.sneaking {
         if !owner
             || !matches!(
@@ -885,10 +911,18 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
                     | "saintsdragons:stegonaut"
                     | "saintsdragons:nulljaw"
                     | "saintsdragons:atroxiia"
+                    | "saintsdragons:volitans"
+                    | "saintsdragons:ignivorus"
+                    | "saintsdragons:raevyx"
             )
             || (!item.is_empty() && kind == "saintsdragons:nulljaw")
         {
             return UseResult::Pass;
+        }
+        if kind == "saintsdragons:raevyx" && crate::roost::sleep_clip(mob.id()).is_some() {
+            let name = crate::binders::saved_name(mob).unwrap_or_else(|| "Raevyx".to_owned());
+            mobs.message(player, &format!("{name} is sleeping."), true);
+            return UseResult::Success;
         }
         let (order, label) = match state.order {
             Order::Follow
@@ -897,12 +931,20 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
                         kind,
                         "saintsdragons:atroxiia"
                             | "saintsdragons:stegonaut"
+                            | "saintsdragons:volitans"
+                            | "saintsdragons:ignivorus"
                             | crate::wild::VARASUCHUS
                     )
                     && mob.view().is_some_and(|v| !v.on_ground)
                     && mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER == 0 =>
             {
                 (Order::Wander, "wandering")
+            }
+            Order::Follow
+                if kind == "saintsdragons:atroxiia"
+                    && mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0 =>
+            {
+                (Order::Sit, "staying")
             }
             Order::Follow => (Order::Sit, "sitting"),
             Order::Sit => (Order::Wander, "wandering"),
@@ -917,8 +959,15 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
         mobs.message(player, &format!("{name} is {label}."), true);
         return UseResult::Success;
     }
-    if crate::eggs::is_juvenile(mob) {
+    if kind == "saintsdragons:atroxiia" && !item.is_empty() {
         return UseResult::Pass;
+    }
+    if crate::eggs::is_juvenile(mob) {
+        return if juvenile_mount_consumes(kind, owner) {
+            UseResult::Consume
+        } else {
+            UseResult::Pass
+        };
     }
     if owner && profile.saddle && !state.saddle {
         let name = crate::binders::saved_name(mob).unwrap_or_else(|| {
@@ -996,6 +1045,9 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
         if kind == crate::CINDERVANE {
             crate::rider_actions::clear_cinder_movement(mob);
         }
+        if kind == "saintsdragons:stegonaut" {
+            crate::combat_stegonaut::clear_sit(mob);
+        }
         if state.order == Order::Sit {
             state.order = Order::Follow;
             mobs.set_state(mob, &state.encode());
@@ -1003,10 +1055,10 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
         crate::roost::wake(
             mob,
             true,
-            if kind == crate::wild::VARASUCHUS {
-                200
-            } else {
-                100
+            match kind {
+                crate::wild::VARASUCHUS => 200,
+                "saintsdragons:stegonaut" => 0,
+                _ => 100,
             },
         );
         ai.stop(mob);
@@ -1014,6 +1066,20 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
         crate::senses::clear_combat_memory(mob.id());
     }
     UseResult::Success
+}
+
+fn juvenile_mount_consumes(kind: &str, owner: bool) -> bool {
+    owner
+        && matches!(
+            kind,
+            "saintsdragons:ignivorus" | "saintsdragons:atroxiia" | "saintsdragons:stegonaut"
+        )
+}
+
+#[test]
+fn stegonaut_juvenile_mount_click_is_handled_only_for_owner() {
+    assert!(juvenile_mount_consumes("saintsdragons:stegonaut", true));
+    assert!(!juvenile_mount_consumes("saintsdragons:stegonaut", false));
 }
 
 /// DragonSaddleInteractionHelper.handle: attach equipment on an owned adult.
@@ -1114,6 +1180,9 @@ fn tame_with_order(world: World<'_>, mob: Entity<'_>, owner: [u8; 16], order: Or
         .kind(mob)
         .and_then(|kind| kind.strip_prefix("saintsdragons:"))
     {
+        if species == "ignivorus" {
+            crate::combat_ignivorus::clear_taming_cooldown(mob);
+        }
         let advancement = format!("tame_{species}");
         crate::advancements::award_uuid(world, owner, &advancement, &advancement);
     }
@@ -1125,8 +1194,13 @@ pub fn feed_particles(world: World<'_>, mob: Entity<'_>, happy: bool) {
 }
 
 pub fn death(world: World<'_>, mob: Entity<'_>) {
+    crate::combat_volitans::select_death_loot(mob);
+    crate::combat_stegonaut::select_death_loot(mob);
     crate::rider_actions::clear_cinder_movement(mob);
     crate::combat_nulljaw::death(world, mob);
+    if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:ignivorus") {
+        crate::combat_ignivorus::death(world, mob);
+    }
     if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some(crate::mossback::KIND)
         && crate::mossback::baby(mob)
         && let Ok(loot) = moddedmc_api::mobs::require_loot()
@@ -1138,7 +1212,7 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
     crate::codex::remove(world, mob);
     crate::flight::forget(mob.id());
     crate::rider_flight::forget(mob.id());
-    crate::swarm::forget(mob.id());
+    crate::swarm::death(mob);
     crate::stun::forget(mob.id());
     crate::breed::forget(mob.id());
     crate::wild::forget(mob.id());
@@ -1158,7 +1232,6 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
     let (chest, cargo) = {
         let mut lock = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(timers) = lock.as_mut() {
-            timers.feed.remove(&mob.id());
             timers.brush.remove(&mob.id());
         }
         let (Some(mobs), Some(mut state)) = (MOBS.get(), tamed(mob).filter(|state| state.saddle))
@@ -1207,7 +1280,15 @@ pub fn ride_or_sit(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if passengers.is_empty() && mobs.kind(mob) == Some(crate::CINDERVANE) {
         crate::rider_actions::clear_cinder_movement(mob);
     }
-    let active = (state.order == Order::Sit
+    let standing_up = passengers.is_empty()
+        && match mobs.kind(mob) {
+            Some(crate::CINDERVANE) => crate::combat::sitting_transition(mob),
+            Some("saintsdragons:volitans") => crate::combat_volitans::sitting_transition(mob),
+            Some(crate::wild::VARASUCHUS) => crate::combat_varasuchus::sitting_transition(mob),
+            Some("saintsdragons:stegonaut") => crate::combat_stegonaut::sitting_transition(mob),
+            _ => false,
+        };
+    let active = ((state.order == Order::Sit || standing_up)
         && !released_in_flight(mob)
         && !crate::breed::wants_mate(world, mob))
         || passengers
@@ -1234,7 +1315,7 @@ pub fn ride_or_sit(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         if mobs.kind(mob) == Some(crate::wild::VARASUCHUS) {
                             crate::combat_varasuchus::ride(world, mob, rider);
                         } else if mobs.kind(mob) == Some("saintsdragons:stegonaut") {
-                            crate::combat_stegonaut::ride(mob, rider);
+                            crate::combat_stegonaut::ride(world, mob, rider);
                         } else if mobs.kind(mob) == Some("saintsdragons:atroxiia") {
                             crate::combat_atroxiia::ride(world, mob, rider);
                         } else {
@@ -1285,6 +1366,30 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     let mut sprint = accelerate || keys & PLAYER_INPUT_SPRINT != 0;
     let mut jump = ascend || keys & PLAYER_INPUT_JUMP != 0;
     let mut ground_speed = None;
+    let mut key_pitch = false;
+    if mobs.kind(mob) == Some(crate::CINDERVANE) {
+        key_pitch = crate::rider_actions::cinder_key_pitch(mob, rider);
+        ground_speed = Some(cindervane_ground_speed(
+            accelerate,
+            happiness(mob).unwrap_or(100),
+        ));
+        if let Some(ai) = MOB_AI.get() {
+            ai.stop(mob);
+            ai.set_target(world, mob, None);
+        }
+    }
+    if mobs.kind(mob) == Some("saintsdragons:raevyx") {
+        key_pitch = crate::combat_raevyx::rider_key_pitch(mob);
+        ground_speed = Some(raevyx_ground_speed(
+            accelerate,
+            view.motion,
+            happiness(mob).unwrap_or(100),
+        ));
+        if let Some(ai) = MOB_AI.get() {
+            ai.stop(mob);
+            ai.set_target(world, mob, None);
+        }
+    }
     if mobs.kind(mob) == Some("saintsdragons:ignivorus") {
         let (locked, ascend, down, accelerate, speed) =
             crate::combat_ignivorus::rider_movement(mob, sprint);
@@ -1297,6 +1402,11 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         jump |= ascend;
         descend = down;
         ground_speed = Some(speed);
+        key_pitch = crate::combat_ignivorus::rider_key_pitch(mob);
+        if let Some(ai) = MOB_AI.get() {
+            ai.stop(mob);
+            ai.set_target(world, mob, None);
+        }
     }
     let flying = mobs
         .kind(mob)
@@ -1310,12 +1420,30 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     );
     if controlled_flight {
         let (strafe, forward, yaw) = mounted_input(kind, true, body.input, view.yaw, look.yaw);
+        let (wet, submerged) = if matches!(
+            kind,
+            crate::CINDERVANE | "saintsdragons:ignivorus" | "saintsdragons:raevyx"
+        ) {
+            mob.water_contact().map_or_else(
+                || {
+                    let wet = crate::swim_route::wet(world, view.position);
+                    (wet, wet)
+                },
+                |(water, submerged, lava)| (water || lava, submerged),
+            )
+        } else {
+            (crate::swim_route::wet(world, view.position), false)
+        };
         let altitude = if !view.on_ground
             && (descend
                 || look.pitch > 30.0
                 || crate::rider_flight::visual_clip(mob.id(), tick_count()) == Some("landing"))
         {
-            crate::multipart::landing_altitude(world, mob, view)
+            if kind == "saintsdragons:ignivorus" {
+                crate::multipart::ignivorus_landing_altitude(world, mob, view)
+            } else {
+                crate::multipart::landing_altitude(world, mob, view)
+            }
         } else {
             f64::INFINITY
         };
@@ -1334,16 +1462,32 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
                 up: jump,
                 down: descend,
                 grounded: view.on_ground,
-                near_terrain: altitude <= 8.0,
+                near_terrain: altitude
+                    <= if kind == "saintsdragons:ignivorus" {
+                        4.0
+                    } else {
+                        8.0
+                    },
                 terrain_altitude: altitude,
                 raw_forward: body.input[2],
                 raw_strafe: body.input[0],
-                wet: matches!(
-                    world
-                        .fluid_id(crate::flight::cell(view.position))
-                        .as_deref(),
-                    Some("minecraft:water" | "minecraft:flowing_water")
-                ),
+                key_pitch,
+                flight_speed: match kind {
+                    "saintsdragons:ignivorus" => Some(
+                        mob.attribute_value("minecraft:flying_speed")
+                            .unwrap_or(0.35),
+                    ),
+                    "saintsdragons:raevyx" => {
+                        Some(mob.attribute_value("minecraft:flying_speed").unwrap_or(0.5))
+                    }
+                    crate::CINDERVANE => Some(
+                        mob.attribute_value("minecraft:flying_speed")
+                            .unwrap_or(0.60),
+                    ),
+                    _ => None,
+                },
+                wet,
+                submerged,
                 launch_clear: jump
                     && mob.body().is_some_and(|body| {
                         crate::flight_route::motion_clear(
@@ -1351,11 +1495,31 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
                             mob,
                             body,
                             view.position,
-                            [0.0, 3.0, 0.0],
+                            [
+                                0.0,
+                                if wet
+                                    && matches!(
+                                        kind,
+                                        crate::CINDERVANE
+                                            | "saintsdragons:ignivorus"
+                                            | "saintsdragons:raevyx"
+                                    )
+                                {
+                                    1.0
+                                } else {
+                                    3.0
+                                },
+                                0.0,
+                            ],
                         )
                     }),
             },
         ) {
+            if kind == "saintsdragons:ignivorus"
+                && crate::rider_flight::visual_clip(mob.id(), tick_count()) == Some("takeoff")
+            {
+                crate::combat_ignivorus::enforce_primary_melee_for_flight(mob);
+            }
             mob.change(&EntityChange {
                 mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW | SET_MOTION,
                 yaw,
@@ -1370,6 +1534,12 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         }
     }
     let air = air && !controlled_flight;
+    if matches!(
+        kind,
+        crate::CINDERVANE | "saintsdragons:ignivorus" | "saintsdragons:raevyx"
+    ) {
+        mob.set_pitch(0.0);
+    }
     let (strafe, forward, yaw) = mounted_input(kind, air, body.input, view.yaw, look.yaw);
     let yaw_rad = f64::from(yaw).to_radians();
     let speed = match (air, sprint) {
@@ -1379,8 +1549,6 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         (true, false) if kind == "saintsdragons:ignivorus" => 0.35 * 3.95,
         (true, true) => 0.60 * 4.0,
         (true, false) => 0.60 * 3.0,
-        (false, true) if kind == "saintsdragons:raevyx" => 0.35,
-        (false, false) if kind == "saintsdragons:raevyx" => 0.20,
         (false, true) => ground_speed.unwrap_or(0.45),
         (false, false) => ground_speed.unwrap_or(0.18),
     };
@@ -1424,6 +1592,15 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
 }
 
 /// DragonRiderControllerHelper.riddenInput and syncYawToRider (0.9.88).
+fn cindervane_ground_speed(accelerating: bool, happiness: u8) -> f64 {
+    (if accelerating { 0.45 } else { 0.18 }) * crate::hunger::speed_multiplier(happiness)
+}
+
+fn raevyx_ground_speed(accelerating: bool, motion: [f64; 3], happiness: u8) -> f64 {
+    let running = accelerating && motion[0] * motion[0] + motion[2] * motion[2] > 0.0001;
+    (if running { 0.35 } else { 0.20 }) * crate::hunger::speed_multiplier(happiness)
+}
+
 fn mounted_input(kind: &str, air: bool, input: [f64; 3], yaw: f32, target: f32) -> (f64, f64, f32) {
     let (strafe, forward, blend) = match (kind, air) {
         (crate::CINDERVANE, true) => (0.3, 0.8, 0.30),
@@ -1527,6 +1704,29 @@ fn ground_follow_tuning(baby: bool, distance_squared: f64) -> (f64, f64, f64) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn cindervane_ground_speed_scales_with_happiness_and_acceleration() {
+        assert!((super::cindervane_ground_speed(false, 100) - 0.18).abs() < 1e-9);
+        assert!((super::cindervane_ground_speed(true, 100) - 0.45).abs() < 1e-9);
+        assert!(
+            (super::cindervane_ground_speed(true, 30) - 0.45 * crate::hunger::speed_multiplier(30))
+                .abs()
+                < 1e-9
+        );
+    }
+    #[test]
+    fn raevyx_ground_speed_requires_motion_and_scales_with_happiness() {
+        assert_eq!(super::raevyx_ground_speed(true, [0.0, 1.0, 0.0], 100), 0.20);
+        assert_eq!(super::raevyx_ground_speed(true, [0.1, 0.0, 0.0], 100), 0.35);
+        assert_eq!(
+            super::raevyx_ground_speed(false, [0.1, 0.0, 0.0], 100),
+            0.20
+        );
+        assert_eq!(
+            super::raevyx_ground_speed(true, [0.1, 0.0, 0.0], 30),
+            0.35 * crate::hunger::speed_multiplier(30)
+        );
+    }
     #[test]
     fn mounted_input_scales_reverse_and_wraps_yaw() {
         let (strafe, forward, yaw) =

@@ -227,6 +227,7 @@ pub mod native_goal_kind {
     pub const RANDOM_SWIMMING: u32 = 9;
     pub const MOVE_TOWARDS_RESTRICTION: u32 = 10;
     pub const ZOMBIE_ATTACK: u32 = 11;
+    pub const LOOK_AT_ENTITY: u32 = 12;
 }
 
 /// Native checks of a loaded candidate, returned by `MobGoalControlV1::target_predicates`.
@@ -246,7 +247,8 @@ pub type TargetChangedCallback = unsafe extern "C" fn(WorldRef, EntityRef, i32, 
 pub struct MobGoalControlV1 {
     pub size: usize,
     /// Add a native goal at priority. Speed applies to melee/wander/leap;
-    /// target_type names the vanilla entity type for ACTIVE_TARGET (empty means any).
+    /// target_type names the vanilla entity type for ACTIVE_TARGET (empty means any)
+    /// or LOOK_AT_ENTITY (required; speed is the look range).
     pub add: unsafe extern "C" fn(EntityRef, u32, u8, f64, Str) -> bool,
     /// Remove matching native registrations; priority -1 matches every priority.
     pub remove: unsafe extern "C" fn(EntityRef, u32, i32) -> usize,
@@ -2807,6 +2809,20 @@ pub struct ArchiveItemTransferV2 {
     ) -> bool,
 }
 
+/// Read-only carrier conflict admission against all saved player identities.
+/// The visitor returns true for a conflicting stack. Any unavailable image
+/// rejects admission. The current transaction's player may be excluded.
+#[repr(C)]
+pub struct ArchiveItemTransferV3 {
+    pub base: ArchiveItemTransferV2,
+    pub foreign_player_clear: unsafe extern "C" fn(
+        WorldRef,
+        i32,
+        *mut std::ffi::c_void,
+        unsafe extern "C" fn(*mut std::ffi::c_void, Str) -> bool,
+    ) -> bool,
+}
+
 /// A physical player inventory slot, with full saved stack NBT on either
 /// side. Empty bytes denote an empty slot. Armor slots 36..=39 require
 /// compare_equipped.
@@ -2853,6 +2869,58 @@ pub struct PlayerItemTransactionV1 {
 }
 
 pub const ATOMIC_GIVE: &str = "moddedmc:atomic_give";
+
+pub const BLOCK_OUTPUT: &str = "moddedmc:block_output";
+
+/// Complete loaded cell preimage and replacement. Empty NBT means no entity.
+#[repr(C)]
+pub struct OutputCellEdit {
+    pub position: Pos,
+    pub state: u32,
+    pub incarnation: u64,
+    pub expected: Str,
+    pub replacement_state: u32,
+    pub replacement: Str,
+}
+
+/// Registered archive participant. Absence is distinct from an empty value.
+#[repr(C)]
+pub struct OutputArchiveEdit {
+    pub key: u64,
+    pub expected_present: bool,
+    pub expected: Str,
+    pub replacement: Str,
+}
+
+#[repr(C)]
+pub struct BlockOutputV1 {
+    pub size: usize,
+    /// Durable cell/optional archive transition with exactly one native item output.
+    pub item: unsafe extern "C" fn(
+        WorldRef,
+        *const OutputCellEdit,
+        *const OutputArchiveEdit,
+        Str,
+    ) -> bool,
+}
+
+pub type ProtectedBreakFn = unsafe extern "C" fn(WorldRef, Pos, u32) -> bool;
+
+#[repr(C)]
+pub struct BlockOutputV1Protected {
+    pub base: BlockOutputV1,
+    /// Reserve all custom cells registered by this mod for journal transitions.
+    pub protect: unsafe extern "C" fn(Reg, ProtectedBreakFn) -> i32,
+}
+
+#[test]
+fn block_output_protected_layout() {
+    assert_eq!(std::mem::offset_of!(BlockOutputV1Protected, base), 0);
+    assert_eq!(
+        std::mem::offset_of!(BlockOutputV1Protected, protect),
+        size_of::<BlockOutputV1>()
+    );
+}
 
 pub const ACTOR_TRANSACTION: &str = "moddedmc:actor_transaction";
 
@@ -3973,6 +4041,23 @@ pub struct NativeEntitiesV1Combat {
     pub on_damage: unsafe extern "C" fn(Reg, NativeEntityDamageFn) -> i32,
 }
 
+/// Source-aware event. The original event remains an unchanged prefix.
+#[repr(C)]
+pub struct NativeEntityDamageDetails {
+    pub base: NativeEntityDamage,
+    pub registry_key: Str,
+    pub actor_tick: i32,
+}
+
+pub type NativeEntityDamageDetailsFn =
+    unsafe extern "C" fn(*const NativeEntityDamageDetails) -> bool;
+
+#[repr(C)]
+pub struct NativeEntitiesV1DamageDetails {
+    pub base: NativeEntitiesV1Combat,
+    pub on_damage_details: unsafe extern "C" fn(Reg, NativeEntityDamageDetailsFn) -> i32,
+}
+
 #[test]
 #[cfg(target_pointer_width = "64")]
 fn native_actor_combat_preserves_original_table_prefix() {
@@ -3993,6 +4078,24 @@ fn native_actor_combat_preserves_original_table_prefix() {
     assert_eq!(offset_of!(NativeEntityDamage, amount), 40);
     assert_eq!(offset_of!(NativeEntityDamage, message_id), 48);
     assert_eq!(size_of::<NativeEntityDamage>(), 64);
+    assert_eq!(offset_of!(NativeEntityDamageDetails, base), 0);
+    assert_eq!(
+        offset_of!(NativeEntityDamageDetails, registry_key),
+        size_of::<NativeEntityDamage>()
+    );
+    assert_eq!(
+        offset_of!(NativeEntityDamageDetails, actor_tick),
+        size_of::<NativeEntityDamage>() + size_of::<Str>()
+    );
+    assert_eq!(offset_of!(NativeEntitiesV1DamageDetails, base), 0);
+    assert_eq!(
+        offset_of!(NativeEntitiesV1DamageDetails, on_damage_details),
+        size_of::<NativeEntitiesV1Combat>()
+    );
+    assert_eq!(
+        size_of::<NativeEntitiesV1DamageDetails>(),
+        size_of::<NativeEntitiesV1Combat>() + size_of::<usize>()
+    );
 }
 
 pub const INVENTORY_MENU: &str = "moddedmc:inventory_menu";

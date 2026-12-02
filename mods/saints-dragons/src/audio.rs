@@ -101,6 +101,17 @@ fn vocal(kind: &str, death: bool) -> Option<(&'static str, f32, f32)> {
 }
 
 pub fn hurt(world: World<'_>, dragon: Entity<'_>, kind: &str) {
+    if kind == "saintsdragons:raevyx" {
+        let now = moddedmc_api::tick_count();
+        let mounted = MOBS.get().is_some_and(|m| !m.passengers(dragon).is_empty());
+        let mut all = AUDIO.lock().unwrap_or_else(PoisonError::into_inner);
+        let state = all.get_or_insert_default().entry(dragon.id()).or_default();
+        if now < state.hurt_until {
+            return;
+        }
+        state.hurt_until = now + raevyx_hurt_cooldown(mounted);
+        state.last = now;
+    }
     let sound = if kind == CINDERVANE {
         Some((
             event("entity.ender_dragon.hurt", "saintsdragons:cindervane_hurt"),
@@ -149,8 +160,20 @@ pub fn hurt(world: World<'_>, dragon: Entity<'_>, kind: &str) {
 }
 
 pub fn eat(world: World<'_>, dragon: Entity<'_>, food: &str) {
+    let name = MOBS
+        .get()
+        .and_then(|mobs| mobs.kind(dragon))
+        .and_then(|kind| kind.strip_prefix("saintsdragons:"));
+    if name == Some("stegonaut") {
+        // The released interaction handler triggers the eat clip and moving sound,
+        // without spawning the food-drop hunting particles.
+        crate::visuals::stegonaut_eat(world, dragon);
+    }
     // DragonHuntAndEatBehaviour.spawnEatingParticles: use the actual food's texture.
-    if let (Some(effects), Some(view), Some(body)) = (EFFECTS.get(), dragon.view(), dragon.body()) {
+    if name != Some("stegonaut")
+        && let (Some(effects), Some(view), Some(body)) =
+            (EFFECTS.get(), dragon.view(), dragon.body())
+    {
         let [x, _, z] = view.position;
         let [min_x, min_y, min_z] = body.min;
         let [max_x, max_y, max_z] = body.max;
@@ -168,10 +191,6 @@ pub fn eat(world: World<'_>, dragon: Entity<'_>, food: &str) {
             None,
         );
     }
-    let name = MOBS
-        .get()
-        .and_then(|mobs| mobs.kind(dragon))
-        .and_then(|kind| kind.strip_prefix("saintsdragons:"));
     if cfg!(feature = "original-assets")
         && let Some(name) = name
         && ambient_profile(name).is_some()
@@ -198,6 +217,9 @@ pub fn death(world: World<'_>, dragon: Entity<'_>) {
     let Some(kind) = MOBS.get().and_then(|mobs| mobs.kind(dragon)) else {
         return;
     };
+    if kind == "saintsdragons:raevyx" && crate::eggs::is_juvenile(dragon) {
+        return;
+    }
     let sound = if kind == CINDERVANE {
         Some((
             event("entity.ender_dragon.death", "saintsdragons:cindervane_die"),
@@ -213,7 +235,16 @@ pub fn death(world: World<'_>, dragon: Entity<'_>) {
             },
         ))
     } else if cfg!(feature = "original-assets") {
-        vocal(kind, true)
+        vocal(kind, true).map(|(id, volume, pitch)| {
+            let pitch = if kind == "saintsdragons:raevyx" {
+                raevyx_death_pitch(random_float())
+            } else if kind == "saintsdragons:varasuchus" {
+                varasuchus_death_pitch(pitch, random_float())
+            } else {
+                pitch
+            };
+            (id, volume, pitch)
+        })
     } else {
         None
     };
@@ -244,7 +275,7 @@ pub fn attack(world: World<'_>, dragon: Entity<'_>, attack: crate::abilities::At
     }
 }
 
-fn play(world: World<'_>, dragon: Entity<'_>, id: &str, volume: f32, pitch: f32) {
+pub(crate) fn play(world: World<'_>, dragon: Entity<'_>, id: &str, volume: f32, pitch: f32) {
     if let (Some(effects), Some(view)) = (EFFECTS.get(), dragon.view()) {
         effects.play_sound(world, view.position, id, SOUND_NEUTRAL, volume, pitch);
     }
@@ -264,13 +295,29 @@ pub fn fire_body_start(world: World<'_>, dragon: Entity<'_>) {
 }
 
 pub fn flex(world: World<'_>, dragon: Entity<'_>) {
+    let Some(pitch) = cindervane_flex_pitch(crate::eggs::is_juvenile(dragon), random_float())
+    else {
+        return;
+    };
     moving(
         world,
         dragon,
         event("entity.ender_dragon.growl", "saintsdragons:cindervane_flex"),
         1.4,
-        0.95,
+        pitch,
     );
+}
+
+fn cindervane_flex_pitch(juvenile: bool, roll: f32) -> Option<f32> {
+    (!juvenile).then_some(0.95 + roll * 0.05)
+}
+
+#[test]
+fn cindervane_flex_pitch_matches_vocal_entry() {
+    for (roll, expected) in [(0.0, 0.95), (0.5, 0.975), (1.0, 1.0)] {
+        assert!((cindervane_flex_pitch(false, roll).unwrap() - expected).abs() < 1e-6);
+        assert_eq!(cindervane_flex_pitch(true, roll), None);
+    }
 }
 
 pub fn tick(world: World<'_>, id: i32, view: EntityView, now: u64) {
@@ -305,6 +352,28 @@ fn random_float() -> f32 {
     crate::ai::random(1 << 24) as f32 / (1 << 24) as f32
 }
 
+fn raevyx_hurt_cooldown(mounted: bool) -> u64 {
+    if mounted { 15 } else { 8 }
+}
+
+fn raevyx_death_pitch(roll: f32) -> f32 {
+    0.95 + (roll - 0.5) * 0.2
+}
+
+fn varasuchus_death_pitch(base: f32, roll: f32) -> f32 {
+    // DieAbility centers the vocal entry's variance around its base pitch.
+    base + (roll - 0.5) * 0.05 * 2.0
+}
+
+#[test]
+fn varasuchus_death_pitch_matches_die_ability() {
+    let (_, volume, base) = vocal("saintsdragons:varasuchus", true).unwrap();
+    assert!((volume - 1.35).abs() < 1e-6);
+    for (roll, expected) in [(0.0, 0.85), (0.5, 0.9), (1.0, 0.95)] {
+        assert!((varasuchus_death_pitch(base, roll) - expected).abs() < 1e-6);
+    }
+}
+
 /// Released SoundProfile and ability playback lifetimes, in ticks.
 fn moving_duration(sound: &str) -> Option<u32> {
     let (species, cue) = sound.strip_prefix("saintsdragons:")?.split_once('_')?;
@@ -318,9 +387,21 @@ fn moving_duration(sound: &str) -> Option<u32> {
         ("stegonaut", "grumble1") => 54,
         ("stegonaut", "grumble2") => 83,
         ("stegonaut", "grumble3") => 60,
+        ("stegonaut", "flex") => 140,
+        ("stegonaut", "bite") => 59,
+        ("stegonaut", "chin_slam") => 51,
+        ("stegonaut", "ground_eating") => 37,
+        ("stegonaut", "ground_eating_cancel") => 22,
+        ("stegonaut", "ground_eating_shoot") => 75,
         ("varasuchus", "grumble1") => 161,
         ("varasuchus", "grumble2") => 136,
         ("varasuchus", "grumble3") => 135,
+        ("varasuchus", "roar") => 140,
+        ("varasuchus", "phase1") => 85,
+        ("varasuchus", "phase2") => 60,
+        ("varasuchus", "phase2_start") => 38,
+        ("varasuchus", "phase2_end") => 17,
+        ("varasuchus", "bucking") => 90,
         ("ignivorus", "grumble1") => 56,
         ("ignivorus", "grumble2") => 61,
         ("ignivorus", "grumble3") => 55,
@@ -332,6 +413,7 @@ fn moving_duration(sound: &str) -> Option<u32> {
         ("nulljaw", "grumble3") => 35,
         ("atroxiia", "grumble1" | "grumble2") => 40,
         ("atroxiia", "grumble3") => 60,
+        ("atroxiia", "flex") => 80,
         ("cindervane", "hurt") => 52,
         ("raevyx" | "ignivorus", "hurt") => 40,
         ("varasuchus", "hurt") => 34,
@@ -349,8 +431,19 @@ fn moving_duration(sound: &str) -> Option<u32> {
         ("cindervane", "landed") => 59,
         ("raevyx", "takeoff") => 56,
         ("raevyx", "landed") => 72,
+        ("raevyx", "dodge") => 35,
+        ("raevyx", "dash") => 56,
         ("ignivorus", "takeoff") => 69,
         ("ignivorus", "landed") => 42,
+        ("ignivorus", "phase2_landed") => 40,
+        ("ignivorus", "bite") => 60,
+        ("ignivorus", "body_slam") => 53,
+        ("ignivorus", "level1_charge") => 54,
+        ("ignivorus", "level2_charge") => 68,
+        ("ignivorus", "level3_charge") => 94,
+        ("ignivorus", "level1_shoots") => 66,
+        ("ignivorus", "level2_shoots") => 76,
+        ("ignivorus", "level3_shoots") => 45,
         ("volitans", "takeoff") => 50,
         ("volitans", "landed") => 32,
         ("cindervane", "bite") => 25,
@@ -360,8 +453,18 @@ fn moving_duration(sound: &str) -> Option<u32> {
         ("cindervane", "fire_body_start") => 45,
         ("cindervane", "flex") => 100,
         ("raevyx", "lightning_beam_start") => 40,
+        ("raevyx", "bite") => 50,
         ("raevyx", "lightning_beam_stop") => 50,
+        ("raevyx", "ground_rend") => 100,
+        ("raevyx", "horngore") => 19,
+        ("raevyx", "roar") => 112,
+        ("raevyx", "excited") => 89,
+        ("raevyx", "summon_storm") => 140,
+        ("raevyx", "summon_storm_air") => 115,
         ("volitans", "breath_start") => 20,
+        ("volitans", "bite") => 30,
+        ("volitans", "claws") => 26,
+        ("volitans", "horn_gore") => 30,
         ("volitans", "breath_end") => 50,
         ("volitans", "enter_burrow") => 60,
         ("volitans", "burrow_exit") => 100,
@@ -388,6 +491,31 @@ pub(crate) fn moving(world: World<'_>, mob: Entity<'_>, sound: &str, volume: f32
         } else if !effects.play_entity_sound(world, mob.id(), sound, SOUND_NEUTRAL, volume, pitch) {
             play(world, mob, sound, volume, pitch);
         }
+    }
+}
+
+fn atroxiia_flex_voice(roll: f32) -> (f32, f32) {
+    (1.4, 0.95 + roll * 0.05)
+}
+
+pub(crate) fn atroxiia_flex(world: World<'_>, mob: Entity<'_>) {
+    if cfg!(feature = "original-assets") {
+        let (volume, pitch) = atroxiia_flex_voice(random_float());
+        moving(world, mob, "saintsdragons:atroxiia_flex", volume, pitch);
+    } else {
+        play(world, mob, "minecraft:entity.ravager.roar", 1.4, 1.0);
+    }
+}
+
+pub(crate) fn stegonaut_flex(world: World<'_>, mob: Entity<'_>) {
+    if crate::eggs::is_juvenile(mob) {
+        return;
+    }
+    if cfg!(feature = "original-assets") {
+        let (volume, pitch) = atroxiia_flex_voice(random_float());
+        moving(world, mob, "saintsdragons:stegonaut_flex", volume, pitch);
+    } else {
+        play(world, mob, "minecraft:entity.ravager.roar", 1.4, 1.0);
     }
 }
 
@@ -479,9 +607,63 @@ fn ambient_gate(name: &str, juvenile: bool, sitting: bool, targeting: bool) -> (
     (pause, mute)
 }
 
+fn pauses_ambient_for_sleep(name: &str) -> bool {
+    matches!(
+        name,
+        "cindervane"
+            | "ignivorus"
+            | "varasuchus"
+            | "volitans"
+            | "atroxiia"
+            | "stegonaut"
+            | "raevyx"
+    )
+}
+
+#[test]
+fn stegonaut_and_raevyx_pause_grumble_timers_during_sleep() {
+    assert!(pauses_ambient_for_sleep("stegonaut"));
+    assert!(pauses_ambient_for_sleep("raevyx"));
+}
+
 fn ambient_pitch(name: &str, base: f32, variance: f32, roll: f32) -> f32 {
     // NulljawSoundProfile alone centers its pitch variance around zero.
     base + if name == "nulljaw" { roll - 0.5 } else { roll } * variance
+}
+
+fn investigation_vocal(name: &str, juvenile: bool, clip: &str) -> bool {
+    matches!(
+        name,
+        "volitans" | "ignivorus" | "atroxiia" | "raevyx" | "varasuchus"
+    ) && !juvenile
+        && clip == "investigating"
+}
+
+#[test]
+fn varasuchus_sound_profile_matches_released_cues() {
+    assert!(investigation_vocal("varasuchus", false, "investigating"));
+    assert!(!investigation_vocal("varasuchus", true, "investigating"));
+    for (cue, duration) in [
+        ("roar", 140),
+        ("phase1", 85),
+        ("phase2", 60),
+        ("phase2_start", 38),
+        ("phase2_end", 17),
+    ] {
+        assert_eq!(
+            moving_duration(&format!("saintsdragons:varasuchus_{cue}")),
+            Some(duration)
+        );
+    }
+}
+
+#[test]
+fn varasuchus_hurt_uses_actual_ability_volume() {
+    // HurtAbility plays at 1.2; the 1.1 vocal entry is not used by it.
+    let (cue, volume, _) = vocal("saintsdragons:varasuchus", false).unwrap();
+    assert_eq!(cue, "saintsdragons:varasuchus_hurt");
+    assert!((volume - 1.2).abs() < 1e-6);
+    assert_eq!(moving_duration(cue), Some(34));
 }
 
 #[derive(Default)]
@@ -490,6 +672,28 @@ struct AudioState {
     last: u64,
     on_ground: Option<bool>,
     swarm_ambient: i32,
+    investigating: bool,
+    varasuchus_sleep_until: u64,
+    hurt_until: u64,
+}
+
+fn cindervane_pauses_vocal(clip: &str, locked: bool) -> bool {
+    locked
+        || matches!(
+            clip,
+            "sit_down" | "sit_up" | "flex" | "takeoff" | "landing" | "landed"
+        )
+}
+
+#[test]
+fn cindervane_ambient_timer_pauses_during_sleep_and_transitions() {
+    assert!(pauses_ambient_for_sleep("cindervane"));
+    for clip in ["sit_down", "sit_up", "flex", "takeoff", "landing", "landed"] {
+        assert!(cindervane_pauses_vocal(clip, false));
+    }
+    assert!(cindervane_pauses_vocal("idle", true));
+    assert!(!cindervane_pauses_vocal("sit", false));
+    assert!(!cindervane_pauses_vocal("glide", false));
 }
 static AUDIO: Mutex<Option<HashMap<i32, AudioState>>> = Mutex::new(None);
 fn forget(id: i32) {
@@ -531,8 +735,7 @@ pub fn tick_clip(
     if profile.is_none() && !swarm && name != "mossback" {
         return;
     }
-    let sleeping =
-        matches!(name, "ignivorus" | "varasuchus") && crate::roost::sleep_clip(mob.id()).is_some();
+    let sleeping = pauses_ambient_for_sleep(name) && crate::roost::sleep_clip(mob.id()).is_some();
     let riding = matches!(name, "cindervane" | "volitans" | "nulljaw")
         && MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty());
     let targeting =
@@ -541,25 +744,62 @@ pub fn tick_clip(
     let (pause_vocal, mute_vocal) = ambient_gate(name, juvenile, sitting, targeting);
     let cindervane_attack = name == "cindervane"
         && (crate::combat::active_attack(mob).is_some() || crate::combat::fire_active(mob));
+    let cindervane_busy = name == "cindervane"
+        && cindervane_pauses_vocal(
+            clip,
+            crate::combat::flexing(mob)
+                || crate::combat::sitting_transition(mob)
+                || crate::rider_flight::landing_locked(mob.id(), now),
+        );
+    let volitans_busy = name == "volitans"
+        && (crate::combat_volitans::sleep_blocked(mob)
+            || crate::combat_volitans::rescue_blocked(mob)
+            || volitans_pauses_vocal(clip));
+    let ignivorus_busy = name == "ignivorus" && crate::combat_ignivorus::pauses_vocal(mob);
+    let atroxiia_busy = name == "atroxiia"
+        && (crate::combat_atroxiia::pauses_vocal(mob)
+            || matches!(clip, "sit_down" | "sit_up" | "hurt"));
+    let (raevyx_locked, raevyx_ability) = if name == "raevyx" {
+        crate::combat_raevyx::ambient_blocks(mob)
+    } else {
+        (false, false)
+    };
+    let (vara_locked, vara_ability) = if name == "varasuchus" {
+        crate::combat_varasuchus::ambient_blocks(mob)
+    } else {
+        (false, false)
+    };
     let tick_vocal = !pause_vocal
         && !sleeping
         && !riding
         && !cindervane_attack
+        && !cindervane_busy
+        && !volitans_busy
+        && !ignivorus_busy
+        && !atroxiia_busy
+        && !raevyx_locked
+        && !(name == "raevyx" && matches!(clip, "sit_down" | "sit_up"))
+        && !vara_locked
+        && !(name == "varasuchus"
+            && matches!(clip, "sit_down" | "sit_up" | "sit_down2" | "sit_up2"))
         && clip != "die"
         && !(matches!(name, "cindervane" | "volitans")
             && matches!(clip, "takeoff" | "landing" | "landed"))
         && !(name == "ignivorus" && matches!(clip, "bulldozing" | "leap"));
-    let (voice, transition, swarm_voice) = {
+    let (voice, transition, swarm_voice, investigate) = {
         let mut all = AUDIO.lock().unwrap_or_else(PoisonError::into_inner);
         let state = all.get_or_insert_default().entry(mob.id()).or_default();
         if state.on_ground.is_some() && state.last == now {
             return;
         }
         let voice = profile.and_then(|p| {
+            if matches!(name, "cindervane" | "varasuchus" | "raevyx") && sleeping {
+                state.varasuchus_sleep_until = now + 10;
+            }
             if state.remaining == 0 {
                 state.remaining = p.delay(true);
             }
-            if !tick_vocal {
+            if !tick_vocal || now < state.varasuchus_sleep_until {
                 return None;
             }
             state.remaining -= 1;
@@ -567,7 +807,7 @@ pub fn tick_clip(
                 return None;
             }
             state.remaining = p.delay(false);
-            if mute_vocal || clip == "hurt" {
+            if mute_vocal || vara_ability || raevyx_ability || clip == "hurt" {
                 return None;
             }
             let i = p.voice(random_float());
@@ -587,8 +827,20 @@ pub fn tick_clip(
         };
         state.on_ground = Some(view.on_ground);
         state.last = now;
-        (voice, transition, swarm_voice)
+        let investigate = investigation_vocal(name, juvenile, clip);
+        let start_investigation = investigate && !state.investigating;
+        state.investigating = investigate;
+        (voice, transition, swarm_voice, start_investigation)
     };
+    if investigate {
+        play(
+            world,
+            mob,
+            &format!("saintsdragons:{name}_investigating"),
+            1.0,
+            1.0,
+        );
+    }
     if swarm_voice && let Some(effects) = EFFECTS.get() {
         // SoundSource.HOSTILE is ordinal 5.
         effects.play_sound(
@@ -624,7 +876,11 @@ pub fn tick_clip(
         if let Some((volume, pitch)) = params
             && !juvenile
         {
-            let suffix = if landed { "landed" } else { "takeoff" };
+            let suffix = if landed {
+                landing_cue(name == "ignivorus" && crate::combat_ignivorus::phase_two(mob))
+            } else {
+                "takeoff"
+            };
             moving(
                 world,
                 mob,
@@ -636,9 +892,135 @@ pub fn tick_clip(
     }
 }
 
+fn landing_cue(phase_two: bool) -> &'static str {
+    if phase_two { "phase2_landed" } else { "landed" }
+}
+
+#[test]
+fn ignivorus_phase_two_landing_sound() {
+    assert_eq!(
+        moving_duration(&format!("saintsdragons:ignivorus_{}", landing_cue(true))),
+        Some(40)
+    );
+    assert_eq!(
+        moving_duration(&format!("saintsdragons:ignivorus_{}", landing_cue(false))),
+        Some(42)
+    );
+}
+
+fn volitans_pauses_vocal(clip: &str) -> bool {
+    matches!(
+        clip,
+        "sit"
+            | "sit_down"
+            | "sit_up"
+            | "fly_idle"
+            | "hover"
+            | "takeoff"
+            | "landing"
+            | "landed"
+            | "breath_start"
+            | "breathing"
+            | "breath_end"
+            | "enter_burrow"
+            | "burrow_idle"
+            | "burrow_move"
+            | "burrow_exit"
+            | "dash_forward"
+            | "dash_backwards"
+            | "dodge_left"
+            | "dodge_right"
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn raevyx_investigation_is_adult_only() {
+        assert!(investigation_vocal("raevyx", false, "investigating"));
+        assert!(!investigation_vocal("raevyx", true, "investigating"));
+        assert!(!investigation_vocal("raevyx", false, "idle"));
+    }
+
+    #[test]
+    fn raevyx_hurt_and_death_use_ability_timing_and_pitch() {
+        assert_eq!(raevyx_hurt_cooldown(false), 8);
+        assert_eq!(raevyx_hurt_cooldown(true), 15);
+        assert_eq!(moving_duration("saintsdragons:raevyx_hurt"), Some(40));
+        assert!((raevyx_death_pitch(0.0) - 0.85).abs() < 1e-6);
+        assert!((raevyx_death_pitch(1.0) - 1.05).abs() < 1e-6);
+    }
+    #[test]
+    fn raevyx_dodge_sound_follows_entity_for_release_duration() {
+        assert_eq!(moving_duration("saintsdragons:raevyx_dodge"), Some(35));
+        assert_eq!(moving_duration("saintsdragons:raevyx_dash"), Some(56));
+    }
+    #[test]
+    fn stegonaut_vocal_profile_matches_release() {
+        let (_, volume, _) = vocal("saintsdragons:stegonaut", false).unwrap();
+        // HurtAbility supplies the actual playback volume, not the unused vocal entry.
+        assert!((volume - 1.2).abs() < 1e-6);
+        assert_eq!(moving_duration("saintsdragons:stegonaut_hurt"), Some(30));
+        assert_eq!(vocal("saintsdragons:stegonaut", true).unwrap().1, 1.2);
+        assert_eq!(moving_duration("saintsdragons:stegonaut_die"), None);
+        let profile = ambient_profile("stegonaut").unwrap();
+        assert_eq!(profile.voices, [(0.6, 1.1, 0.2); 3]);
+        for (i, ticks) in [54, 83, 60].into_iter().enumerate() {
+            assert_eq!(
+                moving_duration(&format!("saintsdragons:stegonaut_grumble{}", i + 1)),
+                Some(ticks)
+            );
+        }
+        assert_eq!(moving_duration("saintsdragons:stegonaut_flex"), Some(140));
+        assert_eq!(moving_duration("saintsdragons:stegonaut_bite"), Some(59));
+        assert_eq!(
+            moving_duration("saintsdragons:stegonaut_chin_slam"),
+            Some(51)
+        );
+        let (volume, pitch) = atroxiia_flex_voice(0.5);
+        assert!((volume - 1.4).abs() < 1e-6);
+        assert!((pitch - 0.975).abs() < 1e-6);
+    }
+    #[test]
+    fn atroxiia_vocal_windows_and_flex_pitch_match_profile() {
+        let p = ambient_profile("atroxiia").unwrap();
+        assert_eq!((p.min, p.max, p.seed), (200, 600, true));
+        assert_eq!(p.voices, [(1.0, 0.95, 0.1); 3]);
+        for (i, duration) in [40, 40, 60].into_iter().enumerate() {
+            assert_eq!(
+                moving_duration(&format!("saintsdragons:atroxiia_grumble{}", i + 1)),
+                Some(duration)
+            );
+        }
+        assert_eq!(moving_duration("saintsdragons:atroxiia_flex"), Some(80));
+        assert_eq!(
+            moving_duration("saintsdragons:atroxiia_investigating"),
+            None
+        );
+        assert_eq!(atroxiia_flex_voice(0.0), (1.4, 0.95));
+        assert_eq!(atroxiia_flex_voice(1.0), (1.4, 1.0));
+        assert!(investigation_vocal("atroxiia", false, "investigating"));
+        assert!(!investigation_vocal("atroxiia", true, "investigating"));
+        assert!(!investigation_vocal("atroxiia", false, "idle"));
+    }
+    #[test]
+    fn ignivorus_vocals_match_release_profile() {
+        let p = ambient_profile("ignivorus").unwrap();
+        assert_eq!((p.min, p.max, p.seed), (180, 520, false));
+        assert_eq!([p.voice(0.33), p.voice(0.34), p.voice(0.67)], [0, 1, 2]);
+        assert_eq!(
+            p.voices,
+            [(1.1, 0.95, 0.08), (1.15, 1.0, 0.08), (1.2, 0.9, 0.08)]
+        );
+        for (i, duration) in [56, 61, 55].into_iter().enumerate() {
+            assert_eq!(
+                moving_duration(&format!("saintsdragons:ignivorus_grumble{}", i + 1)),
+                Some(duration)
+            );
+        }
+        assert!((ambient_pitch("ignivorus", 0.95, 0.08, 0.5) - 0.99).abs() < 0.0001);
+    }
     #[test]
     fn released_moving_durations() {
         assert_eq!(
@@ -646,6 +1028,15 @@ mod tests {
             Some(161)
         );
         assert_eq!(moving_duration("saintsdragons:raevyx_grumble_2"), Some(72));
+        assert_eq!(moving_duration("saintsdragons:raevyx_roar"), Some(112));
+        assert_eq!(
+            moving_duration("saintsdragons:raevyx_summon_storm"),
+            Some(140)
+        );
+        assert_eq!(
+            moving_duration("saintsdragons:raevyx_summon_storm_air"),
+            Some(115)
+        );
         assert_eq!(
             moving_duration("saintsdragons:cindervane_magma_volley"),
             Some(66)
@@ -663,6 +1054,11 @@ mod tests {
             moving_duration("saintsdragons:volitans_poison_ball_ready"),
             Some(25)
         );
+        assert_eq!(moving_duration("saintsdragons:volitans_claws"), Some(26));
+        assert_eq!(
+            moving_duration("saintsdragons:volitans_horn_gore"),
+            Some(30)
+        );
         assert_eq!(
             moving_duration("saintsdragons:volitans_poison_ball_shoot"),
             Some(52)
@@ -678,6 +1074,30 @@ mod tests {
         }
         assert_eq!([p.voice(0.0), p.voice(0.45), p.voice(0.8)], [0, 1, 2]);
         assert!(ambient_profile("moop").is_none());
+    }
+    #[test]
+    fn volitans_vocals_match_release_profile() {
+        let p = ambient_profile("volitans").unwrap();
+        assert_eq!((p.min, p.max, p.seed), (220, 420, false));
+        assert_eq!([p.voice(0.0), p.voice(0.34), p.voice(0.67)], [0, 1, 2]);
+        for (i, duration) in [67, 29, 25].into_iter().enumerate() {
+            assert_eq!(
+                moving_duration(&format!("saintsdragons:volitans_grumble{}", i + 1)),
+                Some(duration)
+            );
+        }
+        assert!((ambient_pitch("volitans", 0.98, 0.08, 0.5) - 1.02).abs() < 0.0001);
+        for clip in [
+            "fly_idle",
+            "takeoff",
+            "landing",
+            "breathing",
+            "burrow_move",
+            "dash_forward",
+        ] {
+            assert!(volitans_pauses_vocal(clip));
+        }
+        assert!(!volitans_pauses_vocal("glide"));
     }
     #[test]
     fn ambient_gates_distinguish_paused_timers_from_muted_vocals() {

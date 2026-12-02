@@ -1,7 +1,7 @@
 //! Volitans aerial combat: pursuit, approach, attack and breath recovery.
 use super::{
-    Attack, Medium, Runtime, Target, aim, clear_line, energy, learning, now, run_action, saved,
-    start,
+    Attack, Medium, Runtime, Target, aim, breath_available, clear_line, learning, now,
+    poison_allowed, run_action, saved, start,
 };
 use crate::{
     combat::air as f,
@@ -29,6 +29,10 @@ pub(super) struct Course {
 }
 
 impl Course {
+    pub(super) fn is_landing(&self) -> bool {
+        self.tactic.is_landing()
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(super) fn plan(
         &mut self,
@@ -43,8 +47,9 @@ impl Course {
     ) -> f::Tactic {
         let s = saved(mob);
         let time = now(world);
-        let ranged =
-            time >= s.major && time >= s.ready[Attack::Breath as usize] && energy(&s, time) >= 0.25;
+        let ranged = time >= s.major
+            && time >= s.ready[Attack::Breath as usize]
+            && breath_available(&s, time, poison_allowed(world, mob, id)) >= 0.25;
         self.tactic.plan(
             world,
             mob,
@@ -157,10 +162,6 @@ impl Course {
         };
         if let Some(mut a) = rt.action.take() {
             let kind = a.kind;
-            let age = tick.saturating_sub(a.start);
-            if kind == Attack::Orb && (!visible || !(8.0..=36.0).contains(&distance)) {
-                a.duration = a.duration.min(age + 8);
-            }
             if run_action(world, mob, rt, &mut a, view, target, gap, Medium::Air) {
                 rt.action = Some(a);
                 if kind == Attack::Breath {
@@ -225,7 +226,7 @@ impl Course {
             && !prey
             && major
             && ready(Attack::Breath)
-            && energy(&s, time) >= 0.25
+            && breath_available(&s, time, poison_allowed(world, mob, id)) >= 0.25
             && tick >= self.retry_breath
             && distance <= BREATH_RANGE + 8.0
         {

@@ -314,6 +314,49 @@ fn ribbon(
 
 /// World-fixed fissure particle, independent of the saved damage actor.
 pub fn fissure_decal(world: World<'_>, at: [f64; 3], yaw: f32, radius: f32, duration: u32) {
+    ground_decal(
+        world,
+        at,
+        yaw,
+        radius,
+        duration,
+        "saintsdragons:textures/particle/shared/ground/ground_crack_fissure.png",
+    );
+}
+
+pub fn ground_crack(world: World<'_>, at: [f64; 3], yaw: f32) {
+    ground_decal(
+        world,
+        [at[0], at[1] + 0.002, at[2]],
+        yaw,
+        7.0,
+        34,
+        "saintsdragons:textures/particle/shared/ground/ground_crack.png",
+    );
+}
+
+pub fn volitans_impact_ground(world: World<'_>, at: [f64; 3], yaw: f32) {
+    ground_crack(world, at, yaw);
+    // shortcut: existing animated flat ribbon displays the impact sprite; exact expanding
+    // scale and opacity require a dedicated companion impact-ring renderer.
+    burst(
+        world,
+        [at[0], at[1] + 0.12, at[2]],
+        6.4,
+        "shared/rings/impact_ring/impact_ring",
+        4,
+        true,
+    );
+}
+
+fn ground_decal(
+    world: World<'_>,
+    at: [f64; 3],
+    yaw: f32,
+    radius: f32,
+    duration: u32,
+    texture: &str,
+) {
     let (Some(displays), Some(dimension)) = (DISPLAYS.get(), world.dimension_id()) else {
         return;
     };
@@ -322,13 +365,7 @@ pub fn fissure_decal(world: World<'_>, at: [f64; 3], yaw: f32, radius: f32, dura
         HashMap::from([(
             "moddedmc:decal".to_owned(),
             Value::Compound(HashMap::from([
-                (
-                    "texture".to_owned(),
-                    Value::String(
-                        "saintsdragons:textures/particle/shared/ground/ground_crack_fissure.png"
-                            .to_owned(),
-                    ),
-                ),
+                ("texture".to_owned(), Value::String(texture.to_owned())),
                 ("yaw".to_owned(), Value::Float(yaw)),
                 ("radius".to_owned(), Value::Float(radius)),
                 ("lifetime".to_owned(), Value::Int(duration as i32)),
@@ -390,8 +427,55 @@ const SMALL_EXPLOSION: &str = "shared/explosions/smaller_fire_explosion/smaller_
 const GROUND_IMPACT: &str = "shared/explosions/fire_ground_impact/fire_ground_impact";
 const CIRCLE: &str = "shared/rings/circle_thinning/circle_thinning";
 
+fn skyfall_ring_stack(age: u32) -> Vec<u8> {
+    stack(
+        ARC,
+        HashMap::from([(
+            "moddedmc:impact".to_owned(),
+            Value::Compound(HashMap::from([
+                ("texture".to_owned(), Value::String("saintsdragons:textures/particle/shared/explosions/sharp_impact/sharp_impact".to_owned())),
+                ("size".to_owned(), Value::Float(80.0)),
+                ("frames".to_owned(), Value::Int(8)),
+                ("ticks_per_frame".to_owned(), Value::Float(2.5)),
+                ("flat".to_owned(), Value::Byte(1)),
+                ("linear_growth".to_owned(), Value::Byte(1)),
+                ("initial_age".to_owned(), Value::Int(age as i32)),
+            ])),
+        )]),
+    )
+}
+
+/// Ground-only expanding Skyfall ring. The saved actor controls its lifetime.
+pub(crate) fn skyfall_ring(world: World<'_>, at: [f64; 3], age: u32) -> Option<i32> {
+    let data = skyfall_ring_stack(age);
+    DISPLAYS
+        .get()?
+        .spawn_item(world, &data, &display(above(at, 0.1), 0.0))
+}
+
 fn above(at: [f64; 3], height: f64) -> [f64; 3] {
     [at[0], at[1] + height, at[2]]
+}
+
+fn fireball_impact_visible(impact: [f64; 3], viewer: [f64; 3]) -> bool {
+    impact
+        .into_iter()
+        .zip(viewer)
+        .map(|(a, b)| (a - b).powi(2))
+        .sum::<f64>()
+        <= 256.0_f64.powi(2)
+}
+
+fn fireball_ember_velocity(random: [f64; 3]) -> [f64; 3] {
+    let angle = random[0] * std::f64::consts::TAU;
+    let rise = 0.1 + random[1] * 0.75;
+    let horizontal = (1.0 - rise * rise).sqrt();
+    let speed = 0.22 + random[2] * 0.28;
+    [
+        angle.cos() * horizontal * speed,
+        rise * speed,
+        angle.sin() * horizontal * speed,
+    ]
 }
 
 /// CindervaneFireballEntity.spawnImpactEffects: two airborne sprites and a
@@ -426,15 +510,46 @@ pub fn cindervane_fireball_impact(world: World<'_>, at: [f64; 3], source: i32) {
             (true, false),
         );
     }
-    if let Some(effects) = crate::EFFECTS.get() {
-        effects.particles(
-            world,
-            "minecraft:flame",
-            above(at, 0.4),
-            [0.12, 0.08, 0.12],
-            0.0,
-            24,
-        );
+    if let (Some(effects), Some(entities)) = (crate::EFFECTS.get(), crate::ENTITIES.get()) {
+        let viewers: Vec<_> = entities
+            .players(world)
+            .into_iter()
+            .filter(|id| {
+                entities
+                    .with_entity(world, *id, |player| {
+                        player
+                            .view()
+                            .is_some_and(|view| fireball_impact_visible(at, view.position))
+                    })
+                    .unwrap_or(false)
+            })
+            .collect();
+        if viewers.is_empty() {
+            return;
+        }
+        let random = || (crate::ai::random(1 << 24) as f64 + 0.5) / f64::from(1 << 24);
+        let gaussian = || (-2.0 * random().ln()).sqrt() * (std::f64::consts::TAU * random()).cos();
+        for _ in 0..24 {
+            let position = [
+                at[0] + 0.12 * gaussian(),
+                at[1] + 0.4 + 0.08 * gaussian(),
+                at[2] + 0.12 * gaussian(),
+            ];
+            let velocity = fireball_ember_velocity(std::array::from_fn(|_| random()));
+            for &viewer in &viewers {
+                // shortcut: use a vanilla ember sprite until moving custom particles are supported.
+                effects.particles_with_options(
+                    world,
+                    "minecraft:small_flame",
+                    position,
+                    velocity,
+                    1.0,
+                    0,
+                    moddedmc_api::effects::ParticleOption::None,
+                    Some(viewer),
+                );
+            }
+        }
     }
 }
 
@@ -550,6 +665,38 @@ pub fn cindervane_crash(world: World<'_>, at: [f64; 3], source: i32) {
             64,
         );
     }
+}
+
+pub(crate) fn magma_pillar_impact(world: World<'_>, at: [f64; 3], scale: f32) {
+    // shortcut: impact displays preserve release frames, timings and placement,
+    // but use the companion's common size/fade curve instead of each Java provider.
+    impact_layer(
+        world,
+        above(at, 0.02),
+        GROUND_IMPACT,
+        8.0,
+        6,
+        0.85,
+        (true, false),
+    );
+    impact_layer(
+        world,
+        above(at, 0.04),
+        GROUND_IMPACT,
+        8.0,
+        6,
+        0.5,
+        (true, true),
+    );
+    impact_layer(
+        world,
+        above(at, 2.0 + f64::from(scale) * 0.35),
+        "shared/explosions/toon_explosion/toon_explosion",
+        9.0,
+        8,
+        0.5,
+        (false, true),
+    );
 }
 
 pub fn ignivorus_impact(world: World<'_>, at: [f64; 3], scale: f32, source: i32) {
@@ -856,6 +1003,41 @@ pub fn tick(world: World<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn fireball_impact_embers_rise_with_release_speed_and_viewer_range() {
+        let velocity = fireball_ember_velocity([0.25, 0.5, 0.5]);
+        assert!(velocity[0].abs() < 1e-9);
+        assert!((velocity[1] - 0.171).abs() < 1e-9);
+        assert!((velocity.into_iter().map(|v| v * v).sum::<f64>().sqrt() - 0.36).abs() < 1e-9);
+        assert!(fireball_impact_visible([0.0; 3], [0.0, 256.0, 0.0]));
+        assert!(!fireball_impact_visible([0.0; 3], [200.0, 200.0, 0.0]));
+    }
+    #[test]
+    fn skyfall_ring_carries_release_dimensions_and_animation_age() {
+        let nbt: HashMap<String, Value> = fastnbt::from_bytes(&skyfall_ring_stack(12)).unwrap();
+        let Value::Compound(components) = &nbt["components"] else {
+            panic!()
+        };
+        let Value::Compound(data) = &components["minecraft:custom_data"] else {
+            panic!()
+        };
+        let Value::Compound(ring) = &data["moddedmc:impact"] else {
+            panic!()
+        };
+        assert_eq!(ring["size"], Value::Float(80.0));
+        assert_eq!(ring["frames"], Value::Int(8));
+        assert_eq!(ring["ticks_per_frame"], Value::Float(2.5));
+        assert_eq!(ring["linear_growth"], Value::Byte(1));
+        assert_eq!(ring["flat"], Value::Byte(1));
+        assert_eq!(ring["initial_age"], Value::Int(12));
+        assert_eq!(
+            ring["texture"],
+            Value::String(
+                "saintsdragons:textures/particle/shared/explosions/sharp_impact/sharp_impact"
+                    .into()
+            )
+        );
+    }
     #[test]
     fn ribbon_carries_texture_frames_and_tint() {
         let style = Ribbon {
