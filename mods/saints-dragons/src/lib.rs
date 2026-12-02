@@ -158,6 +158,7 @@ impl Mod for SaintsDragons {
         content.require_block_material()?;
         content.require_bred_animals()?;
         let _ = CONTENT.set(content);
+        combat_volitans::require_burrow_visuals()?;
         let effects = effects::require()?;
         effects.require_effect_veto()?;
         effects.require_encounter_display()?;
@@ -605,6 +606,7 @@ fn tick(world: content::World<'_>, time: u64, events: &[content::ContentEvent]) 
     taming::cargo::tick_reopen(world);
     flight_route::tick(world, moddedmc_api::tick_count());
     vfx::tick(world);
+    combat_volitans::tick_burrow_visuals(world);
     venom_arrow::sweep(world);
     combat::heat_tick(world);
     ivy::trade_resume_tick(world);

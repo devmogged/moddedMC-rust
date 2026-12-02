@@ -15,6 +15,12 @@ const EGGS: &[(&str, &str, &str, &str)] = &[
         "minecraft:item/cat_spawn_egg",
     ),
     (
+        "alexsmobs:spawn_egg_soul_vulture",
+        super::soul_vulture::KIND,
+        "Soul Vulture Spawn Egg",
+        "minecraft:item/phantom_spawn_egg",
+    ),
+    (
         "alexsmobs:spawn_egg_elephant",
         "alexsmobs:elephant",
         "Elephant Spawn Egg",
@@ -202,7 +208,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let items = items::require().map_err(missing)?;
     let native = mobs::require_spawn_eggs().map_err(missing)?;
     for &(id, kind, display_name, model) in EGGS {
-        let carrier = if super::pack2::owns(kind) || kind == super::snow_leopard::KIND {
+        let carrier = if super::pack2::owns(kind)
+            || matches!(kind, super::snow_leopard::KIND | super::soul_vulture::KIND)
+        {
             model
                 .strip_prefix("minecraft:item/")
                 .map(|path| format!("minecraft:{path}"))
@@ -219,7 +227,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 model,
             },
         )?;
-        if super::pack2::owns(kind) || kind == super::snow_leopard::KIND {
+        if super::pack2::owns(kind)
+            || matches!(kind, super::snow_leopard::KIND | super::soul_vulture::KIND)
+        {
             native.bind(reg, id, kind)?;
         }
     }
@@ -232,7 +242,9 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
     let Some(&(_, kind, _, _)) = EGGS.iter().find(|egg| egg.0 == context.item) else {
         return UseResult::Pass;
     };
-    if super::pack2::owns(kind) || kind == super::snow_leopard::KIND {
+    if super::pack2::owns(kind)
+        || matches!(kind, super::snow_leopard::KIND | super::soul_vulture::KIND)
+    {
         return UseResult::Pass;
     }
     if context.stack.count() == 0 {
