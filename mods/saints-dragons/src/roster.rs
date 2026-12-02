@@ -439,7 +439,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                         goal_control::MOVE | goal_control::LOOK,
                     )),
             )
-            .chain((species.name == "volitans").then_some((
+            .chain(matches!(species.name, "volitans" | "varasuchus").then_some((
                 crate::swim_route::ENTER_WATER,
                 0,
                 goal_control::MOVE | goal_control::LOOK,

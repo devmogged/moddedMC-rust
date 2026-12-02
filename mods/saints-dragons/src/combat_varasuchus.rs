@@ -392,6 +392,14 @@ struct WaterHistory {
     out_of_water: u16,
 }
 impl WaterHistory {
+    fn wants_water(self, burning: bool, wounded_with_target: bool, roll: impl FnOnce() -> u64) -> bool {
+        burning || wounded_with_target || (self.out_of_water > 1000 && roll() < 8)
+    }
+
+    fn wants_land(self, owner_ashore: bool, roll: impl FnOnce() -> u64) -> bool {
+        owner_ashore || (self.in_water > 1200 && roll() < 8)
+    }
+
     fn tick(&mut self, wet: bool) {
         if wet {
             self.swim_ticks = (self.swim_ticks + 1).min(200);
@@ -403,6 +411,30 @@ impl WaterHistory {
             self.in_water = 0;
         }
     }
+}
+
+pub(crate) fn prefers_water(mob: Entity<'_>, burning: bool, wounded_with_target: bool) -> bool {
+    snapshot(mob).water_history.wants_water(burning, wounded_with_target, || crate::ai::random(100))
+}
+
+pub(crate) fn prefers_land(mob: Entity<'_>, owner_ashore: bool) -> bool {
+    snapshot(mob).water_history.wants_land(owner_ashore, || crate::ai::random(100))
+}
+
+#[test]
+fn water_preferences_match_strict_java_thresholds() {
+    let mut history = WaterHistory { out_of_water: 1000, in_water: 1200, ..WaterHistory::default() };
+    assert!(!history.wants_water(false, false, || 0));
+    assert!(history.wants_water(true, false, || 99));
+    assert!(history.wants_water(false, true, || 99));
+    history.out_of_water += 1;
+    assert!(history.wants_water(false, false, || 7));
+    assert!(!history.wants_water(false, false, || 8));
+    assert!(!history.wants_land(false, || 0));
+    assert!(history.wants_land(true, || 99));
+    history.in_water += 1;
+    assert!(history.wants_land(false, || 7));
+    assert!(!history.wants_land(false, || 8));
 }
 #[derive(Clone, Copy, Default)]
 struct GroundJump {
