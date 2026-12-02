@@ -209,7 +209,7 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     if hearty && !(matches!(species, "stegonaut" | "volitans" | "ignivorus") && tamed) {
         mob.add_effect("minecraft:regeneration", 200, 1, false, true);
     }
-    if !(matches!(species, "volitans" | "ignivorus") && tamed) {
+    if !(species == "ignivorus" && tamed) {
         crate::hunger::feed(mob, hearty);
     }
     if let Some((chance, _)) = wild {

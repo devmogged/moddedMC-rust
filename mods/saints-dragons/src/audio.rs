@@ -501,6 +501,7 @@ struct AudioState {
     last: u64,
     on_ground: Option<bool>,
     swarm_ambient: i32,
+    investigating: bool,
 }
 static AUDIO: Mutex<Option<HashMap<i32, AudioState>>> = Mutex::new(None);
 fn forget(id: i32) {
@@ -542,8 +543,8 @@ pub fn tick_clip(
     if profile.is_none() && !swarm && name != "mossback" {
         return;
     }
-    let sleeping =
-        matches!(name, "ignivorus" | "varasuchus") && crate::roost::sleep_clip(mob.id()).is_some();
+    let sleeping = matches!(name, "ignivorus" | "varasuchus" | "volitans")
+        && crate::roost::sleep_clip(mob.id()).is_some();
     let riding = matches!(name, "cindervane" | "volitans" | "nulljaw")
         && MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty());
     let targeting =
@@ -552,15 +553,20 @@ pub fn tick_clip(
     let (pause_vocal, mute_vocal) = ambient_gate(name, juvenile, sitting, targeting);
     let cindervane_attack = name == "cindervane"
         && (crate::combat::active_attack(mob).is_some() || crate::combat::fire_active(mob));
+    let volitans_busy = name == "volitans"
+        && (crate::combat_volitans::sleep_blocked(mob)
+            || crate::combat_volitans::rescue_blocked(mob)
+            || volitans_pauses_vocal(clip));
     let tick_vocal = !pause_vocal
         && !sleeping
         && !riding
         && !cindervane_attack
+        && !volitans_busy
         && clip != "die"
         && !(matches!(name, "cindervane" | "volitans")
             && matches!(clip, "takeoff" | "landing" | "landed"))
         && !(name == "ignivorus" && matches!(clip, "bulldozing" | "leap"));
-    let (voice, transition, swarm_voice) = {
+    let (voice, transition, swarm_voice, investigate) = {
         let mut all = AUDIO.lock().unwrap_or_else(PoisonError::into_inner);
         let state = all.get_or_insert_default().entry(mob.id()).or_default();
         if state.on_ground.is_some() && state.last == now {
@@ -598,8 +604,14 @@ pub fn tick_clip(
         };
         state.on_ground = Some(view.on_ground);
         state.last = now;
-        (voice, transition, swarm_voice)
+        let investigate = name == "volitans" && !juvenile && clip == "investigating";
+        let start_investigation = investigate && !state.investigating;
+        state.investigating = investigate;
+        (voice, transition, swarm_voice, start_investigation)
     };
+    if investigate {
+        play(world, mob, "saintsdragons:volitans_investigating", 1.0, 1.0);
+    }
     if swarm_voice && let Some(effects) = EFFECTS.get() {
         // SoundSource.HOSTILE is ordinal 5.
         effects.play_sound(
@@ -645,6 +657,31 @@ pub fn tick_clip(
             );
         }
     }
+}
+
+fn volitans_pauses_vocal(clip: &str) -> bool {
+    matches!(
+        clip,
+        "sit"
+            | "sit_down"
+            | "sit_up"
+            | "fly_idle"
+            | "hover"
+            | "takeoff"
+            | "landing"
+            | "landed"
+            | "breath_start"
+            | "breathing"
+            | "breath_end"
+            | "enter_burrow"
+            | "burrow_idle"
+            | "burrow_move"
+            | "burrow_exit"
+            | "dash_forward"
+            | "dash_backwards"
+            | "dodge_left"
+            | "dodge_right"
+    )
 }
 
 #[cfg(test)]
@@ -694,6 +731,30 @@ mod tests {
         }
         assert_eq!([p.voice(0.0), p.voice(0.45), p.voice(0.8)], [0, 1, 2]);
         assert!(ambient_profile("moop").is_none());
+    }
+    #[test]
+    fn volitans_vocals_match_release_profile() {
+        let p = ambient_profile("volitans").unwrap();
+        assert_eq!((p.min, p.max, p.seed), (220, 420, false));
+        assert_eq!([p.voice(0.0), p.voice(0.34), p.voice(0.67)], [0, 1, 2]);
+        for (i, duration) in [67, 29, 25].into_iter().enumerate() {
+            assert_eq!(
+                moving_duration(&format!("saintsdragons:volitans_grumble{}", i + 1)),
+                Some(duration)
+            );
+        }
+        assert!((ambient_pitch("volitans", 0.98, 0.08, 0.5) - 1.02).abs() < 0.0001);
+        for clip in [
+            "fly_idle",
+            "takeoff",
+            "landing",
+            "breathing",
+            "burrow_move",
+            "dash_forward",
+        ] {
+            assert!(volitans_pauses_vocal(clip));
+        }
+        assert!(!volitans_pauses_vocal("glide"));
     }
     #[test]
     fn ambient_gates_distinguish_paused_timers_from_muted_vocals() {

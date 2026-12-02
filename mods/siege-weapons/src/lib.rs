@@ -76,6 +76,7 @@ struct Apis {
     saved: SavedData,
     stacks: ItemStacks,
     cart_menus: Managed,
+    table_transactions: moddedmc_api::player_transactions::Transactions,
 }
 
 #[derive(Clone, Copy)]
@@ -175,6 +176,7 @@ impl Mod for SiegeWeapons {
             saved,
             stacks: stacks::require()?,
             cart_menus: inventory_menu::require_managed()?,
+            table_transactions: moddedmc_api::player_transactions::require()?,
         });
         Ok(())
     }
@@ -2279,13 +2281,7 @@ mod tests {
 
         let registered = [
             SIEGE_TABLE,
-            CATAPULT_ITEM,
-            BALLISTA_ITEM,
             COBBLE_SHOT,
-            COBBLE_CLUSTER,
-            FIRE_POT,
-            EXPLOSION_POT,
-            BALLISTA_BOLT,
             REPAIR_KIT,
             TRANSPORT_CART_ITEM,
             SMALL_HORSE_CART_ITEM,
@@ -2300,7 +2296,7 @@ mod tests {
             .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
             .collect::<Vec<_>>();
         files.sort();
-        assert_eq!(files.len(), 11);
+        assert_eq!(files.len(), 5);
         for path in files {
             let recipe: serde_json::Value =
                 serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
