@@ -652,6 +652,24 @@ fn sound(world: World<'_>, mob: Entity<'_>, event: &str, volume: f32) {
                     crate::audio::moving(world, mob, &id, volume, pitch);
                     return;
                 }
+                "roar" | "roar_air_water" | "slamming" => {
+                    let duration = match event {
+                        "roar" => 100,
+                        "roar_air_water" => 60,
+                        _ => 90,
+                    };
+                    e.start_entity_audio(
+                        world,
+                        mob.id(),
+                        &id,
+                        SOUND_NEUTRAL,
+                        volume,
+                        1.0,
+                        duration,
+                        false,
+                    );
+                    return;
+                }
                 "bite" | "horn_gore" | "poison_ball_ready" | "poison_ball_shoot" => {
                     crate::audio::moving(world, mob, &id, volume, 1.0);
                     return;
@@ -1009,7 +1027,7 @@ fn start(
             } else {
                 "roar_air_water"
             },
-            2.0,
+            1.6,
         ),
         Attack::Burrow => (
             BURROW_STARTUP + BURROW_ACTIVE_MAX,
@@ -1598,6 +1616,9 @@ fn run_action(
             let ground = a.medium == Medium::Ground;
             let begin = if ground { 23 } else { 0 };
             let end = if ground { 63 } else { 33 };
+            if ground && age == 0 {
+                block_orb_takeoff(&mut rt.rider, tick_count(), 74);
+            }
             if ground
                 && age == begin
                 && let Some(effects) = crate::EFFECTS.get()
@@ -1605,6 +1626,8 @@ fn run_action(
                 effects.screen_shake(world, mob.id(), 20.0, 0.85, 40, 0.0);
             }
             if (begin..end).contains(&age) {
+                let (damage, duration, amplifier) = roar_stats(ground);
+                let poison_active = !venom_neutralized(mob);
                 for_near(
                     world,
                     mob,
@@ -1612,14 +1635,16 @@ fn run_action(
                     if ground { 20.0 } else { 12.0 },
                     true,
                     |t| {
-                        let poison_active = !venom_neutralized(mob);
-                        if (!poison_active || !poison_immune(t)) && a.hit.insert(t.id()) {
-                            hit(world, mob, t, if ground { 10.0 } else { 7.0 });
-                            if poison_active {
+                        if t.is_attackable() == Some(true)
+                            && (!poison_active || duration == 0 || !poison_immune(t))
+                            && a.hit.insert(t.id())
+                        {
+                            hit(world, mob, t, damage);
+                            if poison_active && duration > 0 && amplifier >= 0 {
                                 t.add_effect(
                                     "minecraft:poison",
-                                    if ground { 1200 } else { 200 },
-                                    if ground { 2 } else { 1 },
+                                    duration,
+                                    amplifier as u8,
                                     false,
                                     true,
                                 );
@@ -1628,30 +1653,14 @@ fn run_action(
                         }
                     },
                 );
-                let start = if ground { 23 } else { 5 };
-                if age >= start && (age - start).is_multiple_of(6) {
-                    let pulse = (age - start) / 6;
-                    spine_ring(
-                        rt,
-                        mob,
-                        v,
-                        if ground { 10 } else { 5 },
-                        pulse,
-                        if ground { 1.2 } else { 1.05 },
-                        0.22,
-                        1.0,
-                    );
-                    spine_ring(
-                        rt,
-                        mob,
-                        v,
-                        if ground { 8 } else { 4 },
-                        pulse,
-                        if ground { 1.45 } else { 1.25 },
-                        0.05,
-                        0.85,
-                    );
+                if let Some(pulse) = roar_spine_pulse(ground, age) {
+                    for ring in roar_rings(ground, pulse) {
+                        spine_ring(rt, mob, v, ring);
+                    }
                 }
+            }
+            if ground && age >= a.duration {
+                block_orb_takeoff(&mut rt.rider, tick_count(), 10);
             }
         }
         Attack::Burrow => {
@@ -2032,9 +2041,16 @@ fn start_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, kind: Attack
             1.6,
         ),
         Attack::Burrow => (BURROW_STARTUP + BURROW_ACTIVE_MAX, "enter_burrow", 2.0),
-        Attack::Ultimate => (12025, "slamming", 1.6),
+        Attack::Ultimate => (12045, "slamming", 1.6),
         Attack::Flex => (65, "roar", 1.6),
     };
+    if kind == Attack::Roar && m == Medium::Ground {
+        block_orb_takeoff(&mut rt.rider, tick_count(), 74);
+    } else if kind == Attack::Ultimate {
+        rt.rider.ascend = false;
+        rt.rider.descend = false;
+        motion(mob, [v.motion[0] * 0.78, 0.0, v.motion[2] * 0.78]);
+    }
     s.last = kind.name().into();
     if kind == Attack::Flex {
         s.rider_ready[kind as usize] = time + rider_cooldown(kind);
@@ -2084,9 +2100,17 @@ fn finish_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime) {
                 rt.rider.descend = false;
                 16
             }
-            Attack::Roar if a.medium == Medium::Ground => 10,
+            Attack::Roar if a.medium == Medium::Ground => {
+                rt.rider.ascend = false;
+                rt.rider.descend = false;
+                10
+            }
             Attack::Burrow if a.exit.is_none() => 8 + BURROW_TAKEOFF_BUFFER,
-            Attack::Ultimate => 8,
+            Attack::Ultimate => {
+                rt.rider.ascend = false;
+                rt.rider.descend = false;
+                0
+            }
             _ => 0,
         };
         rt.rider.takeoff_block = rt.rider.takeoff_block.max(tick_count() + block);
@@ -2319,45 +2343,43 @@ fn run_rider_action(
             }
             if age < 25 {
                 motion(mob, [v.motion[0] * 0.78, 0.0, v.motion[2] * 0.78]);
+            } else if age >= 12025 {
+                a.exit = Some((tick_count(), false));
             } else if v.on_ground {
                 a.exit = Some((tick_count(), false));
+                block_orb_takeoff(&mut rt.rider, tick_count(), 28);
                 motion(mob, [0.0; 3]);
                 sound(world, mob, "slammed", 1.9);
                 if let Some(effects) = crate::EFFECTS.get() {
                     effects.screen_shake(world, mob.id(), 20.0, 1.2, 12, 0.0);
                 }
-                particle(world, "minecraft:cloud", v.position, 3.0, 120);
+                let ground = [
+                    v.position[0],
+                    mob.body().map_or(v.position[1], |b| b.min[1]),
+                    v.position[2],
+                ];
+                crate::vfx::volitans_impact_ground(world, ground, v.yaw);
                 for_near(world, mob, v.position, 20.0, true, |t| {
                     let poison_active = !venom_neutralized(mob);
-                    if !poison_active || !poison_immune(t) {
+                    if t.is_attackable() == Some(true) && (!poison_active || !poison_immune(t)) {
                         hit(world, mob, t, 24.0);
                         if poison_active {
                             t.add_effect("minecraft:poison", 600, 1, false, true);
                         }
                         stun(t, 40);
                         if let Some(tv) = t.view() {
-                            let d = unit(offset(tv.position, v.position));
-                            motion(t, add(tv.motion, [d[0], 0.45, d[2]]));
+                            motion(
+                                t,
+                                add(tv.motion, slam_push(offset(tv.position, v.position))),
+                            );
                         }
                     }
                 });
                 for wave in 0..3 {
-                    spine_ring(
-                        rt,
-                        mob,
-                        v,
-                        10 + wave * 2,
-                        u64::from(wave),
-                        1.2 + f64::from(wave) * 0.25,
-                        0.14 + f64::from(wave) * 0.07,
-                        1.0 + f64::from(wave) * 0.35,
-                    );
+                    spine_ring(rt, mob, v, impact_ring(wave));
                 }
             } else {
-                motion(
-                    mob,
-                    [v.motion[0], -2.5 - 0.15 * (age - 25) as f64, v.motion[2]],
-                );
+                motion(mob, slam_motion(v.motion, age));
             }
         }
         Attack::Flex => {}
@@ -2529,29 +2551,140 @@ fn for_near(
         }
     }
 }
-#[allow(clippy::too_many_arguments)]
-fn spine_ring(
-    rt: &mut Runtime,
-    mob: Entity<'_>,
-    v: EntityView,
+fn roar_stats(ground: bool) -> (f32, i32, i32) {
+    let (key, duration_key, level_key, damage, duration, level) = if ground {
+        (
+            "roar_ground",
+            "roar_ground_poison_duration_ticks",
+            "roar_ground_poison_level",
+            10.0,
+            1200.0,
+            3.0,
+        )
+    } else {
+        (
+            "roar_air_water",
+            "roar_air_water_poison_duration_ticks",
+            "roar_air_water_poison_level",
+            7.0,
+            200.0,
+            2.0,
+        )
+    };
+    (
+        crate::dragon_config::damage("volitans", key, damage),
+        crate::dragon_config::extra("volitans", duration_key, duration)
+            .round()
+            .max(0.0) as i32,
+        crate::dragon_config::extra("volitans", level_key, level)
+            .floor()
+            .clamp(0.0, 4.0) as i32
+            - 1,
+    )
+}
+
+fn roar_spine_pulse(ground: bool, age: u64) -> Option<u64> {
+    let (start, end) = if ground { (23, 63) } else { (5, 33) };
+    ((start..end).contains(&age) && (age - start).is_multiple_of(6)).then(|| (age - start) / 6)
+}
+
+#[derive(Clone, Copy)]
+struct SpineRing {
     count: u32,
-    pulse: u64,
+    angle: f64,
     speed: f64,
-    y: f64,
+    vertical: f64,
+    width_factor: f64,
+    min_radius: f64,
     scale: f64,
-) {
+    jitter: f64,
+    speed_jitter: f64,
+}
+
+fn roar_rings(ground: bool, pulse: u64) -> [SpineRing; 2] {
+    let angle = if pulse.is_multiple_of(2) {
+        0.0
+    } else {
+        std::f64::consts::PI / 12.0
+    };
+    let outer = SpineRing {
+        count: if ground { 10 } else { 5 },
+        angle,
+        speed: if ground { 1.20 } else { 1.05 },
+        vertical: if ground { 0.22 } else { 0.18 },
+        width_factor: if ground { 0.65 } else { 0.58 },
+        min_radius: if ground { 1.25 } else { 1.1 },
+        scale: 1.0,
+        jitter: 0.08,
+        speed_jitter: 0.16,
+    };
+    [
+        outer,
+        SpineRing {
+            count: if ground { 8 } else { 4 },
+            angle: angle + std::f64::consts::PI / 8.0,
+            speed: if ground { 1.45 } else { 1.25 },
+            vertical: if ground { 0.05 } else { 0.04 },
+            scale: if ground { 0.85 } else { 0.82 },
+            ..outer
+        },
+    ]
+}
+
+fn impact_ring(wave: u32) -> SpineRing {
+    let n = f64::from(wave);
+    SpineRing {
+        count: 10 + wave * 2,
+        angle: std::f64::consts::PI / 10.0 * n,
+        speed: 1.2 + n * 0.25,
+        vertical: 0.14 + n * 0.07,
+        width_factor: 0.65,
+        min_radius: 1.25,
+        scale: 1.0 + n * 0.35,
+        jitter: 0.10,
+        speed_jitter: 0.18,
+    }
+}
+
+fn slam_motion(current: [f64; 3], age: u64) -> [f64; 3] {
+    let damping = if age == 25 { 0.78 } else { 1.0 };
+    [
+        current[0] * damping,
+        -2.5 - 0.15 * (age.saturating_sub(25) + 1) as f64,
+        current[2] * damping,
+    ]
+}
+
+fn slam_push(delta: [f64; 3]) -> [f64; 3] {
+    let direction = if length_squared(delta) < 1e-4 {
+        [0.0, 0.0, 1.0]
+    } else {
+        unit(delta)
+    };
+    [direction[0], 0.45, direction[2]]
+}
+
+fn spine_ring(rt: &mut Runtime, mob: Entity<'_>, v: EntityView, ring: SpineRing) {
     let (width, height) = mob
         .body()
         .map_or((2.0, 2.0), |b| (b.max[0] - b.min[0], b.max[1] - b.min[1]));
-    let r = (width * 0.65).max(1.25) * scale;
+    let r = (width * ring.width_factor).max(ring.min_radius) * ring.scale;
     let p = add(v.position, [0.0, height * 0.55, 0.0]);
-    for i in 0..count {
-        let angle = std::f64::consts::TAU * f64::from(i) / f64::from(count) + pulse as f64 * 0.22;
+    let jitter = || crate::ai::random(1 << 24) as f64 / f64::from(1 << 24) - 0.5;
+    for i in 0..ring.count {
+        let angle = ring.angle + std::f64::consts::TAU * f64::from(i) / f64::from(ring.count);
         let (sin, cos) = angle.sin_cos();
+        let direction = unit([
+            cos + jitter() * ring.jitter,
+            ring.vertical + jitter() * 0.06,
+            sin + jitter() * ring.jitter,
+        ]);
+        let horizontal = unit([direction[0], 0.0, direction[2]]);
+        let speed = ring.speed + jitter() * ring.speed_jitter;
         rt.shots.push(Shot {
             kind: ShotKind::Spine,
-            pos: add(p, [cos * r, 0.0, sin * r]),
-            velocity: unit([cos, y, sin]).map(|x| x * speed),
+            pos: add(p, horizontal.map(|x| x * r)),
+            velocity: direction.map(|x| x * speed),
             age: 0,
             display: None,
             learning_token: 0,
@@ -2817,6 +2950,39 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn roar_windows_and_spine_rings_match_release() {
+        let ground: Vec<_> = (0..64)
+            .filter(|&age| roar_spine_pulse(true, age).is_some())
+            .collect();
+        let air: Vec<_> = (0..34)
+            .filter(|&age| roar_spine_pulse(false, age).is_some())
+            .collect();
+        assert_eq!(ground, [23, 29, 35, 41, 47, 53, 59]);
+        assert_eq!(air, [5, 11, 17, 23, 29]);
+        let [outer, inner] = roar_rings(false, 1);
+        assert_eq!((outer.count, inner.count), (5, 4));
+        assert_eq!(
+            (outer.width_factor, outer.min_radius, inner.scale),
+            (0.58, 1.1, 0.82)
+        );
+        assert_eq!(outer.angle, std::f64::consts::PI / 12.0);
+        assert_eq!(inner.angle, outer.angle + std::f64::consts::PI / 8.0);
+        assert_eq!(roar_rings(true, 2)[0].angle, 0.0);
+        assert_eq!(roar_stats(true), (10.0, 1200, 2));
+        assert_eq!(roar_stats(false), (7.0, 200, 1));
+    }
+
+    #[test]
+    fn slam_accelerates_and_uses_three_distinct_spine_waves() {
+        assert_eq!(slam_motion([1.0, 0.0, 1.0], 25), [0.78, -2.65, 0.78]);
+        assert_eq!(slam_motion([1.0, 0.0, 1.0], 26), [1.0, -2.8, 1.0]);
+        assert_eq!(slam_push([0.0; 3]), [0.0, 0.45, 1.0]);
+        assert_eq!(slam_push([3.0, 4.0, 0.0]), [0.6, 0.45, 0.0]);
+        assert_eq!((0..3).map(|wave| impact_ring(wave).count).sum::<u32>(), 36);
+        assert_eq!(impact_ring(2).angle, std::f64::consts::PI / 5.0);
+        assert_eq!(impact_ring(2).scale, 1.7);
+    }
     #[test]
     fn claw_and_gore_active_ticks_and_knockback() {
         assert!(!melee_active(Attack::Claw, 2));
