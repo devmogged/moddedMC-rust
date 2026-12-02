@@ -67,6 +67,7 @@ mod sea_bear;
 mod seagull;
 mod shoebill;
 mod skelewag;
+mod skreecher;
 mod snow_leopard;
 mod soul_vulture;
 mod spectre;
@@ -437,6 +438,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if sea_bear::owns(key) {
         return sea_bear::goal(phase, key, world, mob);
     }
+    if skreecher::owns(key) {
+        return skreecher::goal(phase, key, world, mob);
+    }
     if skelewag::owns(key) {
         return skelewag::goal(phase, key, world, mob);
     }
@@ -777,6 +781,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == rocky_roller::KIND {
         return rocky_roller::spawn_rule(world, check);
     }
+    if check.kind == skreecher::KIND {
+        return skreecher::spawn_rule(world, check);
+    }
     if check.kind == skelewag::KIND {
         return skelewag::spawn_rule(world, check);
     }
@@ -849,6 +856,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
         Some(giant_squid::KIND) => damage != "minecraft:in_wall",
         Some(enderiophage::KIND) => enderiophage::hurt_allowed(world, mob, damage, amount),
         Some(dropbear::KIND) => dropbear::hurt_allowed(damage),
+        Some(skreecher::KIND) => skreecher::hurt(mob, damage),
         Some(rocky_roller::KIND) => {
             rocky_roller::reflect(world, mob, damage);
             rocky_roller::hurt_allowed(damage)
@@ -991,6 +999,7 @@ impl Mod for AlexsMobs {
         frilled_shark::require()?;
         giant_squid::require()?;
         sea_bear::require()?;
+        skreecher::require()?;
         skelewag::require()?;
         comb_jelly::require()?;
         void_worm::require()?;
@@ -1104,6 +1113,7 @@ impl Mod for AlexsMobs {
         frilled_shark::register(reg)?;
         giant_squid::register(reg)?;
         sea_bear::register(reg)?;
+        skreecher::register(reg)?;
         skelewag::register(reg)?;
         comb_jelly::register(reg)?;
         void_worm::register(reg)?;
@@ -1415,6 +1425,10 @@ mod tests {
             sea_bear::ATTACK,
             sea_bear::AVOID,
             sea_bear::BOTTOM,
+            skreecher::FOLLOW,
+            skreecher::WANDER,
+            skreecher::AVOID,
+            skreecher::TARGET,
             skelewag::WATER,
             skelewag::ATTACK,
             skelewag::SWIM,
