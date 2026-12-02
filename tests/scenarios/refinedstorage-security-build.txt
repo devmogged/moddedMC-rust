@@ -45,6 +45,11 @@ bot use 1026 100 1025
 wait 0.5
 expect Security card installed
 botselect bob
+bot hotbar 8
+bot use 1025 100 1024
+wait 0.5
+bot expect slot 0 minecraft:air 0
+bot inventory-close
 cmd item replace entity bob hotbar.0 with refinedstorage:cable 2
 await Replaced a slot on bob
 bot hotbar 0
@@ -118,6 +123,14 @@ bot break 1026 100 1025
 wait 0.5
 await-cmd 5 ^Test passed$ && execute if block 1026 100 1025 refinedstorage:security_manager
 botselect alice
+bot hotbar 8
+bot use 1026 100 1025
+wait 0.5
+bot expect slot 0 minecraft:paper 1
+bot inventory-click 0 left
+wait 0.5
+bot expect slot 0 minecraft:air 0
+bot inventory-close
 cmd gamemode creative alice
 bot break 1026 100 1025
 wait 0.5
