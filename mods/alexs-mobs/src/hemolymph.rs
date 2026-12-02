@@ -170,6 +170,10 @@ pub(super) fn impact(
 }
 
 pub(super) fn impact_sized(
+    impact_filtered(world, actor, at, motion, left_owner, owner, |_| true)
+}
+
+pub(super) fn impact_filtered(
     world: World<'_>,
     actor: Entity<'_>,
     at: [f64; 3],
@@ -177,6 +181,7 @@ pub(super) fn impact_sized(
     left_owner: &mut bool,
     owner: Option<i32>,
     size: f32,
+    eligible: impl Fn(Entity<'_>) -> bool,
 ) -> Option<(Option<i32>, bool)> {
     let (Ok(es), Ok(m)) = (entities::require(), mobs::require()) else {
         return None;
@@ -193,6 +198,7 @@ pub(super) fn impact_sized(
             .unwrap_or(1.)
     });
     let (min, max) = sized_bounds(at, size);
+    let (min, max) = actor.body().map_or_else(|| bounds(at), |b| (b.min, b.max));
     let min = std::array::from_fn(|i| min[i] + motion[i].min(0.) - 1.);
     let max = std::array::from_fn(|i| max[i] + motion[i].max(0.) + 1.);
     let root = owner.map(|id| root_vehicle(world, id));
@@ -208,18 +214,21 @@ pub(super) fn impact_sized(
                     id,
                     root.is_some_and(|r| root_vehicle(world, id) == r),
                     e.body()?,
+                    eligible(e),
                 ))
             })
             .flatten()
         })
         .collect();
     if !*left_owner {
-        *left_owner = !candidates.iter().any(|(_, same_vehicle, _)| *same_vehicle);
+        *left_owner = !candidates
+            .iter()
+            .any(|(_, same_vehicle, _, _)| *same_vehicle);
     }
     let target = candidates
         .into_iter()
-        .filter(|(_, same_vehicle, _)| *left_owner || !same_vehicle)
-        .filter_map(|(id, _, b)| {
+        .filter(|(_, same_vehicle, _, eligible)| *eligible && (*left_owner || !same_vehicle))
+        .filter_map(|(id, _, b, _)| {
             let t = super::gust::entry(at, motion, b.min.map(|v| v - 0.3), b.max.map(|v| v + 0.3))?;
             (t <= cutoff).then_some((id, t))
         })

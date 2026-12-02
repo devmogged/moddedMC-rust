@@ -484,6 +484,7 @@ unsafe extern "C" fn propose_output(
 }
 
 fn replaced(world: World<'_>, event: &ContentEvent) {
+    crate::blaze_enchanting::replaced(world, event);
     if crate::grindstone_machine::drain_kind(event.previous).is_none()
         || crate::grindstone_machine::drain_kind(event.state).is_some()
         || matches!(
@@ -507,12 +508,16 @@ fn replaced(world: World<'_>, event: &ContentEvent) {
     else {
         return;
     };
+    queue_drop(world, event.position, bytes);
+}
+
+pub(super) fn queue_drop(world: World<'_>, position: Pos, bytes: Vec<u8>) {
     DROPS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .entry(world.id())
         .or_default()
-        .push((event.position, bytes));
+        .push((position, bytes));
 }
 
 pub fn flush_drops(world: World<'_>) {

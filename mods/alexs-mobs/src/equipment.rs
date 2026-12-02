@@ -399,6 +399,9 @@ fn frost_helmet_uses_release_material_and_recipe() {
 }
 
 fn use_maraca(context: &mut UseItem<'_>) -> UseResult {
+    if context.item == super::pack6j_items::LOCATOR {
+        return super::pack6j_items::use_locator(context);
+    }
     if context.item == super::enderiophage_rocket::ITEM {
         return super::enderiophage_rocket::use_item(context);
     }

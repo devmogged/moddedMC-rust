@@ -43,8 +43,10 @@ mod laviathan;
 mod maned_wolf;
 mod mantis_shrimp;
 mod mimic_octopus;
+mod mud_ball;
 mod mudskipper;
 mod mungus;
+mod murmur;
 mod pack2;
 mod pack2_items;
 mod pack3;
@@ -67,20 +69,26 @@ mod pack6a;
 mod pack6a_combat;
 mod pack6f_blocks;
 mod pack6f_extras;
+mod pack6j_blocks;
+mod pack6j_items;
+mod pack6k_items;
 mod platypus;
 mod potoo;
 mod raccoon;
 mod rain_frog;
+mod rainbow_glass;
 mod rhinoceros;
 mod rocky_roller;
 mod sea_bear;
 mod seagull;
 mod shoebill;
 mod skelewag;
+mod skreecher;
 mod skunk;
 mod snow_leopard;
 mod soul_vulture;
 mod spectre;
+mod squid_grapple;
 mod straddleboard;
 mod straddler;
 mod straddlite;
@@ -90,6 +98,7 @@ mod tasmanian_devil;
 mod terrapin;
 mod tiger;
 mod toucan;
+mod triops;
 mod tusklin;
 mod underminer;
 mod void_worm;
@@ -465,8 +474,17 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if blue_jay::owns(key) {
         return blue_jay::goal(phase, key, world, mob);
     }
+    if triops::owns(key) {
+        return triops::goal(phase, key, world, mob);
+    }
     if sea_bear::owns(key) {
         return sea_bear::goal(phase, key, world, mob);
+    }
+    if murmur::owns(key) {
+        return murmur::goal(phase, key, world, mob);
+    }
+    if skreecher::owns(key) {
+        return skreecher::goal(phase, key, world, mob);
     }
     if flying_fish::owns(key) {
         return flying_fish::goal(phase, key, world, mob);
@@ -778,6 +796,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == sugar_glider::KIND {
         return sugar_glider::spawn_rule(world, check);
     }
+    if check.kind == triops::KIND {
+        return triops::spawn_rule(world, check);
+    }
     if check.kind == mudskipper::KIND {
         return mudskipper::spawn_rule(world, check);
     }
@@ -843,6 +864,12 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     }
     if check.kind == rocky_roller::KIND {
         return rocky_roller::spawn_rule(world, check);
+    }
+    if check.kind == murmur::KIND {
+        return murmur::spawn_rule(world, check);
+    }
+    if check.kind == skreecher::KIND {
+        return skreecher::spawn_rule(world, check);
     }
     if check.kind == farseer::KIND {
         return farseer::spawn_rule(world, check);
@@ -929,12 +956,14 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
         Some(giant_squid::KIND) => damage != "minecraft:in_wall",
         Some(enderiophage::KIND) => enderiophage::hurt_allowed(world, mob, damage, amount),
         Some(dropbear::KIND) => dropbear::hurt_allowed(damage),
+        Some(skreecher::KIND) => skreecher::hurt(mob, damage),
         Some(sugar_glider::KIND) => sugar_glider::hurt_allowed(damage),
         Some(banana_slug::KIND) => banana_slug::hurt_allowed(damage),
         Some(rocky_roller::KIND) => {
             rocky_roller::reflect(world, mob, damage);
             rocky_roller::hurt_allowed(damage)
         }
+        Some(murmur::HEAD) => murmur::hurt(world, mob, damage, amount),
         Some(underminer::KIND) => underminer::hurt_allowed(world, mob, damage),
         Some(farseer::KIND) => farseer::hurt_allowed(mob, damage),
         Some(bald_eagle::KIND) => bald_eagle::hurt_allowed(damage),
@@ -1035,6 +1064,7 @@ impl Mod for AlexsMobs {
         insects::require()?;
         feeder::require()?;
         jerboa::require()?;
+        triops::require()?;
         pack6a::require()?;
         spectre::require()?;
         snow_leopard::require()?;
@@ -1059,6 +1089,7 @@ impl Mod for AlexsMobs {
         catfish::require()?;
         banana_slug::require()?;
         rocky_roller::require()?;
+        murmur::require()?;
         potoo::require()?;
         rhinoceros::require()?;
         farseer::require()?;
@@ -1085,6 +1116,7 @@ impl Mod for AlexsMobs {
         giant_squid::require()?;
         caiman::require()?;
         sea_bear::require()?;
+        skreecher::require()?;
         sugar_glider::require()?;
         skunk::require()?;
         skelewag::require()?;
@@ -1093,6 +1125,7 @@ impl Mod for AlexsMobs {
         flying_fish::require()?;
         void_worm::require()?;
         pack6f_blocks::require()?;
+        pack6j_blocks::require()?;
         Ok(())
     }
 
@@ -1158,6 +1191,7 @@ impl Mod for AlexsMobs {
         feeder::register(reg)?;
         pack5::register(reg)?;
         jerboa::register(reg)?;
+        triops::register(reg)?;
         pack6a::register(reg)?;
         pack6a_combat::register(reg)?;
         spectre::register(reg)?;
@@ -1183,6 +1217,7 @@ impl Mod for AlexsMobs {
         catfish::register(reg)?;
         banana_slug::register(reg)?;
         rocky_roller::register(reg)?;
+        murmur::register(reg)?;
         potoo::register(reg)?;
         rhinoceros::register(reg)?;
         farseer::register(reg)?;
@@ -1209,6 +1244,7 @@ impl Mod for AlexsMobs {
         giant_squid::register(reg)?;
         caiman::register(reg)?;
         sea_bear::register(reg)?;
+        skreecher::register(reg)?;
         sugar_glider::register(reg)?;
         skunk::register(reg)?;
         skelewag::register(reg)?;
@@ -1223,7 +1259,12 @@ impl Mod for AlexsMobs {
         pack6_patterns::register(reg)?;
         pack6_weapons::register(reg)?;
         pack6f_extras::register(reg)?;
+        pack6k_items::register(reg)?;
         pack6f_blocks::register(reg)?;
+        rainbow_glass::register(reg)?;
+        pack6j_blocks::register(reg)?;
+        pack6j_items::register(reg)?;
+        squid_grapple::register(reg)?;
         equipment::register(reg)?;
         ai.add_goal(
             reg,
@@ -1551,6 +1592,18 @@ mod tests {
             sea_bear::ATTACK,
             sea_bear::AVOID,
             sea_bear::BOTTOM,
+            murmur::LEAVE,
+            murmur::WANDER,
+            murmur::ATTACK,
+            skreecher::FOLLOW,
+            skreecher::WANDER,
+            skreecher::AVOID,
+            skreecher::TARGET,
+            triops::BREED,
+            triops::WATER,
+            triops::BOTTOM,
+            triops::FOOD,
+            triops::LAY,
             flying_fish::WATER,
             flying_fish::GLIDE,
             flying_fish::SWIM,

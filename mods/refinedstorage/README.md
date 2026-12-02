@@ -338,9 +338,13 @@ window visits exact matches of the last inserted item or filled bucket,
 including equipment slots when the host supports their transactions. The
 tracker is player-, dimension- and block-incarnation-specific and is not
 saved. Every accepted slot is committed with the destination preimage.
-External storage transfers and autocrafting fallback are also pending. The
-stock menu is a provisional alternative; fluid runtime verification
-and repeat-insertion verification are tracked by the dedicated scenarios.
+Empty item withdrawal offers an autocrafting request for the exact configured
+resource when it is craftable and absent from the network, with the source's
+250 ms cooldown after a successful extraction. The request rechecks live
+redstone and permissions before starting. External storage transfers, fluid
+autocrafting, and overflow drops remain unsupported. The stock menu is a
+provisional alternative to the attack gesture; the dedicated scenarios track
+the item, fluid, repeat-insertion and autocrafting behavior.
 
 The host has no multi-stack container transaction, so an iteration is simulated one stack at a
 time. Chained Autocrafters route processing to their shared machine and its
