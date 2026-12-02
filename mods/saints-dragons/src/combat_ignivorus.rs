@@ -1596,17 +1596,25 @@ pub(crate) fn collision_clips(
     (
         base,
         action
-            .or_else(|| {
-                matches!(
-                    selected,
-                    "sit_down" | "sit_up" | "takeoff" | "rider_takeoff"
-                )
-                .then_some(selected)
-            })
+            .or_else(|| movement_trigger(selected))
             .filter(|_| !matches!(base, "stunned" | "die")),
         s.phase_two,
     )
 }
+fn movement_trigger(selected: &'static str) -> Option<&'static str> {
+    matches!(
+        selected,
+        "sit_down" | "sit_up" | "takeoff" | "rider_takeoff" | "drinking"
+    )
+    .then_some(selected)
+}
+
+#[test]
+fn drinking_triggers_and_releases_collision_animation() {
+    assert_eq!(movement_trigger("drinking"), Some("drinking"));
+    assert_eq!(movement_trigger("idle"), None);
+}
+
 pub(crate) fn fire_immune(damage_type: &str) -> bool {
     matches!(
         damage_type,
