@@ -424,11 +424,12 @@ pub(super) fn tick_dodge(
     let steered = d.rider_direction.map_or(d.velocity, |direction| {
         steer_rider_dodge(d.velocity, view.yaw, direction)
     });
-    let mut velocity = if crate::flight_route::motion_clear(world, mob, body, view.position, steered) {
-        steered
-    } else {
-        [0.0; 3]
-    };
+    let mut velocity =
+        if crate::flight_route::motion_clear(world, mob, body, view.position, steered) {
+            steered
+        } else {
+            [0.0; 3]
+        };
     if view.on_ground {
         velocity[1] = view.motion[1].min(0.0);
     }

@@ -1585,7 +1585,9 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
             if kind == "saintsdragons:ignivorus" && crate::rider_flight::airborne(mob.id(), now) {
                 crate::combat_ignivorus::enforce_primary_melee_for_flight(mob);
             }
-            if kind == "saintsdragons:raevyx" && crate::rider_flight::landed_this_tick(mob.id(), now) {
+            if kind == "saintsdragons:raevyx"
+                && crate::rider_flight::landed_this_tick(mob.id(), now)
+            {
                 crate::roost::wake(mob, true, 60);
                 if cfg!(feature = "original-assets") {
                     crate::audio::moving(world, mob, "saintsdragons:raevyx_landed", 1.0, 1.0);

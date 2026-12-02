@@ -390,7 +390,10 @@ pub(crate) fn motion(
     if input.grounded
         && session.airborne
         && now >= session.takeoff_until
-        && !(matches!(kind, crate::CINDERVANE | "saintsdragons:ignivorus" | "saintsdragons:raevyx") && input.wet)
+        && !(matches!(
+            kind,
+            crate::CINDERVANE | "saintsdragons:ignivorus" | "saintsdragons:raevyx"
+        ) && input.wet)
     {
         session.airborne = false;
         session.last_landing = Some(now);

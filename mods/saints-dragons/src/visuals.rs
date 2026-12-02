@@ -576,7 +576,11 @@ pub fn tick_species(
         crate::combat_atroxiia::visual_angles(world, mob, view)
     } else if species == "raevyx" {
         let (pitch, bank) = crate::combat::raevyx_visual_angles(mob, view);
-        (pitch, bank, crate::rider_flight::roll(mob.id(), tick_count()))
+        (
+            pitch,
+            bank,
+            crate::rider_flight::roll(mob.id(), tick_count()),
+        )
     } else {
         (0.0, 0.0, crate::rider_flight::roll(mob.id(), tick_count()))
     };

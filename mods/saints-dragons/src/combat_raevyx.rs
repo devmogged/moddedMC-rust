@@ -1788,7 +1788,12 @@ fn tick_attack(
                         let (head_yaw, pitch) = direction_angles(state.direction, head);
                         let body_yaw = beam_body_yaw(view, yaw, head_yaw, aerial);
                         mob.change(&EntityChange {
-                            mask: SET_HEAD_YAW | if body_yaw.is_some() { SET_YAW | SET_BODY_YAW } else { 0 },
+                            mask: SET_HEAD_YAW
+                                | if body_yaw.is_some() {
+                                    SET_YAW | SET_BODY_YAW
+                                } else {
+                                    0
+                                },
                             yaw: body_yaw.unwrap_or(view.yaw),
                             body_yaw: body_yaw.unwrap_or(view.body_yaw),
                             head_yaw: head_yaw as f32,
@@ -2457,9 +2462,15 @@ fn ai_beam_tracks_faster_in_flight_without_ground_cone() {
     let air = ai_beam_aim(current, wanted, 0.0, true);
     assert!((direction_angles(ground, 0.0).0 - 40.0).abs() < 1e-6);
     assert!((direction_angles(air, 0.0).0 - 51.0).abs() < 1e-6);
-    let moving = EntityView { motion: [0.1, 0.0, 0.0], ..Default::default() };
+    let moving = EntityView {
+        motion: [0.1, 0.0, 0.0],
+        ..Default::default()
+    };
     assert_eq!(beam_body_yaw(moving, 90.0, 51.0, true), None);
-    assert_eq!(beam_body_yaw(EntityView::default(), 90.0, 51.0, true), Some(12.0));
+    assert_eq!(
+        beam_body_yaw(EntityView::default(), 90.0, 51.0, true),
+        Some(12.0)
+    );
     assert_eq!(beam_body_yaw(moving, 90.0, 51.0, false), Some(6.0));
 }
 
