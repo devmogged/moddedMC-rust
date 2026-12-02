@@ -56,6 +56,7 @@ type CatalogFiles = (Vec<u8>, HashMap<String, Bytes>);
 pub struct BlockAssets {
     pub id: String,
     pub item_model: String,
+    pub beacon_color: Option<u32>,
     pub states: Vec<StateAssets>,
 }
 
@@ -281,6 +282,7 @@ fn build_pack(
         }
     }
     pack.scaffolding_catalog(blocks)?;
+    pack.beacon_colors(blocks)?;
     pack.trapdoor_catalog(blocks)?;
     pack.sliding_door_shapes(blocks)?;
     for (name, variants) in carrier_variants {
@@ -1540,6 +1542,26 @@ impl Pack {
         };
         self.files.insert(key, texture);
         true
+    }
+
+    fn beacon_colors(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
+        let mut colors = BTreeMap::new();
+        for block in blocks {
+            if let Some(color) = block.beacon_color
+                && let Some(registered) = Block::from_name(&block.id)
+            {
+                for state in registered.states {
+                    colors.insert(state.id.vanilla_view().as_u16(), color);
+                }
+            }
+        }
+        if !colors.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/beacon_colors.json",
+                &serde_json::to_value(colors)?,
+            )?;
+        }
+        Ok(())
     }
 
     fn scaffolding_catalog(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {

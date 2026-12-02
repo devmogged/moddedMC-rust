@@ -94,6 +94,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     on_random_tick,
     set_block_material,
     trigger_bred_animals,
+    set_beacon_color,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -800,6 +801,7 @@ pub struct Registration {
     item_components: Option<DefaultComponents>,
     states: Vec<RegisteredState>,
     material: Option<BlockMaterial>,
+    beacon_color: Option<u32>,
     placement: Option<abi::ContentPlacement>,
     item_input: Option<abi::ItemInputFn>,
     item_output: Option<(u32, abi::ItemOutputFn)>,
@@ -1159,6 +1161,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         item_components: None,
         states: registered,
         material: None,
+        beacon_color: None,
         placement: def.on_place,
         random_tick: None,
         item_input: None,
@@ -1463,6 +1466,22 @@ unsafe extern "C" fn set_block_material(
         hardness,
         map_color,
     });
+    code::OK
+}
+
+unsafe extern "C" fn set_beacon_color(reg: Reg, id: Str, rgb: u32) -> i32 {
+    if rgb > 0xFF_FFFF || RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the host owns staging and the id is borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.beacon_color.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    block.beacon_color = Some(rgb);
     code::OK
 }
 
@@ -2182,6 +2201,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
     let mut straight_carriers = crate::content_stairs::STRAIGHT_CARRIERS.into_iter();
     let mut corner_carriers = crate::content_stairs::corner_carriers();
     let mut assigned = HashMap::new();
+    let mut beacon_carriers = HashMap::new();
     let mut definitions = Vec::with_capacity(blocks.len());
     let mut order: Vec<_> = (0..blocks.len()).collect();
     // Keep the assigned carriers for existing content. The roof cubes can supply
@@ -2189,6 +2209,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
     order.sort_by_key(|&index| {
         let block = &blocks[index].1;
         (
+            block.beacon_color.is_none(),
             block.copper_stage.is_some(),
             block.copper_stage.is_some() && block.states.len() > 1,
         )
@@ -2255,6 +2276,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 visual.rotating_model.is_empty(),
                 visual.x.rem_euclid(360),
                 visual.y.rem_euclid(360),
+                block.beacon_color,
             );
             let (carrier, replacement) = if let Some(carrier) = ladder_carrier {
                 crate::content_ladders::allocate(state.physical.id, carrier)
@@ -2320,6 +2342,10 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                     }
                 }
             };
+            if block.beacon_color.is_some() && carrier == replacement {
+                return Err(io::Error::other("beacon color requires a reserved carrier"));
+            }
+            check_beacon_carrier(&mut beacon_carriers, carrier, block.beacon_color)?;
             states.push(StateDefinition {
                 properties: state.properties.clone(),
                 physical: state.physical,
@@ -2348,6 +2374,19 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
         );
     }
     Ok(definitions)
+}
+
+fn check_beacon_carrier(
+    colors: &mut HashMap<BlockStateId, Option<u32>>,
+    carrier: BlockStateId,
+    color: Option<u32>,
+) -> io::Result<()> {
+    if *colors.entry(carrier).or_insert(color) != color {
+        return Err(io::Error::other(
+            "custom beacon colors exceed distinct carrier slots",
+        ));
+    }
+    Ok(())
 }
 
 fn open_registry(
@@ -2541,6 +2580,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         assets.push(content_pack::BlockAssets {
             id: block.id,
             item_model: block.item_model,
+            beacon_color: block.beacon_color,
             states: block.states.into_iter().map(|state| state.visual).collect(),
         });
     }
@@ -4861,6 +4901,19 @@ mod tests {
 
     use super::{block_item, describe_state, state};
 
+    #[test]
+    fn beacon_colors_do_not_alias_other_carriers() -> std::io::Result<()> {
+        let cube = Block::NOTE_BLOCK.default_state.id;
+        let pane = Block::WAXED_COPPER_BARS.default_state.id;
+        let mut colors = std::collections::HashMap::new();
+        super::check_beacon_carrier(&mut colors, cube, Some(0x3f_1f_00))?;
+        super::check_beacon_carrier(&mut colors, pane, Some(0x00_ff_00))?;
+        super::check_beacon_carrier(&mut colors, cube, Some(0x3f_1f_00))?;
+        assert!(super::check_beacon_carrier(&mut colors, cube, None).is_err());
+        assert!(super::check_beacon_carrier(&mut colors, pane, Some(0)).is_err());
+        Ok(())
+    }
+
     unsafe extern "C" fn collect(ctx: *mut std::ffi::c_void, _key: u64, value: Str) {
         // SAFETY: ctx is the String the test passed, and value is live until we return.
         unsafe { (*ctx.cast::<String>()).push_str(value.str()) };
@@ -4946,6 +4999,7 @@ mod tests {
                     item_components: None,
                     states: vec![state],
                     material: None,
+                    beacon_color: None,
                     placement: None,
                     item_input: None,
                     item_output: None,

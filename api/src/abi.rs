@@ -538,6 +538,7 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, on_random_tick), 48);
         assert_eq!(offset_of!(ContentV1, set_block_material), 56);
         assert_eq!(offset_of!(ContentV1, trigger_bred_animals), 64);
+        assert_eq!(offset_of!(ContentV1, set_beacon_color), 72);
         assert_eq!(offset_of!(BlockWorldV1, raw_brightness), 184);
         assert_eq!(offset_of!(ItemsV1, size), 0);
         assert_eq!(offset_of!(ItemsV1, add_item), 8);
@@ -1024,6 +1025,8 @@ pub struct ContentV1 {
     /// Trigger breeding criteria with two adult types and an optional juvenile type (empty for eggs).
     pub trigger_bred_animals:
         unsafe extern "C" fn(player: EntityRef, parent: Str, partner: Str, child: Str) -> bool,
+    /// Set the optional 0xRRGGBB beacon beam color of a staged native block.
+    pub set_beacon_color: unsafe extern "C" fn(reg: Reg, block: Str, rgb: u32) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
