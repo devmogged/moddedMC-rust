@@ -627,6 +627,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn mending_proposal_preserves_enchantments_and_bounds_repair() {
         let mut enchantments = NbtCompound::new();
         enchantments.put_int("minecraft:mending", 1);
