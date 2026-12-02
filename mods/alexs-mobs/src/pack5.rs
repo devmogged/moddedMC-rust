@@ -1136,6 +1136,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         Some(super::pack2::CROW) => super::crow::tick(world, mob),
         Some(super::soul_vulture::KIND) => super::soul_vulture::tick(world, mob),
         Some(super::pack2::OCTOPUS) => super::mimic_octopus::tick(world, mob),
+        Some(super::spectre::KIND) => super::spectre::tick(world, mob),
         Some(super::snow_leopard::KIND) => super::snow_leopard::tick(world, mob),
         Some(super::shoebill::KIND) => super::shoebill::tick(world, mob),
         Some(KOMODO) => {

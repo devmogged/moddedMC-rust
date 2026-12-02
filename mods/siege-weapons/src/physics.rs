@@ -33,6 +33,8 @@ pub struct Cart {
     pub steering: f32,
     pub horse_attached: bool,
     pub revision: u64,
+    #[serde(default)]
+    pub custom_name: Option<String>,
 }
 
 impl Cart {
@@ -50,6 +52,7 @@ impl Cart {
             steering: 0.0,
             horse_attached: false,
             revision: 0,
+            custom_name: None,
         };
         (owner != [0; 16] && yaw.is_finite()).then_some(cart)
     }
@@ -66,6 +69,7 @@ impl Cart {
             && self.steering.is_finite()
             && (-30.0..=30.0).contains(&self.steering)
             && (self.kind == CartKind::SmallHorse || !self.horse_attached)
+            && valid_custom_name(self.custom_name.as_deref())
     }
 
     pub const fn max_health(&self) -> f32 {
@@ -87,10 +91,6 @@ impl Cart {
             return false;
         }
         self.horse_attached = attached;
-        if !attached {
-            self.speed = 0.0;
-            self.steering = 0.0;
-        }
         self.revision = self.revision.saturating_add(1);
         true
     }
@@ -156,8 +156,16 @@ impl Cart {
         [-radians.sin() * distance, 0.0, radians.cos() * distance]
     }
 
-    // The cart damage transition is exercised independently until the live hook is wired.
-    #[cfg(test)]
+    pub fn repair(&mut self, amount: u32) -> bool {
+        if !self.validate() || self.health <= 0.0 || amount == 0 || self.health >= self.max_health()
+        {
+            return false;
+        }
+        self.health = (self.health + amount as f32).min(self.max_health());
+        self.revision = self.revision.saturating_add(1);
+        true
+    }
+
     pub fn damage(&mut self, amount: f32) -> bool {
         if !amount.is_finite() || amount <= 0.0 || self.health <= 0.0 {
             return false;
@@ -321,6 +329,8 @@ pub struct Machine {
     pub unmanned_ticks: u8,
     #[serde(default)]
     pub last_operator: Option<[u8; 16]>,
+    #[serde(default)]
+    pub custom_name: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -377,6 +387,7 @@ impl Machine {
             triggering: false,
             unmanned_ticks: 0,
             last_operator: None,
+            custom_name: None,
         })
     }
 
@@ -414,6 +425,7 @@ impl Machine {
             || !self.speed.is_finite()
             || self.speed.abs() > self.max_speed()
             || self.unmanned_ticks > 20
+            || !valid_custom_name(self.custom_name.as_deref())
             || self
                 .last_operator
                 .is_some_and(|operator| operator == [0; 16])
@@ -878,6 +890,12 @@ impl Machine {
         }
         repaired
     }
+}
+
+fn valid_custom_name(name: Option<&str>) -> bool {
+    name.is_none_or(|name| {
+        name.len() <= 4096 && serde_json::from_str::<serde_json::Value>(name).is_ok()
+    })
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -2200,7 +2218,12 @@ mod tests {
         assert_eq!(cart.steering, -30.0);
         assert!(!cart.set_horse_attached(true));
         assert!(cart.set_horse_attached(false));
-        assert_eq!(cart.speed, 0.0);
+        let speed = cart.speed;
+        let yaw = cart.yaw;
+        cart.tick(crate::PLAYER_INPUT_FORWARD, true);
+        assert!((cart.speed - (speed - 0.002)).abs() < 1e-6);
+        assert_eq!(cart.steering, -27.0);
+        assert_eq!(cart.yaw, yaw);
         assert!(cart.validate());
     }
 
