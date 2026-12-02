@@ -302,6 +302,7 @@ struct Runtime {
     rider: RiderRuntime,
     water_preference: WaterPreference,
     flight_visuals: FlightVisuals,
+    burrow_shaking: bool,
 }
 
 #[derive(Default)]
@@ -3591,6 +3592,25 @@ fn step_shot(
     shot.velocity = shot.velocity.map(|x| x * 0.997);
     true
 }
+fn burrow_shake(input: [f64; 3], motion: [f64; 3]) -> f32 {
+    if (input[0] * 0.4).abs() > 0.03
+        || (input[2] * if input[2] < 0.0 { 0.4 } else { 0.8 }).abs() > 0.03
+        || motion[0] * motion[0] + motion[2] * motion[2] > 0.0016
+    {
+        0.12
+    } else {
+        0.0
+    }
+}
+
+#[test]
+fn burrow_rumble_requires_horizontal_motion_or_input() {
+    assert_eq!(burrow_shake([0.0; 3], [0.0, 1.0, 0.0]), 0.0);
+    assert_eq!(burrow_shake([0.0; 3], [0.039, 0.0, 0.0]), 0.0);
+    assert_eq!(burrow_shake([0.0; 3], [0.041, 0.0, 0.0]), 0.12);
+    assert_eq!(burrow_shake([0.1, 0.0, 0.0], [0.0; 3]), 0.12);
+}
+
 pub fn ambient(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
     if let Some(view) = mob.view() {
         let in_water = mob
@@ -3625,6 +3645,38 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
         finish_rider(world, mob, &mut rt);
         rt.rider = RiderRuntime::default();
         with_runtime(mob, |s| *s = rt);
+    }
+    let burrowing = with_runtime(mob, |rt| {
+        rt.rider
+            .action
+            .as_ref()
+            .or(rt.action.as_ref())
+            .is_some_and(|a| {
+                a.kind == Attack::Burrow
+                    && a.exit.is_none()
+                    && tick_count().saturating_sub(a.start) >= BURROW_STARTUP
+            })
+    });
+    let input = rider
+        .and_then(|id| {
+            ENTITIES
+                .get()?
+                .with_entity(world, id, |p| p.body().map(|b| b.input))
+                .flatten()
+        })
+        .unwrap_or_default();
+    let shake = if burrowing && crate::config::gameplay("screenShakeEnabled") {
+        mob.view().map_or(0.0, |v| burrow_shake(input, v.motion))
+    } else {
+        0.0
+    };
+    let was_shaking = with_runtime(mob, |rt| {
+        std::mem::replace(&mut rt.burrow_shaking, shake > 0.0)
+    });
+    if (shake > 0.0 || was_shaking)
+        && let Some(effects) = EFFECTS.get()
+    {
+        effects.screen_shake(world, mob.id(), 20.0, shake, 0, 0.0);
     }
     // Reactive ground movement is independent of the combat goal (including stay).
     if rider.is_none()
