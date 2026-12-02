@@ -61,6 +61,7 @@ mod pack6f_extras;
 mod platypus;
 mod raccoon;
 mod rocky_roller;
+mod sea_bear;
 mod seagull;
 mod shoebill;
 mod snow_leopard;
@@ -418,6 +419,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if toucan::owns(key) {
         return toucan::goal(phase, key, world, mob);
+    }
+    if sea_bear::owns(key) {
+        return sea_bear::goal(phase, key, world, mob);
     }
     if giant_squid::owns(key) {
         return giant_squid::goal(phase, key, world, mob);
@@ -950,6 +954,7 @@ impl Mod for AlexsMobs {
         maned_wolf::require()?;
         frilled_shark::require()?;
         giant_squid::require()?;
+        sea_bear::require()?;
         comb_jelly::require()?;
         void_worm::require()?;
         pack6f_blocks::require()?;
@@ -1058,6 +1063,7 @@ impl Mod for AlexsMobs {
         maned_wolf::register(reg)?;
         frilled_shark::register(reg)?;
         giant_squid::register(reg)?;
+        sea_bear::register(reg)?;
         comb_jelly::register(reg)?;
         void_worm::register(reg)?;
         eggs::register(reg)?;
@@ -1354,6 +1360,10 @@ mod tests {
             giant_squid::AVOID,
             giant_squid::MELEE,
             giant_squid::DEEP,
+            sea_bear::WATER,
+            sea_bear::ATTACK,
+            sea_bear::AVOID,
+            sea_bear::BOTTOM,
             void_worm::ATTACK,
             void_worm::IDLE,
             void_worm::TARGET,
