@@ -108,7 +108,7 @@ const DIRECTIONS: [[i32; 3]; 6] = [
     [1, 0, 0],
 ];
 
-fn loaded_placement(world: World<'_>, placement: &PlacedCarrier) -> bool {
+pub(super) fn loaded_placement(world: World<'_>, placement: &PlacedCarrier) -> bool {
     let [x, y, z] = placement.position;
     let mut state = [content::UNLOADED_STATE];
     world.read(&[moddedmc_api::Pos { x, y, z }], &mut state)
