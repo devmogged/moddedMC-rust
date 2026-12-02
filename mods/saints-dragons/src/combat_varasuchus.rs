@@ -8,7 +8,10 @@ use moddedmc_api::{
     Pos,
     content::World,
     effects::SOUND_NEUTRAL,
-    entities::{Entity, EntityChange, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION, SET_YAW},
+    entities::{
+        ENTITY_PLAYER, Entity, EntityChange, EntityView, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION,
+        SET_YAW,
+    },
     mob_ai::goal_phase,
     mobs::PLAYER_INPUT_JUMP,
     player_actions::{ACTION_PRESSED, ACTION_RELEASED},
@@ -213,6 +216,7 @@ struct State {
     left_claw: bool,
     left_tail: bool,
     committed: bool,
+    baby_protection_target: Option<[u8; 16]>,
     rider: Option<i32>,
     guard: Option<Guard>,
     guard_ready: u64,
@@ -228,6 +232,110 @@ struct State {
     dash: Option<Dash>,
     dash_ready: u64,
     right_dash: bool,
+    swim_visual: SwimVisual,
+    swimming: bool,
+}
+
+#[derive(Clone, Copy, Default)]
+struct SwimVisual {
+    yaw: Option<f32>,
+    smooth_yaw: f32,
+    turn: i8,
+    pitch_state: i8,
+    pitch_ticks: u8,
+    roll: f32,
+    pitch: f32,
+    rider_pitch: f32,
+}
+
+impl SwimVisual {
+    fn rider_pitch(&mut self, raw: f32) {
+        self.rider_pitch = if raw == 0.0 {
+            0.0
+        } else {
+            self.rider_pitch * 0.65 + raw * 0.35
+        };
+        let target = self
+            .rider_pitch
+            .clamp(-std::f32::consts::FRAC_PI_2, std::f32::consts::FRAC_PI_2);
+        self.pitch += (target - self.pitch) * 0.35;
+    }
+
+    fn orientation(
+        &mut self,
+        yaw: f32,
+        swimming: bool,
+        locked: bool,
+        rider: bool,
+        up: bool,
+        down: bool,
+    ) {
+        let previous = self.yaw.replace(yaw).unwrap_or(yaw);
+        let delta = (yaw - previous + 180.0).rem_euclid(360.0) - 180.0;
+        if !swimming {
+            *self = Self {
+                yaw: Some(yaw),
+                ..Self::default()
+            };
+            return;
+        }
+        if rider {
+            self.smooth_yaw = self.smooth_yaw * 0.6 + delta * 0.4;
+            if self.smooth_yaw > 0.35 {
+                self.turn = -1;
+            } else if self.smooth_yaw < -0.35 {
+                self.turn = 1;
+            } else if self.smooth_yaw.abs() < 0.12 {
+                self.turn = 0;
+            }
+            if up || down {
+                self.pitch_state = if up { -1 } else { 1 };
+                self.pitch_ticks = 6;
+            } else if self.pitch_state != 0 {
+                if self.pitch_ticks > 0 {
+                    self.pitch_ticks -= 1;
+                } else {
+                    self.pitch_state = 0;
+                }
+            }
+        } else {
+            self.smooth_yaw *= 0.5;
+            if self.smooth_yaw.abs() < 0.05 {
+                self.turn = 0;
+            }
+            if self.pitch_state != 0 {
+                self.pitch_ticks += 1;
+                if self.pitch_ticks > 4 {
+                    self.pitch_state = 0;
+                    self.pitch_ticks = 0;
+                }
+            } else {
+                self.pitch_ticks = 0;
+            }
+        }
+        if locked {
+            self.smooth_yaw = 0.0;
+            self.roll = 0.0;
+            self.pitch = 0.0;
+            self.rider_pitch = 0.0;
+            return;
+        }
+        self.smooth_yaw = self.smooth_yaw * 0.6 + delta * 0.4;
+        self.roll += ((self.smooth_yaw * 40.0).clamp(-60.0, 60.0) - self.roll) * 0.40;
+        if self.roll.abs() < 0.01 {
+            self.roll = 0.0;
+        }
+    }
+
+    fn autonomous_pitch(&mut self, motion: [f64; 3]) {
+        let horizontal = motion[0].hypot(motion[2]);
+        let target = if horizontal > 0.05 {
+            motion[1].atan2(horizontal) as f32
+        } else {
+            0.0
+        };
+        self.pitch += (target - self.pitch) * 0.35;
+    }
 }
 #[derive(Clone, Copy, Default)]
 struct WaterHistory {
@@ -301,6 +409,20 @@ impl GroundJump {
     }
 }
 impl State {
+    fn swim_transition(&mut self, swimming: bool, yaw: f32) -> bool {
+        if self.swimming == swimming {
+            return false;
+        }
+        self.swimming = swimming;
+        if !swimming {
+            self.swim_visual = SwimVisual {
+                yaw: Some(yaw),
+                ..SwimVisual::default()
+            };
+        }
+        true
+    }
+
     fn ambient_blocks(&self, now: u64, wild_ride: bool) -> (bool, bool) {
         (
             self.controls_locked(now) || wild_ride,
@@ -405,7 +527,9 @@ pub fn debug_snapshot(mob: Entity<'_>) -> serde_json::Value {
         "cooldowns":cooldowns,"decision":s.next.saturating_sub(now),"guard":s.guard.map(|g| format!("{g:?}")),
         "committed":s.committed,
         "swim_ticks":s.water_history.swim_ticks,"ticks_in_water":s.water_history.in_water,
-        "ticks_out_of_water":s.water_history.out_of_water
+        "ticks_out_of_water":s.water_history.out_of_water,
+        "swim_turn":s.swim_visual.turn,"swim_pitch_state":s.swim_visual.pitch_state,
+        "swim_pitch_rad":s.swim_visual.pitch,"swim_roll_deg":s.swim_visual.roll
     })
 }
 fn clear_shift_shake(world: World<'_>, mob: Entity<'_>, active: Option<Running>) {
@@ -882,6 +1006,16 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
             look.pitch,
         ))
         .to_radians();
+        state(mob, |s| {
+            let raw = swim_visual_target(
+                s.key_pitch,
+                s.ascend,
+                s.descend,
+                look.pitch,
+                input.input[0].abs() > 0.01 || input.input[2].abs() > 0.01,
+            );
+            s.swim_visual.rider_pitch(raw);
+        });
         let f = forward;
         let desired = [
             -yaw.sin() * pitch.cos() * f + yaw.cos() * strafe * 0.5,
@@ -889,7 +1023,7 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
             yaw.cos() * pitch.cos() * f + yaw.sin() * strafe * 0.5,
         ];
         let len = flight::length_squared(desired).sqrt();
-        let desired = if len > 0.01 {
+        let desired = if (forward.abs() > 0.01 || strafe.abs() > 0.01) && len > 0.01 {
             desired.map(|d| d / len * speed)
         } else {
             [0.0, view.motion[1] * 0.9, 0.0]
@@ -966,6 +1100,131 @@ fn rider_swim_pitch(key_mode: bool, up: bool, down: bool, mouse: f32) -> f32 {
     } else {
         0.0
     }
+}
+
+fn swim_visual_target(key_mode: bool, up: bool, down: bool, mouse: f32, moving: bool) -> f32 {
+    if key_mode || moving {
+        (-rider_swim_pitch(key_mode, up, down, mouse).to_radians())
+            .clamp(-std::f32::consts::FRAC_PI_2, std::f32::consts::FRAC_PI_2)
+    } else {
+        0.0
+    }
+}
+
+fn swimming_moving(mounted: bool, input: [f64; 2], motion: [f64; 3], navigating: bool) -> bool {
+    navigating
+        || (mounted && input.iter().any(|v| v.abs() > 0.03))
+        || motion[0].powi(2) + motion[2].powi(2) > 0.0025
+}
+
+pub(crate) fn swimming_clip(mob: Entity<'_>, view: EntityView) -> &'static str {
+    let s = snapshot(mob);
+    let mounted = MOBS
+        .get()
+        .is_some_and(|mobs| !mobs.passengers(mob).is_empty());
+    let input = [s.last_forward, s.last_strafe];
+    let speed_squared = flight::length_squared(view.motion);
+    let moving = if mounted {
+        input.iter().any(|v| v.abs() > 0.05) || speed_squared > 0.004
+    } else {
+        let navigating = MOB_AI.get().is_some_and(|ai| ai.navigating(mob))
+            || crate::flight_route::swim_moving(mob.id(), tick_count());
+        swimming_moving(false, input, view.motion, navigating) || speed_squared > 0.002
+    };
+    if moving { "swim_move" } else { "swim_idle" }
+}
+
+#[test]
+fn swim_movement_and_exit_clear_stale_orientation() {
+    assert!(swimming_moving(false, [0.0; 2], [0.0; 3], true));
+    assert!(swimming_moving(true, [0.031, 0.0], [0.0; 3], false));
+    assert!(!swimming_moving(true, [0.03, 0.0], [0.0, 1.0, 0.0], false));
+    assert!(swimming_moving(false, [0.0; 2], [0.051, 0.0, 0.0], false));
+    let mut state = State::default();
+    assert!(state.swim_transition(true, 0.0));
+    state.swim_visual.pitch = 0.5;
+    assert!(!state.swim_transition(true, 0.0));
+    assert!(state.swim_transition(false, 90.0));
+    assert!(state.swim_visual.pitch.abs() < 1e-6);
+    assert!((state.swim_visual.yaw.unwrap() - 90.0).abs() < 1e-6);
+}
+
+pub(crate) fn visual_angles(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+) -> (f64, f64, f64) {
+    let swimming = wet(world, mob, view.position);
+    let passenger = MOBS
+        .get()
+        .and_then(|mobs| mobs.passengers(mob).first().copied());
+    let player = passenger.and_then(|id| {
+        ENTITIES
+            .get()?
+            .with_entity(world, id, |other| {
+                let look = other.view()?;
+                (look.kind & ENTITY_PLAYER != 0)
+                    .then_some((look.pitch, taming::is_owner(mob, other)))
+            })
+            .flatten()
+    });
+    let mut pitch = 0.0;
+    state(mob, |s| {
+        let locked = s.controls_locked(tick_count());
+        s.swim_visual.orientation(
+            view.yaw,
+            swimming,
+            locked,
+            player.is_some_and(|(_, owner)| owner),
+            s.ascend,
+            s.descend,
+        );
+        if swimming && !locked {
+            if let Some((mouse, _)) = player {
+                let raw = swim_visual_target(
+                    s.key_pitch,
+                    s.ascend,
+                    s.descend,
+                    mouse,
+                    s.last_forward.abs() > 0.01 || s.last_strafe.abs() > 0.01,
+                );
+                s.swim_visual.rider_pitch(raw);
+            } else if passenger.is_none() {
+                s.swim_visual.autonomous_pitch(view.motion);
+            }
+        }
+        // Item display coordinates pitch downward with a positive X rotation.
+        // Java's heightController bone uses the opposite convention.
+        pitch = -f64::from(s.swim_visual.pitch);
+    });
+    (pitch, 0.0, 0.0)
+}
+
+#[test]
+fn swim_orientation_tracks_turn_pitch_hold_and_resets() {
+    let mut visual = SwimVisual::default();
+    visual.orientation(0.0, true, false, true, false, false);
+    visual.orientation(1.0, true, false, true, true, false);
+    assert_eq!(visual.turn, -1);
+    assert_eq!(visual.pitch_state, -1);
+    assert!((visual.roll - 10.24).abs() < 1e-4);
+    for _ in 0..6 {
+        visual.orientation(1.0, true, false, true, false, false);
+    }
+    assert_eq!(visual.pitch_state, -1);
+    visual.orientation(1.0, true, false, true, false, false);
+    assert_eq!(visual.pitch_state, 0);
+    let raw = swim_visual_target(true, true, false, 90.0, false);
+    assert!((raw - 25_f32.to_radians()).abs() < 1e-6);
+    visual.rider_pitch(raw);
+    assert!((visual.pitch - raw * 0.35 * 0.35).abs() < 1e-6);
+    visual.rider_pitch(0.0);
+    assert!(visual.rider_pitch.abs() < 1e-6);
+    visual.orientation(1.0, false, false, false, false, false);
+    assert!(visual.pitch.abs() < 1e-6);
+    assert!(visual.roll.abs() < 1e-6);
+    visual.autonomous_pitch([0.1, 0.1, 0.0]);
+    assert!((visual.pitch - std::f32::consts::FRAC_PI_4 * 0.35).abs() < 1e-6);
 }
 pub fn forget(id: i32) {
     if let Some(states) = STATES
@@ -1084,9 +1343,67 @@ fn enemy(world: World<'_>, mob: Entity<'_>, other: Entity<'_>) -> bool {
 fn eligible(mob: Entity<'_>) -> bool {
     crate::senses::free(mob)
 }
+pub(crate) fn wild_aggression(mob: Entity<'_>) -> bool {
+    !taming::is_tamed(mob)
+        && !crate::eggs::is_juvenile(mob)
+        && crate::dragon_config::aggressive_wild(KIND)
+}
+
+pub(crate) fn clear_baby_protection(mob: Entity<'_>) {
+    state(mob, |s| s.baby_protection_target = None);
+}
+
+fn has_nearby_wild_baby(world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Some(entities), Some(mobs), Some(body)) = (ENTITIES.get(), MOBS.get(), mob.body()) else {
+        return false;
+    };
+    entities
+        .entities_in(
+            world,
+            body.min.map(|v| v - 16.0),
+            body.max.map(|v| v + 16.0),
+            mob.id(),
+        )
+        .into_iter()
+        .any(|id| {
+            entities
+                .with_entity(world, id, |baby| {
+                    mobs.kind(baby) == Some(KIND)
+                        && mobs.health(baby).is_some_and(|(hp, _)| hp > 0.0)
+                        && crate::eggs::is_juvenile(baby)
+                        && !taming::is_tamed(baby)
+                })
+                .unwrap_or(false)
+        })
+}
+
+fn baby_protection_valid(
+    marked: Option<[u8; 16]>,
+    target: Option<[u8; 16]>,
+    nearby: impl FnOnce() -> bool,
+) -> bool {
+    marked.is_none() || marked != target || nearby()
+}
+
+#[test]
+fn baby_protection_requires_a_live_nearby_wild_baby_only_for_marked_player() {
+    let marked = Some([1; 16]);
+    assert!(!baby_protection_valid(marked, marked, || false));
+    assert!(baby_protection_valid(marked, marked, || true));
+    assert!(baby_protection_valid(marked, Some([2; 16]), || false));
+    assert!(baby_protection_valid(None, marked, || false));
+}
+
 fn target_at(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<([f64; 3], f64, bool)> {
     ENTITIES.get()?.with_entity(world, id, |other| {
         if !enemy(world, mob, other) {
+            return None;
+        }
+        if !baby_protection_valid(
+            snapshot(mob).baby_protection_target,
+            MOBS.get().and_then(|m| m.uuid(other)),
+            || has_nearby_wild_baby(world, mob),
+        ) {
             return None;
         }
         let position = other.view()?.position;
@@ -1175,6 +1492,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     if !eligible(mob) {
         ai.set_target(world, mob, None);
+        clear_baby_protection(mob);
         if mobs.passengers(mob).is_empty() {
             end_ride(mob);
         }
@@ -1188,6 +1506,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             .is_some_and(|(p, _, _)| retained(world, mob, id, view.position, p))
     {
         ai.set_target(world, mob, None);
+        clear_baby_protection(mob);
     }
     let mut found = None;
     let defending_roost = crate::roost::suspends_wandering(world, mob);
@@ -1201,8 +1520,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let mut protecting = false;
     if found.is_none()
         && !defending_roost
-        && !taming::is_tamed(mob)
-        && crate::dragon_config::aggressive_wild(KIND)
+        && wild_aggression(mob)
         && let Some(threat) = crate::family::defend(world, mob)
     {
         protecting = true;
@@ -1226,31 +1544,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         && !protecting
         && (tick_count() + mob.id() as u64).is_multiple_of(10)
     {
-        if !taming::is_tamed(mob)
-            && crate::dragon_config::aggressive_wild(KIND)
-            && ENTITIES.get().is_some_and(|entities| {
-                mob.body().is_some_and(|body| {
-                    entities
-                        .entities_in(
-                            world,
-                            body.min.map(|v| v - 16.0),
-                            body.max.map(|v| v + 16.0),
-                            mob.id(),
-                        )
-                        .into_iter()
-                        .any(|id| {
-                            entities
-                                .with_entity(world, id, |baby| {
-                                    mobs.kind(baby) == Some(KIND)
-                                        && mobs.health(baby).is_some_and(|(hp, _)| hp > 0.0)
-                                        && crate::eggs::is_juvenile(baby)
-                                        && !taming::is_tamed(baby)
-                                })
-                                .unwrap_or(false)
-                        })
-                })
-            })
-        {
+        if wild_aggression(mob) && has_nearby_wild_baby(world, mob) {
             found = crate::senses::recognized_player(world, mob, usable).map(|id| (id, 5, false));
         }
         if found.is_none() {
@@ -1266,10 +1560,24 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             immediate,
             s.active.is_some(),
         ) {
-            state(mob, |s| s.committed = true);
+            let marked = if crate::senses::ground_target_priority(mob) == 5 {
+                ENTITIES
+                    .get()
+                    .and_then(|entities| {
+                        entities.with_entity(world, id, |target| mobs.uuid(target))
+                    })
+                    .flatten()
+            } else {
+                None
+            };
+            state(mob, |s| {
+                s.committed = true;
+                s.baby_protection_target = marked;
+            });
         }
     } else if protecting {
         ai.set_target(world, mob, None);
+        clear_baby_protection(mob);
     } else if !defending_roost
         && !protecting
         && ai.target(mob).is_none()
@@ -1281,7 +1589,10 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             && let Some(id) = nearest(world, mob, at, 32.0, is_prey)
             && crate::senses::choose_ground_target(world, mob, id, 7, false, s.active.is_some())
         {
-            state(mob, |s| s.committed = false);
+            state(mob, |s| {
+                s.committed = false;
+                s.baby_protection_target = None;
+            });
         }
     }
     false
@@ -1390,6 +1701,36 @@ fn start(world: World<'_>, mob: Entity<'_>, attack: Attack, phase_two: bool, wet
 /// Varasuchus.canSleepNow excludes an active ability or phase two.
 pub(crate) fn sleep_blocked(mob: Entity<'_>) -> bool {
     Saved::load(mob).phase_two || clip(mob).is_some()
+}
+
+fn ground_animation(phase_two: bool, moving: bool, running: bool) -> &'static str {
+    match (phase_two, moving, running) {
+        (true, true, true) => "run2",
+        (true, true, false) => "walk2",
+        (true, false, _) => "idle2",
+        (false, true, true) => "run",
+        (false, true, false) => "walk",
+        (false, false, _) => "idle",
+    }
+}
+
+pub(crate) fn ground_clip(mob: Entity<'_>, view: EntityView) -> &'static str {
+    let s = snapshot(mob);
+    let moving = view.motion[0].hypot(view.motion[2]) > 0.035;
+    let running = s.accelerate || MOB_AI.get().is_some_and(|ai| ai.target(mob).is_some());
+    ground_animation(Saved::load(mob).phase_two, moving, running)
+}
+
+#[test]
+fn phase_changes_ground_movement_animation_immediately() {
+    for (moving, running, phase_one, phase_two) in [
+        (false, false, "idle", "idle2"),
+        (true, false, "walk", "walk2"),
+        (true, true, "run", "run2"),
+    ] {
+        assert_eq!(ground_animation(false, moving, running), phase_one);
+        assert_eq!(ground_animation(true, moving, running), phase_two);
+    }
 }
 
 pub(crate) fn ambient_blocks(mob: Entity<'_>) -> (bool, bool) {
@@ -1603,7 +1944,24 @@ fn tick_phase_linger(world: World<'_>, mob: Entity<'_>) {
 pub fn ability_tick(world: World<'_>, mob: Entity<'_>) {
     if let Some(view) = mob.view() {
         let in_water = wet(world, mob, view.position);
-        state(mob, |s| s.water_history.tick(in_water));
+        let mut changed = false;
+        state(mob, |s| {
+            s.water_history.tick(in_water);
+            changed = s.swim_transition(in_water, view.yaw);
+        });
+        if changed {
+            if let Some(ai) = MOB_AI.get() {
+                ai.stop(mob);
+            }
+            crate::swim_route::forget(mob.id());
+            if !in_water {
+                mob.change(&EntityChange {
+                    mask: SET_MOTION,
+                    motion: [view.motion[0], 0.0, view.motion[2]],
+                    ..EntityChange::default()
+                });
+            }
+        }
         if in_water {
             mob.set_air_supply(300);
         }
