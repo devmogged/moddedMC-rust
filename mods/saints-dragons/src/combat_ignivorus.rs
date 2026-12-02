@@ -19,6 +19,14 @@ mod skyfall;
 pub const TARGETING: u64 = 110;
 pub const COMBAT: u64 = 111;
 const DATA: &str = "saintsdragons:ignivorus_combat";
+// Ignivorus.java expresses remaining breath as a fraction; the port stores used ticks.
+const BREATH_CAPACITY: f32 = 240.0;
+const BREATH_DEPLETED_USED: f32 = BREATH_CAPACITY * (1.0 - 0.01);
+const BREATH_REARM_USED: f32 = BREATH_CAPACITY * (1.0 - 0.20);
+const BULLDOZE_HEAD_FORWARD_FALLBACK: f64 = 0.5;
+const BULLDOZE_TUNNEL_REACH: f64 = 2.5;
+const BULLDOZE_TUNNEL_HALF_WIDTH: f64 = 7.0;
+const BULLDOZE_TUNNEL_HEIGHT: i32 = 7;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum Attack {
@@ -159,7 +167,7 @@ impl State {
                 )
                 .max(0.0) as f32)
             .min(240.0);
-        self.breath_depleted = self.breath_used >= 240.0 - 0.0024;
+        self.breath_depleted = self.breath_used >= BREATH_DEPLETED_USED;
         if self.breath_depleted {
             self.breath_used = 240.0;
         }
@@ -2414,7 +2422,11 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
         "saintsdragons:ability_tertiary" => {
             if released && s.attack == Some(Attack::Breath) {
                 finish_rider(world, mob, &mut s);
-            } else if pressed && !s.breath_depleted && s.breath_used < 237.6 && !wet(world, mob) {
+            } else if pressed
+                && !s.breath_depleted
+                && s.breath_used < BREATH_DEPLETED_USED
+                && !wet(world, mob)
+            {
                 begin_rider(world, mob, &mut s, Attack::Breath);
             }
         }
@@ -2555,7 +2567,7 @@ fn tick_rider(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
                     * crate::dragon_config::extra("ignivorus", "fire_breath_regen_per_tick", 0.0025)
                         .max(0.0) as f32)
                 .max(0.0);
-            if s.breath_used <= 192.0 {
+            if s.breath_used <= BREATH_REARM_USED {
                 s.breath_depleted = false;
             }
             return true;
@@ -2595,7 +2607,7 @@ fn tick_rider(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
                 * crate::dragon_config::extra("ignivorus", "fire_breath_regen_per_tick", 0.0025)
                     .max(0.0) as f32)
             .max(0.0);
-        if s.breath_used <= 192.0 {
+        if s.breath_used <= BREATH_REARM_USED {
             s.breath_depleted = false;
         }
     }
@@ -2759,15 +2771,31 @@ fn bulldoze_cells(body: moddedmc_api::abi::EntityBody, f: [f64; 3]) -> Vec<modde
     let center: [f64; 3] = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
     let right = [-f[2], 0.0, f[0]];
     // shortcut: use the released fallback origin until animated head bones are exposed.
-    let origin = add(center, scale(f, (body.max[0] - body.min[0]) * 0.5 + 0.35));
+    let origin = add(
+        center,
+        scale(
+            f,
+            (body.max[0] - body.min[0]) * 0.5 + BULLDOZE_HEAD_FORWARD_FALLBACK,
+        ),
+    );
     let floor = body.min[1].floor() as i32 + 1;
-    let min_y = floor.max((origin[1] - 7.0 * 0.45).floor() as i32);
+    let min_y = floor.max((origin[1] - f64::from(BULLDOZE_TUNNEL_HEIGHT) * 0.45).floor() as i32);
     let mut cells = Vec::new();
-    for step in 0..3 {
-        let p = add(origin, scale(f, 0.5 + f64::from(step) * 0.75));
-        for side in 0..=18 {
-            let sample = add(p, scale(right, -7.0 + f64::from(side) * 0.75));
-            for y in min_y..min_y + 7 {
+    for step in 0..=3 {
+        let p = add(
+            origin,
+            scale(f, (0.5 + f64::from(step) * 0.75).min(BULLDOZE_TUNNEL_REACH)),
+        );
+        for side in 0..=19 {
+            let sample = add(
+                p,
+                scale(
+                    right,
+                    (-BULLDOZE_TUNNEL_HALF_WIDTH + f64::from(side) * 0.75)
+                        .min(BULLDOZE_TUNNEL_HALF_WIDTH),
+                ),
+            );
+            for y in min_y..min_y + BULLDOZE_TUNNEL_HEIGHT {
                 cells.push(moddedmc_api::Pos {
                     x: sample[0].floor() as i32,
                     y,
@@ -2801,6 +2829,8 @@ fn bulldoze_sweep_preserves_floor_and_reaches_eight_blocks_ahead() {
     let cells = bulldoze_cells(body, [0.0, 0.0, 1.0]);
     assert!(cells.iter().all(|p| p.y >= 65));
     assert!(cells.contains(&moddedmc_api::Pos { x: 0, y: 65, z: 10 }));
+    assert!(cells.contains(&moddedmc_api::Pos { x: 7, y: 71, z: 5 }));
+    assert!(cells.contains(&moddedmc_api::Pos { x: -7, y: 71, z: 5 }));
     assert!(!cells.iter().any(|p| p.z > 10));
 }
 
@@ -2879,6 +2909,22 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn released_entity_breath_thresholds_and_leap_clock() {
+        assert_eq!(BREATH_DEPLETED_USED, 237.6);
+        assert_eq!(BREATH_REARM_USED, 192.0);
+        let mut s = State {
+            breath_used: 236.0,
+            ..Default::default()
+        };
+        assert!(s.drain_breath());
+        assert!(!s.breath_depleted);
+        assert!(s.drain_breath());
+        assert!(s.breath_depleted);
+        assert!(!s.drain_breath());
+        assert_eq!(Attack::Leap.duration(0), 48);
+        assert_eq!(Attack::Leap.cooldown(), 140);
+    }
     #[test]
     fn ridden_ground_speed_requires_existing_motion_and_bulldoze_overrides_phase() {
         assert_eq!(ridden_ground_speed(false, true, false, false), 0.25);
