@@ -2,7 +2,7 @@
 use fastnbt::Value;
 use moddedmc_api::{
     Pos, Registry, RegistrationError, InterfaceUnavailable,
-    content::{self, Block, BlockMaterial, ContentEvent, Placement, State, World, WorldExtension},
+    content::{self, Block, BlockMaterial, ContentEvent, Placement, ShapeBox, State, World, WorldExtension},
     entities::{self, ENTITY_LIVING},
     interaction::{BlockUseResult, UseBlock},
     item_input::{self, Offer},
@@ -13,6 +13,7 @@ use std::{collections::{HashMap, HashSet}, sync::{LazyLock, Mutex}};
 
 pub const CAPSID: &str = "alexsmobs:capsid";
 pub const BEAK: &str = "alexsmobs:void_worm_beak";
+pub const EFFIGY: &str = "alexsmobs:void_worm_effigy";
 const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 const HORIZONTAL: [&str; 4] = ["north", "south", "west", "east"];
 
@@ -35,6 +36,10 @@ pub fn place(p: Placement<'_>) -> Option<u32> {
     if is_block(c, p.state, BEAK) {
         let facing = FACES.get(usize::from(p.face))?;
         return c.state(&format!("{BEAK}[facing={facing},powered={}]", p.world.has_neighbor_signal(p.position)));
+    }
+    if is_block(c, p.state, EFFIGY) {
+        let facing = FACES.get(usize::from(p.face))?;
+        return c.state(&format!("{EFFIGY}[facing={facing}]"));
     }
     let index = ((p.yaw / 90.).round() as i32).rem_euclid(4) as usize;
     let facing = ["south", "west", "north", "east"][index];
@@ -70,7 +75,35 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     c.on_replaced(reg, replaced)?;
     item_input::require().map_err(missing)?.register(reg, &[CAPSID], receive)?;
     register_beak(reg)?;
+    register_effigy(reg)?;
     Ok(())
+}
+
+const fn box_at(min: [i16; 3], max: [i16; 3]) -> ShapeBox { ShapeBox { min, max } }
+const EFFIGY_SHAPES: [[ShapeBox; 2]; 6] = [
+    [box_at([0,9,0], [16,16,16]), box_at([4,0,4], [12,10,12])],
+    [box_at([0,0,0], [16,7,16]), box_at([4,6,4], [12,16,12])],
+    [box_at([0,0,9], [16,16,16]), box_at([4,4,0], [12,12,10])],
+    [box_at([0,0,0], [16,16,7]), box_at([4,4,6], [12,12,16])],
+    [box_at([9,0,0], [16,16,16]), box_at([0,4,4], [10,12,12])],
+    [box_at([0,0,0], [7,16,16]), box_at([6,4,4], [16,12,12])],
+];
+
+fn register_effigy(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let c = content::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let props = FACES.map(|face| format!("facing={face}"));
+    let states = props.iter().zip(&EFFIGY_SHAPES).map(|(properties, shape)| State {
+        properties, physical: "minecraft:purpur_block",
+        model: "minecraft:block/purpur_block", rotating_model: "", x: 0, y: 0,
+        orientation: [0., 0., 0., 1.], shape,
+    }).collect::<Vec<_>>();
+    c.add_block(reg, &Block {
+        id: EFFIGY, display_name: "Void Worm Effigy", entity: "",
+        item_model: "minecraft:block/purpur_block", states: &states,
+    }, Some(super::feeder::place))?;
+    c.set_block_material(reg, EFFIGY, &BlockMaterial {
+        template: "minecraft:purpur_block", hardness: Some(1.5), map_color: Some("color_pink"),
+    })
 }
 
 fn register_beak(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
