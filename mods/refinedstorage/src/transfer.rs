@@ -3,6 +3,7 @@
 //! slot transaction. Virtual disks never participate in these host transfers.
 
 use crate::{
+    constructor::Scheduling,
     network::{self, Network},
     stack::Stack,
     storage_policy::Redstone,
@@ -237,6 +238,8 @@ pub struct Port {
     pub filters: Filters,
     pub redstone: Redstone,
     pub upgrades: Vec<Stack>,
+    pub scheduling: Scheduling,
+    pub index: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -268,6 +271,8 @@ impl Port {
             filters: Filters::default(),
             redstone: Redstone::Ignore,
             upgrades: Vec::new(),
+            scheduling: Scheduling::Default,
+            index: 0,
         }
     }
     #[cfg(test)]
@@ -367,12 +372,27 @@ impl Port {
         }
         // Migrate valid prototype rates, but derive the actual quota solely
         // from paid upgrades. Never accept an unexplained saved rate.
+        let scheduling = match saved.get("schedule") {
+            None => Scheduling::Default,
+            Some(Value::Byte(id)) => Scheduling::from_id(*id)?,
+            _ => return None,
+        };
+        let index = match saved.get("index") {
+            None => 0,
+            Some(Value::Int(index)) => usize::try_from(*index).ok()?,
+            _ => return None,
+        };
+        if !exporter && (scheduling != Scheduling::Default || index != 0) {
+            return None;
+        }
         let port = Self {
             allowlist: *allow != 0,
             fuzzy: fuzzy_flag(saved)?,
             filters: Filters::decode(items)?,
             redstone: Redstone::from_id(*signal)?,
             upgrades,
+            scheduling,
+            index,
         };
         let legacy_rate = if port.rate() == 64 {
             64
@@ -396,6 +416,8 @@ impl Port {
                 ("fuzzy".into(), Value::Byte(i8::from(self.fuzzy))),
                 ("signal".into(), Value::Byte(self.redstone.id())),
                 ("rate".into(), Value::Int(i32::try_from(self.rate()).ok()?)),
+                ("schedule".into(), Value::Byte(self.scheduling as i8)),
+                ("index".into(), Value::Int(i32::try_from(self.index).ok()?)),
                 (
                     "upgrades".into(),
                     Value::List(
@@ -624,6 +646,77 @@ pub fn route_configured(
     0
 }
 
+/// Export tasks follow the configured resource order, independent of the
+/// order of external providers or their inventory slots. A fuzzy task selects
+/// one exact variant; all subsequent debits retain that variant's components.
+pub fn export_configured(
+    io: &mut impl Slots,
+    sources: &[(Endpoint, External)],
+    target: Endpoint,
+    port: &mut Port,
+    seed: u64,
+) -> bool {
+    if !port.allowlist {
+        // Existing native saves support an explicit deny list. Preserve that
+        // legacy extension without treating it as a released filter task.
+        return sources.iter().any(|(source, policy)| {
+            route_configured(
+                io,
+                *source,
+                &[(target, External::default())],
+                port,
+                Some(policy),
+            ) > 0
+        });
+    }
+    let tasks: Vec<_> = port.filters.iter().flatten().collect();
+    let quota = port.rate();
+    port.scheduling
+        .execute(&mut port.index, tasks.len(), seed, |index| {
+            let filter = tasks[index];
+            let mut selected: Option<Stack> = None;
+            let mut moved = 0u32;
+            for (source, policy) in sources {
+                if !policy.can_extract || source.pos == target.pos {
+                    continue;
+                }
+                let Some(size) = io.size(*source).filter(|size| *size <= 256) else {
+                    continue;
+                };
+                for slot in 0..size {
+                    let Some(item) = io.stack(*source, slot).and_then(|raw| Stack::parse(&raw))
+                    else {
+                        continue;
+                    };
+                    if !policy.allows(&item) || !matches_filter(filter, &item, port.fuzzy) {
+                        continue;
+                    }
+                    if selected
+                        .as_ref()
+                        .is_some_and(|selected| !selected.same_item(&item))
+                    {
+                        continue;
+                    }
+                    if selected.is_none() {
+                        selected = Some(item.clone());
+                    }
+                    moved += move_to(
+                        io,
+                        *source,
+                        slot,
+                        target,
+                        &item,
+                        (quota - moved).min(item.count),
+                    );
+                    if moved == quota {
+                        return true;
+                    }
+                }
+            }
+            moved > 0
+        })
+}
+
 pub fn external_connections(world: World<'_>, net: &Network) -> Vec<(Endpoint, External)> {
     let connected: Vec<_> = net
         .external
@@ -736,6 +829,108 @@ mod tests {
             ("count".into(), Value::Int(count)),
         ]))
         .unwrap()
+    }
+    #[test]
+    fn exporter_schedules_filter_order_and_accumulates_one_resource_across_providers() {
+        let mut f = Fake::default();
+        let a = Endpoint { pos: p(1), face: 0 };
+        let b = Endpoint { pos: p(2), face: 0 };
+        let destination = Endpoint { pos: p(3), face: 0 };
+        f.bins.insert(
+            a.pos,
+            vec![
+                Some(item("minecraft:diamond", 64)),
+                Some(item("minecraft:emerald", 20)),
+                Some(item("minecraft:emerald", 10)),
+            ],
+        );
+        f.bins
+            .insert(b.pos, vec![Some(item("minecraft:emerald", 64))]);
+        f.bins.insert(destination.pos, vec![None, None, None]);
+        let sources = [(a, External::default()), (b, External::default())];
+        let mut port = Port::defaults(true);
+        port.scheduling = Scheduling::RoundRobin;
+        assert!(
+            port.filters
+                .set(0, Some(&Stack::of("minecraft:emerald").unwrap()))
+        );
+        assert!(
+            port.filters
+                .set(7, Some(&Stack::of("minecraft:diamond").unwrap()))
+        );
+        assert!(port.install(Upgrade::Stack));
+        assert!(export_configured(
+            &mut f,
+            &sources,
+            destination,
+            &mut port,
+            0
+        ));
+        assert_eq!(port.index, 1);
+        assert!(f.bins[&a.pos][1].is_none());
+        assert!(f.bins[&a.pos][2].is_none());
+        assert_eq!(
+            Stack::parse(f.bins[&b.pos][0].as_ref().unwrap())
+                .unwrap()
+                .count,
+            30
+        );
+        let mut root = Compound::new();
+        port.encode(&mut root).unwrap();
+        assert!(Port::decode(&root, false).is_none());
+        let mut port = Port::decode(&root, true).unwrap();
+        assert_eq!(port.index, 1);
+        assert!(export_configured(
+            &mut f,
+            &sources,
+            destination,
+            &mut port,
+            1
+        ));
+        assert!(f.bins[&a.pos][0].is_none());
+        assert_eq!(port.index, 0);
+        let items: Vec<_> = f.bins[&destination.pos]
+            .iter()
+            .flatten()
+            .map(|raw| Stack::parse(raw).unwrap())
+            .collect();
+        assert_eq!(items[0].id, "minecraft:emerald");
+        assert_eq!(items[0].count, 64);
+        assert_eq!(items[1].id, "minecraft:diamond");
+        assert_eq!(items[1].count, 64);
+    }
+
+    #[test]
+    fn exporter_round_robin_failed_suffix_resets_without_trying_prefix() {
+        let mut f = Fake::default();
+        let source = Endpoint { pos: p(1), face: 0 };
+        let destination = Endpoint { pos: p(2), face: 0 };
+        f.bins
+            .insert(source.pos, vec![Some(item("minecraft:diamond", 2))]);
+        f.bins.insert(destination.pos, vec![None]);
+        let mut port = Port::defaults(true);
+        port.scheduling = Scheduling::RoundRobin;
+        port.index = 1;
+        port.filters.add(&Stack::of("minecraft:diamond").unwrap());
+        port.filters.add(&Stack::of("minecraft:emerald").unwrap());
+        let sources = [(source, External::default())];
+        assert!(!export_configured(
+            &mut f,
+            &sources,
+            destination,
+            &mut port,
+            0
+        ));
+        assert_eq!(port.index, 0);
+        assert!(f.bins[&destination.pos][0].is_none());
+        assert!(export_configured(
+            &mut f,
+            &sources,
+            destination,
+            &mut port,
+            0
+        ));
+        assert_eq!(port.index, 1);
     }
     #[test]
     fn atomic_move_across_full_and_partial_slots_conserves_every_item() {

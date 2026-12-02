@@ -33,19 +33,65 @@ pub enum Scheduling {
 }
 
 impl Scheduling {
-    fn next(self) -> Self {
+    pub(crate) fn next(self) -> Self {
         match self {
             Self::Default => Self::RoundRobin,
             Self::RoundRobin => Self::Random,
             Self::Random => Self::Default,
         }
     }
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Default => "Default",
             Self::RoundRobin => "Round robin",
             Self::Random => "Random",
         }
+    }
+    pub(crate) fn from_id(id: i8) -> Option<Self> {
+        match id {
+            0 => Some(Self::Default),
+            1 => Some(Self::RoundRobin),
+            2 => Some(Self::Random),
+            _ => None,
+        }
+    }
+
+    /// The released scheduler scans only the suffix for round robin and
+    /// advances the original index, not the successful task's index.
+    pub(crate) fn execute(
+        self,
+        index: &mut usize,
+        count: usize,
+        mut seed: u64,
+        mut run: impl FnMut(usize) -> bool,
+    ) -> bool {
+        if count == 0 {
+            return false;
+        }
+        let success = match self {
+            Self::Default => (0..count).any(&mut run),
+            Self::RoundRobin => (*index % count..count).any(&mut run),
+            Self::Random => {
+                let mut order: Vec<_> = (0..count).collect();
+                for end in (1..order.len()).rev() {
+                    seed = seed.wrapping_add(0x9e3779b97f4a7c15);
+                    let mut value = seed;
+                    value = (value ^ (value >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+                    value = (value ^ (value >> 27)).wrapping_mul(0x94d049bb133111eb);
+                    value ^= value >> 31;
+                    order.swap(end, (value % (end as u64 + 1)) as usize);
+                }
+                order.into_iter().any(run)
+            }
+        };
+        if self == Self::RoundRobin {
+            *index = if success {
+                (*index % count + 1) % count
+            } else {
+                0
+            };
+        }
+        success
     }
 }
 
@@ -93,36 +139,8 @@ impl Constructor {
     /// success, and resets on failure, as in the released Java implementation.
     fn execute(&mut self, seed: u64, mut run: impl FnMut(&Stack) -> bool) -> bool {
         let tasks: Vec<_> = self.filters.iter().flatten().collect();
-        if tasks.is_empty() {
-            return false;
-        }
-        let mut order: Vec<_> = (0..tasks.len()).collect();
-        match self.scheduling {
-            Scheduling::Default => {}
-            Scheduling::RoundRobin => {
-                order.drain(..self.index % tasks.len());
-            }
-            Scheduling::Random => {
-                let mut seed = seed;
-                for end in (1..order.len()).rev() {
-                    seed = seed.wrapping_add(0x9e3779b97f4a7c15);
-                    let mut value = seed;
-                    value = (value ^ (value >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
-                    value = (value ^ (value >> 27)).wrapping_mul(0x94d049bb133111eb);
-                    value ^= value >> 31;
-                    order.swap(end, (value % (end as u64 + 1)) as usize);
-                }
-            }
-        }
-        let success = order.into_iter().any(|i| run(tasks[i]));
-        if self.scheduling == Scheduling::RoundRobin {
-            self.index = if success {
-                (self.index % tasks.len() + 1) % tasks.len()
-            } else {
-                0
-            };
-        }
-        success
+        self.scheduling
+            .execute(&mut self.index, tasks.len(), seed, |i| run(tasks[i]))
     }
 }
 
@@ -159,12 +177,7 @@ impl Settings for Constructor {
             redstone: Redstone::from_id(*signal)?,
             fuzzy: flag("fuzzy")?,
             drop_items: flag("drop")?,
-            scheduling: match scheduling {
-                0 => Scheduling::Default,
-                1 => Scheduling::RoundRobin,
-                2 => Scheduling::Random,
-                _ => return None,
-            },
+            scheduling: Scheduling::from_id(*scheduling)?,
             index: usize::try_from(*index).ok()?,
             filters: Filters::decode(filters)?,
             upgrades: Vec::new(),
