@@ -793,12 +793,46 @@ impl Machine {
         if !yaw.is_finite() || !pitch.is_finite() {
             return false;
         }
-        let aim = (yaw.rem_euclid(360.0), pitch.clamp(-40.0, 40.0));
+        let aim = (
+            yaw.rem_euclid(360.0) % 360.0,
+            match self.kind() {
+                WeaponKind::Catapult => 0.0,
+                WeaponKind::Ballista => pitch.clamp(-40.0, 40.0),
+            },
+        );
         if (self.yaw, self.pitch) != aim {
             (self.yaw, self.pitch) = aim;
             self.revision = self.revision.saturating_add(1);
         }
         true
+    }
+
+    /// BallistaEntity updates its aim after the shared vehicle movement.
+    /// Players snap to their look; NPCs use the release's default half-degree
+    /// turn rate. The generic NPC input interface supplies a look target in
+    /// place of the release's separate NPC pitch/turn setters.
+    pub fn update_rider_aim(&mut self, yaw: f32, pitch: f32, player: bool) {
+        if self.kind() != WeaponKind::Ballista || !yaw.is_finite() || !pitch.is_finite() {
+            return;
+        }
+        if player {
+            self.set_aim(yaw, pitch);
+        } else {
+            let yaw_delta = (yaw.rem_euclid(360.0) - self.yaw + 180.0).rem_euclid(360.0) - 180.0;
+            let pitch_delta = pitch.clamp(-40.0, 40.0) - self.pitch;
+            self.set_aim(
+                self.yaw + yaw_delta.clamp(-0.5, 0.5),
+                self.pitch + pitch_delta.clamp(-0.5, 0.5),
+            );
+        }
+    }
+
+    /// Older saves could contain a catapult pitch from the previous look-based
+    /// control. The release's catapult remains level.
+    pub fn restore_level_catapult(&mut self) {
+        if self.kind() == WeaponKind::Catapult {
+            self.set_aim(self.yaw, 0.0);
+        }
     }
 
     fn max_speed(&self) -> f32 {
@@ -809,8 +843,8 @@ impl Machine {
     }
 
     /// The release's shared vehicle control applies roll resistance before
-    /// acceleration, including while dismounted. Look-based yaw and A/D
-    /// range control remain the stock-client substitutions.
+    /// acceleration, including while dismounted. A/D rotates the vehicle
+    /// before movement; the ballista's rider aim is updated separately.
     pub fn movement(&mut self, flags: i32, driven: bool) -> [f64; 3] {
         let old = self.speed;
         let max = self.max_speed();
@@ -821,6 +855,13 @@ impl Machine {
             }
             if flags & crate::PLAYER_INPUT_BACKWARD != 0 {
                 self.speed = (self.speed - 0.01).max(-max);
+            }
+            let range_modifier = self.kind() == WeaponKind::Catapult
+                && flags & moddedmc_api::abi::PLAYER_INPUT_SPRINT != 0;
+            if !range_modifier {
+                let left = i32::from(flags & crate::PLAYER_INPUT_LEFT != 0);
+                let right = i32::from(flags & crate::PLAYER_INPUT_RIGHT != 0);
+                self.set_aim(self.yaw + (right - left) as f32 * 0.25, self.pitch);
             }
         }
         if self.speed != old {
@@ -844,15 +885,19 @@ impl Machine {
         true
     }
 
-    /// Stock clients use lateral input for range because sneak dismounts
-    /// the rider and the release's scroll-wheel packet is not available.
+    /// Stock clients use sprint + lateral input for range because the release's
+    /// scroll-wheel packet is unavailable. Each adjustment uses its two-point
+    /// step without turning the chassis.
     pub fn adjust_range_from_input(&mut self, flags: i32) -> Option<f32> {
+        if flags & moddedmc_api::abi::PLAYER_INPUT_SPRINT == 0 {
+            return None;
+        }
         let delta = match (
             flags & crate::PLAYER_INPUT_LEFT != 0,
             flags & crate::PLAYER_INPUT_RIGHT != 0,
         ) {
-            (true, false) => -0.5,
-            (false, true) => 0.5,
+            (true, false) => -2.0,
+            (false, true) => 2.0,
             _ => return None,
         };
         let Weapon::Catapult { range, .. } = &mut self.weapon else {
@@ -1628,43 +1673,118 @@ mod tests {
     #[test]
     fn ballista_clamps_pitch_without_discarding_yaw() {
         let mut machine = Machine::new(WeaponKind::Ballista, OWNER, 0.0).unwrap();
-        assert!(machine.set_aim(90.0, 75.0));
+        machine.update_rider_aim(90.0, 75.0, true);
         assert_eq!((machine.yaw, machine.pitch), (90.0, 40.0));
-        assert!(machine.set_aim(-90.0, -75.0));
+        machine.update_rider_aim(-90.0, -75.0, true);
         assert_eq!((machine.yaw, machine.pitch), (270.0, -40.0));
-        assert!(!machine.set_aim(0.0, f32::NAN));
+        machine.update_rider_aim(0.0, f32::NAN, true);
         assert_eq!((machine.yaw, machine.pitch), (270.0, -40.0));
+    }
+
+    #[test]
+    fn catapult_steers_by_quarter_degree_and_ignores_rider_look() {
+        use crate::{PLAYER_INPUT_FORWARD, PLAYER_INPUT_LEFT, PLAYER_INPUT_RIGHT};
+        let mut machine = Machine::new(WeaponKind::Catapult, OWNER, 0.0).unwrap();
+        let motion = machine.movement(PLAYER_INPUT_FORWARD | PLAYER_INPUT_LEFT, true);
+        assert_eq!(machine.yaw, 359.75);
+        assert!(motion[0] > 0.0 && motion[2] > 0.0);
+        machine.update_rider_aim(180.0, -40.0, true);
+        assert_eq!((machine.yaw, machine.pitch), (359.75, 0.0));
+        machine.update_rider_aim(180.0, 40.0, false);
+        assert_eq!((machine.yaw, machine.pitch), (359.75, 0.0));
+        machine.movement(PLAYER_INPUT_RIGHT, true);
+        assert_eq!(machine.yaw, 0.0);
+        let revision = machine.revision;
+        machine.speed = 0.0;
+        machine.movement(PLAYER_INPUT_LEFT | PLAYER_INPUT_RIGHT, true);
+        machine.movement(PLAYER_INPUT_LEFT, false);
+        assert_eq!(machine.revision, revision);
+        let mut restored = Machine::decode(&machine.encode().unwrap()).unwrap();
+        restored.movement(PLAYER_INPUT_RIGHT, true);
+        assert_eq!(restored.yaw, 0.25);
+        assert_eq!(restored.pitch, 0.0);
+    }
+
+    #[test]
+    fn legacy_catapult_pitch_is_levelled_once() {
+        let mut machine = Machine::new(WeaponKind::Catapult, OWNER, 135.0).unwrap();
+        machine.pitch = -25.0;
+        let mut restored = Machine::decode(&machine.encode().unwrap()).unwrap();
+        restored.restore_level_catapult();
+        assert_eq!(
+            (restored.yaw, restored.pitch, restored.revision),
+            (135.0, 0.0, 1)
+        );
+        restored.restore_level_catapult();
+        assert_eq!(restored.revision, 1);
+    }
+
+    #[test]
+    fn ballista_moves_before_aim_and_npc_aim_steps_across_wrap() {
+        use crate::{PLAYER_INPUT_FORWARD, PLAYER_INPUT_RIGHT};
+        let mut machine = Machine::new(WeaponKind::Ballista, OWNER, 359.75).unwrap();
+        let motion = machine.movement(PLAYER_INPUT_FORWARD | PLAYER_INPUT_RIGHT, true);
+        assert_eq!(machine.yaw, 0.0);
+        assert_eq!(motion[0], 0.0);
+        assert!(motion[2] > 0.0);
+        machine.update_rider_aim(180.0, 70.0, true);
+        assert_eq!((machine.yaw, machine.pitch), (180.0, 40.0));
+        machine.update_rider_aim(359.75, 39.75, true);
+        machine.update_rider_aim(1.0, 90.0, false);
+        assert_eq!((machine.yaw, machine.pitch), (0.25, 40.0));
+        machine.update_rider_aim(359.75, -90.0, false);
+        assert_eq!((machine.yaw, machine.pitch), (359.75, 39.5));
+        for _ in 0..160 {
+            machine.update_rider_aim(359.75, -90.0, false);
+        }
+        assert_eq!((machine.yaw, machine.pitch), (359.75, -40.0));
+        let revision = machine.revision;
+        machine.update_rider_aim(359.75, -90.0, false);
+        assert_eq!(machine.revision, revision);
     }
 
     #[test]
     fn mounted_catapult_range_input_is_bounded_and_persistent() {
         use crate::{PLAYER_INPUT_FORWARD, PLAYER_INPUT_LEFT, PLAYER_INPUT_RIGHT};
+        use moddedmc_api::abi::PLAYER_INPUT_SPRINT as RANGE;
         let mut machine = Machine::new(WeaponKind::Catapult, OWNER, 0.0).unwrap();
         let revision = machine.revision;
-        assert_eq!(machine.adjust_range_from_input(PLAYER_INPUT_RIGHT), None);
+        assert_eq!(
+            machine.adjust_range_from_input(RANGE | PLAYER_INPUT_RIGHT),
+            None
+        );
+        assert_eq!(machine.adjust_range_from_input(PLAYER_INPUT_LEFT), None);
         assert_eq!(machine.adjust_range_from_input(PLAYER_INPUT_FORWARD), None);
         assert_eq!(
-            machine.adjust_range_from_input(PLAYER_INPUT_LEFT | PLAYER_INPUT_RIGHT),
+            machine.adjust_range_from_input(RANGE | PLAYER_INPUT_LEFT | PLAYER_INPUT_RIGHT),
             None
         );
         assert_eq!(machine.revision, revision);
         assert_eq!(
-            machine.adjust_range_from_input(PLAYER_INPUT_LEFT | PLAYER_INPUT_FORWARD),
-            Some(99.5)
+            machine.adjust_range_from_input(RANGE | PLAYER_INPUT_LEFT | PLAYER_INPUT_FORWARD),
+            Some(98.0)
         );
+        machine.movement(RANGE | PLAYER_INPUT_LEFT, true);
+        assert_eq!(machine.yaw, 0.0);
         let mut machine = Machine::decode(&machine.encode().unwrap()).unwrap();
         assert_eq!(
-            machine.adjust_range_from_input(PLAYER_INPUT_RIGHT),
+            machine.adjust_range_from_input(RANGE | PLAYER_INPUT_RIGHT),
             Some(100.0)
         );
         assert!(machine.set_range(0.5));
         assert_eq!(
-            machine.adjust_range_from_input(PLAYER_INPUT_LEFT),
+            machine.adjust_range_from_input(RANGE | PLAYER_INPUT_LEFT),
             Some(0.0)
         );
-        assert_eq!(machine.adjust_range_from_input(PLAYER_INPUT_LEFT), None);
+        assert_eq!(
+            machine.adjust_range_from_input(RANGE | PLAYER_INPUT_LEFT),
+            None
+        );
         let mut ballista = Machine::new(WeaponKind::Ballista, OWNER, 0.0).unwrap();
-        assert_eq!(ballista.adjust_range_from_input(PLAYER_INPUT_LEFT), None);
+        assert_eq!(
+            ballista.adjust_range_from_input(RANGE | PLAYER_INPUT_LEFT),
+            None
+        );
     }
 
     #[test]
