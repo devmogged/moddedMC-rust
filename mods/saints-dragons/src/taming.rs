@@ -34,7 +34,7 @@ const BRUSH_WEAR: i32 = 256;
 const BRUSH_COOLDOWN: u64 = 10;
 const SADDLE: &str = "minecraft:saddle";
 const CHEST: &str = "minecraft:chest";
-const FEED_COOLDOWN: u64 = 44;
+pub(crate) const CINDERVANE_FEED_COOLDOWN: u64 = 44;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct MountProfile {
@@ -80,7 +80,6 @@ impl MountProfile {
 
 #[derive(Default)]
 struct InteractionTimers {
-    feed: HashMap<i32, u64>,
     brush: HashMap<i32, u64>,
 }
 
@@ -783,6 +782,7 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
                 | "saintsdragons:nulljaw"
                 | "saintsdragons:ignivorus"
                 | "saintsdragons:raevyx"
+                | crate::CINDERVANE
         )
     ) && let Some(result) = crate::breed::feed(click, item)
     {
@@ -809,20 +809,16 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     if mobs.kind(mob) != Some(crate::CINDERVANE) {
         return mount_interact(click, item);
     }
-    let mut lock = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
-    let fed = &mut lock.get_or_insert_default().feed;
     let state = tamed(mob);
 
     if tags.contains("item", FOOD_TAG, item) {
-        let now = tick_count();
-        fed.retain(|_, until| *until > now);
-        if fed.contains_key(&mob.id()) {
+        if state.is_some() && mobs.game_mode(player) == Some(3) {
+            return UseResult::Pass;
+        }
+        if !crate::baby::start_eating(mob, CINDERVANE_FEED_COOLDOWN) {
             mobs.message(player, "Cindervane is still eating.", true);
             return UseResult::Consume;
         }
-        fed.insert(mob.id(), now + FEED_COOLDOWN);
-        // `add_happiness` takes the timer lock.
-        drop(lock);
         if !click.creative {
             click.stack.shrink(1);
         }
@@ -859,7 +855,6 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
         return UseResult::Success;
     }
 
-    drop(lock);
     mount_interact(click, item)
 }
 
@@ -1237,7 +1232,6 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
     let (chest, cargo) = {
         let mut lock = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(timers) = lock.as_mut() {
-            timers.feed.remove(&mob.id());
             timers.brush.remove(&mob.id());
         }
         let (Some(mobs), Some(mut state)) = (MOBS.get(), tamed(mob).filter(|state| state.saddle))
@@ -1381,6 +1375,7 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         ));
         if let Some(ai) = MOB_AI.get() {
             ai.stop(mob);
+            ai.set_target(world, mob, None);
         }
     }
     if mobs.kind(mob) == Some("saintsdragons:raevyx") {
@@ -1539,7 +1534,10 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         }
     }
     let air = air && !controlled_flight;
-    if matches!(kind, "saintsdragons:ignivorus" | "saintsdragons:raevyx") {
+    if matches!(
+        kind,
+        crate::CINDERVANE | "saintsdragons:ignivorus" | "saintsdragons:raevyx"
+    ) {
         mob.set_pitch(0.0);
     }
     let (strafe, forward, yaw) = mounted_input(kind, air, body.input, view.yaw, look.yaw);
