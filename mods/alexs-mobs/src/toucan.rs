@@ -265,10 +265,10 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             .ok()
             .and_then(|l| l.name(mob))
             .is_some_and(|name| name.to_lowercase().contains("sam"));
-        let variant = if s.golden() {
-            "gold"
-        } else if sam {
+        let variant = if sam {
             "sam"
+        } else if s.golden() {
+            "gold"
         } else {
             ["0", "1", "2", "3"][usize::from(s.variant.min(3))]
         };
@@ -298,7 +298,6 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
         WorldExtension::BlockSolid,
         WorldExtension::Survival,
         WorldExtension::MovementProperties,
-        WorldExtension::CompareState,
     ] {
         c.require_extension(ext)?;
     }
@@ -358,6 +357,22 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let ai = mob_ai::require().map_err(missing)?;
     ai.on_hurt(reg, KIND, super::hurt_veto)?;
     ai.replace_goals(reg, KIND)?;
+    for (key, priority, controls) in [
+        (ITEMS, 1, goal_control::MOVE | goal_control::LOOK),
+        (PLANT, 2, goal_control::MOVE | goal_control::LOOK),
+        (TEMPT, 4, goal_control::MOVE | goal_control::LOOK),
+        (WANDER, 5, goal_control::MOVE),
+    ] {
+        ai.add_goal(
+            reg,
+            &Goal {
+                kind: KIND,
+                key,
+                priority,
+                controls,
+            },
+        )?;
+    }
     m.add_breeding_goal(reg, KIND, 3, 1.)?;
     interaction::require()
         .map_err(missing)?
@@ -378,4 +393,451 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         None,
     )?;
     Ok(())
+}
+fn steer(mob: Entity<'_>, at: [f64; 3], speed: f64) {
+    let Some(v) = mob.view() else {
+        return;
+    };
+    let d = items::distance(v.position, at);
+    let motion = if d < 0.45 {
+        v.motion.map(|x| x * 0.5)
+    } else {
+        let mut motion =
+            std::array::from_fn(|i| v.motion[i] + (at[i] - v.position[i]) * speed * 0.03 / d);
+        motion[1] += mob
+            .attribute_value("minecraft:movement_speed")
+            .unwrap_or(0.2)
+            * 0.36
+            * (at[1] - v.position[1]).clamp(-1., 1.);
+        motion
+    };
+    let yaw = -motion[0].atan2(motion[2]).to_degrees() as f32;
+    mob.change(&EntityChange {
+        mask: entities::SET_MOTION | entities::SET_YAW | entities::SET_BODY_YAW,
+        motion,
+        yaw,
+        body_yaw: yaw,
+        ..Default::default()
+    });
+}
+fn visible(world: World<'_>, mob: Entity<'_>, at: [f64; 3]) -> bool {
+    let Some(v) = mob.view() else {
+        return false;
+    };
+    let mut eye = v.position;
+    eye[1] += mob.eye_height().unwrap_or(0.38);
+    world
+        .raycast(eye, at, Some(mob.id()))
+        .is_some_and(|(b, _)| b.is_none() || b == Some(pos(at)))
+}
+fn ground(world: World<'_>, p: Pos) -> Option<Pos> {
+    let mut p = p;
+    while p.y > -64 {
+        if world.block_solid(p)? || world.fluid_id(p)?.as_str() != "minecraft:empty" {
+            return Some(p);
+        }
+        p.y -= 1;
+    }
+    None
+}
+fn over_water(world: World<'_>, p: Pos) -> bool {
+    ground(world, p).is_none_or(|g| {
+        g.y <= 0
+            || world.fluid_id(g).as_deref() != Some("minecraft:empty")
+            || block_id(world, g).as_deref() == Some("minecraft:vine")
+    })
+}
+fn wander_destination(
+    world: World<'_>,
+    mob: Entity<'_>,
+    flight: bool,
+    landing: bool,
+) -> Option<[f64; 3]> {
+    let v = mob.view()?;
+    if landing {
+        let g = ground(world, pos(v.position))?;
+        let at = center(Pos { y: g.y + 1, ..g });
+        return visible(world, mob, at).then_some(at);
+    }
+    if flight {
+        let radius = (7 + random(8)) as f64;
+        let angle = f64::from(v.body_yaw).to_radians() + 3.15 + random(2001) as f64 / 1000. - 1.;
+        let p = pos([
+            v.position[0] - radius * angle.sin(),
+            v.position[1],
+            v.position[2] + radius * angle.cos(),
+        ]);
+        let g = ground(world, p)?;
+        let height = if leaves(world, g) {
+            1 + random(3)
+        } else if v.position[1] - f64::from(g.y) > 9. {
+            8 + random(4)
+        } else {
+            18 + random(6)
+        };
+        let at = center(Pos {
+            y: g.y + height as i32,
+            ..g
+        });
+        return (items::distance(v.position, at) > 1. && visible(world, mob, at)).then_some(at);
+    }
+    let p = pos(v.position);
+    for _ in 0..15 {
+        let x = p.x + random(33) as i32 - 16;
+        let z = p.z + random(33) as i32 - 16;
+        let y = world.surface_height(x, z, abi::heightmap::MOTION_BLOCKING)?;
+        if (y - p.y).abs() <= 7 {
+            let at = center(Pos { x, y, z });
+            return Some(at);
+        }
+    }
+    None
+}
+fn tempting(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
+    items::nearest(world, mob, 10., |e| {
+        e.type_id() == "minecraft:player"
+            && [e.player_selected_slot(), Some(40)]
+                .into_iter()
+                .flatten()
+                .any(|slot| {
+                    e.player_inventory_item(slot)
+                        .is_some_and(|id| sapling_for(&id).is_some())
+                })
+    })
+    .map(|(_, p)| p)
+}
+fn dropped(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
+    let st = stacks::require().ok()?;
+    items::nearest(world, mob, 16., |e| {
+        e.view()
+            .is_some_and(|v| v.kind & entities::ENTITY_ITEM != 0)
+            && e.age().is_some_and(|a| a > 15)
+            && st
+                .entity_stack(e)
+                .and_then(|b| items::item(&b))
+                .is_some_and(|id| sapling_for(&id).is_some())
+    })
+}
+fn item_goal(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
+    let (Ok(m), Ok(ai), Some(v)) = (mobs::require(), mob_ai::require(), mob.view()) else {
+        return false;
+    };
+    if !s.held.is_empty() {
+        return false;
+    }
+    if phase == goal_phase::CAN_START && mob.vehicle().is_some() {
+        return false;
+    }
+    let target = dropped(world, mob);
+    if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) {
+        return target.is_some();
+    }
+    if let Some((id, mut at)) = target {
+        let dist = items::distance(v.position, at);
+        if dist < 2. {
+            s.peck();
+        }
+        if dist < 2_f64.sqrt()
+            && let (Ok(es), Ok(st)) = (entities::require(), stacks::require())
+        {
+            es.with_entity(world, id, |e| {
+                let Some(raw) = st.entity_stack(e) else {
+                    return;
+                };
+                if !items::item(&raw).is_some_and(|id| sapling_for(&id).is_some()) {
+                    return;
+                }
+                if let Some(one) = st.take_one(e, &raw) {
+                    s.held = one;
+                    s.held_ticks = 0;
+                    s.peck();
+                    s.fly(m, mob, true);
+                    if !s.save(mob) {
+                        st.spawn(world, at, [0.; 3], &s.held);
+                        s.held.clear();
+                    }
+                }
+            });
+        } else if dist > 8. || s.flying {
+            s.fly(m, mob, true);
+            if !visible(world, mob, at) {
+                at[1] = v.position[1] + 1.;
+            } else if (v.position[0] - at[0]).hypot(v.position[2] - at[2]) >= 5. {
+                at[1] += 1.8;
+            }
+            if s.flying {
+                steer(mob, at, 1.5);
+            } else {
+                ai.walk_to(mob, at, 1.5);
+            }
+        } else {
+            ai.walk_to(mob, at, 1.5);
+        }
+    }
+    s.save(mob);
+    false
+}
+fn cooldown(golden: bool, enchanted: bool, roll: u64) -> u16 {
+    if golden && !enchanted {
+        50 + (roll % 40) as u16
+    } else {
+        200 + (roll % 200) as u16
+    }
+}
+fn circle_ticks(golden: bool, roll: u64) -> u16 {
+    (if golden { 20 } else { 100 }) + (roll % 100) as u16
+}
+fn plant_candidate(world: World<'_>, mob: Entity<'_>, sapling: u32) -> Option<[i32; 3]> {
+    let p = pos(mob.view()?.position);
+    for _ in 0..15 {
+        let dest = Pos {
+            x: p.x + random(10) as i32 - 8,
+            y: p.y + random(8) as i32 - 4,
+            z: p.z + random(16) as i32 - 8,
+        };
+        if world.can_survive(dest, sapling) == Some(true)
+            && world
+                .block_movement_properties(dest)
+                .is_some_and(|b| b.replaceable)
+            && block_id(
+                world,
+                Pos {
+                    y: dest.y + 1,
+                    ..dest
+                },
+            )
+            .as_deref()
+                == Some("minecraft:air")
+            && visible(world, mob, center(dest))
+        {
+            return Some([dest.x, dest.y, dest.z]);
+        }
+    }
+    None
+}
+fn plant_goal(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
+    let (Ok(m), Ok(ai), Some(v), Ok(c)) = (
+        mobs::require(),
+        mob_ai::require(),
+        mob.view(),
+        content::require(),
+    ) else {
+        return false;
+    };
+    let Some(sapling) = s.sapling.as_deref().and_then(|id| c.state(id)) else {
+        return false;
+    };
+    if phase == goal_phase::CAN_START {
+        if s.cooldown > 0 {
+            s.cooldown -= 1;
+            s.save(mob);
+            return false;
+        }
+        s.cooldown = cooldown(s.golden(), s.enchanted, random(200));
+        s.plant_pos = plant_candidate(world, mob, sapling);
+        s.circle = circle_ticks(s.golden(), random(100));
+        s.clockwise = random(2) == 0;
+        s.plant_ticks = 0;
+        return s.save(mob) && s.plant_pos.is_some();
+    }
+    let Some([x, y, z]) = s.plant_pos else {
+        return false;
+    };
+    if phase == goal_phase::CONTINUE {
+        return true;
+    }
+    let p = Pos { x, y, z };
+    let at = center(p);
+    s.circle = s.circle.saturating_sub(1);
+    if items::distance(v.position, at) < 3_f64.sqrt() {
+        s.fly(m, mob, false);
+        s.peck();
+        s.plant_ticks += 1;
+        if s.plant_ticks > 60 {
+            if world.can_survive(p, sapling) == Some(true)
+                && world
+                    .block_movement_properties(p)
+                    .is_some_and(|b| b.replaceable)
+                && world.write(&[abi::BlockUpdate {
+                    position: p,
+                    state: sapling,
+                    flags: abi::UPDATE_ALL,
+                }]) == 1
+            {
+                s.planted();
+            }
+            s.plant_pos = None;
+            s.plant_ticks = 0;
+        }
+    } else {
+        let up = if s.circle == 0 && (v.position[0] - at[0]).hypot(v.position[2] - at[2]) < 5. {
+            0.
+        } else {
+            3.
+        };
+        let mut dest = [at[0], at[1] + up, at[2]];
+        if s.circle > 0 {
+            let angle =
+                f64::from(s.circle) * 8_f64.to_radians() * if s.clockwise { -1. } else { 1. };
+            dest[0] += 3. * angle.sin();
+            dest[1] += 1. + up;
+            dest[2] += 3. * angle.cos();
+            if block_id(world, pos(dest)).as_deref() != Some("minecraft:air") {
+                s.save(mob);
+                return false;
+            }
+        }
+        s.fly(m, mob, s.circle > 0 || visible(world, mob, at));
+        if s.flying {
+            steer(mob, dest, 1.);
+        } else {
+            ai.walk_to(mob, dest, 1.);
+        }
+    }
+    s.save(mob);
+    false
+}
+pub fn owns(key: u64) -> bool {
+    matches!(key, TEMPT | WANDER | ITEMS | PLANT)
+}
+pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Ok(m), Ok(ai), Some(v)) = (mobs::require(), mob_ai::require(), mob.view()) else {
+        return false;
+    };
+    let mut s = State::load(mob);
+    if phase == goal_phase::STOP {
+        if key == WANDER {
+            s.destination = None;
+        }
+        if key == PLANT {
+            s.plant_pos = None;
+            s.plant_ticks = 0;
+            s.circle = 0;
+        }
+        ai.stop(mob);
+        s.save(mob);
+        return false;
+    }
+    if key == ITEMS {
+        return item_goal(phase, world, mob, &mut s);
+    }
+    if key == PLANT {
+        return plant_goal(phase, world, mob, &mut s);
+    }
+    if key == TEMPT {
+        let at = tempting(world, mob);
+        if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) {
+            return at.is_some();
+        }
+        if let Some(at) = at {
+            ai.look_at(mob, at);
+            if items::distance(v.position, at) < 2.5 {
+                ai.stop(mob);
+            } else if s.flying {
+                steer(mob, at, 1.);
+            } else {
+                ai.walk_to(mob, at, 1.);
+            }
+        }
+        return false;
+    }
+    if key != WANDER {
+        return false;
+    }
+    if phase == goal_phase::CAN_START {
+        if mob.vehicle().is_some() || s.sapling.is_some() || (!s.flying && random(45) != 0) {
+            return false;
+        }
+        let water = over_water(world, pos(v.position));
+        let over_leaves = ground(world, pos(v.position)).is_some_and(|g| {
+            leaves(world, g) || block_id(world, g).as_deref() == Some("minecraft:vine")
+        });
+        let flight = m.age(mob).unwrap_or(0) >= 0
+            && (water
+                || if v.on_ground {
+                    random(6) == 0
+                } else {
+                    random(5) != 0 && s.flight_ticks < 200
+                });
+        let landing = (!flight && !v.on_ground)
+            || (flight
+                && ((s.flight_ticks > 50 && over_leaves && !v.on_ground)
+                    || (s.flight_ticks >= 200 && !water)));
+        s.flight_destination = flight;
+        s.destination = wander_destination(world, mob, flight, landing);
+        return s.destination.is_some() && s.save(mob);
+    }
+    let Some(at) = s.destination else {
+        return false;
+    };
+    if phase == goal_phase::CONTINUE {
+        return if s.flight_destination {
+            s.flying && items::distance(v.position, at) > 2_f64.sqrt()
+        } else {
+            ai.navigating(mob) && mob.vehicle().is_none()
+        };
+    }
+    if phase == goal_phase::START && s.flight_destination {
+        s.fly(m, mob, true);
+    }
+    if matches!(phase, goal_phase::START | goal_phase::TICK) {
+        if s.flying {
+            steer(mob, at, 1.);
+        } else {
+            ai.walk_to(mob, at, 1.);
+        }
+        if !s.flight_destination && s.flying && v.on_ground {
+            s.fly(m, mob, false);
+        }
+        s.save(mob);
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn fruit_mapping_and_timing() {
+        assert_eq!(
+            sapling_for("minecraft:apple"),
+            Some("minecraft:oak_sapling")
+        );
+        assert_eq!(
+            sapling_for("alexsmobs:banana"),
+            Some("minecraft:jungle_sapling")
+        );
+        assert_eq!(sapling_for("minecraft:egg"), None);
+        assert!(!ready_to_eat(10));
+        assert!(ready_to_eat(11));
+        assert_eq!(
+            (cooldown(true, false, 0), cooldown(true, false, 39)),
+            (50, 89)
+        );
+        assert_eq!(
+            (cooldown(false, false, 0), cooldown(true, true, 199)),
+            (200, 399)
+        );
+        assert_eq!(
+            (circle_ticks(true, 99), circle_ticks(false, 99)),
+            (119, 199)
+        );
+    }
+    #[test]
+    fn ordinary_and_enchanted_planting() {
+        let mut s = State::default();
+        s.eat("minecraft:golden_apple", true, false);
+        assert_eq!(s.golden, 12000);
+        assert!(s.golden());
+        s.planted();
+        assert!(s.sapling.is_none());
+        s.eat("minecraft:enchanted_golden_apple", false, true);
+        assert_eq!(s.golden, -1);
+        assert!(s.enchanted);
+        s.planted();
+        assert_eq!(s.sapling.as_deref(), Some("minecraft:oak_sapling"));
+        let restored: State = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
+        assert!(restored.golden());
+        assert_eq!(restored.sapling, s.sapling);
+    }
 }

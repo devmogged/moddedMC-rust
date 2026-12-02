@@ -378,6 +378,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if seagull::owns(key) {
         return seagull::goal(phase, key, world, mob);
     }
+    if toucan::owns(key) {
+        return toucan::goal(phase, key, world, mob);
+    }
     if frilled_shark::owns(key) {
         return frilled_shark::goal(phase, key, world, mob);
     }
@@ -1175,6 +1178,10 @@ mod tests {
             seagull::WANDER,
             seagull::ITEMS,
             seagull::STEAL,
+            toucan::ITEMS,
+            toucan::PLANT,
+            toucan::TEMPT,
+            toucan::WANDER,
             frilled_shark::WATER,
             frilled_shark::MELEE,
             frilled_shark::BOTTOM,
