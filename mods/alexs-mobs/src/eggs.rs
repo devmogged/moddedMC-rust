@@ -9,6 +9,30 @@ use moddedmc_api::{
 
 const EGGS: &[(&str, &str, &str, &str)] = &[
     (
+        "alexsmobs:spawn_egg_skelewag",
+        super::skelewag::KIND,
+        "Skelewag Spawn Egg",
+        "minecraft:item/drowned_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_underminer",
+        super::underminer::KIND,
+        "Underminer Spawn Egg",
+        "minecraft:item/husk_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_devils_hole_pupfish",
+        super::devils_hole_pupfish::KIND,
+        "Devil's Hole Pupfish Spawn Egg",
+        "minecraft:item/cod_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_catfish",
+        super::catfish::KIND,
+        "Catfish Spawn Egg",
+        "minecraft:item/cod_spawn_egg",
+    ),
+    (
         "alexsmobs:spawn_egg_rocky_roller",
         super::rocky_roller::KIND,
         "Rocky Roller Spawn Egg",
@@ -454,6 +478,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
+    if super::catfish::is_bucket(context.item) {
+        return super::catfish::empty_bucket(context);
+    }
     if context.item == super::cosmic_cod::BUCKET {
         return super::cosmic_cod::empty_bucket(context);
     }
@@ -528,12 +555,14 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
         f64::from(pos.y),
         f64::from(pos.z) + 0.5,
     ];
-    if mobs::require()
+    let Some(id) = mobs::require()
         .ok()
         .and_then(|mobs| mobs.spawn(context.world, kind, at))
-        .is_none()
-    {
+    else {
         return UseResult::Fail;
+    };
+    if kind == super::catfish::KIND {
+        super::catfish::egg_spawned(context.world, id);
     }
     if !context.creative {
         context.stack.shrink(1);

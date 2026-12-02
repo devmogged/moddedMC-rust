@@ -26,8 +26,9 @@ Stone slabs, stairs and walls move on contraptions and retain their stock-client
 Regular, glass and encased fluid pipes can move together on a contraption. Bearings restore
 their rotated openings and captured brackets after restart. Regular and glass pipes leave
 source water behind and take on water at the destination. The restored line passed a
-tank-to-tank transfer. Regular and encased pipes still use simplified block models. Their
-multipart bodies and fittings need rendering work. Stationary Glass and Smart Fluid Pipes draw
+tank-to-tank transfer. Regular pipes use the released body for each connection mask, including
+the casing around crowded junctions. Their connector arms and rims, and the multipart
+Encased Fluid Pipe models, remain. Stationary Glass and Smart Fluid Pipes draw
 open rims and tank drains. Fluid Valves draw their tank drains and the pointer that turns as the
 valve opens and closes. Mounted Fluid Valves retain their pointer angle and carry their housing,
 idle shaft and fittings through restart. Glass and Smart Fluid Pipe fittings follow mounted pipes
@@ -95,6 +96,10 @@ Single-line board sources use released alphabet, numeric, and wide-pixel flap la
 External single-line Display Link providers can now declare numeric or wide-pixel progress layouts per mode through the existing `create:display_sources` registration flags. Unflagged modes retain the alphabet layout; conflicting flags and multiline layout overrides are rejected. Registration and layout selection are unit-covered. Additions accumulator provider adoption and its live board/restart scenario are tracked with #67.
 
 Smart Observer reads owned vault groups, Toolbox physical slots (not compartment ghost filters), and the Creative Crate's maximum-sized sample. The same read-only inventory path supports presence, count, list and package-address sources. Fresh/restart owned-storage scenario verifies combined vault counts, split membership, Toolbox filtering, unchanged inventories and bottomless sample clearing. Other mods' arbitrary item handlers and multi-tank handlers remain unexposed.
+
+Threshold Switch and Fill Level now measure native vault groups, Toolbox physical slots and both Creative Crate slots independently of the host automation slot limit. Fresh/restart scenario verifies filtered count 12/3840 in a three-member vault, split capacity 5/1280, Toolbox 9/2048, crate 64/128 (50% on both Nixie Tubes), clearing, a nonstackable sample's 65-slot-item capacity and a 480-slot vault's 30720-item capacity. Host comparator and arbitrary mod inventory support remain pending.
+
+The versioned `create:threshold_observables` service accepts a block owner's scalar range and formatted readout, samples independently of item filters, and persists the signed minimum for normalized Fill Level. ABI layout, registration, formatting sink and signed range unit tests pass; ordinary inventory, fluid and Fill Level fresh/restart regression scenarios pass. Native rope and elevator pulleys expose absolute Y using world height bounds and retain stopped offsets. The rope pulley fresh/restart scenario verifies -64..65, 65y/64y thresholds, 59y when lowered, 95%/100% display updates and lamp hysteresis. Changed switch readings immediately notify attached links rather than waiting for passive refresh. Accumulator cross-DLL provider, dedicated elevator/mirror validation and client readout remain pending.
 
 The `create:value_settings` v1 service dispatches scroll-setting reads and guarded writes to owning mods. Creative Motor signed RPM selection, stale-menu rejection, release `Speed` clipboard capture and restart persistence pass the server scenario. Add-on providers, clipboard attack-paste (#332) and the exact graphical scroll board remain pending.
 
@@ -231,6 +236,10 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   the kinetic network, refunds the chain cost in survival, and drops travelling
   packages with their original components. Normal endpoint wrench clicks mount
   the loop; the interim two-endpoint wrench disconnection was removed.
+  Sneak-wrench pickup of a conveyor itself returns its chain costs and one
+  conveyor directly to survival inventory, disconnects both peers and emits no
+  loose chains. Creative pickup adds no items. The fresh/restart chain-wrench
+  scenario passed on SHA-256 `5616E4C013F8B1F100D91BF01EBD048641EED6EE3CBF6D463F59997DDBCE0BAC`.
   Straight-chain Frogport targets can be selected via both connected endpoints.
   Packages addressed to the port transfer mid-span; reversing rotation moves the
   target to the opposite endpoint and preserves the target and delivered contents
@@ -325,11 +334,25 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   are not keepers. Clicking the keeper does not collect the payment register;
   clicking the ticker does. Stock editor and shop scenarios pass fresh/restart
   on SHA-256 `B62C140E842FA760C30DD27A09050E5F829157D587DA920FC211676C74B3A74D`.
-  Remaining work: released category UI, seated entity interaction (#647), keeper
-  hat rendering, network
-  ownership/locking validation, cross-dimensional links, generic shared inventory identity,
-  comparator success output (#349). Shop checkout is implemented below. Cross-container
-  rollback is not crash-atomic.
+  Stock categories retain ordered physical filter items, first-match allocation,
+  per-player hidden categories, and exact refunds on replacement, removal and
+  block break. Stale dialog actions are rejected; full inventories prevent filter
+  removal/replacement rather than silently losing items. The category scenario
+  verifies two-player isolation and restart. The fallback supports up to 64
+  categories; typed rename and the released client GUI need client verification.
+  Loaded-dimension stock sources share the same network, with dimension-qualified
+  identities, priorities, order fragments and exact debit/rollback. A strict order
+  of 25 fails with the Nether link disabled; enabling it produces 12 Overworld
+  and 13 Nether diamonds, leaving five in the Nether across restart. No chunk
+  is force-loaded; the in-process refund queue is not crash-durable. These three
+  new scenarios passed on SHA-256
+  `5616E4C013F8B1F100D91BF01EBD048641EED6EE3CBF6D463F59997DDBCE0BAC`.
+  A normally placed Stock Link records its owner; the two-player lock scenario
+  verifies owner-only lock controls, stale-cart denial, unmodified stock on
+  rejection, working automation while locked, and owner unlock after restart.
+  Remaining work: released GUI visuals, seated entity interaction (#647), keeper
+  hat rendering, generic shared inventory
+  identity and comparator success output (#349). Shop checkout is implemented below.
 - Factory/network slice: 48 additional states (398/1,200 logistics states).
   Save-global membership, ownership, locking and promise records; multi-network
   ingredient planning and complete block-entity snapshot CAS on package publication.
@@ -372,8 +395,8 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   produces one 15-item package and leaves five after restart. Factory, restock,
   stock editor and stock scenarios also passed. Package SHA-256
   `CA290591F5ABBE78BE977ADA3F8A46044BEAC2342AB884EE0F80900A11102E36`.
-  Other shared inventories, exact arrival events, local multi-gauge promises and
-  cross-dimensional container access still require work.
+  Other shared inventories, exact arrival events and local multi-gauge promises
+  still require work. Loaded cross-dimensional stock access is implemented above.
 - Factory redstone support: reciprocal gauge/link connections, satisfied-gauge
   transmit power and receiver-driven pause, with persistent connections. The
   survival-placement scenario verifies signal 15 and receiver pause, restart,

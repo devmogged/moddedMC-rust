@@ -424,6 +424,9 @@ fn spawn_one(world: World<'_>, index: usize, pos: Pos, players: &[Player]) -> bo
     };
     if let Some(entities) = ENTITIES.get() {
         entities.with_entity(world, id, |dragon| {
+            if index == 0 {
+                dragon.set_air_supply(crate::roster::RAEVYX_MAX_AIR);
+            }
             dragon.change(&spawn_rotation(random(1 << 24)));
         });
     }

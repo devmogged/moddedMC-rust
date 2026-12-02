@@ -6,6 +6,7 @@ mod bison;
 mod bunfungus;
 mod cachalot_echo;
 mod cachalot_whale;
+mod catfish;
 mod comb_jelly;
 pub mod config;
 mod cosmaw;
@@ -13,6 +14,7 @@ mod cosmic_cod;
 mod crocodile;
 mod crow;
 mod desert;
+mod devils_hole_pupfish;
 mod dropbear;
 mod eggs;
 mod enderiophage;
@@ -61,8 +63,10 @@ mod pack6f_extras;
 mod platypus;
 mod raccoon;
 mod rocky_roller;
+mod sea_bear;
 mod seagull;
 mod shoebill;
+mod skelewag;
 mod snow_leopard;
 mod soul_vulture;
 mod spectre;
@@ -75,6 +79,7 @@ mod terrapin;
 mod tiger;
 mod toucan;
 mod tusklin;
+mod underminer;
 mod void_worm;
 mod warped_mosco;
 use moddedmc_api::{
@@ -210,6 +215,10 @@ fn hurt(
     absorbed: f32,
     final_damage: f32,
 ) {
+    if mobs::require().ok().and_then(|m| m.kind(mob)) == Some(catfish::KIND) {
+        catfish::hurt(world, mob);
+        return;
+    }
     if mobs::require().ok().and_then(|m| m.kind(mob)) == Some(cosmic_cod::KIND) {
         cosmic_cod::hurt(mob);
         return;
@@ -376,6 +385,12 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if devils_hole_pupfish::owns(key) {
+        return devils_hole_pupfish::goal(phase, key, world, mob);
+    }
+    if catfish::owns(key) {
+        return catfish::goal(phase, key, world, mob);
+    }
     if gelada_monkey::owns(key) {
         return gelada_monkey::goal(phase, key, world, mob);
     }
@@ -418,6 +433,12 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if toucan::owns(key) {
         return toucan::goal(phase, key, world, mob);
+    }
+    if sea_bear::owns(key) {
+        return sea_bear::goal(phase, key, world, mob);
+    }
+    if skelewag::owns(key) {
+        return skelewag::goal(phase, key, world, mob);
     }
     if giant_squid::owns(key) {
         return giant_squid::goal(phase, key, world, mob);
@@ -469,6 +490,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if rocky_roller::owns(key) {
         return rocky_roller::goal(phase, key, world, mob);
+    }
+    if underminer::owns(key) {
+        return underminer::goal(phase, key, world, mob);
     }
     if spectre::owns(key) {
         return spectre::goal(phase, key, world, mob);
@@ -684,6 +708,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
+    if check.kind == devils_hole_pupfish::KIND {
+        return devils_hole_pupfish::spawn_rule(world, check);
+    }
     if check.kind == bunfungus::KIND {
         return bunfungus::spawn_rule(world, check);
     }
@@ -695,6 +722,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     }
     if !config::spawn_allowed(check.kind) {
         return false;
+    }
+    if check.kind == catfish::KIND {
+        return catfish::spawn_rule(world, check);
     }
     if check.kind == giant_squid::KIND {
         return giant_squid::spawn_rule(world, check);
@@ -746,6 +776,12 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     }
     if check.kind == rocky_roller::KIND {
         return rocky_roller::spawn_rule(world, check);
+    }
+    if check.kind == skelewag::KIND {
+        return skelewag::spawn_rule(world, check);
+    }
+    if check.kind == underminer::KIND {
+        return underminer::spawn_rule(world, check);
     }
     if check.kind == cachalot_whale::KIND {
         return cachalot_whale::spawn_rule(world, check);
@@ -817,6 +853,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
             rocky_roller::reflect(world, mob, damage);
             rocky_roller::hurt_allowed(damage)
         }
+        Some(underminer::KIND) => underminer::hurt_allowed(world, mob, damage),
         Some(bald_eagle::KIND) => bald_eagle::hurt_allowed(damage),
         Some(seagull::KIND) => seagull::hurt(world, mob, damage, amount),
         Some(toucan::KIND) => damage != "minecraft:fall",
@@ -930,7 +967,10 @@ impl Mod for AlexsMobs {
         stradpole::require()?;
         platypus::require()?;
         terrapin::require()?;
+        devils_hole_pupfish::require()?;
+        catfish::require()?;
         rocky_roller::require()?;
+        underminer::require()?;
         cachalot_whale::require()?;
         tasmanian_devil::require()?;
         straddlite::require()?;
@@ -950,6 +990,8 @@ impl Mod for AlexsMobs {
         maned_wolf::require()?;
         frilled_shark::require()?;
         giant_squid::require()?;
+        sea_bear::require()?;
+        skelewag::require()?;
         comb_jelly::require()?;
         void_worm::require()?;
         pack6f_blocks::require()?;
@@ -1038,7 +1080,10 @@ impl Mod for AlexsMobs {
         stradpole::register(reg)?;
         platypus::register(reg)?;
         terrapin::register(reg)?;
+        devils_hole_pupfish::register(reg)?;
+        catfish::register(reg)?;
         rocky_roller::register(reg)?;
+        underminer::register(reg)?;
         cachalot_whale::register(reg)?;
         tasmanian_devil::register(reg)?;
         straddlite::register(reg)?;
@@ -1058,6 +1103,8 @@ impl Mod for AlexsMobs {
         maned_wolf::register(reg)?;
         frilled_shark::register(reg)?;
         giant_squid::register(reg)?;
+        sea_bear::register(reg)?;
+        skelewag::register(reg)?;
         comb_jelly::register(reg)?;
         void_worm::register(reg)?;
         eggs::register(reg)?;
@@ -1276,9 +1323,19 @@ mod tests {
             terrapin::TEMPT,
             terrapin::WANDER,
             terrapin::MATE,
+            devils_hole_pupfish::WATER,
+            devils_hole_pupfish::MOSS,
+            devils_hole_pupfish::CHASE,
+            devils_hole_pupfish::SWIM,
+            catfish::WATER,
+            catfish::FOOD,
+            catfish::TEMPT,
+            catfish::LANTERN,
+            catfish::BOTTOM,
             rocky_roller::MELEE,
             rocky_roller::IDLE_ROLL,
             rocky_roller::ROLL,
+            underminer::MINE,
             guster::MELEE,
             guster::WANDER,
             warped_mosco::MELEE,
@@ -1354,6 +1411,13 @@ mod tests {
             giant_squid::AVOID,
             giant_squid::MELEE,
             giant_squid::DEEP,
+            sea_bear::WATER,
+            sea_bear::ATTACK,
+            sea_bear::AVOID,
+            sea_bear::BOTTOM,
+            skelewag::WATER,
+            skelewag::ATTACK,
+            skelewag::SWIM,
             void_worm::ATTACK,
             void_worm::IDLE,
             void_worm::TARGET,

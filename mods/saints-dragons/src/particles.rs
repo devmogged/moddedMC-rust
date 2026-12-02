@@ -1,7 +1,8 @@
 //! Option-free stock-client substitutes for released dragon particle effects.
 use moddedmc_api::{
     Pos,
-    content::World,
+    content::{UNLOADED_STATE, World},
+    effects::ParticleOption,
     entities::{Entity, EntityView},
     tick_count,
 };
@@ -146,7 +147,7 @@ pub fn flight_dust(world: World<'_>, mob: Entity<'_>, view: EntityView) {
     }
 }
 
-/// RaevyxGroundRendAbility: start/end dust and the five trailing ground fragments.
+/// RaevyxGroundRendAbility: start/end dust and the initial falling blocks.
 pub fn rend(world: World<'_>, mob: Entity<'_>, view: EntityView, age: i32, direction: [f64; 3]) {
     let (Some(effects), Some(body)) = (EFFECTS.get(), mob.body()) else {
         return;
@@ -257,35 +258,148 @@ pub fn rend(world: World<'_>, mob: Entity<'_>, view: EntityView, age: i32, direc
             }
         }
     }
-    if view.on_ground && (20..40).contains(&age) {
-        // shortcut: block-state particles aren't supported by EffectsV1.
-        for i in 0..5 {
-            let lateral = f64::from(i - 2) * width * 0.26 * 0.6 + (unit_random() - 0.5) * 0.14;
-            let at = [
-                x - direction[0] * width * 0.42 + right[0] * lateral,
-                body.min[1] - 0.2,
-                z - direction[2] * width * 0.42 + right[2] * lateral,
-            ];
-            let mut pos = flight::cell(at);
-            if world.block_solid(pos) != Some(true) {
-                pos.y -= 1;
-            }
-            if world.block_solid(pos) == Some(true) {
-                effects.particles(
-                    world,
-                    "minecraft:cloud",
-                    [at[0], f64::from(pos.y) + 1.02, at[2]],
-                    [
-                        -direction[0] * 0.12 + (unit_random() - 0.5) * 0.08,
-                        0.08 + unit_random() * 0.10,
-                        -direction[2] * 0.12 + (unit_random() - 0.5) * 0.08,
-                    ],
-                    1.0,
-                    0,
-                );
-            }
+}
+
+fn rend_ground_block(selector: &str) -> bool {
+    !matches!(
+        selector.split('[').next().unwrap_or(selector),
+        "minecraft:air"
+            | "minecraft:cave_air"
+            | "minecraft:void_air"
+            | "minecraft:water"
+            | "minecraft:lava"
+    )
+}
+
+fn rend_ground(world: World<'_>, at: [f64; 3]) -> Option<([f64; 3], u32)> {
+    let content = crate::CONTENT.get()?;
+    let mut pos = flight::cell(at);
+    let mut state = [UNLOADED_STATE];
+    for _ in 0..2 {
+        if !world.read(&[pos], &mut state) {
+            return None;
+        }
+        if rend_ground_block(&content.describe_state(state[0])?) {
+            return Some(([at[0], f64::from(pos.y) + 1.02, at[2]], state[0]));
+        }
+        pos.y -= 1;
+    }
+    None
+}
+
+fn rend_link(
+    previous: Option<[f64; 3]>,
+    current: [f64; 3],
+    fallback: impl FnOnce() -> Option<[f64; 3]>,
+) -> Option<[f64; 3]> {
+    let distance = |from| flight::length_squared(flight::offset(current, from));
+    previous
+        .filter(|&from| distance(from) <= 16.0)
+        .or_else(fallback)
+        .filter(|&from| distance(from) >= 0.04)
+}
+
+/// Raevyx.spawnGroundRendTrailParticles samples the actual surface behind each foot.
+pub fn rend_trail(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+    direction: [f64; 3],
+    speed: f64,
+    anchors: &mut [Option<[f64; 3]>; 2],
+) {
+    let length_squared = direction[0].powi(2) + direction[2].powi(2);
+    let (Some(effects), Some(body)) = (EFFECTS.get(), mob.body()) else {
+        *anchors = [None; 2];
+        return;
+    };
+    if !view.on_ground || speed <= 0.0 || length_squared < 1.0e-6 {
+        *anchors = [None; 2];
+        return;
+    }
+    let length = length_squared.sqrt();
+    let dir = [direction[0] / length, 0.0, direction[2] / length];
+    let right = [-dir[2], 0.0, dir[0]];
+    let width = body.max[0] - body.min[0];
+    let spread = width * 0.26;
+    let at = |lateral: f64| {
+        [
+            view.position[0] - dir[0] * width * 0.42 + right[0] * lateral,
+            body.min[1] - 0.2,
+            view.position[2] - dir[2] * width * 0.42 + right[2] * lateral,
+        ]
+    };
+    for i in -2..=2 {
+        let sample = at(f64::from(i) * spread * 0.6 + (unit_random() - 0.5) * 0.14);
+        if let Some((point, state)) = rend_ground(world, sample) {
+            effects.particles_with_options(
+                world,
+                "minecraft:block",
+                point,
+                [
+                    -dir[0] * 0.12 + (unit_random() - 0.5) * 0.08,
+                    0.08 + unit_random() * 0.10,
+                    -dir[2] * 0.12 + (unit_random() - 0.5) * 0.08,
+                ],
+                1.0,
+                0,
+                ParticleOption::Block(state),
+                None,
+            );
         }
     }
+    for (anchor, side) in anchors.iter_mut().zip([-0.85, 0.85]) {
+        let sample = at(spread * side);
+        let previous = anchor.take();
+        let Some((current, _)) = rend_ground(world, sample) else {
+            continue;
+        };
+        *anchor = Some(current);
+        if let Some(start) = rend_link(previous, current, || {
+            rend_ground(world, flight::add(sample, dir.map(|v| -1.1 * v))).map(|(point, _)| point)
+        }) {
+            crate::vfx::arc(
+                world,
+                start,
+                current,
+                false,
+                5,
+                0.56 + unit_random() as f32 * 0.14,
+            );
+            effects.particles(
+                world,
+                "minecraft:electric_spark",
+                std::array::from_fn(|i| (start[i] + current[i]) * 0.5),
+                [0.03, 0.02, 0.03],
+                0.0,
+                1,
+            );
+        }
+    }
+}
+
+#[test]
+fn rend_trail_links_nearby_anchors_and_uses_fallback_after_a_gap() {
+    let current = [0.0; 3];
+    let fallback = || Some([-1.1, 0.0, 0.0]);
+    let near = [-4.0, 0.0, 0.0];
+    assert_eq!(rend_link(Some(near), current, fallback), Some(near));
+    assert_eq!(
+        rend_link(Some([-4.1, 0.0, 0.0]), current, fallback),
+        fallback()
+    );
+    assert_eq!(rend_link(Some([-0.19, 0.0, 0.0]), current, fallback), None);
+    assert_eq!(rend_link(None, current, || None), None);
+}
+
+#[test]
+fn rend_trail_accepts_waterlogged_blocks_and_ignores_liquid_and_air() {
+    assert!(rend_ground_block(
+        "minecraft:oak_trapdoor[waterlogged=true]"
+    ));
+    assert!(!rend_ground_block("minecraft:water[level=3]"));
+    assert!(!rend_ground_block("minecraft:lava[level=0]"));
+    assert!(!rend_ground_block("minecraft:cave_air"));
 }
 
 /// RaevyxDiveImpactAbility.spawnGroundDust: radial dust with released speed/count.

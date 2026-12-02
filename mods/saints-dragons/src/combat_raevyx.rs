@@ -4,7 +4,7 @@ pub(crate) mod learning;
 use moddedmc_api::{
     content::World,
     effects::SOUND_NEUTRAL,
-    entities::{Entity, EntityChange, EntityView, SET_BODY_YAW, SET_MOTION, SET_YAW},
+    entities::{Entity, EntityChange, EntityView, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION, SET_YAW},
     mob_ai::goal_phase,
 };
 use serde::{Deserialize, Serialize};
@@ -18,6 +18,8 @@ const DATA: &str = "saintsdragons:raevyx_combat";
 const RANGE: f64 = 64.0;
 const STORM_DURATION: i32 = 1200;
 const STORM_COOLDOWN: i32 = 4800;
+const MAX_HEALTH: &str = "minecraft:max_health";
+const SUPERCHARGE_HEALTH: &str = "saintsdragons:raevyx_supercharge_health";
 
 pub fn require(
     content: moddedmc_api::content::Content,
@@ -121,8 +123,13 @@ struct State {
     storm_age: Option<i32>,
     storm_air: bool,
     storm_cooldown: i32,
+    #[serde(alias = "storm_invulnerability")]
+    temp_invuln_ticks: Option<i32>,
     supercharge: i32,
+    storm_timer_phase: u8,
     precharge_max: f32,
+    rend_trail_left: Option<[f64; 3]>,
+    rend_trail_right: Option<[f64; 3]>,
     rider: Option<i32>,
     secondary_since: Option<u64>,
     secondary_triggered: bool,
@@ -202,8 +209,12 @@ impl Default for State {
             storm_age: None,
             storm_air: false,
             storm_cooldown: 0,
+            temp_invuln_ticks: None,
             supercharge: 0,
+            storm_timer_phase: 0,
             precharge_max: 0.0,
+            rend_trail_left: None,
+            rend_trail_right: None,
             rider: None,
             secondary_since: None,
             secondary_triggered: false,
@@ -254,6 +265,44 @@ impl State {
                 .max(0.0) as f32
         } else {
             1.0
+        }
+    }
+
+    fn extend_supercharge(&mut self, ticks: i32) -> bool {
+        let was_charged = self.supercharge > 0;
+        self.supercharge = self.supercharge.max(ticks.max(0));
+        !was_charged && self.supercharge > 0
+    }
+
+    fn tick_supercharge(&mut self, age: Option<i32>) -> bool {
+        if self.supercharge == 0 {
+            return false;
+        }
+        self.supercharge = countdown(self.supercharge, age);
+        self.supercharge == 0
+    }
+
+    fn temporary_invulnerability(&self) -> i32 {
+        // Before this field was saved, the cast startup owned its entire duration.
+        self.temp_invuln_ticks.unwrap_or_else(|| {
+            self.storm_age
+                .map_or(0, |age| (storm_timing(self.storm_air).1 - age).max(0))
+        })
+    }
+
+    /// Use entity age for Java's five-tick cadence, retaining a phase when unavailable.
+    fn storm_timer_age(&mut self, age: Option<i32>) -> i32 {
+        self.storm_timer_phase = age.map_or_else(
+            || (self.storm_timer_phase % 5 + 1) % 5,
+            |age| age.rem_euclid(5) as u8,
+        );
+        i32::from(self.storm_timer_phase)
+    }
+
+    fn tick_temporary_invulnerability(&mut self, age: Option<i32>) {
+        let ticks = self.temporary_invulnerability();
+        if ticks > 0 {
+            self.temp_invuln_ticks = Some(countdown(ticks, age));
         }
     }
 
@@ -390,6 +439,8 @@ impl State {
         }
         self.hit_ids.clear();
         self.hit_ticks.clear();
+        self.rend_trail_left = None;
+        self.rend_trail_right = None;
     }
 
     fn start(&mut self, attack: Attack, target: i32, direction: [f64; 3]) {
@@ -402,6 +453,8 @@ impl State {
         self.direction = direction;
         self.hit_ids.clear();
         self.hit_ticks.clear();
+        self.rend_trail_left = None;
+        self.rend_trail_right = None;
         let (cadence, cooldown, major) = match attack {
             Attack::Bite => (20, 20, 0),
             Attack::Gore => (20, 22, 0),
@@ -467,8 +520,36 @@ fn unit(delta: [f64; 3]) -> [f64; 3] {
 
 fn target_view(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<EntityView> {
     ENTITIES.get()?.with_entity(world, id, |target| {
-        enemy(world, mob, target).then(|| target.view()).flatten()
+        if !enemy(world, mob, target) || crate::eggs::is_juvenile(mob) {
+            return None;
+        }
+        if target.as_player().is_some()
+            && !taming::is_tamed(mob)
+            && !wild_player_targetable(
+                crate::dragon_config::aggressive_wild("raevyx"),
+                MOB_AI
+                    .get()
+                    .and_then(|ai| ai.last_hurt_by(mob))
+                    .is_some_and(|(attacker, _)| attacker == id),
+                MOB_AI.get().and_then(|ai| ai.target(mob)) == Some(id),
+            )
+        {
+            return None;
+        }
+        target.view()
     })?
+}
+
+fn wild_player_targetable(aggressive: bool, retaliating: bool, combat_source: bool) -> bool {
+    aggressive || retaliating || combat_source
+}
+
+#[test]
+fn wild_raevyx_targeting_requires_aggression_or_a_known_player() {
+    assert!(!wild_player_targetable(false, false, false));
+    assert!(wild_player_targetable(true, false, false));
+    assert!(wild_player_targetable(false, true, false));
+    assert!(wild_player_targetable(false, false, true));
 }
 
 fn passive_prey(kind: &str, retaliating: bool) -> bool {
@@ -1596,6 +1677,11 @@ fn tick_attack(
             }
             let dir = state.direction;
             let speed = rend_speed(age, state.rider.is_some());
+            if age < 40 {
+                let mut anchors = [state.rend_trail_left, state.rend_trail_right];
+                crate::particles::rend_trail(world, mob, view, dir, speed, &mut anchors);
+                [state.rend_trail_left, state.rend_trail_right] = anchors;
+            }
             turn(
                 mob,
                 dir,
@@ -1754,10 +1840,29 @@ fn tick_attack(
                 state.beam_retreat -= 1;
             } else {
                 if visible && let Some(prediction) = learning::predict(mob, 0.0, 2.0) {
-                    state.direction =
-                        turn_aim(state.direction, unit(flight::offset(prediction, from)));
+                    let wanted = unit(flight::offset(prediction, from));
+                    if flight::length_squared(wanted) > 0.0 {
+                        let head = f64::from(view.head_yaw);
+                        let (yaw, _) = direction_angles(wanted, head);
+                        let body = f64::from(view.body_yaw);
+                        state.direction = ai_beam_aim(state.direction, wanted, body, aerial);
+                        let (head_yaw, pitch) = direction_angles(state.direction, head);
+                        let body_yaw = beam_body_yaw(view, yaw, head_yaw, aerial);
+                        mob.change(&EntityChange {
+                            mask: SET_HEAD_YAW
+                                | if body_yaw.is_some() {
+                                    SET_YAW | SET_BODY_YAW
+                                } else {
+                                    0
+                                },
+                            yaw: body_yaw.unwrap_or(view.yaw),
+                            body_yaw: body_yaw.unwrap_or(view.body_yaw),
+                            head_yaw: head_yaw as f32,
+                            ..Default::default()
+                        });
+                        mob.set_pitch(pitch as f32);
+                    }
                 }
-                turn(mob, state.direction, None);
                 if !state.beam_aerial && age >= 32 && gap <= 8.0 {
                     let horizontal = unit([state.direction[0], 0.0, state.direction[2]]);
                     let toward = unit([
@@ -1904,6 +2009,10 @@ fn tick_attack(
             state.roar_next = age + 7 + random(6) as i32;
         }
         Attack::Dash => {
+            if state.rider.is_some() {
+                state.direction = aim_angles(f64::from(view.yaw), 0.0);
+            }
+            let dir = state.direction;
             let speed = dash_speed(age, if state.rider.is_some() { 32.0 } else { 30.0 });
             if age % 4 == 0 {
                 crate::vfx::burst(
@@ -2311,13 +2420,119 @@ fn beam_wires(world: World<'_>, mob: Entity<'_>, start: [f64; 3], end: [f64; 3],
 }
 
 fn aim(view: EntityView) -> [f64; 3] {
-    let yaw = f64::from(view.yaw).to_radians();
-    let pitch = f64::from(view.pitch).to_radians();
+    aim_angles(f64::from(view.yaw), f64::from(view.pitch))
+}
+
+fn aim_angles(yaw: f64, pitch: f64) -> [f64; 3] {
+    let yaw = yaw.to_radians();
+    let pitch = pitch.to_radians();
     [
         -yaw.sin() * pitch.cos(),
         -pitch.sin(),
         yaw.cos() * pitch.cos(),
     ]
+}
+
+fn yaw_error(from: f64, to: f64) -> f64 {
+    (to - from + 180.0).rem_euclid(360.0) - 180.0
+}
+
+pub(crate) fn locked_rider_yaw(current: f32, rider: f32) -> f32 {
+    (f64::from(current) + yaw_error(f64::from(current), f64::from(rider)) * 0.18) as f32
+}
+
+#[test]
+fn locked_rider_yaw_follows_the_shortest_turn() {
+    assert!((locked_rider_yaw(170.0, -170.0) - 173.6).abs() < 1e-4);
+    assert!((locked_rider_yaw(-170.0, 170.0) + 173.6).abs() < 1e-4);
+}
+
+fn direction_angles(dir: [f64; 3], fallback_yaw: f64) -> (f64, f64) {
+    let horizontal = dir[0].hypot(dir[2]);
+    let yaw = if horizontal < 1e-4 {
+        fallback_yaw
+    } else {
+        (-dir[0]).atan2(dir[2]).to_degrees()
+    };
+    (yaw, (-dir[1]).atan2(horizontal).to_degrees())
+}
+
+fn clamp_beam_aim(wanted: [f64; 3], yaw: f64, pitch: f64) -> [f64; 3] {
+    let (wanted_yaw, wanted_pitch) = direction_angles(wanted, yaw);
+    aim_angles(
+        yaw + yaw_error(yaw, wanted_yaw).clamp(-40.0, 40.0),
+        pitch + (wanted_pitch - pitch).clamp(-90.0, 90.0),
+    )
+}
+
+/// Raevyx.refreshBeamAimDirection: clamp to the current head, then smooth the shot.
+fn rider_beam_aim(view: EntityView, rider: EntityView, previous: Option<[f64; 3]>) -> [f64; 3] {
+    let desired = clamp_beam_aim(aim(rider), f64::from(view.head_yaw), f64::from(view.pitch));
+    previous.map_or(desired, |old| {
+        unit(std::array::from_fn(|i| {
+            old[i] + (desired[i] - old[i]) * 0.35
+        }))
+    })
+}
+
+fn ai_beam_aim(current: [f64; 3], wanted: [f64; 3], body_yaw: f64, aerial: bool) -> [f64; 3] {
+    if aerial {
+        turn_aim(current, wanted, 12.0)
+    } else {
+        turn_aim(current, clamp_beam_aim(wanted, body_yaw, 0.0), 9.0)
+    }
+}
+
+fn beam_body_yaw(view: EntityView, wanted: f64, shot: f64, aerial: bool) -> Option<f32> {
+    if aerial && view.motion[0].hypot(view.motion[2]) >= 0.1 {
+        return None;
+    }
+    let yaw = f64::from(view.yaw);
+    let (target, step) = if aerial { (shot, 12.0) } else { (wanted, 6.0) };
+    Some((yaw + yaw_error(yaw, target).clamp(-step, step)) as f32)
+}
+
+#[test]
+fn rider_beam_clamps_wraps_and_smooths_aim() {
+    let view = EntityView {
+        head_yaw: 170.0,
+        body_yaw: 170.0,
+        ..Default::default()
+    };
+    let rider = EntityView {
+        yaw: -100.0,
+        pitch: 45.0,
+        ..Default::default()
+    };
+    let shot = rider_beam_aim(view, rider, None);
+    let (yaw, pitch) = direction_angles(shot, 170.0);
+    assert!((yaw_error(170.0, yaw) - 40.0).abs() < 1e-6);
+    assert!((pitch - 45.0).abs() < 1e-6);
+    let old = aim_angles(170.0, 0.0);
+    let mixed = rider_beam_aim(view, rider, Some(old));
+    assert!(dot(mixed, old) > dot(shot, old));
+    assert!((flight::length_squared(mixed) - 1.0).abs() < 1e-6);
+    assert_eq!(direction_angles([0.0, 1.0, 0.0], 170.0).0, 170.0);
+}
+
+#[test]
+fn ai_beam_tracks_faster_in_flight_without_ground_cone() {
+    let wanted = aim_angles(90.0, 0.0);
+    let current = aim_angles(39.0, 0.0);
+    let ground = ai_beam_aim(current, wanted, 0.0, false);
+    let air = ai_beam_aim(current, wanted, 0.0, true);
+    assert!((direction_angles(ground, 0.0).0 - 40.0).abs() < 1e-6);
+    assert!((direction_angles(air, 0.0).0 - 51.0).abs() < 1e-6);
+    let moving = EntityView {
+        motion: [0.1, 0.0, 0.0],
+        ..Default::default()
+    };
+    assert_eq!(beam_body_yaw(moving, 90.0, 51.0, true), None);
+    assert_eq!(
+        beam_body_yaw(EntityView::default(), 90.0, 51.0, true),
+        Some(12.0)
+    );
+    assert_eq!(beam_body_yaw(moving, 90.0, 51.0, false), Some(6.0));
 }
 
 /// DragonCombatAim.flightPassOverextended: stop firing when the target has
@@ -2374,10 +2589,9 @@ fn beam_stop_effects(world: World<'_>, mob: Entity<'_>, state: &mut State) {
     sound(world, mob, "lightning_beam_stop", 1.0);
 }
 
-/// DragonCombatAim.BEAM turns at most nine degrees per tick.
-fn turn_aim(current: [f64; 3], wanted: [f64; 3]) -> [f64; 3] {
+fn turn_aim(current: [f64; 3], wanted: [f64; 3], degrees: f64) -> [f64; 3] {
     let angle = dot(current, wanted).clamp(-1.0, 1.0).acos();
-    let step = 9.0f64.to_radians();
+    let step = degrees.to_radians();
     if angle <= step {
         return wanted;
     }
@@ -2835,12 +3049,12 @@ pub fn rider_action(
                 |(water, _, _)| water,
             );
             if prepare_rider_dodge(&mut state, wet) {
-                air::start_rider_dodge(
-                    world,
-                    mob,
-                    view,
-                    action.trim_start_matches("moddedmc:double_tap/"),
-                );
+                let direction = match action {
+                    "moddedmc:double_tap/left" => "left",
+                    "moddedmc:double_tap/right" => "right",
+                    _ => "back",
+                };
+                air::start_rider_dodge(world, mob, view, direction);
             }
         }
         "saintsdragons:ability_tertiary" => match phase {
@@ -2848,7 +3062,7 @@ pub fn rider_action(
                 rider_start(world, mob, view, &mut state, Attack::Beam);
                 if state.active == Some(Attack::Beam) {
                     state.beam_seen = now;
-                    state.direction = aim(look);
+                    state.direction = rider_beam_aim(view, look, None);
                 }
             }
             ACTION_HELD => state.beam_seen = now,
@@ -2970,7 +3184,9 @@ pub(crate) fn ambient_blocks(mob: Entity<'_>) -> (bool, bool) {
             .storm_age
             .is_some_and(|age| age < storm_timing(state.storm_air).1);
     (
-        locked || crate::stun::raevyx_stunned(mob),
+        locked
+            || crate::stun::raevyx_stunned(mob)
+            || crate::rider_flight::landing_locked(mob.id(), moddedmc_api::tick_count()),
         state.active.is_some() || state.storm_age.is_some(),
     )
 }
@@ -2996,6 +3212,7 @@ impl State {
         self.beam_retreat = 0;
         self.beam_stop_ticks = 0;
         self.storm_age = None;
+        self.temp_invuln_ticks = Some(0);
         self.flex_ticks = 0;
         self.ai_airborne_tick = None;
         self.landed_recovery_until = 0;
@@ -3140,7 +3357,15 @@ fn start_storm(world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     }
     state.storm_age = Some(0);
-    state.storm_air = !view.on_ground;
+    state.storm_air = !view.on_ground
+        && (flight::active(mob.id())
+            || state.ai_airborne_tick.is_some()
+            || crate::rider_flight::airborne(mob.id(), moddedmc_api::tick_count()));
+    state.temp_invuln_ticks = Some(
+        state
+            .temporary_invulnerability()
+            .max(storm_timing(state.storm_air).1),
+    );
     state.ascend = false;
     state.descend = false;
     state.accelerate = false;
@@ -3168,6 +3393,25 @@ fn storm_config_ticks(value: f64) -> i32 {
     ((value + 0.5).floor() as i32).max(20)
 }
 
+fn countdown(ticks: i32, age: Option<i32>) -> i32 {
+    let decrement = age.map_or(1, |age| if age % 5 == 0 { 5 } else { 0 });
+    (ticks - decrement).max(0)
+}
+
+#[test]
+fn temporary_storm_invulnerability_uses_its_own_five_tick_timer() {
+    let mut state = State {
+        storm_age: Some(121),
+        ..State::default()
+    };
+    assert_eq!(state.temporary_invulnerability(), 4);
+    state.tick_temporary_invulnerability(Some(9));
+    assert_eq!(state.temporary_invulnerability(), 4);
+    state.tick_temporary_invulnerability(Some(10));
+    assert_eq!(state.temporary_invulnerability(), 0);
+    assert_eq!(state.storm_age, Some(121));
+}
+
 pub(crate) fn storm_casting(mob: Entity<'_>) -> bool {
     let state = State::load(mob);
     state
@@ -3175,23 +3419,56 @@ pub(crate) fn storm_casting(mob: Entity<'_>) -> bool {
         .is_some_and(|age| age < storm_timing(state.storm_air).1)
 }
 
-pub(crate) fn supercharged(mob: Entity<'_>) -> bool {
-    State::load(mob).supercharge > 0
+fn sync_supercharge_health(mob: Entity<'_>, charged: bool) {
+    use moddedmc_api::mobs::AttributeOperation;
+    if let Some(modifiers) = crate::ATTRIBUTE_MODIFIERS.get() {
+        if charged {
+            modifiers.set(
+                mob,
+                MAX_HEALTH,
+                SUPERCHARGE_HEALTH,
+                1.0,
+                AttributeOperation::AddMultipliedBase,
+                false,
+            );
+        } else {
+            modifiers.remove(mob, MAX_HEALTH, SUPERCHARGE_HEALTH);
+        }
+    }
+}
+
+/// Reapply the transient modifier after a load, migrating saves that doubled the base.
+pub(crate) fn on_load(mob: Entity<'_>) {
+    let mut state = State::load(mob);
+    if state.precharge_max > 0.0
+        && (state.supercharge == 0
+            || crate::MOB_HEALTH.get().is_some_and(|health| {
+                health.set_attribute(mob, MAX_HEALTH, f64::from(state.precharge_max))
+            }))
+    {
+        state.precharge_max = 0.0;
+        state.save(mob);
+    }
+    if state.supercharge > 0 {
+        sync_supercharge_health(mob, true);
+    }
+}
+
+fn tick_charge(mob: Entity<'_>, state: &mut State, age: Option<i32>) {
+    if state.tick_supercharge(age) {
+        sync_supercharge_health(mob, false);
+        if let (Some(health), Some((hp, max))) = (
+            crate::MOB_HEALTH.get(),
+            MOBS.get().and_then(|mobs| mobs.health(mob)),
+        ) && hp > max
+        {
+            health.set(mob, max);
+        }
+    }
 }
 
 fn tick_storm(world: World<'_>, mob: Entity<'_>, state: &mut State) -> Option<&'static str> {
     state.storm_cooldown = (state.storm_cooldown - 1).max(0);
-    if state.supercharge > 0 {
-        state.supercharge -= 1;
-        if state.supercharge == 0
-            && let (Some(health), Some(mobs)) = (crate::MOB_HEALTH.get(), MOBS.get())
-        {
-            health.set_attribute(mob, "minecraft:max_health", f64::from(state.precharge_max));
-            if let Some((hp, _)) = mobs.health(mob) {
-                health.set(mob, hp.min(state.precharge_max));
-            }
-        }
-    }
     let age = state.storm_age? + 1;
     let (charge, cast) = storm_timing(state.storm_air);
     state.storm_age = Some(age);
@@ -3203,22 +3480,20 @@ fn tick_storm(world: World<'_>, mob: Entity<'_>, state: &mut State) -> Option<&'
             effects.screen_shake(world, mob.id(), 25.0, 1.5, 0, 0.34);
         }
     }
-    if age == charge {
-        if state.supercharge == 0
-            && let (Some(health), Some(mobs)) = (crate::MOB_HEALTH.get(), MOBS.get())
-            && let Some((_, max)) = mobs.health(mob)
-        {
-            state.precharge_max = max;
-            health.set_attribute(mob, "minecraft:max_health", f64::from(max) * 2.0);
-            health.set(mob, max * 2.0);
+    if age == charge
+        && state.extend_supercharge(storm_config_ticks(crate::dragon_config::extra(
+            "raevyx",
+            "summon_storm_supercharge_ticks",
+            f64::from(STORM_DURATION),
+        )))
+    {
+        sync_supercharge_health(mob, true);
+        if let (Some(health), Some((_, max))) = (
+            crate::MOB_HEALTH.get(),
+            MOBS.get().and_then(|mobs| mobs.health(mob)),
+        ) {
+            health.set(mob, max);
         }
-        state.supercharge = state
-            .supercharge
-            .max(storm_config_ticks(crate::dragon_config::extra(
-                "raevyx",
-                "summon_storm_supercharge_ticks",
-                f64::from(STORM_DURATION),
-            )));
     }
     if age == cast {
         crate::raevyx_weather::summon(
@@ -3243,6 +3518,7 @@ fn tick_storm(world: World<'_>, mob: Entity<'_>, state: &mut State) -> Option<&'
     }
     if age >= cast + 20 {
         state.storm_age = None;
+        state.temp_invuln_ticks = Some(0);
         state.storm_cooldown = storm_config_ticks(crate::dragon_config::extra(
             "raevyx",
             "summon_storm_cooldown_ticks",
@@ -3258,11 +3534,20 @@ fn tick_storm(world: World<'_>, mob: Entity<'_>, state: &mut State) -> Option<&'
 
 /// Tick energy and cooldowns even outside the combat goal.
 pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'static str> {
+    let mut state = State::load(mob);
+    let timers_active = state.supercharge > 0 || state.temporary_invulnerability() > 0;
+    if timers_active {
+        let age = Some(state.storm_timer_age(mob.perception_state().map(|info| info.age)));
+        tick_charge(mob, &mut state, age);
+        state.tick_temporary_invulnerability(age);
+    }
     if crate::stun::raevyx_stunned(mob) {
+        if timers_active {
+            state.save(mob);
+        }
         return None;
     }
     let dodge_clip = air::tick_dodge(world, mob, view);
-    let mut state = State::load(mob);
     state
         .recent_aggro
         .retain(|entry| entry.expires >= moddedmc_api::tick_count());
@@ -3347,7 +3632,7 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
                     .get()
                     .and_then(|e| e.with_entity(world, id, |p| p.view()).flatten())
                 {
-                    state.direction = aim(look);
+                    state.direction = rider_beam_aim(view, look, Some(state.direction));
                 }
             }
             if state.active.is_some() {
@@ -3494,17 +3779,58 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
     clip
 }
 
-pub fn immune(mob: Entity<'_>, damage_type: &str) -> bool {
+pub(crate) fn visual_combat_landing(mob: Entity<'_>, now: u64) -> Option<bool> {
+    State::load(mob)
+        .ai_airborne_tick
+        .filter(|&last| now >= last && now - last <= 1)
+        .map(|_| air::course_landing(mob) == Some(true))
+}
+
+pub fn before_hurt(mob: Entity<'_>, damage_type: &str) -> bool {
     let state = State::load(mob);
-    air::dodge_immune(mob)
-        || matches!(
-            damage_type,
-            "minecraft:fall" | "minecraft:lightning_bolt" | "saintsdragons:raevyx_lightning"
-        )
-        || state.active == Some(Attack::Rend)
-        || state
-            .storm_age
-            .is_some_and(|age| age < storm_timing(state.storm_air).1)
+    let lightning = matches!(
+        damage_type,
+        "minecraft:lightning_bolt" | "saintsdragons:raevyx_lightning"
+    ) || crate::combat::damage_tag(damage_type, "minecraft:is_lightning");
+    let (wake, proceed) = hurt_gate(
+        lightning,
+        air::dodge_immune(mob) || state.active == Some(Attack::Rend),
+        damage_type == "minecraft:fall",
+    );
+    if wake && crate::roost::sleep_clip(mob.id()).is_some() {
+        crate::roost::wake(mob, true, 200);
+    }
+    proceed
+}
+
+pub fn temporarily_invulnerable(world: World<'_>, mob: Entity<'_>, damage_type: &str) -> bool {
+    State::load(mob).temporary_invulnerability() > 0
+        && !crate::combat::damage_tag(damage_type, "minecraft:bypasses_invulnerability")
+        && !creative_attacker(world)
+}
+
+fn creative_attacker(world: World<'_>) -> bool {
+    let (Some(ai), Some(entities), Some(mobs)) = (MOB_AI.get(), ENTITIES.get(), MOBS.get()) else {
+        return false;
+    };
+    ai.damage_source().is_some_and(|(causing, _)| {
+        causing >= 0
+            && entities.with_entity(world, causing, |source| mobs.game_mode(source))
+                == Some(Some(1))
+    })
+}
+
+fn hurt_gate(lightning: bool, evading: bool, fall: bool) -> (bool, bool) {
+    let reaches_sleep = !lightning && !evading;
+    (reaches_sleep, reaches_sleep && !fall)
+}
+
+#[test]
+fn damage_wakes_after_lightning_and_dodge_checks_but_before_fall_immunity() {
+    assert_eq!(hurt_gate(false, false, true), (true, false));
+    assert_eq!(hurt_gate(true, false, false), (false, false));
+    assert_eq!(hurt_gate(false, true, true), (false, false));
+    assert_eq!(hurt_gate(false, false, false), (true, true));
 }
 
 pub fn reactive_air_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> bool {
@@ -3810,7 +4136,7 @@ mod tests {
     fn beam_aim_turns_at_most_nine_degrees_and_grace_recovers() {
         let initial = [0.0, 0.0, 1.0];
         let wanted = [1.0, 0.0, 0.0];
-        let next = turn_aim(initial, wanted);
+        let next = turn_aim(initial, wanted, 9.0);
         assert!((dot(initial, next).acos().to_degrees() - 9.0).abs() < 1e-8);
         let mut state = State::default();
         for _ in 0..9 {
@@ -3859,6 +4185,13 @@ mod tests {
         assert_eq!(restored.active, Some(Attack::Bite));
         assert_eq!(restored.target, 42);
         assert_eq!(restored.hit_ids, vec![42]);
+        state.start(Attack::Rend, 42, [1.0, 0.0, 0.0]);
+        state.rend_trail_left = Some([1.0, 2.0, 3.0]);
+        let restored: State = fastnbt::from_bytes(&fastnbt::to_bytes(&state).unwrap()).unwrap();
+        assert_eq!(restored.rend_trail_left, Some([1.0, 2.0, 3.0]));
+        assert_eq!(restored.rend_trail_right, None);
+        state.finish(false);
+        assert_eq!(state.rend_trail_left, None);
     }
 
     #[test]
@@ -4033,6 +4366,25 @@ mod tests {
     }
 
     #[test]
+    fn storm_timers_decrement_in_five_tick_batches_and_saturate() {
+        let mut state = State {
+            supercharge: 7,
+            temp_invuln_ticks: Some(6),
+            ..State::default()
+        };
+        for tick in 1..=11 {
+            let age = Some(state.storm_timer_age(None));
+            assert_eq!(state.tick_supercharge(age), tick == 10);
+            state.tick_temporary_invulnerability(age);
+            assert_eq!(state.supercharge, (7_i32 - tick / 5 * 5).max(0));
+            assert_eq!(
+                state.temporary_invulnerability(),
+                (6_i32 - tick / 5 * 5).max(0)
+            );
+        }
+    }
+
+    #[test]
     fn storm_config_rounds_and_enforces_twenty_tick_minimum() {
         for (value, expected) in [
             (-4.0, 20),
@@ -4045,5 +4397,19 @@ mod tests {
         ] {
             assert_eq!(storm_config_ticks(value), expected);
         }
+    }
+
+    #[test]
+    fn supercharge_heals_once_per_activation_and_only_extends_the_timer() {
+        let mut state = State::default();
+        assert!(!state.extend_supercharge(-1));
+        assert!(state.extend_supercharge(2));
+        assert!(!state.tick_supercharge(None));
+        assert!(!state.extend_supercharge(0));
+        assert!(!state.extend_supercharge(2));
+        assert!(!state.tick_supercharge(Some(4)));
+        assert!(state.tick_supercharge(Some(5)));
+        assert!(!state.tick_supercharge(Some(10)));
+        assert!(state.extend_supercharge(1));
     }
 }

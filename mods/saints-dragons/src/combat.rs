@@ -60,6 +60,7 @@ struct Combat {
     sitting: SitTransition,
     air: cinder_air::Course,
     bank: FlightBank,
+    raevyx_pitch: f64,
 }
 
 #[derive(Default)]
@@ -122,6 +123,66 @@ pub(crate) fn visual_bank(mob: Entity<'_>, view: moddedmc_api::entities::EntityV
     })
 }
 
+fn raevyx_bank_active(grounded: bool, flying: bool, landing: bool, hovering: bool) -> bool {
+    !grounded && flying && !landing && !hovering
+}
+
+fn raevyx_ai_pitch_target(motion: [f64; 3], landing: bool) -> f64 {
+    let [x, y, z] = motion;
+    let mut pitch = 0.0;
+    if y.abs() >= 0.06 && crate::flight::length_squared(motion) > 0.06_f64.powi(2) {
+        pitch = y.atan2(x.hypot(z).max(0.08));
+        if pitch.abs() < 4_f64.to_radians() {
+            pitch = 0.0;
+        }
+    }
+    if landing {
+        pitch.min(-24_f64.to_radians())
+    } else {
+        pitch
+    }
+}
+
+pub(crate) fn raevyx_visual_angles(
+    mob: Entity<'_>,
+    view: moddedmc_api::entities::EntityView,
+) -> (f64, f64) {
+    let now = moddedmc_api::tick_count();
+    let rider_clip = crate::rider_flight::visual_clip(mob.id(), now);
+    let rider_flying = crate::rider_flight::airborne(mob.id(), now);
+    let flight = crate::combat_raevyx::visual_combat_landing(mob, now)
+        .or_else(|| crate::flight::landing(mob.id()));
+    let flying = rider_flying || flight.is_some();
+    let landing = flight == Some(true) || rider_clip == Some("landing");
+    let hovering = rider_clip == Some("fly_idle")
+        || (!rider_flying && view.motion[0].hypot(view.motion[2]) <= 0.035);
+    let collided = MOBS
+        .get()
+        .and_then(|m| m.movement_collided(mob))
+        .unwrap_or(false);
+    with_combat(mob, |c| {
+        c.bank.tick(
+            raevyx_bank_active(view.on_ground, flying, landing, hovering),
+            collided,
+            view.yaw,
+        );
+        if view.on_ground || !flying || rider_clip == Some("takeoff") {
+            c.raevyx_pitch = 0.0;
+        } else {
+            let (target, blend) = if rider_flying {
+                (if landing { -35_f64.to_radians() } else { 0.0 }, 0.62)
+            } else {
+                (raevyx_ai_pitch_target(view.motion, landing), 0.34)
+            };
+            c.raevyx_pitch += (target - c.raevyx_pitch) * blend;
+            if c.raevyx_pitch.abs() < 0.001 {
+                c.raevyx_pitch = 0.0;
+            }
+        }
+        (c.raevyx_pitch, c.bank.angle.to_radians())
+    })
+}
+
 #[derive(Default)]
 struct SitTransition {
     ordered: bool,
@@ -130,6 +191,17 @@ struct SitTransition {
 
 impl SitTransition {
     fn tick(&mut self, now: u64, ordered: bool, mounted: bool, sleeping: bool) {
+        self.tick_with_durations(now, ordered, mounted, sleeping, [33, 17]);
+    }
+
+    fn tick_with_durations(
+        &mut self,
+        now: u64,
+        ordered: bool,
+        mounted: bool,
+        sleeping: bool,
+        [sit_down, sit_up]: [u64; 2],
+    ) {
         if mounted || sleeping {
             self.ordered = ordered && !mounted;
             self.transition = None;
@@ -138,9 +210,9 @@ impl SitTransition {
         if self.ordered != ordered {
             self.ordered = ordered;
             self.transition = Some(if ordered {
-                ("sit_down", now + 33)
+                ("sit_down", now + sit_down)
             } else {
-                ("sit_up", now + 17)
+                ("sit_up", now + sit_up)
             });
         }
         if self.transition.is_some_and(|(_, end)| now >= end) {
@@ -211,10 +283,11 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
     if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some(crate::mossback::KIND) {
         return crate::mossback::hurt(damage_type);
     }
-    if kind == Some("saintsdragons:raevyx") && crate::combat_raevyx::immune(mob, damage_type) {
+    if rejects_dying_damage(kind, mob.flags()) {
         return false;
     }
-    if rejects_dying_damage(kind, mob.flags()) {
+    if kind == Some("saintsdragons:raevyx") && !crate::combat_raevyx::before_hurt(mob, damage_type)
+    {
         return false;
     }
     if kind == Some(crate::CINDERVANE) && cindervane_fire_immune(damage_type) {
@@ -246,7 +319,7 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
     }
     if crate::roost::sleep_clip(mob.id()).is_some() {
         match kind {
-            Some("saintsdragons:ignivorus" | "saintsdragons:raevyx") => {
+            Some("saintsdragons:ignivorus") => {
                 crate::roost::wake(mob, true, 200);
             }
             Some(crate::wild::VARASUCHUS) => crate::roost::wake(mob, false, 200),
@@ -304,6 +377,11 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
     if rider_hit {
         return false;
     }
+    if kind == "saintsdragons:raevyx"
+        && crate::combat_raevyx::temporarily_invulnerable(world, mob, damage_type)
+    {
+        return false;
+    }
     if kind == crate::ivy::KIND && !crate::ivy::hurt(world, mob, damage_type, amount) {
         return false;
     }
@@ -337,7 +415,12 @@ fn cindervane_fire_immunity_distinguishes_fire_from_falling() {
 fn rejects_dying_damage(kind: Option<&str>, flags: u32) -> bool {
     matches!(
         kind,
-        Some("saintsdragons:ignivorus" | crate::wild::VARASUCHUS | crate::CINDERVANE)
+        Some(
+            "saintsdragons:ignivorus"
+                | "saintsdragons:raevyx"
+                | crate::wild::VARASUCHUS
+                | crate::CINDERVANE
+        )
     ) && flags & ENTITY_ALIVE == 0
 }
 
@@ -358,8 +441,22 @@ fn cindervane_rejects_damage_while_dying() {
     assert!(!rejects_dying_damage(Some(crate::CINDERVANE), ENTITY_ALIVE));
 }
 
+#[test]
+fn raevyx_rejects_damage_while_dying() {
+    let kind = Some("saintsdragons:raevyx");
+    assert!(rejects_dying_damage(kind, 0));
+    assert!(!rejects_dying_damage(kind, ENTITY_ALIVE));
+}
+
 /// Projectile evidence precedes native invulnerability and cooldown checks.
 pub fn damage_observed(world: World<'_>, mob: Entity<'_>, damage_type: &str, _amount: f32) {
+    if damage_type == "minecraft:lightning_bolt"
+        && let Some(mobs) = MOBS.get()
+        && mobs.kind(mob) == Some("saintsdragons:raevyx")
+    {
+        // Pumpkin ignites before dispatching the lightning hit.
+        mobs.set_on_fire(mob, 0);
+    }
     if let Some(kind) = MOBS.get().and_then(|mobs| mobs.kind(mob))
         && is_dragon(kind)
         && mob.flags() & ENTITY_ALIVE != 0
@@ -937,6 +1034,22 @@ pub(crate) fn sit_clip(mob: Entity<'_>) -> Option<&'static str> {
     with_combat(mob, |c| c.sitting.clip())
 }
 
+pub(crate) fn raevyx_sit_tick(mob: Entity<'_>) -> Option<&'static str> {
+    let ordered = crate::taming::order_name(mob) == "stay";
+    let mounted = MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty());
+    let sleeping = crate::roost::sleep_clip(mob.id()).is_some();
+    with_combat(mob, |c| {
+        c.sitting.tick_with_durations(
+            moddedmc_api::tick_count(),
+            ordered,
+            mounted,
+            sleeping,
+            [29, 20],
+        );
+        c.sitting.clip()
+    })
+}
+
 pub(crate) fn sitting_transition(mob: Entity<'_>) -> bool {
     with_combat(mob, |c| c.sitting.transition.is_some())
 }
@@ -1153,6 +1266,22 @@ mod tests {
     }
 
     #[test]
+    fn raevyx_sits_for_29_ticks_and_stands_for_20() {
+        let mut sit = SitTransition::default();
+        for (now, ordered, expected) in [
+            (10, true, Some("sit_down")),
+            (38, true, Some("sit_down")),
+            (39, true, Some("sit")),
+            (40, false, Some("sit_up")),
+            (59, false, Some("sit_up")),
+            (60, false, None),
+        ] {
+            sit.tick_with_durations(now, ordered, false, false, [29, 20]);
+            assert_eq!(sit.clip(), expected);
+        }
+    }
+
+    #[test]
     fn mounted_cindervane_clears_even_a_stale_sit_order() {
         let mut sit = SitTransition::default();
         sit.tick(1, true, false, false);
@@ -1176,6 +1305,36 @@ mod tests {
         assert!(bank.tail_angles()[1] > 0.0);
         bank.tick(false, false, -170.0);
         assert!(bank.angle.abs() < 1e-6);
+    }
+
+    #[test]
+    fn raevyx_ai_landing_pitch_sets_a_minimum_descent_angle() {
+        assert_eq!(raevyx_ai_pitch_target([1.0, -0.02, 0.0], false), 0.0);
+        let shallow = raevyx_ai_pitch_target([1.0, -0.02, 0.0], true);
+        let steep = raevyx_ai_pitch_target([1.0, -1.0, 0.0], true);
+        assert!((shallow.to_degrees() + 24.0).abs() < 1e-6);
+        assert!((steep.to_degrees() + 45.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn raevyx_banks_only_in_active_non_hovering_flight() {
+        let mut bank = FlightBank::default();
+        bank.tick(raevyx_bank_active(false, true, false, false), false, 170.0);
+        bank.tick(raevyx_bank_active(false, true, false, false), false, -170.0);
+        assert!((bank.angle - 10.56).abs() < 1e-6);
+        for (grounded, flying, landing, hovering) in [
+            (true, true, false, false),
+            (false, false, false, false),
+            (false, true, true, false),
+            (false, true, false, true),
+        ] {
+            bank.tick(
+                raevyx_bank_active(grounded, flying, landing, hovering),
+                false,
+                0.0,
+            );
+            assert_eq!(bank.angle, 0.0);
+        }
     }
 
     #[test]

@@ -205,7 +205,41 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     biome_water_color,
     mob_explosion_from,
     bonemeal,
+    has_structure_piece_at,
 };
+
+unsafe extern "C" fn has_structure_piece_at(raw: WorldRef, pos: Pos) -> i32 {
+    use pumpkin_data::structures::StructureKeys;
+
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return -1;
+    };
+    let pos = block_pos(pos);
+    if world.get_block_state_id_if_loaded(&pos).is_none() {
+        return -1;
+    }
+    let wanted: Vec<_> = StructureKeys::all_names()
+        .iter()
+        .filter_map(|name| StructureKeys::from_name(name))
+        .collect();
+    i32::from(
+        world
+            .level
+            .world_gen
+            .load()
+            .has_structure_piece_at(pos, &wanted),
+    )
+}
+
+#[test]
+fn structure_piece_query_rejects_missing_world() {
+    assert_eq!(
+        // SAFETY: null is an invalid handle explicitly supported by the ABI.
+        unsafe { has_structure_piece_at(ptr::null(), Pos::default()) },
+        -1
+    );
+}
 
 unsafe extern "C" fn biome_water_color(raw: WorldRef, pos: Pos) -> i32 {
     // SAFETY: the world is borrowed for this call.
@@ -771,6 +805,7 @@ pub struct Registration {
     item_output: Option<(u32, abi::ItemOutputFn)>,
     random_tick: Option<abi::ContentRandomTick>,
     physics: Option<content::BlockPhysics>,
+    fire: Option<content::BlockFire>,
     copper_stage: Option<usize>,
     copper_ids: Option<[String; 8]>,
 }
@@ -799,6 +834,7 @@ struct ArrowRegistration {
 pub struct RegisteredState {
     pub properties: BTreeMap<String, String>,
     comparator_output: Option<u8>,
+    luminance: Option<u8>,
     pub physical: &'static BlockState,
     pub(crate) shape: Vec<pumpkin_util::math::boundingbox::BoundingBox>,
     pub(crate) visual: content_pack::StateAssets,
@@ -1094,6 +1130,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         registered.push(RegisteredState {
             properties,
             comparator_output: None,
+            luminance: None,
             physical,
             shape,
             visual: content_pack::StateAssets {
@@ -1127,6 +1164,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         item_input: None,
         item_output: None,
         physics: None,
+        fire: None,
         copper_stage: None,
         copper_ids: None,
     });
@@ -1275,6 +1313,73 @@ pub static BLOCK_PHYSICS: abi::BlockPhysicsV1 = abi::BlockPhysicsV1 {
     size: size_of::<abi::BlockPhysicsV1>(),
     set: set_block_physics,
 };
+
+pub static BLOCK_LIGHT: abi::BlockLightV1 = abi::BlockLightV1 {
+    size: size_of::<abi::BlockLightV1>(),
+    set_emission: set_light_emission,
+};
+
+pub static BLOCK_FIRE: abi::BlockFireV1 = abi::BlockFireV1 {
+    size: size_of::<abi::BlockFireV1>(),
+    set: set_block_fire,
+};
+
+unsafe extern "C" fn set_block_fire(
+    reg: Reg,
+    id: Str,
+    spread_chance: u16,
+    burn_chance: u16,
+    ignited_by_lava: bool,
+    infinite_burn: bool,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and identifier are borrowed for the call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.fire.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    block.fire = Some(content::BlockFire {
+        spread_chance,
+        burn_chance,
+        ignited_by_lava,
+        infinite_burn,
+    });
+    code::OK
+}
+
+unsafe extern "C" fn set_light_emission(reg: Reg, id: Str, level: u8) -> i32 {
+    if level > 15 || RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the host owns staging and the selector is borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some((name, props)) = selector(id) else {
+        return code::INVALID_DEFINITION;
+    };
+    let Some(state) = staging
+        .content
+        .iter_mut()
+        .find(|block| block.id == name)
+        .and_then(|block| {
+            block
+                .states
+                .iter_mut()
+                .find(|state| state.properties == props)
+        })
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if state.luminance.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    state.luminance = Some(level);
+    code::OK
+}
 
 unsafe extern "C" fn set_block_physics(
     reg: Reg,
@@ -2017,6 +2122,17 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
         .into_iter()
         .flat_map(|block| reserve_variants(block, "triggered", &["true"], "false"));
     let records = reserve_variants(&Block::JUKEBOX, "has_record", &["true"], "false");
+    // Tripwire's attached flag and connections determine its stock model and shape.
+    let tripwire = Block::TRIPWIRE.states.iter().filter_map(|state| {
+        use pumpkin_data::block_properties::TripwireProperties;
+        let mut properties = TripwireProperties::from_state_id(state.id);
+        if !properties.disarmed && !properties.powered {
+            return None;
+        }
+        properties.disarmed = false;
+        properties.powered = false;
+        Some((state.id, properties.to_state_id(&Block::TRIPWIRE)))
+    });
     let mut carriers: Vec<_> = notes
         .chain(targets)
         .chain(hives)
@@ -2028,7 +2144,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
     let overflow = carriers
         .pop()
         .ok_or_else(|| io::Error::other("no stock block carriers"))?;
-    let mut carriers = carriers.into_iter();
+    let mut carriers = carriers.into_iter().chain(tripwire);
     let mut overflowed = 0usize;
     let mut dry_leaves = reserve_dry_leaves();
     let mut pane_carriers = content_panes::CARRIERS.into_iter();
@@ -2183,7 +2299,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
             states.push(StateDefinition {
                 properties: state.properties.clone(),
                 physical: state.physical,
-                luminance: None,
+                luminance: state.luminance,
                 random_ticks: block.random_tick.is_some()
                     || matches!(block.copper_stage, Some(0..=2)),
                 carrier,
@@ -2198,7 +2314,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
             item_carrier: &Item::PAPER,
             item_components: block.item_components.take().unwrap_or_default(),
             material: block.material.take(),
-            fire: None,
+            fire: block.fire,
             states,
         });
     }
@@ -4295,6 +4411,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     perception_state: crate::entities::perception_state,
     water_contact: entity_water_contact,
     on_item_loss: crate::entities::on_item_loss,
+    player_activity: crate::entities::player_activity,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {
@@ -4777,6 +4894,7 @@ mod tests {
                 let state = super::RegisteredState {
                     properties: std::collections::BTreeMap::new(),
                     comparator_output: None,
+                    luminance: None,
                     physical: Block::STONE.default_state,
                     shape: Vec::new(),
                     visual: crate::content_pack::StateAssets {
@@ -4809,6 +4927,7 @@ mod tests {
                     item_output: None,
                     random_tick: None,
                     physics: None,
+                    fire: None,
                     copper_stage: None,
                     copper_ids: None,
                 };

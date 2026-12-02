@@ -29,7 +29,7 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 - Use the Java 26.3 client with the matching companion and the local Quark 4.1-489 asset jar. Compare all 19 compressed block and inventory models against that release, particularly charcoal, glowberry sacks, blaze lantern and bonded leather.
 - Craft one charcoal block from nine charcoal, then uncompress it. Expect the same nine charcoal and no extra item. Place sugar cane, cactus, chorus fruit and stick blocks against top, east and north faces. Expect the three axis textures, full cube collision, wood sound and orientation to persist across restart.
-- Mine charcoal with a pickaxe and compare block drops, tool requirement and break sound. Check the fruit crates, sacks, bonded leather and rabbit hide with their release mining tools. Bot verified representative crafting, placement, loot and restart. Fuel values, fire behavior, composting, exact glowberry light level, module configuration and manual appearance checks remain pending.
+- Mine charcoal with a pickaxe and compare block drops, tool requirement and break sound. Check the fruit crates, sacks, bonded leather and rabbit hide with their release mining tools. Bot verified representative crafting, placement, loot and restart. The live properties scenario also verifies all three fuel times, guaranteed composting and rejected items, persistent fire, lava ignition, and adjacent propagated light. Check the furnace/composter UI, actual flame rendering, glowberry/blaze appearance and sounds on the official client. Per-block module configuration remains pending.
 
 ## Quark vertical planks (issue #270; pending manual execution)
 
@@ -239,6 +239,9 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   main inventory and three in the offhand; exactly three are consumed, preserving
   the remaining offhand components. Duplicate and insufficient-cost attempts
   leave inventory and adjacent blocks unchanged. Fresh/restart bot checks pass.
+  Sneak-wrench the middle conveyor of two spans (eight and six blocks); the
+  five chains and one conveyor return directly, both peers disconnect, and
+  creative pickup adds nothing. Fresh/restart bot checks pass.
 - Attach Stock Links to Packagers from each mounting face, tune a second link
   and a Stock Ticker by right-clicking an existing link, and place the tuned
   blocks. Check facing, waterlogging, network retention and clearing a tuned
@@ -252,6 +255,21 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   without a shopping list must leave the cash register untouched; collect
   payments at the ticker. These pass the fresh/restart stock editor and shop
   scenarios. Seated-keeper interaction (#647) and hat visuals remain pending.
+- Install two held filters in the ticker categories dialog, verify first-match
+  order, hide a category for one player but not another, reorder, replace and
+  remove filters, and break the ticker. Exact item refunds, stale actions and
+  persistence pass the bot scenario. Verify the actual category GUI and typed
+  rename with the client; full inventory currently prevents removal/replacement.
+- Connect two stock sources at the same coordinates in separate loaded dimensions.
+  Disable the remote link and verify a strict shortage leaves both inventories
+  unchanged; enable it and request 25 diamonds (12 local, 13 remote). Both
+  fragments and the five remaining remote diamonds persist across restart.
+  Bot scenario passes; verify the remote network display in the client.
+- As the owner of a placed Stock Link, lock its network while another player
+  has a cart open. The stale cart and new keeper interactions must be rejected,
+  while redstone automation still dispatches. Restart, unlock as the owner,
+  and verify another player can request stock but cannot toggle the lock.
+  Bot scenario passes.
 - Tune Factory Gauge items, place them against floor/wall/ceiling and configure
   separate ingredient/output networks. Check all four panel hit targets, filter
   and stock/promise indicators, addressed ingredient packages and restart. The
@@ -500,6 +518,9 @@ Clipboard checklist (pending real-client execution): copy an inverted diode with
 - Place two consecutive Depots behind a Display Link, bind a Nixie Tube and select Combine Item Names. Put differently named stacks on the Depots, restart, remove the second and replace it with an ordinary diamond. Check the names in order and the localized default name. The server scenario checks the stored components; glyphs, localization on signs and weighted ejectors remain open. [Scenario](../tests/scenarios/create-display-depot.txt) Stop a mechanical belt, put named stacks on separated centered segments and an adjacent depot, then bind a Display Link at the start. Verify names in scan order after restart and removal of the departed names when the belt resumes. [Scenario](../tests/scenarios/create-display-belt.txt)
 - Configure Redstone Power on a two-tube Nixie row, reopen the menu and choose Edit Label. Type P in the companion editor, save, change to Progress Bar, vary the power, restart, and clear the label. The server scenario checks the persisted label and mode, both row members and width scaling; verify the actual editor texture, input focus, visible glyphs and clear button with the released asset jar in a real client. [Scenario](../tests/scenarios/create-display-labels.txt)
 - Place a Display Link on a Threshold Switch measuring a five-slot hopper and bind it to two adjacent Nixie Tubes. Choose Fill Level - Percent, fill half the capacity, then choose Fill Level - Progress Bar. Verify the half-filled four-character bar, restart, fill the remaining slots and check the full bar. The server scenario passes; actual glyphs, sign/board width and label editing remain unverified. [Scenario](../tests/scenarios/create-display-fill.txt)
+- Measure a three-member Item Vault, split it, then replace the observed storage with a Toolbox and Creative Crate. Check that the Threshold Switch reports the real filtered amounts and capacity, including the crate's 50% reading with a full-stack sample, and that both Nixie Tubes update across restart and clearing. A 480-slot vault must report 30720 item capacity rather than the automation cap. Server assertions pass; inspect the actual display and filter interactions in a real client. [Scenario](../tests/scenarios/create-display-owned-fill.txt)
+- For an add-on implementing the threshold observable service, check custom units in the Threshold Switch readout, signed minimum and maximum, adjustable thresholds and the percentage/progress-bar output across restart. The SDK and ordinary inventory/fluid regressions pass; a real accumulator provider and custom readout still need integration validation.
+- Observe a Rope Pulley at Y=65 with a Threshold Switch set to on at 65y and off at 64y. Lower its platform until the magnet stops at Y=59, check the Nixie changes from 100% to 95% and the lamp goes out, restart, then lift and verify 100% and the lamp. Server checks pass; verify the Y-unit readout, motion rendering and graphical controls in a real client. [Scenario](../tests/scenarios/create-threshold-pulley.txt)
 - Attach a Display Link to a Smart Observer facing a hopper, select Count Items, add mixed items and apply an iron filter. Verify the count changes without removing items, and restart. Replace the observed hopper with a fluid tank, select Fluid Amount and change the filter to match water. The server scenario verifies 93 total, 81/86 filtered, then 0/1000/2000 mB across restart; verify the real client display. [Scenario](../tests/scenarios/create-display-observer.txt)
 - Attach a Display Link to a Smart Observer watching a chest and select Read Package Address. Insert ordinary items and two packages with distinct addresses; expect the first package's address. Apply a wildcard Package Filter to select the second address, remove that package to clear the line, then replace the chest with a driven Chain Conveyor and place a matching package on its loop. Restart while the package is looping. Check the displayed glyphs, label and filter plate in a real client. [Scenario](../tests/scenarios/create-display-package-address.txt)
 - Configure Max Enchanting Cost on a Display Link attached to an enchanting table. With no shelves expect a random third-slot cost of 1–8; with 15 or more transmitting shelves expect 30. Obstruct the gap to three shelves and confirm the reduced cost, restore the gap and restart. Check the label and glyphs in a real client. Direct placement against the interactive table depends on #480; the server fixture isolates the source calculation. [Scenario](../tests/scenarios/create-display-enchanting.txt)
@@ -646,6 +667,11 @@ All checks below are **pending owner real-client verification**. Native runtime 
 ## Create mounted fluid pipes (`abf8da7e`)
 
 - Glue a line of regular, glass and encased pipes to an upward Mechanical Bearing. Apply a bracket to the regular pipe and waterlog it. Start the bearing and expect the bracket to move with the pipe while the source water stays behind. Restart while it turns. Expect the glass window and bracket to return with the assembly. Check for stray bracket drops.
+
+## Create regular Fluid Pipe bodies
+
+- Build a straight run, elbow, tee and four-way junction from regular Fluid Pipes. Compare their center geometry with Create 6.0.10 and expect the casing to appear when three or more ports lie in one plane. Rotate the same assembly on a bearing and restart while it moves. Expect the pipe bodies to keep their geometry and orientation. Connector arms and rims are a separate check once that work lands.
+- Place matching attached and loose vanilla tripwires through the pipe area, then walk through an attached line. Expect the hooks to power and the string to retain its color, direction and height. All 32 visible vanilla tripwire combinations were compared to the Java 26.3 asset definitions. [Pipe scenario](../tests/scenarios/create-mounted-pipes.txt)
 
 ## Create straight fluid pipe fittings (`b7bdb47c`)
 
@@ -976,6 +1002,7 @@ value-box appearance and feedback sounds remain client checks.
 - Refined Storage fluid storage: install an item disk and a fluid disk in one Drive, deposit diamonds and a water bucket using a wired Grid, then deposit lava into a Fluid Storage Block. Check the Drive's separate item and mB totals, the fluid page button in Grid slot 48, fluid names and exact mB labels, and bucket exchanges without item duplication. Restart, eject the fluid disk and confirm the stored water leaves with it while lava remains in the Storage Block. Upgrade a filled 64B cartridge to 256B and verify the old part returns. Protocol scenarios cover inventory, quantities and restart; stock-client models and tooltip appearance remain unchecked. [Storage scenario](../tests/scenarios/refinedstorage-fluid-storage.txt), [upgrade scenario](../tests/scenarios/refinedstorage-fluid-disk-upgrade.txt).
 
 - Refined Storage Network Transmitter: bind a Network Card to a Receiver, install it in a Transmitter connected to a Controller and open a Grid in the separated receiver network. Check the card's coordinates and dimension, transmitter status, redstone mode icons and inventory synchronization on install/eject. Disconnect with redstone and remove/replace the Receiver; reconnect after restart. The seeded-card topology scenario passed both directions, redstone, restart and receiver replacement. The survival scenario passed paid installation, exact ejection, remote Grid insertion and restart with host fix #614. Interdimensional links and original transmitter status rendering are not implemented. [Topology scenario](../tests/scenarios/refinedstorage-network-bridge-topology.txt), [survival scenario](../tests/scenarios/refinedstorage-network-bridge.txt).
+- Refined Storage Storage Monitor: configure an exact tagged iron ingot with the ghost slot, enable fuzzy display, and verify the cursor remains intact. Deposit matching ingots by using the block, reject a different component variant, and withdraw one or a stack via slots 46/45. Disable both directions with the high-redstone mode, restart and provide a signal to resume. Use slot 47 to select the fluid alternative, verify a water bucket ghost changes from an item to a fluid key, and test whole-bucket transfer and restart. Repeat a successful deposit with an empty hand within 500 ms: only matching component variants should leave the other inventory slots, and only matching filled buckets should be drained. After 500 ms or restart, empty-hand use opens the stock settings menu without depositing. All three protocol scenarios passed fresh and through restart on engine c2093b1b8cd1, including offhand and exact-component conservation, redstone and fluid quantities. Graphical menu, block-face rendering and attack remain unverified. [Item scenario](../tests/scenarios/refinedstorage-storage-monitor.txt), [fluid scenario](../tests/scenarios/refinedstorage-storage-monitor-fluid.txt), [repeat scenario](../tests/scenarios/refinedstorage-storage-monitor-repeat.txt).
 
 ## Nature's Compass 26.3-3.3.1 and Explorer's Compass 26.3-3.3.2 (#34; pending graphical client)
 

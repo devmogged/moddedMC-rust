@@ -189,6 +189,32 @@ pub struct RopePulley {
 }
 
 impl RopePulley {
+    /// At partial tick 0.5 the released interpolation is the current rope offset.
+    pub(crate) fn threshold_reading(
+        &self,
+        world: World<'_>,
+        pos: Pos,
+    ) -> Option<moddedmc_api::services::create_threshold_observables::Reading> {
+        let (min, _) = moddedmc_api::worldgen_lookup::require()
+            .ok()?
+            .height_bounds(world)?;
+        (min < pos.y).then(
+            || moddedmc_api::services::create_threshold_observables::Reading {
+                min,
+                current: pos
+                    .y
+                    .saturating_sub(
+                        self.data
+                            .offset
+                            .clamp(0.0, self.data.extension_range.max(0) as f32)
+                            as i32,
+                    )
+                    .max(min),
+                max: pos.y,
+            },
+        )
+    }
+
     fn assemble(
         &mut self,
         world: World<'_>,
@@ -407,7 +433,12 @@ impl RopePulley {
             world.write(&rope);
         }
         self.clear_displays(world);
-        self.data = PulleyData::default();
+        // The released actuator retains its last grid offset after disassembly.
+        self.data = PulleyData {
+            offset: length as f32,
+            extension_range: self.data.extension_range,
+            ..PulleyData::default()
+        };
         true
     }
 

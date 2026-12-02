@@ -1,0 +1,73 @@
+# Rope Pulley observable uses the released absolute Y range and retains its stopped offset. -Seed 20261126
+mods target\mods\create.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2392.5 70 2392.5
+wait 3
+cmd fill 2386 56 2386 2395 56 2395 minecraft:stone
+cmd fill 2386 57 2386 2395 72 2395 minecraft:air
+cmd fill 2392 64 2388 2395 64 2395 minecraft:stone
+cmd setblock 2389 65 2390 create:creative_motor[facing=east]
+await-cmd 5 ^create:creative_motor.*Speed= && kinetics 2389 65 2390
+cmd kinetics 2389 65 2390 0
+cmd setblock 2390 65 2390 create:rope_pulley[axis=x]
+cmd fill 2390 63 2390 2390 64 2390 create:rope[waterlogged=false]
+cmd setblock 2390 62 2390 create:pulley_magnet[waterlogged=false]
+cmd setblock 2390 61 2390 minecraft:slime_block
+cmd setblock 2391 61 2390 minecraft:cobblestone
+cmd setblock 2391 57 2390 minecraft:obsidian
+cmd setblock 2391 65 2390 create:stockpile_switch[facing=west,level=0,powered=false,target=wall]
+await-cmd 5 following block data: -64$ && data get block 2391 65 2390 CurrentMinAmount
+await-cmd 5 following block data: 65$ && data get block 2391 65 2390 CurrentAmount
+await-cmd 5 following block data: 65$ && data get block 2391 65 2390 CurrentMaxAmount
+cmd setblock 2394 65 2392 create:nixie_tube[double_face=floor,facing=north,waterlogged=false]
+cmd tp tester 2392.5 65 2388.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:display_link
+bot hotbar 0
+wait 0.5
+bot use 2394 65 2392 north
+wait 0.5
+bot use 2391 65 2390 north
+await-cmd 5 Test passed && execute if block 2391 65 2389 create:display_link[facing=north]
+bot hotbar 1
+wait 0.5
+bot use 2391 65 2389 north
+wait 0.5
+bot click-label Fill Level - Percent
+await-cmd 8 following block data: .*100%.* && data get block 2394 65 2392 RawCustomText
+cmd setblock 2391 65 2391 minecraft:redstone_lamp
+await-cmd 5 Test passed && execute if block 2391 65 2391 minecraft:redstone_lamp[lit=false]
+cmd item replace entity tester hotbar.0 with create:wrench
+bot hotbar 0
+wait 0.5
+bot use 2391 65 2390 east main 1 0.8 0.2
+await 5 65y / 65y.*65y.*64y
+await-cmd 5 following block data: 65$ && data get block 2391 65 2390 OnAboveAmount
+await-cmd 5 following block data: 64$ && data get block 2391 65 2390 OffBelowAmount
+await-cmd 5 Test passed && execute if block 2391 65 2390 create:stockpile_switch[facing=west,level=5,powered=true,target=wall]
+await-cmd 5 Test passed && execute if block 2391 65 2391 minecraft:redstone_lamp[lit=true]
+cmd kinetics 2389 65 2390 128
+await-cmd 12 ^Test passed$ && execute if block 2391 58 2390 minecraft:cobblestone
+await-cmd 5 ^Test passed$ && execute if block 2390 59 2390 create:pulley_magnet
+cmd kinetics 2389 65 2390 0
+await-cmd 5 following block data: 59$ && data get block 2391 65 2390 CurrentAmount
+await-cmd 8 following block data: .*95%.* && data get block 2394 65 2392 RawCustomText
+await-cmd 5 Test passed && execute if block 2391 65 2391 minecraft:redstone_lamp[lit=false]
+stop
+start
+botstart tester
+wait 4
+await-cmd 5 following block data: -64$ && data get block 2391 65 2390 CurrentMinAmount
+await-cmd 5 following block data: 59$ && data get block 2391 65 2390 CurrentAmount
+await-cmd 5 following block data: 64$ && data get block 2391 65 2390 OffBelowAmount
+await-cmd 8 following block data: .*95%.* && data get block 2394 65 2392 RawCustomText
+cmd kinetics 2389 65 2390 -128
+await-cmd 12 ^Test passed$ && execute if block 2391 64 2390 minecraft:cobblestone
+await-cmd 5 following block data: 65$ && data get block 2391 65 2390 CurrentAmount
+await-cmd 8 following block data: .*100%.* && data get block 2394 65 2392 RawCustomText
+await-cmd 5 Test passed && execute if block 2391 65 2391 minecraft:redstone_lamp[lit=true]
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

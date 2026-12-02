@@ -24,6 +24,7 @@ mod security_manager;
 mod settings;
 mod special;
 mod stack;
+mod storage_monitor;
 mod storage_policy;
 
 mod task;
@@ -1383,6 +1384,94 @@ fn show_view(
             }
             format!("Wireless Transmitter - {} blocks", transmitter.range())
         }
+        Role::StorageMonitor => {
+            let Some(config) = storage_monitor::load(world, site) else {
+                return false;
+            };
+            if let Some(resource) = &config.fluid {
+                let name = format!("Fluid: {}", resource.id);
+                slots[0] =
+                    Stack::of(fluid_storage::bucket_item(resource).unwrap_or("minecraft:bucket"))
+                        .and_then(|icon| decorated(&icon, Some(&name), &[], false));
+            } else if let Some(filter) = &config.filter {
+                slots[0] = filter.with_count(1);
+            }
+            controls.push(Control {
+                slot: 0,
+                tag: REMOVE_FILTER,
+            });
+            let amount = config
+                .enabled(world, site)
+                .then(|| graph(api, world, site).ok())
+                .flatten()
+                .and_then(|net| {
+                    if let Some(resource) = &config.fluid {
+                        fluid_storage::amount(api, world, site, resource, config.fuzzy)
+                            .map(|amount| format!("{amount} mB"))
+                    } else {
+                        config
+                            .filter
+                            .as_ref()
+                            .and_then(|item| network_amount(api, world, &net, item, config.fuzzy))
+                            .map(|amount| amount.to_string())
+                    }
+                });
+            for (slot, tag, icon, label) in [
+                (
+                    45,
+                    storage_monitor::WITHDRAW_STACK,
+                    "minecraft:chest",
+                    "Withdraw a stack",
+                ),
+                (
+                    46,
+                    storage_monitor::WITHDRAW_ONE,
+                    "minecraft:hopper",
+                    "Withdraw one",
+                ),
+                (
+                    47,
+                    storage_monitor::RESOURCE_TYPE,
+                    "minecraft:bucket",
+                    if config.fluid_edit {
+                        "Ghost input: fluid alternative"
+                    } else {
+                        "Ghost input: item"
+                    },
+                ),
+                (
+                    49,
+                    storage_monitor::REDSTONE,
+                    config.redstone.icon(),
+                    config.redstone.name(),
+                ),
+                (
+                    51,
+                    storage_monitor::FUZZY,
+                    if config.fuzzy {
+                        "minecraft:lime_dye"
+                    } else {
+                        "minecraft:gray_dye"
+                    },
+                    if config.fuzzy {
+                        "Fuzzy display: On"
+                    } else {
+                        "Fuzzy display: Off"
+                    },
+                ),
+            ] {
+                slots[slot] =
+                    Stack::of(icon).and_then(|icon| decorated(&icon, Some(label), &[], false));
+                controls.push(Control {
+                    slot: slot as u8,
+                    tag,
+                });
+            }
+            format!(
+                "Storage Monitor - {}",
+                amount.unwrap_or_else(|| "No count".to_owned())
+            )
+        }
         Role::Detector => {
             let Some(config) = detector::load(world, site) else {
                 return false;
@@ -2172,6 +2261,7 @@ fn show_view(
                         | Role::Exporter
                         | Role::External
                         | Role::Detector
+                        | Role::StorageMonitor
                 ) && (REMOVE_FILTER..REMOVE_FILTER + transfer::FILTER_SLOTS as u64)
                     .contains(&control.tag))
         })
@@ -2546,6 +2636,26 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             }
             if ctx.with_item {
                 return BlockUseResult::TryEmptyHand;
+            }
+            let _ = show(&player, ctx.world, ctx.position, 0, Opened::AtBlock);
+            BlockUseResult::Success
+        }
+        Role::StorageMonitor => {
+            if let Some(item) = held {
+                if ctx.sneaking {
+                    return BlockUseResult::TryEmptyHand;
+                }
+                if storage_monitor::insert_fluid(api, ctx, &player, &item).is_some() {
+                    return BlockUseResult::Success;
+                }
+                let moved = storage_monitor::insert(api, ctx, &player, &item);
+                if moved > 0 {
+                    ctx.action_bar(&format!("Inserted {moved} items"));
+                }
+                return BlockUseResult::Success;
+            }
+            if storage_monitor::repeat_insert(api, ctx, &player).is_some() {
+                return BlockUseResult::Success;
             }
             let _ = show(&player, ctx.world, ctx.position, 0, Opened::AtBlock);
             BlockUseResult::Success
@@ -3971,6 +4081,60 @@ fn action(ctx: Action<'_>) {
                         })
                     })
                 }
+                _ => false,
+            };
+            if changed {
+                let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
+            }
+        }
+        Role::StorageMonitor => {
+            let changed = match ctx.tag {
+                storage_monitor::WITHDRAW_STACK | storage_monitor::WITHDRAW_ONE => {
+                    if let Some(moved) =
+                        storage_monitor::extract_fluid(api, ctx.world, session.site, &ctx.player)
+                    {
+                        if moved {
+                            ctx.player
+                                .action_bar("Extracted 1000 mB from fluid storage");
+                            let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
+                        }
+                        return;
+                    }
+                    let moved = storage_monitor::extract(
+                        api,
+                        ctx.world,
+                        session.site,
+                        &ctx.player,
+                        ctx.tag == storage_monitor::WITHDRAW_STACK,
+                    );
+                    if moved > 0 {
+                        ctx.player.action_bar(&format!("Extracted {moved} items"));
+                    }
+                    moved > 0
+                }
+                storage_monitor::REDSTONE => {
+                    storage_monitor::update(ctx.world, session.site, |config| {
+                        config.redstone = config.redstone.next();
+                        true
+                    })
+                }
+                storage_monitor::FUZZY => {
+                    storage_monitor::update(ctx.world, session.site, |config| {
+                        config.fuzzy = !config.fuzzy;
+                        true
+                    })
+                }
+                storage_monitor::RESOURCE_TYPE => {
+                    storage_monitor::update(ctx.world, session.site, |config| {
+                        config.fluid_edit = !config.fluid_edit;
+                        true
+                    })
+                }
+                REMOVE_FILTER => cursor_ghost(&api, &ctx).is_some_and(|held| {
+                    storage_monitor::update(ctx.world, session.site, |config| {
+                        config.set_filter(held.as_ref())
+                    })
+                }),
                 _ => false,
             };
             if changed {

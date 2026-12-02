@@ -378,7 +378,7 @@ impl Bag {
             return false;
         }
         if page == UPGRADES {
-            if !self.captured_mobs.is_empty() && !mob_catcher::installed(slots) {
+            if !mob_catcher::can_change_upgrades(self, slots) {
                 return false;
             }
             self.upgrades.clone_from_slice(slots);
@@ -833,7 +833,7 @@ impl Store {
                 return false;
             }
             return valid_upgrades(previous, slots)
-                && (bag.captured_mobs.is_empty() || mob_catcher::installed(slots))
+                && mob_catcher::can_change_upgrades(bag, slots)
                 && (!bag.has_inception()
                     || slots.iter().flatten().any(|s| is_inception(s))
                     || !bag.has_children());
@@ -5216,6 +5216,7 @@ impl Mod for Backpacks {
         entities.require_extension(EntitiesExtension::Carriers)?;
         entities.require_extension(EntitiesExtension::Data)?;
         entities.require_extension(EntitiesExtension::WaterContact)?;
+        entities.require_extension(EntitiesExtension::PlayerActivity)?;
         entities.require_extension(EntitiesExtension::Players)?;
         entities.require_extension(EntitiesExtension::MayBuild)?;
         let mobs = mobs::require()?;

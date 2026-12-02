@@ -107,13 +107,16 @@ pub fn hurt(world: World<'_>, dragon: Entity<'_>, kind: &str) {
     if kind == "saintsdragons:raevyx" {
         let now = moddedmc_api::tick_count();
         let mounted = MOBS.get().is_some_and(|m| !m.passengers(dragon).is_empty());
-        let mut all = AUDIO.lock().unwrap_or_else(PoisonError::into_inner);
-        let state = all.get_or_insert_default().entry(dragon.id()).or_default();
-        if now < state.hurt_until {
+        let ready = {
+            let mut all = AUDIO.lock().unwrap_or_else(PoisonError::into_inner);
+            let state = all.get_or_insert_default().entry(dragon.id()).or_default();
+            state.last = now;
+            state.try_raevyx_hurt(now, mounted)
+        };
+        if !ready {
             return;
         }
-        state.hurt_until = now + raevyx_hurt_cooldown(mounted);
-        state.last = now;
+        crate::visuals::hurt_reaction(world, dragon, kind);
     }
     let sound = if kind == CINDERVANE {
         Some((
@@ -656,9 +659,17 @@ fn ambient_gate(name: &str, juvenile: bool, sitting: bool, targeting: bool) -> (
         _ => false,
     };
     let mute = juvenile
-        || (sitting && name != "nulljaw")
+        || (sitting && !matches!(name, "nulljaw" | "raevyx"))
         || (targeting && matches!(name, "stegonaut" | "raevyx" | "varasuchus"));
     (pause, mute)
+}
+
+fn ambient_voice(name: &str, sitting: bool, profile: Ambient, roll: f32) -> usize {
+    if name == "raevyx" && sitting {
+        0
+    } else {
+        profile.voice(roll)
+    }
 }
 
 fn pauses_ambient_for_sleep(name: &str) -> bool {
@@ -729,7 +740,23 @@ struct AudioState {
     investigating: bool,
     varasuchus_sleep_until: u64,
     hurt_until: u64,
+    raevyx_hurt_ability_until: u64,
     nulljaw_grumble: Option<(&'static str, u64)>,
+}
+
+impl AudioState {
+    fn try_raevyx_hurt(&mut self, now: u64, mounted: bool) -> bool {
+        if now < self.hurt_until {
+            return false;
+        }
+        self.hurt_until = now + raevyx_hurt_cooldown(mounted);
+        if now < self.raevyx_hurt_ability_until {
+            return false;
+        }
+        // HurtAbility runs for 11 ticks and cools down for 10 more.
+        self.raevyx_hurt_ability_until = now + 21;
+        true
+    }
 }
 
 fn nulljaw_grumble_animation(index: usize, now: u64) -> (&'static str, u64) {
@@ -853,7 +880,7 @@ pub fn tick_clip(
         && !ignivorus_busy
         && !atroxiia_busy
         && !raevyx_locked
-        && !(name == "raevyx" && matches!(clip, "sit_down" | "sit_up"))
+        && !(name == "raevyx" && crate::combat::sitting_transition(mob))
         && !vara_locked
         && !(name == "varasuchus"
             && matches!(clip, "sit_down" | "sit_up" | "sit_down2" | "sit_up2"))
@@ -886,7 +913,7 @@ pub fn tick_clip(
             {
                 return None;
             }
-            let i = p.voice(random_float());
+            let i = ambient_voice(name, sitting, p, random_float());
             Some((i, p.voices[i]))
         });
         if name == "nulljaw"
@@ -946,6 +973,7 @@ pub fn tick_clip(
     if let Some(landed) = transition {
         // shortcut: ground contact is the available flight transition signal for roster carriers.
         let params = match (name, landed) {
+            ("raevyx", true) if MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty()) => None,
             ("cindervane" | "raevyx", true) => Some((1.0, 1.0)),
             ("cindervane", false) if clip == "takeoff" => Some((1.2, 1.0)),
             ("raevyx", false) if view.motion[1] > 0.08 => Some((1.2, 0.94 + random_float() * 0.12)),
@@ -1056,6 +1084,12 @@ mod tests {
     fn raevyx_hurt_and_death_use_ability_timing_and_pitch() {
         assert_eq!(raevyx_hurt_cooldown(false), 8);
         assert_eq!(raevyx_hurt_cooldown(true), 15);
+        let mut audio = AudioState::default();
+        assert!(audio.try_raevyx_hurt(0, false));
+        assert!(!audio.try_raevyx_hurt(7, false));
+        assert!(!audio.try_raevyx_hurt(8, true));
+        assert!(!audio.try_raevyx_hurt(21, true));
+        assert!(audio.try_raevyx_hurt(23, true));
         assert_eq!(moving_duration("saintsdragons:raevyx_hurt"), Some(40));
         assert!((raevyx_death_pitch(0.0) - 0.85).abs() < 1e-6);
         assert!((raevyx_death_pitch(1.0) - 1.05).abs() < 1e-6);
@@ -1221,6 +1255,15 @@ mod tests {
         );
         assert!((ambient_pitch("nulljaw", 1.0, 0.08, 0.0) - 0.96).abs() < 0.0001);
         assert!((ambient_pitch("raevyx", 1.0, 0.08, 0.0) - 1.0).abs() < 0.0001);
+    }
+    #[test]
+    fn sitting_raevyx_grumbles_first_voice_without_muting_timer() {
+        let profile = ambient_profile("raevyx").unwrap();
+        assert_eq!(ambient_gate("raevyx", false, true, false), (false, false));
+        assert_eq!(ambient_gate("raevyx", true, true, false), (false, true));
+        assert_eq!(ambient_gate("raevyx", false, true, true), (false, true));
+        assert_eq!(ambient_voice("raevyx", true, profile, 0.95), 0);
+        assert_eq!(ambient_voice("raevyx", false, profile, 0.95), 2);
     }
     #[test]
     fn moop_hurt_uses_generic_sound() {

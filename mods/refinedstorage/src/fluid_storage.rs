@@ -198,7 +198,7 @@ pub fn bucket_item(resource: &Resource) -> Option<&'static str> {
     }
 }
 
-fn from_bucket(item: &Stack) -> Option<Resource> {
+pub(crate) fn from_bucket(item: &Stack) -> Option<Resource> {
     if !item.same_item(&Stack::of(&item.id)?) || item.count != 1 {
         return None;
     }
@@ -238,16 +238,18 @@ fn swap_bucket(
         replacement,
     };
     if live.count == 1 {
-        return api.player_transactions.compare(
-            world,
-            player,
-            &[SlotEdit {
-                slot,
-                expected: &raw,
-                replacement: &result.raw,
-            }],
-            Some(edit),
-        );
+        let slots = [SlotEdit {
+            slot,
+            expected: &raw,
+            replacement: &result.raw,
+        }];
+        return if slot >= 36 {
+            api.player_transactions
+                .compare_equipped(world, player, &slots, Some(edit))
+        } else {
+            api.player_transactions
+                .compare(world, player, &slots, Some(edit))
+        };
     }
     let Some(remaining) = live.with_count(live.count - 1) else {
         return false;
@@ -281,9 +283,9 @@ pub fn deposit_held(
     item: &Stack,
     direct_tier: Option<Tier>,
 ) -> bool {
-    let Some(resource) = from_bucket(item) else {
+    if from_bucket(item).is_none() {
         return false;
-    };
+    }
     let targets = if let Some(tier) = direct_tier {
         storage_policy::Target::at(ctx.world, ctx.position, Some(tier)).map(|target| vec![target])
     } else {
@@ -311,18 +313,38 @@ pub fn deposit_held(
     let Some(slot) = entity.player_selected_slot().filter(|slot| *slot < 9) else {
         return true;
     };
+    if deposit_bucket(api, ctx.world, entity, slot, item, &targets) {
+        ctx.action_bar("Stored 1000 mB in fluid storage");
+    } else {
+        ctx.action_bar("Fluid storage cannot accept a whole bucket");
+    }
+    true
+}
+
+/// Insert one supported whole bucket from an authoritative inventory slot.
+/// Callers must check the network's insertion permission before invoking it.
+pub(crate) fn deposit_bucket(
+    api: Runtime,
+    world: World<'_>,
+    entity: Entity<'_>,
+    slot: u32,
+    item: &Stack,
+    targets: &[storage_policy::Target],
+) -> bool {
+    let Some(resource) = from_bucket(item) else {
+        return false;
+    };
     let Some(empty) = Stack::of("minecraft:bucket") else {
-        return true;
+        return false;
     };
     for target in targets {
-        let Some((before, replacement, ())) =
-            target.prepare_fluid(ctx.world, &resource, BUCKET, true)
+        let Some((before, replacement, ())) = target.prepare_fluid(world, &resource, BUCKET, true)
         else {
             continue;
         };
         if swap_bucket(
             api,
-            ctx.world,
+            world,
             entity,
             slot,
             item,
@@ -331,12 +353,10 @@ pub fn deposit_held(
             &before,
             &replacement,
         ) {
-            ctx.action_bar("Stored 1000 mB in fluid storage");
             return true;
         }
     }
-    ctx.action_bar("Fluid storage cannot accept a whole bucket");
-    true
+    false
 }
 
 #[derive(Clone)]
@@ -370,6 +390,86 @@ fn aggregate(api: Runtime, world: World<'_>, site: Pos) -> Option<Vec<Record>> {
     }
     records.sort_by(|a, b| a.resource.id.cmp(&b.resource.id));
     Some(records)
+}
+
+pub(crate) fn amount(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    resource: &Resource,
+    fuzzy: bool,
+) -> Option<u64> {
+    Some(
+        aggregate(api, world, site)?
+            .iter()
+            .filter(|entry| {
+                if fuzzy {
+                    entry.resource.id == resource.id
+                } else {
+                    entry.resource == *resource
+                }
+            })
+            .fold(0u64, |sum, entry| sum.saturating_add(entry.amount)),
+    )
+}
+
+/// Shared whole-bucket withdrawal for wired grids and storage monitors.
+/// A partial fluid cell or a missing player bucket must not lose resources.
+pub(crate) fn withdraw_bucket(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    player: &Player<'_>,
+    resource: &Resource,
+) -> bool {
+    if !security_manager::allowed(api, world, site, player, Permission::Extract) {
+        return false;
+    }
+    let Some(filled) = bucket_item(resource).and_then(Stack::of) else {
+        return false;
+    };
+    let Some(empty) = Stack::of("minecraft:bucket") else {
+        return false;
+    };
+    let Ok(net) = crate::graph(api, world, site) else {
+        return false;
+    };
+    let Some(targets) = storage_policy::targets(api, world, &net, false) else {
+        return false;
+    };
+    player
+        .with_entity_context(|_, entity| {
+            let Some((slot, bucket)) = (0..36)
+                .filter_map(|slot| {
+                    Some((slot, Stack::parse(&entity.player_inventory_stack(slot)?)?))
+                })
+                .find(|(_, bucket)| bucket.same_item(&empty))
+            else {
+                return false;
+            };
+            for target in targets {
+                let Some((before, replacement, ())) =
+                    target.prepare_fluid(world, resource, BUCKET, false)
+                else {
+                    continue;
+                };
+                if swap_bucket(
+                    api,
+                    world,
+                    entity,
+                    slot,
+                    &bucket,
+                    &filled,
+                    target.site,
+                    &before,
+                    &replacement,
+                ) {
+                    return true;
+                }
+            }
+            false
+        })
+        .unwrap_or(false)
 }
 
 pub fn show(api: Runtime, world: World<'_>, site: Pos, player: &Player<'_>, page: usize) -> bool {
@@ -530,52 +630,7 @@ pub fn action(api: Runtime, ctx: &Action<'_>) -> bool {
             else {
                 return true;
             };
-            let Some(filled) = bucket_item(&record.resource).and_then(Stack::of) else {
-                return true;
-            };
-            let Some(empty) = Stack::of("minecraft:bucket") else {
-                return true;
-            };
-            let Ok(net) = crate::graph(api, ctx.world, view.site) else {
-                return true;
-            };
-            let Some(targets) = storage_policy::targets(api, ctx.world, &net, false) else {
-                return true;
-            };
-            let success = ctx
-                .player
-                .with_entity_context(|_, entity| {
-                    let Some((slot, bucket)) = (0..36)
-                        .filter_map(|slot| {
-                            Some((slot, Stack::parse(&entity.player_inventory_stack(slot)?)?))
-                        })
-                        .find(|(_, bucket)| bucket.same_item(&empty))
-                    else {
-                        return false;
-                    };
-                    for target in targets {
-                        let Some((before, replacement, ())) =
-                            target.prepare_fluid(ctx.world, &record.resource, BUCKET, false)
-                        else {
-                            continue;
-                        };
-                        if swap_bucket(
-                            api,
-                            ctx.world,
-                            entity,
-                            slot,
-                            &bucket,
-                            &filled,
-                            target.site,
-                            &before,
-                            &replacement,
-                        ) {
-                            return true;
-                        }
-                    }
-                    false
-                })
-                .unwrap_or(false);
+            let success = withdraw_bucket(api, ctx.world, view.site, &ctx.player, &record.resource);
             if success {
                 ctx.player
                     .action_bar("Extracted 1000 mB from fluid storage");

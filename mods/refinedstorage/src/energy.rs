@@ -27,7 +27,7 @@ static CONTROLLERS: LazyLock<Mutex<HashMap<String, HashSet<Pos>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// Keys and defaults from the released Fabric ConfigImpl and DefaultEnergyUsage.
-const COSTS: [(&str, &str, i64); 38] = [
+const COSTS: [(&str, &str, i64); 39] = [
     ("cable", "energyUsage", 0),
     ("importer", "energyUsage", 2),
     ("exporter", "energyUsage", 2),
@@ -66,6 +66,7 @@ const COSTS: [(&str, &str, i64); 38] = [
     ("fluidStorageBlock", "creativeEnergyUsage", 16),
     ("networkReceiver", "energyUsage", 8),
     ("networkTransmitter", "energyUsage", 32),
+    ("storageMonitor", "energyUsage", 4),
 ];
 
 struct Usage {
@@ -193,6 +194,15 @@ impl Usage {
                     .saturating_add(c[19].saturating_mul(i64::from(state.speed_upgrades())))
             }
             Role::Monitor => c[17],
+            Role::StorageMonitor => {
+                if !crate::storage_monitor::load(world, pos)?
+                    .redstone
+                    .active(world.has_neighbor_signal(pos))
+                {
+                    return None;
+                }
+                c[38]
+            }
             Role::NetworkReceiver => c[36],
             Role::NetworkTransmitter => {
                 let state = settings::load::<crate::bridge::Transmitter>(world, pos)?;
