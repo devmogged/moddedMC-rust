@@ -78,6 +78,7 @@ pub(crate) fn require() -> Result<(), moddedmc_api::InterfaceUnavailable> {
     let mobs = mobs::require()?;
     mobs.require_extension(MobsExtension::Taming)?;
     let _ = MOBS.set(mobs);
+    moddedmc_api::effects::require()?.require_player_sound()?;
     player_actions::require().map(|_| ())
 }
 
@@ -160,6 +161,22 @@ fn action(world: World<'_>, player: Entity<'_>, id: &str, phase: u8) {
     // Released input packets transmit from the player's block position even
     // when the frequency samples are held by a lectern.
     let pos = Pos { x, y, z };
+    if let Some(effects) = crate::EFFECTS.get()
+        && let Some(pitch) = match phase {
+            ACTION_PRESSED => Some(0.75),
+            ACTION_RELEASED => Some(0.5),
+            _ => None,
+        }
+    {
+        effects.play_player_sound(
+            player,
+            [x, y, z].map(|n| f64::from(n) + 0.5),
+            "minecraft:entity.item_frame.add_item",
+            moddedmc_api::effects::SOUND_BLOCKS,
+            0.35,
+            pitch,
+        );
+    }
     let configuration = configuration(&stack);
     let key = (
         Frequency::of(&configuration.samples[slot * 2]),
