@@ -1,6 +1,7 @@
 //! Alex's Mobs 1.22.9: savanna and desert species.
 mod alligator_snapping_turtle;
 mod cachalot_whale;
+mod bald_eagle;
 pub mod config;
 mod crocodile;
 mod crow;
@@ -347,6 +348,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if enderiophage::owns(key) {
         return enderiophage::goal(phase, key, world, mob);
     }
+    if bald_eagle::owns(key) {
+        return bald_eagle::goal(phase, key, world, mob);
+    }
     if tasmanian_devil::owns(key) {
         return tasmanian_devil::goal(phase, key, world, mob);
     }
@@ -591,6 +595,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if !config::spawn_allowed(check.kind) {
         return false;
     }
+    if check.kind == bald_eagle::KIND {
+        return bald_eagle::spawn_rule(world, check);
+    }
     if check.kind == dropbear::KIND {
         return dropbear::spawn_rule(world, check);
     }
@@ -667,6 +674,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
         Some(cachalot_whale::KIND) => cachalot_whale::hurt_allowed(damage),
         Some(enderiophage::KIND) => enderiophage::hurt_allowed(world, mob, damage, amount),
         Some(dropbear::KIND) => dropbear::hurt_allowed(damage),
+        Some(bald_eagle::KIND) => bald_eagle::hurt_allowed(damage),
         Some(stradpole::KIND) => stradpole::hurt_allowed(damage),
         Some(straddler::KIND) => straddler::hurt_allowed(world, mob, damage),
         Some(warped_mosco::KIND) => warped_mosco::hurt_allowed(damage),
@@ -772,6 +780,7 @@ impl Mod for AlexsMobs {
         soul_vulture::require()?;
         dropbear::require()?;
         enderiophage::require()?;
+        bald_eagle::require()?;
         Ok(())
     }
 
@@ -859,6 +868,7 @@ impl Mod for AlexsMobs {
         soul_vulture::register(reg)?;
         dropbear::register(reg)?;
         enderiophage::register(reg)?;
+        bald_eagle::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
         pack6_food::register(reg)?;
@@ -1079,6 +1089,11 @@ mod tests {
             tiger::TARGET,
             tiger::MELEE,
             tiger::FOOD,
+            bald_eagle::SIT,
+            bald_eagle::FOLLOW,
+            bald_eagle::TACKLE,
+            bald_eagle::TEMPT,
+            bald_eagle::WANDER,
             mantis_shrimp::SIT,
             mantis_shrimp::FOLLOW,
             mantis_shrimp::MELEE,
