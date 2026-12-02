@@ -2453,6 +2453,33 @@ fn rider_ready(state: &State) -> bool {
     state.active.is_none() && state.storm_age.is_none() && state.flex_ticks == 0
 }
 
+fn rider_can_flex(
+    state: &State,
+    grounded: bool,
+    wet: bool,
+    flight_transition: bool,
+    locked: bool,
+) -> bool {
+    rider_ready(state)
+        && grounded
+        && !wet
+        && !flight_transition
+        && !locked
+        && state.flex_cooldown == 0
+}
+
+#[test]
+fn raevyx_flex_requires_dry_ground_without_flight_or_control_lock() {
+    let mut state = State::default();
+    assert!(rider_can_flex(&state, true, false, false, false));
+    assert!(!rider_can_flex(&state, false, false, false, false));
+    assert!(!rider_can_flex(&state, true, true, false, false));
+    assert!(!rider_can_flex(&state, true, false, true, false));
+    assert!(!rider_can_flex(&state, true, false, false, true));
+    state.active = Some(Attack::Beam);
+    assert!(!rider_can_flex(&state, true, false, false, false));
+}
+
 fn supports_rider_action(state: &State) -> bool {
     state.active != Some(Attack::Rend)
 }
@@ -2479,6 +2506,8 @@ fn rider_start(
     attack: Attack,
 ) {
     if !rider_ready(state)
+        || crate::rider_flight::landing_locked(mob.id(), moddedmc_api::tick_count())
+        || air::rider_dodging(mob)
         || state.rider_cooldowns[attack.index()] > 0
         || (attack == Attack::Rend
             && (!view.on_ground
@@ -2572,6 +2601,23 @@ pub fn rider_action(
     if !supports_rider_action(&state) {
         return;
     }
+    let locked = state.flex_ticks > 0
+        || state
+            .storm_age
+            .is_some_and(|age| age < storm_timing(state.storm_air).1)
+        || crate::rider_flight::landing_locked(mob.id(), now)
+        || air::rider_dodging(mob);
+    if locked {
+        state.ascend = false;
+        state.descend = false;
+        state.accelerate = false;
+        state.key_pitch = false;
+        state.secondary_since = None;
+        if phase != ACTION_RELEASED {
+            state.save(mob);
+            return;
+        }
+    }
     match action {
         "moddedmc:double_tap/forward"
             if phase == ACTION_PRESSED
@@ -2646,16 +2692,30 @@ pub fn rider_action(
         }
         "saintsdragons:flex"
             if phase == ACTION_PRESSED
-                && rider_ready(&state)
-                && view.on_ground
-                && !matches!(
-                    world.fluid_id(flight::cell(view.position)).as_deref(),
-                    Some("minecraft:water" | "minecraft:flowing_water")
-                )
-                && state.flex_cooldown == 0 =>
+                && rider_can_flex(
+                    &state,
+                    view.on_ground,
+                    mob.water_contact().map_or_else(
+                        || crate::swim_route::wet(world, view.position),
+                        |(water, _, _)| water,
+                    ),
+                    matches!(
+                        crate::rider_flight::visual_clip(mob.id(), now),
+                        Some("takeoff" | "landing" | "landed" | "fly_idle")
+                    ),
+                    locked,
+                ) =>
         {
             state.flex_ticks = 65;
             state.flex_cooldown = 120;
+            if let Some(ai) = MOB_AI.get() {
+                ai.stop(mob);
+            }
+            mob.change(&EntityChange {
+                mask: SET_MOTION,
+                motion: [0.0; 3],
+                ..Default::default()
+            });
             sound(world, mob, "flex", 1.4);
         }
         "saintsdragons:ascend" => {
