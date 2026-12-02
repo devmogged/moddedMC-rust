@@ -85,8 +85,6 @@ fn clear_body_with(
 #[derive(Clone, Copy)]
 struct Course {
     at: [f64; 3],
-    returning: bool,
-    last_return_roll: Option<u64>,
 }
 
 static COURSES: Mutex<Option<HashMap<i32, Course>>> = Mutex::new(None);
@@ -222,6 +220,31 @@ fn forget_course(id: i32) {
 pub fn hover(world: World<'_>, mob: Entity<'_>, view: EntityView) {
     if let Some(mobs) = MOBS.get() {
         mobs.set_no_gravity(mob, true);
+    }
+    // The encounter leash runs after the ordinary goal selector, even when
+    // no wander goal is running and on the selector's off ticks.
+    if let (Some(ai), Some(member)) = (MOB_AI.get(), Member::of(mob)) {
+        let nucleus = crate::nucleus::combat_center(mob);
+        if let Some(id) = ai.target(mob) {
+            let allowed = victim(world, mob, id).is_some_and(|v| {
+                nucleus.is_none_or(|center| {
+                    length_squared(offset(view.position, center)) <= FOLLOW_RANGE.powi(2)
+                        && length_squared(offset(v.view.position, center)) <= FOLLOW_RANGE.powi(2)
+                })
+            });
+            if !allowed {
+                ai.set_target(world, mob, None);
+                with_fight(mob.id(), |f| f.attack_window = false);
+                release(mob.id());
+                set_waypoint(mob, view.position, 0.0, true);
+            }
+        }
+        if ai.target(mob).is_none()
+            && let Some(center) = nucleus.filter(|&center| needs_return(view.position, center))
+            && let Some(at) = return_destination(world, mob, view.position, center)
+        {
+            set_waypoint(mob, at, member.speed() * 1.1, true);
+        }
     }
     let Some(waypoint) = with_executor(mob.id(), |executor| executor.waypoint) else {
         idle_executor(mob);
@@ -1647,18 +1670,7 @@ fn tick_swoop(
 
 pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase == goal_phase::STOP {
-        let course = COURSES
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .as_ref()
-            .and_then(|courses| courses.get(&mob.id()))
-            .copied();
-        let unfinished = course.is_some_and(|course| {
-            mob.view().is_some_and(|view| {
-                let width = mob.body().map_or(1.5, |body| body.max[0] - body.min[0]);
-                !waypoint_idle(view.position, Some(course.at), width)
-            })
-        });
+        let unfinished = with_executor(mob.id(), |executor| executor.waypoint.is_some());
         forget_course(mob.id());
         if unfinished {
             forget_executor(mob.id());
@@ -1676,32 +1688,18 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if ai.target(mob).is_some() {
         return false;
     }
-    // AbstractDraconianSwarmEntity.tickNucleusLeash overrides idle wandering
-    // beyond 20 blocks with a flight back toward the encounter's center.
-    let leash =
-        crate::nucleus::combat_center(mob).filter(|&center| needs_return(view.position, center));
-    let now = tick_count();
     if phase == goal_phase::CAN_START {
-        let returning =
-            leash.and_then(|center| return_destination(world, mob, view.position, center));
-        let at = returning.or_else(|| {
-            (random(WANDER_INTERVAL) == 0)
-                .then(|| destination(world, mob, view.position, view.yaw))
-                .flatten()
-        });
-        let Some(at) = at else {
+        if with_executor(mob.id(), |executor| executor.waypoint.is_some())
+            || random(WANDER_INTERVAL) != 0
+        {
+            return false;
+        }
+        let Some(at) = destination(world, mob, view.position, view.yaw) else {
             return false;
         };
         let mut locked = COURSES.lock().unwrap_or_else(PoisonError::into_inner);
         let courses = locked.get_or_insert_default();
-        courses.insert(
-            mob.id(),
-            Course {
-                at,
-                returning: returning.is_some(),
-                last_return_roll: leash.map(|_| now),
-            },
-        );
+        courses.insert(mob.id(), Course { at });
         return true;
     }
     let course = COURSES
@@ -1710,44 +1708,19 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         .as_ref()
         .and_then(|courses| courses.get(&mob.id()))
         .copied();
-    let Some(mut course) = course else {
+    let Some(course) = course else {
         return false;
     };
-    let width = mob
-        .body()
-        .map_or(member.width(), |body| body.max[0] - body.min[0]);
-    let arrival = arrival_distance(width);
-    let distance = length_squared(offset(course.at, view.position)).sqrt();
     if phase == goal_phase::CONTINUE {
-        return distance > arrival || leash.is_some();
+        return with_executor(mob.id(), |executor| executor.waypoint.is_some());
     }
-    if phase != goal_phase::TICK {
+    if phase != goal_phase::START {
         return false;
     }
-    // The encounter leash is evaluated every server tick, independently of
-    // wandering. A rejected new return point leaves the previous path intact.
-    if let Some(center) = leash
-        && course.last_return_roll != Some(now)
-    {
-        course.last_return_roll = Some(now);
-        if let Some(at) = return_destination(world, mob, view.position, center) {
-            course.at = at;
-            course.returning = true;
-        }
-        let mut locked = COURSES.lock().unwrap_or_else(PoisonError::into_inner);
-        locked.get_or_insert_default().insert(mob.id(), course);
-    }
-    if length_squared(offset(course.at, view.position)) <= arrival.powi(2) {
-        return false;
-    }
-    let speed = if course.returning {
-        member.speed() * 1.1
-    } else {
-        match member {
-            Member::Latcher => 0.34,
-            Member::Winged => 0.43,
-            Member::Whettled => 0.38,
-        }
+    let speed = match member {
+        Member::Latcher => 0.34,
+        Member::Winged => 0.43,
+        Member::Whettled => 0.38,
     };
     move_toward(world, mob, view, course.at, speed);
     true

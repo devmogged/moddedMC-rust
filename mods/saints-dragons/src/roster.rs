@@ -544,7 +544,6 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 if swarm_damage.is_some() {
                     for (key, priority, controls) in [
                         (swarm::TARGETING, 1, goal_control::TARGET),
-                        (swarm::MELEE, 2, 0),
                         (swarm::COMBAT, 3, goal_control::MOVE | goal_control::LOOK),
                     ]
                     .into_iter()
@@ -552,7 +551,9 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                         swarm::SWOOP,
                         1,
                         goal_control::MOVE | goal_control::LOOK,
-                    ))) {
+                    )))
+                    .chain([(swarm::MELEE, 2, 0)])
+                    {
                         ai.add_goal(
                             registry,
                             &Goal {
