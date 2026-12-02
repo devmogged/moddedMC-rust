@@ -1,7 +1,8 @@
 //! Liquid Blaze Burner, Create Crafts & Additions 1.7.2.
 //! Source: LiquidBlazeBurnerBlock(Entity), GameEvents and CommonConfig.
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, hash_map::RandomState},
+    hash::BuildHasher,
     sync::{Mutex, OnceLock, PoisonError},
 };
 
@@ -9,6 +10,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{self, Block, Content, ContentEvent, EntitySnapshot, ShapeBox, State, World},
+    effects::{self, Effects, SOUND_BLOCKS},
     interaction::{self, BlockUseResult, InteractionExtension, UseBlock, UseOnBlock, UseResult},
     resources::{self, Resources},
     services::create_fluid_tanks::{self, Tanks},
@@ -36,6 +38,7 @@ static TAGS: OnceLock<Tags> = OnceLock::new();
 static RESOURCES: OnceLock<Resources> = OnceLock::new();
 static HEAT_SOURCES: OnceLock<HeatSources> = OnceLock::new();
 static FLUID_TANKS: OnceLock<Tanks> = OnceLock::new();
+static EFFECTS: OnceLock<Effects> = OnceLock::new();
 static STATES: OnceLock<HashMap<u32, Spec>> = OnceLock::new();
 #[derive(Default)]
 struct Live {
@@ -245,7 +248,7 @@ impl Burner {
     // The released burner consumes 100 mB at a time. Its threshold is strictly
     // greater than MAX_HEAT, and liquid fuel can replace a different fuel type.
     // Normal heat does not fade on every tick: Java updates it on refuel/expiry.
-    fn tick(&mut self, recipe: Option<Recipe>) -> Option<Heat> {
+    fn tick(&mut self, recipe: Option<Recipe>) -> (Option<Heat>, Option<Heat>) {
         let max_heat = crate::config::get().burner_max_heat;
         let mut heat = None;
         if self.amount() >= 100
@@ -267,8 +270,11 @@ impl Burner {
             }
             heat = Some(self.heat());
         }
+        // The released burningTick emits refuel feedback before the ordinary
+        // expiry step, which may change the heat a second time in this tick.
+        let refueled = heat;
         if self.creative {
-            return heat;
+            return (heat, refueled);
         }
         if self.remaining > 0 {
             self.remaining -= 1;
@@ -282,7 +288,7 @@ impl Burner {
             }
             heat = Some(self.heat());
         }
-        heat
+        (heat, refueled)
     }
 }
 
@@ -373,6 +379,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     let _ = RESOURCES.set(resources::require()?);
     let _ = HEAT_SOURCES.set(create_heat::require()?);
     let _ = FLUID_TANKS.set(create_fluid_tanks::require()?);
+    let _ = EFFECTS.set(effects::require()?);
     Ok(())
 }
 
@@ -557,6 +564,29 @@ fn commit(
     true
 }
 
+fn fuel_sound(world: World<'_>, pos: Pos, sound: &str, base_pitch: f32) {
+    if let Some(effects) = EFFECTS.get() {
+        let bits = RandomState::new().hash_one(pos);
+        let volume = ((bits >> 48) as u16) as f32 / 65536.0;
+        let pitch = ((bits >> 32) as u16) as f32 / 65536.0;
+        effects.play_sound(
+            world,
+            [pos.x, pos.y, pos.z].map(|v| f64::from(v) + 0.5),
+            sound,
+            SOUND_BLOCKS,
+            0.125 + volume * 0.125,
+            base_pitch - pitch * 0.25,
+        );
+    }
+}
+
+fn refuel_sound(world: World<'_>, pos: Pos, heat_changed: bool) {
+    fuel_sound(world, pos, "minecraft:entity.blaze.shoot", 0.75);
+    if heat_changed {
+        fuel_sound(world, pos, "minecraft:entity.blaze.ambient", 1.15);
+    }
+}
+
 pub fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
     if !states().contains_key(&args.state) {
         return BlockUseResult::Pass;
@@ -577,6 +607,9 @@ pub fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
         .unwrap_or("minecraft:air");
     let mut consume = false;
     let mut remainder = Vec::new();
+    let previous_heat = spec.heat;
+    let mut filled_bucket = false;
+    let mut solid_fuel = false;
     if spec.heat != Heat::None && id == "create:goggles" && !burner.goggles {
         burner.goggles = true;
     } else if spec.heat != Heat::None && id == "minecraft:air" && burner.goggles {
@@ -602,6 +635,7 @@ pub fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
             };
             remainder = bytes;
             consume = true;
+            filled_bucket = true;
         } else {
             let Some(tags) = TAGS.get() else {
                 return BlockUseResult::Pass;
@@ -635,6 +669,7 @@ pub fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
             }
             spec.heat = burner.heat();
             consume = true;
+            solid_fuel = true;
         }
     }
     let mut expected = data.clone();
@@ -675,6 +710,16 @@ pub fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
         {
             live.creative.remove(&args.position);
         }
+        refuel_sound(args.world, args.position, false);
+    } else if filled_bucket {
+        fuel_sound(
+            args.world,
+            args.position,
+            "minecraft:item.bucket.empty",
+            0.75,
+        );
+    } else if solid_fuel {
+        refuel_sound(args.world, args.position, previous_heat != spec.heat);
     }
     BlockUseResult::Success
 }
@@ -732,18 +777,24 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
             continue;
         }
         let before = burner.clone();
+        let previous_heat = spec.heat;
         let fuel = burner.fluid_id().and_then(recipe);
-        if let Some(heat) = burner.tick(fuel) {
+        let (heat, refueled) = burner.tick(fuel);
+        if let Some(heat) = heat {
             spec.heat = heat;
         }
         if (before != burner || spec.state() != Some(old.state))
             && commit(world, pos, &old, data, &burner, spec)
-            && burner.creative
         {
-            let mut worlds = LIVE.lock().unwrap_or_else(PoisonError::into_inner);
-            if let Some(live) = worlds.as_mut().and_then(|all| all.get_mut(&world.id())) {
-                live.creative
-                    .insert(pos, (old.incarnation, burner.fuel, burner.remaining));
+            if let Some(refuel_heat) = refueled {
+                refuel_sound(world, pos, previous_heat != refuel_heat);
+            }
+            if burner.creative {
+                let mut worlds = LIVE.lock().unwrap_or_else(PoisonError::into_inner);
+                if let Some(live) = worlds.as_mut().and_then(|all| all.get_mut(&world.id())) {
+                    live.creative
+                        .insert(pos, (old.incarnation, burner.fuel, burner.remaining));
+                }
             }
         }
     }
@@ -762,11 +813,14 @@ mod tests {
             fuel: Fuel::Normal,
         };
         for i in 1..=6 {
-            assert_eq!(burner.tick(Some(lava)), Some(Heat::Kindled));
+            assert_eq!(
+                burner.tick(Some(lava)),
+                (Some(Heat::Kindled), Some(Heat::Kindled))
+            );
             assert_eq!(burner.amount(), 1000 - 100 * i);
             assert_eq!(burner.remaining, 1999 * i);
         }
-        assert_eq!(burner.tick(Some(lava)), None);
+        assert_eq!(burner.tick(Some(lava)), (None, None));
         assert_eq!(burner.amount(), 400);
         assert_eq!(burner.remaining, 11_993);
     }
@@ -819,14 +873,14 @@ mod tests {
             true
         ));
         burner.remaining = 1;
-        assert_eq!(burner.tick(None), Some(Heat::Kindled));
+        assert_eq!(burner.tick(None), (Some(Heat::Kindled), None));
         assert_eq!(burner.remaining, 5000);
         burner.remaining = 9900;
         assert!(!burner.insert_fuel(coal, false));
         assert!(burner.insert_fuel(coal, true));
         assert_eq!(burner.remaining, 10_000);
         burner.remaining = 1;
-        assert_eq!(burner.tick(None), Some(Heat::Smouldering));
+        assert_eq!(burner.tick(None), (Some(Heat::Smouldering), None));
     }
     #[test]
     fn persisted_tank_keeps_exact_amount_and_unrelated_fields() {
@@ -858,7 +912,7 @@ mod tests {
         }
         assert_eq!(burner.remaining, 12_000);
         assert_eq!(burner.amount(), 400);
-        assert_eq!(burner.tick(Some(lava)), None);
+        assert_eq!(burner.tick(Some(lava)), (None, None));
         assert_eq!(burner.amount(), 400);
         let mut data = Tag::new();
         burner.save(&mut data);

@@ -801,6 +801,10 @@ burning. For the non-default settings, set
 bucket is accepted when at least 1000 mB remains free and that a partial bucket
 is never inserted. Restart with fluid and fuel remaining and check both values.
 Check pipe fittings, fluid rendering and visual heat feedback on a real client.
+The bot now also verifies the bucket-empty, blaze-shoot and heat-transition
+blaze-ambient packets for solid and liquid refueling, creative cake feedback
+and persistent seething. Compare volume, pitch, particles and local crackle
+against 1.7.2 with the real client.
 
 Portable energy interface: place opposed interfaces on a powered servo body
 and a stationary energy network, one block apart. Compare extension, docking,

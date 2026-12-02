@@ -859,3 +859,17 @@ Additions SHA-256 7A13AA261300092322A2959D7C3C6AAE7ED9C450E568C65CB6BE1CDC3F925A
 Logs `run/ca-wire-admin-v2/scenario.log` and
 `run/ca-wire-admin-passive-v1/scenario.log`, port 25610, seed 20261126.
 90 focused tests and strict Clippy passed. No added states.
+
+Liquid burner fueling audio: match the release's bucket-empty, blaze-shoot
+and heat-transition blaze-ambient events, with source volume/pitch ranges.
+Successful solid, liquid and creative refuel commits emit feedback; rejected
+operations do not. Refueling heat is tracked before the ordinary expiry step.
+Fresh/restart `ws4-createaddition-liquid-burner.txt` verifies both coal sounds,
+creative cake shoot and nonconsumption, bucket-empty followed by both refuel
+sounds, saved creative seething and 400 mB lava retained at kindled heat.
+Base 24d2e773, shared server 9ed3306abfcb, port 25610, seed 20261126.
+Create SHA-256 07EC3AF13F2E670674431FFD81E15655048C09441A9FAAD567EC0CBC41216B62;
+Additions SHA-256 C5FF59C546A007FD4F468B1EAB9F0533D91F51A7709BF480AE2651064085F57F.
+Log `run/ca-burner-audio-v1/scenario.log`. The 90 focused tests and strict
+Clippy passed. Client ambience, particles and exact playback remain checks;
+mechanical arm and train schedule providers are tracked by #629 and #630.
