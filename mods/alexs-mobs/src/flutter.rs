@@ -695,15 +695,6 @@ fn death(world: World<'_>, mob: Entity<'_>) {
     if s.potted {
         drop_pot(world, mob);
     }
-    if let (Ok(m), Ok(es)) = (mobs::require(), entities::require()) {
-        for shot in s.shots {
-            es.with_entity(world, shot.id, |e| {
-                if m.uuid(e) == Some(shot.uuid) {
-                    e.discard();
-                }
-            });
-        }
-    }
 }
 pub fn hurt_allowed(damage: &str) -> bool {
     damage != "minecraft:fall"
