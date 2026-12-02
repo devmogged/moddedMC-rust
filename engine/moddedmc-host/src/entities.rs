@@ -1957,8 +1957,18 @@ mod tests {
         // SAFETY: the world and event identifiers are live for these synchronous calls.
         unsafe {
             let emit = crate::effects::EFFECTS.emit_game_event;
-            assert!(!emit(raw, Str::from("minecraft:unknown_event"), position, -1));
-            assert!(!emit(raw, Str::from("minecraft:block_change"), position, 123));
+            assert!(!emit(
+                raw,
+                Str::from("minecraft:unknown_event"),
+                position,
+                -1
+            ));
+            assert!(!emit(
+                raw,
+                Str::from("minecraft:block_change"),
+                position,
+                123
+            ));
             assert!(emit(raw, Str::from("minecraft:block_change"), position, -1));
         }
         let events = EVENTS
