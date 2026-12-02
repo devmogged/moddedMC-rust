@@ -28,7 +28,42 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     stack_slot,
     stack_prevents_armor_change,
     on_living_worn_hurt,
+    set_visual_equipment,
 };
+
+unsafe extern "C" fn set_visual_equipment(raw: abi::EntityRef, slot: i32, stack: Str) -> bool {
+    // SAFETY: the callback borrows the entity.
+    let Some(base) = (unsafe { crate::content::entity(raw) }) else {
+        return false;
+    };
+    if base.get_mob().is_none() || crate::mobs::registered_kind(base).is_none() {
+        return false;
+    }
+    let Some(living) = base.get_living_entity() else {
+        return false;
+    };
+    let slot = match slot {
+        0 => EquipmentSlot::MAIN_HAND,
+        1 => EquipmentSlot::FEET,
+        2 => EquipmentSlot::LEGS,
+        3 => EquipmentSlot::CHEST,
+        4 => EquipmentSlot::HEAD,
+        5 => EquipmentSlot::OFF_HAND,
+        6 => EquipmentSlot::BODY,
+        7 => EquipmentSlot::SADDLE,
+        _ => return false,
+    };
+    let stack = if stack.len == 0 {
+        None
+    } else {
+        let Some(stack) = crate::stacks::read_stack(stack) else {
+            return false;
+        };
+        Some(stack)
+    };
+    living.set_visual_equipment(slot, stack);
+    true
+}
 
 unsafe extern "C" fn stack_prevents_armor_change(raw: Str) -> i32 {
     crate::stacks::read_stack(raw)

@@ -194,6 +194,17 @@ pub(super) fn refresh_equipment(mob: Entity<'_>) {
         return;
     };
     let (selected, _) = selected(mob, &slots);
+    if let Ok(equipment) = equipment::require() {
+        for (index, slot) in selected
+            .into_iter()
+            .zip([Slot::MainHand, Slot::Head, Slot::Chest])
+        {
+            let bytes = index
+                .and_then(|index| fastnbt::to_bytes(&slots[index]).ok())
+                .unwrap_or_default();
+            equipment.set_visual_equipment(mob, slot, &bytes);
+        }
+    }
     let mut desired = ModifierMap::new();
     for (index, slot) in selected.into_iter().zip(["mainhand", "head", "chest"]) {
         if let Some(index) = index
@@ -632,6 +643,7 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(EntitiesExtension::Player)?;
     entities::require()?.require_extension(EntitiesExtension::Carriers)?;
     equipment::require()?.require_stack_slot()?;
+    equipment::require()?.require_visual_equipment()?;
     stacks::require()?.require_extension(stacks::StacksExtension::Component)?;
     mobs::require_attribute_modifiers()?;
     stacks::require_inspection()?;

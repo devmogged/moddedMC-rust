@@ -123,6 +123,35 @@ impl Equipment {
             })
     }
 
+    pub fn require_visual_equipment(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, set_visual_equipment))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.visual_equipment",
+                version: 1,
+            })
+    }
+
+    /// Publish non-owning equipment appearance for a mob without attributes or drops.
+    /// Empty bytes restore the actual equipment slot.
+    pub fn set_visual_equipment(self, entity: Entity<'_>, slot: Slot, stack: &[u8]) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, set_visual_equipment))
+        else {
+            return false;
+        };
+        // SAFETY: the field and borrowed arguments are valid for this call.
+        unsafe {
+            ((&raw const (*api).set_visual_equipment).read())(
+                entity.raw(),
+                slot as i32,
+                abi::Str::new(stack),
+            )
+        }
+    }
+
     /// Register a worn damage hook for any living wearer, including players.
     pub fn on_living_worn_hurt(
         self,
@@ -263,6 +292,7 @@ impl Equipment {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(i32)]
 pub enum Slot {
     MainHand,
     Feet,
@@ -479,5 +509,20 @@ mod tests {
             size: offset + 8,
         });
         assert!(equipment.require_living_worn_hurt().is_ok());
+    }
+
+    #[test]
+    fn visual_equipment_requires_complete_appended_field() {
+        let offset = std::mem::offset_of!(abi::EquipmentV1, set_visual_equipment);
+        for size in [offset, offset + 7, offset + 8] {
+            let equipment = Equipment(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert_eq!(
+                equipment.require_visual_equipment().is_ok(),
+                size == offset + 8
+            );
+        }
     }
 }

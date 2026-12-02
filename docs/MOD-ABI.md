@@ -669,6 +669,13 @@ and the handler receives the item id. Require the table with
   slot ordering and cancellation semantics match `on_worn_hurt`. The old
   registration remains player-only. An item can register only one of these
   two worn hooks. Require `Equipment::require_living_worn_hurt` at startup.
+- `set_visual_equipment(entity, slot, stack)` (offset 72 on 64-bit): publish
+  a packet-only equipment override on a registered mob. The native slot indices
+  match `stack_slot`; empty bytes clear the override. Appearance is sent to
+  existing and newly tracking clients without affecting actual equipment,
+  attributes, drops, durability or saved inventory. Overrides are transient;
+  the owning mod must re-publish them on load. Require
+  `Equipment::require_visual_equipment`.
 - `EntitiesV1::is_attackable(entity)` (offset 408 on 64-bit): whether the
   entity is living, alive and can be hit (excludes spectators and marker armor
   stands). Damage immunity is checked by
