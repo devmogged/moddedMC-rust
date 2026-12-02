@@ -60,6 +60,7 @@ struct Combat {
     sitting: SitTransition,
     air: cinder_air::Course,
     bank: FlightBank,
+    raevyx_pitch: f64,
 }
 
 #[derive(Default)]
@@ -126,13 +127,32 @@ fn raevyx_bank_active(grounded: bool, flying: bool, landing: bool, hovering: boo
     !grounded && flying && !landing && !hovering
 }
 
-pub(crate) fn raevyx_visual_bank(mob: Entity<'_>, view: moddedmc_api::entities::EntityView) -> f64 {
+fn raevyx_ai_pitch_target(motion: [f64; 3], landing: bool) -> f64 {
+    let [x, y, z] = motion;
+    let mut pitch = 0.0;
+    if y.abs() >= 0.06 && crate::flight::length_squared(motion) > 0.06_f64.powi(2) {
+        pitch = y.atan2(x.hypot(z).max(0.08));
+        if pitch.abs() < 4_f64.to_radians() {
+            pitch = 0.0;
+        }
+    }
+    if landing {
+        pitch.min(-24_f64.to_radians())
+    } else {
+        pitch
+    }
+}
+
+pub(crate) fn raevyx_visual_angles(
+    mob: Entity<'_>,
+    view: moddedmc_api::entities::EntityView,
+) -> (f64, f64) {
     let now = moddedmc_api::tick_count();
     let rider_clip = crate::rider_flight::visual_clip(mob.id(), now);
     let rider_flying = crate::rider_flight::airborne(mob.id(), now);
-    let flight = crate::flight::landing(mob.id());
-    let flying =
-        rider_flying || flight.is_some() || crate::combat_raevyx::visual_combat_flight(mob, now);
+    let flight = crate::combat_raevyx::visual_combat_landing(mob, now)
+        .or_else(|| crate::flight::landing(mob.id()));
+    let flying = rider_flying || flight.is_some();
     let landing = flight == Some(true) || rider_clip == Some("landing");
     let hovering = rider_clip == Some("fly_idle")
         || (!rider_flying && view.motion[0].hypot(view.motion[2]) <= 0.035);
@@ -146,7 +166,20 @@ pub(crate) fn raevyx_visual_bank(mob: Entity<'_>, view: moddedmc_api::entities::
             collided,
             view.yaw,
         );
-        c.bank.angle.to_radians()
+        if view.on_ground || !flying || rider_clip == Some("takeoff") {
+            c.raevyx_pitch = 0.0;
+        } else {
+            let (target, blend) = if rider_flying {
+                (if landing { -35_f64.to_radians() } else { 0.0 }, 0.62)
+            } else {
+                (raevyx_ai_pitch_target(view.motion, landing), 0.34)
+            };
+            c.raevyx_pitch += (target - c.raevyx_pitch) * blend;
+            if c.raevyx_pitch.abs() < 0.001 {
+                c.raevyx_pitch = 0.0;
+            }
+        }
+        (c.raevyx_pitch, c.bank.angle.to_radians())
     })
 }
 
@@ -1247,6 +1280,15 @@ mod tests {
         assert!(bank.tail_angles()[1] > 0.0);
         bank.tick(false, false, -170.0);
         assert!(bank.angle.abs() < 1e-6);
+    }
+
+    #[test]
+    fn raevyx_ai_landing_pitch_sets_a_minimum_descent_angle() {
+        assert_eq!(raevyx_ai_pitch_target([1.0, -0.02, 0.0], false), 0.0);
+        let shallow = raevyx_ai_pitch_target([1.0, -0.02, 0.0], true);
+        let steep = raevyx_ai_pitch_target([1.0, -1.0, 0.0], true);
+        assert!((shallow.to_degrees() + 24.0).abs() < 1e-6);
+        assert!((steep.to_degrees() + 45.0).abs() < 1e-6);
     }
 
     #[test]
