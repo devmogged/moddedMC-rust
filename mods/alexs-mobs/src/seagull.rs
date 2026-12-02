@@ -344,7 +344,10 @@ fn steal(world: World<'_>, mob: Entity<'_>, player: Entity<'_>, s: &mut State) -
     if food.is_empty() || !s.held.is_empty() {
         return false;
     }
-    let (slot, before) = &food[food_index(food.len(), random(food.len() as u64))];
+    let (slot, before) = &food[food_index(
+        food.len(),
+        random(food.len().saturating_sub(1).max(1) as u64),
+    )];
     let Some((single, rest)) = split_one(before) else {
         return false;
     };
@@ -412,10 +415,14 @@ fn dropped(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
     items::nearest(world, mob, 16., |e| {
         e.view()
             .is_some_and(|v| v.kind & entities::ENTITY_ITEM != 0)
+            && e.age().is_some_and(|age| age > 15)
             && st.entity_stack(e).is_some_and(|b| edible(&b))
     })
 }
 fn item_goal(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
+    if !s.held.is_empty() {
+        return false;
+    }
     let (Ok(m), Ok(ai), Some(v)) = (mobs::require(), mob_ai::require(), mob.view()) else {
         return false;
     };
@@ -435,13 +442,18 @@ fn item_goal(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bo
                 let Some(raw) = st.entity_stack(e) else {
                     return;
                 };
-                if !edible(&raw) || (!s.held.is_empty() && !drop_held(world, mob, s)) {
+                if !edible(&raw) {
                     return;
                 }
                 if let Some(one) = st.take_one(e, &raw) {
                     s.held = one;
                     s.held_ticks = 0;
                     s.steal_cooldown = s.steal_cooldown.saturating_add(600 + random(1200) as u32);
+                    if !s.save(mob) {
+                        st.spawn(world, at, [0.; 3], &s.held);
+                        s.held.clear();
+                        return;
+                    }
                     s.fly(m, mob, true);
                 }
             });
