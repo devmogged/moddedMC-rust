@@ -471,6 +471,21 @@ fn target_view(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<EntityView>
     })?
 }
 
+fn passive_prey(kind: &str, retaliating: bool) -> bool {
+    !retaliating && crate::hunt::prey_type("raevyx", kind)
+}
+
+fn bite_only_prey(world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
+    let retaliating = MOB_AI
+        .get()
+        .and_then(|ai| ai.last_hurt_by(mob))
+        .is_some_and(|(attacker, _)| attacker == id);
+    ENTITIES
+        .get()
+        .and_then(|e| e.with_entity(world, id, |t| passive_prey(t.type_id(), retaliating)))
+        .unwrap_or(false)
+}
+
 fn center(entity: Entity<'_>) -> Option<[f64; 3]> {
     let body = entity.body()?;
     Some(std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5))
@@ -1266,6 +1281,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let visible = clear_line(world, mob, from, to);
             let expected = learning::observe(mob, observation.filter(|_| visible), aerial);
             let beam_ok = visible
+                && !bite_only_prey(world, mob, id)
                 && MOBS
                     .get()
                     .and_then(|m| {
@@ -3412,6 +3428,13 @@ mod tests {
         let (volume, pitch) = sound_parameters("roar", 1.3, 0.5);
         assert!((volume - 1.4).abs() < 1e-6);
         assert!((pitch - 0.975).abs() < 1e-6);
+    }
+
+    #[test]
+    fn passive_prey_excludes_retaliation_targets() {
+        assert!(passive_prey("minecraft:pig", false));
+        assert!(!passive_prey("minecraft:pig", true));
+        assert!(!passive_prey("minecraft:zombie", false));
     }
 
     #[test]
