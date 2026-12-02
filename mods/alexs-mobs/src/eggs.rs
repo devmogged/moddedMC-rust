@@ -9,6 +9,12 @@ use moddedmc_api::{
 
 const EGGS: &[(&str, &str, &str, &str)] = &[
     (
+        "alexsmobs:spawn_egg_tiger",
+        super::tiger::KIND,
+        "Tiger Spawn Egg",
+        "minecraft:item/cat_spawn_egg",
+    ),
+    (
         "alexsmobs:spawn_egg_dropbear",
         super::dropbear::KIND,
         "Dropbear Spawn Egg",
@@ -275,8 +281,10 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let native = mobs::require_spawn_eggs().map_err(missing)?;
     for &(id, kind, display_name, model) in EGGS {
         let carrier = if super::pack2::owns(kind)
-            || matches!(kind, super::snow_leopard::KIND | super::soul_vulture::KIND)
-        {
+            || matches!(
+                kind,
+                super::snow_leopard::KIND | super::soul_vulture::KIND | super::tiger::KIND
+            ) {
             model
                 .strip_prefix("minecraft:item/")
                 .map(|path| format!("minecraft:{path}"))
@@ -294,7 +302,10 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
         if super::pack2::owns(kind)
-            || matches!(kind, super::snow_leopard::KIND | super::soul_vulture::KIND)
+            || matches!(
+                kind,
+                super::snow_leopard::KIND | super::soul_vulture::KIND | super::tiger::KIND
+            )
         {
             native.bind(reg, id, kind)?;
         }
@@ -318,7 +329,10 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
         return UseResult::Pass;
     };
     if super::pack2::owns(kind)
-        || matches!(kind, super::snow_leopard::KIND | super::soul_vulture::KIND)
+        || matches!(
+            kind,
+            super::snow_leopard::KIND | super::soul_vulture::KIND | super::tiger::KIND
+        )
     {
         return UseResult::Pass;
     }
