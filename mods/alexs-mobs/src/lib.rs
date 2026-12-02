@@ -336,6 +336,9 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if bald_eagle::owns(key) {
+        return bald_eagle::goal(phase, key, world, mob);
+    }
     if dropbear::owns(key) {
         return dropbear::goal(phase, key, world, mob);
     }
@@ -1039,6 +1042,11 @@ mod tests {
             dropbear::MELEE,
             dropbear::WANDER,
             dropbear::TARGET,
+            bald_eagle::SIT,
+            bald_eagle::FOLLOW,
+            bald_eagle::TACKLE,
+            bald_eagle::TEMPT,
+            bald_eagle::WANDER,
             mantis_shrimp::SIT,
             mantis_shrimp::FOLLOW,
             mantis_shrimp::MELEE,
