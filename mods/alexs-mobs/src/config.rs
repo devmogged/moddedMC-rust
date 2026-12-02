@@ -12,6 +12,9 @@ struct Settings {
     spawn_rolls: BTreeMap<String, u32>,
     emu_target_skeletons: bool,
     soul_vulture_spawn_on_fossil: bool,
+    restrict_underminer_spawns: bool,
+    #[serde(deserialize_with = "underminer_distance")]
+    underminer_disappear_distance: f64,
     #[serde(deserialize_with = "probability")]
     emu_pants_dodge_chance: f64,
 }
@@ -23,6 +26,8 @@ impl Default for Settings {
             spawn_rolls: BTreeMap::new(),
             emu_target_skeletons: true,
             soul_vulture_spawn_on_fossil: true,
+            restrict_underminer_spawns: true,
+            underminer_disappear_distance: 8.,
             emu_pants_dodge_chance: 0.45,
         }
     }
@@ -39,12 +44,31 @@ fn probability<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D::Error> 
     }
 }
 
+fn underminer_distance<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
+    let value = <f64 as serde::Deserialize>::deserialize(d)?;
+    if (1. ..=10000.).contains(&value) {
+        Ok(value)
+    } else {
+        Err(serde::de::Error::custom(
+            "underminerDisappearDistance must be between 1 and 10000",
+        ))
+    }
+}
+
 pub fn emu_target_skeletons() -> bool {
     with_settings(|s| s.emu_target_skeletons)
 }
 
 pub fn soul_vulture_spawn_on_fossil() -> bool {
     with_settings(|s| s.soul_vulture_spawn_on_fossil)
+}
+
+pub fn restrict_underminer_spawns() -> bool {
+    with_settings(|s| s.restrict_underminer_spawns)
+}
+
+pub fn underminer_disappear_distance() -> f64 {
+    with_settings(|s| s.underminer_disappear_distance)
 }
 
 pub fn emu_pants_dodge_chance() -> f64 {
@@ -185,6 +209,20 @@ mod tests {
             serde_json::from_str::<Settings>(r#"{"spawnRolls":{"alexsmobs:roadrunner":-1}}"#)
                 .is_err()
         );
+    }
+
+    #[test]
+    fn underminer_settings_match_release_defaults_and_bounds() {
+        let defaults: Settings = serde_json::from_str("{}").unwrap();
+        assert!(defaults.restrict_underminer_spawns);
+        assert_eq!(defaults.underminer_disappear_distance, 8.);
+        let custom: Settings = serde_json::from_str(
+            r#"{"restrictUnderminerSpawns":false,"underminerDisappearDistance":12}"#,
+        )
+        .unwrap();
+        assert!(!custom.restrict_underminer_spawns);
+        assert_eq!(custom.underminer_disappear_distance, 12.);
+        assert!(serde_json::from_str::<Settings>(r#"{"underminerDisappearDistance":0}"#).is_err());
     }
 
     #[test]

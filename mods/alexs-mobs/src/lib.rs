@@ -75,6 +75,7 @@ mod terrapin;
 mod tiger;
 mod toucan;
 mod tusklin;
+mod underminer;
 mod void_worm;
 mod warped_mosco;
 use moddedmc_api::{
@@ -470,6 +471,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if rocky_roller::owns(key) {
         return rocky_roller::goal(phase, key, world, mob);
     }
+    if underminer::owns(key) {
+        return underminer::goal(phase, key, world, mob);
+    }
     if spectre::owns(key) {
         return spectre::goal(phase, key, world, mob);
     }
@@ -747,6 +751,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == rocky_roller::KIND {
         return rocky_roller::spawn_rule(world, check);
     }
+    if check.kind == underminer::KIND {
+        return underminer::spawn_rule(world, check);
+    }
     if check.kind == cachalot_whale::KIND {
         return cachalot_whale::spawn_rule(world, check);
     }
@@ -817,6 +824,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
             rocky_roller::reflect(world, mob, damage);
             rocky_roller::hurt_allowed(damage)
         }
+        Some(underminer::KIND) => underminer::hurt_allowed(world, mob, damage),
         Some(bald_eagle::KIND) => bald_eagle::hurt_allowed(damage),
         Some(seagull::KIND) => seagull::hurt(world, mob, damage, amount),
         Some(toucan::KIND) => damage != "minecraft:fall",
@@ -931,6 +939,7 @@ impl Mod for AlexsMobs {
         platypus::require()?;
         terrapin::require()?;
         rocky_roller::require()?;
+        underminer::require()?;
         cachalot_whale::require()?;
         tasmanian_devil::require()?;
         straddlite::require()?;
@@ -1039,6 +1048,7 @@ impl Mod for AlexsMobs {
         platypus::register(reg)?;
         terrapin::register(reg)?;
         rocky_roller::register(reg)?;
+        underminer::register(reg)?;
         cachalot_whale::register(reg)?;
         tasmanian_devil::register(reg)?;
         straddlite::register(reg)?;
@@ -1279,6 +1289,7 @@ mod tests {
             rocky_roller::MELEE,
             rocky_roller::IDLE_ROLL,
             rocky_roller::ROLL,
+            underminer::MINE,
             guster::MELEE,
             guster::WANDER,
             warped_mosco::MELEE,
