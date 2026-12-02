@@ -251,10 +251,7 @@ pub fn hover(world: World<'_>, mob: Entity<'_>, view: EntityView) {
                 })
             });
             if !allowed {
-                ai.set_target(world, mob, None);
-                with_fight(mob.id(), |f| f.attack_window = false);
-                release(mob.id());
-                set_waypoint(mob, view.position, 0.0, true);
+                clear_target(world, mob, view.position);
             }
         }
         if ai.target(mob).is_none()
@@ -469,6 +466,22 @@ fn target_seen(flags: Option<u32>, fallback: impl FnOnce() -> bool) -> bool {
     flags.map_or_else(fallback, |flags| flags & target_flag::LINE_OF_SIGHT != 0)
 }
 
+fn clear_target(world: World<'_>, mob: Entity<'_>, position: [f64; 3]) {
+    if let Some(ai) = MOB_AI.get() {
+        ai.set_target(world, mob, None);
+    }
+    clear_attack_window(mob.id());
+    set_waypoint(mob, position, 0.0, true);
+}
+
+fn clear_attack_window(id: i32) {
+    with_fight(id, |f| {
+        f.attack_window = false;
+        f.unseen_since = None;
+    });
+    release(id);
+}
+
 // Vanilla Mob.serverAiStep evaluates ordinary goals every other entity tick.
 // The host invokes mod goals every tick, so retain the Java goal clock here
 // while keeping reservation leases and animation timestamps on world time.
@@ -548,8 +561,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
     }
     if current.is_none() && ai.target(mob).is_some() {
-        ai.set_target(world, mob, None);
-        with_fight(mob.id(), |f| f.unseen_since = None);
+        clear_target(world, mob, origin);
     }
     if !scan || current.is_some_and(|(_, v)| v.view.kind & ENTITY_PLAYER != 0) {
         return false;
@@ -1855,6 +1867,22 @@ mod tests {
         assert!(length_squared(with_executor(id, |executor| executor.velocity)) < 1e-9);
         forget(id);
         release(-307);
+    }
+
+    #[test]
+    fn clearing_invalid_target_closes_attack_window_and_frees_reservation() {
+        let id = -308;
+        let target = -309;
+        assert!(claim(id, target, 0));
+        with_fight(id, |f| {
+            f.attack_window = true;
+            f.unseen_since = Some(1);
+        });
+        clear_attack_window(id);
+        assert!(with_fight(id, |f| !f.attack_window && f.unseen_since.is_none()));
+        assert!(claim(-310, target, 2));
+        forget(id);
+        release(-310);
     }
 
     #[test]
