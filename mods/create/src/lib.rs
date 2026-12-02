@@ -106,6 +106,7 @@ mod kinetics;
 mod large_water_wheel;
 mod list_filter;
 mod logistics_address;
+mod logistics_categories;
 mod logistics_chain;
 mod logistics_chain_routes;
 mod logistics_checkout;

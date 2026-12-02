@@ -393,6 +393,43 @@ fn transaction(
     )
 }
 
+/// Commit an installed/returned category filter with the same exact player
+/// inventory preimages used by checkout. Full inventory leaves the category intact.
+pub(crate) fn exchange_category(
+    world: World<'_>,
+    player: Entity<'_>,
+    pos: Pos,
+    before: &EntitySnapshot,
+    fields: &Compound,
+    take: Option<(u32, &Value)>,
+    give: Option<&Value>,
+) -> bool {
+    let Some(mut inventory) = Inventory::load(player) else {
+        return false;
+    };
+    if let Some((slot, expected)) = take {
+        let Some(entry) = inventory.after.get_mut(slot as usize) else {
+            return false;
+        };
+        if entry.as_ref() != Some(expected) || count(expected) <= 0 {
+            return false;
+        }
+        *entry = (count(expected) > 1).then(|| with_count(expected, count(expected) - 1));
+    }
+    if let Some(item) = give {
+        let Some(max) = max_count(item) else {
+            return false;
+        };
+        if insert(&mut inventory.after, item, max) != count(item) {
+            return false;
+        }
+    }
+    let (Ok(after), Some(changes)) = (fastnbt::to_bytes(fields), inventory.changes()) else {
+        return false;
+    };
+    after.len() <= 60_000 && transaction(world, player, pos, before, &after, &changes, false)
+}
+
 enum Kind {
     Checkout { slot: u32, held: Value },
     Collect,
