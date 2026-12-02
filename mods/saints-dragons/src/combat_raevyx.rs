@@ -466,6 +466,7 @@ fn sound_parameters(name: &str, volume: f32, roll: f32) -> (f32, f32) {
         "ground_rend" => (1.4, 1.0),
         "horngore" => (1.3, 0.9 + roll * 0.2),
         "roar" => (1.4, 0.9 + roll * 0.15),
+        "flex" => (1.4, 0.95 + roll * 0.05),
         _ => (volume, 1.0),
     }
 }
@@ -477,6 +478,10 @@ fn sound(world: World<'_>, mob: Entity<'_>, name: &str, volume: f32) {
         let original = format!("saintsdragons:raevyx_{name}");
         if cfg!(feature = "original-assets") {
             match name {
+                "flex" => {
+                    crate::audio::play(world, mob, &original, volume, pitch);
+                    return;
+                }
                 "lightning_beaming" => {
                     // RaevyxLightningBeamLoopSound: stop with the beam (bounded lifetime).
                     effects.start_entity_audio(
@@ -2486,6 +2491,23 @@ pub fn rider_movement(mob: Entity<'_>) -> (bool, bool, bool, bool) {
 pub(crate) fn rider_key_pitch(mob: Entity<'_>) -> bool {
     let state = State::load(mob);
     state.key_pitch && moddedmc_api::tick_count().saturating_sub(state.pitch_seen) <= 12
+}
+
+pub(crate) fn ambient_blocks(mob: Entity<'_>) -> (bool, bool) {
+    let state = State::load(mob);
+    let locked = matches!(state.active, Some(Attack::Rend | Attack::Dash))
+        || air::rider_dodging(mob)
+        || state.flex_ticks > 0
+        || state
+            .storm_age
+            .is_some_and(|age| age < storm_timing(state.storm_air).1);
+    (locked, state.active.is_some() || state.storm_age.is_some())
+}
+
+#[test]
+fn raevyx_flex_vocal_pitch_matches_release() {
+    assert_eq!(sound_parameters("flex", 1.0, 0.0), (1.4, 0.95));
+    assert_eq!(sound_parameters("flex", 1.0, 1.0), (1.4, 1.0));
 }
 
 pub(crate) fn rescue_blocked(mob: Entity<'_>) -> bool {
