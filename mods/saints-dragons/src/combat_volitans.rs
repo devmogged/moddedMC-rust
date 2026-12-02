@@ -121,6 +121,7 @@ const BURROW_ACTIVE_MAX: u64 = 300;
 const BURROW_RECOVERY: u64 = 52;
 const BURROW_TAKEOFF_BUFFER: u64 = 8;
 mod burrow_visuals;
+pub(crate) use burrow_visuals::falling as slam_debris;
 pub(crate) use burrow_visuals::{require as require_burrow_visuals, tick as tick_burrow_visuals};
 
 fn breath_duration() -> u64 {

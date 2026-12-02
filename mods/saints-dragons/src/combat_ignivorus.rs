@@ -94,6 +94,11 @@ struct State {
     rider: Option<i32>,
     primary_since: Option<i64>,
     releasing: bool,
+    fireball_alignment_ticks: i32,
+    fireball_aligned_ticks: i32,
+    fireball_lost_ticks: i32,
+    fireball_air: bool,
+    fireball_direction: Option<[f64; 3]>,
     breath_used: f32,
     breath_depleted: bool,
     melee_mode: bool,
@@ -736,6 +741,116 @@ fn sound(world: World<'_>, at: [f64; 3], clip: &str) {
         effects.play_sound(world, at, &id, SOUND_NEUTRAL, 1.0, 1.0);
     }
 }
+fn ability_sound(world: World<'_>, mob: Entity<'_>, at: [f64; 3], clip: &str) {
+    if cfg!(feature = "original-assets") {
+        crate::audio::moving(
+            world,
+            mob,
+            &format!("saintsdragons:ignivorus_{clip}"),
+            1.0,
+            1.0,
+        );
+    } else {
+        sound(world, at, clip);
+    }
+}
+
+fn slam_rings(radius: f64) -> [(i32, i32, u32, u32); 3] {
+    let outer = radius.ceil() as i32;
+    let middle = outer * 2 / 3;
+    let inner = outer / 3;
+    [
+        (inner, (f64::from(inner) * 1.5) as i32, 10, 30),
+        (
+            (f64::from(middle) * 0.6) as i32,
+            (f64::from(middle) * 1.2) as i32,
+            15,
+            40,
+        ),
+        ((f64::from(outer) * 0.8) as i32, outer, 20, 50),
+    ]
+}
+
+fn slam_terrain(world: World<'_>, at: [f64; 3], radius: f64) {
+    use moddedmc_api::{Pos, effects::ParticleOption};
+    let (Some(content), Some(effects)) = (crate::CONTENT.get(), EFFECTS.get()) else {
+        return;
+    };
+    let Some(dirt) = content.state("minecraft:dirt") else {
+        return;
+    };
+    let bedrock = content.state("minecraft:bedrock");
+    let random = || crate::ai::random(1 << 24) as f64 / (1 << 24) as f64;
+    let min_y = moddedmc_api::worldgen_lookup::require()
+        .ok()
+        .and_then(|lookup| lookup.height_bounds(world))
+        .map_or(-64, |bounds| bounds.0);
+    let center = crate::flight::cell(at);
+    let ground = |x, z| {
+        for y in (min_y + 1..=center.y).rev() {
+            let pos = Pos { x, y, z };
+            let mut states = [moddedmc_api::content::UNLOADED_STATE];
+            if !world.read(&[pos], &mut states)
+                || states[0] == moddedmc_api::content::UNLOADED_STATE
+            {
+                return None;
+            }
+            if world.block_solid(pos) == Some(true)
+                && world.fluid_id(pos).as_deref() == Some("minecraft:empty")
+            {
+                return Some((pos, states[0]));
+            }
+        }
+        None
+    };
+    for (lo, hi, blocks, bursts) in slam_rings(radius) {
+        let offset = || {
+            let angle = random() * std::f64::consts::TAU;
+            let distance = f64::from(lo) + random() * f64::from(hi - lo);
+            [angle.cos() * distance, angle.sin() * distance]
+        };
+        for _ in 0..blocks {
+            let [x, z] = offset();
+            if let Some((pos, state)) =
+                ground(center.x + x.round() as i32, center.z + z.round() as i32)
+                && Some(state) != bedrock
+            {
+                crate::combat_volitans::slam_debris(
+                    world,
+                    state,
+                    [
+                        f64::from(pos.x) + 0.5,
+                        f64::from(pos.y) + 0.5,
+                        f64::from(pos.z) + 0.5,
+                    ],
+                    [0.0, 0.4 + random() * 0.6, 0.0],
+                );
+            }
+        }
+        for _ in 0..bursts {
+            let [x, z] = offset();
+            let (x, z) = (at[0] + x, at[2] + z);
+            if let Some((pos, _)) = ground(x as i32, z as i32) {
+                for _ in 0..5 {
+                    effects.particles_with_options(
+                        world,
+                        "minecraft:block",
+                        [x, f64::from(pos.y) + 1.02, z],
+                        [
+                            (random() - 0.5) * 0.8,
+                            0.2 + random() * 0.7,
+                            (random() - 0.5) * 0.8,
+                        ],
+                        1.0,
+                        0,
+                        ParticleOption::Block(dirt),
+                        None,
+                    );
+                }
+            }
+        }
+    }
+}
 fn dovahkiin_sound(world: World<'_>, at: [f64; 3], clip: &str) {
     if cfg!(feature = "original-assets")
         && crate::dragon_config::extra_bool("ignivorus", "dovahkiin_ignivorus", false)
@@ -919,15 +1034,15 @@ pub fn clip(mob: Entity<'_>) -> Option<&'static str> {
     }
     s.attack.map(|a| match a {
         Attack::Breath if s.age < 9 => "fire_breath_start",
-        Attack::Fireball if s.rider.is_some() && s.releasing => match charge_multiplier(s.charge) {
+        Attack::Fireball if s.releasing => match charge_multiplier(s.charge) {
             2.0 => "fireball_level3_shoot",
             1.5 => "fireball_level2_shoot",
             _ => "fireball_level1_shoot",
         },
         Attack::Skyfall if s.skyfall_air => "skyfall_air",
         Attack::Skyfall if s.skyfall_offset != 0 => "skyfall_phase2",
-        Attack::Fireball if s.charge >= 50 => "fireball_level3_charge",
-        Attack::Fireball if s.charge >= 25 => "fireball_level2_charge",
+        Attack::Fireball if s.age >= 50 => "fireball_level3_charge",
+        Attack::Fireball if s.age >= 25 => "fireball_level2_charge",
         Attack::Wing if !s.right => "wing_swipe_left",
         Attack::Stomp if !s.right => "stomp_left",
         _ => a.clip(),
@@ -947,7 +1062,7 @@ pub(crate) fn collision_clips(
     // Collision triggers follow the ability section, not the companion's single
     // display clip. AI chooses its intended charge duration at attack start.
     let action = if s.attack == Some(Attack::Fireball) {
-        let releasing = s.releasing || (s.rider.is_none() && s.age >= s.charge);
+        let releasing = s.releasing;
         let charge = if releasing {
             s.charge
         } else {
@@ -1150,18 +1265,29 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 return false;
             }
             if let Some(attack) = s.attack {
-                if attack == Attack::Fireball && target.is_none_or(|(id, _)| id != s.target) {
-                    learning::finish(mob, learning::Outcome::Cancelled);
+                if attack == Attack::Slam && !view.on_ground {
                     s.attack = None;
+                    s.ready[attack.index()] = now() + i64::from(attack.cooldown());
+                    s.save(mob);
+                    return false;
+                }
+                if attack == Attack::Fireball
+                    && !advance_ai_fireball(world, mob, &mut s, view, target, observation.is_some())
+                {
+                    s.attack = None;
+                    s.ready[attack.index()] = now() + i64::from(attack.cooldown());
                     s.save(mob);
                     return false;
                 }
                 if matches!(air_tick, air::Tick::Ground) {
                     ai.stop(mob);
                 }
-                s.age += 1;
+                if attack != Attack::Fireball {
+                    s.age += 1;
+                }
                 tick_attack(world, mob, &mut s, attack, view.position, view.yaw);
-                if s.age >= attack.duration(s.charge) {
+                if s.age >= attack.duration(s.charge) && (attack != Attack::Fireball || s.releasing)
+                {
                     if attack == Attack::Breath {
                         finish_ai_breath(world, mob, &mut s, learning::Outcome::Completed);
                     } else if attack == Attack::Fireball {
@@ -1319,6 +1445,15 @@ fn begin_ai_attack(
         learning::begin(mob, view.position, !view.on_ground);
     } else if attack == Attack::Fireball {
         learning::begin_projectile(mob, view.position, !view.on_ground);
+        s.releasing = false;
+        s.fireball_alignment_ticks = 0;
+        s.fireball_aligned_ticks = 0;
+        s.fireball_lost_ticks = 0;
+        s.fireball_air = !view.on_ground;
+        s.fireball_direction = None;
+    } else if attack == Attack::Slam {
+        s.locked_until = now() + 29;
+        s.phase_animation = None;
     }
     if matches!(attack, Attack::Wing | Attack::Stomp) {
         s.right = !s.right;
@@ -1330,6 +1465,9 @@ fn begin_ai_attack(
     } else {
         3
     };
+    if attack == Attack::Fireball && s.fireball_air {
+        s.charge = 25 + crate::ai::random(21) as i32;
+    }
     if attack == Attack::Skyfall {
         s.ultimate_used = true;
     }
@@ -1340,7 +1478,9 @@ fn begin_ai_attack(
         Attack::Stomp => "stomp",
         _ => attack.clip(),
     };
-    sound(world, view.position, cue);
+    if attack != Attack::Fireball {
+        ability_sound(world, mob, view.position, cue);
+    }
     if attack == Attack::Breath {
         dovahkiin_sound(world, view.position, "yol");
     }
@@ -1471,7 +1611,7 @@ fn tick_attack(
                     .flatten();
                 strike_with_direction(world, mob, id, at, hit, direction);
             }
-            particles(world, at, width, "minecraft:poof");
+            slam_terrain(world, at, inflate[0]);
         }
         Attack::Stomp if age == 20 => {
             for id in radial_melee_targets(world, mob, at, 18.0, None) {
@@ -1561,23 +1701,33 @@ fn tick_attack(
         Attack::Roar if matches!(age, 10 | 16 | 22) && !(s.rider.is_some() && s.skyfall_air) => {
             crate::pillars::magma_wave(world, mob, at, f, ((age - 10) / 6) as u32);
         }
-        Attack::Fireball if age == s.charge + 15 => {
+        Attack::Fireball if s.releasing && age == s.charge + 15 => {
             let origin = fire_origin(world, mob, s, at, yaw);
-            let direction = rider_aim(world, s).or_else(|| {
-                let target = learning::predict(mob, 0.0, 12.0)?;
-                let ticks = length(sub(target, origin)) / 5.0;
-                let predicted = learning::predict(mob, ticks, 12.0)?;
-                Some(unit(sub(predicted, origin)))
-            });
-            if let Some(dir) = direction {
+            let launch = if s.rider.is_some() {
+                rider_aim(world, s).map(|direction| (direction, 0.0))
+            } else {
+                let solution = fireball_solution(origin, charge_multiplier(s.charge), |ticks| {
+                    learning::predict(mob, ticks, 12.0)
+                });
+                solution.and_then(|solution| {
+                    if !fireball_aligned(s.fireball_direction?, solution.direction) {
+                        learning::finish(mob, learning::Outcome::ResponseOnly);
+                        return None;
+                    }
+                    if !clear_fireball(world, mob, origin, &solution, charge_multiplier(s.charge)) {
+                        learning::finish(mob, learning::Outcome::Blocked);
+                        return None;
+                    }
+                    Some((solution.direction, solution.distance))
+                })
+            };
+            if let Some((dir, expected_distance)) = launch {
                 let velocity = scale(dir, 5.0);
                 let token = if s.rider.is_none() {
                     learning::token(mob)
                 } else {
                     0
                 };
-                let expected_distance = learning::predict(mob, 0.0, 12.0)
-                    .map_or(0.0, |target| length(sub(target, origin)));
                 if crate::effect_actors::charged::ignivorus(
                     world,
                     mob,
@@ -1659,6 +1809,229 @@ fn charge_multiplier(charge: i32) -> f32 {
     }
 }
 
+fn fireball_charge_sound(charge: i32) -> &'static str {
+    match charge_multiplier(charge) {
+        2.0 => "level3_charge",
+        1.5 => "level2_charge",
+        _ => "level1_charge",
+    }
+}
+
+fn fireball_shoot_sound(charge: i32) -> &'static str {
+    match charge_multiplier(charge) {
+        2.0 => "level3_shoots",
+        1.5 => "level2_shoots",
+        _ => "level1_shoots",
+    }
+}
+
+struct FireballSolution {
+    direction: [f64; 3],
+    ticks: f64,
+    distance: f64,
+}
+
+fn fireball_steps(
+    direction: [f64; 3],
+    ticks: f64,
+    multiplier: f32,
+) -> impl Iterator<Item = [f64; 3]> {
+    let mut motion = scale(direction, 5.0);
+    let mut travelled = 0.0;
+    (0..ticks.ceil() as i32).map(move |tick| {
+        motion = shot_motion(motion, travelled, multiplier);
+        let step = scale(motion, (ticks - f64::from(tick)).min(1.0));
+        travelled += length(step);
+        step
+    })
+}
+
+fn fireball_solution(
+    origin: [f64; 3],
+    multiplier: f32,
+    predict: impl Fn(f64) -> Option<[f64; 3]>,
+) -> Option<FireballSolution> {
+    let mut predicted = predict(0.0)?;
+    let mut aim = predicted;
+    let travel = |at| {
+        let ticks = length(sub(at, origin)) / 5.0;
+        (ticks.is_finite() && (0.0001..=32.0).contains(&ticks)).then_some(ticks)
+    };
+    for _ in 0..4 {
+        let ticks = travel(aim)?;
+        predicted = predict(ticks)?;
+        let direction = unit(sub(aim, origin));
+        let dy = fireball_steps(direction, ticks, multiplier)
+            .map(|step| step[1])
+            .sum::<f64>();
+        aim = add(predicted, [0.0, direction[1] * 5.0 * ticks - dy, 0.0]);
+    }
+    Some(FireballSolution {
+        direction: unit(sub(aim, origin)),
+        ticks: travel(aim)?,
+        distance: length(sub(predicted, origin)),
+    })
+}
+
+fn fireball_aligned(current: [f64; 3], wanted: [f64; 3]) -> bool {
+    current.iter().zip(wanted).map(|(a, b)| a * b).sum::<f64>() >= 5.0_f64.to_radians().cos()
+}
+
+fn clear_fireball(
+    world: World<'_>,
+    mob: Entity<'_>,
+    mut origin: [f64; 3],
+    solution: &FireballSolution,
+    multiplier: f32,
+) -> bool {
+    for step in fireball_steps(solution.direction, solution.ticks, multiplier) {
+        let end = add(origin, step);
+        if !world
+            .raycast(origin, end, Some(mob.id()))
+            .is_some_and(|(block, _)| block.is_none())
+        {
+            return false;
+        }
+        origin = end;
+    }
+    true
+}
+
+fn advance_ai_fireball(
+    world: World<'_>,
+    mob: Entity<'_>,
+    s: &mut State,
+    view: EntityView,
+    target: Option<(i32, ([f64; 3], f64))>,
+    visible: bool,
+) -> bool {
+    let cancel = |outcome| {
+        learning::finish(mob, outcome);
+        false
+    };
+    let Some((_, (at, width))) = target.filter(|(id, _)| *id == s.target) else {
+        return cancel(learning::Outcome::Cancelled);
+    };
+    if wet(world, mob) {
+        return cancel(learning::Outcome::Cancelled);
+    }
+    s.fireball_lost_ticks = if visible {
+        0
+    } else {
+        s.fireball_lost_ticks + 1
+    };
+    let own_width = mob.body().map_or(2.5, |body| body.max[0] - body.min[0]);
+    if s.fireball_air
+        && (view.on_ground
+            || length(sub(at, view.position)) - (own_width + width) * 0.5 <= 6.0
+            || s.fireball_lost_ticks >= 12)
+    {
+        return cancel(learning::Outcome::Cancelled);
+    }
+    let multiplier = charge_multiplier(s.age.min(s.charge));
+    let origin = fire_origin(world, mob, s, view.position, view.yaw);
+    let mut solution = visible
+        .then(|| {
+            fireball_solution(origin, multiplier, |ticks| {
+                learning::predict(mob, ticks, 12.0)
+            })
+        })
+        .flatten();
+    let mut aligned = false;
+    if let Some(wanted) = &solution {
+        let previous = s
+            .fireball_direction
+            .unwrap_or_else(|| look_direction(view.head_yaw, view.pitch));
+        let yaw = (-wanted.direction[0])
+            .atan2(wanted.direction[2])
+            .to_degrees() as f32;
+        let pitch = (-wanted.direction[1])
+            .atan2(wanted.direction[0].hypot(wanted.direction[2]))
+            .to_degrees() as f32;
+        let yaw_error = (yaw - view.body_yaw + 180.0).rem_euclid(360.0) - 180.0;
+        let reachable = look_direction(
+            view.body_yaw + yaw_error.clamp(-70.0, 70.0),
+            pitch.clamp(-55.0, 55.0),
+        );
+        let turn = if s.fireball_air { 3.0_f64 } else { 6.0_f64 }.to_radians();
+        let angle = previous
+            .iter()
+            .zip(reachable)
+            .map(|(a, b)| a * b)
+            .sum::<f64>()
+            .clamp(-1.0, 1.0)
+            .acos();
+        let direction = if angle <= turn {
+            reachable
+        } else if angle.sin().abs() < 1e-6 {
+            look_direction(view.head_yaw + 3.0, view.pitch)
+        } else {
+            unit(add(
+                scale(previous, (angle - turn).sin() / angle.sin()),
+                scale(reachable, turn.sin() / angle.sin()),
+            ))
+        };
+        s.fireball_direction = Some(direction);
+        let head_yaw = (-direction[0]).atan2(direction[2]).to_degrees() as f32;
+        let head_pitch = (-direction[1])
+            .atan2(direction[0].hypot(direction[2]))
+            .to_degrees() as f32;
+        let body_yaw = view.body_yaw + yaw_error.clamp(-6.0, 6.0);
+        mob.change(&EntityChange {
+            mask: moddedmc_api::entities::SET_HEAD_YAW
+                | if s.fireball_air {
+                    0
+                } else {
+                    SET_YAW | SET_BODY_YAW
+                },
+            head_yaw,
+            yaw: body_yaw,
+            body_yaw,
+            ..Default::default()
+        });
+        mob.set_pitch(head_pitch);
+        let aimed_origin = fire_origin(world, mob, s, view.position, view.yaw);
+        if length(sub(aimed_origin, origin)) > 0.0001 {
+            solution = fireball_solution(aimed_origin, multiplier, |ticks| {
+                learning::predict(mob, ticks, 12.0)
+            });
+        }
+        aligned = solution
+            .as_ref()
+            .is_some_and(|wanted| fireball_aligned(direction, wanted.direction));
+    }
+    s.fireball_aligned_ticks = if aligned {
+        s.fireball_aligned_ticks + 1
+    } else {
+        0
+    };
+    if s.releasing {
+        s.age += 1;
+    } else if s.age < s.charge {
+        s.age += 1;
+        if matches!(s.age, 3 | 25 | 50) {
+            ability_sound(world, mob, view.position, fireball_charge_sound(s.age));
+        }
+    } else {
+        s.fireball_alignment_ticks += 1;
+        if s.fireball_aligned_ticks >= 2 {
+            let origin = fire_origin(world, mob, s, view.position, view.yaw);
+            if !solution
+                .as_ref()
+                .is_some_and(|shot| clear_fireball(world, mob, origin, shot, multiplier))
+            {
+                return cancel(learning::Outcome::Blocked);
+            }
+            s.releasing = true;
+            s.age += 1;
+            ability_sound(world, mob, view.position, fireball_shoot_sound(s.charge));
+        } else if s.fireball_alignment_ticks >= 30 {
+            return cancel(learning::Outcome::Cancelled);
+        }
+    }
+    true
+}
+
 fn rider_cooldown(a: Attack) -> i64 {
     match a {
         Attack::Bite | Attack::Slam | Attack::Fireball => 20,
@@ -1678,6 +2051,13 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut State, a: Attack) -> b
     let Some(v) = mob.view() else {
         return false;
     };
+    if a == Attack::Slam {
+        if !v.on_ground {
+            return false;
+        }
+        s.locked_until = now() + 29;
+        s.phase_animation = None;
+    }
     s.attack = Some(a);
     s.age = 0;
     if a == Attack::Breath {
@@ -1716,7 +2096,9 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut State, a: Attack) -> b
         Attack::Skyfall if s.skyfall_offset != 0 => "skyfall_phase2",
         _ => a.clip(),
     };
-    sound(world, v.position, cue);
+    if a != Attack::Fireball {
+        ability_sound(world, mob, v.position, cue);
+    }
     if a == Attack::Breath {
         dovahkiin_sound(world, v.position, "yol");
     }
@@ -1827,7 +2209,7 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
                         1.5 => "level2_shoots",
                         _ => "level1_shoots",
                     };
-                    sound(world, v.position, cue);
+                    ability_sound(world, mob, v.position, cue);
                 }
             }
         }
@@ -2019,6 +2401,10 @@ fn tick_rider(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
         }
     }
     if let Some(a) = s.attack {
+        if a == Attack::Slam && !v.on_ground {
+            finish_rider(world, mob, s);
+            return true;
+        }
         if matches!(a, Attack::Breath | Attack::Fireball) && wet(world, mob) {
             finish_rider(world, mob, s);
             return true;
@@ -2026,16 +2412,8 @@ fn tick_rider(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
         if a == Attack::Fireball && !s.releasing {
             s.age = (s.age + 1).min(95);
             s.charge = s.age;
-            if matches!(s.age, 25 | 50) {
-                sound(
-                    world,
-                    v.position,
-                    if s.age == 25 {
-                        "level2_charge"
-                    } else {
-                        "level3_charge"
-                    },
-                );
+            if matches!(s.age, 3 | 25 | 50) {
+                ability_sound(world, mob, v.position, fireball_charge_sound(s.age));
             }
             return true;
         }
@@ -2425,5 +2803,27 @@ mod tests {
                 [5.0, -0.01, 0.0]
             );
         }
+    }
+
+    #[test]
+    fn fireball_prediction_compensates_for_delayed_gravity_and_motion() {
+        let shot =
+            fireball_solution([0.0; 3], 1.0, |ticks| Some([100.0, 0.0, ticks * 0.2])).unwrap();
+        let displacement = fireball_steps(shot.direction, shot.ticks, 1.0).fold([0.0; 3], add);
+        assert!(shot.direction[1] > 0.0);
+        assert!((displacement[1]).abs() < 0.02);
+        assert!((displacement[2] - shot.ticks * 0.2).abs() < 0.02);
+        assert!(fireball_solution([0.0; 3], 1.0, |_| Some([200.0, 0.0, 0.0])).is_none());
+        assert!(fireball_solution([0.0; 3], 1.0, |_| None).is_none());
+        assert!(fireball_aligned([1.0, 0.0, 0.0], [1.0, 0.0, 0.0]));
+        assert!(!fireball_aligned([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]));
+    }
+
+    #[test]
+    fn slam_terrain_ring_counts_match_source() {
+        let rings = slam_rings(15.2);
+        assert_eq!(rings, [(5, 7, 10, 30), (6, 12, 15, 40), (12, 16, 20, 50)]);
+        assert_eq!(rings.iter().map(|r| r.2).sum::<u32>(), 45);
+        assert_eq!(rings.iter().map(|r| r.3 * 5).sum::<u32>(), 600);
     }
 }
