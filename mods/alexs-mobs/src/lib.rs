@@ -75,6 +75,7 @@ mod pack6j_items;
 mod pack6k_items;
 mod pack6n_discs;
 mod pack6n_items;
+mod pack6n_table;
 mod platypus;
 mod potoo;
 mod raccoon;
@@ -1035,6 +1036,7 @@ impl Mod for AlexsMobs {
         moddedmc_api::resources::require()?;
         items::require()?;
         items::require_defaults()?;
+        moddedmc_api::block_light::require()?;
         let content = content::require()?;
         content.require_extension(WorldExtension::GameTime)?;
         content.require_extension(WorldExtension::Raycast)?;
@@ -1269,6 +1271,7 @@ impl Mod for AlexsMobs {
         pack6_patterns::register(reg)?;
         pack6n_discs::register(reg)?;
         pack6n_items::register(reg)?;
+        pack6n_table::register(reg)?;
         pack6_weapons::register(reg)?;
         pack6f_extras::register(reg)?;
         pack6k_items::register(reg)?;

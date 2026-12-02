@@ -594,6 +594,9 @@ pub fn goal(key: u64, phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 pub(crate) fn place(placement: Placement<'_>) -> Option<u32> {
     let content = content::require().ok()?;
     let name = content.describe_state(placement.state)?;
+    if name.split('[').next() == Some(super::pack6n_table::ID) {
+        return super::pack6n_table::place(placement);
+    }
     if name.split('[').next() == Some(super::rainbow_glass::ID) {
         return super::rainbow_glass::place(placement);
     }
