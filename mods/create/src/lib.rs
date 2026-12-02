@@ -2445,13 +2445,14 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                             }
                         }
                         if let Some(kind) = after {
-                            let mut be = if matches!(kind, Kind::Arm(_) | Kind::Saw(_))
-                                && event.reason == content::MOVED_STATE_CHANGED
-                            {
-                                load(world, pos, kind)
-                            } else {
-                                Be::new(kind)
-                            };
+                            let mut be =
+                                if matches!(kind, Kind::Arm(_) | Kind::Saw(_) | Kind::Valve(_))
+                                    && event.reason == content::MOVED_STATE_CHANGED
+                                {
+                                    load(world, pos, kind)
+                                } else {
+                                    Be::new(kind)
+                                };
                             if let Kind::Belt(belt) = kind {
                                 let cased = states
                                     .by_id
