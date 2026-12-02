@@ -239,6 +239,9 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   main inventory and three in the offhand; exactly three are consumed, preserving
   the remaining offhand components. Duplicate and insufficient-cost attempts
   leave inventory and adjacent blocks unchanged. Fresh/restart bot checks pass.
+  Sneak-wrench the middle conveyor of two spans (eight and six blocks); the
+  five chains and one conveyor return directly, both peers disconnect, and
+  creative pickup adds nothing. Fresh/restart bot checks pass.
 - Attach Stock Links to Packagers from each mounting face, tune a second link
   and a Stock Ticker by right-clicking an existing link, and place the tuned
   blocks. Check facing, waterlogging, network retention and clearing a tuned
@@ -252,6 +255,16 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   without a shopping list must leave the cash register untouched; collect
   payments at the ticker. These pass the fresh/restart stock editor and shop
   scenarios. Seated-keeper interaction (#647) and hat visuals remain pending.
+- Install two held filters in the ticker categories dialog, verify first-match
+  order, hide a category for one player but not another, reorder, replace and
+  remove filters, and break the ticker. Exact item refunds, stale actions and
+  persistence pass the bot scenario. Verify the actual category GUI and typed
+  rename with the client; full inventory currently prevents removal/replacement.
+- Connect two stock sources at the same coordinates in separate loaded dimensions.
+  Disable the remote link and verify a strict shortage leaves both inventories
+  unchanged; enable it and request 25 diamonds (12 local, 13 remote). Both
+  fragments and the five remaining remote diamonds persist across restart.
+  Bot scenario passes; verify the remote network display in the client.
 - Tune Factory Gauge items, place them against floor/wall/ceiling and configure
   separate ingredient/output networks. Check all four panel hit targets, filter
   and stock/promise indicators, addressed ingredient packages and restart. The

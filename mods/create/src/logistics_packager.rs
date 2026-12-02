@@ -855,7 +855,7 @@ fn plan_stock(
                 expected,
             }))
         });
-        let Some(plan) = planned.unwrap_or(Some(None))? else {
+        let Some(plan) = planned?? else {
             continue;
         };
         plans.push(plan);

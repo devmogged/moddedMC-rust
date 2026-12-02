@@ -88,10 +88,8 @@ await 5 dialog button: Show category
 bot click-label Show category
 await 5 dialog button: Browse category
 bot click-label Move category down
-await 5 dialog button: Back to categories
-cmd data get block 3354 100 3354 Categories
-wait 0.5
-expect 3354, 100, 3354 has the following block data:.*Metals.*Gems
+await 5 dialog button: Move category up
+await-cmd 8 3354, 100, 3354 has the following block data:.*Metals.*Gems && data get block 3354 100 3354 Categories
 bot click-label Remove and return filter
 await 5 dialog button: Category 1: Metals
 bot click-replay
