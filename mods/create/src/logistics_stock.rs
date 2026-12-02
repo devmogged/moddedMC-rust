@@ -806,7 +806,7 @@ pub(crate) fn item_use(ctx: &mut ItemUse<'_>) -> ItemUseResult {
 fn keeper(world: World<'_>, pos: Pos) -> bool {
     for d in 2..6 {
         let adjacent = shift(pos, d);
-        if crate::blaze_burner::is_burner(read(world, adjacent)) {
+        if blaze_keeper(world, adjacent) {
             return true;
         }
         for seat in [adjacent, shift(adjacent, 0)] {
@@ -816,6 +816,43 @@ fn keeper(world: World<'_>, pos: Pos) -> bool {
         }
     }
     false
+}
+
+fn blaze_keeper(world: World<'_>, pos: Pos) -> bool {
+    let id = read(world, pos);
+    crate::blaze_burner::is_burner(id)
+        && crate::blaze_burner::heat_for_state(id)
+            .is_some_and(|heat| heat != crate::blaze_burner::Heat::None)
+}
+
+/// A living Blaze Burner beside a ticker acts as its keeper. Unlike clicking
+/// the ticker itself, interacting with the keeper never withdraws its till.
+pub(crate) fn use_blaze_keeper(ctx: &UseBlock<'_>) -> Option<BlockUseResult> {
+    if ctx.sneaking || !blaze_keeper(ctx.world, ctx.position) {
+        return None;
+    }
+    let player = ctx.player.filter(|p| p.may_build())?;
+    let (pos, before, fields) = (2..6).find_map(|side| {
+        let pos = shift(ctx.position, side);
+        let (before, fields) = ticker_snapshot(ctx.world, pos)?;
+        Some((pos, before, fields))
+    })?;
+    let freq = frequency(&fields)?;
+    if !network::may_interact(ctx.world, freq, player) {
+        ctx.action_bar("Stock network locked");
+        return Some(BlockUseResult::Success);
+    }
+    let held = player
+        .player_selected_slot()
+        .and_then(|slot| player.player_inventory_stack(slot))
+        .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok());
+    if let Some(item) = held.filter(|item| item_id(item) == Some(crate::logistics_shop::LIST)) {
+        let _ =
+            crate::logistics_checkout::enqueue_keeper(ctx.world, pos, player, &before, freq, item);
+    } else if let Some(player) = player.as_player() {
+        open(&player, ctx.world, pos, &before, &fields, None);
+    }
+    Some(BlockUseResult::Success)
 }
 pub(crate) fn shop_ticker(world: World<'_>, pos: Pos) -> Option<Frequency> {
     let (_, state, fields) = snapshot(world, pos)?;
