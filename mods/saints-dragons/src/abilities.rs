@@ -189,7 +189,11 @@ impl Abilities {
     }
 
     pub fn fire_active(&self) -> bool {
-        tick_count() < self.fire_until
+        self.fire_active_at(tick_count())
+    }
+
+    pub(crate) fn fire_active_at(&self, now: u64) -> bool {
+        now < self.fire_until
     }
 
     pub fn fire_rider(&self) -> Option<i32> {

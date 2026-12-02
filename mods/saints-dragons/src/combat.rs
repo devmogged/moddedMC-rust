@@ -60,6 +60,21 @@ struct Combat {
     air: cinder_air::Course,
 }
 
+impl Combat {
+    fn start_flex(&mut self, now: u64, blocked: bool) -> bool {
+        if blocked
+            || self.abilities.busy()
+            || self.abilities.fire_active_at(now)
+            || now < self.flex_cooldown
+        {
+            return false;
+        }
+        self.flex_until = now + 69;
+        self.flex_cooldown = now + 120;
+        true
+    }
+}
+
 static COMBAT: Mutex<Option<HashMap<i32, Combat>>> = Mutex::new(None);
 
 fn with_combat<T>(mob: Entity<'_>, f: impl FnOnce(&mut Combat) -> T) -> T {
@@ -811,6 +826,7 @@ pub fn rider_action(
         if phase == ACTION_RELEASED {
             with_combat(mob, |c| c.abilities.stop_fire(now));
         } else if phase == ACTION_PRESSED
+            && !flexing(mob)
             && !world
                 .fluid_id(crate::flight::cell(view.position))
                 .is_some_and(|f| f.ends_with("water"))
@@ -838,20 +854,27 @@ pub fn rider_action(
         return;
     }
     if action == "saintsdragons:flex" {
-        if view.on_ground
-            && !world
+        let blocked = !view.on_ground
+            || mob.flags() & ENTITY_ALIVE == 0
+            || mob
+                .water_contact()
+                .is_some_and(|(water, _, lava)| water || lava)
+            || world
                 .fluid_id(crate::flight::cell(view.position))
-                .is_some_and(|f| f.ends_with("water"))
-            && crate::roost::sleep_clip(mob.id()).is_none()
-            && with_combat(mob, |c| {
-                if c.abilities.busy() || now < c.flex_cooldown {
-                    return false;
-                }
-                c.flex_until = now + 69;
-                c.flex_cooldown = now + 120;
-                true
-            })
-        {
+                .is_some_and(|f| f.ends_with("water") || f.ends_with("lava"))
+            || crate::taming::order_name(mob) == "stay"
+            || crate::roost::sleep_clip(mob.id()).is_some()
+            || crate::flight::active(mob.id())
+            || crate::rider_flight::airborne(mob.id(), now);
+        if with_combat(mob, |c| c.start_flex(now, blocked)) {
+            if let Some(ai) = MOB_AI.get() {
+                ai.stop(mob);
+            }
+            mob.change(&EntityChange {
+                mask: moddedmc_api::entities::SET_MOTION,
+                motion: [0.0; 3],
+                ..EntityChange::default()
+            });
             crate::audio::flex(world, mob);
         }
         return;
@@ -937,6 +960,20 @@ fn wrap(degrees: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn flex_respects_action_state_and_source_timers() {
+        let mut c = Combat::default();
+        assert!(!c.start_flex(10, true));
+        assert!(c.abilities.start_fire(1, 1));
+        assert!(!c.start_flex(10, false));
+        c.abilities.stop_fire(10);
+        assert!(c.start_flex(10, false));
+        assert_eq!(c.flex_until, 79);
+        assert_eq!(c.flex_cooldown, 130);
+        assert!(!c.start_flex(129, false));
+        assert!(c.start_flex(130, false));
+    }
 
     #[test]
     fn sweep_releases_stale_combat_and_retains_active_state() {

@@ -467,6 +467,15 @@ pub(crate) fn landing_locked(id: i32, now: u64) -> bool {
         .is_some_and(|s| now.saturating_sub(s.tick) <= 1 && now < s.landing_lock_until)
 }
 
+pub(crate) fn airborne(id: i32, now: u64) -> bool {
+    SESSIONS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|sessions| sessions.get(&id))
+        .is_some_and(|s| now.saturating_sub(s.tick) <= 1 && s.airborne)
+}
+
 /// Volitans uses the same throttle and dive controller without a flight boost.
 pub(crate) fn volitans_velocity(
     throttle: &mut Throttle,
