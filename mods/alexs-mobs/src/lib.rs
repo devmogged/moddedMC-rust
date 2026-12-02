@@ -1122,6 +1122,8 @@ mod tests {
             bald_eagle::WANDER,
             seagull::TEMPT,
             seagull::WANDER,
+            seagull::ITEMS,
+            seagull::STEAL,
             frilled_shark::WATER,
             frilled_shark::MELEE,
             frilled_shark::BOTTOM,
