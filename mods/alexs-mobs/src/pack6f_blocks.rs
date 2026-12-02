@@ -602,6 +602,7 @@ fn capsid_recipe(item: &super::MobNbt) -> Option<(&'static str, u16)> {
     use super::pack6f_extras::{CARVER, SHATTERED, WORM};
     match item.get("id") {
         Some(Value::String(id)) if id == "alexsmobs:mosquito_larva" => Some((WORM, 120)),
+        Some(Value::String(id)) if id == "minecraft:cod" => Some(("alexsmobs:cosmic_cod", 120)),
         Some(Value::String(id)) if id == CARVER => Some((SHATTERED, 200)),
         _ => None,
     }
@@ -674,6 +675,11 @@ mod tests {
         use super::super::pack6f_extras::{CARVER, SHATTERED, WORM};
         let item = |id: &str| super::super::MobNbt::from([("id".into(), Value::String(id.into()))]);
         assert_eq!(capsid_recipe(&item(CARVER)), Some((SHATTERED, 200)));
+        assert_eq!(
+            capsid_recipe(&item("minecraft:cod")),
+            Some(("alexsmobs:cosmic_cod", 120))
+        );
+        assert_eq!(capsid_recipe(&item("minecraft:cooked_cod")), None);
         assert_eq!(
             capsid_recipe(&item("alexsmobs:mosquito_larva")),
             Some((WORM, 120))

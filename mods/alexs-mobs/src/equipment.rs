@@ -473,6 +473,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn use_maraca(context: &mut UseItem<'_>) -> UseResult {
+    if context.item == super::pack6j_items::LOCATOR {
+        return super::pack6j_items::use_locator(context);
+    }
     if context.item == super::enderiophage_rocket::ITEM {
         return super::enderiophage_rocket::use_item(context);
     }

@@ -102,6 +102,9 @@ fn use_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     if ctx.item == super::pack6h_lasso::ITEM {
         return super::pack6h_lasso::item_use(ctx);
     }
+    if ctx.item == super::squid_grapple::ITEM {
+        return super::squid_grapple::item_use(ctx);
+    }
     if ctx.item == super::straddleboard::ITEM {
         return super::straddleboard::item_use(ctx);
     }

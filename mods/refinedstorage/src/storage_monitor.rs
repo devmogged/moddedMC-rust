@@ -24,6 +24,51 @@ pub const FUZZY: u64 = 1802;
 pub const REDSTONE: u64 = 1803;
 pub const RESOURCE_TYPE: u64 = 1804;
 const REPEAT_DELAY: Duration = Duration::from_millis(500);
+const CRAFT_DELAY: Duration = Duration::from_millis(250);
+
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+struct MonitorKey {
+    dimension: &'static str,
+    site: Pos,
+    incarnation: u64,
+}
+
+impl MonitorKey {
+    fn at(world: World<'_>, site: Pos) -> Option<Self> {
+        Some(Self {
+            dimension: world.dimension_id()?,
+            site,
+            incarnation: world.entity_snapshot(site)?.incarnation,
+        })
+    }
+}
+
+#[derive(Default)]
+struct ExtractTracker(HashMap<MonitorKey, Instant>);
+
+impl ExtractTracker {
+    fn recent(&mut self, key: MonitorKey, now: Instant) -> bool {
+        self.0
+            .retain(|_, time| now.saturating_duration_since(*time) <= CRAFT_DELAY);
+        self.0.contains_key(&key)
+    }
+
+    fn record(&mut self, key: MonitorKey, now: Instant) {
+        self.recent(key, now);
+        self.0.insert(key, now);
+    }
+}
+
+static EXTRACTS: LazyLock<Mutex<ExtractTracker>> =
+    LazyLock::new(|| Mutex::new(ExtractTracker::default()));
+
+fn record_extraction(world: World<'_>, site: Pos) {
+    if let Some(key) = MonitorKey::at(world, site)
+        && let Ok(mut tracker) = EXTRACTS.lock()
+    {
+        tracker.record(key, Instant::now());
+    }
+}
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 struct TrackKey {
@@ -259,10 +304,12 @@ pub fn extract_fluid(
 ) -> Option<bool> {
     let config = load(world, site)?;
     let resource = config.fluid.as_ref()?;
-    Some(
-        config.enabled(world, site)
-            && fluid_storage::withdraw_bucket(api, world, site, player, resource),
-    )
+    let moved = config.enabled(world, site)
+        && fluid_storage::withdraw_bucket(api, world, site, player, resource);
+    if moved {
+        record_extraction(world, site);
+    }
+    Some(moved)
 }
 
 pub fn insert(api: Runtime, ctx: &UseBlock<'_>, player: &Player<'_>, item: &Stack) -> u32 {
@@ -346,31 +393,50 @@ pub fn repeat_insert(api: Runtime, ctx: &UseBlock<'_>, player: &Player<'_>) -> O
     Some(moved)
 }
 
-pub fn extract(api: Runtime, world: World<'_>, site: Pos, player: &Player<'_>, full: bool) -> u32 {
+pub enum Withdrawal {
+    Unchanged,
+    Moved(u32),
+    Request(Stack),
+}
+
+/// Revalidate a monitor's active exact filter when opening or using its
+/// autocrafting request. Redstone can change without changing saved NBT.
+pub fn request_enabled(world: World<'_>, site: Pos, resource: &Stack) -> bool {
+    load(world, site).is_some_and(|config| config.enabled(world, site) && config.accepts(resource))
+}
+
+pub fn extract(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    player: &Player<'_>,
+    full: bool,
+) -> Withdrawal {
     if !security_manager::allowed(api, world, site, player, Permission::Extract) {
-        return 0;
+        return Withdrawal::Unchanged;
     }
     let Some(filter) = load(world, site)
         .filter(|config| config.enabled(world, site))
         .and_then(|config| config.filter)
     else {
-        return 0;
+        return Withdrawal::Unchanged;
     };
     let Ok(net) = graph(api, world, site) else {
-        return 0;
+        return Withdrawal::Unchanged;
     };
     let Some(targets) = storage_policy::targets(api, world, &net, false) else {
-        return 0;
+        return Withdrawal::Unchanged;
     };
     let Some(limit) = filter
         .with_count(1)
         .and_then(|raw| api.stacks.info(&raw))
         .map(|info| info.max_count)
     else {
-        return 0;
+        return Withdrawal::Unchanged;
     };
     let wanted = if full { limit } else { 1 };
     let mut remaining = wanted;
+    let mut available = false;
     for target in targets {
         if remaining == 0 {
             break;
@@ -380,6 +446,7 @@ pub fn extract(api: Runtime, world: World<'_>, site: Pos, player: &Player<'_>, f
         else {
             continue;
         };
+        available = true;
         let Some(item) = filter
             .with_count(moved.accepted)
             .and_then(|raw| Stack::parse(&raw))
@@ -411,12 +478,74 @@ pub fn extract(api: Runtime, world: World<'_>, site: Pos, player: &Player<'_>, f
             break;
         }
     }
-    wanted - remaining
+    let moved = wanted - remaining;
+    if moved > 0 {
+        record_extraction(world, site);
+        return Withdrawal::Moved(moved);
+    }
+    // If a source was available, a failed player/storage transaction is not
+    // a missing resource. In particular, do not offer a craft on full inventory.
+    // The current monitor cannot extract from external providers. Do not
+    // substitute crafting for a resource that is visible there, or for an
+    // unavailable network snapshot.
+    if available
+        || crate::network_amount(api, world, &net, &filter, false) != Some(0)
+        || !security_manager::allowed(api, world, site, player, Permission::Autocrafting)
+    {
+        return Withdrawal::Unchanged;
+    }
+    let Some(key) = MonitorKey::at(world, site) else {
+        return Withdrawal::Unchanged;
+    };
+    let Ok(mut tracker) = EXTRACTS.lock() else {
+        return Withdrawal::Unchanged;
+    };
+    if tracker.recent(key, Instant::now()) {
+        return Withdrawal::Unchanged;
+    }
+    drop(tracker);
+    if crate::craftable(api, world, &net)
+        .iter()
+        .any(|resource| resource.same_item(&filter))
+    {
+        Withdrawal::Request(filter)
+    } else {
+        Withdrawal::Unchanged
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn extraction_cooldown_is_per_monitor_and_expires_after_250_ms() {
+        let mut tracker = ExtractTracker::default();
+        let key = MonitorKey {
+            dimension: "minecraft:overworld",
+            site: Pos { x: 1, y: 2, z: 3 },
+            incarnation: 4,
+        };
+        let now = Instant::now();
+        assert!(!tracker.recent(key, now));
+        tracker.record(key, now);
+        assert!(tracker.recent(key, now + CRAFT_DELAY));
+        assert!(!tracker.recent(
+            MonitorKey {
+                incarnation: 5,
+                ..key
+            },
+            now
+        ));
+        assert!(!tracker.recent(
+            MonitorKey {
+                dimension: "minecraft:the_nether",
+                ..key
+            },
+            now
+        ));
+        assert!(!tracker.recent(key, now + CRAFT_DELAY + Duration::from_millis(1)));
+    }
+
     #[test]
     fn settings_roundtrip_and_fuzzy_never_changes_transfer_identity() {
         let mut state = Monitor::default();

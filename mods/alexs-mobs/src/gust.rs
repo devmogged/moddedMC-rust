@@ -198,6 +198,9 @@ fn event(event: Event<'_>) -> bool {
     // The host provides one native actor callback per mod; route saved payloads.
     let Ok(mut gust) = serde_json::from_slice::<Gust>(&data) else {
         if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&data) {
+            if v.get("squid_grapple_owner").is_some() {
+                return super::squid_grapple::event(event, &data);
+            }
             if v.get("board_stack").is_some() {
                 return super::straddleboard::event(event, &data);
             }
@@ -212,6 +215,9 @@ fn event(event: Event<'_>) -> bool {
             }
             if v.get("lasso_owner").is_some() {
                 return super::pack6h_lasso::event(event, &data);
+            }
+            if v.get("mud_ball_owner").is_some() {
+                return super::mud_ball::event(event, &data);
             }
         }
         if serde_json::from_slice::<serde_json::Value>(&data)
