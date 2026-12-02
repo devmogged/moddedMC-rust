@@ -148,7 +148,7 @@ pub(crate) static DISPLAYS: OnceLock<Displays> = OnceLock::new();
 // A mob changing dimension can briefly have an expiring rig in its previous world.
 static RIGS: LazyLock<Mutex<HashMap<i32, Vec<Rig>>>> = LazyLock::new(Mutex::default);
 static HURT: LazyLock<Mutex<HashMap<i32, u64>>> = LazyLock::new(Mutex::default);
-static STEGONAUT_EAT: LazyLock<Mutex<HashMap<i32, u64>>> = LazyLock::new(Mutex::default);
+static INTERACTION_EAT: LazyLock<Mutex<HashMap<i32, u64>>> = LazyLock::new(Mutex::default);
 // Dead carriers stop running visual goals; retain their rigs until the host removes them.
 static DYING: LazyLock<Mutex<HashMap<(usize, i32), DyingRig>>> = LazyLock::new(Mutex::default);
 
@@ -169,18 +169,30 @@ pub fn hurt_reaction(world: World<'_>, mob: Entity<'_>, kind: &str) {
     if !cfg!(feature = "original-assets") {
         return;
     }
-    let ticks = match kind {
+    let Some(ticks) = hurt_animation_ticks(kind) else {
+        return;
+    };
+    HURT.lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(mob.id(), display_tick(world) + ticks);
+}
+
+fn hurt_animation_ticks(kind: &str) -> Option<u64> {
+    Some(match kind {
         "saintsdragons:cindervane" => 50,
         "saintsdragons:ignivorus" => 35,
         "saintsdragons:varasuchus" => 40,
         "saintsdragons:stegonaut" => 25,
         "saintsdragons:raevyx" | "saintsdragons:volitans" => 17,
         "saintsdragons:atroxiia" => 15,
-        _ => return,
-    };
-    HURT.lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .insert(mob.id(), display_tick(world) + ticks);
+        "saintsdragons:nulljaw" => 13,
+        _ => return None,
+    })
+}
+
+#[test]
+fn nulljaw_hurt_animation_uses_released_clip_length() {
+    assert_eq!(hurt_animation_ticks("saintsdragons:nulljaw"), Some(13));
 }
 
 fn hurt_clip(id: i32, now: u64) -> Option<&'static str> {
@@ -191,11 +203,22 @@ fn hurt_clip(id: i32, now: u64) -> Option<&'static str> {
         .map(|_| "hurt")
 }
 
-pub(crate) fn stegonaut_eat(world: World<'_>, mob: Entity<'_>) {
-    STEGONAUT_EAT
+pub(crate) fn interaction_eat(world: World<'_>, mob: Entity<'_>, species: &str) {
+    let Some(ticks) = interaction_eat_ticks(species) else {
+        return;
+    };
+    INTERACTION_EAT
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .insert(mob.id(), display_tick(world) + 21);
+        .insert(mob.id(), display_tick(world) + ticks);
+}
+
+fn interaction_eat_ticks(species: &str) -> Option<u64> {
+    match species {
+        "stegonaut" => Some(21),
+        "nulljaw" => Some(51),
+        _ => None,
+    }
 }
 
 fn eat_clip(until: Option<u64>, now: u64) -> Option<&'static str> {
@@ -208,6 +231,13 @@ fn stegonaut_eating_clip_expires_after_21_ticks() {
     assert_eq!(eat_clip(Some(121), 120), Some("eat"));
     assert_eq!(eat_clip(Some(121), 121), None);
     assert_eq!(eat_clip(None, 100), None);
+}
+
+#[test]
+fn nulljaw_eating_clip_last_for_released_animation() {
+    let until = 100 + interaction_eat_ticks("nulljaw").unwrap();
+    assert_eq!(eat_clip(Some(until), 150), Some("eat"));
+    assert_eq!(eat_clip(Some(until), 151), None);
 }
 static STACKS: LazyLock<[Vec<u8>; PARTS]> = LazyLock::new(|| {
     MODELS.map(|(id, _, _)| {
@@ -565,18 +595,19 @@ pub fn tick_species(
     };
     draw(world, mob, species, view, &[description], |_| {
         let now = display_tick(world);
-        let eat = if matches!(species, "stegonaut" | "baby_stegonaut") {
-            eat_clip(
-                STEGONAUT_EAT
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .get(&mob.id())
-                    .copied(),
-                now,
-            )
-        } else {
-            None
-        };
+        let eat =
+            if interaction_eat_ticks(species.strip_prefix("baby_").unwrap_or(species)).is_some() {
+                eat_clip(
+                    INTERACTION_EAT
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .get(&mob.id())
+                        .copied(),
+                    now,
+                )
+            } else {
+                None
+            };
         hurt_clip(mob.id(), now).or(eat).unwrap_or(clip)
     });
 }
@@ -628,6 +659,11 @@ fn draw(
             }
             let clip = select(&mut rig.pose);
             crate::audio::tick_clip(world, mob, species, view, clip, tick_count());
+            let clip = if species == "nulljaw" {
+                crate::audio::nulljaw_vocal_clip(mob.id(), tick_count(), clip)
+            } else {
+                clip
+            };
             let appearance = rig.appearance.unwrap_or_else(|| Appearance::load(mob));
             if (clip != rig.clip
                 || species_changed
@@ -701,6 +737,11 @@ fn draw(
             let mut pose = Pose::new(view);
             let clip = select(&mut pose);
             crate::audio::tick_clip(world, mob, species, view, clip, tick_count());
+            let clip = if species == "nulljaw" {
+                crate::audio::nulljaw_vocal_clip(mob.id(), tick_count(), clip)
+            } else {
+                clip
+            };
             let appearance = Appearance::load(mob);
             let body = body_stack(species, clip, appearance, link, hidden, equipment);
             let mut ids = [0; PARTS];
@@ -750,7 +791,7 @@ pub fn sweep(world: World<'_>, time: u64, _events: &[ContentEvent]) {
     HURT.lock()
         .unwrap_or_else(PoisonError::into_inner)
         .retain(|_, until| *until > now);
-    STEGONAUT_EAT
+    INTERACTION_EAT
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .retain(|_, until| *until > now);
@@ -798,7 +839,7 @@ fn death_animation(species: &str, recruited: bool) -> (&'static str, u8) {
 }
 
 pub fn death(world: World<'_>, mob: Entity<'_>) {
-    STEGONAUT_EAT
+    INTERACTION_EAT
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&mob.id());
@@ -935,7 +976,7 @@ fn sweep_dying(world: World<'_>, displays: &Displays, entities: &moddedmc_api::e
 
 /// A captured/discarded mob has no death animation.
 pub fn discard(world: World<'_>, mob: Entity<'_>) {
-    STEGONAUT_EAT
+    INTERACTION_EAT
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&mob.id());
