@@ -77,6 +77,7 @@ if ($AllDragons) {
         @{ path = 'shared/rings/sonic_ring'; frames = 1 },
         @{ path = 'shared/lightning/slash_line/slash_line'; frames = 14 },
         @{ path = 'shared/explosions/fire_ground_impact/fire_ground_impact'; frames = 6 },
+        @{ path = 'shared/explosions/sharp_impact/sharp_impact'; frames = 8 },
         @{ path = 'shared/ground/ground_crack_fissure'; frames = 1 },
         @{ path = 'shared/explosions/fire_explosion/fire_explosion'; frames = 7 },
         @{ path = 'shared/explosions/smaller_fire_explosion/smaller_fire_explosion'; frames = 5 },

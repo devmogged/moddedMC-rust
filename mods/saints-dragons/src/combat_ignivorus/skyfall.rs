@@ -5,17 +5,6 @@ use moddedmc_api::effects::ParticleOption;
 pub(super) const DURATION: i32 = 280;
 const EXPLOSION: i32 = 125;
 const PHASE2_OFFSET: i32 = 16;
-const NOVA_DURATION: i64 = 20;
-const NOVA_RADIUS: f64 = 48.0;
-
-#[derive(Serialize, Deserialize)]
-pub(super) struct Nova {
-    center: [f64; 3],
-    start: i64,
-    damage: f32,
-    air: bool,
-    hit: Vec<i32>,
-}
 
 pub(super) fn wild_ready(mob: Entity<'_>, s: &State) -> bool {
     let fraction = crate::dragon_config::extra("ignivorus", "ultimate_trigger_health_fraction", 0.6)
@@ -210,13 +199,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>, s: &mut State, at: [f64; 3
         return;
     }
     let center = add(at, [0.0, 1.0, 0.0]);
-    s.skyfall_nova = Some(Nova {
-        center,
-        start: now(),
-        damage: crate::dragon_config::damage("ignivorus", "ultimate", 200.0),
-        air: s.skyfall_air,
-        hit: Vec::new(),
-    });
+    crate::effect_actors::skyfall::spawn_nova(world, mob, at, s.skyfall_air);
     if let Some(effects) = EFFECTS.get() {
         effects.screen_shake(world, mob.id(), 30.0, 3.5, 0, 0.025);
     }
@@ -280,113 +263,16 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>, s: &mut State, at: [f64; 3
     }
 }
 
-fn radius(age: i64) -> Option<f64> {
-    (1..NOVA_DURATION)
-        .contains(&age)
-        .then_some(NOVA_RADIUS * age as f64 / NOVA_DURATION as f64)
-}
-
-pub(super) fn advance_nova(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
-    let Some(nova) = s.skyfall_nova.as_mut() else {
-        return false;
-    };
-    let age = now() - nova.start;
-    if age >= NOVA_DURATION {
-        s.skyfall_nova = None;
-        return true;
-    }
-    let Some(radius) = radius(age) else {
-        return false;
-    };
-    let Some(entities) = ENTITIES.get() else {
-        return false;
-    };
-    let center = nova.center;
-    for id in entities.entities_in(
-        world,
-        sub(center, [radius; 3]),
-        add(center, [radius; 3]),
-        mob.id(),
-    ) {
-        if nova.hit.contains(&id) {
-            continue;
-        }
-        let valid = entities
-            .with_entity(world, id, |e| {
-                e.is_attackable() == Some(true)
-                    && !abilities::fire_immune(e)
-                    && !(MOBS.get().and_then(|m| m.kind(e)) == Some("saintsdragons:ignivorus")
-                        && crate::eggs::is_juvenile(e))
-                    && e.view()
-                        .is_some_and(|v| length(sub(v.position, center)) <= radius)
-            })
-            .unwrap_or(false);
-        if valid
-            && strike(
-                world,
-                mob,
-                id,
-                center,
-                Hit {
-                    damage: nova.damage,
-                    fire: 160,
-                    push: 1.2,
-                    lift: 0.4,
-                    melee: false,
-                    learn: false,
-                },
-            )
-        {
-            nova.hit.push(id);
-        }
-    }
-    // A fixed expanding sphere, plus a ground-only ring, approximates the
-    // original rendered nova actors on clients without their custom renderer.
-    let ids = viewers(world, center);
-    for i in 0..24 {
-        let theta = f64::from(i) * std::f64::consts::TAU / 24.0;
-        let (sin, cos) = theta.sin_cos();
-        let y = 1.0 - (f64::from(i) + 0.5) / 12.0;
-        let r = (1.0 - y * y).sqrt();
-        emit(
-            world,
-            &ids,
-            "minecraft:flame",
-            add(center, scale([cos * r, y, sin * r], radius)),
-            [0.0; 3],
-            0.0,
-            1,
-        );
-        if !nova.air {
-            emit(
-                world,
-                &ids,
-                "minecraft:flame",
-                add(center, [radius * cos, -0.9, radius * sin]),
-                [0.0; 3],
-                0.0,
-                1,
-            );
-        }
-    }
-    true
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn skyfall_timing_and_radius_match_java() {
+    fn skyfall_ability_timing_matches_java() {
         assert_eq!(DURATION, 280);
         assert_eq!(EXPLOSION - offset(true, false), 109);
         assert_eq!(DURATION - offset(true, false), 264);
         assert_eq!(offset(true, true), 0);
-        assert_eq!(radius(0), None);
-        assert_eq!(radius(1), Some(2.4));
-        assert_eq!(radius(10), Some(24.0));
-        assert_eq!(radius(19), Some(45.6));
-        assert_eq!(radius(20), None);
         assert_eq!(
             CUES.map(|cue| cue.0),
             [100, 101, 105, 107, 117, 119, 119, 121]

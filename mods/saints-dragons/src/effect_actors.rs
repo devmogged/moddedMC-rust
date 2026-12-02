@@ -15,6 +15,7 @@ use std::{
 };
 
 pub(crate) mod charged;
+pub(crate) mod skyfall;
 
 static ACTORS: OnceLock<Actors> = OnceLock::new();
 static KIND: OnceLock<ActorKind> = OnceLock::new();
@@ -26,6 +27,8 @@ pub(crate) enum Effect {
     Fireball(Fireball),
     Charged(charged::Charged),
     IgnivorusFlame(IgnivorusFlame),
+    Skyfall(skyfall::Nova),
+    SkyfallRing(skyfall::Ring),
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
@@ -113,6 +116,16 @@ fn event(event: Event<'_>) -> bool {
         Effect::IgnivorusFlame(flame) => {
             if event.phase == Phase::Tick && !flame.tick(&event) {
                 event.actor.entity.discard();
+                return false;
+            }
+        }
+        Effect::Skyfall(nova) => {
+            if !nova.event(&event) {
+                return false;
+            }
+        }
+        Effect::SkyfallRing(ring) => {
+            if !ring.event(&event) {
                 return false;
             }
         }
