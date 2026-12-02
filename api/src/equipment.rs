@@ -35,6 +35,9 @@ static WORN: OnceLock<WornHurt> = OnceLock::new();
 static WEAPON: OnceLock<WeaponHit> = OnceLock::new();
 pub type SuccessfulWeaponHit = fn(World<'_>, &str, Entity<'_>, Entity<'_>, f32);
 static SUCCESSFUL_WEAPON: OnceLock<SuccessfulWeaponHit> = OnceLock::new();
+/// Main hand, feet, legs, chest, head, offhand; None retains native equipment.
+pub type MobSpawnEquipment = fn(World<'_>, Entity<'_>, u8, u64) -> [Option<String>; 6];
+static MOB_SPAWN: OnceLock<MobSpawnEquipment> = OnceLock::new();
 
 pub fn require() -> Result<Equipment, InterfaceUnavailable> {
     // SAFETY: EquipmentV1 is the published table type; only the original prefix is required.
@@ -54,6 +57,38 @@ fn same<F: Copy>(slot: &OnceLock<F>, handler: F, eq: fn(F, F) -> bool) -> bool {
 }
 
 impl Equipment {
+    pub fn require_mob_spawn_equipment(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::EquipmentV1,
+                on_mob_spawn_equipment
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.on_mob_spawn_equipment",
+                version: 1,
+            })
+    }
+
+    pub fn on_mob_spawn_equipment(
+        self,
+        reg: &mut Registry<'_>,
+        callback: MobSpawnEquipment,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::EquipmentV1,
+            on_mob_spawn_equipment
+        )) else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        if MOB_SPAWN.set(callback).is_err() {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: the table field exists, and registration and trampoline are live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_mob_spawn_equipment).read())(reg.reg, mob_spawn_equipment)
+        })
+    }
     pub fn require_successful_weapon_hit(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(
@@ -228,6 +263,33 @@ impl Equipment {
             _ => None,
         }
     }
+}
+
+unsafe extern "C" fn mob_spawn_equipment(
+    world: abi::WorldRef,
+    entity: abi::EntityRef,
+    difficulty: u8,
+    seed: u64,
+    out: abi::Sink,
+) {
+    guard("mob spawn equipment", (), || {
+        let (Some(callback), Some(world), Some(entity)) = (
+            MOB_SPAWN.get(),
+            World::borrowed(world),
+            Entity::borrowed(entity),
+        ) else {
+            return;
+        };
+        for (slot, item) in callback(world, entity, difficulty, seed)
+            .into_iter()
+            .enumerate()
+        {
+            if let Some(item) = item {
+                // SAFETY: sink copies the borrowed string synchronously.
+                unsafe { (out.put)(out.ctx, slot as u64, s(&item)) };
+            }
+        }
+    });
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -422,6 +484,7 @@ mod tests {
         assert!(equipment.require_living_armor().is_ok());
         assert!(equipment.require_stack_slot().is_err());
         assert!(equipment.require_armor_change().is_err());
+        assert!(equipment.require_mob_spawn_equipment().is_err());
         assert_eq!(equipment.stack_slot(b"invalid"), None);
         assert_eq!(equipment.stack_prevents_armor_change(b"invalid"), None);
         assert_eq!(Slot::from_index(0), Some(Slot::MainHand));

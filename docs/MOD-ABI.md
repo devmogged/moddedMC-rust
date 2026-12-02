@@ -623,6 +623,15 @@ projectile and its owner, retaining vanilla invulnerability handling.
 
 ## Worn and held equipment (`moddedmc:equipment` v1)
 
+The appended `on_mob_spawn_equipment` (offset 64 on 64-bit) registers one
+proposal callback per mod, after native fresh-mob equipment initialization.
+The callback receives the borrowed world and mob, difficulty (0..3), and a
+random seed. Sink indices 0..5 select main hand, feet, legs, chest, head and
+offhand by registered item ID. Omitted indices preserve native equipment;
+`minecraft:air` clears a slot. The host applies proposals after the callback
+returns and preserves native drop chances. Dormant chunk loading bypasses
+fresh-mob equipment initialization. SDK: `require_mob_spawn_equipment`.
+
 The hook calls stage a hook for an item this mod registered. Each item takes at
 most one hook of each kind. The SDK passes one handler per mod for each kind,
 and the handler receives the item id. Require the table with

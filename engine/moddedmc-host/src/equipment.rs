@@ -27,6 +27,7 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     living_armor,
     stack_slot,
     stack_prevents_armor_change,
+    on_mob_spawn_equipment,
 };
 
 unsafe extern "C" fn stack_prevents_armor_change(raw: Str) -> i32 {
@@ -50,6 +51,7 @@ pub enum Hook {
     Worn(abi::WornHurtFn),
     Weapon(abi::WeaponHitFn),
     SuccessfulWeapon(abi::SuccessfulWeaponHitFn),
+    MobSpawn(abi::MobSpawnEquipmentFn),
 }
 
 #[derive(Default)]
@@ -57,6 +59,7 @@ struct Hooks {
     worn: HashMap<String, abi::WornHurtFn>,
     weapon: HashMap<String, abi::WeaponHitFn>,
     successful_weapon: HashMap<String, abi::SuccessfulWeaponHitFn>,
+    mob_spawn: Vec<abi::MobSpawnEquipmentFn>,
 }
 
 static HOOKS: Mutex<Option<Hooks>> = Mutex::new(None);
@@ -89,6 +92,22 @@ unsafe extern "C" fn on_worn_hurt(reg: Reg, item: Str, callback: abi::WornHurtFn
     unsafe { stage(reg, item, Hook::Worn(callback)) }
 }
 
+unsafe extern "C" fn on_mob_spawn_equipment(reg: Reg, callback: abi::MobSpawnEquipmentFn) -> i32 {
+    // SAFETY: registration is live.
+    let staging = unsafe { native::staging(reg) };
+    if staging
+        .equipment
+        .iter()
+        .any(|(_, hook)| matches!(hook, Hook::MobSpawn(_)))
+    {
+        return code::DUPLICATE_ID;
+    }
+    staging
+        .equipment
+        .push((String::new(), Hook::MobSpawn(callback)));
+    code::OK
+}
+
 unsafe extern "C" fn on_weapon_hit(reg: Reg, item: Str, callback: abi::WeaponHitFn) -> i32 {
     // SAFETY: forwarded from the caller.
     unsafe { stage(reg, item, Hook::Weapon(callback)) }
@@ -117,7 +136,72 @@ pub fn register(staged: Vec<(String, Hook)>) {
             Hook::SuccessfulWeapon(callback) => {
                 hooks.successful_weapon.insert(item, callback).is_some()
             }
+            Hook::MobSpawn(callback) => {
+                hooks.mob_spawn.push(callback);
+                false
+            }
         };
+    }
+}
+
+unsafe extern "C" fn collect_spawn_slot(ctx: *mut std::ffi::c_void, key: u64, value: Str) {
+    // SAFETY: ctx is the borrowed proposal array for this synchronous callback.
+    let proposals = unsafe { &mut *ctx.cast::<[Option<String>; 6]>() };
+    if key < 6 && value.len <= 256 && !value.ptr.is_null() {
+        // SAFETY: the mod borrows the identifier for this call.
+        proposals[key as usize] = std::str::from_utf8(unsafe { value.bytes() })
+            .ok()
+            .map(str::to_owned);
+    }
+}
+
+pub fn mob_spawn_equipment(
+    world: &pumpkin_core::world::World,
+    base: &dyn EntityBase,
+    difficulty: u8,
+    seed: u64,
+) {
+    use pumpkin_data::{item::Item, item_stack::ItemStack};
+    let Some(mob) = base.get_mob() else { return };
+    let callbacks = lock(&HOOKS)
+        .as_ref()
+        .map(|hooks| hooks.mob_spawn.clone())
+        .unwrap_or_default();
+    let slots = [
+        EquipmentSlot::MAIN_HAND,
+        EquipmentSlot::FEET,
+        EquipmentSlot::LEGS,
+        EquipmentSlot::CHEST,
+        EquipmentSlot::HEAD,
+        EquipmentSlot::OFF_HAND,
+    ];
+    for (index, callback) in callbacks.into_iter().enumerate() {
+        let mut proposals: [Option<String>; 6] = Default::default();
+        // SAFETY: all handles and the sink are borrowed for this synchronous call.
+        unsafe {
+            callback(
+                ptr::from_ref(world).cast(),
+                ptr::from_ref(&base).cast(),
+                difficulty,
+                seed.wrapping_add(index as u64),
+                abi::Sink {
+                    ctx: (&raw mut proposals).cast(),
+                    put: collect_spawn_slot,
+                },
+            )
+        };
+        for (slot, item) in slots.iter().zip(proposals) {
+            let Some(item) = item.and_then(|id| Item::from_registry_key(&id)) else {
+                continue;
+            };
+            let stack = if item.id == Item::AIR.id {
+                ItemStack::EMPTY.clone()
+            } else {
+                ItemStack::new(1, item)
+            };
+            // Preserve native drop chances; spawn equipment is not picked-up gear.
+            mob.get_mob_entity().set_item_slot(slot, stack);
+        }
     }
 }
 

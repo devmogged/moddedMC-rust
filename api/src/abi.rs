@@ -4590,7 +4590,13 @@ pub struct EquipmentV1 {
     pub stack_slot: unsafe extern "C" fn(stack: Str) -> i32,
     /// Effective enchantment prevents armor removal: 1 yes, 0 no, -1 invalid.
     pub stack_prevents_armor_change: unsafe extern "C" fn(stack: Str) -> i32,
+    /// Register a fresh mob equipment proposal callback (one per mod).
+    pub on_mob_spawn_equipment: unsafe extern "C" fn(Reg, MobSpawnEquipmentFn) -> i32,
 }
+
+/// Difficulty 0..=3, independent random seed. Sink keys 0..=5 are native
+/// equipment slots; omitted keys retain the native item, air clears a slot.
+pub type MobSpawnEquipmentFn = unsafe extern "C" fn(WorldRef, EntityRef, u8, u64, Sink);
 
 #[cfg(all(test, target_pointer_width = "64"))]
 mod equipment_layout {
@@ -4606,6 +4612,7 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, living_armor), 40);
         assert_eq!(offset_of!(EquipmentV1, stack_slot), 48);
         assert_eq!(offset_of!(EquipmentV1, stack_prevents_armor_change), 56);
-        assert_eq!(size_of::<EquipmentV1>(), 64);
+        assert_eq!(offset_of!(EquipmentV1, on_mob_spawn_equipment), 64);
+        assert_eq!(size_of::<EquipmentV1>(), 72);
     }
 }
