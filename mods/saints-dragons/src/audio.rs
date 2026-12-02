@@ -37,7 +37,7 @@ fn vocal(kind: &str, death: bool) -> Option<(&'static str, f32, f32)> {
         "saintsdragons:varasuchus" => (
             "saintsdragons:varasuchus_hurt",
             "saintsdragons:varasuchus_die",
-            1.2,
+            1.1,
             1.35,
             0.9,
         ),
@@ -230,6 +230,8 @@ pub fn death(world: World<'_>, dragon: Entity<'_>) {
         vocal(kind, true).map(|(id, volume, pitch)| {
             let pitch = if kind == "saintsdragons:raevyx" {
                 raevyx_death_pitch(random_float())
+            } else if kind == "saintsdragons:varasuchus" {
+                pitch + random_float() * 0.05
             } else {
                 pitch
             };
@@ -353,6 +355,11 @@ fn moving_duration(sound: &str) -> Option<u32> {
         ("varasuchus", "grumble1") => 161,
         ("varasuchus", "grumble2") => 136,
         ("varasuchus", "grumble3") => 135,
+        ("varasuchus", "roar") => 140,
+        ("varasuchus", "phase1") => 85,
+        ("varasuchus", "phase2") => 60,
+        ("varasuchus", "phase2_start") => 38,
+        ("varasuchus", "phase2_end") => 17,
         ("varasuchus", "bucking") => 90,
         ("ignivorus", "grumble1") => 56,
         ("ignivorus", "grumble2") => 61,
@@ -575,9 +582,30 @@ fn ambient_pitch(name: &str, base: f32, variance: f32, roll: f32) -> f32 {
 }
 
 fn investigation_vocal(name: &str, juvenile: bool, clip: &str) -> bool {
-    matches!(name, "volitans" | "ignivorus" | "atroxiia" | "raevyx")
-        && !juvenile
+    matches!(
+        name,
+        "volitans" | "ignivorus" | "atroxiia" | "raevyx" | "varasuchus"
+    ) && !juvenile
         && clip == "investigating"
+}
+
+#[test]
+fn varasuchus_sound_profile_matches_released_cues() {
+    assert!(investigation_vocal("varasuchus", false, "investigating"));
+    assert!(!investigation_vocal("varasuchus", true, "investigating"));
+    assert_eq!(vocal("saintsdragons:varasuchus", false).unwrap().1, 1.1);
+    for (cue, duration) in [
+        ("roar", 140),
+        ("phase1", 85),
+        ("phase2", 60),
+        ("phase2_start", 38),
+        ("phase2_end", 17),
+    ] {
+        assert_eq!(
+            moving_duration(&format!("saintsdragons:varasuchus_{cue}")),
+            Some(duration)
+        );
+    }
 }
 
 #[derive(Default)]
