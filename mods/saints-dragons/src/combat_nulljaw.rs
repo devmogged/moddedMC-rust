@@ -994,8 +994,9 @@ fn bite_tick(world: World<'_>, mob: Entity<'_>, now: u64) {
             MOBS.get()
                 .and_then(|m| m.passengers(mob).first().copied())
                 .is_some_and(|id| {
-                    entities.with_entity(world, id, |e| e.flags() & ENTITY_LIVING != 0)
-                        == Some(true)
+                    entities.with_entity(world, id, |e| {
+                        e.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
+                    }) == Some(true)
                 }),
             ai.target(mob),
         ) {
