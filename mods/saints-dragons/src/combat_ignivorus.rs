@@ -117,6 +117,7 @@ struct State {
     descend: bool,
     ascend: bool,
     accelerate: bool,
+    key_pitch: bool,
     skyfall_offset: i32,
     skyfall_air: bool,
     skyfall_transition: bool,
@@ -2264,10 +2265,21 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
         s.attack = None;
         s.primary_since = None;
         s.rider = Some(rider.id());
+        s.ascend = false;
+        s.descend = false;
+        s.accelerate = false;
+        s.key_pitch = false;
     }
     let pressed = phase == ACTION_PRESSED;
     let released = phase == ACTION_RELEASED;
+    let locked =
+        now() < s.locked_until || crate::rider_flight::landing_locked(mob.id(), tick_count());
+    if locked && !released {
+        s.save(mob);
+        return;
+    }
     match action {
+        "moddedmc:mounted_use" => s.key_pitch = !released,
         "saintsdragons:ascend" => s.ascend = !released,
         "saintsdragons:descend" => s.descend = !released,
         "saintsdragons:accelerate" => {
@@ -2472,6 +2484,7 @@ fn tick_rider(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
         s.ascend = false;
         s.descend = false;
         s.accelerate = false;
+        s.key_pitch = false;
         return true;
     }
     let Some(v) = mob.view() else {
@@ -2708,18 +2721,11 @@ pub(crate) fn rescue_blocked(mob: Entity<'_>) -> bool {
 pub fn rider_movement(mob: Entity<'_>, sprint: bool) -> (bool, bool, bool, bool, f64) {
     let s = State::load(mob);
     let locked = now() < s.locked_until || matches!(s.attack, Some(Attack::Skyfall | Attack::Leap));
-    let speed = match (s.phase_two, sprint || s.accelerate || s.bulldoze) {
-        (false, false) => 0.25,
-        (false, true) => 0.55,
-        (true, false) => 0.15,
-        (true, true) => 0.32,
-    };
-    let happiness = taming::happiness(mob).unwrap_or(100);
-    let multiplier = match happiness {
-        0..=30 => 0.5,
-        60..=100 => 1.0,
-        _ => 0.5 + 0.5 * f64::from(happiness - 30) / 30.0,
-    };
+    let moving = mob
+        .view()
+        .is_some_and(|v| v.motion[0].powi(2) + v.motion[2].powi(2) > 0.0001);
+    let speed = ridden_ground_speed(s.phase_two, sprint || s.accelerate, s.bulldoze, moving);
+    let multiplier = crate::hunger::speed_multiplier(taming::happiness(mob).unwrap_or(100));
     (
         locked,
         s.ascend,
@@ -2727,6 +2733,29 @@ pub fn rider_movement(mob: Entity<'_>, sprint: bool) -> (bool, bool, bool, bool,
         s.accelerate || s.bulldoze,
         speed * multiplier,
     )
+}
+
+fn ridden_ground_speed(phase_two: bool, accelerating: bool, bulldozing: bool, moving: bool) -> f64 {
+    if bulldozing {
+        return 0.55;
+    }
+    match (phase_two, accelerating && moving) {
+        (false, false) => 0.25,
+        (false, true) => 0.55,
+        (true, false) => 0.15,
+        (true, true) => 0.32,
+    }
+}
+
+pub(crate) fn rider_key_pitch(mob: Entity<'_>) -> bool {
+    State::load(mob).key_pitch
+}
+
+pub(crate) fn clear_taming_cooldown(mob: Entity<'_>) {
+    let mut s = State::load(mob);
+    s.ready[Attack::Skyfall.index()] = 0;
+    s.ultimate_used = false;
+    s.save(mob);
 }
 
 /// IgnivorusFireballEntity.motionForTick: delayed gravity by charge stage.
@@ -2758,6 +2787,14 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ridden_ground_speed_requires_existing_motion_and_bulldoze_overrides_phase() {
+        assert_eq!(ridden_ground_speed(false, true, false, false), 0.25);
+        assert_eq!(ridden_ground_speed(false, true, false, true), 0.55);
+        assert_eq!(ridden_ground_speed(true, true, false, false), 0.15);
+        assert_eq!(ridden_ground_speed(true, true, false, true), 0.32);
+        assert_eq!(ridden_ground_speed(true, false, true, false), 0.55);
+    }
     #[test]
     fn wing_swipe_uses_its_own_alternation_and_source_arc() {
         let mut s = State::default();
