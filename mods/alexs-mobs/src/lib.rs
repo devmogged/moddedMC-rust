@@ -31,6 +31,7 @@ mod food;
 mod frilled_shark;
 mod froststalker;
 mod gelada_monkey;
+mod ghostly_pickaxe;
 mod giant_squid;
 mod grizzly;
 mod gust;
@@ -1240,6 +1241,7 @@ impl Mod for AlexsMobs {
         pack6_patterns::register(reg)?;
         pack6_weapons::register(reg)?;
         pack6f_extras::register(reg)?;
+        ghostly_pickaxe::register(reg)?;
         pack6f_blocks::register(reg)?;
         equipment::register(reg)?;
         ai.add_goal(
