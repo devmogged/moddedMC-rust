@@ -399,6 +399,19 @@ const ARMOR: &[Armor] = &[
         repair: "alexsmobs:raccoon_tail",
         sound: "minecraft:item.armor.equip_leather",
     },
+    Armor {
+        id: "alexsmobs:rocky_chestplate",
+        name: "Rocky Chestplate",
+        carrier: "minecraft:iron_chestplate",
+        model: "minecraft:item/iron_chestplate",
+        slot: "chest",
+        durability: 320,
+        defense: 7.,
+        toughness: 0.5,
+        enchantability: 10,
+        repair: "alexsmobs:rocky_shell",
+        sound: "minecraft:item.armor.equip_turtle",
+    },
 ];
 fn armor_components(a: &Armor) -> Value {
     let modifiers = [("armor", a.defense), ("armor_toughness", a.toughness)]
@@ -691,8 +704,11 @@ mod tests {
     }
     #[test]
     fn released_armor_defense_toughness_and_durability() {
-        for (a, damage, defense, toughness) in [(&ARMOR[0], 352, 7., 1.), (&ARMOR[1], 187, 3., 2.5)]
-        {
+        for (a, damage, defense, toughness) in [
+            (&ARMOR[0], 352, 7., 1.),
+            (&ARMOR[1], 187, 3., 2.5),
+            (&ARMOR[2], 320, 7., 0.5),
+        ] {
             let Value::Compound(c) = armor_components(a) else {
                 panic!("components")
             };

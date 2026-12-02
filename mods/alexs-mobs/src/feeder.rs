@@ -179,7 +179,7 @@ fn full_state(content: content::Content, id: u32) -> Option<Feeder> {
 fn track_feeders(world: World<'_>, now: u64, events: &[ContentEvent]) {
     super::pack6f_blocks::tick(world, events);
     super::gust::tick_makers(world, now, events);
-    super::equipment::tick_shells(world);
+    super::equipment::tick_shells(world, now);
     super::sea_bear::tick_spawner(world);
     super::pack3_capuchin_combat::tick_flights(world);
     super::guster::tick_shots(world);
