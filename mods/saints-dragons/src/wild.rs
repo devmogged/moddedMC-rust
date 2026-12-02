@@ -68,6 +68,10 @@ pub fn forget(id: i32) {
         .remove(&id);
 }
 
+pub(crate) fn active(mob: Entity<'_>) -> bool {
+    Rodeo::load(mob).remaining > 0
+}
+
 fn mounted_rider(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
     let id = MOBS.get()?.passengers(mob).first().copied()?;
     ENTITIES.get()?.with_entity(world, id, |rider| {
@@ -397,6 +401,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             if phase == goal_phase::START {
                 return false;
             }
+            entities.with_entity(world, rider, crate::combat_varasuchus::rider_breathing);
             state.remaining -= 1;
             if state.remaining > 0 {
                 state.save(mob);

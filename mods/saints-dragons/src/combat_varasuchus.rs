@@ -208,7 +208,8 @@ struct State {
     next: u64,
     ready: [u64; 7],
     last_hurt: Option<i32>,
-    linger: Option<u64>,
+    linger: u16,
+    water_history: WaterHistory,
     left_claw: bool,
     left_tail: bool,
     committed: bool,
@@ -221,11 +222,92 @@ struct State {
     descend: bool,
     accelerate: bool,
     key_pitch: bool,
+    last_forward: f64,
+    last_strafe: f64,
+    jump: GroundJump,
     dash: Option<Dash>,
     dash_ready: u64,
     right_dash: bool,
 }
+#[derive(Clone, Copy, Default)]
+struct WaterHistory {
+    swim_ticks: u16,
+    in_water: u16,
+    out_of_water: u16,
+}
+impl WaterHistory {
+    fn tick(&mut self, wet: bool) {
+        if wet {
+            self.swim_ticks = (self.swim_ticks + 1).min(200);
+            self.in_water = (self.in_water + 1).min(1200);
+            self.out_of_water = 0;
+        } else {
+            self.swim_ticks = self.swim_ticks.saturating_sub(1);
+            self.out_of_water = (self.out_of_water + 1).min(1200);
+            self.in_water = 0;
+        }
+    }
+}
+#[derive(Clone, Copy, Default)]
+struct GroundJump {
+    held: bool,
+    started: Option<u64>,
+    airborne: u8,
+    landed_until: u64,
+}
+impl GroundJump {
+    fn tick(&mut self, now: u64, grounded: bool, wet: bool, allowed: bool, pressed: bool) -> bool {
+        if wet {
+            *self = Self {
+                held: pressed,
+                ..Self::default()
+            };
+            return false;
+        }
+        if let Some(start) = self.started {
+            if !grounded {
+                self.airborne = self.airborne.saturating_add(1);
+            } else if self.airborne > 0 || now.saturating_sub(start) > 8 {
+                if self.airborne >= 2 {
+                    // Both phase variants last 0.625 seconds.
+                    self.landed_until = now + 13;
+                }
+                self.started = None;
+                self.airborne = 0;
+            }
+        }
+        let jump = pressed && !self.held && grounded && allowed;
+        self.held = pressed;
+        if jump {
+            self.started = Some(now);
+            self.airborne = 0;
+            self.landed_until = 0;
+        }
+        jump
+    }
+
+    fn clip(self, now: u64, phase_two: bool) -> Option<&'static str> {
+        if now < self.landed_until {
+            Some(if phase_two {
+                "jump_landed2"
+            } else {
+                "jump_landed"
+            })
+        } else if self.started.is_some() {
+            Some(if phase_two { "jump2" } else { "jump" })
+        } else {
+            None
+        }
+    }
+}
 impl State {
+    fn ambient_blocks(&self, now: u64, wild_ride: bool) -> (bool, bool) {
+        (
+            self.controls_locked(now) || wild_ride,
+            self.active.is_some_and(|r| now < r.end),
+        )
+    }
+
     fn controls_locked(&self, now: u64) -> bool {
         self.guard.is_some()
             || now < self.flex_end
@@ -238,6 +320,17 @@ impl State {
         self.ascend = false;
         self.descend = false;
         self.accelerate = false;
+        self.last_forward = 0.0;
+        self.last_strafe = 0.0;
+    }
+
+    fn record_rider_input(&mut self, strafe: f64, forward: f64) {
+        let deadzone = |v: f64| {
+            let v = v.clamp(-1.0, 1.0);
+            if v.abs() > 0.02 { v } else { 0.0 }
+        };
+        self.last_strafe = deadzone(strafe);
+        self.last_forward = deadzone(forward);
     }
 
     fn vertical_input(&mut self, action: &str, down: bool, wet: bool, now: u64) {
@@ -253,10 +346,37 @@ impl State {
 struct Dash {
     start: u64,
     end: u64,
-    direction: [f64; 3],
     speed: f64,
     phase_two: bool,
+    damage_applied: bool,
     clip: &'static str,
+}
+impl Dash {
+    fn take_damage_tick(&mut self, now: u64, ridden: bool) -> bool {
+        let due = self.start + if self.phase_two { 18 } else { 32 };
+        if ridden && !self.damage_applied && now >= due && now < self.end {
+            self.damage_applied = true;
+            true
+        } else {
+            false
+        }
+    }
+
+    fn horizontal_motion(self, now: u64, yaw: f64) -> [f64; 2] {
+        let speed = self.speed * 0.92_f64.powi(now.saturating_sub(self.start) as i32);
+        [-yaw.sin() * speed, yaw.cos() * speed]
+    }
+}
+fn dash_steps(x: f64, z: f64, grounded: bool) -> (usize, [f64; 3]) {
+    let count = (x.hypot(z) / 0.45).ceil().max(1.0) as usize;
+    (
+        count,
+        [
+            x / count as f64,
+            if grounded { -0.0001 } else { 0.0 },
+            z / count as f64,
+        ],
+    )
 }
 // Short-lived ability and targeting timers. Persist only the phase, as in Varasuchus.addAdditionalSaveData.
 static STATES: Mutex<Option<HashMap<i32, State>>> = Mutex::new(None);
@@ -283,7 +403,9 @@ pub fn debug_snapshot(mob: Entity<'_>) -> serde_json::Value {
     serde_json::json!({
         "ability":s.active.map(|a| a.clip),"age":s.active.map(|a| now.saturating_sub(a.start)),
         "cooldowns":cooldowns,"decision":s.next.saturating_sub(now),"guard":s.guard.map(|g| format!("{g:?}")),
-        "committed":s.committed
+        "committed":s.committed,
+        "swim_ticks":s.water_history.swim_ticks,"ticks_in_water":s.water_history.in_water,
+        "ticks_out_of_water":s.water_history.out_of_water
     })
 }
 fn clear_shift_shake(world: World<'_>, mob: Entity<'_>, active: Option<Running>) {
@@ -298,12 +420,11 @@ fn begin_ride(mob: Entity<'_>, rider: Entity<'_>) {
         if s.rider != Some(rider.id()) {
             s.rider = Some(rider.id());
             s.guard = None;
-            s.ascend = false;
-            s.descend = false;
-            s.accelerate = false;
+            s.clear_movement_input();
             s.key_pitch = false;
             s.dash = None;
             s.flex_end = 0;
+            s.jump = GroundJump::default();
         }
     });
 }
@@ -321,6 +442,9 @@ fn end_ride(mob: Entity<'_>) {
             }
             s.dash = None;
             s.flex_end = 0;
+            s.clear_movement_input();
+            s.key_pitch = false;
+            s.jump = GroundJump::default();
         }
     });
 }
@@ -378,7 +502,11 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
         let down = phase != ACTION_RELEASED;
         state(mob, |s| {
             if action == "accelerate" {
-                s.accelerate = down && !s.controls_locked(now);
+                s.accelerate = down
+                    && !s.controls_locked(now)
+                    && !s
+                        .active
+                        .is_some_and(|r| r.attack == Attack::Barrage && now < r.end);
             } else {
                 s.vertical_input(action, down, in_water, now);
             }
@@ -473,9 +601,9 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
     }
 }
 fn start_dash(world: World<'_>, mob: Entity<'_>, phase_two: bool, in_water: bool) {
-    let Some(view) = mob.view() else {
+    if mob.view().is_none() {
         return;
-    };
+    }
     let now = tick_count();
     let s = snapshot(mob);
     if in_water
@@ -488,7 +616,6 @@ fn start_dash(world: World<'_>, mob: Entity<'_>, phase_two: bool, in_water: bool
         return;
     }
     let (duration, cooldown, speed) = dash_parameters(phase_two);
-    let (sin, cos) = f64::from(view.yaw).to_radians().sin_cos();
     state(mob, |s| {
         if phase_two {
             s.right_dash = !s.right_dash;
@@ -496,9 +623,9 @@ fn start_dash(world: World<'_>, mob: Entity<'_>, phase_two: bool, in_water: bool
         s.dash = Some(Dash {
             start: now,
             end: now + duration,
-            direction: [-sin, 0.0, cos],
             speed,
             phase_two,
+            damage_applied: false,
             clip: if !phase_two {
                 "tail_swipe_left"
             } else if s.right_dash {
@@ -659,6 +786,11 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         return;
     };
     begin_ride(mob, rider);
+    rider_breathing(rider);
+    if let Some(ai) = MOB_AI.get() {
+        ai.stop(mob);
+        ai.set_target(world, mob, None);
+    }
     let now = tick_count();
     let in_water = wet(world, mob, view.position);
     let mut s = snapshot(mob);
@@ -687,16 +819,32 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
             }
         });
     }
-    let yaw = f64::from(look.yaw).to_radians();
-    let forward = input.input[2];
-    let strafe = input.input[0];
+    let facing = rider_yaw(view.yaw, look.yaw, locked);
+    let yaw = f64::from(facing).to_radians();
+    let (strafe, forward) = rider_inputs(input.input[0], input.input[2], in_water);
+    let mut jump = false;
     state(mob, |s| {
         if s.dash.is_some_and(|d| now >= d.end) {
             s.dash = None;
         }
+        if !locked {
+            s.record_rider_input(strafe, forward);
+        }
+        if s.active
+            .is_some_and(|r| r.attack == Attack::Barrage && now < r.end)
+        {
+            s.accelerate = false;
+        }
+        jump = s.jump.tick(
+            now,
+            view.on_ground,
+            in_water,
+            !locked && s.dash.is_none(),
+            mobs.player_input(rider).unwrap_or(0) & PLAYER_INPUT_JUMP != 0,
+        );
     });
     s = snapshot(mob);
-    let accelerating = s.accelerate && !s.active.is_some_and(|r| r.attack == Attack::Barrage);
+    let accelerating = s.accelerate;
     let happiness = taming::happiness(mob).unwrap_or(100);
     let multiplier = match happiness {
         61.. => 1.0,
@@ -704,26 +852,26 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         _ => 0.5 + 0.5 * f64::from(happiness - 30) / 30.0,
     };
     let motion = if let Some(dash) = s.dash {
-        let elapsed = now.saturating_sub(dash.start);
-        if elapsed == if dash.phase_two { 18 } else { 32 } {
+        let mut hit = false;
+        state(mob, |s| {
+            hit = s
+                .dash
+                .as_mut()
+                .is_some_and(|d| d.take_damage_tick(now, true));
+        });
+        if hit {
             dash_hit(world, mob, dash.phase_two);
         }
-        let speed = dash.speed * 0.92_f64.powi(elapsed as i32);
-        [
-            dash.direction[0] * speed,
-            view.motion[1],
-            dash.direction[2] * speed,
-        ]
+        let [x, z] = dash.horizontal_motion(now, yaw);
+        let grounded =
+            view.on_ground && !in_water && !mob.water_contact().is_some_and(|(_, _, lava)| lava);
+        let (count, step) = dash_steps(x, z, grounded);
+        for _ in 0..count {
+            mob.move_by(step);
+        }
+        [0.0, mob.view().map_or(view.motion[1], |v| v.motion[1]), 0.0]
     } else if locked {
-        [
-            0.0,
-            if in_water {
-                0.0
-            } else {
-                view.motion[1].min(0.0)
-            },
-            0.0,
-        ]
+        [0.0; 3]
     } else if in_water {
         let speed = crate::dragon_config::extra("varasuchus", "swim_speed", 1.45).max(0.0)
             * if accelerating { 1.6 } else { 1.0 };
@@ -734,11 +882,11 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
             look.pitch,
         ))
         .to_radians();
-        let f = forward * if forward < 0.0 { 0.5 } else { 1.0 };
+        let f = forward;
         let desired = [
-            -yaw.sin() * pitch.cos() * f + yaw.cos() * strafe * 0.3,
+            -yaw.sin() * pitch.cos() * f + yaw.cos() * strafe * 0.5,
             -pitch.sin() * f * 1.2,
-            yaw.cos() * pitch.cos() * f + yaw.sin() * strafe * 0.3,
+            yaw.cos() * pitch.cos() * f + yaw.sin() * strafe * 0.5,
         ];
         let len = flight::length_squared(desired).sqrt();
         let desired = if len > 0.01 {
@@ -758,18 +906,16 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         result
     } else {
         let speed = if accelerating { 0.30 } else { 0.15 } * multiplier;
-        let jump =
-            (mobs.player_input(rider).unwrap_or(0) & PLAYER_INPUT_JUMP != 0) && view.on_ground;
-        let f = forward * if forward < 0.0 { 0.5 } else { 1.0 };
+        let f = forward;
         [
-            (strafe * 0.5 * yaw.cos() - f * yaw.sin()) * speed
+            (strafe * yaw.cos() - f * yaw.sin()) * speed
                 - if jump && f > 0.0 {
                     yaw.sin() * 0.4
                 } else {
                     0.0
                 },
             if jump { 1.0 } else { view.motion[1] },
-            (strafe * 0.5 * yaw.sin() + f * yaw.cos()) * speed
+            (strafe * yaw.sin() + f * yaw.cos()) * speed
                 + if jump && f > 0.0 {
                     yaw.cos() * 0.4
                 } else {
@@ -780,24 +926,35 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     mob.change(&EntityChange {
         mask: SET_MOTION | SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
         motion,
-        yaw: if locked || s.dash.is_some() {
-            view.yaw
-        } else {
-            look.yaw
-        },
-        body_yaw: if locked || s.dash.is_some() {
-            view.yaw
-        } else {
-            look.yaw
-        },
-        head_yaw: if locked || s.dash.is_some() {
-            view.yaw
-        } else {
-            look.yaw
-        },
+        yaw: facing,
+        body_yaw: facing,
+        head_yaw: facing,
         ..EntityChange::default()
     });
     rider.reset_fall_distance();
+    mob.reset_fall_distance();
+    mob.set_pitch(0.0);
+}
+
+fn rider_yaw(current: f32, rider: f32, locked: bool) -> f32 {
+    if locked {
+        rider
+    } else {
+        current + ((rider - current + 180.0).rem_euclid(360.0) - 180.0) * 0.28
+    }
+}
+
+fn rider_inputs(strafe: f64, forward: f64, wet: bool) -> (f64, f64) {
+    let reverse = if forward < 0.0 { 0.5 } else { 1.0 };
+    if wet {
+        (strafe * 0.6, forward * reverse)
+    } else {
+        (strafe * 0.5, forward * 0.9 * reverse)
+    }
+}
+
+pub(crate) fn rider_breathing(rider: Entity<'_>) {
+    rider.add_effect("minecraft:water_breathing", 220, 0, true, false);
 }
 fn rider_swim_pitch(key_mode: bool, up: bool, down: bool, mouse: f32) -> f32 {
     if !key_mode {
@@ -819,7 +976,7 @@ pub fn forget(id: i32) {
         states.remove(&id);
     }
 }
-fn wet(world: World<'_>, mob: Entity<'_>, at: [f64; 3]) -> bool {
+pub(crate) fn wet(world: World<'_>, mob: Entity<'_>, at: [f64; 3]) -> bool {
     mob.water_contact().map_or_else(
         || {
             matches!(
@@ -1127,25 +1284,6 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             state(mob, |s| s.committed = false);
         }
     }
-    // Phase two remains active for 30 seconds after the target leaves.
-    if Saved::load(mob).phase_two && snapshot(mob).active.is_none() {
-        if ai
-            .target(mob)
-            .and_then(|id| target_at(world, mob, id))
-            .is_some_and(|(p, _, _)| dist(view.position, p) <= 32.0)
-        {
-            state(mob, |s| s.linger = None);
-        } else {
-            let now = tick_count();
-            let mut due = false;
-            state(mob, |s| due = now >= *s.linger.get_or_insert(now + 600));
-            let in_water = wet(world, mob, view.position);
-            if due && (in_water || view.on_ground) {
-                start(world, mob, Attack::Shift, false, in_water);
-                state(mob, |s| s.linger = None);
-            }
-        }
-    }
     false
 }
 
@@ -1254,8 +1392,15 @@ pub(crate) fn sleep_blocked(mob: Entity<'_>) -> bool {
     Saved::load(mob).phase_two || clip(mob).is_some()
 }
 
+pub(crate) fn ambient_blocks(mob: Entity<'_>) -> (bool, bool) {
+    snapshot(mob).ambient_blocks(tick_count(), crate::wild::active(mob))
+}
+
 pub fn clip(mob: Entity<'_>) -> Option<&'static str> {
     let s = snapshot(mob);
+    if let Some(clip) = s.jump.clip(tick_count(), Saved::load(mob).phase_two) {
+        return Some(clip);
+    }
     if let Some(guard) = s.guard {
         return Some(guard.clip());
     }
@@ -1384,7 +1529,86 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 
 /// DragonCombatHandler.tick runs outside the movement brain. Select targets and
 /// the controlling passenger when the active section fires, even if pursuit stopped.
+fn linger_tick(
+    remaining: &mut u16,
+    phase_two: bool,
+    mounted: bool,
+    shifting: bool,
+    nearby: bool,
+) -> bool {
+    if mounted || !phase_two {
+        *remaining = 0;
+        return false;
+    }
+    if shifting {
+        return false;
+    }
+    if nearby {
+        *remaining = 0;
+        return false;
+    }
+    if *remaining == 0 {
+        *remaining = 600;
+        return false;
+    }
+    *remaining -= 1;
+    *remaining == 0
+}
+
+fn tick_phase_linger(world: World<'_>, mob: Entity<'_>) {
+    let (Some(ai), Some(mobs), Some(entities), Some(view)) =
+        (MOB_AI.get(), MOBS.get(), ENTITIES.get(), mob.view())
+    else {
+        return;
+    };
+    let phase_two = Saved::load(mob).phase_two;
+    let mounted = !mobs.passengers(mob).is_empty();
+    let in_water = wet(world, mob, view.position);
+    let range = mob
+        .attribute_value("minecraft:follow_range")
+        .filter(|r| *r > 0.0)
+        .unwrap_or(16.0);
+    let nearby = ai.target(mob).is_some_and(|id| {
+        entities
+            .with_entity(world, id, |target| {
+                target.view().is_some_and(|v| {
+                    let multiplier = if in_water && wet(world, target, v.position) {
+                        2.0
+                    } else {
+                        1.0
+                    };
+                    dist(view.position, v.position) <= range * multiplier
+                })
+            })
+            .unwrap_or(false)
+    });
+    let now = tick_count();
+    let mut due = false;
+    state(mob, |s| {
+        due = linger_tick(
+            &mut s.linger,
+            phase_two,
+            mounted,
+            s.active
+                .is_some_and(|r| r.attack == Attack::Shift && now < r.end),
+            nearby,
+        ) && s.active.is_none()
+            && now >= s.ready[Attack::Shift as usize];
+    });
+    if due && (in_water || view.on_ground) {
+        start(world, mob, Attack::Shift, false, in_water);
+    }
+}
+
 pub fn ability_tick(world: World<'_>, mob: Entity<'_>) {
+    if let Some(view) = mob.view() {
+        let in_water = wet(world, mob, view.position);
+        state(mob, |s| s.water_history.tick(in_water));
+        if in_water {
+            mob.set_air_supply(300);
+        }
+    }
+    tick_phase_linger(world, mob);
     let s = snapshot(mob);
     let Some(r) = s.active else { return };
     let now = tick_count();
@@ -1706,7 +1930,171 @@ fn ridden_targets(
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn water_history_saturates_and_resets_on_contact_changes() {
+        let mut history = super::WaterHistory::default();
+        for _ in 0..1300 {
+            history.tick(true);
+        }
+        assert_eq!(
+            (history.swim_ticks, history.in_water, history.out_of_water),
+            (200, 1200, 0)
+        );
+        history.tick(false);
+        assert_eq!(
+            (history.swim_ticks, history.in_water, history.out_of_water),
+            (199, 0, 1)
+        );
+        for _ in 0..1300 {
+            history.tick(false);
+        }
+        assert_eq!(
+            (history.swim_ticks, history.in_water, history.out_of_water),
+            (0, 0, 1200)
+        );
+        history.tick(true);
+        assert_eq!(
+            (history.swim_ticks, history.in_water, history.out_of_water),
+            (1, 1, 0)
+        );
+    }
+    #[test]
+    fn dash_steps_limit_collision_displacement_and_keep_ground_contact() {
+        let (count, step) = super::dash_steps(0.9, 1.2, true);
+        assert_eq!(count, 4);
+        assert!(step[0].hypot(step[2]) <= 0.45);
+        assert!((step[0] * count as f64 - 0.9).abs() < 1e-9);
+        assert!((step[2] * count as f64 - 1.2).abs() < 1e-9);
+        assert!((step[1] + 0.0001).abs() < 1e-9);
+        assert!(super::dash_steps(0.9, 1.2, false).1[1].abs() < 1e-9);
+    }
+    #[test]
+    fn phase_linger_counts_ticks_and_resets_for_riders_and_targets() {
+        let mut remaining = 0;
+        assert!(!super::linger_tick(
+            &mut remaining,
+            true,
+            false,
+            false,
+            false
+        ));
+        assert_eq!(remaining, 600);
+        assert!(!super::linger_tick(
+            &mut remaining,
+            true,
+            false,
+            true,
+            false
+        ));
+        assert_eq!(remaining, 600);
+        for _ in 0..599 {
+            assert!(!super::linger_tick(
+                &mut remaining,
+                true,
+                false,
+                false,
+                false
+            ));
+        }
+        assert!(super::linger_tick(
+            &mut remaining,
+            true,
+            false,
+            false,
+            false
+        ));
+        remaining = 42;
+        assert!(!super::linger_tick(
+            &mut remaining,
+            true,
+            true,
+            false,
+            false
+        ));
+        assert_eq!(remaining, 0);
+        remaining = 42;
+        assert!(!super::linger_tick(
+            &mut remaining,
+            true,
+            false,
+            false,
+            true
+        ));
+        assert_eq!(remaining, 0);
+    }
     use super::*;
+    #[test]
+    fn ambient_timer_pauses_during_control_locks_but_only_mutes_ordinary_attacks() {
+        let mut s = State::default();
+        assert_eq!(s.ambient_blocks(0, true), (true, false));
+        s.active = Some(Running {
+            attack: Attack::Bite,
+            start: 0,
+            end: 20,
+            clip: "bite",
+        });
+        assert_eq!(s.ambient_blocks(10, false), (false, true));
+        assert_eq!(s.ambient_blocks(20, false), (false, false));
+        s.flex_end = 30;
+        assert_eq!(s.ambient_blocks(20, false), (true, false));
+    }
+    #[test]
+    fn ground_jump_tracks_landing_in_both_phases_and_rejects_water_or_dash() {
+        let mut jump = GroundJump::default();
+        assert!(!jump.tick(1, true, true, true, true));
+        assert!(!jump.tick(2, true, false, false, false));
+        assert!(!jump.tick(3, true, false, false, true));
+        assert!(!jump.tick(4, true, false, true, false));
+        assert!(jump.tick(5, true, false, true, true));
+        assert_eq!(jump.clip(5, false), Some("jump"));
+        assert_eq!(jump.clip(5, true), Some("jump2"));
+        assert!(!jump.tick(6, false, false, true, true));
+        assert!(!jump.tick(7, false, false, true, true));
+        assert!(!jump.tick(8, true, false, true, true));
+        assert_eq!(jump.clip(8, true), Some("jump_landed2"));
+        assert_eq!(jump.clip(20, false), Some("jump_landed"));
+        assert_eq!(jump.clip(21, false), None);
+        assert!(!jump.tick(22, true, false, true, true));
+    }
+    #[test]
+    fn ridden_input_scaling_deadzone_and_yaw_match_ground_controller() {
+        let (strafe, forward) = rider_inputs(1.0, -1.0, false);
+        assert!((strafe - 0.5).abs() < 1e-9);
+        assert!((forward + 0.45).abs() < 1e-9);
+        let (strafe, forward) = rider_inputs(1.0, 1.0, true);
+        assert!((strafe - 0.6).abs() < 1e-9);
+        assert!((forward - 1.0).abs() < 1e-9);
+        let mut state = State::default();
+        state.record_rider_input(0.02, 1.5);
+        assert!(state.last_strafe.abs() < 1e-9);
+        assert!((state.last_forward - 1.0).abs() < 1e-9);
+        state.clear_movement_input();
+        assert!(state.last_forward.abs() < 1e-9);
+        assert!((rider_yaw(170.0, -170.0, false) - 175.6).abs() < 1e-4);
+        assert!((rider_yaw(170.0, -170.0, true) + 170.0).abs() < 1e-4);
+    }
+    #[test]
+    fn ridden_dash_steers_and_hits_once_even_after_the_damage_tick() {
+        for (phase_two, tick) in [(false, 32), (true, 18)] {
+            let mut dash = Dash {
+                start: 100,
+                end: 150,
+                speed: 2.0,
+                phase_two,
+                damage_applied: false,
+                clip: "dash",
+            };
+            assert!(!dash.take_damage_tick(99 + tick, true));
+            assert!(!dash.take_damage_tick(100 + tick, false));
+            assert!(dash.take_damage_tick(101 + tick, true));
+            assert!(!dash.take_damage_tick(102 + tick, true));
+            let forward = dash.horizontal_motion(105, 0.0);
+            let turned = dash.horizontal_motion(105, std::f64::consts::FRAC_PI_2);
+            assert!(forward[0].abs() < 1e-9);
+            assert!(turned[1].abs() < 1e-9);
+            assert!((forward[1] + turned[0]).abs() < 1e-9);
+        }
+    }
     #[test]
     fn dash_damage_uses_released_entity_fallbacks() {
         let (key, damage) = dash_damage_profile(false);
