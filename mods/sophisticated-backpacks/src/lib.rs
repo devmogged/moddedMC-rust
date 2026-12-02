@@ -9,6 +9,7 @@ mod loot;
 pub mod player_upgrades;
 mod processing;
 mod pump;
+mod restock;
 mod settings;
 mod stack_effects;
 mod tank;
@@ -4214,6 +4215,7 @@ fn tick_closed_containers(
 }
 
 fn tick(world: World<'_>, now: u64, _: &[content::ContentEvent]) {
+    restock::tick(world);
     jukebox::tick(world, now);
     battery::tick(world);
     if now.is_multiple_of(20) {
@@ -4524,6 +4526,8 @@ impl Mod for Backpacks {
         mobs.require_extension(MobsExtension::Taming)?;
         interaction::require()?.require_extension(InteractionExtension::ImmediateItemUse)?;
         interaction::require()?.require_extension(InteractionExtension::BlockUse)?;
+        interaction::require()?.require_extension(InteractionExtension::PreBlockUse)?;
+        moddedmc_api::containers::require()?;
         items::require_defaults()?;
         player_actions::require()?;
         player_transactions::require()?.require_equipment()?;
@@ -4703,6 +4707,9 @@ impl Mod for Backpacks {
         interaction::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .on_use_item(reg, use_item)?;
+        interaction::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .on_pre_use_on_block(reg, restock::use_on_block)?;
         player_actions::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .add(

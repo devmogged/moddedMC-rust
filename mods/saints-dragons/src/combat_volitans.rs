@@ -86,6 +86,7 @@ struct Saved {
     // The selected breath mode survives stopping the ability and unloading.
     breath_poison: bool,
     temp_invuln_ticks: u64,
+    feeding_cooldown_ticks: i32,
 }
 impl Default for Saved {
     fn default() -> Self {
@@ -105,6 +106,7 @@ impl Default for Saved {
             depleted: false,
             breath_poison: false,
             temp_invuln_ticks: 0,
+            feeding_cooldown_ticks: 0,
         }
     }
 }
@@ -117,6 +119,24 @@ fn save(mob: Entity<'_>, state: &Saved) {
     if let Ok(bytes) = fastnbt::to_bytes(state) {
         mob.set_data(KEY, &bytes);
     }
+}
+fn start_feeding(state: &mut Saved, ticks: u64) -> bool {
+    if state.feeding_cooldown_ticks > 0 {
+        return false;
+    }
+    state.feeding_cooldown_ticks = ticks.min(i32::MAX as u64) as i32;
+    true
+}
+
+pub(crate) fn start_eating(mob: Entity<'_>, ticks: u64) -> bool {
+    let mut state = saved(mob);
+    if !start_feeding(&mut state, ticks) {
+        return false;
+    }
+    if ticks > 0 {
+        save(mob, &state);
+    }
+    true
 }
 fn now(world: World<'_>) -> i64 {
     world.game_time().unwrap_or(tick_count() as i64)
@@ -148,6 +168,10 @@ fn breath_available(s: &Saved, time: i64, _poison_allowed: bool) -> f32 {
 // Java advances these counters only on a loaded dragon's server tick.
 fn advance_saved(s: &mut Saved, breathing: bool, regen: f32) -> bool {
     let mut changed = false;
+    if s.feeding_cooldown_ticks > 0 {
+        s.feeding_cooldown_ticks -= 1;
+        changed = true;
+    }
     if s.temp_invuln_ticks > 0 {
         s.temp_invuln_ticks -= 1;
         changed = true;
@@ -276,6 +300,44 @@ struct Runtime {
     reactive_ready: u64,
     breath_end_until: u64,
     rider: RiderRuntime,
+    water_preference: WaterPreference,
+}
+
+#[derive(Default, Clone, Copy)]
+struct WaterPreference {
+    wet_ticks: u16,
+    dry_ticks: u16,
+}
+
+impl WaterPreference {
+    fn tick(&mut self, wet: bool) {
+        if wet {
+            self.wet_ticks = (self.wet_ticks + 1).min(1200);
+            self.dry_ticks = 0;
+        } else {
+            self.dry_ticks = (self.dry_ticks + 1).min(1200);
+            self.wet_ticks = 0;
+        }
+    }
+
+    fn enter(self, injured_in_combat: bool, roll: u64) -> bool {
+        injured_in_combat || (self.dry_ticks > 1000 && roll < 8)
+    }
+
+    fn leave(self, roll: u64) -> bool {
+        self.wet_ticks >= 1200 && roll < 8
+    }
+}
+
+pub(crate) fn prefers_water(mob: Entity<'_>, injured_in_combat: bool) -> bool {
+    with_runtime(mob, |rt| {
+        rt.water_preference
+            .enter(injured_in_combat, crate::ai::random(100))
+    })
+}
+
+pub(crate) fn prefers_land(mob: Entity<'_>) -> bool {
+    with_runtime(mob, |rt| rt.water_preference.leave(crate::ai::random(100)))
 }
 #[derive(Default)]
 struct RiderRuntime {
@@ -312,6 +374,32 @@ pub(crate) fn rescue_blocked(mob: Entity<'_>) -> bool {
             || r.rider.dash.is_some()
             || tick_count() < r.rider.takeoff_block
     })
+}
+
+fn binder_blocked(rt: &Runtime, now: u64) -> bool {
+    rt.action.is_some()
+        || rt.rider.action.is_some()
+        || rt.rider.dash.is_some()
+        || rt.rider.movement.locked(now)
+}
+
+pub(crate) fn can_bind(mob: Entity<'_>) -> bool {
+    mob.flags() & moddedmc_api::abi::ENTITY_ALIVE != 0
+        && crate::flight::landing(mob.id()) != Some(true)
+        && !with_runtime(mob, |rt| binder_blocked(rt, tick_count()))
+}
+
+fn female_death_table(kind: &str, female: bool) -> Option<&'static str> {
+    (kind == "saintsdragons:volitans" && female).then_some("saintsdragons:entities/volitans_female")
+}
+
+pub(crate) fn select_death_loot(mob: Entity<'_>) {
+    if let Some(kind) = MOBS.get().and_then(|mobs| mobs.kind(mob))
+        && let Some(table) = female_death_table(kind, crate::appearance::Appearance::is_female(mob))
+        && let Ok(loot) = moddedmc_api::mobs::require_loot()
+    {
+        loot.select_default(mob, table);
+    }
 }
 
 pub fn debug_snapshot(world: World<'_>, mob: Entity<'_>) -> serde_json::Value {
@@ -3194,6 +3282,12 @@ fn step_shot(
     true
 }
 pub fn ambient(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
+    if let Some(view) = mob.view() {
+        let in_water = mob
+            .water_contact()
+            .map_or_else(|| wet(world, view.position), |(water, _, _)| water);
+        with_runtime(mob, |rt| rt.water_preference.tick(in_water));
+    }
     let mut state = saved(mob);
     let breathing = with_runtime(mob, |rt| {
         rt.rider
@@ -3313,6 +3407,78 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn feeding_cooldown_survives_reload_and_counts_loaded_ticks() {
+        let mut state = Saved::default();
+        assert!(start_feeding(&mut state, 24));
+        let mut loaded: Saved = fastnbt::from_bytes(&fastnbt::to_bytes(&state).unwrap()).unwrap();
+        assert!(!start_feeding(&mut loaded, 0));
+        for _ in 0..23 {
+            assert!(advance_saved(&mut loaded, false, 0.0));
+        }
+        assert!(!start_feeding(&mut loaded, 61));
+        advance_saved(&mut loaded, false, 0.0);
+        assert!(start_feeding(&mut loaded, 61));
+    }
+
+    #[test]
+    fn binder_rejects_active_ground_mobility() {
+        let mut rt = Runtime::default();
+        assert!(!binder_blocked(&rt, 100));
+        rt.rider.dash = Some(Dash {
+            direction: 0,
+            start: 100,
+            velocity: [0.0; 3],
+        });
+        assert!(binder_blocked(&rt, 100));
+    }
+
+    #[test]
+    fn female_death_loot_adds_only_the_egg_pool() {
+        assert_eq!(female_death_table("saintsdragons:volitans", false), None);
+        assert_eq!(female_death_table("saintsdragons:nulljaw", true), None);
+        assert_eq!(
+            female_death_table("saintsdragons:volitans", true),
+            Some("saintsdragons:entities/volitans_female")
+        );
+        let table: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/saintsdragons/loot_table/entities/volitans_female.json"
+        ))
+        .unwrap();
+        assert_eq!(
+            table["pools"][0]["entries"][0]["value"],
+            "saintsdragons:entities/volitans"
+        );
+        assert_eq!(
+            table["pools"][1]["entries"][0]["name"],
+            "saintsdragons:volitans_egg"
+        );
+        assert_eq!(table["pools"][1]["conditions"][0]["chance"], 0.12);
+    }
+
+    #[test]
+    fn water_preference_uses_java_thresholds_and_resets_on_transition() {
+        let mut p = WaterPreference::default();
+        for _ in 0..1000 {
+            p.tick(false);
+        }
+        assert!(!p.enter(false, 0));
+        p.tick(false);
+        assert!(p.enter(false, 7));
+        assert!(!p.enter(false, 8));
+        assert!(p.enter(true, 99));
+        for _ in 0..1199 {
+            p.tick(true);
+        }
+        assert_eq!(p.dry_ticks, 0);
+        assert!(!p.leave(0));
+        p.tick(true);
+        assert!(p.leave(7));
+        assert!(!p.leave(8));
+        p.tick(false);
+        assert_eq!(p.wet_ticks, 0);
+    }
     #[test]
     fn volitans_entity_dash_profile_matches_release() {
         assert_eq!(
