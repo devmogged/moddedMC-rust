@@ -160,7 +160,7 @@ fn plan(bag: &mut Bag, requested: i32, automatic: bool) -> i32 {
     // Released tank transfer rate: 20 mB per row and stack multiplier,
     // with at least one bucket per operation. Manual XP buttons bypass it.
     let limit = if automatic {
-        (cap / 200).max(1000)
+        tank::max_in_out(bag)
     } else {
         u32::MAX
     };
@@ -366,6 +366,7 @@ mod tests {
             fluid: Some("minecraft:water".into()),
             amount: 1000,
             slots: Default::default(),
+            last_transfer: None,
         }
         .encode(&raw);
         assert_eq!(plan(&mut bag, -5, false), 0);

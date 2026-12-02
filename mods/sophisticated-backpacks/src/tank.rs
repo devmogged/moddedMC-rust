@@ -5,12 +5,72 @@ pub(super) const FIRST_PAGE: u8 = 40;
 pub(super) const ID: &str = "sophisticatedbackpacks:tank_upgrade";
 const KEY: &str = "sophisticatedbackpacks:tank";
 pub(super) const BUCKET: u32 = 1000;
+pub(super) const EXCHANGE: u64 = 540;
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct Config {
+    capacity_per_slot_row: u32,
+    stack_multiplier_ratio: f64,
+    auto_fill_drain_container_cooldown: u64,
+    max_input_output: u32,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            capacity_per_slot_row: 4000,
+            stack_multiplier_ratio: 1.0,
+            auto_fill_drain_container_cooldown: 20,
+            max_input_output: 20,
+        }
+    }
+}
+
+static CONFIG: OnceLock<Config> = OnceLock::new();
+
+pub(super) fn configure() {
+    CONFIG.get_or_init(|| {
+        let path = moddedmc_api::data_dir().join("tank.json");
+        let parsed = match std::fs::read(path) {
+            Ok(bytes) => serde_json::from_slice::<Config>(&bytes)
+                .ok()
+                .filter(Config::valid),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Config::default(),
+            Err(_) => None,
+        };
+        parsed.unwrap_or_else(|| {
+            moddedmc_api::warn("Backpacks: invalid tank.json; using release defaults");
+            Config::default()
+        })
+    });
+}
+
+impl Config {
+    fn valid(&self) -> bool {
+        (500..=20000).contains(&self.capacity_per_slot_row)
+            && (0.0..=5.0).contains(&self.stack_multiplier_ratio)
+            && (1..=100).contains(&self.auto_fill_drain_container_cooldown)
+            && (1..=1000).contains(&self.max_input_output)
+    }
+
+    fn scaled(self, rows: u64, base: u32, per_row: u32) -> u32 {
+        let multiplier = 1.0 + self.stack_multiplier_ratio * (f64::from(base) / 64.0 - 1.0);
+        (rows as f64 * f64::from(per_row) * multiplier).clamp(0.0, f64::from(i32::MAX)) as u32
+    }
+}
+
+fn config() -> Config {
+    CONFIG.get().copied().unwrap_or_default()
+}
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 pub(super) struct Tank {
     pub fluid: Option<String>,
     pub amount: u32,
     pub slots: [Stack; 4],
+    #[serde(default)]
+    pub last_transfer: Option<u64>,
 }
 
 pub(super) fn index(page: u8) -> Option<usize> {
@@ -77,7 +137,7 @@ impl Tank {
                 .slots
                 .iter()
                 .flatten()
-                .all(|s| bucket_stack(s).is_some()))
+                .all(|s| container_stack(s).is_some()))
         .then_some(state)
     }
 
@@ -116,65 +176,223 @@ impl Tank {
         moved
     }
 
-    // A blocked result or partial fluid transfer changes neither participant.
+    /// Exchange one indivisible container against the tank. The clone ensures
+    /// a failed fill/drain never changes either participant.
+    fn exchange(&mut self, raw: &[u8], capacity: u32, fill: bool) -> Stack {
+        let (container, count) = container_stack(raw)?;
+        if count != 1 {
+            return None;
+        }
+        let (fluid, amount, result) = if fill {
+            let fluid = self.fluid.as_deref()?;
+            let (result, amount) = container.filled_with(fluid)?;
+            (fluid.to_owned(), amount, result)
+        } else {
+            let (fluid, amount, empty) = container.contents()?;
+            (fluid.to_owned(), amount, empty)
+        };
+        let replacement = result.stack(1)?;
+        if fill {
+            if self.amount < amount || self.extract(&fluid, amount) != amount {
+                return None;
+            }
+        } else if capacity.saturating_sub(self.amount) < amount
+            || self.insert(&fluid, amount, capacity) != amount
+        {
+            return None;
+        }
+        Some(replacement)
+    }
+
+    pub(super) fn cursor_exchange(&mut self, raw: &[u8], capacity: u32) -> Stack {
+        // The released handler attempts to fill the cursor before draining it.
+        self.exchange(raw, capacity, true)
+            .or_else(|| self.exchange(raw, capacity, false))
+    }
+
+    pub(super) fn accepts_change(&self, slot: usize, raw: &[u8], old: Option<&[u8]>) -> bool {
+        let Some((kind, count)) = container_stack(raw) else {
+            return false;
+        };
+        if old
+            .and_then(container_stack)
+            .is_some_and(|(previous, n)| previous == kind && count <= n)
+        {
+            return true;
+        }
+        match slot {
+            0 => kind.contents().is_some_and(|(fluid, _, _)| {
+                self.fluid.as_deref().is_none_or(|current| current == fluid)
+            }),
+            1 => {
+                kind.contents().is_none()
+                    && self
+                        .fluid
+                        .as_deref()
+                        .is_none_or(|fluid| kind.filled_with(fluid).is_some())
+            }
+            _ => false,
+        }
+    }
+
+    fn process_at(&mut self, capacity: u32, now: u64) -> bool {
+        if self.last_transfer.is_some_and(|last| {
+            now >= last && now - last < config().auto_fill_drain_container_cooldown
+        }) || !self.process(capacity)
+        {
+            return false;
+        }
+        self.last_transfer = Some(now);
+        true
+    }
+
     pub fn process(&mut self, capacity: u32) -> bool {
         let before = self.clone();
         for input in 0..2 {
-            let Some((id, count)) = self.slots[input].as_deref().and_then(bucket_stack) else {
+            let Some((container, count)) = self.slots[input].as_deref().and_then(container_stack)
+            else {
                 continue;
             };
             let mut next = self.clone();
-            let result = if input == 0 {
-                let Some(fluid) = fluid_for_bucket(&id) else {
-                    continue;
-                };
-                if next.insert(fluid, BUCKET, capacity) != BUCKET {
-                    continue;
-                }
-                "minecraft:bucket"
-            } else {
-                if id != "minecraft:bucket" {
-                    continue;
-                }
-                let Some(fluid) = next.fluid.clone() else {
-                    continue;
-                };
-                let Some(bucket) = bucket_for_fluid(&fluid) else {
-                    continue;
-                };
-                if next.extract(&fluid, BUCKET) != BUCKET {
-                    continue;
-                }
-                bucket
+            let Some(single) = container.stack(1) else {
+                continue;
+            };
+            let Some(result) = next.exchange(&single, capacity, input == 1) else {
+                continue;
+            };
+            let Some((result_kind, _)) = container_stack(&result) else {
+                continue;
             };
             let output = input + 2;
             let existing = match next.slots[output].as_deref() {
-                None => 0,
-                Some(raw) => {
-                    let Some((existing, n)) = bucket_stack(raw) else {
-                        continue;
-                    };
-                    if existing != result {
-                        continue;
-                    }
-                    n
-                }
+                None => Some(0),
+                Some(raw) => container_stack(raw)
+                    .filter(|(kind, _)| *kind == result_kind)
+                    .map(|(_, count)| count),
             };
-            if existing >= bucket_limit(result) {
+            if let Some(existing) = existing.filter(|&n| n < result_kind.limit()) {
+                next.slots[input] = if count == 1 {
+                    None
+                } else {
+                    container.stack(count - 1)
+                };
+                next.slots[output] = result_kind.stack(existing + 1);
+            } else if count == 1 {
+                // The upstream transaction leaves the exchanged single item
+                // in the input slot when the result slot cannot accept it.
+                next.slots[input] = Some(result);
+            } else {
                 continue;
             }
-            next.slots[input] = if count == 1 {
-                None
-            } else {
-                bucket(&id, count - 1)
-            };
-            next.slots[output] = bucket(result, existing + 1);
-            if next.slots[output].is_some() && (count == 1 || next.slots[input].is_some()) {
-                *self = next;
-            }
+            *self = next;
         }
         *self != before
     }
+}
+
+// shortcut: needs host item-fluid capability lookup for other mods' arbitrary
+// fluid containers (including partially filled and component-bearing tanks).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Container {
+    Bucket,
+    WaterBucket,
+    LavaBucket,
+    Bottle,
+    WaterBottle,
+    ExperienceBottle,
+}
+
+impl Container {
+    fn id(self) -> &'static str {
+        match self {
+            Self::Bucket => "minecraft:bucket",
+            Self::WaterBucket => "minecraft:water_bucket",
+            Self::LavaBucket => "minecraft:lava_bucket",
+            Self::Bottle => "minecraft:glass_bottle",
+            Self::WaterBottle => "minecraft:potion",
+            Self::ExperienceBottle => "minecraft:experience_bottle",
+        }
+    }
+
+    fn limit(self) -> u32 {
+        match self {
+            Self::Bucket => 16,
+            Self::Bottle | Self::ExperienceBottle => 64,
+            _ => 1,
+        }
+    }
+
+    fn contents(self) -> Option<(&'static str, u32, Self)> {
+        match self {
+            Self::WaterBucket => Some(("minecraft:water", BUCKET, Self::Bucket)),
+            Self::LavaBucket => Some(("minecraft:lava", BUCKET, Self::Bucket)),
+            Self::WaterBottle => Some(("minecraft:water", 250, Self::Bottle)),
+            Self::ExperienceBottle => Some((xp::FLUID, 160, Self::Bottle)),
+            _ => None,
+        }
+    }
+
+    fn filled_with(self, fluid: &str) -> Option<(Self, u32)> {
+        match (self, fluid) {
+            (Self::Bucket, "minecraft:water") => Some((Self::WaterBucket, BUCKET)),
+            (Self::Bucket, "minecraft:lava") => Some((Self::LavaBucket, BUCKET)),
+            (Self::Bottle, "minecraft:water") => Some((Self::WaterBottle, 250)),
+            (Self::Bottle, xp::FLUID) => Some((Self::ExperienceBottle, 160)),
+            _ => None,
+        }
+    }
+
+    fn stack(self, count: u32) -> Stack {
+        let raw = bucket(self.id(), count)?;
+        if self != Self::WaterBottle {
+            return Some(raw);
+        }
+        let mut fields = stack_fields(&raw)?;
+        fields.insert("components".into(), water_components());
+        fastnbt::to_bytes(&fields).ok()
+    }
+}
+
+fn water_components() -> Value {
+    Value::Compound(HashMap::from([(
+        "minecraft:potion_contents".into(),
+        Value::Compound(HashMap::from([(
+            "potion".into(),
+            Value::String("minecraft:water".into()),
+        )])),
+    )]))
+}
+
+fn container_stack(raw: &[u8]) -> Option<(Container, u32)> {
+    let fields = stack_fields(raw)?;
+    let Value::String(id) = fields.get("id")? else {
+        return None;
+    };
+    let Value::Int(count) = fields.get("count")? else {
+        return None;
+    };
+    let container = match id.as_str() {
+        "minecraft:bucket" => Container::Bucket,
+        "minecraft:water_bucket" => Container::WaterBucket,
+        "minecraft:lava_bucket" => Container::LavaBucket,
+        "minecraft:glass_bottle" => Container::Bottle,
+        "minecraft:experience_bottle" => Container::ExperienceBottle,
+        "minecraft:potion" if fields.get("components") == Some(&water_components()) => {
+            Container::WaterBottle
+        }
+        _ => return None,
+    };
+    if container != Container::WaterBottle
+        && fields
+            .get("components")
+            .is_some_and(|v| !matches!(v, Value::Compound(c) if c.is_empty()))
+    {
+        return None;
+    }
+    let count = u32::try_from(*count).ok()?;
+    (1..=container.limit())
+        .contains(&count)
+        .then_some((container, count))
 }
 
 pub(super) fn fluid_for_bucket(id: &str) -> Option<&'static str> {
@@ -227,20 +445,35 @@ pub(super) fn bucket(id: &str, count: u32) -> Stack {
 }
 
 pub(super) fn accepts(slot: usize, raw: &[u8]) -> bool {
-    bucket_stack(raw).is_some_and(|(id, _)| match slot {
-        0 | 3 => fluid_for_bucket(&id).is_some(),
-        1 | 2 => id == "minecraft:bucket",
+    container_stack(raw).is_some_and(|(kind, _)| match slot {
+        0 | 3 => kind.contents().is_some(),
+        1 | 2 => kind.contents().is_none(),
         _ => false,
     })
 }
 
+pub(super) fn fits(rows: u64, base: u32, amount: u32) -> bool {
+    amount <= config().scaled(rows, base, config().capacity_per_slot_row)
+}
+
 pub(super) fn capacity(bag: &Bag, upgrades: &[Stack]) -> u32 {
     let columns = if bag.items.len() <= 81 { 9 } else { 12 };
-    (bag.items.len().div_ceil(columns) as u64
-        * 4000
-        * u64::from(stack_effects::base_limit(upgrades))
-        / 64)
-        .min(i32::MAX as u64) as u32
+    config().scaled(
+        bag.items.len().div_ceil(columns) as u64,
+        stack_effects::base_limit(upgrades),
+        config().capacity_per_slot_row,
+    )
+}
+
+pub(super) fn max_in_out(bag: &Bag) -> u32 {
+    let columns = if bag.items.len() <= 81 { 9 } else { 12 };
+    config()
+        .scaled(
+            bag.items.len().div_ceil(columns) as u64,
+            stack_effects::base_limit(&bag.upgrades),
+            config().max_input_output,
+        )
+        .max(BUCKET)
 }
 
 pub(super) fn access() -> Vec<Access> {
@@ -275,14 +508,14 @@ pub(super) fn screen(state: &Tank, capacity: u32) -> Vec<Stack> {
 }
 
 /// Process all tanks without requiring an open tank menu.
-pub(super) fn process_bag(bag: &mut Bag) -> bool {
+pub(super) fn process_bag(bag: &mut Bag, now: u64) -> bool {
     let cap = capacity(bag, &bag.upgrades);
     let mut changed = false;
     for raw in bag.upgrades.iter_mut().flatten() {
         let Some(mut state) = Tank::decode(raw) else {
             continue;
         };
-        if state.process(cap)
+        if state.process_at(cap, now)
             && let Some(next) = state.encode(raw)
         {
             *raw = next;
@@ -292,7 +525,101 @@ pub(super) fn process_bag(bag: &mut Bag) -> bool {
     changed
 }
 
-pub(super) fn tick(world: World<'_>) {
+/// Run outside the menu click callback so the host can checkpoint both the
+/// real player cursor and the saved backpack in a single transaction.
+pub(super) fn exchange_cursor(
+    world: World<'_>,
+    entity: Entity<'_>,
+    ctx: Context,
+    expected: &[u8],
+) -> bool {
+    let Some(host) = HOST.get() else { return false };
+    let Some(&kind) = KIND.get() else {
+        return false;
+    };
+    let Some(&key) = super::KEY.get() else {
+        return false;
+    };
+    let Some(player) = entity.as_player() else {
+        return false;
+    };
+    let Some(slot) = index(ctx.page) else {
+        return false;
+    };
+    if ctx.link.is_some()
+        || !ctx.owner.matches(entity)
+        || !active(ctx)
+        || !has_bag(entity, ctx.root().0, ctx.root().1)
+        || host.cursor.get(&player, kind, ctx.menu).as_deref() != Some(expected)
+    {
+        return false;
+    }
+    let committed = (|| {
+        let _lock = STORE_LOCK.lock().ok()?;
+        let before = host.transfers.read(world, key)??;
+        let mut store = Store::decode(&before)?;
+        if !active(ctx) || !store.valid_context(ctx) {
+            return None;
+        }
+        let snapshot = host.transfers.snapshot(entity)?;
+        if !same_stack(&Some(snapshot.cursor.clone()), &Some(expected.to_vec()))
+            || !unique_carrier(snapshot.slots.iter().cloned(), ctx.root().0, ctx.root().1)
+        {
+            return None;
+        }
+        let bag = store.bags.get_mut(&ctx.bag)?;
+        let cap = capacity(bag, &bag.upgrades);
+        let raw = bag.upgrades.get_mut(slot)?.as_mut()?;
+        let mut state = Tank::decode(raw)?;
+        let replacement = state.cursor_exchange(expected, cap)?;
+        *raw = state.encode(raw)?;
+        let bytes = serde_json::to_vec(&store).ok()?;
+        let slots: Vec<_> = snapshot
+            .slots
+            .iter()
+            .enumerate()
+            .map(|(i, raw)| SlotEdit {
+                slot: i as u32,
+                expected: raw,
+                replacement: raw,
+            })
+            .collect();
+        host.transfers
+            .compare(
+                world,
+                entity,
+                player_transactions::ArchiveEdit {
+                    key,
+                    expected: Some(&before),
+                    replacement: &bytes,
+                    slots: &slots,
+                    selected: Some(snapshot.selected),
+                    selected_after: None,
+                    cursor: Some(player_transactions::StackEdit {
+                        expected: &snapshot.cursor,
+                        replacement: &replacement,
+                    }),
+                    item: None,
+                },
+            )
+            .then_some(state)
+    })();
+    if committed.is_none() {
+        return false;
+    }
+    // Reopen after the durable commit to refresh the gauge and native cursor.
+    queue(
+        world,
+        ctx.owner,
+        OpenRequest::From {
+            context: ctx,
+            destination: Destination::Page(ctx.page),
+        },
+    );
+    true
+}
+
+pub(super) fn tick(world: World<'_>, now: u64) {
     let Some(host) = HOST.get() else { return };
     let Some(&kind) = KIND.get() else { return };
     let contexts: Vec<_> = ACTIVE
@@ -334,7 +661,7 @@ pub(super) fn tick(world: World<'_>) {
         })() else {
             continue;
         };
-        if !state.process(cap) {
+        if !state.process_at(cap, now) {
             continue;
         }
         let Some(after) = state.encode(&before) else {
@@ -415,8 +742,67 @@ mod tests {
         tank.slots[2] = bucket("minecraft:bucket", 16);
         tank.slots[1] = None;
         let before = tank.clone();
-        assert!(!tank.process(2000));
+        assert!(tank.process(2000));
+        assert_eq!(tank.amount, before.amount + 1000);
+        assert!(same_stack(&tank.slots[0], &bucket("minecraft:bucket", 1)));
+        assert_eq!(tank.slots[2], before.slots[2]);
+    }
+
+    #[test]
+    fn bottles_exchange_water_and_xp_without_mixing_or_partial_moves() {
+        let mut tank = Tank::default();
+        let xp = Container::ExperienceBottle.stack(1).unwrap();
+        let empty = Container::Bottle.stack(1).unwrap();
+        let water = Container::WaterBottle.stack(1).unwrap();
+        assert!(tank.cursor_exchange(&xp, 159).is_none());
+        assert_eq!(tank.amount, 0);
+        assert!(same_stack(
+            &tank.cursor_exchange(&xp, 1000),
+            &Some(empty.clone())
+        ));
+        assert_eq!(tank.fluid.as_deref(), Some(xp::FLUID));
+        assert_eq!(tank.amount, 160);
+        assert!(tank.cursor_exchange(&water, 1000).is_none());
+        assert!(same_stack(&tank.cursor_exchange(&empty, 1000), &Some(xp)));
+        assert_eq!(tank.amount, 0);
+        assert!(same_stack(
+            &tank.cursor_exchange(&water, 1000),
+            &Some(empty.clone())
+        ));
+        assert_eq!(tank.amount, 250);
+        assert!(same_stack(
+            &tank.cursor_exchange(&empty, 1000),
+            &Some(water)
+        ));
+    }
+
+    #[test]
+    fn automatic_cooldown_and_stacked_result_backpressure() {
+        let mut tank = Tank::default();
+        tank.slots[0] = Container::ExperienceBottle.stack(2);
+        assert!(tank.process_at(1000, 3));
+        assert!(!tank.process_at(1000, 22));
+        assert!(tank.process_at(1000, 23));
+        assert_eq!(tank.amount, 320);
+        tank.slots[0] = Container::ExperienceBottle.stack(2);
+        tank.slots[2] = Container::Bottle.stack(64);
+        let before = tank.clone();
+        assert!(!tank.process_at(1000, 43));
         assert_eq!(tank, before);
+    }
+
+    #[test]
+    fn config_scales_capacity_and_transfer_independently() {
+        let config = Config {
+            capacity_per_slot_row: 2000,
+            stack_multiplier_ratio: 0.5,
+            max_input_output: 100,
+            ..Config::default()
+        };
+        assert!(config.valid());
+        assert_eq!(config.scaled(3, 128, config.capacity_per_slot_row), 9000);
+        assert_eq!(config.scaled(3, 128, config.max_input_output), 450);
+        assert_eq!(config.scaled(10, u32::MAX, 20000), i32::MAX as u32);
     }
 
     #[test]
