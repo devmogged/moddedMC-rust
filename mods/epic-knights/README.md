@@ -68,6 +68,15 @@ coordinator owns packaging and live scenario execution.
   alternatives and variable rolls). The local resource preparation above
   remains required; no original loot JSON is committed. Coordinator must
   verify active datapacks and runtime loot.
+- Fresh zombies, skeletons, piglin brutes, zombified piglins and wither
+  skeletons receive release-default equipment pools after native equipment
+  generation. Loaded mobs are not rerolled. Defaults are hard-only, 50%
+  per-slot (half for shields), with the source 30% wither-skeleton override.
+  Optional `mob-equipment.json` in the mod data directory accepts
+  `equipMonsters`, `equipMonstersOnlyIfHard`, `equipChance`,
+  `overrideEquipment`, and `groups`. Each group specifies `mobs`,
+  optional `dimensions`, optional `chance`, and six `slots` lists (main
+  hand, feet, legs, chest, head, offhand). Restart to reload settings.
 
 Live verification is delegated to the coordinator via
 `tests/scenarios/w1-epic-knights.txt` and

@@ -3,6 +3,7 @@ mod bag;
 mod catalog;
 mod heraldry;
 mod loot;
+mod mob_equipment;
 
 use fastnbt::Value;
 use moddedmc_api::{
@@ -400,6 +401,7 @@ fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
 impl Mod for EpicKnights {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         bag::start()?;
+        mob_equipment::start()?;
         moddedmc_api::container_loot::require()?.require_tables()?;
         let _ = ITEMS.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
@@ -418,6 +420,7 @@ impl Mod for EpicKnights {
         Ok(())
     }
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        mob_equipment::register(reg)?;
         moddedmc_api::crafting::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .finish_recipes(
