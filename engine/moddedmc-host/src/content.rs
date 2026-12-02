@@ -4436,6 +4436,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     water_contact: entity_water_contact,
     on_item_loss: crate::entities::on_item_loss,
     player_activity: crate::entities::player_activity,
+    on_item_explosion_immunity: crate::entities::on_item_explosion_immunity,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {

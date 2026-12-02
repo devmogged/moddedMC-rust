@@ -200,6 +200,7 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 | Interface | Function | Contract |
 | --- | --- | --- |
 | `moddedmc:content` v1 | `add_block(reg, definition)` | Stage the block, its item, its block entity name and 1 to 1,024 ordered states. The first state is the default. States provide exact property strings, a vanilla physics template, optional collision and outline boxes in sixteenths, model resource locations, and a display orientation. |
+| `moddedmc:block_physics` v1 | `set(reg, block, hardness, blast_resistance, tool_required, sound_from)` | Override physical properties on an already staged custom block. Blast resistance must be finite and nonnegative; the native explosion calculator uses it together with fluid resistance. SDK: `block_physics::require()?.set(...)`. |
 | | `set_block_material(reg, block, material)` | Copy a vanilla block's hardness, blast resistance, place and step sounds, note instrument, tool requirement, and map color to a staged content block. Geometry and waterlogging come from its physical states. The definition can override hardness and set a named vanilla map color. Appended: check `Content::require_block_material()`. |
 | | `trigger_bred_animals(player, parent, partner, child)` | Evaluate breeding criteria with the two adult entity type IDs and an optional juvenile type (empty for egg-laying). Appended, offset 64; missing on older hosts. |
 | | `set_comparator_output(reg, selector, strength)` | Assign a fixed analog output (0 to 15) to an exact state of a block already staged by this mod. Zero is a readable signal. Unknown states and duplicate assignments are rejected. Appended: require with `Content::require_comparator_output()`. |
@@ -1700,6 +1701,12 @@ at startup when the corresponding group is mandatory.
   registry key, `despawn` or `void`. Returning true vetoes the native damage or
   removal before it occurs. Pickup, merging, explicit discard and unloading are
   unaffected. This is not a replacement for durable ownership transactions.
+- `EntitiesExtension::ItemExplosionImmunity` requires `on_item_explosion_immunity(Reg, ItemExplosionImmunityFn) -> i32`
+  (byte 624). A read-only callback receives the borrowed world and complete saved
+  dropped-stack NBT before an explosion affects that item entity. True skips both
+  damage and knockback; false leaves normal explosion behavior. Any registered
+  callback may veto, and a panic defaults to false. Mods can select individual
+  stacks by their components; ordinary item damage and pickup are unaffected.
 - `Entity::attribute_value(id)` reads the computed living attribute, including
   modifiers. Invalid IDs and nonliving entities return `None`.
 - `Entity::ticks_frozen()` and `Entity::set_ticks_frozen(ticks)` read and write

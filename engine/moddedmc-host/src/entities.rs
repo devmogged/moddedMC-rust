@@ -24,6 +24,7 @@ use crate::content::{entity, shared, world};
 
 static ITEM_DESTROYED: Mutex<Vec<abi::ItemDestroyedFn>> = Mutex::new(Vec::new());
 static ITEM_LOSS: Mutex<Vec<abi::ItemLossFn>> = Mutex::new(Vec::new());
+static ITEM_EXPLOSION_IMMUNITY: Mutex<Vec<abi::ItemExplosionImmunityFn>> = Mutex::new(Vec::new());
 
 pub unsafe extern "C" fn set_pitch(raw: abi::EntityRef, pitch: f32) -> bool {
     // SAFETY: entity is borrowed for the callback.
@@ -172,6 +173,49 @@ pub fn item_loss(
                 Str::new(cause.as_bytes()),
             )
         }
+    })
+}
+
+pub unsafe extern "C" fn on_item_explosion_immunity(
+    reg: abi::Reg,
+    callback: abi::ItemExplosionImmunityFn,
+) -> i32 {
+    // SAFETY: registration is borrowed during the mod's register call.
+    let staging = unsafe { crate::native::staging(reg) };
+    if staging.item_explosion_immunity.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    staging.item_explosion_immunity = Some(callback);
+    abi::code::OK
+}
+
+pub fn register_item_explosion_immunity(callback: Option<abi::ItemExplosionImmunityFn>) {
+    if let Some(callback) = callback {
+        ITEM_EXPLOSION_IMMUNITY
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(callback);
+    }
+}
+
+pub fn item_explosion_immunity(
+    world: &Arc<pumpkin_core::world::World>,
+    stack: &pumpkin_data::item_stack::ItemStack,
+) -> bool {
+    let callbacks = ITEM_EXPLOSION_IMMUNITY
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    if callbacks.is_empty() {
+        return false;
+    }
+    let Some(saved) = stack.to_nbt() else {
+        return false;
+    };
+    let bytes = Nbt::from(saved).write_canonical();
+    callbacks.into_iter().any(|callback| {
+        // SAFETY: world and saved stack bytes live through the callback.
+        unsafe { callback(Arc::as_ptr(world).cast(), Str::new(&bytes)) }
     })
 }
 
