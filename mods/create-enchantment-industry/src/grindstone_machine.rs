@@ -149,6 +149,9 @@ pub(crate) fn place(ctx: Placement<'_>) -> Option<u32> {
     if crate::printer::is_state(ctx.state) {
         return crate::printer::place(ctx);
     }
+    if crate::blaze_fuel::is_state(ctx.state) {
+        return crate::blaze_fuel::place(ctx);
+    }
     if axis(ctx.state).is_some_and(|kind| kind >= 3) {
         return c.state(&format!("{DRAIN}[{}]", FACINGS[drain_facing(ctx.yaw)]));
     }
@@ -243,6 +246,7 @@ static WORLDS: LazyLock<Mutex<HashMap<usize, HashMap<Pos, Loaded>>>> =
     LazyLock::new(Mutex::default);
 
 fn tick(world: World<'_>, _: u64, events: &[ContentEvent]) {
+    crate::blaze_fuel::tick(world, events);
     crate::experience_lantern::tick(world, events);
     crate::drain_processing::flush_drops(world);
     let Some(&kinetics) = KINETICS.get() else {

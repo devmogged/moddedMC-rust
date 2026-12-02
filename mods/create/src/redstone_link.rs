@@ -577,7 +577,7 @@ fn neighbor_changed(
 
 /// `RedstoneLinkBlockEntity.tick` and the frequency displays.
 pub(crate) fn tick(world: World<'_>, states: &StateIds, links: &mut HashMap<Pos, Link>) {
-    crate::linked_controller::validate_lecterns(world);
+    crate::linked_controller::validate_sessions(world);
     let expired = crate::linked_controller::with_inputs(world, |inputs| inputs.tick());
     for entry in expired {
         update_network(world, links, entry.position, &entry.key);

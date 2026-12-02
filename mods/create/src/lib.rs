@@ -99,6 +99,7 @@ mod addon_polishing;
 pub mod fluids;
 mod gantry;
 mod glue;
+mod goggles;
 mod hand_crank;
 mod harvester;
 mod kinetics;
@@ -514,6 +515,7 @@ impl Mod for Create {
         chassis::register(*content, registry)?;
         sticker::register(*content, registry)?;
         glue::register(registry)?;
+        goggles::register(registry)?;
         seat::register(*content, registry)?;
         drill::register(*content, registry)?;
         harvester::register(*content, registry)?;
@@ -2195,6 +2197,7 @@ impl Level for WorldLevel<'_> {
 
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     let Some(states) = states() else { return };
+    linked_controller::editor::tick(world);
     toolbox::tick(world);
     logistics_stock::tick(world, time, events);
     logistics_factory::tick(world, events);
@@ -2730,6 +2733,9 @@ fn extract_item(take: item_input::Take<'_>) -> Option<Vec<u8>> {
 }
 
 fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
+    if let Some(result) = logistics_chain::use_item(context) {
+        return result;
+    }
     if context.item == trains::observer::ID
         && let Some(&content) = CONTENT.get()
     {
