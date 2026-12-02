@@ -236,6 +236,13 @@ fn forget_course(id: i32) {
 /// The ambient callback is registered after the combat and wander goals.
 /// Advance the controller once, using the final waypoint they selected.
 pub fn hover(world: World<'_>, mob: Entity<'_>, view: EntityView) {
+    hover_movement(world, mob, view);
+    if Member::of(mob) == Some(Member::Whettled) {
+        whettled_combat_facing(world, mob, view);
+    }
+}
+
+fn hover_movement(world: World<'_>, mob: Entity<'_>, view: EntityView) {
     if let Some(mobs) = MOBS.get() {
         mobs.set_no_gravity(mob, true);
     }
@@ -280,8 +287,41 @@ pub fn hover(world: World<'_>, mob: Entity<'_>, view: EntityView) {
         waypoint.at
     };
     move_waypoint(world, mob, view, lookahead, waypoint.at, waypoint.speed);
+}
+
+fn whettled_combat_facing(world: World<'_>, mob: Entity<'_>, view: EntityView) {
     if let Some(Action::Charge(_, Some(charge))) = with_fight(mob.id(), |f| f.action) {
         mob.change(&charge.facing());
+        return;
+    }
+    let Some(ai) = MOB_AI.get() else {
+        return;
+    };
+    let Some(target) = ai.target(mob).and_then(|id| victim(world, mob, id)) else {
+        return;
+    };
+    ai.look_at(mob, target.center);
+    mob.change(&whettled_target_facing(view, target.view.position));
+}
+
+/// Whettled.lockCombatFacing and its CombatBodyFacingLock turn speed.
+fn whettled_target_facing(view: EntityView, target: [f64; 3]) -> EntityChange {
+    let [dx, _, dz] = offset(target, view.position);
+    let (yaw, head_yaw) = if dx * dx + dz * dz > 1.0e-4 {
+        let target_yaw = dz.atan2(dx).to_degrees() as f32 - 90.0;
+        (
+            turn_toward(view.yaw, target_yaw, 14.0),
+            turn_toward(view.head_yaw, target_yaw, 24.0),
+        )
+    } else {
+        (view.yaw, view.head_yaw)
+    };
+    EntityChange {
+        mask: SET_YAW | SET_HEAD_YAW | SET_BODY_YAW,
+        yaw,
+        head_yaw,
+        body_yaw: turn_toward(view.body_yaw, yaw, 18.0),
+        ..EntityChange::default()
     }
 }
 
@@ -353,8 +393,13 @@ impl Member {
     }
 
     fn melee_clip_ticks(self, interval: u64) -> u64 {
-        // Both Latcher bite clips last 0.375 seconds (7.5 world ticks).
-        if self == Self::Latcher { 8 } else { interval }
+        match self {
+            // Both Latcher bite clips last 0.375 seconds (7.5 world ticks).
+            Self::Latcher => 8,
+            // The released claw clip lasts 0.75 seconds.
+            Self::Whettled => 15,
+            Self::Winged => interval,
+        }
     }
 }
 
@@ -621,6 +666,12 @@ const CHARGE_TRAVEL_TICKS: u64 = 24;
 const DIVE_TRACK_TICKS: u64 = 8;
 const DIVE_CURVE_TICKS: u64 = 21;
 
+// Winged's one-shot movement clips have their own world-tick lengths
+// (0.5 and 1 second), independent of the goal's attack sequence.
+fn winged_attack_clip_ticks(swoop: bool) -> u64 {
+    if swoop { 20 } else { 10 }
+}
+
 fn dive_curve_frame(elapsed: u64) -> Option<f64> {
     (DIVE_TRACK_TICKS..DIVE_TRACK_TICKS + DIVE_CURVE_TICKS)
         .contains(&elapsed)
@@ -688,6 +739,7 @@ struct Fight {
     retreat_requested: bool,
     action: Option<Action>,
     swoop_hit: bool,
+    winged_attack_direction: [f64; 3],
     melee_started: Option<u64>,
     attack_window: bool,
     charge_cooldown: u64,
@@ -862,6 +914,16 @@ fn dive_unit(v: [f64; 3]) -> [f64; 3] {
         [0.0; 3]
     } else {
         unit(v)
+    }
+}
+
+// WingedDiveBombGoal keeps its previous attackDirection when the desired
+// velocity is too small to issue a new waypoint.
+fn dive_attack_direction(previous: [f64; 3], velocity: [f64; 3]) -> [f64; 3] {
+    if length_squared(velocity) < 1.0e-4 {
+        previous
+    } else {
+        unit(velocity)
     }
 }
 
@@ -1319,18 +1381,19 @@ pub fn melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             Member::Winged => ("attack", None),
             Member::Whettled => ("clawattack", Some("saintsdragons:whettled_strike")),
         };
-        start_clip(
-            world,
-            mob,
-            &mut f,
-            clip,
-            real_now + member.melee_clip_ticks(interval),
-            sound,
-        );
+        let clip_ticks = if member == Member::Winged {
+            winged_attack_clip_ticks(false)
+        } else {
+            member.melee_clip_ticks(interval)
+        };
+        start_clip(world, mob, &mut f, clip, real_now + clip_ticks, sound);
     }
     restore_fight(mob.id(), f);
     false
 }
+
+// The released horn clip is 0.7292 seconds (rounded up to a whole server tick).
+const WHETTLED_HORN_CLIP_TICKS: u64 = 15;
 
 /// LatcherPursuitGoal and DraconianSwarmCombatMovementGoal.
 pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
@@ -1527,6 +1590,9 @@ pub fn swoop(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 f.attack_window = false;
                 f.action = action;
                 f.swoop_hit = false;
+                if member == Member::Winged {
+                    f.winged_attack_direction = [0.0; 3];
+                }
             });
             if member == Member::Whettled {
                 move_direct(world, mob, view, view.position, 0.0);
@@ -1639,7 +1705,7 @@ fn tick_swoop(
                     mob,
                     f,
                     "movehornattack",
-                    tick_count() + 24,
+                    tick_count() + WHETTLED_HORN_CLIP_TICKS,
                     Some("saintsdragons:whettled_strike2"),
                 );
             }
@@ -1694,7 +1760,14 @@ fn tick_swoop(
                 // executor and the entity's velocity before steering the arc.
                 move_direct(world, mob, view, view.position, 0.0);
                 view.motion = [0.0; 3];
-                start_clip(world, mob, f, "attack2", tick_count() + 21, None);
+                start_clip(
+                    world,
+                    mob,
+                    f,
+                    "attack2",
+                    tick_count() + winged_attack_clip_ticks(true),
+                    None,
+                );
                 dive_unit(approach)
             };
             if frame < 0.55 && length_squared(horizontal) > 0.0001 {
@@ -1728,12 +1801,13 @@ fn tick_swoop(
             }
             let velocity = add(direction.map(|v| v * forward), [0.0, vertical, 0.0]);
             let speed = length_squared(velocity).sqrt();
+            f.winged_attack_direction = dive_attack_direction(f.winged_attack_direction, velocity);
             if speed >= 0.01 {
                 move_direct(
                     world,
                     mob,
                     view,
-                    add(view.position, unit(velocity).map(|v| v * 8.0)),
+                    add(view.position, f.winged_attack_direction.map(|v| v * 8.0)),
                     speed,
                 );
             }
@@ -1752,7 +1826,7 @@ fn tick_swoop(
                     )
                 });
             if let Some(v) = hit {
-                impulse(world, v, unit(velocity), 0.25, 0.9, 0.12);
+                impulse(world, v, f.winged_attack_direction, 0.25, 0.9, 0.12);
                 f.swoop_hit = true;
             }
         }
@@ -2069,6 +2143,19 @@ mod tests {
     }
 
     #[test]
+    fn winged_one_shot_clips_expire_at_the_asset_lengths() {
+        let id = i32::MIN + 20;
+        for (name, swoop, expected_ticks) in [("attack", false, 10), ("attack2", true, 20)] {
+            with_fight(id, |fight| {
+                fight.clip = Some((name, 100 + winged_attack_clip_ticks(swoop)));
+            });
+            assert_eq!(clip(id, 100 + expected_ticks - 1), Some(name));
+            assert_eq!(clip(id, 100 + expected_ticks), None);
+        }
+        forget(id);
+    }
+
+    #[test]
     fn winged_pull_hits_survive_reload_and_clamp_like_java() {
         let mut hits = PullHits::default();
         hits.record();
@@ -2179,6 +2266,21 @@ mod tests {
     }
 
     #[test]
+    fn winged_dive_hit_retains_last_direction_without_a_new_waypoint() {
+        let initial = [0.0; 3];
+        let stationary = [0.0; 3];
+        assert_eq!(dive_attack_direction(initial, stationary), initial);
+        let direction = dive_attack_direction(initial, [3.0, 4.0, 0.0]);
+        for (actual, expected) in direction.into_iter().zip([0.6, 0.8, 0.0]) {
+            assert!((actual - expected).abs() < 1.0e-9);
+        }
+        let retained = dive_attack_direction(direction, [0.001, 0.0, 0.0]);
+        for (actual, expected) in retained.into_iter().zip(direction) {
+            assert!((actual - expected).abs() < 1.0e-9);
+        }
+    }
+
+    #[test]
     fn dive_alignment_falls_back_to_look_in_each_phase() {
         let view = EntityView {
             yaw: 90.0,
@@ -2271,6 +2373,36 @@ mod tests {
         assert!(!Member::Latcher.in_reach(2.425_f64.powi(2), 1.0, 0.6));
         assert_eq!(Member::Winged.melee(), (1.75, 5, 16, 1.5));
         assert_eq!(Member::Whettled.melee(), (2.5, 5, 18, 4.0));
+    }
+
+    #[test]
+    fn whettled_attack_clips_end_before_attack_intervals() {
+        let (_, _, interval, _) = Member::Whettled.melee();
+        assert_eq!(interval, 18);
+        assert_eq!(Member::Whettled.melee_clip_ticks(interval), 15);
+        assert_eq!(WHETTLED_HORN_CLIP_TICKS, 15);
+        assert_eq!(Member::Winged.melee_clip_ticks(16), 16);
+    }
+
+    #[test]
+    fn whettled_faces_target_during_retreat_and_wraps_turns() {
+        let view = EntityView {
+            yaw: 170.0,
+            head_yaw: 160.0,
+            body_yaw: 140.0,
+            motion: [0.0, 0.0, 1.0],
+            ..EntityView::default()
+        };
+        let facing = whettled_target_facing(view, [0.0, 0.0, -5.0]);
+        assert!((facing.yaw - 180.0).abs() < 1e-5);
+        assert!((facing.head_yaw - 180.0).abs() < 1e-5);
+        assert!((facing.body_yaw - 158.0).abs() < 1e-5);
+        let facing = whettled_target_facing(view, [5.0, 0.0, 0.0]);
+        assert!((facing.yaw - 184.0).abs() < 1e-5);
+        assert!((facing.head_yaw - 184.0).abs() < 1e-5);
+        let facing = whettled_target_facing(view, [0.0, 5.0, 0.0]);
+        assert!((facing.yaw - view.yaw).abs() < 1e-5);
+        assert!((facing.head_yaw - view.head_yaw).abs() < 1e-5);
     }
 
     #[test]
