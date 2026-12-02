@@ -1,5 +1,6 @@
 //! Alex's Mobs 1.22.9: savanna and desert species.
 mod alligator_snapping_turtle;
+mod bald_eagle;
 pub mod config;
 mod crocodile;
 mod crow;
@@ -573,6 +574,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if !config::spawn_allowed(check.kind) {
         return false;
     }
+    if check.kind == bald_eagle::KIND {
+        return bald_eagle::spawn_rule(world, check);
+    }
     if check.kind == dropbear::KIND {
         return dropbear::spawn_rule(world, check);
     }
@@ -638,6 +642,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
     let kind = mobs::require().ok().and_then(|m| m.kind(mob));
     match kind {
         Some(dropbear::KIND) => dropbear::hurt_allowed(damage),
+        Some(bald_eagle::KIND) => bald_eagle::hurt_allowed(damage),
         Some(stradpole::KIND) => stradpole::hurt_allowed(damage),
         Some(straddler::KIND) => straddler::hurt_allowed(world, mob, damage),
         Some(warped_mosco::KIND) => warped_mosco::hurt_allowed(damage),
@@ -738,6 +743,7 @@ impl Mod for AlexsMobs {
         mungus::require()?;
         soul_vulture::require()?;
         dropbear::require()?;
+        bald_eagle::require()?;
         Ok(())
     }
 
@@ -821,6 +827,7 @@ impl Mod for AlexsMobs {
         mungus::register(reg)?;
         soul_vulture::register(reg)?;
         dropbear::register(reg)?;
+        bald_eagle::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
         pack6_food::register(reg)?;
