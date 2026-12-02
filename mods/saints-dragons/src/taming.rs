@@ -1519,7 +1519,7 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
             },
         ) {
             if kind == "saintsdragons:ignivorus"
-                && crate::rider_flight::visual_clip(mob.id(), tick_count()) == Some("takeoff")
+                && crate::rider_flight::airborne(mob.id(), tick_count())
             {
                 crate::combat_ignivorus::enforce_primary_melee_for_flight(mob);
             }

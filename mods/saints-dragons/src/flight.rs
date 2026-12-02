@@ -182,8 +182,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Some(ai), Some(mobs), Some(view)) = (MOB_AI.get(), MOBS.get(), mob.view()) else {
         return false;
     };
-    if mobs.kind(mob) == Some("saintsdragons:ignivorus")
-        && crate::combat_ignivorus::wet(world, mob)
+    if mobs.kind(mob) == Some("saintsdragons:ignivorus") && crate::combat_ignivorus::wet(world, mob)
     {
         let was_flying = FLIGHTS
             .lock()

@@ -2579,8 +2579,8 @@ fn rider_ability_blocked(s: &State, a: Attack) -> bool {
 
 fn mounted_melee(phase_two: bool, secondary: bool, flying: bool) -> Attack {
     match (phase_two, secondary, flying) {
-        (true, _, true) | (false, false, _) => Attack::Bite,
-        (false, true, _) => Attack::Slam,
+        (_, _, true) | (false, false, false) => Attack::Bite,
+        (false, true, false) => Attack::Slam,
         (true, false, false) => Attack::Wing,
         (true, true, false) => Attack::Stomp,
     }
@@ -2707,14 +2707,21 @@ pub(crate) fn wet(world: World<'_>, mob: Entity<'_>) -> bool {
         mob.view().is_some_and(|v| {
             matches!(
                 world.fluid_id(crate::flight::cell(v.position)).as_deref(),
-                Some("minecraft:water" | "minecraft:flowing_water" | "minecraft:lava" | "minecraft:flowing_lava")
+                Some(
+                    "minecraft:water"
+                        | "minecraft:flowing_water"
+                        | "minecraft:lava"
+                        | "minecraft:flowing_lava"
+                )
             )
         })
     })
 }
 
 fn wet_contact(contact: Option<(bool, bool, bool)>, fallback: impl FnOnce() -> bool) -> bool {
-    contact.map_or_else(fallback, |(water, submerged, lava)| water || submerged || lava)
+    contact.map_or_else(fallback, |(water, submerged, lava)| {
+        water || submerged || lava
+    })
 }
 
 #[test]
@@ -2893,7 +2900,11 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
             sound(world, v.position, "flex");
         }
         "moddedmc:mounted_attack" if pressed => {
-            let a = mounted_melee(s.phase_two, s.melee_mode, !v.on_ground);
+            let a = mounted_melee(
+                s.phase_two,
+                s.melee_mode,
+                crate::rider_flight::airborne(mob.id(), tick_count()),
+            );
             begin_rider(world, mob, &mut s, a);
         }
         "moddedmc:double_tap/back"
@@ -3600,10 +3611,15 @@ mod tests {
     #[test]
     fn rider_melee_binding_matches_phase_and_flight() {
         assert_eq!(mounted_melee(false, false, false), Attack::Bite);
-        assert_eq!(mounted_melee(false, true, true), Attack::Slam);
+        assert_eq!(mounted_melee(false, true, false), Attack::Slam);
         assert_eq!(mounted_melee(true, false, false), Attack::Wing);
         assert_eq!(mounted_melee(true, true, false), Attack::Stomp);
         assert_eq!(mounted_melee(true, true, true), Attack::Bite);
+    }
+
+    #[test]
+    fn ignivorus_flight_uses_primary_melee_even_with_stale_mode() {
+        assert_eq!(mounted_melee(false, true, true), Attack::Bite);
     }
 
     #[test]
