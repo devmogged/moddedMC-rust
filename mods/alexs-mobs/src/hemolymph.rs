@@ -45,22 +45,32 @@ fn add(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     std::array::from_fn(|i| a[i] + b[i])
 }
 
-fn drag(motion: [f64; 3]) -> [f64; 3] {
+pub(super) fn drag(motion: [f64; 3]) -> [f64; 3] {
     let mut next = motion.map(|v| v * f64::from(0.99_f32));
     next[1] -= f64::from(0.02_f32);
     next
 }
 
+#[cfg(test)]
 fn bounds(at: [f64; 3]) -> ([f64; 3], [f64; 3]) {
-    let half = f64::from(SIZE) / 2.;
+    sized_bounds(at, SIZE)
+}
+
+fn sized_bounds(at: [f64; 3], size: f32) -> ([f64; 3], [f64; 3]) {
+    let half = f64::from(size) / 2.;
     (
         [at[0] - half, at[1], at[2] - half],
-        [at[0] + half, at[1] + f64::from(SIZE), at[2] + half],
+        [at[0] + half, at[1] + f64::from(size), at[2] + half],
     )
 }
 
+#[cfg(test)]
 fn cells(at: [f64; 3]) -> Vec<Pos> {
-    let (min, max) = bounds(at);
+    sized_cells(at, SIZE)
+}
+
+fn sized_cells(at: [f64; 3], size: f32) -> Vec<Pos> {
+    let (min, max) = sized_bounds(at, size);
     let min = min.map(|v| v.floor() as i32);
     let max = max.map(|v| (v - 1e-7).floor() as i32);
     let mut cells = Vec::new();
@@ -82,10 +92,14 @@ fn air(id: &str) -> bool {
 }
 
 pub(super) fn can_continue(world: World<'_>, at: [f64; 3]) -> bool {
+    can_continue_sized(world, at, SIZE)
+}
+
+pub(super) fn can_continue_sized(world: World<'_>, at: [f64; 3], size: f32) -> bool {
     let Ok(content) = content::require() else {
         return false;
     };
-    let cells = cells(at);
+    let cells = sized_cells(at, size);
     let mut states = vec![0; cells.len()];
     if !world.read(&cells, &mut states) {
         return false;
@@ -152,6 +166,18 @@ pub(super) fn impact(
     left_owner: &mut bool,
     owner: Option<i32>,
 ) -> Option<(Option<i32>, bool)> {
+    impact_sized(world, actor, at, motion, left_owner, owner, SIZE)
+}
+
+pub(super) fn impact_sized(
+    world: World<'_>,
+    actor: Entity<'_>,
+    at: [f64; 3],
+    motion: [f64; 3],
+    left_owner: &mut bool,
+    owner: Option<i32>,
+    size: f32,
+) -> Option<(Option<i32>, bool)> {
     let (Ok(es), Ok(m)) = (entities::require(), mobs::require()) else {
         return None;
     };
@@ -166,7 +192,7 @@ pub(super) fn impact(
             .min_by(f64::total_cmp)
             .unwrap_or(1.)
     });
-    let (min, max) = bounds(at);
+    let (min, max) = sized_bounds(at, size);
     let min = std::array::from_fn(|i| min[i] + motion[i].min(0.) - 1.);
     let max = std::array::from_fn(|i| max[i] + motion[i].max(0.) + 1.);
     let root = owner.map(|id| root_vehicle(world, id));

@@ -36,6 +36,7 @@ mod grizzly;
 mod gust;
 mod guster;
 mod hemolymph;
+mod ice_shard;
 mod insects;
 mod jerboa;
 mod laviathan;
