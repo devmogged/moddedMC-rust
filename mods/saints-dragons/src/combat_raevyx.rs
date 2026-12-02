@@ -103,6 +103,7 @@ struct State {
     beam_blocked: i32,
     beam_retreat: i32,
     beam_retreat_used: bool,
+    ai_dodge_cooldown: i32,
     beam_firing: i32,
     beam_aerial: bool,
     beam_air_pacing: bool,
@@ -182,6 +183,7 @@ impl Default for State {
             beam_blocked: 0,
             beam_retreat: 0,
             beam_retreat_used: false,
+            ai_dodge_cooldown: 0,
             beam_firing: 0,
             beam_aerial: false,
             beam_air_pacing: false,
@@ -283,9 +285,9 @@ impl State {
             self.record_beam_followup();
         } else if self.rider.is_none()
             && self.active.is_none()
-            && movement.zip(toward).is_some_and(|(m, t)| {
-                flight::length_squared(m) > 0.0025 && dot(m, t) > 0.0
-            })
+            && movement
+                .zip(toward)
+                .is_some_and(|(m, t)| flight::length_squared(m) > 0.0025 && dot(m, t) > 0.0)
         {
             self.beam_pursuit_ticks += 1;
             if self.beam_pursuit_ticks >= 60 {
@@ -1635,7 +1637,10 @@ fn tick_attack(
                         target.position[2] - view.position[2],
                     ]);
                     let back = horizontal.map(|v| -0.6 * v);
-                    let blocked = !retreat_clear(world, mob, back, 10);
+                    let blocked = air::rider_dodging(mob)
+                        || mob.vehicle().is_some()
+                        || !MOBS.get().is_some_and(|m| m.passengers(mob).is_empty())
+                        || !retreat_clear(world, mob, back, 10);
                     if state.beam_retreat_used || dot(horizontal, toward) < 0.5 || blocked {
                         learning::finish(
                             mob,
@@ -1653,6 +1658,7 @@ fn tick_attack(
                     }
                     state.beam_retreat_used = true;
                     state.beam_retreat = 11;
+                    state.ai_dodge_cooldown = state.ai_dodge_cooldown.max(30);
                     turn(mob, state.direction, Some(back));
                 }
             }
@@ -2287,31 +2293,83 @@ fn shot_grace(state: &mut State, aligned: bool, blocked: bool, aerial: bool) -> 
 /// Raevyx.canRetreatWithAiBeam: test the body and all four feet for the entire retreat.
 fn retreat_clear(world: World<'_>, mob: Entity<'_>, step: [f64; 3], ticks: i32) -> bool {
     let Some(body) = mob.body() else { return false };
-    (1..=ticks * 2).all(|n| {
-        let shift = step.map(|v| v * f64::from(n) * 0.5);
+    if ticks <= 0 {
+        return false;
+    }
+    let displacement = step.map(|v| v * f64::from(ticks));
+    let steps = (flight::length_squared(displacement).sqrt() / 0.5)
+        .ceil()
+        .max(1.0) as i32;
+    (1..=steps).all(|n| {
+        let shift = displacement.map(|v| v * f64::from(n) / f64::from(steps));
         if !mob.can_move_by(shift) {
+            return false;
+        }
+        let min = flight::add(body.min, shift);
+        let max = flight::add(body.max, shift);
+        if !retreat_cells(min, max).all(|pos| {
+            world
+                .fluid_id(pos)
+                .is_some_and(|id| id == "minecraft:empty")
+        }) {
             return false;
         }
         [body.min[0] + 0.2, body.max[0] - 0.2].into_iter().all(|x| {
             [body.min[2] + 0.2, body.max[2] - 0.2].into_iter().all(|z| {
-                let foot = [x + shift[0], body.min[1] - 0.15, z + shift[2]];
-                let cell = flight::cell(foot);
-                let local = foot.map(|v| v - v.floor());
-                world
-                    .fluid_id(cell)
-                    .is_some_and(|id| id == "minecraft:empty")
-                    && world.collision_shape(cell).is_some_and(|boxes| {
-                        boxes.iter().any(|b| {
-                            local[0] >= b.min[0]
-                                && local[0] <= b.max[0]
-                                && local[2] >= b.min[2]
-                                && local[2] <= b.max[2]
-                                && b.max[1] >= local[1] - 0.15
-                        })
-                    })
+                let min = [x + shift[0] - 0.1, min[1] - 0.3, z + shift[2] - 0.1];
+                let max = [
+                    x + shift[0] + 0.1,
+                    max[1].min(body.min[1] + shift[1] + 0.01),
+                    z + shift[2] + 0.1,
+                ];
+                let mut support = false;
+                for pos in retreat_cells(min, max) {
+                    if !world
+                        .fluid_id(pos)
+                        .is_some_and(|id| id == "minecraft:empty")
+                    {
+                        return false;
+                    }
+                    let Some(boxes) = world.collision_shape(pos) else {
+                        return false;
+                    };
+                    let origin = [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)];
+                    support |= boxes.iter().any(|b| {
+                        retreat_overlap(
+                            min,
+                            max,
+                            flight::add(b.min, origin),
+                            flight::add(b.max, origin),
+                        )
+                    });
+                }
+                support
             })
         })
     })
+}
+
+fn retreat_cells(min: [f64; 3], max: [f64; 3]) -> impl Iterator<Item = moddedmc_api::Pos> {
+    let min = flight::cell(min);
+    let max = flight::cell(max.map(|v| v - 1e-9));
+    (min.x..=max.x).flat_map(move |x| {
+        (min.y..=max.y)
+            .flat_map(move |y| (min.z..=max.z).map(move |z| moddedmc_api::Pos { x, y, z }))
+    })
+}
+
+fn retreat_overlap(min: [f64; 3], max: [f64; 3], other_min: [f64; 3], other_max: [f64; 3]) -> bool {
+    (0..3).all(|i| min[i] < other_max[i] && max[i] > other_min[i])
+}
+
+#[test]
+fn retreat_foot_accepts_partial_overlap_but_not_a_gap() {
+    let min = [0.95, 0.7, 0.4];
+    let max = [1.15, 1.01, 0.6];
+    assert!(retreat_overlap(min, max, [0.0; 3], [1.0; 3]));
+    assert!(!retreat_overlap(min, max, [0.0; 3], [0.94, 1.0, 1.0]));
+    assert!(!retreat_overlap(min, max, [0.0; 3], [1.0, 0.69, 1.0]));
+    assert_eq!(retreat_cells(min, max).count(), 4);
 }
 
 fn clipped_beam(world: World<'_>, mob: Entity<'_>, from: [f64; 3], dir: [f64; 3]) -> [f64; 3] {
@@ -2962,6 +3020,7 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
     state.recent_damage = (state.recent_damage - 1).max(0);
     state.mobility_lock = (state.mobility_lock - 1).max(0);
     state.beam_lock = (state.beam_lock - 1).max(0);
+    state.ai_dodge_cooldown = (state.ai_dodge_cooldown - 1).max(0);
     state.mobility = (state.mobility + 0.025).min(1.0);
     if state.active != Some(Attack::Beam) || state.age < 20 {
         state.energy = (state.energy
@@ -3069,7 +3128,8 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
         .map(|p| flight::offset(view.position, p));
     state.dive_sample_tick = now;
     if state.beam_needs_followup {
-        let toward = MOB_AI.get()
+        let toward = MOB_AI
+            .get()
             .and_then(|ai| ai.target(mob))
             .and_then(|id| target_view(world, mob, id))
             .map(|target| flight::offset(target.position, view.position));
@@ -3132,6 +3192,7 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
     state.dive_rider = rider;
     let clip = dodge_clip
         .or(storm_clip)
+        .or_else(|| (state.beam_retreat > 0).then_some("dash_backward"))
         .or_else(|| {
             state.active.map(|attack| {
                 if attack == Attack::Dash && !state.dash_left {
@@ -3175,6 +3236,7 @@ pub fn reactive_air_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> boo
         || mob.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
         || matches!(state.active, Some(Attack::Rend | Attack::Dash))
         || state.storm_age.is_some()
+        || state.ai_dodge_cooldown > 0
         || (!taming::is_tamed(mob)
             && mob
                 .data("saintsdragons:taming_stun")
