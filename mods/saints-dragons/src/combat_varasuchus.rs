@@ -282,6 +282,75 @@ struct State {
     right_dash: bool,
     swim_visual: SwimVisual,
     swimming: bool,
+    sitting: SitTransition,
+}
+
+#[derive(Clone, Copy, Default)]
+struct SitTransition {
+    progress: u8,
+    transition: Option<(&'static str, u8)>,
+}
+
+impl SitTransition {
+    fn tick(&mut self, ordered: bool, wet: bool, mounted: bool) {
+        if wet || mounted {
+            *self = Self::default();
+            return;
+        }
+        if let Some((clip, remaining)) = self.transition {
+            self.transition = (remaining > 1).then(|| (clip, remaining - 1));
+        }
+        if ordered {
+            if (self.progress == 0 || self.transition.is_some_and(|(c, _)| c == "sit_up"))
+                && !self.transition.is_some_and(|(c, _)| c == "sit_down")
+            {
+                self.transition = Some(("sit_down", 22));
+            }
+            self.progress = (self.progress + 1).min(22);
+        } else if self.progress > 0 {
+            if (self.progress == 22 || self.transition.is_some_and(|(c, _)| c == "sit_down"))
+                && !self.transition.is_some_and(|(c, _)| c == "sit_up")
+            {
+                self.transition = Some(("sit_up", 22));
+            }
+            self.progress -= 1;
+        }
+    }
+
+    fn clip(self) -> Option<&'static str> {
+        self.transition.map(|(clip, _)| clip).or((self.progress > 0).then_some("sit"))
+    }
+}
+
+pub(crate) fn sit_clip(mob: Entity<'_>) -> Option<&'static str> {
+    snapshot(mob).sitting.clip()
+}
+
+pub(crate) fn sitting_transition(mob: Entity<'_>) -> bool {
+    snapshot(mob).sitting.transition.is_some()
+}
+
+#[test]
+fn varasuchus_sit_transitions_clear_on_water_or_mount() {
+    let mut sit = SitTransition::default();
+    for _ in 0..22 {
+        sit.tick(true, false, false);
+        assert_eq!(sit.clip(), Some("sit_down"));
+    }
+    sit.tick(true, false, false);
+    assert_eq!(sit.clip(), Some("sit"));
+    for _ in 0..22 {
+        sit.tick(false, false, false);
+        assert_eq!(sit.clip(), Some("sit_up"));
+    }
+    sit.tick(false, false, false);
+    assert_eq!(sit.clip(), None);
+    for (wet, mounted) in [(true, false), (false, true)] {
+        sit.tick(true, false, false);
+        sit.tick(true, wet, mounted);
+        assert_eq!(sit.clip(), None);
+        assert_eq!(sit.progress, 0);
+    }
 }
 
 #[derive(Clone, Copy, Default)]
@@ -2028,9 +2097,15 @@ pub fn ability_tick(world: World<'_>, mob: Entity<'_>) {
     }
     if let Some(view) = mob.view() {
         let in_water = wet(world, mob, view.position);
+        let mounted = MOBS.get().is_some_and(|mobs| !mobs.passengers(mob).is_empty());
+        if mounted && taming::order_name(mob) == "stay" {
+            taming::set_follow(mob);
+        }
+        let ordered = taming::order_name(mob) == "stay";
         let mut changed = false;
         state(mob, |s| {
             s.water_history.tick(in_water);
+            s.sitting.tick(ordered, in_water, mounted);
             changed = s.swim_transition(in_water, view.yaw);
         });
         if changed {
