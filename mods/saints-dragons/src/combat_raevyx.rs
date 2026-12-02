@@ -333,6 +333,14 @@ impl State {
         };
     }
 
+    fn clear_locked_movement(&mut self, flying: bool) {
+        self.accelerate = false;
+        if !flying {
+            self.ascend = false;
+            self.descend = false;
+        }
+    }
+
     fn save(&self, mob: Entity<'_>) {
         if let Ok(nbt) = fastnbt::to_bytes(self) {
             mob.set_data(DATA, &nbt);
@@ -3502,6 +3510,20 @@ pub(crate) fn on_load(mob: Entity<'_>) {
 }
 
 #[test]
+fn raevyx_locked_rider_clears_ground_movement_without_forcing_air_descent() {
+    let mut state = State {
+        accelerate: true,
+        ascend: true,
+        descend: true,
+        ..State::default()
+    };
+    state.clear_locked_movement(true);
+    assert!(!state.accelerate && state.ascend && state.descend);
+    state.clear_locked_movement(false);
+    assert!(!state.ascend && !state.descend);
+}
+
+#[test]
 fn raevyx_reload_preserves_cooldowns_and_energy_but_not_active_combat() {
     let mut state = State {
         active: Some(Attack::Beam),
@@ -3680,6 +3702,14 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
     }
     if let Some(id) = rider {
         let now = moddedmc_api::tick_count();
+        if matches!(state.active, Some(Attack::Rend | Attack::Dash))
+            || air::rider_dodging(mob)
+            || state.flex_ticks > 0
+            || storm_clip.is_some()
+            || crate::rider_flight::landing_locked(mob.id(), now)
+        {
+            state.clear_locked_movement(crate::rider_flight::airborne(mob.id(), now));
+        }
         if now.saturating_sub(state.movement_seen[0]) > 12 {
             state.ascend = false;
         }
