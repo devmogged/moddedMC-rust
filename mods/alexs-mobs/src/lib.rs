@@ -337,6 +337,9 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if frilled_shark::owns(key) {
+        return frilled_shark::goal(phase, key, world, mob);
+    }
     if tasmanian_devil::owns(key) {
         return tasmanian_devil::goal(phase, key, world, mob);
     }
@@ -1050,6 +1053,10 @@ mod tests {
             dropbear::MELEE,
             dropbear::WANDER,
             dropbear::TARGET,
+            frilled_shark::WATER,
+            frilled_shark::MELEE,
+            frilled_shark::BOTTOM,
+            frilled_shark::SWIM,
             mantis_shrimp::SIT,
             mantis_shrimp::FOLLOW,
             mantis_shrimp::MELEE,
