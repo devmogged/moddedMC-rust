@@ -301,6 +301,178 @@ struct Runtime {
     breath_end_until: u64,
     rider: RiderRuntime,
     water_preference: WaterPreference,
+    flight_visuals: FlightVisuals,
+}
+
+#[derive(Default)]
+struct FlightVisuals {
+    pitch: f64,
+    rider_pitch: f64,
+    vertical_smoothing: bool,
+    yaw: Option<f32>,
+    bank_yaw: f64,
+    bank: f64,
+}
+
+#[derive(Clone, Copy)]
+struct VisualRider {
+    raw: f64,
+    moving: bool,
+    up: bool,
+    down: bool,
+    key_pitch: bool,
+}
+
+impl FlightVisuals {
+    fn tick_pitch(
+        &mut self,
+        flying: bool,
+        landing: bool,
+        wet: bool,
+        velocity: [f64; 3],
+        rider: Option<VisualRider>,
+    ) {
+        if !flying && !landing && !wet {
+            self.pitch = 0.0;
+            self.rider_pitch = 0.0;
+            self.vertical_smoothing = false;
+            return;
+        }
+        let (target, slow) = if let Some(r) = rider {
+            let vertical = r.up != r.down;
+            let release = self.vertical_smoothing && !vertical && !r.key_pitch;
+            let slow = vertical || release;
+            let blend = if slow { 0.18 } else { 0.35 };
+            let mut target = 0.0;
+            if r.raw != 0.0 || r.key_pitch || r.moving || vertical || release {
+                self.rider_pitch = self.rider_pitch * (1.0 - blend) + r.raw * blend;
+                target = self
+                    .rider_pitch
+                    .clamp(-std::f64::consts::FRAC_PI_2, std::f64::consts::FRAC_PI_2);
+            } else {
+                self.rider_pitch = 0.0;
+                self.vertical_smoothing = false;
+            }
+            if landing {
+                target = 35_f64.to_radians();
+            }
+            (target, slow)
+        } else {
+            let horizontal = velocity[0].hypot(velocity[2]);
+            let mut target = if wet {
+                if horizontal > 0.05 {
+                    (-velocity[1]).atan2(horizontal)
+                } else {
+                    0.0
+                }
+            } else if length_squared(velocity) > 0.06 * 0.06 && velocity[1].abs() >= 0.06 {
+                let pitch = (-velocity[1]).atan2(horizontal.max(0.08));
+                if pitch.abs() < 4_f64.to_radians() {
+                    0.0
+                } else {
+                    pitch
+                }
+            } else {
+                0.0
+            };
+            if landing {
+                target = target.max(18_f64.to_radians());
+            }
+            (target, false)
+        };
+        self.pitch += (target - self.pitch) * if slow { 0.18 } else { 0.35 };
+        self.vertical_smoothing = rider.is_some_and(|r| {
+            r.up != r.down
+                || (self.vertical_smoothing
+                    && !r.up
+                    && !r.down
+                    && (self.pitch - target).abs() > 0.01)
+        });
+        if self.pitch.abs() < 0.001 {
+            self.pitch = 0.0;
+        }
+    }
+
+    fn tick_bank(&mut self, flying: bool, collided: bool, yaw: f32) {
+        let previous = self.yaw.replace(yaw).unwrap_or(yaw);
+        if !flying {
+            self.bank_yaw = 0.0;
+            self.bank = 0.0;
+        } else if collided {
+            self.bank_yaw *= 0.45;
+            self.bank *= 0.45;
+        } else {
+            let change = f64::from((yaw - previous + 180.0).rem_euclid(360.0) - 180.0);
+            self.bank_yaw = self.bank_yaw * 0.70 + change * 0.30;
+            self.bank += ((self.bank_yaw * 5.5).clamp(-90.0, 90.0) - self.bank) * 0.32;
+        }
+        if self.bank.abs() < 0.01 {
+            self.bank = 0.0;
+        }
+    }
+}
+
+pub(crate) fn visual_angles(world: World<'_>, mob: Entity<'_>, view: EntityView) -> (f64, f64) {
+    let Some(mobs) = MOBS.get() else {
+        return (0.0, 0.0);
+    };
+    let wet = mob.water_contact().map_or_else(
+        || medium(world, view) == Medium::Water,
+        |(wet, eyes, _)| wet || eyes,
+    );
+    let passenger = mobs.passengers(mob).first().copied().and_then(|id| {
+        ENTITIES
+            .get()?
+            .with_entity(world, id, |player| {
+                let v = player.view()?;
+                if v.kind & ENTITY_PLAYER == 0 {
+                    return None;
+                }
+                Some((
+                    v.pitch,
+                    player.body()?.input,
+                    mobs.player_input(player).unwrap_or_default(),
+                ))
+            })
+            .flatten()
+    });
+    let collided = mobs.movement_collided(mob).unwrap_or(false);
+    with_runtime(mob, |rt| {
+        let flying = if passenger.is_some() {
+            rt.rider.movement.aerial()
+        } else {
+            !view.on_ground && !wet
+        };
+        let landing = crate::flight::landing(mob.id()) == Some(true) || rt.air.is_landing();
+        let rider = passenger.map(|(pitch, input, keys)| {
+            let up = rt.rider.ascend || keys & PLAYER_INPUT_JUMP != 0;
+            let down = rt.rider.descend;
+            let key_pitch = rt.rider.key_pitch;
+            let raw = if key_pitch {
+                match (up, down) {
+                    (true, false) => -25.0,
+                    (false, true) => 25.0,
+                    _ => 0.0,
+                }
+            } else if flying {
+                crate::rider_flight::biased_pitch(f64::from(pitch), input[2], up, down)
+            } else {
+                f64::from(pitch)
+            };
+            VisualRider {
+                raw: raw.to_radians(),
+                moving: input[0].abs() > 0.01 || input[2].abs() > 0.01,
+                up,
+                down,
+                key_pitch,
+            }
+        });
+        rt.flight_visuals
+            .tick_pitch(flying, landing, wet, view.motion, rider);
+        rt.flight_visuals
+            .tick_bank(flying && !landing, collided, view.yaw);
+        (rt.flight_visuals.pitch, rt.flight_visuals.bank.to_radians())
+    })
 }
 
 #[derive(Default, Clone, Copy)]
@@ -358,6 +530,7 @@ struct Dash {
     direction: usize,
     start: u64,
     velocity: [f64; 3],
+    damage_applied: bool,
 }
 const DASH_CLIPS: [&str; 4] = [
     "dash_forward",
@@ -535,10 +708,11 @@ pub fn reactive_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> bool {
         .flatten();
     let tick = tick_count();
     let mut rt = with_runtime(mob, std::mem::take);
-    let controls_locked = rt.action.as_ref().is_some_and(|action| {
-        matches!(action.kind, Attack::Burrow | Attack::Ultimate)
-            || (action.kind == Attack::Roar && action.medium == Medium::Ground)
-    });
+    let controls_locked = rt.rider.movement.locked(tick)
+        || rt.action.as_ref().is_some_and(|action| {
+            matches!(action.kind, Attack::Burrow | Attack::Ultimate)
+                || (action.kind == Attack::Roar && action.medium == Medium::Ground)
+        });
     let evaded = if tick < rt.reactive_ready || rt.rider.dash.is_some() || controls_locked {
         false
     } else {
@@ -592,19 +766,15 @@ pub fn reactive_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> bool {
                 2 => (-90.0, SIDE_DODGE_DISTANCE / SIDE_DODGE_TICKS as f64),
                 _ => (90.0, SIDE_DODGE_DISTANCE / SIDE_DODGE_TICKS as f64),
             };
-            rt.rider.dash = Some(Dash {
-                direction: i,
-                start: tick,
-                velocity: look_dir(view.body_yaw + angle, 0.0).map(|x| x * speed),
-            });
+            begin_dash(
+                &mut rt.rider,
+                tick,
+                i,
+                look_dir(view.body_yaw + angle, 0.0).map(|x| x * speed),
+            );
             rt.rider.dash_ready = tick + DASH_COOLDOWN;
             rt.reactive_ready = tick + if i == 1 { 26 } else { 20 };
-            sound(
-                world,
-                mob,
-                if i == 1 { DASH_CLIPS[i] } else { "dodge" },
-                1.6,
-            );
+            dash_sound(world, mob, i);
             ai.stop(mob);
             if let Some(id) = attacker
                 && entities.with_entity(world, id, |e| enemy(world, mob, e)) == Some(true)
@@ -2408,6 +2578,51 @@ fn dash_direction(yaw: f32, direction: usize) -> [f64; 3] {
     look_dir(yaw + angle, 0.0)
 }
 
+fn dash_duration(direction: usize) -> u64 {
+    match direction {
+        0 => FORWARD_DASH_TICKS,
+        1 => BACK_DASH_TICKS + DASH_RECOVERY_TICKS,
+        _ => SIDE_DODGE_TICKS + DASH_RECOVERY_TICKS,
+    }
+}
+
+fn begin_dash(rider: &mut RiderRuntime, tick: u64, direction: usize, velocity: [f64; 3]) {
+    block_orb_takeoff(rider, tick, dash_duration(direction));
+    rider.dash = Some(Dash {
+        direction,
+        start: tick,
+        velocity,
+        damage_applied: false,
+    });
+}
+
+fn dash_sound(world: World<'_>, mob: Entity<'_>, direction: usize) {
+    if crate::eggs::is_juvenile(mob) {
+        return;
+    }
+    let event = if direction < 2 {
+        DASH_CLIPS[direction]
+    } else {
+        "dodge"
+    };
+    if cfg!(feature = "original-assets") {
+        if let Some(e) = EFFECTS.get() {
+            e.start_entity_audio(
+                world,
+                mob.id(),
+                &format!("saintsdragons:volitans_{event}"),
+                SOUND_NEUTRAL,
+                1.6,
+                1.0,
+                60,
+                false,
+            );
+        }
+    } else {
+        sound(world, mob, event, 1.6);
+    }
+}
+
 fn start_dash(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, v: EntityView, i: usize) {
     let tick = tick_count();
     if medium(world, v) != Medium::Ground
@@ -2439,22 +2654,14 @@ fn start_dash(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, v: EntityView
         ),
         _ => SIDE_DODGE_DISTANCE / SIDE_DODGE_TICKS as f64,
     };
-    rt.rider.dash = Some(Dash {
-        direction: i,
-        start: tick,
-        velocity: dash_direction(if i == 1 { v.body_yaw } else { v.yaw }, i).map(|x| x * speed),
-    });
-    rt.rider.dash_ready = tick + DASH_COOLDOWN;
-    block_orb_takeoff(
+    begin_dash(
         &mut rt.rider,
         tick,
-        match i {
-            0 => FORWARD_DASH_TICKS,
-            1 => BACK_DASH_TICKS + DASH_RECOVERY_TICKS,
-            _ => SIDE_DODGE_TICKS + DASH_RECOVERY_TICKS,
-        },
+        i,
+        dash_direction(v.yaw, i).map(|x| x * speed),
     );
-    sound(world, mob, if i < 2 { DASH_CLIPS[i] } else { "dodge" }, 1.6);
+    rt.rider.dash_ready = tick + DASH_COOLDOWN;
+    dash_sound(world, mob, i);
 }
 fn dash_vertical_motion(direction: usize, vertical: f64) -> f64 {
     vertical.min(0.0)
@@ -2477,20 +2684,23 @@ fn update_dash(
         return false;
     };
     let age = tick.saturating_sub(dash.start);
-    let duration = match dash.direction {
-        0 => FORWARD_DASH_TICKS,
-        1 => BACK_DASH_TICKS + DASH_RECOVERY_TICKS,
-        _ => SIDE_DODGE_TICKS + DASH_RECOVERY_TICKS,
-    };
+    let duration = dash_duration(dash.direction);
     if age >= duration {
         rt.rider.dash = None;
         return false;
     }
-    if let Some(yaw) = rider_yaw {
-        let speed = dash.velocity[0].hypot(dash.velocity[2]);
-        dash.velocity = dash_direction(yaw, dash.direction).map(|x| x * speed);
+    if let Some(rider_yaw) = rider_yaw {
+        let yaw = ridden::yaw(v.yaw, rider_yaw);
+        mob.change(&EntityChange {
+            mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
+            yaw,
+            body_yaw: yaw,
+            head_yaw: yaw,
+            ..Default::default()
+        });
+        dash.velocity = steer_dash(dash.velocity, yaw, dash.direction);
     }
-    if dash.direction == 0 && age == 14 && rider_yaw.is_some() {
+    if dash_damage_due(dash, age, rider_yaw.is_some()) {
         let width = mob.body().map_or(2.0, |b| b.max[0] - b.min[0]);
         let center = mob.body().map_or(v.position, |b| {
             std::array::from_fn(|i| (b.min[i] + b.max[i]) * 0.5)
@@ -2546,6 +2756,23 @@ fn update_dash(
         _ => DASH_RECOVERY_DRAG,
     };
     dash.velocity = dash.velocity.map(|x| x * drag);
+    true
+}
+
+fn steer_dash(velocity: [f64; 3], yaw: f32, direction: usize) -> [f64; 3] {
+    let speed = velocity[0].hypot(velocity[2]);
+    if speed < 1e-6 {
+        return velocity;
+    }
+    let [x, _, z] = dash_direction(yaw, direction);
+    [x * speed, velocity[1], z * speed]
+}
+
+fn dash_damage_due(dash: &mut Dash, age: u64, mounted: bool) -> bool {
+    if dash.direction != 0 || dash.damage_applied || age < 14 || !mounted {
+        return false;
+    }
+    dash.damage_applied = true;
     true
 }
 
@@ -3430,6 +3657,7 @@ mod tests {
             direction: 0,
             start: 100,
             velocity: [0.0; 3],
+            damage_applied: false,
         });
         assert!(binder_blocked(&rt, 100));
     }
@@ -3791,6 +4019,77 @@ mod tests {
             recovery_motion(1, [2.0, 0.0, 1.0], -0.5, true),
             [2.0, 0.0, 1.0]
         );
+    }
+
+    #[test]
+    fn reactive_dash_blocks_takeoff_through_recovery_and_replaces_old_state() {
+        let mut rider = RiderRuntime {
+            ascend: true,
+            descend: true,
+            ..Default::default()
+        };
+        begin_dash(&mut rider, 100, 1, [1.0, 0.0, 0.0]);
+        assert_eq!(rider.takeoff_block, 113);
+        assert!(!rider.ascend && !rider.descend);
+        begin_dash(&mut rider, 105, 2, [0.0, 0.0, 1.0]);
+        assert_eq!(rider.takeoff_block, 117);
+        assert_eq!(rider.dash.unwrap().direction, 2);
+    }
+
+    #[test]
+    fn forward_dash_damage_fires_once_even_if_damage_tick_was_missed() {
+        let mut rider = RiderRuntime::default();
+        begin_dash(&mut rider, 0, 0, [1.0, 0.0, 0.0]);
+        let dash = rider.dash.as_mut().unwrap();
+        assert!(!dash_damage_due(dash, 13, true));
+        assert!(!dash_damage_due(dash, 14, false));
+        assert!(dash_damage_due(dash, 15, true));
+        assert!(!dash_damage_due(dash, 16, true));
+    }
+
+    #[test]
+    fn dash_steering_preserves_vertical_component_and_horizontal_speed() {
+        let steered = steer_dash([3.0, 2.0, 4.0], 0.0, 1);
+        assert!(length_squared(offset(steered, [0.0, 2.0, -5.0])) < 1e-12);
+    }
+
+    #[test]
+    fn volitans_swim_pitch_and_vertical_release_use_custom_blends() {
+        let mut visuals = FlightVisuals::default();
+        visuals.tick_pitch(false, false, true, [1.0, -1.0, 0.0], None);
+        assert!((visuals.pitch - 45_f64.to_radians() * 0.35).abs() < 1e-9);
+        visuals.tick_pitch(false, false, false, [0.0; 3], None);
+        assert!(visuals.pitch.abs() < 1e-9);
+        let mut rider = VisualRider {
+            raw: -25_f64.to_radians(),
+            moving: false,
+            up: true,
+            down: false,
+            key_pitch: false,
+        };
+        visuals.tick_pitch(true, false, false, [0.0; 3], Some(rider));
+        assert!((visuals.pitch - rider.raw * 0.18 * 0.18).abs() < 1e-9);
+        let previous = visuals.pitch;
+        rider.up = false;
+        rider.raw = 0.0;
+        visuals.tick_pitch(true, false, false, [0.0; 3], Some(rider));
+        assert!(
+            (visuals.pitch - (previous + (-25_f64.to_radians() * 0.18 * 0.82 - previous) * 0.18))
+                .abs()
+                < 1e-9
+        );
+    }
+
+    #[test]
+    fn bank_damps_on_collision_and_resets_on_landing() {
+        let mut visuals = FlightVisuals::default();
+        visuals.tick_bank(true, false, 0.0);
+        visuals.tick_bank(true, false, 10.0);
+        assert!((visuals.bank - 5.28).abs() < 1e-9);
+        visuals.tick_bank(true, true, 20.0);
+        assert!((visuals.bank - 5.28 * 0.45).abs() < 1e-9);
+        visuals.tick_bank(false, false, 20.0);
+        assert!(visuals.bank.abs() < 1e-9);
     }
 
     #[test]
