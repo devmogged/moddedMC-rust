@@ -218,6 +218,9 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
         Some(CROW) => super::crow::interact(click),
         Some(super::spectre::KIND) => super::spectre::interact(click),
         Some(super::shoebill::KIND) => super::shoebill::interact(click),
+        Some(super::alligator_snapping_turtle::KIND) => {
+            super::alligator_snapping_turtle::interact(click)
+        }
         Some(OCTOPUS) => super::mimic_octopus::interact(click),
         Some(super::pack5::KOMODO) => super::pack5::use_pet(click),
         Some(super::snow_leopard::KIND) => super::snow_leopard::interact(click),
