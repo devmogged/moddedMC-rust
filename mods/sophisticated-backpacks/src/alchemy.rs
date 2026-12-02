@@ -275,31 +275,27 @@ struct Drink {
     slot: usize,
     original: Vec<u8>,
     effects: Vec<PotionEffect>,
-    advanced: Stack,
+    upgrade: Vec<u8>,
 }
 
 enum Schedule {
     Drinking { due: u64, drink: Drink },
     Cooldown(u64),
 }
-type Schedules = HashMap<(usize, u64), Schedule>;
+type ScheduleKey = (usize, u64, usize);
+type Schedules = HashMap<ScheduleKey, Schedule>;
 static SCHEDULE: LazyLock<Mutex<Schedules>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
-fn advanced_upgrade(bag: &Bag) -> Option<&Vec<u8>> {
+fn installed(bag: &Bag) -> impl Iterator<Item = (usize, &[u8])> {
+    let finite = bag.infinity() == 0;
     bag.upgrades
         .iter()
-        .flatten()
-        .find(|raw| single_item_id(raw).as_deref() == Some(ADVANCED))
-}
-
-fn installed(bag: &Bag) -> bool {
-    bag.infinity() == 0
-        && (advanced_upgrade(bag).is_some()
-            || bag
-                .upgrades
-                .iter()
-                .flatten()
-                .any(|raw| single_item_id(raw).as_deref() == Some(ID)))
+        .enumerate()
+        .filter_map(move |(slot, raw)| {
+            let raw = raw.as_deref()?;
+            (finite && matches!(single_item_id(raw).as_deref(), Some(ID | ADVANCED)))
+                .then_some((slot, raw))
+        })
 }
 
 // Basic alchemy retains its automatic selection of beneficial vanilla effects.
@@ -450,7 +446,7 @@ fn matches_potion(
     )
 }
 
-fn ready(key: (usize, u64), now: u64) -> bool {
+fn ready(key: ScheduleKey, now: u64) -> bool {
     SCHEDULE.lock().is_ok_and(|mut entries| {
         if matches!(entries.get(&key), Some(Schedule::Cooldown(due)) if *due <= now) {
             entries.remove(&key);
@@ -459,7 +455,7 @@ fn ready(key: (usize, u64), now: u64) -> bool {
     })
 }
 
-fn schedule(key: (usize, u64), now: u64, drink: Option<Drink>) {
+fn schedule(key: ScheduleKey, now: u64, drink: Option<Drink>) {
     if let Ok(mut entries) = SCHEDULE.lock() {
         entries.insert(
             key,
@@ -481,14 +477,13 @@ fn select_route(
     root: (u64, u8),
     sources: &[u64],
     carrier: Carrier,
-    upgrade: &Bag,
+    upgrade: &[u8],
 ) -> Option<Drink> {
     let mut state = living_state(host, entity)?;
     let player = entity.as_player().is_some();
     let inspect = moddedmc_api::stacks::require_inspection().ok()?;
-    let advanced = advanced_upgrade(upgrade);
-    let (source, slot, raw, effects) = if let Some(raw) = advanced {
-        let filter = filters::Filter::read(raw)?;
+    let (source, slot, raw, effects) = if single_item_id(upgrade).as_deref() == Some(ADVANCED) {
+        let filter = filters::Filter::read(upgrade)?;
         let settings = filter.alchemy;
         if matches!(carrier, Carrier::Placed(_)) && !settings.target.accepts(player) {
             return None;
@@ -558,7 +553,7 @@ fn select_route(
         slot,
         original: raw.to_vec(),
         effects,
-        advanced: advanced.cloned(),
+        upgrade: upgrade.to_vec(),
     })
 }
 
@@ -589,29 +584,35 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
         return;
     }
     let members = inception::held_members(&store, id, &snapshot);
-    for upgrade in inception::upgrade_bags(&members) {
-        let key = (world.id(), upgrade);
-        let Some(bag) = store.bags.get(&upgrade).filter(|bag| installed(bag)) else {
+    for upgrade_bag in inception::upgrade_bags(&members) {
+        let Some(bag) = store.bags.get(&upgrade_bag) else {
             continue;
         };
-        if !ready(key, now) {
-            continue;
-        }
-        let sources =
-            inception::ordered(&store, upgrade, &members, inception::inventories_enabled());
-        schedule(
-            key,
-            now,
-            select_route(
-                host,
-                entity,
+        for (slot, upgrade) in installed(bag) {
+            let key = (world.id(), upgrade_bag, slot);
+            if !ready(key, now) {
+                continue;
+            }
+            let sources = inception::ordered(
                 &store,
-                (id, tier),
-                &sources,
-                Carrier::Held(owner),
-                bag,
-            ),
-        );
+                upgrade_bag,
+                &members,
+                inception::inventories_enabled(),
+            );
+            schedule(
+                key,
+                now,
+                select_route(
+                    host,
+                    entity,
+                    &store,
+                    (id, tier),
+                    &sources,
+                    Carrier::Held(owner),
+                    upgrade,
+                ),
+            );
+        }
     }
 }
 
@@ -652,36 +653,42 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
         }
         let members = inception::members(&store, id);
         let (min, max) = bounds(placement.position);
-        for upgrade in inception::upgrade_bags(&members) {
-            let key = (world.id(), upgrade);
-            let Some(bag) = store.bags.get(&upgrade).filter(|bag| installed(bag)) else {
+        for upgrade_bag in inception::upgrade_bags(&members) {
+            let Some(bag) = store.bags.get(&upgrade_bag) else {
                 continue;
             };
-            if !ready(key, now) {
-                continue;
+            for (slot, upgrade) in installed(bag) {
+                let key = (world.id(), upgrade_bag, slot);
+                if !ready(key, now) {
+                    continue;
+                }
+                let sources = inception::ordered(
+                    &store,
+                    upgrade_bag,
+                    &members,
+                    inception::inventories_enabled(),
+                );
+                let drink = host
+                    .entities
+                    .entities_matching(world, min, max, 0, 0)
+                    .into_iter()
+                    .find_map(|target| {
+                        host.entities
+                            .with_entity(world, target, |entity| {
+                                select_route(
+                                    host,
+                                    entity,
+                                    &store,
+                                    (id, tier),
+                                    &sources,
+                                    Carrier::Placed(placement.position),
+                                    upgrade,
+                                )
+                            })
+                            .flatten()
+                    });
+                schedule(key, now, drink);
             }
-            let sources =
-                inception::ordered(&store, upgrade, &members, inception::inventories_enabled());
-            let drink = host
-                .entities
-                .entities_matching(world, min, max, 0, 0)
-                .into_iter()
-                .find_map(|target| {
-                    host.entities
-                        .with_entity(world, target, |entity| {
-                            select_route(
-                                host,
-                                entity,
-                                &store,
-                                (id, tier),
-                                &sources,
-                                Carrier::Placed(placement.position),
-                                bag,
-                            )
-                        })
-                        .flatten()
-                });
-            schedule(key, now, drink);
         }
     }
 }
@@ -715,7 +722,7 @@ fn unique_held(world: World<'_>, host: &Host, id: u64) -> bool {
     count == 1
 }
 
-fn finish(world: World<'_>, host: &Host, id: u64, drink: Drink) {
+fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Drink) {
     if matches!(drink.carrier, Carrier::Held(_)) && !unique_held(world, host, drink.root) {
         return;
     }
@@ -772,8 +779,9 @@ fn finish(world: World<'_>, host: &Host, id: u64, drink: Drink) {
         };
         if !inception::upgrade_bags(&members).any(|upgrade| upgrade == id)
             || !store.bags.get(&id).is_some_and(|bag| {
-                installed(bag)
-                    && advanced_upgrade(bag).map(Vec::as_slice) == drink.advanced.as_deref()
+                bag.infinity() == 0
+                    && bag.upgrades.get(upgrade_slot).and_then(Option::as_deref)
+                        == Some(drink.upgrade.as_slice())
             })
             || !inception::ordered(&store, id, &members, inception::inventories_enabled())
                 .contains(&drink.source)
@@ -832,7 +840,7 @@ pub(super) fn finish_due(world: World<'_>, now: u64) {
         let Ok(mut entries) = SCHEDULE.lock() else {
             return;
         };
-        let keys: Vec<_> = entries
+        let mut keys: Vec<_> = entries
             .iter()
             .filter_map(|(&key, state)| {
                 (key.0 == world.id()
@@ -840,7 +848,8 @@ pub(super) fn finish_due(world: World<'_>, now: u64) {
                 .then_some(key)
             })
             .collect();
-        entries.retain(|(w, _), state| {
+        keys.sort_unstable();
+        entries.retain(|(w, _, _), state| {
             *w != world.id() || !matches!(state, Schedule::Cooldown(due) if *due <= now)
         });
         keys.into_iter()
@@ -850,12 +859,12 @@ pub(super) fn finish_due(world: World<'_>, now: u64) {
                 else {
                     return None;
                 };
-                Some((key.1, drink))
+                Some((key, drink))
             })
             .collect::<Vec<_>>()
     };
-    for (id, drink) in due {
-        finish(world, host, id, drink);
+    for ((_, id, slot), drink) in due {
+        finish(world, host, id, slot, drink);
     }
 }
 
@@ -915,11 +924,14 @@ mod tests {
     }
     #[test]
     fn alchemy_upgrades_and_bottle_remainder_are_supported() {
-        let mut bag = Bag::new(0);
+        let mut bag = Bag::new(3);
         bag.upgrades[0] = marker(ADVANCED);
-        assert!(installed(&bag));
-        bag.upgrades[0] = marker(ID);
-        assert!(installed(&bag));
+        bag.upgrades[1] = marker(ID);
+        bag.upgrades[2] = marker(ADVANCED);
+        assert_eq!(
+            installed(&bag).map(|(slot, _)| slot).collect::<Vec<_>>(),
+            vec![0, 1, 2]
+        );
         bag.items.fill(marker("minecraft:stone"));
         bag.items[0] = marker("minecraft:potion");
         let trial = exchange(&bag, 0, &Exact).unwrap();
