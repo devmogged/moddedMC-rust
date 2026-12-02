@@ -34,6 +34,11 @@ light measurements, fire persistence, stick combustion, positive/negative lava i
 restart. SHA-256: MMC `742242BED9CAB68D96FAFD806A6F1D7C3BEAEAC369F6C14DF87B3B8728BBEB26`,
 scenario `836A4A9292271F8E058CB1F6E4E8E77509202DEC38748BBFC8D839E64AED1851`, log
 `FE513F8D3D6873FE86B8DE182FFE6E1F91BDA13A981EAC4D9B7C108CCDF56468`.
+`quark-compressed-properties-config.txt` passed with 1,200-tick charcoal, the unchanged
+24,000-tick blaze fuel, disabled stick fuel (item retained), and fire extinguishing on both
+configured blocks while remaining on vanilla netherrack. Scenario SHA-256
+`121E39D94185FA74B8A365CCDF39E7AD7AC370C5771DFA1638786CC2C099C8B1`, log
+`BB05D1BC9E0B9F1BB70AE5F1FF4E7E06AEFCB3B0599EFD87482A0B0F72C6FDFD`.
 
 ## Vertical planks
 
