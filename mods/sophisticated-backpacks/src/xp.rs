@@ -574,7 +574,10 @@ fn mend(
     }
     let mut replacement = snapshot.slots.clone();
     let (actual, after) = repair.repair(&replacement[slot], repaired as i32)?;
-    if actual != repaired {
+    if actual != repaired
+        || single_item_id(&replacement[slot])
+            .is_none_or(|id| single_item_id(&after).as_deref() != Some(id.as_str()))
+    {
         return None;
     }
     replacement[slot] = after;

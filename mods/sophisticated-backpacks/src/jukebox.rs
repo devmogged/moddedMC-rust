@@ -757,9 +757,9 @@ pub(super) fn tick(world: World<'_>, now: u64) {
     }
     let Some(mut store) = read(world) else { return };
     let keys: Vec<_> = sessions
-        .keys()
-        .filter(|k| k.0 == world.id())
-        .copied()
+        .iter()
+        .filter(|(k, session)| k.0 == world.id() && (now.is_multiple_of(5) || now >= session.until))
+        .map(|(key, _)| *key)
         .collect();
     for key in keys {
         let Some(session) = sessions.get(&key).cloned() else {
