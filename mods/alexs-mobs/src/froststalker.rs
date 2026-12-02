@@ -941,7 +941,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         s.stand(200 + random(600) as i32);
     }
     if s.shake > 0 {
-        if s.shake % 5 == 0 {
+        if s.shake.is_multiple_of(5) {
             super::ice_shard::burst(world, mob);
         }
         s.shake -= 1;
