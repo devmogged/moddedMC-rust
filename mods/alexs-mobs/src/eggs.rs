@@ -15,6 +15,72 @@ const EGGS: &[(&str, &str, &str, &str)] = &[
         "minecraft:item/warden_spawn_egg",
     ),
     (
+        "alexsmobs:spawn_egg_sugar_glider",
+        super::sugar_glider::KIND,
+        "Sugar Glider Spawn Egg",
+        "minecraft:item/cat_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_skunk",
+        super::skunk::KIND,
+        "Skunk Spawn Egg",
+        "minecraft:item/sheep_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_farseer",
+        super::farseer::KIND,
+        "Farseer Spawn Egg",
+        "minecraft:item/husk_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_caiman",
+        super::caiman::KIND,
+        "Caiman Spawn Egg",
+        "minecraft:item/turtle_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_blue_jay",
+        super::blue_jay::KIND,
+        "Blue Jay Spawn Egg",
+        "minecraft:item/parrot_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_banana_slug",
+        super::banana_slug::KIND,
+        "Banana Slug Spawn Egg",
+        "minecraft:item/pig_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_flying_fish",
+        super::flying_fish::KIND,
+        "Flying Fish Spawn Egg",
+        "minecraft:item/cod_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_rain_frog",
+        super::rain_frog::KIND,
+        "Rain Frog Spawn Egg",
+        "minecraft:item/frog_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_potoo",
+        super::potoo::KIND,
+        "Potoo Spawn Egg",
+        "minecraft:item/parrot_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_mudskipper",
+        super::mudskipper::KIND,
+        "Mudskipper Spawn Egg",
+        "minecraft:item/frog_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_rhinoceros",
+        super::rhinoceros::KIND,
+        "Rhinoceros Spawn Egg",
+        "minecraft:item/cow_spawn_egg",
+    ),
+    (
         "alexsmobs:spawn_egg_skelewag",
         super::skelewag::KIND,
         "Skelewag Spawn Egg",
@@ -484,6 +550,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
+    if context.item == super::mudskipper::BUCKET {
+        return super::mudskipper::empty_bucket(context);
+    }
     if super::catfish::is_bucket(context.item) {
         return super::catfish::empty_bucket(context);
     }

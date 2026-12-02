@@ -216,14 +216,22 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
     match click.mob.and_then(|mob| mobs::require().ok()?.kind(mob)) {
         Some(super::bald_eagle::KIND) => super::bald_eagle::interact(click),
         Some(super::seagull::KIND) => super::seagull::interact(click),
+        Some(super::banana_slug::KIND) => super::banana_slug::interact(click),
         Some(super::toucan::KIND) => super::toucan::interact(click),
+        Some(super::sugar_glider::KIND) => super::sugar_glider::interact(click),
+        Some(super::potoo::KIND) => super::potoo::interact(click),
+        Some(super::blue_jay::KIND) => super::blue_jay::interact(click),
+        Some(RACCOON) => super::blue_jay::interact_raccoon(click),
         Some(super::anteater::KIND) => super::anteater::interact(click),
         Some(super::cosmaw::KIND) => super::cosmaw::interact(click),
         Some(super::gelada_monkey::KIND) => super::gelada_monkey::interact(click),
         Some(super::cosmic_cod::KIND) => super::cosmic_cod::interact(click),
         Some(super::flutter::KIND) => super::flutter::interact(click),
         Some(super::maned_wolf::KIND) => super::maned_wolf::interact(click),
+        Some(super::rain_frog::KIND) => super::rain_frog::interact(click),
+        Some(super::skunk::KIND) => super::skunk::interact(click),
         Some(super::cachalot_whale::KIND) => super::cachalot_whale::interact(click),
+        Some(super::caiman::KIND) => super::caiman::interact(click),
         Some(CROCODILE) => super::crocodile::interact(click),
         Some(CROW) => super::crow::interact(click),
         Some(super::stradpole::KIND) => super::stradpole::interact(click),
@@ -234,6 +242,7 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
         Some(super::spectre::KIND) => super::spectre::interact(click),
         Some(super::shoebill::KIND) => super::shoebill::interact(click),
         Some(super::mantis_shrimp::KIND) => super::mantis_shrimp::interact(click),
+        Some(super::mudskipper::KIND) => super::mudskipper::interact(click),
         Some(super::mungus::KIND) => super::mungus::interact(click),
         Some(super::bunfungus::KIND) => super::bunfungus::interact(click),
         Some(super::alligator_snapping_turtle::KIND) => {
@@ -244,6 +253,7 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
         Some(super::snow_leopard::KIND) => super::snow_leopard::interact(click),
         Some(super::tiger::KIND) => super::tiger::interact(click),
         Some(super::bison::KIND) => super::bison::interact(click),
+        Some(super::rhinoceros::KIND) => super::rhinoceros::interact(click),
         Some(super::tusklin::KIND) => super::tusklin::interact(click),
         Some(super::laviathan::KIND) => super::laviathan::interact(click),
         Some(super::froststalker::KIND) => super::froststalker::interact(click),
@@ -618,7 +628,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     super::crow::register(reg)?;
     super::mimic_octopus::register(reg)?;
     let interaction = interaction::require().map_err(missing)?;
-    for kind in [CROCODILE, CROW, OCTOPUS] {
+    for kind in [CROCODILE, CROW, OCTOPUS, RACCOON] {
         interaction.on_use_mob(reg, kind, use_mob)?;
     }
     Ok(())

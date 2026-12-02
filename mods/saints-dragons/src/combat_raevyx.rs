@@ -92,6 +92,8 @@ struct State {
     beam_lock: i32,
     ai_airborne_tick: Option<u64>,
     landed_recovery_until: u64,
+    saved_flying: bool,
+    saved_landed_ticks: u64,
     roar_next: i32,
     roar_strikes: i32,
     roar_targets: Vec<i32>,
@@ -178,6 +180,8 @@ impl Default for State {
             beam_lock: 0,
             ai_airborne_tick: None,
             landed_recovery_until: 0,
+            saved_flying: false,
+            saved_landed_ticks: 0,
             roar_next: 6,
             roar_strikes: 0,
             roar_targets: Vec::new(),
@@ -310,6 +314,47 @@ impl State {
         mob.data(DATA)
             .and_then(|nbt| fastnbt::from_bytes(&nbt).ok())
             .unwrap_or_default()
+    }
+
+    // Only cooldowns and resource counters survive the Java ability manager's load.
+    fn reset_after_load(&mut self) {
+        *self = Self {
+            cooldowns: self.cooldowns.map(|ticks| ticks.max(0)),
+            rider_cooldowns: self.rider_cooldowns.map(|ticks| ticks.max(0)),
+            cadence: self.cadence.max(0),
+            major: self.major.max(0),
+            energy: if self.energy.is_finite() {
+                self.energy.clamp(0.0, 1.0)
+            } else {
+                1.0
+            },
+            depleted: self.depleted,
+            storm_cooldown: self.storm_cooldown.max(0),
+            supercharge: self.supercharge.max(0),
+            temp_invuln_ticks: Some(self.temporary_invulnerability().max(0)),
+            precharge_max: self.precharge_max,
+            saved_flying: self.saved_flying,
+            saved_landed_ticks: self.saved_landed_ticks.min(38),
+            ..Self::default()
+        };
+    }
+
+    fn restore_flight(&mut self, now: u64, grounded: bool, wet: bool, stunned: bool) -> bool {
+        self.landed_recovery_until = if grounded && !wet && !stunned {
+            now + self.saved_landed_ticks
+        } else {
+            0
+        };
+        self.saved_flying &= !grounded && !wet && !stunned;
+        self.saved_flying
+    }
+
+    fn clear_locked_movement(&mut self, flying: bool) {
+        self.accelerate = false;
+        if !flying {
+            self.ascend = false;
+            self.descend = false;
+        }
     }
 
     fn save(&self, mob: Entity<'_>) {
@@ -2838,6 +2883,31 @@ fn rider_ready(state: &State) -> bool {
     state.active.is_none() && state.storm_age.is_none() && state.flex_ticks == 0
 }
 
+fn bindable(state: &State, alive: bool, sleeping: bool) -> bool {
+    alive && !sleeping && !(state.active == Some(Attack::Beam) && state.age >= 20)
+}
+
+pub(crate) fn can_bind(mob: Entity<'_>) -> bool {
+    bindable(
+        &State::load(mob),
+        mob.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0,
+        crate::roost::sleep_clip(mob.id()) == Some("sleep"),
+    )
+}
+
+#[test]
+fn raevyx_binder_refuses_sleep_death_and_active_beam() {
+    let mut state = State::default();
+    assert!(bindable(&state, true, false));
+    assert!(!bindable(&state, false, false));
+    assert!(!bindable(&state, true, true));
+    state.active = Some(Attack::Beam);
+    state.age = 19;
+    assert!(bindable(&state, true, false));
+    state.age = 20;
+    assert!(!bindable(&state, true, false));
+}
+
 fn rider_can_flex(
     state: &State,
     grounded: bool,
@@ -3205,7 +3275,31 @@ pub(crate) fn interrupt_for_stun(world: World<'_>, mob: Entity<'_>) {
     state.save(mob);
 }
 
+pub(crate) fn flying_for_sit(mob: Entity<'_>) -> bool {
+    flight::active(mob.id()) || State::load(mob).saved_flying
+}
+
+pub(crate) fn clear_aerial_for_sit(mob: Entity<'_>) {
+    air::cancel_for_stun(mob);
+    flight::forget(mob.id());
+    crate::rider_flight::forget(mob.id());
+    crate::combat::air::stop(mob);
+    let mut state = State::load(mob);
+    state.clear_saved_flight();
+    state.save(mob);
+    if let Some(ai) = MOB_AI.get() {
+        ai.stop(mob);
+    }
+}
+
 impl State {
+    fn clear_saved_flight(&mut self) {
+        self.ai_airborne_tick = None;
+        self.landed_recovery_until = 0;
+        self.saved_flying = false;
+        self.saved_landed_ticks = 0;
+    }
+
     fn clear_for_stun(&mut self) {
         self.finish(true);
         self.target = 0;
@@ -3214,8 +3308,7 @@ impl State {
         self.storm_age = None;
         self.temp_invuln_ticks = Some(0);
         self.flex_ticks = 0;
-        self.ai_airborne_tick = None;
-        self.landed_recovery_until = 0;
+        self.clear_saved_flight();
         self.dive_ticks = 0;
         self.dive_drop = 0.0;
         self.dive_peak = 0.0;
@@ -3440,6 +3533,24 @@ fn sync_supercharge_health(mob: Entity<'_>, charged: bool) {
 /// Reapply the transient modifier after a load, migrating saves that doubled the base.
 pub(crate) fn on_load(mob: Entity<'_>) {
     let mut state = State::load(mob);
+    state.reset_after_load();
+    if let (Some(view), Some(mobs)) = (mob.view(), MOBS.get()) {
+        let wet = mob
+            .water_contact()
+            .is_some_and(|(water, _, lava)| water || lava);
+        let flying = state.restore_flight(
+            moddedmc_api::tick_count(),
+            view.on_ground,
+            wet,
+            crate::stun::raevyx_stunned(mob),
+        );
+        if flying && mobs.passengers(mob).is_empty() {
+            // The saved flight has no live route or target after a reload.
+            // Hand it to the normal safe landing controller.
+            flight::released(mob);
+        }
+        mobs.set_no_gravity(mob, flying);
+    }
     if state.precharge_max > 0.0
         && (state.supercharge == 0
             || crate::MOB_HEALTH.get().is_some_and(|health| {
@@ -3447,11 +3558,94 @@ pub(crate) fn on_load(mob: Entity<'_>) {
             }))
     {
         state.precharge_max = 0.0;
-        state.save(mob);
     }
     if state.supercharge > 0 {
         sync_supercharge_health(mob, true);
     }
+    state.save(mob);
+}
+
+#[test]
+fn raevyx_reload_restores_only_saved_dry_flight_and_remaining_recovery() {
+    let saved = State {
+        saved_flying: true,
+        saved_landed_ticks: 12,
+        ..State::default()
+    };
+    let nbt = fastnbt::to_bytes(&saved).unwrap();
+    let mut flying: State = fastnbt::from_bytes(&nbt).unwrap();
+    flying.reset_after_load();
+    assert!(flying.restore_flight(100, false, false, false));
+    assert_eq!(flying.landed_recovery_until, 0);
+    let mut grounded: State = fastnbt::from_bytes(&nbt).unwrap();
+    grounded.reset_after_load();
+    assert!(!grounded.restore_flight(100, true, false, false));
+    assert_eq!(grounded.landed_recovery_until, 112);
+    let mut wet: State = fastnbt::from_bytes(&nbt).unwrap();
+    assert!(!wet.restore_flight(100, false, true, false));
+}
+
+#[test]
+fn raevyx_sleep_interrupt_discards_flight_without_losing_durable_combat() {
+    let mut state = State {
+        saved_flying: true,
+        saved_landed_ticks: 12,
+        ai_airborne_tick: Some(20),
+        landed_recovery_until: 32,
+        energy: 0.6,
+        supercharge: 90,
+        ..State::default()
+    };
+    state.clear_saved_flight();
+    assert!(!state.restore_flight(40, false, false, false));
+    assert_eq!(state.saved_landed_ticks, 0);
+    assert_eq!(state.ai_airborne_tick, None);
+    assert_eq!(state.landed_recovery_until, 0);
+    assert_eq!(state.energy, 0.6);
+    assert_eq!(state.supercharge, 90);
+}
+
+#[test]
+fn raevyx_locked_rider_clears_ground_movement_without_forcing_air_descent() {
+    let mut state = State {
+        accelerate: true,
+        ascend: true,
+        descend: true,
+        ..State::default()
+    };
+    state.clear_locked_movement(true);
+    assert!(!state.accelerate && state.ascend && state.descend);
+    state.clear_locked_movement(false);
+    assert!(!state.ascend && !state.descend);
+}
+
+#[test]
+fn raevyx_reload_preserves_cooldowns_and_energy_but_not_active_combat() {
+    let mut state = State {
+        active: Some(Attack::Beam),
+        target: 42,
+        rider: Some(7),
+        ascend: true,
+        recent_aggro: vec![RecentAggro {
+            id: 42,
+            expires: 500,
+        }],
+        cooldowns: [10, -1, 3, 0, 0, 0],
+        energy: 0.4,
+        depleted: true,
+        supercharge: 120,
+        temp_invuln_ticks: Some(30),
+        ..State::default()
+    };
+    state.reset_after_load();
+    assert_eq!(state.cooldowns, [10, 0, 3, 0, 0, 0]);
+    assert_eq!(state.energy, 0.4);
+    assert!(state.depleted);
+    assert_eq!(state.supercharge, 120);
+    assert_eq!(state.temporary_invulnerability(), 30);
+    assert!(state.active.is_none() && state.rider.is_none() && !state.ascend);
+    assert_eq!(state.target, 0);
+    assert!(state.recent_aggro.is_empty());
 }
 
 fn tick_charge(mob: Entity<'_>, state: &mut State, age: Option<i32>) {
@@ -3604,6 +3798,14 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
     }
     if let Some(id) = rider {
         let now = moddedmc_api::tick_count();
+        if matches!(state.active, Some(Attack::Rend | Attack::Dash))
+            || air::rider_dodging(mob)
+            || state.flex_ticks > 0
+            || storm_clip.is_some()
+            || crate::rider_flight::landing_locked(mob.id(), now)
+        {
+            state.clear_locked_movement(crate::rider_flight::airborne(mob.id(), now));
+        }
         if now.saturating_sub(state.movement_seen[0]) > 12 {
             state.ascend = false;
         }
@@ -3775,6 +3977,12 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
         .or_else(|| (state.beam_stop_ticks > 0).then_some("lightning_beam_stop"))
         .or_else(|| (state.flex_ticks > 0).then_some("flex"))
         .or_else(|| recovering.then_some("landed"));
+    state.saved_flying = !view.on_ground
+        && !wet
+        && (flight::active(mob.id())
+            || crate::rider_flight::airborne(mob.id(), now)
+            || state.ai_airborne_tick == Some(now));
+    state.saved_landed_ticks = state.landed_recovery_until.saturating_sub(now);
     state.save(mob);
     clip
 }

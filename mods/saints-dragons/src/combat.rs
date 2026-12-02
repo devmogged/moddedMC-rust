@@ -190,6 +190,22 @@ struct SitTransition {
 }
 
 impl SitTransition {
+    fn tick_raevyx(
+        &mut self,
+        now: u64,
+        ordered: bool,
+        mounted: bool,
+        sleeping: bool,
+        landing: bool,
+    ) -> bool {
+        if ordered && landing && !sleeping && !mounted {
+            return false;
+        }
+        let standing = self.ordered && !ordered && !mounted && !sleeping;
+        self.tick_with_durations(now, ordered, mounted, sleeping, [29, 20]);
+        standing
+    }
+
     fn tick(&mut self, now: u64, ordered: bool, mounted: bool, sleeping: bool) {
         self.tick_with_durations(now, ordered, mounted, sleeping, [33, 17]);
     }
@@ -1038,16 +1054,32 @@ pub(crate) fn raevyx_sit_tick(mob: Entity<'_>) -> Option<&'static str> {
     let ordered = crate::taming::order_name(mob) == "stay";
     let mounted = MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty());
     let sleeping = crate::roost::sleep_clip(mob.id()).is_some();
-    with_combat(mob, |c| {
-        c.sitting.tick_with_durations(
+    let landing =
+        crate::flight::released_active(mob.id()) && mob.view().is_some_and(|view| !view.on_ground);
+    let (clip, standing) = with_combat(mob, |c| {
+        let standing = c.sitting.tick_raevyx(
             moddedmc_api::tick_count(),
             ordered,
             mounted,
             sleeping,
-            [29, 20],
+            landing,
         );
-        c.sitting.clip()
-    })
+        (c.sitting.clip(), standing)
+    });
+    if standing {
+        crate::combat_raevyx::clear_aerial_for_sit(mob);
+    }
+    clip
+}
+
+pub(crate) fn finish_raevyx_sleep(mob: Entity<'_>) {
+    let ordered = crate::taming::order_name(mob) == "stay";
+    with_combat(mob, |c| {
+        c.sitting = SitTransition {
+            ordered,
+            transition: None,
+        };
+    });
 }
 
 pub(crate) fn sitting_transition(mob: Entity<'_>) -> bool {
@@ -1263,6 +1295,18 @@ mod tests {
         sit.tick(62, true, false, false);
         sit.tick(63, false, true, false);
         assert_eq!(sit.clip(), None);
+    }
+
+    #[test]
+    fn raevyx_sit_waits_for_landing_and_stand_interrupts_once() {
+        let mut sit = SitTransition::default();
+        assert!(!sit.tick_raevyx(1, true, false, false, true));
+        assert_eq!(sit.clip(), None);
+        assert!(!sit.tick_raevyx(10, true, false, false, false));
+        assert_eq!(sit.clip(), Some("sit_down"));
+        assert!(sit.tick_raevyx(11, false, false, false, false));
+        assert_eq!(sit.clip(), Some("sit_up"));
+        assert!(!sit.tick_raevyx(12, false, false, false, false));
     }
 
     #[test]
