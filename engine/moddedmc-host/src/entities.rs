@@ -1320,7 +1320,7 @@ pub unsafe extern "C" fn body(raw: abi::EntityRef, out: *mut abi::EntityBody) ->
 pub unsafe extern "C" fn reset_fall_distance(raw: abi::EntityRef) {
     // SAFETY: the entity is live for the callback.
     if let Some(living) = unsafe { entity(raw) }.and_then(EntityBase::get_living_entity) {
-        living.fall_distance.store(0.0);
+        living.entity.fall_distance.store(0.0);
     }
 }
 
@@ -1338,7 +1338,7 @@ pub unsafe extern "C" fn player_fall_state(
     let e = player.get_entity();
     let movement = e.movement.load();
     *out = abi::PlayerFallState {
-        distance: player.living_entity.fall_distance.load(),
+        distance: e.fall_distance.load() as f32,
         movement: [movement.x, movement.y, movement.z],
         falling: player.living_entity.is_alive()
             && !e.on_ground.load(Ordering::Relaxed)

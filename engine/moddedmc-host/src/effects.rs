@@ -1033,7 +1033,7 @@ unsafe extern "C" fn fall_distance(raw: abi::EntityRef) -> f32 {
     // SAFETY: entity is borrowed for this call.
     unsafe { crate::content::entity(raw) }
         .and_then(EntityBase::get_living_entity)
-        .map_or(f32::NAN, |living| living.fall_distance.load())
+        .map_or(f32::NAN, |living| living.entity.fall_distance.load() as f32)
 }
 
 unsafe extern "C" fn entity_chatter(
