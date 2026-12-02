@@ -30,6 +30,7 @@ mod pack6_ingredients;
 mod pack6a;
 mod pack6a_combat;
 mod raccoon;
+mod soul_vulture;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     commands::{self, Argument, Node},
@@ -298,6 +299,9 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if key == soul_vulture::TARGET {
+        return soul_vulture::goal(phase, world, mob);
+    }
     if matches!(key, pack3_defense::DEFEND | pack3_defense::ASSIST) {
         return pack3_defense::goal(phase, key, world, mob);
     }
@@ -509,6 +513,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if pack6a::is_species(check.kind) {
         return pack6a::spawn_rule(world, check);
     }
+    if check.kind == soul_vulture::KIND {
+        return soul_vulture::spawn_rule(world, check);
+    }
     if check.kind == jerboa::JERBOA {
         return jerboa::spawn_rule(world, check);
     }
@@ -531,6 +538,7 @@ struct AlexsMobs;
 fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
     let kind = mobs::require().ok().and_then(|m| m.kind(mob));
     match kind {
+        Some(soul_vulture::KIND) => !soul_vulture::immune(damage),
         Some(desert::ROADRUNNER) => !desert::roadrunner_immune(damage),
         Some("alexsmobs:gorilla") => {
             pack3::gorilla_hurt(world, mob, amount);
@@ -606,6 +614,7 @@ impl Mod for AlexsMobs {
         feeder::require()?;
         jerboa::require()?;
         pack6a::require()?;
+        soul_vulture::require()?;
         Ok(())
     }
 
@@ -673,6 +682,7 @@ impl Mod for AlexsMobs {
         jerboa::register(reg)?;
         pack6a::register(reg)?;
         pack6a_combat::register(reg)?;
+        soul_vulture::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
         pack6_food::register(reg)?;
