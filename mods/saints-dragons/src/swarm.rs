@@ -586,6 +586,12 @@ const CHARGE_TRAVEL_TICKS: u64 = 24;
 const DIVE_TRACK_TICKS: u64 = 8;
 const DIVE_CURVE_TICKS: u64 = 21;
 
+// Winged's one-shot movement clips have their own world-tick lengths
+// (0.5 and 1 second), independent of the goal's attack sequence.
+fn winged_attack_clip_ticks(swoop: bool) -> u64 {
+    if swoop { 20 } else { 10 }
+}
+
 fn dive_curve_frame(elapsed: u64) -> Option<f64> {
     (DIVE_TRACK_TICKS..DIVE_TRACK_TICKS + DIVE_CURVE_TICKS)
         .contains(&elapsed)
@@ -1283,7 +1289,12 @@ pub fn melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             Member::Winged => ("attack", None),
             Member::Whettled => ("clawattack", Some("saintsdragons:whettled_strike")),
         };
-        start_clip(world, mob, &mut f, clip, real_now + interval, sound);
+        let clip_ticks = if member == Member::Winged {
+            winged_attack_clip_ticks(false)
+        } else {
+            interval
+        };
+        start_clip(world, mob, &mut f, clip, real_now + clip_ticks, sound);
     }
     restore_fight(mob.id(), f);
     false
@@ -1664,7 +1675,14 @@ fn tick_swoop(
                 // executor and the entity's velocity before steering the arc.
                 move_direct(world, mob, view, view.position, 0.0);
                 view.motion = [0.0; 3];
-                start_clip(world, mob, f, "attack2", tick_count() + 21, None);
+                start_clip(
+                    world,
+                    mob,
+                    f,
+                    "attack2",
+                    tick_count() + winged_attack_clip_ticks(true),
+                    None,
+                );
                 dive_unit(approach)
             };
             if frame < 0.55 && length_squared(horizontal) > 0.0001 {
@@ -1986,6 +2004,19 @@ mod tests {
             assert_eq!(clip(id, 100 + expected), None);
             forget(id);
         }
+    }
+
+    #[test]
+    fn winged_one_shot_clips_expire_at_the_asset_lengths() {
+        let id = i32::MIN + 20;
+        for (name, swoop, expected_ticks) in [("attack", false, 10), ("attack2", true, 20)] {
+            with_fight(id, |fight| {
+                fight.clip = Some((name, 100 + winged_attack_clip_ticks(swoop)));
+            });
+            assert_eq!(clip(id, 100 + expected_ticks - 1), Some(name));
+            assert_eq!(clip(id, 100 + expected_ticks), None);
+        }
+        forget(id);
     }
 
     #[test]
