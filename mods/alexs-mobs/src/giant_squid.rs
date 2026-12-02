@@ -237,8 +237,7 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State, wet: bool) {
                 let priority = if guardian && kind == "minecraft:guardian" {
                     0
                 } else if prey
-                    && tags::require()
-                        .is_ok_and(|t| t.contains("minecraft:entity_type", PREY, kind))
+                    && tags::require().is_ok_and(|t| t.contains("entity_type", PREY, kind))
                 {
                     1
                 } else {
@@ -266,6 +265,12 @@ fn pressure(depth: u32) -> f64 {
 }
 fn ink(world: World<'_>, mob: Entity<'_>) {
     if let (Ok(fx), Some(v)) = (effects::require(), mob.view()) {
+        fx.emit_game_event(
+            world,
+            "minecraft:entity_interact",
+            v.position,
+            Some(mob.id()),
+        );
         fx.play_sound(
             world,
             v.position,
@@ -294,6 +299,17 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         if mob.age().is_some_and(|a| a % 100 == 0) {
             m.heal(mob, 2.);
         }
+    }
+    if wet {
+        let mut motion = v.motion.map(|axis| axis * 0.9);
+        if ai.target(mob).is_none() {
+            motion[1] = v.motion[1] * 0.6;
+        }
+        mob.change(&EntityChange {
+            mask: entities::SET_MOTION,
+            motion,
+            ..Default::default()
+        });
     }
     let previous = s.last_hurt;
     choose_target(world, mob, &mut s, wet);
