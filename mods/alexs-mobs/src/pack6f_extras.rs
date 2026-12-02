@@ -23,6 +23,7 @@ fn defaults(
 }
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    super::enderiophage_rocket::register(reg)?;
     let missing = |_| RegistrationError::InvalidDefinition;
     items::require_defaults().map_err(missing)?.add_item(
         reg,

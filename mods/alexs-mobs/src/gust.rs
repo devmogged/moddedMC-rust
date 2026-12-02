@@ -204,6 +204,9 @@ fn event(event: Event<'_>) -> bool {
             if v.get("worm_shot_owner").is_some() {
                 return super::void_worm::shot_event(event, &data);
             }
+            if v.get("rocket_lifetime").is_some() {
+                return super::enderiophage_rocket::event(event, &data);
+            }
         }
         return super::hemolymph::event(event, &data);
     };
