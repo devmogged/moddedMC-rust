@@ -91,10 +91,6 @@ impl Cart {
             return false;
         }
         self.horse_attached = attached;
-        if !attached {
-            self.speed = 0.0;
-            self.steering = 0.0;
-        }
         self.revision = self.revision.saturating_add(1);
         true
     }
@@ -2222,7 +2218,12 @@ mod tests {
         assert_eq!(cart.steering, -30.0);
         assert!(!cart.set_horse_attached(true));
         assert!(cart.set_horse_attached(false));
-        assert_eq!(cart.speed, 0.0);
+        let speed = cart.speed;
+        let yaw = cart.yaw;
+        cart.tick(crate::PLAYER_INPUT_FORWARD, true);
+        assert!((cart.speed - (speed - 0.002)).abs() < 1e-6);
+        assert_eq!(cart.steering, -27.0);
+        assert_eq!(cart.yaw, yaw);
         assert!(cart.validate());
     }
 

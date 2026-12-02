@@ -121,6 +121,54 @@ fn machine_seat(kind: WeaponKind) -> [f64; 3] {
     }
 }
 
+const TRANSPORT_SEATS: [[f64; 3]; 1] = [[0.0; 3]];
+const HORSE_CART_SEATS: [[f64; 3]; 2] = [[0.0, 0.8, 1.8_f32 as f64], [0.0, 0.0, 3.1_f32 as f64]];
+const HORSE_CART_DISMOUNTS: [[f64; 3]; 2] = [[-1.5, 0.0, 0.0]; 2];
+
+/// The release aligns the rider's yaw and pitch when entering any vehicle.
+pub(super) fn mount(
+    actor: native_entity::Actor<'_>,
+    rider: entities::Entity<'_>,
+    seat: usize,
+) -> bool {
+    let Some(view) = actor.entity.view() else {
+        return false;
+    };
+    if rider.flags() & ENTITY_ALIVE == 0 || !actor.mount_seat(rider, seat, false) {
+        return false;
+    }
+    orient(rider, view.yaw);
+    let _ = rider.set_pitch(view.pitch);
+    true
+}
+
+/// Explicit unhitching places the horse opposite the player's exit.
+fn horse_detach_position(position: [f64; 3], yaw: f32) -> [f64; 3] {
+    let radians = f64::from(yaw).to_radians();
+    [
+        position[0] + 1.5 * radians.cos(),
+        position[1],
+        position[2] + 1.5 * radians.sin(),
+    ]
+}
+
+pub(super) fn detach_horse(actor: native_entity::Actor<'_>, horse: entities::Entity<'_>) -> bool {
+    let Some(view) = actor.entity.view() else {
+        return false;
+    };
+    if !horse.stop_riding() {
+        return false;
+    }
+    horse.set_position(horse_detach_position(view.position, view.yaw));
+    let _ = horse.change(&moddedmc_api::abi::EntityChange {
+        mask: moddedmc_api::abi::SET_YAW | moddedmc_api::abi::SET_MOTION,
+        yaw: view.yaw,
+        motion: [0.0; 3],
+        ..Default::default()
+    });
+    true
+}
+
 pub(super) fn orient(actor: entities::Entity<'_>, yaw: f32) {
     let _ = actor.change(&moddedmc_api::abi::EntityChange {
         mask: moddedmc_api::abi::SET_YAW,
@@ -225,17 +273,23 @@ pub(super) fn move_vehicle(
 pub(super) fn configure_machine_seat(actor: native_entity::Actor<'_>, machine: &Machine) {
     let seat = machine_seat(machine.kind());
     orient(actor.entity, machine.yaw);
-    let _ = actor.configure_seats(&[seat], &[seat]);
+    if actor.configure_seats(&[seat], &[seat]) {
+        let _ = actor.set_seat_dismounts(&[seat]);
+    }
 }
 
 pub(super) fn configure_cart_seats(actor: native_entity::Actor<'_>, cart: &Cart) {
     orient(actor.entity, cart.yaw);
     match cart.kind {
         CartKind::Transport => {
-            let _ = actor.configure_seats(&[[0.0; 3]], &[[0.0; 3]]);
+            if actor.configure_seats(&TRANSPORT_SEATS, &TRANSPORT_SEATS) {
+                let _ = actor.set_seat_dismounts(&TRANSPORT_SEATS);
+            }
         }
         CartKind::SmallHorse => {
-            let _ = actor.configure_seats(&[[0.0, 0.8, 1.8], [0.0, 0.0, 3.1]], &[[-1.5, 0.0, 0.0]]);
+            if actor.configure_seats(&HORSE_CART_SEATS, &HORSE_CART_DISMOUNTS[..1]) {
+                let _ = actor.set_seat_dismounts(&HORSE_CART_DISMOUNTS);
+            }
         }
     }
 }
@@ -618,6 +672,17 @@ mod tests {
             machine_seat(WeaponKind::Ballista),
             [0.0, 0.0, -f64::from(1.8_f32)]
         );
+    }
+
+    #[test]
+    fn horse_cart_seats_and_unhitch_position_match_release() {
+        assert_eq!(HORSE_CART_SEATS[0], [0.0, 0.8, f64::from(1.8_f32)]);
+        assert_eq!(HORSE_CART_SEATS[1], [0.0, 0.0, f64::from(3.1_f32)]);
+        assert_eq!(HORSE_CART_DISMOUNTS, [[-1.5, 0.0, 0.0]; 2]);
+        let origin = [10.0, 64.0, 20.0];
+        assert_eq!(horse_detach_position(origin, 0.0), [11.5, 64.0, 20.0]);
+        assert_eq!(horse_detach_position(origin, 90.0), [10.0, 64.0, 21.5]);
+        assert_eq!(horse_detach_position(origin, 180.0), [8.5, 64.0, 20.0]);
     }
 
     #[test]
