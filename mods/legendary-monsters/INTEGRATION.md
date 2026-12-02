@@ -81,6 +81,19 @@ target attack damage: +6.5 and -2.5, with separate source modifier IDs.
 `config/legendary-monsters/somber_key.txt` accepts the same independent
 0–1000 damage and speed multipliers as the Knight's Sword. The Somber
 Trapdoor's lock interaction is a separate remaining mechanic.
+Both Somber Key scenarios passed on shared server `708ecbb610b4`, seed
+20261126, with debug package SHA-256
+`FFDCBAE94B502AE4BEFDE5382F0E47CFA149AC385126A64E05AEF169D8D635E2`.
+The fresh/restart scenario (`run/w9-legendary-somber-key-v3/scenario.log`)
+checks crafting, the 5 damage / 4 speed attributes, anvil rejection of Gold
+Ingot and acceptance of one Gold Block (100 to 13 damage), retained item
+identity and wear, survival at damage 349, and breakage at 350. The configured
+scenario (`run/w9-legendary-somber-key-config-v1/scenario.log`) checks 12.75
+damage / 4 speed before and after restart and the unaffected Knight's Sword.
+The first run incorrectly inspected immutable defaults in saved stack NBT;
+the second had a duplicate ravager target. Both fixture errors were corrected.
+Epic rarity and original model/tooltip presentation still need a graphical
+client; the component test checks the encoded defaults.
 `chorus_blade.rs`: source Chorus Blade 10-candidate short-range teleport,
 60-tick cooldown, Enderman sound and VOID-tier sword. It uses generic
 `InteractionExtension::ImmediateItemUse`, `EntitiesExtension::Player` and

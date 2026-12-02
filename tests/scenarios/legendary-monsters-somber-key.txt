@@ -36,12 +36,8 @@ wait 0.5
 expect Found 1 matching item
 await-cmd 10 is 5(\.0)?$ && attribute smith minecraft:attack_damage get
 await-cmd 10 is 4(\.0)?$ && attribute smith minecraft:attack_speed get
-cmd data get entity smith Inventory[{Slot:0b}].components."minecraft:max_damage"
-wait 0.5
-expect has the following entity data: 350$
-cmd data get entity smith Inventory[{Slot:0b}].components."minecraft:rarity"
-wait 0.5
-expect has the following entity data: "epic"
+# Saved stack NBT only contains component patches. The exact default
+# durability is checked through actual wear below; rarity is a client check.
 # A gold ingot is not the original tier repair ingredient; a gold block is.
 cmd item replace entity smith hotbar.0 with legendary_monsters:somber_key[minecraft:damage=100]
 cmd item replace entity smith hotbar.1 with minecraft:gold_ingot
@@ -99,6 +95,23 @@ bot hotbar 0
 wait 0.5
 await-cmd 10 is 5(\.0)?$ && attribute smith minecraft:attack_damage get
 await-cmd 10 is 4(\.0)?$ && attribute smith minecraft:attack_speed get
+# The actual tool survives its 349th wear point and breaks on the 350th.
+cmd item replace entity smith hotbar.0 with legendary_monsters:somber_key[minecraft:damage=348]
+cmd tp smith 1025.5 105 1025.5
+cmd summon minecraft:ravager 1025.5 105 1027.5 {NoAI:1b,Health:100.0f}
+wait 1
+bot look 0 0
+bot attack ravager 1025.5 105 1027.5
+wait 0.5
+cmd data get entity smith Inventory[{Slot:0b}].components."minecraft:damage"
+wait 0.5
+expect has the following entity data: 349$
+wait 1
+bot attack ravager 1025.5 105 1027.5
+wait 0.5
+cmd clear smith legendary_monsters:somber_key 0
+wait 0.5
+expect No items were found on player smith
 reject \[bot\] error:|panicked|Unknown item
 bot quit
 stop
