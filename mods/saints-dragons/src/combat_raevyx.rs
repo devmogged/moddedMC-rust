@@ -468,6 +468,7 @@ impl State {
     fn finish(&mut self, _aerial: bool) {
         if let Some(attack) = self.active.take()
             && attack == Attack::Beam
+            && self.rider.is_none()
         {
             self.cooldowns[attack.index()] = if self.beam_firing == 0 {
                 40
@@ -477,10 +478,8 @@ impl State {
                 300 + random(101) as i32
             };
             self.cadence = self.cadence.max(10);
-            if self.rider.is_none() {
-                self.beam_needs_followup = self.beam_firing > 0 && !self.beam_air_pacing;
-                self.beam_pursuit_ticks = 0;
-            }
+            self.beam_needs_followup = self.beam_firing > 0 && !self.beam_air_pacing;
+            self.beam_pursuit_ticks = 0;
         }
         self.hit_ids.clear();
         self.hit_ticks.clear();
@@ -500,17 +499,21 @@ impl State {
         self.hit_ticks.clear();
         self.rend_trail_left = None;
         self.rend_trail_right = None;
-        let (cadence, cooldown, major) = match attack {
-            Attack::Bite => (20, 20, 0),
-            Attack::Gore => (20, 22, 0),
-            Attack::Rend => (26, 400, 100),
-            Attack::Beam => (12, 0, 40),
-            Attack::Roar => (24, 70, 80),
-            Attack::Dash => (27, 50, 0),
-        };
-        self.cadence = cadence;
-        self.cooldowns[attack.index()] = cooldown;
-        self.major = self.major.max(major);
+        if self.rider.is_none() {
+            // The Java ground and air behaviours request the same bite and
+            // chain-lightning (roar) pacing. Only the beam's finish varies.
+            let (cadence, cooldown, major) = match attack {
+                Attack::Bite => (20, 20, 0),
+                Attack::Gore => (20, 22, 0),
+                Attack::Rend => (26, 400, 100),
+                Attack::Beam => (12, 0, 40),
+                Attack::Roar => (24, 70, 80),
+                Attack::Dash => (27, 50, 0),
+            };
+            self.cadence = cadence;
+            self.cooldowns[attack.index()] = cooldown;
+            self.major = self.major.max(major);
+        }
         if attack == Attack::Beam {
             self.beam_air_pacing = false;
             self.beam_stop_ticks = 0;
@@ -1554,7 +1557,8 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     let flight = matches!(air_control, air::Control::Flying(_));
                     learning::begin(mob, view.position, flight);
                     state.beam_aerial = flight;
-                    state.beam_air_pacing = flight && air::uses_air_target_pacing(mob);
+                    state.beam_air_pacing =
+                        air::uses_air_target_pacing(world, mob, id, flight && aerial && !wet);
                     state.direction = if flight {
                         unit(flight::offset(to, from))
                     } else {
@@ -3892,15 +3896,21 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
         .map(|p| flight::offset(view.position, p));
     state.dive_sample_tick = now;
     if state.beam_needs_followup {
-        let toward = MOB_AI
+        let target = MOB_AI
             .get()
             .and_then(|ai| ai.target(mob))
-            .and_then(|id| target_view(world, mob, id))
-            .map(|target| flight::offset(target.position, view.position));
+            .and_then(|id| target_view(world, mob, id).map(|target| (id, target)));
+        let aerial = !occupied
+            && !view.on_ground
+            && !crate::swim_route::wet(world, view.position)
+            && (flight::active(mob.id())
+                || state
+                    .ai_airborne_tick
+                    .is_some_and(|last| now >= last && now - last <= 1));
         state.tick_beam_pursuit(
-            !view.on_ground && air::uses_air_target_pacing(mob) && toward.is_some(),
+            target.is_some_and(|(id, _)| air::uses_air_target_pacing(world, mob, id, aerial)),
             movement.filter(|_| !occupied),
-            toward,
+            target.map(|(_, target)| flight::offset(target.position, view.position)),
         );
     }
     let diving = rider.is_some_and(|id| {
@@ -4273,6 +4283,41 @@ mod tests {
         s.beam_firing = 1;
         s.finish(true);
         assert!((300..=400).contains(&s.cooldowns[Attack::Beam.index()]));
+    }
+
+    #[test]
+    fn air_target_pacing_uses_current_target_and_leaves_bite_and_roar_timers_unchanged() {
+        for (aerial, confirmed, wet, short) in [
+            (false, Some(1), false, false),
+            (false, None, true, false),
+            (true, None, false, false),
+            (true, Some(2), false, false),
+            (true, Some(1), false, true),
+            (true, None, true, true),
+        ] {
+            let mut s = State::default();
+            s.start(Attack::Beam, 1, [0.0, 0.0, 1.0]);
+            s.beam_air_pacing = air::air_target_pacing(aerial, 1, confirmed, wet);
+            s.beam_firing = 1;
+            s.finish(aerial);
+            let range = if short { 160..=240 } else { 300..=400 };
+            assert!(range.contains(&s.cooldowns[Attack::Beam.index()]));
+            assert_eq!(s.beam_needs_followup, !short);
+            s.start(Attack::Bite, 1, [0.0, 0.0, 1.0]);
+            assert_eq!((s.cadence, s.cooldowns[Attack::Bite.index()]), (20, 20));
+            s.start(Attack::Roar, 1, [0.0, 0.0, 1.0]);
+            assert_eq!(
+                (s.cadence, s.cooldowns[Attack::Roar.index()], s.major),
+                (24, 70, 80)
+            );
+            let ai_timers = (s.cooldowns, s.cadence, s.major);
+            s.rider = Some(3);
+            for attack in [Attack::Beam, Attack::Bite, Attack::Roar] {
+                s.start(attack, 0, [0.0, 0.0, 1.0]);
+                s.finish(aerial);
+                assert_eq!((s.cooldowns, s.cadence, s.major), ai_timers);
+            }
+        }
     }
 
     #[test]

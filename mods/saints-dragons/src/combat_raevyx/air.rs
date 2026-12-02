@@ -468,13 +468,34 @@ pub(super) enum Control {
 }
 /// Raevyx.usesAiAirBeamPacing: airborne targets and surface passes use
 /// the shorter cooldown; merely flying above a ground target does not.
-pub(super) fn uses_air_target_pacing(mob: Entity<'_>) -> bool {
-    COURSES
+pub(super) fn uses_air_target_pacing(
+    world: World<'_>,
+    mob: Entity<'_>,
+    target: i32,
+    aerial: bool,
+) -> bool {
+    if !aerial {
+        return false;
+    }
+    let confirmed_air_target = COURSES
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
         .and_then(|courses| courses.get(&mob.id()))
-        .is_some_and(|c| c.tactic.target_air() || tick_count() < c.water_until)
+        .filter(|c| c.tactic.target_air())
+        .map(|c| c.target);
+    // The route's ten-tick surface grace is for navigation, not ability pacing.
+    let target_wet = crate::combat_volitans::water::anchor(world, target).is_some_and(|a| a.wet);
+    air_target_pacing(aerial, target, confirmed_air_target, target_wet)
+}
+
+pub(super) fn air_target_pacing(
+    aerial: bool,
+    target: i32,
+    confirmed_air_target: Option<i32>,
+    target_wet: bool,
+) -> bool {
+    aerial && (confirmed_air_target == Some(target) || target_wet)
 }
 
 pub(super) fn reset(mob: Entity<'_>) {
