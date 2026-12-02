@@ -330,7 +330,7 @@ pub fn controls(bag: &Bag) -> impl Iterator<Item = (u8, u64, &'static str, &'sta
             47,
             VOID_FILTER,
             "minecraft:lava_bucket",
-            "Set void filter from slot 1 (matching stacks deleted); empty clears",
+            "Set first void filter from slot 1; empty clears",
         ),
         (
             Operation::Anvil,
@@ -427,6 +427,27 @@ pub fn has_void(bag: &Bag) -> bool {
     Operation::VoidFilter.enabled(bag)
 }
 
+/// Import the old bag-level template only when the upgrade has no settings.
+/// A configured upgrade always wins over the obsolete archive field.
+pub(super) fn migrate_void_filter(bag: &mut Bag) {
+    let Some(template) = bag.void_filter.take() else {
+        return;
+    };
+    if !safe_stack(&template) {
+        return;
+    }
+    if let Some(upgrade) = bag.upgrades.iter_mut().flatten().find(|upgrade| {
+        filters::kind(upgrade).is_some_and(|(kind, _, _)| kind == filters::Kind::Void)
+    }) && !filters::Filter::has_saved_settings(upgrade)
+        && let Some(mut filter) = filters::Filter::read(upgrade)
+    {
+        filter.set_template(0, Some(&template));
+        if let Some(saved) = filter.write(upgrade) {
+            *upgrade = saved;
+        }
+    }
+}
+
 /// A disabled or empty allowlist never destroys items. Identity-bearing and
 /// container stacks remain outside all destructive processing.
 pub(super) fn void_matches(
@@ -444,6 +465,30 @@ pub(super) fn void_matches(
                         && filter.void_mode == mode
                         && (!in_gui || filter.void_in_gui)
                         && filter.matches(raw, &bag.items, &bag.settings, native) == Some(true)
+                })
+        })
+}
+
+/// The overflow lookup uses item identity and the same upgrade's selected
+/// component and damage flags, regardless of its primary filter match mode.
+pub(super) fn slot_overflow_matches(bag: &Bag, raw: &[u8], native: &impl filters::Native) -> bool {
+    safe_stack(raw)
+        && bag.upgrades.iter().flatten().any(|upgrade| {
+            filters::kind(upgrade).is_some_and(|(kind, _, _)| kind == filters::Kind::Void)
+                && filters::Filter::read(upgrade).is_some_and(|filter| {
+                    filter.enabled
+                        && filter.void_mode == filters::VoidMode::SlotOverflow
+                        && filter.matches(raw, &bag.items, &bag.settings, native) == Some(true)
+                        && bag.items.iter().flatten().any(|existing| {
+                            item_id(existing) == item_id(raw)
+                                && ((!filter.components && !filter.durability)
+                                    || native.components(
+                                        existing,
+                                        raw,
+                                        filter.components,
+                                        filter.durability,
+                                    ) == Some(true))
+                        })
                 })
         })
 }
@@ -492,29 +537,11 @@ fn drain_gui_void(bag: &mut Bag, native: &impl filters::Native) -> bool {
     changed
 }
 
-/// A missing filter is deliberately inert. Never void custom carrier identities
-/// or container stacks. Matching includes the complete native components.
+/// Only queued GUI changes may delete stacks already in storage.
 pub fn filtered_void(bag: &mut Bag) -> bool {
-    let pending = stacks::require()
+    stacks::require()
         .ok()
-        .is_some_and(|native| drain_gui_void(bag, &native));
-    if !has_void(bag) {
-        return pending;
-    }
-    let Some(filter) = bag.void_filter.as_deref().filter(|raw| safe_stack(raw)) else {
-        return pending;
-    };
-    let mut changed = false;
-    for slot in &mut bag.items {
-        if slot
-            .as_deref()
-            .is_some_and(|raw| safe_stack(raw) && same_item(raw, filter))
-        {
-            *slot = None;
-            changed = true;
-        }
-    }
-    changed | pending
+        .is_some_and(|native| drain_gui_void(bag, &native))
 }
 
 fn debit(slot: &mut Stack, count: u32) -> Option<()> {
@@ -1035,11 +1062,25 @@ pub fn execute(
             .ok_or("Cooking needs a valid input, enough native fuel, and an idle upgrade.");
     }
     if op == Operation::VoidFilter {
-        bag.void_filter = match bag.items.first().and_then(Option::as_deref) {
+        let template = match bag.items.first().and_then(Option::as_deref) {
             None => None,
             Some(raw) if safe_stack(raw) => with_amount(raw, 1),
             Some(_) => return Err("This item cannot be used as a void filter."),
         };
+        let upgrade = bag
+            .upgrades
+            .iter_mut()
+            .flatten()
+            .find(|upgrade| {
+                filters::kind(upgrade).is_some_and(|(kind, _, _)| kind == filters::Kind::Void)
+            })
+            .ok_or("Void upgrade unavailable.")?;
+        let mut filter = filters::Filter::read(upgrade).ok_or("Invalid void filter.")?;
+        if !filter.set_template(0, template.as_deref()) {
+            return Err("Invalid or duplicate void filter.");
+        }
+        *upgrade = filter.write(upgrade).ok_or("Could not save void filter.")?;
+        bag.void_filter = None;
         return Ok(());
     }
     let craft = crafting::require().map_err(|_| "Native recipe service unavailable.")?;
@@ -1271,19 +1312,46 @@ mod tests {
     }
 
     #[test]
-    fn voiding_requires_explicit_filter_and_retains_nonmatching_stacks() {
+    fn legacy_void_filter_cannot_override_configured_overflow_mode() {
         let mut bag = Bag::new(0);
         bag.upgrades[0] = marker("sophisticatedbackpacks:void_upgrade");
         bag.items[0] = Some(stack("minecraft:cobblestone", 64));
         bag.items[1] = Some(stack("minecraft:diamond", 1));
         assert!(!filtered_void(&mut bag));
         bag.void_filter = marker("minecraft:cobblestone");
-        assert!(filtered_void(&mut bag));
-        assert!(bag.items[0].is_none());
+        let upgrade = bag.upgrades[0].as_deref().unwrap();
+        let mut filter = filters::Filter::read(upgrade).unwrap();
+        filter.void_mode = filters::VoidMode::StorageOverflow;
+        bag.upgrades[0] = filter.write(upgrade);
+        migrate_void_filter(&mut bag);
+        assert!(bag.void_filter.is_none());
+        assert_eq!(
+            filters::Filter::read(bag.upgrades[0].as_deref().unwrap()),
+            Some(filter)
+        );
+        assert!(!filtered_void(&mut bag));
+        assert!(bag.items[0].is_some());
         assert_eq!(
             item_id(bag.items[1].as_deref().unwrap()).as_deref(),
             Some("minecraft:diamond")
         );
+    }
+
+    #[test]
+    fn legacy_void_template_migrates_without_sweeping_existing_contents() {
+        let mut bag = Bag::new(0);
+        bag.upgrades[0] = marker("sophisticatedbackpacks:void_upgrade");
+        bag.void_filter = marker("minecraft:cobblestone");
+        bag.items[0] = Some(stack("minecraft:cobblestone", 64));
+        migrate_void_filter(&mut bag);
+        let filter = filters::Filter::read(bag.upgrades[0].as_deref().unwrap()).unwrap();
+        assert!(same_stack(
+            &filter.templates[0],
+            &marker("minecraft:cobblestone")
+        ));
+        assert!(bag.void_filter.is_none());
+        assert!(!filtered_void(&mut bag));
+        assert!(bag.items[0].is_some());
     }
     #[test]
     fn reversible_compacting_debits_across_slots_and_keeps_remainders() {
