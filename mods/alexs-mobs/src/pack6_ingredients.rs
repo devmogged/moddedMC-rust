@@ -1,8 +1,26 @@
 //! Plain Item(new Item.Properties()) entries owned by pack 6.
 use moddedmc_api::{
-    RegistrationError, Registry,
+    InterfaceUnavailable, RegistrationError, Registry,
+    container_loot::{self, LootTableAppend},
     items::{self, Item},
 };
+
+const PIGSHOES_LOOT: &str = "alexsmobs:gameplay/pigshoes";
+
+pub fn require() -> Result<(), InterfaceUnavailable> {
+    container_loot::require()?.require_tables()
+}
+
+fn pigshoes_tables(key: &str) -> Vec<LootTableAppend> {
+    if key == "minecraft:gameplay/piglin_bartering" {
+        vec![LootTableAppend {
+            table: PIGSHOES_LOOT.into(),
+            inherit_modifiers: false,
+        }]
+    } else {
+        Vec::new()
+    }
+}
 
 // Names are the released en_us translations. Models are vanilla placeholders
 // until the original assets can be imported locally.
@@ -135,6 +153,9 @@ const FIREPROOF_INGREDIENTS: &[(&str, &str, &str)] = &[
 ];
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    container_loot::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .register_tables(reg, pigshoes_tables)?;
     let items = items::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     for &(id, display_name, model) in INGREDIENTS {
         items.add_item(
@@ -169,6 +190,28 @@ mod tests {
     use super::*;
     use fastnbt::Value;
     use serde_json::Value as Json;
+
+    #[test]
+    fn hogshoes_append_only_to_piglin_bartering() {
+        let tables = pigshoes_tables("minecraft:gameplay/piglin_bartering");
+        assert_eq!(tables.len(), 1);
+        assert_eq!(tables[0].table, PIGSHOES_LOOT);
+        assert!(pigshoes_tables(PIGSHOES_LOOT).is_empty());
+        assert!(pigshoes_tables("minecraft:chests/bastion_treasure").is_empty());
+        let loot: Json = serde_json::from_str(include_str!(
+            "../resources/data/alexsmobs/loot_table/gameplay/pigshoes.json"
+        ))
+        .unwrap();
+        assert_eq!(loot["pools"][0]["entries"][0]["name"], "alexsmobs:pigshoes");
+        assert!(
+            (loot["pools"][0]["conditions"][0]["chance"]
+                .as_f64()
+                .unwrap()
+                - 0.025)
+                .abs()
+                < 1e-8
+        );
+    }
 
     #[test]
     fn straddlite_gear_is_fire_resistant_and_craftable() {
