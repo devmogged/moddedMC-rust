@@ -13,6 +13,7 @@ mod cosmic_cod;
 mod crocodile;
 mod crow;
 mod desert;
+mod devils_hole_pupfish;
 mod dropbear;
 mod eggs;
 mod enderiophage;
@@ -375,6 +376,9 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if devils_hole_pupfish::owns(key) {
+        return devils_hole_pupfish::goal(phase, key, world, mob);
+    }
     if gelada_monkey::owns(key) {
         return gelada_monkey::goal(phase, key, world, mob);
     }
@@ -680,6 +684,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
+    if check.kind == devils_hole_pupfish::KIND {
+        return devils_hole_pupfish::spawn_rule(world, check);
+    }
     if check.kind == bunfungus::KIND {
         return bunfungus::spawn_rule(world, check);
     }
@@ -919,6 +926,7 @@ impl Mod for AlexsMobs {
         stradpole::require()?;
         platypus::require()?;
         terrapin::require()?;
+        devils_hole_pupfish::require()?;
         cachalot_whale::require()?;
         tasmanian_devil::require()?;
         straddlite::require()?;
@@ -1026,6 +1034,7 @@ impl Mod for AlexsMobs {
         stradpole::register(reg)?;
         platypus::register(reg)?;
         terrapin::register(reg)?;
+        devils_hole_pupfish::register(reg)?;
         cachalot_whale::register(reg)?;
         tasmanian_devil::register(reg)?;
         straddlite::register(reg)?;
@@ -1263,6 +1272,10 @@ mod tests {
             terrapin::TEMPT,
             terrapin::WANDER,
             terrapin::MATE,
+            devils_hole_pupfish::WATER,
+            devils_hole_pupfish::MOSS,
+            devils_hole_pupfish::CHASE,
+            devils_hole_pupfish::SWIM,
             guster::MELEE,
             guster::WANDER,
             warped_mosco::MELEE,
