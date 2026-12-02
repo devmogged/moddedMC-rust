@@ -2,11 +2,14 @@
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{self, World, WorldExtension},
-    mob_ai,
+    effects, mob_ai,
+    entities::Entity,
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
 };
 
 pub const JERBOA: &str = "alexsmobs:jerboa";
+const SOUNDS: [&str; 3] = ["alexsmobs:jerboa_idle", "alexsmobs:jerboa_hurt", "alexsmobs:jerboa_hurt"];
+const LOOT: &str = "alexsmobs:entities/jerboa";
 const BIOMES: &[&str] = &[
     "minecraft:desert",
     "terralith:ancient_sands",
@@ -20,7 +23,9 @@ const BIOMES: &[&str] = &[
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let world = content::require()?;
     world.require_extension(WorldExtension::Surface)?;
-    world.require_extension(WorldExtension::SkyLight)
+    world.require_extension(WorldExtension::SkyLight)?;
+    effects::require()?.require_mob_sounds()?;
+    mobs::require_loot()?.require_select_default()
 }
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -55,9 +60,29 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             super::spawn_rule,
         )?;
     }
+    effects::require().map_err(missing)?.mob_sounds(reg, JERBOA, SOUNDS[0], SOUNDS[1], SOUNDS[2], "")?;
+    mobs.on_death(reg, JERBOA, death)?;
     mob_ai::require()
         .map_err(missing)?
         .on_hurt(reg, JERBOA, super::hurt_veto)
+}
+
+fn death(_: World<'_>, mob: Entity<'_>) {
+    if let Ok(loot) = mobs::require_loot() {
+        loot.select_default(mob, LOOT);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn release_sounds_and_empty_loot() {
+        assert_eq!(SOUNDS, ["alexsmobs:jerboa_idle", "alexsmobs:jerboa_hurt", "alexsmobs:jerboa_hurt"]);
+        let loot: serde_json::Value = serde_json::from_str(include_str!("../resources/data/alexsmobs/loot_table/entities/jerboa.json")).unwrap();
+        assert_eq!(LOOT, "alexsmobs:entities/jerboa");
+        assert!(loot["pools"].as_array().unwrap().is_empty());
+    }
 }
 
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
