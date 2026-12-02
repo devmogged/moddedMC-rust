@@ -274,8 +274,15 @@ pub fn apply(mob: Entity<'_>, species: &str, defaults: &[(&str, f64)]) {
         }
         if key == "minecraft:max_health"
             && let Some((hp, max)) = old_health
-            && let Some((_, effective_max)) = crate::MOBS.get().and_then(|mobs| mobs.health(mob))
         {
+            let effective_max = if species == "raevyx" {
+                crate::MOBS
+                    .get()
+                    .and_then(|mobs| mobs.health(mob))
+                    .map_or(value as f32, |(_, max)| max)
+            } else {
+                value as f32
+            };
             health.set(
                 mob,
                 // A swarm fills health on initial spawn only. Reapplying a
