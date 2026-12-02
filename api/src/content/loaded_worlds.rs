@@ -1,0 +1,134 @@
+//! Synchronous access to a loaded dimension by its canonical ID.
+
+use std::{ffi::c_void, marker::PhantomData};
+
+use crate::{InterfacePrefix, InterfaceUnavailable, abi, guard, require_interface};
+
+use super::World;
+
+#[derive(Clone, Copy)]
+pub struct LoadedWorlds {
+    lookup: &'static abi::LoadedWorldsV1,
+    blocks: InterfacePrefix<abi::BlockWorldV1>,
+}
+
+pub fn require() -> Result<LoadedWorlds, InterfaceUnavailable> {
+    // SAFETY: both table types are published for these names and versions.
+    unsafe {
+        Ok(LoadedWorlds {
+            lookup: require_interface(abi::LOADED_WORLDS, 1)?,
+            blocks: InterfacePrefix::require(abi::BLOCK_WORLD, 1, abi::BLOCK_WORLD_V1_BASE_SIZE)?,
+        })
+    }
+}
+
+struct Visit<F, R> {
+    blocks: InterfacePrefix<abi::BlockWorldV1>,
+    callback: Option<F>,
+    result: Option<R>,
+}
+
+impl LoadedWorlds {
+    /// Run `callback` inline with the dimension's world, without loading chunks.
+    ///
+    /// Returns `None` for an invalid ID, an unavailable world, or a panicking callback.
+    /// Return owned data from the callback. The borrowed world cannot escape it.
+    ///
+    /// ```compile_fail
+    /// use moddedmc_api::content::{World, loaded_worlds::LoadedWorlds};
+    ///
+    /// fn retain(worlds: LoadedWorlds) -> Option<World<'static>> {
+    ///     worlds.with_world("minecraft:the_nether", |world| world)
+    /// }
+    /// ```
+    pub fn with_world<R, F>(self, dimension: &str, callback: F) -> Option<R>
+    where
+        F: for<'world> FnOnce(World<'world>) -> R,
+    {
+        let mut ctx = Visit {
+            blocks: self.blocks,
+            callback: Some(callback),
+            result: None,
+        };
+        // SAFETY: the ID and context are borrowed until this synchronous call returns.
+        if unsafe {
+            (self.lookup.with_world)(
+                abi::Str::from(dimension),
+                (&raw mut ctx).cast(),
+                visit::<F, R>,
+            )
+        } {
+            ctx.result
+        } else {
+            None
+        }
+    }
+}
+
+unsafe extern "C" fn visit<F, R>(ctx: *mut c_void, raw: abi::WorldRef)
+where
+    F: for<'world> FnOnce(World<'world>) -> R,
+{
+    guard("loaded world visitor", (), || {
+        // SAFETY: the SDK passed this live context to the host for the synchronous visit.
+        let ctx = unsafe { &mut *ctx.cast::<Visit<F, R>>() };
+        if !raw.is_null()
+            && let Some(callback) = ctx.callback.take()
+        {
+            ctx.result = Some(callback(World {
+                raw,
+                api: ctx.blocks,
+                scope: PhantomData,
+            }));
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    static WORLD: u8 = 0;
+    static LOOKUP: abi::LoadedWorldsV1 = abi::LoadedWorldsV1 {
+        size: size_of::<abi::LoadedWorldsV1>(),
+        with_world: lookup,
+    };
+
+    unsafe extern "C" fn lookup(
+        id: abi::Str,
+        ctx: *mut c_void,
+        visit: abi::LoadedWorldVisit,
+    ) -> bool {
+        // SAFETY: the ID and context are borrowed for this call, as is the supplied handle.
+        unsafe {
+            if id.str() != "minecraft:the_nether" {
+                return false;
+            }
+            visit(ctx, (&raw const WORLD).cast());
+        }
+        true
+    }
+
+    #[test]
+    fn visitor_returns_owned_data_only_when_a_world_is_found() {
+        let worlds = LoadedWorlds {
+            lookup: &LOOKUP,
+            // This mock only checks the opaque handle. It never calls a block-world operation.
+            blocks: InterfacePrefix {
+                ptr: std::ptr::null(),
+                size: 0,
+            },
+        };
+        let mut calls = 0;
+        let mut matched = false;
+        let result = worlds.with_world("minecraft:the_nether", |world| {
+            calls += 1;
+            matched = world.as_raw() == (&raw const WORLD).cast();
+            String::from("visited")
+        });
+        assert_eq!(result.as_deref(), Some("visited"));
+        assert!(matched);
+        assert_eq!(worlds.with_world("minecraft:the_end", |_| calls += 1), None);
+        assert_eq!(calls, 1);
+    }
+}
