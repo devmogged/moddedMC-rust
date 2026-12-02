@@ -9,8 +9,8 @@ use moddedmc_api::{
     content::World,
     effects::SOUND_NEUTRAL,
     entities::{
-        ENTITY_PLAYER, Entity, EntityChange, EntityView, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION,
-        SET_YAW,
+        ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, Entity, EntityChange, EntityView, SET_BODY_YAW,
+        SET_HEAD_YAW, SET_MOTION, SET_YAW,
     },
     mob_ai::goal_phase,
     mobs::PLAYER_INPUT_JUMP,
@@ -146,6 +146,7 @@ impl Attack {
         match self {
             Self::Bite | Self::Bite2 | Self::Horn => Some(24),
             Self::Claw => Some(30),
+            Self::Tail => Some(50),
             Self::Barrage => Some(140),
             _ => None,
         }
@@ -172,7 +173,7 @@ impl Attack {
                 }
             }
             Self::Claw => 12.0,
-            Self::Tail => crate::dragon_config::damage("varasuchus", "tail_attack", 7.0),
+            Self::Tail => crate::dragon_config::damage("varasuchus", "tail_attack", 8.0),
             Self::Barrage => 15.0,
             Self::Shift => 0.0,
         }
@@ -249,6 +250,16 @@ enum Guard {
     Parry(u64),
 }
 impl Guard {
+    fn can_parry(self, now: u64) -> bool {
+        matches!(self, Self::Hold(end) if now < end)
+    }
+    fn cooldown(self) -> u64 {
+        if matches!(self, Self::Parry(_)) {
+            300
+        } else {
+            40
+        }
+    }
     fn release(self, now: u64) -> Self {
         match self {
             Self::Startup(_) | Self::Hold(_) => Self::Cancel(now + 8),
@@ -277,6 +288,7 @@ struct State {
     active: Option<Running>,
     claw: Option<Running>,
     horn_hits: Vec<i32>,
+    tail_hit_applied: bool,
     barrage_hits_applied: usize,
     bite_recovery_until: u64,
     next: u64,
@@ -623,6 +635,31 @@ impl GroundJump {
     }
 }
 impl State {
+    fn try_parry(&mut self, now: u64) -> bool {
+        if self.guard.is_some_and(|g| g.can_parry(now)) {
+            self.guard = Some(Guard::Parry(now + 17));
+            self.clear_movement_input();
+            true
+        } else {
+            false
+        }
+    }
+
+    fn finish_guard(&mut self, now: u64) {
+        if let Some(guard) = self.guard.take() {
+            self.guard_ready = now + guard.cooldown();
+        }
+    }
+
+    fn take_tail_hit(&mut self, age: u64) -> bool {
+        if (12..14).contains(&age) && !self.tail_hit_applied {
+            self.tail_hit_applied = true;
+            true
+        } else {
+            false
+        }
+    }
+
     fn take_barrage_hits(&mut self, age: u64) -> usize {
         let due = BARRAGE_HITS.partition_point(|&tick| tick <= age);
         let count = due.saturating_sub(self.barrage_hits_applied);
@@ -847,8 +884,8 @@ fn can_phase_shift(mob: Entity<'_>, view: EntityView, wet: bool) -> bool {
 fn begin_ride(mob: Entity<'_>, rider: Entity<'_>) {
     state(mob, |s| {
         if s.rider != Some(rider.id()) {
+            s.finish_guard(tick_count());
             s.rider = Some(rider.id());
-            s.guard = None;
             s.clear_movement_input();
             s.key_pitch = false;
             s.dash = None;
@@ -861,14 +898,7 @@ fn end_ride(mob: Entity<'_>) {
     let now = tick_count();
     state(mob, |s| {
         if s.rider.take().is_some() {
-            if let Some(guard) = s.guard.take() {
-                s.guard_ready = now
-                    + if matches!(guard, Guard::Parry(_)) {
-                        300
-                    } else {
-                        40
-                    };
-            }
+            s.finish_guard(now);
             s.dash = None;
             s.flex_end = 0;
             s.clear_movement_input();
@@ -943,7 +973,17 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
         return;
     }
     if action == "ability_primary" && phase == ACTION_RELEASED {
-        state(mob, |s| s.guard = s.guard.map(|g| g.release(now)));
+        let mut released = false;
+        state(mob, |s| {
+            if let Some(guard) = s.guard {
+                let next = guard.release(now);
+                released = next != guard;
+                s.guard = Some(next);
+            }
+        });
+        if released {
+            lock_guard_motion(world, mob);
+        }
         return;
     }
     if phase != ACTION_PRESSED {
@@ -968,6 +1008,7 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
         }
         "ability_primary" if !saved.phase_two && now >= s.guard_ready => {
             state(mob, |s| s.guard = Some(Guard::Startup(now + 17)));
+            lock_guard_motion(world, mob);
             sound(world, mob, "saintsdragons:varasuchus_guarding", 1.2);
         }
         "flex"
@@ -1124,17 +1165,46 @@ fn dash_hit(world: World<'_>, mob: Entity<'_>, phase_two: bool) {
         });
     }
 }
+fn lock_guard_motion(world: World<'_>, mob: Entity<'_>) {
+    state(mob, State::clear_movement_input);
+    mob.change(&EntityChange {
+        mask: SET_MOTION,
+        motion: [0.0; 3],
+        ..EntityChange::default()
+    });
+    if let Some(ai) = MOB_AI.get() {
+        ai.stop(mob);
+        ai.set_target(world, mob, None);
+    }
+}
+
+fn parry_in_range(from: [f64; 3], to: [f64; 3]) -> bool {
+    flight::length_squared(flight::offset(from, to)) <= 64.0
+}
+
+fn parry_motion(motion: [f64; 3], mut delta: [f64; 3], yaw: f32, pitch: f32) -> [f64; 3] {
+    if flight::length_squared(delta) < 0.0001 {
+        let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
+        let (ps, pc) = f64::from(pitch).to_radians().sin_cos();
+        delta = [-sin * pc, -ps, cos * pc];
+    }
+    let n = flight::length_squared(delta).sqrt();
+    [
+        motion[0] + delta[0] / n * 1.5,
+        motion[1] + 0.35,
+        motion[2] + delta[2] / n * 1.5,
+    ]
+}
+
 /// VarasuchusTailguardAbility.tryParry: the causing living entity must be within
 /// eight blocks. Change the state before retaliating, since attack callbacks may reenter.
 pub fn parry(world: World<'_>, mob: Entity<'_>) -> bool {
-    let (Some(ai), Some(entities), Some(view), Some(body)) =
-        (MOB_AI.get(), ENTITIES.get(), mob.view(), mob.body())
-    else {
+    let (Some(ai), Some(entities), Some(view)) = (MOB_AI.get(), ENTITIES.get(), mob.view()) else {
         return false;
     };
     let now = tick_count();
     let s = snapshot(mob);
-    if !matches!(s.guard, Some(Guard::Hold(end)) if now < end) {
+    if !s.guard.is_some_and(|g| g.can_parry(now)) {
         return false;
     }
     let Some((attacker, _)) = ai.damage_source() else {
@@ -1142,17 +1212,32 @@ pub fn parry(world: World<'_>, mob: Entity<'_>) -> bool {
     };
     if !entities
         .with_entity(world, attacker, |e| {
-            enemy(world, mob, e)
-                && e.view()
-                    .is_some_and(|v| dist(v.position, view.position) <= 8.0)
+            e.id() != mob.id()
+                && !abilities::impact_ally(world, mob, e)
+                && e.view().is_some_and(|v| {
+                    v.kind & ENTITY_LIVING != 0 && parry_in_range(v.position, view.position)
+                })
         })
         .unwrap_or(false)
     {
         return false;
     }
-    state(mob, |s| s.guard = Some(Guard::Parry(now + 17)));
+    let mut parried = false;
+    state(mob, |s| parried = s.try_parry(now));
+    if !parried {
+        return false;
+    }
+    lock_guard_motion(world, mob);
     sound(world, mob, "saintsdragons:varasuchus_parry", 1.4);
-    let ids = if s.rider.is_some() {
+    let rider = MOBS.get().and_then(|mobs| {
+        mobs.passengers(mob).first().copied().filter(|&id| {
+            entities
+                .with_entity(world, id, |e| taming::is_owner(mob, e))
+                .unwrap_or(false)
+        })
+    });
+    let ids = if rider.is_some() {
+        let Some(body) = mob.body() else { return true };
         entities.entities_in(
             world,
             [body.min[0] - 6.5, body.min[1] - 3.0, body.min[2] - 6.5],
@@ -1164,12 +1249,19 @@ pub fn parry(world: World<'_>, mob: Entity<'_>) -> bool {
     };
     for id in ids {
         entities.with_entity(world, id, |e| {
-            if !enemy(world, mob, e) {
-                return;
-            }
             let Some(other) = e.view() else {
                 return;
             };
+            if other.kind & ENTITY_LIVING == 0
+                || e.flags() & ENTITY_ALIVE == 0
+                || (rider.is_some()
+                    && (id == mob.id()
+                        || Some(id) == rider
+                        || !e.is_attackable().unwrap_or(true)
+                        || abilities::impact_ally(world, mob, e)))
+            {
+                return;
+            }
             ai.attack(
                 world,
                 mob,
@@ -1177,20 +1269,15 @@ pub fn parry(world: World<'_>, mob: Entity<'_>) -> bool {
                 crate::dragon_config::damage("varasuchus", "tailguard_parry", 10.0)
                     * hunger::melee_multiplier(mob),
             );
-            let mut delta = flight::offset(other.position, view.position);
-            if flight::length_squared(delta) < 0.0001 {
-                let (sin, cos) = f64::from(view.yaw).to_radians().sin_cos();
-                delta = [-sin, 0.0, cos];
-            }
-            let n = flight::length_squared(delta).sqrt().max(0.0001);
             let current = e.view().unwrap_or(other);
             e.change(&EntityChange {
                 mask: SET_MOTION,
-                motion: [
-                    current.motion[0] + delta[0] / n * 1.5,
-                    current.motion[1] + 0.35,
-                    current.motion[2] + delta[2] / n * 1.5,
-                ],
+                motion: parry_motion(
+                    current.motion,
+                    flight::offset(current.position, view.position),
+                    view.yaw,
+                    view.pitch,
+                ),
                 ..EntityChange::default()
             });
         });
@@ -1215,14 +1302,10 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     let mut s = snapshot(mob);
     if let Some(g) = s.guard {
         state(mob, |s| {
-            s.guard = g.advance(now);
-            if s.guard.is_none() {
-                s.guard_ready = now
-                    + if matches!(g, Guard::Parry(_)) {
-                        300
-                    } else {
-                        40
-                    };
+            if let Some(next) = g.advance(now) {
+                s.guard = Some(next);
+            } else {
+                s.finish_guard(now);
             }
         });
     }
@@ -1949,6 +2032,9 @@ fn start(world: World<'_>, mob: Entity<'_>, attack: Attack, phase_two: bool, wet
     if matches!(attack, Attack::Bite2 | Attack::Claw | Attack::Barrage) && !phase_two {
         return;
     }
+    if attack == Attack::Tail && !tail_allowed(phase_two, wet, snapshot(mob).swimming) {
+        return;
+    }
     let ai_running = MOB_AI.get().is_some_and(|ai| ai.target(mob).is_some());
     state(mob, |s| {
         let left = match attack {
@@ -1982,6 +2068,9 @@ fn start(world: World<'_>, mob: Entity<'_>, attack: Attack, phase_two: bool, wet
         if attack == Attack::Barrage {
             s.barrage_hits_applied = 0;
             s.accelerate = false;
+        }
+        if attack == Attack::Tail {
+            s.tail_hit_applied = false;
         }
         if matches!(attack, Attack::Bite | Attack::Bite2) {
             s.bite_recovery_until = end + 10;
@@ -2388,6 +2477,9 @@ fn hit_running(world: World<'_>, mob: Entity<'_>, r: Running) {
     }
     let age = now.saturating_sub(r.start);
     let mut hits = usize::from(r.attack.hit(age));
+    if r.attack == Attack::Tail {
+        state(mob, |s| hits = usize::from(s.take_tail_hit(age)));
+    }
     if r.attack == Attack::Barrage {
         state(mob, |s| {
             s.accelerate = false;
@@ -2424,38 +2516,10 @@ fn hit(
     };
     let (sin, cos) = f64::from(view.yaw).to_radians().sin_cos();
     let forward = [-sin, 0.0, cos];
-    let body = mob.body();
-    let origin = body.map_or(view.position, |b| {
-        let width = b.max[0] - b.min[0];
-        let height = b.max[1] - b.min[1];
-        [
-            view.position[0] + forward[0] * width * 0.35,
-            view.position[1] + height * 0.52,
-            view.position[2] + forward[2] * width * 0.35,
-        ]
-    });
-    let end = [
-        origin[0] + forward[0] * 9.8,
-        origin[1],
-        origin[2] + forward[2] * 9.8,
-    ];
     let targets = if let Some(rider) = rider {
-        ridden_targets(world, mob, rider, attack)
+        forward_targets(world, mob, rider, attack)
     } else if attack == Attack::Tail {
-        entities.entities_in(
-            world,
-            [
-                origin[0].min(end[0]) - 4.0,
-                origin[1] - 7.0,
-                origin[2].min(end[2]) - 4.0,
-            ],
-            [
-                origin[0].max(end[0]) + 4.0,
-                origin[1] + 7.0,
-                origin[2].max(end[2]) + 4.0,
-            ],
-            mob.id(),
-        )
+        forward_targets(world, mob, mob, attack)
     } else {
         primary.into_iter().collect()
     };
@@ -2465,7 +2529,7 @@ fn hit(
                 return;
             }
             let Some(other) = e.view() else { return };
-            if matches!(attack, Attack::Horn | Attack::Barrage)
+            if matches!(attack, Attack::Horn | Attack::Barrage | Attack::Tail)
                 && !e.is_attackable().unwrap_or(true)
             {
                 return;
@@ -2475,20 +2539,10 @@ fn hit(
             {
                 return;
             }
-            let d = flight::offset(other.position, view.position);
-            let distance = dist(other.position, view.position);
-            if rider.is_none()
-                && attack == Attack::Tail
-                && !e.body().is_some_and(|b| {
-                    let toward =
-                        std::array::from_fn(|i| origin[i].clamp(b.min[i], b.max[i]) - origin[i]);
-                    let gap = flight::length_squared(toward).sqrt();
-                    gap <= 3.92
-                        || (gap <= 13.8 && toward[0] * forward[0] + toward[2] * forward[2] > 0.0)
-                })
-            {
+            if attack == Attack::Tail && abilities::impact_ally(world, mob, e) {
                 return;
             }
+            let d = flight::offset(other.position, view.position);
             if attack == Attack::Horn {
                 let mut fresh = false;
                 state(mob, |s| fresh = s.take_horn_hit(id));
@@ -2534,11 +2588,7 @@ fn hit(
                         .unwrap_or(0.0),
                     phase_two,
                 ),
-                Attack::Tail => [
-                    current.motion[0] + d[0] / distance.max(0.01) * 1.4,
-                    current.motion[1] + 0.2,
-                    current.motion[2] + d[2] / distance.max(0.01) * 1.4,
-                ],
+                Attack::Tail => tail_motion(current.motion, d),
                 Attack::Barrage => [
                     forward[0] * pitch_cos * 0.025,
                     0.0,
@@ -2652,9 +2702,9 @@ fn claw_blocks(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     }
 }
 
-/// DragonMeleeGeometry.findForwardTargets uses the rider's look vector and
+/// DragonMeleeGeometry.findForwardTargets uses the controlling entity's look vector and
 /// distance to the nearest point on each target's bounding box.
-fn ridden_targets(
+fn forward_targets(
     world: World<'_>,
     mob: Entity<'_>,
     rider: Entity<'_>,
@@ -2678,11 +2728,12 @@ fn ridden_targets(
             entities
                 .with_entity(world, id, |e| {
                     if !enemy(world, mob, e)
-                        || (matches!(attack, Attack::Horn | Attack::Barrage)
+                        || (matches!(attack, Attack::Horn | Attack::Barrage | Attack::Tail)
                             && !e.is_attackable().unwrap_or(true))
                         || (matches!(attack, Attack::Bite | Attack::Bite2 | Attack::Claw)
                             && (!e.is_attackable().unwrap_or(true)
                                 || abilities::impact_ally(world, mob, e)))
+                        || (attack == Attack::Tail && abilities::impact_ally(world, mob, e))
                     {
                         return None;
                     }
@@ -2690,16 +2741,7 @@ fn ridden_targets(
                     let toward =
                         std::array::from_fn(|i| origin[i].clamp(b.min[i], b.max[i]) - origin[i]);
                     let gap = flight::length_squared(toward).sqrt();
-                    // All released angles are at least 90 degrees; the explicit
-                    // positive-dot requirement is stricter than their cosine limits.
-                    (gap <= range + horizontal
-                        && (gap <= close
-                            || toward
-                                .iter()
-                                .zip(direction)
-                                .map(|(a, b)| a * b)
-                                .sum::<f64>()
-                                > 0.0))
+                    forward_target(toward, direction, gap, range + horizontal, close)
                         .then_some((gap, id))
                 })
                 .flatten()
@@ -2707,6 +2749,32 @@ fn ridden_targets(
         .collect();
     ids.sort_by(|a, b| a.0.total_cmp(&b.0));
     ids.into_iter().map(|(_, id)| id).collect()
+}
+
+fn tail_allowed(phase_two: bool, wet: bool, swimming: bool) -> bool {
+    !phase_two && !wet && !swimming
+}
+
+fn tail_motion(motion: [f64; 3], delta: [f64; 3]) -> [f64; 3] {
+    let distance = flight::length_squared(delta).sqrt();
+    let push = if distance < 1.0e-4 {
+        [0.0; 3]
+    } else {
+        delta.map(|v| v / distance * 1.4)
+    };
+    [motion[0] + push[0], motion[1] + 0.2, motion[2] + push[2]]
+}
+
+fn forward_target(toward: [f64; 3], direction: [f64; 3], gap: f64, reach: f64, close: f64) -> bool {
+    // The released angles are at least 90 degrees, so a positive dot is sufficient.
+    gap <= reach
+        && (gap <= close
+            || toward
+                .iter()
+                .zip(direction)
+                .map(|(a, b)| a * b)
+                .sum::<f64>()
+                > 0.0)
 }
 #[cfg(test)]
 mod tests {
@@ -3018,6 +3086,29 @@ mod tests {
         assert_eq!(Guard::Parry(100).release(90), Guard::Parry(100));
     }
     #[test]
+    fn tailguard_parries_only_once_in_hold_and_keeps_parry_cooldown() {
+        let mut s = State {
+            guard: Some(Guard::Startup(17)),
+            ..State::default()
+        };
+        assert!(!s.try_parry(16));
+        s.guard = Some(Guard::Hold(400));
+        assert!(!s.try_parry(400));
+        assert!(s.try_parry(17));
+        assert!(!s.try_parry(18));
+        assert_eq!(s.guard, Some(Guard::Parry(34)));
+        s.finish_guard(34);
+        assert_eq!(s.guard_ready, 334);
+        assert!(parry_in_range([0.0; 3], [0.0, 8.0, 0.0]));
+        assert!(!parry_in_range([0.0; 3], [0.0, 8.01, 0.0]));
+    }
+    #[test]
+    fn parry_at_same_position_uses_full_look_direction() {
+        let motion = parry_motion([0.0; 3], [0.0; 3], 0.0, 60.0);
+        assert!((motion[2] - 0.75).abs() < 1e-9);
+        assert_eq!(motion[1], 0.35);
+    }
+    #[test]
     fn phase_specific_rider_bindings() {
         let phase_one = Saved::default();
         let phase_two = Saved {
@@ -3058,7 +3149,7 @@ mod tests {
         assert_eq!(Attack::Claw.scaled_damage(true, 0.5, Some(20.0)), 12.0);
         assert_eq!(Attack::Claw.scaled_damage(true, 0.5, Some(0.0)), 6.0);
         assert_eq!(Attack::Claw.scaled_damage(true, 1.0, None), 12.0);
-        assert_eq!(Attack::Tail.scaled_damage(false, 0.5, Some(20.0)), 3.5);
+        assert_eq!(Attack::Tail.scaled_damage(false, 0.5, Some(20.0)), 4.0);
         assert_eq!(Attack::Horn.scaled_damage(false, 0.5, Some(0.0)), 4.0);
     }
     #[test]
@@ -3121,6 +3212,45 @@ mod tests {
         assert_eq!(Attack::Shift.duration(true), 33);
         assert_eq!(Attack::Shift.duration(false), 21);
         assert_eq!(Attack::Horn.damage(true), 15.8);
+    }
+    #[test]
+    fn tail_attack_rejects_swimming_and_hits_once_in_active_section() {
+        assert!(tail_allowed(false, false, false));
+        assert!(!tail_allowed(true, false, false));
+        assert!(!tail_allowed(false, true, false));
+        assert!(!tail_allowed(false, false, true));
+        let mut state = State::default();
+        assert!(!state.take_tail_hit(11));
+        assert!(state.take_tail_hit(13));
+        assert!(!state.take_tail_hit(13));
+        assert!(!State::default().take_tail_hit(14));
+        assert_eq!(Attack::Tail.moving_sound_ticks(), Some(50));
+    }
+    #[test]
+    fn tail_sweep_uses_three_dimensional_forward_and_close_hit_range() {
+        assert!(forward_target(
+            [0.0, 5.0, 0.0],
+            [0.0, 1.0, 0.0],
+            5.0,
+            13.8,
+            3.92
+        ));
+        assert!(!forward_target(
+            [0.0, 5.0, 0.0],
+            [0.0, -1.0, 0.0],
+            5.0,
+            13.8,
+            3.92
+        ));
+        assert!(forward_target(
+            [0.0, 0.0, -3.0],
+            [0.0, 0.0, 1.0],
+            3.0,
+            13.8,
+            3.92
+        ));
+        assert_eq!(tail_motion([0.0; 3], [0.001, 0.0, 0.0]), [1.4, 0.2, 0.0]);
+        assert_eq!(tail_motion([0.0; 3], [0.00001, 0.0, 0.0]), [0.0, 0.2, 0.0]);
     }
     #[test]
     fn claw_breaks_waterlogged_solids_but_not_liquids_or_unbreakable_blocks() {
