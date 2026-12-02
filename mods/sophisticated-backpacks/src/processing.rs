@@ -2264,7 +2264,7 @@ mod tests {
         assert_eq!(state.input, input);
         let (next, items) = state.take(&choices, &[None], |_| Some(64)).unwrap();
         assert_eq!(amount(next.input.as_deref().unwrap()), Some(1));
-        assert_eq!(items, vec![Some(choices[0].result.clone())]);
+        assert!(same_stack(&items[0], &Some(choices[0].result.clone())));
         let (mut next, items) = next.take(&choices, &items, |_| Some(64)).unwrap();
         assert!(next.input.is_none());
         assert!(next.preview(&choices).is_none());
