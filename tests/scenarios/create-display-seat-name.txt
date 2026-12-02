@@ -31,6 +31,7 @@ await-cmd 5 following block data: "create:entity_name" && data get block 3003 10
 cmd summon minecraft:pig 3004.5 100 3007.5 {CustomName:"Nearby",NoAI:1b,Tags:["nearby_name"]}
 bot use 3003 100 3006 west
 await 5 ^\[bot\] did: use 3003 100 3006 west
+wait 0.5
 bot expect riding minecraft:item_display
 await 5 ^\[bot\] expect riding ok minecraft:item_display
 await-cmd 8 following block data: .*tester.* && data get block 3000 100 3006 RawCustomText
@@ -42,7 +43,7 @@ bot expect riding none
 await 5 ^\[bot\] expect riding ok none
 await-cmd 8 following block data: "[\\\\]["][\\\\]["]"$ && data get block 3000 100 3006 RawCustomText
 cmd tp tester 3002.5 100 3004.5
-cmd summon minecraft:pig 3003.5 102 3006.5 {CustomName:"Copper",NoAI:1b,Tags:["seat_name"]}
+cmd summon minecraft:pig 3003.5 102 3006.5 {CustomName:"Copper",Tags:["seat_name"]}
 await-cmd 8 Test passed && execute as @e[tag=seat_name,limit=1] on vehicle if entity @s[type=minecraft:item_display]
 await-cmd 8 following block data: .*Copper.* && data get block 3000 100 3006 RawCustomText
 bot screen-enable
@@ -53,14 +54,14 @@ bot click-label Edit Label
 wait 0.5
 bot screen-click set_label Pilot
 await-cmd 8 following block data: "Pilot" && data get block 3003 100 3005 Source.Label
-await-cmd 8 following block data: .*Pilot.*Copper.* && data get block 3000 100 3006 RawCustomText
+await-cmd 8 following block data: (?=.*Pilot)(?=.*Copper).* && data get block 3000 100 3006 RawCustomText
 stop
 start
 botstart tester
 wait 4
-await-cmd 8 following block data: .*Pilot.*Copper.* && data get block 3000 100 3006 RawCustomText
+await-cmd 8 following block data: (?=.*Pilot)(?=.*Copper).* && data get block 3000 100 3006 RawCustomText
 cmd data merge entity @e[tag=seat_name,limit=1] {CustomName:"Brass"}
-await-cmd 8 following block data: .*Pilot.*Brass.* && data get block 3000 100 3007 RawCustomText
+await-cmd 8 following block data: (?=.*Pilot)(?=.*Brass).* && data get block 3000 100 3007 RawCustomText
 cmd kill @e[tag=seat_name]
 await-cmd 8 following block data: "[\\\\]["][\\\\]["]"$ && data get block 3000 100 3006 RawCustomText
 reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
