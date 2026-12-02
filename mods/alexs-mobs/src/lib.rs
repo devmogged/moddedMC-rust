@@ -236,6 +236,10 @@ fn hurt(
     absorbed: f32,
     final_damage: f32,
 ) {
+    if mobs::require().ok().and_then(|m| m.kind(mob)) == Some(jerboa::JERBOA) {
+        jerboa::hurt(world, mob);
+        return;
+    }
     if mobs::require().ok().and_then(|m| m.kind(mob)) == Some(catfish::KIND) {
         catfish::hurt(world, mob);
         return;
@@ -410,6 +414,9 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if jerboa::owns(key) {
+        return jerboa::goal(phase, key, world, mob);
+    }
     if mudskipper::owns(key) {
         return mudskipper::goal(phase, key, world, mob);
     }
@@ -1620,6 +1627,12 @@ mod tests {
             rain_frog::BURROW,
             rain_frog::WANDER,
             rain_frog::ITEMS,
+            jerboa::BEG,
+            jerboa::AVOID_PLAYER,
+            jerboa::AVOID_CAT,
+            jerboa::AVOID_OCELOT,
+            jerboa::AVOID_SNAKE,
+            jerboa::WANDER,
             potoo::TEMPT,
             potoo::PERCH,
             potoo::MELEE,
