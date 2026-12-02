@@ -274,6 +274,13 @@ impl GroundJump {
     }
 }
 impl State {
+    fn ambient_blocks(&self, now: u64, wild_ride: bool) -> (bool, bool) {
+        (
+            self.controls_locked(now) || wild_ride,
+            self.active.is_some_and(|r| now < r.end),
+        )
+    }
+
     fn controls_locked(&self, now: u64) -> bool {
         self.guard.is_some()
             || now < self.flex_end
@@ -1350,6 +1357,10 @@ pub(crate) fn sleep_blocked(mob: Entity<'_>) -> bool {
     Saved::load(mob).phase_two || clip(mob).is_some()
 }
 
+pub(crate) fn ambient_blocks(mob: Entity<'_>) -> (bool, bool) {
+    snapshot(mob).ambient_blocks(tick_count(), crate::wild::active(mob))
+}
+
 pub fn clip(mob: Entity<'_>) -> Option<&'static str> {
     let s = snapshot(mob);
     if let Some(clip) = s.jump.clip(tick_count(), Saved::load(mob).phase_two) {
@@ -1806,6 +1817,16 @@ fn ridden_targets(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ambient_timer_pauses_during_control_locks_but_only_mutes_ordinary_attacks() {
+        let mut s = State::default();
+        assert_eq!(s.ambient_blocks(0, true), (true, false));
+        s.active = Some(Running { attack: Attack::Bite, start: 0, end: 20, clip: "bite" });
+        assert_eq!(s.ambient_blocks(10, false), (false, true));
+        assert_eq!(s.ambient_blocks(20, false), (false, false));
+        s.flex_end = 30;
+        assert_eq!(s.ambient_blocks(20, false), (true, false));
+    }
     #[test]
     fn ground_jump_tracks_landing_in_both_phases_and_rejects_water_or_dash() {
         let mut jump = GroundJump::default();

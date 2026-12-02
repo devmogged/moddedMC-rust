@@ -68,6 +68,10 @@ pub fn forget(id: i32) {
         .remove(&id);
 }
 
+pub(crate) fn active(mob: Entity<'_>) -> bool {
+    Rodeo::load(mob).remaining > 0
+}
+
 fn mounted_rider(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
     let id = MOBS.get()?.passengers(mob).first().copied()?;
     ENTITIES.get()?.with_entity(world, id, |rider| {
