@@ -278,9 +278,9 @@ impl Jukebox {
     fn previous(&mut self) -> Option<Song> {
         while let Some(index) = self.history.pop() {
             if let Some(song) = self.at(index) {
-                self.pending.retain(|&i| i != index);
                 if let Some(old) = self.active {
-                    self.pending.retain(|&i| i != old);
+                    // Java prepends the current track without removing any
+                    // existing occurrences from a rebuilt playlist.
                     self.pending.insert(0, old);
                 }
                 self.active = Some(index);
@@ -331,7 +331,9 @@ impl Jukebox {
             return None;
         }
         state.discs.resize(capacity, None);
-        if state.pending.len() > capacity
+        // A shuffle toggle rebuilds the queue but retains history. Going
+        // backwards can then prepend up to one full inventory of history.
+        if state.pending.len() > 2 * capacity
             || state.history.len() > capacity
             || state
                 .pending
@@ -925,6 +927,42 @@ mod tests {
         assert!(state.finished(42).is_some());
         assert_eq!(state.active, Some(5));
         assert!(state.finished(42).is_none());
+    }
+
+    #[test]
+    fn previous_after_shuffle_toggle_preserves_rebuilt_queue() {
+        let (raw, mut state) = playlist();
+        state.start(42).unwrap();
+        state.next(true, 42).unwrap();
+        assert_eq!(state.active, Some(3));
+        // Turning shuffle off rebuilds in slot order, excluding the active
+        // disc but retaining previously played tracks in history.
+        state.shuffle = false;
+        state.rebuild(true, 42);
+        state.previous().unwrap();
+        assert_eq!(state.active, Some(0));
+        state = Jukebox::load(&state.save(&raw).unwrap()).unwrap();
+        for index in [3, 0, 9] {
+            state.next(false, 42).unwrap();
+            assert_eq!(state.active, Some(index));
+        }
+        assert!(state.next(false, 42).is_none());
+    }
+
+    #[test]
+    fn rebuilt_playlist_and_full_history_survive_serialization() {
+        let (raw, mut state) = playlist();
+        state.discs.fill(marker("minecraft:music_disc_cat"));
+        state.start(42).unwrap();
+        for _ in 0..12 {
+            state.next(true, 42).unwrap();
+        }
+        state.rebuild(true, 42);
+        for _ in 0..12 {
+            state.previous().unwrap();
+        }
+        assert_eq!(state.pending.len(), 23);
+        assert_eq!(Jukebox::load(&state.save(&raw).unwrap()), Some(state));
     }
 
     #[test]
