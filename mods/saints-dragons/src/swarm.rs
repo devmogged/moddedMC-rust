@@ -204,6 +204,24 @@ pub fn forget(id: i32) {
     release(id);
 }
 
+/// The death callback clears the controller and freezes the dying swarm member.
+pub fn death(mob: Entity<'_>) {
+    if Member::of(mob).is_some() {
+        mob.change(&death_motion(mob.id()));
+    } else {
+        forget(mob.id());
+    }
+}
+
+fn death_motion(id: i32) -> EntityChange {
+    forget(id);
+    EntityChange {
+        mask: SET_MOTION,
+        motion: [0.0; 3],
+        ..EntityChange::default()
+    }
+}
+
 fn forget_course(id: i32) {
     crate::flight_route::forget(id);
     if let Some(courses) = COURSES
@@ -1823,6 +1841,21 @@ fn destination(world: World<'_>, mob: Entity<'_>, from: [f64; 3], yaw: f32) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dying_swarm_stops_motion_and_releases_attack() {
+        let id = -305;
+        let target = -306;
+        assert!(claim(id, target, 0));
+        with_executor(id, |executor| executor.velocity = [1.0, 0.5, 0.0]);
+        let change = death_motion(id);
+        assert_eq!(change.mask, SET_MOTION);
+        assert!(length_squared(change.motion) < 1e-9);
+        assert!(claim(-307, target, 1));
+        assert!(length_squared(with_executor(id, |executor| executor.velocity)) < 1e-9);
+        forget(id);
+        release(-307);
+    }
 
     #[test]
     fn released_idle_goal_priorities_and_range() {
