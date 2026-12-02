@@ -907,7 +907,7 @@ mod tests {
     #[test]
     fn ignivorus_water_touchdown_never_locks_rider_controls() {
         let kind = "saintsdragons:ignivorus";
-        let id = -8242;
+        let id = -8250;
         let input = |grounded, wet, down| Input {
             strafe: 0.0,
             forward: 0.0,
@@ -948,7 +948,7 @@ mod tests {
 
     #[test]
     fn ignivorus_swimming_uses_ground_scaled_rider_input() {
-        let id = -8243;
+        let id = -8251;
         let input = Input {
             strafe: 0.4,
             forward: -0.5,
