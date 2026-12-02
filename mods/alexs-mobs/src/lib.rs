@@ -5,6 +5,7 @@ mod cachalot_echo;
 mod cachalot_whale;
 pub mod config;
 mod cosmaw;
+mod cosmic_cod;
 mod crocodile;
 mod crow;
 mod desert;
@@ -197,6 +198,10 @@ fn hurt(
     absorbed: f32,
     final_damage: f32,
 ) {
+    if mobs::require().ok().and_then(|m| m.kind(mob)) == Some(cosmic_cod::KIND) {
+        cosmic_cod::hurt(mob);
+        return;
+    }
     if mobs::require().ok().and_then(|m| m.kind(mob)) == Some(shoebill::KIND) {
         shoebill::hurt(world, mob, damage, amount, absorbed, final_damage);
         return;
@@ -359,6 +364,9 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if matches!(key, cosmic_cod::IDLE | cosmic_cod::FOLLOW) {
+        return cosmic_cod::goal(phase, key, world, mob);
+    }
     if cosmaw::owns(key) {
         return cosmaw::goal(phase, key, world, mob);
     }
@@ -731,6 +739,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
         Some(bald_eagle::KIND) => bald_eagle::hurt_allowed(damage),
         Some(seagull::KIND) => seagull::hurt(world, mob, damage, amount),
         Some(cosmaw::KIND) => cosmaw::hurt_allowed(damage),
+        Some(cosmic_cod::KIND) => cosmic_cod::hurt_allowed(damage),
         Some(void_worm::KIND) => void_worm::hurt_allowed(damage),
         Some(stradpole::KIND) => stradpole::hurt_allowed(damage),
         Some(straddler::KIND) => straddler::hurt_allowed(world, mob, damage),
@@ -843,6 +852,7 @@ impl Mod for AlexsMobs {
         bald_eagle::require()?;
         seagull::require()?;
         cosmaw::require()?;
+        cosmic_cod::require()?;
         frilled_shark::require()?;
         void_worm::require()?;
         pack6f_blocks::require()?;
@@ -938,6 +948,7 @@ impl Mod for AlexsMobs {
         bald_eagle::register(reg)?;
         seagull::register(reg)?;
         cosmaw::register(reg)?;
+        cosmic_cod::register(reg)?;
         frilled_shark::register(reg)?;
         void_worm::register(reg)?;
         eggs::register(reg)?;
@@ -979,6 +990,7 @@ impl Mod for AlexsMobs {
             "alexsmobs:cockroach",
             pack6a::SUNBIRD,
             pack3_emu::KIND,
+            cosmic_cod::KIND,
         ] {
             entities::require()
                 .map_err(missing)?
@@ -1185,6 +1197,8 @@ mod tests {
             cosmaw::TEMPT,
             cosmaw::WANDER,
             cosmaw::ITEMS,
+            cosmic_cod::IDLE,
+            cosmic_cod::FOLLOW,
             frilled_shark::WATER,
             frilled_shark::MELEE,
             frilled_shark::BOTTOM,

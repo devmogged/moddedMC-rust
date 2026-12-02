@@ -9,6 +9,12 @@ use moddedmc_api::{
 
 const EGGS: &[(&str, &str, &str, &str)] = &[
     (
+        "alexsmobs:spawn_egg_cosmic_cod",
+        super::cosmic_cod::KIND,
+        "Cosmic Cod Spawn Egg",
+        "minecraft:item/cod_spawn_egg",
+    ),
+    (
         "alexsmobs:spawn_egg_cosmaw",
         super::cosmaw::KIND,
         "Cosmaw Spawn Egg",
@@ -382,6 +388,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
+    if context.item == super::cosmic_cod::BUCKET {
+        return super::cosmic_cod::empty_bucket(context);
+    }
     if context.item == super::enderiophage_rocket::ITEM {
         return super::enderiophage_rocket::use_on_block(context);
     }
