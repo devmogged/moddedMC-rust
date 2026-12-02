@@ -1369,6 +1369,14 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     let mut key_pitch = false;
     if mobs.kind(mob) == Some(crate::CINDERVANE) {
         key_pitch = crate::rider_actions::cinder_key_pitch(mob, rider);
+        ground_speed = Some(cindervane_ground_speed(
+            accelerate,
+            happiness(mob).unwrap_or(100),
+        ));
+        if let Some(ai) = MOB_AI.get() {
+            ai.stop(mob);
+            ai.set_target(world, mob, None);
+        }
     }
     if mobs.kind(mob) == Some("saintsdragons:raevyx") {
         key_pitch = crate::combat_raevyx::rider_key_pitch(mob);
@@ -1526,7 +1534,10 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         }
     }
     let air = air && !controlled_flight;
-    if matches!(kind, "saintsdragons:ignivorus" | "saintsdragons:raevyx") {
+    if matches!(
+        kind,
+        crate::CINDERVANE | "saintsdragons:ignivorus" | "saintsdragons:raevyx"
+    ) {
         mob.set_pitch(0.0);
     }
     let (strafe, forward, yaw) = mounted_input(kind, air, body.input, view.yaw, look.yaw);
@@ -1584,6 +1595,22 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
 fn raevyx_ground_speed(accelerating: bool, motion: [f64; 3], happiness: u8) -> f64 {
     let running = accelerating && motion[0] * motion[0] + motion[2] * motion[2] > 0.0001;
     (if running { 0.35 } else { 0.20 }) * crate::hunger::speed_multiplier(happiness)
+}
+
+fn cindervane_ground_speed(accelerating: bool, happiness: u8) -> f64 {
+    (if accelerating { 0.45 } else { 0.18 }) * crate::hunger::speed_multiplier(happiness)
+}
+
+#[test]
+fn cindervane_ground_speed_respects_acceleration_and_happiness() {
+    for (accelerating, happiness, expected) in [
+        (false, 100, 0.18),
+        (true, 100, 0.45),
+        (false, 45, 0.135),
+        (true, 30, 0.225),
+    ] {
+        assert!((cindervane_ground_speed(accelerating, happiness) - expected).abs() < 1e-9);
+    }
 }
 
 fn mounted_input(kind: &str, air: bool, input: [f64; 3], yaw: f32, target: f32) -> (f64, f64, f32) {
