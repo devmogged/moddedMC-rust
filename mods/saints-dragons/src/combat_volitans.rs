@@ -121,6 +121,17 @@ const BURROW_STARTUP: u64 = 14;
 const BURROW_ACTIVE_MAX: u64 = 300;
 const BURROW_RECOVERY: u64 = 52;
 const BURROW_TAKEOFF_BUFFER: u64 = 8;
+const DASH_VERTICAL_DRAG: f64 = 0.95;
+const DASH_COOLDOWN: u64 = 30;
+const FORWARD_DASH_TICKS: u64 = 25;
+const BACK_DASH_TICKS: u64 = 8;
+const SIDE_DODGE_TICKS: u64 = 7;
+const DASH_RECOVERY_TICKS: u64 = 5;
+const DASH_RECOVERY_DRAG: f64 = 0.82;
+const DASH_HORIZONTAL_DRAG: f64 = 0.90;
+const FORWARD_DASH_DISTANCE: f64 = 26.0;
+const BACK_DASH_DISTANCE: f64 = 12.0;
+const SIDE_DODGE_DISTANCE: f64 = 7.0;
 mod burrow_visuals;
 pub(crate) use burrow_visuals::timed_falling as timed_slam_debris;
 pub(crate) use burrow_visuals::{require as require_burrow_visuals, tick as tick_burrow_visuals};
@@ -436,16 +447,23 @@ pub fn reactive_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> bool {
         }
         if let Some(i) = selected {
             let (angle, speed) = match i {
-                1 => (180.0, dash_speed(12.0, 8, 0.90)),
-                2 => (-90.0, 1.0),
-                _ => (90.0, 1.0),
+                1 => (
+                    180.0,
+                    dash_speed(
+                        BACK_DASH_DISTANCE,
+                        BACK_DASH_TICKS as i32,
+                        DASH_HORIZONTAL_DRAG,
+                    ),
+                ),
+                2 => (-90.0, SIDE_DODGE_DISTANCE / SIDE_DODGE_TICKS as f64),
+                _ => (90.0, SIDE_DODGE_DISTANCE / SIDE_DODGE_TICKS as f64),
             };
             rt.rider.dash = Some(Dash {
                 direction: i,
                 start: tick,
                 velocity: look_dir(view.body_yaw + angle, 0.0).map(|x| x * speed),
             });
-            rt.rider.dash_ready = tick + 30;
+            rt.rider.dash_ready = tick + DASH_COOLDOWN;
             rt.reactive_ready = tick + if i == 1 { 26 } else { 20 };
             sound(
                 world,
@@ -2227,19 +2245,42 @@ fn start_dash(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, v: EntityView
         return;
     }
     let (angle, speed) = match i {
-        0 => (0.0, dash_speed(26.0, 25, 0.90)),
-        1 => (180.0, dash_speed(12.0, 8, 0.90)),
-        2 => (-90.0, 1.0),
-        _ => (90.0, 1.0),
+        0 => (
+            0.0,
+            dash_speed(
+                FORWARD_DASH_DISTANCE,
+                FORWARD_DASH_TICKS as i32,
+                DASH_HORIZONTAL_DRAG,
+            ),
+        ),
+        1 => (
+            180.0,
+            dash_speed(
+                BACK_DASH_DISTANCE,
+                BACK_DASH_TICKS as i32,
+                DASH_HORIZONTAL_DRAG,
+            ),
+        ),
+        2 => (-90.0, SIDE_DODGE_DISTANCE / SIDE_DODGE_TICKS as f64),
+        _ => (90.0, SIDE_DODGE_DISTANCE / SIDE_DODGE_TICKS as f64),
     };
     rt.rider.dash = Some(Dash {
         direction: i,
         start: tick,
         velocity: look_dir(v.body_yaw + angle, 0.0).map(|x| x * speed),
     });
-    rt.rider.dash_ready = tick + 30;
+    rt.rider.dash_ready = tick + DASH_COOLDOWN;
     sound(world, mob, if i < 2 { DASH_CLIPS[i] } else { "dodge" }, 1.6);
 }
+fn dash_vertical_motion(direction: usize, vertical: f64) -> f64 {
+    vertical.min(0.0)
+        * if direction == 0 {
+            1.0
+        } else {
+            DASH_VERTICAL_DRAG
+        }
+}
+
 fn update_dash(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, v: EntityView) -> bool {
     let tick = tick_count();
     let ground = medium(world, v) == Medium::Ground;
@@ -2248,9 +2289,9 @@ fn update_dash(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, v: EntityVie
     };
     let age = tick.saturating_sub(dash.start);
     let duration = match dash.direction {
-        0 => 25,
-        1 => 13,
-        _ => 12,
+        0 => FORWARD_DASH_TICKS,
+        1 => BACK_DASH_TICKS + DASH_RECOVERY_TICKS,
+        _ => SIDE_DODGE_TICKS + DASH_RECOVERY_TICKS,
     };
     if age >= duration || !ground {
         rt.rider.dash = None;
@@ -2263,7 +2304,7 @@ fn update_dash(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, v: EntityVie
             look_dir(v.body_yaw, 0.0).map(|x| x * width * 0.75),
         );
         for_near(world, mob, center, 8.0, false, |t| hit(world, mob, t, 16.0));
-    } else if dash.direction == 1 && age == 8 {
+    } else if dash.direction == 1 && age == BACK_DASH_TICKS {
         let forward = look_dir(v.yaw, 0.0);
         let right = [-forward[2], 0.0, forward[0]];
         let width = mob.body().map_or(2.0, |b| b.max[0] - b.min[0]);
@@ -2289,13 +2330,17 @@ fn update_dash(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, v: EntityVie
     }
     motion(
         mob,
-        [dash.velocity[0], v.motion[1].min(0.0), dash.velocity[2]],
+        [
+            dash.velocity[0],
+            dash_vertical_motion(dash.direction, v.motion[1]),
+            dash.velocity[2],
+        ],
     );
     let drag = match dash.direction {
-        0 => 0.90,
-        1 if age < 8 => 0.90,
-        2 | 3 if age < 7 => 1.0,
-        _ => 0.82,
+        0 => DASH_HORIZONTAL_DRAG,
+        1 if age < BACK_DASH_TICKS => DASH_HORIZONTAL_DRAG,
+        2 | 3 if age < SIDE_DODGE_TICKS => 1.0,
+        _ => DASH_RECOVERY_DRAG,
     };
     dash.velocity = dash.velocity.map(|x| x * drag);
     true
@@ -3097,6 +3142,34 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn volitans_entity_dash_profile_matches_release() {
+        assert_eq!(
+            (
+                FORWARD_DASH_TICKS,
+                BACK_DASH_TICKS,
+                SIDE_DODGE_TICKS,
+                DASH_RECOVERY_TICKS,
+                DASH_COOLDOWN
+            ),
+            (25, 8, 7, 5, 30)
+        );
+        assert_eq!(
+            (
+                FORWARD_DASH_DISTANCE,
+                BACK_DASH_DISTANCE,
+                SIDE_DODGE_DISTANCE
+            ),
+            (26.0, 12.0, 7.0)
+        );
+        assert_eq!((DASH_HORIZONTAL_DRAG, DASH_RECOVERY_DRAG), (0.90, 0.82));
+        assert_eq!(dash_vertical_motion(0, -1.0), -1.0);
+        for direction in 1..=3 {
+            assert_eq!(dash_vertical_motion(direction, -1.0), -0.95);
+            assert_eq!(dash_vertical_motion(direction, 1.0), 0.0);
+        }
+    }
+
     #[test]
     fn taming_stun_forces_vertical_descent_then_stops() {
         assert_eq!(stun_motion(false), [0.0, -0.42, 0.0]);

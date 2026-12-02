@@ -123,10 +123,14 @@ fn health_ratio(mob: Entity<'_>) -> f32 {
     )
 }
 
+const VOLITANS_SLEEP_SURFACE_SCAN: i32 = 16;
+const VOLITANS_SLEEP_CLEARANCE: f64 = 10.0;
+const VOLITANS_SLEEP_GRACE: i64 = 600;
+
 fn depth_at(world: World<'_>, at: [f64; 3], height: f64) -> bool {
     let top = at[1] + height;
     let mut pos = flight::cell([at[0], top, at[2]]);
-    let last = (top + 10.0).ceil() as i32;
+    let last = (top + VOLITANS_SLEEP_CLEARANCE).ceil() as i32;
     while pos.y < last {
         if !crate::eggs::water_at(world, pos) {
             return false;
@@ -169,14 +173,16 @@ fn depth_column(
     if !water(x, y, z) {
         return None;
     }
-    let surface = (y..=y + 8).find(|&cy| !water(x, cy, z)).unwrap_or(y + 9);
+    let surface = (y..=y + VOLITANS_SLEEP_SURFACE_SCAN)
+        .find(|&cy| !water(x, cy, z))
+        .unwrap_or(y + VOLITANS_SLEEP_SURFACE_SCAN + 1);
     let bottom = (y - 24..=y)
         .rev()
         .find(|&cy| !water(x, cy, z) || !clear(x, cy, z))
         .map_or(y - 24, |cy| cy + 1);
     let h = (height.ceil() as i32).max(1);
     let radius = ((width * 0.5 - 0.25).ceil() as i32).max(0);
-    for cy in (bottom + 2..=(y - 1).min(surface - h - 10)).rev() {
+    for cy in (bottom + 2..=(y - 1).min(surface - h - VOLITANS_SLEEP_CLEARANCE as i32)).rev() {
         let at = [f64::from(x) + 0.5, f64::from(cy) + 0.5, f64::from(z) + 0.5];
         if depth_at(world, at, height)
             && (0..h).all(|dy| {
@@ -223,7 +229,8 @@ pub fn depth_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         && mob.vehicle().is_none()
         && mob.water_contact().is_some_and(|(wet, _, _)| wet)
         && Pressure::read(mob).is_some_and(|p| {
-            p.age >= 600 && p.ready(!night(world), crate::hunger::level(mob), health_ratio(mob))
+            p.age >= VOLITANS_SLEEP_GRACE
+                && p.ready(!night(world), crate::hunger::level(mob), health_ratio(mob))
         })
         && !deep_water(world, mob);
     if !eligible {
@@ -390,7 +397,8 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         && mob.vehicle().is_none()
         && (current.is_some() || !flight::active(mob.id()))
         && (!wet || name == "volitans")
-        && (name != "volitans" || (pressure.age >= 600 && (!wet || deep_water(world, mob))))
+        && (name != "volitans"
+            || (pressure.age >= VOLITANS_SLEEP_GRACE && (!wet || deep_water(world, mob))))
         && (!matches!(name, "atroxiia" | "stegonaut" | "ignivorus") || is_night)
         && !lava
         && (current.is_some()
@@ -1010,6 +1018,13 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn volitans_sleep_limits_match_release() {
+        assert_eq!(VOLITANS_SLEEP_SURFACE_SCAN, 16);
+        assert_eq!(VOLITANS_SLEEP_CLEARANCE, 10.0);
+        assert_eq!(VOLITANS_SLEEP_GRACE, 600);
+    }
 
     #[test]
     fn varasuchus_sleep_refusal_covers_both_transitions() {
