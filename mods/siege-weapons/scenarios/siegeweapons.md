@@ -10,7 +10,7 @@ These scenarios are the dedicated acceptance set for the native port. Run them o
 4. Mount a newly placed catapult. Verify it is already drawn, accepts one compatible ammunition item, rejects ballista bolts, and consumes ammunition only after a successful load.
 5. Hold jump. Verify the arm returns through its shooting phase, fires once, enters the post-shot state and applies the cooldown before another shot can occur.
 6. After the cooldown, release jump while the catapult is drawing again. Verify the arm pauses at its current angle; hold jump again to resume drawing until the loaded transition.
-7. Use W/S while mounted. Verify the weapon moves along its facing direction and collides with solid blocks. Use A/D and verify catapult range changes by 0.5 per tick and stays between 0 and 100 without dismounting.
+7. Use W/S while mounted. Verify the weapon moves along its facing direction and collides with solid blocks. On the catapult, change the rider's look and verify the chassis and elevation stay fixed; hold A/D to turn by 0.25 degrees per tick. Hold sprint + A/D to adjust range by two points per tick between 0 and 100 without turning or dismounting. On the ballista, look around and beyond ±40 degrees vertically; verify the displayed weapon follows yaw immediately and stops at the pitch limits. Dismount and remount after reload and verify the saved weapon aim remains visible.
 8. Mount a newly placed ballista, load one bolt immediately and fire. Verify one straight bolt is emitted and the machine returns to its unloaded state. After the firing cooldown, hold jump through 99 redraw ticks and verify ammunition is rejected. On redraw tick 100 it becomes loaded; load and fire a second bolt.
 
 ## Projectile collision and damage

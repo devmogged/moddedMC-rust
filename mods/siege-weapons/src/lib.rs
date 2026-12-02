@@ -339,7 +339,10 @@ fn on_actor(event: Event<'_>) -> bool {
                                 })
                                 .unwrap_or(false);
                         if mounted {
-                            player.action_bar("Mounted. W/S moves; look to aim; hold jump to draw/fire; use ammo to load. A/D adjusts catapult range.");
+                            player.action_bar(match machine.kind() {
+                                WeaponKind::Catapult => "Mounted. W/S moves; A/D turns; sprint + A/D adjusts range; hold jump to draw/fire; use ammo to load.",
+                                WeaponKind::Ballista => "Mounted. W/S moves; look to aim; hold jump to draw/fire; use ammo to load.",
+                            });
                         }
                     }
                 }
@@ -389,6 +392,7 @@ fn on_actor(event: Event<'_>) -> bool {
                             machine = record.machine.clone();
                         }
                         machine.apply_health_config(runtime.config);
+                        machine.restore_level_catapult();
                         vehicle_interactions::configure_machine_seat(event.actor, &machine);
                         if let Some(name) = &machine.custom_name {
                             let _ = event.actor.entity.set_custom_name(name);
@@ -426,6 +430,7 @@ fn on_actor(event: Event<'_>) -> bool {
                         machine = cached.expect("checked cached record").machine;
                     }
                     let previous_revision = machine.revision;
+                    machine.restore_level_catapult();
                     if machine.health <= 0.0 {
                         event.actor.entity.discard();
                         return true;
@@ -456,14 +461,23 @@ fn on_actor(event: Event<'_>) -> bool {
                                         return None;
                                     }
                                     let shooter = runtime.apis.mobs.uuid(rider)?;
-                                    (shooter != [0; 16])
-                                        .then_some((view.yaw, view.pitch, flags, shooter))
+                                    (shooter != [0; 16]).then_some((
+                                        view.yaw,
+                                        view.pitch,
+                                        flags,
+                                        shooter,
+                                        view.kind & ENTITY_PLAYER != 0,
+                                    ))
                                 })
                                 .flatten()
                         });
-                        let (trigger, shooter) = if let Some((yaw, pitch, flags, shooter)) = control
-                        {
-                            let _ = machine.set_aim(yaw, pitch);
+                        // Shared vehicle steering and movement precede the ballista's
+                        // look-based aim update in the release's tick order.
+                        let motion = machine.movement(
+                            control.map_or(0, |(_, _, flags, _, _)| flags),
+                            control.is_some(),
+                        );
+                        let (trigger, shooter) = if let Some((_, _, flags, shooter, _)) = control {
                             if flags & PLAYER_INPUT_SNEAK == 0
                                 && let Some(range) = machine.adjust_range_from_input(flags)
                                 && range.fract() == 0.0
@@ -485,12 +499,6 @@ fn on_actor(event: Event<'_>) -> bool {
                         } else {
                             (None, [0; 16])
                         };
-                        let movement =
-                            control.filter(|(_, _, flags, _)| flags & PLAYER_INPUT_SNEAK == 0);
-                        let motion = machine.movement(
-                            movement.map_or(0, |(_, _, flags, _)| flags),
-                            movement.is_some(),
-                        );
                         vehicle_interactions::move_vehicle(
                             runtime,
                             event.world,
@@ -499,6 +507,13 @@ fn on_actor(event: Event<'_>) -> bool {
                             machine.speed,
                             motion,
                         );
+                        if let Some((yaw, pitch, _, _, player)) = control {
+                            let previous_yaw = machine.yaw;
+                            machine.update_rider_aim(yaw, pitch, player);
+                            if machine.yaw != previous_yaw {
+                                vehicle_interactions::orient(event.actor.entity, machine.yaw);
+                            }
+                        }
                         // The host may clip movement against blocks. Launch and
                         // save from the actual post-movement carrier location.
                         let moved_position = event
