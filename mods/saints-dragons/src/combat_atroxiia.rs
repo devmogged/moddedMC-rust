@@ -24,6 +24,7 @@ const FOLLOW: f64 = 32.0;
 const FREEZE_THRESHOLD: i32 = 140;
 const COMBO_WINDOW: i64 = 100;
 const RIDER_DATA: &str = "saintsdragons:atroxiia_rider";
+const SIT_DATA: &str = "saintsdragons:atroxiia_sit";
 const BITE_RANGE: f64 = 5.0;
 const BITE_CLOSE_RANGE: f64 = 2.5;
 const BITE_STARTUP: i64 = 9;
@@ -672,6 +673,7 @@ struct RiderState {
     landed_until: i64,
     last_forward: f64,
     last_strafe: f64,
+    swim_pitch_rad: f32,
     running: bool,
     nudge: StrikeNudge,
     bite_hit: bool,
@@ -726,6 +728,28 @@ impl RiderState {
     fn quake_chain(&self, elapsed: i64) -> bool {
         self.chain_at == 0 && elapsed >= 22 && (!self.released || self.chain_requested)
     }
+    fn vertical_input(&mut self, in_water: bool, locked: bool) {
+        if !in_water || locked {
+            self.ascend = false;
+            self.descend = false;
+        }
+    }
+    fn dismount(&mut self, time: i64) -> bool {
+        let stop_slither = self.active == Some(RiderAbility::Slither);
+        self.end(time);
+        self.tertiary = None;
+        self.ascend = false;
+        self.descend = false;
+        self.accelerate = false;
+        self.key_pitch = false;
+        self.jump_held = false;
+        self.jump_started = None;
+        self.airborne_ticks = 0;
+        self.landed_until = 0;
+        self.last_forward = 0.0;
+        self.last_strafe = 0.0;
+        stop_slither
+    }
 }
 
 fn controlling(mob: Entity<'_>, player: Entity<'_>) -> bool {
@@ -734,15 +758,6 @@ fn controlling(mob: Entity<'_>, player: Entity<'_>) -> bool {
         && MOBS
             .get()
             .is_some_and(|m| m.passengers(mob).first() == Some(&player.id()))
-}
-
-fn grounded(world: World<'_>, mob: Entity<'_>, v: EntityView) -> bool {
-    !wet(world, mob)
-        && v.motion[1] <= 0.08
-        && (v.on_ground
-            || mob
-                .body()
-                .is_some_and(|b| !crate::flight::clear_body(world, b, [0.0, -0.12, 0.0])))
 }
 
 /// The sweep's Java ground-action check probes only the space beneath the feet.
@@ -763,6 +778,10 @@ fn sweep_grounded(world: World<'_>, mob: Entity<'_>, v: EntityView) -> bool {
         })
 }
 
+fn flex_allowed(grounded: bool, alive: bool, seated: bool, resting: bool, active: bool) -> bool {
+    grounded && alive && !seated && !resting && !active
+}
+
 fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut RiderState, a: RiderAbility) {
     let Some(v) = mob.view() else { return };
     let allowed = if a == RiderAbility::Combat(Attack::Bite) {
@@ -780,7 +799,13 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut RiderState, a: RiderAb
     ) {
         sweep_grounded(world, mob, v)
     } else {
-        grounded(world, mob, v)
+        flex_allowed(
+            sweep_grounded(world, mob, v),
+            mob.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0,
+            taming::order_name(mob) == "stay" || SitTransition::load(mob).remaining > 0,
+            crate::roost::sleep_clip(mob.id()).is_some(),
+            State::load(mob).active.is_some() || s.active.is_some(),
+        )
     };
     let melee = matches!(a, RiderAbility::Combat(Attack::Slam | Attack::Swipe));
     let mut combat = melee.then(|| State::load(mob));
@@ -910,6 +935,13 @@ pub fn rider_action(
     if let Some(a) = a {
         begin_rider(world, mob, &mut s, a);
     }
+    s.vertical_input(
+        wet(world, mob),
+        matches!(
+            s.active,
+            Some(RiderAbility::Flex | RiderAbility::Combat(Attack::Quake) | RiderAbility::Slither)
+        ),
+    );
     s.save(mob);
 }
 
@@ -1039,6 +1071,15 @@ fn slither_particles(world: World<'_>, v: EntityView, body: EntityBody) {
 
 /// AtroxiiaRiderController: the ground dragon must not use Cindervane's flight
 /// controls. Apply the ability movement after the ordinary rider movement.
+fn tracked_rider_input(input: f64, locked: bool) -> f64 {
+    let input = input.clamp(-1.0, 1.0);
+    if locked || input.abs() <= 0.02 {
+        0.0
+    } else {
+        input
+    }
+}
+
 pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     let (Some(v), Some(look), Some(body), Some(mobs)) =
         (mob.view(), rider.view(), rider.body(), MOBS.get())
@@ -1056,18 +1097,27 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     let forward = body.input[2] * if body.input[2] < 0.0 { 0.5 } else { 1.0 };
     let strafe = body.input[0];
     let in_water = wet(world, mob);
-    s.last_forward = forward * if in_water { 1.0 } else { 0.9 };
-    s.last_strafe = strafe * if in_water { 0.6 } else { 0.5 };
+    let input_locked = matches!(
+        s.active,
+        Some(RiderAbility::Flex | RiderAbility::Combat(Attack::Quake) | RiderAbility::Slither)
+    );
+    s.vertical_input(in_water, input_locked);
+    s.last_forward = tracked_rider_input(forward * if in_water { 1.0 } else { 0.9 }, input_locked);
+    s.last_strafe = tracked_rider_input(strafe * if in_water { 0.6 } else { 0.5 }, input_locked);
     s.running = sprint;
     let mut motion = if in_water {
-        let up = s.ascend || keys & PLAYER_INPUT_JUMP != 0;
+        let up = !input_locked && (s.ascend || keys & PLAYER_INPUT_JUMP != 0);
         let down = s.descend;
         let pitch = swim_pitch(s.key_pitch, up, down, look.pitch);
         swim_motion(
             v.motion,
             yaw,
             pitch,
-            [strafe * 0.6, forward],
+            if input_locked {
+                [0.0; 2]
+            } else {
+                [strafe * 0.6, forward]
+            },
             [up, down, sprint],
         )
     } else {
@@ -1139,6 +1189,75 @@ fn swim_pitch(key_mode: bool, up: bool, down: bool, mouse: f32) -> f32 {
     }
 }
 
+fn swim_visual_target(
+    wet: bool,
+    rider: Option<(bool, bool, bool, f32, bool)>,
+    motion: [f64; 3],
+) -> f32 {
+    if !wet {
+        return 0.0;
+    }
+    let pitch = if let Some((key_mode, up, down, mouse, moving)) = rider {
+        if key_mode || moving {
+            -swim_pitch(key_mode, up, down, mouse).to_radians()
+        } else {
+            0.0
+        }
+    } else {
+        let horizontal = motion[0].hypot(motion[2]);
+        if horizontal > 0.05 {
+            motion[1].atan2(horizontal) as f32
+        } else {
+            0.0
+        }
+    };
+    pitch.clamp(-std::f32::consts::FRAC_PI_2, std::f32::consts::FRAC_PI_2)
+}
+
+fn blend_swim_pitch(current: f32, target: f32) -> f32 {
+    let next = current + (target - current) * 0.35;
+    if next.abs() < 0.001 { 0.0 } else { next }
+}
+
+pub(crate) fn visual_angles(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+) -> (f64, f64, f64) {
+    let mut s = RiderState::load(mob);
+    let passenger = MOBS.get().and_then(|m| m.passengers(mob).first().copied());
+    let rider = passenger.and_then(|id| {
+        ENTITIES
+            .get()?
+            .with_entity(world, id, |player| {
+                let look = player.view()?;
+                controlling(mob, player).then_some((
+                    s.key_pitch,
+                    s.ascend
+                        || MOBS
+                            .get()
+                            .and_then(|m| m.player_input(player))
+                            .is_some_and(|keys| keys & PLAYER_INPUT_JUMP != 0),
+                    s.descend,
+                    look.pitch,
+                    s.last_forward.abs() > 0.01 || s.last_strafe.abs() > 0.01,
+                ))
+            })
+            .flatten()
+    });
+    let target = if passenger.is_some() && rider.is_none() {
+        0.0
+    } else {
+        swim_visual_target(wet(world, mob), rider, view.motion)
+    };
+    let pitch = blend_swim_pitch(s.swim_pitch_rad, target);
+    if pitch != s.swim_pitch_rad {
+        s.swim_pitch_rad = pitch;
+        s.save(mob);
+    }
+    (-f64::from(pitch), 0.0, 0.0)
+}
+
 fn swim_motion(
     current: [f64; 3],
     yaw: f32,
@@ -1194,6 +1313,77 @@ impl RiderState {
     }
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+struct SitTransition {
+    progress: f32,
+    remaining: u8,
+    down: bool,
+}
+
+impl SitTransition {
+    fn load(mob: Entity<'_>) -> Self {
+        mob.data(SIT_DATA)
+            .and_then(|data| fastnbt::from_bytes(&data).ok())
+            .unwrap_or_default()
+    }
+
+    fn tick(&mut self, ordered: bool, wet: bool, mounted: bool, sleep: Option<&str>) {
+        if wet || mounted {
+            *self = Self::default();
+            return;
+        }
+        if let Some(clip) = sleep {
+            self.progress = match clip {
+                "sit_down" => (self.progress + 1.0).min(48.0),
+                "sit_up" => (self.progress - 48.0 / 25.0).max(0.0),
+                _ => 48.0,
+            };
+            self.remaining = 0;
+            return;
+        }
+        self.remaining = self.remaining.saturating_sub(1);
+        if ordered {
+            if (self.progress == 0.0 || (self.remaining > 0 && !self.down))
+                && !(self.remaining > 0 && self.down)
+            {
+                self.down = true;
+                self.remaining = 48;
+            }
+            self.progress = (self.progress + 1.0).min(48.0);
+        } else if self.progress > 0.0 {
+            if (self.progress >= 48.0 || (self.remaining > 0 && self.down))
+                && !(self.remaining > 0 && !self.down)
+            {
+                self.down = false;
+                self.remaining = 25;
+            }
+            self.progress = (self.progress - 48.0 / 25.0).max(0.0);
+        }
+    }
+
+    fn clip(self) -> Option<&'static str> {
+        (self.remaining > 0).then_some(if self.down { "sit_down" } else { "sit_up" })
+    }
+}
+
+pub(crate) fn sit_tick(mob: Entity<'_>, wet: bool) -> Option<&'static str> {
+    let mut sit = SitTransition::load(mob);
+    let before = sit;
+    sit.tick(
+        taming::order_name(mob) == "stay",
+        wet,
+        MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty()),
+        crate::roost::sleep_clip(mob.id()),
+    );
+    if sit != before
+        && let Ok(bytes) = fastnbt::to_bytes(&sit)
+    {
+        mob.set_data(SIT_DATA, &bytes);
+    }
+    sit.clip()
+}
+
 pub(crate) fn movement_clip(mob: Entity<'_>, view: EntityView, wet: bool) -> &'static str {
     let mounted = MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty());
     let (input, running) = if mounted {
@@ -1240,16 +1430,11 @@ pub fn rider_clip(mob: Entity<'_>) -> Option<&'static str> {
             || s.jump_started.is_some()
             || s.landed_until != 0
         {
-            s.end(now());
-            s.tertiary = None;
-            s.ascend = false;
-            s.descend = false;
-            s.accelerate = false;
-            s.key_pitch = false;
-            s.jump_held = false;
-            s.jump_started = None;
-            s.airborne_ticks = 0;
-            s.landed_until = 0;
+            if s.dismount(now())
+                && let Some(v) = mob.view()
+            {
+                nudge(mob, v.yaw, 0.0);
+            }
             s.save(mob);
         }
         return None;
@@ -2218,6 +2403,48 @@ mod tests {
     use super::*;
 
     #[test]
+    fn vertical_keys_clear_on_land_and_during_control_lock() {
+        let mut s = RiderState {
+            ascend: true,
+            descend: true,
+            ..Default::default()
+        };
+        s.vertical_input(true, false);
+        assert!(s.ascend && s.descend);
+        s.vertical_input(false, false);
+        assert!(!s.ascend && !s.descend);
+        s.ascend = true;
+        s.descend = true;
+        s.vertical_input(true, true);
+        assert!(!s.ascend && !s.descend);
+    }
+
+    #[test]
+    fn rider_animation_input_respects_deadzone_and_control_lock() {
+        assert!(tracked_rider_input(0.02, false).abs() < 1e-9);
+        assert!(tracked_rider_input(-0.02, false).abs() < 1e-9);
+        assert!((tracked_rider_input(-0.5, false) + 0.5).abs() < 1e-9);
+        assert!((tracked_rider_input(1.5, false) - 1.0).abs() < 1e-9);
+        assert!(tracked_rider_input(1.0, true).abs() < 1e-9);
+    }
+
+    #[test]
+    fn swim_visual_pitch_tracks_rider_or_velocity_and_eases_to_zero() {
+        let target = swim_visual_target(true, None, [0.1, 0.1, 0.0]);
+        assert!((target - std::f32::consts::FRAC_PI_4).abs() < 1e-6);
+        assert!(swim_visual_target(true, None, [0.05, 1.0, 0.0]).abs() < 1e-6);
+        let target = swim_visual_target(true, Some((true, true, false, 60.0, false)), [0.0; 3]);
+        assert!((target - 25_f32.to_radians()).abs() < 1e-6);
+        assert!(
+            swim_visual_target(true, Some((false, false, false, 60.0, false)), [0.0; 3]).abs()
+                < 1e-6
+        );
+        assert!((blend_swim_pitch(0.0, target) - target * 0.35).abs() < 1e-6);
+        assert!((blend_swim_pitch(target, 0.0) - target * 0.65).abs() < 1e-6);
+        assert!(blend_swim_pitch(0.001, 0.0).abs() < 1e-6);
+    }
+
+    #[test]
     fn swimming_uses_source_deadzone_drag_and_pitch_modes() {
         assert_eq!(swim_pitch(false, true, false, 60.0), 60.0);
         assert_eq!(swim_pitch(true, true, true, 60.0), -25.0);
@@ -2358,6 +2585,42 @@ mod tests {
     }
 
     #[test]
+    fn sit_transitions_use_48_down_25_up_and_reset_in_water() {
+        let mut sit = SitTransition::default();
+        for _ in 0..48 {
+            sit.tick(true, false, false, None);
+            assert_eq!(sit.clip(), Some("sit_down"));
+        }
+        sit.tick(true, false, false, None);
+        assert_eq!(sit.clip(), None);
+        for _ in 0..25 {
+            sit.tick(false, false, false, None);
+            assert_eq!(sit.clip(), Some("sit_up"));
+        }
+        sit.tick(false, false, false, None);
+        assert_eq!(sit.clip(), None);
+        assert!(sit.progress.abs() < 1e-4);
+        sit.tick(true, false, false, None);
+        sit.tick(true, true, false, None);
+        assert!(sit.progress.abs() < 1e-6);
+        assert_eq!(sit.clip(), None);
+    }
+
+    #[test]
+    fn dismount_ends_slither_and_requests_horizontal_stop() {
+        let mut s = RiderState::default();
+        assert!(s.begin(RiderAbility::Slither, 10));
+        s.last_forward = 1.0;
+        assert!(s.dismount(30));
+        assert!(s.active.is_none());
+        assert!(s.last_forward.abs() < 1e-9);
+        assert!(!s.begin(RiderAbility::Slither, 59));
+        assert!(s.begin(RiderAbility::Slither, 60));
+        assert!(s.dismount(61));
+        assert!(!s.dismount(62));
+    }
+
+    #[test]
     fn slither_phases_and_contact_knockback() {
         for (tick, speed) in [
             (0, 0.0),
@@ -2404,6 +2667,16 @@ mod tests {
         let decoded: RiderState = fastnbt::from_bytes(&encoded).unwrap();
         assert_eq!(decoded.active, Some(quake));
     }
+    #[test]
+    fn flex_requires_grounded_awake_idle_dragon() {
+        assert!(flex_allowed(true, true, false, false, false));
+        assert!(!flex_allowed(false, true, false, false, false));
+        assert!(!flex_allowed(true, false, false, false, false));
+        assert!(!flex_allowed(true, true, true, false, false));
+        assert!(!flex_allowed(true, true, false, true, false));
+        assert!(!flex_allowed(true, true, false, false, true));
+    }
+
     #[test]
     fn rider_flex_cooldown_begins_on_activation() {
         let mut s = RiderState::default();
