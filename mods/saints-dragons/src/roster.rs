@@ -844,6 +844,9 @@ pub fn spawn(world: World<'_>, kind: &str, at: [f64; 3]) -> Option<i32> {
     if let Some(entities) = ENTITIES.get() {
         entities.with_entity(world, id, |mob| {
             mobs.set_state(mob, b"wild");
+            if kind == "saintsdragons:raevyx" {
+                mob.set_air_supply(RAEVYX_MAX_AIR);
+            }
             if kind
                 .strip_prefix("saintsdragons:")
                 .and_then(swarm::damage)
@@ -945,6 +948,9 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
 /// an appearance.
 pub fn finalize_spawn(world: World<'_>, mob: Entity<'_>) {
     let kind = MOBS.get().and_then(|mobs| mobs.kind(mob));
+    if kind == Some("saintsdragons:raevyx") {
+        crate::combat_raevyx::on_load(mob);
+    }
     if kind
         .and_then(|kind| kind.strip_prefix("saintsdragons:"))
         .and_then(swarm::damage)
@@ -979,6 +985,41 @@ pub fn finalize_spawn(world: World<'_>, mob: Entity<'_>) {
     }
 }
 
+pub(crate) const RAEVYX_MAX_AIR: i32 = 20 * 60 * 3;
+
+fn raevyx_refill_air(air: i32) -> i32 {
+    // shortcut: the carrier can also refill below its native maximum, until the host exposes per-mob breath profiles.
+    air.saturating_add(50).min(RAEVYX_MAX_AIR)
+}
+
+fn raevyx_can_refill_air(world: World<'_>, mob: Entity<'_>, position: [f64; 3]) -> bool {
+    let eyes = || flight::add(position, [0.0, mob.eye_height().unwrap_or(0.0), 0.0]);
+    let submerged = mob.water_contact().map_or_else(
+        || crate::combat::air::water(world, eyes()),
+        |(_, submerged, _)| submerged,
+    );
+    if !submerged {
+        return true;
+    }
+    let mut state = [moddedmc_api::content::UNLOADED_STATE];
+    (world.read(&[flight::cell(eyes())], &mut state)
+        && crate::CONTENT
+            .get()
+            .and_then(|content| content.describe_state(state[0]))
+            .is_some_and(|selector| selector.split('[').next() == Some("minecraft:bubble_column")))
+        || crate::EFFECTS
+            .get()
+            .and_then(|effects| effects.has_effect(mob, "minecraft:water_breathing"))
+            == Some(true)
+}
+
+#[test]
+fn raevyx_refills_fifty_air_per_tick_to_three_minutes() {
+    assert_eq!(raevyx_refill_air(300), 350);
+    assert_eq!(raevyx_refill_air(3590), 3600);
+    assert_eq!(raevyx_refill_air(3600), 3600);
+}
+
 pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase != goal_phase::TICK {
         return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
@@ -1002,10 +1043,10 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if name == "volitans" && crate::combat::air::water(world, view.position) {
         mob.set_air_supply(300);
     } else if name == "raevyx"
-        && !crate::combat::air::water(world, view.position)
-        && let Some(air) = mob.air_supply().filter(|&air| air < 3600)
+        && let Some(air) = mob.air_supply().filter(|&air| air < RAEVYX_MAX_AIR)
+        && raevyx_can_refill_air(world, mob, view.position)
     {
-        mob.set_air_supply(air.saturating_add(50).min(3600));
+        mob.set_air_supply(raevyx_refill_air(air));
     }
     crate::family::spawn_pending(world, mob, name);
     if name == "mossback" {
@@ -1154,15 +1195,18 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     });
     let clip = if name == "raevyx" {
         let combat = crate::combat_raevyx::ambient(world, mob, view);
+        let sit = crate::combat::raevyx_sit_tick(mob);
         crate::baby::eating_clip(mob.id())
             .or_else(|| crate::stun::raevyx_stunned(mob).then_some("stunned"))
             .or(combat)
             .or_else(|| crate::cindervane_wild::drinking(mob.id()).then_some("drinking"))
             .or(clip)
+            .or(sit)
     } else {
         clip
     };
     let clip = if name == "ignivorus" {
+        crate::tree_destruction::tick(world, mob, view.motion);
         crate::combat_ignivorus::ambient(world, mob);
         crate::combat_ignivorus::clip(mob)
             .or_else(|| crate::baby::eating_clip(mob.id()))

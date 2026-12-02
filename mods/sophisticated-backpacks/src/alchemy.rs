@@ -51,8 +51,11 @@ impl Rule {
         self.condition = match self.condition {
             Condition::Never => Condition::Always,
             Condition::Always => Condition::UnderWater,
-            Condition::UnderWater | Condition::OnFire => Condition::Falling,
-            Condition::Falling | Condition::Mining | Condition::Sprinting => Condition::Hurt,
+            Condition::UnderWater => Condition::OnFire,
+            Condition::OnFire => Condition::Falling,
+            Condition::Falling => Condition::Mining,
+            Condition::Mining => Condition::Sprinting,
+            Condition::Sprinting => Condition::Hurt,
             Condition::Hurt => Condition::NegativeEffect,
             Condition::NegativeEffect => Condition::Never,
         };
@@ -64,10 +67,10 @@ impl Rule {
             Condition::Never => "Never",
             Condition::Always => "Always",
             Condition::UnderWater => "Underwater",
-            Condition::OnFire => "On fire (unavailable)",
+            Condition::OnFire => "On fire",
             Condition::Falling => "Falling more than 2 blocks",
-            Condition::Mining => "Mining (unavailable)",
-            Condition::Sprinting => "Sprinting (unavailable)",
+            Condition::Mining => "Mining",
+            Condition::Sprinting => "Sprinting",
             Condition::Hurt => return format!("Health below {}%", self.health_percent),
             Condition::NegativeEffect => "Has a harmful effect",
         }
@@ -360,13 +363,16 @@ fn living_state(host: &Host, entity: Entity<'_>) -> Option<LivingState> {
     {
         return None;
     }
+    let activity = entity.player_activity().unwrap_or_default();
     Some(LivingState {
         health,
         max_health,
         underwater: entity.water_contact().is_some_and(|(_, eyes, _)| eyes),
         fall_distance: host.effects.fall_distance(entity).unwrap_or_default(),
-        // shortcut: needs host read of native isOnFire, isSprinting and
-        // server player isDestroyingBlock. Never guess these from motion or lava.
+        on_fire: activity.burning,
+        mining: activity.mining,
+        sprinting: activity.sprinting,
+        // shortcut: non-player burning and sprinting need a generic entity query.
         ..Default::default()
     })
 }
@@ -1045,6 +1051,42 @@ mod tests {
         assert!(!filter.alchemy.rules[0].matches(state));
         for id in ["fire_resistance", "speed", "haste"] {
             assert!(!Rule::for_potion(&[effect(id, 0)]).matches(state));
+        }
+    }
+
+    #[test]
+    fn activity_conditions_are_selectable_and_gate_both_alchemy_tiers() {
+        let mut rule = Rule::default();
+        for condition in [
+            Condition::Always,
+            Condition::UnderWater,
+            Condition::OnFire,
+            Condition::Falling,
+            Condition::Mining,
+            Condition::Sprinting,
+            Condition::Hurt,
+            Condition::NegativeEffect,
+            Condition::Never,
+        ] {
+            rule.cycle();
+            assert_eq!(rule.condition, condition);
+        }
+        for bits in 0..8 {
+            let state = LivingState {
+                on_fire: bits & 1 != 0,
+                sprinting: bits & 2 != 0,
+                mining: bits & 4 != 0,
+                ..Default::default()
+            };
+            for (id, flag) in [
+                ("fire_resistance", state.on_fire),
+                ("speed", state.sprinting),
+                ("haste", state.mining),
+            ] {
+                let potion = [effect(id, 0)];
+                assert_eq!(useful(state, &potion, &[]), flag);
+                assert_eq!(Rule::for_potion(&potion).matches(state), flag);
+            }
         }
     }
 

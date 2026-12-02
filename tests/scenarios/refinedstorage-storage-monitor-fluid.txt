@@ -1,0 +1,99 @@
+# A water-bucket item filter is distinct from a water-fluid filter.
+# Both transfers own the real inventory stack, not the ghost.
+mods target/mods/refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1021 100 1021 1031 105 1030 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1031 99 1030 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+await Changed the block
+cmd setblock 1024 100 1025 refinedstorage:1k_storage_block
+await Changed the block
+cmd setblock 1025 100 1026 refinedstorage:64b_fluid_storage_block
+await Changed the block
+cmd setblock 1026 100 1025 refinedstorage:storage_monitor[facing=east]
+await Changed the block
+cmd item replace entity tester hotbar.1 with minecraft:water_bucket
+await Replaced a slot on tester
+bot hotbar 8
+bot use 1026 100 1025
+wait 0.5
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 0 left
+wait 0.3
+bot expect cursor minecraft:water_bucket 1
+bot inventory-click 82 left
+wait 0.3
+bot inventory-close
+await-cmd 5 following block data: "minecraft:water_bucket"$ && data get block 1026 100 1025 refinedstorage_storage_monitor.filter.id
+bot hotbar 1
+bot use 1026 100 1025
+wait 0.5
+expect Inserted 1 items
+bot expect slot 37 minecraft:air 0
+await-cmd 5 following block data: 1L$ && data get block 1024 100 1025 refinedstorage_storage_block.items[0].amount
+bot hotbar 8
+bot use 1026 100 1025
+wait 0.5
+bot inventory-click 46 left
+wait 0.5
+expect Extracted 1 items
+bot expect slot 81 minecraft:water_bucket 1
+bot inventory-click 47 left
+wait 0.5
+bot inventory-click 81 left
+wait 0.3
+bot inventory-click 0 left
+wait 0.3
+bot expect cursor minecraft:water_bucket 1
+bot inventory-click 81 left
+wait 0.3
+bot inventory-close
+await-cmd 5 following block data: "minecraft:water"$ && data get block 1026 100 1025 refinedstorage_storage_monitor.fluid.id
+await-cmd 5 Found no elements matching && data get block 1026 100 1025 refinedstorage_storage_monitor.filter
+bot hotbar 0
+bot use 1026 100 1025
+wait 0.5
+expect Stored 1000 mB in fluid storage
+bot expect slot 36 minecraft:bucket 1
+await-cmd 5 following block data: 1000L$ && data get block 1025 100 1026 refinedstorage_storage_block.fluids[0].amount
+await-cmd 5 following block data: \[\]$ && data get block 1024 100 1025 refinedstorage_storage_block.items
+cmd item replace entity tester hotbar.2 with minecraft:lava_bucket
+await Replaced a slot on tester
+bot hotbar 2
+bot use 1026 100 1025
+wait 0.5
+bot expect slot 38 minecraft:lava_bucket 1
+await-cmd 5 following block data: 1000L$ && data get block 1025 100 1026 refinedstorage_storage_block.fluids[0].amount
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+await-cmd 5 following block data: "minecraft:water"$ && data get block 1026 100 1025 refinedstorage_storage_monitor.fluid.id
+bot hotbar 8
+bot use 1026 100 1025
+wait 0.5
+bot expect slot 0 minecraft:water_bucket 1
+bot inventory-click 46 left
+wait 0.5
+expect Extracted 1000 mB from fluid storage
+bot inventory-close
+bot expect slot 36 minecraft:water_bucket 1
+bot expect slot 38 minecraft:lava_bucket 1
+await-cmd 5 following block data: \[\]$ && data get block 1025 100 1026 refinedstorage_storage_block.fluids
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop

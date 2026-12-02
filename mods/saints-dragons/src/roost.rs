@@ -110,6 +110,7 @@ fn species_sleep_blocked(mob: Entity<'_>, name: &str) -> bool {
         }
         "varasuchus" => crate::combat_varasuchus::sleep_blocked(mob),
         "volitans" => crate::combat_volitans::sleep_blocked(mob),
+        "raevyx" => crate::stun::raevyx_stunned(mob),
         _ => false,
     }
 }
@@ -502,7 +503,7 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             ordered,
             match name {
                 "varasuchus" => crate::combat_varasuchus::seated(mob),
-                "cindervane" => crate::combat::sit_clip(mob) == Some("sit"),
+                "cindervane" | "raevyx" => crate::combat::sit_clip(mob) == Some("sit"),
                 _ => false,
             },
             sit_down,
@@ -798,21 +799,27 @@ pub fn sleep_clip(id: i32) -> Option<&'static str> {
 
 /// DragonSleepComponent.startSleepExit / wakeUpImmediately and suppressSleep.
 pub fn wake(mob: Entity<'_>, immediate: bool, suppression: u64) {
-    if MOBS
+    let Some(name) = MOBS
         .get()
         .and_then(|m| m.kind(mob))
         .and_then(|kind| kind.strip_prefix("saintsdragons:"))
-        .and_then(owner_durations)
-        .is_none()
-    {
+        .filter(|name| owner_durations(name).is_some())
+    else {
         return;
-    }
+    };
+    let suppression = if name == "raevyx" && immediate {
+        suppression.max(20)
+    } else {
+        suppression
+    };
     let now = tick_count();
     {
         let mut lock = OWNER_SLEEP.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(all) = lock.as_mut() {
             if immediate {
-                all.remove(&mob.id());
+                if all.remove(&mob.id()).is_some() && name == "raevyx" {
+                    taming::sleep_unlock_command(mob, name, 0);
+                }
             } else if let Some(state) = all.get_mut(&mob.id()) {
                 state.waking.get_or_insert(now);
             }

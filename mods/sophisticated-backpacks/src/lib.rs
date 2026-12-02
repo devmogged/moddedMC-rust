@@ -5216,6 +5216,7 @@ impl Mod for Backpacks {
         entities.require_extension(EntitiesExtension::Carriers)?;
         entities.require_extension(EntitiesExtension::Data)?;
         entities.require_extension(EntitiesExtension::WaterContact)?;
+        entities.require_extension(EntitiesExtension::PlayerActivity)?;
         entities.require_extension(EntitiesExtension::Players)?;
         entities.require_extension(EntitiesExtension::MayBuild)?;
         let mobs = mobs::require()?;
