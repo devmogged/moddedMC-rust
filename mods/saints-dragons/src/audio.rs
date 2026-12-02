@@ -373,6 +373,9 @@ fn moving_duration(sound: &str) -> Option<u32> {
         ("raevyx", "lightning_beam_stop") => 50,
         ("raevyx", "ground_rend") => 100,
         ("raevyx", "horngore") => 19,
+        ("raevyx", "roar") => 112,
+        ("raevyx", "summon_storm") => 140,
+        ("raevyx", "summon_storm_air") => 115,
         ("volitans", "breath_start") => 20,
         ("volitans", "bite") => 30,
         ("volitans", "claws") => 26,
@@ -766,6 +769,15 @@ mod tests {
             Some(161)
         );
         assert_eq!(moving_duration("saintsdragons:raevyx_grumble_2"), Some(72));
+        assert_eq!(moving_duration("saintsdragons:raevyx_roar"), Some(112));
+        assert_eq!(
+            moving_duration("saintsdragons:raevyx_summon_storm"),
+            Some(140)
+        );
+        assert_eq!(
+            moving_duration("saintsdragons:raevyx_summon_storm_air"),
+            Some(115)
+        );
         assert_eq!(
             moving_duration("saintsdragons:cindervane_magma_volley"),
             Some(66)

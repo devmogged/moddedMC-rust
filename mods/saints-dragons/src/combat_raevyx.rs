@@ -2494,6 +2494,9 @@ fn start_storm(world: World<'_>, mob: Entity<'_>) -> bool {
     }
     state.storm_age = Some(0);
     state.storm_air = !view.on_ground;
+    state.ascend = false;
+    state.descend = false;
+    state.accelerate = false;
     state.save(mob);
     sound(
         world,
@@ -2511,6 +2514,11 @@ fn start_storm(world: World<'_>, mob: Entity<'_>) -> bool {
 /// RaevyxSummonStormAbility commits the buff mid-cast and weather at the end of startup.
 fn storm_timing(air: bool) -> (i32, i32) {
     if air { (47, 110) } else { (60, 125) }
+}
+
+fn storm_config_ticks(value: f64) -> i32 {
+    // Java Math.round before the twenty-tick minimum.
+    ((value + 0.5).floor() as i32).max(20)
 }
 
 pub(crate) fn storm_casting(mob: Entity<'_>) -> bool {
@@ -2557,31 +2565,30 @@ fn tick_storm(world: World<'_>, mob: Entity<'_>, state: &mut State) -> Option<&'
             health.set_attribute(mob, "minecraft:max_health", f64::from(max) * 2.0);
             health.set(mob, max * 2.0);
         }
-        state.supercharge = state.supercharge.max(
-            crate::dragon_config::extra(
+        state.supercharge = state
+            .supercharge
+            .max(storm_config_ticks(crate::dragon_config::extra(
                 "raevyx",
                 "summon_storm_supercharge_ticks",
                 f64::from(STORM_DURATION),
-            )
-            .max(0.0) as i32,
-        );
+            )));
     }
     if age == cast {
         crate::raevyx_weather::summon(
             world,
-            crate::dragon_config::extra(
+            storm_config_ticks(crate::dragon_config::extra(
                 "raevyx",
                 "summon_storm_duration_ticks",
                 f64::from(STORM_DURATION),
-            )
-            .max(0.0) as i32,
+            )),
         );
-        if let Some(effects) = EFFECTS.get() {
-            effects.play_entity_sound(
+        if let (Some(effects), Some(view)) = (EFFECTS.get(), mob.view()) {
+            // Vanilla sound source ordinal 3 is WEATHER.
+            effects.play_sound(
                 world,
-                mob.id(),
+                view.position.map(|coordinate| coordinate.floor()),
                 "minecraft:entity.lightning_bolt.thunder",
-                SOUND_NEUTRAL,
+                3,
                 6.0,
                 0.9,
             );
@@ -2589,12 +2596,11 @@ fn tick_storm(world: World<'_>, mob: Entity<'_>, state: &mut State) -> Option<&'
     }
     if age >= cast + 20 {
         state.storm_age = None;
-        state.storm_cooldown = crate::dragon_config::extra(
+        state.storm_cooldown = storm_config_ticks(crate::dragon_config::extra(
             "raevyx",
             "summon_storm_cooldown_ticks",
             f64::from(STORM_COOLDOWN),
-        )
-        .max(0.0) as i32;
+        ));
     }
     (age < cast).then_some(if state.storm_air {
         "summon_storm_air"
@@ -3156,5 +3162,20 @@ mod tests {
         assert_eq!(state.damage_multiplier(), 1.0);
         state.supercharge = STORM_DURATION;
         assert_eq!(state.damage_multiplier(), 2.0);
+    }
+
+    #[test]
+    fn storm_config_rounds_and_enforces_twenty_tick_minimum() {
+        for (value, expected) in [
+            (-4.0, 20),
+            (0.0, 20),
+            (19.49, 20),
+            (20.49, 20),
+            (20.5, 21),
+            (1200.5, 1201),
+            (4800.0, 4800),
+        ] {
+            assert_eq!(storm_config_ticks(value), expected);
+        }
     }
 }
