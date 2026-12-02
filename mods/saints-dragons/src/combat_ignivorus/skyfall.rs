@@ -33,6 +33,7 @@ pub(super) fn freeze(mob: Entity<'_>, air: bool) {
         motion: [0.0; 3],
         ..Default::default()
     });
+    mob.reset_fall_distance();
 }
 
 pub(super) fn begin(world: World<'_>, mob: Entity<'_>, s: &mut State, view: EntityView) {

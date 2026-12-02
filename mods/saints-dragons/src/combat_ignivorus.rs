@@ -27,6 +27,7 @@ const BULLDOZE_HEAD_FORWARD_FALLBACK: f64 = 0.5;
 const BULLDOZE_TUNNEL_REACH: f64 = 2.5;
 const BULLDOZE_TUNNEL_HALF_WIDTH: f64 = 7.0;
 const BULLDOZE_TUNNEL_HEIGHT: i32 = 7;
+const PHASE_TWO_RANGE_MODIFIER: &str = "saintsdragons:ignivorus_phase2_follow_range";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum Attack {
@@ -150,6 +151,47 @@ struct BulldozeHit {
     until: i64,
 }
 impl State {
+    fn clear_rider_input(&mut self) {
+        self.ascend = false;
+        self.descend = false;
+        self.accelerate = false;
+    }
+
+    fn dismount_bulldoze(&mut self, tick: i64) {
+        if self.bulldoze {
+            self.bulldoze = false;
+            self.bulldoze_ready = tick + 40;
+            self.locked_until = 0;
+            self.bulldoze_hits.clear();
+            self.accelerate = false;
+        }
+    }
+
+    fn follow_range(&self) -> f64 {
+        if self.phase_two { 160.0 } else { 128.0 }
+    }
+
+    fn sync_follow_range(&self, mob: Entity<'_>) {
+        if let Some(attributes) = crate::ATTRIBUTE_MODIFIERS.get() {
+            if self.phase_two {
+                attributes.set(
+                    mob,
+                    "minecraft:follow_range",
+                    PHASE_TWO_RANGE_MODIFIER,
+                    self.follow_range() - 128.0,
+                    moddedmc_api::mobs::AttributeOperation::AddValue,
+                    false,
+                );
+            } else {
+                attributes.remove(mob, "minecraft:follow_range", PHASE_TWO_RANGE_MODIFIER);
+            }
+        }
+    }
+
+    fn step_height(&self, mounted: bool) -> f64 {
+        if self.bulldoze && mounted { 0.0 } else { 1.5 }
+    }
+
     fn can_start_ai_breath(&self) -> bool {
         !self.breath_depleted && self.breath_used <= 144.0
     }
@@ -715,13 +757,16 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         ai.set_target(world, mob, None);
         return false;
     }
+    let range = mob
+        .attribute_value("minecraft:follow_range")
+        .unwrap_or_else(|| s.follow_range());
     if ai.target(mob).is_some_and(|id| {
-        target_at(world, mob, id).is_none_or(|(at, _)| length(sub(at, view.position)) > 128.0)
+        target_at(world, mob, id).is_none_or(|(at, _)| length(sub(at, view.position)) > range)
     }) {
         ai.set_target(world, mob, None);
     }
     let valid = |id| {
-        target_at(world, mob, id).is_some_and(|(at, _)| length(sub(at, view.position)) <= 128.0)
+        target_at(world, mob, id).is_some_and(|(at, _)| length(sub(at, view.position)) <= range)
     };
     if let Some(id) = crate::senses::owner_target(world, mob, true, valid)
         .or_else(|| crate::senses::owner_attack(world, mob, valid))
@@ -1382,14 +1427,17 @@ pub(crate) fn collision_clips(
         s.phase_two,
     )
 }
-pub fn immune(mob: Entity<'_>, damage_type: &str) -> bool {
+pub(crate) fn fire_immune(damage_type: &str) -> bool {
     matches!(
         damage_type,
         "minecraft:in_fire" | "minecraft:on_fire" | "minecraft:lava" | "minecraft:hot_floor"
-    ) || (!matches!(
-        damage_type,
-        "minecraft:out_of_world" | "minecraft:generic_kill"
-    ) && State::load(mob).attack == Some(Attack::Skyfall))
+    )
+}
+
+pub fn immune(mob: Entity<'_>, damage_type: &str) -> bool {
+    fire_immune(damage_type)
+        || (!crate::combat::damage_tag(damage_type, "minecraft:bypasses_invulnerability")
+            && State::load(mob).attack == Some(Attack::Skyfall))
 }
 
 pub(crate) fn phase_two(mob: Entity<'_>) -> bool {
@@ -2372,6 +2420,7 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
     }
     let pressed = phase == ACTION_PRESSED;
     let released = phase == ACTION_RELEASED;
+    let previous_lock = s.locked_until;
     let locked =
         now() < s.locked_until || crate::rider_flight::landing_locked(mob.id(), tick_count());
     if locked && !released {
@@ -2388,13 +2437,18 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
                 s.bulldoze = false;
                 s.bulldoze_ready = now() + 40;
                 s.locked_until = now() + 20;
+                s.bulldoze_hits.clear();
                 sound(world, v.position, "bulldozer_exit");
             }
         }
         "saintsdragons:ability_primary" => {
             if pressed && s.attack.is_none() && now() >= s.locked_until {
                 s.primary_since = Some(now());
-            } else if phase == ACTION_HELD && s.primary_since.is_some() && !wet(world, mob) {
+            } else if phase == ACTION_HELD
+                && s.primary_since
+                    .is_some_and(|start| primary_is_hold(now() - start))
+                && !wet(world, mob)
+            {
                 begin_rider(world, mob, &mut s, Attack::Fireball);
                 s.primary_since = None;
             } else if released {
@@ -2541,6 +2595,7 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
                 s.phase_animation = None;
                 if !s.bulldoze {
                     s.bulldoze_ready = now() + 40;
+                    s.bulldoze_hits.clear();
                 }
                 sound(
                     world,
@@ -2554,6 +2609,18 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
             }
         }
         _ => {}
+    }
+    if s.locked_until > previous_lock && s.locked_until > now() {
+        s.clear_rider_input();
+        mob.change(&EntityChange {
+            mask: SET_MOTION,
+            motion: [0.0; 3],
+            ..Default::default()
+        });
+        if let Some(ai) = MOB_AI.get() {
+            ai.stop(mob);
+            ai.set_target(world, mob, None);
+        }
     }
     s.save(mob);
 }
@@ -2584,10 +2651,8 @@ fn tick_rider(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
         finish_rider(world, mob, s);
         s.rider = None;
         s.primary_since = None;
-        s.bulldoze = false;
-        s.ascend = false;
-        s.descend = false;
-        s.accelerate = false;
+        s.dismount_bulldoze(now());
+        s.clear_rider_input();
         s.key_pitch = false;
         return true;
     }
@@ -2635,6 +2700,8 @@ fn tick_rider(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
         }
     }
     if s.bulldoze {
+        s.accelerate = true;
+        s.bulldoze_hits.retain(|hit| hit.until > now());
         let rider = ENTITIES
             .get()
             .and_then(|e| e.with_entity(world, id, |r| r.view()).flatten());
@@ -2898,17 +2965,106 @@ pub(crate) fn shot_motion(velocity: [f64; 3], travelled: f64, multiplier: f32) -
 
 /// Tick the rider controls; fireballs have their own saved actor tick.
 pub fn ambient(world: World<'_>, mob: Entity<'_>) {
+    if mob.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0 {
+        death(world, mob);
+        return;
+    }
     learning::expire(mob);
     let mut s = State::load(mob);
     if tick_rider(world, mob, &mut s) {
         s.save(mob);
     }
+    let mounted = MOBS
+        .get()
+        .is_some_and(|mobs| !mobs.passengers(mob).is_empty());
+    let step = s.step_height(mounted);
+    if mob.step_height().is_some_and(|old| old != step) {
+        mob.set_step_height(step);
+    }
+    s.sync_follow_range(mob);
     breath::tick(world, mob);
+}
+
+/// Stop custom motion, pending attacks and traveling fire when death starts.
+pub(crate) fn death(world: World<'_>, mob: Entity<'_>) {
+    air::reset(mob);
+    crate::combat::air::stop(mob);
+    if let Some(ai) = MOB_AI.get() {
+        ai.stop(mob);
+        ai.set_target(world, mob, None);
+    }
+    if let Some(mobs) = MOBS.get() {
+        mobs.set_no_gravity(mob, false);
+    }
+    mob.change(&EntityChange {
+        mask: SET_MOTION,
+        motion: [0.0; 3],
+        ..Default::default()
+    });
+    mob.set_step_height(1.5);
+    let s = State::default();
+    s.sync_follow_range(mob);
+    s.save(mob);
+    breath::clear(world, mob);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn bulldoze_dismount_restores_step_height_and_clears_hit_and_control_locks() {
+        let mut s = State {
+            bulldoze: true,
+            accelerate: true,
+            locked_until: 120,
+            bulldoze_hits: vec![BulldozeHit { id: 8, until: 130 }],
+            ..Default::default()
+        };
+        assert_eq!(s.step_height(true), 0.0);
+        assert_eq!(s.step_height(false), 1.5);
+        s.dismount_bulldoze(100);
+        assert_eq!(s.bulldoze_ready, 140);
+        assert_eq!(s.locked_until, 0);
+        assert!(s.bulldoze_hits.is_empty());
+        assert!(!s.accelerate);
+        assert_eq!(s.step_height(true), 1.5);
+        s.dismount_bulldoze(101);
+        assert_eq!(s.bulldoze_ready, 140);
+    }
+
+    #[test]
+    fn phase_two_adds_thirty_two_to_follow_range() {
+        let mut s = State::default();
+        assert_eq!(s.follow_range(), 128.0);
+        s.phase_two = true;
+        assert_eq!(s.follow_range(), 160.0);
+    }
+
+    #[test]
+    fn rider_lock_discards_latched_vertical_and_acceleration_inputs() {
+        let mut s = State {
+            ascend: true,
+            descend: true,
+            accelerate: true,
+            ..Default::default()
+        };
+        s.clear_rider_input();
+        assert!(!s.ascend && !s.descend && !s.accelerate);
+    }
+
+    #[test]
+    fn ignivorus_fire_immunity_excludes_fall_damage() {
+        for damage in [
+            "minecraft:in_fire",
+            "minecraft:on_fire",
+            "minecraft:lava",
+            "minecraft:hot_floor",
+        ] {
+            assert!(fire_immune(damage));
+        }
+        assert!(!fire_immune("minecraft:fall"));
+        assert!(!fire_immune("minecraft:generic_kill"));
+    }
     #[test]
     fn released_entity_breath_thresholds_and_leap_clock() {
         assert_eq!(BREATH_DEPLETED_USED, 237.6);
