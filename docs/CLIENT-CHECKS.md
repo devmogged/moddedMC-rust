@@ -246,6 +246,12 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   request multiple listed items; verify quantity edits, pagination and delivery
   address entry. Save a Redstone Requester cart, toggle partial requests, restart,
   and pulse it. The fallback dialog is functional but not the released stock GUI.
+- Verify a populated adjacent Blaze Burner opens the ticker cart, while an
+  empty cage does not count as a keeper. Click the populated burner holding a
+  shopping list; verify exact payment and stock dispatch. Clicking the burner
+  without a shopping list must leave the cash register untouched; collect
+  payments at the ticker. These pass the fresh/restart stock editor and shop
+  scenarios. Seated-keeper interaction (#647) and hat visuals remain pending.
 - Tune Factory Gauge items, place them against floor/wall/ceiling and configure
   separate ingredient/output networks. Check all four panel hit targets, filter
   and stock/promise indicators, addressed ingredient packages and restart. The
