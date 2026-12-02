@@ -146,6 +146,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 
 fn food_tags(kind: &str) -> &'static [&'static str] {
     match kind {
+        super::anteater::KIND => &["alexsmobs:anteater_foodstuffs"],
         super::GAZELLE => &["alexsmobs:gazelle_breedables"],
         super::desert::ROADRUNNER => &["alexsmobs:roadrunner_breedables"],
         "alexsmobs:hummingbird" => &["alexsmobs:hummingbird_breedables"],
@@ -176,7 +177,7 @@ fn speed(kind: &str) -> f64 {
         "alexsmobs:elephant" | "alexsmobs:hummingbird" | "alexsmobs:cockroach" => 1.,
         "alexsmobs:fly" | super::pack5::ANACONDA => 1.25,
         super::pack5::TOAD => 1.,
-        "alexsmobs:kangaroo" => 1.2,
+        "alexsmobs:kangaroo" | super::anteater::KIND => 1.2,
         _ => 1.1,
     }
 }

@@ -1,5 +1,6 @@
 //! Alex's Mobs 1.22.9: savanna and desert species.
 mod alligator_snapping_turtle;
+mod anteater;
 mod bald_eagle;
 mod cachalot_echo;
 mod cachalot_whale;
@@ -359,6 +360,9 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if anteater::owns(key) {
+        return anteater::goal(phase, key, world, mob);
+    }
     if cosmaw::owns(key) {
         return cosmaw::goal(phase, key, world, mob);
     }
@@ -637,6 +641,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if !config::spawn_allowed(check.kind) {
         return false;
     }
+    if check.kind == anteater::KIND {
+        return anteater::spawn_rule(world, check);
+    }
     if check.kind == bald_eagle::KIND {
         return bald_eagle::spawn_rule(world, check);
     }
@@ -725,6 +732,7 @@ struct AlexsMobs;
 fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
     let kind = mobs::require().ok().and_then(|m| m.kind(mob));
     match kind {
+        Some(anteater::KIND) => anteater::hurt_allowed(world),
         Some(cachalot_whale::KIND) => cachalot_whale::hurt_allowed(damage),
         Some(enderiophage::KIND) => enderiophage::hurt_allowed(world, mob, damage, amount),
         Some(dropbear::KIND) => dropbear::hurt_allowed(damage),
@@ -842,6 +850,7 @@ impl Mod for AlexsMobs {
         enderiophage::require()?;
         bald_eagle::require()?;
         seagull::require()?;
+        anteater::require()?;
         cosmaw::require()?;
         frilled_shark::require()?;
         void_worm::require()?;
@@ -937,6 +946,7 @@ impl Mod for AlexsMobs {
         enderiophage::register(reg)?;
         bald_eagle::register(reg)?;
         seagull::register(reg)?;
+        anteater::register(reg)?;
         cosmaw::register(reg)?;
         frilled_shark::register(reg)?;
         void_worm::register(reg)?;
@@ -1178,6 +1188,9 @@ mod tests {
             seagull::WANDER,
             seagull::ITEMS,
             seagull::STEAL,
+            anteater::TARGET,
+            anteater::MELEE,
+            anteater::ITEMS,
             cosmaw::ATTACK,
             cosmaw::SIT,
             cosmaw::FOLLOW,
