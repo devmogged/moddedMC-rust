@@ -411,7 +411,7 @@ fn state(c: content::Content, id: u32) -> Option<(usize, bool)> {
     })?;
     Some((facing, properties.split(',').any(|p| p == "triggered=true")))
 }
-fn place(p: Placement<'_>) -> Option<u32> {
+pub(super) fn place(p: Placement<'_>) -> Option<u32> {
     let yaw = f64::from(p.yaw).to_radians();
     let pitch = f64::from(p.pitch).to_radians();
     let opposite = [
@@ -483,7 +483,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             item_model: "minecraft:item/dispenser",
             states: &states,
         },
-        Some(place),
+        Some(super::feeder::place),
     )?;
     c.set_block_material(
         reg,

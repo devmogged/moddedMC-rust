@@ -41,6 +41,7 @@ mod pack6_ingredients;
 mod pack6_patterns;
 mod pack6_weapons;
 mod pack6f_extras;
+mod pack6f_blocks;
 mod pack6a;
 mod pack6a_combat;
 mod platypus;
@@ -796,6 +797,7 @@ impl Mod for AlexsMobs {
         bald_eagle::require()?;
         frilled_shark::require()?;
         void_worm::require()?;
+        pack6f_blocks::require()?;
         Ok(())
     }
 
@@ -893,6 +895,7 @@ impl Mod for AlexsMobs {
         pack6_patterns::register(reg)?;
         pack6_weapons::register(reg)?;
         pack6f_extras::register(reg)?;
+        pack6f_blocks::register(reg)?;
         equipment::register(reg)?;
         ai.add_goal(
             reg,
