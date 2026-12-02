@@ -466,17 +466,21 @@ pub(crate) fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics,
                     } else {
                         amount >= switch.data.on_above_amount
                     };
-                switch.dirty |= (minimum, amount, capacity, powered)
+                let changed = (minimum, amount, capacity, powered)
                     != (
                         switch.data.current_min_amount,
                         switch.data.current_amount,
                         switch.data.current_max_amount,
                         switch.data.powered,
                     );
+                switch.dirty |= changed;
                 switch.data.current_min_amount = minimum;
                 switch.data.current_amount = amount;
                 switch.data.current_max_amount = capacity;
                 switch.data.powered = powered;
+                if changed {
+                    kinetics.display_links.notify_source(world, states, pos);
+                }
                 next.level = if amount > 0 {
                     (1.0 + normalized(minimum, amount, capacity) * 4.0) as u8
                 } else {
