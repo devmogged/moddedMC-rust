@@ -544,6 +544,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
+    if context.item == super::flutter::POT {
+        return super::flutter::empty_pot(context);
+    }
     if context.item == super::mudskipper::BUCKET {
         return super::mudskipper::empty_bucket(context);
     }
