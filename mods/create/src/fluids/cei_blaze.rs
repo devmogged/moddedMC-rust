@@ -93,6 +93,7 @@ fn creative_slot(data: &Tag, heat: u8) -> Option<usize> {
     }
     match heat {
         2 => Some(0),
+        3 if matches!(data.get("CreativeNormal"), Some(Value::Byte(1))) => Some(0),
         3 => Some(1),
         _ => None,
     }
@@ -328,6 +329,23 @@ mod tests {
         tanks[0].fill(&xp(100), false);
         tanks[1].fill(&xp(4000), false);
         store(&mut data, &tanks).unwrap();
+        assert_eq!(exchange(&mut data, 3, &xp(9000), true), 9000);
+        assert_eq!(read(&data).unwrap().map(|tank| tank.amount()), [0, 4000]);
+    }
+
+    #[test]
+    fn live_creative_transition_preserves_normal_handler() {
+        let mut data = Tag::from([
+            ("isCreative".into(), Value::Byte(1)),
+            ("CreativeNormal".into(), Value::Byte(1)),
+        ]);
+        let mut tanks = read(&data).unwrap();
+        tanks[0].fill(&xp(4000), false);
+        tanks[1].fill(&xp(4000), false);
+        store(&mut data, &tanks).unwrap();
+        assert_eq!(exchange(&mut data, 3, &xp(9000), true), 9000);
+        assert_eq!(read(&data).unwrap().map(|tank| tank.amount()), [4000, 4000]);
+        data.remove("CreativeNormal");
         assert_eq!(exchange(&mut data, 3, &xp(9000), true), 9000);
         assert_eq!(read(&data).unwrap().map(|tank| tank.amount()), [0, 4000]);
     }

@@ -178,6 +178,23 @@ fn heat([ordinary, special]: [u32; 2]) -> usize {
 fn creative(data: &Tag) -> bool {
     matches!(data.get("isCreative"), Some(Value::Byte(1)))
 }
+
+// The Fabric implementation swaps only the selected tank's handler. A live
+// kindled -> seething transition therefore leaves the normal tank creative,
+// until a fresh block entity is constructed from its saved data.
+fn creative_tanks(data: &mut Tag, amounts: &mut [u32; 2], heat: usize, reload: bool) {
+    if reload {
+        data.remove("CreativeNormal");
+    }
+    match heat {
+        2 => amounts[0] = CAPACITY,
+        3 => amounts[1] = CAPACITY,
+        _ => {
+            data.remove("CreativeNormal");
+            *amounts = [0, 0];
+        }
+    }
+}
 fn fuel(id: &str) -> Option<(usize, u32)> {
     Some(match id {
         "create:experience_nugget" | "ars_nouveau:experience_gem" => (0, 3),
@@ -251,21 +268,17 @@ pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         return BlockUseResult::Fail;
     };
     let next = if creative_fuel {
-        data.insert("isCreative".into(), Value::Byte(1));
-        match current {
-            0 | 1 => {
-                amounts[0] = CAPACITY;
-                2
-            }
-            2 => {
-                amounts[1] = CAPACITY;
-                3
-            }
-            _ => {
-                amounts = [0, 0];
-                0
-            }
+        let next = match current {
+            0 | 1 => 2,
+            2 => 3,
+            _ => 0,
+        };
+        if creative(&data) && current == 2 {
+            data.insert("CreativeNormal".into(), Value::Byte(1));
         }
+        data.insert("isCreative".into(), Value::Byte(1));
+        creative_tanks(&mut data, &mut amounts, next, false);
+        next
     } else {
         if creative(&data) {
             return BlockUseResult::Pass;
@@ -297,6 +310,18 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         ) {
             if is_state(event.state) {
                 loaded.insert(event.position);
+                if event.reason == content::LOADED
+                    && let Some(old) = world.entity_snapshot(event.position)
+                    && let Some((_, heat)) = kind(old.state)
+                    && let Ok(mut data) = fastnbt::from_bytes::<Tag>(&old.nbt)
+                    && creative(&data)
+                    && let Some(mut amounts) = amounts(&data)
+                {
+                    creative_tanks(&mut data, &mut amounts, heat, true);
+                    if store(&mut data, amounts).is_some() {
+                        commit(world, event.position, &old, &data, heat);
+                    }
+                }
             } else {
                 loaded.remove(&event.position);
             }
@@ -335,5 +360,19 @@ mod tests {
         let mut data = Tag::new();
         store(&mut data, amounts).unwrap();
         assert_eq!(super::amounts(&data), Some(amounts));
+    }
+
+    #[test]
+    fn creative_reload_reconstructs_only_selected_handler() {
+        let mut data = Tag::from([("CreativeNormal".into(), Value::Byte(1))]);
+        let mut amounts = [4000, 0];
+        creative_tanks(&mut data, &mut amounts, 3, false);
+        assert_eq!(amounts, [4000, 4000]);
+        assert!(data.contains_key("CreativeNormal"));
+        creative_tanks(&mut data, &mut amounts, 3, true);
+        assert_eq!(amounts, [4000, 4000]);
+        assert!(!data.contains_key("CreativeNormal"));
+        creative_tanks(&mut data, &mut amounts, 0, true);
+        assert_eq!(amounts, [0, 0]);
     }
 }
