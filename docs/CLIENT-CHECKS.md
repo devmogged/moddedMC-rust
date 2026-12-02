@@ -265,6 +265,11 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   unchanged; enable it and request 25 diamonds (12 local, 13 remote). Both
   fragments and the five remaining remote diamonds persist across restart.
   Bot scenario passes; verify the remote network display in the client.
+- As the owner of a placed Stock Link, lock its network while another player
+  has a cart open. The stale cart and new keeper interactions must be rejected,
+  while redstone automation still dispatches. Restart, unlock as the owner,
+  and verify another player can request stock but cannot toggle the lock.
+  Bot scenario passes.
 - Tune Factory Gauge items, place them against floor/wall/ceiling and configure
   separate ingredient/output networks. Check all four panel hit targets, filter
   and stock/promise indicators, addressed ingredient packages and restart. The

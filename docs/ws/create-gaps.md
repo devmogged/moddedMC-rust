@@ -347,8 +347,11 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   is force-loaded; the in-process refund queue is not crash-durable. These three
   new scenarios passed on SHA-256
   `5616E4C013F8B1F100D91BF01EBD048641EED6EE3CBF6D463F59997DDBCE0BAC`.
+  A normally placed Stock Link records its owner; the two-player lock scenario
+  verifies owner-only lock controls, stale-cart denial, unmodified stock on
+  rejection, working automation while locked, and owner unlock after restart.
   Remaining work: released GUI visuals, seated entity interaction (#647), keeper
-  hat rendering, network ownership/locking validation, generic shared inventory
+  hat rendering, generic shared inventory
   identity and comparator success output (#349). Shop checkout is implemented below.
 - Factory/network slice: 48 additional states (398/1,200 logistics states).
   Save-global membership, ownership, locking and promise records; multi-network
