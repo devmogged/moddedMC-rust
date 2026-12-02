@@ -1150,6 +1150,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         Some(super::terrapin::KIND) => super::terrapin::tick(world, mob),
         Some(super::devils_hole_pupfish::KIND) => super::devils_hole_pupfish::tick(world, mob),
         Some(super::catfish::KIND) => super::catfish::tick(world, mob),
+        Some(super::banana_slug::KIND) => super::banana_slug::tick(world, mob),
         Some(super::rocky_roller::KIND) => super::rocky_roller::tick(world, mob),
         Some(super::underminer::KIND) => super::underminer::tick(world, mob),
         Some(super::cachalot_whale::KIND) => super::cachalot_whale::tick(world, mob),
