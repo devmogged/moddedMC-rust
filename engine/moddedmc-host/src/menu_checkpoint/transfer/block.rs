@@ -12,7 +12,7 @@ use std::{future::Future, path::Path, sync::Arc};
 
 use super::{Edit, ReplayError, Storage, Target};
 
-pub(crate) fn wait<T>(server: &Server, future: impl Future<Output = T>) -> T {
+pub fn wait<T>(server: &Server, future: impl Future<Output = T>) -> T {
     let run = || server.runtime.block_on(future);
     if tokio::runtime::Handle::try_current().is_ok() {
         tokio::task::block_in_place(run)
