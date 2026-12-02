@@ -353,6 +353,9 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if cosmaw::owns(key) {
+        return cosmaw::goal(phase, key, world, mob);
+    }
     if enderiophage::owns(key) {
         return enderiophage::goal(phase, key, world, mob);
     }
@@ -1138,6 +1141,13 @@ mod tests {
             seagull::WANDER,
             seagull::ITEMS,
             seagull::STEAL,
+            cosmaw::ATTACK,
+            cosmaw::SIT,
+            cosmaw::FOLLOW,
+            cosmaw::RESCUE,
+            cosmaw::TEMPT,
+            cosmaw::WANDER,
+            cosmaw::ITEMS,
             frilled_shark::WATER,
             frilled_shark::MELEE,
             frilled_shark::BOTTOM,
