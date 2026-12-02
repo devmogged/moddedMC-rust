@@ -529,13 +529,15 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             && !crate::combat_volitans::sleep_blocked(mob);
         return match phase {
             goal_phase::CAN_START => {
-                allowed
-                    && v.on_ground
-                    && crate::combat_volitans::prefers_water(
-                        mob,
-                        fighting && mobs.health(mob).is_some_and(|(hp, max)| hp < max * 0.5),
-                    )
-                    && (fighting || crate::ai::random(30) == 0)
+                if !allowed || !v.on_ground {
+                    return false;
+                }
+                let burning = crate::moop::burning(mob);
+                crate::combat_volitans::prefers_water(
+                    mob,
+                    burning,
+                    fighting && mobs.health(mob).is_some_and(|(hp, max)| hp < max * 0.5),
+                ) && (burning || fighting || crate::ai::random(30) == 0)
             }
             goal_phase::CONTINUE => {
                 allowed
