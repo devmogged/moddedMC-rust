@@ -198,7 +198,7 @@ pub fn bucket_item(resource: &Resource) -> Option<&'static str> {
     }
 }
 
-fn from_bucket(item: &Stack) -> Option<Resource> {
+pub(crate) fn from_bucket(item: &Stack) -> Option<Resource> {
     if !item.same_item(&Stack::of(&item.id)?) || item.count != 1 {
         return None;
     }
@@ -372,6 +372,86 @@ fn aggregate(api: Runtime, world: World<'_>, site: Pos) -> Option<Vec<Record>> {
     Some(records)
 }
 
+pub(crate) fn amount(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    resource: &Resource,
+    fuzzy: bool,
+) -> Option<u64> {
+    Some(
+        aggregate(api, world, site)?
+            .iter()
+            .filter(|entry| {
+                if fuzzy {
+                    entry.resource.id == resource.id
+                } else {
+                    entry.resource == *resource
+                }
+            })
+            .fold(0u64, |sum, entry| sum.saturating_add(entry.amount)),
+    )
+}
+
+/// Shared whole-bucket withdrawal for wired grids and storage monitors.
+/// A partial fluid cell or a missing player bucket must not lose resources.
+pub(crate) fn withdraw_bucket(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    player: &Player<'_>,
+    resource: &Resource,
+) -> bool {
+    if !security_manager::allowed(api, world, site, player, Permission::Extract) {
+        return false;
+    }
+    let Some(filled) = bucket_item(resource).and_then(Stack::of) else {
+        return false;
+    };
+    let Some(empty) = Stack::of("minecraft:bucket") else {
+        return false;
+    };
+    let Ok(net) = crate::graph(api, world, site) else {
+        return false;
+    };
+    let Some(targets) = storage_policy::targets(api, world, &net, false) else {
+        return false;
+    };
+    player
+        .with_entity_context(|_, entity| {
+            let Some((slot, bucket)) = (0..36)
+                .filter_map(|slot| {
+                    Some((slot, Stack::parse(&entity.player_inventory_stack(slot)?)?))
+                })
+                .find(|(_, bucket)| bucket.same_item(&empty))
+            else {
+                return false;
+            };
+            for target in targets {
+                let Some((before, replacement, ())) =
+                    target.prepare_fluid(world, resource, BUCKET, false)
+                else {
+                    continue;
+                };
+                if swap_bucket(
+                    api,
+                    world,
+                    entity,
+                    slot,
+                    &bucket,
+                    &filled,
+                    target.site,
+                    &before,
+                    &replacement,
+                ) {
+                    return true;
+                }
+            }
+            false
+        })
+        .unwrap_or(false)
+}
+
 pub fn show(api: Runtime, world: World<'_>, site: Pos, player: &Player<'_>, page: usize) -> bool {
     let Some(dimension) = world.dimension_id() else {
         return false;
@@ -530,52 +610,7 @@ pub fn action(api: Runtime, ctx: &Action<'_>) -> bool {
             else {
                 return true;
             };
-            let Some(filled) = bucket_item(&record.resource).and_then(Stack::of) else {
-                return true;
-            };
-            let Some(empty) = Stack::of("minecraft:bucket") else {
-                return true;
-            };
-            let Ok(net) = crate::graph(api, ctx.world, view.site) else {
-                return true;
-            };
-            let Some(targets) = storage_policy::targets(api, ctx.world, &net, false) else {
-                return true;
-            };
-            let success = ctx
-                .player
-                .with_entity_context(|_, entity| {
-                    let Some((slot, bucket)) = (0..36)
-                        .filter_map(|slot| {
-                            Some((slot, Stack::parse(&entity.player_inventory_stack(slot)?)?))
-                        })
-                        .find(|(_, bucket)| bucket.same_item(&empty))
-                    else {
-                        return false;
-                    };
-                    for target in targets {
-                        let Some((before, replacement, ())) =
-                            target.prepare_fluid(ctx.world, &record.resource, BUCKET, false)
-                        else {
-                            continue;
-                        };
-                        if swap_bucket(
-                            api,
-                            ctx.world,
-                            entity,
-                            slot,
-                            &bucket,
-                            &filled,
-                            target.site,
-                            &before,
-                            &replacement,
-                        ) {
-                            return true;
-                        }
-                    }
-                    false
-                })
-                .unwrap_or(false);
+            let success = withdraw_bucket(api, ctx.world, view.site, &ctx.player, &record.resource);
             if success {
                 ctx.player
                     .action_bar("Extracted 1000 mB from fluid storage");

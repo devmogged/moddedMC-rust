@@ -40,7 +40,9 @@ fn capture(kind: &str, role: Role, root: &Compound) -> Option<Card> {
         Role::Drive | Role::Storage => Policy::decode(root)?.encode(&mut config)?,
         Role::Detector => Detector::decode(root)?.encode(&mut config)?,
         Role::StorageMonitor => {
-            crate::storage_monitor::Monitor::decode(root)?.encode(&mut config)?
+            let mut state = crate::storage_monitor::Monitor::decode(root)?;
+            state.fluid_edit = false;
+            state.encode(&mut config)?
         }
         Role::Destructor => Destructor::decode(root)?.encode(&mut config)?,
         Role::Wireless => Transmitter::decode(root)?.encode(&mut config)?,
@@ -99,7 +101,11 @@ fn apply(
         Role::External => External::decode(config)?.encode(root)?,
         Role::Drive | Role::Storage => Policy::decode(config)?.encode(root)?,
         Role::Detector => Detector::decode(config)?.encode(root)?,
-        Role::StorageMonitor => crate::storage_monitor::Monitor::decode(config)?.encode(root)?,
+        Role::StorageMonitor => {
+            let mut state = crate::storage_monitor::Monitor::decode(config)?;
+            state.fluid_edit = crate::storage_monitor::Monitor::decode(root)?.fluid_edit;
+            state.encode(root)?;
+        }
         Role::Destructor => {
             let mut state = Destructor::decode(config)?;
             let desired = std::mem::take(&mut state.upgrades);
@@ -354,6 +360,39 @@ pub fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn storage_monitor_card_copies_fluid_not_the_edit_selector() {
+        let kind = "refinedstorage:storage_monitor";
+        let mut source = crate::storage_monitor::Monitor {
+            fluid: Some(crate::fluid_storage::Resource::vanilla("minecraft:water")),
+            fluid_edit: true,
+            fuzzy: true,
+            ..Default::default()
+        };
+        let mut root = Compound::new();
+        source.encode(&mut root).unwrap();
+        let card = capture(kind, Role::StorageMonitor, &root).unwrap();
+        assert!(
+            !crate::storage_monitor::Monitor::decode(&card.config)
+                .unwrap()
+                .fluid_edit
+        );
+        source.fluid = None;
+        source.fluid_edit = false;
+        source.fuzzy = false;
+        source.filter = Stack::of("minecraft:iron_ingot");
+        source.encode(&mut root).unwrap();
+        apply(&card, kind, Role::StorageMonitor, &mut root, |_, _| {}).unwrap();
+        let saved = crate::storage_monitor::Monitor::decode(&root).unwrap();
+        assert!(saved.filter.is_none());
+        assert!(saved.fuzzy);
+        assert!(!saved.fluid_edit);
+        assert_eq!(
+            saved.fluid,
+            Some(crate::fluid_storage::Resource::vanilla("minecraft:water"))
+        );
+    }
 
     #[test]
     fn storage_card_copies_policy_not_contents() {

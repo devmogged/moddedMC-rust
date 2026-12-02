@@ -1388,7 +1388,12 @@ fn show_view(
             let Some(config) = storage_monitor::load(world, site) else {
                 return false;
             };
-            if let Some(filter) = &config.filter {
+            if let Some(resource) = &config.fluid {
+                let name = format!("Fluid: {}", resource.id);
+                slots[0] =
+                    Stack::of(fluid_storage::bucket_item(resource).unwrap_or("minecraft:bucket"))
+                        .and_then(|icon| decorated(&icon, Some(&name), &[], false));
+            } else if let Some(filter) = &config.filter {
                 slots[0] = filter.with_count(1);
             }
             controls.push(Control {
@@ -1400,10 +1405,16 @@ fn show_view(
                 .then(|| graph(api, world, site).ok())
                 .flatten()
                 .and_then(|net| {
-                    config
-                        .filter
-                        .as_ref()
-                        .and_then(|item| network_amount(api, world, &net, item, config.fuzzy))
+                    if let Some(resource) = &config.fluid {
+                        fluid_storage::amount(api, world, site, resource, config.fuzzy)
+                            .map(|amount| format!("{amount} mB"))
+                    } else {
+                        config
+                            .filter
+                            .as_ref()
+                            .and_then(|item| network_amount(api, world, &net, item, config.fuzzy))
+                            .map(|amount| amount.to_string())
+                    }
                 });
             for (slot, tag, icon, label) in [
                 (
@@ -1417,6 +1428,16 @@ fn show_view(
                     storage_monitor::WITHDRAW_ONE,
                     "minecraft:hopper",
                     "Withdraw one",
+                ),
+                (
+                    47,
+                    storage_monitor::RESOURCE_TYPE,
+                    "minecraft:bucket",
+                    if config.fluid_edit {
+                        "Ghost input: fluid alternative"
+                    } else {
+                        "Ghost input: item"
+                    },
                 ),
                 (
                     49,
@@ -1448,7 +1469,7 @@ fn show_view(
             }
             format!(
                 "Storage Monitor - {}",
-                amount.map_or_else(|| "No count".to_owned(), |count| count.to_string())
+                amount.unwrap_or_else(|| "No count".to_owned())
             )
         }
         Role::Detector => {
@@ -2623,6 +2644,9 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             if let Some(item) = held {
                 if ctx.sneaking {
                     return BlockUseResult::TryEmptyHand;
+                }
+                if storage_monitor::insert_fluid(api, ctx, &player, &item).is_some() {
+                    return BlockUseResult::Success;
                 }
                 let moved = storage_monitor::insert(api, ctx, &player, &item);
                 if moved > 0 {
@@ -4063,6 +4087,16 @@ fn action(ctx: Action<'_>) {
         Role::StorageMonitor => {
             let changed = match ctx.tag {
                 storage_monitor::WITHDRAW_STACK | storage_monitor::WITHDRAW_ONE => {
+                    if let Some(moved) =
+                        storage_monitor::extract_fluid(api, ctx.world, session.site, &ctx.player)
+                    {
+                        if moved {
+                            ctx.player
+                                .action_bar("Extracted 1000 mB from fluid storage");
+                            let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
+                        }
+                        return;
+                    }
                     let moved = storage_monitor::extract(
                         api,
                         ctx.world,
@@ -4084,6 +4118,12 @@ fn action(ctx: Action<'_>) {
                 storage_monitor::FUZZY => {
                     storage_monitor::update(ctx.world, session.site, |config| {
                         config.fuzzy = !config.fuzzy;
+                        true
+                    })
+                }
+                storage_monitor::RESOURCE_TYPE => {
+                    storage_monitor::update(ctx.world, session.site, |config| {
+                        config.fluid_edit = !config.fluid_edit;
                         true
                     })
                 }

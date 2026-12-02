@@ -327,10 +327,16 @@ stock menu provides single-item and full-stack withdrawal controls.
 Transfers preserve exact item components and use guarded player/storage
 edits. The menu title shows the amount at opening or refresh, not the
 released block-face rendering. Redstone is checked explicitly even on
-creative networks. The real front-face attack gesture (#332), timed
-empty-hand repeat insertion, fluid filters/transfers, external storage
-transfers, inventory-overflow drops and autocrafting fallback remain
-unimplemented; the stock menu is a provisional alternative.
+creative networks. Slot 47 selects the alternate fluid ghost factory;
+plain water/lava buckets can be configured as item or fluid keys. The
+typed fluid filter uses the existing exact whole-bucket player/digital
+storage transaction, and both extraction buttons withdraw one bucket.
+Network-provided empty buckets, overflow drops, arbitrary fluid containers,
+cross-block partial fluid moves, and the real front-face attack gesture
+(#332) remain pending. Timed empty-hand repeat insertion, external
+storage transfers and autocrafting fallback are also pending. The
+stock menu is a provisional alternative; fluid runtime verification
+is tracked by the dedicated monitor-fluid scenario.
 
 The host has no multi-stack container transaction, so an iteration is simulated one stack at a
 time. Chained Autocrafters route processing to their shared machine and its
