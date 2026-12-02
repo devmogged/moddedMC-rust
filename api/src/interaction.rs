@@ -269,6 +269,7 @@ pub enum InteractionExtension {
     PlayerDestroyed,
     /// `Interaction::on_use_actor`.
     ActorUse,
+    VanillaAirUse,
 }
 
 /// Vanilla Item.use, with the held stack and the look reported by this action.
@@ -358,6 +359,7 @@ unsafe extern "C" fn player_placed(
 
 pub type ItemUseCallback = fn(&mut UseItem<'_>) -> UseResult;
 static ITEM_USE: OnceLock<ItemUseCallback> = OnceLock::new();
+static VANILLA_AIR_USE: OnceLock<ItemUseCallback> = OnceLock::new();
 
 unsafe extern "C" fn use_item(
     world: abi::WorldRef,
@@ -365,14 +367,32 @@ unsafe extern "C" fn use_item(
     stack: abi::StackRef,
     context: *const abi::UseItem,
 ) -> i32 {
+    dispatch_immediate_item(ITEM_USE.get(), world, player, stack, context)
+}
+
+unsafe extern "C" fn vanilla_air_use(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    stack: abi::StackRef,
+    context: *const abi::UseItem,
+) -> i32 {
+    dispatch_immediate_item(VANILLA_AIR_USE.get(), world, player, stack, context)
+}
+
+fn dispatch_immediate_item(
+    callback: Option<&ItemUseCallback>,
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    stack: abi::StackRef,
+    context: *const abi::UseItem,
+) -> i32 {
     guard("item use", abi::USE_PASS, || {
         // SAFETY: the host borrows the context, player, world and stack for the call.
-        let (Some(&api), Some(callback), Some(world), Some(context)) = (
-            TABLE.get(),
-            ITEM_USE.get(),
-            World::borrowed(world),
-            unsafe { context.as_ref() },
-        ) else {
+        let (Some(&api), Some(callback), Some(world), Some(context)) =
+            (TABLE.get(), callback, World::borrowed(world), unsafe {
+                context.as_ref()
+            })
+        else {
             return abi::USE_PASS;
         };
         let mut use_item = UseItem {
@@ -987,6 +1007,10 @@ impl Interaction {
                 std::mem::offset_of!(abi::InteractionV1, on_use_actor),
                 "moddedmc:interaction.actor_use",
             ),
+            InteractionExtension::VanillaAirUse => (
+                std::mem::offset_of!(abi::InteractionV1, on_vanilla_use_item),
+                "moddedmc:interaction.vanilla_air_use",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -1191,6 +1215,23 @@ impl Interaction {
         // SAFETY: the checked field, live registration and static trampoline are valid.
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).on_use_item).read())(reg.reg, use_item)
+        })
+    }
+
+    /// Intercept vanilla air use. PASS leaves native behavior and the held stack unchanged.
+    pub fn on_vanilla_use_item(
+        self,
+        reg: &mut Registry<'_>,
+        callback: ItemUseCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::VanillaAirUse)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        VANILLA_AIR_USE
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the extension check covers the appended field.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_vanilla_use_item).read())(reg.reg, vanilla_air_use)
         })
     }
 
@@ -1504,5 +1545,22 @@ mod tests {
             Err(RegistrationError::InvalidDefinition)
         );
         assert!(USE_ACTOR.get().is_none());
+    }
+
+    #[test]
+    fn previous_interaction_table_rejects_vanilla_air_use() {
+        let interaction = Interaction(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::InteractionV1, on_vanilla_use_item),
+        });
+        let mut reg = Registry {
+            reg: std::ptr::null_mut(),
+            _call: PhantomData,
+        };
+        assert_eq!(
+            interaction.on_vanilla_use_item(&mut reg, |_| UseResult::Pass),
+            Err(RegistrationError::InvalidDefinition)
+        );
+        assert!(VANILLA_AIR_USE.get().is_none());
     }
 }

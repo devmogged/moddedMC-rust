@@ -832,6 +832,7 @@ struct Runtime {
     item_use: BTreeMap<usize, abi::ItemUseFn>,
     vanilla_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     use_item: BTreeMap<usize, abi::UseItemFn>,
+    vanilla_air_use: BTreeMap<usize, abi::UseItemFn>,
     player_placed: BTreeMap<usize, abi::PlayerPlacedFn>,
     melee_damage: BTreeMap<usize, abi::MeleeDamageFn>,
     use_block: BTreeMap<usize, abi::UseBlockFn>,
@@ -854,6 +855,7 @@ pub struct Hooks {
     pub item_use: Option<abi::ItemUseFn>,
     pub vanilla_use_on_block: Option<abi::UseOnBlockFn>,
     pub use_item: Option<abi::UseItemFn>,
+    pub vanilla_air_use: Option<abi::UseItemFn>,
     pub player_placed: Option<abi::PlayerPlacedFn>,
     pub melee_damage: Option<abi::MeleeDamageFn>,
     pub use_block: Option<abi::UseBlockFn>,
@@ -875,6 +877,7 @@ struct Pending {
     item_use: BTreeMap<usize, abi::ItemUseFn>,
     vanilla_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     use_item: BTreeMap<usize, abi::UseItemFn>,
+    vanilla_air_use: BTreeMap<usize, abi::UseItemFn>,
     player_placed: BTreeMap<usize, abi::PlayerPlacedFn>,
     melee_damage: BTreeMap<usize, abi::MeleeDamageFn>,
     use_block: BTreeMap<usize, abi::UseBlockFn>,
@@ -894,6 +897,7 @@ static PENDING: Mutex<Pending> = Mutex::new(Pending {
     item_use: BTreeMap::new(),
     vanilla_use_on_block: BTreeMap::new(),
     use_item: BTreeMap::new(),
+    vanilla_air_use: BTreeMap::new(),
     player_placed: BTreeMap::new(),
     melee_damage: BTreeMap::new(),
     use_block: BTreeMap::new(),
@@ -1862,6 +1866,9 @@ pub fn register(
     if let Some(callback) = hooks.use_item {
         pending.use_item.insert(owner, callback);
     }
+    if let Some(callback) = hooks.vanilla_air_use {
+        pending.vanilla_air_use.insert(owner, callback);
+    }
     if let Some(callback) = hooks.use_on_block {
         pending.use_on_block.insert(owner, callback);
     }
@@ -2288,6 +2295,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         item_use,
         vanilla_use_on_block,
         use_item,
+        vanilla_air_use,
         player_placed,
         melee_damage,
         use_block,
@@ -2340,6 +2348,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         item_use,
         vanilla_use_on_block,
         use_item,
+        vanilla_air_use,
         player_placed,
         melee_damage,
         use_block,
@@ -4484,6 +4493,28 @@ pub fn use_item_callback(item: u16) -> Option<abi::UseItemFn> {
         .use_item
         .get(runtime.item_owners.get(&item)?)
         .copied()
+}
+
+pub fn vanilla_air_callbacks() -> impl Iterator<Item = abi::UseItemFn> {
+    RUNTIME
+        .get()
+        .into_iter()
+        .flat_map(|runtime| runtime.vanilla_air_use.values().copied())
+}
+
+pub unsafe extern "C" fn on_vanilla_use_item(reg: Reg, callback: abi::UseItemFn) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration is live for this callback.
+    let slot = &mut unsafe { native::staging(reg) }
+        .content_hooks
+        .vanilla_air_use;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
 }
 
 pub unsafe extern "C" fn on_player_placed(reg: Reg, callback: abi::PlayerPlacedFn) -> i32 {

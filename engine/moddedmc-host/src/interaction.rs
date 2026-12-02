@@ -64,6 +64,7 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     on_pre_use_on_block: crate::content::on_pre_use_on_block,
     on_player_destroyed: crate::content::on_player_destroyed,
     on_use_actor: crate::native_entity::on_use_actor,
+    on_vanilla_use_item: crate::content::on_vanilla_use_item,
 };
 
 static BREWED_POTION_CALLBACKS: Mutex<Vec<abi::BrewedPotionFn>> = Mutex::new(Vec::new());
@@ -432,6 +433,47 @@ const DATA_KEY: &str = "moddedmc:data";
 struct ItemUse;
 
 impl ItemBehaviour for ItemUse {
+    fn use_vanilla_item(
+        &self,
+        item: &Item,
+        player: &Player,
+        yaw: f32,
+        pitch: f32,
+        hand: Hand,
+    ) -> bool {
+        let inventory = player.inventory();
+        let current = inventory.get_stack_in_hand(hand);
+        if current.item.id != item.id || current.is_empty() {
+            return false;
+        }
+        let world = player.world();
+        let entity: &dyn EntityBase = player;
+        let context = abi::UseItem {
+            item: Str::from(item.registry_key),
+            yaw,
+            pitch,
+        };
+        for callback in crate::content::vanilla_air_callbacks() {
+            let mut stack = current.clone();
+            // SAFETY: borrowed world, player, stack and context are valid for the call.
+            let result = with_borrowed_hand(player, || unsafe {
+                callback(
+                    ptr::from_ref(world.as_ref()).cast(),
+                    ptr::from_ref(&entity).cast(),
+                    ptr::from_mut(&mut stack).cast(),
+                    &raw const context,
+                )
+            });
+            if matches!(result, abi::USE_SUCCESS | abi::USE_CONSUME) {
+                inventory.set_stack_in_hand(hand, stack);
+            }
+            if result != abi::USE_PASS {
+                return true;
+            }
+        }
+        false
+    }
+
     fn use_content_item(
         &self,
         item: &Item,

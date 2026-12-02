@@ -138,9 +138,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 model: "minecraft:item/stick",
             },
         )?;
-    interaction::require()
-        .map_err(|_| RegistrationError::InvalidDefinition)?
-        .on_use_item(reg, use_maraca)
+    let interaction = interaction::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    interaction.on_use_item(reg, use_maraca)?;
+    interaction.on_vanilla_use_item(reg, super::pack3_elephant::use_wheat)
 }
 
 fn use_maraca(context: &mut UseItem<'_>) -> UseResult {

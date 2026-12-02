@@ -629,6 +629,7 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_pre_use_on_block), 208);
         assert_eq!(offset_of!(InteractionV1, on_player_destroyed), 216);
         assert_eq!(offset_of!(InteractionV1, on_use_actor), 224);
+        assert_eq!(offset_of!(InteractionV1, on_vanilla_use_item), 232);
         assert_eq!(size_of::<NativeEntitiesV1>(), 40);
         assert_eq!(size_of::<NativeEntitiesV1Visual>(), 56);
         assert_eq!(offset_of!(NativeEntitiesV1Seats, configure_seats), 56);
@@ -1888,6 +1889,8 @@ pub struct InteractionV1 {
     pub on_player_destroyed: unsafe extern "C" fn(reg: Reg, callback: PlayerWillDestroyFn) -> i32,
     /// Right-click on this mod's registered native actor, before its legacy Used event.
     pub on_use_actor: unsafe extern "C" fn(reg: Reg, callback: UseMobFn) -> i32,
+    /// Vanilla Item.use before native behavior. PASS discards stack edits.
+    pub on_vanilla_use_item: unsafe extern "C" fn(reg: Reg, callback: UseItemFn) -> i32,
 }
 
 /// The item identifier and saved stack NBT are borrowed for the callback.

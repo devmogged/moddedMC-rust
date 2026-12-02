@@ -277,6 +277,7 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 | | `on_player_placed(reg, callback)` | Observe a successful player placement of this mod?s content block. Require `InteractionExtension::PlayerPlaced`. |
 | | `on_use_mob(reg, kind, callback)` | Appended. Require `InteractionExtension::MobUse`. Stage one right-click callback per registered mod mob type or the vanilla `minecraft:villager` type. It receives the world, player, mob, held stack, hand, sneaking and creative state. `PASS` lets the carrier handle the click. |
 | | `on_use_actor(reg, callback)` | Appended. Require `InteractionExtension::ActorUse`. Register the mod's native actor kind first. Same context as `on_use_mob`, with the actor in the target handle. Stack changes are written to the clicked hand. `PASS` continues to the legacy actor `Used` event; all other results consume the click. |
+| | `on_vanilla_use_item(reg, callback)` | Byte 232. Require `InteractionExtension::VanillaAirUse`. Offers vanilla air use in registration order before native behavior. PASS discards local stack edits; success or consume writes the held stack; failure suppresses native use without writing. |
 | | `stack_count`, `stack_shrink` | Read or shrink the held stack. Empty stacks, including AIR with a positive raw count, report zero. |
 | | `stack_data`, `set_stack_data` | Read or replace up to 1 KiB of mod bytes stored on the stack (`custom_data` key `moddedmc:data`). Empty removes them. |
 | | `cooldown(player, item, ticks)` | Vanilla `ItemCooldowns.addCooldown`. |

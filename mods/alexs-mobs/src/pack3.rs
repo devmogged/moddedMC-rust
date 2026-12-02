@@ -356,7 +356,7 @@ fn launch_motion(
     ]
 }
 
-fn launch_target(world: World<'_>, mob: Entity<'_>, target: i32, force: f64, lift: f64) {
+pub(super) fn launch_target(world: World<'_>, mob: Entity<'_>, target: i32, force: f64, lift: f64) {
     let (Ok(entities), Some(origin)) = (entities::require(), mob.view()) else {
         return;
     };
@@ -453,6 +453,17 @@ fn elephant_charge(
 
 fn elephant_attack_window(fling: bool) -> (i64, i64) {
     if fling { (15, 25) } else { (17, 20) }
+}
+
+pub(super) fn elephant_charge_available(mob: Entity<'_>, now: i64) -> bool {
+    !has_meal(mob) &&
+    !read_state(mob, ELEPHANT_CHARGE).is_some_and(|s| {
+        matches!(s.get("Prepare"), Some(Value::Long(_))) ||
+        matches!(s.get("Cooldown"), Some(Value::Long(t)) if now < *t)
+    }) &&
+    !read_state(mob, ELEPHANT_ATTACK).is_some_and(|s| {
+        matches!(s.get("Start"), Some(Value::Long(t)) if (0..elephant_attack_window(s.get("Fling") == Some(&Value::Byte(1))).1).contains(&now.saturating_sub(*t)))
+    })
 }
 
 fn elephant_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
@@ -1082,7 +1093,7 @@ fn write_state(mob: Entity<'_>, key: &str, state: &super::MobNbt) -> bool {
     fastnbt::to_bytes(state).is_ok_and(|bytes| mob.set_data(key, &bytes))
 }
 
-fn variant(mob: Entity<'_>, key: &str) -> i32 {
+pub(super) fn variant(mob: Entity<'_>, key: &str) -> i32 {
     match read_state(mob, VARIANT_STATE).and_then(|data| data.get(key).cloned()) {
         Some(Value::Int(value)) => value,
         Some(Value::Byte(value)) => i32::from(value),
@@ -1230,6 +1241,9 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
             super::pack3_pouch::refresh_equipment(mob);
         }
     }
+    if kind == ELEPHANT {
+        super::pack3_elephant::tick(world, mob);
+    }
     if kind == EMU {
         super::pack3_emu::tick(world, mob);
     }
@@ -1321,7 +1335,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
             "attack"
         } else if kind == GORILLA && super::pack3_looker::pose(world, mob) {
             "pound_chest"
-        } else if kind == ELEPHANT && read_state(mob, ELEPHANT_CHARGE).is_some_and(|s| matches!(s.get("Prepare"), Some(Value::Long(_)))) {
+        } else if kind == ELEPHANT && (super::pack3_elephant::charge_pose(mob) || read_state(mob, ELEPHANT_CHARGE).is_some_and(|s| matches!(s.get("Prepare"), Some(Value::Long(_))))) {
             "charge"
         } else if kind == ELEPHANT {
             read_state(mob, ELEPHANT_ATTACK).and_then(|s| {
@@ -1779,6 +1793,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(content::WorldExtension::DescribeState)?;
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::MobUse)?;
+    interaction.require_extension(InteractionExtension::VanillaAirUse)?;
     interaction.require_extension(InteractionExtension::BlockUse)?;
     entities::require()?.require_extension(EntitiesExtension::Data)?;
     entities::require()?.require_extension(EntitiesExtension::Movement)?;
