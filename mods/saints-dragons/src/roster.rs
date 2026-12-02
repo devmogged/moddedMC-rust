@@ -253,7 +253,10 @@ impl Species {
         if let Some(speed) = flying {
             attributes.push(("minecraft:flying_speed", speed));
         }
-        if matches!(self.name, "varasuchus" | "stegonaut" | "raevyx" | "atroxiia") {
+        if matches!(
+            self.name,
+            "varasuchus" | "stegonaut" | "raevyx" | "atroxiia"
+        ) {
             attributes.push(("minecraft:step_height", 1.25));
         }
         // DragonEntity and AbstractDraconianSwarmEntity.causeFallDamage return false.
@@ -1177,6 +1180,7 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     let clip = if name == "atroxiia" {
         let wet = crate::combat_atroxiia::wet(world, mob);
+        let sit = crate::combat_atroxiia::sit_tick(mob, wet);
         let rider = crate::combat_atroxiia::rider_clip(mob);
         let jump = rider.filter(|c| matches!(*c, "jump" | "jump_landed"));
         crate::baby::eating_clip(mob.id())
@@ -1186,6 +1190,7 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             .or(rider)
             .or_else(|| crate::combat_atroxiia::clip(mob))
             .or_else(|| (!wet).then(|| crate::roost::sleep_clip(mob.id())).flatten())
+            .or(sit)
             .or_else(|| Some(crate::combat_atroxiia::movement_clip(mob, view, wet)))
     } else {
         clip

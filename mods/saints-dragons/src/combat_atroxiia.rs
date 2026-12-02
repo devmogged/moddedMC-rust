@@ -24,6 +24,7 @@ const FOLLOW: f64 = 32.0;
 const FREEZE_THRESHOLD: i32 = 140;
 const COMBO_WINDOW: i64 = 100;
 const RIDER_DATA: &str = "saintsdragons:atroxiia_rider";
+const SIT_DATA: &str = "saintsdragons:atroxiia_sit";
 const BITE_RANGE: f64 = 5.0;
 const BITE_CLOSE_RANGE: f64 = 2.5;
 const BITE_STARTUP: i64 = 9;
@@ -800,7 +801,7 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut RiderState, a: RiderAb
         flex_allowed(
             sweep_grounded(world, mob, v),
             mob.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0,
-            taming::order_name(mob) == "stay",
+            taming::order_name(mob) == "stay" || SitTransition::load(mob).remaining > 0,
             crate::roost::sleep_clip(mob.id()).is_some(),
             State::load(mob).active.is_some() || s.active.is_some(),
         )
@@ -1240,6 +1241,75 @@ impl RiderState {
             }
         }
     }
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+struct SitTransition {
+    progress: f32,
+    remaining: u8,
+    down: bool,
+}
+
+impl SitTransition {
+    fn load(mob: Entity<'_>) -> Self {
+        mob.data(SIT_DATA)
+            .and_then(|data| fastnbt::from_bytes(&data).ok())
+            .unwrap_or_default()
+    }
+
+    fn tick(&mut self, ordered: bool, wet: bool, mounted: bool, sleep: Option<&str>) {
+        if wet || mounted {
+            *self = Self::default();
+            return;
+        }
+        if let Some(clip) = sleep {
+            self.progress = match clip {
+                "sit_down" => (self.progress + 1.0).min(48.0),
+                "sit_up" => (self.progress - 48.0 / 25.0).max(0.0),
+                _ => 48.0,
+            };
+            self.remaining = 0;
+            return;
+        }
+        self.remaining = self.remaining.saturating_sub(1);
+        if ordered {
+            if (self.progress == 0.0 || (self.remaining > 0 && !self.down))
+                && !(self.remaining > 0 && self.down)
+            {
+                self.down = true;
+                self.remaining = 48;
+            }
+            self.progress = (self.progress + 1.0).min(48.0);
+        } else if self.progress > 0.0 {
+            if (self.progress >= 48.0 || (self.remaining > 0 && self.down))
+                && !(self.remaining > 0 && !self.down)
+            {
+                self.down = false;
+                self.remaining = 25;
+            }
+            self.progress = (self.progress - 48.0 / 25.0).max(0.0);
+        }
+    }
+
+    fn clip(self) -> Option<&'static str> {
+        (self.remaining > 0).then_some(if self.down { "sit_down" } else { "sit_up" })
+    }
+}
+
+pub(crate) fn sit_tick(mob: Entity<'_>, wet: bool) -> Option<&'static str> {
+    let mut sit = SitTransition::load(mob);
+    let before = sit;
+    sit.tick(
+        taming::order_name(mob) == "stay",
+        wet,
+        MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty()),
+        crate::roost::sleep_clip(mob.id()),
+    );
+    if sit != before && let Ok(bytes) = fastnbt::to_bytes(&sit) {
+        mob.set_data(SIT_DATA, &bytes);
+    }
+    sit.clip()
 }
 
 pub(crate) fn movement_clip(mob: Entity<'_>, view: EntityView, wet: bool) -> &'static str {
@@ -2422,6 +2492,28 @@ mod tests {
         r.end(75);
         assert!(!r.begin(RiderAbility::Slither, 104));
         assert!(r.begin(RiderAbility::Slither, 105));
+    }
+
+    #[test]
+    fn sit_transitions_use_48_down_25_up_and_reset_in_water() {
+        let mut sit = SitTransition::default();
+        for _ in 0..48 {
+            sit.tick(true, false, false, None);
+            assert_eq!(sit.clip(), Some("sit_down"));
+        }
+        sit.tick(true, false, false, None);
+        assert_eq!(sit.clip(), None);
+        for _ in 0..25 {
+            sit.tick(false, false, false, None);
+            assert_eq!(sit.clip(), Some("sit_up"));
+        }
+        sit.tick(false, false, false, None);
+        assert_eq!(sit.clip(), None);
+        assert!(sit.progress.abs() < 1e-4);
+        sit.tick(true, false, false, None);
+        sit.tick(true, true, false, None);
+        assert!(sit.progress.abs() < 1e-6);
+        assert_eq!(sit.clip(), None);
     }
 
     #[test]
