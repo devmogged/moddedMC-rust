@@ -849,6 +849,7 @@ struct ActiveView {
     bag: Option<Bag>,
     processing_slots: Option<Vec<Stack>>,
     choices: Option<Vec<processing::Choice>>,
+    anvil_preview: Option<crafting::AnvilResult>,
     projection: Vec<Stack>,
 }
 impl ActiveView {
@@ -872,6 +873,7 @@ enum Destination {
     Jukebox(jukebox::Control),
     Process(processing::Operation),
     RecipeChoice(usize),
+    AnvilTake,
 }
 enum OpenRequest {
     Root {
@@ -1283,6 +1285,7 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
         || ctx.jukebox_slot().is_some()
         || tank::index(ctx.page).is_some()
         || battery::index(ctx.page).is_some()
+        || processing::anvil_index(ctx.page).is_some()
     {
         return true;
     }
@@ -1328,6 +1331,8 @@ fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
     }
     if tank::index(ctx.page).is_some() {
         ctx.link.is_none() && tank::accepts(usize::from(slot), stack)
+    } else if processing::anvil_index(ctx.page).is_some() {
+        ctx.link.is_none() && processing::safe_stack(stack)
     } else if battery::index(ctx.page).is_some() {
         ctx.link.is_none() && battery::accepts(stack)
     } else if ctx.jukebox_slot().is_some() {
@@ -1409,6 +1414,43 @@ fn changed(mut event: ManagedChange<'_>) {
         .take(ctx.slots)
         .map(|slot| slot.map(<[u8]>::to_vec))
         .collect();
+    if let Some(index) = processing::anvil_index(ctx.page) {
+        if ctx.link.is_some() || !store.valid_context(ctx) {
+            return;
+        }
+        let Some(raw) = store
+            .bags
+            .get_mut(&ctx.bag)
+            .and_then(|bag| bag.upgrades.get_mut(index))
+            .and_then(Option::as_mut)
+        else {
+            return;
+        };
+        let Some(mut state) = processing::Anvil::decode(raw) else {
+            return;
+        };
+        if !state.replace_inputs(&before, &slots) {
+            return;
+        }
+        let Some(replacement) = state.encode(raw) else {
+            return;
+        };
+        *raw = replacement;
+        if let Some(&key) = KEY.get()
+            && let Ok(bytes) = serde_json::to_vec(&store)
+            && event.change.commit(key, &bytes)
+        {
+            queue(
+                world,
+                ctx.owner,
+                OpenRequest::From {
+                    context: ctx,
+                    destination: Destination::Page(ctx.page),
+                },
+            );
+        }
+        return;
+    }
     if let Some(index) = tank::index(ctx.page) {
         if ctx.link.is_some() || !store.valid_context(ctx) {
             return;
@@ -1738,29 +1780,65 @@ fn open(
                                 .and_then(|view| view.processing_slots.clone())
                         })
                         .ok_or("Processing menu is no longer active.")?;
-                    let paid = op == processing::Operation::Anvil;
-                    if paid {
-                        processing::execute_anvil(
-                            world,
-                            player,
-                            &mut store,
+                    let bag = store
+                        .bags
+                        .get_mut(&context.bag)
+                        .ok_or("Backpack is missing.")?;
+                    if op == processing::Operation::Anvil {
+                        let index = bag
+                            .upgrades
+                            .iter()
+                            .position(|raw| {
+                                raw.as_deref().and_then(processing::Anvil::decode).is_some()
+                            })
+                            .ok_or("Install an anvil upgrade first.")?;
+                        return Ok((
                             context.bag,
-                            &expected,
-                        )?;
-                    } else {
-                        let bag = store
-                            .bags
-                            .get_mut(&context.bag)
-                            .ok_or("Backpack is missing.")?;
-                        processing::execute(world, bag, op, &expected)?;
+                            context.tier,
+                            processing::ANVIL_FIRST_PAGE + index as u8,
+                            None,
+                            false,
+                        ));
                     }
+                    processing::execute(world, bag, op, &expected)?;
                     // All source and destination slots are in the same record.
                     // Retire the old projection before saving and reopening.
                     ACTIVE
                         .lock()
                         .map_err(|_| "Backpack menu is unavailable.")?
                         .remove(&root_id);
-                    Ok((context.bag, context.tier, processing::PAGE, None, !paid))
+                    Ok((context.bag, context.tier, processing::PAGE, None, true))
+                }
+                Destination::AnvilTake => {
+                    let index = processing::anvil_index(context.page)
+                        .filter(|_| context.parent.is_none() && context.link.is_none())
+                        .ok_or("Anvil menu is no longer active.")?;
+                    let (expected, preview) = ACTIVE
+                        .lock()
+                        .ok()
+                        .and_then(|views| {
+                            let view =
+                                views.get(&root_id).filter(|view| view.context == context)?;
+                            Some((
+                                view.selector.as_ref()?.first()?.clone(),
+                                view.anvil_preview.clone()?,
+                            ))
+                        })
+                        .ok_or("Anvil result is no longer available.")?;
+                    processing::execute_anvil(
+                        world,
+                        player,
+                        &mut store,
+                        context.bag,
+                        index,
+                        &expected,
+                        &preview,
+                    )?;
+                    ACTIVE
+                        .lock()
+                        .map_err(|_| "Backpack menu is unavailable.")?
+                        .remove(&root_id);
+                    Ok((context.bag, context.tier, context.page, None, false))
                 }
                 Destination::Parent => {
                     let Some(parent) = context.parent else {
@@ -1799,6 +1877,7 @@ fn open(
     }
     let selector = (SELECTOR..SELECTOR + UPGRADES).contains(&page);
     let choice_page = processing::is_choice_page(page);
+    let anvil_slot = processing::anvil_index(page);
     let jukebox_index = jukebox_slot(page);
     let tank_slot = tank::index(page);
     let battery_slot = battery::index(page);
@@ -1824,6 +1903,7 @@ fn open(
         && !selector
         && page != processing::PAGE
         && !choice_page
+        && anvil_slot.is_none()
         && filter_slot.is_none()
         && jukebox_index.is_none()
         && tank_slot.is_none()
@@ -1858,6 +1938,9 @@ fn open(
         player.action_bar("Install a supported processing upgrade first.");
         return false;
     }
+    if anvil_slot.is_some() && (parent.is_some() || link.is_some()) {
+        return false;
+    }
     if selector && (parent.is_some() || !bag.has_inception()) {
         drop(store_lock);
         player.action_bar("Nested backpack selector requires a parent with Inception.");
@@ -1872,6 +1955,7 @@ fn open(
             && battery_slot.is_none()
             && xp_slot.is_none()
             && pump_slot.is_none()
+            && anvil_slot.is_none()
             && bag.count(storage_page) == 0)
     {
         drop(store_lock);
@@ -1889,6 +1973,9 @@ fn open(
     }
     let jukebox_state = jukebox_index
         .and_then(|index| jukebox::Jukebox::load(bag.upgrades.get(index)?.as_deref()?));
+    let anvil_state = anvil_slot
+        .and_then(|index| processing::Anvil::decode(bag.upgrades.get(index)?.as_deref()?));
+    let anvil_preview = anvil_state.as_ref().and_then(|state| state.preview(player));
     let tank_state =
         tank_slot.and_then(|index| tank::Tank::decode(bag.upgrades.get(index)?.as_deref()?));
     let battery_state = battery_slot
@@ -1906,6 +1993,11 @@ fn open(
     }
     let contents = if xp_slot.is_some() || pump_slot.is_some() {
         &[][..]
+    } else if anvil_slot.is_some() {
+        let Some(state) = &anvil_state else {
+            return false;
+        };
+        state.slots.as_slice()
     } else if battery_slot.is_some() {
         let Some(state) = &battery_state else {
             return false;
@@ -2047,6 +2139,8 @@ fn open(
     };
     if choice_page {
         control(45, u64::from(processing::PAGE), "minecraft:arrow");
+    } else if anvil_slot.is_some() {
+        control(45, u64::from(UPGRADES), "minecraft:arrow");
     } else if let Some((_, settings, (kind, advanced, _))) = &filter {
         control(45, u64::from(UPGRADES), "minecraft:arrow");
         control(
@@ -2222,6 +2316,14 @@ fn open(
                 } else if parent.is_none() && raw.as_deref().and_then(pump::Pump::decode).is_some()
                 {
                     control(9 + slot as u8, pump::OPEN + slot as u64, "minecraft:bucket");
+                } else if parent.is_none()
+                    && raw.as_deref().and_then(processing::Anvil::decode).is_some()
+                {
+                    control(
+                        9 + slot as u8,
+                        processing::ANVIL_OPEN + slot as u64,
+                        "minecraft:anvil",
+                    );
                 }
             }
         }
@@ -2324,6 +2426,30 @@ fn open(
             stacks[usize::from(slot)] = processing::icon(item, &label);
         }
     }
+    if let Some(state) = &anvil_state {
+        if let Some(preview) = &anvil_preview {
+            stacks[2] = Some(preview.result.clone());
+            controls.push(Control {
+                slot: 2,
+                tag: processing::ANVIL_TAKE,
+            });
+        }
+        stacks[4] = processing::icon(
+            "minecraft:name_tag",
+            &format!(
+                "Name: {} | Hold bag: /backpackanvil name {} \"new name\"",
+                state.name.as_deref().unwrap_or("(unchanged)"),
+                anvil_slot.unwrap_or_default() + 1
+            ),
+        );
+        stacks[6] = processing::icon(
+            "minecraft:experience_bottle",
+            &anvil_preview.as_ref().map_or_else(
+                || "No valid result".into(),
+                |preview| format!("Cost: {} levels | Click result to store", preview.levels),
+            ),
+        );
+    }
     let prefix = if parent.is_some() {
         "Nested "
     } else if let Some(view) = link {
@@ -2359,6 +2485,14 @@ fn open(
             } else {
                 "stonecutting"
             }
+        )
+    } else if anvil_slot.is_some() {
+        format!(
+            "{prefix}Anvil - {}",
+            anvil_preview.as_ref().map_or_else(
+                || "No result".into(),
+                |preview| format!("{} levels", preview.levels)
+            )
         )
     } else if let Some((memory, storage_page)) = ctx.settings_page() {
         format!(
@@ -2406,11 +2540,14 @@ fn open(
                 processing_slots: (page == processing::PAGE || choice_page)
                     .then(|| contents.to_vec()),
                 choices,
+                anvil_preview,
                 projection: stacks.clone(),
                 // Keep preimages only for displayed child markers.
                 selector: if let Some((raw, _, _)) = &filter {
                     Some(vec![Some(raw.to_vec())])
                 } else if let Some(slot) = xp_slot.or(pump_slot) {
+                    Some(vec![bag.upgrades[slot].clone()])
+                } else if let Some(slot) = anvil_slot {
                     Some(vec![bag.upgrades[slot].clone()])
                 } else {
                     selector.then(|| {
@@ -2466,7 +2603,11 @@ fn open(
             .open_limited(&player, kind, ctx.menu, &title, managed, &limits, || {
                 Some(stacks)
             })
-    } else if tank_slot.is_some() || xp_slot.is_some() || pump_slot.is_some() {
+    } else if tank_slot.is_some()
+        || xp_slot.is_some()
+        || pump_slot.is_some()
+        || anvil_slot.is_some()
+    {
         host.menus
             .open(&player, kind, ctx.menu, &title, managed, || Some(stacks))
     } else if storage_view && ctx.infinity != 0 {
@@ -2740,6 +2881,12 @@ fn action(event: Action<'_>) {
         } else {
             return;
         }
+    } else if processing::anvil_index(ctx.page).is_some() {
+        match event.tag {
+            processing::ANVIL_TAKE => Destination::AnvilTake,
+            tag if tag == u64::from(UPGRADES) => Destination::Page(UPGRADES),
+            _ => return,
+        }
     } else if let Some(page) = ctx.selector_page() {
         if event.tag == u64::from(page) {
             Destination::Page(page)
@@ -2759,6 +2906,11 @@ fn action(event: Action<'_>) {
         Destination::Page(battery::FIRST_PAGE + (event.tag - 72) as u8)
     } else if ctx.page == UPGRADES && ctx.link.is_none() && (80..87).contains(&event.tag) {
         Destination::Page(xp::FIRST_PAGE + (event.tag - 80) as u8)
+    } else if ctx.page == UPGRADES
+        && ctx.link.is_none()
+        && (processing::ANVIL_OPEN..processing::ANVIL_OPEN + 7).contains(&event.tag)
+    {
+        Destination::Page(processing::ANVIL_FIRST_PAGE + (event.tag - processing::ANVIL_OPEN) as u8)
     } else if ctx.page == UPGRADES
         && ctx.link.is_none()
         && (pump::OPEN..pump::OPEN + 7).contains(&event.tag)
@@ -3510,8 +3662,121 @@ fn defaults(
 }
 struct Backpacks;
 impl Mod for Backpacks {
+    fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
+        let (Some(player), Some(host), Ok(commands), Ok(content)) = (
+            command.player,
+            HOST.get(),
+            moddedmc_api::commands::require(),
+            content::require(),
+        ) else {
+            return 0;
+        };
+        let Some(world) = content.command_world(&command) else {
+            return 0;
+        };
+        let Some(index) = commands
+            .integer(&command, "slot")
+            .and_then(|slot| usize::try_from(slot - 1).ok())
+            .filter(|&slot| slot < 7)
+        else {
+            return 0;
+        };
+        let name = match tag {
+            0 => None,
+            1 => {
+                let Some(name) = commands
+                    .string(&command, "text")
+                    .filter(|name| processing::valid_anvil_name(name))
+                else {
+                    command.reply("Use a name of at most 50 characters without control codes.");
+                    return 0;
+                };
+                Some(name)
+            }
+            2 => Some(String::new()),
+            _ => return 0,
+        };
+        let mut outcome = Err("Hold the backpack containing the anvil upgrade.");
+        for entity_id in host.entities.players(world) {
+            let Some(result) = host
+                .entities
+                .with_entity(world, entity_id, |entity| {
+                    if !entity
+                        .as_player()
+                        .is_some_and(|p| p.name() == player.name())
+                    {
+                        return None;
+                    }
+                    Some((|| {
+                        let (id, tier) = entity
+                            .player_selected_slot()
+                            .and_then(|slot| entity.player_inventory_stack(slot))
+                            .as_deref()
+                            .and_then(single_bag)
+                            .ok_or("Hold the backpack containing the anvil upgrade.")?;
+                        if !has_bag(entity, id, tier) || closed_root(host, entity, id) != Some(true)
+                        {
+                            return Err("Close the backpack menu and hold its unique carrier.");
+                        }
+                        let _lock = STORE_LOCK
+                            .lock()
+                            .map_err(|_| "Backpack storage is unavailable.")?;
+                        if ACTIVE
+                            .lock()
+                            .map_err(|_| "Backpack menu is unavailable.")?
+                            .contains_key(&id)
+                        {
+                            return Err("Close the backpack menu first.");
+                        }
+                        let mut store = read(world).ok_or("Backpack storage is unavailable.")?;
+                        if let Some(message) = store.root_lockout(id, tier) {
+                            return Err(message);
+                        }
+                        if store.group_view(id, tier).is_some() {
+                            return Err("Anvil upgrades require an unlinked backpack.");
+                        }
+                        let raw = store
+                            .bags
+                            .get_mut(&id)
+                            .and_then(|bag| bag.upgrades.get_mut(index))
+                            .and_then(Option::as_mut)
+                            .ok_or("No anvil upgrade in that upgrade slot.")?;
+                        let mut state = processing::Anvil::decode(raw)
+                            .ok_or("No anvil upgrade in that upgrade slot.")?;
+                        if state.slots[0].is_none() {
+                            return Err("Put an item in the anvil base slot first.");
+                        }
+                        state.name = name.clone();
+                        *raw = state
+                            .encode(raw)
+                            .ok_or("Anvil state could not be encoded.")?;
+                        if !write(world, &store) {
+                            return Err("Anvil name could not be saved.");
+                        }
+                        Ok(())
+                    })())
+                })
+                .flatten()
+            else {
+                continue;
+            };
+            outcome = result;
+            break;
+        }
+        match outcome {
+            Ok(()) => {
+                command.reply("Anvil name saved. Reopen the anvil upgrade to see the result.");
+                1
+            }
+            Err(message) => {
+                command.reply(message);
+                0
+            }
+        }
+    }
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         content::require()?;
+        moddedmc_api::commands::require()?;
         moddedmc_api::resources::require()?;
         moddedmc_api::container_loot::require()?.require_tables()?;
         let crafting = crafting::require()?;
@@ -3556,6 +3821,47 @@ impl Mod for Backpacks {
         Ok(())
     }
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        use moddedmc_api::commands::{self, Argument, Node};
+        commands::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .add(
+                reg,
+                "backpackanvil",
+                "Set the held backpack's anvil name",
+                0,
+                &[
+                    Node {
+                        parent: None,
+                        name: "name",
+                        argument: Argument::Literal,
+                        tag: None,
+                    },
+                    Node {
+                        parent: Some(0),
+                        name: "slot",
+                        argument: Argument::Integer { min: 1, max: 7 },
+                        tag: Some(0),
+                    },
+                    Node {
+                        parent: Some(1),
+                        name: "text",
+                        argument: Argument::String,
+                        tag: Some(1),
+                    },
+                    Node {
+                        parent: None,
+                        name: "clear",
+                        argument: Argument::Literal,
+                        tag: None,
+                    },
+                    Node {
+                        parent: Some(3),
+                        name: "slot",
+                        argument: Argument::Integer { min: 1, max: 7 },
+                        tag: Some(2),
+                    },
+                ],
+            )?;
         moddedmc_api::container_loot::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .register_tables(reg, loot::tables)?;
@@ -4595,6 +4901,7 @@ mod tests {
             bag: None,
             processing_slots: None,
             choices: None,
+            anvil_preview: None,
             projection: vec![None; SLOTS],
         };
         assert_eq!(view.displayed_child(ctx, 0), Some(&child));

@@ -33,6 +33,7 @@ mod raccoon;
 mod shoebill;
 mod snow_leopard;
 mod soul_vulture;
+mod spectre;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     commands::{self, Argument, Node},
@@ -316,6 +317,9 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if spectre::owns(key) {
+        return spectre::goal(phase, key, world, mob);
+    }
     if matches!(
         key,
         snow_leopard::TARGET | snow_leopard::MELEE | snow_leopard::FOOD
@@ -530,6 +534,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if !config::spawn_allowed(check.kind) {
         return false;
     }
+    if check.kind == spectre::KIND {
+        return true;
+    }
     if pack2::owns(check.kind) {
         return pack2::spawn_rule(world, check);
     }
@@ -567,6 +574,7 @@ struct AlexsMobs;
 fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
     let kind = mobs::require().ok().and_then(|m| m.kind(mob));
     match kind {
+        Some(spectre::KIND) => spectre::hurt_allowed(world, damage),
         Some(soul_vulture::KIND) => !soul_vulture::immune(damage),
         Some(desert::ROADRUNNER) => !desert::roadrunner_immune(damage),
         Some(snow_leopard::KIND) => !snow_leopard::immune(damage),
@@ -644,6 +652,7 @@ impl Mod for AlexsMobs {
         feeder::require()?;
         jerboa::require()?;
         pack6a::require()?;
+        spectre::require()?;
         snow_leopard::require()?;
         shoebill::require()?;
         soul_vulture::require()?;
@@ -714,6 +723,7 @@ impl Mod for AlexsMobs {
         jerboa::register(reg)?;
         pack6a::register(reg)?;
         pack6a_combat::register(reg)?;
+        spectre::register(reg)?;
         snow_leopard::register(reg)?;
         shoebill::register(reg)?;
         soul_vulture::register(reg)?;
@@ -906,6 +916,8 @@ mod tests {
             pack6a_combat::CIRCLE,
             pack6a_combat::PINCH,
             pack6a_combat::ORCA_MELEE,
+            spectre::TEMPT,
+            spectre::FLY,
             shoebill::FISH,
             shoebill::MELEE,
             shoebill::FLEE,
