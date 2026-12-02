@@ -1081,6 +1081,15 @@ fn continue_melee(
     (member == Member::Winged && active) || (eligible && claim(id, target, now))
 }
 
+// LatcherBiteGoal calls doHurtTarget, which uses the live attack attribute.
+fn melee_damage(member: Member, configured: f32, live: Option<f64>) -> f32 {
+    if member == Member::Latcher {
+        live.map_or(configured, |value| value as f32)
+    } else {
+        configured
+    }
+}
+
 // WhettledHornChargeGoal only counts down while the attack window is open.
 fn charge_ready(f: &mut Fight, member: Member, attack_window: bool) -> bool {
     if member != Member::Whettled || !attack_window {
@@ -1226,6 +1235,13 @@ pub fn melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     let mut f = with_fight(mob.id(), std::mem::take);
     let (_, impact, interval, damage) = member.melee();
+    let damage = melee_damage(
+        member,
+        damage,
+        (member == Member::Latcher)
+            .then(|| mob.attribute_value("minecraft:attack_damage"))
+            .flatten(),
+    );
     if let Some(start) = f.melee_started {
         if now == start + impact {
             let victims = if member == Member::Whettled {
@@ -1939,6 +1955,13 @@ mod tests {
             latcher_waypoint(&mut fight, next, 1.75, false, 20, first),
             Some(first)
         );
+    }
+
+    #[test]
+    fn latcher_bite_uses_live_attack_damage_with_configured_fallback() {
+        assert!((melee_damage(Member::Latcher, 4.0, Some(6.5)) - 6.5).abs() < 1e-6);
+        assert!((melee_damage(Member::Latcher, 4.0, None) - 4.0).abs() < 1e-6);
+        assert!((melee_damage(Member::Winged, 1.5, Some(6.5)) - 1.5).abs() < 1e-6);
     }
 
     #[test]
