@@ -1,8 +1,0 @@
-{
-  "type": "minecraft:crafting_shapeless",
-  "ingredients": [
-    { "item": "minecraft:flower_pot" },
-    { "item": "minecraft:tnt" }
-  ],
-  "result": { "id": "siegeweapons:explosion_pot_item", "count": 1 }
-}
