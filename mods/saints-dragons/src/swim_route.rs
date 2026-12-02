@@ -533,11 +533,14 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     return false;
                 }
                 let burning = crate::moop::burning(mob);
-                crate::combat_volitans::prefers_water(
-                    mob,
-                    burning,
-                    fighting && mobs.health(mob).is_some_and(|(hp, max)| hp < max * 0.5),
-                ) && (burning || fighting || crate::ai::random(30) == 0)
+                let wounded = fighting && mobs.health(mob).is_some_and(|(hp, max)| hp < max * 0.5);
+                if name == "varasuchus" {
+                    crate::combat_varasuchus::prefers_water(mob, burning, wounded)
+                        && (fighting || crate::ai::random(30) == 0)
+                } else {
+                    crate::combat_volitans::prefers_water(mob, burning, wounded)
+                        && (burning || fighting || crate::ai::random(30) == 0)
+                }
             }
             goal_phase::CONTINUE => {
                 allowed
@@ -566,9 +569,10 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         };
     }
     let leave = if name == "varasuchus" {
-        !fighting
-            && owner
-                .is_some_and(|p| !wet(world, p) && length_squared(offset(p, v.position)) > 100.0)
+        crate::combat_varasuchus::prefers_land(
+            mob,
+            owner.is_some_and(|p| !wet(world, p) && length_squared(offset(p, v.position)) > 100.0),
+        )
     } else if volitans {
         if let Some(target) = ai
             .target(mob)
