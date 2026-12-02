@@ -83,6 +83,7 @@ mod tasmanian_devil;
 mod terrapin;
 mod tiger;
 mod toucan;
+mod triops;
 mod tusklin;
 mod underminer;
 mod void_worm;
@@ -446,6 +447,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if toucan::owns(key) {
         return toucan::goal(phase, key, world, mob);
     }
+    if triops::owns(key) {
+        return triops::goal(phase, key, world, mob);
+    }
     if sea_bear::owns(key) {
         return sea_bear::goal(phase, key, world, mob);
     }
@@ -750,6 +754,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if !config::spawn_allowed(check.kind) {
         return false;
     }
+    if check.kind == triops::KIND {
+        return triops::spawn_rule(world, check);
+    }
     if check.kind == mudskipper::KIND {
         return mudskipper::spawn_rule(world, check);
     }
@@ -990,6 +997,7 @@ impl Mod for AlexsMobs {
         insects::require()?;
         feeder::require()?;
         jerboa::require()?;
+        triops::require()?;
         pack6a::require()?;
         spectre::require()?;
         snow_leopard::require()?;
@@ -1107,6 +1115,7 @@ impl Mod for AlexsMobs {
         feeder::register(reg)?;
         pack5::register(reg)?;
         jerboa::register(reg)?;
+        triops::register(reg)?;
         pack6a::register(reg)?;
         pack6a_combat::register(reg)?;
         spectre::register(reg)?;
@@ -1470,6 +1479,11 @@ mod tests {
             sea_bear::ATTACK,
             sea_bear::AVOID,
             sea_bear::BOTTOM,
+            triops::BREED,
+            triops::WATER,
+            triops::BOTTOM,
+            triops::FOOD,
+            triops::LAY,
             flying_fish::WATER,
             flying_fish::GLIDE,
             flying_fish::SWIM,
