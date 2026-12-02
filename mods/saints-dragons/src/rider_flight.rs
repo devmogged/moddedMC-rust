@@ -366,6 +366,26 @@ pub(crate) fn motion(
         }
         return Some(ignivorus_swim(current, &input, session.airborne));
     }
+    if kind == "saintsdragons:raevyx" && input.wet {
+        let preserving =
+            session.airborne && (now < session.takeoff_until || (input.up && !input.submerged));
+        if !preserving {
+            session.airborne = false;
+            session.airborne_ticks = 0;
+            session.takeoff_until = 0;
+            session.landing_blend_until = 0;
+            session.throttle = Throttle::default();
+            session.roll = Roll::default();
+        }
+        if !session.airborne {
+            if !input.up || input.submerged || !input.launch_clear {
+                return None;
+            }
+            session.airborne = true;
+            session.takeoff_until = now + duration;
+            current[1] = current[1].max(0.45);
+        }
+    }
     if !session.airborne {
         if input.up
             && input.launch_clear
@@ -654,6 +674,43 @@ mod tests {
         r.tick("saintsdragons:ignivorus", &input, false, true);
         assert_eq!(r.smoothed, 0.0);
     }
+    #[test]
+    fn raevyx_breaches_only_at_surface_with_clearance() {
+        let tick = |now, submerged, up, clear| {
+            motion(
+                "saintsdragons:raevyx",
+                -1901,
+                -1902,
+                now,
+                [0.0; 3],
+                Input {
+                    strafe: 0.0,
+                    forward: 0.0,
+                    yaw: 0.0,
+                    pitch: 0.0,
+                    sprint: false,
+                    up,
+                    down: false,
+                    grounded: false,
+                    launch_clear: clear,
+                    near_terrain: false,
+                    terrain_altitude: f64::INFINITY,
+                    raw_forward: 0.0,
+                    raw_strafe: 0.0,
+                    wet: true,
+                    submerged,
+                    key_pitch: false,
+                    flight_speed: None,
+                },
+            )
+        };
+        assert!(tick(1, true, true, true).is_none());
+        assert!(tick(2, false, true, false).is_none());
+        assert!((tick(3, false, true, true).unwrap()[1] - 1.425).abs() < 1e-9);
+        assert!((tick(4, false, false, false).unwrap()[1] - 1.2).abs() < 1e-9);
+        forget(-1901);
+    }
+
     #[test]
     fn takeoff_boost_survives_release_and_touchdown_locks_raevyx_for_thirty_ticks() {
         let kind = "saintsdragons:raevyx";

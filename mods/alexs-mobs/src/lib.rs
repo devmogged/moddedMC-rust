@@ -1,5 +1,6 @@
 //! Alex's Mobs 1.22.9: savanna and desert species.
 mod alligator_snapping_turtle;
+mod cachalot_whale;
 pub mod config;
 mod crocodile;
 mod crow;
@@ -587,6 +588,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == platypus::KIND {
         return platypus::spawn_rule(world, check);
     }
+    if check.kind == cachalot_whale::KIND {
+        return cachalot_whale::spawn_rule(world, check);
+    }
     if check.kind == tasmanian_devil::KIND {
         return tasmanian_devil::spawn_rule(world, check);
     }
@@ -645,6 +649,7 @@ struct AlexsMobs;
 fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
     let kind = mobs::require().ok().and_then(|m| m.kind(mob));
     match kind {
+        Some(cachalot_whale::KIND) => cachalot_whale::hurt_allowed(damage),
         Some(dropbear::KIND) => dropbear::hurt_allowed(damage),
         Some(stradpole::KIND) => stradpole::hurt_allowed(damage),
         Some(straddler::KIND) => straddler::hurt_allowed(world, mob, damage),
@@ -742,6 +747,7 @@ impl Mod for AlexsMobs {
         straddler::require()?;
         stradpole::require()?;
         platypus::require()?;
+        cachalot_whale::require()?;
         tasmanian_devil::require()?;
         straddlite::require()?;
         mungus::require()?;
@@ -826,6 +832,7 @@ impl Mod for AlexsMobs {
         straddler::register(reg)?;
         stradpole::register(reg)?;
         platypus::register(reg)?;
+        cachalot_whale::register(reg)?;
         tasmanian_devil::register(reg)?;
         straddlite::register(reg)?;
         mungus::register(reg)?;
