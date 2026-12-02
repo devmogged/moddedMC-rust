@@ -402,9 +402,10 @@ Placement consults every adjacent native provider, including nonconnecting
 faces; destruction checks the existing block's network. The manager's
 own provider allows its placer, not all other providers on that network.
 The port refuses an unavailable adjacent snapshot rather than assuming
-permission. Two-player runtime acceptance is pending a compatible host
-binary; operator bypass still needs #43. The port must not yet be relied
-on as complete network security against physical modification. The host's
+permission. The two-player BUILD scenario passed fresh and after restart on
+engine eb9e79095841, including denied survival/creative destruction, the
+manager-specific owner override, and placement after manager removal. Operator
+bypass still needs #43; the port is not yet complete network security. The host's
 immediate-use callback does not identify the hand, so two identical held cards
 are refused rather than risk editing the wrong one.
 The Constructor needs a block placement path without a connected player, which
