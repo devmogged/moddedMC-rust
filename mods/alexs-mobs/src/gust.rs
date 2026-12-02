@@ -105,7 +105,7 @@ fn push(entity: Entity<'_>, motion: [f64; 3], touching: bool) {
 }
 
 // Ray/AABB entry fraction, including a ray starting inside the box.
-fn entry(from: [f64; 3], delta: [f64; 3], min: [f64; 3], max: [f64; 3]) -> Option<f64> {
+pub(super) fn entry(from: [f64; 3], delta: [f64; 3], min: [f64; 3], max: [f64; 3]) -> Option<f64> {
     let (mut lo, mut hi) = (0_f64, 1_f64);
     for i in 0..3 {
         if delta[i] == 0. {
@@ -192,12 +192,12 @@ fn impact(
 fn event(event: Event<'_>) -> bool {
     let actor = event.actor.entity;
     let world = event.world;
-    let Some(mut gust) = event
-        .actor
-        .data()
-        .and_then(|b| serde_json::from_slice::<Gust>(&b).ok())
-    else {
+    let Some(data) = event.actor.data() else {
         return false;
+    };
+    // The host provides one native actor callback per mod; route saved payloads.
+    let Ok(mut gust) = serde_json::from_slice::<Gust>(&data) else {
+        return super::hemolymph::event(event, &data);
     };
     if event.phase == Phase::Loaded {
         // Java saves the direction/vertical flag but not tickCount or pushedEntity.
@@ -348,12 +348,16 @@ fn spawn(world: World<'_>, p: Pos, facing: usize) {
         ],
         direction.map(|v| v * 0.7),
     );
-    let (Ok(actors), Some(kind), Ok(data)) = (
-        native_entity::require(),
-        KIND.get(),
-        serde_json::to_vec(&Gust::new(direction)),
-    ) else {
+    let Ok(data) = serde_json::to_vec(&Gust::new(direction)) else {
         return;
+    };
+    spawn_actor(world, position, 0.8, &data);
+    // Neither EntityGust nor BlockGustmaker plays a sound in the source.
+}
+
+pub(super) fn spawn_actor(world: World<'_>, position: [f64; 3], size: f32, data: &[u8]) -> bool {
+    let (Ok(actors), Some(kind)) = (native_entity::require(), KIND.get()) else {
+        return false;
     };
     let mut uuid = [0; 16];
     for chunk in uuid.as_chunks_mut::<8>().0 {
@@ -367,13 +371,12 @@ fn spawn(world: World<'_>, p: Pos, facing: usize) {
         &Spawn {
             uuid,
             position,
-            width: 0.8,
-            height: 0.8,
+            width: size,
+            height: size,
             physics: false,
-            data: &data,
+            data,
         },
-    );
-    // Neither EntityGust nor BlockGustmaker plays a sound in the source.
+    )
 }
 
 fn selector(facing: usize, triggered: bool) -> String {

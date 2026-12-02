@@ -1161,6 +1161,7 @@ pub fn feed_particles(world: World<'_>, mob: Entity<'_>, happy: bool) {
 
 pub fn death(world: World<'_>, mob: Entity<'_>) {
     crate::combat_volitans::select_death_loot(mob);
+    crate::combat_stegonaut::select_death_loot(mob);
     crate::rider_actions::clear_cinder_movement(mob);
     crate::combat_nulljaw::death(world, mob);
     if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:ignivorus") {
@@ -1276,7 +1277,7 @@ pub fn ride_or_sit(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         if mobs.kind(mob) == Some(crate::wild::VARASUCHUS) {
                             crate::combat_varasuchus::ride(world, mob, rider);
                         } else if mobs.kind(mob) == Some("saintsdragons:stegonaut") {
-                            crate::combat_stegonaut::ride(mob, rider);
+                            crate::combat_stegonaut::ride(world, mob, rider);
                         } else if mobs.kind(mob) == Some("saintsdragons:atroxiia") {
                             crate::combat_atroxiia::ride(world, mob, rider);
                         } else {
