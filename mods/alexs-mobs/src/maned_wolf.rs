@@ -1,0 +1,485 @@
+//! Maned wolf (Alex's Mobs 1.22.9).
+use super::{pack2_items as items, random};
+use moddedmc_api::{
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    content::{self, World, WorldExtension},
+    effects,
+    entities::{self, EntitiesExtension, Entity},
+    interaction::{self, UseMob, UseResult},
+    mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind as native},
+    mobs::{self, Mob, Spawn, SpawnCategory, SpawnLocation},
+    stacks, tags,
+};
+
+pub const KIND: &str = "alexsmobs:maned_wolf";
+pub const TEMPT: u64 = 64881;
+pub const ITEMS: u64 = 64882;
+pub const WANDER: u64 = 64883;
+const BIOMES: &str = "#minecraft:is_savanna|terralith:arid_highlands|terralith:brushland|terralith:fractured_savanna|terralith:savanna_badlands|terralith:savanna_slopes|terralith:shrubland";
+const BREED: &str = "alexsmobs:maned_wolf_breedables";
+const STENCH: &str = "alexsmobs:maned_wolf_stench_foods";
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+struct State {
+    shake: u8,
+    dance: u8,
+}
+impl State {
+    fn load(mob: Entity<'_>) -> Self {
+        let bytes = mobs::require()
+            .ok()
+            .and_then(|m| m.state(mob))
+            .unwrap_or_default();
+        match bytes.as_slice() {
+            [shake, dance] => Self {
+                shake: (*shake).min(129),
+                dance: (*dance).min(5),
+            },
+            _ => Self::default(),
+        }
+    }
+    fn save(&self, mob: Entity<'_>) {
+        if let Ok(m) = mobs::require() {
+            m.set_state(mob, &[self.shake, self.dance]);
+        }
+    }
+    fn start_shake(&mut self, roll: u8) -> bool {
+        if self.shake != 0 {
+            return false;
+        }
+        self.shake = 100 + roll % 30;
+        true
+    }
+    fn tick_shake(&mut self) -> bool {
+        if self.shake == 0 {
+            return false;
+        }
+        self.shake -= 1;
+        self.shake.is_multiple_of(5)
+    }
+    fn tick_dance(&mut self, playing: bool) {
+        self.dance = if playing {
+            (self.dance + 1).min(5)
+        } else {
+            self.dance.saturating_sub(1)
+        };
+    }
+}
+fn stench(id: &str) -> bool {
+    items::tagged(STENCH, id)
+}
+fn breed(id: &str) -> bool {
+    !stench(id) && items::tagged(BREED, id)
+}
+fn food(id: &str) -> bool {
+    stench(id) || breed(id)
+}
+fn ender(name: &str) -> bool {
+    let name = name.to_lowercase();
+    name.contains("plummet") || name.contains("ender")
+}
+
+fn eat_effect(world: World<'_>, mob: Entity<'_>, item: &str) {
+    if let (Ok(fx), Some(v)) = (effects::require(), mob.view()) {
+        let [x, y, z] = v.position;
+        fx.particles_with_options(
+            world,
+            "minecraft:item",
+            [x, y + 1.26 * 0.6, z],
+            [0.02; 3],
+            0.02,
+            2 + random(2) as u32,
+            effects::ParticleOption::Item(item),
+            None,
+        );
+    }
+}
+
+pub fn interact(click: &mut UseMob<'_>) -> UseResult {
+    let (Some(mob), Some(player), Ok(m), Some(id)) = (
+        click.mob,
+        click.player,
+        mobs::require(),
+        click.stack.read().and_then(|b| items::item(&b)),
+    ) else {
+        return UseResult::Pass;
+    };
+    if click.stack.count() == 0 {
+        return UseResult::Pass;
+    }
+    if stench(&id) {
+        let mut s = State::load(mob);
+        if !s.start_shake(random(30) as u8) {
+            return UseResult::Pass;
+        }
+        if !click.creative {
+            click.stack.shrink(1);
+        }
+        eat_effect(click.world, mob, &id);
+        s.save(mob);
+        UseResult::Success
+    } else if breed(&id) && m.feed_breeding(mob, player, &mut click.stack) {
+        UseResult::Success
+    } else {
+        UseResult::Pass
+    }
+}
+
+fn tempting(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
+    items::nearest(world, mob, 10., |e| {
+        e.type_id() == "minecraft:player"
+            && mobs::require().ok().and_then(|m| m.game_mode(e)) != Some(3)
+            && [e.player_selected_slot(), Some(40)]
+                .into_iter()
+                .flatten()
+                .any(|slot| e.player_inventory_item(slot).is_some_and(|id| food(&id)))
+    })
+}
+fn dropped(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
+    let st = stacks::require().ok()?;
+    items::nearest(world, mob, 9., |e| {
+        e.age().is_some_and(|age| age > 30)
+            && st
+                .entity_stack(e)
+                .and_then(|b| items::item(&b))
+                .is_some_and(|id| food(&id))
+    })
+}
+pub fn owns(key: u64) -> bool {
+    matches!(key, TEMPT | ITEMS | WANDER)
+}
+pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Ok(ai), Some(v)) = (mob_ai::require(), mob.view()) else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        ai.stop(mob);
+        return false;
+    }
+    let mut s = State::load(mob);
+    if s.dance > 0 {
+        return false;
+    }
+    if key == WANDER {
+        return match phase {
+            goal_phase::CAN_START => random(60) == 0,
+            goal_phase::CONTINUE => ai.navigating(mob),
+            goal_phase::START => {
+                for _ in 0..10 {
+                    let p = [
+                        v.position[0] + random(21) as f64 - 10.,
+                        v.position[1] + random(15) as f64 - 7.,
+                        v.position[2] + random(21) as f64 - 10.,
+                    ];
+                    if ai.walk_to(mob, p, 1.) {
+                        break;
+                    }
+                }
+                false
+            }
+            _ => false,
+        };
+    }
+    let selected = match key {
+        TEMPT => tempting(world, mob),
+        ITEMS if s.shake == 0 => {
+            if phase == goal_phase::CAN_START
+                && world.game_time().is_some_and(|t| t % 10 != 0)
+                && random(10) != 0
+            {
+                return false;
+            }
+            dropped(world, mob)
+        }
+        _ => None,
+    };
+    let Some((id, at)) = selected else {
+        return false;
+    };
+    match phase {
+        goal_phase::CAN_START | goal_phase::CONTINUE => true,
+        goal_phase::START | goal_phase::TICK => {
+            let distance = items::distance(v.position, at);
+            if key == TEMPT {
+                ai.look_at(mob, at);
+                if distance < 2.5 {
+                    ai.stop(mob);
+                } else {
+                    ai.walk_to(mob, at, 1.1);
+                }
+            } else if distance * distance >= 2. {
+                ai.walk_to(mob, at, 1.);
+            } else if let (Ok(es), Ok(st)) = (entities::require(), stacks::require()) {
+                es.with_entity(world, id, |e| {
+                    if let Some(b) = st.entity_stack(e)
+                        && let Some(item) = items::item(&b)
+                        && food(&item)
+                        && st.take_one(e, &b).is_some()
+                    {
+                        eat_effect(world, mob, &item);
+                        if stench(&item) {
+                            s.start_shake(random(30) as u8);
+                            s.save(mob);
+                        }
+                        ai.stop(mob);
+                    }
+                });
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
+fn attract(world: World<'_>, mob: Entity<'_>) {
+    let (Ok(es), Ok(ai), Ok(m), Ok(tags), Ok(life), Some(v)) = (
+        entities::require(),
+        mob_ai::require(),
+        mobs::require(),
+        tags::require(),
+        mobs::require_lifecycle(),
+        mob.view(),
+    ) else {
+        return;
+    };
+    let [x, y, z] = v.position;
+    let (min, max) = mob
+        .body()
+        .map_or((v.position, v.position), |b| (b.min, b.max));
+    for id in es.entities_in(
+        world,
+        [min[0] - 16., min[1] - 8., min[2] - 16.],
+        [max[0] + 16., max[1] + 8., max[2] + 16.],
+        mob.id(),
+    ) {
+        es.with_entity(world, id, |e| {
+            let kind = m.kind(e).unwrap_or(e.type_id());
+            if kind == KIND || e.flags() & entities::ENTITY_ALIVE == 0 {
+                return;
+            }
+            // shortcut: the ABI has no Animal class predicate; ageable animals and
+            // the release's passive animal tag cover the available carriers.
+            if !tags.contains("entity_type", "alexsmobs:passive_land_animals", kind)
+                && (life.age(e).is_none()
+                    || matches!(kind, "minecraft:villager" | "minecraft:wandering_trader"))
+            {
+                return;
+            }
+            if super::mob_nbt(e)
+                .is_some_and(|nbt| matches!(nbt.get("Sitting"), Some(fastnbt::Value::Byte(1))))
+            {
+                return;
+            }
+            ai.set_target(world, e, None);
+            // shortcut: native LandRandomPos scoring and clearing last-hurt memory
+            // are unavailable; try a reachable position towards the wolf.
+            if let Some(at) = e.view().map(|v| v.position) {
+                let d = items::distance(at, v.position);
+                if d > 0.001 {
+                    let scale = (20. / d).min(1.);
+                    ai.walk_to(
+                        e,
+                        [
+                            at[0] + (x - at[0]) * scale,
+                            at[1] + ((y - at[1]) * scale).clamp(-7., 7.),
+                            at[2] + (z - at[2]) * scale,
+                        ],
+                        1.5,
+                    );
+                }
+            }
+        });
+    }
+}
+pub fn tick(world: World<'_>, mob: Entity<'_>) {
+    let Some(v) = mob.view() else {
+        return;
+    };
+    if mob.age() == Some(1)
+        && let Ok(g) = mob_ai::require_goal_control()
+    {
+        for (kind, priority, speed, target) in [
+            (native::SWIM, 0, 1., ""),
+            (native::ESCAPE_DANGER, 1, 1.5, ""),
+            (native::FOLLOW_PARENT, 5, 1., ""),
+            (native::LOOK_AT_ENTITY, 6, 6., "minecraft:player"),
+            (native::LOOK_AROUND, 7, 1., ""),
+        ] {
+            g.add(mob, kind, priority, speed, target);
+        }
+    }
+    let mut s = State::load(mob);
+    let old = s;
+    let [x, y, z] = v.position;
+    let pos = Pos {
+        x: x.floor() as i32,
+        y: y.floor() as i32,
+        z: z.floor() as i32,
+    };
+    // shortcut: the host exposes playback in a cube, not the exact record position.
+    s.tick_dance(world.playing_jukebox_nearby(pos, 15).unwrap_or(false));
+    if s.tick_shake() {
+        attract(world, mob);
+    }
+    if s.dance > 0
+        && let Ok(ai) = mob_ai::require()
+    {
+        ai.stop(mob);
+    }
+    if let Ok(p) = mobs::require_presentation() {
+        let variant = if mobs::require_lifecycle()
+            .ok()
+            .and_then(|l| l.name(mob))
+            .is_some_and(|n| ender(&n))
+        {
+            "ender"
+        } else {
+            ""
+        };
+        let pose = if s.dance > 0 {
+            "dancing"
+        } else if s.shake > 0 {
+            "shaking"
+        } else {
+            ""
+        };
+        p.set(world, mob, pose, variant);
+    }
+    if s != old {
+        s.save(mob);
+    }
+}
+pub fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
+    (State::load(mob).dance > 0).then_some([0.; 3])
+}
+fn death(_: World<'_>, mob: Entity<'_>) {
+    if let Ok(l) = mobs::require_loot() {
+        l.select_default(mob, "alexsmobs:entities/maned_wolf");
+    }
+}
+pub fn require() -> Result<(), InterfaceUnavailable> {
+    content::require()?.require_extension(WorldExtension::PlayingJukebox)?;
+    entities::require()?.require_extension(EntitiesExtension::PlayerInventory)?;
+    mobs::require()?.require_extension(mobs::MobsExtension::LogicalBreeding)?;
+    mobs::require_presentation()?;
+    mobs::require_loot()?.require_select_default()?;
+    effects::require()?.require_mob_sounds()?;
+    effects::require()?.require_particle_options()?;
+    stacks::require()?.require_pickup()?;
+    tags::require()?;
+    Ok(())
+}
+pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let missing = |_| RegistrationError::InvalidDefinition;
+    let m = mobs::require().map_err(missing)?;
+    // A sheep carrier supplies passive animal spawn rules and avoids wolf taming/anger.
+    m.add_mob(
+        reg,
+        &Mob {
+            id: KIND,
+            carrier: "minecraft:sheep",
+            attributes: &[
+                ("minecraft:max_health", 16.),
+                ("minecraft:follow_range", 32.),
+                ("minecraft:attack_damage", 2.),
+                ("minecraft:movement_speed", 0.3_f32 as f64),
+            ],
+        },
+    )?;
+    entities::require().map_err(missing)?.mob_geometry(
+        reg,
+        KIND,
+        [0.9_f32 as f64, 1.26_f32 as f64, 1.26_f32 as f64 * 0.85],
+        false,
+        "",
+    )?;
+    m.add_spawn(
+        reg,
+        &Spawn {
+            kind: KIND,
+            biomes: BIOMES,
+            category: SpawnCategory::Creature,
+            weight: 8,
+            min_count: 1,
+            max_count: 1,
+            location: SpawnLocation::OnGround,
+            carrier_rules: true,
+        },
+        super::spawn_rule,
+    )?;
+    let ai = mob_ai::require().map_err(missing)?;
+    ai.replace_goals(reg, KIND)?;
+    for (key, priority, controls) in [
+        (TEMPT, 3, goal_control::MOVE | goal_control::LOOK),
+        (ITEMS, 1, goal_control::MOVE | goal_control::TARGET),
+        (WANDER, 4, goal_control::MOVE),
+    ] {
+        ai.add_goal(
+            reg,
+            &Goal {
+                kind: KIND,
+                key,
+                priority,
+                controls,
+            },
+        )?;
+    }
+    m.add_breeding_goal(reg, KIND, 2, 1.)?;
+    m.on_death(reg, KIND, death)?;
+    interaction::require()
+        .map_err(missing)?
+        .on_use_mob(reg, KIND, super::pack2::use_mob)?;
+    effects::require().map_err(missing)?.mob_sounds(
+        reg,
+        KIND,
+        "alexsmobs:maned_wolf_idle",
+        "alexsmobs:maned_wolf_hurt",
+        "alexsmobs:maned_wolf_hurt",
+        "",
+    )?;
+    mobs::require_lifecycle().map_err(missing)?.configure(
+        reg,
+        KIND,
+        0,
+        Some(super::pack5::lifecycle_tick),
+        Some(super::pack5::lifecycle_travel),
+    )?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn shake_duration_and_attraction_interval() {
+        for roll in 0..30 {
+            let mut s = State::default();
+            assert!(s.start_shake(roll));
+            assert_eq!(s.shake, 100 + roll);
+            assert!(!s.start_shake(0));
+            let mut pulses = 0;
+            for remaining in (0..100 + roll).rev() {
+                assert_eq!(s.tick_shake(), remaining % 5 == 0);
+                pulses += u32::from(remaining % 5 == 0);
+            }
+            assert_eq!(pulses, u32::from((99 + roll) / 5) + 1);
+            assert!(!s.tick_shake());
+            assert!(s.start_shake(0));
+        }
+    }
+    #[test]
+    fn dancing_ramps_and_name_variant() {
+        let mut s = State::default();
+        for _ in 0..10 {
+            s.tick_dance(true);
+        }
+        assert_eq!(s.dance, 5);
+        for remaining in (0..5).rev() {
+            s.tick_dance(false);
+            assert_eq!(s.dance, remaining);
+        }
+        assert!(ender("PLUMMET"));
+        assert!(ender("The Ender Wolf"));
+        assert!(!ender("Maned Wolf"));
+    }
+}

@@ -23,6 +23,7 @@ mod guster;
 mod hemolymph;
 mod insects;
 mod jerboa;
+mod maned_wolf;
 mod mantis_shrimp;
 mod mimic_octopus;
 mod mungus;
@@ -359,6 +360,9 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if maned_wolf::owns(key) {
+        return maned_wolf::goal(phase, key, world, mob);
+    }
     if cosmaw::owns(key) {
         return cosmaw::goal(phase, key, world, mob);
     }
@@ -843,6 +847,7 @@ impl Mod for AlexsMobs {
         bald_eagle::require()?;
         seagull::require()?;
         cosmaw::require()?;
+        maned_wolf::require()?;
         frilled_shark::require()?;
         void_worm::require()?;
         pack6f_blocks::require()?;
@@ -938,6 +943,7 @@ impl Mod for AlexsMobs {
         bald_eagle::register(reg)?;
         seagull::register(reg)?;
         cosmaw::register(reg)?;
+        maned_wolf::register(reg)?;
         frilled_shark::register(reg)?;
         void_worm::register(reg)?;
         eggs::register(reg)?;
@@ -1185,6 +1191,9 @@ mod tests {
             cosmaw::TEMPT,
             cosmaw::WANDER,
             cosmaw::ITEMS,
+            maned_wolf::TEMPT,
+            maned_wolf::ITEMS,
+            maned_wolf::WANDER,
             frilled_shark::WATER,
             frilled_shark::MELEE,
             frilled_shark::BOTTOM,
