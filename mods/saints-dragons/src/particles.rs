@@ -332,6 +332,89 @@ fn dive_dust_count(power: f64) -> u32 {
     18 + (power * 18.0) as u32
 }
 
+fn slam_dust(second: bool) -> (f64, u32, u32, f64) {
+    if second {
+        (7.0, 70, 38, 0.36)
+    } else {
+        (5.0, 42, 0, 0.24)
+    }
+}
+
+fn slam_dust_sample(radius: f64, base_speed: f64, random: [f64; 4]) -> ([f64; 3], [f64; 3]) {
+    let (sin, cos) = (random[0] * std::f64::consts::TAU).sin_cos();
+    let distance = radius * (0.25 + random[1] * 0.85);
+    let speed = base_speed + random[2] * 0.28;
+    (
+        [cos * distance, 0.08, sin * distance],
+        [cos * speed, 0.08 + random[3] * 0.16, sin * speed],
+    )
+}
+
+/// GroundSlamAbility.spawnDustBurst: radial dust, targeted to nearby viewers,
+/// plus actual dirt block particles on the second impact.
+pub fn stegonaut_slam(world: World<'_>, origin: [f64; 3], ground_y: f64, second: bool) {
+    use moddedmc_api::effects::ParticleOption;
+    let (Some(effects), Some(entities)) = (EFFECTS.get(), crate::ENTITIES.get()) else {
+        return;
+    };
+    let (radius, dust_count, dirt_count, base_speed) = slam_dust(second);
+    let center = [origin[0], ground_y, origin[2]];
+    let viewers: Vec<_> = entities
+        .players(world)
+        .into_iter()
+        .filter_map(|id| {
+            entities
+                .with_entity(world, id, |player| player.view().map(|v| (id, v.position)))
+                .flatten()
+        })
+        .collect();
+    for _ in 0..dust_count {
+        let (offset, velocity) =
+            slam_dust_sample(radius, base_speed, std::array::from_fn(|_| unit_random()));
+        let at = flight::add(center, offset);
+        for &(id, player) in &viewers {
+            if flight::length_squared(flight::offset(player, at)) <= 56.0_f64.powi(2)
+                || flight::length_squared(flight::offset(player, origin)) <= 56.0_f64.powi(2)
+            {
+                // shortcut: the companion has no native dragon dust particle renderer.
+                effects.particles_with_options(
+                    world,
+                    "minecraft:cloud",
+                    at,
+                    velocity,
+                    1.0,
+                    0,
+                    ParticleOption::None,
+                    Some(id),
+                );
+            }
+        }
+    }
+    if let Some(dirt) = crate::CONTENT
+        .get()
+        .and_then(|content| content.state("minecraft:dirt"))
+    {
+        for _ in 0..dirt_count {
+            let (sin, cos) = (unit_random() * std::f64::consts::TAU).sin_cos();
+            let distance = radius * unit_random();
+            effects.particles_with_options(
+                world,
+                "minecraft:block",
+                [
+                    center[0] + cos * distance,
+                    ground_y + 0.2,
+                    center[2] + sin * distance,
+                ],
+                [0.0; 3],
+                (0.18 + unit_random() * 0.12) as f32,
+                1,
+                ParticleOption::Block(dirt),
+                None,
+            );
+        }
+    }
+}
+
 /// AtroxiiaHelheimQuakeAbility.performQuakeImpact: snowflakes approximate the custom ice burst.
 pub fn quake(world: World<'_>, mob: Entity<'_>, age: i64) {
     if !matches!(age, 18 | 36) {
@@ -367,5 +450,18 @@ mod tests {
         assert_eq!(dive_dust_count(0.0), 18);
         assert_eq!(dive_dust_count(0.5), 27);
         assert_eq!(dive_dust_count(1.0), 36);
+    }
+
+    #[test]
+    fn slam_dust_uses_released_radial_geometry_and_counts() {
+        assert_eq!(slam_dust(false), (5.0, 42, 0, 0.24));
+        assert_eq!(slam_dust(true), (7.0, 70, 38, 0.36));
+        let (offset, motion) = slam_dust_sample(7.0, 0.36, [0.0, 0.0, 0.0, 0.0]);
+        assert_eq!(offset, [1.75, 0.08, 0.0]);
+        assert_eq!(motion, [0.36, 0.08, 0.0]);
+        let (offset, motion) = slam_dust_sample(5.0, 0.24, [0.25, 1.0, 1.0, 1.0]);
+        assert!((offset[2] - 5.5).abs() < 1e-9);
+        assert!((motion[2] - 0.52).abs() < 1e-9);
+        assert!((motion[1] - 0.24).abs() < 1e-9);
     }
 }
