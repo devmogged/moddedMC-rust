@@ -17,6 +17,7 @@ mod feeder;
 mod food;
 mod frilled_shark;
 mod froststalker;
+mod gelada_monkey;
 mod grizzly;
 mod gust;
 mod guster;
@@ -359,6 +360,9 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if gelada_monkey::owns(key) {
+        return gelada_monkey::goal(phase, key, world, mob);
+    }
     if cosmaw::owns(key) {
         return cosmaw::goal(phase, key, world, mob);
     }
@@ -843,6 +847,7 @@ impl Mod for AlexsMobs {
         bald_eagle::require()?;
         seagull::require()?;
         cosmaw::require()?;
+        gelada_monkey::require()?;
         frilled_shark::require()?;
         void_worm::require()?;
         pack6f_blocks::require()?;
@@ -938,6 +943,7 @@ impl Mod for AlexsMobs {
         bald_eagle::register(reg)?;
         seagull::register(reg)?;
         cosmaw::register(reg)?;
+        gelada_monkey::register(reg)?;
         frilled_shark::register(reg)?;
         void_worm::register(reg)?;
         eggs::register(reg)?;
@@ -1185,6 +1191,10 @@ mod tests {
             cosmaw::TEMPT,
             cosmaw::WANDER,
             cosmaw::ITEMS,
+            gelada_monkey::MELEE,
+            gelada_monkey::CLEAR,
+            gelada_monkey::GROOM,
+            gelada_monkey::PANIC,
             frilled_shark::WATER,
             frilled_shark::MELEE,
             frilled_shark::BOTTOM,

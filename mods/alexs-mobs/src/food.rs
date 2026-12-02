@@ -130,6 +130,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         (super::pack5::KOMODO, 5),
         (super::pack5::TOAD, 4),
         (super::pack5::HAWK, 7),
+        (super::gelada_monkey::KIND, 6),
     ] {
         ai.add_goal(
             reg,
@@ -162,6 +163,10 @@ fn food_tags(kind: &str) -> &'static [&'static str] {
         super::pack5::ANACONDA => &["alexsmobs:anaconda_foodstuffs"],
         super::pack5::KOMODO => &["alexsmobs:komodo_dragon_tameables"],
         super::pack5::TOAD => &["alexsmobs:warped_toad_foodstuffs"],
+        super::gelada_monkey::KIND => &[
+            "alexsmobs:gelada_monkey_breedables",
+            "alexsmobs:gelada_monkey_land_clearing_foods",
+        ],
         super::pack5::HAWK => &[
             "alexsmobs:tarantula_hawk_breedables",
             "alexsmobs:tarantula_hawk_tameables",
@@ -176,6 +181,7 @@ fn speed(kind: &str) -> f64 {
         "alexsmobs:elephant" | "alexsmobs:hummingbird" | "alexsmobs:cockroach" => 1.,
         "alexsmobs:fly" | super::pack5::ANACONDA => 1.25,
         super::pack5::TOAD => 1.,
+        super::gelada_monkey::KIND => 1.,
         "alexsmobs:kangaroo" => 1.2,
         _ => 1.1,
     }
