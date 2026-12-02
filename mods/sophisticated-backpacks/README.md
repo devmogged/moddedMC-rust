@@ -133,7 +133,17 @@ Reopen the upgrade to view the result. The generic managed menu has no native
 text field or direct output-to-cursor transaction; the command and storage
 output are the current adaptation.
 
-Limitations: Inception does not yet run nested upgrades. Other upgrade effects
+Inception's upgrade page has an inventory-order control (chest = main first,
+bundle = nested first). The selection travels with the upgrade. The optional
+`inception.json` in the mod data directory accepts
+`upgradesUseInventoriesOfBackpacksInBackpack` and
+`upgradesInContainedBackpacksAreFunctional` (both default to true).
+Pickup, refill, feeding and alchemy on the parent can use nested inventories;
+nested feeding, alchemy, pumps, tanks, batteries and processing tick with the
+root carrier while its menu is closed. The aggregate external energy capability
+requires a world-aware transactional host provider.
+
+Other upgrade effects
 (pickup/filter/magnet, feeding,
 automatic compacting/void, refill/restock/deposit, cooking, tank/pump,
 XP, battery, mob catcher, jukebox, everlasting, alchemy and infinity) are
