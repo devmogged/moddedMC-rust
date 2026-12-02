@@ -1247,6 +1247,10 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             };
             let mut state = State::load(mob);
             let now = moddedmc_api::tick_count();
+            if air::rider_dodging(mob) {
+                ai.stop(mob);
+                return false;
+            }
             let wet = crate::swim_route::wet(world, view.position);
             let occupied = MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty())
                 || mob.vehicle().is_some();
@@ -3418,14 +3422,16 @@ pub fn reactive_air_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> boo
     else {
         return false;
     };
-    let state = State::load(mob);
+    let mut state = State::load(mob);
     if amount <= 0.0
-        || view.on_ground
         || !mobs.passengers(mob).is_empty()
         || mob.vehicle().is_some()
         || mob.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
-        || matches!(state.active, Some(Attack::Rend | Attack::Dash))
-        || state.storm_age.is_some()
+        || (if view.on_ground {
+            state.active == Some(Attack::Beam)
+        } else {
+            matches!(state.active, Some(Attack::Rend | Attack::Dash)) || state.beam_retreat > 0
+        })
         || state.ai_dodge_cooldown > 0
         || (!taming::is_tamed(mob)
             && mob
@@ -3456,10 +3462,27 @@ pub fn reactive_air_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> boo
     if attacker.is_some_and(|id| {
         entities.with_entity(world, id, |e| matches!(mobs.game_mode(e), Some(1 | 3))) == Some(true)
     }) || random(100) >= 35
-        || !air::start_dodge(world, mob, view)
     {
         return false;
     }
+    let dodged = if view.on_ground {
+        let distance_squared = attacker
+            .and_then(|id| entities.with_entity(world, id, |e| e.view()).flatten())
+            .map(|v| flight::length_squared(flight::offset(v.position, view.position)));
+        air::start_ground_dodge(world, mob, view, distance_squared)
+    } else {
+        air::start_dodge(world, mob, view)
+    };
+    if !dodged {
+        return false;
+    }
+    if view.on_ground && state.active == Some(Attack::Dash) {
+        state.active = None;
+        state.hit_ids.clear();
+        state.hit_ticks.clear();
+    }
+    state.ai_dodge_cooldown = 60;
+    state.save(mob);
     ai.stop(mob);
     if let Some(id) = attacker
         && entities.with_entity(world, id, |e| enemy(world, mob, e)) == Some(true)
