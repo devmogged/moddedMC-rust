@@ -19,6 +19,9 @@ const DATA: &str = "saintsdragons:stegonaut_combat";
 pub const TARGET: u64 = 140;
 pub const FIGHT: u64 = 141;
 pub const AURA: u64 = 142;
+pub const PACK: u64 = 143;
+mod pack;
+pub(crate) use pack::follow as pack_follow;
 const FOLLOW: f64 = 32.0;
 const CADENCE: i32 = 26;
 const SIT_DATA: &str = "saintsdragons:stegonaut_sit";
@@ -182,6 +185,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         (TARGET, 1, goal_control::TARGET),
         (FIGHT, 1, goal_control::MOVE | goal_control::LOOK),
         (AURA, 0, 0),
+        (PACK, 2, goal_control::MOVE | goal_control::LOOK),
     ] {
         ai.add_goal(
             registry,
@@ -384,12 +388,13 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if chosen.is_none() && state.poll <= 0 {
         state.poll = 20 + crate::ai::random(20) as i32;
-        if !taming::is_tamed(mob) {
-            for other_id in nearby(world, mob, 48.0) {
+        if pack::participates(mob) {
+            let leader = pack::leader(mob).and_then(|uuid| MOBS.get()?.by_uuid(world, &uuid));
+            let candidates = leader.into_iter().chain(nearby(world, mob, 48.0));
+            for other_id in candidates {
                 let threat = entities
                     .with_entity(world, other_id, |other| {
-                        if !stegonaut(other) || taming::is_tamed(other) || eggs::is_juvenile(other)
-                        {
+                        if !pack::participates(other) || other.id() == mob.id() {
                             return None;
                         }
                         ai.target(other)
@@ -397,7 +402,16 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     })
                     .flatten();
                 if let Some(id) = threat
-                    && usable(world, mob, id, 36.0)
+                    && usable(
+                        world,
+                        mob,
+                        id,
+                        if Some(other_id) == leader {
+                            f64::INFINITY
+                        } else {
+                            36.0
+                        },
+                    )
                 {
                     chosen = Some((id, 3, false));
                     break;
@@ -1531,6 +1545,7 @@ pub fn aura(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     melee_tick(world, mob);
     rider_tick(world, mob);
+    pack::clear_tame_link(mob);
     if !crate::config::gameplay("stegonautBuffsEnabled")
         || !moddedmc_api::tick_count().is_multiple_of(20)
     {
