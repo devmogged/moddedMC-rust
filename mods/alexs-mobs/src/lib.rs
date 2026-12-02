@@ -3,6 +3,7 @@ mod alligator_snapping_turtle;
 mod anteater;
 mod bald_eagle;
 mod bison;
+mod blue_jay;
 mod bunfungus;
 mod cachalot_echo;
 mod cachalot_whale;
@@ -434,6 +435,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if toucan::owns(key) {
         return toucan::goal(phase, key, world, mob);
     }
+    if blue_jay::owns(key) {
+        return blue_jay::goal(phase, key, world, mob);
+    }
     if sea_bear::owns(key) {
         return sea_bear::goal(phase, key, world, mob);
     }
@@ -750,6 +754,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == toucan::KIND {
         return toucan::spawn_rule(world, check);
     }
+    if check.kind == blue_jay::KIND {
+        return blue_jay::spawn_rule(world, check);
+    }
     if check.kind == cosmaw::KIND {
         return cosmaw::spawn_rule(world, check);
     }
@@ -857,6 +864,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
         Some(bald_eagle::KIND) => bald_eagle::hurt_allowed(damage),
         Some(seagull::KIND) => seagull::hurt(world, mob, damage, amount),
         Some(toucan::KIND) => damage != "minecraft:fall",
+        Some(blue_jay::KIND) => !matches!(damage, "minecraft:fall" | "minecraft:in_wall"),
         Some(cosmaw::KIND) => cosmaw::hurt_allowed(damage),
         Some(cosmic_cod::KIND) => cosmic_cod::hurt_allowed(damage),
         Some(flutter::KIND) => flutter::hurt_allowed(damage),
@@ -982,6 +990,7 @@ impl Mod for AlexsMobs {
         bunfungus::require()?;
         seagull::require()?;
         toucan::require()?;
+        blue_jay::require()?;
         anteater::require()?;
         cosmaw::require()?;
         gelada_monkey::require()?;
@@ -1095,6 +1104,7 @@ impl Mod for AlexsMobs {
         bunfungus::register(reg)?;
         seagull::register(reg)?;
         toucan::register(reg)?;
+        blue_jay::register(reg)?;
         anteater::register(reg)?;
         cosmaw::register(reg)?;
         gelada_monkey::register(reg)?;
@@ -1379,6 +1389,12 @@ mod tests {
             toucan::PLANT,
             toucan::TEMPT,
             toucan::WANDER,
+            blue_jay::MELEE,
+            blue_jay::TEMPT,
+            blue_jay::FOLLOW,
+            blue_jay::WANDER,
+            blue_jay::SCATTER,
+            blue_jay::ITEMS,
             anteater::TARGET,
             anteater::MELEE,
             anteater::ITEMS,
