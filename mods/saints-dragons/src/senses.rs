@@ -1130,6 +1130,7 @@ fn uncertain(mut at: [f64; 3], radius: f64) -> [f64; 3] {
 pub(crate) fn free(mob: Entity<'_>) -> bool {
     mob.flags() & ENTITY_ALIVE != 0
         && !crate::eggs::is_juvenile(mob)
+        && !crate::stun::volitans_stunned(mob)
         && mob.vehicle().is_none()
         && MOBS.get().is_some_and(|m| m.passengers(mob).is_empty())
         && taming::order_name(mob) != "stay"

@@ -204,9 +204,7 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     if hearty && !(matches!(species, "stegonaut" | "volitans") && tamed) {
         mob.add_effect("minecraft:regeneration", 200, 1, false, true);
     }
-    if !(species == "volitans" && tamed) {
-        crate::hunger::feed(mob, hearty);
-    }
+    crate::hunger::feed(mob, hearty);
     if let Some((chance, _)) = wild {
         // `handleBabyFoodTaming`.
         let roll = random(1_000_000) as f64 / 10_000.0;

@@ -539,9 +539,38 @@ pub(crate) fn poison_immune(e: Entity<'_>) -> bool {
 }
 fn eligible(mob: Entity<'_>) -> bool {
     !crate::eggs::is_juvenile(mob)
+        && !crate::stun::volitans_stunned(mob)
         && crate::taming::order_name(mob) != "stay"
         && mob.vehicle().is_none()
         && MOBS.get().is_some_and(|m| m.passengers(mob).is_empty())
+}
+/// VolitansTamingHandler clears flight and force-ends abilities when stunned.
+pub(crate) fn interrupt_for_stun(world: World<'_>, mob: Entity<'_>) {
+    goal(goal_phase::STOP, world, mob);
+    let mut rt = with_runtime(mob, std::mem::take);
+    finish_rider(world, mob, &mut rt);
+    rt.rider = RiderRuntime::default();
+    rt.breath_end_until = 0;
+    with_runtime(mob, |state| *state = rt);
+    crate::combat::air::stop(mob);
+}
+
+pub(crate) fn ground_for_stun(mob: Entity<'_>) {
+    let Some(view) = mob.view() else { return };
+    let delta = stun_motion(view.on_ground);
+    motion(mob, delta);
+    if !view.on_ground {
+        mob.move_by(delta);
+        motion(mob, stun_motion(mob.view().is_some_and(|v| v.on_ground)));
+    }
+}
+
+fn stun_motion(on_ground: bool) -> [f64; 3] {
+    if on_ground {
+        [0.0; 3]
+    } else {
+        [0.0, -0.42, 0.0]
+    }
 }
 /// VolitansTargetingBehaviour: owner defense, retaliation, aggressive wild players, hungry fish hunting.
 pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
@@ -3068,6 +3097,11 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn taming_stun_forces_vertical_descent_then_stops() {
+        assert_eq!(stun_motion(false), [0.0, -0.42, 0.0]);
+        assert_eq!(stun_motion(true), [0.0; 3]);
+    }
     #[test]
     fn spine_sweeps_nearest_box_without_sample_gaps() {
         assert_eq!(
