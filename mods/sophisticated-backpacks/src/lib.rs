@@ -1324,6 +1324,40 @@ fn has_bag(entity: Entity<'_>, id: u64, tier: u8) -> bool {
     )
 }
 
+/// Detect competing physical carriers among loaded players in this dimension.
+/// Never read the transaction's own inventory here: its exact image is
+/// already covered by the caller's snapshot or managed menu preimage.
+fn no_foreign_carrier(world: World<'_>, except: Option<i32>, id: u64) -> bool {
+    let Some(host) = HOST.get() else { return false };
+    host.entities
+        .players(world)
+        .into_iter()
+        .filter(|entity| Some(*entity) != except)
+        .all(|entity| {
+            host.entities
+                .with_entity(world, entity, |other| {
+                    other.as_player().is_some()
+                        && !(0..=40).any(|slot| {
+                            other
+                                .player_inventory_item(slot)
+                                .as_deref()
+                                .and_then(tier)
+                                .is_some()
+                                && other
+                                    .player_inventory_stack(slot)
+                                    .as_deref()
+                                    .and_then(stack_bag)
+                                    .is_some_and(|(other_id, _)| other_id == id)
+                        })
+                })
+                .unwrap_or(false)
+        })
+}
+
+fn has_unique_loaded_carrier(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8) -> bool {
+    has_bag(entity, id, tier) && no_foreign_carrier(world, Some(entity.id()), id)
+}
+
 fn everlasting(store: &Store, raw: &[u8]) -> bool {
     let Some((id, tier)) = single_bag(raw) else {
         return false;
@@ -1363,7 +1397,7 @@ fn authorized_context(world: World<'_>, entity: Entity<'_>, ctx: Context) -> boo
     if let Some(cell) = ctx.placed {
         placed_transfer::authorize(world, entity, ctx.bag, ctx.tier, cell)
     } else {
-        has_bag(entity, ctx.root().0, ctx.root().1)
+        has_unique_loaded_carrier(world, entity, ctx.root().0, ctx.root().1)
     }
 }
 /// The host's native view, not the last remembered page, determines whether
@@ -1777,7 +1811,7 @@ fn open(
         _ => None,
     };
     if !placed.map_or_else(
-        || has_bag(entity, root_id, root_tier),
+        || has_unique_loaded_carrier(world, entity, root_id, root_tier),
         |cell| placed_transfer::authorize(world, entity, root_id, root_tier, cell),
     ) {
         player.action_bar("Backpack carrier changed, is missing, or is duplicated.");
@@ -3474,7 +3508,7 @@ fn carried_upgrades(world: World<'_>, host: &Host, cooking: bool) {
             continue;
         };
         host.entities.with_entity(world, owner.entity, |entity| {
-            if !owner.matches(entity) || !has_bag(entity, id, tier) {
+            if !owner.matches(entity) || !has_unique_loaded_carrier(world, entity, id, tier) {
                 return;
             }
             xp::exchange(world, entity, id, tier, None, None);

@@ -57,7 +57,7 @@ pub(super) fn authorize(
     let Some(store) = read(world) else {
         return false;
     };
-    live_session(world, &store, id, tier, cell)
+    live_session(world, &store, id, tier, cell) && no_foreign_carrier(world, None, id)
 }
 
 pub(super) fn live_session(
@@ -541,7 +541,7 @@ pub(super) fn place(
     }
     let (tier, identity) = carrier(&stack)?;
     if let Identity::Existing(id) = identity
-        && !available(&store, id, &views)
+        && (!available(&store, id, &views) || !no_foreign_carrier(world, Some(player.id()), id))
     {
         return None;
     }
@@ -616,6 +616,9 @@ pub(super) fn take(
         &snapshot.cursor,
         admin,
     )?;
+    if !no_foreign_carrier(world, Some(player.id()), id) {
+        return None;
+    }
     views.retain(|_, view| view.context.bag != id || view.context.placed.is_none());
     drop(views);
     commit(
