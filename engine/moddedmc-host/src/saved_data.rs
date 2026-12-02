@@ -363,7 +363,7 @@ pub unsafe extern "C" fn read_transfer_value(raw: WorldRef, handle: u64, out: Si
     })
 }
 
-pub(crate) fn output_archive_key(handle: u64) -> Option<String> {
+pub fn output_archive_key(handle: u64) -> Option<String> {
     transfer_key_name(handle)
 }
 
@@ -1586,7 +1586,7 @@ mod tests {
 
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
-    fn output_uuid_conflict_rejects_before_source_debit() -> std::io::Result<()> {
+    fn output_uuid_conflict_rejects_before_source_debit() {
         let root = std::env::temp_dir().join(format!(
             "mmc-transfer-output-conflict-{}",
             uuid::Uuid::new_v4()
@@ -1607,7 +1607,6 @@ mod tests {
         );
         assert_eq!(disk.writes, 0);
         saves().remove(&path);
-        Ok(())
     }
 
     #[test]

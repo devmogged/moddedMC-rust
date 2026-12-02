@@ -342,15 +342,32 @@ fn cindervane_flex_pitch_matches_vocal_entry() {
     }
 }
 
-pub fn tick(world: World<'_>, id: i32, view: EntityView, now: u64) {
+fn cindervane_flapping(flying: bool, vertical: f64) -> bool {
+    flying && vertical > -0.1
+}
+
+#[test]
+fn cindervane_flapping_requires_flight_and_strict_vertical_threshold() {
+    assert!(cindervane_flapping(true, 0.0));
+    assert!(cindervane_flapping(true, -0.099));
+    assert!(!cindervane_flapping(true, -0.1));
+    assert!(!cindervane_flapping(false, 0.5));
+}
+
+pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, now: u64) {
     if cfg!(feature = "original-assets") {
         return;
     }
+    let id = mob.id();
     let phase = now.wrapping_add(id as u64);
     if !phase.is_multiple_of(20) {
         return;
     }
-    let (sound, volume, pitch) = if !view.on_ground && view.motion[1] > 0.08 {
+    let flying = !view.on_ground
+        && (crate::flight::active(id)
+            || crate::rider_flight::airborne(id, now)
+            || crate::combat::cindervane_combat_air(mob));
+    let (sound, volume, pitch) = if cindervane_flapping(flying, view.motion[1]) {
         (
             event("entity.ender_dragon.flap", "saintsdragons:cindervane_flap"),
             0.55,

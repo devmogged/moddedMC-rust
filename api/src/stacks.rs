@@ -22,6 +22,38 @@ pub struct PotionEffect {
 #[derive(Clone, Copy)]
 pub struct ItemInspection(&'static abi::ItemInspectionV1);
 
+#[derive(Clone, Copy)]
+pub struct Mending(&'static abi::ItemInspectionV1Mending);
+
+pub fn require_mending() -> Result<Mending, InterfaceUnavailable> {
+    // SAFETY: requiring the complete appended table leaves older hosts usable
+    // by consumers of the original inspection prefix.
+    unsafe { require_interface(abi::ITEM_INSPECTION, 1) }.map(Mending)
+}
+
+impl Mending {
+    /// Returns a native repair proposal without touching the live inventory.
+    /// The caller must commit the original stack and its repair cost together.
+    pub fn repair(self, stack: &[u8], max_damage: i32) -> Option<(u32, Vec<u8>)> {
+        if !(1..=1024).contains(&max_damage) || stack.is_empty() || stack.len() > MAX_STACK_BYTES {
+            return None;
+        }
+        let mut after = Vec::new();
+        // SAFETY: the input bytes and output sink remain live for the call.
+        let restored = unsafe {
+            (self.0.mending_repair)(
+                abi::Str::new(stack),
+                max_damage,
+                crate::content::sink(&mut after),
+            )
+        };
+        ((1..=max_damage).contains(&restored)
+            && !after.is_empty()
+            && after.len() <= MAX_STACK_BYTES)
+            .then_some((restored as u32, after))
+    }
+}
+
 pub fn require_inspection() -> Result<ItemInspection, InterfaceUnavailable> {
     // SAFETY: this is the complete published inspection table.
     unsafe { require_interface(abi::ITEM_INSPECTION, 1) }.map(ItemInspection)
@@ -236,6 +268,7 @@ impl ItemStacks {
             StacksExtension::Component => COMPONENT,
             StacksExtension::Fuel => FUEL,
             StacksExtension::Match => offset_of!(Table, in_tag),
+            StacksExtension::RegistryId => offset_of!(Table, registry_id),
         };
         if self.0.upto(field).is_some() {
             Ok(())
@@ -245,6 +278,7 @@ impl ItemStacks {
                     StacksExtension::Component => "moddedmc:item_stacks.component",
                     StacksExtension::Fuel => "moddedmc:item_stacks.fuel",
                     StacksExtension::Match => "moddedmc:item_stacks.match",
+                    StacksExtension::RegistryId => "moddedmc:item_stacks.registry_id",
                 },
                 version: 1,
             })
@@ -339,6 +373,16 @@ impl ItemStacks {
             _ => None,
         }
     }
+
+    /// The live numeric ID of a canonical namespaced item identifier, independent of its carrier.
+    /// Returns None for an unknown item or a host without the appended operation.
+    pub fn registry_id(self, item: &str) -> Option<u32> {
+        let table = self.0.upto(offset_of!(Table, registry_id))?;
+        // SAFETY: the field is size-checked and the item identifier is borrowed for the call.
+        let id =
+            unsafe { ((&raw const (*table).registry_id).read())(abi::Str::new(item.as_bytes())) };
+        u32::try_from(id).ok()
+    }
 }
 
 /// Item stack functions added after the first ABI 1 release.
@@ -347,6 +391,23 @@ pub enum StacksExtension {
     Component,
     Fuel,
     Match,
+    RegistryId,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn registry_id_requires_appended_field() {
+        let old = ItemStacks(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: offset_of!(Table, registry_id),
+        });
+        assert!(old.require_extension(StacksExtension::Match).is_ok());
+        assert!(old.require_extension(StacksExtension::RegistryId).is_err());
+        assert_eq!(old.registry_id("minecraft:paper"), None);
+    }
 }
 
 #[derive(Clone, Copy)]

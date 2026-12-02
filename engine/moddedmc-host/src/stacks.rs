@@ -17,6 +17,7 @@ use pumpkin_data::{
     data_component::DataComponent,
     data_component_impl::{CookingFuelImpl, EnchantmentsImpl},
     entity::EntityType,
+    item::Item,
     item_stack::ItemStack,
 };
 use pumpkin_nbt::{Nbt, compound::NbtCompound, deserializer::NbtReadHelperJava, tag::NbtTag};
@@ -332,6 +333,18 @@ unsafe extern "C" fn in_tag(stack: Str, tag: Str) -> i32 {
     )
 }
 
+unsafe extern "C" fn registry_id(item: Str) -> i32 {
+    // SAFETY: the item identifier is borrowed for this call.
+    let name = unsafe { item.str() };
+    let Some((namespace, path)) = name.split_once(':') else {
+        return -1;
+    };
+    if namespace.is_empty() || path.is_empty() || path.contains(':') {
+        return -1;
+    }
+    Item::from_registry_key(name).map_or(-1, |item| i32::from(item.id))
+}
+
 pub static ITEM_STACKS: abi::ItemStacksV1Match = abi::ItemStacksV1Match {
     base: abi::ItemStacksV1Pickup {
         base: abi::ItemStacksV1Damage {
@@ -357,15 +370,45 @@ pub static ITEM_STACKS: abi::ItemStacksV1Match = abi::ItemStacksV1Match {
     },
     match_components,
     in_tag,
+    registry_id,
 };
 
-pub static ITEM_INSPECTION: abi::ItemInspectionV1 = abi::ItemInspectionV1 {
-    size: size_of::<abi::ItemInspectionV1>(),
-    food: inspect_food,
-    hunger: inspect_hunger,
-    tool: inspect_tool,
-    potion_effects: inspect_potion,
+pub static ITEM_INSPECTION: abi::ItemInspectionV1Mending = abi::ItemInspectionV1Mending {
+    base: abi::ItemInspectionV1 {
+        size: size_of::<abi::ItemInspectionV1Mending>(),
+        food: inspect_food,
+        hunger: inspect_hunger,
+        tool: inspect_tool,
+        potion_effects: inspect_potion,
+    },
+    mending_repair,
 };
+
+unsafe extern "C" fn mending_repair(raw: Str, max_damage: i32, out: Sink) -> i32 {
+    if !(1..=1024).contains(&max_damage) {
+        return 0;
+    }
+    let Some(mut stack) = read_stack(raw) else {
+        return 0;
+    };
+    if stack.is_empty()
+        || !stack.is_damageable()
+        || stack.get_enchantment_level(&pumpkin_data::Enchantment::MENDING) <= 0
+    {
+        return 0;
+    }
+    let restored = stack.repair_item(max_damage);
+    if restored <= 0 {
+        return 0;
+    }
+    let Some(nbt) = stack.to_nbt() else {
+        return 0;
+    };
+    let bytes = Nbt::from(nbt).write_canonical();
+    // SAFETY: output bytes are borrowed only for this synchronous call.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    restored
+}
 
 unsafe extern "C" fn inspect_food(raw: Str, out: *mut abi::FoodInfo) -> bool {
     let Some(stack) = read_stack(raw) else {
@@ -554,9 +597,62 @@ pub static DISPLAYS_TABLE: abi::DisplaysV1 = abi::DisplaysV1 {
 #[cfg(test)]
 mod tests {
     use moddedmc_api::abi::{Sink, Str};
+    use pumpkin_data::{
+        content::{ItemDefinition, Registry},
+        item::Item,
+    };
     use pumpkin_nbt::{Nbt, compound::NbtCompound};
 
-    use super::component;
+    use super::{ITEM_STACKS, component, mending_repair, read_stack};
+
+    #[test]
+    fn registry_ids_distinguish_items_sharing_a_carrier() -> std::io::Result<()> {
+        let root = std::env::temp_dir().join(format!("mmc-registry-{}", uuid::Uuid::new_v4()));
+        let definition = |name: &str| ItemDefinition {
+            name: name.to_owned(),
+            display_name: name.to_owned(),
+            carrier: &Item::PAPER,
+            components: Vec::new(),
+            client_components: Vec::new(),
+        };
+        let registry = Registry::open(
+            &root.join("registry.dat"),
+            &[],
+            &[
+                definition("registry_test:first"),
+                definition("registry_test:second"),
+            ],
+        )?;
+        registry.install()?;
+        std::fs::remove_dir_all(root)?;
+        let lookup = |name: &str| {
+            // SAFETY: the identifier is borrowed for the synchronous ABI call.
+            unsafe { (ITEM_STACKS.registry_id)(Str::new(name.as_bytes())) }
+        };
+        assert_eq!(lookup("minecraft:paper"), i32::from(Item::PAPER.id));
+        assert_eq!(lookup("minecraft:stone"), i32::from(Item::STONE.id));
+        assert_eq!(lookup("minecraft:air"), i32::from(Item::AIR.id));
+        let first = lookup("registry_test:first");
+        let second = lookup("registry_test:second");
+        assert!(first >= i32::from(Item::VANILLA_COUNT));
+        assert!(second >= i32::from(Item::VANILLA_COUNT));
+        assert_ne!(first, second);
+        for (name, id) in [
+            ("registry_test:first", first),
+            ("registry_test:second", second),
+        ] {
+            let item = Item::from_registry_key(name)
+                .ok_or_else(|| std::io::Error::other("missing registered item"))?;
+            assert_eq!(id, i32::from(item.id));
+            assert_eq!(item.vanilla_view().id, Item::PAPER.id);
+        }
+        assert_eq!(lookup("registry_test:first"), first);
+        assert_eq!(lookup("registry_test:missing"), -1);
+        assert_eq!(lookup("minecraft:missing"), -1);
+        assert_eq!(lookup("minecraft:registry_test:first"), -1);
+        assert_eq!(lookup(""), -1);
+        Ok(())
+    }
 
     unsafe extern "C" fn collect(ctx: *mut std::ffi::c_void, _key: u64, value: Str) {
         // SAFETY: ctx is the Vec the test passed, and value is live until we return.
@@ -595,5 +691,39 @@ mod tests {
             .and_then(|value| value.get_string("types"));
         assert_eq!(types, Some("#minecraft:is_fire"));
         assert!(lookup("minecraft:diamond_sword", "minecraft:damage_resistant").is_none());
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn mending_proposal_preserves_enchantments_and_bounds_repair() {
+        let mut enchantments = NbtCompound::new();
+        enchantments.put_int("minecraft:mending", 1);
+        enchantments.put_int("minecraft:efficiency", 5);
+        let mut components = NbtCompound::new();
+        components.put_int("minecraft:damage", 7);
+        components.put_compound("minecraft:enchantments", enchantments);
+        let mut stack = NbtCompound::new();
+        stack.put_string("id", "minecraft:diamond_pickaxe".into());
+        stack.put_int("count", 1);
+        stack.put_compound("components", components);
+        let bytes = Nbt::from(stack).write_canonical();
+        let mut out = Vec::new();
+        let sink = Sink {
+            ctx: (&raw mut out).cast(),
+            put: collect,
+        };
+        // SAFETY: the stack and output buffer live through the synchronous call.
+        assert_eq!(unsafe { mending_repair(Str::new(&bytes), 3, sink) }, 3);
+        let repaired = read_stack(Str::new(&out)).unwrap();
+        assert_eq!(repaired.get_damage(), 4);
+        assert_eq!(
+            repaired.get_enchantment_level(&pumpkin_data::Enchantment::MENDING),
+            1
+        );
+        assert_eq!(
+            repaired.get_enchantment_level(&pumpkin_data::Enchantment::EFFICIENCY),
+            5
+        );
+        assert_eq!(read_stack(Str::new(&bytes)).unwrap().get_damage(), 7);
     }
 }

@@ -145,7 +145,11 @@ fn register_residue(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             map_color: Some("color_light_blue"),
         },
     )?;
-    c.on_random_tick(reg, &[super::platypus::EGG, RESIDUE], random_tick)
+    c.on_random_tick(
+        reg,
+        &[super::platypus::EGG, super::terrapin::EGG, RESIDUE],
+        random_tick,
+    )
 }
 
 fn residue_props(c: content::Content, state: u32) -> Option<(u8, bool)> {
@@ -198,6 +202,10 @@ fn schedule_decay(world: World<'_>, pos: Pos) {
 
 fn random_tick(world: World<'_>, pos: Pos, state: u32) {
     let Ok(c) = content::require() else { return };
+    if is_block(c, state, super::terrapin::EGG) {
+        super::terrapin::hatch(world, pos, state);
+        return;
+    }
     if !is_block(c, state, RESIDUE) {
         super::platypus::hatch(world, pos, state);
         return;

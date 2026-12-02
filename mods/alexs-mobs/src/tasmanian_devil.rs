@@ -140,7 +140,7 @@ fn prey(id: &str) -> bool {
 
 // shortcut: native Monster class membership is not exposed by the ABI; use
 // vanilla monster IDs until a generic entity classification query is available.
-fn monster(id: &str) -> bool {
+pub(super) fn monster(id: &str) -> bool {
     matches!(
         id,
         "minecraft:blaze"

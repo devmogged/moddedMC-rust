@@ -1139,6 +1139,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         Some(super::spectre::KIND) => super::spectre::tick(world, mob),
         Some(super::snow_leopard::KIND) => super::snow_leopard::tick(world, mob),
         Some(super::tiger::KIND) => super::tiger::tick(world, mob),
+        Some(super::bison::KIND) => super::bison::tick(world, mob),
         Some(super::tusklin::KIND) => super::tusklin::tick(world, mob),
         Some(super::laviathan::KIND) => super::laviathan::tick(world, mob),
         Some(super::froststalker::KIND) => super::froststalker::tick(world, mob),
@@ -1146,6 +1147,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         Some(super::warped_mosco::KIND) => super::warped_mosco::tick(world, mob),
         Some(super::stradpole::KIND) => super::stradpole::tick(world, mob),
         Some(super::platypus::KIND) => super::platypus::tick(world, mob),
+        Some(super::terrapin::KIND) => super::terrapin::tick(world, mob),
         Some(super::cachalot_whale::KIND) => super::cachalot_whale::tick(world, mob),
         Some(super::tasmanian_devil::KIND) => super::tasmanian_devil::tick(world, mob),
         Some(super::straddler::KIND) => super::straddler::tick(world, mob),
@@ -1153,13 +1155,20 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         Some(super::enderiophage::KIND) => super::enderiophage::tick(world, mob),
         Some(super::bald_eagle::KIND) => super::bald_eagle::tick(world, mob),
         Some(super::seagull::KIND) => super::seagull::tick(world, mob),
+        Some(super::toucan::KIND) => super::toucan::tick(world, mob),
+        Some(super::anteater::KIND) => super::anteater::tick(world, mob),
         Some(super::cosmaw::KIND) => super::cosmaw::tick(world, mob),
+        Some(super::cosmic_cod::KIND) => super::cosmic_cod::tick(world, mob),
+        Some(super::flutter::KIND) => super::flutter::tick(world, mob),
+        Some(super::maned_wolf::KIND) => super::maned_wolf::tick(world, mob),
         Some(super::frilled_shark::KIND) => super::frilled_shark::tick(world, mob),
+        Some(super::comb_jelly::KIND) => super::comb_jelly::tick(world, mob),
         Some(super::void_worm::KIND) => super::void_worm::tick(world, mob),
         Some("alexsmobs:crimson_mosquito") => super::warped_mosco::mosquito_tick(world, mob),
         Some(super::guster::KIND) => super::guster::tick(world, mob),
         Some(super::mantis_shrimp::KIND) => super::mantis_shrimp::tick(world, mob),
         Some(super::mungus::KIND) => super::mungus::tick(world, mob),
+        Some(super::bunfungus::KIND) => super::bunfungus::tick(world, mob),
         Some(super::alligator_snapping_turtle::KIND) => {
             super::alligator_snapping_turtle::tick(world, mob)
         }
@@ -1201,8 +1210,10 @@ pub(super) fn lifecycle_travel(
         super::pack2::OCTOPUS => super::mimic_octopus::travel(mob),
         super::snow_leopard::KIND => super::snow_leopard::travel(mob),
         super::tiger::KIND => super::tiger::travel(mob),
+        super::bunfungus::KIND => super::bunfungus::travel(mob),
         super::tusklin::KIND => super::tusklin::travel(world, mob),
         super::tasmanian_devil::KIND => super::tasmanian_devil::travel(mob),
+        super::maned_wolf::KIND => super::maned_wolf::travel(mob),
         ANACONDA
             if mobs
                 .state(mob)

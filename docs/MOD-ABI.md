@@ -125,6 +125,7 @@ The Rust SDK checks the host's size before reading `get_interface` and checks th
 | --- | --- | --- |
 | `moddedmc:world` | `dimension(index)` | Static dimension name, or empty past the end. |
 | | `command_dimension(source)` | Static dimension name for the current command source. Empty when the source has no world. |
+| `moddedmc:loaded_worlds` | `with_world(dimension, ctx, visit)` | Resolve a uniquely matched loaded dimension by canonical ID and visit its borrowed content world inline. |
 | `moddedmc:chunks` | `is_generated(dimension, x, z, ctx, completed)` | Check whether a chunk is loaded or saved. The callback receives the result. |
 | | `ensure_generated(dimension, x, z, ctx, completed)` | Skip an existing chunk, otherwise load or generate it. The callback receives true after the operation returns, or false if interrupted. |
 | `moddedmc:commands` | `add(reg, name, description, op_level, nodes, count)` | Stage a root and its children during registration. The 1 to 128 child nodes name an earlier parent or the root. Nodes are literals, bounded integers or (with the appended extension) quotable strings and single/multiple entity/player selectors. Executable nodes pass a tag to `ModApi::command`. The permission is `<mod id>:command.<name>`, with a default operator level from 0 to 4. |
@@ -161,6 +162,19 @@ The Rust SDK checks the host's size before reading `get_interface` and checks th
 Chunk requests take chunk coordinates and return immediately. A false return means the request was rejected with no callback. For an accepted request the host returns the opaque context exactly once, possibly before submission returns, on a server runtime thread. Keep callbacks short. Chunky uses a coordinator thread per active dimension to plan work, receive callbacks, log progress and save task files. The server stops accepting chunk requests on shutdown and drains accepted work before it saves worlds.
 
 The Rust wrappers live in `world`, `chunks`, `commands` and `lifecycle`. Logging and the mod data folder still use the ABI 1 base table. [Chunky](../mods/chunky) keeps its `port-chunky` id so existing task files migrate from `plugins/port-chunky` to `config/port-chunky`.
+
+`moddedmc:loaded_worlds` v1 takes an exact, namespaced dimension ID such as `minecraft:the_nether`.
+It returns true after calling `visit(ctx, world)` once on the calling thread. An invalid ID, a
+missing or ambiguous dimension, or a level that has stopped accepting work returns false without
+calling the visitor. The lookup only reads the server's loaded-world list and does not load or
+generate chunks. Availability is checked at lookup. The world object stays alive until the visitor
+returns, and chunk availability can change independently. Use loaded-only world operations when the
+visit must avoid loading chunks.
+
+In Rust, require `content::loaded_worlds::require()` in `Mod::start` and use
+`LoadedWorlds::with_world(id, |world| ...)`. It returns the visitor's result as `Some` and
+returns `None` if the visitor was skipped or panicked. Keep owned results such as a copied block
+state or the dimension ID.
 
 ## Packaging
 
@@ -353,7 +367,8 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 | `moddedmc:block_displays` v1 | `spawn(world, state, display)`, `update`, `set_state`, `remove` | Block displays that are never saved, for blocks that aren't in the world (a moving contraption). The display gives the position, the model translation, a left rotation quaternion, per-axis scale, the transformation blend in ticks (`interpolation_duration`, restarted on each update), the position interpolation (`teleport_duration`) and a brightness override. Content states use their baked model on stock clients. When a placed block hides its carrier under a static display, the host can assign a separate baked carrier for the moving display. |
 | `moddedmc:block_displays` v1 extension | `enable_use(world, id)`, `next_click(world, id)` | Enable bounded transient use events for a live display. Each event contains a server-calculated ray clipped by world blocks, entities and the player's block reach, plus the player's position at the time of use. The owning mod must check the hit against its current local geometry before changing state. A display's queue is removed with the display. The SDK checks the appended fields on older hosts. |
 | `moddedmc:item_stacks` v1 | `entity_stack`, `set_entity_stack` | Read an item entity's stack, or replace it; an empty stack discards the entity. Stacks are vanilla saved `ItemStack` NBT (`id`, `count`, `components`) as Java named-root binary, at most 64 KiB, so mods can keep them in their own block entity data. |
-| `moddedmc:item_inspection` v1 | `food`, `hunger`, `tool`, `potion_effects` | Read-only native predicates for automation. Food uses the effective food component, hunger reads a live player's food points and saturation, tool reports raw destroy speed and correct-for-drops against a validated runtime block state, and potion effects enumerate effective base and custom effects in native order (unscaled duration and amplifier). Invalid inputs or absent components return false; a valid potion with no effects yields an empty list. No stack debit, application, mining progress, or transaction is performed. |
+| | `registry_id(item)` | Appended: resolve a canonical namespaced saved item identifier to its numeric ID in the live registry (vanilla or native custom item, never its carrier). Returns -1 for unknown or unavailable identifiers; zero is valid. The SDK returns `Option<u32>`; require `StacksExtension::RegistryId` at startup. Query after content registration; IDs are for the active registry, not portable across worlds. |
+| `moddedmc:item_inspection` v1 | `food`, `hunger`, `tool`, `potion_effects`; appended `mending_repair` | Read-only native predicates for automation. Food uses the effective food component, hunger reads a live player's food points and saturation, tool reports raw destroy speed and correct-for-drops against a validated runtime block state, and potion effects enumerate effective base and custom effects in native order (unscaled duration and amplifier). Invalid inputs or absent components return false; a valid potion with no effects yields an empty list. The size-gated Mending proposal accepts 1–1024 durability units and returns the actual durability restored plus a canonical saved replacement for a damageable item with native Mending, or zero on failure. The caller must commit the repair cost and exact original item together. No live stack debit, application, mining progress, player mend event, or transaction is performed. |
 | | `fuel(stack, remainder)` | Regular furnace burn time from the stack's effective cooking fuel component. Returns zero for a non-fuel or invalid stack. The sink gets the crafting remainder as saved stack NBT when present. Require the appended entry with `StacksExtension::Fuel`. |
 | | `has_maxed_enchantment(stack)` | Whether an applied enchantment meets or exceeds its defined maximum. The SDK returns false on older hosts without this appended entry. |
 | | `match_components(a, b, components, damage)`, `in_tag(stack, tag)` | Append-only stack queries for effective component-map equality (ignoring damage values unless explicitly requested), independent of item identity, and current item tag membership including datapack additions. Return -1 for invalid stacks; SDK returns `Option<bool>`. Require `StacksExtension::Match`. |
