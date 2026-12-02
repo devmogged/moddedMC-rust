@@ -1703,6 +1703,36 @@ pub(crate) fn sleep_blocked(mob: Entity<'_>) -> bool {
     Saved::load(mob).phase_two || clip(mob).is_some()
 }
 
+fn ground_animation(phase_two: bool, moving: bool, running: bool) -> &'static str {
+    match (phase_two, moving, running) {
+        (true, true, true) => "run2",
+        (true, true, false) => "walk2",
+        (true, false, _) => "idle2",
+        (false, true, true) => "run",
+        (false, true, false) => "walk",
+        (false, false, _) => "idle",
+    }
+}
+
+pub(crate) fn ground_clip(mob: Entity<'_>, view: EntityView) -> &'static str {
+    let s = snapshot(mob);
+    let moving = view.motion[0].hypot(view.motion[2]) > 0.035;
+    let running = s.accelerate || MOB_AI.get().is_some_and(|ai| ai.target(mob).is_some());
+    ground_animation(Saved::load(mob).phase_two, moving, running)
+}
+
+#[test]
+fn phase_changes_ground_movement_animation_immediately() {
+    for (moving, running, phase_one, phase_two) in [
+        (false, false, "idle", "idle2"),
+        (true, false, "walk", "walk2"),
+        (true, true, "run", "run2"),
+    ] {
+        assert_eq!(ground_animation(false, moving, running), phase_one);
+        assert_eq!(ground_animation(true, moving, running), phase_two);
+    }
+}
+
 pub(crate) fn ambient_blocks(mob: Entity<'_>) -> (bool, bool) {
     snapshot(mob).ambient_blocks(tick_count(), crate::wild::active(mob))
 }

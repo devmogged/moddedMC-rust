@@ -1140,8 +1140,13 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         .or_else(|| swarm::clip(mob.id(), moddedmc_api::tick_count()))
         .or_else(|| crate::rider_flight::visual_clip(mob.id(), moddedmc_api::tick_count()))
         .or_else(|| {
-            (name == "varasuchus" && wet)
-                .then(|| crate::combat_varasuchus::swimming_clip(mob, view))
+            (name == "varasuchus").then(|| {
+                if wet {
+                    crate::combat_varasuchus::swimming_clip(mob, view)
+                } else {
+                    crate::combat_varasuchus::ground_clip(mob, view)
+                }
+            })
         })
         .unwrap_or_else(|| species.clip(view, wet));
     let clip = if name == crate::ivy::SPECIES && crate::dance::tick(world, mob, name) {
