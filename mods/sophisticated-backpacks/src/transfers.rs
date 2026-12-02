@@ -166,7 +166,7 @@ fn commit(
     player: Entity<'_>,
     host: &Host,
     key: Key,
-    before: &[u8],
+    before: Option<&[u8]>,
     store: &Store,
     snapshot: &InventorySnapshot,
     replacement: &[Vec<u8>],
@@ -193,7 +193,7 @@ fn commit(
         player,
         ArchiveEdit {
             key,
-            expected: Some(before),
+            expected: before,
             replacement: &bytes,
             slots: &slots,
             selected: Some(snapshot.selected),
@@ -205,6 +205,96 @@ fn commit(
             item,
         },
     ))
+}
+
+fn held_slot(snapshot: &InventorySnapshot, raw: &[u8]) -> Option<u32> {
+    let mut matches = [u32::from(snapshot.selected), 40]
+        .into_iter()
+        .filter(|&slot| {
+            snapshot
+                .slots
+                .get(slot as usize)
+                .is_some_and(|stack| same_stack(&Some(stack.clone()), &Some(raw.to_vec())))
+        });
+    let slot = matches.next()?;
+    matches.next().is_none().then_some(slot)
+}
+
+fn plan_initialization(
+    store: &mut Store,
+    snapshot: &InventorySnapshot,
+    slot: u32,
+    raw: &[u8],
+    tier: u8,
+) -> Option<(u64, Vec<Vec<u8>>)> {
+    let current = snapshot.slots.get(slot as usize)?;
+    if snapshot.slots.len() != 41
+        || carrier(current) != Some((tier, Identity::Fresh))
+        || !same_stack(&Some(current.clone()), &Some(raw.to_vec()))
+    {
+        return None;
+    }
+    let id = store.next_id()?;
+    let replacement = with_new_identity(current, id)?;
+    let mut slots = snapshot.slots.clone();
+    slots[slot as usize] = replacement;
+    if store.reserve(tier)? != id {
+        return None;
+    }
+    Some((id, slots))
+}
+
+fn initialize(
+    world: World<'_>,
+    player: Entity<'_>,
+    raw: &[u8],
+    tier: u8,
+    slot: impl FnOnce(&InventorySnapshot) -> Option<u32>,
+) -> Option<u64> {
+    let _lock = STORE_LOCK.try_lock().ok()?;
+    let host = HOST.get()?;
+    let key = *KEY.get()?;
+    let before = host.transfers.read(world, key)?;
+    let mut store = match before.as_deref() {
+        Some(bytes) => Store::decode(bytes)?,
+        None => Store::default(),
+    };
+    let snapshot = host.transfers.snapshot(player)?;
+    let (id, slots) = plan_initialization(&mut store, &snapshot, slot(&snapshot)?, raw, tier)?;
+    commit(
+        world,
+        player,
+        host,
+        key,
+        before.as_deref(),
+        &store,
+        &snapshot,
+        &slots,
+        None,
+        None,
+    )?
+    .then_some(id)
+}
+
+pub(super) fn initialize_held(
+    world: World<'_>,
+    player: Entity<'_>,
+    raw: &[u8],
+    tier: u8,
+) -> Option<u64> {
+    initialize(world, player, raw, tier, |snapshot| {
+        held_slot(snapshot, raw)
+    })
+}
+
+pub(super) fn initialize_slot(
+    world: World<'_>,
+    player: Entity<'_>,
+    slot: u32,
+    raw: &[u8],
+    tier: u8,
+) -> Option<u64> {
+    initialize(world, player, raw, tier, |_| Some(slot))
 }
 
 pub(super) fn pickup(world: World<'_>, player: Entity<'_>, entity: Entity<'_>, raw: &[u8]) -> bool {
@@ -256,7 +346,7 @@ fn pickup_inner(
         player,
         host,
         key,
-        &before,
+        Some(&before),
         &store,
         &snapshot,
         &snapshot.slots,
@@ -399,7 +489,7 @@ fn pick_inner(world: World<'_>, player: Entity<'_>, raw: &[u8]) -> Option<bool> 
             player,
             host,
             key,
-            &before,
+            Some(&before),
             &store,
             &snapshot,
             &slots,
@@ -535,7 +625,16 @@ fn refill(world: World<'_>, player: Entity<'_>) -> Option<bool> {
         return Some(false);
     }
     commit(
-        world, player, host, key, &before, &store, &snapshot, &slots, None, None,
+        world,
+        player,
+        host,
+        key,
+        Some(&before),
+        &store,
+        &snapshot,
+        &slots,
+        None,
+        None,
     )
 }
 
@@ -549,6 +648,30 @@ pub(super) fn tick(world: World<'_>, host: &Host) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn initialization_reserves_only_for_the_exact_fresh_carrier() {
+        let raw = marker("sophisticatedbackpacks:backpack").unwrap();
+        let mut snapshot = InventorySnapshot {
+            slots: vec![Vec::new(); 41],
+            selected: 2,
+            cursor: Vec::new(),
+        };
+        snapshot.slots[2] = raw.clone();
+        snapshot.slots[40] = raw.clone();
+        assert_eq!(held_slot(&snapshot, &raw), None);
+        snapshot.slots[40].clear();
+        assert_eq!(held_slot(&snapshot, &raw), Some(2));
+        let mut store = Store::default();
+        assert!(plan_initialization(&mut store, &snapshot, 40, &raw, 0).is_none());
+        assert!(store.bags.is_empty());
+        let (id, slots) = plan_initialization(&mut store, &snapshot, 2, &raw, 0).unwrap();
+        assert_eq!(single_bag(&slots[2]), Some((id, 0)));
+        assert!(store.bags.contains_key(&id));
+        assert_eq!(snapshot.slots[2], raw);
+        snapshot.slots = slots;
+        assert!(plan_initialization(&mut store, &snapshot, 2, &raw, 0).is_none());
+        assert_eq!(store.bags.len(), 1);
+    }
     struct Exact;
     impl filters::Native for Exact {
         fn components(&self, a: &[u8], b: &[u8], _: bool, _: bool) -> Option<bool> {
