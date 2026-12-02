@@ -1157,6 +1157,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         Some(super::anteater::KIND) => super::anteater::tick(world, mob),
         Some(super::cosmaw::KIND) => super::cosmaw::tick(world, mob),
         Some(super::frilled_shark::KIND) => super::frilled_shark::tick(world, mob),
+        Some(super::comb_jelly::KIND) => super::comb_jelly::tick(world, mob),
         Some(super::void_worm::KIND) => super::void_worm::tick(world, mob),
         Some("alexsmobs:crimson_mosquito") => super::warped_mosco::mosquito_tick(world, mob),
         Some(super::guster::KIND) => super::guster::tick(world, mob),
