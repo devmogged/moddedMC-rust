@@ -5,6 +5,7 @@ use moddedmc_api::{
     content::{self, World, WorldExtension},
     effects,
     entities::{self, Entity, EntityChange},
+    interaction::{self, UseMob, UseResult},
     mob_ai::{self, native_goal_kind},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
     stacks,
@@ -27,6 +28,11 @@ struct State {
     charge: u8,
     cooldown: u8,
     last_attacker: Option<(i32, i32)>,
+    echo_target: Option<i32>,
+    received_echo: bool,
+    echo_timer: u32,
+    reward_player: Option<[u8; 16]>,
+    rewarded: bool,
 }
 
 impl Default for State {
@@ -42,11 +48,36 @@ impl Default for State {
             charge: 0,
             cooldown: 0,
             last_attacker: None,
+            echo_target: None,
+            received_echo: false,
+            echo_timer: 0,
+            reward_player: None,
+            rewarded: false,
         }
     }
 }
 
 impl State {
+    fn track_target(&mut self, target: Option<i32>) {
+        if self.echo_target != target {
+            self.echo_target = target;
+            self.received_echo = false;
+        }
+    }
+
+    fn load(m: mobs::Mobs, e: Entity<'_>) -> Self {
+        m.state(e)
+            .as_deref()
+            .and_then(|b| serde_json::from_slice(b).ok())
+            .unwrap_or_default()
+    }
+
+    fn save(&self, m: mobs::Mobs, e: Entity<'_>) {
+        if let Ok(bytes) = serde_json::to_vec(self) {
+            m.set_state(e, &bytes);
+        }
+    }
+
     fn update_air(&mut self, wet: bool) {
         if wet {
             self.air -= 1;
@@ -60,7 +91,7 @@ impl State {
     }
 }
 
-fn pos(at: [f64; 3]) -> Pos {
+pub(super) fn pos(at: [f64; 3]) -> Pos {
     Pos {
         x: at[0].floor() as i32,
         y: at[1].floor() as i32,
@@ -72,7 +103,7 @@ fn center(p: Pos) -> [f64; 3] {
     [p.x as f64 + 0.5, p.y as f64 + 0.5, p.z as f64 + 0.5]
 }
 
-fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
+pub(super) fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(x, y)| (x - y).powi(2)).sum()
 }
 
@@ -175,24 +206,48 @@ fn prey(kind: &str) -> bool {
     )
 }
 
-fn direction(from: [f64; 3], to: [f64; 3]) -> [f64; 3] {
+pub(super) fn direction(from: [f64; 3], to: [f64; 3]) -> [f64; 3] {
     let length = distance(from, to).sqrt().max(0.001);
     std::array::from_fn(|i| (to[i] - from[i]) / length)
 }
 
-fn drop_tooth(world: World<'_>, at: [f64; 3]) {
+fn drop_item(world: World<'_>, at: [f64; 3], item: &str, count: i32) -> bool {
     use fastnbt::Value;
     let stack: super::MobNbt = [
-        (
-            "id".into(),
-            Value::String("alexsmobs:cachalot_whale_tooth".into()),
-        ),
-        ("count".into(), Value::Int(1)),
+        ("id".into(), Value::String(item.into())),
+        ("count".into(), Value::Int(count)),
     ]
     .into_iter()
     .collect();
     if let (Ok(s), Ok(bytes)) = (stacks::require(), fastnbt::to_bytes(&stack)) {
-        s.spawn(world, at, [0., 0.04, 0.], &bytes);
+        return s.spawn(world, at, [0., 0.04, 0.], &bytes).is_some();
+    }
+    false
+}
+
+// shortcut: the host has a single body, not a multipart animated whale head.
+pub(super) fn mouth(e: Entity<'_>) -> Option<[f64; 3]> {
+    let v = e.view()?;
+    let baby = mobs::require().ok()?.age(e).is_some_and(|a| a < 0);
+    let scale = if baby { 0.5 } else { 1. };
+    let yaw = f64::from(v.body_yaw).to_radians();
+    Some([
+        v.position[0] - yaw.sin() * 4.5 * scale,
+        v.position[1] + 2. * scale,
+        v.position[2] + yaw.cos() * 4.5 * scale,
+    ])
+}
+
+pub(super) fn receive_echo(e: Entity<'_>, target: i32) {
+    if let (Ok(m), Ok(ai)) = (mobs::require(), mob_ai::require())
+        && m.kind(e) == Some(KIND)
+        && ai.target(e) == Some(target)
+    {
+        let mut s = State::load(m, e);
+        if s.echo_target == Some(target) {
+            s.received_echo = true;
+            s.save(m, e);
+        }
     }
 }
 
@@ -277,8 +332,21 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
     }
     if v.on_ground && !wet {
         s.beached = true;
-    } else if eyes_wet {
+    } else if eyes_wet && s.beached {
         s.beached = false;
+        if !s.rewarded
+            && let Some((id, _)) = nearest(world, e, 50., |other| {
+                other.type_id() == "minecraft:player"
+                    && m.game_mode(other) != Some(3)
+                    && !m.health(other).is_some_and(|(h, _)| h <= 0.)
+            })
+            && ai
+                .last_hurt_by(e)
+                .is_none_or(|(attacker, _)| attacker != id)
+            && let Ok(es) = entities::require()
+        {
+            s.reward_player = es.with_entity(world, id, |p| m.uuid(p)).flatten();
+        }
     }
     let attacker = ai.last_hurt_by(e);
     if attacker.is_some() && attacker != s.last_attacker {
@@ -319,6 +387,7 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
         && world.day_time().is_some_and(|t| sleeping_time(t.ticks));
     if !s.sleeping
         && !s.beached
+        && s.reward_player.is_none()
         && ai.target(e).is_none()
         && random(30) == 0
         && let Some((id, _)) = nearest(world, e, 32., |other| {
@@ -327,6 +396,18 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
     {
         ai.set_target(world, e, Some(id));
     }
+    s.track_target(ai.target(e));
+    let reward = s.reward_player.and_then(|uuid| {
+        let id = m.by_uuid(world, &uuid)?;
+        entities::require()
+            .ok()?
+            .with_entity(world, id, |p| {
+                (p.type_id() == "minecraft:player" && m.game_mode(p) != Some(3))
+                    .then(|| p.view().map(|v| v.position))
+                    .flatten()
+            })
+            .flatten()
+    });
     s.cooldown = s.cooldown.saturating_sub(1);
     m.set_no_gravity(e, wet);
     let mut motion = v.motion;
@@ -354,13 +435,51 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
         } else if (surface(world, p).y as f64 - v.position[1]) < if baby { 7. } else { 12. } {
             motion[1] -= 0.06;
         }
+    } else if wet && let Some(at) = reward {
+        ai.look_at(e, at);
+        ai.walk_to(e, at, 0.5);
+        if distance(v.position, at) < 100.
+            && drop_item(
+                world,
+                mouth(e).unwrap_or(v.position),
+                "alexsmobs:ambergris",
+                2 + random(2) as i32,
+            )
+        {
+            s.rewarded = true;
+            s.reward_player = None;
+        }
     } else if let Some(id) = ai.target(e)
         && let Some((at, player)) = attack_target(world, e, id)
     {
         ai.look_at(e, at);
-        if s.cooldown == 0 {
-            // shortcut: no returning echolocation projectile or multipart head hitbox yet.
-            // The core charge uses the registered body and the original charge timing.
+        let wait = !player
+            && water(world, pos(at))
+            && attacker.is_none_or(|(source, _)| source != id)
+            && !s.received_echo;
+        if wait {
+            s.charge = 0;
+            ai.stop(e);
+            motion = motion.map(|v| v * 0.25);
+            if s.echo_timer.is_multiple_of(10) {
+                let from = mouth(e).unwrap_or(v.position);
+                super::cachalot_echo::whale_echo(world, e, id, from, at);
+                if s.echo_timer.is_multiple_of(40)
+                    && let Ok(fx) = effects::require()
+                {
+                    fx.play_sound(
+                        world,
+                        from,
+                        "alexsmobs:cachalot_whale_click",
+                        effects::SOUND_NEUTRAL,
+                        1.,
+                        1.,
+                    );
+                }
+            }
+            s.echo_timer = s.echo_timer.wrapping_add(1);
+        } else if s.cooldown == 0 {
+            // shortcut: the registered body substitutes for the multipart head hitbox.
             s.charge = s.charge.saturating_add(1).min(10);
             if wet && water(world, pos(at)) && distance(v.position, at) >= 4. {
                 let dir = direction(v.position, at);
@@ -372,7 +491,12 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
                 s.cooldown = if player { 30 } else { 100 };
                 s.charge = 0;
                 if random(10) == 0 {
-                    drop_tooth(world, v.position);
+                    drop_item(
+                        world,
+                        mouth(e).unwrap_or(v.position),
+                        "alexsmobs:cachalot_whale_tooth",
+                        1,
+                    );
                 }
             }
         } else {
@@ -421,7 +545,7 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
     }
 }
 
-fn water(world: World<'_>, p: Pos) -> bool {
+pub(super) fn water(world: World<'_>, p: Pos) -> bool {
     matches!(
         world.fluid_id(p).as_deref(),
         Some("minecraft:water" | "minecraft:flowing_water")
@@ -446,7 +570,47 @@ fn death(_: World<'_>, e: Entity<'_>) {
     }
 }
 
+pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
+    let (Some(mob), Some(player), Ok(m)) = (click.mob, click.player, mobs::require()) else {
+        return UseResult::Pass;
+    };
+    let Some(item) = click.stack.read().as_deref().and_then(super::items::item) else {
+        return UseResult::Pass;
+    };
+    // EntityCachalotWhale inherits Animal's wheat food predicate.
+    if item == "minecraft:wheat" {
+        if m.feed_breeding(mob, player, &mut click.stack) {
+            UseResult::Success
+        } else {
+            UseResult::Fail
+        }
+    } else {
+        UseResult::Pass
+    }
+}
+
+fn bred(_: World<'_>, parent: Entity<'_>, _: Entity<'_>, child: Entity<'_>) {
+    if let Ok(m) = mobs::require() {
+        let s = State {
+            albino: State::load(m, parent).albino,
+            ..Default::default()
+        };
+        if s.albino
+            && let Ok(h) = mobs::require_health()
+        {
+            h.set_attribute(child, "minecraft:max_health", 230.);
+            h.set_attribute(child, "minecraft:attack_damage", 45.);
+            h.set(child, 230.);
+            m.make_persistent(child);
+        }
+        s.save(m, child);
+    }
+}
+
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    super::cachalot_echo::require()?;
+    mobs::require()?.require_extension(mobs::MobsExtension::LogicalBreeding)?;
+    mobs::require()?.require_extension(mobs::MobsExtension::OffspringInitialization)?;
     mobs::require_loot()?.require_select_default()?;
     effects::require()?.require_mob_sounds()?;
     content::require()?.require_extension(WorldExtension::Surface)?;
@@ -456,6 +620,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
 }
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    super::cachalot_echo::register(reg)?;
     let missing = |_| RegistrationError::InvalidDefinition;
     let m = mobs::require().map_err(missing)?;
     m.add_mob(
@@ -493,6 +658,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     mob_ai::require()
         .map_err(missing)?
         .replace_goals(reg, KIND)?;
+    m.add_breeding_goal(reg, KIND, 2, 1.)?;
+    m.on_bred(reg, KIND, bred)?;
+    interaction::require()
+        .map_err(missing)?
+        .on_use_mob(reg, KIND, super::pack2::use_mob)?;
     mob_ai::require()
         .map_err(missing)?
         .on_hurt(reg, KIND, super::hurt_veto)?;
@@ -553,5 +723,19 @@ mod tests {
     fn charge_direction_is_normalized() {
         assert_eq!(direction([0.; 3], [3., 4., 0.]), [0.6, 0.8, 0.]);
         assert_eq!(direction([0.; 3], [0.; 3]), [0.; 3]);
+    }
+
+    #[test]
+    fn changing_target_requires_another_echo() {
+        let mut s = State::default();
+        s.track_target(Some(42));
+        s.received_echo = true;
+        s.track_target(Some(42));
+        assert!(s.received_echo);
+        s.track_target(Some(43));
+        assert!(!s.received_echo);
+        s.received_echo = true;
+        s.track_target(None);
+        assert!(!s.received_echo);
     }
 }
