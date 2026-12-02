@@ -353,12 +353,11 @@ pub fn drop_upgrades(api: Runtime, ctx: &PlayerWillDestroy<'_>) {
             .stacks
             .spawn(ctx.world, center(ctx.position), [0.0, 0.05, 0.0], &item.raw)
             .is_none()
-        {
-            if !settings::update::<Constructor>(ctx.world, ctx.position, |state| {
+            && !settings::update::<Constructor>(ctx.world, ctx.position, |state| {
                 state.install_item(&item)
-            }) {
-                moddedmc_api::error("refinedstorage: Constructor upgrade drop and recovery failed");
-            }
+            })
+        {
+            moddedmc_api::error("refinedstorage: Constructor upgrade drop and recovery failed");
         }
     }
 }
