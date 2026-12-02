@@ -147,7 +147,12 @@ fn register_residue(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     )?;
     c.on_random_tick(
         reg,
-        &[super::platypus::EGG, super::terrapin::EGG, RESIDUE],
+        &[
+            super::platypus::EGG,
+            super::terrapin::EGG,
+            super::caiman::EGG,
+            RESIDUE,
+        ],
         random_tick,
     )
 }
@@ -202,6 +207,10 @@ fn schedule_decay(world: World<'_>, pos: Pos) {
 
 fn random_tick(world: World<'_>, pos: Pos, state: u32) {
     let Ok(c) = content::require() else { return };
+    if is_block(c, state, super::caiman::EGG) {
+        super::caiman::hatch(world, pos, state);
+        return;
+    }
     if is_block(c, state, super::terrapin::EGG) {
         super::terrapin::hatch(world, pos, state);
         return;
