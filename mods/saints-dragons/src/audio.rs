@@ -352,6 +352,7 @@ fn moving_duration(sound: &str) -> Option<u32> {
         ("raevyx", "landed") => 72,
         ("ignivorus", "takeoff") => 69,
         ("ignivorus", "landed") => 42,
+        ("ignivorus", "phase2_landed") => 40,
         ("ignivorus", "bite") => 60,
         ("ignivorus", "body_slam") => 53,
         ("ignivorus", "level1_charge") => 54,
@@ -373,6 +374,9 @@ fn moving_duration(sound: &str) -> Option<u32> {
         ("raevyx", "lightning_beam_stop") => 50,
         ("raevyx", "ground_rend") => 100,
         ("raevyx", "horngore") => 19,
+        ("raevyx", "roar") => 112,
+        ("raevyx", "summon_storm") => 140,
+        ("raevyx", "summon_storm_air") => 115,
         ("volitans", "breath_start") => 20,
         ("volitans", "bite") => 30,
         ("volitans", "claws") => 26,
@@ -680,7 +684,11 @@ pub fn tick_clip(
         if let Some((volume, pitch)) = params
             && !juvenile
         {
-            let suffix = if landed { "landed" } else { "takeoff" };
+            let suffix = if landed {
+                landing_cue(name == "ignivorus" && crate::combat_ignivorus::phase_two(mob))
+            } else {
+                "takeoff"
+            };
             moving(
                 world,
                 mob,
@@ -690,6 +698,22 @@ pub fn tick_clip(
             );
         }
     }
+}
+
+fn landing_cue(phase_two: bool) -> &'static str {
+    if phase_two { "phase2_landed" } else { "landed" }
+}
+
+#[test]
+fn ignivorus_phase_two_landing_sound() {
+    assert_eq!(
+        moving_duration(&format!("saintsdragons:ignivorus_{}", landing_cue(true))),
+        Some(40)
+    );
+    assert_eq!(
+        moving_duration(&format!("saintsdragons:ignivorus_{}", landing_cue(false))),
+        Some(42)
+    );
 }
 
 fn volitans_pauses_vocal(clip: &str) -> bool {
@@ -766,6 +790,15 @@ mod tests {
             Some(161)
         );
         assert_eq!(moving_duration("saintsdragons:raevyx_grumble_2"), Some(72));
+        assert_eq!(moving_duration("saintsdragons:raevyx_roar"), Some(112));
+        assert_eq!(
+            moving_duration("saintsdragons:raevyx_summon_storm"),
+            Some(140)
+        );
+        assert_eq!(
+            moving_duration("saintsdragons:raevyx_summon_storm_air"),
+            Some(115)
+        );
         assert_eq!(
             moving_duration("saintsdragons:cindervane_magma_volley"),
             Some(66)
