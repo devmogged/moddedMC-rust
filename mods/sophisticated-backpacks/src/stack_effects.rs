@@ -104,9 +104,8 @@ fn contents_fit(raw: &[u8], rows: u64, base: u32) -> bool {
         match tank::field(raw, "sophisticatedbackpacks:tank") {
             None => return false,
             Some(Some(_)) => {
-                return tank::Tank::decode(raw).is_some_and(|state| {
-                    u128::from(state.amount) * 64 <= u128::from(rows * 4_000) * u128::from(base)
-                });
+                return tank::Tank::decode(raw)
+                    .is_some_and(|state| tank::fits(rows, base, state.amount));
             }
             Some(None) => {}
         }
