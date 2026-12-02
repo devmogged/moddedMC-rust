@@ -127,6 +127,10 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 - Craft four thatch from four wheat and reverse them, craft slabs and stairs, place and merge slabs and recover two, waterlog upside-down stairs and restart. Compare the release textures, UV orientation, grass sound, yellow map color, hardness and hoe mining. Compare landing damage on a full block (default 0.5 multiplier) versus its slab and stair variants when #396 is implemented; check tool-tag isolation (#317). Bot verified recipes, conservation, survival placement, drops, waterlogging, fire, lava ignition controls, full-block composting versus rejected shapes and restart. Check flame rendering, composter UI and actual client appearance/sound.
 
+## Quark permafrost (issue #270; pending manual execution)
+
+- Compare raw permafrost, bricks and both slab/stair/wall families against Quark 4.1-489. Craft four bricks from four raw blocks, six slabs from three raw blocks, stairs and walls; use the stonecutter and compare every recipe. Place and merge slabs, waterlog top stairs, connect walls to vanilla walls and solid blocks, mine with wooden pickaxes and bare hands, and compare light-blue map color, models, stone sound, hardness 1.5 and resistance 10. Restart and repeat. Headless scenario verifies representative crafting, loot, placement, tags, connections and persistence. Natural frozen-peaks generation is not implemented (#302); vertical slabs need #293.
+
 ## Create logistics (issue #70; pending)
 
 - Place each package style on a floor, wall and underside. Check the release
