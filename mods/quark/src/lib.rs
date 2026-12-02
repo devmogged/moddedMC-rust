@@ -473,6 +473,56 @@ fn register_pillar(
     configure_block(content, physics, registry, &id, spec)
 }
 
+/// Native pane shapes share the host's connection and waterlogging machinery.
+/// Use a display model so these panes do not occupy dedicated Create carriers.
+fn register_pane(
+    content: Content,
+    physics: BlockPhysics,
+    registry: &mut Registry<'_>,
+    path: &str,
+    display_name: &str,
+    spec: &BlockSpec,
+) -> Result<(), RegistrationError> {
+    let id = format!("quark:{path}");
+    let post = format!("quark:block/{path}_post");
+    let item_model = format!("quark:item/{path}");
+    let variants: [(String, String); 32] = std::array::from_fn(|index| {
+        let flag = |bit: usize| index & (1 << bit) != 0;
+        let properties = format!(
+            "east={},north={},south={},waterlogged={},west={}",
+            flag(1),
+            flag(0),
+            flag(2),
+            flag(4),
+            flag(3)
+        );
+        let physical = format!("minecraft:glass_pane[{properties}]");
+        (properties, physical)
+    });
+    let states = variants.each_ref().map(|(properties, physical)| State {
+        properties,
+        physical,
+        model: "",
+        rotating_model: &post,
+        x: 0,
+        y: 0,
+        orientation: IDENTITY,
+        shape: &[],
+    });
+    content.add_block(
+        registry,
+        &Block {
+            id: &id,
+            display_name,
+            entity: "",
+            item_model: &item_model,
+            states: &states,
+        },
+        None,
+    )?;
+    configure_block(content, physics, registry, &id, spec)
+}
+
 fn configure_block(
     content: Content,
     physics: BlockPhysics,
