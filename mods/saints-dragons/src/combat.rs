@@ -319,7 +319,7 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
 fn rejects_dying_damage(kind: Option<&str>, flags: u32) -> bool {
     matches!(
         kind,
-        Some("saintsdragons:ignivorus" | crate::wild::VARASUCHUS)
+        Some("saintsdragons:ignivorus" | crate::wild::VARASUCHUS | crate::CINDERVANE)
     ) && flags & ENTITY_ALIVE == 0
 }
 
@@ -332,6 +332,12 @@ fn varasuchus_rejects_damage_while_dying() {
     ));
     assert!(rejects_dying_damage(Some("saintsdragons:ignivorus"), 0));
     assert!(!rejects_dying_damage(Some("saintsdragons:nulljaw"), 0));
+}
+
+#[test]
+fn cindervane_rejects_damage_while_dying() {
+    assert!(rejects_dying_damage(Some(crate::CINDERVANE), 0));
+    assert!(!rejects_dying_damage(Some(crate::CINDERVANE), ENTITY_ALIVE));
 }
 
 /// Projectile evidence precedes native invulnerability and cooldown checks.
