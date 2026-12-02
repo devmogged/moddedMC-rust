@@ -215,6 +215,10 @@ const INVISIBILITY: &str = "minecraft:invisibility";
 const CLOAK_DURATION: i32 = 6000;
 const TELEPORT_COOLDOWN: u64 = 40;
 
+fn cloak_duration(configured: f64) -> i32 {
+    configured.round().clamp(1.0, 72000.0) as i32
+}
+
 #[derive(Deserialize, Serialize)]
 struct Cloak {
     remaining: i32,
@@ -222,9 +226,9 @@ struct Cloak {
 }
 
 impl Cloak {
-    fn new(uuid: [u8; 16]) -> Self {
+    fn new(uuid: [u8; 16], duration: i32) -> Self {
         Self {
-            remaining: CLOAK_DURATION,
+            remaining: duration,
             rider: fastnbt::IntArray::new(
                 uuid.as_chunks::<4>()
                     .0
@@ -338,17 +342,22 @@ fn controlling_owner(mob: Entity<'_>, player: Entity<'_>) -> bool {
             .is_some_and(|m| m.passengers(mob).first() == Some(&player.id()))
 }
 
-/// Nulljaw.toggleCloak: secondary press toggles five minutes of invisibility.
+/// Nulljaw.toggleCloak: secondary press toggles configured invisibility.
 fn toggle_cloak(world: World<'_>, mob: Entity<'_>, player: Entity<'_>) {
+    let duration = cloak_duration(crate::dragon_config::extra(
+        "nulljaw",
+        "invisibility_duration_ticks",
+        f64::from(CLOAK_DURATION),
+    ));
     if let Some(cloak) = Cloak::load(mob) {
         deactivate_cloak(world, mob, &cloak);
     } else if let Some(uuid) = MOBS.get().and_then(|m| m.uuid(player))
-        && let Ok(nbt) = fastnbt::to_bytes(&Cloak::new(uuid))
+        && let Ok(nbt) = fastnbt::to_bytes(&Cloak::new(uuid, duration))
         && mob.set_data(CLOAK_DATA, &nbt)
         && let Some(effects) = EFFECTS.get()
     {
-        effects.add_effect_with_flags(mob, INVISIBILITY, CLOAK_DURATION, 0, false, false, true);
-        effects.add_effect_with_flags(player, INVISIBILITY, CLOAK_DURATION, 0, false, false, true);
+        effects.add_effect_with_flags(mob, INVISIBILITY, duration, 0, false, false, true);
+        effects.add_effect_with_flags(player, INVISIBILITY, duration, 0, false, false, true);
     }
 }
 
@@ -1270,11 +1279,21 @@ mod tests {
         };
         let loaded: Cloak = fastnbt::from_bytes(&fastnbt::to_bytes(&cloak).unwrap()).unwrap();
         assert_eq!(loaded.remaining, 6000);
-        assert_eq!(Cloak::new(loaded.uuid()).rider, loaded.rider);
+        assert_eq!(Cloak::new(loaded.uuid(), 6000).rider, loaded.rider);
         assert_eq!(
             loaded.uuid(),
             [1, 2, 3, 4, 5, 6, 7, 8, 255, 255, 255, 255, 0, 0, 0, 0]
         );
+    }
+    #[test]
+    fn cloak_duration_matches_config_rounding_and_bounds() {
+        assert_eq!(cloak_duration(6000.0), 6000);
+        assert_eq!(cloak_duration(22.5), 23);
+        assert_eq!(cloak_duration(-5.0), 1);
+        assert_eq!(cloak_duration(72001.0), 72000);
+        let cloak = Cloak::new([0; 16], cloak_duration(1234.6));
+        let decoded: Cloak = fastnbt::from_bytes(&fastnbt::to_bytes(&cloak).unwrap()).unwrap();
+        assert_eq!(decoded.remaining, 1235);
     }
     #[test]
     fn teleport_stops_at_first_obstruction_and_requires_one_block() {
