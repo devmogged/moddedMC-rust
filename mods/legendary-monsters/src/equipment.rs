@@ -4,6 +4,7 @@
 use fastnbt::Value;
 use moddedmc_api::{
     RegistrationError, Registry,
+    content::{ContentEvent, World},
     items::{Item, ItemDefaults},
 };
 use std::collections::HashMap;
@@ -17,6 +18,28 @@ const TIER_DAMAGE: f64 = 3.5;
 const INGOT: &str = "#legendary_monsters:enderitium_repair";
 const VOID_REPAIR: &str = "#legendary_monsters:void_sword_repair";
 
+/// AnnihilatorArmorItem.inventoryTick: only a worn pair removes effects,
+/// with weakness taking priority over slowness if both are present.
+pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
+    let (Some(entities), Some(effects)) = (super::ENTITIES.get(), super::EFFECTS.get()) else {
+        return;
+    };
+    for id in entities.players(world) {
+        entities.with_entity(world, id, |player| {
+            if player.player_inventory_item(36).as_deref()
+                != Some("legendary_monsters:annihilator_boots")
+            {
+                return;
+            }
+            if effects.has_effect(player, "minecraft:weakness") == Some(true) {
+                player.remove_effect("minecraft:weakness");
+            } else if effects.has_effect(player, "minecraft:slowness") == Some(true) {
+                player.remove_effect("minecraft:slowness");
+            }
+        });
+    }
+}
+
 fn compound(fields: impl IntoIterator<Item = (&'static str, Value)>) -> Value {
     Value::Compound(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
 }
@@ -24,12 +47,75 @@ fn string(s: &str) -> Value {
     Value::String(s.to_owned())
 }
 fn modifier(attribute: &str, amount: f64) -> Value {
+    modifier_with_id(attribute, attribute, amount)
+}
+fn modifier_with_id(attribute: &str, id: &str, amount: f64) -> Value {
     compound([
         ("type", string(&format!("minecraft:{attribute}"))),
-        ("id", string(&format!("minecraft:base_{attribute}"))),
+        ("id", string(&format!("minecraft:base_{id}"))),
         ("amount", Value::Double(amount)),
         ("operation", string("add_value")),
         ("slot", string("mainhand")),
+    ])
+}
+
+#[derive(Debug, PartialEq)]
+struct KnightSwordConfig {
+    damage_multiplier: f64,
+    speed_multiplier: f64,
+}
+
+impl Default for KnightSwordConfig {
+    fn default() -> Self {
+        Self {
+            damage_multiplier: 1.0,
+            speed_multiplier: 1.0,
+        }
+    }
+}
+
+impl KnightSwordConfig {
+    fn parse(input: &str) -> Option<Self> {
+        let mut config = Self::default();
+        let mut seen = [false; 2];
+        for line in input.lines() {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let (key, value) = line.split_once('=')?;
+            let (index, slot) = match key.trim() {
+                "damage_multiplier" => (0, &mut config.damage_multiplier),
+                "speed_multiplier" => (1, &mut config.speed_multiplier),
+                _ => return None,
+            };
+            let value: f64 = value.trim().parse().ok()?;
+            if seen[index] || !(0.0..=1000.0).contains(&value) {
+                return None;
+            }
+            seen[index] = true;
+            *slot = value;
+        }
+        Some(config)
+    }
+}
+
+fn knight_sword_components(config: &KnightSwordConfig) -> Value {
+    // The released override adds BOTH modifiers to ATTACK_DAMAGE, with
+    // separate vanilla modifier IDs. Do not silently fix the source typo.
+    compound([
+        ("minecraft:max_damage", Value::Int(250)),
+        (
+            "minecraft:attribute_modifiers",
+            Value::List(vec![
+                modifier("attack_damage", 5.0 * config.damage_multiplier),
+                modifier_with_id(
+                    "attack_damage",
+                    "attack_speed",
+                    -2.3 * config.speed_multiplier,
+                ),
+            ]),
+        ),
     ])
 }
 fn tool_components(kind: &str, damage: f64, speed: f64) -> Value {
@@ -80,6 +166,58 @@ fn tool_components(kind: &str, damage: f64, speed: f64) -> Value {
             Value::List(vec![
                 modifier("attack_damage", TIER_DAMAGE + damage),
                 modifier("attack_speed", speed),
+            ]),
+        ),
+    ])
+}
+
+fn annihilator_armor_components(slot: &str, defense: f64) -> Value {
+    // The release's setDamage override always writes zero.
+    let attributes = [
+        ("armor", defense),
+        ("armor_toughness", 4.0),
+        ("knockback_resistance", 0.2),
+    ]
+    .into_iter()
+    .map(|(attribute, amount)| {
+        compound([
+            ("type", string(&format!("minecraft:{attribute}"))),
+            (
+                "id",
+                string(&format!(
+                    "legendary_monsters:annihilator/{slot}/{attribute}"
+                )),
+            ),
+            ("amount", Value::Double(amount)),
+            ("operation", string("add_value")),
+            ("slot", string(slot)),
+        ])
+    })
+    .collect();
+    compound([
+        ("minecraft:max_stack_size", Value::Int(1)),
+        ("minecraft:rarity", string("epic")),
+        ("minecraft:unbreakable", compound([])),
+        (
+            "minecraft:damage_resistant",
+            compound([("types", string("#minecraft:is_fire"))]),
+        ),
+        (
+            "minecraft:enchantable",
+            compound([("value", Value::Int(35))]),
+        ),
+        ("minecraft:repairable", compound([("items", string(INGOT))])),
+        ("minecraft:attribute_modifiers", Value::List(attributes)),
+        (
+            "minecraft:equippable",
+            compound([
+                ("slot", string(slot)),
+                (
+                    "equip_sound",
+                    string("minecraft:item.armor.equip_netherite"),
+                ),
+                // shortcut: original custom wearable geometry needs client asset support.
+                ("asset_id", string("minecraft:netherite")),
             ]),
         ),
     ])
@@ -142,6 +280,24 @@ pub fn register(
     defaults: ItemDefaults,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
+    let knight_config =
+        match std::fs::read_to_string(moddedmc_api::data_dir().join("knights_sword.txt")) {
+            Ok(value) => {
+                KnightSwordConfig::parse(&value).ok_or(RegistrationError::InvalidDefinition)?
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                KnightSwordConfig::default()
+            }
+            Err(_) => return Err(RegistrationError::InvalidDefinition),
+        };
+    register_item(
+        defaults,
+        registry,
+        "knights_sword",
+        "Knight's Sword",
+        "minecraft:iron_sword",
+        knight_sword_components(&knight_config),
+    )?;
     register_item(
         defaults,
         registry,
@@ -193,6 +349,46 @@ pub fn register(
     register_item(
         defaults,
         registry,
+        "annihilator_helmet",
+        "Annihilator's Helmet",
+        "minecraft:netherite_helmet",
+        annihilator_armor_components("head", 6.0),
+    )?;
+    register_item(
+        defaults,
+        registry,
+        "annihilator_chestplate",
+        "Annihilator's Chestplate",
+        "minecraft:netherite_chestplate",
+        annihilator_armor_components("chest", 12.0),
+    )?;
+    register_item(
+        defaults,
+        registry,
+        "annihilator_leggings",
+        "Annihilator's Leggings",
+        "minecraft:netherite_leggings",
+        annihilator_armor_components("legs", 8.0),
+    )?;
+    register_item(
+        defaults,
+        registry,
+        "annihilator_boots",
+        "Annihilator's Boots",
+        "minecraft:netherite_boots",
+        annihilator_armor_components("feet", 5.0),
+    )?;
+    register_item(
+        defaults,
+        registry,
+        "annihilator_upgrade_smithing_template",
+        "Smithing Template",
+        "minecraft:netherite_upgrade_smithing_template",
+        annihilator_template_components(),
+    )?;
+    register_item(
+        defaults,
+        registry,
         "enderitium_upgrade_smithing_template",
         "Smithing Template",
         "minecraft:netherite_upgrade_smithing_template",
@@ -218,9 +414,108 @@ pub fn register(
     )
 }
 
+fn annihilator_template_components() -> Value {
+    compound([
+        ("minecraft:max_stack_size", Value::Int(64)),
+        ("minecraft:rarity", string("uncommon")),
+        (
+            "minecraft:lore",
+            Value::List(
+                [
+                    "Annihilator's Upgrade",
+                    " ",
+                    "Applies to:",
+                    " Netherite Equipment",
+                    "Ingredients:",
+                    " Portal Shard",
+                ]
+                .into_iter()
+                .map(string)
+                .collect(),
+            ),
+        ),
+    ])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn annihilator_armor_uses_released_slot_defenses_and_never_wears() {
+        let mut ids = std::collections::HashSet::new();
+        for (slot, defense) in [("head", 6.0), ("chest", 12.0), ("legs", 8.0), ("feet", 5.0)] {
+            let Value::Compound(components) = annihilator_armor_components(slot, defense) else {
+                panic!("armor components");
+            };
+            assert_eq!(components["minecraft:unbreakable"], compound([]));
+            assert_eq!(components["minecraft:rarity"], string("epic"));
+            assert_eq!(
+                components["minecraft:enchantable"],
+                compound([("value", Value::Int(35))])
+            );
+            let Value::List(modifiers) = &components["minecraft:attribute_modifiers"] else {
+                panic!("armor modifiers");
+            };
+            assert_eq!(modifiers.len(), 3);
+            for (modifier, amount) in modifiers.iter().zip([defense, 4.0, 0.2]) {
+                let Value::Compound(fields) = modifier else {
+                    panic!("modifier");
+                };
+                assert_eq!(fields["slot"], string(slot));
+                assert_eq!(fields["amount"], Value::Double(amount));
+                let Value::String(id) = &fields["id"] else {
+                    panic!("id");
+                };
+                assert!(ids.insert(id.clone()));
+            }
+        }
+    }
+    #[test]
+    fn annihilator_template_uses_release_stack_and_lore() {
+        let Value::Compound(components) = annihilator_template_components() else {
+            panic!("components")
+        };
+        assert_eq!(components["minecraft:max_stack_size"], Value::Int(64));
+        assert_eq!(components["minecraft:rarity"], string("uncommon"));
+        let Value::List(lore) = &components["minecraft:lore"] else {
+            panic!("lore")
+        };
+        assert_eq!(lore.len(), 6);
+        assert_eq!(lore[0], string("Annihilator's Upgrade"));
+        assert_eq!(lore[3], string(" Netherite Equipment"));
+        assert_eq!(lore[5], string(" Portal Shard"));
+    }
+    #[test]
+    fn knight_sword_preserves_release_modifier_targets_and_config_bounds() {
+        let config = KnightSwordConfig::parse("damage_multiplier=2\nspeed_multiplier=0.5").unwrap();
+        assert_eq!(
+            knight_sword_components(&config),
+            compound([
+                ("minecraft:max_damage", Value::Int(250)),
+                (
+                    "minecraft:attribute_modifiers",
+                    Value::List(vec![
+                        modifier("attack_damage", 10.0),
+                        modifier_with_id("attack_damage", "attack_speed", -1.15)
+                    ])
+                ),
+            ])
+        );
+        assert_eq!(
+            KnightSwordConfig::parse(""),
+            Some(KnightSwordConfig::default())
+        );
+        for invalid in [
+            "speed_multiplier=NaN",
+            "damage_multiplier=-1",
+            "damage_multiplier=1001",
+            "speed_multiplier=inf",
+            "damage_multiplier=1\ndamage_multiplier=2",
+            "unknown=1",
+        ] {
+            assert!(KnightSwordConfig::parse(invalid).is_none(), "{invalid}");
+        }
+    }
     #[test]
     fn tier_and_tool_properties_are_encoded() {
         let Value::Compound(sword) = tool_components("sword", 3.0, -2.4) else {

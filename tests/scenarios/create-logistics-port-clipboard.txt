@@ -1,0 +1,47 @@
+# Both package port types append exact addresses without opening inventory.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3092.5 104 3095.5
+wait 3
+cmd fill 3088 99 3088 3100 99 3100 minecraft:stone
+cmd setblock 3090 100 3092 create:package_frogport
+cmd setblock 3092 100 3092 create:red_postbox[facing=south,open=false,waterlogged=false]
+cmd data merge block 3090 100 3092 {AddressFilter:"Depot"}
+cmd data merge block 3092 100 3092 {AddressFilter:"Origin"}
+cmd gamemode survival tester
+cmd tp tester 3090.5 100 3094.5 180 0
+cmd item replace entity tester hotbar.0 with create:clipboard[minecraft:custom_data={"create:clipboard_content":{type:"written",pages:[[{text:"# Depot",checked:1b,icon:{},item_amount:0}]],read_only:0b,previously_opened_page:0}}]
+bot hotbar 0
+wait 1
+bot use 3090 100 3092 south main 0.5 0.4 1
+wait 0.5
+await-cmd 5 Found no elements matching && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".pages[0][1]
+cmd tp tester 3092.5 100 3094.5 180 0
+wait 0.5
+bot use 3092 100 3092 south main 0.5 0.4 1
+await-cmd 5 following entity data: "#Origin" && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".pages[0][1].text
+await-cmd 5 following entity data: 0b$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".pages[0][1].checked
+bot use 3092 100 3092 south main 0.5 0.4 1
+wait 0.5
+await-cmd 5 Found no elements matching && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".pages[0][2]
+cmd data merge block 3090 100 3092 {AddressFilter:""}
+cmd tp tester 3090.5 100 3094.5 180 0
+wait 0.5
+bot use 3090 100 3092 south main 0.5 0.4 1
+wait 0.5
+await-cmd 5 Found no elements matching && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".pages[0][2]
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+wait 3
+await-cmd 8 following entity data: "# Depot" && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".pages[0][0].text
+await-cmd 5 following entity data: 1b$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".pages[0][0].checked
+await-cmd 5 following entity data: "#Origin" && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".pages[0][1].text
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

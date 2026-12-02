@@ -710,7 +710,7 @@ unsafe extern "C" fn award_experience(raw: WorldRef, position: Vec3, amount: u32
     true
 }
 
-pub(crate) fn custom_stat_id(stat: &str) -> Option<i32> {
+pub fn custom_stat_id(stat: &str) -> Option<i32> {
     static STATS: std::sync::OnceLock<Option<serde_json::Value>> = std::sync::OnceLock::new();
     STATS
         .get_or_init(|| serde_json::from_str(include_str!("../../pumpkin/assets/stats.json")).ok())

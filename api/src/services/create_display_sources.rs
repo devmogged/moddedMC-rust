@@ -13,6 +13,10 @@ pub const VERSION: u32 = 1;
 pub const ALLOW_LABEL: u32 = 1;
 /// The provider emits a list of lines, clearing unused target rows each refresh.
 pub const MULTI_LINE: u32 = 2;
+/// Use the released numeric flap cycle for a single-line mode (e.g. percentage).
+pub const NUMERIC_LAYOUT: u32 = 4;
+/// Use wide pixel flaps for a single-line progress bar mode.
+pub const PROGRESS_LAYOUT: u32 = 8;
 
 #[repr(C)]
 pub struct Context {

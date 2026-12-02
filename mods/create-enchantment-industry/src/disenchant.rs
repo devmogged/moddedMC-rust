@@ -27,7 +27,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
 // of the vanilla definitions; the two curse IDs contribute no recovered XP.
 // shortcut: reject unknown/custom enchantments until the host exposes the
 // effective enchantment registry (including curse membership and min costs).
-fn cost(id: &str, level: i32) -> Option<Option<i32>> {
+pub(crate) fn cost(id: &str, level: i32) -> Option<Option<i32>> {
     let (base, step): (i32, i32) = match id.strip_prefix("minecraft:")? {
         "binding_curse" | "vanishing_curse" => return Some(None),
         "protection" | "sharpness" => (1, 11),
