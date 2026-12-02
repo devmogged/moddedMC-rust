@@ -393,7 +393,7 @@ mod tests {
             entity: None,
         };
         let encoded = air.encode(pos).unwrap();
-        assert_eq!(CellImage::decode(pos, &encoded), Some(air.clone()));
+        assert_eq!(CellImage::decode(pos, &encoded), Some(air));
         assert_ne!(encoded, water.encode(pos).unwrap());
         let mut forged = crate::content::read_nbt(&encoded).unwrap();
         forged.put_compound("entity", NbtCompound::new());

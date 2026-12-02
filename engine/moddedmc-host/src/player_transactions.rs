@@ -1600,7 +1600,7 @@ mod tests {
         assert_eq!(after.get_int("Age"), Some(37));
         assert_eq!(after.get_compound("Item"), stack(2).to_nbt().as_ref());
         assert!(
-            debit_record(&record, id, &before, &ItemStack::EMPTY)
+            debit_record(&record, id, &before, ItemStack::EMPTY)
                 .unwrap()
                 .is_none()
         );
