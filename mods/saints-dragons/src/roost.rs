@@ -115,6 +115,18 @@ fn species_sleep_blocked(mob: Entity<'_>, name: &str) -> bool {
 }
 
 // Cindervane.tick prioritizes a combat wake animation over an immediate fluid wake.
+fn raevyx_sleep_interrupt(target: bool, unsafe_fluid: bool) -> bool {
+    target || unsafe_fluid
+}
+
+#[test]
+fn raevyx_wakes_immediately_for_combat_or_unsafe_fluid() {
+    assert!(raevyx_sleep_interrupt(true, false));
+    assert!(raevyx_sleep_interrupt(false, true));
+    assert!(raevyx_sleep_interrupt(true, true));
+    assert!(!raevyx_sleep_interrupt(false, false));
+}
+
 fn cindervane_sleep_interrupt(target: bool, unsafe_fluid: bool) -> Option<bool> {
     if target {
         Some(false)
@@ -434,6 +446,13 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         return;
     };
     let current = owner_clip(mob.id());
+    if name == "raevyx"
+        && current.is_some()
+        && raevyx_sleep_interrupt(ai.target(mob).is_some(), wet || lava)
+    {
+        self::wake(mob, true, 200);
+        return;
+    }
     if name == "cindervane"
         && current.is_some()
         && let Some(immediate) = cindervane_sleep_interrupt(ai.target(mob).is_some(), wet || lava)
@@ -967,9 +986,13 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             if state.clip(now).is_some()
                 && (target || ability || unsafe_fluid || !is_night || rested)
             {
-                let cindervane = MOBS.get().and_then(|m| m.kind(mob)) == Some(crate::CINDERVANE);
+                let kind = MOBS.get().and_then(|m| m.kind(mob));
+                let cindervane = kind == Some(crate::CINDERVANE);
+                let raevyx = kind == Some("saintsdragons:raevyx");
                 let immediate = if cindervane {
                     cindervane_sleep_interrupt(target, unsafe_fluid).unwrap_or(false)
+                } else if raevyx {
+                    raevyx_sleep_interrupt(target, unsafe_fluid)
                 } else {
                     unsafe_fluid && !target
                 };
@@ -977,7 +1000,13 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 if target || unsafe_fluid {
                     let mut all = SUPPRESSED.lock().unwrap_or_else(PoisonError::into_inner);
                     let until = all.get_or_insert_default().entry(id).or_default();
-                    *until = (*until).max(now + if target && !cindervane { 600 } else { 200 });
+                    *until = (*until).max(
+                        now + if target && !cindervane && !raevyx {
+                            600
+                        } else {
+                            200
+                        },
+                    );
                 }
             }
             if let Some(wake) = state.waking_since {
