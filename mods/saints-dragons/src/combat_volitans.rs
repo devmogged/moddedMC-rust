@@ -261,32 +261,51 @@ pub fn debug_snapshot(world: World<'_>, mob: Entity<'_>) -> serde_json::Value {
         "energy":energy(&s,time),"last":s.last,"depleted":s.depleted
     })
 }
-// Volitans.tickVenomNeutralized: transient, refreshed rather than stacked.
-static NEUTRALIZED: Mutex<Option<HashMap<i32, u64>>> = Mutex::new(None);
+// Java persists the remaining entity ticks, so unloading a dragon pauses the timer.
+const VENOM_KEY: &str = "saintsdragons:volitans_venom_neutralized";
 
-pub fn neutralize_venom(mob: Entity<'_>) {
-    let mut all = NEUTRALIZED.lock().unwrap_or_else(PoisonError::into_inner);
-    all.get_or_insert_with(HashMap::new)
-        .insert(mob.id(), tick_count() + 600);
+#[derive(Default, Serialize, Deserialize)]
+struct Neutralized {
+    ticks: i32,
+}
+
+impl Neutralized {
+    fn load(mob: Entity<'_>) -> Self {
+        mob.data(VENOM_KEY)
+            .and_then(|bytes| fastnbt::from_bytes(&bytes).ok())
+            .unwrap_or_default()
+    }
+
+    fn save(&self, mob: Entity<'_>) {
+        if let Ok(bytes) = fastnbt::to_bytes(self) {
+            mob.set_data(VENOM_KEY, &bytes);
+        }
+    }
+
+    fn refresh(&mut self, ticks: i32) {
+        self.ticks = self.ticks.max(ticks.max(0));
+    }
+
+    fn advance(&mut self) -> bool {
+        if self.ticks <= 0 {
+            return false;
+        }
+        self.ticks -= 1;
+        true
+    }
+}
+
+pub fn neutralize_venom(mob: Entity<'_>, ticks: i32) {
+    let mut state = Neutralized::load(mob);
+    state.refresh(ticks);
+    state.save(mob);
 }
 
 pub(crate) fn venom_neutralized(mob: Entity<'_>) -> bool {
-    NEUTRALIZED
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .as_ref()
-        .and_then(|all| all.get(&mob.id()))
-        .is_some_and(|until| tick_count() < *until)
+    Neutralized::load(mob).ticks > 0
 }
 
 pub fn forget(id: i32) {
-    if let Some(all) = NEUTRALIZED
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .as_mut()
-    {
-        all.remove(&id);
-    }
     if let Some(all) = RUNTIME
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -2850,6 +2869,10 @@ fn step_shot(
     shot.age < lifetime
 }
 pub fn ambient(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
+    let mut neutralized = Neutralized::load(mob);
+    if neutralized.advance() {
+        neutralized.save(mob);
+    }
     learning::expire(mob);
     // Drop pressed keys and unfinished abilities when the controlling passenger leaves.
     let rider = MOBS.get().and_then(|m| m.passengers(mob).first().copied());
@@ -3144,5 +3167,26 @@ mod tests {
         assert_eq!(decoded.ready, [0; 7]);
         assert_eq!(energy(&decoded, 200), 0.75);
         assert_eq!(energy(&decoded, 500), 1.0);
+    }
+
+    #[test]
+    fn venom_neutralization_refreshes_and_survives_reload() {
+        let mut state = Neutralized::default();
+        state.refresh(600);
+        for _ in 0..100 {
+            assert!(state.advance());
+        }
+        let mut restored: Neutralized =
+            fastnbt::from_bytes(&fastnbt::to_bytes(&state).unwrap()).unwrap();
+        assert_eq!(restored.ticks, 500);
+        restored.refresh(10);
+        assert_eq!(restored.ticks, 500);
+        restored.refresh(600);
+        assert_eq!(restored.ticks, 600);
+        for _ in 0..600 {
+            assert!(restored.advance());
+        }
+        assert!(!restored.advance());
+        assert_eq!(restored.ticks, 0);
     }
 }
