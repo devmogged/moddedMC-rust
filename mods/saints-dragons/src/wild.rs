@@ -200,8 +200,20 @@ pub fn sleep_refusal(click: &UseMob<'_>) -> Option<UseResult> {
     Some(UseResult::Success)
 }
 
-fn feeding(hearty: bool, health: f32, max: f32, hungry: bool) -> (f32, &'static str) {
-    let heal = if hearty { 35.0 } else { 10.0 };
+fn feeding(
+    hearty: bool,
+    untamed: bool,
+    health: f32,
+    max: f32,
+    hungry: bool,
+) -> (f32, &'static str) {
+    let heal = if hearty {
+        35.0
+    } else if untamed {
+        5.0
+    } else {
+        10.0
+    };
     let message = if health + heal < max {
         "Varasuchus is being healed..."
     } else if hungry {
@@ -240,7 +252,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     crate::audio::eat(click.world, mob, item);
     let hearty = item == taming::HEARTY_MEAL;
     let hungry = crate::hunger::feed(mob, hearty);
-    let (heal, message) = feeding(hearty, health, max, hungry);
+    let (heal, message) = feeding(hearty, false, health, max, hungry);
     mobs.heal(mob, heal);
     if hearty {
         mob.add_effect("minecraft:regeneration", 200, 1, false, true);
@@ -363,7 +375,7 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
             crate::audio::eat(click.world, mob, item);
             let hearty = item == taming::HEARTY_MEAL;
             let hungry = crate::hunger::feed(mob, hearty);
-            let heal = if hearty { 35.0 } else { 5.0 };
+            let (heal, message) = feeding(hearty, true, health, max, hungry);
             mobs.heal(mob, heal);
             if hearty {
                 mob.add_effect("minecraft:regeneration", 200, 1, false, true);
@@ -383,13 +395,7 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
                 let success = roll(chance) && taming::tame(click.world, mob, mobs.uuid(player)?);
                 taming::feed_particles(click.world, mob, success);
             } else {
-                let message = if health + heal < max {
-                    "Varasuchus is being healed..."
-                } else if hungry {
-                    "Feeding Varasuchus..."
-                } else {
-                    "Varasuchus is fully healed!"
-                };
+                taming::feed_particles(click.world, mob, true);
                 mobs.message(player, message, true);
             }
             return Some(UseResult::Success);
@@ -529,20 +535,36 @@ mod tests {
     #[test]
     fn varasuchus_food_amounts_and_messages() {
         assert_eq!(
-            feeding(false, 180.0, 200.0, false),
+            feeding(false, false, 180.0, 200.0, false),
             (10.0, "Varasuchus is being healed...")
         );
         assert_eq!(
-            feeding(true, 165.0, 200.0, true),
+            feeding(true, false, 165.0, 200.0, true),
             (35.0, "Feeding Varasuchus...")
         );
         assert_eq!(
-            feeding(false, 195.0, 200.0, false),
+            feeding(false, false, 195.0, 200.0, false),
             (10.0, "Varasuchus is fully healed!")
         );
         assert_eq!(
-            feeding(true, 100.0, 200.0, true),
+            feeding(true, false, 100.0, 200.0, true),
             (35.0, "Varasuchus is being healed...")
+        );
+    }
+
+    #[test]
+    fn untamed_varasuchus_normal_food_heals_five_and_hearty_meals_heal_thirty_five() {
+        assert_eq!(
+            feeding(false, true, 194.0, 200.0, true),
+            (5.0, "Varasuchus is being healed...")
+        );
+        assert_eq!(
+            feeding(false, true, 195.0, 200.0, true),
+            (5.0, "Feeding Varasuchus...")
+        );
+        assert_eq!(
+            feeding(true, true, 165.0, 200.0, false),
+            (35.0, "Varasuchus is fully healed!")
         );
     }
 
