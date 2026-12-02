@@ -72,6 +72,7 @@ mod sea_bear;
 mod seagull;
 mod shoebill;
 mod skelewag;
+mod skunk;
 mod snow_leopard;
 mod soul_vulture;
 mod spectre;
@@ -449,6 +450,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if sugar_glider::owns(key) {
         return sugar_glider::goal(phase, key, world, mob);
+    }
+    if skunk::owns(key) {
+        return skunk::goal(phase, key, world, mob);
     }
     if sea_bear::owns(key) {
         return sea_bear::goal(phase, key, world, mob);
@@ -1045,6 +1049,7 @@ impl Mod for AlexsMobs {
         giant_squid::require()?;
         sea_bear::require()?;
         sugar_glider::require()?;
+        skunk::require()?;
         skelewag::require()?;
         rain_frog::require()?;
         comb_jelly::require()?;
@@ -1164,6 +1169,7 @@ impl Mod for AlexsMobs {
         giant_squid::register(reg)?;
         sea_bear::register(reg)?;
         sugar_glider::register(reg)?;
+        skunk::register(reg)?;
         skelewag::register(reg)?;
         rain_frog::register(reg)?;
         comb_jelly::register(reg)?;
@@ -1488,6 +1494,11 @@ mod tests {
             flying_fish::WATER,
             flying_fish::GLIDE,
             flying_fish::SWIM,
+            skunk::SPRAY,
+            skunk::PANIC,
+            skunk::TEMPT,
+            skunk::AVOID,
+            skunk::WANDER,
             skelewag::WATER,
             skelewag::ATTACK,
             skelewag::SWIM,
