@@ -56,7 +56,11 @@ fn capture(kind: &str, role: Role, root: &Compound) -> Option<Card> {
             state.fluid_edit = false;
             state.encode(&mut config)?
         }
-        Role::Constructor => Constructor::decode(root)?.encode(&mut config)?,
+        Role::Constructor => {
+            let mut state = Constructor::decode(root)?;
+            state.index = 0;
+            state.encode(&mut config)?;
+        }
         Role::Destructor => Destructor::decode(root)?.encode(&mut config)?,
         Role::Wireless => Transmitter::decode(root)?.encode(&mut config)?,
         Role::NetworkTransmitter => {
@@ -136,6 +140,7 @@ fn apply(
             let mut state = Constructor::decode(config)?;
             let desired = std::mem::take(&mut state.upgrades);
             let current = Constructor::decode(root)?;
+            state.index = current.index;
             state.upgrades = current.upgrades;
             for item in desired {
                 pay(&item, &mut |stack| state.install_item(stack));
@@ -396,6 +401,46 @@ pub fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn constructor_card_copies_settings_not_scheduler_progress_or_unpaid_upgrades() {
+        let kind = "refinedstorage:constructor";
+        let mut source = Constructor {
+            index: 7,
+            drop_items: true,
+            scheduling: crate::constructor::Scheduling::RoundRobin,
+            ..Default::default()
+        };
+        let speed = Stack::of("refinedstorage:speed_upgrade").unwrap();
+        assert!(source.install_item(&speed));
+        let mut root = Compound::new();
+        source.encode(&mut root).unwrap();
+        let card = capture(kind, Role::Constructor, &root).unwrap();
+        assert_eq!(Constructor::decode(&card.config).unwrap().index, 0);
+        let target = Constructor {
+            index: 2,
+            ..Default::default()
+        };
+        target.encode(&mut root).unwrap();
+        apply(&card, kind, Role::Constructor, &mut root, |_, _| {}).unwrap();
+        let state = Constructor::decode(&root).unwrap();
+        assert_eq!(state.index, 2);
+        assert!(state.drop_items);
+        assert_eq!(state.scheduling, crate::constructor::Scheduling::RoundRobin);
+        assert!(state.upgrades.is_empty());
+        apply(
+            &card,
+            kind,
+            Role::Constructor,
+            &mut root,
+            |wanted, install| {
+                assert!(wanted.same_item(&speed));
+                assert!(install(&speed));
+            },
+        )
+        .unwrap();
+        assert_eq!(Constructor::decode(&root).unwrap().upgrades.len(), 1);
+    }
 
     #[test]
     fn storage_monitor_card_copies_fluid_not_the_edit_selector() {
