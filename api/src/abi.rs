@@ -2801,6 +2801,20 @@ pub struct ArchiveItemTransferV2 {
     ) -> bool,
 }
 
+/// Read-only carrier conflict admission against all saved player identities.
+/// The visitor returns true for a conflicting stack. Any unavailable image
+/// rejects admission. The current transaction's player may be excluded.
+#[repr(C)]
+pub struct ArchiveItemTransferV3 {
+    pub base: ArchiveItemTransferV2,
+    pub foreign_player_clear: unsafe extern "C" fn(
+        WorldRef,
+        i32,
+        *mut std::ffi::c_void,
+        unsafe extern "C" fn(*mut std::ffi::c_void, Str) -> bool,
+    ) -> bool,
+}
+
 /// A physical player inventory slot, with full saved stack NBT on either
 /// side. Empty bytes denote an empty slot. Armor slots 36..=39 require
 /// compare_equipped.
@@ -2847,6 +2861,58 @@ pub struct PlayerItemTransactionV1 {
 }
 
 pub const ATOMIC_GIVE: &str = "moddedmc:atomic_give";
+
+pub const BLOCK_OUTPUT: &str = "moddedmc:block_output";
+
+/// Complete loaded cell preimage and replacement. Empty NBT means no entity.
+#[repr(C)]
+pub struct OutputCellEdit {
+    pub position: Pos,
+    pub state: u32,
+    pub incarnation: u64,
+    pub expected: Str,
+    pub replacement_state: u32,
+    pub replacement: Str,
+}
+
+/// Registered archive participant. Absence is distinct from an empty value.
+#[repr(C)]
+pub struct OutputArchiveEdit {
+    pub key: u64,
+    pub expected_present: bool,
+    pub expected: Str,
+    pub replacement: Str,
+}
+
+#[repr(C)]
+pub struct BlockOutputV1 {
+    pub size: usize,
+    /// Durable cell/optional archive transition with exactly one native item output.
+    pub item: unsafe extern "C" fn(
+        WorldRef,
+        *const OutputCellEdit,
+        *const OutputArchiveEdit,
+        Str,
+    ) -> bool,
+}
+
+pub type ProtectedBreakFn = unsafe extern "C" fn(WorldRef, Pos, u32) -> bool;
+
+#[repr(C)]
+pub struct BlockOutputV1Protected {
+    pub base: BlockOutputV1,
+    /// Reserve all custom cells registered by this mod for journal transitions.
+    pub protect: unsafe extern "C" fn(Reg, ProtectedBreakFn) -> i32,
+}
+
+#[test]
+fn block_output_protected_layout() {
+    assert_eq!(std::mem::offset_of!(BlockOutputV1Protected, base), 0);
+    assert_eq!(
+        std::mem::offset_of!(BlockOutputV1Protected, protect),
+        size_of::<BlockOutputV1>()
+    );
+}
 
 pub const ACTOR_TRANSACTION: &str = "moddedmc:actor_transaction";
 

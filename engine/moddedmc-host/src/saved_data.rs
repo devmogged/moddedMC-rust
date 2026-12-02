@@ -363,6 +363,10 @@ pub unsafe extern "C" fn read_transfer_value(raw: WorldRef, handle: u64, out: Si
     })
 }
 
+pub(crate) fn output_archive_key(handle: u64) -> Option<String> {
+    transfer_key_name(handle)
+}
+
 fn decode(bytes: &[u8]) -> Result<HashMap<String, Vec<u8>>, String> {
     if bytes.len() > MAX_TOTAL_BYTES {
         return Err("saved data exceeds maximum file size".into());
@@ -576,12 +580,32 @@ fn target_available(values: &HashMap<String, Vec<u8>>, target: &Target) -> bool 
         Target::Player(id) => {
             !values.contains_key(&checkpoint_key(*id)) && transfer_available(values, target)
         }
-        Target::Entity(id) => {
-            !values.contains_key(&drop_key(*id)) && transfer_available(values, target)
+        Target::Entity(id) | Target::Publication(id) => {
+            !values.contains_key(&drop_key(*id))
+                && transfer_available(values, target)
+                && menu_output_available(values, *id)
         }
         Target::Archive(key) => participant_available(values, key),
         Target::Block { .. } | Target::Cell { .. } => transfer_available(values, target),
     }
+}
+
+fn menu_output_available(values: &HashMap<String, Vec<u8>>, id: Uuid) -> bool {
+    values
+        .iter()
+        .filter(|(key, _)| key.starts_with(CHECKPOINT_PREFIX))
+        .all(|(key, bytes)| {
+            key.strip_prefix(CHECKPOINT_PREFIX)
+                .and_then(|key| Uuid::parse_str(key).ok())
+                .and_then(|player| Journal::decode(player, bytes))
+                .is_some_and(|journal| {
+                    journal
+                        .pending
+                        .drops
+                        .iter()
+                        .all(|drop| drop.id() != Some(id))
+                })
+        })
 }
 
 /// The archive participants commit in the very same replacement as the
@@ -596,11 +620,14 @@ impl<S: Storage> Storage for TransferStorage<'_, S> {
         if let Target::Archive(key) = target {
             return Ok(self.values.get(key).cloned());
         }
+        if let Target::Publication(id) = target {
+            return self.external.read(&Target::Entity(*id));
+        }
         self.external.read(target)
     }
 
     fn apply(&mut self, edit: &TransferEdit) -> Result<(), ReplayError> {
-        if matches!(&edit.target, Target::Archive(_)) {
+        if matches!(&edit.target, Target::Archive(_) | Target::Publication(_)) {
             // An archive edit that is still at its preimage after the commit
             // is evidence of a corrupt/inconsistent decision file.
             return Err(ReplayError::Stale);
@@ -642,6 +669,8 @@ fn stage_transfer(
         }
     }
     values.insert(key, encoded);
+    // Reserve capacity for the eventual atomic handoff, before debiting anything.
+    transfer_retirement(&values, transfer).ok_or(ReplayError::Unavailable)?;
     crash_at("host_before_transfer_commit");
     if !replace_values(save, path, values) {
         return Err(ReplayError::Unavailable);
@@ -661,7 +690,20 @@ fn finish_transfer(
         // A completed decision can be acknowledged repeatedly.
         return Ok(());
     };
-    let transfer = Transfer::decode(id, encoded).ok_or(ReplayError::Stale)?;
+    let mut transfer = Transfer::decode(id, encoded).ok_or(ReplayError::Stale)?;
+    let values = transfer_retirement(&save.values, &transfer).ok_or(ReplayError::Stale)?;
+    // The output is still absent. It must not become visible until all
+    // source images have been applied and the decision has been retired.
+    for edit in &transfer.edits {
+        if let Target::Publication(id) = &edit.target
+            && external.read(&Target::Entity(*id))?.is_some()
+        {
+            return Err(ReplayError::Stale);
+        }
+    }
+    transfer
+        .edits
+        .retain(|edit| !matches!(edit.target, Target::Publication(_)));
     // Check the archive decision before touching any external participant.
     if transfer.edits.iter().any(|edit| {
         matches!(&edit.target, Target::Archive(key) if save.values.get(key) != edit.after.as_ref())
@@ -673,12 +715,28 @@ fn finish_transfer(
         external,
     })?;
     crash_at("host_before_transfer_retirement");
-    let mut values = save.values.clone();
-    values.remove(&key);
     if !replace_values(save, path, values) {
         return Err(ReplayError::Unavailable);
     }
     Ok(())
+}
+
+fn transfer_retirement(
+    values: &HashMap<String, Vec<u8>>,
+    transfer: &Transfer,
+) -> Option<HashMap<String, Vec<u8>>> {
+    let mut values = values.clone();
+    values.remove(&transfer_key(transfer.id))?;
+    for edit in &transfer.edits {
+        if let Target::Publication(id) = &edit.target {
+            let encoded = edit.after.as_ref()?;
+            DropPlan::decode(*id, encoded)?;
+            if values.insert(drop_key(*id), encoded.clone()).is_some() {
+                return None;
+            }
+        }
+    }
+    (values.len() <= MAX_KEYS && encoded_size(&values) <= MAX_TOTAL_BYTES).then_some(values)
 }
 
 /// After the commit point, a failed acknowledgement is a pending decision,
@@ -725,7 +783,7 @@ pub fn recover_transfers(path: &Path, external: &mut impl Storage) -> Result<(),
     let Loaded::Ready(save) = get_or_load(&mut all, path) else {
         return Err(ReplayError::Unavailable);
     };
-    let mut targets = std::collections::HashSet::new();
+    let mut targets: Vec<Target> = Vec::new();
     let mut ids = Vec::new();
     for (key, bytes) in &save.values {
         let Some(id) = key.strip_prefix(TRANSFER_PREFIX) else {
@@ -734,9 +792,10 @@ pub fn recover_transfers(path: &Path, external: &mut impl Storage) -> Result<(),
         let id = Uuid::parse_str(id).map_err(|_| ReplayError::Stale)?;
         let transfer = Transfer::decode(id, bytes).ok_or(ReplayError::Stale)?;
         for edit in transfer.edits {
-            if !targets.insert(edit.target) {
+            if targets.iter().any(|target| target.overlaps(&edit.target)) {
                 return Err(ReplayError::Stale);
             }
+            targets.push(edit.target);
         }
         ids.push(id);
     }
@@ -757,6 +816,9 @@ fn retire_checkpoint(
         let id = drop.id()?;
         let encoded = drop.encode()?;
         DropPlan::decode(id, &encoded)?;
+        if !target_available(&values, &Target::Publication(id)) {
+            return None;
+        }
         if values.insert(drop_key(id), encoded).is_some() {
             return None;
         }
@@ -782,6 +844,7 @@ pub fn drop_pending(world: &pumpkin_core::world::World, id: Uuid) -> bool {
         Loaded::Ready(save) => {
             save.values.contains_key(&drop_key(id))
                 || !transfer_available(&save.values, &Target::Entity(id))
+                || !menu_output_available(&save.values, id)
         }
         Loaded::Failed => true,
     }
@@ -1474,6 +1537,118 @@ mod tests {
                 std::fs::remove_dir_all(root)?;
             }
         }
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn output_is_queued_only_after_all_source_images_are_durable() -> std::io::Result<()> {
+        let root =
+            std::env::temp_dir().join(format!("mmc-transfer-output-{}", uuid::Uuid::new_v4()));
+        let path = root.join("data.nbt");
+        let (mut transfer, mut disk) = transfer_fixture();
+        let (journal, _, output) =
+            crate::menu_checkpoint::fixture_drop_journal(uuid::Uuid::new_v4());
+        let bytes = journal.pending.drops[0].encode().unwrap();
+        transfer.edits.push(TransferEdit {
+            target: Target::Publication(output),
+            before: None,
+            after: Some(bytes.clone()),
+        });
+        assert!(Target::Entity(output).overlaps(&Target::Publication(output)));
+        let decision_key = super::transfer_key(transfer.id);
+        let output_key = super::drop_key(output);
+        disk.fail_after = Some(1);
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut disk),
+            TransferOutcome::CommittedPending(ReplayError::Unavailable)
+        );
+        let values = decode(&std::fs::read(&path)?).unwrap();
+        assert!(values.contains_key(&decision_key));
+        assert!(!values.contains_key(&output_key));
+        assert!(!super::target_available(&values, &Target::Entity(output)));
+        saves().remove(&path);
+        disk.fail_after = None;
+        assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+        let retired = decode(&std::fs::read(&path)?).unwrap();
+        assert!(!retired.contains_key(&decision_key));
+        assert_eq!(retired.get(&output_key), Some(&bytes));
+        assert_eq!(disk.writes, 3);
+        assert!(!disk.values.contains_key(&Target::Entity(output)));
+        saves().remove(&path);
+        assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+        assert_eq!(disk.writes, 3);
+        assert_eq!(decode(&std::fs::read(&path)?).unwrap(), retired);
+        saves().remove(&path);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn output_uuid_conflict_rejects_before_source_debit() -> std::io::Result<()> {
+        let root = std::env::temp_dir().join(format!(
+            "mmc-transfer-output-conflict-{}",
+            uuid::Uuid::new_v4()
+        ));
+        let path = root.join("data.nbt");
+        let (mut transfer, mut disk) = transfer_fixture();
+        let (journal, _, output) =
+            crate::menu_checkpoint::fixture_drop_journal(uuid::Uuid::new_v4());
+        transfer.edits.push(TransferEdit {
+            target: Target::Publication(output),
+            before: None,
+            after: Some(journal.pending.drops[0].encode().unwrap()),
+        });
+        disk.values.insert(Target::Entity(output), vec![99]);
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut disk),
+            TransferOutcome::Rejected(ReplayError::Stale)
+        );
+        assert_eq!(disk.writes, 0);
+        saves().remove(&path);
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn startup_rejects_overlapping_cell_decisions_before_any_write() -> std::io::Result<()> {
+        let root =
+            std::env::temp_dir().join(format!("mmc-transfer-overlap-{}", uuid::Uuid::new_v4()));
+        let path = root.join("data.nbt");
+        let block = Target::Block {
+            dimension: "world".into(),
+            pos: [1, 64, 2],
+        };
+        let cell = Target::Cell {
+            dimension: "world".into(),
+            pos: [1, 64, 2],
+        };
+        let mut decisions = HashMap::new();
+        for target in [block.clone(), cell.clone()] {
+            let transfer = Transfer {
+                id: uuid::Uuid::new_v4(),
+                edits: vec![TransferEdit {
+                    target,
+                    before: Some(vec![1]),
+                    after: Some(vec![2]),
+                }],
+            };
+            decisions.insert(super::transfer_key(transfer.id), transfer.encode().unwrap());
+        }
+        persist(&path, &decisions)?;
+        let mut disk = DiskImages {
+            values: HashMap::from([(block, vec![1]), (cell, vec![1])]),
+            ..DiskImages::default()
+        };
+        assert_eq!(
+            super::recover_transfers(&path, &mut disk),
+            Err(ReplayError::Stale)
+        );
+        assert_eq!(disk.writes, 0);
+        assert_eq!(decode(&std::fs::read(&path)?).unwrap(), decisions);
+        saves().remove(&path);
+        std::fs::remove_dir_all(root)?;
         Ok(())
     }
 

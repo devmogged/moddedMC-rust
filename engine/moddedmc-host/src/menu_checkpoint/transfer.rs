@@ -36,6 +36,8 @@ pub enum Target {
         pos: [i32; 3],
     },
     Entity(Uuid),
+    /// A new entity whose publication is deferred until source retirement.
+    Publication(Uuid),
     Archive(String),
 }
 
@@ -61,6 +63,9 @@ impl Target {
                     pos: y,
                 },
             ) => a == b && x == y,
+            (Self::Entity(a) | Self::Publication(a), Self::Entity(b) | Self::Publication(b)) => {
+                a == b
+            }
             _ => self == other,
         }
     }
@@ -68,14 +73,15 @@ impl Target {
     fn encode(&self) -> Option<NbtCompound> {
         let mut tag = NbtCompound::new();
         match self {
-            Self::Player(id) | Self::Entity(id) => {
+            Self::Player(id) | Self::Entity(id) | Self::Publication(id) => {
                 tag.put_string(
                     "kind",
-                    if matches!(self, Self::Player(_)) {
-                        "player".to_owned()
-                    } else {
-                        "entity".to_owned()
-                    },
+                    match self {
+                        Self::Player(_) => "player",
+                        Self::Publication(_) => "publication",
+                        _ => "entity",
+                    }
+                    .to_owned(),
                 );
                 tag.put_uuid("id", *id);
             }
@@ -112,6 +118,7 @@ impl Target {
         let target = match tag.get_string("kind")? {
             "player" if tag.child_tags.len() == 2 => Self::Player(tag.get_uuid("id")?),
             "entity" if tag.child_tags.len() == 2 => Self::Entity(tag.get_uuid("id")?),
+            "publication" if tag.child_tags.len() == 2 => Self::Publication(tag.get_uuid("id")?),
             "block" if tag.child_tags.len() == 5 => Self::Block {
                 dimension: tag.get_string("dimension")?.to_owned(),
                 pos: [tag.get_int("x")?, tag.get_int("y")?, tag.get_int("z")?],
@@ -175,7 +182,23 @@ impl Transfer {
         let mut seen = HashSet::new();
         let mut list = Vec::with_capacity(self.edits.len());
         let mut image_bytes = 0usize;
+        let mut publication = false;
         for edit in &self.edits {
+            if let Target::Publication(id) = &edit.target {
+                // One output replaces the journal key at retirement, so other
+                // committed transfers cannot consume its reserved key budget.
+                if publication
+                    || edit.before.is_some()
+                    || edit
+                        .after
+                        .as_deref()
+                        .and_then(|bytes| super::DropPlan::decode(*id, bytes))
+                        .is_none()
+                {
+                    return None;
+                }
+                publication = true;
+            }
             if seen
                 .iter()
                 .any(|target: &&Target| target.overlaps(&edit.target))

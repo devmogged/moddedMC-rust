@@ -49,6 +49,90 @@ pub static ARCHIVE_TRANSFER_V2: abi::ArchiveItemTransferV2 = abi::ArchiveItemTra
     compare_cell: compare_archive_cell,
 };
 
+pub static ARCHIVE_TRANSFER_V3: abi::ArchiveItemTransferV3 = abi::ArchiveItemTransferV3 {
+    base: abi::ArchiveItemTransferV2 {
+        size: size_of::<abi::ArchiveItemTransferV3>(),
+        compare: compare_archive,
+        read_archive: saved_data::read_transfer_value,
+        snapshot_player,
+        compare_cell: compare_archive_cell,
+    },
+    foreign_player_clear,
+};
+
+unsafe extern "C" fn foreign_player_clear(
+    raw: WorldRef,
+    except: i32,
+    ctx: *mut std::ffi::c_void,
+    conflicts: unsafe extern "C" fn(*mut std::ffi::c_void, Str) -> bool,
+) -> bool {
+    // SAFETY: the world and callback context are borrowed by this invocation.
+    let Some(world) = (unsafe { crate::content::world(raw) }) else {
+        return false;
+    };
+    let Some(server) = world.server.upgrade() else {
+        return false;
+    };
+    let scan = |image: &Image| -> bool {
+        image
+            .slots
+            .iter()
+            .chain(std::iter::once(&image.cursor))
+            .all(|stack| {
+                if stack.is_empty() {
+                    return true;
+                }
+                let Some(nbt) = stack.to_nbt() else {
+                    return false;
+                };
+                let bytes = pumpkin_nbt::Nbt::from(nbt).write_canonical();
+                // SAFETY: stack bytes and predicate context are live for this callback.
+                !unsafe { conflicts(ctx, Str::new(&bytes)) }
+            })
+    };
+    let mut live = std::collections::HashSet::new();
+    let worlds = server.worlds.load();
+    for level in worlds.iter() {
+        for player in level.players.load().iter() {
+            let id = player.gameprofile.id;
+            if !live.insert(id) {
+                return false;
+            }
+            if player.entity_id() == except {
+                continue;
+            }
+            let image = server
+                .player_data_storage
+                .with_transfer_save(player, |save| {
+                    let prepared = prepare(player.inventory(), &[])?;
+                    let image = Image::from_nbt(id, &save.nbt)?;
+                    prepared.matches_image(&image).then_some(image)
+                });
+            if !image.as_ref().is_some_and(&scan) {
+                return false;
+            }
+        }
+    }
+    let Ok(ids) = server.player_data_storage.persisted_player_ids() else {
+        return false;
+    };
+    for id in ids {
+        if live.contains(&id) {
+            continue;
+        }
+        let Ok(Some(nbt)) = server.player_data_storage.load_persisted_data(&id) else {
+            return false;
+        };
+        let Some(image) = Image::from_nbt(id, &nbt) else {
+            return false;
+        };
+        if !scan(&image) {
+            return false;
+        }
+    }
+    true
+}
+
 unsafe extern "C" fn snapshot_player(raw: EntityRef, out: abi::Sink) -> bool {
     // SAFETY: entity is borrowed for the call.
     let Some(player) = (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_player)
