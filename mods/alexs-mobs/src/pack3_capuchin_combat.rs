@@ -2,6 +2,7 @@
 use moddedmc_api::{
     Pos,
     content::World,
+    effects::{self, ParticleOption},
     entities::{self, Entity},
     mob_ai::{self, goal_phase, native_target_predicate as predicate},
     mobs::{self, ProjectileStep},
@@ -62,10 +63,11 @@ fn ranged_stats(dart: bool) -> (f64, f32, f64) {
     }
 }
 
-fn aim(mut delta: [f64; 3], speed: f64) -> Option<[f64; 3]> {
+fn aim(mut delta: [f64; 3], speed: f64, spread: [f64; 3]) -> Option<[f64; 3]> {
     delta[1] += delta[0].hypot(delta[2]) * 0.2;
     let len = delta.iter().map(|x| x * x).sum::<f64>().sqrt();
-    (len.is_finite() && len > 0.).then(|| delta.map(|x| x * speed / len))
+    (len.is_finite() && len > 0.)
+        .then(|| std::array::from_fn(|i| (delta[i] / len + spread[i] * 0.0172275 * 8.) * speed))
 }
 
 fn allowed(world: World<'_>, shooter: Entity<'_>, target: Entity<'_>) -> bool {
@@ -135,7 +137,11 @@ fn fire(world: World<'_>, mob: Entity<'_>, target: i32, dart: bool) {
     else {
         return;
     };
-    let Some(velocity) = aim(delta, ranged_stats(dart).0) else {
+    let spread = std::array::from_fn(|_| {
+        let uniform = || super::random(1 << 24) as f64 / (1 << 24) as f64;
+        uniform() - uniform()
+    });
+    let Some(velocity) = aim(delta, ranged_stats(dart).0, spread) else {
         return;
     };
     // shortcut: native arrow/snowball carriers stand in for the tossed-item visuals.
@@ -173,6 +179,41 @@ fn fire(world: World<'_>, mob: Entity<'_>, target: i32, dart: bool) {
             age: 0,
             hits: Vec::new(),
         });
+    if let Ok(effects) = effects::require() {
+        effects.play_sound(
+            world,
+            view.position,
+            "minecraft:entity.witch.throw",
+            effects::SOUND_NEUTRAL,
+            1.,
+            0.8 + super::random(1 << 24) as f32 / (1 << 24) as f32 * 0.4,
+        );
+        effects.emit_game_event(
+            world,
+            "minecraft:projectile_shoot",
+            view.position,
+            Some(mob.id()),
+        );
+    }
+}
+
+fn impact(world: World<'_>, at: [f64; 3], dart: bool) {
+    if let Ok(effects) = effects::require() {
+        effects.particles_with_options(
+            world,
+            "minecraft:item",
+            at,
+            [0.04; 3],
+            0.08,
+            8,
+            ParticleOption::Item(if dart {
+                "alexsmobs:ancient_dart"
+            } else {
+                "minecraft:cobblestone"
+            }),
+            None,
+        );
+    }
 }
 
 pub(super) fn segment_loaded(world: World<'_>, from: [f64; 3], velocity: [f64; 3]) -> bool {
@@ -217,7 +258,7 @@ pub fn tick_flights(world: World<'_>) {
                 });
                 let keep = match hit {
                     Some((ProjectileStep::Miss(_), _)) => true,
-                    Some((ProjectileStep::Entity(_), Some((id, multiplier)))) => {
+                    Some((ProjectileStep::Entity(at), Some((id, multiplier)))) => {
                         entities.with_entity(world, id, |target| {
                             if let Some(uuid) = mobs.uuid(target) {
                                 shot.hits.push(uuid);
@@ -236,7 +277,14 @@ pub fn tick_flights(world: World<'_>) {
                                 }
                             });
                         });
+                        if !shot.dart {
+                            impact(world, at, false);
+                        }
                         shot.dart
+                    }
+                    Some((ProjectileStep::Block(at), _)) => {
+                        impact(world, at, shot.dart);
+                        false
                     }
                     _ => false,
                 };
@@ -411,10 +459,14 @@ mod tests {
         assert_eq!(window(false), (10, 20));
         for (dart, speed, damage, range) in [(true, 1.15, 8., 450.), (false, 0.75, 4., 225.)] {
             assert_eq!(ranged_stats(dart), (speed, damage, range));
-            let v = aim([10., 0., 0.], speed).unwrap();
+            let v = aim([10., 0., 0.], speed, [0.; 3]).unwrap();
             assert!((v[0].hypot(v[1]) - speed).abs() < 1e-9);
             assert!((v[1] / v[0] - 0.2).abs() < 1e-9);
         }
-        assert!(aim([0.; 3], 1.).is_none());
+        assert!(aim([0.; 3], 1., [0.; 3]).is_none());
+        let straight = aim([10., 0., 0.], 1.15, [0.; 3]).unwrap();
+        let spread = aim([10., 0., 0.], 1.15, [0., 0., 1.]).unwrap();
+        assert_eq!(straight[0], spread[0]);
+        assert!((spread[2] - 1.15 * 0.0172275 * 8.).abs() < 1e-9);
     }
 }
