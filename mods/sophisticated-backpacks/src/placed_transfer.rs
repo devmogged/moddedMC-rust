@@ -8,6 +8,7 @@ use moddedmc_api::{
 };
 
 const ENTITY_ID: &str = "sophisticatedbackpacks:placed_backpack";
+const PICKUP_COOLDOWN: u32 = 5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Session {
@@ -206,6 +207,9 @@ pub(super) fn placement_click(event: &mut interaction::UseOnBlock<'_>) -> UseRes
     let Some(player) = event.player else {
         return UseResult::Fail;
     };
+    if !player.player_item_ready(event.item, 0) {
+        return UseResult::Fail;
+    }
     let (Some(owner), Some(raw), Some(view)) =
         (Owner::capture(player), event.stack.read(), player.view())
     else {
@@ -306,7 +310,20 @@ fn block_click(event: &mut interaction::UseBlock<'_>) -> interaction::BlockUseRe
         return BlockUseResult::Fail;
     };
     if event.sneaking {
+        if event.with_item && event.stack.count() != 0 {
+            return BlockUseResult::Pass;
+        }
         if !player.may_build() {
+            return BlockUseResult::Fail;
+        }
+        let Some(selected) = player
+            .player_selected_slot()
+            .and_then(|slot| u8::try_from(slot).ok())
+            .filter(|&slot| slot < 9)
+        else {
+            return BlockUseResult::Fail;
+        };
+        if observed.incarnation == 0 || observed.state != event.state {
             return BlockUseResult::Fail;
         }
         queue(
@@ -316,6 +333,7 @@ fn block_click(event: &mut interaction::UseBlock<'_>) -> interaction::BlockUseRe
                 position: event.position,
                 state: observed.state,
                 incarnation: observed.incarnation,
+                selected,
             },
         );
         BlockUseResult::Success
@@ -348,6 +366,7 @@ pub(super) fn pickup_observed(
     pos: Pos,
     state: u32,
     incarnation: u64,
+    selected: u8,
 ) -> bool {
     if !within_reach(player, pos) || !player.may_build() {
         return false;
@@ -362,7 +381,62 @@ pub(super) fn pickup_observed(
         .get()
         .zip(player.as_player())
         .is_some_and(|(h, p)| h.menus.gamemaster(&p));
-    take(world, player, pos, &observed, admin) == Some(true)
+    take(world, player, pos, &observed, selected, admin) == Some(true)
+}
+
+fn pickup_hand(snapshot: &InventorySnapshot, clicked_slot: u8) -> Option<usize> {
+    let selected = usize::from(snapshot.selected);
+    (snapshot.selected == clicked_slot && selected < 9 && snapshot.slots.get(selected)?.is_empty())
+        .then_some(selected)
+}
+
+struct BreakPlan {
+    id: u64,
+    replacement_state: u32,
+    archive: Vec<u8>,
+    stack: Vec<u8>,
+}
+
+/// Prepare both postimages from the same exact cell and archive preimages.
+/// Nothing is published until the host commits the cell, archive and output.
+fn plan_protected_break(
+    mut store: Store,
+    dimension: &str,
+    pos: Pos,
+    state: u32,
+    observed: &EntitySnapshot,
+    resolve: impl Fn(&str) -> Option<u32>,
+) -> Option<BreakPlan> {
+    let (&id, placed) = store
+        .placed
+        .iter()
+        .find(|(_, p)| p.dimension == dimension && p.position == [pos.x, pos.y, pos.z])?;
+    let placed = placed.clone();
+    let (_, tier) = single_bag(&placed.stack)?;
+    if observed.state != state
+        || observed.incarnation == 0
+        || !matches_entity(&placed, &observed.nbt)
+        || resolve(&state_selector(tier, placed.facing, placed.waterlogged)?)? != state
+    {
+        return None;
+    }
+    // shortcut: the protected break callback has no actor or drop policy.
+    // Deny admin-infinity destruction until the host supplies the breaker.
+    if store.bags.get(&store.canonical(id))?.infinity() == 2 {
+        return None;
+    }
+    let replacement_state = resolve(if placed.waterlogged {
+        "minecraft:water[level=0]"
+    } else {
+        "minecraft:air"
+    })?;
+    let stack = store.plan_break(&placed)?;
+    Some(BreakPlan {
+        id,
+        replacement_state,
+        archive: store.encode()?,
+        stack,
+    })
 }
 
 fn protected_break(world: World<'_>, pos: Pos, state: u32) -> bool {
@@ -372,45 +446,40 @@ fn protected_break(world: World<'_>, pos: Pos, state: u32) -> bool {
         let host = HOST.get()?;
         let key = *KEY.get()?;
         let before = host.transfers.read(world, key)??;
-        let mut store = Store::decode(&before)?;
         let observed = world.entity_snapshot(pos)?;
-        let (&id, placed) = store.placed.iter().find(|(_, p)| {
-            p.dimension == world.dimension_id().unwrap_or_default()
-                && p.position == [pos.x, pos.y, pos.z]
-        })?;
-        let placed = placed.clone();
-        let (_, tier) = single_bag(&placed.stack)?;
         let content = content::require().ok()?;
-        if observed.state != state
-            || observed.incarnation == 0
-            || !matches_entity(&placed, &observed.nbt)
-            || content.state(&state_selector(tier, placed.facing, placed.waterlogged)?)? != state
-        {
-            return None;
-        }
-        let stack = store.plan_break(&placed)?;
-        let replacement = serde_json::to_vec(&store).ok()?;
+        let plan = plan_protected_break(
+            Store::decode(&before)?,
+            world.dimension_id()?,
+            pos,
+            state,
+            &observed,
+            |selector| content.state(selector),
+        )?;
         let output = moddedmc_api::block_output::require().ok()?;
-        // Serialize invalidation with managed commits via STORE_LOCK. The
-        // retired menu can no longer commit even if the client still sees it.
-        views.retain(|_, view| view.context.bag != id || view.context.placed.is_none());
-        Some(output.item(
+        let committed = output.item(
             world,
             moddedmc_api::block_output::CellEdit {
                 position: pos,
                 state,
                 incarnation: observed.incarnation,
                 expected: Some(&observed.nbt),
-                replacement_state: empty_state(content, placed.waterlogged)?,
+                replacement_state: plan.replacement_state,
                 replacement: None,
             },
             Some(moddedmc_api::block_output::ArchiveEdit {
                 key,
                 expected: Some(&before),
-                replacement: &replacement,
+                replacement: &plan.archive,
             }),
-            &stack,
-        ))
+            &plan.stack,
+        );
+        // A rejected journal attempt leaves the cell and its menu intact.
+        // STORE_LOCK excludes managed commits until successful retirement.
+        if committed {
+            views.retain(|_, view| view.context.bag != plan.id || view.context.placed.is_none());
+        }
+        Some(committed)
     })() == Some(true)
 }
 
@@ -589,10 +658,11 @@ pub(super) fn take(
     player: Entity<'_>,
     position: Pos,
     observed: &EntitySnapshot,
+    clicked_slot: u8,
     admin: bool,
 ) -> Option<bool> {
     let _lock = STORE_LOCK.try_lock().ok()?;
-    let mut views = ACTIVE.try_lock().ok()?;
+    let views = ACTIVE.try_lock().ok()?;
     let host = HOST.get()?;
     let key = *KEY.get()?;
     let before = host.transfers.read(world, key)??;
@@ -615,19 +685,22 @@ pub(super) fn take(
         return None;
     }
     let snapshot = host.transfers.snapshot(player)?;
-    let after = store.plan_pickup(
-        &placed,
-        &snapshot.slots,
-        usize::from(snapshot.selected),
-        &snapshot.cursor,
-        admin,
-    )?;
+    let selected = pickup_hand(&snapshot, clicked_slot)?;
+    if store.bags.get(&store.canonical(id))?.infinity() == 2 && !admin {
+        if let Some(player) = player.as_player() {
+            player.action_bar(
+                "Only administrators can pick up backpacks with an admin infinity upgrade.",
+            );
+        }
+        return None;
+    }
+    let after = store.plan_pickup(&placed, &snapshot.slots, selected, &snapshot.cursor, admin)?;
     if !no_foreign_carrier(world, Some(player.id()), id) {
         return None;
     }
-    views.retain(|_, view| view.context.bag != id || view.context.placed.is_none());
+    let item = item_id(&placed.stack)?;
     drop(views);
-    commit(
+    let committed = commit(
         world,
         player,
         key,
@@ -643,12 +716,166 @@ pub(super) fn take(
             replacement_state: empty_state(content, placed.waterlogged)?,
             replacement: None,
         },
-    )
+    )?;
+    if committed {
+        if let Ok(mut views) = ACTIVE.try_lock() {
+            views.retain(|_, view| view.context.bag != id || view.context.placed.is_none());
+        }
+        player.player_item_ready(&item, PICKUP_COOLDOWN);
+        host.effects.play_sound(
+            world,
+            [
+                f64::from(position.x) + 0.5,
+                f64::from(position.y) + 0.5,
+                f64::from(position.z) + 0.5,
+            ],
+            "minecraft:block.wool.break",
+            moddedmc_api::effects::SOUND_BLOCKS,
+            1.0,
+            0.8,
+        );
+    }
+    Some(committed)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn protected_break_prepares_exact_drop_and_archive_for_every_tier() {
+        for (index, (name, _, _, _)) in TIERS.iter().enumerate() {
+            let tier = index as u8;
+            for waterlogged in [false, true] {
+                let mut store = Store::default();
+                let mut bag = Bag::new(tier);
+                bag.items[0] = marker("minecraft:diamond");
+                bag.upgrades[0] = marker("sophisticatedbackpacks:pickup_upgrade");
+                let original = serde_json::to_value(&bag).unwrap();
+                store.bags.insert(17, bag);
+                let stack =
+                    with_new_identity(&marker(&format!("{NS}{name}")).unwrap(), 17).unwrap();
+                let placed = PlacedCarrier {
+                    dimension: "minecraft:overworld".into(),
+                    position: [1, 64, -1],
+                    facing: HorizontalFacing::East,
+                    waterlogged,
+                    stack,
+                };
+                store.placed.insert(17, placed.clone());
+                let before = store.encode().unwrap();
+                let pos = Pos { x: 1, y: 64, z: -1 };
+                let mut observed = EntitySnapshot {
+                    state: 123,
+                    incarnation: 42,
+                    nbt: fastnbt::to_bytes(&entity_fields(&placed)).unwrap(),
+                };
+                let selector = state_selector(tier, placed.facing, waterlogged).unwrap();
+                let resolve = |s: &str| match s {
+                    "minecraft:air" => Some(0),
+                    "minecraft:water[level=0]" => Some(1),
+                    s if s == selector => Some(123),
+                    _ => None,
+                };
+                let prepare = |bytes: &[u8], dimension, state, observed: &EntitySnapshot| {
+                    plan_protected_break(
+                        Store::decode(bytes).unwrap(),
+                        dimension,
+                        pos,
+                        state,
+                        observed,
+                        resolve,
+                    )
+                };
+                let plan = prepare(&before, &placed.dimension, 123, &observed).unwrap();
+                assert_eq!(plan.id, 17);
+                assert_eq!(plan.stack, placed.stack);
+                assert_eq!(plan.replacement_state, u32::from(waterlogged));
+                let after = Store::decode(&plan.archive).unwrap();
+                assert!(after.placed.is_empty());
+                assert_eq!(serde_json::to_value(&after.bags[&17]).unwrap(), original);
+                assert!(prepare(&plan.archive, &placed.dimension, 123, &observed).is_none());
+                // Rejected publication leaves the same archive preimage retryable.
+                assert_eq!(
+                    prepare(&before, &placed.dimension, 123, &observed)
+                        .unwrap()
+                        .archive,
+                    plan.archive
+                );
+                assert!(prepare(&before, "minecraft:the_nether", 123, &observed).is_none());
+                assert!(prepare(&before, &placed.dimension, 124, &observed).is_none());
+                observed.incarnation = 0;
+                assert!(prepare(&before, &placed.dimension, 123, &observed).is_none());
+                observed.incarnation = 42;
+                observed.state = 124;
+                assert!(prepare(&before, &placed.dimension, 124, &observed).is_none());
+                observed.state = 123;
+                let mut wrong = placed.clone();
+                wrong.stack =
+                    with_new_identity(&marker(&format!("{NS}{name}")).unwrap(), 18).unwrap();
+                observed.nbt = fastnbt::to_bytes(&entity_fields(&wrong)).unwrap();
+                assert!(prepare(&before, &placed.dimension, 123, &observed).is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn protected_break_denies_admin_infinity_without_an_actor() {
+        let placed = PlacedCarrier {
+            dimension: "minecraft:overworld".into(),
+            position: [1, 64, -1],
+            facing: HorizontalFacing::North,
+            waterlogged: false,
+            stack: with_new_identity(&marker("sophisticatedbackpacks:backpack").unwrap(), 17)
+                .unwrap(),
+        };
+        let observed = EntitySnapshot {
+            state: 123,
+            incarnation: 42,
+            nbt: fastnbt::to_bytes(&entity_fields(&placed)).unwrap(),
+        };
+        for (upgrade, allowed) in [
+            ("survival_infinity_upgrade", true),
+            ("infinity_upgrade", false),
+        ] {
+            let mut store = Store::default();
+            let mut bag = Bag::new(0);
+            bag.upgrades[0] = marker(&format!("{NS}{upgrade}"));
+            store.bags.insert(17, bag);
+            store.placed.insert(17, placed.clone());
+            assert_eq!(
+                plan_protected_break(
+                    store,
+                    &placed.dimension,
+                    Pos { x: 1, y: 64, z: -1 },
+                    123,
+                    &observed,
+                    |s| (s == "minecraft:air").then_some(0).or(Some(123)),
+                )
+                .is_some(),
+                allowed
+            );
+        }
+    }
+
+    #[test]
+    fn pickup_requires_the_same_empty_selected_slot() {
+        let mut snapshot = InventorySnapshot {
+            slots: vec![Vec::new(); 41],
+            selected: 2,
+            cursor: Vec::new(),
+        };
+        assert_eq!(pickup_hand(&snapshot, 2), Some(2));
+        snapshot.slots[40] = marker("minecraft:torch").unwrap();
+        assert_eq!(pickup_hand(&snapshot, 2), Some(2));
+        snapshot.selected = 3;
+        assert_eq!(pickup_hand(&snapshot, 2), None);
+        snapshot.selected = 2;
+        snapshot.slots[2] = marker("minecraft:stone").unwrap();
+        assert_eq!(pickup_hand(&snapshot, 2), None);
+        snapshot.selected = 40;
+        assert_eq!(pickup_hand(&snapshot, 40), None);
+    }
 
     #[test]
     fn placed_session_rejects_stale_incarnation_dimension_and_carrier_after_restart() {

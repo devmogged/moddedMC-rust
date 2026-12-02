@@ -9,10 +9,6 @@ use moddedmc_api::{
     mobs::{self, Mob, MobsExtension},
 };
 use serde::{Deserialize, Serialize};
-use std::{
-    collections::HashMap,
-    sync::{LazyLock, Mutex},
-};
 
 pub const KIND: &str = "alexsmobs:void_worm";
 pub const ATTACK: u64 = 63101;
@@ -95,50 +91,48 @@ fn homing_speed(age: u16) -> Option<f64> {
         .contains(&age)
         .then(|| (1. - f64::from(age - 40) / 40.).max(0.5) * 1.2_f32 as f64)
 }
+#[derive(Serialize, Deserialize)]
 struct Shot {
-    id: i32,
-    uuid: [u8; 16],
-    owner: [u8; 16],
+    worm_shot_owner: [u8; 16],
     velocity: [f64; 3],
     age: u16,
+    home_time: u16,
     left_owner: bool,
 }
-static SHOTS: LazyLock<Mutex<HashMap<usize, Vec<Shot>>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+impl Shot {
+    fn home_speed(&mut self) -> Option<f64> {
+        if self.age <= 40 {
+            return None;
+        }
+        self.home_time = (self.home_time + 1).min(40);
+        homing_speed(40 + self.home_time)
+    }
+}
 fn spit(world: World<'_>, mob: Entity<'_>) {
-    let (Ok(m), Ok(es), Ok(fx), Some(v)) = (
-        mobs::require(),
-        entities::require(),
-        effects::require(),
-        mob.view(),
-    ) else {
+    let (Ok(m), Ok(fx), Some(v)) = (mobs::require(), effects::require(), mob.view()) else {
         return;
     };
     let Some(owner) = m.uuid(mob) else { return };
-    let (sin, cos) = f64::from(v.yaw).to_radians().sin_cos();
+    let (sin, cos) = f64::from(v.body_yaw).to_radians().sin_cos();
     let offset = (WIDTH + 1.) * 0.35;
     let from = [
         v.position[0] - offset * sin,
         v.position[1] + 1.,
         v.position[2] + offset * cos,
     ];
-    let mut spawned = Vec::new();
     for (x, y) in [(3., 3.), (-3., 3.), (3., -3.), (-3., -3.)] {
         let dir = normalize([x * cos, y + 1.05, x * sin]);
         let velocity = dir.map(|d| (d + gaussian() * 0.0075_f32 as f64 * 3.) * 0.5);
-        // shortcut: the server leases a vanilla carrier; custom shot rendering and saved shots remain unported.
-        if let Some(id) =
-            m.spawn_controlled_projectile(world, "minecraft:snowball", mob.id(), from, velocity)
-            && let Some(uuid) = es.with_entity(world, id, |e| m.uuid(e)).flatten()
+        let shot = Shot {
+            worm_shot_owner: owner,
+            velocity,
+            age: 0,
+            home_time: 0,
+            left_owner: false,
+        };
+        if serde_json::to_vec(&shot)
+            .is_ok_and(|data| super::gust::spawn_actor(world, from, 0.5, &data))
         {
-            spawned.push(Shot {
-                id,
-                uuid,
-                owner,
-                velocity,
-                age: 0,
-                left_owner: false,
-            });
             fx.emit_game_event(
                 world,
                 "minecraft:projectile_shoot",
@@ -155,115 +149,96 @@ fn spit(world: World<'_>, mob: Entity<'_>) {
             );
         }
     }
-    if !spawned.is_empty() {
-        SHOTS
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .entry(world.id())
-            .or_default()
-            .extend(spawned);
-    }
 }
-pub(super) fn tick_shots(world: World<'_>) {
-    let (Ok(m), Ok(es), Ok(ai), Ok(fx)) = (
+pub(super) fn shot_event(event: moddedmc_api::native_entity::Event<'_>, data: &[u8]) -> bool {
+    use moddedmc_api::native_entity::Phase;
+    let Ok(mut shot) = serde_json::from_slice::<Shot>(data) else {
+        return false;
+    };
+    if event.phase == Phase::Loaded {
+        // Java saves the homing progress, but Entity tickCount restarts.
+        shot.age = 0;
+    } else if event.phase == Phase::Tick {
+        if !tick_shot(event.world, event.actor.entity, &mut shot) {
+            event.actor.entity.discard();
+            return false;
+        }
+    } else {
+        return false;
+    }
+    if let Ok(data) = serde_json::to_vec(&shot) {
+        event.actor.set_data(&data);
+    }
+    false
+}
+fn tick_shot(world: World<'_>, actor: Entity<'_>, shot: &mut Shot) -> bool {
+    let (Some(v), Ok(m), Ok(es), Ok(ai), Ok(fx)) = (
+        actor.view(),
         mobs::require(),
         entities::require(),
         mob_ai::require(),
         effects::require(),
     ) else {
-        return;
+        return false;
     };
-    let mut shots = SHOTS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(&world.id())
-        .unwrap_or_default();
-    shots.retain_mut(|shot| {
-        es.with_entity(world, shot.id, |actor| {
-            if m.uuid(actor) != Some(shot.uuid) {
-                return false;
-            }
-            let Some(v) = actor.view() else { return false };
-            shot.age += 1;
-            if shot.age > 400 {
-                actor.discard();
-                return false;
-            }
-            let owner = m.by_uuid(world, &shot.owner);
-            if shot.age > 40 {
-                let target =
-                    owner.and_then(|id| es.with_entity(world, id, |e| ai.target(e)).flatten());
-                if let (Some(speed), Some(target)) = (homing_speed(shot.age), target)
-                    && let Some(Some(eye)) = es.with_entity(world, target, |e| {
-                        let mut p = e.view()?.position;
-                        p[1] += e.eye_height().unwrap_or(1.);
-                        Some(p)
-                    })
-                {
-                    shot.velocity = normalize(std::array::from_fn(|i| eye[i] - v.position[i]))
-                        .map(|x| x * speed);
-                } else {
-                    shot.velocity[1] -= 0.09;
-                }
-            }
-            if !shot.left_owner {
-                let min = std::array::from_fn(|i| v.position[i] - 1.25 + shot.velocity[i].min(0.));
-                let max = std::array::from_fn(|i| v.position[i] + 1.25 + shot.velocity[i].max(0.));
-                shot.left_owner =
-                    owner.is_none_or(|id| fx.projectile_left_owner(world, id, min, max));
-            }
-            let step = m.step_controlled_projectile_hit(actor, shot.velocity, |e| {
-                owner.is_none_or(|id| fx.projectile_can_hit(world, id, e.id(), shot.left_owner))
-                    && e.flags() & entities::ENTITY_ALIVE != 0
-                    && m.game_mode(e) != Some(3)
-            });
-            match step {
-                Some((mobs::ProjectileStep::Miss(_), _)) => {
-                    if world.fluid_id(pos(v.position)).is_some_and(|f| {
-                        matches!(f.as_str(), "minecraft:water" | "minecraft:flowing_water")
-                    }) {
-                        actor.discard();
-                        return false;
-                    }
-                    shot.velocity = shot.velocity.map(|x| x * 0.99_f32 as f64);
-                    true
-                }
-                hit => {
-                    if let Some((mobs::ProjectileStep::Entity(_), Some((id, _)))) = hit
-                        && let Some(owner) = owner
-                    {
-                        es.with_entity(world, owner, |source| {
-                            es.with_entity(world, id, |target| {
-                                if m.kind(target) != Some(KIND) {
-                                    m.hurt_from(
-                                        target,
-                                        actor,
-                                        source,
-                                        "minecraft:mob_projectile",
-                                        4.,
-                                    );
-                                }
-                            });
-                        });
-                    }
-                    fx.emit_game_event(world, "minecraft:entity_die", v.position, Some(actor.id()));
-                    fx.play_sound(world, v.position, "minecraft:block.glass.break", 5, 1., 0.5);
-                    actor.discard();
-                    false
-                }
-            }
-        })
-        .unwrap_or(false)
-    });
-    if !shots.is_empty() {
-        SHOTS
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .entry(world.id())
-            .or_default()
-            .extend(shots);
+    shot.age += 1;
+    if shot.age > 400 {
+        return false;
     }
+    let owner = m.by_uuid(world, &shot.worm_shot_owner);
+    if shot.age > 40 {
+        let target = owner.and_then(|id| es.with_entity(world, id, |e| ai.target(e)).flatten());
+        if let (Some(speed), Some(target)) = (shot.home_speed(), target)
+            && let Some(Some(eye)) = es.with_entity(world, target, |e| {
+                let mut p = e.view()?.position;
+                p[1] += e.eye_height().unwrap_or(1.);
+                Some(p)
+            })
+        {
+            shot.velocity =
+                normalize(std::array::from_fn(|i| eye[i] - v.position[i])).map(|x| x * speed);
+        } else {
+            shot.velocity[1] -= 0.09;
+        }
+    }
+    let Some((target, block)) = super::hemolymph::impact(
+        world,
+        actor,
+        v.position,
+        shot.velocity,
+        &mut shot.left_owner,
+        owner,
+    ) else {
+        return false;
+    };
+    if target.is_some() || block {
+        if let (Some(id), Some(owner)) = (target, owner) {
+            es.with_entity(world, owner, |source| {
+                es.with_entity(world, id, |target| {
+                    if m.kind(target) != Some(KIND) {
+                        // shortcut: disabling an actively used shield needs a host hook.
+                        m.hurt_from(target, actor, source, "minecraft:mob_projectile", 4.);
+                    }
+                });
+            });
+        }
+        fx.emit_game_event(world, "minecraft:entity_die", v.position, Some(actor.id()));
+        fx.play_sound(world, v.position, "minecraft:block.glass.break", 5, 1., 0.5);
+        return false;
+    }
+    if !super::hemolymph::can_continue(world, v.position) {
+        return false;
+    }
+    actor.set_position(std::array::from_fn(|i| v.position[i] + shot.velocity[i]));
+    shot.velocity = shot.velocity.map(|x| x * f64::from(0.99_f32));
+    actor.change(&EntityChange {
+        mask: entities::SET_MOTION,
+        motion: shot.velocity,
+        ..Default::default()
+    });
+    true
 }
+
 fn pos([x, y, z]: [f64; 3]) -> Pos {
     Pos {
         x: x.floor() as i32,
@@ -744,6 +719,25 @@ mod tests {
         assert!(homing_speed(41).unwrap() > 1.1);
         assert!((homing_speed(79).unwrap() - 0.6).abs() < 1e-6);
         assert_eq!(homing_speed(80), None);
+    }
+    #[test]
+    fn shot_saves_homing_progress_independently_of_entity_age() {
+        let mut shot = Shot {
+            worm_shot_owner: [9; 16],
+            velocity: [0.5, 0., 0.],
+            age: 41,
+            home_time: 0,
+            left_owner: true,
+        };
+        assert_eq!(shot.home_speed(), homing_speed(41));
+        let mut restored: Shot =
+            serde_json::from_slice(&serde_json::to_vec(&shot).unwrap()).unwrap();
+        restored.age = 0;
+        assert_eq!(restored.home_speed(), None);
+        restored.age = 41;
+        assert_eq!(restored.home_speed(), homing_speed(42));
+        assert!(restored.left_owner);
+        assert_eq!(restored.worm_shot_owner, [9; 16]);
     }
     #[test]
     fn circle_duration_and_jaw() {
