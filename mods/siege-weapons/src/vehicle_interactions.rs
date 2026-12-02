@@ -240,17 +240,24 @@ pub(super) fn configure_cart_seats(actor: native_entity::Actor<'_>, cart: &Cart)
     }
 }
 
-// These four release immunities have distinct native death-message ids.
-// Fire cadence is intentionally separate: the current ABI supplies a message
-// id, not a registry key, and modern campfire damage shares "inFire".
-fn accepts_vehicle_damage(message_id: &str, amount: f32) -> bool {
+// Release damage keys, rather than death-message aliases: campfire and in_fire
+// share a message in modern Minecraft but are different damage sources.
+fn accepts_vehicle_damage(registry_key: &str, actor_tick: i32, amount: f32) -> bool {
     amount.is_finite()
         && amount > 0.0
-        && !matches!(message_id, "cactus" | "freeze" | "hotFloor" | "thorns")
+        && !matches!(
+            registry_key,
+            "minecraft:cactus" | "minecraft:freeze" | "minecraft:hot_floor" | "minecraft:thorns"
+        )
+        && (!matches!(registry_key, "minecraft:in_fire" | "minecraft:on_fire")
+            || actor_tick % 20 == 0)
 }
 
 pub(super) fn damage_vehicle(event: native_entity::DamageEvent<'_>) -> bool {
-    if !accepts_vehicle_damage(event.message_id, event.amount) {
+    let (Some(key), Some(actor_tick)) = (event.registry_key, event.actor_tick) else {
+        return false;
+    };
+    if !accepts_vehicle_damage(key, actor_tick, event.amount) {
         return false;
     }
     let Some(runtime) = RUNTIME.get().copied() else {
@@ -559,14 +566,36 @@ mod tests {
 
     #[test]
     fn release_vehicle_immunities_do_not_cancel_other_damage() {
-        for message in ["cactus", "freeze", "hotFloor", "thorns"] {
-            assert!(!accepts_vehicle_damage(message, 5.0), "{message}");
+        for key in [
+            "minecraft:cactus",
+            "minecraft:freeze",
+            "minecraft:hot_floor",
+            "minecraft:thorns",
+        ] {
+            assert!(!accepts_vehicle_damage(key, 20, 5.0), "{key}");
         }
-        for message in ["player", "arrow", "explosion", "lava", "inFire", "onFire"] {
-            assert!(accepts_vehicle_damage(message, 5.0), "{message}");
+        for key in [
+            "minecraft:player_attack",
+            "minecraft:arrow",
+            "minecraft:explosion",
+            "minecraft:lava",
+            "minecraft:campfire",
+            "custom:in_fire",
+        ] {
+            assert!(accepts_vehicle_damage(key, 19, 5.0), "{key}");
+        }
+        for key in ["minecraft:in_fire", "minecraft:on_fire"] {
+            assert!(!accepts_vehicle_damage(key, 19, 5.0));
+            assert!(accepts_vehicle_damage(key, 20, 5.0));
+            assert!(!accepts_vehicle_damage(key, 21, 5.0));
+            assert!(accepts_vehicle_damage(key, 40, 5.0));
         }
         for amount in [0.0, -1.0, f32::NAN, f32::INFINITY] {
-            assert!(!accepts_vehicle_damage("player", amount));
+            assert!(!accepts_vehicle_damage(
+                "minecraft:player_attack",
+                20,
+                amount
+            ));
         }
     }
 

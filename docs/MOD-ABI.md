@@ -1194,6 +1194,14 @@ health, immunity, persistence and destruction (discarding an actor delivers
 the existing permanent-removal event). Avoid recursively damaging the same
 actor from its own callbacks.
 
+The source-aware extension appends `on_damage_details` after the original
+combat prefix. `Actors::require_damage_details` selects this callback during
+`Actors::on_damage` registration. Its event retains the original prefix and
+adds the namespaced damage registry key and the native actor tick counter
+(signed 32-bit). Existing callbacks still receive the original event unchanged.
+The new SDK fields are absent on legacy callbacks; callers requiring registry
+identity must require the extension rather than infer it from a message ID.
+
 Opted-in actors may use `Mobs::set_multipart_regions` to publish origin-relative
 hitboxes. `Mobs::step_controlled_projectile_contact` selects the first
 intersected region before blocking terrain and returns the actor ID, region
