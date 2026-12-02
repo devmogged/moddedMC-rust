@@ -1,0 +1,229 @@
+//! Stationary projection of the released LiquidBlazeBurnerRenderer parts.
+//! The original viewer-local look and flame animation are client work; these
+//! transient displays carry the correct discrete head, hat and goggles pose.
+use super::{Heat, Spec};
+use moddedmc_api::{
+    InterfaceUnavailable, Pos,
+    content::{Content, UNLOADED_STATE, World, WorldExtension},
+    entities::{self, Entities, EntitiesExtension},
+    stacks::{self, Displays, ItemDisplay},
+};
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex, OnceLock, PoisonError},
+};
+
+static CONTENT: OnceLock<Content> = OnceLock::new();
+static DISPLAYS: OnceLock<Displays> = OnceLock::new();
+static ENTITIES: OnceLock<Entities> = OnceLock::new();
+type WorldVisuals = HashMap<Pos, Visual>;
+static LIVE: LazyLock<Mutex<HashMap<usize, WorldVisuals>>> = LazyLock::new(Mutex::default);
+
+pub(super) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
+    content.require_extension(WorldExtension::DescribeState)?;
+    let _ = CONTENT.set(content);
+    let _ = DISPLAYS.set(stacks::require_displays()?);
+    let entities = entities::require()?;
+    entities.require_extension(EntitiesExtension::Movement)?;
+    let _ = ENTITIES.set(entities);
+    Ok(())
+}
+
+const PREFIX: &str = "createaddition:moddedmc/parts/liquid_burner/";
+
+fn part_model(heat: Heat, active: bool) -> &'static str {
+    match (heat, active) {
+        (Heat::None | Heat::Smouldering, _) => "inert",
+        (Heat::Kindled, true) => "active",
+        (Heat::Seething, true) => "super_active",
+        (Heat::Seething, false) => "super",
+        _ => "idle",
+    }
+}
+
+fn valid_above(world: World<'_>, pos: Pos) -> bool {
+    let above = Pos {
+        y: pos.y.saturating_add(1),
+        ..pos
+    };
+    let mut state = [UNLOADED_STATE];
+    if !world.read(&[above], &mut state) || state[0] == UNLOADED_STATE {
+        return false;
+    }
+    CONTENT
+        .get()
+        .and_then(|api| api.describe_state(state[0]))
+        .is_some_and(|selector| {
+            matches!(
+                selector.split('[').next(),
+                Some("create:basin" | "create:fluid_tank" | "create:creative_fluid_tank")
+            )
+        })
+}
+
+fn yaw(facing: usize, hat: bool) -> [f32; 4] {
+    // Source starts at horizontalAngle(FACING) + 180; the hat adds another pi.
+    let angle = [0., 180., 270., 90.][facing] + if hat { 180. } else { 0. };
+    let half = (angle as f32).to_radians() * 0.5;
+    [0., half.sin(), 0., half.cos()]
+}
+
+fn pose(pos: Pos, spec: Spec, active: bool, part: usize) -> ItemDisplay {
+    let inert = spec.heat == Heat::Smouldering;
+    let head_y = if active { -0.175 * 0.75 } else { 0. };
+    let (dy, scale) = match part {
+        1 => (
+            if inert { 0.5 } else { 0.75 },
+            if inert { 0.75 } else { 1. },
+        ),
+        2 => (0.5, 1.),
+        _ => (0., 1.),
+    };
+    ItemDisplay {
+        position: [
+            f64::from(pos.x) + 0.5,
+            f64::from(pos.y) + 0.5 + head_y + dy,
+            f64::from(pos.z) + 0.5,
+        ],
+        rotation: yaw(spec.facing, part == 1),
+        scale,
+        context: 0,
+        interpolation: 1,
+    }
+}
+
+#[derive(Default)]
+struct Part {
+    id: Option<i32>,
+    model: &'static str,
+    pose: Option<ItemDisplay>,
+}
+impl Part {
+    fn clear(&mut self, world: World<'_>, displays: Displays) {
+        if let Some(id) = self.id.take() {
+            displays.remove(world, id);
+        }
+    }
+
+    fn show(
+        &mut self,
+        world: World<'_>,
+        displays: Displays,
+        entities: Entities,
+        model: &'static str,
+        pose: ItemDisplay,
+    ) {
+        if self
+            .id
+            .is_some_and(|id| entities.with_entity(world, id, |_| ()).is_none())
+        {
+            self.id = None;
+        }
+        if self.id.is_some() && self.model == model && self.pose == Some(pose) {
+            return;
+        }
+        if let Some(id) = self.id
+            && self.pose != Some(pose)
+            && !displays.update(world, id, &pose)
+        {
+            self.id = None;
+        }
+        if self.id.is_none() || self.model != model {
+            let full = format!("{PREFIX}{model}");
+            let Ok(stack) = fastnbt::to_bytes(&fastnbt::nbt!({
+                "id": "minecraft:paper", "count": 1i32,
+                "components": {"minecraft:item_model": full}
+            })) else {
+                return;
+            };
+            if let Some(id) = self.id
+                && !displays.set_item(world, id, &stack)
+            {
+                self.clear(world, displays);
+            }
+            if self.id.is_none() {
+                self.id = displays.spawn_item(world, &stack, &pose);
+            }
+        }
+        self.model = model;
+        self.pose = Some(pose);
+    }
+}
+
+#[derive(Default)]
+struct Visual([Part; 3]);
+impl Visual {
+    fn clear(&mut self, world: World<'_>, displays: Displays) {
+        for part in &mut self.0 {
+            part.clear(world, displays);
+        }
+    }
+}
+
+pub(super) fn tick(world: World<'_>, visible: &[(Pos, Spec, bool)]) {
+    let (Some(&displays), Some(&entities)) = (DISPLAYS.get(), ENTITIES.get()) else {
+        return;
+    };
+    let mut all = LIVE.lock().unwrap_or_else(PoisonError::into_inner);
+    let visuals = all.entry(world.id()).or_default();
+    let mut seen = std::collections::HashSet::with_capacity(visible.len());
+    for &(pos, spec, goggles) in visible {
+        if spec.heat == Heat::None {
+            continue;
+        }
+        seen.insert(pos);
+        let active = spec.heat != Heat::Smouldering && valid_above(world, pos);
+        let visual = visuals.entry(pos).or_default();
+        let parts = [
+            Some(part_model(spec.heat, active)),
+            Some("hat"),
+            goggles.then_some(if spec.heat == Heat::Smouldering {
+                "goggles_small"
+            } else {
+                "goggles"
+            }),
+        ];
+        for (index, model) in parts.into_iter().enumerate() {
+            if let Some(model) = model {
+                visual.0[index].show(
+                    world,
+                    displays,
+                    entities,
+                    model,
+                    pose(pos, spec, active, index),
+                );
+            } else {
+                visual.0[index].clear(world, displays);
+            }
+        }
+    }
+    visuals.retain(|pos, visual| {
+        let keep = seen.contains(pos);
+        if !keep {
+            visual.clear(world, displays);
+        }
+        keep
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn released_discrete_head_selection_and_offsets() {
+        assert_eq!(part_model(Heat::Smouldering, false), "inert");
+        assert_eq!(part_model(Heat::Fading, true), "idle");
+        assert_eq!(part_model(Heat::Kindled, false), "idle");
+        assert_eq!(part_model(Heat::Kindled, true), "active");
+        assert_eq!(part_model(Heat::Seething, false), "super");
+        assert_eq!(part_model(Heat::Seething, true), "super_active");
+        let pos = Pos { x: 0, y: 0, z: 0 };
+        let spec = Spec {
+            heat: Heat::Smouldering,
+            facing: 0,
+        };
+        assert_eq!(pose(pos, spec, false, 0).position, [0.5; 3]);
+        assert_eq!(pose(pos, spec, false, 1).scale, 0.75);
+        assert_eq!(pose(pos, spec, false, 2).position, [0.5, 1., 0.5]);
+    }
+}

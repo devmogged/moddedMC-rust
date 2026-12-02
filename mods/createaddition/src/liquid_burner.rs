@@ -20,6 +20,8 @@ use moddedmc_api::{
 };
 use serde_json::Value as Json;
 
+mod visuals;
+
 pub const ID: &str = "createaddition:liquid_blaze_burner";
 const BUCKET: i32 = 1000;
 const FACES: [&str; 4] = ["north", "south", "west", "east"];
@@ -380,6 +382,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     let _ = HEAT_SOURCES.set(create_heat::require()?);
     let _ = FLUID_TANKS.set(create_fluid_tanks::require()?);
     let _ = EFFECTS.set(effects::require()?);
+    visuals::require(api)?;
     Ok(())
 }
 
@@ -402,12 +405,8 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
             // Same vanilla cage fallback as Create's burner; OBJ rendering is pending.
             model: "minecraft:block/cauldron",
-            rotating_model: match spec.heat {
-                Heat::None => "",
-                Heat::Smouldering => "create:block/blaze_burner/blaze/idle",
-                Heat::Fading | Heat::Kindled => "create:block/blaze_burner/blaze/active",
-                Heat::Seething => "create:block/blaze_burner/blaze/super_active",
-            },
+            // The separate head, hat and goggles are projected from the live BE.
+            rotating_model: "",
             x: 0,
             y: [180, 0, 90, 270][spec.facing],
             orientation: [0.0, 0.0, 0.0, 1.0],
@@ -753,10 +752,12 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         }
         live.positions.iter().copied().collect::<Vec<_>>()
     };
+    let mut visible = Vec::with_capacity(positions.len());
     for pos in positions {
         let Some((old, mut spec, data, mut burner)) = snapshot(world, pos) else {
             continue;
         };
+        visible.push((pos, spec, burner.goggles));
         if burner.creative {
             let worlds = LIVE.lock().unwrap_or_else(PoisonError::into_inner);
             if let Some(&(_, fuel, remaining)) = worlds
@@ -798,6 +799,7 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
             }
         }
     }
+    visuals::tick(world, &visible);
 }
 
 #[cfg(test)]

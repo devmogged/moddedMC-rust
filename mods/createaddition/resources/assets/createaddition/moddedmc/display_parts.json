@@ -5,5 +5,13 @@
     "wire/festive":  "createaddition:block/wire/festive",
     "wire/electrum":  "createaddition:block/wire/electrum",
     "wire/copper":  "createaddition:block/wire/copper",
-    "wire/light_blue":  "createaddition:block/wire/light_blue"
+    "wire/light_blue":  "createaddition:block/wire/light_blue",
+    "liquid_burner/inert": "create:block/blaze_burner/blaze/inert",
+    "liquid_burner/idle": "create:block/blaze_burner/blaze/idle",
+    "liquid_burner/active": "create:block/blaze_burner/blaze/active",
+    "liquid_burner/super": "create:block/blaze_burner/blaze/super",
+    "liquid_burner/super_active": "create:block/blaze_burner/blaze/super_active",
+    "liquid_burner/goggles": "create:block/blaze_burner/goggles",
+    "liquid_burner/goggles_small": "create:block/blaze_burner/goggles_small",
+    "liquid_burner/hat": "createaddition:block/liquid_burner/hat"
 }
