@@ -14,6 +14,7 @@ mod restock;
 mod settings;
 mod stack_effects;
 mod tank;
+pub mod tool_swapper;
 mod transfers;
 mod xp;
 use fastnbt::Value;

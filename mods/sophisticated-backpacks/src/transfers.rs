@@ -115,6 +115,30 @@ fn insert_with_void(
     })
 }
 
+/// Debit one candidate and return the entire held stack without voiding it.
+pub(super) fn tool_swap_plan(
+    bag: &Bag,
+    slot: usize,
+    held: &[u8],
+    held_limit: u32,
+    native: &impl filters::Native,
+) -> Option<(Bag, Vec<u8>)> {
+    let mut trial = bag.clone();
+    let candidate = trial.items.get_mut(slot)?;
+    let raw = candidate.as_deref()?;
+    let count = amount(raw)?;
+    let selected = counted(raw, 1)?;
+    *candidate = if count == 1 {
+        None
+    } else {
+        Some(counted(raw, count - 1)?)
+    };
+    if insert_with_void(&mut trial, held, amount(held)?, held_limit, native, false)? != 0 {
+        return None;
+    }
+    Some((trial, selected))
+}
+
 pub(super) fn restock_plan(
     bag: &Bag,
     raw: &[u8],
@@ -848,6 +872,30 @@ mod tests {
             Some(false)
         }
     }
+    #[test]
+    fn tool_swap_preserves_components_and_rejects_partial_return() {
+        let held = marker("minecraft:iron_pickaxe").unwrap();
+        let tool = marker("minecraft:diamond_pickaxe").unwrap();
+        let mut fields = stack_fields(&tool).unwrap();
+        fields.insert(
+            "components".into(),
+            Value::Compound(HashMap::from([("minecraft:damage".into(), Value::Int(17))])),
+        );
+        let tool = fastnbt::to_bytes(&fields).unwrap();
+        let mut bag = Bag::new(0);
+        bag.items.fill(Some(marker("minecraft:stone").unwrap()));
+        bag.items[0] = Some(tool.clone());
+        let (swapped, selected) = tool_swap_plan(&bag, 0, &held, 1, &Exact).unwrap();
+        assert!(same_stack(&Some(selected), &Some(tool.clone())));
+        assert!(same_stack(&swapped.items[0], &Some(held.clone())));
+        assert!(same_stack(&bag.items[0], &Some(tool.clone())));
+        bag.items[0] = counted(&tool, 2);
+        assert!(tool_swap_plan(&bag, 0, &held, 1, &Exact).is_none());
+        assert_eq!(amount(bag.items[0].as_deref().unwrap()), Some(2));
+        bag.items[0] = Some(tool);
+        assert!(tool_swap_plan(&bag, 0, &counted(&held, 2).unwrap(), 1, &Exact).is_none());
+    }
+
     #[test]
     fn void_modes_only_consume_matching_items_and_respect_overflow() {
         let stone = marker("minecraft:stone").unwrap();
