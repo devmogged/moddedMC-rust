@@ -1,6 +1,7 @@
 //! Independent implementation of the observable backpack item behavior.
 mod alchemy;
 mod battery;
+mod deposit;
 pub mod dye;
 mod everlasting;
 mod feeding;
@@ -2803,15 +2804,17 @@ fn open(
                 tag: processing::CHOICE_TAG + slot as u64,
             });
         }
-    } else if let Some((_, settings, _)) = &filter {
+    } else if let Some((_, settings, (kind, _, _))) = &filter {
         for (slot, template) in settings.templates.iter().enumerate() {
             stacks[slot] = template
                 .clone()
                 .or_else(|| marker("minecraft:gray_stained_glass_pane"));
-            controls.push(Control {
-                slot: slot as u8,
-                tag: GHOST + slot as u64,
-            });
+            if *kind != filters::Kind::Deposit || !settings.storage {
+                controls.push(Control {
+                    slot: slot as u8,
+                    tag: GHOST + slot as u64,
+                });
+            }
         }
     } else if let Some((memory, storage_page)) = ctx.settings_page() {
         for (slot, raw) in contents.iter().enumerate() {
@@ -3599,13 +3602,14 @@ fn open(
             || Some(stacks),
         )
     };
-    if result && let Some((_, settings, _)) = &filter {
-        host.cursor.accept(
-            &player,
-            kind,
-            ctx.menu,
-            ((1u64 << settings.templates.len()) - 1) | (1u64 << 32),
-        );
+    if result && let Some((_, settings, (filter_kind, _, _))) = &filter {
+        let ghost_mask = if *filter_kind == filters::Kind::Deposit && settings.storage {
+            0
+        } else {
+            (1u64 << settings.templates.len()) - 1
+        };
+        host.cursor
+            .accept(&player, kind, ctx.menu, ghost_mask | (1u64 << 32));
     }
     if result && pump_slot.is_some() {
         host.cursor.accept(&player, kind, ctx.menu, 0b1111 << 28);
@@ -4280,6 +4284,9 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
     use filters::{Direction, Kind, Primary};
     match event.tag {
         tag if (GHOST..GHOST + 16).contains(&tag) => {
+            if kind == Kind::Deposit && filter.storage {
+                return;
+            }
             let Some(cursor) = cursor else {
                 return;
             };
@@ -4317,7 +4324,9 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
         }
         FILTER_ENABLED => filter.enabled = !filter.enabled,
         FILTER_MODE if kind != Kind::Refill => {
-            if matches!(kind, Kind::Compacting | Kind::Void | Kind::Feeding) {
+            if kind == Kind::Deposit {
+                deposit::cycle_mode(&mut filter);
+            } else if matches!(kind, Kind::Compacting | Kind::Void | Kind::Feeding) {
                 filter.allow = !filter.allow;
             } else if filter.storage {
                 filter.storage = false;
