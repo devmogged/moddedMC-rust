@@ -264,7 +264,7 @@ impl EventRwHandler<EntityDamageEvent> for WornHurtHandler {
             // `registry_key` is the death message id (`inFire`); this is `minecraft:in_fire`.
             let name = crate::mob_ai::damage_type_name(server, &event.damage_type);
             let world = player.living_entity.entity.world.load_full();
-            let fall = player.living_entity.fall_distance.load();
+            let fall = player.living_entity.entity.fall_distance.load() as f32;
             let base: &dyn EntityBase = player.as_ref();
             for (item, callback) in worn {
                 // SAFETY: the world, player and ids outlive this synchronous callback.

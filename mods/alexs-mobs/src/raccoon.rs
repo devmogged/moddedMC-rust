@@ -245,6 +245,13 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             }
         } else if items::pickup(world, mob, &mut s, 16., 1.5, food) {
             if !s.stack.is_empty() {
+                if s.item()
+                    .is_some_and(|id| items::tagged("alexsmobs:raccoon_teaming_foods", &id))
+                    && s.thrower
+                        .is_some_and(|uuid| super::blue_jay::bond(world, mob, uuid))
+                {
+                    s.clear();
+                }
                 s.timer = 100;
                 s.perch = None;
             }

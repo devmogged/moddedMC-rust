@@ -7,7 +7,7 @@ use moddedmc_api::{
 };
 
 pub const JERBOA: &str = "alexsmobs:jerboa";
-const BIOMES: &[&str] = &[
+pub(super) const BIOMES: &[&str] = &[
     "minecraft:desert",
     "terralith:ancient_sands",
     "terralith:desert_canyon",
