@@ -98,22 +98,54 @@ use the new recipe namespace; existing backpack stacks and stored contents
 are unaffected.
 
 Portable processing: install a compacting, advanced compacting, crafting,
-stonecutter or smithing upgrade and open the crafting-table control on the
+stonecutter, smithing or anvil upgrade and open the crafting-table control on the
 first storage page. The processing page operates on the same saved slots:
 compacting uses the item in slot 1 (reversible native 2x2 recipes, also 3x3
 for the advanced upgrade); crafting uses slots 1–9 as a 3x3 grid;
-stonecutting uses slot 1 if there is exactly one native result; smithing
-uses slots 1–3 for template, base and addition. Each click performs one
+stonecutting uses slot 1 if there is exactly one native result. Each click performs one
 operation and saves debits, outputs and crafting remainders together only
 if everything fits. Stale menus, missing upgrades, opaque carrier data and
 unsupported recipes fail without changing inventory. This is a manual
 stock-screen adaptation, not automatic insert-time compaction or the
 release's dedicated tool menus. Cooking requires native typed recipe,
-time and XP queries; anvil needs native cost and result handling.
+time and XP queries.
 
-Limitations: Inception does not yet run nested upgrades. Other upgrade effects
+The smithing upgrade opens its own managed page from the upgrade slot or
+processing control. The first three slots hold the template, base and
+addition on the upgrade item itself; the fifth slot previews the native
+smithing result. Click the result to consume one of each input and deposit
+the output into backpack storage. If the output does not fit, the inputs
+are unchanged. The host does not yet expose per-role ingredient predicates,
+shift-click on result controls or transactional result pickup into the
+cursor/player inventory. Input slots accept safe stacks and only valid
+complete recipes produce a result.
+
+The anvil upgrade has a separate managed page, also accessible from its
+upgrade slot. Put the base item and optional addition in the first two slots;
+the third slot previews the native result and the screen shows its level cost.
+Click the result to pay the native cost and store the output in the backpack,
+provided it fits. Inputs and rename state stay on the upgrade item when removed.
+For renaming, close the menu, hold the backpack and use
+`/backpackanvil name <upgrade-slot> "new name"` (slots are numbered from 1).
+`/backpackanvil clear <upgrade-slot>` removes a custom name;
+`/backpackanvil name <upgrade-slot>` preserves the current item name.
+Reopen the upgrade to view the result. The generic managed menu has no native
+text field or direct output-to-cursor transaction; the command and storage
+output are the current adaptation.
+
+Inception's upgrade page has an inventory-order control (chest = main first,
+bundle = nested first). The selection travels with the upgrade. The optional
+`inception.json` in the mod data directory accepts
+`upgradesUseInventoriesOfBackpacksInBackpack` and
+`upgradesInContainedBackpacksAreFunctional` (both default to true).
+Pickup, refill, feeding and alchemy on the parent can use nested inventories;
+nested feeding, alchemy, pumps, tanks, batteries and processing tick with the
+root carrier while its menu is closed. The aggregate external energy capability
+requires a world-aware transactional host provider.
+
+Other upgrade effects
 (pickup/filter/magnet, feeding,
-automatic compacting/void, refill/restock/deposit, cooking and anvil, tank/pump,
+automatic compacting/void, refill/restock/deposit, cooking, tank/pump,
 XP, battery, mob catcher, jukebox, everlasting, alchemy and infinity) are
 unimplemented. Crafting an upgrade does not imply its effect is available.
 Stack upgrades use exact logical storage counts on the wide-menu host extension;

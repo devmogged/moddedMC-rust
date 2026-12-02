@@ -25,35 +25,82 @@ coordinator owns packaging and live scenario execution.
 - Registered weapon and shield variants for all eleven material tiers, special
   melee weapons, armor pieces, bows, crossbows, horse armor, and crafting
   materials. Melee damage, attack speed, reach, durability, repair tags and
-  enchantability follow source defaults. Armor uses per-slot source defense,
+  enchantability follow source defaults across all 228 melee weapons.
+  Netherite weapons retain fire resistance. Both ranged weapons have the
+  release durability, enchantability and lack of a repair ingredient.
+  Weapon lore records release weight, two-handed level, and reach, and labels
+  piercing, silver bonus, block limit, laceration,
+  dismount and ranged draw/velocity properties as release values.
+  Armor uses per-slot source defense,
   toughness, knockback resistance and durability.
+  All 70 humanoid armor pieces use the release defaults, including the
+  singular gambeson repair tag. The release jar supplies only the plural
+  tag, so gambeson has no default repair ingredient unless a datapack
+  populates the singular tag. The local importer declares that tag empty.
+  Horse armor uses the corresponding vanilla iron and diamond carriers,
+  matching the materials used by the release.
 - Vanilla carriers provide the baseline shield/armor/weapon behavior and
   visuals. Heavy shields refresh Slowness I in a player's held slots according
   to the source weight threshold; equipped jousting pieces refresh Slowness II.
-  Shield tooltips report release weight and block limit, including fractional
-  material bonuses. The block limit is informational until overflow is wired.
+  Each jousting piece independently applies the penalty; the release has no
+  full-set bonus. Its warning appears in item lore. Nonplayer equipment
+  effects are pending because the SDK only exposes player equipment queries.
+  All 100 shields use native directional blocking, five-tick activation,
+  vanilla disable cooldown and block wear, material repair tags, and their
+  release damage limits (including fractional material bonuses). Netherite
+  shields are fire resistant. Excess damage remains part of the original hit
+  rather than being dealt as a separate release damage source. Native wear
+  uses the blocked amount; the release's additional attacker-dependent wear
+  and weight-dependent maximum use duration require host support.
   Dyeable armor retains its release default color component. Standalone
   decorations have their original IDs and one-item stack limits, with standard
-  crafting recipes imported when available. Attachment and rendering are pending.
+  crafting recipes imported when available. Decoration rendering is pending.
   Two-handed weapon penalties update the saved attribute component on player
   inventory weapon stacks when offhand occupancy changes. Guarded slot edits
   preserve unrelated stack components and reject a concurrent offhand swap.
   Native equipment synchronization applies the changed damage/speed and
-  exposes them in stock attribute tooltips. Release-specific warning text,
-  nonplayer inventory ticks and live multiplayer verification remain pending.
-  Custom shield damage overflow, sword blocking,
-  armor piercing, silver undead damage, flame laceration, halberd
-  dismount, lance charge and ranged draw/velocity behavior require additional
-  generic combat and held-stack APIs. They are not represented as completed.
+  exposes them in stock attribute tooltips. The active penalty also adds two
+  red warning lines, clearing them on restoration.
+  Nonplayer inventory ticks and live multiplayer verification remain pending.
+  Player melee hooks implement release armor piercing, silver undead bonuses
+  (which take precedence over piercing), halberd dismount rolls, and flameblade
+  laceration with a server-side max-health modifier. Bonus calculations
+  approximate source mitigation using armor, toughness and resistance;
+  enchantment protection, absorption consumption and custom damage sources
+  are not reproduced. Laceration lasts for its calculated duration; the
+  source's conditional tick removal and custom client icon are not reproduced.
+  Lances use right-click raised/lowered state, mounted forward speed and mass
+  for charge damage, impact motion, dismount and attack-period cooldowns.
+  A direct player strike substitutes for the source's automatic collision
+  packet and five-tick click window; nonqualifying living-target strikes
+  deal zero damage. Native swing/durability handling still applies, and
+  lance-specific armor/blocking wear, break drops, and model animation are
+  pending. Nonplayer melee, sword blocking, exact shield overflow and
+  ranged draw/velocity remain pending. The release has no separate blunt
+  stun, generic mounted-target damage multiplier, or special sweep penalty.
 - Imported standard shaped, blasting and smithing transform recipes are available
   as local datapack resources. Tag ingredients use the object format accepted by
   Pumpkin's dynamic recipe loader. Dye recipes accept one target and multiple dyes, preserving saved components.
   The local importer also generates a native-module-scoped heraldry recipe:
   a crafting finisher transfers the banner base color and layers onto eligible
-  shields, chestplates and horse armor while retaining other saved components.
+  paintable shields, chest equipment and body-slot equipment while retaining
+  other saved components. Plain banners can be replaced; patterned equipment
+  must be stripped first. The default release configuration is used, and
+  surcoat/caparison names use English suffixes on stock clients.
   The stock recipe-book entry uses a representative shield; live crafting
   and rendering still need coordinator verification. Decoration attachment
-  and removal remain pending; no custom blocks are added.
+  stores source slot-compatible entries, opaque tint and same-kind replacement
+  in namespaced custom data without discarding existing armor components.
+  Dyeable standalone decorations expose their release default tints, and the
+  first attachment adds a stock-client-visible decorated name without stacking
+  the prefix on subsequent attachments. Crafting a decorated item alone
+  returns a one-use medieval bag containing the original equipment, recovered
+  banner and decorations; using the bag returns contents to the player or
+  drops overflow. All 18 release pattern items and their local recipes,
+  pattern definitions and tags are prepared; the host's static banner pattern
+  registry/loom lookup still needs support for custom patterns. Custom armor,
+  shield and decoration rendering, pavise block heraldry, configuration
+  overrides, and live verification remain pending; no custom blocks are added.
 - The eight source loot tables are appended to their matching vanilla chests
   through native nested evaluation (same seeded random stream, weighted
   alternatives and variable rolls). The local resource preparation above

@@ -33,6 +33,8 @@ pub struct Cart {
     pub steering: f32,
     pub horse_attached: bool,
     pub revision: u64,
+    #[serde(default)]
+    pub custom_name: Option<String>,
 }
 
 impl Cart {
@@ -50,6 +52,7 @@ impl Cart {
             steering: 0.0,
             horse_attached: false,
             revision: 0,
+            custom_name: None,
         };
         (owner != [0; 16] && yaw.is_finite()).then_some(cart)
     }
@@ -66,6 +69,7 @@ impl Cart {
             && self.steering.is_finite()
             && (-30.0..=30.0).contains(&self.steering)
             && (self.kind == CartKind::SmallHorse || !self.horse_attached)
+            && valid_custom_name(self.custom_name.as_deref())
     }
 
     pub const fn max_health(&self) -> f32 {
@@ -87,10 +91,6 @@ impl Cart {
             return false;
         }
         self.horse_attached = attached;
-        if !attached {
-            self.speed = 0.0;
-            self.steering = 0.0;
-        }
         self.revision = self.revision.saturating_add(1);
         true
     }
@@ -156,8 +156,16 @@ impl Cart {
         [-radians.sin() * distance, 0.0, radians.cos() * distance]
     }
 
-    // The cart damage transition is exercised independently until the live hook is wired.
-    #[cfg(test)]
+    pub fn repair(&mut self, amount: u32) -> bool {
+        if !self.validate() || self.health <= 0.0 || amount == 0 || self.health >= self.max_health()
+        {
+            return false;
+        }
+        self.health = (self.health + amount as f32).min(self.max_health());
+        self.revision = self.revision.saturating_add(1);
+        true
+    }
+
     pub fn damage(&mut self, amount: f32) -> bool {
         if !amount.is_finite() || amount <= 0.0 || self.health <= 0.0 {
             return false;
@@ -320,7 +328,11 @@ pub struct Machine {
     #[serde(default)]
     pub unmanned_ticks: u8,
     #[serde(default)]
+    trigger_check_phase: u8,
+    #[serde(default)]
     pub last_operator: Option<[u8; 16]>,
+    #[serde(default)]
+    pub custom_name: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -376,7 +388,9 @@ impl Machine {
             cooldown: 0,
             triggering: false,
             unmanned_ticks: 0,
+            trigger_check_phase: 0,
             last_operator: None,
+            custom_name: None,
         })
     }
 
@@ -414,6 +428,8 @@ impl Machine {
             || !self.speed.is_finite()
             || self.speed.abs() > self.max_speed()
             || self.unmanned_ticks > 20
+            || self.trigger_check_phase >= 20
+            || !valid_custom_name(self.custom_name.as_deref())
             || self
                 .last_operator
                 .is_some_and(|operator| operator == [0; 16])
@@ -544,7 +560,7 @@ impl Machine {
         self.tick_with_input(Some(trigger), origin, shooter)
     }
 
-    /// Keep the source vehicle's trigger latched for 20 ticks after its driver leaves.
+    /// Clear an abandoned trigger on the next twenty-tick vehicle check.
     pub fn tick_with_input(
         &mut self,
         trigger: Option<bool>,
@@ -586,13 +602,14 @@ impl Machine {
         if !self.validate() || self.health <= 0.0 || !origin.iter().all(|v| v.is_finite()) {
             return Vec::new();
         }
+        self.trigger_check_phase = (self.trigger_check_phase + 1) % 20;
         if let Some(trigger) = trigger.filter(|_| shooter != [0; 16]) {
             self.triggering = trigger;
             self.unmanned_ticks = 0;
             self.last_operator = Some(shooter);
         } else {
             self.unmanned_ticks = self.unmanned_ticks.saturating_add(1).min(20);
-            if self.unmanned_ticks >= 20 {
+            if self.trigger_check_phase == 0 {
                 self.triggering = false;
             }
         }
@@ -615,21 +632,25 @@ impl Machine {
             return Vec::new();
         };
         self.cooldown = self.cooldown.saturating_sub(1);
+        // The arm moves independently of the cooldown. Only eligible SHOT
+        // ticks advance the draw sound counter; LOADING is the legacy state
+        // which moves even without a trigger.
+        if let Weapon::Catapult {
+            phase,
+            angle,
+            range,
+            ..
+        } = &mut self.weapon
+        {
+            let delta = match *phase {
+                CatapultPhase::Shot if trigger => -0.005,
+                CatapultPhase::Loading => -0.005,
+                CatapultPhase::Shooting => 0.3 + 0.01 * *range,
+                _ => 0.0,
+            };
+            *angle = (*angle + delta).clamp(-0.65, 0.65);
+        }
         if self.cooldown > 0 {
-            // CatapultEntity updates the arm before the firing cooldown gate.
-            // The gate delays state transitions, not the physical redraw.
-            if trigger
-                && let Weapon::Catapult {
-                    phase,
-                    angle,
-                    loading_ticks,
-                    ..
-                } = &mut self.weapon
-                && matches!(*phase, CatapultPhase::Shot | CatapultPhase::Loading)
-            {
-                *angle = (*angle - 0.005).max(-0.65);
-                *loading_ticks = loading_ticks.saturating_add(1);
-            }
             return Vec::new();
         }
         match &mut self.weapon {
@@ -640,55 +661,39 @@ impl Machine {
                 ammunition,
                 loading_ticks,
             } => {
-                if *phase == CatapultPhase::Shot && trigger {
-                    *phase = CatapultPhase::Loading;
-                    *loading_ticks = loading_ticks.saturating_add(1);
-                    *angle = (*angle - 0.005).max(-0.65);
-                    self.revision = self.revision.saturating_add(1);
-                    if *angle <= -0.65 {
+                if trigger && matches!(*phase, CatapultPhase::Shot | CatapultPhase::Loading) {
+                    if *phase == CatapultPhase::Shot {
+                        *loading_ticks = loading_ticks.saturating_add(1);
+                    }
+                    if *angle == -0.65 {
                         *phase = CatapultPhase::Loaded;
                         *loading_ticks = 0;
-                        self.revision = self.revision.saturating_add(1);
-                    }
-                } else if *phase == CatapultPhase::Loading {
-                    if trigger {
-                        *loading_ticks = loading_ticks.saturating_add(1);
-                        *angle = (*angle - 0.005).max(-0.65);
-                        self.revision = self.revision.saturating_add(1);
-                        if *angle <= -0.65 {
-                            *phase = CatapultPhase::Loaded;
-                            *loading_ticks = 0;
-                            self.revision = self.revision.saturating_add(1);
-                        }
-                    } else {
-                        *phase = CatapultPhase::Shot;
                     }
                 } else if trigger && *phase == CatapultPhase::ProjectileLoaded {
                     *phase = CatapultPhase::Shooting;
                     self.revision = self.revision.saturating_add(1);
-                } else if *phase == CatapultPhase::Shooting {
-                    *angle = (*angle + 0.3 + 0.01 * *range).min(0.65);
-                    if *angle >= 0.65 {
-                        let ammo = ammunition.take();
-                        *phase = CatapultPhase::Shot;
-                        *loading_ticks = 0;
-                        self.revision = self.revision.saturating_add(1);
-                        self.cooldown = 30;
-                        return ammo.map_or_else(Vec::new, |ammo| {
-                            make_shots(
-                                ammo,
-                                shooter,
-                                self.owner,
-                                origin,
-                                self.yaw,
-                                self.pitch,
-                                CATAPULT_MIN_SPEED
-                                    + (CATAPULT_MAX_SPEED - CATAPULT_MIN_SPEED)
-                                        * f64::from(*range)
+                } else if *phase == CatapultPhase::Shooting && *angle >= 0.65 {
+                    let ammo = ammunition.take();
+                    *phase = CatapultPhase::Shot;
+                    *loading_ticks = 0;
+                    self.revision = self.revision.saturating_add(1);
+                    self.cooldown = 30;
+                    return ammo.map_or_else(Vec::new, |ammo| {
+                        make_shots(
+                            ammo,
+                            shooter,
+                            self.owner,
+                            origin,
+                            self.yaw,
+                            self.pitch,
+                            f64::from(
+                                CATAPULT_MIN_SPEED as f32
+                                    + (CATAPULT_MAX_SPEED - CATAPULT_MIN_SPEED) as f32
+                                        * *range
                                         * 0.01,
-                            )
-                        });
-                    }
+                            ),
+                        )
+                    });
                 }
             }
             Weapon::Ballista {
@@ -781,12 +786,46 @@ impl Machine {
         if !yaw.is_finite() || !pitch.is_finite() {
             return false;
         }
-        let aim = (yaw.rem_euclid(360.0), pitch.clamp(-40.0, 40.0));
+        let aim = (
+            yaw.rem_euclid(360.0) % 360.0,
+            match self.kind() {
+                WeaponKind::Catapult => 0.0,
+                WeaponKind::Ballista => pitch.clamp(-40.0, 40.0),
+            },
+        );
         if (self.yaw, self.pitch) != aim {
             (self.yaw, self.pitch) = aim;
             self.revision = self.revision.saturating_add(1);
         }
         true
+    }
+
+    /// BallistaEntity updates its aim after the shared vehicle movement.
+    /// Players snap to their look; NPCs use the release's default half-degree
+    /// turn rate. The generic NPC input interface supplies a look target in
+    /// place of the release's separate NPC pitch/turn setters.
+    pub fn update_rider_aim(&mut self, yaw: f32, pitch: f32, player: bool) {
+        if self.kind() != WeaponKind::Ballista || !yaw.is_finite() || !pitch.is_finite() {
+            return;
+        }
+        if player {
+            self.set_aim(yaw, pitch);
+        } else {
+            let yaw_delta = (yaw.rem_euclid(360.0) - self.yaw + 180.0).rem_euclid(360.0) - 180.0;
+            let pitch_delta = pitch.clamp(-40.0, 40.0) - self.pitch;
+            self.set_aim(
+                self.yaw + yaw_delta.clamp(-0.5, 0.5),
+                self.pitch + pitch_delta.clamp(-0.5, 0.5),
+            );
+        }
+    }
+
+    /// Older saves could contain a catapult pitch from the previous look-based
+    /// control. The release's catapult remains level.
+    pub fn restore_level_catapult(&mut self) {
+        if self.kind() == WeaponKind::Catapult {
+            self.set_aim(self.yaw, 0.0);
+        }
     }
 
     fn max_speed(&self) -> f32 {
@@ -797,8 +836,8 @@ impl Machine {
     }
 
     /// The release's shared vehicle control applies roll resistance before
-    /// acceleration, including while dismounted. Look-based yaw and A/D
-    /// range control remain the stock-client substitutions.
+    /// acceleration, including while dismounted. A/D rotates the vehicle
+    /// before movement; the ballista's rider aim is updated separately.
     pub fn movement(&mut self, flags: i32, driven: bool) -> [f64; 3] {
         let old = self.speed;
         let max = self.max_speed();
@@ -809,6 +848,13 @@ impl Machine {
             }
             if flags & crate::PLAYER_INPUT_BACKWARD != 0 {
                 self.speed = (self.speed - 0.01).max(-max);
+            }
+            let range_modifier = self.kind() == WeaponKind::Catapult
+                && flags & moddedmc_api::abi::PLAYER_INPUT_SPRINT != 0;
+            if !range_modifier {
+                let left = i32::from(flags & crate::PLAYER_INPUT_LEFT != 0);
+                let right = i32::from(flags & crate::PLAYER_INPUT_RIGHT != 0);
+                self.set_aim(self.yaw + (right - left) as f32 * 0.25, self.pitch);
             }
         }
         if self.speed != old {
@@ -832,15 +878,19 @@ impl Machine {
         true
     }
 
-    /// Stock clients use lateral input for range because sneak dismounts
-    /// the rider and the release's scroll-wheel packet is not available.
+    /// Stock clients use sprint + lateral input for range because the release's
+    /// scroll-wheel packet is unavailable. Each adjustment uses its two-point
+    /// step without turning the chassis.
     pub fn adjust_range_from_input(&mut self, flags: i32) -> Option<f32> {
+        if flags & moddedmc_api::abi::PLAYER_INPUT_SPRINT == 0 {
+            return None;
+        }
         let delta = match (
             flags & crate::PLAYER_INPUT_LEFT != 0,
             flags & crate::PLAYER_INPUT_RIGHT != 0,
         ) {
-            (true, false) => -0.5,
-            (false, true) => 0.5,
+            (true, false) => -2.0,
+            (false, true) => 2.0,
             _ => return None,
         };
         let Weapon::Catapult { range, .. } = &mut self.weapon else {
@@ -878,6 +928,12 @@ impl Machine {
         }
         repaired
     }
+}
+
+fn valid_custom_name(name: Option<&str>) -> bool {
+    name.is_none_or(|name| {
+        name.len() <= 4096 && serde_json::from_str::<serde_json::Value>(name).is_ok()
+    })
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -1610,60 +1666,173 @@ mod tests {
     #[test]
     fn ballista_clamps_pitch_without_discarding_yaw() {
         let mut machine = Machine::new(WeaponKind::Ballista, OWNER, 0.0).unwrap();
-        assert!(machine.set_aim(90.0, 75.0));
+        machine.update_rider_aim(90.0, 75.0, true);
         assert_eq!((machine.yaw, machine.pitch), (90.0, 40.0));
-        assert!(machine.set_aim(-90.0, -75.0));
+        machine.update_rider_aim(-90.0, -75.0, true);
         assert_eq!((machine.yaw, machine.pitch), (270.0, -40.0));
-        assert!(!machine.set_aim(0.0, f32::NAN));
+        machine.update_rider_aim(0.0, f32::NAN, true);
         assert_eq!((machine.yaw, machine.pitch), (270.0, -40.0));
+    }
+
+    #[test]
+    fn catapult_steers_by_quarter_degree_and_ignores_rider_look() {
+        use crate::{PLAYER_INPUT_FORWARD, PLAYER_INPUT_LEFT, PLAYER_INPUT_RIGHT};
+        let mut machine = Machine::new(WeaponKind::Catapult, OWNER, 0.0).unwrap();
+        let motion = machine.movement(PLAYER_INPUT_FORWARD | PLAYER_INPUT_LEFT, true);
+        assert_eq!(machine.yaw, 359.75);
+        assert!(motion[0] > 0.0 && motion[2] > 0.0);
+        machine.update_rider_aim(180.0, -40.0, true);
+        assert_eq!((machine.yaw, machine.pitch), (359.75, 0.0));
+        machine.update_rider_aim(180.0, 40.0, false);
+        assert_eq!((machine.yaw, machine.pitch), (359.75, 0.0));
+        machine.movement(PLAYER_INPUT_RIGHT, true);
+        assert_eq!(machine.yaw, 0.0);
+        let revision = machine.revision;
+        machine.speed = 0.0;
+        machine.movement(PLAYER_INPUT_LEFT | PLAYER_INPUT_RIGHT, true);
+        machine.movement(PLAYER_INPUT_LEFT, false);
+        assert_eq!(machine.revision, revision);
+        let mut restored = Machine::decode(&machine.encode().unwrap()).unwrap();
+        restored.movement(PLAYER_INPUT_RIGHT, true);
+        assert_eq!(restored.yaw, 0.25);
+        assert_eq!(restored.pitch, 0.0);
+    }
+
+    #[test]
+    fn legacy_catapult_pitch_is_levelled_once() {
+        let mut machine = Machine::new(WeaponKind::Catapult, OWNER, 135.0).unwrap();
+        machine.pitch = -25.0;
+        let mut restored = Machine::decode(&machine.encode().unwrap()).unwrap();
+        restored.restore_level_catapult();
+        assert_eq!(
+            (restored.yaw, restored.pitch, restored.revision),
+            (135.0, 0.0, 1)
+        );
+        restored.restore_level_catapult();
+        assert_eq!(restored.revision, 1);
+    }
+
+    #[test]
+    fn ballista_moves_before_aim_and_npc_aim_steps_across_wrap() {
+        use crate::{PLAYER_INPUT_FORWARD, PLAYER_INPUT_RIGHT};
+        let mut machine = Machine::new(WeaponKind::Ballista, OWNER, 359.75).unwrap();
+        let motion = machine.movement(PLAYER_INPUT_FORWARD | PLAYER_INPUT_RIGHT, true);
+        assert_eq!(machine.yaw, 0.0);
+        assert_eq!(motion[0], 0.0);
+        assert!(motion[2] > 0.0);
+        machine.update_rider_aim(180.0, 70.0, true);
+        assert_eq!((machine.yaw, machine.pitch), (180.0, 40.0));
+        machine.update_rider_aim(359.75, 39.75, true);
+        machine.update_rider_aim(1.0, 90.0, false);
+        assert_eq!((machine.yaw, machine.pitch), (0.25, 40.0));
+        machine.update_rider_aim(359.75, -90.0, false);
+        assert_eq!((machine.yaw, machine.pitch), (359.75, 39.5));
+        for _ in 0..160 {
+            machine.update_rider_aim(359.75, -90.0, false);
+        }
+        assert_eq!((machine.yaw, machine.pitch), (359.75, -40.0));
+        let revision = machine.revision;
+        machine.update_rider_aim(359.75, -90.0, false);
+        assert_eq!(machine.revision, revision);
     }
 
     #[test]
     fn mounted_catapult_range_input_is_bounded_and_persistent() {
         use crate::{PLAYER_INPUT_FORWARD, PLAYER_INPUT_LEFT, PLAYER_INPUT_RIGHT};
+        use moddedmc_api::abi::PLAYER_INPUT_SPRINT as RANGE;
         let mut machine = Machine::new(WeaponKind::Catapult, OWNER, 0.0).unwrap();
         let revision = machine.revision;
-        assert_eq!(machine.adjust_range_from_input(PLAYER_INPUT_RIGHT), None);
+        assert_eq!(
+            machine.adjust_range_from_input(RANGE | PLAYER_INPUT_RIGHT),
+            None
+        );
+        assert_eq!(machine.adjust_range_from_input(PLAYER_INPUT_LEFT), None);
         assert_eq!(machine.adjust_range_from_input(PLAYER_INPUT_FORWARD), None);
         assert_eq!(
-            machine.adjust_range_from_input(PLAYER_INPUT_LEFT | PLAYER_INPUT_RIGHT),
+            machine.adjust_range_from_input(RANGE | PLAYER_INPUT_LEFT | PLAYER_INPUT_RIGHT),
             None
         );
         assert_eq!(machine.revision, revision);
         assert_eq!(
-            machine.adjust_range_from_input(PLAYER_INPUT_LEFT | PLAYER_INPUT_FORWARD),
-            Some(99.5)
+            machine.adjust_range_from_input(RANGE | PLAYER_INPUT_LEFT | PLAYER_INPUT_FORWARD),
+            Some(98.0)
         );
+        machine.movement(RANGE | PLAYER_INPUT_LEFT, true);
+        assert_eq!(machine.yaw, 0.0);
         let mut machine = Machine::decode(&machine.encode().unwrap()).unwrap();
         assert_eq!(
-            machine.adjust_range_from_input(PLAYER_INPUT_RIGHT),
+            machine.adjust_range_from_input(RANGE | PLAYER_INPUT_RIGHT),
             Some(100.0)
         );
         assert!(machine.set_range(0.5));
         assert_eq!(
-            machine.adjust_range_from_input(PLAYER_INPUT_LEFT),
+            machine.adjust_range_from_input(RANGE | PLAYER_INPUT_LEFT),
             Some(0.0)
         );
-        assert_eq!(machine.adjust_range_from_input(PLAYER_INPUT_LEFT), None);
+        assert_eq!(
+            machine.adjust_range_from_input(RANGE | PLAYER_INPUT_LEFT),
+            None
+        );
         let mut ballista = Machine::new(WeaponKind::Ballista, OWNER, 0.0).unwrap();
-        assert_eq!(ballista.adjust_range_from_input(PLAYER_INPUT_LEFT), None);
+        assert_eq!(
+            ballista.adjust_range_from_input(RANGE | PLAYER_INPUT_LEFT),
+            None
+        );
     }
 
     #[test]
-    fn trigger_stays_latched_for_twenty_unmanned_ticks_and_keeps_last_operator() {
+    fn trigger_clears_on_next_periodic_vehicle_check_and_keeps_last_operator() {
         let mut machine = Machine::new(WeaponKind::Ballista, OWNER, 0.0).unwrap();
         let operator = [5; 16];
         machine.tick_with_input(Some(true), [0.0; 3], operator);
-        for _ in 0..19 {
+        for _ in 0..18 {
             machine.tick_with_input(None, [0.0; 3], [0; 16]);
         }
         assert!(machine.triggering);
-        assert_eq!(machine.unmanned_ticks, 19);
+        assert_eq!(machine.unmanned_ticks, 18);
         // A trigger sample with a missing identity cannot renew the latch.
         machine.tick_with_input(Some(true), [0.0; 3], [0; 16]);
         assert!(!machine.triggering);
         assert_eq!(machine.last_operator, Some(operator));
         assert!(machine.validate());
+    }
+
+    #[test]
+    fn catapult_draw_counter_excludes_cooldown_and_legacy_loading_moves_untriggered() {
+        let mut machine = Machine::new(WeaponKind::Catapult, OWNER, 0.0).unwrap();
+        assert!(machine.load_ammunition(Ammunition::Cobble));
+        assert!(machine.tick(true, [0.0; 3], OWNER).is_empty());
+        assert_eq!(machine.tick(false, [0.0; 3], OWNER).len(), 1);
+        for _ in 0..29 {
+            machine.tick(true, [0.0; 3], OWNER);
+        }
+        assert!(matches!(
+            machine.weapon,
+            Weapon::Catapult {
+                phase: CatapultPhase::Shot,
+                loading_ticks: 0,
+                ..
+            }
+        ));
+        machine.tick(true, [0.0; 3], OWNER);
+        assert!(matches!(
+            machine.weapon,
+            Weapon::Catapult {
+                phase: CatapultPhase::Shot,
+                loading_ticks: 1,
+                ..
+            }
+        ));
+        if let Weapon::Catapult { phase, .. } = &mut machine.weapon {
+            *phase = CatapultPhase::Loading;
+        }
+        let Weapon::Catapult { angle: before, .. } = machine.weapon else {
+            unreachable!()
+        };
+        machine.tick(false, [0.0; 3], OWNER);
+        assert!(matches!(machine.weapon, Weapon::Catapult {
+            phase: CatapultPhase::Loading, angle, loading_ticks: 1, ..
+        } if angle < before));
     }
 
     #[test]
@@ -2200,7 +2369,12 @@ mod tests {
         assert_eq!(cart.steering, -30.0);
         assert!(!cart.set_horse_attached(true));
         assert!(cart.set_horse_attached(false));
-        assert_eq!(cart.speed, 0.0);
+        let speed = cart.speed;
+        let yaw = cart.yaw;
+        cart.tick(crate::PLAYER_INPUT_FORWARD, true);
+        assert!((cart.speed - (speed - 0.002)).abs() < 1e-6);
+        assert_eq!(cart.steering, -27.0);
+        assert_eq!(cart.yaw, yaw);
         assert!(cart.validate());
     }
 

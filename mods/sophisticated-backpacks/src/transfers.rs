@@ -32,10 +32,22 @@ fn ordinary(raw: &[u8]) -> bool {
 fn insert(
     bag: &mut Bag,
     raw: &[u8],
-    mut remaining: u32,
+    remaining: u32,
     limit: u32,
     native: &impl filters::Native,
 ) -> Option<u32> {
+    insert_with_void(bag, raw, remaining, limit, native, true)
+}
+
+fn insert_with_void(
+    bag: &mut Bag,
+    raw: &[u8],
+    mut remaining: u32,
+    limit: u32,
+    native: &impl filters::Native,
+    allow_void: bool,
+) -> Option<u32> {
+    use filters::VoidMode;
     if limit == 0
         || !ordinary(raw)
         || bag.infinity() != 0
@@ -43,17 +55,50 @@ fn insert(
     {
         return Some(remaining);
     }
+    if allow_void && processing::void_matches(bag, raw, VoidMode::Always, false, native) {
+        return Some(0);
+    }
     let limit = stack_effects::limit(
         &item_id(raw)?,
         limit,
         stack_effects::base_limit(&bag.upgrades),
     );
+    let has_full = |bag: &Bag| {
+        bag.items.iter().flatten().any(|existing| {
+            equal_resource(existing, raw, native) && amount(existing).is_some_and(|n| n >= limit)
+        })
+    };
+    let slot_void =
+        allow_void && processing::void_matches(bag, raw, VoidMode::SlotOverflow, false, native);
+    let storage_void =
+        allow_void && processing::void_matches(bag, raw, VoidMode::StorageOverflow, false, native);
+    // InventoryHandler handles exact full-stack overflow before inserting.
+    if slot_void && has_full(bag) {
+        return Some(0);
+    }
     for empty in [false, true] {
+        if empty && allow_void && processing::slot_overflow_matches(bag, raw, native) {
+            // A matching partial or full stack makes the empty-slot insertion
+            // itself consume the remainder, even if components differ.
+            if bag.items.iter().enumerate().any(|(i, slot)| {
+                slot.is_none()
+                    && !mob_catcher::blocked(bag, i)
+                    && bag.settings.accepts(i, raw, native)
+            }) {
+                return Some(0);
+            }
+        }
+        let blocked: Vec<_> = (0..bag.items.len())
+            .map(|i| mob_catcher::blocked(bag, i))
+            .collect();
         for (index, slot) in bag.items.iter_mut().enumerate() {
             if remaining == 0 {
                 return Some(0);
             }
-            if slot.is_none() != empty || !bag.settings.accepts(index, raw, native) {
+            if blocked[index]
+                || slot.is_none() != empty
+                || !bag.settings.accepts(index, raw, native)
+            {
                 continue;
             }
             let current = match slot.as_deref() {
@@ -68,7 +113,107 @@ fn insert(
             }
         }
     }
-    Some(remaining)
+    Some(if (slot_void || storage_void) && has_full(bag) {
+        0
+    } else {
+        remaining
+    })
+}
+
+/// Debit one candidate and return the entire held stack without voiding it.
+pub(super) fn tool_swap_plan(
+    bag: &Bag,
+    slot: usize,
+    held: &[u8],
+    held_limit: u32,
+    native: &impl filters::Native,
+) -> Option<(Bag, Vec<u8>)> {
+    let mut trial = bag.clone();
+    let candidate = trial.items.get_mut(slot)?;
+    let raw = candidate.as_deref()?;
+    let count = amount(raw)?;
+    let selected = counted(raw, 1)?;
+    *candidate = if count == 1 {
+        None
+    } else {
+        Some(counted(raw, count - 1)?)
+    };
+    if insert_with_void(&mut trial, held, amount(held)?, held_limit, native, false)? != 0 {
+        return None;
+    }
+    Some((trial, selected))
+}
+
+pub(super) fn restock_plan(
+    bag: &Bag,
+    upgrade_slot: usize,
+    raw: &[u8],
+    limit: u32,
+    native: &impl filters::Native,
+) -> Option<(Bag, u32)> {
+    let filter = restock::restock_filter(bag, upgrade_slot)?;
+    if filter.matches(raw, &bag.items, &bag.settings, native) != Some(true) {
+        return None;
+    }
+    let count = amount(raw)?;
+    let mut trial = bag.clone();
+    let remaining = insert_with_void(&mut trial, raw, count, limit, native, false)?;
+    (remaining < count).then_some((trial, count - remaining))
+}
+
+pub(super) fn deposit_offer(
+    bag: &Bag,
+    slot: usize,
+    target: &[Stack],
+    limit: u32,
+    native: &impl filters::Native,
+) -> Option<Vec<u8>> {
+    let raw = bag.items.get(slot)?.as_deref()?;
+    if bag.infinity() != 0
+        || !ordinary(raw)
+        || !filters::io_allowed(&bag.upgrades, raw, false, &bag.items, &bag.settings, native)
+        || !bag.upgrades.iter().flatten().any(|upgrade| {
+            single_item_id(upgrade).as_deref() == Some("sophisticatedbackpacks:deposit_upgrade")
+                && filters::Filter::read(upgrade).is_some_and(|filter| {
+                    // Inventory mode matches the destination's initial contents,
+                    // never the backpack's memory slots.
+                    filter.enabled
+                        && filter.matches(raw, target, &settings::Settings::default(), native)
+                            == Some(true)
+                })
+        })
+    {
+        return None;
+    }
+    let count = amount(raw)?.min(limit);
+    (count > 0).then(|| counted(raw, count)).flatten()
+}
+
+pub(super) fn deposit_debit(bag: &Bag, slot: usize, moved: u32) -> Option<Bag> {
+    let raw = bag.items.get(slot)?.as_deref()?;
+    let remaining = amount(raw)?.checked_sub(moved)?;
+    let mut trial = bag.clone();
+    trial.items[slot] = if remaining == 0 {
+        None
+    } else {
+        Some(counted(raw, remaining)?)
+    };
+    Some(trial)
+}
+
+pub(super) fn deposit_accepted(
+    offered: &[u8],
+    remainder: &[u8],
+    native: &impl filters::Native,
+) -> Option<u32> {
+    let count = amount(offered)?;
+    if remainder.is_empty() {
+        return Some(count);
+    }
+    if !equal_resource(offered, remainder, native) {
+        return None;
+    }
+    count.checked_sub(amount(remainder)?)
 }
 
 fn insert_pickup(
@@ -78,58 +223,30 @@ fn insert_pickup(
     limit: u32,
     native: &impl filters::Native,
 ) -> Option<u32> {
-    use filters::VoidMode;
-    if bag.infinity() != 0
-        || !ordinary(raw)
-        || limit == 0
-        || !filters::io_allowed(&bag.upgrades, raw, true, &bag.items, &bag.settings, native)
-    {
-        return Some(remaining);
-    }
-    if processing::void_matches(bag, raw, VoidMode::Always, false, native) {
-        return Some(0);
-    }
-    let slot_overflow = bag
-        .items
-        .iter()
-        .flatten()
-        .any(|existing| equal_resource(existing, raw, native))
-        && processing::void_matches(bag, raw, VoidMode::SlotOverflow, false, native);
-    if slot_overflow {
-        let limit = stack_effects::limit(
-            &item_id(raw)?,
-            limit,
-            stack_effects::base_limit(&bag.upgrades),
-        );
-        let mut left = remaining;
-        for (index, slot) in bag.items.iter_mut().enumerate() {
-            let Some(existing) = slot.as_deref() else {
-                continue;
-            };
-            if !equal_resource(existing, raw, native) || !bag.settings.accepts(index, raw, native) {
-                continue;
-            }
-            let count = amount(existing)?;
-            let moved = left.min(limit.saturating_sub(count));
-            if moved != 0 {
-                *slot = Some(counted(existing, count + moved)?);
-                left -= moved;
-            }
-        }
-        return Some(0);
-    }
-    let storage_overflow =
-        processing::void_matches(bag, raw, VoidMode::StorageOverflow, false, native);
-    let left = insert(bag, raw, remaining, limit, native)?;
-    Some(if storage_overflow { 0 } else { left })
+    insert(bag, raw, remaining, limit, native)
 }
 
 fn extract(bag: &mut Bag, raw: &[u8], limit: u32, native: &impl filters::Native) -> Option<u32> {
-    if bag.infinity() != 0
-        || !ordinary(raw)
+    if !ordinary(raw)
         || !filters::io_allowed(&bag.upgrades, raw, false, &bag.items, &bag.settings, native)
     {
         return Some(0);
+    }
+    if bag.infinity() != 0 {
+        // Extraction is unrestricted by actor, but must match an existing
+        // seed exactly. Never consume or replace the saved physical stack.
+        return Some(
+            if bag
+                .items
+                .iter()
+                .flatten()
+                .any(|seed| processing::safe_stack(seed) && equal_resource(seed, raw, native))
+            {
+                limit
+            } else {
+                0
+            },
+        );
     }
     let mut moved = 0;
     for slot in &mut bag.items {
@@ -184,33 +301,14 @@ fn candidates(
         if !result.contains(&canonical) {
             result.push(canonical);
         }
-        let bag = &store.bags[&canonical];
-        if canonical != id || !bag.has_inception() || bag.tier != tier {
+        if canonical != id || store.bags[&canonical].tier != tier {
             continue;
         }
-        for (slot, child) in bag.items.iter().enumerate() {
-            let Some((child_id, child_tier)) = child.as_deref().and_then(single_bag) else {
-                continue;
-            };
-            if store
-                .child_lockout(
-                    child_id,
-                    child_tier,
-                    Parent {
-                        bag: id,
-                        tier,
-                        slot,
-                    },
-                )
-                .is_none()
-                && !snapshot
-                    .slots
-                    .iter()
-                    .any(|raw| stack_bag(raw).is_some_and(|(other, _)| other == child_id))
-                && !stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == child_id)
-                && !active.contains_key(&child_id)
-                && !result.contains(&child_id)
-            {
+        for child_id in inception::held_members(store, id, snapshot)
+            .into_iter()
+            .skip(1)
+        {
+            if !active.contains_key(&child_id) && !result.contains(&child_id) {
                 result.push(child_id);
             }
         }
@@ -235,7 +333,7 @@ pub(super) fn commit(
     if snapshot.slots.len() != 41 || replacement.len() != 41 {
         return None;
     }
-    let bytes = serde_json::to_vec(store).ok()?;
+    let bytes = store.encode()?;
     let slots: Vec<_> = snapshot
         .slots
         .iter()
@@ -379,8 +477,11 @@ fn pickup_inner(
     let info = host.stacks.info(raw)?;
     let count = amount(raw)?;
     let mut remaining = count;
-    for id in ids {
-        let bag = store.bags.get_mut(&id)?;
+    for &id in &ids {
+        if !inception::upgrades_enabled() && store.nested(id) {
+            continue;
+        }
+        let bag = store.bags.get(&id)?;
         let eligible = bag.upgrades.iter().flatten().any(|upgrade| {
             filters::kind(upgrade).is_some_and(|(kind, _, _)| kind == filters::Kind::Pickup)
                 && filters::Filter::read(upgrade).is_some_and(|filter| {
@@ -390,10 +491,18 @@ fn pickup_inner(
                 })
         });
         if eligible {
-            let previous = remaining;
-            remaining = insert_pickup(bag, raw, remaining, info.max_count, &host.stacks)?;
-            if remaining < previous {
-                processing::automatic_compaction(world, bag, false);
+            for target in inception::ordered(&store, id, &ids, inception::inventories_enabled()) {
+                let bag = store.bags.get_mut(&target)?;
+                let previous = remaining;
+                let before_items = bag.items.clone();
+                remaining = insert_pickup(bag, raw, remaining, info.max_count, &host.stacks)?;
+                if remaining < previous {
+                    processing::schedule_insert_compaction(bag, &before_items);
+                    processing::automatic_compaction(world, bag);
+                }
+                if remaining == 0 {
+                    break;
+                }
             }
         }
         if remaining == 0 {
@@ -507,8 +616,11 @@ fn pick_inner(world: World<'_>, player: Entity<'_>, raw: &[u8]) -> Option<bool> 
     {
         return Some(false);
     }
-    for id in ids {
-        let bag = store.bags.get_mut(&id)?;
+    for &id in &ids {
+        if !inception::upgrades_enabled() && store.nested(id) {
+            continue;
+        }
+        let bag = store.bags.get(&id)?;
         if !bag.upgrades.iter().flatten().any(|upgrade| {
             filters::kind(upgrade)
                 .is_some_and(|(kind, advanced, _)| kind == filters::Kind::Refill && advanced)
@@ -517,48 +629,54 @@ fn pick_inner(world: World<'_>, player: Entity<'_>, raw: &[u8]) -> Option<bool> 
         }) {
             continue;
         }
-        let mut trial = bag.clone();
-        let moved = extract(&mut trial, raw, limit, &host.stacks)?;
-        if moved == 0 {
-            continue;
-        }
-        let mut slots = snapshot.slots.clone();
-        let previous = &snapshot.slots[selected];
-        if !previous.is_empty() {
-            let mut stash = trial.clone();
-            let stashed = ordinary(previous)
-                && insert(
-                    &mut stash,
-                    previous,
-                    amount(previous)?,
-                    host.stacks.info(previous)?.max_count,
-                    &host.stacks,
-                )? == 0;
-            if stashed {
-                trial = stash;
-            } else if !relocate_main(
-                &mut slots,
-                selected,
-                host.stacks.info(previous)?.max_count,
-                &host.stacks,
-            )? {
+        for source in inception::ordered(&store, id, &ids, inception::inventories_enabled()) {
+            let bag = store.bags.get_mut(&source)?;
+            let mut trial = bag.clone();
+            let moved = extract(&mut trial, raw, limit, &host.stacks)?;
+            if moved == 0 {
                 continue;
             }
+            let mut slots = snapshot.slots.clone();
+            let previous = &snapshot.slots[selected];
+            if !previous.is_empty() {
+                let mut stash = trial.clone();
+                let stashed = ordinary(previous)
+                    && insert(
+                        &mut stash,
+                        previous,
+                        amount(previous)?,
+                        host.stacks.info(previous)?.max_count,
+                        &host.stacks,
+                    )? == 0;
+                if stashed {
+                    trial = stash;
+                } else if !relocate_main(
+                    &mut slots,
+                    selected,
+                    host.stacks.info(previous)?.max_count,
+                    &host.stacks,
+                )? {
+                    continue;
+                }
+            }
+            slots[selected] = counted(raw, moved)?;
+            processing::schedule_insert_compaction(&mut trial, &bag.items);
+            processing::schedule_extraction_compaction(world, &mut trial, &bag.items);
+            processing::automatic_compaction(world, &mut trial);
+            *bag = trial;
+            return commit(
+                world,
+                player,
+                host,
+                key,
+                Some(&before),
+                &store,
+                &snapshot,
+                &slots,
+                Some(selected as u8),
+                None,
+            );
         }
-        slots[selected] = counted(raw, moved)?;
-        *bag = trial;
-        return commit(
-            world,
-            player,
-            host,
-            key,
-            Some(&before),
-            &store,
-            &snapshot,
-            &slots,
-            Some(selected as u8),
-            None,
-        );
     }
     Some(false)
 }
@@ -650,8 +768,11 @@ fn refill(world: World<'_>, player: Entity<'_>) -> Option<bool> {
     let ids = candidates(world, player, &store, &snapshot)?;
     let mut slots = snapshot.slots.clone();
     let mut changed = false;
-    for id in ids {
-        let bag = store.bags.get_mut(&id)?;
+    for &id in &ids {
+        if !inception::upgrades_enabled() && store.nested(id) {
+            continue;
+        }
+        let bag = store.bags.get(&id)?;
         let filters: Vec<_> = bag
             .upgrades
             .iter()
@@ -671,16 +792,23 @@ fn refill(world: World<'_>, player: Entity<'_>) -> Option<bool> {
                 let Some(info) = host.stacks.info(raw) else {
                     continue;
                 };
-                changed |= refill_one(
-                    bag,
-                    &mut slots,
-                    &snapshot.cursor,
-                    snapshot.selected,
-                    raw,
-                    target,
-                    info.max_count,
-                    &host.stacks,
-                )? > 0;
+                for source in inception::ordered(&store, id, &ids, inception::inventories_enabled())
+                {
+                    let bag = store.bags.get_mut(&source)?;
+                    let before_items = bag.items.clone();
+                    changed |= refill_one(
+                        bag,
+                        &mut slots,
+                        &snapshot.cursor,
+                        snapshot.selected,
+                        raw,
+                        target,
+                        info.max_count,
+                        &host.stacks,
+                    )? > 0;
+                    processing::schedule_extraction_compaction(world, bag, &before_items);
+                    changed |= processing::automatic_compaction(world, bag);
+                }
             }
         }
     }
@@ -737,13 +865,54 @@ mod tests {
     }
     struct Exact;
     impl filters::Native for Exact {
-        fn components(&self, a: &[u8], b: &[u8], _: bool, _: bool) -> Option<bool> {
-            Some(same_stack(&Some(counted(a, 1)?), &Some(counted(b, 1)?)))
+        fn components(&self, a: &[u8], b: &[u8], components: bool, damage: bool) -> Option<bool> {
+            let attrs = |raw: &[u8]| {
+                let mut attrs = match stack_fields(raw)?.remove("components") {
+                    Some(Value::Compound(attrs)) => attrs,
+                    _ => HashMap::new(),
+                };
+                let damage = attrs.remove("minecraft:damage").unwrap_or(Value::Int(0));
+                Some((attrs, damage))
+            };
+            let (a, ad) = attrs(a)?;
+            let (b, bd) = attrs(b)?;
+            Some((!components || a == b) && (!damage || ad == bd))
         }
-        fn tag(&self, _: &[u8], _: &str) -> Option<bool> {
-            Some(false)
+        fn tag(&self, raw: &[u8], tag: &str) -> Option<bool> {
+            Some(match tag {
+                "c:gems" => item_id(raw)? == "minecraft:diamond",
+                "c:materials" => matches!(
+                    item_id(raw)?.as_str(),
+                    "minecraft:diamond" | "minecraft:stone"
+                ),
+                _ => false,
+            })
         }
     }
+    #[test]
+    fn tool_swap_preserves_components_and_rejects_partial_return() {
+        let held = marker("minecraft:iron_pickaxe").unwrap();
+        let tool = marker("minecraft:diamond_pickaxe").unwrap();
+        let mut fields = stack_fields(&tool).unwrap();
+        fields.insert(
+            "components".into(),
+            Value::Compound(HashMap::from([("minecraft:damage".into(), Value::Int(17))])),
+        );
+        let tool = fastnbt::to_bytes(&fields).unwrap();
+        let mut bag = Bag::new(0);
+        bag.items.fill(Some(marker("minecraft:stone").unwrap()));
+        bag.items[0] = Some(tool.clone());
+        let (swapped, selected) = tool_swap_plan(&bag, 0, &held, 1, &Exact).unwrap();
+        assert!(same_stack(&Some(selected), &Some(tool.clone())));
+        assert!(same_stack(&swapped.items[0], &Some(held.clone())));
+        assert!(same_stack(&bag.items[0], &Some(tool.clone())));
+        bag.items[0] = counted(&tool, 2);
+        assert!(tool_swap_plan(&bag, 0, &held, 1, &Exact).is_none());
+        assert_eq!(amount(bag.items[0].as_deref().unwrap()), Some(2));
+        bag.items[0] = Some(tool);
+        assert!(tool_swap_plan(&bag, 0, &counted(&held, 2).unwrap(), 1, &Exact).is_none());
+    }
+
     #[test]
     fn void_modes_only_consume_matching_items_and_respect_overflow() {
         let stone = marker("minecraft:stone").unwrap();
@@ -770,6 +939,257 @@ mod tests {
         bag.items.fill(counted(&stone, 64));
         assert_eq!(insert_pickup(&mut bag, &stone, 5, 64, &Exact), Some(0));
         assert_eq!(insert_pickup(&mut bag, &diamond, 5, 64, &Exact), Some(5));
+        bag.items.fill(counted(&diamond, 64));
+        assert_eq!(insert_pickup(&mut bag, &stone, 5, 64, &Exact), Some(5));
+    }
+
+    #[test]
+    fn slot_overflow_matches_variants_by_selected_attributes() {
+        let raw = marker("minecraft:stone").unwrap();
+        let mut fields = stack_fields(&raw).unwrap();
+        fields.insert(
+            "components".into(),
+            Value::Compound(HashMap::from([(
+                "minecraft:repair_cost".into(),
+                Value::Int(1),
+            )])),
+        );
+        let variant = fastnbt::to_bytes(&fields).unwrap();
+        let upgrade = marker("sophisticatedbackpacks:advanced_void_upgrade").unwrap();
+        let mut bag = Bag::new(0);
+        let mut filter = filters::Filter::read(&upgrade).unwrap();
+        filter.void_mode = filters::VoidMode::SlotOverflow;
+        filter.set_template(0, Some(&raw));
+        bag.upgrades[0] = filter.write(&upgrade);
+        bag.items[0] = counted(&variant, 3);
+        assert_eq!(insert_pickup(&mut bag, &raw, 5, 64, &Exact), Some(0));
+        assert!(bag.items[1].is_none());
+        filter.components = true;
+        bag.upgrades[0] = filter.write(&upgrade);
+        assert_eq!(insert_pickup(&mut bag, &raw, 5, 64, &Exact), Some(0));
+        assert_eq!(amount(bag.items[1].as_deref().unwrap()), Some(5));
+    }
+
+    #[test]
+    fn slot_overflow_durability_is_independent_of_components() {
+        let raw = marker("minecraft:iron_pickaxe").unwrap();
+        let mut fields = stack_fields(&raw).unwrap();
+        fields.insert(
+            "components".into(),
+            Value::Compound(HashMap::from([("minecraft:damage".into(), Value::Int(4))])),
+        );
+        let damaged = fastnbt::to_bytes(&fields).unwrap();
+        let upgrade = marker("sophisticatedbackpacks:advanced_void_upgrade").unwrap();
+        let mut bag = Bag::new(0);
+        let mut filter = filters::Filter::read(&upgrade).unwrap();
+        filter.void_mode = filters::VoidMode::SlotOverflow;
+        filter.components = true;
+        filter.set_template(0, Some(&raw));
+        bag.upgrades[0] = filter.write(&upgrade);
+        bag.items[0] = Some(damaged);
+        assert_eq!(insert(&mut bag, &raw, 1, 1, &Exact), Some(0));
+        assert!(bag.items[1].is_none());
+        filter.durability = true;
+        bag.upgrades[0] = filter.write(&upgrade);
+        assert_eq!(insert(&mut bag, &raw, 1, 1, &Exact), Some(0));
+        assert_eq!(amount(bag.items[1].as_deref().unwrap()), Some(1));
+    }
+
+    #[test]
+    fn ordinary_container_insertion_honors_void_filter() {
+        let stone = marker("minecraft:stone").unwrap();
+        let upgrade = marker("sophisticatedbackpacks:void_upgrade").unwrap();
+        let mut bag = Bag::new(0);
+        let mut filter = filters::Filter::read(&upgrade).unwrap();
+        filter.allow = false;
+        filter.set_template(0, Some(&stone));
+        bag.upgrades[0] = filter.write(&upgrade);
+        let diamond = marker("minecraft:diamond").unwrap();
+        assert_eq!(insert(&mut bag, &diamond, 5, 64, &Exact), Some(0));
+        assert!(bag.items[0].is_none());
+        assert_eq!(insert(&mut bag, &stone, 5, 64, &Exact), Some(0));
+        assert_eq!(amount(bag.items[0].as_deref().unwrap()), Some(5));
+    }
+
+    #[test]
+    fn restock_respects_basic_filters_capacity_and_conserves_items() {
+        let stone = marker("minecraft:stone").unwrap();
+        let diamond = marker("minecraft:diamond").unwrap();
+        let upgrade = marker("sophisticatedbackpacks:restock_upgrade").unwrap();
+        let mut bag = Bag::new(0);
+        bag.items.fill(counted(&stone, 64));
+        bag.items[0] = counted(&stone, 61);
+        let source = counted(&stone, 10).unwrap();
+        assert!(restock_plan(&bag, 0, &source, 64, &Exact).is_none());
+        bag.upgrades[0] = marker("sophisticatedbackpacks:advanced_restock_upgrade");
+        assert_eq!(restock_plan(&bag, 0, &source, 64, &Exact).unwrap().1, 3);
+        bag.upgrades[0] = Some(upgrade.clone());
+        let (trial, moved) = restock_plan(&bag, 0, &source, 64, &Exact).unwrap();
+        assert_eq!(moved, 3);
+        assert_eq!(amount(trial.items[0].as_deref().unwrap()), Some(64));
+        assert_eq!(amount(bag.items[0].as_deref().unwrap()), Some(61));
+        assert!(restock_plan(&trial, 0, &source, 64, &Exact).is_none());
+
+        let mut filter = filters::Filter::read(&upgrade).unwrap();
+        filter.allow = true;
+        assert!(filter.set_template(0, Some(&diamond)));
+        bag.upgrades[0] = filter.write(&upgrade);
+        assert!(restock_plan(&bag, 0, &source, 64, &Exact).is_none());
+        bag.items[1] = None;
+        assert_eq!(restock_plan(&bag, 0, &diamond, 64, &Exact).unwrap().1, 1);
+        filter.storage = true;
+        bag.upgrades[0] = filter.write(&upgrade);
+        assert!(restock_plan(&bag, 0, &diamond, 64, &Exact).is_none());
+        assert_eq!(restock_plan(&bag, 0, &source, 64, &Exact).unwrap().1, 10);
+        filter.enabled = false;
+        bag.upgrades[0] = filter.write(&upgrade);
+        assert!(restock_plan(&bag, 0, &source, 64, &Exact).is_none());
+    }
+
+    #[test]
+    fn advanced_restock_allow_block_mod_and_independent_upgrade_slots() {
+        let advanced = marker("sophisticatedbackpacks:advanced_restock_upgrade").unwrap();
+        let basic = marker("sophisticatedbackpacks:restock_upgrade").unwrap();
+        let diamond = marker("minecraft:diamond").unwrap();
+        let stone = marker("minecraft:stone").unwrap();
+        let foreign = marker("example:stone").unwrap();
+        let mut bag = Bag::new(0);
+        bag.upgrades.resize(2, None);
+        bag.upgrades[0] = Some(basic);
+        let mut filter = filters::Filter::read(&advanced).unwrap();
+        assert_eq!(filter.templates.len(), 16);
+        filter.allow = true;
+        assert!(filter.set_template(15, Some(&diamond)));
+        bag.upgrades[1] = filter.write(&advanced);
+        assert!(restock_plan(&bag, 1, &stone, 64, &Exact).is_none());
+        assert!(restock_plan(&bag, 0, &stone, 64, &Exact).is_some());
+        assert!(restock_plan(&bag, 1, &diamond, 64, &Exact).is_some());
+        filter.allow = false;
+        bag.upgrades[1] = filter.write(&advanced);
+        assert!(restock_plan(&bag, 1, &diamond, 64, &Exact).is_none());
+        assert!(restock_plan(&bag, 1, &stone, 64, &Exact).is_some());
+        filter.allow = true;
+        filter.primary = filters::Primary::Mod;
+        bag.upgrades[1] = filter.write(&advanced);
+        assert!(restock_plan(&bag, 1, &stone, 64, &Exact).is_some());
+        assert!(restock_plan(&bag, 1, &foreign, 64, &Exact).is_none());
+        filter.enabled = false;
+        bag.upgrades[1] = filter.write(&advanced);
+        assert!(restock_plan(&bag, 1, &diamond, 64, &Exact).is_none());
+    }
+
+    #[test]
+    fn advanced_restock_tag_any_all_and_block() {
+        let upgrade = marker("sophisticatedbackpacks:advanced_restock_upgrade").unwrap();
+        let diamond = marker("minecraft:diamond").unwrap();
+        let stone = marker("minecraft:stone").unwrap();
+        let mut bag = Bag::new(0);
+        let mut filter = filters::Filter::read(&upgrade).unwrap();
+        filter.allow = true;
+        filter.primary = filters::Primary::Tags;
+        filter.tags = vec!["c:gems".into(), "c:materials".into()];
+        bag.upgrades[0] = filter.write(&upgrade);
+        assert!(restock_plan(&bag, 0, &stone, 64, &Exact).is_some());
+        filter.any_tag = false;
+        bag.upgrades[0] = filter.write(&upgrade);
+        assert!(restock_plan(&bag, 0, &stone, 64, &Exact).is_none());
+        assert!(restock_plan(&bag, 0, &diamond, 64, &Exact).is_some());
+        filter.allow = false;
+        bag.upgrades[0] = filter.write(&upgrade);
+        assert!(restock_plan(&bag, 0, &stone, 64, &Exact).is_some());
+        assert!(restock_plan(&bag, 0, &diamond, 64, &Exact).is_none());
+    }
+
+    #[test]
+    fn advanced_restock_components_and_damage_are_independent() {
+        let upgrade = marker("sophisticatedbackpacks:advanced_restock_upgrade").unwrap();
+        let tool = marker("minecraft:iron_pickaxe").unwrap();
+        let variant = |key: &str, value: Value| {
+            let mut fields = stack_fields(&tool).unwrap();
+            fields.insert(
+                "components".into(),
+                Value::Compound(HashMap::from([(key.into(), value)])),
+            );
+            fastnbt::to_bytes(&fields).unwrap()
+        };
+        let damaged = variant("minecraft:damage", Value::Int(4));
+        let named = variant("minecraft:custom_name", Value::String("Named".into()));
+        let mut bag = Bag::new(0);
+        let mut filter = filters::Filter::read(&upgrade).unwrap();
+        filter.allow = true;
+        filter.set_template(0, Some(&tool));
+        filter.components = true;
+        bag.upgrades[0] = filter.write(&upgrade);
+        assert!(restock_plan(&bag, 0, &damaged, 1, &Exact).is_some());
+        assert!(restock_plan(&bag, 0, &named, 1, &Exact).is_none());
+        filter.components = false;
+        filter.durability = true;
+        bag.upgrades[0] = filter.write(&upgrade);
+        assert!(restock_plan(&bag, 0, &damaged, 1, &Exact).is_none());
+        assert!(restock_plan(&bag, 0, &named, 1, &Exact).is_some());
+    }
+
+    #[test]
+    fn advanced_restock_storage_mode_uses_contents_and_memory() {
+        let upgrade = marker("sophisticatedbackpacks:advanced_restock_upgrade").unwrap();
+        let diamond = marker("minecraft:diamond").unwrap();
+        let stone = marker("minecraft:stone").unwrap();
+        let apple = marker("minecraft:apple").unwrap();
+        let mut bag = Bag::new(0);
+        let mut filter = filters::Filter::read(&upgrade).unwrap();
+        filter.storage = true;
+        bag.upgrades[0] = filter.write(&upgrade);
+        bag.items[0] = Some(stone.clone());
+        bag.settings.memory.insert(1, diamond.clone());
+        assert!(restock_plan(&bag, 0, &stone, 64, &Exact).is_some());
+        assert!(restock_plan(&bag, 0, &diamond, 64, &Exact).is_some());
+        assert!(restock_plan(&bag, 0, &apple, 64, &Exact).is_none());
+    }
+
+    #[test]
+    fn deposit_matches_destination_and_debits_only_accepted_count() {
+        let stone = marker("minecraft:stone").unwrap();
+        let diamond = marker("minecraft:diamond").unwrap();
+        let upgrade = marker("sophisticatedbackpacks:deposit_upgrade").unwrap();
+        let mut bag = Bag::new(0);
+        bag.items[0] = counted(&stone, 130);
+        bag.items[1] = counted(&stone, 5);
+        bag.items[2] = counted(&diamond, 2);
+        let target = vec![Some(stone.clone()), None];
+        assert!(deposit_offer(&bag, 0, &target, 64, &Exact).is_none());
+        bag.upgrades[0] = marker("sophisticatedbackpacks:advanced_deposit_upgrade");
+        assert!(deposit_offer(&bag, 0, &target, 64, &Exact).is_none());
+        bag.upgrades[0] = Some(upgrade.clone());
+        let offered = deposit_offer(&bag, 0, &target, 64, &Exact).unwrap();
+        assert_eq!(amount(&offered), Some(64));
+        let remainder = counted(&stone, 61).unwrap();
+        let moved = deposit_accepted(&offered, &remainder, &Exact).unwrap();
+        assert_eq!(moved, 3);
+        let trial = deposit_debit(&bag, 0, moved).unwrap();
+        assert_eq!(amount(trial.items[0].as_deref().unwrap()), Some(127));
+        assert_eq!(trial.items[1], bag.items[1]);
+        assert_eq!(amount(bag.items[0].as_deref().unwrap()), Some(130));
+        assert_eq!(deposit_accepted(&offered, &offered, &Exact), Some(0));
+        assert_eq!(deposit_accepted(&offered, &[], &Exact), Some(64));
+        assert!(deposit_accepted(&offered, &diamond, &Exact).is_none());
+        assert!(deposit_accepted(&offered, &counted(&stone, 65).unwrap(), &Exact).is_none());
+        assert!(deposit_debit(&bag, 0, 131).is_none());
+        assert!(deposit_debit(&bag, 1, 5).unwrap().items[1].is_none());
+
+        let mut filter = filters::Filter::read(&upgrade).unwrap();
+        filter.allow = true;
+        assert!(filter.set_template(0, Some(&diamond)));
+        bag.upgrades[0] = filter.write(&upgrade);
+        assert!(deposit_offer(&bag, 0, &target, 64, &Exact).is_none());
+        assert!(deposit_offer(&bag, 2, &target, 64, &Exact).is_some());
+        filter.storage = true;
+        bag.upgrades[0] = filter.write(&upgrade);
+        assert!(deposit_offer(&bag, 0, &target, 64, &Exact).is_some());
+        assert!(deposit_offer(&bag, 2, &target, 64, &Exact).is_none());
+        assert!(deposit_offer(&bag, 0, &[], 64, &Exact).is_none());
+        filter.enabled = false;
+        bag.upgrades[0] = filter.write(&upgrade);
+        assert!(deposit_offer(&bag, 0, &target, 64, &Exact).is_none());
     }
 
     #[test]
@@ -787,6 +1207,26 @@ mod tests {
         assert!(bag.items[1].is_none());
         assert_eq!(extract(&mut bag, &raw, 3, &Exact), Some(3));
         assert_eq!(amount(bag.items[0].as_deref().unwrap()), Some(61));
+    }
+    #[test]
+    fn infinity_external_extraction_retains_seed_and_rejects_playerless_insertion() {
+        let raw = marker("minecraft:stone").unwrap();
+        let other = marker("minecraft:diamond").unwrap();
+        for upgrade in ["infinity_upgrade", "survival_infinity_upgrade"] {
+            let mut bag = Bag::new(0);
+            bag.upgrades[0] = marker(&format!("{NS}{upgrade}"));
+            bag.items[0] = Some(counted(&raw, 3).unwrap());
+            let before = bag.items.clone();
+            assert_eq!(extract(&mut bag, &raw, 64, &Exact), Some(64));
+            assert_eq!(
+                extract(&mut bag, &raw, i32::MAX as u32, &Exact),
+                Some(i32::MAX as u32)
+            );
+            assert_eq!(extract(&mut bag, &other, 64, &Exact), Some(0));
+            assert_eq!(insert(&mut bag, &raw, 8, 64, &Exact), Some(8));
+            assert_eq!(insert(&mut bag, &other, 8, 64, &Exact), Some(8));
+            assert_eq!(bag.items, before);
+        }
     }
     #[test]
     fn capacity_downgrade_and_components_are_respected() {

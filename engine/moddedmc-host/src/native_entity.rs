@@ -35,7 +35,7 @@ struct Kind {
     owner: &'static str,
     callback: abi::NativeEntityCallback,
     use_item: Option<abi::UseMobFn>,
-    damage: Option<abi::NativeEntityDamageFn>,
+    damage: Option<DamageCallback>,
 }
 
 #[derive(Clone, Copy)]
@@ -43,35 +43,45 @@ pub struct Registration {
     id: u64,
     callback: abi::NativeEntityCallback,
     use_item: Option<abi::UseMobFn>,
-    damage: Option<abi::NativeEntityDamageFn>,
+    damage: Option<DamageCallback>,
+}
+
+#[derive(Clone, Copy)]
+enum DamageCallback {
+    Legacy(abi::NativeEntityDamageFn),
+    Details(abi::NativeEntityDamageDetailsFn),
 }
 
 type KindMap = HashMap<&'static str, Kind>;
 static NEXT_KIND: AtomicU64 = AtomicU64::new(1);
 static KINDS: LazyLock<Mutex<KindMap>> = LazyLock::new(Mutex::default);
 
-pub static NATIVE_ENTITIES: abi::NativeEntitiesV1Combat = abi::NativeEntitiesV1Combat {
-    base: abi::NativeEntitiesV1Seats {
-        visual: abi::NativeEntitiesV1Visual {
-            base: abi::NativeEntitiesV1 {
-                size: size_of::<abi::NativeEntitiesV1Combat>(),
-                register: stage,
-                spawn,
-                data,
-                set_data,
+pub static NATIVE_ENTITIES: abi::NativeEntitiesV1DamageDetails =
+    abi::NativeEntitiesV1DamageDetails {
+        base: abi::NativeEntitiesV1Combat {
+            base: abi::NativeEntitiesV1Seats {
+                visual: abi::NativeEntitiesV1Visual {
+                    base: abi::NativeEntitiesV1 {
+                        size: size_of::<abi::NativeEntitiesV1DamageDetails>(),
+                        register: stage,
+                        spawn,
+                        data,
+                        set_data,
+                    },
+                    player_profile: crate::actor_visual::player_profile,
+                    show_sleeping: crate::actor_visual::show_sleeping,
+                },
+                configure_seats,
+                mount_seat,
+                passenger_seat,
+                switch_seat,
+                seat_dismounts,
+                clicked_hit,
             },
-            player_profile: crate::actor_visual::player_profile,
-            show_sleeping: crate::actor_visual::show_sleeping,
+            on_damage,
         },
-        configure_seats,
-        mount_seat,
-        passenger_seat,
-        switch_seat,
-        seat_dismounts,
-        clicked_hit,
-    },
-    on_damage,
-};
+        on_damage_details,
+    };
 
 type ClickedHit = Option<(i32, [f64; 3])>;
 thread_local! {
@@ -312,6 +322,19 @@ pub unsafe extern "C" fn on_use_actor(reg: Reg, callback: abi::UseMobFn) -> i32 
 }
 
 unsafe extern "C" fn on_damage(reg: Reg, callback: abi::NativeEntityDamageFn) -> i32 {
+    // SAFETY: registration is borrowed from the current registration callback.
+    unsafe { register_damage(reg, DamageCallback::Legacy(callback)) }
+}
+
+unsafe extern "C" fn on_damage_details(
+    reg: Reg,
+    callback: abi::NativeEntityDamageDetailsFn,
+) -> i32 {
+    // SAFETY: registration is borrowed from the current registration callback.
+    unsafe { register_damage(reg, DamageCallback::Details(callback)) }
+}
+
+const unsafe fn register_damage(reg: Reg, callback: DamageCallback) -> i32 {
     // SAFETY: reg is the active registration.
     let Some(actor) = (unsafe { native::staging(reg) }).native_actor.as_mut() else {
         return code::INVALID_DEFINITION;
@@ -414,8 +437,23 @@ impl InteractionBehavior for Kind {
             amount,
             message_id: Str::new(damage_type.message_id.as_bytes()),
         };
-        // SAFETY: all borrowed handles and the position remain live until the callback returns.
-        unsafe { callback(&raw const event) }
+        match callback {
+            // SAFETY: all borrowed handles and the position remain live until the callback returns.
+            DamageCallback::Legacy(callback) => unsafe { callback(&raw const event) },
+            DamageCallback::Details(callback) => {
+                let key = world.server.upgrade().map_or_else(
+                    || pumpkin_data::data_component_impl::IDSetContent::to_string(&damage_type),
+                    |server| crate::mob_ai::damage_type_name(&server, &damage_type),
+                );
+                let details = abi::NativeEntityDamageDetails {
+                    base: event,
+                    registry_key: Str::new(key.as_bytes()),
+                    actor_tick: carrier.entity.tick_count.load(Ordering::Relaxed),
+                };
+                // SAFETY: all event fields, including the key, live through this synchronous call.
+                unsafe { callback(&raw const details) }
+            }
+        }
     }
 
     fn loaded(&self, carrier: &InteractionEntity) {

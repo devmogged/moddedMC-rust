@@ -87,6 +87,7 @@ impl Breeder {
     fn feed_ticks(&self) -> u64 {
         match self.name {
             "nulljaw" => 24,
+            "atroxiia" => 40,
             "stegonaut" => 0,
             _ => FEED_COOLDOWN,
         }
@@ -215,8 +216,10 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         message(player, "Dragon breeding is disabled on this server", "");
         return Some(UseResult::Success);
     }
-    if matches!(breeder.name, "varasuchus" | "nulljaw" | "stegonaut")
-        && crate::MOBS.get()?.game_mode(player) == Some(3)
+    if matches!(
+        breeder.name,
+        "varasuchus" | "nulljaw" | "stegonaut" | "volitans" | "ignivorus" | "atroxiia" | "raevyx"
+    ) && crate::MOBS.get()?.game_mode(player) == Some(3)
     {
         return None;
     }
@@ -227,8 +230,13 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         state.fed.retain(|_, until| *until > now);
         state.fed.contains_key(&id)
     });
-    let shared_cooldown = matches!(breeder.name, "varasuchus" | "nulljaw" | "stegonaut");
-    if busy || (shared_cooldown && !crate::baby::start_eating(id, 0)) {
+    let shared_cooldown = matches!(
+        breeder.name,
+        "varasuchus" | "nulljaw" | "stegonaut" | "volitans" | "ignivorus" | "atroxiia" | "raevyx"
+    );
+    if (breeder.name != "volitans" && busy)
+        || (shared_cooldown && !crate::baby::start_eating(mob, 0))
+    {
         message(player, "%s is still eating...", name);
         return Some(UseResult::Consume);
     }
@@ -245,7 +253,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         message(player, "%s is already ready to breed", name);
         return Some(UseResult::Success);
     }
-    if shared_cooldown && !crate::baby::start_eating(id, breeder.feed_ticks()) {
+    if shared_cooldown && !crate::baby::start_eating(mob, breeder.feed_ticks()) {
         message(player, "%s is still eating...", name);
         return Some(UseResult::Consume);
     }
@@ -253,7 +261,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         click.stack.shrink(1);
     }
     crate::audio::eat(click.world, mob, item);
-    if breeder.feed_ticks() > 0 {
+    if breeder.name != "volitans" && breeder.feed_ticks() > 0 {
         with(|state| state.fed.insert(id, now + breeder.feed_ticks()));
     }
     breeding.love = LOVE_TICKS as i32;
@@ -279,11 +287,16 @@ fn ready(world: World<'_>, mob: Entity<'_>, breeder: &Breeder) -> bool {
         && MOBS
             .get()
             .and_then(|mobs| mobs.health(mob))
-            .is_some_and(|(health, _)| health > 0.0)
+            .is_some_and(|(health, max)| breeding_health(breeder.name, health, max))
         && {
             let state = Breeding::load(mob);
             state.love > 0 && state.cooldown == 0
         }
+}
+
+fn breeding_health(name: &str, health: f32, max: f32) -> bool {
+    health > 0.0
+        && (!matches!(name, "volitans" | "ignivorus" | "varasuchus" | "stegonaut") || health >= max)
 }
 
 fn position(mob: Entity<'_>) -> Option<[f64; 3]> {
@@ -589,6 +602,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn volitans_requires_full_health_to_breed() {
+        assert!(!breeding_health("volitans", 159.0, 160.0));
+        assert!(breeding_health("volitans", 160.0, 160.0));
+        assert!(breeding_health("nulljaw", 159.0, 160.0));
+        assert!(!breeding_health("ignivorus", 159.9, 160.0));
+        assert!(breeding_health("ignivorus", 160.0, 160.0));
+        assert!(!breeding_health("varasuchus", 159.9, 160.0));
+        assert!(breeding_health("varasuchus", 160.0, 160.0));
+        assert!(!breeding_health("volitans", 0.0, 160.0));
+    }
+
+    #[test]
+    fn stegonaut_requires_full_health_to_breed() {
+        assert!(!breeding_health("stegonaut", 99.0, 100.0));
+        assert!(breeding_health("stegonaut", 100.0, 100.0));
+        assert!(!breeding_health("stegonaut", 0.0, 100.0));
+    }
+
+    #[test]
     fn breeding_countdowns_and_cause_survive_nbt_roundtrip() {
         let mut state = Breeding {
             love: 2,
@@ -632,6 +664,14 @@ mod tests {
 
     #[test]
     fn aquatic_and_live_birth_courtship_use_fixed_released_timings() {
+        assert_eq!(
+            BREEDERS
+                .iter()
+                .find(|b| b.name == "atroxiia")
+                .unwrap()
+                .feed_ticks(),
+            40
+        );
         for (name, range, distance, feed) in
             [("volitans", 20.0, 16.0, 61), ("nulljaw", 24.0, 9.0, 24)]
         {

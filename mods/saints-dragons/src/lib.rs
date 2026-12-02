@@ -114,6 +114,7 @@ static ENTITIES: OnceLock<Entities> = OnceLock::new();
 static EQUIPMENT: OnceLock<Equipment> = OnceLock::new();
 static FISH_BUCKETS: OnceLock<mobs::FishBuckets> = OnceLock::new();
 static MOB_HEALTH: OnceLock<mobs::MobHealth> = OnceLock::new();
+static ATTRIBUTE_MODIFIERS: OnceLock<mobs::AttributeModifiers> = OnceLock::new();
 static MOBS: OnceLock<Mobs> = OnceLock::new();
 static STRUCTURE_MOBS: OnceLock<mobs::StructureMobs> = OnceLock::new();
 static MOB_AI: OnceLock<MobAi> = OnceLock::new();
@@ -158,6 +159,7 @@ impl Mod for SaintsDragons {
         content.require_block_material()?;
         content.require_bred_animals()?;
         let _ = CONTENT.set(content);
+        combat_volitans::require_burrow_visuals()?;
         let effects = effects::require()?;
         effects.require_effect_veto()?;
         effects.require_encounter_display()?;
@@ -210,9 +212,11 @@ impl Mod for SaintsDragons {
             let _ = STRUCTURE_MOBS.set(mobs::require_structure_mobs()?);
         }
         let health = mobs::require_health()?;
+        mobs::require_loot()?.require_select_default()?;
         health.require_attributes()?;
         health.require_death_animation()?;
         let _ = MOB_HEALTH.set(health);
+        let _ = ATTRIBUTE_MODIFIERS.set(mobs::require_attribute_modifiers()?);
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
         mobs.require_extension(MobsExtension::CombatHistory)?;
@@ -605,6 +609,7 @@ fn tick(world: content::World<'_>, time: u64, events: &[content::ContentEvent]) 
     taming::cargo::tick_reopen(world);
     flight_route::tick(world, moddedmc_api::tick_count());
     vfx::tick(world);
+    combat_volitans::tick_burrow_visuals(world);
     venom_arrow::sweep(world);
     combat::heat_tick(world);
     ivy::trade_resume_tick(world);

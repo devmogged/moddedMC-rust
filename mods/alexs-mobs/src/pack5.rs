@@ -1134,7 +1134,30 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         Some(super::pack2::BEAR) => super::grizzly::tick(world, mob),
         Some(super::pack2::RACCOON) => super::raccoon::tick(world, mob),
         Some(super::pack2::CROW) => super::crow::tick(world, mob),
+        Some(super::soul_vulture::KIND) => super::soul_vulture::tick(world, mob),
         Some(super::pack2::OCTOPUS) => super::mimic_octopus::tick(world, mob),
+        Some(super::spectre::KIND) => super::spectre::tick(world, mob),
+        Some(super::snow_leopard::KIND) => super::snow_leopard::tick(world, mob),
+        Some(super::tiger::KIND) => super::tiger::tick(world, mob),
+        Some(super::shoebill::KIND) => super::shoebill::tick(world, mob),
+        Some(super::warped_mosco::KIND) => super::warped_mosco::tick(world, mob),
+        Some(super::stradpole::KIND) => super::stradpole::tick(world, mob),
+        Some(super::platypus::KIND) => super::platypus::tick(world, mob),
+        Some(super::cachalot_whale::KIND) => super::cachalot_whale::tick(world, mob),
+        Some(super::tasmanian_devil::KIND) => super::tasmanian_devil::tick(world, mob),
+        Some(super::straddler::KIND) => super::straddler::tick(world, mob),
+        Some(super::dropbear::KIND) => super::dropbear::tick(world, mob),
+        Some(super::enderiophage::KIND) => super::enderiophage::tick(world, mob),
+        Some(super::bald_eagle::KIND) => super::bald_eagle::tick(world, mob),
+        Some(super::frilled_shark::KIND) => super::frilled_shark::tick(world, mob),
+        Some(super::void_worm::KIND) => super::void_worm::tick(world, mob),
+        Some("alexsmobs:crimson_mosquito") => super::warped_mosco::mosquito_tick(world, mob),
+        Some(super::guster::KIND) => super::guster::tick(world, mob),
+        Some(super::mantis_shrimp::KIND) => super::mantis_shrimp::tick(world, mob),
+        Some(super::mungus::KIND) => super::mungus::tick(world, mob),
+        Some(super::alligator_snapping_turtle::KIND) => {
+            super::alligator_snapping_turtle::tick(world, mob)
+        }
         Some(KOMODO) => {
             if mob.age() == Some(1)
                 && let Ok(goals) = mob_ai::require_goal_control()
@@ -1169,7 +1192,11 @@ pub(super) fn lifecycle_travel(
         super::pack2::BEAR => super::grizzly::travel(mob),
         super::pack2::RACCOON => super::raccoon::travel(mob),
         super::pack2::CROW => super::crow::travel(mob),
+        super::soul_vulture::KIND => Some([0.; 3]),
         super::pack2::OCTOPUS => super::mimic_octopus::travel(mob),
+        super::snow_leopard::KIND => super::snow_leopard::travel(mob),
+        super::tiger::KIND => super::tiger::travel(mob),
+        super::tasmanian_devil::KIND => super::tasmanian_devil::travel(mob),
         ANACONDA
             if mobs
                 .state(mob)

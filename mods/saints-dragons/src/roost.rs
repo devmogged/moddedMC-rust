@@ -123,10 +123,14 @@ fn health_ratio(mob: Entity<'_>) -> f32 {
     )
 }
 
+const VOLITANS_SLEEP_SURFACE_SCAN: i32 = 16;
+const VOLITANS_SLEEP_CLEARANCE: f64 = 10.0;
+const VOLITANS_SLEEP_GRACE: i64 = 600;
+
 fn depth_at(world: World<'_>, at: [f64; 3], height: f64) -> bool {
     let top = at[1] + height;
     let mut pos = flight::cell([at[0], top, at[2]]);
-    let last = (top + 10.0).ceil() as i32;
+    let last = (top + VOLITANS_SLEEP_CLEARANCE).ceil() as i32;
     while pos.y < last {
         if !crate::eggs::water_at(world, pos) {
             return false;
@@ -169,14 +173,16 @@ fn depth_column(
     if !water(x, y, z) {
         return None;
     }
-    let surface = (y..=y + 8).find(|&cy| !water(x, cy, z)).unwrap_or(y + 9);
+    let surface = (y..=y + VOLITANS_SLEEP_SURFACE_SCAN)
+        .find(|&cy| !water(x, cy, z))
+        .unwrap_or(y + VOLITANS_SLEEP_SURFACE_SCAN + 1);
     let bottom = (y - 24..=y)
         .rev()
         .find(|&cy| !water(x, cy, z) || !clear(x, cy, z))
         .map_or(y - 24, |cy| cy + 1);
     let h = (height.ceil() as i32).max(1);
     let radius = ((width * 0.5 - 0.25).ceil() as i32).max(0);
-    for cy in (bottom + 2..=(y - 1).min(surface - h - 10)).rev() {
+    for cy in (bottom + 2..=(y - 1).min(surface - h - VOLITANS_SLEEP_CLEARANCE as i32)).rev() {
         let at = [f64::from(x) + 0.5, f64::from(cy) + 0.5, f64::from(z) + 0.5];
         if depth_at(world, at, height)
             && (0..h).all(|dy| {
@@ -223,7 +229,8 @@ pub fn depth_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         && mob.vehicle().is_none()
         && mob.water_contact().is_some_and(|(wet, _, _)| wet)
         && Pressure::read(mob).is_some_and(|p| {
-            p.age >= 600 && p.ready(!night(world), crate::hunger::level(mob), health_ratio(mob))
+            p.age >= VOLITANS_SLEEP_GRACE
+                && p.ready(!night(world), crate::hunger::level(mob), health_ratio(mob))
         })
         && !deep_water(world, mob);
     if !eligible {
@@ -295,6 +302,7 @@ struct OwnerSleep {
     exhaustion: bool,
     command_snapshot: Option<i32>,
     loop_lead: u64,
+    locked_rotation: [f32; 2],
 }
 
 fn owner_durations(name: &str) -> Option<(u64, u64, u64, u64)> {
@@ -308,6 +316,26 @@ fn owner_durations(name: &str) -> Option<(u64, u64, u64, u64)> {
         "atroxiia" => (48, 38, 42, 25),
         _ => return None,
     })
+}
+
+fn sleep_sit_durations(
+    name: &str,
+    wet: bool,
+    ordered: bool,
+    fully_seated: bool,
+    down: u64,
+    up: u64,
+) -> (u64, u64) {
+    if name == "varasuchus" {
+        (
+            if ordered && fully_seated { 0 } else { down },
+            if ordered { 0 } else { up },
+        )
+    } else if wet || ordered {
+        (0, 0)
+    } else {
+        (down, up)
+    }
 }
 
 fn owner_clip(id: i32) -> Option<&'static str> {
@@ -327,6 +355,18 @@ fn owner_clip(id: i32) -> Option<&'static str> {
     } else {
         "sleep"
     })
+}
+
+pub(crate) fn water_sleep_clip(clip: &'static str, wet: bool) -> &'static str {
+    if !wet {
+        return clip;
+    }
+    match clip {
+        "fall_asleep" => "fall_asleep_underwater",
+        "sleep" => "sleep_underwater",
+        "wake_up" => "wake_up_underwater",
+        _ => clip,
+    }
 }
 
 /// DragonSleepComponent.tickBrainDecisions. Roost residents use the same saved pressure,
@@ -367,7 +407,7 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             })
         })
         == Some(true);
-    let owner_bed = tamed && is_night && owner_asleep;
+    let owner_bed = tamed && owner_asleep && (is_night || name == "ignivorus");
     let reentry_blocked = SUPPRESSED
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -390,8 +430,13 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         && mob.vehicle().is_none()
         && (current.is_some() || !flight::active(mob.id()))
         && (!wet || name == "volitans")
-        && (name != "volitans" || (pressure.age >= 600 && (!wet || deep_water(world, mob))))
-        && (!matches!(name, "atroxiia" | "stegonaut" | "ignivorus") || is_night)
+        && (name != "volitans"
+            || ((current.is_some() || pressure.age >= VOLITANS_SLEEP_GRACE)
+                && (!wet || deep_water(world, mob))))
+        && (!matches!(name, "atroxiia" | "stegonaut" | "ignivorus")
+            || is_night
+            || (name == "ignivorus" && owner_bed))
+        && (name != "ignivorus" || !crate::stun::ignivorus_stunned(mob))
         && !lava
         && (current.is_some()
             || view.on_ground
@@ -405,7 +450,15 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     let mut lock = OWNER_SLEEP.lock().unwrap_or_else(PoisonError::into_inner);
     let all = lock.get_or_insert_default();
     if can_sleep && wants_sleep && !all.contains_key(&mob.id()) {
-        let seated = wet || taming::order_name(mob) == "stay";
+        let ordered = taming::order_name(mob) == "stay";
+        let (sit_down, sit_up) = sleep_sit_durations(
+            name,
+            wet,
+            ordered,
+            name == "varasuchus" && crate::combat_varasuchus::seated(mob),
+            sit_down,
+            sit_up,
+        );
         let snapshot = taming::sleep_lock_command(mob, name);
         pressure.command_snapshot = snapshot;
         if let Ok(nbt) = fastnbt::to_bytes(&pressure) {
@@ -415,17 +468,21 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             mob.id(),
             OwnerSleep {
                 since: now,
-                sit_down: if seated { 0 } else { sit_down },
+                sit_down,
                 fall,
                 wake,
-                sit_up: if seated { 0 } else { sit_up },
+                sit_up,
                 waking: None,
                 seen: now,
                 exhaustion: !preferred && pressure.value >= CRITICAL_PRESSURE,
                 command_snapshot: snapshot,
                 loop_lead: if name == "varasuchus" { 3 } else { 0 },
+                locked_rotation: [view.yaw, view.pitch],
             },
         );
+        if matches!(name, "volitans" | "varasuchus") {
+            ai.set_target(world, mob, None);
+        }
     }
     if let Some(state) = all.get_mut(&mob.id()) {
         state.seen = now;
@@ -441,17 +498,37 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             .waking
             .is_some_and(|since| now.saturating_sub(since) >= state.wake + state.sit_up)
         {
+            if name == "varasuchus" && state.sit_up > 0 {
+                crate::combat_varasuchus::finish_sleep_sit_up(mob);
+            }
             if let Some(snapshot) = state.command_snapshot {
                 taming::sleep_unlock_command(mob, name, snapshot);
             }
             all.remove(&mob.id());
             pressure.command_snapshot = None;
-            pressure.delay = 40 + crate::ai::random(21) as i64;
+            pressure.delay = if name == "volitans" {
+                20
+            } else {
+                40 + crate::ai::random(21) as i64
+            };
             if let Ok(nbt) = fastnbt::to_bytes(&pressure) {
                 mob.set_data(PRESSURE_DATA, &nbt);
             }
         } else {
             ai.stop(mob);
+            if name == "volitans" {
+                let [yaw, pitch] = state.locked_rotation;
+                mob.change(&moddedmc_api::entities::EntityChange {
+                    mask: moddedmc_api::entities::SET_YAW
+                        | moddedmc_api::entities::SET_BODY_YAW
+                        | moddedmc_api::entities::SET_HEAD_YAW,
+                    yaw,
+                    body_yaw: yaw,
+                    head_yaw: yaw,
+                    ..Default::default()
+                });
+                mob.set_pitch(pitch);
+            }
             mob.change(&moddedmc_api::entities::EntityChange {
                 mask: moddedmc_api::entities::SET_MOTION,
                 motion: [0.0; 3],
@@ -1010,6 +1087,45 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn volitans_uses_underwater_rest_animations_only_in_water() {
+        for (land, water) in [
+            ("fall_asleep", "fall_asleep_underwater"),
+            ("sleep", "sleep_underwater"),
+            ("wake_up", "wake_up_underwater"),
+        ] {
+            assert_eq!(water_sleep_clip(land, true), water);
+            assert_eq!(water_sleep_clip(land, false), land);
+        }
+    }
+
+    #[test]
+    fn volitans_sleep_limits_match_release() {
+        assert_eq!(VOLITANS_SLEEP_SURFACE_SCAN, 16);
+        assert_eq!(VOLITANS_SLEEP_CLEARANCE, 10.0);
+        assert_eq!(VOLITANS_SLEEP_GRACE, 600);
+    }
+
+    #[test]
+    fn varasuchus_sleep_waits_for_seating_and_preserves_sit_command() {
+        assert_eq!(
+            sleep_sit_durations("varasuchus", false, true, false, 22, 22),
+            (22, 0)
+        );
+        assert_eq!(
+            sleep_sit_durations("varasuchus", false, true, true, 22, 22),
+            (0, 0)
+        );
+        assert_eq!(
+            sleep_sit_durations("varasuchus", false, false, false, 22, 22),
+            (22, 22)
+        );
+        assert_eq!(
+            sleep_sit_durations("volitans", true, false, false, 51, 26),
+            (0, 0)
+        );
+    }
 
     #[test]
     fn varasuchus_sleep_refusal_covers_both_transitions() {

@@ -12,7 +12,7 @@ use moddedmc_api::{
         ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, Entity, EntityBody, EntityChange, EntityView,
         SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION, SET_YAW,
     },
-    mob_ai::goal_phase,
+    mob_ai::{goal_phase, native_goal_kind, native_target_predicate as target_flag},
     tick_count,
 };
 
@@ -25,12 +25,27 @@ use crate::{
 pub const WANDER: u64 = 10;
 pub const TARGETING: u64 = 15;
 pub const COMBAT: u64 = 16;
+pub const MELEE: u64 = 17;
+pub const SWOOP: u64 = 18;
 pub const MEMBERS: [(&str, f64); 3] = [("latcher", 4.0), ("winged", 1.5), ("whettled", 4.0)];
 const WANDER_INTERVAL: u64 = 32;
 
 /// AsyncDragonPathfinder.calculateSwarmFlyingPathAsync ignores Pellucida.
 /// Native movement also ignores Pellucida via the registered swarm geometry.
-fn clear_body(world: World<'_>, body: EntityBody, offset: [f64; 3]) -> bool {
+fn clear_body(
+    world: World<'_>,
+    mob: Entity<'_>,
+    at: [f64; 3],
+    body: EntityBody,
+    offset: [f64; 3],
+) -> bool {
+    if let Some(clear) = mob.collision_box_clear(
+        add(at, offset),
+        add(body.min, offset),
+        add(body.max, offset),
+    ) {
+        return clear;
+    }
     let pellucida = CONTENT
         .get()
         .and_then(|content| content.state("saintsdragons:draconian_pellucida"));
@@ -70,11 +85,107 @@ fn clear_body_with(
 #[derive(Clone, Copy)]
 struct Course {
     at: [f64; 3],
-    until: u64,
-    returning: bool,
 }
 
 static COURSES: Mutex<Option<HashMap<i32, Course>>> = Mutex::new(None);
+static EXECUTORS: Mutex<Option<HashMap<i32, FlightExecutor>>> = Mutex::new(None);
+
+#[derive(Clone, Copy)]
+struct Waypoint {
+    at: [f64; 3],
+    speed: f64,
+    routed: bool,
+}
+
+#[derive(Clone, Copy, Default)]
+struct FlightExecutor {
+    velocity: [f64; 3],
+    direction: [f64; 3],
+    waypoint: Option<Waypoint>,
+}
+
+impl FlightExecutor {
+    fn steer(
+        &mut self,
+        actual_motion: [f64; 3],
+        delta: [f64; 3],
+        speed: f64,
+        final_distance: Option<f64>,
+        arrival: f64,
+    ) {
+        let baseline = if length_squared(self.velocity) > 1.0e-4 {
+            self.velocity
+        } else {
+            actual_motion
+        };
+        self.velocity = waypoint_motion(baseline, delta, speed, final_distance, arrival);
+    }
+
+    fn idle(&mut self) {
+        self.velocity = idle_motion(self.velocity);
+    }
+
+    fn rotation(&mut self, yaw: f32, pitch: f32) -> (f32, f32) {
+        if length_squared(self.velocity) < 1.0e-4 {
+            return (yaw, pitch);
+        }
+        let [x, y, z] = self.velocity;
+        let horizontal = [x, 0.0, z];
+        let yaw = if length_squared(horizontal) > 1.0e-4 {
+            let horizontal = unit(horizontal);
+            self.direction = if length_squared(self.direction) < 1.0e-4 {
+                horizontal
+            } else {
+                dive_unit(add(
+                    self.direction.map(|value| value * 0.84),
+                    horizontal.map(|value| value * 0.16),
+                ))
+            };
+            let target = -self.direction[0].atan2(self.direction[2]).to_degrees() as f32;
+            turn_toward(yaw, target, 7.0)
+        } else {
+            yaw
+        };
+        let target_pitch = -y.atan2(x.hypot(z)).to_degrees() as f32;
+        (yaw, turn_toward(pitch, target_pitch, 4.0))
+    }
+}
+
+fn turn_toward(current: f32, target: f32, limit: f32) -> f32 {
+    let delta = (target - current + 180.0).rem_euclid(360.0) - 180.0;
+    current + delta.clamp(-limit, limit)
+}
+
+fn with_executor<T>(id: i32, f: impl FnOnce(&mut FlightExecutor) -> T) -> T {
+    f(EXECUTORS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get_or_insert_default()
+        .entry(id)
+        .or_default())
+}
+
+fn forget_executor(id: i32) {
+    if let Some(executors) = EXECUTORS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_mut()
+    {
+        executors.remove(&id);
+    }
+}
+
+fn idle_executor(mob: Entity<'_>) {
+    let motion = with_executor(mob.id(), |executor| {
+        executor.idle();
+        executor.velocity
+    });
+    mob.change(&EntityChange {
+        mask: SET_MOTION,
+        motion,
+        ..EntityChange::default()
+    });
+}
 
 pub fn damage(name: &str) -> Option<f64> {
     MEMBERS
@@ -84,12 +195,31 @@ pub fn damage(name: &str) -> Option<f64> {
 
 pub fn forget(id: i32) {
     forget_course(id);
+    forget_executor(id);
     let mut all = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(fights) = all.as_mut() {
         fights.remove(&id);
     }
     drop(all);
     release(id);
+}
+
+/// The death callback clears the controller and freezes the dying swarm member.
+pub fn death(mob: Entity<'_>) {
+    if Member::of(mob).is_some() {
+        mob.change(&death_motion(mob.id()));
+    } else {
+        forget(mob.id());
+    }
+}
+
+fn death_motion(id: i32) -> EntityChange {
+    forget(id);
+    EntityChange {
+        mask: SET_MOTION,
+        motion: [0.0; 3],
+        ..EntityChange::default()
+    }
 }
 
 fn forget_course(id: i32) {
@@ -103,26 +233,55 @@ fn forget_course(id: i32) {
     }
 }
 
-pub fn hover(mob: Entity<'_>, motion: [f64; 3]) {
+/// The ambient callback is registered after the combat and wander goals.
+/// Advance the controller once, using the final waypoint they selected.
+pub fn hover(world: World<'_>, mob: Entity<'_>, view: EntityView) {
     if let Some(mobs) = MOBS.get() {
         mobs.set_no_gravity(mob, true);
     }
-    let active = COURSES
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .as_ref()
-        .is_some_and(|courses| courses.contains_key(&mob.id()));
-    if !active && MOB_AI.get().and_then(|ai| ai.target(mob)).is_none() && motion != [0.0; 3] {
-        let motion = if length_squared(motion) < 0.0001 {
-            [0.0; 3]
-        } else {
-            motion.map(|speed| speed * 0.86)
-        };
-        mob.change(&EntityChange {
-            mask: SET_MOTION,
-            motion,
-            ..EntityChange::default()
-        });
+    // The encounter leash runs after the ordinary goal selector, even when
+    // no wander goal is running and on the selector's off ticks.
+    if let (Some(ai), Some(member)) = (MOB_AI.get(), Member::of(mob)) {
+        let nucleus = crate::nucleus::combat_center(mob);
+        if let Some(id) = ai.target(mob) {
+            let allowed = victim(world, mob, id).is_some_and(|v| {
+                nucleus.is_none_or(|center| {
+                    length_squared(offset(view.position, center)) <= FOLLOW_RANGE.powi(2)
+                        && length_squared(offset(v.view.position, center)) <= FOLLOW_RANGE.powi(2)
+                })
+            });
+            if !allowed {
+                clear_target(world, mob, view.position);
+            }
+        }
+        if ai.target(mob).is_none()
+            && let Some(center) = nucleus.filter(|&center| needs_return(view.position, center))
+            && let Some(at) = return_destination(world, mob, view.position, center)
+        {
+            set_waypoint(mob, at, member.speed() * 1.1, true);
+        }
+    }
+    let Some(waypoint) = with_executor(mob.id(), |executor| executor.waypoint) else {
+        idle_executor(mob);
+        return;
+    };
+    let Some(body) = mob.body() else {
+        return;
+    };
+    if waypoint_idle(view.position, Some(waypoint.at), body.max[0] - body.min[0]) {
+        with_executor(mob.id(), |executor| executor.waypoint = None);
+        crate::flight_route::forget(mob.id());
+        // Java clearWaypoint(false) retains motion on the arrival tick.
+        return;
+    }
+    let lookahead = if waypoint.routed {
+        crate::flight_route::waypoint(world, mob, view.position, waypoint.at, true)
+    } else {
+        waypoint.at
+    };
+    move_waypoint(world, mob, view, lookahead, waypoint.at, waypoint.speed);
+    if let Some(Action::Charge(_, Some(charge))) = with_fight(mob.id(), |f| f.action) {
+        mob.change(&charge.facing());
     }
 }
 
@@ -191,6 +350,11 @@ impl Member {
 
     fn in_reach(self, distance_sq: f64, width: f64, target_width: f64) -> bool {
         distance_sq <= (width * 0.5 + target_width * 0.5 + self.melee().0).powi(2)
+    }
+
+    fn melee_clip_ticks(self, interval: u64) -> u64 {
+        // Both Latcher bite clips last 0.375 seconds (7.5 world ticks).
+        if self == Self::Latcher { 8 } else { interval }
     }
 }
 
@@ -290,10 +454,70 @@ fn visible(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> bool {
     })
 }
 
+fn native_target(mob: Entity<'_>, id: i32) -> Option<u32> {
+    moddedmc_api::mob_ai::require_goal_control()
+        .ok()
+        .map(|control| control.target_predicates(mob, id))
+}
+
+fn target_permitted(flags: Option<u32>) -> bool {
+    flags.is_none_or(|flags| {
+        flags & (target_flag::VALID | target_flag::CAN_ATTACK)
+            == (target_flag::VALID | target_flag::CAN_ATTACK)
+    })
+}
+
+fn target_seen(flags: Option<u32>, fallback: impl FnOnce() -> bool) -> bool {
+    flags.map_or_else(fallback, |flags| flags & target_flag::LINE_OF_SIGHT != 0)
+}
+
+fn clear_target(world: World<'_>, mob: Entity<'_>, position: [f64; 3]) {
+    if let Some(ai) = MOB_AI.get() {
+        ai.set_target(world, mob, None);
+    }
+    clear_attack_window(mob.id());
+    set_waypoint(mob, position, 0.0, true);
+}
+
+fn clear_attack_window(id: i32) {
+    with_fight(id, |f| {
+        f.attack_window = false;
+        f.unseen_since = None;
+    });
+    release(id);
+}
+
+// Vanilla Mob.serverAiStep evaluates ordinary goals every other entity tick.
+// The host invokes mod goals every tick, so retain the Java goal clock here
+// while keeping reservation leases and animation timestamps on world time.
+fn goal_clock(age: u64, id: i32) -> Option<u64> {
+    let parity = (id & 1) as u64;
+    (age <= 1 || (age + parity).is_multiple_of(2)).then_some((age + parity) / 2)
+}
+
+fn goal_time(mob: Entity<'_>) -> Option<u64> {
+    goal_clock(
+        mob.age().map_or_else(tick_count, |age| age.max(0) as u64),
+        mob.id(),
+    )
+}
+
+fn unseen_expired(since: &mut Option<u64>, now: u64, seen: bool, retaliation: bool) -> bool {
+    if seen {
+        *since = None;
+        false
+    } else {
+        now.saturating_sub(*since.get_or_insert(now)) > if retaliation { 300 } else { 60 }
+    }
+}
+
 /// HurtByTargetGoal, followed by players, then other living entities.
 pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase != goal_phase::TICK {
         return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
+    }
+    if goal_time(mob).is_none() {
+        return false;
     }
     let (Some(ai), Some(entities), Some(view), Some(member)) =
         (MOB_AI.get(), ENTITIES.get(), mob.view(), Member::of(mob))
@@ -312,7 +536,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     let mut current = ai.target(mob).and_then(|id| {
         victim(world, mob, id)
-            .filter(|v| eligible(*v))
+            .filter(|v| eligible(*v) && target_permitted(native_target(mob, id)))
             .map(|v| (id, v))
     });
     let last = ai.last_hurt_by(mob);
@@ -322,34 +546,27 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if new_hurt
         && let Some((id, _)) = last
         && victim(world, mob, id).is_some_and(eligible)
+        && target_permitted(native_target(mob, id))
     {
         ai.set_target(world, mob, Some(id));
         with_fight(mob.id(), |f| f.unseen_since = None);
         return false;
     }
     let now = tick_count();
-    let scan = (now + mob.id() as u64).is_multiple_of(10);
+    let scan = random(5) == 0;
     if let Some((id, v)) = current {
-        if last.is_some_and(|(attacker, _)| attacker == id) {
+        let retaliation = last.is_some_and(|(attacker, _)| attacker == id);
+        let seen = target_seen(native_target(mob, id), || visible(world, center, v.center));
+        if with_fight(mob.id(), |f| {
+            unseen_expired(&mut f.unseen_since, now, seen, retaliation)
+        }) {
+            current = None;
+        } else if retaliation {
             return false;
-        }
-        if scan {
-            let seen = visible(world, center, v.center);
-            if with_fight(mob.id(), |f| {
-                if seen {
-                    f.unseen_since = None;
-                    false
-                } else {
-                    now - *f.unseen_since.get_or_insert(now) >= 60
-                }
-            }) {
-                current = None;
-            }
         }
     }
     if current.is_none() && ai.target(mob).is_some() {
-        ai.set_target(world, mob, None);
-        with_fight(mob.id(), |f| f.unseen_since = None);
+        clear_target(world, mob, origin);
     }
     if !scan || current.is_some_and(|(_, v)| v.view.kind & ENTITY_PLAYER != 0) {
         return false;
@@ -359,7 +576,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             .into_iter()
             .filter_map(|id| {
                 let v = victim(world, mob, id)?;
-                eligible(v).then_some((
+                (eligible(v) && target_permitted(native_target(mob, id))).then_some((
                     id,
                     v.center,
                     length_squared(offset(v.view.position, origin)),
@@ -369,7 +586,9 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         candidates.sort_by(|a, b| a.2.total_cmp(&b.2).then_with(|| a.0.cmp(&b.0)));
         candidates
             .into_iter()
-            .find(|(_, at, _)| visible(world, center, *at))
+            .find(|(id, at, _)| {
+                target_seen(native_target(mob, *id), || visible(world, center, *at))
+            })
             .map(|(id, _, _)| id)
     };
     let selected = nearest(entities.players(world)).or_else(|| {
@@ -393,7 +612,6 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 
 #[derive(Clone, Copy)]
 enum Action {
-    Melee(u64),
     Charge(u64, Option<Charge>),
     Dive(u64, Option<[f64; 3]>, f64, f64),
 }
@@ -464,17 +682,18 @@ impl Charge {
 
 #[derive(Default)]
 struct Fight {
-    target: Option<i32>,
+    native_player_look: bool,
     last_hurt: Option<i32>,
     unseen_since: Option<u64>,
     retreat_requested: bool,
     action: Option<Action>,
-    next_melee: u64,
-    next_charge: u64,
+    swoop_hit: bool,
+    melee_started: Option<u64>,
+    attack_window: bool,
+    charge_cooldown: u64,
     orbit_until: u64,
     orbit_point: Option<[f64; 3]>,
     orbit_refresh: u64,
-    pursuit_point: Option<[f64; 3]>,
     pursuit_refresh: u64,
     retreat: Option<([f64; 3], u64)>,
     clip: Option<(&'static str, u64)>,
@@ -524,6 +743,35 @@ fn with_fight<T>(id: i32, f: impl FnOnce(&mut Fight) -> T) -> T {
         .get_or_insert_default()
         .entry(id)
         .or_default())
+}
+
+const NATIVE_IDLE_GOALS: [(u32, u8, f64, &str); 3] = [
+    (native_goal_kind::SWIM, 0, 1.0, ""),
+    (native_goal_kind::LOOK_AT_ENTITY, 8, 8.0, "minecraft:player"),
+    (native_goal_kind::LOOK_AROUND, 9, 1.0, ""),
+];
+
+/// Restore the released native idle goals on each newly attached carrier.
+pub fn attach_idle_goals(mob: Entity<'_>) {
+    let Ok(goals) = moddedmc_api::mob_ai::require_goal_control() else {
+        return;
+    };
+    for (kind, priority, speed, target) in NATIVE_IDLE_GOALS {
+        goals.remove(mob, kind, Some(priority));
+        let added = goals.add(mob, kind, priority, speed, target);
+        if kind == native_goal_kind::LOOK_AT_ENTITY {
+            with_fight(mob.id(), |f| f.native_player_look = added);
+        }
+    }
+}
+
+pub fn uses_native_player_look(id: i32) -> bool {
+    FIGHTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|fights| fights.get(&id))
+        .is_some_and(|fight| fight.native_player_look)
 }
 
 /// Winged and Whettled retreat after any accepted hit they survive, including
@@ -617,14 +865,27 @@ fn dive_unit(v: [f64; 3]) -> [f64; 3] {
     }
 }
 
-fn move_toward(world: World<'_>, mob: Entity<'_>, view: EntityView, at: [f64; 3], speed: f64) {
-    let waypoint = if speed > 0.0 {
-        crate::flight_route::waypoint(world, mob, view.position, at, true)
-    } else {
+fn set_waypoint(mob: Entity<'_>, at: [f64; 3], speed: f64, routed: bool) {
+    if speed <= 0.0 {
         crate::flight_route::forget(mob.id());
-        at
-    };
-    move_waypoint(world, mob, view, waypoint, at, speed);
+        forget_executor(mob.id());
+        mob.change(&EntityChange {
+            mask: SET_MOTION,
+            motion: [0.0; 3],
+            ..EntityChange::default()
+        });
+        return;
+    }
+    if !routed {
+        crate::flight_route::forget(mob.id());
+    }
+    with_executor(mob.id(), |executor| {
+        executor.waypoint = Some(Waypoint { at, speed, routed })
+    });
+}
+
+fn move_toward(_world: World<'_>, mob: Entity<'_>, _view: EntityView, at: [f64; 3], speed: f64) {
+    set_waypoint(mob, at, speed, true);
 }
 
 fn arrival_distance(width: f64) -> f64 {
@@ -638,21 +899,18 @@ fn waypoint_idle(at: [f64; 3], waypoint: Option<[f64; 3]>, width: f64) -> bool {
 
 fn latcher_waypoint(
     fight: &mut Fight,
-    at: [f64; 3],
-    width: f64,
+    idle: bool,
     in_reach: bool,
     now: u64,
     predicted: [f64; 3],
 ) -> Option<[f64; 3]> {
-    let idle = waypoint_idle(at, fight.pursuit_point, width);
     if in_reach && idle {
-        fight.pursuit_point = None;
         fight.pursuit_refresh = 0;
     } else if idle || now >= fight.pursuit_refresh {
-        fight.pursuit_point = Some(predicted);
         fight.pursuit_refresh = now + 8;
+        return Some(predicted);
     }
-    fight.pursuit_point
+    None
 }
 
 fn waypoint_motion(
@@ -673,9 +931,8 @@ fn waypoint_motion(
     })
 }
 
-fn move_direct(world: World<'_>, mob: Entity<'_>, view: EntityView, at: [f64; 3], speed: f64) {
-    crate::flight_route::forget(mob.id());
-    move_waypoint(world, mob, view, at, at, speed);
+fn move_direct(_world: World<'_>, mob: Entity<'_>, _view: EntityView, at: [f64; 3], speed: f64) {
+    set_waypoint(mob, at, speed, false);
 }
 
 fn local_lookahead(delta: [f64; 3]) -> [f64; 3] {
@@ -705,6 +962,8 @@ fn move_waypoint(
     final_at: [f64; 3],
     speed: f64,
 ) {
+    let mut executor = with_executor(mob.id(), |state| *state);
+    let mut moving = false;
     let mut motion = [0.0; 3];
     if speed > 0.0
         && let Some(body) = mob.body()
@@ -714,30 +973,49 @@ fn move_waypoint(
         let delta = local_lookahead(offset(waypoint, view.position));
         let clear =
             |step| crate::flight_route::swarm_motion_clear(world, mob, body, view.position, step);
-        motion = idle_motion(view.motion);
-        if final_distance > arrival && length_squared(delta) >= 0.01 {
+        if final_distance <= arrival {
+            return;
+        }
+        if length_squared(delta) >= 0.01 {
             if clear(delta) {
-                motion = waypoint_motion(
+                executor.steer(
                     view.motion,
                     delta,
                     speed,
                     (waypoint == final_at).then_some(final_distance),
                     arrival,
                 );
+                moving = true;
             } else {
                 crate::flight_route::blocked(mob.id());
+                executor.idle();
             }
+        } else {
+            executor.idle();
         }
+        motion = executor.velocity;
         if !clear(motion) {
             crate::flight_route::blocked(mob.id());
             motion = [0.0; 3];
         }
+    } else {
+        executor = FlightExecutor::default();
     }
+    let (yaw, pitch) = if moving {
+        executor.rotation(view.yaw, view.pitch)
+    } else {
+        (view.yaw, view.pitch)
+    };
+    with_executor(mob.id(), |state| *state = executor);
     mob.change(&EntityChange {
-        mask: SET_MOTION,
+        mask: SET_MOTION | SET_YAW,
         motion,
+        yaw,
         ..EntityChange::default()
     });
+    if moving {
+        mob.set_pitch(pitch);
+    }
 }
 
 fn attack_bounds(body: EntityBody, radius: f64) -> ([f64; 3], [f64; 3]) {
@@ -810,32 +1088,67 @@ fn retreat(
         retreat_point(view, center, target.center, distance),
         now + 30,
     ));
-    stop_action(f, now);
+    f.attack_window = false;
 }
 
-fn stop_action(f: &mut Fight, now: u64) {
+fn stop_action(f: &mut Fight, _now: u64) {
     if matches!(f.action, Some(Action::Charge(..))) {
-        f.next_charge = now + 55;
-    }
-    if matches!(f.action, Some(Action::Melee(..))) {
-        f.next_melee = now;
+        f.charge_cooldown = 55;
     }
     f.action = None;
+    f.retreat_requested |= std::mem::take(&mut f.swoop_hit);
 }
 
-fn melee_can_continue(member: Member, in_reach: bool) -> bool {
-    member == Member::Winged || in_reach
+fn continue_melee(
+    member: Member,
+    active: bool,
+    eligible: bool,
+    id: i32,
+    target: i32,
+    now: u64,
+) -> bool {
+    // Bite and claw call canUse again, renewing their reservation while
+    // in reach. An already-running pull only checks that its target lives.
+    (member == Member::Winged && active) || (eligible && claim(id, target, now))
+}
+
+// LatcherBiteGoal calls doHurtTarget, which uses the live attack attribute.
+fn melee_damage(member: Member, configured: f32, live: Option<f64>) -> f32 {
+    if member == Member::Latcher {
+        live.map_or(configured, |value| value as f32)
+    } else {
+        configured
+    }
+}
+
+// WhettledHornChargeGoal only counts down while the attack window is open.
+fn charge_ready(f: &mut Fight, member: Member, attack_window: bool) -> bool {
+    if member != Member::Whettled || !attack_window {
+        return false;
+    }
+    if f.charge_cooldown > 0 {
+        f.charge_cooldown -= 1;
+        return false;
+    }
+    true
 }
 
 fn orbit(f: &mut Fight, member: Member, now: u64) {
     f.orbit_until = now
-        + if member == Member::Winged {
-            25 + random(25)
-        } else {
-            0
+        + match member {
+            Member::Latcher => 30 + random(30),
+            Member::Winged => 25 + random(25),
+            Member::Whettled => 35 + random(25),
         };
     f.orbit_point = None;
     f.orbit_refresh = now;
+    f.attack_window = false;
+}
+
+fn approach(f: &mut Fight, now: u64) {
+    f.orbit_until = now;
+    f.retreat = None;
+    f.attack_window = true;
 }
 
 fn orbit_slot(world: World<'_>, mob: Entity<'_>, target: i32, body: EntityBody) -> f64 {
@@ -907,7 +1220,119 @@ fn start_clip(
     }
 }
 
-/// LatcherPursuitGoal and DraconianSwarmCombatMovementGoal, plus their attack goals.
+/// The Java bite, pull and claw goals have no movement or look controls.
+/// They can run concurrently with pursuit and finish their own attack sequence.
+pub fn melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    if phase == goal_phase::STOP {
+        with_fight(mob.id(), |f| f.melee_started = None);
+        release(mob.id());
+        return false;
+    }
+    let Some(now) = goal_time(mob) else {
+        return false;
+    };
+    let real_now = tick_count();
+    let (Some(ai), Some(member), Some(view), Some(body)) =
+        (MOB_AI.get(), Member::of(mob), mob.view(), mob.body())
+    else {
+        return false;
+    };
+    let Some((id, target)) = ai
+        .target(mob)
+        .and_then(|id| victim(world, mob, id).map(|v| (id, v)))
+    else {
+        return false;
+    };
+    let distance_sq = length_squared(offset(target.view.position, view.position));
+    let in_reach = member.in_reach(distance_sq, body.max[0] - body.min[0], target.width);
+    let (active, window, swooping) = with_fight(mob.id(), |f| {
+        (
+            f.melee_started.is_some(),
+            f.attack_window,
+            committed_swoop(f.action),
+        )
+    });
+    let eligible = window && in_reach && !(member == Member::Winged && PullHits::load(mob).ready());
+    if swooping {
+        return false;
+    }
+    match phase {
+        goal_phase::CAN_START => return eligible && claim(mob.id(), id, real_now),
+        goal_phase::CONTINUE => {
+            return continue_melee(member, active, eligible, mob.id(), id, real_now);
+        }
+        goal_phase::TICK => {}
+        _ => return false,
+    }
+    let mut f = with_fight(mob.id(), std::mem::take);
+    let (_, impact, interval, damage) = member.melee();
+    let damage = melee_damage(
+        member,
+        damage,
+        (member == Member::Latcher)
+            .then(|| mob.attribute_value("minecraft:attack_damage"))
+            .flatten(),
+    );
+    if let Some(start) = f.melee_started {
+        if now == start + impact {
+            let victims = if member == Member::Whettled {
+                nearby(world, mob, body, 1.25)
+            } else if in_reach {
+                vec![id]
+            } else {
+                vec![]
+            };
+            let mut hit = false;
+            for victim in victims {
+                if ai.attack(world, mob, victim, damage) {
+                    hit = true;
+                }
+            }
+            if hit && member == Member::Winged {
+                let mut pulls = PullHits::load(mob);
+                pulls.record();
+                pulls.save(mob);
+                let center = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
+                if let Some(direction) = pull_direction(center, target.center) {
+                    impulse(world, id, direction, 0.25, 0.85, 0.0);
+                }
+            }
+            if hit && member != Member::Latcher {
+                release(mob.id());
+                f.retreat_requested = true;
+            }
+        }
+        if now >= start + interval {
+            f.melee_started = None;
+        }
+    } else if in_reach {
+        f.melee_started = Some(now);
+        let (clip, sound) = match member {
+            Member::Latcher => (
+                if length_squared(view.motion) > 0.003 {
+                    "bite_move"
+                } else {
+                    "bite"
+                },
+                Some("saintsdragons:latcher_bite"),
+            ),
+            Member::Winged => ("attack", None),
+            Member::Whettled => ("clawattack", Some("saintsdragons:whettled_strike")),
+        };
+        start_clip(
+            world,
+            mob,
+            &mut f,
+            clip,
+            real_now + member.melee_clip_ticks(interval),
+            sound,
+        );
+    }
+    restore_fight(mob.id(), f);
+    false
+}
+
+/// LatcherPursuitGoal and DraconianSwarmCombatMovementGoal.
 pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Some(ai), Some(member), Some(view)) = (MOB_AI.get(), Member::of(mob), mob.view()) else {
         return false;
@@ -917,48 +1342,63 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         .and_then(|id| victim(world, mob, id).map(|v| (id, v)));
     if phase == goal_phase::STOP {
         crate::flight_route::forget(mob.id());
+        forget_executor(mob.id());
+        mob.change(&EntityChange {
+            mask: SET_MOTION,
+            motion: [0.0; 3],
+            ..EntityChange::default()
+        });
         with_fight(mob.id(), |f| {
-            f.target = None;
-            stop_action(f, tick_count());
+            f.attack_window = false;
             f.retreat = None;
-            f.pursuit_point = None;
+            f.pursuit_refresh = 0;
         });
         release(mob.id());
         return false;
     }
-    if phase != goal_phase::TICK {
+    if phase == goal_phase::CAN_START || phase == goal_phase::CONTINUE {
         return target.is_some() && matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
     }
     let Some((id, target)) = target else {
         return false;
     };
-    let now = tick_count();
+    let Some(now) = goal_time(mob) else {
+        return false;
+    };
     let mut f = with_fight(mob.id(), std::mem::take);
-    if f.target != Some(id) {
-        crate::flight_route::forget(mob.id());
-        release(mob.id());
-        f.target = Some(id);
-        stop_action(&mut f, now);
+    if phase == goal_phase::START {
         f.retreat = None;
-        f.pursuit_point = None;
-        orbit(&mut f, member, now);
+        f.pursuit_refresh = 0;
+        if std::mem::take(&mut f.retreat_requested) && member != Member::Latcher {
+            retreat(&mut f, member, mob, view, target, now);
+            if let Some((at, _)) = f.retreat {
+                move_direct(world, mob, view, at, member.speed() * 1.1);
+            }
+        } else if member == Member::Winged {
+            orbit(&mut f, member, now);
+            f.orbit_until -= 1;
+        } else {
+            approach(&mut f, now);
+        }
+        restore_fight(mob.id(), f);
+        return false;
     }
-    if !matches!(f.action, Some(Action::Charge(_, Some(_)))) {
-        ai.look_at(mob, target.center);
+    if phase != goal_phase::TICK {
+        restore_fight(mob.id(), f);
+        return false;
     }
-    // Swoop goals own MOVE/LOOK until their stop callback. Damage requests
-    // retreat but cannot interrupt their committed sequence.
-    if !committed_swoop(f.action) && std::mem::take(&mut f.retreat_requested) {
+    ai.look_at(mob, target.center);
+    if std::mem::take(&mut f.retreat_requested) && member != Member::Latcher {
         release(mob.id());
         retreat(&mut f, member, mob, view, target, now);
     }
-    tick_fight(world, mob, member, view, id, target, now, &mut f);
+    tick_movement(world, mob, member, view, id, target, now, &mut f);
     restore_fight(mob.id(), f);
     false
 }
 
 #[allow(clippy::too_many_arguments)]
-fn tick_fight(
+fn tick_movement(
     world: World<'_>,
     mob: Entity<'_>,
     member: Member,
@@ -968,113 +1408,183 @@ fn tick_fight(
     now: u64,
     f: &mut Fight,
 ) {
-    let (Some(ai), Some(body)) = (MOB_AI.get(), mob.body()) else {
+    let Some(body) = mob.body() else {
         return;
     };
     let distance_sq = length_squared(offset(target.view.position, view.position));
     let in_reach = member.in_reach(distance_sq, body.max[0] - body.min[0], target.width);
-    let center = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
     if let Some((at, until)) = f.retreat {
         if now < until && length_squared(offset(at, view.position)) >= 2.25 {
+            f.attack_window = false;
             move_direct(world, mob, view, at, member.speed() * 1.1);
             return;
         }
-        f.retreat = None;
-        orbit(f, member, now);
+        if member == Member::Winged {
+            f.retreat = None;
+            orbit(f, member, now);
+        } else {
+            approach(f, now);
+        }
+        return;
     }
-    if f.action.is_none()
-        && now >= f.orbit_until
+    if !f.attack_window && now >= f.orbit_until {
+        approach(f, now);
+        return;
+    }
+    if now >= f.orbit_until
         && member != Member::Latcher
-        && reserved_by_other(mob.id(), id, now)
+        && reserved_by_other(mob.id(), id, tick_count())
     {
-        f.orbit_until = now
-            + if member == Member::Winged {
-                25 + random(25)
-            } else {
-                35 + random(25)
-            };
-        f.orbit_refresh = now;
+        orbit(f, member, now);
+        return;
     }
-    if f.action.is_none() && now >= f.orbit_until && claim(mob.id(), id, now) {
-        let pulls = if member == Member::Winged {
-            PullHits::load(mob)
-        } else {
-            PullHits::default()
-        };
-        if member == Member::Whettled
-            && now >= f.next_charge
-            && (12.25..=225.0).contains(&distance_sq)
+    f.attack_window = now >= f.orbit_until;
+    if now < f.orbit_until {
+        if now >= f.orbit_refresh
+            || waypoint_idle(view.position, f.orbit_point, body.max[0] - body.min[0])
         {
-            f.action = Some(Action::Charge(now, None));
-        } else if pulls.ready() && distance_sq <= 256.0 {
-            if PullHits::default().save(mob) {
-                f.action = Some(Action::Dive(now, None, 1.0, 1.0));
+            let angle = target.age as f64 * 0.07 * if id & 1 == 0 { 1.0 } else { -1.0 }
+                + orbit_slot(world, mob, id, target.body);
+            let (radius, height) = if member == Member::Winged {
+                (8.0, 3.0)
             } else {
-                release(mob.id());
-            }
-        } else if in_reach && now >= f.next_melee && !pulls.ready() {
-            f.action = Some(Action::Melee(now));
-            f.next_melee = now + member.melee().2 + 1;
-            let (clip, sound) = match member {
-                Member::Latcher => (
-                    if length_squared(view.motion) > 0.003 {
-                        "bite_move"
-                    } else {
-                        "bite"
-                    },
-                    Some("saintsdragons:latcher_bite"),
-                ),
-                Member::Winged => ("attack", None),
-                Member::Whettled => ("clawattack", Some("saintsdragons:whettled_strike")),
+                (6.0, 1.5)
             };
-            start_clip(world, mob, f, clip, now + member.melee().2, sound);
+            f.orbit_point = Some(add(
+                target.center,
+                [angle.cos() * radius, height, angle.sin() * radius],
+            ));
+            f.orbit_refresh = now + 10;
+        }
+        if let Some(at) = f.orbit_point {
+            move_toward(world, mob, view, at, member.speed() * 0.85);
+        }
+    } else {
+        let at = pursuit_point(member, target.view, target.body.max[1] - target.body.min[1]);
+        if member == Member::Latcher {
+            let idle = with_executor(mob.id(), |executor| executor.waypoint.is_none());
+            if let Some(at) = latcher_waypoint(f, idle, in_reach, now, at) {
+                move_toward(world, mob, view, at, member.speed());
+            }
         } else {
-            release(mob.id());
+            move_direct(world, mob, view, at, member.speed());
         }
     }
-    match f.action {
-        Some(Action::Melee(start)) => {
-            // The claw and bite goals recheck reach before their attack tick.
-            // The pull goal alone may finish its animation out of range.
-            if !melee_can_continue(member, in_reach) {
-                stop_action(f, now);
-                release(mob.id());
-                return;
+}
+
+/// WingedDiveBombGoal and WhettledHornChargeGoal preempt the movement goal.
+pub fn swoop(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    let Some(member) = Member::of(mob) else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        with_fight(mob.id(), |f| {
+            stop_action(f, tick_count());
+            if member == Member::Whettled {
+                f.charge_cooldown = 55;
             }
-            let (_, impact, interval, damage) = member.melee();
-            if now == start + impact {
-                let victims = if member == Member::Whettled {
-                    nearby(world, mob, body, 1.25)
-                } else if in_reach {
-                    vec![id]
-                } else {
-                    vec![]
+        });
+        release(mob.id());
+        return false;
+    }
+    let Some(now) = goal_time(mob) else {
+        return false;
+    };
+    let (Some(ai), Some(view), Some(body)) = (MOB_AI.get(), mob.view(), mob.body()) else {
+        return false;
+    };
+    let Some((id, target)) = ai
+        .target(mob)
+        .and_then(|id| victim(world, mob, id).map(|v| (id, v)))
+    else {
+        return false;
+    };
+    let center = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
+    match phase {
+        goal_phase::CAN_START => {
+            let (window, ready) = with_fight(mob.id(), |f| {
+                let window = f.attack_window;
+                (window, charge_ready(f, member, window))
+            });
+            let distance_sq = length_squared(offset(target.view.position, view.position));
+            let eligible = window
+                && match member {
+                    Member::Whettled => ready && (12.25..=225.0).contains(&distance_sq),
+                    Member::Winged => distance_sq <= 256.0 && PullHits::load(mob).ready(),
+                    Member::Latcher => false,
                 };
-                let mut hit = false;
-                for victim in victims {
-                    if ai.attack(world, mob, victim, damage) {
-                        hit = true;
-                    }
-                }
-                if hit && member == Member::Winged {
-                    let mut pulls = PullHits::load(mob);
-                    pulls.record();
-                    pulls.save(mob);
-                    if let Some(direction) = pull_direction(center, target.center) {
-                        impulse(world, id, direction, 0.25, 0.85, 0.0);
-                    }
-                }
-                if hit && member != Member::Latcher {
-                    release(mob.id());
-                    retreat(f, member, mob, view, target, now);
-                    return;
-                }
-            }
-            if now >= start + interval {
-                f.action = None;
-                release(mob.id());
-            }
+            return eligible && claim(mob.id(), id, tick_count());
         }
+        goal_phase::START => {
+            let action = match member {
+                Member::Whettled => Some(Action::Charge(now, None)),
+                Member::Winged if PullHits::default().save(mob) => {
+                    Some(Action::Dive(now, None, 1.0, 1.0))
+                }
+                _ => None,
+            };
+            with_fight(mob.id(), |f| {
+                f.attack_window = false;
+                f.action = action;
+                f.swoop_hit = false;
+            });
+            if member == Member::Whettled {
+                move_direct(world, mob, view, view.position, 0.0);
+            }
+            return false;
+        }
+        goal_phase::CONTINUE => {
+            return with_fight(mob.id(), |f| {
+                !f.swoop_hit && swoop_continues(f.action, now, center)
+            });
+        }
+        goal_phase::TICK => {}
+        _ => return false,
+    }
+    let mut f = with_fight(mob.id(), std::mem::take);
+    if !matches!(f.action, Some(Action::Charge(_, Some(_)))) {
+        ai.look_at(mob, target.center);
+    }
+    tick_swoop(world, mob, view, id, target, now, &mut f);
+    restore_fight(mob.id(), f);
+    false
+}
+
+fn swoop_continues(action: Option<Action>, now: u64, center: [f64; 3]) -> bool {
+    match action {
+        Some(Action::Charge(start, charge)) => {
+            let elapsed = now.saturating_sub(start);
+            elapsed < CHARGE_WARNING_TICKS
+                || (elapsed < CHARGE_WARNING_TICKS + CHARGE_TRAVEL_TICKS
+                    && charge.is_some_and(|charge| {
+                        let remaining = offset(charge.destination, center);
+                        (0..3)
+                            .map(|i| remaining[i] * charge.direction[i])
+                            .sum::<f64>()
+                            > 0.0
+                    }))
+        }
+        Some(Action::Dive(start, ..)) => {
+            now.saturating_sub(start) < DIVE_TRACK_TICKS + DIVE_CURVE_TICKS
+        }
+        None => false,
+    }
+}
+
+fn tick_swoop(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+    id: i32,
+    target: Victim,
+    now: u64,
+    f: &mut Fight,
+) {
+    let (Some(ai), Some(body)) = (MOB_AI.get(), mob.body()) else {
+        return;
+    };
+    let center = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
+    match f.action {
         Some(Action::Charge(start, committed)) => {
             let elapsed = now - start;
             if elapsed < CHARGE_WARNING_TICKS {
@@ -1083,8 +1593,8 @@ fn tick_fight(
                     // Commit on the last warning tick; hit detection begins
                     // on the following tick.
                     let charge = Charge::commit(center, target.center, view);
-                    mob.change(&charge.facing());
                     move_direct(world, mob, view, charge.destination, 1.5);
+                    mob.change(&charge.facing());
                     f.action = Some(Action::Charge(start, Some(charge)));
                 }
                 return;
@@ -1104,6 +1614,7 @@ fn tick_fight(
                 return;
             }
             move_direct(world, mob, view, charge.destination, 1.5);
+            mob.change(&charge.facing());
             let hits = nearby(world, mob, body, 0.85);
             let hit = hits
                 .iter()
@@ -1128,17 +1639,15 @@ fn tick_fight(
                     mob,
                     f,
                     "movehornattack",
-                    now + 24,
+                    tick_count() + 24,
                     Some("saintsdragons:whettled_strike2"),
                 );
             }
             f.action = Some(Action::Charge(start, Some(charge)));
             if let Some(v) = hit {
                 impulse(world, v, charge.direction, 0.2, 1.25, 0.16);
-                retreat(f, member, mob, view, target, now);
-                release(mob.id());
+                f.swoop_hit = true;
             }
-            return;
         }
         Some(Action::Dive(
             start,
@@ -1146,6 +1655,7 @@ fn tick_fight(
             mut horizontal_correction,
             mut vertical_correction,
         )) => {
+            let mut view = view;
             let elapsed = now - start;
             if elapsed < DIVE_TRACK_TICKS {
                 let away = dive_unit(dive_horizontal(
@@ -1170,7 +1680,6 @@ fn tick_fight(
             let Some(frame) = dive_curve_frame(elapsed) else {
                 f.action = None;
                 release(mob.id());
-                orbit(f, member, now);
                 return;
             };
             let difference = offset(target.center, center);
@@ -1181,7 +1690,11 @@ fn tick_fight(
                 let approach = dive_horizontal(horizontal, view, false);
                 horizontal_correction = (0.1 * length_squared(approach).sqrt()).min(1.8);
                 vertical_correction = (0.09 * difference[1].abs()).min(2.0);
-                start_clip(world, mob, f, "attack2", now + 21, None);
+                // Java commits the dive with clearWaypoint(), resetting the
+                // executor and the entity's velocity before steering the arc.
+                move_direct(world, mob, view, view.position, 0.0);
+                view.motion = [0.0; 3];
+                start_clip(world, mob, f, "attack2", tick_count() + 21, None);
                 dive_unit(approach)
             };
             if frame < 0.55 && length_squared(horizontal) > 0.0001 {
@@ -1207,9 +1720,9 @@ fn tick_fight(
             if view.position[1] <= target.view.position[1] + 0.45 {
                 vertical = vertical.max(0.35);
             } else if vertical < 0.0
-                && !mob
-                    .body()
-                    .is_some_and(|body| clear_body(world, body, [0.0, vertical * 1.5, 0.0]))
+                && !mob.body().is_some_and(|body| {
+                    clear_body(world, mob, view.position, body, [0.0, vertical * 1.5, 0.0])
+                })
             {
                 vertical = 0.45;
             }
@@ -1240,70 +1753,25 @@ fn tick_fight(
                 });
             if let Some(v) = hit {
                 impulse(world, v, unit(velocity), 0.25, 0.9, 0.12);
-                retreat(f, member, mob, view, target, now);
+                f.swoop_hit = true;
             }
-            if hit.is_some() || elapsed + 1 == DIVE_TRACK_TICKS + DIVE_CURVE_TICKS {
-                f.action = None;
-                release(mob.id());
-                if hit.is_none() {
-                    orbit(f, member, now);
-                }
-            }
-            return;
         }
         None => {}
-    }
-    if now < f.orbit_until {
-        if now >= f.orbit_refresh
-            || waypoint_idle(view.position, f.orbit_point, body.max[0] - body.min[0])
-        {
-            let angle = target.age as f64 * 0.07 * if id & 1 == 0 { 1.0 } else { -1.0 }
-                + orbit_slot(world, mob, id, target.body);
-            let (radius, height) = if member == Member::Winged {
-                (8.0, 3.0)
-            } else {
-                (6.0, 1.5)
-            };
-            f.orbit_point = Some(add(
-                target.center,
-                [angle.cos() * radius, height, angle.sin() * radius],
-            ));
-            f.orbit_refresh = now + 10;
-        }
-        if let Some(at) = f.orbit_point {
-            move_toward(world, mob, view, at, member.speed() * 0.85);
-        }
-    } else {
-        let at = pursuit_point(member, target.view, target.body.max[1] - target.body.min[1]);
-        if member == Member::Latcher {
-            if let Some(at) = latcher_waypoint(
-                f,
-                view.position,
-                body.max[0] - body.min[0],
-                in_reach,
-                now,
-                at,
-            ) {
-                move_toward(world, mob, view, at, member.speed());
-            } else {
-                crate::flight_route::forget(mob.id());
-                mob.change(&EntityChange {
-                    mask: SET_MOTION,
-                    motion: idle_motion(view.motion),
-                    ..EntityChange::default()
-                });
-            }
-        } else {
-            // DraconianSwarmCombatMovementGoal switches from a routed orbit to
-            // a direct waypoint and cancels any outstanding orbit route.
-            move_direct(world, mob, view, at, member.speed());
-        }
     }
 }
 
 pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase == goal_phase::STOP {
+        let unfinished = with_executor(mob.id(), |executor| executor.waypoint.is_some());
         forget_course(mob.id());
+        if unfinished {
+            forget_executor(mob.id());
+            mob.change(&EntityChange {
+                mask: SET_MOTION,
+                motion: [0.0; 3],
+                ..EntityChange::default()
+            });
+        }
         return false;
     }
     let (Some(view), Some(ai), Some(member)) = (mob.view(), MOB_AI.get(), Member::of(mob)) else {
@@ -1312,34 +1780,18 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if ai.target(mob).is_some() {
         return false;
     }
-    // AbstractDraconianSwarmEntity.tickNucleusLeash overrides idle wandering
-    // beyond 20 blocks with a flight back toward the encounter's center.
-    let leash =
-        crate::nucleus::combat_center(mob).filter(|&center| needs_return(view.position, center));
-    let now = tick_count();
     if phase == goal_phase::CAN_START {
-        if leash.is_none() && random(WANDER_INTERVAL) != 0 {
+        if with_executor(mob.id(), |executor| executor.waypoint.is_some())
+            || random(WANDER_INTERVAL) != 0
+        {
             return false;
         }
-        let at = if let Some(center) = leash {
-            return_destination(world, mob, view.position, center)
-        } else {
-            destination(world, mob, view.position, view.yaw)
-        };
-        let Some(at) = at else {
+        let Some(at) = destination(world, mob, view.position, view.yaw) else {
             return false;
         };
         let mut locked = COURSES.lock().unwrap_or_else(PoisonError::into_inner);
         let courses = locked.get_or_insert_default();
-        courses.retain(|_, course| course.until > now);
-        courses.insert(
-            mob.id(),
-            Course {
-                at,
-                until: now + 200,
-                returning: leash.is_some(),
-            },
-        );
+        courses.insert(mob.id(), Course { at });
         return true;
     }
     let course = COURSES
@@ -1351,65 +1803,18 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(course) = course else {
         return false;
     };
-    let width = mob
-        .body()
-        .map_or(member.width(), |body| body.max[0] - body.min[0]);
-    let arrival = arrival_distance(width);
-    let distance = length_squared(offset(course.at, view.position)).sqrt();
     if phase == goal_phase::CONTINUE {
-        return course.until > now && distance > arrival && (leash.is_none() || course.returning);
+        return with_executor(mob.id(), |executor| executor.waypoint.is_some());
     }
-    if phase != goal_phase::TICK || distance <= arrival {
+    if phase != goal_phase::START {
         return false;
     }
-    let waypoint = crate::flight_route::waypoint(world, mob, view.position, course.at, true);
-    let delta = offset(waypoint, view.position);
-    if length_squared(delta) < 0.01 {
-        mob.change(&EntityChange {
-            mask: SET_MOTION,
-            motion: [0.0; 3],
-            ..EntityChange::default()
-        });
-        return false;
-    }
-    let speed = if course.returning {
-        member.speed() * 1.1
-    } else {
-        match member {
-            Member::Latcher => 0.34,
-            Member::Winged => 0.43,
-            Member::Whettled => 0.38,
-        }
+    let speed = match member {
+        Member::Latcher => 0.34,
+        Member::Winged => 0.43,
+        Member::Whettled => 0.38,
     };
-    let motion = waypoint_motion(
-        view.motion,
-        delta,
-        speed,
-        (waypoint == course.at).then_some(distance),
-        arrival,
-    );
-    if !mob.body().is_some_and(|body| {
-        crate::flight_route::swarm_motion_clear(world, mob, body, view.position, motion)
-    }) {
-        crate::flight_route::blocked(mob.id());
-        mob.change(&EntityChange {
-            mask: SET_MOTION,
-            motion: [0.0; 3],
-            ..EntityChange::default()
-        });
-        return false;
-    }
-    let heading = -motion[0].atan2(motion[2]).to_degrees() as f32;
-    let turn = (heading - view.yaw + 180.0).rem_euclid(360.0) - 180.0;
-    let yaw = view.yaw + turn.clamp(-7.0, 7.0);
-    mob.change(&EntityChange {
-        mask: SET_MOTION | SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
-        motion,
-        yaw,
-        body_yaw: yaw,
-        head_yaw: yaw,
-        ..EntityChange::default()
-    });
+    move_toward(world, mob, view, course.at, speed);
     true
 }
 
@@ -1435,7 +1840,7 @@ fn return_destination(
         10.0 + roll() * 6.0,
         3.0 + roll() * 4.0,
     );
-    clear_body(world, body, offset(at, from)).then_some(at)
+    clear_body(world, mob, from, body, offset(at, from)).then_some(at)
 }
 
 fn destination(world: World<'_>, mob: Entity<'_>, from: [f64; 3], yaw: f32) -> Option<[f64; 3]> {
@@ -1452,7 +1857,7 @@ fn destination(world: World<'_>, mob: Entity<'_>, from: [f64; 3], yaw: f32) -> O
         if world.fluid_id(cell(at)).as_deref() != Some("minecraft:empty") {
             continue;
         }
-        if clear_body(world, body, delta) {
+        if clear_body(world, mob, from, body, delta) {
             return Some(at);
         }
     }
@@ -1464,11 +1869,102 @@ mod tests {
     use super::*;
 
     #[test]
+    fn dying_swarm_stops_motion_and_releases_attack() {
+        let id = -305;
+        let target = -306;
+        assert!(claim(id, target, 0));
+        with_executor(id, |executor| executor.velocity = [1.0, 0.5, 0.0]);
+        let change = death_motion(id);
+        assert_eq!(change.mask, SET_MOTION);
+        assert!(length_squared(change.motion) < 1e-9);
+        assert!(claim(-307, target, 1));
+        assert!(length_squared(with_executor(id, |executor| executor.velocity)) < 1e-9);
+        forget(id);
+        release(-307);
+    }
+
+    #[test]
+    fn clearing_invalid_target_closes_attack_window_and_frees_reservation() {
+        let id = -308;
+        let target = -309;
+        assert!(claim(id, target, 0));
+        with_fight(id, |f| {
+            f.attack_window = true;
+            f.unseen_since = Some(1);
+        });
+        clear_attack_window(id);
+        assert!(with_fight(id, |f| !f.attack_window && f.unseen_since.is_none()));
+        assert!(claim(-310, target, 2));
+        forget(id);
+        release(-310);
+    }
+
+    #[test]
+    fn released_idle_goal_priorities_and_range() {
+        assert_eq!(
+            NATIVE_IDLE_GOALS,
+            [
+                (native_goal_kind::SWIM, 0, 1.0, ""),
+                (native_goal_kind::LOOK_AT_ENTITY, 8, 8.0, "minecraft:player"),
+                (native_goal_kind::LOOK_AROUND, 9, 1.0, ""),
+            ]
+        );
+    }
+
+    #[test]
+    fn ordinary_swarm_goals_use_entity_age_and_selector_parity() {
+        assert_eq!(goal_clock(1, 2), Some(0));
+        assert_eq!(goal_clock(2, 2), Some(1));
+        assert_eq!(goal_clock(3, 2), None);
+        assert_eq!(goal_clock(4, 2), Some(2));
+        assert_eq!(goal_clock(1, 3), Some(1));
+        assert_eq!(goal_clock(2, 3), None);
+        assert_eq!(goal_clock(3, 3), Some(2));
+        assert_eq!(goal_clock(5, 3), Some(3));
+    }
+
+    #[test]
+    fn native_sensing_and_retaliation_use_distinct_visibility_memory() {
+        let valid = target_flag::VALID | target_flag::CAN_ATTACK;
+        assert!(target_permitted(Some(valid)));
+        assert!(!target_permitted(Some(target_flag::VALID)));
+        assert!(target_seen(
+            Some(valid | target_flag::LINE_OF_SIGHT),
+            || false
+        ));
+        assert!(!target_seen(Some(valid), || true));
+        assert!(target_seen(None, || true));
+        let mut since = None;
+        assert!(!unseen_expired(&mut since, 10, false, false));
+        assert!(!unseen_expired(&mut since, 70, false, false));
+        assert!(unseen_expired(&mut since, 71, false, false));
+        assert!(!unseen_expired(&mut since, 310, false, true));
+        assert!(unseen_expired(&mut since, 311, false, true));
+        assert!(!unseen_expired(&mut since, 312, true, true));
+        assert_eq!(since, None);
+    }
+
+    #[test]
     fn direct_swarm_lookahead_and_idle_drag_match_release() {
         assert_eq!(local_lookahead([0.0, 0.0, 3.0]), [0.0, 0.0, 3.0]);
         assert_eq!(local_lookahead([0.0, 0.0, 8.0]), [0.0, 0.0, 4.0]);
         assert_eq!(idle_motion([0.005, 0.0, 0.0]), [0.0; 3]);
         assert_eq!(idle_motion([1.0, 0.0, -1.0]), [0.86, 0.0, -0.86]);
+    }
+
+    #[test]
+    fn flight_executor_retains_its_smoothed_velocity_and_limits_rotation() {
+        let mut executor = FlightExecutor::default();
+        executor.steer([0.0; 3], [1.0, 1.0, 0.0], 1.0, None, 1.0);
+        let first = executor.velocity;
+        executor.steer([0.0; 3], [1.0, 1.0, 0.0], 1.0, None, 1.0);
+        assert!(executor.velocity[0] > first[0]);
+        assert!(executor.velocity[1] > first[1]);
+        assert_eq!(executor.rotation(0.0, 0.0), (-7.0, -4.0));
+        let last = executor.velocity;
+        executor.idle();
+        assert_eq!(executor.velocity, last.map(|value| value * 0.86));
+        assert_eq!(turn_toward(179.0, -179.0, 7.0), 181.0);
     }
 
     #[test]
@@ -1495,29 +1991,49 @@ mod tests {
     #[test]
     fn latcher_keeps_its_active_waypoint_until_refresh_or_arrival() {
         let mut fight = Fight::default();
-        let origin = [0.0; 3];
         let first = [5.0, 0.0, 0.0];
         let next = [6.0, 0.0, 0.0];
         assert_eq!(
-            latcher_waypoint(&mut fight, origin, 1.75, false, 10, first),
+            latcher_waypoint(&mut fight, true, false, 10, first),
             Some(first)
         );
+        assert_eq!(latcher_waypoint(&mut fight, false, true, 17, next), None);
         assert_eq!(
-            latcher_waypoint(&mut fight, origin, 1.75, true, 17, next),
-            Some(first)
-        );
-        assert_eq!(
-            latcher_waypoint(&mut fight, origin, 1.75, true, 18, next),
+            latcher_waypoint(&mut fight, false, true, 18, next),
             Some(next)
         );
+        assert_eq!(latcher_waypoint(&mut fight, true, true, 19, next), None);
         assert_eq!(
-            latcher_waypoint(&mut fight, next, 1.75, true, 19, next),
-            None
-        );
-        assert_eq!(
-            latcher_waypoint(&mut fight, next, 1.75, false, 20, first),
+            latcher_waypoint(&mut fight, true, false, 20, first),
             Some(first)
         );
+        // The controller may have cleared its waypoint while the goal was off tick.
+        assert_eq!(
+            latcher_waypoint(&mut fight, true, false, 21, next),
+            Some(next)
+        );
+    }
+
+    #[test]
+    fn latcher_bite_uses_live_attack_damage_with_configured_fallback() {
+        assert!((melee_damage(Member::Latcher, 4.0, Some(6.5)) - 6.5).abs() < 1e-6);
+        assert!((melee_damage(Member::Latcher, 4.0, None) - 4.0).abs() < 1e-6);
+        assert!((melee_damage(Member::Winged, 1.5, Some(6.5)) - 1.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn latcher_bite_clip_ends_before_the_next_attack() {
+        let id = i32::MIN + 17;
+        let (_, _, interval, _) = Member::Latcher.melee();
+        for name in ["bite", "bite_move"] {
+            with_fight(id, |f| {
+                f.clip = Some((name, 100 + Member::Latcher.melee_clip_ticks(interval)));
+            });
+            assert_eq!(clip(id, 107), Some(name));
+            assert_eq!(clip(id, 108), None);
+        }
+        assert_eq!(interval, 12);
+        forget(id);
     }
 
     #[test]
@@ -1572,19 +2088,46 @@ mod tests {
     }
 
     #[test]
-    fn melee_goal_cancels_before_impact_on_lost_reach_and_resets_cooldown() {
-        assert!(!melee_can_continue(Member::Whettled, false));
-        assert!(!melee_can_continue(Member::Latcher, false));
-        assert!(melee_can_continue(Member::Winged, false));
-        assert!(melee_can_continue(Member::Whettled, true));
+    fn stopping_movement_does_not_cancel_independent_melee_animation() {
         let mut fight = Fight {
-            action: Some(Action::Melee(10)),
-            next_melee: 29,
+            melee_started: Some(10),
+            action: Some(Action::Charge(12, None)),
             ..Fight::default()
         };
         stop_action(&mut fight, 15);
         assert!(fight.action.is_none());
-        assert_eq!(fight.next_melee, 15);
+        assert_eq!(fight.melee_started, Some(10));
+    }
+
+    #[test]
+    fn successful_swoop_requests_retreat_only_when_goal_stops() {
+        let mut fight = Fight {
+            action: Some(Action::Dive(10, None, 1.0, 1.0)),
+            swoop_hit: true,
+            ..Fight::default()
+        };
+        assert!(!fight.retreat_requested);
+        assert!(committed_swoop(fight.action));
+        stop_action(&mut fight, 15);
+        assert!(fight.retreat_requested);
+        assert!(!fight.swoop_hit);
+        assert!(fight.action.is_none());
+        fight.retreat_requested = false;
+        stop_action(&mut fight, 16);
+        assert!(!fight.retreat_requested);
+    }
+
+    #[test]
+    fn precise_whettled_resumes_approach_after_retreat() {
+        let mut fight = Fight::default();
+        orbit(&mut fight, Member::Whettled, 100);
+        assert!((135..160).contains(&fight.orbit_until));
+        assert!(!fight.attack_window);
+        fight.retreat = Some(([1.0; 3], 180));
+        approach(&mut fight, 170);
+        assert!(fight.attack_window);
+        assert_eq!(fight.orbit_until, 170);
+        assert!(fight.retreat.is_none());
     }
 
     #[test]
@@ -1596,7 +2139,33 @@ mod tests {
         assert_eq!(dive_curve_frame(29), None);
         assert!(committed_swoop(Some(Action::Dive(0, None, 1.0, 1.0))));
         assert!(committed_swoop(Some(Action::Charge(0, None))));
-        assert!(!committed_swoop(Some(Action::Melee(0))));
+        assert!(!committed_swoop(None));
+        assert!(swoop_continues(
+            Some(Action::Dive(10, None, 1.0, 1.0)),
+            38,
+            [0.0; 3]
+        ));
+        assert!(!swoop_continues(
+            Some(Action::Dive(10, None, 1.0, 1.0)),
+            39,
+            [0.0; 3]
+        ));
+        let charge = Charge::commit([0.0; 3], [0.0, 0.0, 3.0], EntityView::default());
+        assert!(swoop_continues(
+            Some(Action::Charge(10, Some(charge))),
+            22,
+            [0.0; 3]
+        ));
+        assert!(!swoop_continues(
+            Some(Action::Charge(10, Some(charge))),
+            22,
+            charge.destination
+        ));
+        assert!(!swoop_continues(
+            Some(Action::Charge(10, Some(charge))),
+            46,
+            [0.0; 3]
+        ));
     }
 
     #[test]
@@ -1728,7 +2297,24 @@ mod tests {
         };
         stop_action(&mut fight, 15);
         assert!(fight.action.is_none());
-        assert_eq!(fight.next_charge, 70);
+        assert_eq!(fight.charge_cooldown, 55);
+    }
+
+    #[test]
+    fn horn_charge_cooldown_counts_only_open_attack_windows() {
+        let mut fight = Fight {
+            charge_cooldown: 55,
+            ..Fight::default()
+        };
+        for _ in 0..100 {
+            assert!(!charge_ready(&mut fight, Member::Whettled, false));
+        }
+        assert_eq!(fight.charge_cooldown, 55);
+        for _ in 0..55 {
+            assert!(!charge_ready(&mut fight, Member::Whettled, true));
+        }
+        assert!(charge_ready(&mut fight, Member::Whettled, true));
+        assert!(!charge_ready(&mut fight, Member::Winged, true));
     }
 
     #[test]
@@ -1765,6 +2351,50 @@ mod tests {
         release(-103);
         assert!(claim(-101, -102, 81));
         release(-101);
+    }
+
+    #[test]
+    fn only_bite_and_claw_renew_the_active_attack_reservation() {
+        let attacker = -401;
+        let target = -402;
+        let other = -403;
+        assert!(claim(attacker, target, 0));
+        assert!(continue_melee(
+            Member::Latcher,
+            true,
+            true,
+            attacker,
+            target,
+            12
+        ));
+        assert!(!claim(other, target, 80));
+        assert!(!continue_melee(
+            Member::Latcher,
+            true,
+            false,
+            attacker,
+            target,
+            81
+        ));
+        assert!(continue_melee(
+            Member::Winged,
+            true,
+            false,
+            attacker,
+            target,
+            90
+        ));
+        assert!(claim(other, target, 92));
+        assert!(!continue_melee(
+            Member::Whettled,
+            true,
+            true,
+            attacker,
+            target,
+            93
+        ));
+        release(other);
+        release(attacker);
     }
 
     #[test]

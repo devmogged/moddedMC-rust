@@ -1,11 +1,9 @@
 //! Raevyx's committed aerial runs, orbit, beam alignment and flyby egress.
 use super::{Attack, State, learning};
 use crate::{
-    ENTITIES,
     ai::random,
     combat::air as f,
     flight::{add, offset},
-    hunt,
 };
 use moddedmc_api::{
     content::World,
@@ -161,7 +159,8 @@ struct Dodge {
     uuid: Option<[u8; 16]>,
     start: u64,
     velocity: f::Point,
-    left: bool,
+    clip: &'static str,
+    rider: bool,
 }
 static DODGES: Mutex<Option<HashMap<i32, Dodge>>> = Mutex::new(None);
 
@@ -216,11 +215,90 @@ pub(super) fn start_dodge(world: World<'_>, mob: Entity<'_>, view: EntityView) -
             uuid: crate::MOBS.get().and_then(|m| m.uuid(mob)),
             start: now,
             velocity,
-            left,
+            clip: if left {
+                "dodge_air_left"
+            } else {
+                "dodge_air_right"
+            },
+            rider: false,
         },
     );
     crate::flight_route::forget(mob.id());
+    if cfg!(feature = "original-assets") {
+        crate::audio::moving(world, mob, "saintsdragons:raevyx_dodge", 1.6, 1.0);
+    }
     true
+}
+
+fn rider_dodge_motion(yaw: f32, aerial: bool, direction: &str) -> Option<(f::Point, &'static str)> {
+    let forward = f::forward(yaw);
+    // DragonMotionMath.horizontalRight points towards positive X at yaw zero.
+    let side = f::scale(f::side(forward), -1.0);
+    let speed = if aerial { 30.0 } else { 10.0 } / 12.0;
+    let (velocity, clip) = match direction {
+        "left" => (
+            f::scale(side, speed),
+            if aerial {
+                "dodge_air_left"
+            } else {
+                "dodge_left"
+            },
+        ),
+        "right" => (
+            f::scale(side, -speed),
+            if aerial {
+                "dodge_air_right"
+            } else {
+                "dodge_right"
+            },
+        ),
+        "back" => (
+            f::scale(forward, -speed),
+            if aerial {
+                "dodge_air_right"
+            } else {
+                "dash_backward"
+            },
+        ),
+        _ => return None,
+    };
+    Some((velocity, clip))
+}
+
+pub(super) fn start_rider_dodge(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+    direction: &str,
+) -> bool {
+    if dodge_active(mob, 30) {
+        return false;
+    }
+    let Some((velocity, clip)) = rider_dodge_motion(view.yaw, !view.on_ground, direction) else {
+        return false;
+    };
+    let now = tick_count();
+    let mut all = DODGES.lock().unwrap_or_else(PoisonError::into_inner);
+    let all = all.get_or_insert_default();
+    all.retain(|_, d| now.saturating_sub(d.start) < 60);
+    all.insert(
+        mob.id(),
+        Dodge {
+            uuid: crate::MOBS.get().and_then(|m| m.uuid(mob)),
+            start: now,
+            velocity,
+            clip,
+            rider: true,
+        },
+    );
+    if cfg!(feature = "original-assets") {
+        crate::audio::moving(world, mob, "saintsdragons:raevyx_dodge", 1.6, 1.0);
+    }
+    true
+}
+
+pub(super) fn rider_dodging(mob: Entity<'_>) -> bool {
+    dodge_active(mob, 12)
 }
 
 pub(super) fn tick_dodge(
@@ -232,17 +310,24 @@ pub(super) fn tick_dodge(
     let d = all.as_ref()?.get(&mob.id())?;
     if tick_count().saturating_sub(d.start) >= 12
         || d.uuid != crate::MOBS.get().and_then(|m| m.uuid(mob))
-        || view.on_ground
+        || (!d.rider && view.on_ground)
+        || (d.rider
+            && !crate::MOBS
+                .get()
+                .is_some_and(|m| !m.passengers(mob).is_empty()))
     {
         return None;
     }
     let body = mob.body()?;
-    let velocity = if crate::flight_route::motion_clear(world, mob, body, view.position, d.velocity)
-    {
-        d.velocity
-    } else {
-        [0.0; 3]
-    };
+    let mut velocity =
+        if crate::flight_route::motion_clear(world, mob, body, view.position, d.velocity) {
+            d.velocity
+        } else {
+            [0.0; 3]
+        };
+    if d.rider && view.on_ground {
+        velocity[1] = view.motion[1].min(0.0);
+    }
     if let Some(ai) = crate::MOB_AI.get() {
         ai.stop(mob);
     }
@@ -252,17 +337,41 @@ pub(super) fn tick_dodge(
         motion: velocity,
         ..Default::default()
     });
-    Some(if d.left {
-        "dodge_air_left"
-    } else {
-        "dodge_air_right"
-    })
+    Some(d.clip)
+}
+
+#[cfg(test)]
+#[test]
+fn rider_dodge_distance_and_clips_match_release() {
+    let (ground, clip) = rider_dodge_motion(0.0, false, "back").unwrap();
+    assert_eq!(clip, "dash_backward");
+    assert!((ground[2] * 12.0 + 10.0).abs() < 1e-9);
+    let (air, clip) = rider_dodge_motion(0.0, true, "left").unwrap();
+    assert_eq!(clip, "dodge_air_left");
+    assert!((air[0] * 12.0 - 30.0).abs() < 1e-9);
+    let (right, clip) = rider_dodge_motion(0.0, true, "right").unwrap();
+    assert_eq!(clip, "dodge_air_right");
+    assert!((right[0] * 12.0 + 30.0).abs() < 1e-9);
+    let (left, _) = rider_dodge_motion(90.0, false, "left").unwrap();
+    assert!((left[2] * 12.0 - 10.0).abs() < 1e-9);
+    assert!(rider_dodge_motion(0.0, false, "forward").is_none());
 }
 #[derive(Clone, Copy)]
 pub(super) enum Control {
     Ground,
     Flying(Option<Attack>),
 }
+/// Raevyx.usesAiAirBeamPacing: airborne targets and surface passes use
+/// the shorter cooldown; merely flying above a ground target does not.
+pub(super) fn uses_air_target_pacing(mob: Entity<'_>) -> bool {
+    COURSES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|courses| courses.get(&mob.id()))
+        .is_some_and(|c| c.tactic.target_air() || tick_count() < c.water_until)
+}
+
 pub(super) fn reset(mob: Entity<'_>) {
     let old = COURSES
         .lock()
@@ -271,6 +380,17 @@ pub(super) fn reset(mob: Entity<'_>) {
         .remove(&mob.id());
     if old.is_some() {
         f::stop(mob);
+    }
+}
+
+pub(super) fn cancel_for_stun(mob: Entity<'_>) {
+    reset(mob);
+    if let Some(dodges) = DODGES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_mut()
+    {
+        dodges.remove(&mob.id());
     }
 }
 
@@ -328,10 +448,7 @@ pub(super) fn tick(
             .insert(mob.id(), course);
         return Control::Flying(None);
     }
-    let prey = ENTITIES
-        .get()
-        .and_then(|e| e.with_entity(world, id, |t| hunt::prey_type("raevyx", t.type_id())))
-        .unwrap_or(false);
+    let prey = super::bite_only_prey(world, mob, id);
     let ranged = state.ready(Attack::Beam) && state.energy >= 0.6 && state.mobility >= 0.25;
     let was_landing = course.tactic.is_landing();
     let tactic = course.tactic.plan(
@@ -422,10 +539,7 @@ fn tick_course(
 ) -> Option<Attack> {
     let surface = now < c.water_until;
     let target_air = c.tactic.target_air() && !surface;
-    let prey = ENTITIES
-        .get()
-        .and_then(|e| e.with_entity(world, id, |t| hunt::prey_type("raevyx", t.type_id())))
-        .unwrap_or(false);
+    let prey = super::bite_only_prey(world, mob, id);
     let mut feet = c.last_anchor;
     if surface {
         feet[1] = c.surface_height.unwrap_or(view.position[1] - 10.0);
@@ -452,6 +566,7 @@ fn tick_course(
     let ready_beam = state.active.is_none()
         && state.ready(Attack::Beam)
         && state.energy >= 0.6
+        && !state.depleted
         && state.mobility >= 0.25
         && now >= c.next_beam
         && !prey;

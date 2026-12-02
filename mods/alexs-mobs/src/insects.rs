@@ -95,7 +95,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
-    for kind in ["alexsmobs:fly", "alexsmobs:cockroach"] {
+    for kind in [FLY, ROACH, MOSQUITO] {
         interaction::require()
             .map_err(missing)?
             .on_use_mob(reg, kind, interact)?;
@@ -118,6 +118,13 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             priority: 0,
             controls: 0,
         },
+    )?;
+    mobs::require_lifecycle().map_err(missing)?.configure(
+        reg,
+        MOSQUITO,
+        0,
+        Some(super::pack5::lifecycle_tick),
+        None,
     )?;
     for kind in ["alexsmobs:crimson_mosquito", "alexsmobs:cockroach"] {
         ai.on_hurt(reg, kind, super::hurt_veto)?;
@@ -563,6 +570,7 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
             }
             UseResult::Success
         }
+        Some(MOSQUITO) => super::warped_mosco::feed_mixture(click, mob, held.as_deref()),
         Some("alexsmobs:cockroach") => maraca(click, mob, held.as_deref()),
         _ => UseResult::Pass,
     }

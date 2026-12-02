@@ -137,6 +137,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         crate::combat_stegonaut::TARGET => crate::combat_stegonaut::targeting(phase, world, mob),
         crate::combat_stegonaut::FIGHT => crate::combat_stegonaut::fight(phase, world, mob),
         crate::combat_stegonaut::AURA => crate::combat_stegonaut::aura(phase, world, mob),
+        crate::combat_stegonaut::PACK => crate::combat_stegonaut::pack_follow(phase, world, mob),
         crate::combat_varasuchus::TARGET => crate::combat_varasuchus::targeting(phase, world, mob),
         crate::combat_varasuchus::COMBAT => crate::combat_varasuchus::combat(phase, world, mob),
         crate::combat_nulljaw::TARGETING => crate::combat_nulljaw::targeting(phase, world, mob),
@@ -150,12 +151,14 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         crate::flight::GOAL => crate::flight::goal(phase, world, mob),
         crate::roost::GOAL => crate::roost::goal(phase, world, mob),
         crate::roost::DEPTH => crate::roost::depth_goal(phase, world, mob),
-        crate::swim_route::ESCAPE | crate::swim_route::SWIM_IDLE => {
-            crate::swim_route::goal(phase, key, world, mob)
-        }
+        crate::swim_route::ESCAPE
+        | crate::swim_route::SWIM_IDLE
+        | crate::swim_route::ENTER_WATER => crate::swim_route::goal(phase, key, world, mob),
         crate::swarm::WANDER => crate::swarm::wander(phase, world, mob),
         crate::swarm::TARGETING => crate::swarm::targeting(phase, world, mob),
         crate::swarm::COMBAT => crate::swarm::combat(phase, world, mob),
+        crate::swarm::MELEE => crate::swarm::melee(phase, world, mob),
+        crate::swarm::SWOOP => crate::swarm::swoop(phase, world, mob),
         crate::roster::AMBIENT => crate::roster::ambient(phase, world, mob),
         crate::stun::GOAL => crate::stun::goal(phase, world, mob),
         crate::breed::GOAL => crate::breed::goal(phase, world, mob),
@@ -215,6 +218,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 fn idle_look(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    if crate::swarm::uses_native_player_look(mob.id()) {
+        return false;
+    }
     let kind = crate::MOBS.get().and_then(|mobs| mobs.kind(mob));
     let range = match kind {
         Some(crate::mossback::KIND) => 6.0,

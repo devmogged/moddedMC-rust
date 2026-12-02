@@ -1,16 +1,27 @@
 //! Alex's Mobs 1.22.9: savanna and desert species.
+mod alligator_snapping_turtle;
+mod bald_eagle;
+mod cachalot_whale;
 pub mod config;
 mod crocodile;
 mod crow;
 mod desert;
+mod dropbear;
 mod eggs;
+mod enderiophage;
 mod equipment;
 mod feeder;
 mod food;
+mod frilled_shark;
 mod grizzly;
+mod gust;
+mod guster;
+mod hemolymph;
 mod insects;
 mod jerboa;
+mod mantis_shrimp;
 mod mimic_octopus;
+mod mungus;
 mod pack2;
 mod pack2_items;
 mod pack3;
@@ -27,9 +38,24 @@ mod pack3_pouch;
 mod pack5;
 mod pack6_food;
 mod pack6_ingredients;
+mod pack6_patterns;
+mod pack6_weapons;
 mod pack6a;
 mod pack6a_combat;
+mod platypus;
 mod raccoon;
+mod shoebill;
+mod snow_leopard;
+mod soul_vulture;
+mod spectre;
+mod straddleboard;
+mod straddler;
+mod straddlite;
+mod stradpole;
+mod tasmanian_devil;
+mod tiger;
+mod void_worm;
+mod warped_mosco;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     commands::{self, Argument, Node},
@@ -155,7 +181,22 @@ fn panic_state(world: World<'_>, mob: Entity<'_>) -> Option<PanicState> {
     state.has_threat(world.game_time()?).then_some(state)
 }
 
-fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
+fn hurt(
+    world: World<'_>,
+    mob: Entity<'_>,
+    damage: &str,
+    amount: f32,
+    absorbed: f32,
+    final_damage: f32,
+) {
+    if mobs::require().ok().and_then(|m| m.kind(mob)) == Some(shoebill::KIND) {
+        shoebill::hurt(world, mob, damage, amount, absorbed, final_damage);
+        return;
+    }
+    if mobs::require().ok().and_then(|m| m.kind(mob)) == Some(platypus::KIND) {
+        platypus::poison(world, mob);
+        return;
+    }
     insects::roach_hurt(mob);
     let (Ok(mobs), Ok(ai), Ok(entities), Ok(health), Some(view), Some(now)) = (
         mobs::require(),
@@ -177,6 +218,14 @@ fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
     }
     if kind == pack6a::SUNBIRD {
         pack6a::sunbird_hurt(world);
+        return;
+    }
+    if kind == snow_leopard::KIND {
+        snow_leopard::wake(mob);
+        return;
+    }
+    if kind == tiger::KIND {
+        tiger::hurt(world, mob);
         return;
     }
     if kind == pack3_emu::KIND {
@@ -298,6 +347,60 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if enderiophage::owns(key) {
+        return enderiophage::goal(phase, key, world, mob);
+    }
+    if bald_eagle::owns(key) {
+        return bald_eagle::goal(phase, key, world, mob);
+    }
+    if frilled_shark::owns(key) {
+        return frilled_shark::goal(phase, key, world, mob);
+    }
+    if tasmanian_devil::owns(key) {
+        return tasmanian_devil::goal(phase, key, world, mob);
+    }
+    if dropbear::owns(key) {
+        return dropbear::goal(phase, key, world, mob);
+    }
+    if matches!(key, tiger::TARGET | tiger::MELEE | tiger::FOOD) {
+        return tiger::goal(phase, key, world, mob);
+    }
+    if void_worm::owns(key) {
+        return void_worm::goal(phase, key, world, mob);
+    }
+    if straddler::owns(key) {
+        return straddler::goal(phase, key, world, mob);
+    }
+    if warped_mosco::owns(key) {
+        return warped_mosco::goal(phase, key, world, mob);
+    }
+    if guster::owns(key) {
+        return guster::goal(phase, key, world, mob);
+    }
+    if mantis_shrimp::owns(key) {
+        return mantis_shrimp::goal(phase, key, world, mob);
+    }
+    if mungus::owns(key) {
+        return mungus::goal(phase, key, world, mob);
+    }
+    if alligator_snapping_turtle::owns(key) {
+        return alligator_snapping_turtle::goal(phase, key, world, mob);
+    }
+    if spectre::owns(key) {
+        return spectre::goal(phase, key, world, mob);
+    }
+    if matches!(
+        key,
+        snow_leopard::TARGET | snow_leopard::MELEE | snow_leopard::FOOD
+    ) {
+        return snow_leopard::goal(phase, key, world, mob);
+    }
+    if shoebill::owns(key) {
+        return shoebill::goal(phase, key, world, mob);
+    }
+    if key == soul_vulture::TARGET {
+        return soul_vulture::goal(phase, world, mob);
+    }
     if matches!(key, pack3_defense::DEFEND | pack3_defense::ASSIST) {
         return pack3_defense::goal(phase, key, world, mob);
     }
@@ -497,8 +600,50 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
+    if check.kind == frilled_shark::KIND {
+        return frilled_shark::spawn_rule(world, check);
+    }
     if !config::spawn_allowed(check.kind) {
         return false;
+    }
+    if check.kind == bald_eagle::KIND {
+        return bald_eagle::spawn_rule(world, check);
+    }
+    if check.kind == dropbear::KIND {
+        return dropbear::spawn_rule(world, check);
+    }
+    if check.kind == tiger::KIND {
+        return tiger::spawn_rule(world, check);
+    }
+    if check.kind == spectre::KIND {
+        return true;
+    }
+    if check.kind == platypus::KIND {
+        return platypus::spawn_rule(world, check);
+    }
+    if check.kind == cachalot_whale::KIND {
+        return cachalot_whale::spawn_rule(world, check);
+    }
+    if check.kind == tasmanian_devil::KIND {
+        return tasmanian_devil::spawn_rule(world, check);
+    }
+    if check.kind == stradpole::KIND {
+        return stradpole::spawn_rule(world, check);
+    }
+    if check.kind == straddler::KIND {
+        return straddler::spawn_rule(world, check);
+    }
+    if check.kind == guster::KIND {
+        return guster::spawn_rule(world, check);
+    }
+    if check.kind == mantis_shrimp::KIND {
+        return mantis_shrimp::spawn_rule(world, check);
+    }
+    if check.kind == mungus::KIND {
+        return mungus::spawn_rule(world, check);
+    }
+    if check.kind == alligator_snapping_turtle::KIND {
+        return alligator_snapping_turtle::spawn_rule(world, check);
     }
     if pack2::owns(check.kind) {
         return pack2::spawn_rule(world, check);
@@ -509,8 +654,14 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if pack6a::is_species(check.kind) {
         return pack6a::spawn_rule(world, check);
     }
+    if check.kind == soul_vulture::KIND {
+        return soul_vulture::spawn_rule(world, check);
+    }
     if check.kind == jerboa::JERBOA {
         return jerboa::spawn_rule(world, check);
+    }
+    if check.kind == snow_leopard::KIND {
+        return snow_leopard::spawn_rule(world, check);
     }
     if matches!(check.kind, desert::ROADRUNNER | desert::RATTLESNAKE) {
         return desert::spawn_rule(world, check);
@@ -531,12 +682,26 @@ struct AlexsMobs;
 fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
     let kind = mobs::require().ok().and_then(|m| m.kind(mob));
     match kind {
+        Some(cachalot_whale::KIND) => cachalot_whale::hurt_allowed(damage),
+        Some(enderiophage::KIND) => enderiophage::hurt_allowed(world, mob, damage, amount),
+        Some(dropbear::KIND) => dropbear::hurt_allowed(damage),
+        Some(bald_eagle::KIND) => bald_eagle::hurt_allowed(damage),
+        Some(void_worm::KIND) => void_worm::hurt_allowed(damage),
+        Some(stradpole::KIND) => stradpole::hurt_allowed(damage),
+        Some(straddler::KIND) => straddler::hurt_allowed(world, mob, damage),
+        Some(warped_mosco::KIND) => warped_mosco::hurt_allowed(damage),
+        Some(guster::KIND) => guster::hurt_allowed(world, mob, damage, amount),
+        Some(mantis_shrimp::KIND) => mantis_shrimp::hurt_allowed(world, mob, damage, amount),
+        Some(spectre::KIND) => spectre::hurt_allowed(world, damage),
+        Some(soul_vulture::KIND) => !soul_vulture::immune(damage),
         Some(desert::ROADRUNNER) => !desert::roadrunner_immune(damage),
+        Some(snow_leopard::KIND) => !snow_leopard::immune(damage),
+        Some(tiger::KIND) => damage != "minecraft:fall",
         Some("alexsmobs:gorilla") => {
             pack3::gorilla_hurt(world, mob, amount);
             true
         }
-        Some(jerboa::JERBOA | pack6a::ENDERGRADE) => damage != "minecraft:fall",
+        Some(jerboa::JERBOA | pack6a::ENDERGRADE | shoebill::KIND) => damage != "minecraft:fall",
         Some(pack6a::LOBSTER) => damage != "minecraft:dry_out",
         Some(pack6a::SUNBIRD) => !matches!(
             damage,
@@ -577,6 +742,7 @@ impl Mod for AlexsMobs {
         eggs::require()?;
         food::require()?;
         equipment::require()?;
+        pack6_weapons::require()?;
         pack2::require()?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::NaturalSpawns)?;
@@ -606,6 +772,29 @@ impl Mod for AlexsMobs {
         feeder::require()?;
         jerboa::require()?;
         pack6a::require()?;
+        spectre::require()?;
+        snow_leopard::require()?;
+        tiger::require()?;
+        shoebill::require()?;
+        alligator_snapping_turtle::require()?;
+        mantis_shrimp::require()?;
+        guster::require()?;
+        gust::require()?;
+        straddleboard::require()?;
+        warped_mosco::require()?;
+        straddler::require()?;
+        stradpole::require()?;
+        platypus::require()?;
+        cachalot_whale::require()?;
+        tasmanian_devil::require()?;
+        straddlite::require()?;
+        mungus::require()?;
+        soul_vulture::require()?;
+        dropbear::require()?;
+        enderiophage::require()?;
+        bald_eagle::require()?;
+        frilled_shark::require()?;
+        void_worm::require()?;
         Ok(())
     }
 
@@ -673,10 +862,35 @@ impl Mod for AlexsMobs {
         jerboa::register(reg)?;
         pack6a::register(reg)?;
         pack6a_combat::register(reg)?;
+        spectre::register(reg)?;
+        snow_leopard::register(reg)?;
+        tiger::register(reg)?;
+        shoebill::register(reg)?;
+        alligator_snapping_turtle::register(reg)?;
+        mantis_shrimp::register(reg)?;
+        guster::register(reg)?;
+        gust::register(reg)?;
+        straddleboard::register(reg)?;
+        warped_mosco::register(reg)?;
+        straddler::register(reg)?;
+        stradpole::register(reg)?;
+        platypus::register(reg)?;
+        cachalot_whale::register(reg)?;
+        tasmanian_devil::register(reg)?;
+        straddlite::register(reg)?;
+        mungus::register(reg)?;
+        soul_vulture::register(reg)?;
+        dropbear::register(reg)?;
+        enderiophage::register(reg)?;
+        bald_eagle::register(reg)?;
+        frilled_shark::register(reg)?;
+        void_worm::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
         pack6_food::register(reg)?;
         pack6_ingredients::register(reg)?;
+        pack6_patterns::register(reg)?;
+        pack6_weapons::register(reg)?;
         equipment::register(reg)?;
         ai.add_goal(
             reg,
@@ -862,6 +1076,58 @@ mod tests {
             pack6a_combat::CIRCLE,
             pack6a_combat::PINCH,
             pack6a_combat::ORCA_MELEE,
+            spectre::TEMPT,
+            spectre::FLY,
+            shoebill::FISH,
+            shoebill::MELEE,
+            shoebill::FLEE,
+            shoebill::ITEMS,
+            shoebill::IDLE,
+            shoebill::WADE,
+            shoebill::LOOK,
+            alligator_snapping_turtle::MELEE,
+            alligator_snapping_turtle::WATER,
+            alligator_snapping_turtle::WANDER,
+            alligator_snapping_turtle::LOOK,
+            guster::MELEE,
+            guster::WANDER,
+            warped_mosco::MELEE,
+            warped_mosco::WANDER,
+            straddler::SHOOT,
+            tasmanian_devil::MELEE,
+            tasmanian_devil::TEMPT,
+            tasmanian_devil::ITEMS,
+            dropbear::MELEE,
+            dropbear::WANDER,
+            dropbear::TARGET,
+            enderiophage::TARGET,
+            enderiophage::MOVE,
+            tiger::TARGET,
+            tiger::MELEE,
+            tiger::FOOD,
+            bald_eagle::SIT,
+            bald_eagle::FOLLOW,
+            bald_eagle::TACKLE,
+            bald_eagle::TEMPT,
+            bald_eagle::WANDER,
+            frilled_shark::WATER,
+            frilled_shark::MELEE,
+            frilled_shark::BOTTOM,
+            frilled_shark::SWIM,
+            void_worm::ATTACK,
+            void_worm::IDLE,
+            void_worm::TARGET,
+            mantis_shrimp::SIT,
+            mantis_shrimp::FOLLOW,
+            mantis_shrimp::MELEE,
+            mantis_shrimp::WATER,
+            mantis_shrimp::TEMPT,
+            mantis_shrimp::WANDER,
+            mantis_shrimp::BREAK,
+            mantis_shrimp::FRY,
+            mungus::TEMPT,
+            mungus::BEAM,
+            mungus::ITEMS,
             pack5::ANACONDA_MELEE,
             pack5::ANACONDA_PREY,
             pack5::ANACONDA_RETALIATION,

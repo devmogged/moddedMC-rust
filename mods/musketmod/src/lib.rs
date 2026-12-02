@@ -8,6 +8,7 @@ pub mod ballistics;
 mod equipment;
 pub mod hit_logic;
 mod loot;
+pub mod mob_guns;
 mod projectiles;
 pub mod reload;
 

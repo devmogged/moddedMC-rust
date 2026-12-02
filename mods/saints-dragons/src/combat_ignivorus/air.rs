@@ -239,8 +239,8 @@ pub(super) fn tick(
     let surface =
         visible && crate::combat_volitans::water::anchor(world, target).is_some_and(|a| a.wet);
     flight.observe(anchor, visible);
-    let ranged = s.ready[Attack::Breath.index()] <= now() && s.breath_used <= 144.0
-        || s.ready[Attack::Fireball.index()] <= now();
+    let prey = super::bite_only_prey(world, mob, target);
+    let ranged = !prey && s.ranged_flight_ready(now());
     let tactic = flight.tactic.plan(
         world,
         mob,
@@ -248,9 +248,14 @@ pub(super) fn tick(
         target,
         tv,
         visible,
-        s.attack.is_some(),
+        s.attack.is_some()
+            || now() < s.locked_until
+            || s.bulldoze
+            || now() < s.leap.recovery_until
+            || s.skyfall_wait_landing
+            || (view.on_ground && !prey && super::skyfall::wild_ready(mob, s)),
         ranged,
-        false,
+        prey,
         surface,
         shared::FlightProfile::ignivorus(s.phase_two),
     );
@@ -316,18 +321,17 @@ fn tick_flight(
     let gap = (length(sub(feet, view.position)) - (own_width + width) * 0.5).max(0.0);
     let target_range = length(sub(feet, view.position));
     let target_motion = if visible { target_motion } else { [0.0; 3] };
-    let favor = !f.target_air && world.fluid_id(cell(feet)).as_deref() == Some("minecraft:empty");
-    let breath_ready = s.ready[Attack::Breath.index()] <= now() && s.can_start_ai_breath();
-    let fireball_ready = (s.phase_two || favor) && s.ready[Attack::Fireball.index()] <= now();
+    let prey = super::bite_only_prey(world, mob, f.target);
+    let favor = !prey
+        && !f.target_air
+        && !crate::combat_volitans::water::anchor(world, f.target).is_some_and(|a| a.wet);
+    let breath_ready = !prey && s.ready[Attack::Breath.index()] <= now() && s.can_start_ai_breath();
+    let fireball_ready = !prey
+        && (s.phase_two || favor)
+        && s.ready[Attack::Fireball.index()] <= now()
+        && super::fireball_shot_ready(world, mob, s, f.target);
     let ranged = breath_ready || fireball_ready;
-    if s.attack.is_none()
-        && !s.ultimate_used
-        && !crate::taming::is_tamed(mob)
-        && MOBS
-            .get()
-            .and_then(|m| m.health(mob))
-            .is_some_and(|(hp, max)| hp <= max * 0.6)
-    {
+    if !prey && s.attack.is_none() && super::skyfall::wild_ready(mob, s) {
         super::begin_ai_attack(
             world,
             mob,

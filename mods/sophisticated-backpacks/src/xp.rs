@@ -17,6 +17,40 @@ const STORE_COUNT: u64 = 337;
 const TAKE_COUNT: u64 = 338;
 const STORE_COUNT_DOWN: u64 = 339;
 const TAKE_COUNT_DOWN: u64 = 340;
+const MEND: u64 = 341;
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct Config {
+    mending_on: bool,
+    max_xp_points_per_mending: u32,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            mending_on: true,
+            max_xp_points_per_mending: 5,
+        }
+    }
+}
+
+static CONFIG: OnceLock<Config> = OnceLock::new();
+
+pub(super) fn configure() {
+    CONFIG.get_or_init(
+        || match std::fs::read(moddedmc_api::data_dir().join("xp_pump.json")) {
+            Ok(bytes) => serde_json::from_slice::<Config>(&bytes)
+                .ok()
+                .filter(|c| (1..=20).contains(&c.max_xp_points_per_mending))
+                .unwrap_or_else(|| {
+                    moddedmc_api::warn("Backpacks: invalid xp_pump.json; using release defaults");
+                    Config::default()
+                }),
+            Err(_) => Config::default(),
+        },
+    );
+}
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub(super) enum Direction {
@@ -33,6 +67,7 @@ pub(super) struct Pump {
     pub level: u32,
     pub store_levels: u32,
     pub take_levels: u32,
+    pub mend_items: bool,
 }
 
 impl Default for Pump {
@@ -42,6 +77,7 @@ impl Default for Pump {
             level: 10,
             store_levels: 1,
             take_levels: 1,
+            mend_items: true,
         }
     }
 }
@@ -98,6 +134,7 @@ impl Pump {
             TAKE_COUNT => self.take_levels = (self.take_levels + 1).min(10_000),
             STORE_COUNT_DOWN => self.store_levels = self.store_levels.saturating_sub(1).max(1),
             TAKE_COUNT_DOWN => self.take_levels = self.take_levels.saturating_sub(1).max(1),
+            MEND => self.mend_items = !self.mend_items,
             _ => return false,
         }
         true
@@ -106,7 +143,7 @@ impl Pump {
     fn requested(self, balance: i32, tag: Option<u64>) -> i32 {
         match tag {
             Some(STORE_ALL) => -balance,
-            Some(TAKE_ALL) => i32::MAX - balance,
+            Some(TAKE_ALL) => (points(10_000) - balance).max(0),
             Some(STORE_LEVEL) => {
                 points(level_for(balance).saturating_sub(self.store_levels)) - balance
             }
@@ -160,7 +197,7 @@ fn plan(bag: &mut Bag, requested: i32, automatic: bool) -> i32 {
     // Released tank transfer rate: 20 mB per row and stack multiplier,
     // with at least one bucket per operation. Manual XP buttons bypass it.
     let limit = if automatic {
-        (cap / 200).max(1000)
+        tank::max_in_out(bag)
     } else {
         u32::MAX
     };
@@ -205,8 +242,8 @@ fn plan(bag: &mut Bag, requested: i32, automatic: bool) -> i32 {
     if requested < 0 { -moved } else { moved }
 }
 
-pub(super) fn controls(pump: Pump) -> [(u8, u64, &'static str, String); 11] {
-    [
+pub(super) fn controls(pump: Pump) -> Vec<(u8, u64, &'static str, String)> {
+    let mut controls = vec![
         (
             10,
             DIRECTION,
@@ -263,7 +300,50 @@ pub(super) fn controls(pump: Pump) -> [(u8, u64, &'static str, String); 11] {
             "minecraft:arrow",
             "Decrease levels to take".into(),
         ),
-    ]
+    ];
+    if CONFIG.get().copied().unwrap_or_default().mending_on {
+        controls.push((
+            16,
+            MEND,
+            "minecraft:anvil",
+            format!(
+                "Mend equipped items: {}",
+                if pump.mend_items { "On" } else { "Off" }
+            ),
+        ));
+    }
+    controls
+}
+
+fn in_range(position: moddedmc_api::Position, block: [i32; 3]) -> bool {
+    [position.x, position.y, position.z]
+        .into_iter()
+        .zip(block)
+        .all(|(p, b)| p >= f64::from(b) - 3.0 && p < f64::from(b) + 4.0)
+}
+
+fn accessible(
+    world: World<'_>,
+    entity: Entity<'_>,
+    store: &Store,
+    id: u64,
+    tier: u8,
+    placed: Option<&PlacedCarrier>,
+) -> bool {
+    if store.group_view(id, tier).is_some() {
+        return false;
+    }
+    match placed {
+        None => store.root_lockout(id, tier).is_none() && has_bag(entity, id, tier),
+        Some(placement) => {
+            store.placed.get(&id) == Some(placement)
+                && world.dimension_id() == Some(placement.dimension.as_str())
+                && entity
+                    .as_player()
+                    .is_some_and(|p| in_range(p.position(), placement.position))
+                && pump::loaded_placement(world, placement)
+        }
+    }
 }
 
 pub(super) fn exchange(
@@ -273,6 +353,18 @@ pub(super) fn exchange(
     tier: u8,
     only: Option<usize>,
     tag: Option<u64>,
+) -> bool {
+    exchange_at(world, entity, id, tier, only, tag, None)
+}
+
+fn exchange_at(
+    world: World<'_>,
+    entity: Entity<'_>,
+    id: u64,
+    tier: u8,
+    only: Option<usize>,
+    tag: Option<u64>,
+    placed: Option<&PlacedCarrier>,
 ) -> bool {
     let (Ok(points_api), Ok(transaction)) = (
         interaction::require_player_experience(),
@@ -296,18 +388,56 @@ pub(super) fn exchange(
         let _lock = STORE_LOCK.lock().ok()?;
         let before = host.saved.read(&world, key)?;
         let mut store = Store::decode(&before)?;
-        if store.root_lockout(id, tier).is_some() || store.group_view(id, tier).is_some() {
+        if !accessible(world, entity, &store, id, tier, placed) {
             return None;
         }
-        let bag = store.bags.get_mut(&id)?;
-        let pump = bag
-            .upgrades
-            .iter()
-            .enumerate()
-            .filter(|(slot, _)| only.is_none_or(|wanted| wanted == *slot))
-            .find_map(|(_, raw)| Pump::decode(raw.as_deref()?))?;
-        let delta = plan(bag, pump.requested(balance, tag), tag.is_none());
-        (delta != 0).then_some((before, store, delta))
+        if tag.is_none() && ACTIVE.lock().ok()?.contains_key(&id) {
+            return None;
+        }
+        let members = if placed.is_some() {
+            inception::members(&store, id)
+        } else {
+            let snapshot = host.transfers.snapshot(entity)?;
+            if !unique_carrier(snapshot.slots.iter().cloned(), id, tier)
+                || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
+            {
+                return None;
+            }
+            inception::held_members(&store, id, &snapshot)
+        };
+        for upgrade in inception::upgrade_bags(&members) {
+            if only.is_some() && upgrade != id {
+                continue;
+            }
+            let bag = store.bags.get(&upgrade)?;
+            let Some(pump) = bag
+                .upgrades
+                .iter()
+                .enumerate()
+                .filter(|(slot, _)| only.is_none_or(|wanted| wanted == *slot))
+                .find_map(|(_, raw)| Pump::decode(raw.as_deref()?))
+            else {
+                continue;
+            };
+            let requested = pump.requested(balance, tag);
+            let mut delta = 0;
+            for source in
+                inception::ordered(&store, upgrade, &members, inception::upgrades_enabled())
+            {
+                delta += plan(
+                    store.bags.get_mut(&source)?,
+                    requested - delta,
+                    tag.is_none(),
+                );
+                if delta == requested {
+                    break;
+                }
+            }
+            if delta != 0 {
+                return Some((before, store, delta));
+            }
+        }
+        None
     })() else {
         return false;
     };
@@ -322,6 +452,224 @@ pub(super) fn exchange(
         }
         write(world, &store)
     })
+}
+
+// Vanilla Mending repairs two durability per point, including half a point
+// for odd damage. Preserve sub-durability fluid rather than wasting it.
+fn mend_amount(bag: &mut Bag, damage: u32, max_points: u32) -> u32 {
+    let mut remaining = damage.min(max_points * 2);
+    let limit = tank::max_in_out(bag) / (RATIO / 2);
+    let mut repaired = 0;
+    for raw in bag.upgrades.iter_mut().flatten() {
+        let Some(mut tank) = tank::Tank::decode(raw) else {
+            continue;
+        };
+        if tank.fluid.as_deref() != Some(FLUID) {
+            continue;
+        }
+        let count = remaining.min(limit).min(tank.amount / (RATIO / 2));
+        if count == 0 {
+            continue;
+        }
+        if tank.extract(FLUID, count * (RATIO / 2)) != count * (RATIO / 2) {
+            continue;
+        }
+        if let Some(next) = tank.encode(raw) {
+            *raw = next;
+            repaired += count;
+            remaining -= count;
+        }
+        if remaining == 0 {
+            break;
+        }
+    }
+    repaired
+}
+
+fn component(stacks: moddedmc_api::stacks::ItemStacks, raw: &[u8], id: &str) -> Option<Value> {
+    let bytes = stacks.component(raw, id)?;
+    let mut values: HashMap<String, Value> = fastnbt::from_bytes(&bytes).ok()?;
+    values.remove("value")
+}
+
+fn mending_damage(stacks: moddedmc_api::stacks::ItemStacks, raw: &[u8]) -> Option<u32> {
+    // shortcut: needs host enchantment REPAIR_WITH_XP effect/repair-ratio
+    // query for custom enchantments and data-driven changes to vanilla Mending.
+    let Value::Compound(enchantments) = component(stacks, raw, "minecraft:enchantments")? else {
+        return None;
+    };
+    if !matches!(enchantments.get("minecraft:mending"), Some(Value::Int(n)) if *n > 0) {
+        return None;
+    }
+    let Value::Int(damage) = component(stacks, raw, "minecraft:damage")? else {
+        return None;
+    };
+    let Value::Int(max_damage) = component(stacks, raw, "minecraft:max_damage")? else {
+        return None;
+    };
+    (damage > 0 && damage <= max_damage).then_some(damage as u32)
+}
+
+fn repaired_stack(raw: &[u8], damage: u32) -> Stack {
+    let mut fields = stack_fields(raw)?;
+    let Value::Compound(components) = fields
+        .entry("components".into())
+        .or_insert_with(|| Value::Compound(HashMap::new()))
+    else {
+        return None;
+    };
+    components.remove("!minecraft:damage");
+    components.insert(
+        "minecraft:damage".into(),
+        Value::Int(i32::try_from(damage).ok()?),
+    );
+    fastnbt::to_bytes(&fields).ok()
+}
+
+fn mend(
+    world: World<'_>,
+    entity: Entity<'_>,
+    id: u64,
+    tier: u8,
+    placed: Option<&PlacedCarrier>,
+) -> Option<bool> {
+    use std::hash::BuildHasher;
+    let config = CONFIG.get().copied().unwrap_or_default();
+    if !config.mending_on {
+        return None;
+    }
+    let host = HOST.get()?;
+    let key = *super::KEY.get()?;
+    let _lock = STORE_LOCK.try_lock().ok()?;
+    if ACTIVE.lock().ok()?.contains_key(&id) {
+        return None;
+    }
+    let before = host.transfers.read(world, key)??;
+    let mut store = Store::decode(&before)?;
+    if !accessible(world, entity, &store, id, tier, placed) {
+        return None;
+    }
+    let snapshot = host.transfers.snapshot(entity)?;
+    if placed.is_none()
+        && (!unique_carrier(snapshot.slots.iter().cloned(), id, tier)
+            || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id))
+    {
+        return None;
+    }
+    let candidates: Vec<_> = [usize::from(snapshot.selected), 36, 37, 38, 39, 40]
+        .into_iter()
+        .filter_map(|slot| {
+            let raw = snapshot.slots.get(slot)?;
+            Some((slot, mending_damage(host.stacks, raw)?))
+        })
+        .collect();
+    if candidates.is_empty() {
+        return None;
+    }
+    let index =
+        std::collections::hash_map::RandomState::new().hash_one(id) as usize % candidates.len();
+    let (slot, damage) = candidates[index];
+    let members = if placed.is_some() {
+        inception::members(&store, id)
+    } else {
+        inception::held_members(&store, id, &snapshot)
+    };
+    let mut repaired = 0;
+    for upgrade in inception::upgrade_bags(&members) {
+        if !store
+            .bags
+            .get(&upgrade)?
+            .upgrades
+            .iter()
+            .flatten()
+            .filter_map(|raw| Pump::decode(raw))
+            .any(|p| p.mend_items)
+        {
+            continue;
+        }
+        for source in inception::ordered(&store, upgrade, &members, inception::upgrades_enabled()) {
+            let remaining = damage
+                .min(config.max_xp_points_per_mending * 2)
+                .saturating_sub(repaired);
+            if remaining == 0 {
+                break;
+            }
+            repaired += mend_amount(
+                store.bags.get_mut(&source)?,
+                remaining,
+                config.max_xp_points_per_mending,
+            );
+        }
+        if repaired > 0 {
+            break;
+        }
+    }
+    if repaired == 0 {
+        return None;
+    }
+    let mut replacement = snapshot.slots.clone();
+    replacement[slot] = repaired_stack(&replacement[slot], damage - repaired)?;
+    transfers::commit(
+        world,
+        entity,
+        host,
+        key,
+        Some(&before),
+        &store,
+        &snapshot,
+        &replacement,
+        None,
+        None,
+    )
+}
+
+pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8) {
+    exchange(world, entity, id, tier, None, None);
+    mend(world, entity, id, tier, None);
+}
+
+pub(super) fn tick_placed(world: World<'_>) {
+    let Some(host) = HOST.get() else { return };
+    let Some(dimension) = world.dimension_id() else {
+        return;
+    };
+    let Some(store) = read(world) else { return };
+    let candidates: Vec<_> = store
+        .placed
+        .iter()
+        .filter_map(|(&id, p)| {
+            let (_, tier) = single_bag(&p.stack)?;
+            (p.dimension == dimension
+                && store.group_view(id, tier).is_none()
+                && inception::upgrade_bags(&inception::members(&store, id)).any(|member| {
+                    store.bags.get(&member).is_some_and(|bag| {
+                        bag.upgrades
+                            .iter()
+                            .flatten()
+                            .any(|raw| Pump::decode(raw).is_some())
+                    })
+                })
+                && pump::loaded_placement(world, p))
+            .then_some((id, tier, p))
+        })
+        .collect();
+    if candidates.is_empty() {
+        return;
+    }
+    let players = host.entities.players(world);
+    for (id, tier, placement) in candidates {
+        for &player in &players {
+            host.entities.with_entity(world, player, |entity| {
+                if entity
+                    .as_player()
+                    .is_some_and(|p| in_range(p.position(), placement.position))
+                {
+                    exchange_at(world, entity, id, tier, None, None, Some(placement));
+                    mend(world, entity, id, tier, Some(placement));
+                }
+            });
+        }
+    }
 }
 
 #[cfg(test)]
@@ -366,6 +714,7 @@ mod tests {
             fluid: Some("minecraft:water".into()),
             amount: 1000,
             slots: Default::default(),
+            last_transfer: None,
         }
         .encode(&raw);
         assert_eq!(plan(&mut bag, -5, false), 0);
@@ -377,6 +726,9 @@ mod tests {
         let mut pump: Pump = serde_json::from_str(r#"{"direction":"Input","level":10}"#).unwrap();
         assert_eq!(pump.store_levels, 1);
         assert_eq!(pump.take_levels, 1);
+        assert!(pump.mend_items);
+        assert!(pump.edit(MEND));
+        assert!(!pump.mend_items);
         assert!(pump.edit(STORE_COUNT));
         assert!(pump.edit(TAKE_COUNT));
         assert_eq!(
@@ -394,5 +746,74 @@ mod tests {
         assert_eq!(plan(&mut bag, -100, true), -50);
         assert_eq!(plan(&mut bag, -100, false), -100);
         assert_eq!(plan(&mut bag, 100, true), 50);
+    }
+
+    #[test]
+    fn mending_uses_half_point_precision_and_preserves_other_fluids() {
+        let mut bag = Bag::new(2);
+        let raw = marker(tank::ID).unwrap();
+        let mut water = tank::Tank::default();
+        water.insert("minecraft:water", 1000, 12000);
+        bag.upgrades[0] = water.encode(&raw);
+        let mut xp = tank::Tank::default();
+        xp.insert(FLUID, 119, 12000);
+        bag.upgrades[1] = xp.encode(&raw);
+        assert_eq!(mend_amount(&mut bag, 40, 5), 10);
+        assert_eq!(mend_amount(&mut bag, 1, 5), 1);
+        assert_eq!(mend_amount(&mut bag, 1, 5), 0);
+        let amount = |slot: usize| {
+            tank::Tank::decode(bag.upgrades[slot].as_deref().unwrap())
+                .unwrap()
+                .amount
+        };
+        assert_eq!(amount(0), 1000);
+        assert_eq!(amount(1), 9);
+    }
+
+    #[test]
+    fn repair_changes_only_damage_and_preserves_components() {
+        let raw = fastnbt::to_bytes(&HashMap::from([
+            ("id", Value::String("minecraft:diamond_pickaxe".into())),
+            ("count", Value::Int(1)),
+            (
+                "components",
+                Value::Compound(HashMap::from([
+                    ("minecraft:damage".into(), Value::Int(3)),
+                    (
+                        "minecraft:enchantments".into(),
+                        Value::Compound(HashMap::from([
+                            ("minecraft:mending".into(), Value::Int(1)),
+                            ("minecraft:efficiency".into(), Value::Int(5)),
+                        ])),
+                    ),
+                ])),
+            ),
+        ]))
+        .unwrap();
+        let after = repaired_stack(&raw, 0).unwrap();
+        let mut expected = stack_fields(&raw).unwrap();
+        let Value::Compound(components) = expected.get_mut("components").unwrap() else {
+            panic!("missing components");
+        };
+        components.insert("minecraft:damage".into(), Value::Int(0));
+        assert_eq!(stack_fields(&after), Some(expected));
+    }
+
+    #[test]
+    fn nearby_players_use_inflated_block_box_and_take_all_stops_at_release_limit() {
+        let pos = |x, y, z| moddedmc_api::Position {
+            x,
+            y,
+            z,
+            ..Default::default()
+        };
+        assert!(in_range(pos(-3., 3.999, 3.999), [0, 0, 0]));
+        assert!(!in_range(pos(-3.01, 0., 0.), [0, 0, 0]));
+        assert!(!in_range(pos(0., 4., 0.), [0, 0, 0]));
+        assert_eq!(
+            Pump::default().requested(points(10_000) - 1, Some(TAKE_ALL)),
+            1
+        );
+        assert_eq!(Pump::default().requested(points(10_000), Some(TAKE_ALL)), 0);
     }
 }

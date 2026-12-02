@@ -9,6 +9,126 @@ use moddedmc_api::{
 
 const EGGS: &[(&str, &str, &str, &str)] = &[
     (
+        "alexsmobs:spawn_egg_cachalot_whale",
+        super::cachalot_whale::KIND,
+        "Cachalot Whale Spawn Egg",
+        "minecraft:item/dolphin_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_enderiophage",
+        super::enderiophage::KIND,
+        "Enderiophage Spawn Egg",
+        "minecraft:item/endermite_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_tiger",
+        super::tiger::KIND,
+        "Tiger Spawn Egg",
+        "minecraft:item/cat_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_bald_eagle",
+        super::bald_eagle::KIND,
+        "Bald Eagle Spawn Egg",
+        "minecraft:item/parrot_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_frilled_shark",
+        super::frilled_shark::KIND,
+        "Frilled Shark Spawn Egg",
+        "minecraft:item/cod_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_void_worm",
+        super::void_worm::KIND,
+        "Void Worm Spawn Egg",
+        "minecraft:item/phantom_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_tasmanian_devil",
+        super::tasmanian_devil::KIND,
+        "Tasmanian Devil Spawn Egg",
+        "minecraft:item/wolf_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_dropbear",
+        super::dropbear::KIND,
+        "Dropbear Spawn Egg",
+        "minecraft:item/husk_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_platypus",
+        super::platypus::KIND,
+        "Platypus Spawn Egg",
+        "minecraft:item/axolotl_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_stradpole",
+        super::stradpole::KIND,
+        "Stradpole Spawn Egg",
+        "minecraft:item/cod_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_straddler",
+        super::straddler::KIND,
+        "Straddler Spawn Egg",
+        "minecraft:item/strider_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_warped_mosco",
+        super::warped_mosco::KIND,
+        "Warped Mosco Spawn Egg",
+        "minecraft:item/husk_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_guster",
+        super::guster::KIND,
+        "Guster Spawn Egg",
+        "minecraft:item/husk_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_mantis_shrimp",
+        super::mantis_shrimp::KIND,
+        "Mantis Shrimp Spawn Egg",
+        "minecraft:item/axolotl_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_mungus",
+        super::mungus::KIND,
+        "Mungus Spawn Egg",
+        "minecraft:item/mooshroom_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_alligator_snapping_turtle",
+        super::alligator_snapping_turtle::KIND,
+        "Alligator Snapping Turtle Spawn Egg",
+        "minecraft:item/turtle_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_snow_leopard",
+        super::snow_leopard::KIND,
+        "Snow Leopard Spawn Egg",
+        "minecraft:item/cat_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_shoebill",
+        super::shoebill::KIND,
+        "Shoebill Spawn Egg",
+        "minecraft:item/chicken_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_soul_vulture",
+        super::soul_vulture::KIND,
+        "Soul Vulture Spawn Egg",
+        "minecraft:item/phantom_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_spectre",
+        super::spectre::KIND,
+        "Spectre Spawn Egg",
+        "minecraft:item/phantom_spawn_egg",
+    ),
+    (
         "alexsmobs:spawn_egg_elephant",
         "alexsmobs:elephant",
         "Elephant Spawn Egg",
@@ -196,7 +316,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let items = items::require().map_err(missing)?;
     let native = mobs::require_spawn_eggs().map_err(missing)?;
     for &(id, kind, display_name, model) in EGGS {
-        let carrier = if super::pack2::owns(kind) {
+        let carrier = if super::pack2::owns(kind)
+            || matches!(
+                kind,
+                super::snow_leopard::KIND | super::soul_vulture::KIND | super::tiger::KIND
+            ) {
             model
                 .strip_prefix("minecraft:item/")
                 .map(|path| format!("minecraft:{path}"))
@@ -213,7 +337,12 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 model,
             },
         )?;
-        if super::pack2::owns(kind) {
+        if super::pack2::owns(kind)
+            || matches!(
+                kind,
+                super::snow_leopard::KIND | super::soul_vulture::KIND | super::tiger::KIND
+            )
+        {
             native.bind(reg, id, kind)?;
         }
     }
@@ -223,10 +352,24 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
+    if context.item == super::platypus::BUCKET {
+        return super::platypus::empty_bucket(context);
+    }
+    if context.item == super::stradpole::BUCKET {
+        return super::stradpole::empty_bucket(context);
+    }
+    if context.item == super::straddleboard::ITEM {
+        return super::straddleboard::use_on_block(context);
+    }
     let Some(&(_, kind, _, _)) = EGGS.iter().find(|egg| egg.0 == context.item) else {
         return UseResult::Pass;
     };
-    if super::pack2::owns(kind) {
+    if super::pack2::owns(kind)
+        || matches!(
+            kind,
+            super::snow_leopard::KIND | super::soul_vulture::KIND | super::tiger::KIND
+        )
+    {
         return UseResult::Pass;
     }
     if context.stack.count() == 0 {

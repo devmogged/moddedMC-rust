@@ -53,6 +53,11 @@ pub(super) struct Filter {
     pub void_mode: VoidMode,
     #[serde(default, skip_serializing_if = "is_false")]
     pub void_in_gui: bool,
+    #[serde(
+        default,
+        skip_serializing_if = "super::player_upgrades::Feeding::is_default"
+    )]
+    pub feeding: super::player_upgrades::Feeding,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -69,6 +74,7 @@ pub(super) enum Kind {
     Deposit,
     Compacting,
     Void,
+    Feeding,
 }
 
 pub(super) fn kind(raw: &[u8]) -> Option<(Kind, bool, usize)> {
@@ -84,6 +90,7 @@ pub(super) fn kind(raw: &[u8]) -> Option<(Kind, bool, usize)> {
         "deposit_upgrade" => Kind::Deposit,
         "compacting_upgrade" => Kind::Compacting,
         "void_upgrade" => Kind::Void,
+        "feeding_upgrade" => Kind::Feeding,
         _ => return None,
     };
     let slots = match (kind, advanced) {
@@ -106,6 +113,31 @@ pub(super) fn ghost(raw: &[u8]) -> Option<Vec<u8>> {
 }
 
 impl Filter {
+    pub fn cooking(slots: usize) -> Self {
+        Self {
+            enabled: true,
+            allow: true,
+            storage: false,
+            primary: Primary::Item,
+            durability: false,
+            components: false,
+            any_tag: true,
+            tags: Vec::new(),
+            direction: Direction::Both,
+            templates: vec![None; slots],
+            targets: vec![0; slots],
+            block_pick: false,
+            compact_non_reversible: false,
+            compact_in_gui: false,
+            void_mode: VoidMode::Always,
+            void_in_gui: false,
+            feeding: Default::default(),
+        }
+    }
+    pub fn has_saved_settings(raw: &[u8]) -> bool {
+        custom_data(raw).is_some_and(|data| data.contains_key(KEY))
+    }
+
     pub fn read(raw: &[u8]) -> Option<Self> {
         let (kind, advanced, slots) = kind(raw)?;
         let mut settings = match custom_data(raw).and_then(|mut data| data.remove(KEY)) {
@@ -131,6 +163,7 @@ impl Filter {
                 compact_in_gui: false,
                 void_mode: VoidMode::Always,
                 void_in_gui: false,
+                feeding: Default::default(),
             },
         };
         if settings.templates.len() > slots
@@ -155,7 +188,7 @@ impl Filter {
             settings.targets.fill(0);
             settings.block_pick = false;
         }
-        if matches!(kind, Kind::Compacting | Kind::Void) {
+        if matches!(kind, Kind::Compacting | Kind::Void | Kind::Feeding) {
             settings.storage = false;
         }
         Some(settings)

@@ -2,7 +2,7 @@
 //! performed by the durable transfer coordinator, never by these selectors.
 use moddedmc_api::stacks::{FoodInfo, PotionEffect, ToolInfo};
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum HungerLevel {
     Any,
     #[default]
@@ -10,7 +10,8 @@ pub enum HungerLevel {
     Full,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Feeding {
     pub level: HungerLevel,
     pub immediate_when_hurt: bool,
@@ -26,6 +27,10 @@ impl Default for Feeding {
 }
 
 impl Feeding {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
     /// The release tests missing food points, not saturation or the always-edible flag.
     /// Ominous bottle is excluded from the ordinary threshold but the hurt override
     /// is evaluated separately, exactly as FeedingUpgradeWrapper does.

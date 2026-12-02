@@ -22,8 +22,16 @@ enum Kind {
 impl Kind {
     fn rig(self, subsiding: bool) -> (&'static str, &'static str, f32) {
         match (self, subsiding) {
-            (Self::Magma(_), false) => (vfx::MAGMA, "animation.ignivorus_magma_pillar.emerge", 1.0),
-            (Self::Magma(_), true) => (vfx::MAGMA, "animation.ignivorus_magma_pillar.subside", 1.0),
+            (Self::Magma(stage), false) => (
+                vfx::MAGMA,
+                "animation.ignivorus_magma_pillar.emerge",
+                1.0 + stage as f32 * 0.2,
+            ),
+            (Self::Magma(stage), true) => (
+                vfx::MAGMA,
+                "animation.ignivorus_magma_pillar.subside",
+                1.0 + stage as f32 * 0.2,
+            ),
             (Self::Amethyst, false) => (vfx::AMETHYST, "animation.amethyst_pillar_emerge", 2.0),
             (Self::Amethyst, true) => (vfx::AMETHYST, "animation.amethyst_pillar_subside", 2.0),
         }
@@ -33,6 +41,14 @@ impl Kind {
         match self {
             Self::Magma(_) => (5, 34, 9),
             Self::Amethyst => (4, 26, 10),
+        }
+    }
+
+    fn dimensions(self) -> (f32, f32) {
+        let scale = self.rig(false).2;
+        match self {
+            Self::Magma(_) => (5.5 * scale, 5.5 * scale),
+            Self::Amethyst => (2.0 * scale, 4.0 * scale),
         }
     }
 
@@ -91,13 +107,7 @@ fn spawn(
     if matches!(kind, Kind::Magma(_)) {
         magma_sound(world, position, false, player_owned);
     }
-    let (width, height) = match kind {
-        Kind::Magma(stage) => {
-            let scale = 1.0 + stage as f32 * 0.2;
-            (5.5 * scale, 5.5 * scale)
-        }
-        Kind::Amethyst => (2.0, 4.0),
-    };
+    let (width, height) = kind.dimensions();
     effect_actors::spawn(
         world,
         position,
@@ -159,6 +169,7 @@ pub fn amethyst(
     position: [f64; 3],
     direction: [f64; 3],
     damage: f32,
+    knockback: f64,
 ) {
     spawn(
         world,
@@ -167,7 +178,7 @@ pub fn amethyst(
         yaw(direction),
         Kind::Amethyst,
         damage,
-        0.9,
+        knockback,
     );
 }
 
@@ -248,7 +259,17 @@ fn push(kind: Kind, origin: [f64; 3], target: [f64; 3], strength: f64) -> [f64; 
     [x * strength, kind.lift(), z * strength]
 }
 
-fn eligible(world: World<'_>, owner: Option<i32>, player_owned: bool, target: Entity<'_>) -> bool {
+fn amethyst_particle([x, y, z]: [f64; 3], [rx, ry, rz]: [f64; 3]) -> [f64; 3] {
+    [x + (rx - 0.5) * 0.65, y + ry * 3.0, z + (rz - 0.5) * 0.65]
+}
+
+fn eligible(
+    world: World<'_>,
+    kind: Kind,
+    owner: Option<i32>,
+    player_owned: bool,
+    target: Entity<'_>,
+) -> bool {
     let (Some(mobs), Some(view)) = (MOBS.get(), target.view()) else {
         return false;
     };
@@ -256,7 +277,6 @@ fn eligible(world: World<'_>, owner: Option<i32>, player_owned: bool, target: En
         || target.flags() & ENTITY_ALIVE == 0
         || target.is_attackable() != Some(true)
         || mobs.game_mode(target) == Some(3)
-        || (!player_owned && mobs.game_mode(target) == Some(1))
         || owner == Some(target.id())
     {
         return false;
@@ -288,6 +308,7 @@ fn eligible(world: World<'_>, owner: Option<i32>, player_owned: bool, target: En
         .and_then(|entities| {
             entities.with_entity(world, owner, |dragon| {
                 !crate::allies::is_ally(world, dragon, target)
+                    && (!matches!(kind, Kind::Amethyst) || !mobs.allied(dragon, target))
             })
         })
         .unwrap_or(true)
@@ -306,7 +327,9 @@ impl Pillar {
                 let Some(uuid) = mobs.uuid(target) else {
                     return;
                 };
-                if self.hits.contains(&uuid) || !eligible(world, owner, self.player_owned, target) {
+                if self.hits.contains(&uuid)
+                    || !eligible(world, self.kind, owner, self.player_owned, target)
+                {
                     return;
                 }
                 self.hits.insert(uuid);
@@ -345,7 +368,14 @@ impl Pillar {
 }
 
 impl Pillar {
-    /// The loaded carrier ticks independently of its owner; age and hits are saved.
+    fn reset_loaded_hits(&mut self) {
+        // Java saves the pillar's age and owner, but not its transient hit set.
+        if matches!(self.kind, Kind::Amethyst) {
+            self.hits.clear();
+        }
+    }
+
+    /// The loaded carrier ticks independently of its owner.
     pub(crate) fn event(&mut self, event: &Event<'_>) -> bool {
         let world = event.world;
         let uuid = event.actor.uuid;
@@ -361,6 +391,9 @@ impl Pillar {
         }
         if event.phase == Phase::Used {
             return false;
+        }
+        if event.phase == Phase::Loaded {
+            self.reset_loaded_hits();
         }
         let (warmup, lifetime, subside) = self.kind.timing();
         let age = self.age;
@@ -399,28 +432,37 @@ impl Pillar {
             let (model, clip, _) = self.kind.rig(true);
             vfx::pillar_clip(world, id, model, clip);
         }
-        // Supplement the model with the release's sparse amethyst particles
-        // and an approximation of the magma impact emitter.
+        // The magma impact sprites are emitted on the first active tick.
+        if age == 1
+            && let Kind::Magma(stage) = self.kind
+        {
+            vfx::magma_pillar_impact(world, self.position, 1.0 + stage as f32 * 0.2);
+        }
+        // Supplement the model with the release's sparse amethyst particles.
         if let Some(effects) = EFFECTS.get() {
             let [x, y, z] = self.position;
             if age == 1 && matches!(self.kind, Kind::Magma(_)) {
                 effects.particles(
                     world,
                     "minecraft:lava",
-                    [x, y + 0.02, z],
+                    [x, y + 0.75, z],
                     [0.35, 0.22, 0.35],
                     0.0,
                     64,
                 );
             }
             if matches!(self.kind, Kind::Amethyst) && crate::ai::random(100) < 35 {
+                let position = amethyst_particle(
+                    self.position,
+                    std::array::from_fn(|_| crate::ai::random(1 << 24) as f64 / (1 << 24) as f64),
+                );
                 effects.particles(
                     world,
                     "minecraft:end_rod",
-                    [x, y + 1.5, z],
-                    [0.325, 1.5, 0.325],
-                    0.02,
-                    1,
+                    position,
+                    [0.0, 0.02, 0.0],
+                    1.0,
+                    0,
                 );
             }
         }
@@ -453,9 +495,45 @@ mod tests {
             "animation.ignivorus_magma_pillar.subside"
         );
         assert_eq!(Kind::Amethyst.rig(false).2, 2.0);
+        assert_eq!(Kind::Amethyst.dimensions(), (4.0, 8.0));
+        assert_eq!(Kind::Magma(2).rig(false).2, 1.4);
+        assert_eq!(Kind::Magma(2).rig(true).2, 1.4);
         assert_eq!(
             Kind::Amethyst.rig(true).1,
             "animation.amethyst_pillar_subside"
+        );
+    }
+
+    #[test]
+    fn amethyst_reload_forgets_hits_but_keeps_age() {
+        let mut pillar = Pillar {
+            kind: Kind::Amethyst,
+            position: [0.0; 3],
+            owner: [1; 16],
+            player_owned: false,
+            age: 12,
+            yaw: 0.0,
+            damage: 10.0,
+            knockback: 0.9,
+            hits: HashSet::from([[2; 16]]),
+        };
+        pillar.reset_loaded_hits();
+        assert!(pillar.hits.is_empty());
+        assert_eq!(pillar.age, 12);
+        assert_eq!(pillar.owner, [1; 16]);
+        pillar.kind = Kind::Magma(0);
+        pillar.hits.insert([2; 16]);
+        pillar.reset_loaded_hits();
+        assert!(pillar.hits.contains(&[2; 16]));
+    }
+
+    #[test]
+    fn amethyst_particle_starts_inside_released_uniform_bounds() {
+        assert_eq!(amethyst_particle([0.0; 3], [0.0; 3]), [-0.325, 0.0, -0.325]);
+        assert_eq!(amethyst_particle([0.0; 3], [1.0; 3]), [0.325, 3.0, 0.325]);
+        assert_eq!(
+            amethyst_particle([1.0, 2.0, 3.0], [0.5; 3]),
+            [1.0, 3.5, 3.0]
         );
     }
 

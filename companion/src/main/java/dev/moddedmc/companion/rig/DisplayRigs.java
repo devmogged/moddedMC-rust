@@ -301,6 +301,7 @@ public final class DisplayRigs {
             // Never replay world sounds when a screen renders a separate preview.
             if (preview || hidden || key == null || !renderer.definition.animations().getNamespace().equals("saintsdragons")) return;
             if (!key.endsWith("_step") && !key.endsWith("_flap")) return;
+            if (key.equals("volitans_step") || key.equals("ignivorus_step")) return;
             var client = Minecraft.getInstance();
             var display = owner.get();
             if (display == null || client.level == null || client.isPaused() || display.isRemoved()) return;
@@ -312,8 +313,14 @@ public final class DisplayRigs {
             float variation = (entity.getRandom().nextFloat() - 0.5f) * 0.1f;
             switch (key) {
                 case "cindervane_flap" -> { volume = 1.1f; pitch = 0.98f + variation; }
-                case "ignivorus_flap" -> { volume = 1.2f; pitch = 0.95f + variation; }
-                case "volitans_flap" -> pitch = 0.96f + variation;
+                case "ignivorus_flap" -> {
+                    volume = renderer.definition.animations().getPath().contains("baby_ignivorus") ? 0.7f : 1.2f;
+                    pitch = 0.95f + variation;
+                }
+                case "volitans_flap" -> {
+                    volume = renderer.definition.animations().getPath().contains("baby_volitans") ? 0.7f : 1f;
+                    pitch = 0.96f + variation;
+                }
                 case "raevyx_flap" -> {
                     float speed = (float) entity.getDeltaMovement().horizontalDistance();
                     volume = Math.max(0.6f, 0.9f + speed * 0.2f);

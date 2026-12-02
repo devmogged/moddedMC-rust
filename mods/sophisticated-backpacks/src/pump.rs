@@ -11,6 +11,284 @@ const HAND: u64 = 411;
 const WORLD: u64 = 412;
 const HANDLERS: u64 = 413;
 const FILTER: u64 = 414;
+const HANDLER_COOLDOWN: u64 = 20;
+const IDLE_COOLDOWN: u64 = 40;
+type Cooldowns = HashMap<(usize, u64, usize), u64>;
+static NEXT: LazyLock<Mutex<Cooldowns>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct Config {
+    max_input_output: u32,
+    stack_multiplier_ratio: f64,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            max_input_output: 20,
+            stack_multiplier_ratio: 1.0,
+        }
+    }
+}
+
+static CONFIG: OnceLock<Config> = OnceLock::new();
+
+pub(super) fn configure() {
+    CONFIG.get_or_init(|| {
+        let path = moddedmc_api::data_dir().join("pump.json");
+        match std::fs::read(path) {
+            Ok(bytes) => serde_json::from_slice::<Config>(&bytes)
+                .ok()
+                .filter(|c| {
+                    (1..=1000).contains(&c.max_input_output)
+                        && (0.0..=5.0).contains(&c.stack_multiplier_ratio)
+                })
+                .unwrap_or_else(|| {
+                    moddedmc_api::warn("Backpacks: invalid pump.json; using release defaults");
+                    Config::default()
+                }),
+            Err(_) => Config::default(),
+        }
+    });
+}
+
+fn max_transfer(bag: &Bag, config: Config) -> u32 {
+    let columns = if bag.items.len() <= 81 { 9 } else { 12 };
+    let rows = bag.items.len().div_ceil(columns);
+    let multiplier = f64::from(stack_effects::base_limit(&bag.upgrades)) / 64.0;
+    let adjusted = 1.0 + (config.stack_multiplier_ratio * (multiplier - 1.0)).trunc();
+    (f64::from(config.max_input_output) * rows as f64 * adjusted)
+        .clamp(f64::from(tank::BUCKET), f64::from(i32::MAX)) as u32
+}
+
+// Both tank records are encoded before either is changed. The caller commits
+// the entire archive at once, including the carried player's inventory guard.
+fn transfer(source: &mut Bag, target: &mut Bag, max: u32) -> bool {
+    let cap = tank::capacity(target, &target.upgrades);
+    let max = max
+        .min(tank::max_in_out(source))
+        .min(tank::max_in_out(target));
+    for from in &mut source.upgrades {
+        let Some(raw) = from.as_deref() else { continue };
+        let Some(mut supply) = tank::Tank::decode(raw) else {
+            continue;
+        };
+        let Some(fluid) = supply.fluid.clone() else {
+            continue;
+        };
+        for to in &mut target.upgrades {
+            let Some(target_raw) = to.as_deref() else {
+                continue;
+            };
+            let Some(mut demand) = tank::Tank::decode(target_raw) else {
+                continue;
+            };
+            let moved = demand.insert(&fluid, supply.amount.min(max), cap);
+            if moved == 0 || supply.extract(&fluid, moved) != moved {
+                continue;
+            }
+            let (Some(a), Some(b)) = (supply.encode(raw), demand.encode(target_raw)) else {
+                return false;
+            };
+            *from = Some(a);
+            *to = Some(b);
+            return true;
+        }
+    }
+    false
+}
+
+const DIRECTIONS: [[i32; 3]; 6] = [
+    [0, -1, 0],
+    [0, 1, 0],
+    [0, 0, -1],
+    [0, 0, 1],
+    [-1, 0, 0],
+    [1, 0, 0],
+];
+
+pub(super) fn loaded_placement(world: World<'_>, placement: &PlacedCarrier) -> bool {
+    let [x, y, z] = placement.position;
+    let mut state = [content::UNLOADED_STATE];
+    world.read(&[moddedmc_api::Pos { x, y, z }], &mut state)
+        && state[0] != content::UNLOADED_STATE
+        && content::require().ok().and_then(|c| c.block_item(state[0])) == item_id(&placement.stack)
+}
+
+fn basic_pumps(bag: &Bag) -> Vec<(usize, Pump)> {
+    bag.upgrades
+        .iter()
+        .enumerate()
+        .filter_map(|(slot, raw)| {
+            let raw = raw.as_deref()?;
+            if single_item_id(raw).as_deref() != Some(BASIC) {
+                return None;
+            }
+            Pump::decode(raw).map(|pump| (slot, pump))
+        })
+        .collect()
+}
+
+fn adjacent_transfer(
+    dimension: &str,
+    store: &mut Store,
+    (root, id): (u64, u64),
+    members: &[u64],
+    pos: [i32; 3],
+    pump: &Pump,
+    eligible: impl Fn(u64, &PlacedCarrier) -> bool,
+) -> bool {
+    if !pump.handlers {
+        return false;
+    }
+    let Some(bag) = store.bags.get(&id) else {
+        return false;
+    };
+    let max = max_transfer(bag, CONFIG.get().copied().unwrap_or_default());
+    let local = inception::ordered(store, id, members, inception::upgrades_enabled());
+    // shortcut: needs host sided fluid-handler enumeration and transactional
+    // transfer for tanks/pipes owned by other mods. Backpacks share one archive.
+    // shortcut: needs host player block-interaction permission query.
+    for [dx, dy, dz] in DIRECTIONS {
+        let target_pos = [
+            pos[0].saturating_add(dx),
+            pos[1].saturating_add(dy),
+            pos[2].saturating_add(dz),
+        ];
+        let Some((&other, placement)) = store.placed.iter().find(|(other, p)| {
+            **other != root && p.dimension == dimension && p.position == target_pos
+        }) else {
+            continue;
+        };
+        let Some((_, tier)) = single_bag(&placement.stack) else {
+            continue;
+        };
+        if store.group_view(other, tier).is_some() || !eligible(other, placement) {
+            continue;
+        }
+        let remote_members = inception::members(store, other);
+        let remote =
+            inception::ordered(store, other, &remote_members, inception::upgrades_enabled());
+        let (sources, targets) = if pump.input {
+            (&remote, &local)
+        } else {
+            (&local, &remote)
+        };
+        for &from in sources {
+            for &to in targets {
+                if from == to {
+                    continue;
+                }
+                let Some(mut supply) = store.bags.get(&from).cloned() else {
+                    continue;
+                };
+                let Some(demand) = store.bags.get_mut(&to) else {
+                    continue;
+                };
+                if transfer(&mut supply, demand, max) {
+                    store.bags.insert(from, supply);
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+fn basic_tick(
+    world: World<'_>,
+    store: &mut Store,
+    (root, id): (u64, u64),
+    members: &[u64],
+    pos: [i32; 3],
+    now: u64,
+    mut commit: impl FnMut(&Store) -> bool,
+) -> bool {
+    let Some(bag) = store.bags.get(&id) else {
+        return false;
+    };
+    let Some(dimension) = world.dimension_id() else {
+        return false;
+    };
+    let pumps = basic_pumps(bag);
+    let Ok(mut next) = NEXT.lock() else {
+        return false;
+    };
+    next.retain(|(w, _, _), due| *w != world.id() || *due > now);
+    let mut changed = false;
+    for (slot, pump) in pumps {
+        let key = (world.id(), id, slot);
+        if next.contains_key(&key) {
+            continue;
+        }
+        let mut candidate = store.clone();
+        let moved = adjacent_transfer(
+            dimension,
+            &mut candidate,
+            (root, id),
+            members,
+            pos,
+            &pump,
+            |other, placement| {
+                ACTIVE.lock().is_ok_and(|views| !views.contains_key(&other))
+                    && loaded_placement(world, placement)
+            },
+        );
+        let committed = moved && commit(&candidate);
+        if committed {
+            *store = candidate;
+            changed = true;
+        }
+        next.insert(
+            key,
+            now.saturating_add(if committed {
+                HANDLER_COOLDOWN
+            } else {
+                IDLE_COOLDOWN
+            }),
+        );
+    }
+    changed
+}
+
+pub(super) fn tick_placed(world: World<'_>, now: u64) {
+    let Some(dimension) = world.dimension_id() else {
+        return;
+    };
+    let Ok(_lock) = STORE_LOCK.try_lock() else {
+        return;
+    };
+    let Some(mut store) = read(world) else { return };
+    let candidates: Vec<_> = store
+        .placed
+        .iter()
+        .filter_map(|(&id, p)| {
+            let (_, tier) = single_bag(&p.stack)?;
+            (p.dimension == dimension
+                && store.group_view(id, tier).is_none()
+                && loaded_placement(world, p))
+            .then_some((id, p.position))
+        })
+        .collect();
+    for (id, pos) in candidates {
+        if ACTIVE.lock().map_or(true, |views| views.contains_key(&id)) {
+            continue;
+        }
+        let members = inception::members(&store, id);
+        for upgrade in inception::upgrade_bags(&members) {
+            basic_tick(
+                world,
+                &mut store,
+                (id, upgrade),
+                &members,
+                pos,
+                now,
+                |candidate| write(world, candidate),
+            );
+        }
+    }
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub(super) struct Pump {
@@ -35,7 +313,7 @@ impl Pump {
             ADVANCED => true,
             _ => return None,
         };
-        let state = match tank::field(raw, FIELD)? {
+        let mut state = match tank::field(raw, FIELD)? {
             None => Self {
                 input: true,
                 hand: advanced,
@@ -49,8 +327,18 @@ impl Pump {
             }
             _ => return None,
         };
-        (state.filters.iter().flatten().all(|id| !id.is_empty())
-            && (advanced || (!state.hand && !state.world)))
+        if !advanced {
+            // The release's basic tab only exposes direction.
+            state.hand = false;
+            state.world = false;
+            state.handlers = true;
+            state.filters = Default::default();
+        }
+        state
+            .filters
+            .iter()
+            .flatten()
+            .all(|id| !id.is_empty())
             .then_some(state)
     }
     pub fn encode(&self, raw: &[u8]) -> Stack {
@@ -68,21 +356,19 @@ impl Pump {
             || self.filters.iter().flatten().any(|id| id == fluid)
     }
     pub fn controls(&self, advanced: bool) -> Vec<(u8, u64, &'static str, String)> {
-        let mut controls = vec![
-            (
-                10,
-                DIRECTION,
-                "minecraft:comparator",
-                format!("Direction: {}", if self.input { "Input" } else { "Output" }),
-            ),
-            (
+        let mut controls = vec![(
+            10,
+            DIRECTION,
+            "minecraft:comparator",
+            format!("Direction: {}", if self.input { "Input" } else { "Output" }),
+        )];
+        if advanced {
+            controls.push((
                 16,
                 HANDLERS,
                 "minecraft:hopper",
                 format!("Adjacent handlers: {}", self.handlers),
-            ),
-        ];
-        if advanced {
+            ));
             controls.push((
                 12,
                 HAND,
@@ -95,6 +381,8 @@ impl Pump {
                 "minecraft:water_bucket",
                 format!("World interaction: {}", self.world),
             ));
+        } else {
+            return controls;
         }
         for (i, fluid) in self.filters.iter().enumerate() {
             let icon = match fluid.as_deref() {
@@ -121,8 +409,8 @@ impl Pump {
             DIRECTION => self.input = !self.input,
             HAND if advanced => self.hand = !self.hand,
             WORLD if advanced => self.world = !self.world,
-            HANDLERS => self.handlers = !self.handlers,
-            n if (FILTER..FILTER + 4).contains(&n) => {
+            HANDLERS if advanced => self.handlers = !self.handlers,
+            n if advanced && (FILTER..FILTER + 4).contains(&n) => {
                 let Some(cursor) = cursor else { return false };
                 self.filters[(n - FILTER) as usize] = if cursor.is_empty() {
                     None
@@ -196,7 +484,13 @@ fn hand_exchange(bag: &mut Bag, pump: &Pump, raw: &[u8]) -> Stack {
     None
 }
 
-pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8) -> Option<bool> {
+pub(super) fn tick(
+    world: World<'_>,
+    entity: Entity<'_>,
+    id: u64,
+    tier: u8,
+    now: u64,
+) -> Option<bool> {
     let host = HOST.get()?;
     let key = *super::KEY.get()?;
     if !closed_root(host, entity, id)? {
@@ -211,49 +505,276 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8) -> O
     if store.root_lockout(id, tier).is_some() || store.group_view(id, tier).is_some() {
         return None;
     }
-    let bag = store.bags.get_mut(&id)?;
-    let pumps: Vec<_> = bag
-        .upgrades
-        .iter()
-        .flatten()
-        .filter_map(|raw| Pump::decode(raw))
-        .filter(|pump| pump.hand)
-        .collect();
-    if pumps.is_empty() {
-        return Some(false);
-    }
     let snapshot = host.transfers.snapshot(entity)?;
     if !unique_carrier(snapshot.slots.iter().cloned(), id, tier)
         || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
     {
         return None;
     }
-    for pump in pumps {
-        for slot in [usize::from(snapshot.selected), 40] {
-            if let Some(next) = hand_exchange(bag, &pump, &snapshot.slots[slot]) {
-                let mut replacement = snapshot.slots.clone();
-                replacement[slot] = next;
-                return transfers::commit(
+    let p = entity.as_player()?.position();
+    let pos = [p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32];
+    let mut expected = before.clone();
+    let members = inception::held_members(&store, id, &snapshot);
+    let mut moved = false;
+    for upgrade in inception::upgrade_bags(&members) {
+        moved |= basic_tick(
+            world,
+            &mut store,
+            (id, upgrade),
+            &members,
+            pos,
+            now,
+            |candidate| {
+                if transfers::commit(
                     world,
                     entity,
                     host,
                     key,
-                    Some(&before),
-                    &store,
+                    Some(&expected),
+                    candidate,
                     &snapshot,
-                    &replacement,
+                    &snapshot.slots,
                     None,
                     None,
-                );
+                ) != Some(true)
+                {
+                    return false;
+                }
+                let Ok(bytes) = serde_json::to_vec(candidate) else {
+                    return false;
+                };
+                expected = bytes;
+                true
+            },
+        );
+    }
+    for upgrade in inception::upgrade_bags(&members) {
+        let pumps: Vec<_> = store
+            .bags
+            .get(&upgrade)?
+            .upgrades
+            .iter()
+            .flatten()
+            .filter_map(|raw| Pump::decode(raw))
+            .filter(|pump| pump.hand)
+            .collect();
+        let routes = inception::ordered(&store, upgrade, &members, inception::upgrades_enabled());
+        for pump in pumps {
+            for slot in [usize::from(snapshot.selected), 40] {
+                if let Some(next) = routes.iter().find_map(|source| {
+                    hand_exchange(store.bags.get_mut(source)?, &pump, &snapshot.slots[slot])
+                }) {
+                    let mut replacement = snapshot.slots.clone();
+                    replacement[slot] = next;
+                    return transfers::commit(
+                        world,
+                        entity,
+                        host,
+                        key,
+                        Some(&expected),
+                        &store,
+                        &snapshot,
+                        &replacement,
+                        None,
+                        None,
+                    );
+                }
             }
         }
     }
-    Some(false)
+    Some(moved)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn basic_pump_uses_only_adjacent_loaded_handlers_in_direction_order() {
+        let mut store = Store::default();
+        for (id, position) in [
+            (1, [0, 0, 0]),
+            (2, [0, -1, 0]),
+            (3, [0, 1, 0]),
+            (4, [2, 0, 0]),
+        ] {
+            let mut bag = Bag::new(2);
+            let raw = marker(tank::ID).unwrap();
+            let mut tank = tank::Tank::default();
+            if id != 1 {
+                tank.insert("minecraft:water", 2000, 24000);
+            }
+            bag.upgrades[0] = tank.encode(&raw);
+            store.bags.insert(id, bag);
+            if id != 1 {
+                let stack =
+                    with_new_identity(&marker("sophisticatedbackpacks:iron_backpack").unwrap(), id)
+                        .unwrap();
+                store.placed.insert(
+                    id,
+                    PlacedCarrier {
+                        dimension: "minecraft:overworld".into(),
+                        position,
+                        facing: HorizontalFacing::North,
+                        waterlogged: false,
+                        stack,
+                    },
+                );
+            }
+        }
+        let raw = marker(BASIC).unwrap();
+        let mut pump = Pump::decode(&raw).unwrap();
+        assert_eq!(pump.controls(false).len(), 1);
+        assert!(!pump.edit(&raw, WORLD, None));
+        assert!(!pump.edit(&raw, HANDLERS, None));
+        assert!(adjacent_transfer(
+            "minecraft:overworld",
+            &mut store,
+            (1, 1),
+            &[1],
+            [0, 0, 0],
+            &pump,
+            |id, _| id != 2
+        ));
+        let amount = |store: &Store, id| {
+            tank::Tank::decode(store.bags[&id].upgrades[0].as_deref().unwrap())
+                .unwrap()
+                .amount
+        };
+        assert_eq!(amount(&store, 1), 1000);
+        assert_eq!(amount(&store, 2), 2000);
+        assert_eq!(amount(&store, 3), 1000);
+        assert_eq!(amount(&store, 4), 2000);
+        assert!(pump.edit(&raw, DIRECTION, None));
+        assert!(adjacent_transfer(
+            "minecraft:overworld",
+            &mut store,
+            (1, 1),
+            &[1],
+            [0, 0, 0],
+            &pump,
+            |_, _| true
+        ));
+        assert_eq!(amount(&store, 1), 0);
+        assert_eq!(amount(&store, 2), 3000);
+        assert!(!adjacent_transfer(
+            "minecraft:the_nether",
+            &mut store,
+            (1, 1),
+            &[1],
+            [0, 0, 0],
+            &pump,
+            |_, _| true
+        ));
+    }
+    #[test]
+    fn parent_pump_routes_to_nested_tanks_in_persisted_order() {
+        let mut store = Store::default();
+        let mut root = Bag::new(2);
+        root.upgrades[0] = tank::set_field(
+            &marker(INCEPTION).unwrap(),
+            "sophisticatedbackpacks:inventory_order",
+            Value::String("incepted_first".into()),
+        );
+        root.upgrades[1] = marker(tank::ID);
+        root.items[0] = with_new_identity(&marker("sophisticatedbackpacks:backpack").unwrap(), 2);
+        let mut child = Bag::new(0);
+        child.upgrades[0] = marker(tank::ID);
+        let mut remote = Bag::new(0);
+        let mut supply = tank::Tank::default();
+        supply.insert("minecraft:water", 2000, 12000);
+        remote.upgrades[0] = supply.encode(&marker(tank::ID).unwrap());
+        store.bags.insert(1, root);
+        store.bags.insert(2, child);
+        store.bags.insert(3, remote);
+        store.placed.insert(
+            3,
+            PlacedCarrier {
+                dimension: "minecraft:overworld".into(),
+                position: [0, -1, 0],
+                facing: HorizontalFacing::North,
+                waterlogged: false,
+                stack: with_new_identity(&marker("sophisticatedbackpacks:backpack").unwrap(), 3)
+                    .unwrap(),
+            },
+        );
+        let pump = Pump::decode(&marker(BASIC).unwrap()).unwrap();
+        let members = inception::members(&store, 1);
+        assert!(adjacent_transfer(
+            "minecraft:overworld",
+            &mut store,
+            (1, 1),
+            &members,
+            [0, 0, 0],
+            &pump,
+            |_, _| true
+        ));
+        let amount = |store: &Store, id, slot: usize| {
+            tank::Tank::decode(store.bags[&id].upgrades[slot].as_deref().unwrap())
+                .unwrap()
+                .amount
+        };
+        assert_eq!(amount(&store, 2, 0), 1000);
+        assert_eq!(amount(&store, 1, 1), 0);
+        assert_eq!(amount(&store, 3, 0), 1000);
+        store.bags.get_mut(&1).unwrap().items[0] = None;
+        let members = inception::members(&store, 1);
+        assert!(adjacent_transfer(
+            "minecraft:overworld",
+            &mut store,
+            (1, 1),
+            &members,
+            [0, 0, 0],
+            &pump,
+            |_, _| true
+        ));
+        assert_eq!(amount(&store, 2, 0), 1000);
+        assert_eq!(amount(&store, 1, 1), 1000);
+    }
+
+    #[test]
+    fn tank_transfer_conserves_fluid_and_respects_rate_and_capacity() {
+        let mut source = Bag::new(0);
+        let mut target = Bag::new(0);
+        let raw = marker(tank::ID).unwrap();
+        let mut tank = tank::Tank::default();
+        assert_eq!(tank.insert("minecraft:water", 2500, 12000), 2500);
+        source.upgrades[0] = tank.encode(&raw);
+        target.upgrades[0] = Some(raw.clone());
+        assert!(transfer(&mut source, &mut target, 1000));
+        let decode = |bag: &Bag| tank::Tank::decode(bag.upgrades[0].as_deref().unwrap()).unwrap();
+        assert_eq!(decode(&source).amount, 1500);
+        assert_eq!(decode(&target).amount, 1000);
+        assert!(transfer(&mut target, &mut source, 300));
+        assert_eq!(decode(&source).amount, 1800);
+        assert_eq!(decode(&target).amount, 700);
+        let mut lava = tank::Tank::default();
+        lava.insert("minecraft:lava", 11900, 12000);
+        target.upgrades[0] = lava.encode(&raw);
+        assert!(!transfer(&mut source, &mut target, 1000));
+        assert_eq!(decode(&source).amount, 1800);
+        assert_eq!(decode(&target).amount, 11900);
+        let mut water = tank::Tank::default();
+        water.insert("minecraft:water", 11900, 12000);
+        target.upgrades[0] = water.encode(&raw);
+        assert!(transfer(&mut source, &mut target, 1000));
+        assert_eq!(decode(&source).amount, 1700);
+        assert_eq!(decode(&target).amount, 12000);
+        assert!(!transfer(&mut source, &mut target, 1000));
+    }
+
+    #[test]
+    fn basic_rate_uses_release_floor_and_truncated_stack_multiplier() {
+        let mut bag = Bag::new(5);
+        assert_eq!(max_transfer(&bag, Config::default()), 1000);
+        bag.upgrades[0] = marker("sophisticatedbackpacks:stack_upgrade_starter_tier");
+        let config = Config {
+            max_input_output: 200,
+            ..Config::default()
+        };
+        assert_eq!(max_transfer(&bag, config), 2000);
+        bag.upgrades[0] = marker("sophisticatedbackpacks:stack_upgrade_tier_3");
+        assert_eq!(max_transfer(&bag, config), 16000);
+    }
     #[test]
     fn bucket_exchange_observes_direction_filter_and_exact_capacity() {
         let raw = marker(ADVANCED).unwrap();
