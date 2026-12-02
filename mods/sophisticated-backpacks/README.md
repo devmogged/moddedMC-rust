@@ -102,14 +102,23 @@ stonecutter, smithing or anvil upgrade and open the crafting-table control on th
 first storage page. The processing page operates on the same saved slots:
 compacting uses the item in slot 1 (reversible native 2x2 recipes, also 3x3
 for the advanced upgrade); crafting uses slots 1–9 as a 3x3 grid;
-stonecutting uses slot 1 if there is exactly one native result; smithing
-uses slots 1–3 for template, base and addition. Each click performs one
+stonecutting uses slot 1 if there is exactly one native result. Each click performs one
 operation and saves debits, outputs and crafting remainders together only
 if everything fits. Stale menus, missing upgrades, opaque carrier data and
 unsupported recipes fail without changing inventory. This is a manual
 stock-screen adaptation, not automatic insert-time compaction or the
 release's dedicated tool menus. Cooking requires native typed recipe,
 time and XP queries.
+
+The smithing upgrade opens its own managed page from the upgrade slot or
+processing control. The first three slots hold the template, base and
+addition on the upgrade item itself; the fifth slot previews the native
+smithing result. Click the result to consume one of each input and deposit
+the output into backpack storage, including when shift-clicking the result.
+If the output does not fit, the inputs are unchanged. The host does not yet
+expose per-role ingredient predicates or transactional result pickup into
+the cursor/player inventory, so the input slots accept safe stacks and
+only valid complete recipes produce a result.
 
 The anvil upgrade has a separate managed page, also accessible from its
 upgrade slot. Put the base item and optional addition in the first two slots;
