@@ -1059,6 +1059,8 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         .flatten();
     let wet = if name == "varasuchus" {
         crate::combat_varasuchus::wet(world, mob, view.position)
+    } else if name == "stegonaut" {
+        crate::combat_stegonaut::wet(world, mob)
     } else {
         species.swim.is_some()
             && matches!(
@@ -1074,7 +1076,9 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         swarm::hover(world, mob, view);
     }
     let clip = if cfg!(feature = "original-assets") {
-        crate::roost::sleep_clip(mob.id())
+        (!(name == "stegonaut" && wet))
+            .then(|| crate::roost::sleep_clip(mob.id()))
+            .flatten()
             .map(|clip| crate::roost::water_sleep_clip(clip, name == "volitans" && wet))
             .or_else(|| crate::senses::assessment_clip(mob, name))
     } else {
@@ -1085,7 +1089,15 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             return crate::combat_nulljaw::clip(mob);
         }
         if name == "stegonaut" {
-            return crate::combat_stegonaut::clip(mob).or(stegonaut_sit);
+            return crate::combat_stegonaut::clip(mob)
+                .or(wet.then_some("swim"))
+                .or(stegonaut_sit)
+                .or_else(|| {
+                    Some(crate::combat_stegonaut::ground_clip(
+                        mob,
+                        view.motion[0].hypot(view.motion[2]) > 0.035,
+                    ))
+                });
         }
         if name == "varasuchus" {
             crate::combat_varasuchus::clip(mob).or_else(|| crate::baby::eating_clip(mob.id()))
