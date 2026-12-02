@@ -202,6 +202,11 @@ fn event(event: Event<'_>) -> bool {
         {
             return super::straddleboard::event(event, &data);
         }
+        if serde_json::from_slice::<serde_json::Value>(&data)
+            .is_ok_and(|v| v.get("cachalot_echo_owner").is_some())
+        {
+            return super::cachalot_echo::event(event, &data);
+        }
         return super::hemolymph::event(event, &data);
     };
     if event.phase == Phase::Loaded {
