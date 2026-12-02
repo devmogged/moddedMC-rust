@@ -614,7 +614,8 @@ impl Store {
         let Some(previous) = bag.page(ctx.page) else {
             return false;
         };
-        if slots.len() != ctx.slots
+        if ctx.infinity != bag.infinity()
+            || slots.len() != ctx.slots
             || previous.len() != slots.len()
             || slots
                 .iter()
@@ -654,6 +655,10 @@ impl Store {
                 && (!bag.has_inception()
                     || slots.iter().flatten().any(|s| is_inception(s))
                     || !bag.has_children());
+        }
+        if bag.infinity() != 0 && !valid_infinity_change(bag.infinity(), ctx.admin, previous, slots)
+        {
+            return false;
         }
         if let Some(host) = HOST.get() {
             for (index, (new, old)) in slots.iter().zip(previous).enumerate() {
@@ -926,6 +931,22 @@ fn infinity_mode(slots: &[Stack]) -> u8 {
     } else {
         0
     }
+}
+// The managed host restores the exact saved seed after each extraction.
+// Validate that invariant again before publishing the archive, including
+// permission to populate empty slots. Unsafe legacy stacks remain finite.
+fn valid_infinity_change(mode: u8, admin: bool, before: &[Stack], after: &[Stack]) -> bool {
+    before.len() == after.len()
+        && before.iter().zip(after).all(|(old, new)| {
+            if same_stack(old, new) {
+                return true;
+            }
+            match old.as_deref() {
+                Some(raw) if processing::safe_stack(raw) => false,
+                Some(_) => new.is_none(),
+                None => (mode != 2 || admin) && new.as_deref().is_some_and(processing::safe_stack),
+            }
+        })
 }
 fn upgrade_counts(slots: &[Stack]) -> [usize; 9] {
     let mut groups = [0; 9];
@@ -1264,11 +1285,11 @@ fn valid(event: Validity<'_>) -> bool {
     if context.menu != event.inventory || !active(context) {
         return false;
     }
-    if context.page == UPGRADES
+    if (context.page == UPGRADES || context.infinity == 2)
         && context.admin
-        && !HOST
-            .get()
-            .is_some_and(|h| h.menus.gamemaster(&event.player))
+            != HOST
+                .get()
+                .is_some_and(|h| h.menus.gamemaster(&event.player))
     {
         return false;
     }
@@ -1352,14 +1373,13 @@ fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
     } else if ctx.jukebox_slot().is_some() {
         ctx.link.is_none() && jukebox::accepts_disc(stack)
     } else if ctx.page == UPGRADES {
-        if admin_infinity(stack) && !ctx.admin {
-            return false;
-        }
         single_item_id(stack).is_some_and(|id| {
             upgrade(&id) && ((ctx.parent.is_none() && ctx.link.is_none()) || id != INCEPTION)
         })
     } else {
-        if ctx.infinity != 0 && !processing::safe_stack(stack) {
+        if ctx.infinity != 0
+            && ((ctx.infinity == 2 && !ctx.admin) || !processing::safe_stack(stack))
+        {
             return false;
         }
         let Some(id) = item_id(stack) else {
@@ -1690,7 +1710,7 @@ fn changed(mut event: ManagedChange<'_>) {
     if let Ok(bytes) = serde_json::to_vec(&store)
         && event.change.commit(key, &bytes)
     {
-        if auto {
+        if auto || (ctx.page == UPGRADES && ctx.infinity != snapshot.infinity()) {
             queue(
                 world,
                 ctx.owner,
@@ -2486,7 +2506,9 @@ fn open(
         control(49, u64::from(UPGRADES), "minecraft:smithing_table");
         control(50, u64::from(MEMORY_PAGE + page), "minecraft:book");
         control(51, u64::from(NOSORT_PAGE + page), "minecraft:barrier");
-        control(52, SORT_COUNT, "minecraft:comparator");
+        if ctx.infinity == 0 {
+            control(52, SORT_COUNT, "minecraft:comparator");
+        }
         if page == 0 && parent.is_none() && link.is_none() && processing::enabled(&bag) {
             control(48, u64::from(processing::PAGE), "minecraft:crafting_table");
         }
@@ -3224,6 +3246,10 @@ fn edit_settings(event: &Action<'_>, ctx: Context, memory: bool, page: u8) {
     }
     match event.tag {
         SORT_COUNT if ctx.page < UPGRADES => {
+            // Infinite inventory slots cannot be cleared or overwritten.
+            if bag.infinity() != 0 {
+                return;
+            }
             let Some(sorted) = bag.settings.sort_count(&bag.items, &host.stacks, |raw| {
                 host.stacks.info(raw).map(|i| i.max_count)
             }) else {
@@ -5490,6 +5516,82 @@ mod tests {
                 &old,
                 &[first.clone(), first.clone(), first]
             ));
+        }
+    }
+    #[test]
+    fn infinity_permissions_and_seed_preimages_match_release() {
+        let stone = marker("minecraft:stone");
+        let diamond = marker("minecraft:diamond");
+        for (upgrade, mode) in [
+            ("sophisticatedbackpacks:infinity_upgrade", 2),
+            ("sophisticatedbackpacks:survival_infinity_upgrade", 1),
+        ] {
+            let mut store = Store::default();
+            let mut bag = Bag::new(0);
+            bag.items[0] = stone.clone();
+            let mut ctx = Context {
+                bag: 1,
+                owner: owner(1),
+                tier: 0,
+                page: UPGRADES,
+                menu: 1,
+                slots: bag.upgrades.len(),
+                inception: false,
+                infinity: 0,
+                admin: false,
+                parent: None,
+                link: None,
+            };
+            let mut upgrades = bag.upgrades.clone();
+            upgrades[0] = marker(upgrade);
+            store.bags.insert(1, bag.clone());
+            // Owning the upgrade permits installation; only admin removal
+            // and seeding are permission-gated.
+            assert!(store.valid_change(ctx, &upgrades));
+            bag.upgrades = upgrades.clone();
+            store.bags.insert(1, bag.clone());
+            ctx.infinity = mode;
+            let mut removed = upgrades;
+            removed[0] = None;
+            assert_eq!(store.valid_change(ctx, &removed), mode == 1);
+            assert!(store.valid_change(Context { admin: true, ..ctx }, &removed));
+
+            ctx.page = 0;
+            ctx.slots = bag.items.len();
+            let mut proposed = bag.items.clone();
+            assert!(store.valid_change(ctx, &proposed)); // extraction restores seed
+            proposed[0] = None;
+            assert!(!store.valid_change(ctx, &proposed));
+            proposed[0] = diamond.clone();
+            assert!(!store.valid_change(Context { admin: true, ..ctx }, &proposed));
+            proposed[0] = stone.clone();
+            proposed[1] = diamond.clone();
+            assert_eq!(store.valid_change(ctx, &proposed), mode == 1);
+            assert!(store.valid_change(Context { admin: true, ..ctx }, &proposed));
+            assert!(!store.valid_change(Context { infinity: 0, ..ctx }, &proposed));
+            proposed[1] = marker("sophisticatedbackpacks:backpack");
+            assert!(!store.valid_change(Context { admin: true, ..ctx }, &proposed));
+        }
+    }
+    #[test]
+    fn infinity_variants_conflict_with_every_other_upgrade() {
+        let admin = marker("sophisticatedbackpacks:infinity_upgrade");
+        let survival = marker("sophisticatedbackpacks:survival_infinity_upgrade");
+        for infinity in [admin.clone(), survival.clone()] {
+            for other in [
+                admin.clone(),
+                survival.clone(),
+                marker("sophisticatedbackpacks:pickup_upgrade"),
+            ] {
+                assert!(!valid_upgrades(
+                    &[other.clone(), None],
+                    &[other.clone(), infinity.clone()]
+                ));
+                assert!(!valid_upgrades(
+                    &[infinity.clone(), None],
+                    &[infinity.clone(), other]
+                ));
+            }
         }
     }
     #[test]
