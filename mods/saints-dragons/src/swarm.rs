@@ -92,10 +92,18 @@ struct Course {
 static COURSES: Mutex<Option<HashMap<i32, Course>>> = Mutex::new(None);
 static EXECUTORS: Mutex<Option<HashMap<i32, FlightExecutor>>> = Mutex::new(None);
 
+#[derive(Clone, Copy)]
+struct Waypoint {
+    at: [f64; 3],
+    speed: f64,
+    routed: bool,
+}
+
 #[derive(Clone, Copy, Default)]
 struct FlightExecutor {
     velocity: [f64; 3],
     direction: [f64; 3],
+    waypoint: Option<Waypoint>,
 }
 
 impl FlightExecutor {
@@ -209,17 +217,33 @@ fn forget_course(id: i32) {
     }
 }
 
-pub fn hover(mob: Entity<'_>, _motion: [f64; 3]) {
+/// The ambient callback is registered after the combat and wander goals.
+/// Advance the controller once, using the final waypoint they selected.
+pub fn hover(world: World<'_>, mob: Entity<'_>, view: EntityView) {
     if let Some(mobs) = MOBS.get() {
         mobs.set_no_gravity(mob, true);
     }
-    let active = COURSES
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .as_ref()
-        .is_some_and(|courses| courses.contains_key(&mob.id()));
-    if !active && MOB_AI.get().and_then(|ai| ai.target(mob)).is_none() {
+    let Some(waypoint) = with_executor(mob.id(), |executor| executor.waypoint) else {
         idle_executor(mob);
+        return;
+    };
+    let Some(body) = mob.body() else {
+        return;
+    };
+    if waypoint_idle(view.position, Some(waypoint.at), body.max[0] - body.min[0]) {
+        with_executor(mob.id(), |executor| executor.waypoint = None);
+        crate::flight_route::forget(mob.id());
+        // Java clearWaypoint(false) retains motion on the arrival tick.
+        return;
+    }
+    let lookahead = if waypoint.routed {
+        crate::flight_route::waypoint(world, mob, view.position, waypoint.at, true)
+    } else {
+        waypoint.at
+    };
+    move_waypoint(world, mob, view, lookahead, waypoint.at, waypoint.speed);
+    if let Some(Action::Charge(_, Some(charge))) = with_fight(mob.id(), |f| f.action) {
+        mob.change(&charge.facing());
     }
 }
 
@@ -736,14 +760,27 @@ fn dive_unit(v: [f64; 3]) -> [f64; 3] {
     }
 }
 
-fn move_toward(world: World<'_>, mob: Entity<'_>, view: EntityView, at: [f64; 3], speed: f64) {
-    let waypoint = if speed > 0.0 {
-        crate::flight_route::waypoint(world, mob, view.position, at, true)
-    } else {
+fn set_waypoint(mob: Entity<'_>, at: [f64; 3], speed: f64, routed: bool) {
+    if speed <= 0.0 {
         crate::flight_route::forget(mob.id());
-        at
-    };
-    move_waypoint(world, mob, view, waypoint, at, speed);
+        forget_executor(mob.id());
+        mob.change(&EntityChange {
+            mask: SET_MOTION,
+            motion: [0.0; 3],
+            ..EntityChange::default()
+        });
+        return;
+    }
+    if !routed {
+        crate::flight_route::forget(mob.id());
+    }
+    with_executor(mob.id(), |executor| {
+        executor.waypoint = Some(Waypoint { at, speed, routed })
+    });
+}
+
+fn move_toward(_world: World<'_>, mob: Entity<'_>, _view: EntityView, at: [f64; 3], speed: f64) {
+    set_waypoint(mob, at, speed, true);
 }
 
 fn arrival_distance(width: f64) -> f64 {
@@ -792,9 +829,8 @@ fn waypoint_motion(
     })
 }
 
-fn move_direct(world: World<'_>, mob: Entity<'_>, view: EntityView, at: [f64; 3], speed: f64) {
-    crate::flight_route::forget(mob.id());
-    move_waypoint(world, mob, view, at, at, speed);
+fn move_direct(_world: World<'_>, mob: Entity<'_>, _view: EntityView, at: [f64; 3], speed: f64) {
+    set_waypoint(mob, at, speed, false);
 }
 
 fn local_lookahead(delta: [f64; 3]) -> [f64; 3] {
@@ -1282,7 +1318,7 @@ fn tick_movement(
                 move_toward(world, mob, view, at, member.speed());
             } else {
                 crate::flight_route::forget(mob.id());
-                idle_executor(mob);
+                with_executor(mob.id(), |executor| executor.waypoint = None);
             }
         } else {
             move_direct(world, mob, view, at, member.speed());
