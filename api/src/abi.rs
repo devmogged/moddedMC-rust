@@ -1937,7 +1937,15 @@ pub struct InteractionV1 {
     /// Before a player places or destroys one of this mod's native blocks.
     pub on_player_block_permission:
         unsafe extern "C" fn(reg: Reg, callback: PlayerBlockPermissionFn) -> i32,
+    /// Observe a player's start-dig action before the held tool is evaluated.
+    pub on_pre_mine: unsafe extern "C" fn(reg: Reg, callback: PreMineFn) -> i32,
+    /// Observe a direct player attack before the held weapon is evaluated.
+    pub on_pre_attack: unsafe extern "C" fn(reg: Reg, callback: PreAttackFn) -> i32,
 }
+
+/// The world, player and target are borrowed for the synchronous callbacks.
+pub type PreMineFn = unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32);
+pub type PreAttackFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef);
 
 /// Return false to veto the action. State is the intended placement or existing destruction
 /// state; the world and player are borrowed for this synchronous, read-only decision.
