@@ -253,10 +253,26 @@ impl State {
 struct Dash {
     start: u64,
     end: u64,
-    direction: [f64; 3],
     speed: f64,
     phase_two: bool,
+    damage_applied: bool,
     clip: &'static str,
+}
+impl Dash {
+    fn take_damage_tick(&mut self, now: u64, ridden: bool) -> bool {
+        let due = self.start + if self.phase_two { 18 } else { 32 };
+        if ridden && !self.damage_applied && now >= due && now < self.end {
+            self.damage_applied = true;
+            true
+        } else {
+            false
+        }
+    }
+
+    fn horizontal_motion(self, now: u64, yaw: f64) -> [f64; 2] {
+        let speed = self.speed * 0.92_f64.powi(now.saturating_sub(self.start) as i32);
+        [-yaw.sin() * speed, yaw.cos() * speed]
+    }
 }
 // Short-lived ability and targeting timers. Persist only the phase, as in Varasuchus.addAdditionalSaveData.
 static STATES: Mutex<Option<HashMap<i32, State>>> = Mutex::new(None);
@@ -473,9 +489,9 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
     }
 }
 fn start_dash(world: World<'_>, mob: Entity<'_>, phase_two: bool, in_water: bool) {
-    let Some(view) = mob.view() else {
+    if mob.view().is_none() {
         return;
-    };
+    }
     let now = tick_count();
     let s = snapshot(mob);
     if in_water
@@ -488,7 +504,6 @@ fn start_dash(world: World<'_>, mob: Entity<'_>, phase_two: bool, in_water: bool
         return;
     }
     let (duration, cooldown, speed) = dash_parameters(phase_two);
-    let (sin, cos) = f64::from(view.yaw).to_radians().sin_cos();
     state(mob, |s| {
         if phase_two {
             s.right_dash = !s.right_dash;
@@ -496,9 +511,9 @@ fn start_dash(world: World<'_>, mob: Entity<'_>, phase_two: bool, in_water: bool
         s.dash = Some(Dash {
             start: now,
             end: now + duration,
-            direction: [-sin, 0.0, cos],
             speed,
             phase_two,
+            damage_applied: false,
             clip: if !phase_two {
                 "tail_swipe_left"
             } else if s.right_dash {
@@ -704,16 +719,15 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         _ => 0.5 + 0.5 * f64::from(happiness - 30) / 30.0,
     };
     let motion = if let Some(dash) = s.dash {
-        let elapsed = now.saturating_sub(dash.start);
-        if elapsed == if dash.phase_two { 18 } else { 32 } {
+        let mut hit = false;
+        state(mob, |s| {
+            hit = s.dash.as_mut().is_some_and(|d| d.take_damage_tick(now, true));
+        });
+        if hit {
             dash_hit(world, mob, dash.phase_two);
         }
-        let speed = dash.speed * 0.92_f64.powi(elapsed as i32);
-        [
-            dash.direction[0] * speed,
-            view.motion[1],
-            dash.direction[2] * speed,
-        ]
+        let [x, z] = dash.horizontal_motion(now, yaw);
+        [x, view.motion[1], z]
     } else if locked {
         [
             0.0,
@@ -780,17 +794,17 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     mob.change(&EntityChange {
         mask: SET_MOTION | SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
         motion,
-        yaw: if locked || s.dash.is_some() {
+        yaw: if locked && s.dash.is_none() {
             view.yaw
         } else {
             look.yaw
         },
-        body_yaw: if locked || s.dash.is_some() {
+        body_yaw: if locked && s.dash.is_none() {
             view.yaw
         } else {
             look.yaw
         },
-        head_yaw: if locked || s.dash.is_some() {
+        head_yaw: if locked && s.dash.is_none() {
             view.yaw
         } else {
             look.yaw
@@ -1707,6 +1721,28 @@ fn ridden_targets(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ridden_dash_steers_and_hits_once_even_after_the_damage_tick() {
+        for (phase_two, tick) in [(false, 32), (true, 18)] {
+            let mut dash = Dash {
+                start: 100,
+                end: 150,
+                speed: 2.0,
+                phase_two,
+                damage_applied: false,
+                clip: "dash",
+            };
+            assert!(!dash.take_damage_tick(99 + tick, true));
+            assert!(!dash.take_damage_tick(100 + tick, false));
+            assert!(dash.take_damage_tick(101 + tick, true));
+            assert!(!dash.take_damage_tick(102 + tick, true));
+            let forward = dash.horizontal_motion(105, 0.0);
+            let turned = dash.horizontal_motion(105, std::f64::consts::FRAC_PI_2);
+            assert!(forward[0].abs() < 1e-9);
+            assert!(turned[1].abs() < 1e-9);
+            assert!((forward[1] + turned[0]).abs() < 1e-9);
+        }
+    }
     #[test]
     fn dash_damage_uses_released_entity_fallbacks() {
         let (key, damage) = dash_damage_profile(false);
