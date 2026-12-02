@@ -353,8 +353,6 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     let mut state = State::load(mob);
     let old = state;
-    state.bite_cooldown = (state.bite_cooldown - 1).max(0);
-    state.chin_cooldown = (state.chin_cooldown - 1).max(0);
     if !can_fight(mob) {
         ai.set_target(world, mob, None);
         if state != old {
@@ -546,7 +544,12 @@ fn play(world: World<'_>, mob: Entity<'_>, attack: i32) {
         } else {
             "minecraft:entity.ravager.attack"
         };
-        effects.play_sound(world, view.position, sound, SOUND_NEUTRAL, 1.0, 1.0);
+        let pitch = if eggs::is_juvenile(mob) { 1.6 } else { 1.0 };
+        if cfg!(feature = "original-assets") {
+            crate::audio::moving(world, mob, sound, 1.0, pitch);
+        } else {
+            effects.play_sound(world, view.position, sound, SOUND_NEUTRAL, 1.0, pitch);
+        }
     }
 }
 
@@ -559,25 +562,37 @@ pub fn clip(mob: Entity<'_>) -> Option<&'static str> {
 }
 
 /// Both Java AI abilities hit their current valid target at tick 13, with no second range check.
-fn hit(world: World<'_>, mob: Entity<'_>, id: i32, attack: i32) {
+fn melee_target(world: World<'_>, mob: Entity<'_>, target: Entity<'_>, mounted: bool) -> bool {
+    use moddedmc_api::entities::{ENTITY_ALIVE, ENTITY_LIVING};
+    target.id() != mob.id()
+        && target.flags() & ENTITY_ALIVE != 0
+        && target.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
+        && target.is_attackable().unwrap_or(true)
+        && !matches!(
+            target.type_id(),
+            "minecraft:villager" | "minecraft:wandering_trader" | "minecraft:iron_golem"
+        )
+        && if mounted {
+            !crate::allies::is_ally(world, mob, target)
+        } else {
+            !eggs::is_juvenile(mob) && enemy(world, mob, target)
+        }
+}
+
+fn hit(world: World<'_>, mob: Entity<'_>, id: i32, attack: i32, mounted: bool) {
     let (Some(ai), Some(entities), Some(view)) = (MOB_AI.get(), ENTITIES.get(), mob.view()) else {
         return;
     };
     entities.with_entity(world, id, |target| {
-        if !enemy(world, mob, target) {
+        if !melee_target(world, mob, target, mounted) {
             return;
         }
         let (_, damage, push, lift, _) = attack_spec(attack);
         let damage = damage * hunger::melee_multiplier(mob);
-        if attack == 2 {
-            // Java adds four points to the configured eight, then uses mobAttack.
-            if target
-                .hurt_by(mob.id(), "minecraft:mob_attack", damage)
-                .is_none()
-            {
-                ai.attack(world, mob, id, damage);
-            }
-        } else {
+        if target
+            .hurt_by(mob.id(), "minecraft:mob_attack", damage)
+            .is_none()
+        {
             ai.attack(world, mob, id, damage);
         }
         if let Some(target_view) = target.view() {
@@ -1066,12 +1081,14 @@ fn rider_melee(world: World<'_>, mob: Entity<'_>, aim: [f64; 3], attack: i32) {
     let end = flight::add(origin, scale(aim, range));
     let min = std::array::from_fn(|i| origin[i].min(end[i]) - inflate);
     let max = std::array::from_fn(|i| origin[i].max(end[i]) + inflate);
+    let mut targets = Vec::new();
     for id in entities.entities_in(world, min, max, mob.id()) {
-        let eligible = entities
+        let dist = entities
             .with_entity(world, id, |target| {
-                let Some(tb) = target.body() else {
-                    return false;
-                };
+                if !melee_target(world, mob, target, true) {
+                    return None;
+                }
+                let tb = target.body()?;
                 let nearest = std::array::from_fn(|i| origin[i].clamp(tb.min[i], tb.max[i]));
                 let delta = flight::offset(nearest, origin);
                 let dist = flight::length_squared(delta).sqrt();
@@ -1080,14 +1097,19 @@ fn rider_melee(world: World<'_>, mob: Entity<'_>, aim: [f64; 3], attack: i32) {
                     .zip(aim)
                     .map(|(a, b)| a * b)
                     .sum();
-                dist <= range + inflate
+                (dist <= range + inflate
                     && (dist <= close
-                        || (dot > 0.0 && (dot >= angle.to_radians().cos() || dist < range * 0.35)))
+                        || (dot > 0.0 && (dot >= angle.to_radians().cos() || dist < range * 0.35))))
+                    .then_some(dist)
             })
-            .unwrap_or(false);
-        if eligible {
-            hit(world, mob, id, attack);
+            .flatten();
+        if let Some(dist) = dist {
+            targets.push((dist, id));
         }
+    }
+    targets.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for (_, id) in targets {
+        hit(world, mob, id, attack, true);
     }
 }
 
@@ -1294,10 +1316,11 @@ fn rider_tick(world: World<'_>, mob: Entity<'_>) {
                 .flatten()
         });
     if let Some(aim) = rider_aim {
+        let previous_age = s.age;
         s.age += i32::from(s.action != 0);
         match s.action {
             1 | 2 => {
-                if s.age == 13 {
+                if melee_hit_tick(previous_age) {
                     rider_melee(world, mob, aim, s.action);
                 }
                 if s.age >= attack_spec(s.action).0 {
@@ -1359,13 +1382,22 @@ fn rider_tick(world: World<'_>, mob: Entity<'_>) {
 }
 
 /// The inherited combat manager advances melee even when its movement goal stops.
+fn melee_hit_tick(age: i32) -> bool {
+    age == 13
+}
+
 fn melee_tick(world: World<'_>, mob: Entity<'_>) {
     let mut state = State::load(mob);
+    let old = state;
+    state.bite_cooldown = (state.bite_cooldown - 1).max(0);
+    state.chin_cooldown = (state.chin_cooldown - 1).max(0);
     if state.attack == 0 {
+        if state != old {
+            state.save(mob);
+        }
         return;
     }
-    state.age += 1;
-    if state.age == 13 {
+    if melee_hit_tick(state.age) {
         let aim = MOBS
             .get()
             .and_then(|mobs| mobs.passengers(mob).first().copied())
@@ -1378,9 +1410,10 @@ fn melee_tick(world: World<'_>, mob: Entity<'_>) {
         if let Some(aim) = aim {
             rider_melee(world, mob, aim, state.attack);
         } else if let Some(id) = MOB_AI.get().and_then(|ai| ai.target(mob)) {
-            hit(world, mob, id, state.attack);
+            hit(world, mob, id, state.attack, false);
         }
     }
+    state.age += 1;
     if state.age >= attack_spec(state.attack).0 {
         finish_attack(&mut state);
     }
@@ -1768,6 +1801,22 @@ mod tests {
         assert_eq!(attack_range(false), 3.4);
         assert_eq!(attack_range(true), 6.0);
         assert!(CADENCE > attack_spec(1).0);
+    }
+
+    #[test]
+    fn melee_hits_at_java_age_before_advancing_the_track() {
+        assert_eq!(
+            (0..attack_spec(1).0)
+                .filter(|&age| melee_hit_tick(age))
+                .collect::<Vec<_>>(),
+            vec![13]
+        );
+        assert_eq!(
+            (0..attack_spec(2).0)
+                .filter(|&age| melee_hit_tick(age))
+                .collect::<Vec<_>>(),
+            vec![13]
+        );
     }
 
     #[test]
