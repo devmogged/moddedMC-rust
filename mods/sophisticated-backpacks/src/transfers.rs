@@ -71,6 +71,59 @@ fn insert(
     Some(remaining)
 }
 
+fn insert_pickup(
+    bag: &mut Bag,
+    raw: &[u8],
+    remaining: u32,
+    limit: u32,
+    native: &impl filters::Native,
+) -> Option<u32> {
+    use filters::VoidMode;
+    if bag.infinity() != 0
+        || !ordinary(raw)
+        || limit == 0
+        || !filters::io_allowed(&bag.upgrades, raw, true, &bag.items, &bag.settings, native)
+    {
+        return Some(remaining);
+    }
+    if processing::void_matches(bag, raw, VoidMode::Always, false, native) {
+        return Some(0);
+    }
+    let slot_overflow = bag
+        .items
+        .iter()
+        .flatten()
+        .any(|existing| equal_resource(existing, raw, native))
+        && processing::void_matches(bag, raw, VoidMode::SlotOverflow, false, native);
+    if slot_overflow {
+        let limit = stack_effects::limit(
+            &item_id(raw)?,
+            limit,
+            stack_effects::base_limit(&bag.upgrades),
+        );
+        let mut left = remaining;
+        for (index, slot) in bag.items.iter_mut().enumerate() {
+            let Some(existing) = slot.as_deref() else {
+                continue;
+            };
+            if !equal_resource(existing, raw, native) || !bag.settings.accepts(index, raw, native) {
+                continue;
+            }
+            let count = amount(existing)?;
+            let moved = left.min(limit.saturating_sub(count));
+            if moved != 0 {
+                *slot = Some(counted(existing, count + moved)?);
+                left -= moved;
+            }
+        }
+        return Some(0);
+    }
+    let storage_overflow =
+        processing::void_matches(bag, raw, VoidMode::StorageOverflow, false, native);
+    let left = insert(bag, raw, remaining, limit, native)?;
+    Some(if storage_overflow { 0 } else { left })
+}
+
 fn extract(bag: &mut Bag, raw: &[u8], limit: u32, native: &impl filters::Native) -> Option<u32> {
     if bag.infinity() != 0
         || !ordinary(raw)
@@ -161,7 +214,7 @@ fn candidates(store: &Store, snapshot: &InventorySnapshot) -> Option<Vec<u64>> {
 
 // Keep every compared participant explicit at the durable commit boundary.
 #[allow(clippy::too_many_arguments)]
-fn commit(
+pub(super) fn commit(
     world: World<'_>,
     player: Entity<'_>,
     host: &Host,
@@ -331,7 +384,11 @@ fn pickup_inner(
                 })
         });
         if eligible {
-            remaining = insert(bag, raw, remaining, info.max_count, &host.stacks)?;
+            let previous = remaining;
+            remaining = insert_pickup(bag, raw, remaining, info.max_count, &host.stacks)?;
+            if remaining < previous {
+                processing::automatic_compaction(world, bag, false);
+            }
         }
         if remaining == 0 {
             break;
@@ -681,6 +738,34 @@ mod tests {
             Some(false)
         }
     }
+    #[test]
+    fn void_modes_only_consume_matching_items_and_respect_overflow() {
+        let stone = marker("minecraft:stone").unwrap();
+        let diamond = marker("minecraft:diamond").unwrap();
+        let upgrade = marker("sophisticatedbackpacks:advanced_void_upgrade").unwrap();
+        let mut bag = Bag::new(0);
+        let mut filter = filters::Filter::read(&upgrade).unwrap();
+        assert!(filter.set_template(0, Some(&stone)));
+        bag.upgrades[0] = Some(filter.write(&upgrade).unwrap());
+        assert_eq!(insert_pickup(&mut bag, &stone, 4, 64, &Exact), Some(0));
+        assert!(bag.items.iter().all(Option::is_none));
+        assert_eq!(insert_pickup(&mut bag, &diamond, 4, 64, &Exact), Some(0));
+        assert_eq!(amount(bag.items[0].as_deref().unwrap()), Some(4));
+        filter.void_mode = filters::VoidMode::SlotOverflow;
+        bag.upgrades[0] = Some(filter.write(&upgrade).unwrap());
+        bag.items[1] = counted(&stone, 63);
+        assert_eq!(insert_pickup(&mut bag, &stone, 5, 64, &Exact), Some(0));
+        assert_eq!(amount(bag.items[1].as_deref().unwrap()), Some(64));
+        assert!(bag.items[2].is_none());
+        filter.void_mode = filters::VoidMode::StorageOverflow;
+        bag.upgrades[0] = Some(filter.write(&upgrade).unwrap());
+        assert_eq!(insert_pickup(&mut bag, &stone, 5, 64, &Exact), Some(0));
+        assert_eq!(amount(bag.items[2].as_deref().unwrap()), Some(5));
+        bag.items.fill(counted(&stone, 64));
+        assert_eq!(insert_pickup(&mut bag, &stone, 5, 64, &Exact), Some(0));
+        assert_eq!(insert_pickup(&mut bag, &diamond, 5, 64, &Exact), Some(5));
+    }
+
     #[test]
     fn partial_pickup_conserves_counts_and_honors_memory() {
         let raw = marker("minecraft:stone").unwrap();

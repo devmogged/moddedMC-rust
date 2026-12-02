@@ -72,7 +72,7 @@ pub struct Transaction {
 }
 
 #[derive(Clone)]
-pub(crate) struct ExternalCheckpoint {
+pub struct ExternalCheckpoint {
     pub path: PathBuf,
     pub player: Uuid,
     pub before_order: u64,
@@ -86,11 +86,11 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
-pub(crate) fn external_checkpoint() -> Option<(ExternalCheckpoint, bool)> {
+pub fn external_checkpoint() -> Option<(ExternalCheckpoint, bool)> {
     EXTERNAL_CHECKPOINT.with(|slot| slot.borrow().clone())
 }
 
-pub(crate) fn acknowledge_external_checkpoint() {
+pub fn acknowledge_external_checkpoint() {
     EXTERNAL_CHECKPOINT.with(|slot| {
         if let Some((_, committed)) = slot.borrow_mut().as_mut() {
             *committed = true;
@@ -338,11 +338,11 @@ fn data_path(raw: WorldRef) -> Option<PathBuf> {
 
 /// Registered keys are capabilities allocated to the owning mod during
 /// registration. The durable adapter never accepts an arbitrary archive name.
-pub(crate) fn transfer_key_name(handle: u64) -> Option<String> {
+pub fn transfer_key_name(handle: u64) -> Option<String> {
     keys().get(&handle).map(|key| key.stored.clone())
 }
 
-pub(crate) unsafe extern "C" fn read_transfer_value(raw: WorldRef, handle: u64, out: Sink) -> u8 {
+pub unsafe extern "C" fn read_transfer_value(raw: WorldRef, handle: u64, out: Sink) -> u8 {
     let (Some(path), Some(key)) = (data_path(raw), transfer_key_name(handle)) else {
         return 0;
     };
@@ -356,13 +356,11 @@ pub(crate) unsafe extern "C" fn read_transfer_value(raw: WorldRef, handle: u64, 
         }
         save.values.get(&key).cloned()
     };
-    if let Some(value) = value {
+    value.map_or(1, |value| {
         // SAFETY: output borrows these bytes for the call.
         unsafe { (out.put)(out.ctx, 0, Str::new(&value)) };
         2
-    } else {
-        1
-    }
+    })
 }
 
 pub(crate) fn output_archive_key(handle: u64) -> Option<String> {
@@ -828,7 +826,7 @@ fn retire_checkpoint(
     (values.len() <= MAX_KEYS && encoded_size(&values) <= MAX_TOTAL_BYTES).then_some(values)
 }
 
-pub(crate) fn world_save_path(world: &pumpkin_core::world::World) -> PathBuf {
+pub fn world_save_path(world: &pumpkin_core::world::World) -> PathBuf {
     world
         .level
         .level_folder
@@ -941,7 +939,7 @@ fn crash_at(boundary: &str) {
     }
 }
 
-pub(crate) fn fail_stop(reason: &str) -> ! {
+pub fn fail_stop(reason: &str) -> ! {
     tracing::error!("moddedmc: durable menu transaction requires restart: {reason}");
     std::process::abort()
 }

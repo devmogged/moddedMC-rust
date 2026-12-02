@@ -18,21 +18,19 @@ use crate::{EFFECTS, ENTITIES, MOB_AI, MOB_HEALTH, MOBS, ai, eggs, flight};
 pub const KIND: &str = "saintsdragons:mossback";
 pub const FLOAT: u64 = 190;
 pub const PANIC: u64 = 191;
-pub const BREED: u64 = 192;
 pub const WANDER: u64 = 193;
 const KEY: &str = "saintsdragons:mossback";
 const GROW_TICKS: i32 = 24_000;
-const COOLDOWN: i32 = 6_000;
-const LOVE_TICKS: i32 = 600;
 const TOXIN_TICKS: i32 = 200;
 const TOXIN_RADIUS: f64 = 3.25;
 
 #[derive(Clone, Copy, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 struct State {
+    // Old saves stored both age and love here. The native animal now owns them.
+    native_age: bool,
     age: i32,
     love: i32,
-    courtship: i32,
     thrown: bool,
     landed: i32,
     panic: i32,
@@ -43,24 +41,25 @@ impl State {
         self.age < 0
     }
 
-    fn ready(self) -> bool {
-        self.age == 0 && self.love > 0 && !self.thrown
-    }
-
-    fn tick(&mut self) -> bool {
-        let baby = self.baby();
-        self.age -= self.age.signum();
-        self.love = (self.love - 1).max(0);
+    fn tick(&mut self) {
         self.landed = (self.landed - 1).max(0);
         self.panic = (self.panic - 1).max(0);
-        baby && !self.baby()
+    }
+
+    fn remember_age(&mut self, age: i32) {
+        self.native_age = true;
+        self.age = if age < 0 { -1 } else { 0 };
+        self.love = 0;
     }
 }
 
 fn state(mob: Entity<'_>) -> State {
     mob.data(KEY)
         .and_then(|data| fastnbt::from_bytes(&data).ok())
-        .unwrap_or_default()
+        .unwrap_or(State {
+            native_age: true,
+            ..State::default()
+        })
 }
 
 fn save(mob: Entity<'_>, state: State) -> bool {
@@ -68,23 +67,68 @@ fn save(mob: Entity<'_>, state: State) -> bool {
 }
 
 pub fn baby(mob: Entity<'_>) -> bool {
-    state(mob).baby()
+    let s = state(mob);
+    if s.native_age {
+        MOBS.get()
+            .and_then(|mobs| mobs.age(mob))
+            .map_or(s.baby(), |age| age < 0)
+    } else {
+        s.baby()
+    }
+}
+
+fn age_attributes(mob: Entity<'_>, baby: bool, heal: bool) -> bool {
+    let (Some(health), Some(mobs)) = (MOB_HEALTH.get(), MOBS.get()) else {
+        return false;
+    };
+    let maximum = if baby { 1.0 } else { 10.0 };
+    let Some((current, _)) = mobs.health(mob) else {
+        return false;
+    };
+    health.set_attribute(mob, "minecraft:max_health", f64::from(maximum))
+        // The wolf carrier's native baby dimensions are already half size.
+        && health.set_attribute(mob, "minecraft:scale", 1.0)
+        && (!heal && current <= maximum || health.set(mob, if heal { maximum } else { current.min(maximum) }))
+}
+
+fn sync_age(mob: Entity<'_>, s: &mut State) -> bool {
+    let Some(mobs) = MOBS.get() else { return false };
+    if !s.native_age {
+        // Preserve the remaining growth, cooldown and love from pre-native saves.
+        if !mobs.set_age(mob, s.age)
+            || !mobs.set_love_ticks(mob, if s.age == 0 { s.love.max(0) } else { 0 })
+            || !age_attributes(mob, s.baby(), false)
+        {
+            return false;
+        }
+        s.remember_age(s.age);
+        return save(mob, *s);
+    }
+    let Some(age) = mobs.age(mob) else {
+        return false;
+    };
+    if s.baby() != (age < 0) {
+        if !age_attributes(mob, age < 0, age >= 0) {
+            return false;
+        }
+        s.remember_age(age);
+        return save(mob, *s);
+    }
+    true
 }
 
 pub(crate) fn set_baby(mob: Entity<'_>) -> bool {
-    let Some(health) = MOB_HEALTH.get() else {
+    let Some(mobs) = MOBS.get() else {
         return false;
     };
-    health.set_attribute(mob, "minecraft:max_health", 1.0)
-        && health.set_attribute(mob, "minecraft:scale", 0.5)
-        && health.set(mob, 1.0)
-        && save(
-            mob,
-            State {
-                age: -GROW_TICKS,
-                ..State::default()
-            },
-        )
+    let mut s = state(mob);
+    s.remember_age(-GROW_TICKS);
+    mobs.set_age(mob, -GROW_TICKS) && age_attributes(mob, true, true) && save(mob, s)
+}
+
+/// Native BreedGoal creates the logical Mossback before inserting it in the world.
+pub(crate) fn bred(_world: World<'_>, _parent: Entity<'_>, _mate: Entity<'_>, child: Entity<'_>) {
+    set_baby(child);
 }
 
 fn random_unit() -> f64 {
@@ -170,7 +214,7 @@ pub fn damage_accepted(world: World<'_>, mob: Entity<'_>, damage_type: &str, amo
     }
     let mut s = state(mob);
     // A thrown baby already released toxin before its synthetic lethal hit.
-    if damage_type == "minecraft:generic_kill" && s.baby() && s.landed > 0 {
+    if damage_type == "minecraft:generic_kill" && baby(mob) && s.landed > 0 {
         return;
     }
     toxin(world, mob);
@@ -184,14 +228,11 @@ pub fn damage_accepted(world: World<'_>, mob: Entity<'_>, damage_type: &str, amo
 /// Mossback.tick, including landing toxin and age attributes.
 pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) {
     let mut s = state(mob);
-    let before = s;
-    if s.tick()
-        && let Some(health) = MOB_HEALTH.get()
-    {
-        health.set_attribute(mob, "minecraft:max_health", 10.0);
-        health.set_attribute(mob, "minecraft:scale", 1.0);
-        health.set(mob, 10.0);
+    if !sync_age(mob, &mut s) {
+        return;
     }
+    let before = s;
+    s.tick();
     if s.thrown && view.on_ground {
         s.thrown = false;
         s.landed = 12;
@@ -278,10 +319,13 @@ fn captured_baby(stack: &[u8]) -> bool {
 
 /// Mossback.mobInteract and Animal.mobInteract (pufferfish).
 pub fn interact(click: &mut UseMob<'_>) -> UseResult {
-    let Some(mob) = click.mob else {
+    let (Some(mob), Some(player), Some(mobs)) = (click.mob, click.player, MOBS.get()) else {
         return UseResult::Pass;
     };
     let mut s = state(mob);
+    if !sync_age(mob, &mut s) {
+        return UseResult::Fail;
+    }
     // The host can expose a positive raw count for an air stack (e.g. /item replace).
     // Like vanilla ItemStack.isEmpty, the saved item ID distinguishes an empty hand.
     let held = crate::taming::held_item(click);
@@ -297,21 +341,12 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
         // The wolf carrier would otherwise accept bones and become tamed.
         return UseResult::Fail;
     }
-    if s.baby() {
-        // AgeableMob.ageUp: ten percent of remaining seconds.
-        s.age += (-s.age / 20 / 10) * 20;
-    } else if s.age == 0 && s.love == 0 {
-        s.love = LOVE_TICKS;
+    if mobs.feed_breeding(mob, player, &mut click.stack) {
+        sync_age(mob, &mut s);
+        UseResult::Success
     } else {
-        return UseResult::Fail;
+        UseResult::Fail
     }
-    if !save(mob, s) {
-        return UseResult::Fail;
-    }
-    if !click.creative {
-        click.stack.shrink(1);
-    }
-    UseResult::Success
 }
 
 /// MossbackItem.use: preserve the baby bit, launch from the player's eye.
@@ -330,8 +365,10 @@ pub fn throw_item(click: &mut UseItem<'_>) -> UseResult {
     let (sp, cp) = f64::from(click.pitch).to_radians().sin_cos();
     let look = [-sy * cp, -sp, cy * cp];
     let mut at = std::array::from_fn(|i| view.position[i] + look[i] * 0.65);
-    // shortcut: player's eye position is not exposed; infer standing/sneaking height.
-    at[1] += if click.sneaking() { 1.27 } else { 1.37 };
+    let Some(eye_height) = player.eye_height() else {
+        return UseResult::Fail;
+    };
+    at[1] += eye_height - 0.25;
     let Some(id) = crate::roster::spawn(click.world, KIND, at) else {
         return UseResult::Fail;
     };
@@ -373,35 +410,12 @@ pub fn throw_item(click: &mut UseItem<'_>) -> UseResult {
     UseResult::Success
 }
 
-fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
-    (0..3).map(|i| (a[i] - b[i]).powi(2)).sum::<f64>()
-}
-
-fn mate(world: World<'_>, mob: Entity<'_>, at: [f64; 3]) -> Option<(i32, [f64; 3])> {
-    let entities = ENTITIES.get()?;
-    let mobs = MOBS.get()?;
-    entities
-        .entities_in(world, at.map(|v| v - 8.0), at.map(|v| v + 8.0), mob.id())
-        .into_iter()
-        .filter_map(|id| {
-            entities
-                .with_entity(world, id, |other| {
-                    if mobs.kind(other) != Some(KIND) || !state(other).ready() {
-                        return None;
-                    }
-                    Some((id, other.view()?.position))
-                })
-                .flatten()
-        })
-        .min_by(|a, b| distance(a.1, at).total_cmp(&distance(b.1, at)))
-}
-
-/// The released vanilla FloatGoal, PanicGoal, BreedGoal and WaterAvoidingRandomStrollGoal.
+/// The released FloatGoal, PanicGoal and WaterAvoidingRandomStrollGoal.
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Some(ai), Some(view)) = (MOB_AI.get(), mob.view()) else {
         return false;
     };
-    let mut s = state(mob);
+    let s = state(mob);
     if s.thrown {
         return false;
     }
@@ -432,56 +446,6 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             }
             goal_phase::STOP => {
                 ai.stop(mob);
-                false
-            }
-            _ => false,
-        },
-        BREED => match phase {
-            goal_phase::CAN_START | goal_phase::CONTINUE => {
-                s.ready() && mate(world, mob, view.position).is_some()
-            }
-            goal_phase::STOP => {
-                s.courtship = 0;
-                save(mob, s);
-                ai.stop(mob);
-                false
-            }
-            goal_phase::TICK if s.ready() => {
-                if let Some((id, at)) = mate(world, mob, view.position) {
-                    ai.look_at(mob, at);
-                    ai.walk_to(mob, at, 1.0);
-                    s.courtship += 1;
-                    if s.courtship >= 60
-                        && distance(at, view.position) < 9.0
-                        && let Some(entities) = ENTITIES.get()
-                        && let Some(child) = crate::roster::spawn(world, KIND, view.position)
-                        && entities.with_entity(world, child, |baby| {
-                            if set_baby(baby) {
-                                true
-                            } else {
-                                baby.discard();
-                                false
-                            }
-                        }) == Some(true)
-                    {
-                        s.age = COOLDOWN;
-                        s.love = 0;
-                        s.courtship = 0;
-                        entities.with_entity(world, id, |other| {
-                            let mut partner = state(other);
-                            partner.age = COOLDOWN;
-                            partner.love = 0;
-                            partner.courtship = 0;
-                            save(other, partner);
-                        });
-                        if let Some(mobs) = MOBS.get() {
-                            mobs.tame_effect(world, mob, true);
-                        }
-                    } else if s.courtship >= 60 {
-                        s.courtship = 0;
-                    }
-                    save(mob, s);
-                }
                 false
             }
             _ => false,
@@ -523,7 +487,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn captured_age_round_trip_and_growth() {
+    fn captured_age_round_trip_and_native_growth() {
         assert!(captured_baby(&captured_stack(true)));
         assert!(!captured_baby(&captured_stack(false)));
         let mut s = State {
@@ -531,27 +495,29 @@ mod tests {
             landed: 12,
             ..State::default()
         };
-        assert!(s.tick());
-        assert_eq!(s.age, 0);
+        s.remember_age(-1);
+        s.tick();
+        assert!(s.baby());
         assert_eq!(s.landed, 11);
+        s.remember_age(0);
         assert!(!s.baby());
     }
 
     #[test]
-    fn love_requires_an_adult_not_on_cooldown_or_thrown() {
-        let mut s = State {
-            love: LOVE_TICKS,
-            ..State::default()
-        };
-        assert!(s.ready());
-        s.thrown = true;
-        assert!(!s.ready());
-        s.thrown = false;
-        s.age = COOLDOWN;
-        assert!(!s.ready());
-        s.age = 0;
-        s.love = 1;
-        s.tick();
-        assert!(!s.ready());
+    fn legacy_age_and_love_migrate_without_replaying_courtship() {
+        let old = fastnbt::to_bytes(&HashMap::from([
+            ("age", -12000),
+            ("love", 0),
+            ("courtship", 40),
+        ]))
+        .unwrap();
+        let mut s: State = fastnbt::from_bytes(&old).unwrap();
+        assert!(!s.native_age);
+        assert_eq!(s.age, -12000);
+        s.remember_age(s.age);
+        let s: State = fastnbt::from_bytes(&fastnbt::to_bytes(&s).unwrap()).unwrap();
+        assert!(s.native_age);
+        assert!(s.baby());
+        assert_eq!(s.love, 0);
     }
 }

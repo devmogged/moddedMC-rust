@@ -118,7 +118,7 @@ fn debit_record(
     id: Uuid,
     before: &ItemStack,
     replacement: &ItemStack,
-) -> Option<Option<NbtCompound>> {
+) -> Result<Option<NbtCompound>, ()> {
     if !valid_debit(before, replacement)
         || record.get_uuid("UUID") != Some(id)
         || record.get_string("id") != Some("minecraft:item")
@@ -127,14 +127,14 @@ fn debit_record(
             .get_list("Passengers")
             .is_some_and(|list| !list.is_empty())
     {
-        return None;
+        return Err(());
     }
     if replacement.is_empty() {
-        return Some(None);
+        return Ok(None);
     }
     let mut after = record.clone();
-    after.put_compound("Item", replacement.to_nbt()?);
-    Some(Some(after))
+    after.put_compound("Item", replacement.to_nbt().ok_or(())?);
+    Ok(Some(after))
 }
 
 struct ArchiveCell {
@@ -183,6 +183,10 @@ fn complete_archive(outcome: TransferOutcome) -> Option<()> {
     }
 }
 
+struct ArchiveCommit {
+    cell_change: Option<BlockCellChange>,
+}
+
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn commit_archive_items(
     world: &World,
@@ -199,7 +203,7 @@ fn commit_archive_items(
     cursor: Option<(ItemStack, ItemStack)>,
     source: Option<ItemDebit<'_>>,
     cell: Option<ArchiveCell>,
-) -> Option<Option<BlockCellChange>> {
+) -> Option<ArchiveCommit> {
     let server = world.server.upgrade()?;
     let root = &world.level.level_folder.root_folder;
     if server.player_data_storage.save_root()? != root
@@ -248,7 +252,7 @@ fn commit_archive_items(
         menu_checkpoint::transfer::block::wait(&server, world.flush_entity_checkpoint(gate, pos))
             .ok()?;
         let record = world.checkpointed_entity_record(gate, pos, source.id)?;
-        let after = debit_record(&record, source.id, &source.before, &source.after)?;
+        let after = debit_record(&record, source.id, &source.before, &source.after).ok()?;
         Some((pos, record, after))
     } else {
         None
@@ -392,7 +396,9 @@ fn commit_archive_items(
             },
         );
     }
-    Some(change)
+    Some(ArchiveCommit {
+        cell_change: change,
+    })
 }
 
 unsafe extern "C" fn compare_archive(
@@ -416,6 +422,7 @@ unsafe extern "C" fn compare_archive_cell(
     compare_archive_impl(raw, player, edit, Some(cell))
 }
 
+#[allow(clippy::too_many_lines)] // Keep archive preimage validation and commit together.
 fn compare_archive_impl(
     raw: WorldRef,
     player: EntityRef,
@@ -463,11 +470,13 @@ fn compare_archive_impl(
     let slots = if edit.slot_count == 0 {
         &[]
     } else {
+        // SAFETY: the nonempty, bounded slot array is borrowed until return.
         unsafe { std::slice::from_raw_parts(edit.slots, edit.slot_count) }
     };
     let Some(slots) = parse_edits(slots, true) else {
         return false;
     };
+    // SAFETY: the optional cursor preimage is borrowed until return.
     let cursor = if let Some(cursor) = unsafe { edit.cursor.as_ref() } {
         let (Some(before), Some(after)) = (
             parse_stack(cursor.expected),
@@ -482,8 +491,10 @@ fn compare_archive_impl(
     } else {
         None
     };
+    // SAFETY: the optional dropped item descriptor is borrowed until return.
     let source = if let Some(source) = unsafe { edit.item.as_ref() } {
         let (Some(item), Some(before), Some(after)) = (
+            // SAFETY: the dropped item handle is borrowed for this call.
             unsafe { crate::content::entity(source.entity) }.and_then(EntityBase::get_item_entity),
             parse_stack(source.stack.expected),
             parse_stack(source.stack.replacement),
@@ -527,7 +538,7 @@ fn compare_archive_impl(
                     cell,
                 )
             });
-    if let Some(change) = result {
+    if let Some(commit) = result {
         for edit in slots {
             if !same(&edit.expected, &edit.replacement) {
                 player.sync_hand_slot(edit.slot, edit.replacement);
@@ -536,7 +547,7 @@ fn compare_archive_impl(
         if edit.selected_after >= 0 && edit.selected_after != edit.selected {
             player.sync_transfer_selection();
         }
-        if let Some(change) = change {
+        if let Some(change) = commit.cell_change {
             change.publish(world);
         }
         return true;
@@ -1589,13 +1600,13 @@ mod tests {
         assert_eq!(after.get_int("Age"), Some(37));
         assert_eq!(after.get_compound("Item"), stack(2).to_nbt().as_ref());
         assert!(
-            debit_record(&record, id, &before, &ItemStack::EMPTY)
+            debit_record(&record, id, &before, ItemStack::EMPTY)
                 .unwrap()
                 .is_none()
         );
-        assert!(debit_record(&record, id, &stack(4), &stack(2)).is_none());
-        assert!(debit_record(&record, id, &before, &stack(6)).is_none());
-        assert!(debit_record(&record, id, &before, &ItemStack::new(2, &Item::STONE)).is_none());
+        assert!(debit_record(&record, id, &stack(4), &stack(2)).is_err());
+        assert!(debit_record(&record, id, &before, &stack(6)).is_err());
+        assert!(debit_record(&record, id, &before, &ItemStack::new(2, &Item::STONE)).is_err());
     }
 
     fn actor_data() -> NbtCompound {

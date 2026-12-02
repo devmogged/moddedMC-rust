@@ -12,7 +12,7 @@ use std::{future::Future, path::Path, sync::Arc};
 
 use super::{Edit, ReplayError, Storage, Target};
 
-pub(crate) fn wait<T>(server: &Server, future: impl Future<Output = T>) -> T {
+pub fn wait<T>(server: &Server, future: impl Future<Output = T>) -> T {
     let run = || server.runtime.block_on(future);
     if tokio::runtime::Handle::try_current().is_ok() {
         tokio::task::block_in_place(run)
@@ -393,7 +393,7 @@ mod tests {
             entity: None,
         };
         let encoded = air.encode(pos).unwrap();
-        assert_eq!(CellImage::decode(pos, &encoded), Some(air.clone()));
+        assert_eq!(CellImage::decode(pos, &encoded), Some(air));
         assert_ne!(encoded, water.encode(pos).unwrap());
         let mut forged = crate::content::read_nbt(&encoded).unwrap();
         forged.put_compound("entity", NbtCompound::new());

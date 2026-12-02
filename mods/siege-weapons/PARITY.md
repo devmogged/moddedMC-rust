@@ -11,7 +11,7 @@ All identifiers below are in the siegeweapons namespace.
 
 | Release registration | Native implementation and residual gap |
 | --- | --- |
-| siege_table_block (block and item) | Registered, five iron blocks + wooden chest tag + three crafting tables. Timed crafting, selection UI, custom name, block-entity lifecycle and original geometry require siege-table and client-siege-assets. |
+| siege_table_block (block and item) | Registered with a custom block entity, six-recipe inventory preview and loaded-job progress updates. Starting paid jobs, delivery, source selection UI, custom name and original geometry remain open. |
 | catapult_item, ballista_item | Registered, stack limit one; deploy already drawn, owner and yaw persisted. Exact placement/held-stack rules require siege-vehicle-interactions. |
 | fire_pot_item, explosion_pot_item | Registered with one-item carriers; separate vanilla display models. |
 | cobble_cluster_item, ballista_projectile_item | Registered, 64-stack carriers; ammunition and pickup logic present. |
@@ -31,7 +31,7 @@ the companion/client actor identity path.
 | Release content | Status |
 | --- | --- |
 | Single packaged shaped recipe: siege_table_block | Native recipe preserves ingredients and uses the engine's c:chests/wooden tag (chest and trapped chest). |
-| Siege table catapult (8,500 ticks), ballista (4,000), bolt (30), cluster (10), fire pot (30), explosive pot (30) | Ordinary native recipes are substitutes. The original menu chooses one of six products, debits materials and spawns the chosen actor/item at completion. Requires siege-table and host-native-actor-transactions. |
+| Siege table catapult (8,500 ticks), ballista (4,000), bolt (30), cluster (10), fire pot (30), explosive pot (30) | Exact six-product material requirements, declared output counts, main-inventory debit planning and serializable loaded-tick job state are implemented in `siege_table.rs`. The ordinary native recipes remain substitutes until the table menu and atomic output delivery are wired. The release declares three bolts per recipe but its item factory creates a default item stack; verify that discrepancy before wiring output. |
 | Transport cart (5,500 ticks), small horse cart (1,500) | Source recipe constants are not selectable by the released six-product table enum. Native cart items use independent recipes; do not infer that source tables expose these choices. |
 | Loot tables | Zero packaged upstream loot-table JSON files. Source cart destruction drops inventory when entity drops are enabled; current archive is retained, not scattered. Native block break and destruction/event loot behavior must be verified via siege-table and host-durable-transfer. |
 | catapultHealth (600), ballistaHealth (200), catapultCobbleClusterDamage (25), catapultCobbleDamage (65), ballistaProjectileDamage (20) | Startup JSON keys accept 0..1453. Health maximum updates on actor load and current health is clamped, never healed by increasing the maximum. New projectiles capture the configured damage profile. |
@@ -51,15 +51,19 @@ has no gameplay dispatch. Loading, draw progress, accepted shots and direct
 weapon hits above ten damage send the corresponding events. Exact source
 draw phase timing, original samples, projectile impact/ignition sounds,
 particles require client-siege-assets. Native ignition and projectile shoot/land game events are wired; exact source hit audio remains open.
-The host's pack loader currently reads only shipped sound definitions/audio;
-the user's local upstream jar is not a sound source for this path.
+The optional hash-pinned local audio staging script can populate a private
+asset archive with the 23 released definitions, 28 samples and corresponding
+subtitles. The packer explicitly replaces the native fallback registry only
+when requested; the trebuchet alias is retained. Original samples are never
+committed. Permission to serve them and client playback verification remain
+operator/coordinator responsibilities. See PORT-STATUS.md.
 
 ## Remaining mechanic inventory and queue dependencies
 
 | Mechanic | Concrete residual work |
 | --- | --- |
 | Source ammo/repair use directly on actor, including vanilla cobblestone, iron nugget + plank, name tags and interaction priority | host-held-item-use (held stack, selected hand, actor) and siege-vehicle-interactions. Exact guarded multi-stack debit requires host-native-actor-transactions. |
-| Timed table craft, recipe input quantities, output, busy state, interruption and restart | siege-table; block-entity menu and durable consume/spawn transaction. |
+| Timed table craft, recipe input quantities, output, busy state, interruption and restart | Recipe/debit/job logic, custom block entity, read-only recipe and inventory preview, and guarded loaded-tick progress are implemented. Completed jobs remain pending. Starting paid jobs, source selection UI, crash-safe completion and block-break recovery remain open; the live actor/block transaction requires an already spawned actor and is not a durable spawn-once guarantee. |
 | Team friendly fire including 0.2.5 fix, left-owner rules, vanilla explosion and arrow handling, hit/ignite events, portal ignition and large radius | Native scoreboard admission, persisted owner clearance, resistance/exposure/knockback explosions, native ignition and game events are wired. Exact native arrow side effects, machine explosion damage/vehicle passenger admission, very large radii and portal runtime verification remain open. |
 | Vehicle push, gravity/fall/fire, attacks and death, collision, seat/dismount positions, NPC aiming/driver input, horse positioning/AI, inventory automation | host-native-actor-combat, host-native-actor-seats, host-vessel-motion, host-mob-goal-control, siege-vehicle-interactions. |
 | Cross-save item conservation (held stack, machine, projectile, cart archive, player/cursor, destruction/drop) | host-atomic-give, host-durable-transfer and host-native-actor-transactions; then crash-injection and concurrent scenarios. |

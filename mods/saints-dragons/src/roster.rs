@@ -516,14 +516,11 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                     .get()
                     .ok_or(missing)?
                     .on_use_mob(registry, &kind, taming::interact)?;
+                mobs.add_breeding_goal(registry, &kind, 2, 1.0)?;
+                mobs.on_bred(registry, &kind, crate::mossback::bred)?;
                 for (key, priority, controls) in [
                     (crate::mossback::FLOAT, 0, goal_control::JUMP),
                     (crate::mossback::PANIC, 1, goal_control::MOVE),
-                    (
-                        crate::mossback::BREED,
-                        2,
-                        goal_control::MOVE | goal_control::LOOK,
-                    ),
                     (crate::mossback::WANDER, 4, goal_control::MOVE),
                     (ai::IDLE_LOOK, 5, goal_control::LOOK),
                 ] {

@@ -732,6 +732,8 @@ mod registration_tests {
             equipment: Vec::new(),
             item_destroyed: None,
             item_loss: None,
+            item_pickup: None,
+            block_pick: None,
             disabled_structure_sets: Vec::new(),
             loot_pools: None,
             loot_tables: None,

@@ -1,0 +1,398 @@
+//! Experience pump: the tank is the sole stored XP balance.
+use super::*;
+
+pub(super) const ID: &str = "sophisticatedbackpacks:xp_pump_upgrade";
+pub(super) const FLUID: &str = "sophisticatedcore:xp_still";
+const RATIO: u32 = 20;
+const KEY: &str = "sophisticatedbackpacks:xp_pump";
+pub(super) const FIRST_PAGE: u8 = 56;
+pub(super) const DIRECTION: u64 = 330;
+pub(super) const LEVEL_DOWN: u64 = 331;
+pub(super) const LEVEL_UP: u64 = 332;
+pub(super) const STORE_ALL: u64 = 333;
+pub(super) const TAKE_ALL: u64 = 334;
+pub(super) const STORE_LEVEL: u64 = 335;
+pub(super) const TAKE_LEVEL: u64 = 336;
+const STORE_COUNT: u64 = 337;
+const TAKE_COUNT: u64 = 338;
+const STORE_COUNT_DOWN: u64 = 339;
+const TAKE_COUNT_DOWN: u64 = 340;
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+pub(super) enum Direction {
+    Input,
+    Output,
+    Keep,
+    Off,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(default)]
+pub(super) struct Pump {
+    pub direction: Direction,
+    pub level: u32,
+    pub store_levels: u32,
+    pub take_levels: u32,
+}
+
+impl Default for Pump {
+    fn default() -> Self {
+        Self {
+            direction: Direction::Input,
+            level: 10,
+            store_levels: 1,
+            take_levels: 1,
+        }
+    }
+}
+
+pub(super) fn index(page: u8) -> Option<usize> {
+    page.checked_sub(FIRST_PAGE)
+        .filter(|&n| n < 7)
+        .map(usize::from)
+}
+
+impl Pump {
+    pub fn decode(raw: &[u8]) -> Option<Self> {
+        if single_item_id(raw).as_deref() != Some(ID) {
+            return None;
+        }
+        match tank::field(raw, KEY)? {
+            None => Some(Self::default()),
+            Some(Value::ByteArray(bytes)) => {
+                let bytes: Vec<_> = bytes.iter().map(|&v| v as u8).collect();
+                let settings: Self = serde_json::from_slice(&bytes).ok()?;
+                (settings.level <= 10_000
+                    && (1..=10_000).contains(&settings.store_levels)
+                    && (1..=10_000).contains(&settings.take_levels))
+                .then_some(settings)
+            }
+            _ => None,
+        }
+    }
+
+    pub fn encode(self, raw: &[u8]) -> Stack {
+        let bytes = serde_json::to_vec(&self).ok()?;
+        tank::set_field(
+            raw,
+            KEY,
+            Value::ByteArray(fastnbt::ByteArray::new(
+                bytes.into_iter().map(|v| v as i8).collect(),
+            )),
+        )
+    }
+
+    pub fn edit(&mut self, tag: u64) -> bool {
+        match tag {
+            DIRECTION => {
+                self.direction = match self.direction {
+                    Direction::Input => Direction::Output,
+                    Direction::Output => Direction::Keep,
+                    Direction::Keep => Direction::Off,
+                    Direction::Off => Direction::Input,
+                }
+            }
+            LEVEL_DOWN => self.level = self.level.saturating_sub(1),
+            LEVEL_UP => self.level = (self.level + 1).min(10_000),
+            STORE_COUNT => self.store_levels = (self.store_levels + 1).min(10_000),
+            TAKE_COUNT => self.take_levels = (self.take_levels + 1).min(10_000),
+            STORE_COUNT_DOWN => self.store_levels = self.store_levels.saturating_sub(1).max(1),
+            TAKE_COUNT_DOWN => self.take_levels = self.take_levels.saturating_sub(1).max(1),
+            _ => return false,
+        }
+        true
+    }
+
+    fn requested(self, balance: i32, tag: Option<u64>) -> i32 {
+        match tag {
+            Some(STORE_ALL) => -balance,
+            Some(TAKE_ALL) => i32::MAX - balance,
+            Some(STORE_LEVEL) => {
+                points(level_for(balance).saturating_sub(self.store_levels)) - balance
+            }
+            Some(TAKE_LEVEL) => {
+                points(level_for(balance).saturating_add(self.take_levels)) - balance
+            }
+            Some(_) => 0,
+            None => {
+                let difference = points(self.level) - balance;
+                match self.direction {
+                    Direction::Input => difference.min(0),
+                    Direction::Output => difference.max(0),
+                    Direction::Keep => difference,
+                    Direction::Off => 0,
+                }
+            }
+        }
+    }
+}
+
+fn points(level: u32) -> i32 {
+    let l = i64::from(level.min(100_000));
+    let xp = match l {
+        0..=15 => l * l + 6 * l,
+        16..=30 => (5 * l * l - 81 * l + 720) / 2,
+        _ => (9 * l * l - 325 * l + 4440) / 2,
+    };
+    xp.min(i64::from(i32::MAX)) as i32
+}
+
+fn level_for(balance: i32) -> u32 {
+    // Bounded binary search; large balances never scan tens of thousands of levels.
+    let (mut low, mut high) = (0u32, 100_000u32);
+    while low < high {
+        let mid = (low + high).div_ceil(2);
+        if points(mid) <= balance {
+            low = mid;
+        } else {
+            high = mid - 1;
+        }
+    }
+    low
+}
+
+/// Move whole points only, including when a tank is almost full or empty.
+fn plan(bag: &mut Bag, requested: i32, automatic: bool) -> i32 {
+    if requested == 0 {
+        return 0;
+    }
+    let cap = tank::capacity(bag, &bag.upgrades);
+    // Released tank transfer rate: 20 mB per row and stack multiplier,
+    // with at least one bucket per operation. Manual XP buttons bypass it.
+    let limit = if automatic {
+        (cap / 200).max(1000)
+    } else {
+        u32::MAX
+    };
+    let mut remaining = requested.unsigned_abs();
+    for raw in bag.upgrades.iter_mut().flatten() {
+        let Some(mut state) = tank::Tank::decode(raw) else {
+            continue;
+        };
+        let available = if requested < 0 {
+            if state.fluid.as_deref().is_some_and(|id| id != FLUID) {
+                continue;
+            }
+            cap.saturating_sub(state.amount)
+        } else {
+            if state.fluid.as_deref() != Some(FLUID) {
+                continue;
+            }
+            state.amount
+        };
+        let count = remaining.min(available.min(limit) / RATIO);
+        if count == 0 {
+            continue;
+        }
+        let amount = count * RATIO;
+        let moved = if requested < 0 {
+            state.insert(FLUID, amount, cap)
+        } else {
+            state.extract(FLUID, amount)
+        };
+        if moved != amount {
+            continue;
+        }
+        if let Some(next) = state.encode(raw) {
+            *raw = next;
+            remaining -= count;
+        }
+        if remaining == 0 {
+            break;
+        }
+    }
+    let moved = (requested.unsigned_abs() - remaining) as i32;
+    if requested < 0 { -moved } else { moved }
+}
+
+pub(super) fn controls(pump: Pump) -> [(u8, u64, &'static str, String); 11] {
+    [
+        (
+            10,
+            DIRECTION,
+            "minecraft:comparator",
+            format!("Automatic direction: {:?}", pump.direction),
+        ),
+        (
+            12,
+            LEVEL_DOWN,
+            "minecraft:arrow",
+            "Lower target level".into(),
+        ),
+        (
+            14,
+            LEVEL_UP,
+            "minecraft:arrow",
+            format!("Raise target level (currently {})", pump.level),
+        ),
+        (
+            28,
+            STORE_LEVEL,
+            "minecraft:experience_bottle",
+            format!("Store {} level(s)", pump.store_levels),
+        ),
+        (29, STORE_ALL, "minecraft:hopper", "Store all XP".into()),
+        (
+            33,
+            TAKE_LEVEL,
+            "minecraft:experience_bottle",
+            format!("Take {} level(s)", pump.take_levels),
+        ),
+        (34, TAKE_ALL, "minecraft:chest", "Take all XP".into()),
+        (
+            37,
+            STORE_COUNT,
+            "minecraft:comparator",
+            format!("Increase levels to store (currently {})", pump.store_levels),
+        ),
+        (
+            43,
+            TAKE_COUNT,
+            "minecraft:comparator",
+            format!("Increase levels to take (currently {})", pump.take_levels),
+        ),
+        (
+            36,
+            STORE_COUNT_DOWN,
+            "minecraft:arrow",
+            "Decrease levels to store".into(),
+        ),
+        (
+            42,
+            TAKE_COUNT_DOWN,
+            "minecraft:arrow",
+            "Decrease levels to take".into(),
+        ),
+    ]
+}
+
+pub(super) fn exchange(
+    world: World<'_>,
+    entity: Entity<'_>,
+    id: u64,
+    tier: u8,
+    only: Option<usize>,
+    tag: Option<u64>,
+) -> bool {
+    let (Ok(points_api), Ok(transaction)) = (
+        interaction::require_player_experience(),
+        interaction::require_player_experience_transaction(),
+    ) else {
+        return false;
+    };
+    let Some(player) = entity.as_player() else {
+        return false;
+    };
+    let Some(balance) = points_api.balance(&player) else {
+        return false;
+    };
+    let Some(host) = HOST.get() else {
+        return false;
+    };
+    let Some(&key) = super::KEY.get() else {
+        return false;
+    };
+    let Some((before, store, delta)) = (|| {
+        let _lock = STORE_LOCK.lock().ok()?;
+        let before = host.saved.read(&world, key)?;
+        let mut store = Store::decode(&before)?;
+        if store.root_lockout(id, tier).is_some() || store.group_view(id, tier).is_some() {
+            return None;
+        }
+        let bag = store.bags.get_mut(&id)?;
+        let pump = bag
+            .upgrades
+            .iter()
+            .enumerate()
+            .filter(|(slot, _)| only.is_none_or(|wanted| wanted == *slot))
+            .find_map(|(_, raw)| Pump::decode(raw.as_deref()?))?;
+        let delta = plan(bag, pump.requested(balance, tag), tag.is_none());
+        (delta != 0).then_some((before, store, delta))
+    })() else {
+        return false;
+    };
+    // The host holds the player's experience mutation lock, validates its
+    // preimage and publishes the points only after this guarded commit.
+    transaction.compare_with(&player, balance, delta, || {
+        let Ok(_lock) = STORE_LOCK.try_lock() else {
+            return false;
+        };
+        if host.saved.read(&world, key).as_deref() != Some(before.as_slice()) {
+            return false;
+        }
+        write(world, &store)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vanilla_level_boundaries_and_direction() {
+        assert_eq!(
+            (points(15), points(16), points(30), points(31)),
+            (315, 352, 1395, 1507)
+        );
+        assert_eq!(level_for(351), 15);
+        assert_eq!(level_for(352), 16);
+        let pump = Pump::default();
+        assert_eq!(pump.requested(200, None), -40);
+        assert_eq!(pump.requested(100, None), 0);
+        assert_eq!(
+            Pump {
+                direction: Direction::Keep,
+                ..pump
+            }
+            .requested(100, None),
+            60
+        );
+    }
+
+    #[test]
+    fn whole_point_exchange_and_incompatible_fluid() {
+        let mut bag = Bag::new(0);
+        let raw = marker(tank::ID).unwrap();
+        let mut state = tank::Tank::default();
+        let cap = tank::capacity(&bag, &bag.upgrades);
+        state.insert(FLUID, cap - 19, cap);
+        bag.upgrades[0] = state.encode(&raw);
+        assert_eq!(plan(&mut bag, -1, false), 0);
+        assert_eq!(plan(&mut bag, 3, false), 3);
+        assert_eq!(plan(&mut bag, -4, false), -3);
+        let state = tank::Tank::decode(bag.upgrades[0].as_deref().unwrap()).unwrap();
+        assert_eq!(state.amount, cap - 19);
+        bag.upgrades[0] = tank::Tank {
+            fluid: Some("minecraft:water".into()),
+            amount: 1000,
+            slots: Default::default(),
+        }
+        .encode(&raw);
+        assert_eq!(plan(&mut bag, -5, false), 0);
+        assert_eq!(plan(&mut bag, 5, false), 0);
+    }
+
+    #[test]
+    fn automatic_rate_and_manual_levels_survive_legacy_settings() {
+        let mut pump: Pump = serde_json::from_str(r#"{"direction":"Input","level":10}"#).unwrap();
+        assert_eq!(pump.store_levels, 1);
+        assert_eq!(pump.take_levels, 1);
+        assert!(pump.edit(STORE_COUNT));
+        assert!(pump.edit(TAKE_COUNT));
+        assert_eq!(
+            pump.requested(points(10), Some(STORE_LEVEL)),
+            points(8) - points(10)
+        );
+        assert_eq!(
+            pump.requested(points(10), Some(TAKE_LEVEL)),
+            points(12) - points(10)
+        );
+        let raw = marker(ID).unwrap();
+        assert_eq!(Pump::decode(&pump.encode(&raw).unwrap()), Some(pump));
+        let mut bag = Bag::new(0);
+        bag.upgrades[0] = marker(tank::ID);
+        assert_eq!(plan(&mut bag, -100, true), -50);
+        assert_eq!(plan(&mut bag, -100, false), -100);
+        assert_eq!(plan(&mut bag, 100, true), 50);
+    }
+}

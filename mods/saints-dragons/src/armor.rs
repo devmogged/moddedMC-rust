@@ -212,23 +212,25 @@ pub const BLOOD_TEMPEST: [&str; 4] = [
 ];
 /// `DragonlordArmorSetBonus.FALL_DAMAGE_BLOCK_THRESHOLD`.
 const FALL_BLOCK_DISTANCE: f32 = 16.0;
-/// Release 1.20.1 `#is_fire` and `#is_explosion`. Four pieces of 25 fire and blast resistance
-/// reach the 100 that makes the set immune.
-const FIRE: [&str; 7] = [
-    "minecraft:in_fire",
-    "minecraft:campfire",
-    "minecraft:on_fire",
-    "minecraft:lava",
-    "minecraft:hot_floor",
-    "minecraft:unattributed_fireball",
-    "minecraft:fireball",
-];
-const EXPLOSION: [&str; 4] = [
-    "minecraft:fireworks",
-    "minecraft:explosion",
-    "minecraft:player_explosion",
-    "minecraft:bad_respawn_point",
-];
+#[derive(Debug, PartialEq, Eq)]
+enum BlockedDamage {
+    Fall,
+    Fire,
+    Explosion,
+}
+
+/// The released set consults the active damage tags, including datapack additions.
+fn blocked_damage(fall_distance: f32, in_tag: impl Fn(&str) -> bool) -> Option<BlockedDamage> {
+    if in_tag("minecraft:is_fall") && fall_distance <= FALL_BLOCK_DISTANCE {
+        Some(BlockedDamage::Fall)
+    } else if in_tag("minecraft:is_fire") {
+        Some(BlockedDamage::Fire)
+    } else if in_tag("minecraft:is_explosion") {
+        Some(BlockedDamage::Explosion)
+    } else {
+        None
+    }
+}
 
 /// `DragonlordArmorSetBonus.blocksDamage`: the full set ignores short falls, fire and blasts.
 pub fn worn_hurt(
@@ -246,18 +248,43 @@ pub fn worn_hurt(
     if armor != DRAGONLORD {
         return amount;
     }
-    let fall = matches!(damage_type, "minecraft:fall" | "minecraft:stalagmite");
-    if fall && fall_distance <= FALL_BLOCK_DISTANCE {
-        return -1.0;
-    }
-    if FIRE.contains(&damage_type) {
-        if let Some(mobs) = crate::MOBS.get() {
-            mobs.set_on_fire(wearer, 0);
+    let blocked = blocked_damage(fall_distance, |tag| {
+        crate::TAGS
+            .get()
+            .is_some_and(|tags| tags.contains("damage_type", tag, damage_type))
+    });
+    match blocked {
+        Some(BlockedDamage::Fall) => wearer.reset_fall_distance(),
+        Some(BlockedDamage::Fire) => {
+            if let Some(mobs) = crate::MOBS.get() {
+                mobs.set_on_fire(wearer, 0);
+            }
         }
-        return -1.0;
+        Some(BlockedDamage::Explosion) => {}
+        None => return amount,
     }
-    if EXPLOSION.contains(&damage_type) {
-        return -1.0;
+    -1.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dragonlord_immunity_follows_active_tags_and_fall_threshold() {
+        let fall = |tag: &str| tag == "minecraft:is_fall";
+        assert_eq!(blocked_damage(16.0, fall), Some(BlockedDamage::Fall));
+        assert_eq!(blocked_damage(16.01, fall), None);
+        assert_eq!(
+            blocked_damage(40.0, |tag| tag == "minecraft:is_fire"),
+            Some(BlockedDamage::Fire)
+        );
+        assert_eq!(
+            blocked_damage(40.0, |tag| tag == "minecraft:is_explosion"),
+            Some(BlockedDamage::Explosion)
+        );
+        assert_eq!(blocked_damage(0.0, |_| false), None);
+        assert_eq!(blocked_damage(16.0, |_| true), Some(BlockedDamage::Fall));
+        assert_eq!(blocked_damage(17.0, |_| true), Some(BlockedDamage::Fire));
     }
-    amount
 }

@@ -2175,6 +2175,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
             states.push(StateDefinition {
                 properties: state.properties.clone(),
                 physical: state.physical,
+                luminance: None,
                 random_ticks: block.random_tick.is_some()
                     || matches!(block.copper_stage, Some(0..=2)),
                 carrier,
@@ -2189,6 +2190,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
             item_carrier: &Item::PAPER,
             item_components: block.item_components.take().unwrap_or_default(),
             material: block.material.take(),
+            fire: None,
             states,
         });
     }
