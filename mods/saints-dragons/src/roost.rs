@@ -533,6 +533,9 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         if matches!(name, "volitans" | "varasuchus" | "raevyx") {
             ai.set_target(world, mob, None);
         }
+        if name == "raevyx" {
+            crate::combat_raevyx::clear_aerial_for_sit(mob);
+        }
     }
     if let Some(state) = all.get_mut(&mob.id()) {
         state.seen = now;
@@ -822,6 +825,7 @@ pub fn wake(mob: Entity<'_>, immediate: bool, suppression: u64) {
             if immediate {
                 if all.remove(&mob.id()).is_some() && name == "raevyx" {
                     taming::sleep_unlock_command(mob, name, 0);
+                    crate::combat::finish_raevyx_sleep(mob);
                 }
             } else if let Some(state) = all.get_mut(&mob.id()) {
                 state.waking.get_or_insert(now);

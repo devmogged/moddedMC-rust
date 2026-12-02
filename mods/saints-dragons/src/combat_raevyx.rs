@@ -3275,7 +3275,27 @@ pub(crate) fn interrupt_for_stun(world: World<'_>, mob: Entity<'_>) {
     state.save(mob);
 }
 
+pub(crate) fn clear_aerial_for_sit(mob: Entity<'_>) {
+    air::cancel_for_stun(mob);
+    flight::forget(mob.id());
+    crate::rider_flight::forget(mob.id());
+    crate::combat::air::stop(mob);
+    let mut state = State::load(mob);
+    state.clear_saved_flight();
+    state.save(mob);
+    if let Some(ai) = MOB_AI.get() {
+        ai.stop(mob);
+    }
+}
+
 impl State {
+    fn clear_saved_flight(&mut self) {
+        self.ai_airborne_tick = None;
+        self.landed_recovery_until = 0;
+        self.saved_flying = false;
+        self.saved_landed_ticks = 0;
+    }
+
     fn clear_for_stun(&mut self) {
         self.finish(true);
         self.target = 0;
@@ -3284,10 +3304,7 @@ impl State {
         self.storm_age = None;
         self.temp_invuln_ticks = Some(0);
         self.flex_ticks = 0;
-        self.ai_airborne_tick = None;
-        self.landed_recovery_until = 0;
-        self.saved_flying = false;
-        self.saved_landed_ticks = 0;
+        self.clear_saved_flight();
         self.dive_ticks = 0;
         self.dive_drop = 0.0;
         self.dive_peak = 0.0;
@@ -3562,6 +3579,26 @@ fn raevyx_reload_restores_only_saved_dry_flight_and_remaining_recovery() {
     assert_eq!(grounded.landed_recovery_until, 112);
     let mut wet: State = fastnbt::from_bytes(&nbt).unwrap();
     assert!(!wet.restore_flight(100, false, true, false));
+}
+
+#[test]
+fn raevyx_sleep_interrupt_discards_flight_without_losing_durable_combat() {
+    let mut state = State {
+        saved_flying: true,
+        saved_landed_ticks: 12,
+        ai_airborne_tick: Some(20),
+        landed_recovery_until: 32,
+        energy: 0.6,
+        supercharge: 90,
+        ..State::default()
+    };
+    state.clear_saved_flight();
+    assert!(!state.restore_flight(40, false, false, false));
+    assert_eq!(state.saved_landed_ticks, 0);
+    assert_eq!(state.ai_airborne_tick, None);
+    assert_eq!(state.landed_recovery_until, 0);
+    assert_eq!(state.energy, 0.6);
+    assert_eq!(state.supercharge, 90);
 }
 
 #[test]
