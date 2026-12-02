@@ -1,5 +1,6 @@
 //! Alex's Mobs 1.22.9: savanna and desert species.
 mod alligator_snapping_turtle;
+mod bald_eagle;
 mod cachalot_whale;
 pub mod config;
 mod crocodile;
@@ -7,9 +8,11 @@ mod crow;
 mod desert;
 mod dropbear;
 mod eggs;
+mod enderiophage;
 mod equipment;
 mod feeder;
 mod food;
+mod frilled_shark;
 mod grizzly;
 mod gust;
 mod guster;
@@ -50,6 +53,8 @@ mod straddler;
 mod straddlite;
 mod stradpole;
 mod tasmanian_devil;
+mod tiger;
+mod void_worm;
 mod warped_mosco;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
@@ -219,6 +224,10 @@ fn hurt(
         snow_leopard::wake(mob);
         return;
     }
+    if kind == tiger::KIND {
+        tiger::hurt(world, mob);
+        return;
+    }
     if kind == pack3_emu::KIND {
         pack3_emu::hurt(world, mob);
         return;
@@ -338,11 +347,26 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if enderiophage::owns(key) {
+        return enderiophage::goal(phase, key, world, mob);
+    }
+    if bald_eagle::owns(key) {
+        return bald_eagle::goal(phase, key, world, mob);
+    }
+    if frilled_shark::owns(key) {
+        return frilled_shark::goal(phase, key, world, mob);
+    }
     if tasmanian_devil::owns(key) {
         return tasmanian_devil::goal(phase, key, world, mob);
     }
     if dropbear::owns(key) {
         return dropbear::goal(phase, key, world, mob);
+    }
+    if matches!(key, tiger::TARGET | tiger::MELEE | tiger::FOOD) {
+        return tiger::goal(phase, key, world, mob);
+    }
+    if void_worm::owns(key) {
+        return void_worm::goal(phase, key, world, mob);
     }
     if straddler::owns(key) {
         return straddler::goal(phase, key, world, mob);
@@ -576,11 +600,20 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
+    if check.kind == frilled_shark::KIND {
+        return frilled_shark::spawn_rule(world, check);
+    }
     if !config::spawn_allowed(check.kind) {
         return false;
     }
+    if check.kind == bald_eagle::KIND {
+        return bald_eagle::spawn_rule(world, check);
+    }
     if check.kind == dropbear::KIND {
         return dropbear::spawn_rule(world, check);
+    }
+    if check.kind == tiger::KIND {
+        return tiger::spawn_rule(world, check);
     }
     if check.kind == spectre::KIND {
         return true;
@@ -650,7 +683,10 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
     let kind = mobs::require().ok().and_then(|m| m.kind(mob));
     match kind {
         Some(cachalot_whale::KIND) => cachalot_whale::hurt_allowed(damage),
+        Some(enderiophage::KIND) => enderiophage::hurt_allowed(world, mob, damage, amount),
         Some(dropbear::KIND) => dropbear::hurt_allowed(damage),
+        Some(bald_eagle::KIND) => bald_eagle::hurt_allowed(damage),
+        Some(void_worm::KIND) => void_worm::hurt_allowed(damage),
         Some(stradpole::KIND) => stradpole::hurt_allowed(damage),
         Some(straddler::KIND) => straddler::hurt_allowed(world, mob, damage),
         Some(warped_mosco::KIND) => warped_mosco::hurt_allowed(damage),
@@ -660,6 +696,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
         Some(soul_vulture::KIND) => !soul_vulture::immune(damage),
         Some(desert::ROADRUNNER) => !desert::roadrunner_immune(damage),
         Some(snow_leopard::KIND) => !snow_leopard::immune(damage),
+        Some(tiger::KIND) => damage != "minecraft:fall",
         Some("alexsmobs:gorilla") => {
             pack3::gorilla_hurt(world, mob, amount);
             true
@@ -737,6 +774,7 @@ impl Mod for AlexsMobs {
         pack6a::require()?;
         spectre::require()?;
         snow_leopard::require()?;
+        tiger::require()?;
         shoebill::require()?;
         alligator_snapping_turtle::require()?;
         mantis_shrimp::require()?;
@@ -753,6 +791,10 @@ impl Mod for AlexsMobs {
         mungus::require()?;
         soul_vulture::require()?;
         dropbear::require()?;
+        enderiophage::require()?;
+        bald_eagle::require()?;
+        frilled_shark::require()?;
+        void_worm::require()?;
         Ok(())
     }
 
@@ -822,6 +864,7 @@ impl Mod for AlexsMobs {
         pack6a_combat::register(reg)?;
         spectre::register(reg)?;
         snow_leopard::register(reg)?;
+        tiger::register(reg)?;
         shoebill::register(reg)?;
         alligator_snapping_turtle::register(reg)?;
         mantis_shrimp::register(reg)?;
@@ -838,6 +881,10 @@ impl Mod for AlexsMobs {
         mungus::register(reg)?;
         soul_vulture::register(reg)?;
         dropbear::register(reg)?;
+        enderiophage::register(reg)?;
+        bald_eagle::register(reg)?;
+        frilled_shark::register(reg)?;
+        void_worm::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
         pack6_food::register(reg)?;
@@ -1053,6 +1100,23 @@ mod tests {
             dropbear::MELEE,
             dropbear::WANDER,
             dropbear::TARGET,
+            enderiophage::TARGET,
+            enderiophage::MOVE,
+            tiger::TARGET,
+            tiger::MELEE,
+            tiger::FOOD,
+            bald_eagle::SIT,
+            bald_eagle::FOLLOW,
+            bald_eagle::TACKLE,
+            bald_eagle::TEMPT,
+            bald_eagle::WANDER,
+            frilled_shark::WATER,
+            frilled_shark::MELEE,
+            frilled_shark::BOTTOM,
+            frilled_shark::SWIM,
+            void_worm::ATTACK,
+            void_worm::IDLE,
+            void_worm::TARGET,
             mantis_shrimp::SIT,
             mantis_shrimp::FOLLOW,
             mantis_shrimp::MELEE,
