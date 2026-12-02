@@ -301,6 +301,10 @@ pub(crate) fn motion(
                 p.base = speed * 4.0;
                 p.sprint = speed * 6.0;
             }
+            crate::CINDERVANE => {
+                p.base = speed * 3.0;
+                p.sprint = speed * 4.0;
+            }
             _ => {}
         }
     }
@@ -590,6 +594,39 @@ pub(crate) fn biased_pitch(mouse: f64, forward: f64, up: bool, down: bool) -> f6
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cindervane_uses_configured_flight_speed() {
+        let id = -8243;
+        let v = motion(
+            crate::CINDERVANE,
+            id,
+            1,
+            1,
+            [0.0; 3],
+            Input {
+                strafe: 0.0,
+                forward: 1.0,
+                yaw: 0.0,
+                pitch: 0.0,
+                sprint: true,
+                up: false,
+                down: false,
+                grounded: false,
+                launch_clear: false,
+                near_terrain: false,
+                terrain_altitude: f64::INFINITY,
+                raw_forward: 1.0,
+                raw_strafe: 0.0,
+                wet: false,
+                submerged: false,
+                key_pitch: false,
+                flight_speed: Some(0.8),
+            },
+        )
+        .unwrap();
+        assert!((v[2] - 0.8 * 4.0 * 0.35).abs() < 1e-9);
+        forget(id);
+    }
     #[test]
     fn cindervane_breaches_only_at_clear_surface_for_23_ticks() {
         let id = -8242;

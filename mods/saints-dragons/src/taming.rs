@@ -1467,6 +1467,10 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
                     "saintsdragons:raevyx" => {
                         Some(mob.attribute_value("minecraft:flying_speed").unwrap_or(0.5))
                     }
+                    crate::CINDERVANE => Some(
+                        mob.attribute_value("minecraft:flying_speed")
+                            .unwrap_or(0.60),
+                    ),
                     _ => None,
                 },
                 wet,
