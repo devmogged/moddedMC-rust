@@ -716,7 +716,6 @@ struct RiderState {
     accelerating: bool,
     jump_held: bool,
     jump_tracking: Option<JumpAnimation>,
-    chunks: Vec<GroundChunk>,
 }
 
 #[derive(Clone, Default, Deserialize, Serialize, PartialEq)]
@@ -757,13 +756,6 @@ impl JumpAnimation {
             None
         }
     }
-}
-
-#[derive(Clone, Deserialize, Serialize, PartialEq)]
-struct GroundChunk {
-    position: [f64; 3],
-    motion: [f64; 3],
-    age: i32,
 }
 
 impl RiderState {
@@ -854,7 +846,12 @@ fn rider_sound(world: World<'_>, mob: Entity<'_>, name: &str, volume: f32) {
         } else {
             "minecraft:entity.ravager.roar".into()
         };
-        effects.play_sound(world, view.position, &id, SOUND_NEUTRAL, volume, 1.0);
+        let pitch = if eggs::is_juvenile(mob) { 1.6 } else { 1.0 };
+        if cfg!(feature = "original-assets") && name.starts_with("ground_eating") {
+            crate::audio::moving(world, mob, &id, volume, pitch);
+        } else {
+            effects.play_sound(world, view.position, &id, SOUND_NEUTRAL, volume, pitch);
+        }
     }
 }
 
@@ -883,16 +880,6 @@ pub fn rider_action(
         s.accelerating = phase == ACTION_PRESSED || phase == ACTION_HELD;
     } else if key == "ability_tertiary" && phase == ACTION_RELEASED && s.action == EATING {
         s.release_eating();
-        rider_sound(
-            world,
-            mob,
-            if s.action == SHOOT {
-                "ground_eating_shoot"
-            } else {
-                "ground_eating_cancel"
-            },
-            1.0,
-        );
     } else if key == "ability_secondary" && s.action == SLAM {
         if phase == ACTION_RELEASED {
             s.released = true;
@@ -1233,76 +1220,67 @@ fn slam(world: World<'_>, mob: Entity<'_>, second: bool) {
     }
 }
 
-/// GroundChunkEntity: gravity, drag, swept collision and a 3.2-block impact box.
-/// shortcut: use particles and sampled collision in place of the native block renderer.
-fn tick_chunk(world: World<'_>, mob: Entity<'_>, chunk: &mut GroundChunk) -> bool {
-    let Some(entities) = ENTITIES.get() else {
-        return false;
-    };
-    chunk.age += 1;
-    chunk.motion[1] -= 0.05;
-    let mut impact = false;
-    let steps = (flight::length_squared(chunk.motion).sqrt() * 8.0)
-        .ceil()
-        .max(1.0) as usize;
-    let increment = scale(chunk.motion, 1.0 / steps as f64);
-    for _ in 0..steps {
-        chunk.position = flight::add(chunk.position, increment);
-        let p = chunk.position;
-        let local = p.map(|x| x - x.floor());
-        let block = world.collision_shape(flight::cell(p)).is_some_and(|boxes| {
-            boxes
-                .iter()
-                .any(|b| (0..3).all(|i| (b.min[i]..=b.max[i]).contains(&local[i])))
-        });
-        let entity = entities
-            .entities_in(world, p.map(|x| x - 0.3), p.map(|x| x + 0.3), mob.id())
-            .into_iter()
-            .any(|id| {
-                entities
-                    .with_entity(world, id, |t| enemy(world, mob, t))
-                    .unwrap_or(false)
-            });
-        if block || entity {
-            impact = true;
-            break;
+fn eating_aim(
+    rider: Option<[f64; 3]>,
+    target: Option<([f64; 3], [f64; 3])>,
+    origin: [f64; 3],
+    facing: [f64; 3],
+) -> [f64; 3] {
+    if let Some(rider) = rider.filter(|v| flight::length_squared(*v) > 1e-6) {
+        return normalized(rider, facing);
+    }
+    if let Some((eye, motion)) = target {
+        let direction = flight::offset(flight::add(eye, scale(motion, 0.55)), origin);
+        if flight::length_squared(direction) > 1e-6 {
+            return normalized(direction, facing);
         }
     }
-    chunk.motion = scale(chunk.motion, 0.99);
-    if let Some(effects) = EFFECTS.get() {
-        effects.particles(world, "minecraft:poof", chunk.position, [0.2; 3], 0.01, 3);
+    normalized(facing, [0.0, 0.0, 1.0])
+}
+
+fn shoot_chunk(world: World<'_>, mob: Entity<'_>, rider: Option<[f64; 3]>) {
+    let (Some(v), Some(b)) = (mob.view(), mob.body()) else {
+        return;
+    };
+    let origin = flight::add(v.position, [0.0, (b.max[1] - b.min[1]) * 0.8, 0.0]);
+    let target = MOB_AI.get().and_then(|ai| ai.target(mob)).and_then(|id| {
+        ENTITIES
+            .get()?
+            .with_entity(world, id, |target| {
+                let view = target.view()?;
+                Some((
+                    flight::add(view.position, [0.0, target.eye_height()?, 0.0]),
+                    view.motion,
+                ))
+            })
+            .flatten()
+    });
+    let aim = eating_aim(rider, target, origin, look(v.yaw, v.pitch));
+    crate::effect_actors::ground_chunk::launch(world, mob, origin, aim);
+}
+
+fn eating_tick(world: World<'_>, mob: Entity<'_>, s: &mut RiderState, aim: Option<[f64; 3]>) {
+    if mob.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0 || wet(world, mob) {
+        s.finish();
+        return;
     }
-    if !impact && chunk.age <= 80 {
-        return true;
-    }
-    let p = chunk.position;
-    for id in entities.entities_in(world, p.map(|x| x - 3.2), p.map(|x| x + 3.2), mob.id()) {
-        entities.with_entity(world, id, |target| {
-            if enemy(world, mob, target) {
-                damage_push(
-                    mob,
-                    target,
-                    p,
-                    crate::dragon_config::damage("stegonaut", "ground_eating", 10.0),
-                    0.66,
-                    0.16,
-                    false,
-                );
+    s.age += 1;
+    match s.action {
+        CANCEL => {
+            rider_sound(world, mob, "ground_eating_cancel", 1.0);
+            s.finish();
+        }
+        SHOOT => {
+            if s.age == 1 {
+                rider_sound(world, mob, "ground_eating_shoot", 1.0);
             }
-        });
+            if s.age >= 18 {
+                shoot_chunk(world, mob, aim);
+                s.finish();
+            }
+        }
+        _ => {}
     }
-    if let Some(effects) = EFFECTS.get() {
-        effects.particles(world, "minecraft:poof", p, [0.54, 0.42, 0.54], 0.05, 28);
-        effects.play_sound(
-            world,
-            p,
-            "minecraft:block.stone.break",
-            SOUND_NEUTRAL,
-            1.2,
-            0.9,
-        );
-    }
-    false
 }
 
 fn rider_tick(world: World<'_>, mob: Entity<'_>) {
@@ -1311,7 +1289,6 @@ fn rider_tick(world: World<'_>, mob: Entity<'_>) {
     s.eating_cd = (s.eating_cd - 1).max(0);
     s.slam_cd = (s.slam_cd - 1).max(0);
     s.flex_cd = (s.flex_cd - 1).max(0);
-    s.chunks.retain_mut(|chunk| tick_chunk(world, mob, chunk));
     let rider_aim = MOBS
         .get()
         .and_then(|mobs| mobs.passengers(mob).first().copied())
@@ -1326,7 +1303,9 @@ fn rider_tick(world: World<'_>, mob: Entity<'_>) {
                 })
                 .flatten()
         });
-    if let Some(aim) = rider_aim {
+    if matches!(s.action, EATING | SHOOT | CANCEL) {
+        eating_tick(world, mob, &mut s, rider_aim);
+    } else if let Some(aim) = rider_aim {
         let previous_age = s.age;
         s.age += i32::from(s.action != 0);
         match s.action {
@@ -1342,23 +1321,6 @@ fn rider_tick(world: World<'_>, mob: Entity<'_>) {
                     s.finish();
                 }
             }
-            EATING | SHOOT if wet(world, mob) => s.finish(),
-            SHOOT if s.age >= 18 => {
-                if let (Some(v), Some(b)) = (mob.view(), mob.body()) {
-                    let origin = [
-                        v.position[0],
-                        v.position[1] + (b.max[1] - b.min[1]) * 0.8,
-                        v.position[2],
-                    ];
-                    s.chunks.push(GroundChunk {
-                        position: flight::add(origin, scale(aim, 1.2)),
-                        motion: scale(aim, 2.5),
-                        age: 0,
-                    });
-                }
-                s.finish();
-            }
-            CANCEL if s.age >= 1 => s.finish(),
             SLAM => {
                 if s.age == 18 {
                     slam(world, mob, false);
@@ -1841,6 +1803,19 @@ mod tests {
         assert_eq!(s.clip(), Some("ground_eating_hold"));
         s.release_eating();
         assert_eq!((s.action, s.age), (SHOOT, 0));
+    }
+
+    #[test]
+    fn ground_eating_aim_prefers_rider_then_leads_target_eye() {
+        let target = Some(([3.0, 4.0, 0.0], [0.0, 0.0, 10.0]));
+        let facing = [0.0, 0.0, -1.0];
+        assert_eq!(
+            eating_aim(Some([2.0, 0.0, 0.0]), target, [0.0; 3], facing),
+            [1.0, 0.0, 0.0]
+        );
+        let expected = normalized([3.0, 4.0, 5.5], facing);
+        assert_eq!(eating_aim(None, target, [0.0; 3], facing), expected);
+        assert_eq!(eating_aim(None, None, [0.0; 3], facing), facing);
     }
 
     #[test]

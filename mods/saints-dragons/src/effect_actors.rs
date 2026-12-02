@@ -15,6 +15,7 @@ use std::{
 };
 
 pub(crate) mod charged;
+pub(crate) mod ground_chunk;
 pub(crate) mod skyfall;
 
 static ACTORS: OnceLock<Actors> = OnceLock::new();
@@ -29,10 +30,12 @@ pub(crate) enum Effect {
     IgnivorusFlame(IgnivorusFlame),
     Skyfall(skyfall::Nova),
     SkyfallRing(skyfall::Ring),
+    GroundChunk(ground_chunk::GroundChunk),
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = ACTORS.set(native_entity::require()?);
+    ground_chunk::require()?;
     Ok(())
 }
 
@@ -126,6 +129,11 @@ fn event(event: Event<'_>) -> bool {
         }
         Effect::SkyfallRing(ring) => {
             if !ring.event(&event) {
+                return false;
+            }
+        }
+        Effect::GroundChunk(chunk) => {
+            if !chunk.event(&event) {
                 return false;
             }
         }
