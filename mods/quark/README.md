@@ -840,8 +840,10 @@ no required tool; the existing release hoe/slab/stair tags apply. The
 full-cube moss template avoids borrowing vanilla hay's fall reduction.
 Four release crafting recipes (including reversible wheat conversion)
 and three loot tables are copied byte-for-byte. The source's full-block
-fall-damage multiplier (default 0.5) needs #396; the slab and stair
-classes inherit flammability but not the fall override. Native fire and
+fall-damage multiplier (default 0.5) uses the #396 native landing interface;
+the slab and stair classes inherit flammability but not the fall override.
+`config/quark/thatch.json` accepts `fallDamageMultiplier` from 0 to 1 at startup;
+invalid values log an error and fall back to 0.5. Native fire and
 compost registration now preserve Zeta's burn odds 300, spread odds 0,
 no lava ignition, and full-block compost chance 0.65. Module settings
 remain pending, vertical slabs require #293, and the stone slab/stair
@@ -866,6 +868,23 @@ source; the scenario verifies the gameplay path, not a statistical fit.
 SHA-256: MMC `9E89BC2BE5330D6EE22CC601F000E2A3032D1677CCD43FA77588277CF154C0DA`,
 scenario `33871115B8A32D34FB75E1BD1D1A16AAFED09251FC75C28ACD7FCCA15722EB81`,
 log `F803181C6A6543566B7C8D47F4C1F7BA3A67A0B6D1352796EE3A41AB0F99A0E1`.
+
+Three fresh landing scenarios (default, 0 and 1) passed on Pumpkin
+`a43a69cb2`. Confined, gravity-enabled pigs landed from the same height:
+stone, a double thatch slab and a top thatch stair took four damage; the
+full block took two, zero and four respectively. A short safe fall caused
+no damage, and a new full-block landing after restart repeated each result.
+The initial NoAI fixture did not fall; the corrected fixture verifies
+ground contact and actual health. Thirteen unit tests passed. SHA-256:
+DLL `573480C32C5F86E153FA07317389EE86DA436F9BA549E01C872227E58C575EBF`,
+MMC `1CDF43DBB22104AEB30F3E175EE612E579DE2D67EB4A08E52A15ABED9F206ED9`,
+server `5F537056EECB0A4293430618178D45076C49BF0B31DFD13D0E35161F036ED978`.
+Scenario hashes (default/0/1): `2BE025AA12BAAA489E95BA3034C18F96768B3735CCFA520910031F757D404C56`,
+`65E27D62066A126F64EC1E7CAD188AFE83EA74DC30CE32532FA52837CCA669BB`,
+`B9DD0127AF6004E5068450DF00D82B664C4790D94F6822BD47CBBC00ADFDF86A`.
+Log hashes (default/0/1): `8FAE80DE63BEADD22251BC52466412FF8089AEF10B6141FC5664CAE2299809E6`,
+`3853CB80EEEC6DD0DE93F244CA4275AEEDD28FD611A1B0970EAB904FC4F31F7C`,
+`10C20AE119CBA45E145437DBFA2F578A06C0FE5F2C20FD7D3BB9D76FE0A3F5D2`.
 
 ## Sturdy stone
 
