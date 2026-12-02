@@ -11,6 +11,7 @@ use moddedmc_api::{
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnLocation},
 };
 use serde::{Deserialize, Serialize};
+use std::{collections::BTreeMap, sync::Mutex};
 
 pub const KIND: &str = "alexsmobs:cosmic_cod";
 pub const BUCKET: &str = "alexsmobs:cosmic_cod_bucket";
@@ -18,6 +19,10 @@ const FISH: &str = "alexsmobs:cosmic_cod";
 pub const IDLE: u64 = 0x434f_4401;
 pub const FOLLOW: u64 = 0x434f_4402;
 const MAX_GROUP: usize = 15;
+// Native spawn-group IDs are process-unique. Keep recent groups long enough
+// for their synchronous spawn callbacks, even after the leader is repositioned.
+static SPAWN_LEADERS: Mutex<BTreeMap<u64, [u8; 16]>> = Mutex::new(BTreeMap::new());
+const RECENT_GROUPS: usize = 256;
 const ATTRIBUTES: &[(&str, f64)] = &[
     ("minecraft:max_health", 4.),
     ("minecraft:movement_speed", 0.35_f32 as f64),
@@ -61,7 +66,6 @@ impl Circle {
 struct State {
     leader: Option<[u8; 16]>,
     followers: Vec<[u8; 16]>,
-    group: Option<u64>,
     baitball: u16,
     search: u16,
     recalc: u8,
@@ -75,7 +79,6 @@ impl Default for State {
         Self {
             leader: None,
             followers: Vec::new(),
-            group: None,
             baitball: 100 + random(100) as u16,
             search: 100 + random(20) as u16,
             recalc: 0,
@@ -180,7 +183,7 @@ fn leave(world: World<'_>, mob: Entity<'_>, s: &mut State) {
         });
     }
 }
-fn school(world: World<'_>, mob: Entity<'_>, s: &mut State, natural: bool) {
+fn school(world: World<'_>, mob: Entity<'_>, s: &mut State) {
     let (Ok(m), Ok(es)) = (mobs::require(), entities::require()) else {
         return;
     };
@@ -194,7 +197,7 @@ fn school(world: World<'_>, mob: Entity<'_>, s: &mut State, natural: bool) {
                     return None;
                 }
                 let mut other = State::load(e);
-                if (natural && s.group != other.group) || (!natural && other.followers.is_empty()) {
+                if other.followers.is_empty() {
                     return None;
                 }
                 let uuid = m.uuid(e)?;
@@ -210,9 +213,6 @@ fn school(world: World<'_>, mob: Entity<'_>, s: &mut State, natural: bool) {
             s.leader = Some(uuid);
             return;
         }
-    }
-    if natural {
-        return;
     }
     // No established leader: recruit ungrouped cod up to the Java school limit.
     for id in ids {
@@ -307,7 +307,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     }
     if s.leader.is_none() && s.followers.is_empty() && s.search == 0 {
         s.search = 100 + random(20) as u16;
-        school(world, mob, &mut s, false);
+        school(world, mob, &mut s);
     }
     if s.teleport_due() && m.health(mob).is_some_and(|(hp, _)| hp > 0.) {
         let ids = nearby(world, mob, 8.);
@@ -399,24 +399,65 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     true
 }
 
-fn spawned(world: World<'_>, mob: Entity<'_>, reason: u8, group: u64, claimed: bool) -> bool {
-    let Ok(m) = mobs::require() else { return false };
-    m.set_no_gravity(mob, true);
-    if reason != abi::natural_spawn_reason::NATURAL {
-        return false;
+fn spawn_leader(
+    leaders: &mut BTreeMap<u64, [u8; 16]>,
+    group: u64,
+    own: [u8; 16],
+    claimed: bool,
+) -> [u8; 16] {
+    if claimed && let Some(&leader) = leaders.get(&group) {
+        return leader;
     }
+    leaders.insert(group, own);
+    while leaders.len() > RECENT_GROUPS {
+        leaders.pop_first();
+    }
+    own
+}
+
+fn spawned(world: World<'_>, mob: Entity<'_>, reason: u8, group: u64, claimed: bool) -> bool {
+    let (Ok(m), Ok(es)) = (mobs::require(), entities::require()) else {
+        return false;
+    };
+    m.set_no_gravity(mob, true);
     let Some(v) = mob.view() else { return false };
+    let Some(own) = m.uuid(mob) else { return false };
     let mut s = State::load(mob);
-    s.group = Some(group);
-    if claimed {
-        school(world, mob, &mut s, true);
+    let first = spawn_leader(
+        &mut SPAWN_LEADERS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner),
+        group,
+        own,
+        claimed,
+    );
+    if first != own
+        && let Some(id) = m.by_uuid(world, &first)
+    {
+        es.with_entity(world, id, |e| {
+            if m.kind(e) == Some(KIND) {
+                let mut parent = State::load(e);
+                if parent.join(own) {
+                    s.leader = Some(first);
+                    parent.save(e);
+                }
+            }
+        });
+    }
+    if reason != abi::natural_spawn_reason::NATURAL {
+        s.save(mob);
+        return true;
     }
     let mut p = pos(v.position);
     while p.y > -62 && air(world, p) == Some(true) {
         p.y -= 1;
     }
     let y = if p.y <= -60 {
-        leader(world, &s).map_or(p.y as f64 + 90. + random(60) as f64, |(at, _)| at[1] - 1.)
+        if first == own {
+            v.position[1] - 1.
+        } else {
+            leader(world, &s).map_or(p.y as f64 + 90. + random(60) as f64, |(at, _)| at[1] - 1.)
+        }
     } else {
         p.y as f64 + 1.
     };
@@ -445,7 +486,8 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     let Some(mob) = click.mob else {
         return UseResult::Pass;
     };
-    if click.stack.count() == 0
+    if !mobs::require().is_ok_and(|m| m.health(mob).is_some_and(|(hp, _)| hp > 0.))
+        || click.stack.count() == 0
         || click
             .stack
             .read()
@@ -666,6 +708,18 @@ mod tests {
         assert!(!s.join([15; 16]));
         assert!(!s.join([0; 16]));
         assert_eq!(s.followers.len() + 1, 15);
+    }
+    #[test]
+    fn natural_groups_retain_first_member_without_position_lookup() {
+        let mut groups = BTreeMap::new();
+        assert_eq!(spawn_leader(&mut groups, 10, [1; 16], false), [1; 16]);
+        assert_eq!(spawn_leader(&mut groups, 11, [2; 16], false), [2; 16]);
+        assert_eq!(spawn_leader(&mut groups, 10, [3; 16], true), [1; 16]);
+        for group in 12..(12 + RECENT_GROUPS as u64) {
+            spawn_leader(&mut groups, group, [4; 16], false);
+        }
+        assert_eq!(groups.len(), RECENT_GROUPS);
+        assert!(!groups.contains_key(&10));
     }
     #[test]
     fn hurt_teleport_fires_once_after_five_ticks() {
