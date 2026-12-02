@@ -78,7 +78,7 @@ fn spawn_with_uuid(
                 position: at,
                 width,
                 height,
-                physics: false,
+                physics: matches!(&effect, Effect::Fireball(_)),
                 data: &data,
             },
         );
@@ -243,6 +243,11 @@ impl Fireball {
         crate::dragon_config::damage("cindervane", "magma_volley", 20.0)
     }
 
+    fn after_move(&mut self, motion: [f64; 3], on_ground: bool) -> bool {
+        self.motion = motion.map(|v| v * 0.98);
+        self.age > 200 || on_ground
+    }
+
     fn eligible(&self, world: World<'_>, target: Entity<'_>, owner: Option<i32>) -> bool {
         let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get()) else {
             return false;
@@ -296,26 +301,17 @@ impl Fireball {
                 mobs.step_effect_projectile(event.actor.entity, self.motion, 0.3, true, |target| {
                     self.eligible(world, target, owner)
                 });
-            match step {
-                Some(ProjectileStep::Miss(at)) if self.age <= 200 => {
-                    position = at;
-                    self.motion = self.motion.map(|v| v * 0.98);
-                    if let Some(effects) = EFFECTS.get() {
-                        effects.particles(world, "minecraft:flame", at, [0.2; 3], 0.03, 4);
-                    }
+            let impact = match step {
+                Some(ProjectileStep::Miss(_)) => {
+                    // The point sweep detects direct hits; vanilla also moves the
+                    // entire 0.98-block body and explodes if it lands on an edge.
+                    event.actor.entity.set_position(position);
+                    event.actor.entity.move_by(self.motion);
+                    let moved = event.actor.entity.view().unwrap_or(view);
+                    position = moved.position;
+                    self.after_move(moved.motion, moved.on_ground).then_some(position)
                 }
-                Some(
-                    ProjectileStep::Miss(at)
-                    | ProjectileStep::Block(at)
-                    | ProjectileStep::Entity(at),
-                ) => {
-                    self.explode(event, at, owner);
-                    if let Some(id) = display {
-                        crate::vfx::remove(world, id);
-                    }
-                    event.actor.entity.discard();
-                    return false;
-                }
+                Some(ProjectileStep::Block(at) | ProjectileStep::Entity(at)) => Some(at),
                 None => {
                     if let Some(id) = display {
                         crate::vfx::remove(world, id);
@@ -323,6 +319,17 @@ impl Fireball {
                     event.actor.entity.discard();
                     return false;
                 }
+            };
+            if let Some(at) = impact {
+                self.explode(event, at, owner);
+                if let Some(id) = display {
+                    crate::vfx::remove(world, id);
+                }
+                event.actor.entity.discard();
+                return false;
+            }
+            if let Some(effects) = EFFECTS.get() {
+                effects.particles(world, "minecraft:flame", position, [0.2; 3], 0.03, 4);
             }
         }
         crate::vfx::projectile(
@@ -616,6 +623,22 @@ mod tests {
         old.as_object_mut().unwrap().remove("damage");
         let restored: Fireball = serde_json::from_value(old).unwrap();
         assert!((restored.damage - Fireball::default_damage()).abs() < 1e-6);
+    }
+
+    #[test]
+    fn fireball_detonates_on_body_landing_or_after_lifetime() {
+        let mut shot = Fireball {
+            owner: [1; 16],
+            motion: [0.0; 3],
+            age: 200,
+            damage: 20.0,
+        };
+        assert!(!shot.after_move([0.5, -0.4, 0.0], false));
+        assert!((shot.motion[0] - 0.49).abs() < 1e-9);
+        assert!((shot.motion[1] + 0.392).abs() < 1e-9);
+        assert!(shot.after_move([0.5, 0.0, 0.0], true));
+        shot.age = 201;
+        assert!(shot.after_move([0.5, -0.4, 0.0], false));
     }
 
     #[test]
