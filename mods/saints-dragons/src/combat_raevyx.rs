@@ -105,6 +105,7 @@ struct State {
     beam_retreat_used: bool,
     beam_firing: i32,
     beam_aerial: bool,
+    beam_air_pacing: bool,
     beam_stop_ticks: i32,
     dive_ticks: i32,
     dive_drop: f64,
@@ -181,6 +182,7 @@ impl Default for State {
             beam_retreat_used: false,
             beam_firing: 0,
             beam_aerial: false,
+            beam_air_pacing: false,
             beam_stop_ticks: 0,
             dive_ticks: 0,
             dive_drop: 0.0,
@@ -314,13 +316,13 @@ impl State {
         self.landed_recovery_until > now && self.landed_recovery_until - now <= 38
     }
 
-    fn finish(&mut self, aerial: bool) {
+    fn finish(&mut self, _aerial: bool) {
         if let Some(attack) = self.active.take()
             && attack == Attack::Beam
         {
             self.cooldowns[attack.index()] = if self.beam_firing == 0 {
                 40
-            } else if aerial {
+            } else if self.beam_air_pacing {
                 160 + random(81) as i32
             } else {
                 300 + random(101) as i32
@@ -350,6 +352,7 @@ impl State {
         self.cooldowns[attack.index()] = cooldown;
         self.major = self.major.max(major);
         if attack == Attack::Beam {
+            self.beam_air_pacing = false;
             self.beam_stop_ticks = 0;
             self.burst = 40 + random(41) as i32;
             self.mobility = (self.mobility - 0.25).max(0.0);
@@ -1243,6 +1246,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     let flight = matches!(air_control, air::Control::Flying(_));
                     learning::begin(mob, view.position, flight);
                     state.beam_aerial = flight;
+                    state.beam_air_pacing = flight && air::uses_air_target_pacing(mob);
                     state.direction = if flight {
                         unit(flight::offset(to, from))
                     } else {
@@ -3141,9 +3145,14 @@ mod tests {
         assert_eq!(s.cooldowns[Attack::Beam.index()], 40);
         s.start(Attack::Beam, 1, [0.0, 0.0, 1.0]);
         s.beam_firing = 1;
-        s.finish(true);
+        s.beam_air_pacing = true;
+        s.finish(false);
         assert!((160..=240).contains(&s.cooldowns[Attack::Beam.index()]));
         assert!(s.cadence >= 10);
+        s.start(Attack::Beam, 1, [0.0, 0.0, 1.0]);
+        s.beam_firing = 1;
+        s.finish(true);
+        assert!((300..=400).contains(&s.cooldowns[Attack::Beam.index()]));
     }
 
     #[test]
