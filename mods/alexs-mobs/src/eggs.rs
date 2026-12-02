@@ -15,6 +15,12 @@ const EGGS: &[(&str, &str, &str, &str)] = &[
         "minecraft:item/pig_spawn_egg",
     ),
     (
+        "alexsmobs:spawn_egg_seagull",
+        super::seagull::KIND,
+        "Seagull Spawn Egg",
+        "minecraft:item/parrot_spawn_egg",
+    ),
+    (
         "alexsmobs:spawn_egg_cachalot_whale",
         super::cachalot_whale::KIND,
         "Cachalot Whale Spawn Egg",
@@ -358,6 +364,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
+    if context.item == super::enderiophage_rocket::ITEM {
+        return super::enderiophage_rocket::use_on_block(context);
+    }
     if context.item == super::platypus::BUCKET {
         return super::platypus::empty_bucket(context);
     }
