@@ -51,8 +51,12 @@ has no gameplay dispatch. Loading, draw progress, accepted shots and direct
 weapon hits above ten damage send the corresponding events. Exact source
 draw phase timing, original samples, projectile impact/ignition sounds,
 particles require client-siege-assets. Native ignition and projectile shoot/land game events are wired; exact source hit audio remains open.
-The host's pack loader currently reads only shipped sound definitions/audio;
-the user's local upstream jar is not a sound source for this path.
+The optional hash-pinned local audio staging script can populate a private
+asset archive with the 23 released definitions, 28 samples and corresponding
+subtitles. The packer explicitly replaces the native fallback registry only
+when requested; the trebuchet alias is retained. Original samples are never
+committed. Permission to serve them and client playback verification remain
+operator/coordinator responsibilities. See PORT-STATUS.md.
 
 ## Remaining mechanic inventory and queue dependencies
 
