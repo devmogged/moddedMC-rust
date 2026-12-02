@@ -3071,7 +3071,7 @@ pub(crate) fn player_block_permission(
     }
 }
 
-pub(crate) unsafe extern "C" fn protect_cells(reg: Reg, callback: abi::ProtectedBreakFn) -> i32 {
+pub unsafe extern "C" fn protect_cells(reg: Reg, callback: abi::ProtectedBreakFn) -> i32 {
     if RUNTIME.get().is_some() {
         return code::INVALID_DEFINITION;
     }
@@ -3086,7 +3086,7 @@ pub(crate) unsafe extern "C" fn protect_cells(reg: Reg, callback: abi::Protected
     code::OK
 }
 
-pub(crate) fn protected_cell(state: BlockStateId) -> bool {
+pub fn protected_cell(state: BlockStateId) -> bool {
     owner(state).is_some_and(|owner| {
         RUNTIME
             .get()
@@ -3094,7 +3094,7 @@ pub(crate) fn protected_cell(state: BlockStateId) -> bool {
     })
 }
 
-pub(crate) fn protected_break(world: &World, pos: BlockPos, state: BlockStateId) -> bool {
+pub fn protected_break(world: &World, pos: BlockPos, state: BlockStateId) -> bool {
     let Some(callback) = owner(state).and_then(|owner| RUNTIME.get()?.protected_breaks.get(&owner))
     else {
         return false;

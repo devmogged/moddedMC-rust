@@ -179,29 +179,29 @@ pub(super) fn dodge_immune(mob: Entity<'_>) -> bool {
 }
 
 pub(super) fn start_dodge(world: World<'_>, mob: Entity<'_>, view: EntityView) -> bool {
+    let course_landing = COURSES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|c| c.get(&mob.id()))
+        .map(|c| c.tactic.is_landing());
     if view.on_ground
+        || mob
+            .water_contact()
+            .is_some_and(|(water, _, lava)| water || lava)
         || f::water(world, view.position)
         || world
             .fluid_id(crate::flight::cell(view.position))
             .is_some_and(|s| s.ends_with("lava"))
-        || dodge_active(mob, 60)
-        || !COURSES
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .as_ref()
-            .and_then(|c| c.get(&mob.id()))
-            .is_some_and(|c| !c.tactic.is_landing())
-            && !crate::flight::active(mob.id())
+        || dodge_active(mob, 12)
+        || crate::flight::autonomous_takeoff(mob.id())
+        || course_landing.or_else(|| crate::flight::landing(mob.id())) != Some(false)
     {
         return false;
     }
     let Some(body) = mob.body() else { return false };
-    let side = f::side(f::forward(view.yaw));
-    let first = random(2) == 0;
-    let Some((left, velocity)) = [first, !first].into_iter().find_map(|left| {
-        let motion = f::scale(side, if left { 30.0 } else { -30.0 });
+    let Some((left, velocity)) = air_dodge_motion(view.yaw, random(2) == 0, |motion| {
         crate::flight_route::motion_clear(world, mob, body, view.position, motion)
-            .then_some((left, f::scale(motion, 1.0 / 12.0)))
     }) else {
         return false;
     };
@@ -228,6 +228,84 @@ pub(super) fn start_dodge(world: World<'_>, mob: Entity<'_>, view: EntityView) -
         crate::audio::moving(world, mob, "saintsdragons:raevyx_dodge", 1.6, 1.0);
     }
     true
+}
+
+fn air_dodge_motion(
+    yaw: f32,
+    first_left: bool,
+    mut clear: impl FnMut(f::Point) -> bool,
+) -> Option<(bool, f::Point)> {
+    [first_left, !first_left].into_iter().find_map(|left| {
+        let (velocity, _) = rider_dodge_motion(yaw, true, if left { "left" } else { "right" })?;
+        clear(f::scale(velocity, 12.0)).then_some((left, velocity))
+    })
+}
+
+#[test]
+fn ai_air_dodge_checks_requested_direction_then_opposite() {
+    let mut checked = Vec::new();
+    let (left, velocity) = air_dodge_motion(0.0, true, |motion| {
+        checked.push(motion[0]);
+        motion[0] < 0.0
+    })
+    .unwrap();
+    assert!(!left);
+    assert!((checked[0] - 30.0).abs() < 1e-9);
+    assert!((checked[1] + 30.0).abs() < 1e-9);
+    assert!((velocity[0] + 2.5).abs() < 1e-9);
+    assert!(air_dodge_motion(0.0, true, |_| false).is_none());
+}
+
+fn ground_dodge_direction(distance_squared: Option<f64>, roll: u64, left: bool) -> &'static str {
+    if distance_squared.is_some_and(|d| d < 36.0) && roll < 35 {
+        "back"
+    } else if left {
+        "left"
+    } else {
+        "right"
+    }
+}
+
+pub(super) fn start_ground_dodge(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+    distance_squared: Option<f64>,
+) -> bool {
+    if !view.on_ground
+        || mob.water_contact().is_some_and(|(water, _, _)| water)
+        || f::water(world, view.position)
+        || dodge_active(mob, 12)
+    {
+        return false;
+    }
+    let direction = ground_dodge_direction(distance_squared, random(100), random(2) == 0);
+    let Some((velocity, clip)) = rider_dodge_motion(view.yaw, false, direction) else {
+        return false;
+    };
+    let now = tick_count();
+    let mut all = DODGES.lock().unwrap_or_else(PoisonError::into_inner);
+    let all = all.get_or_insert_default();
+    all.retain(|_, d| now.saturating_sub(d.start) < 60);
+    all.insert(
+        mob.id(),
+        Dodge {
+            uuid: crate::MOBS.get().and_then(|m| m.uuid(mob)),
+            start: now,
+            velocity,
+            clip,
+            rider: false,
+        },
+    );
+    true
+}
+
+#[test]
+fn ground_dodge_uses_backward_only_for_close_threats_and_low_rolls() {
+    assert_eq!(ground_dodge_direction(Some(35.9), 34, true), "back");
+    assert_eq!(ground_dodge_direction(Some(36.0), 34, true), "left");
+    assert_eq!(ground_dodge_direction(Some(1.0), 35, false), "right");
+    assert_eq!(ground_dodge_direction(None, 0, false), "right");
 }
 
 fn rider_dodge_motion(yaw: f32, aerial: bool, direction: &str) -> Option<(f::Point, &'static str)> {
@@ -310,7 +388,7 @@ pub(super) fn tick_dodge(
     let d = all.as_ref()?.get(&mob.id())?;
     if tick_count().saturating_sub(d.start) >= 12
         || d.uuid != crate::MOBS.get().and_then(|m| m.uuid(mob))
-        || (!d.rider && view.on_ground)
+        || (!d.rider && view.on_ground && d.clip.starts_with("dodge_air_"))
         || (d.rider
             && !crate::MOBS
                 .get()
@@ -325,7 +403,7 @@ pub(super) fn tick_dodge(
         } else {
             [0.0; 3]
         };
-    if d.rider && view.on_ground {
+    if view.on_ground {
         velocity[1] = view.motion[1].min(0.0);
     }
     if let Some(ai) = crate::MOB_AI.get() {

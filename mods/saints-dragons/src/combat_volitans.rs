@@ -703,6 +703,7 @@ pub(crate) fn can_bind(mob: Entity<'_>) -> bool {
 
 fn female_death_table(kind: &str, female: bool) -> Option<&'static str> {
     match (kind, female) {
+        ("saintsdragons:cindervane", true) => Some("saintsdragons:entities/cindervane_female"),
         ("saintsdragons:volitans", true) => Some("saintsdragons:entities/volitans_female"),
         ("saintsdragons:ignivorus", true) => Some("saintsdragons:entities/ignivorus_female"),
         ("saintsdragons:varasuchus", true) => Some("saintsdragons:entities/varasuchus_female"),
@@ -3865,6 +3866,35 @@ mod tests {
             damage_applied: false,
         });
         assert!(binder_blocked(&rt, 100));
+    }
+
+    #[test]
+    fn cindervane_female_death_preserves_base_and_adds_egg_chance() {
+        assert_eq!(female_death_table(crate::CINDERVANE, false), None);
+        assert_eq!(
+            female_death_table(crate::CINDERVANE, true),
+            Some("saintsdragons:entities/cindervane_female")
+        );
+        let table: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/saintsdragons/loot_table/entities/cindervane_female.json"
+        ))
+        .unwrap();
+        assert_eq!(
+            table["pools"][0]["entries"][0]["value"],
+            "saintsdragons:entities/cindervane"
+        );
+        assert_eq!(
+            table["pools"][1]["entries"][0]["name"],
+            "saintsdragons:cindervane_egg"
+        );
+        assert!(
+            (table["pools"][1]["conditions"][0]["chance"]
+                .as_f64()
+                .unwrap()
+                - 0.12)
+                .abs()
+                < 1e-8
+        );
     }
 
     #[test]
