@@ -391,6 +391,16 @@ impl Member {
     fn in_reach(self, distance_sq: f64, width: f64, target_width: f64) -> bool {
         distance_sq <= (width * 0.5 + target_width * 0.5 + self.melee().0).powi(2)
     }
+
+    fn melee_clip_ticks(self, interval: u64) -> u64 {
+        match self {
+            // Both Latcher bite clips last 0.375 seconds (7.5 world ticks).
+            Self::Latcher => 8,
+            // The released claw clip lasts 0.75 seconds.
+            Self::Whettled => 15,
+            Self::Winged => interval,
+        }
+    }
 }
 
 /// DraconianArmorSet.pacifiesSwarm and AbstractDraconianSwarmEntity.isNeutralToward.
@@ -729,7 +739,6 @@ struct Fight {
     orbit_until: u64,
     orbit_point: Option<[f64; 3]>,
     orbit_refresh: u64,
-    pursuit_point: Option<[f64; 3]>,
     pursuit_refresh: u64,
     retreat: Option<([f64; 3], u64)>,
     clip: Option<(&'static str, u64)>,
@@ -935,21 +944,18 @@ fn waypoint_idle(at: [f64; 3], waypoint: Option<[f64; 3]>, width: f64) -> bool {
 
 fn latcher_waypoint(
     fight: &mut Fight,
-    at: [f64; 3],
-    width: f64,
+    idle: bool,
     in_reach: bool,
     now: u64,
     predicted: [f64; 3],
 ) -> Option<[f64; 3]> {
-    let idle = waypoint_idle(at, fight.pursuit_point, width);
     if in_reach && idle {
-        fight.pursuit_point = None;
         fight.pursuit_refresh = 0;
     } else if idle || now >= fight.pursuit_refresh {
-        fight.pursuit_point = Some(predicted);
         fight.pursuit_refresh = now + 8;
+        return Some(predicted);
     }
-    fight.pursuit_point
+    None
 }
 
 fn waypoint_motion(
@@ -1151,6 +1157,15 @@ fn continue_melee(
     (member == Member::Winged && active) || (eligible && claim(id, target, now))
 }
 
+// LatcherBiteGoal calls doHurtTarget, which uses the live attack attribute.
+fn melee_damage(member: Member, configured: f32, live: Option<f64>) -> f32 {
+    if member == Member::Latcher {
+        live.map_or(configured, |value| value as f32)
+    } else {
+        configured
+    }
+}
+
 // WhettledHornChargeGoal only counts down while the attack window is open.
 fn charge_ready(f: &mut Fight, member: Member, attack_window: bool) -> bool {
     if member != Member::Whettled || !attack_window {
@@ -1296,6 +1311,13 @@ pub fn melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     let mut f = with_fight(mob.id(), std::mem::take);
     let (_, impact, interval, damage) = member.melee();
+    let damage = melee_damage(
+        member,
+        damage,
+        (member == Member::Latcher)
+            .then(|| mob.attribute_value("minecraft:attack_damage"))
+            .flatten(),
+    );
     if let Some(start) = f.melee_started {
         if now == start + impact {
             let victims = if member == Member::Whettled {
@@ -1347,21 +1369,12 @@ pub fn melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             mob,
             &mut f,
             clip,
-            real_now + melee_clip_ticks(member, interval),
+            real_now + member.melee_clip_ticks(interval),
             sound,
         );
     }
     restore_fight(mob.id(), f);
     false
-}
-
-// The released claw clip is 0.75 seconds, independent of the 18-tick attack interval.
-fn melee_clip_ticks(member: Member, interval: u64) -> u64 {
-    if member == Member::Whettled {
-        15
-    } else {
-        interval
-    }
 }
 
 // The released horn clip is 0.7292 seconds (rounded up to a whole server tick).
@@ -1386,7 +1399,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         with_fight(mob.id(), |f| {
             f.attack_window = false;
             f.retreat = None;
-            f.pursuit_point = None;
+            f.pursuit_refresh = 0;
         });
         release(mob.id());
         return false;
@@ -1403,7 +1416,6 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let mut f = with_fight(mob.id(), std::mem::take);
     if phase == goal_phase::START {
         f.retreat = None;
-        f.pursuit_point = None;
         f.pursuit_refresh = 0;
         if std::mem::take(&mut f.retreat_requested) && member != Member::Latcher {
             retreat(&mut f, member, mob, view, target, now);
@@ -1498,18 +1510,9 @@ fn tick_movement(
     } else {
         let at = pursuit_point(member, target.view, target.body.max[1] - target.body.min[1]);
         if member == Member::Latcher {
-            if let Some(at) = latcher_waypoint(
-                f,
-                view.position,
-                body.max[0] - body.min[0],
-                in_reach,
-                now,
-                at,
-            ) {
+            let idle = with_executor(mob.id(), |executor| executor.waypoint.is_none());
+            if let Some(at) = latcher_waypoint(f, idle, in_reach, now, at) {
                 move_toward(world, mob, view, at, member.speed());
-            } else {
-                crate::flight_route::forget(mob.id());
-                with_executor(mob.id(), |executor| executor.waypoint = None);
             }
         } else {
             move_direct(world, mob, view, at, member.speed());
@@ -2036,29 +2039,49 @@ mod tests {
     #[test]
     fn latcher_keeps_its_active_waypoint_until_refresh_or_arrival() {
         let mut fight = Fight::default();
-        let origin = [0.0; 3];
         let first = [5.0, 0.0, 0.0];
         let next = [6.0, 0.0, 0.0];
         assert_eq!(
-            latcher_waypoint(&mut fight, origin, 1.75, false, 10, first),
+            latcher_waypoint(&mut fight, true, false, 10, first),
             Some(first)
         );
+        assert_eq!(latcher_waypoint(&mut fight, false, true, 17, next), None);
         assert_eq!(
-            latcher_waypoint(&mut fight, origin, 1.75, true, 17, next),
-            Some(first)
-        );
-        assert_eq!(
-            latcher_waypoint(&mut fight, origin, 1.75, true, 18, next),
+            latcher_waypoint(&mut fight, false, true, 18, next),
             Some(next)
         );
+        assert_eq!(latcher_waypoint(&mut fight, true, true, 19, next), None);
         assert_eq!(
-            latcher_waypoint(&mut fight, next, 1.75, true, 19, next),
-            None
-        );
-        assert_eq!(
-            latcher_waypoint(&mut fight, next, 1.75, false, 20, first),
+            latcher_waypoint(&mut fight, true, false, 20, first),
             Some(first)
         );
+        // The controller may have cleared its waypoint while the goal was off tick.
+        assert_eq!(
+            latcher_waypoint(&mut fight, true, false, 21, next),
+            Some(next)
+        );
+    }
+
+    #[test]
+    fn latcher_bite_uses_live_attack_damage_with_configured_fallback() {
+        assert!((melee_damage(Member::Latcher, 4.0, Some(6.5)) - 6.5).abs() < 1e-6);
+        assert!((melee_damage(Member::Latcher, 4.0, None) - 4.0).abs() < 1e-6);
+        assert!((melee_damage(Member::Winged, 1.5, Some(6.5)) - 1.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn latcher_bite_clip_ends_before_the_next_attack() {
+        let id = i32::MIN + 17;
+        let (_, _, interval, _) = Member::Latcher.melee();
+        for name in ["bite", "bite_move"] {
+            with_fight(id, |f| {
+                f.clip = Some((name, 100 + Member::Latcher.melee_clip_ticks(interval)));
+            });
+            assert_eq!(clip(id, 107), Some(name));
+            assert_eq!(clip(id, 108), None);
+        }
+        assert_eq!(interval, 12);
+        forget(id);
     }
 
     #[test]
@@ -2302,9 +2325,9 @@ mod tests {
     fn whettled_attack_clips_end_before_attack_intervals() {
         let (_, _, interval, _) = Member::Whettled.melee();
         assert_eq!(interval, 18);
-        assert_eq!(melee_clip_ticks(Member::Whettled, interval), 15);
+        assert_eq!(Member::Whettled.melee_clip_ticks(interval), 15);
         assert_eq!(WHETTLED_HORN_CLIP_TICKS, 15);
-        assert_eq!(melee_clip_ticks(Member::Winged, 16), 16);
+        assert_eq!(Member::Winged.melee_clip_ticks(16), 16);
     }
 
     #[test]
