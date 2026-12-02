@@ -1,0 +1,116 @@
+# Quark 4.1-489 additive glass drops and exclusion matching with Polymorph. -Seed 1795575322887574450
+mods target/mods/quark.mmc target/mods/polymorph.mmc
+start
+expect moddedmc: loaded polymorph
+botstart tester
+await 10 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 1028.5 105 1028.5 180 0
+await 10 \[bot\] teleported to .*1028\.5.*1028\.5
+await-cmd 60 ^Test passed$ && execute if loaded 1024 104 1024 if loaded 1035 110 1035
+cmd fill 1024 105 1024 1035 110 1035 minecraft:air
+cmd fill 1024 104 1024 1035 104 1035 minecraft:stone
+cmd setblock 1029 105 1030 minecraft:crafting_table
+cmd setblock 1027 105 1028 minecraft:glass
+cmd setblock 1026 105 1028 minecraft:red_stained_glass
+cmd setblock 1025 105 1028 minecraft:blue_stained_glass
+await-cmd 20 ^Test passed$ && execute if block 1029 105 1030 minecraft:crafting_table if block 1027 105 1028 minecraft:glass if block 1026 105 1028 minecraft:red_stained_glass if block 1025 105 1028 minecraft:blue_stained_glass
+cmd loot spawn 1035 108 1035 mine 1027 105 1028 minecraft:wooden_pickaxe
+await 5 Dropped [234] .*Glass Shard
+cmd loot spawn 1035 108 1035 mine 1026 105 1028 minecraft:diamond_pickaxe[minecraft:enchantments={"minecraft:fortune":3}]
+await 5 Dropped [234] .*Red Glass Shard
+cmd loot spawn 1035 108 1035 mine 1025 105 1028 minecraft:diamond_pickaxe[minecraft:enchantments={"minecraft:silk_touch":1}]
+await 5 Dropped 1 \[Blue Stained Glass\]
+cmd loot spawn 1035 108 1035 mine 1027 105 1028 minecraft:diamond_pickaxe[minecraft:enchantments={"minecraft:silk_touch":1}]
+await 5 Dropped 1 \[Glass\]
+cmd gamemode survival tester
+cmd clear tester
+cmd recipe give tester quark:tweaks/crafting/glass/mixed_dirty_glass
+await 5 Unlocked 1 recipe
+cmd item replace entity tester hotbar.0 with quark:clear_shard 4
+wait 0.5
+bot use 1029 105 1030 north
+wait 1
+bot inventory-click 37 left
+wait 0.5
+bot inventory-click 1 right
+wait 0.5
+bot inventory-click 2 right
+wait 0.5
+bot inventory-click 4 right
+wait 0.5
+bot inventory-click 5 right
+wait 0.5
+wait 1
+bot cmd polymorph list
+await 5 1 matching recipe\(s\)
+await 5 quark:tweaks/crafting/glass/clear_glass
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester minecraft:glass 0
+await 5 Found 1 matching item
+cmd clear tester quark:clear_shard 0
+await 5 No items were found
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:clear_shard 2
+cmd item replace entity tester hotbar.1 with quark:red_shard 2
+await-cmd 20 Found 2 matching item && clear tester quark:clear_shard 0
+await-cmd 20 Found 2 matching item && clear tester quark:red_shard 0
+wait 1
+bot use 1029 105 1030 north
+wait 2
+bot expect slot 37 minecraft:amethyst_shard 2
+bot expect slot 38 minecraft:amethyst_shard 2
+bot inventory-click 37 left
+wait 2
+bot expect cursor minecraft:amethyst_shard 2
+bot inventory-click 1 right
+wait 2
+bot inventory-click 2 right
+wait 2
+bot expect cursor minecraft:air 0
+bot inventory-click 38 left
+wait 2
+bot expect cursor minecraft:amethyst_shard 2
+bot inventory-click 4 right
+wait 2
+bot inventory-click 5 right
+wait 2
+bot expect cursor minecraft:air 0
+wait 1
+bot cmd polymorph list
+await 5 1 matching recipe\(s\)
+await 5 quark:tweaks/crafting/glass/mixed_dirty_glass
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester quark:dirty_glass 0
+await 5 Found 1 matching item
+cmd clear tester quark:clear_shard 0
+await 5 No items were found
+cmd clear tester quark:red_shard 0
+await 5 No items were found
+cmd reload
+await 60 Reloading!
+await-cmd 60 ^Test passed$ && execute if block 1026 105 1028 minecraft:red_stained_glass
+cmd loot spawn 1035 108 1035 mine 1026 105 1028 minecraft:wooden_pickaxe
+await 5 Dropped [234] .*Red Glass Shard
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 60 ^Test passed$ && execute if loaded 1027 105 1028 if block 1027 105 1028 minecraft:glass
+cmd clear tester quark:dirty_glass 0
+await 5 Found 1 matching item
+cmd loot spawn 1035 108 1035 mine 1027 105 1028 minecraft:wooden_pickaxe
+await 5 Dropped [234] .*Glass Shard
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

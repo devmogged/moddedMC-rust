@@ -1095,6 +1095,34 @@ fn changed(mut event: ManagedChange<'_>) {
 }
 pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     let s = state(ctx.state)?;
+    if s.block == FROG
+        && let Some(player) = ctx.player
+        && player
+            .player_selected_slot()
+            .and_then(|slot| player.player_inventory_item(slot))
+            .as_deref()
+            == Some(crate::goggles::ID)
+        && let Some((before, mut port)) = snapshot(ctx.world, ctx.position)
+        && !port.goggles
+    {
+        port.goggles = true;
+        if !mutate(ctx.world, ctx.position, &before, &port) {
+            return Some(BlockUseResult::Fail);
+        }
+        frog_visual::notify(ctx.world, ctx.position);
+        if let Some(effects) = crate::EFFECTS.get() {
+            effects.play_sound(
+                ctx.world,
+                [ctx.position.x, ctx.position.y, ctx.position.z].map(|v| f64::from(v) + 0.5),
+                "minecraft:item.armor.equip_gold",
+                moddedmc_api::effects::SOUND_BLOCKS,
+                0.5,
+                1.,
+            );
+        }
+        // Source deliberately leaves the held goggles in the player's hand.
+        return Some(BlockUseResult::Success);
+    }
     if ctx.main_hand && ctx.sneaking && ctx.stack.count() == 0 {
         if let Some(entity) = ctx.player
             && entity.may_build()
@@ -1107,6 +1135,29 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     }
     if ctx.sneaking || !ctx.main_hand {
         return None;
+    }
+    if ctx.with_item
+        && let Some(mut item) = ctx
+            .stack
+            .read()
+            .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok())
+        && item_id(&item) == Some(crate::clipboard::ID)
+    {
+        let Some((_, port)) = snapshot(ctx.world, ctx.position) else {
+            return Some(BlockUseResult::Fail);
+        };
+        return Some(
+            match crate::clipboard::append_address(&mut item, &port.address_filter) {
+                Some(true)
+                    if fastnbt::to_bytes(&item).is_ok_and(|bytes| ctx.stack.write(&bytes)) =>
+                {
+                    ctx.action_bar(&format!("Address added: {}", port.address_filter));
+                    BlockUseResult::Success
+                }
+                Some(false) => BlockUseResult::Success,
+                _ => BlockUseResult::Fail,
+            },
+        );
     }
     let (Some(player), Some(menus), Some(kind), Some((before, port))) = (
         ctx.player.and_then(|entity| entity.as_player()),

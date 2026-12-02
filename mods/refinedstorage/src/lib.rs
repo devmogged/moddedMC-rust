@@ -3,6 +3,7 @@
 //! and host-mediated atomic external inventory automation.
 mod autocrafting;
 mod blocks;
+mod bridge;
 mod configuration_card;
 mod craft;
 mod destructor;
@@ -489,11 +490,7 @@ impl Mod for RefinedStorage {
                 "minecraft:hopper",
             ),
             ("refinedstorage:pattern", "Pattern", "minecraft:paper"),
-            (
-                "refinedstorage:network_card",
-                "Network Card",
-                "minecraft:map",
-            ),
+            (bridge::CARD, "Network Card", "minecraft:map"),
             (
                 "refinedstorage:wireless_grid",
                 "Wireless Grid",
@@ -607,11 +604,14 @@ impl Mod for RefinedStorage {
                 carrier,
                 model: if security_card::is_card(id) {
                     "minecraft:item/paper"
+                } else if id == bridge::CARD {
+                    "minecraft:item/map"
                 } else {
                     "minecraft:item/compass"
                 },
             };
             if id == configuration_card::ID
+                || id == bridge::CARD
                 || security_card::is_card(id)
                 || disk::Tier::from_item(id).is_some_and(disk::Tier::fluid)
                 || Opened::item(id, wireless_energy::Remote::default()).is_some()
@@ -635,9 +635,7 @@ impl Mod for RefinedStorage {
         )?;
         early.interaction.on_use_block(reg, used)?;
         early.interaction.on_item_use(reg, use_wireless)?;
-        early
-            .interaction
-            .on_pre_use_on_block(reg, configuration_card::use_on)?;
+        early.interaction.on_pre_use_on_block(reg, use_pre_block)?;
         early.interaction.on_use_item(reg, use_immediate_item)?;
         early.interaction.on_player_will_destroy(reg, destroyed)?;
         early
@@ -943,7 +941,7 @@ fn within_reach(player: &Player<'_>, dim: &str, at: Pos) -> bool {
     squared.is_finite() && squared <= 64.0
 }
 fn raw_graph(api: Runtime, world: World<'_>, start: Pos) -> Result<Network, network::Error> {
-    network::discover(
+    network::discover_with_bridges(
         |at| {
             let mut state = [content::UNLOADED_STATE];
             if !world.read(&[at], &mut state) || state[0] == content::UNLOADED_STATE {
@@ -952,6 +950,7 @@ fn raw_graph(api: Runtime, world: World<'_>, start: Pos) -> Result<Network, netw
             Ok(blocks::node(api.content, state[0]))
         },
         start,
+        &bridge::links(api, world),
     )
 }
 
@@ -1235,6 +1234,13 @@ fn show_view(
             };
             title
         }
+        Role::NetworkTransmitter => {
+            let Some(title) = bridge::render(api, world, site, &mut slots, &mut controls) else {
+                return false;
+            };
+            title
+        }
+        Role::NetworkReceiver => return false,
         Role::Drive => {
             let Some(storage) = disk::load(world, site) else {
                 return false;
@@ -2218,6 +2224,8 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     }
     match role {
         Role::SecurityManager => security_manager::use_block(api, ctx, &player, held.as_ref()),
+        Role::NetworkTransmitter => bridge::use_block(api, ctx, &player, held.as_ref()),
+        Role::NetworkReceiver => BlockUseResult::Pass,
         Role::Drive => {
             if let Some(item) = held {
                 if disk::Tier::from_item(&item.id).is_some() {
@@ -2860,6 +2868,7 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
             | Role::Exporter
             | Role::Wireless
             | Role::SecurityManager
+            | Role::NetworkTransmitter
     ) || !current_block(api, ctx.world, ctx.position, role)
     {
         return;
@@ -2869,6 +2878,10 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
     };
     if role == Role::SecurityManager {
         security_manager::drop_cards(api, ctx);
+        return;
+    }
+    if role == Role::NetworkTransmitter {
+        bridge::drop_card(api, ctx);
         return;
     }
     if role == Role::CraftingGrid {
@@ -3124,9 +3137,19 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
     }
 }
 
+fn use_pre_block(ctx: &mut interaction::UseOnBlock<'_>) -> interaction::UseResult {
+    if ctx.item == bridge::CARD {
+        bridge::use_on(ctx)
+    } else {
+        configuration_card::use_on(ctx)
+    }
+}
+
 fn use_immediate_item(ctx: &mut interaction::UseItem<'_>) -> interaction::UseResult {
     if security_card::is_card(ctx.item) {
         security_card::use_item(ctx)
+    } else if ctx.item == bridge::CARD {
+        bridge::use_item(ctx)
     } else {
         configuration_card::use_item(ctx)
     }
@@ -3318,6 +3341,12 @@ fn action(ctx: Action<'_>) {
         return;
     }
     match session.role {
+        Role::NetworkTransmitter => {
+            if bridge::menu_action(api, &ctx, session.site) {
+                let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
+            }
+        }
+        Role::NetworkReceiver => {}
         Role::SecurityManager => {
             if security_manager::menu_action(api, &ctx, session.site) {
                 let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
@@ -5123,6 +5152,7 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
     let Some(dim) = world.dimension_id() else {
         return;
     };
+    bridge::index(api, dim, events);
     tick_work(api, world, dim, now, events);
     energy::tick(api, world, dim, events);
 }
