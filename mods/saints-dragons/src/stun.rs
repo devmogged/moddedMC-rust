@@ -159,6 +159,10 @@ pub fn uses_stun(species: &str) -> bool {
     profile(&format!("saintsdragons:{species}")).is_some()
 }
 
+pub(crate) fn volitans_stunned(mob: Entity<'_>) -> bool {
+    Stun::load(mob).is_some()
+}
+
 fn text(template: &str, name: &str) -> String {
     template.replacen("%s", name, 1)
 }
@@ -374,6 +378,10 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     let (health, max) = mobs.health(mob)?;
     let now = tick_count();
     let tamed = taming::is_tamed(mob);
+    let volitans = profile.kind == "saintsdragons:volitans";
+    if volitans && tamed && (click.sneaking || mobs.game_mode(player) == Some(3)) {
+        return None;
+    }
     let legacy = crate::dragon_config::legacy_taming(profile.kind);
     let stun = Stun::load(mob);
     if !tamed && !legacy && stun.is_some_and(|stun| !stun.awaiting) {
@@ -384,7 +392,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         state.fed.retain(|_, until| *until > now);
         state.fed.contains_key(&mob.id())
     });
-    if busy {
+    if busy || (volitans && !crate::baby::start_eating(mob.id(), 0)) {
         mobs.message(player, &text(profile.still_eating, profile.display), true);
         return Some(UseResult::Consume);
     }
@@ -403,6 +411,9 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     } else {
         profile.cooldowns.0
     };
+    if volitans && !crate::baby::start_eating(mob.id(), cooldown) {
+        return Some(UseResult::Consume);
+    }
     with(|state| state.fed.insert(mob.id(), now + cooldown));
     if !click.creative {
         click.stack.shrink(1);

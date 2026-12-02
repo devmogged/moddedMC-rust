@@ -885,6 +885,7 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
                     | "saintsdragons:stegonaut"
                     | "saintsdragons:nulljaw"
                     | "saintsdragons:atroxiia"
+                    | "saintsdragons:volitans"
             )
             || (!item.is_empty() && kind == "saintsdragons:nulljaw")
         {
@@ -897,6 +898,7 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
                         kind,
                         "saintsdragons:atroxiia"
                             | "saintsdragons:stegonaut"
+                            | "saintsdragons:volitans"
                             | crate::wild::VARASUCHUS
                     )
                     && mob.view().is_some_and(|v| !v.on_ground)
