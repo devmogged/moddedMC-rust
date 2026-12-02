@@ -1280,6 +1280,7 @@ fn tick_fight(
             mut horizontal_correction,
             mut vertical_correction,
         )) => {
+            let mut view = view;
             let elapsed = now - start;
             if elapsed < DIVE_TRACK_TICKS {
                 let away = dive_unit(dive_horizontal(
@@ -1315,6 +1316,10 @@ fn tick_fight(
                 let approach = dive_horizontal(horizontal, view, false);
                 horizontal_correction = (0.1 * length_squared(approach).sqrt()).min(1.8);
                 vertical_correction = (0.09 * difference[1].abs()).min(2.0);
+                // Java commits the dive with clearWaypoint(), resetting the
+                // executor and the entity's velocity before steering the arc.
+                move_direct(world, mob, view, view.position, 0.0);
+                view.motion = [0.0; 3];
                 start_clip(world, mob, f, "attack2", now + 21, None);
                 dive_unit(approach)
             };
