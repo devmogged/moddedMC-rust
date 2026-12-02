@@ -319,10 +319,15 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   The guarded Stock Ticker cart and Redstone Requester editor support multiple
   item quantities and destination configuration. The player scenario verifies
   tuning and placing a ticker, keeper gating, exact multi-item packaging, and
-  requester configuration surviving restart. Remaining work: released UI and
-  keeper interaction parity, network
+  requester configuration surviving restart. The populated adjacent Blaze Burner
+  opens the stock request cart and accepts shopping-list checkout; empty cages
+  are not keepers. Clicking the keeper does not collect the payment register;
+  clicking the ticker does. Stock editor and shop scenarios pass fresh/restart
+  on SHA-256 `B62C140E842FA760C30DD27A09050E5F829157D587DA920FC211676C74B3A74D`.
+  Remaining work: released category UI, seated entity interaction (#647), keeper
+  hat rendering, network
   ownership/locking validation, cross-dimensional links, generic shared inventory identity,
-  comparator success output and shop integration. Cross-container
+  comparator success output (#349). Shop checkout is implemented below. Cross-container
   rollback is not crash-atomic.
 - Factory/network slice: 48 additional states (398/1,200 logistics states).
   Save-global membership, ownership, locking and promise records; multi-network

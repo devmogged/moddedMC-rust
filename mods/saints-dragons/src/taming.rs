@@ -1041,9 +1041,12 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
     if !player.start_riding(mob.id(), !owner) {
         return UseResult::Fail;
     }
+    if kind == "saintsdragons:nulljaw" {
+        nudge_nulljaw_rider(click.world, mob, player);
+    }
     if owner {
-        if kind == crate::CINDERVANE {
-            crate::rider_actions::clear_cinder_movement(mob);
+        if matches!(kind, crate::CINDERVANE | "saintsdragons:nulljaw") {
+            crate::rider_actions::clear_flight_movement(mob);
         }
         if kind == "saintsdragons:stegonaut" {
             crate::combat_stegonaut::clear_sit(mob);
@@ -1196,7 +1199,7 @@ pub fn feed_particles(world: World<'_>, mob: Entity<'_>, happy: bool) {
 pub fn death(world: World<'_>, mob: Entity<'_>) {
     crate::combat_volitans::select_death_loot(mob);
     crate::combat_stegonaut::select_death_loot(mob);
-    crate::rider_actions::clear_cinder_movement(mob);
+    crate::rider_actions::clear_flight_movement(mob);
     crate::combat_nulljaw::death(world, mob);
     if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:ignivorus") {
         crate::combat_ignivorus::death(world, mob);
@@ -1277,8 +1280,13 @@ pub fn ride_or_sit(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if passengers.is_empty() {
         crate::rider_flight::forget(mob.id());
     }
-    if passengers.is_empty() && mobs.kind(mob) == Some(crate::CINDERVANE) {
-        crate::rider_actions::clear_cinder_movement(mob);
+    if passengers.is_empty()
+        && matches!(
+            mobs.kind(mob),
+            Some(crate::CINDERVANE | "saintsdragons:nulljaw")
+        )
+    {
+        crate::rider_actions::clear_flight_movement(mob);
     }
     let standing_up = passengers.is_empty()
         && match mobs.kind(mob) {
@@ -1347,6 +1355,45 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         return;
     }
     let keys = mobs.player_input(rider).unwrap_or(0);
+    if mobs.kind(mob) == Some("saintsdragons:nulljaw") {
+        nudge_nulljaw_rider(world, mob, rider);
+        let Some(view) = mob.view() else {
+            return;
+        };
+        let [ascend, descend, accelerate] = crate::rider_actions::flight_movement(mob, rider);
+        let (yaw, desired) = nulljaw_rider_motion(
+            view.motion,
+            view.yaw,
+            look.yaw,
+            look.pitch,
+            body.input,
+            [
+                ascend || keys & PLAYER_INPUT_JUMP != 0,
+                descend,
+                accelerate || keys & PLAYER_INPUT_SPRINT != 0,
+            ],
+        );
+        let motion = nulljaw_collision_motion(desired, |delta| {
+            let at = crate::flight::add(view.position, delta);
+            crate::combat_nulljaw::clear_shell(mob, at)
+        });
+        if let Some(ai) = MOB_AI.get() {
+            ai.stop(mob);
+            ai.set_target(world, mob, None);
+        }
+        mob.set_pitch(0.0);
+        mob.change(&EntityChange {
+            mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW | SET_MOTION,
+            yaw,
+            body_yaw: yaw,
+            head_yaw: yaw,
+            motion,
+            ..EntityChange::default()
+        });
+        mob.reset_fall_distance();
+        rider.reset_fall_distance();
+        return;
+    }
     if mobs.kind(mob) == Some("saintsdragons:volitans") {
         crate::combat_volitans::ride(world, mob, rider, view, look, body.input, keys);
         return;
@@ -1355,7 +1402,7 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         if mobs.kind(mob) == Some("saintsdragons:raevyx") {
             crate::combat_raevyx::rider_movement(mob)
         } else if mobs.kind(mob) == Some(crate::CINDERVANE) {
-            let [ascend, descend, accelerate] = crate::rider_actions::cinder_movement(mob, rider);
+            let [ascend, descend, accelerate] = crate::rider_actions::flight_movement(mob, rider);
             (ascend, descend, accelerate, false)
         } else {
             (false, false, false, false)
@@ -1419,7 +1466,6 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         crate::CINDERVANE | "saintsdragons:raevyx" | "saintsdragons:ignivorus"
     );
     if controlled_flight {
-        let (strafe, forward, yaw) = mounted_input(kind, true, body.input, view.yaw, look.yaw);
         let (wet, submerged) = if matches!(
             kind,
             crate::CINDERVANE | "saintsdragons:ignivorus" | "saintsdragons:raevyx"
@@ -1434,6 +1480,10 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         } else {
             (crate::swim_route::wet(world, view.position), false)
         };
+        let air_input = kind != "saintsdragons:ignivorus"
+            || !wet
+            || crate::rider_flight::airborne(mob.id(), tick_count());
+        let (strafe, forward, yaw) = mounted_input(kind, air_input, body.input, view.yaw, look.yaw);
         let altitude = if !view.on_ground
             && (descend
                 || look.pitch > 30.0
@@ -1516,7 +1566,7 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
             },
         ) {
             if kind == "saintsdragons:ignivorus"
-                && crate::rider_flight::visual_clip(mob.id(), tick_count()) == Some("takeoff")
+                && crate::rider_flight::airborne(mob.id(), tick_count())
             {
                 crate::combat_ignivorus::enforce_primary_melee_for_flight(mob);
             }
@@ -1589,6 +1639,172 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     });
     mob.reset_fall_distance();
     rider.reset_fall_distance();
+}
+
+/// Nulljaw.nudgeUpIfCarriedRiderInWall.
+fn nudge_nulljaw_rider(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
+    let (Some(view), Some(rider_view), Some(body)) = (mob.view(), rider.view(), rider.body())
+    else {
+        return;
+    };
+    let half_width = (body.max[0] - body.min[0]) * 0.4;
+    let lift = nulljaw_escape_lift(|lift| {
+        let center = crate::flight::add(rider_view.position, [0.0, 0.5 + lift, 0.0]);
+        let min = crate::flight::add(center, [-half_width, -0.0000005, -half_width]);
+        let max = crate::flight::add(center, [half_width, 0.0000005, half_width]);
+        let low = crate::flight::cell(min);
+        let high = crate::flight::cell(max);
+        for x in low.x..=high.x {
+            for y in low.y..=high.y {
+                for z in low.z..=high.z {
+                    let pos = moddedmc_api::abi::Pos { x, y, z };
+                    // shortcut: the host exposes solid blocks and shapes, not isSuffocating.
+                    if world.block_solid(pos) != Some(true) {
+                        continue;
+                    }
+                    let origin = [f64::from(x), f64::from(y), f64::from(z)];
+                    if world.collision_shape(pos).is_some_and(|shapes| {
+                        shapes.iter().any(|shape| {
+                            (0..3).all(|i| {
+                                min[i] < origin[i] + shape.max[i]
+                                    && max[i] > origin[i] + shape.min[i]
+                            })
+                        })
+                    }) {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    });
+    if lift > 0.0 {
+        mob.set_position(crate::flight::add(view.position, [0.0, lift, 0.0]));
+        let mut motion = view.motion;
+        motion[1] = motion[1].max(0.20);
+        mob.change(&EntityChange {
+            mask: SET_MOTION,
+            motion,
+            ..EntityChange::default()
+        });
+    }
+}
+
+fn nulljaw_escape_lift(mut in_wall: impl FnMut(f64) -> bool) -> f64 {
+    let mut lifts = 0;
+    while lifts < 8 && in_wall(f64::from(lifts) * 0.20) {
+        lifts += 1;
+    }
+    f64::from(lifts) * 0.20
+}
+
+#[test]
+fn nulljaw_rider_escape_stops_when_clear_and_caps_at_eight_lifts() {
+    assert_eq!(nulljaw_escape_lift(|_| false), 0.0);
+    assert!((nulljaw_escape_lift(|lift| lift < 0.5) - 0.6).abs() < 1e-8);
+    assert!((nulljaw_escape_lift(|_| true) - 1.6).abs() < 1e-8);
+}
+
+/// Nulljaw.handleRiderFlight (0.9.88).
+fn nulljaw_rider_motion(
+    current: [f64; 3],
+    yaw: f32,
+    target_yaw: f32,
+    pitch: f32,
+    input: [f64; 3],
+    [up, down, accelerate]: [bool; 3],
+) -> (f32, [f64; 3]) {
+    let yaw = yaw + ((target_yaw - yaw + 180.0).rem_euclid(360.0) - 180.0) * 0.35;
+    let (sin_yaw, cos_yaw) = f64::from(yaw).to_radians().sin_cos();
+    let (sin_pitch, cos_pitch) = f64::from(pitch).to_radians().sin_cos();
+    let forward = input[2] * if input[2] < 0.0 { 0.5 } else { 1.0 };
+    let strafe = input[0] * 0.55;
+    let mut desired = [
+        -sin_yaw * cos_pitch * forward + cos_yaw * strafe,
+        -sin_pitch * forward,
+        cos_yaw * cos_pitch * forward + sin_yaw * strafe,
+    ];
+    let length2 = crate::flight::length_squared(desired);
+    if length2 > 1.0e-6 {
+        let speed = 0.32 * if accelerate { 1.35 } else { 1.0 };
+        desired = desired.map(|v| v * speed / length2.sqrt());
+    }
+    let vertical = desired[1]
+        + if up {
+            0.16
+        } else if down {
+            -0.18
+        } else {
+            0.0
+        };
+    (
+        yaw,
+        [
+            (current[0] + (desired[0] - current[0]) * 0.25) * 0.96,
+            vertical.clamp(-0.45, 0.45),
+            (current[2] + (desired[2] - current[2]) * 0.25) * 0.96,
+        ],
+    )
+}
+
+fn nulljaw_collision_motion(
+    desired: [f64; 3],
+    mut clear: impl FnMut([f64; 3]) -> bool,
+) -> [f64; 3] {
+    let [x, y, z] = desired;
+    [
+        desired,
+        [x, y.max(0.0), z],
+        [x * 0.35, y.max(0.20), z * 0.35],
+        [0.0, 0.20, 0.0],
+    ]
+    .into_iter()
+    .find(|&motion| clear(motion))
+    .unwrap_or([0.0; 3])
+}
+
+#[test]
+fn nulljaw_rider_motion_uses_release_speed_and_vertical_controls() {
+    let (_, motion) = nulljaw_rider_motion([0.0; 3], 0.0, 0.0, 0.0, [0.0, 0.0, 1.0], [false; 3]);
+    assert!((motion[2] - 0.0768).abs() < 1e-8);
+    let (_, motion) = nulljaw_rider_motion(
+        [0.0; 3],
+        0.0,
+        0.0,
+        -90.0,
+        [0.0, 0.0, 1.0],
+        [true, true, true],
+    );
+    assert!((motion[1] - 0.45).abs() < 1e-8);
+    let (yaw, motion) = nulljaw_rider_motion(
+        [1.0, 0.0, 0.0],
+        170.0,
+        -170.0,
+        0.0,
+        [0.0; 3],
+        [false, true, false],
+    );
+    assert!((yaw - 177.0).abs() < 1e-6);
+    assert!((motion[0] - 0.72).abs() < 1e-8);
+    assert!((motion[1] + 0.18).abs() < 1e-8);
+}
+
+#[test]
+fn nulljaw_collision_motion_tries_no_dive_then_climb_then_lift() {
+    let desired = [0.4, -0.3, 0.2];
+    assert_eq!(nulljaw_collision_motion(desired, |_| true), desired);
+    assert_eq!(
+        nulljaw_collision_motion(desired, |v| v[1] >= 0.0),
+        [0.4, 0.0, 0.2]
+    );
+    let climb = nulljaw_collision_motion(desired, |v| v[1] >= 0.2);
+    assert!((climb[0] - 0.14).abs() < 1e-8);
+    assert!((climb[2] - 0.07).abs() < 1e-8);
+    assert_eq!(
+        nulljaw_collision_motion(desired, |v| v[0] == 0.0),
+        [0.0, 0.2, 0.0]
+    );
+    assert_eq!(nulljaw_collision_motion(desired, |_| false), [0.0; 3]);
 }
 
 /// DragonRiderControllerHelper.riddenInput and syncYawToRider (0.9.88).

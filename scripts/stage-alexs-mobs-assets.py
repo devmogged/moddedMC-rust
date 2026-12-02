@@ -30,6 +30,8 @@ DESERT_EVENTS = (
     "rattlesnake_attack",
     "bison_idle",
     "bison_hurt",
+    "gelada_monkey_idle",
+    "gelada_monkey_hurt",
 )
 DESERT_MODELS = {
     "gazelle": ("Gazelle", ("gazelle",)),
