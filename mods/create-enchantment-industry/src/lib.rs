@@ -2,6 +2,7 @@ mod blaze_fuel;
 mod content;
 mod disenchant;
 mod drain_processing;
+pub mod enchanting;
 pub mod experience;
 pub mod experience_hatch;
 mod experience_lantern;
