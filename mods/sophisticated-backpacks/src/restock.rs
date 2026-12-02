@@ -1,8 +1,6 @@
-//! Restock (both tiers) and basic deposit on sneak-use of a container.
+//! Restock and deposit (both tiers) on sneak-use of a container.
 use super::*;
 use moddedmc_api::{Pos, containers, interaction::UseOnBlock};
-
-const DEPOSIT: &str = "sophisticatedbackpacks:deposit_upgrade";
 
 #[derive(Clone, Copy)]
 struct Request {
@@ -15,14 +13,6 @@ struct Request {
 
 static REQUESTS: LazyLock<Mutex<HashMap<(usize, i32), Request>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
-
-fn installed(bag: &Bag, id: &str) -> bool {
-    bag.infinity() == 0
-        && bag.upgrades.iter().flatten().any(|raw| {
-            single_item_id(raw).as_deref() == Some(id)
-                && filters::Filter::read(raw).is_some_and(|filter| filter.enabled)
-        })
-}
 
 pub(super) fn restock_filter(bag: &Bag, slot: usize) -> Option<filters::Filter> {
     if bag.infinity() != 0 {
@@ -62,8 +52,9 @@ pub(super) fn use_on_block(event: &mut UseOnBlock<'_>) -> UseResult {
     };
     if store.root_lockout(id, tier).is_some()
         || !store.bags.get(&store.canonical(id)).is_some_and(|bag| {
-            (0..bag.upgrades.len()).any(|slot| restock_filter(bag, slot).is_some())
-                || installed(bag, DEPOSIT)
+            (0..bag.upgrades.len()).any(|slot| {
+                restock_filter(bag, slot).is_some() || deposit::filter(bag, slot).is_some()
+            })
         })
     {
         return UseResult::Pass;
@@ -213,11 +204,13 @@ fn deposit_slot(
     destination: &containers::Container<'_>,
     target: &[Stack],
     slot: usize,
+    upgrade_slot: usize,
 ) -> Option<u32> {
     let host = HOST.get()?;
     let key = *KEY.get()?;
-    let (snapshot, before, mut store, canonical) =
-        load(world, entity, request, |bag| installed(bag, DEPOSIT))?;
+    let (snapshot, before, mut store, canonical) = load(world, entity, request, |bag| {
+        deposit::filter(bag, upgrade_slot).is_some()
+    })?;
     let bag = store.bags.get(&canonical)?;
     let Some(limit) = bag
         .items
@@ -229,7 +222,9 @@ fn deposit_slot(
     else {
         return Some(0);
     };
-    let Some(offer) = transfers::deposit_offer(bag, slot, target, limit, &host.stacks) else {
+    let Some(offer) =
+        transfers::deposit_offer(bag, upgrade_slot, slot, target, limit, &host.stacks)
+    else {
         return Some(0);
     };
     let Some(simulated) = destination.insert_stacked(&offer, true) else {
@@ -306,8 +301,11 @@ fn deposit(
     entity: Entity<'_>,
     request: Request,
     destination: &containers::Container<'_>,
+    upgrade_slot: usize,
 ) -> Option<()> {
-    let (_, _, store, canonical) = load(world, entity, request, |bag| installed(bag, DEPOSIT))?;
+    let (_, _, store, canonical) = load(world, entity, request, |bag| {
+        deposit::filter(bag, upgrade_slot).is_some()
+    })?;
     let slots = store.bags.get(&canonical)?.items.len();
     let target: Vec<_> = (0..destination.slots()?)
         .map(|slot| destination.stack(slot))
@@ -318,7 +316,15 @@ fn deposit(
         // Native containers accept at most a vanilla-sized stack per offer.
         // Continue until the saved slot empties or the destination refuses it.
         loop {
-            match deposit_slot(world, entity, request, destination, &target, slot) {
+            match deposit_slot(
+                world,
+                entity,
+                request,
+                destination,
+                &target,
+                slot,
+                upgrade_slot,
+            ) {
                 Some(0) => break,
                 Some(_) => changed = true,
                 None => return None,
@@ -353,15 +359,11 @@ fn run(world: World<'_>, entity: Entity<'_>, request: Request) -> Option<()> {
     // them in the order in which they occur in the backpack.
     let store = read(world)?;
     let bag = store.bags.get(&store.canonical(request.id))?;
-    let mut deposited = false;
-    for (upgrade_slot, raw) in bag.upgrades.iter().enumerate() {
-        let Some(raw) = raw else { continue };
-        let id = single_item_id(raw);
+    for upgrade_slot in 0..bag.upgrades.len() {
         if restock_filter(bag, upgrade_slot).is_some() {
             restock(world, entity, request, &source, upgrade_slot)?;
-        } else if id.as_deref() == Some(DEPOSIT) && !deposited && installed(bag, DEPOSIT) {
-            deposited = true;
-            deposit(world, entity, request, &source)?;
+        } else if deposit::filter(bag, upgrade_slot).is_some() {
+            deposit(world, entity, request, &source, upgrade_slot)?;
         }
     }
     Some(())
