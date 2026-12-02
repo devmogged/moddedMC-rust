@@ -80,20 +80,25 @@ fn insert_with_void(
         if empty && allow_void && processing::slot_overflow_matches(bag, raw, native) {
             // A matching partial or full stack makes the empty-slot insertion
             // itself consume the remainder, even if components differ.
-            if bag
-                .items
-                .iter()
-                .enumerate()
-                .any(|(i, slot)| slot.is_none() && bag.settings.accepts(i, raw, native))
-            {
+            if bag.items.iter().enumerate().any(|(i, slot)| {
+                slot.is_none()
+                    && !mob_catcher::blocked(bag, i)
+                    && bag.settings.accepts(i, raw, native)
+            }) {
                 return Some(0);
             }
         }
+        let blocked: Vec<_> = (0..bag.items.len())
+            .map(|i| mob_catcher::blocked(bag, i))
+            .collect();
         for (index, slot) in bag.items.iter_mut().enumerate() {
             if remaining == 0 {
                 return Some(0);
             }
-            if slot.is_none() != empty || !bag.settings.accepts(index, raw, native) {
+            if blocked[index]
+                || slot.is_none() != empty
+                || !bag.settings.accepts(index, raw, native)
+            {
                 continue;
             }
             let current = match slot.as_deref() {
@@ -326,7 +331,7 @@ pub(super) fn commit(
     if snapshot.slots.len() != 41 || replacement.len() != 41 {
         return None;
     }
-    let bytes = serde_json::to_vec(store).ok()?;
+    let bytes = store.encode()?;
     let slots: Vec<_> = snapshot
         .slots
         .iter()
