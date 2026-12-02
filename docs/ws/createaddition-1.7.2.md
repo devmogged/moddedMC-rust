@@ -824,3 +824,19 @@ Additions SHA-256 9BA42CE5F7C9627D71708C7FF750EA8E8736C7C185E0C41161883F1CD7D70B
 The two bucket IDs still await #406; generic belt orientation was requested
 on #70. Optional external-mod recipes remain excluded until their providers
 exist. No additional runtime states.
+
+Accumulator Display Board: the external source selects the released wide pixel
+layout for progress and numeric layout for percentages. A powered 2x2 board
+shows 25%, a six-glyph progress bar, and the editable FE label; after restart
+the labeled bar retains its layout and fills exactly three glyphs at 8 MFE.
+The same scenario verifies 100% and 8.0Mfe output. The fresh/restart wire
+wrench regression on the #614 host also passes both formerly rejected disjoint
+slot spool exchanges (connector and relay), the four-raw-wire fallback,
+creative removal, shears, mode cycling and graph cleanup.
+Source 780e99c0 on b021d1d7; shared server 59a1a266d0fb (Pumpkin 2e828612),
+SHA-256 B57319E5CE9DC7EAC3DD1E7C90D06D398D67F54E5982A7CEA6BCD5A2FD4F61C6.
+Create SHA-256 DC2ADED92A09C33F46BC697FE4CF84E68543805B8AF3E06F78A5CB00A5678326;
+Additions SHA-256 24EFF5099C2DA81DCF4EF7A0F75EE9095262952E2286AF9322C074F1CC3E9FBA.
+Logs `run/ca-board-main-v1/scenario.log` and
+`run/ca-wrench-host273-v1/scenario.log`, port 25610, seed 20261126.
+Actual flap rendering and spool pickup presentation remain client checks.
