@@ -99,6 +99,7 @@ mod addon_polishing;
 pub mod fluids;
 mod gantry;
 mod glue;
+mod goggles;
 mod hand_crank;
 mod harvester;
 mod kinetics;
@@ -514,6 +515,7 @@ impl Mod for Create {
         chassis::register(*content, registry)?;
         sticker::register(*content, registry)?;
         glue::register(registry)?;
+        goggles::register(registry)?;
         seat::register(*content, registry)?;
         drill::register(*content, registry)?;
         harvester::register(*content, registry)?;
