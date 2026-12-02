@@ -14,6 +14,7 @@ struct PendingUse {
     slots: Vec<(u32, Vec<u8>, Vec<u8>)>,
     loaded: Option<WeaponKind>,
     name: Option<String>,
+    repaired: bool,
 }
 
 static PENDING: OnceLock<Mutex<BTreeMap<[u8; 16], PendingUse>>> = OnceLock::new();
@@ -113,6 +114,22 @@ pub(super) fn apply_pending(runtime: Runtime, world: World<'_>, actor: native_en
     }
     if let Some(name) = action.name {
         let _ = actor.entity.set_custom_name(&name);
+    }
+    if action.repaired {
+        let [x, y, z] = view.position;
+        for (height, sound) in [
+            (1.0, "minecraft:block.wood.hit"),
+            (2.0, "minecraft:block.wood.place"),
+        ] {
+            let _ = runtime.apis.effects.play_sound(
+                world,
+                [x, y + height, z],
+                sound,
+                moddedmc_api::abi::SOUND_BLOCKS,
+                1.0,
+                rand::random_range(0.9..1.1),
+            );
+        }
     }
 }
 
@@ -309,6 +326,44 @@ fn accepts_vehicle_damage(registry_key: &str, actor_tick: i32, amount: f32) -> b
             || actor_tick % 20 == 0)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Destruction {
+    Survive,
+    Kill,
+    Discard,
+}
+
+fn destruction(dead: bool, creative_crouching: bool) -> Destruction {
+    if dead {
+        Destruction::Kill
+    } else if creative_crouching {
+        Destruction::Discard
+    } else {
+        Destruction::Survive
+    }
+}
+
+fn repair_amount(max_health: f32, bonus: u32) -> u32 {
+    (max_health * 0.05 + bonus as f32) as u32
+}
+
+pub(super) fn destroy_cart(
+    runtime: Runtime,
+    world: World<'_>,
+    actor: moddedmc_api::entities::Entity<'_>,
+    uuid: [u8; 16],
+    kind: CartKind,
+    killed: bool,
+) {
+    if kind == CartKind::SmallHorse {
+        let Some(view) = actor.view() else { return };
+        if !cart_inventory::destroy(runtime, world, uuid, view.position, killed) {
+            return;
+        }
+    }
+    actor.discard();
+}
+
 pub(super) fn damage_vehicle(event: native_entity::DamageEvent<'_>) -> bool {
     let (Some(key), Some(actor_tick)) = (event.registry_key, event.actor_tick) else {
         return false;
@@ -362,6 +417,10 @@ pub(super) fn damage_vehicle(event: native_entity::DamageEvent<'_>) -> bool {
     ) {
         return false;
     }
+    let cart_kind = match &data {
+        ActorData::Cart(cart) => Some(cart.kind),
+        _ => None,
+    };
     if let ActorData::Machine(machine) = data {
         cache_insert(
             key,
@@ -395,8 +454,24 @@ pub(super) fn damage_vehicle(event: native_entity::DamageEvent<'_>) -> bool {
             3.3,
         );
     }
-    if dead {
-        event.actor.discard();
+    let creative_crouching = event.cause.is_some_and(|source| {
+        runtime.apis.mobs.game_mode(source) == Some(1)
+            && source.flags() & moddedmc_api::entities::ENTITY_SNEAKING != 0
+    });
+    let outcome = destruction(dead, creative_crouching);
+    if outcome != Destruction::Survive {
+        if let Some(kind) = cart_kind {
+            destroy_cart(
+                runtime,
+                event.world,
+                event.actor,
+                uuid,
+                kind,
+                outcome == Destruction::Kill,
+            );
+        } else {
+            event.actor.discard();
+        }
     }
     true
 }
@@ -487,6 +562,7 @@ pub(super) fn load_mounted_bolt(ctx: &mut ItemUse<'_>, runtime: Runtime) -> Item
                     slots: vec![(slot, held, after)],
                     loaded: Some(WeaponKind::Ballista),
                     name: None,
+                    repaired: false,
                 },
             );
             true
@@ -629,9 +705,12 @@ pub(super) fn use_vehicle(ctx: &mut UseMob<'_>) -> UseResult {
                 } else {
                     false
                 }
+            } else if repair && machine.health < machine.max_health() {
+                let amount = repair_amount(machine.max_health(), rand::random_range(0..5));
+                machine.repair(amount);
+                true
             } else {
-                let amount = (machine.max_health() * 0.05) as u32 + rand::random_range(0..5);
-                machine.repair(amount) > 0
+                false
             }
         }
         ActorData::Cart(cart) if cart.validate() && cart.health > 0.0 => {
@@ -639,9 +718,10 @@ pub(super) fn use_vehicle(ctx: &mut UseMob<'_>) -> UseResult {
                 cart.custom_name = Some(name.clone());
                 cart.revision = cart.revision.saturating_add(1);
                 true
-            } else if repair {
-                let amount = (cart.max_health() * 0.05) as u32 + rand::random_range(0..5);
-                cart.repair(amount)
+            } else if repair && cart.health < cart.max_health() {
+                let amount = repair_amount(cart.max_health(), rand::random_range(0..5));
+                cart.repair(amount);
+                true
             } else {
                 false
             }
@@ -687,6 +767,7 @@ pub(super) fn use_vehicle(ctx: &mut UseMob<'_>) -> UseResult {
             slots: owned,
             loaded,
             name,
+            repaired: repair,
         },
     );
     UseResult::Consume
@@ -695,6 +776,24 @@ pub(super) fn use_vehicle(ctx: &mut UseMob<'_>) -> UseResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repair_amount_matches_release_integer_conversion() {
+        for bonus in 0..5 {
+            assert_eq!(repair_amount(600.0, bonus), 30 + bonus);
+            assert_eq!(repair_amount(200.0, bonus), 10 + bonus);
+            assert_eq!(repair_amount(250.0, bonus), 12 + bonus);
+            assert_eq!(repair_amount(1.0, bonus), bonus);
+        }
+    }
+
+    #[test]
+    fn lethal_hits_take_precedence_over_creative_crouch_removal() {
+        assert_eq!(destruction(false, false), Destruction::Survive);
+        assert_eq!(destruction(false, true), Destruction::Discard);
+        assert_eq!(destruction(true, false), Destruction::Kill);
+        assert_eq!(destruction(true, true), Destruction::Kill);
+    }
 
     #[test]
     fn release_vehicle_immunities_do_not_cancel_other_damage() {
