@@ -8,7 +8,10 @@ use moddedmc_api::{
     Pos,
     content::World,
     effects::SOUND_NEUTRAL,
-    entities::{Entity, EntityChange, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION, SET_YAW},
+    entities::{
+        ENTITY_PLAYER, Entity, EntityChange, EntityView, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION,
+        SET_YAW,
+    },
     mob_ai::goal_phase,
     mobs::PLAYER_INPUT_JUMP,
     player_actions::{ACTION_PRESSED, ACTION_RELEASED},
@@ -229,6 +232,109 @@ struct State {
     dash: Option<Dash>,
     dash_ready: u64,
     right_dash: bool,
+    swim_visual: SwimVisual,
+}
+
+#[derive(Clone, Copy, Default)]
+struct SwimVisual {
+    yaw: Option<f32>,
+    smooth_yaw: f32,
+    turn: i8,
+    pitch_state: i8,
+    pitch_ticks: u8,
+    roll: f32,
+    pitch: f32,
+    rider_pitch: f32,
+}
+
+impl SwimVisual {
+    fn rider_pitch(&mut self, raw: f32) {
+        self.rider_pitch = if raw == 0.0 {
+            0.0
+        } else {
+            self.rider_pitch * 0.65 + raw * 0.35
+        };
+        let target = self
+            .rider_pitch
+            .clamp(-std::f32::consts::FRAC_PI_2, std::f32::consts::FRAC_PI_2);
+        self.pitch += (target - self.pitch) * 0.35;
+    }
+
+    fn orientation(
+        &mut self,
+        yaw: f32,
+        swimming: bool,
+        locked: bool,
+        rider: bool,
+        up: bool,
+        down: bool,
+    ) {
+        let previous = self.yaw.replace(yaw).unwrap_or(yaw);
+        let delta = (yaw - previous + 180.0).rem_euclid(360.0) - 180.0;
+        if !swimming {
+            *self = Self {
+                yaw: Some(yaw),
+                ..Self::default()
+            };
+            return;
+        }
+        if rider {
+            self.smooth_yaw = self.smooth_yaw * 0.6 + delta * 0.4;
+            if self.smooth_yaw > 0.35 {
+                self.turn = -1;
+            } else if self.smooth_yaw < -0.35 {
+                self.turn = 1;
+            } else if self.smooth_yaw.abs() < 0.12 {
+                self.turn = 0;
+            }
+            if up || down {
+                self.pitch_state = if up { -1 } else { 1 };
+                self.pitch_ticks = 6;
+            } else if self.pitch_state != 0 {
+                if self.pitch_ticks > 0 {
+                    self.pitch_ticks -= 1;
+                } else {
+                    self.pitch_state = 0;
+                }
+            }
+        } else {
+            self.smooth_yaw *= 0.5;
+            if self.smooth_yaw.abs() < 0.05 {
+                self.turn = 0;
+            }
+            if self.pitch_state != 0 {
+                self.pitch_ticks += 1;
+                if self.pitch_ticks > 4 {
+                    self.pitch_state = 0;
+                    self.pitch_ticks = 0;
+                }
+            } else {
+                self.pitch_ticks = 0;
+            }
+        }
+        if locked {
+            self.smooth_yaw = 0.0;
+            self.roll = 0.0;
+            self.pitch = 0.0;
+            self.rider_pitch = 0.0;
+            return;
+        }
+        self.smooth_yaw = self.smooth_yaw * 0.6 + delta * 0.4;
+        self.roll += ((self.smooth_yaw * 40.0).clamp(-60.0, 60.0) - self.roll) * 0.40;
+        if self.roll.abs() < 0.01 {
+            self.roll = 0.0;
+        }
+    }
+
+    fn autonomous_pitch(&mut self, motion: [f64; 3]) {
+        let horizontal = motion[0].hypot(motion[2]);
+        let target = if horizontal > 0.05 {
+            motion[1].atan2(horizontal) as f32
+        } else {
+            0.0
+        };
+        self.pitch += (target - self.pitch) * 0.35;
+    }
 }
 #[derive(Clone, Copy, Default)]
 struct WaterHistory {
@@ -406,7 +512,9 @@ pub fn debug_snapshot(mob: Entity<'_>) -> serde_json::Value {
         "cooldowns":cooldowns,"decision":s.next.saturating_sub(now),"guard":s.guard.map(|g| format!("{g:?}")),
         "committed":s.committed,
         "swim_ticks":s.water_history.swim_ticks,"ticks_in_water":s.water_history.in_water,
-        "ticks_out_of_water":s.water_history.out_of_water
+        "ticks_out_of_water":s.water_history.out_of_water,
+        "swim_turn":s.swim_visual.turn,"swim_pitch_state":s.swim_visual.pitch_state,
+        "swim_pitch_rad":s.swim_visual.pitch,"swim_roll_deg":s.swim_visual.roll
     })
 }
 fn clear_shift_shake(world: World<'_>, mob: Entity<'_>, active: Option<Running>) {
@@ -883,6 +991,16 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
             look.pitch,
         ))
         .to_radians();
+        state(mob, |s| {
+            let raw = swim_visual_target(
+                s.key_pitch,
+                s.ascend,
+                s.descend,
+                look.pitch,
+                input.input[0].abs() > 0.01 || input.input[2].abs() > 0.01,
+            );
+            s.swim_visual.rider_pitch(raw);
+        });
         let f = forward;
         let desired = [
             -yaw.sin() * pitch.cos() * f + yaw.cos() * strafe * 0.5,
@@ -890,7 +1008,7 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
             yaw.cos() * pitch.cos() * f + yaw.sin() * strafe * 0.5,
         ];
         let len = flight::length_squared(desired).sqrt();
-        let desired = if len > 0.01 {
+        let desired = if (forward.abs() > 0.01 || strafe.abs() > 0.01) && len > 0.01 {
             desired.map(|d| d / len * speed)
         } else {
             [0.0, view.motion[1] * 0.9, 0.0]
@@ -967,6 +1085,93 @@ fn rider_swim_pitch(key_mode: bool, up: bool, down: bool, mouse: f32) -> f32 {
     } else {
         0.0
     }
+}
+
+fn swim_visual_target(key_mode: bool, up: bool, down: bool, mouse: f32, moving: bool) -> f32 {
+    if key_mode || moving {
+        (-rider_swim_pitch(key_mode, up, down, mouse).to_radians())
+            .clamp(-std::f32::consts::FRAC_PI_2, std::f32::consts::FRAC_PI_2)
+    } else {
+        0.0
+    }
+}
+
+pub(crate) fn visual_angles(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+) -> (f64, f64, f64) {
+    let swimming = wet(world, mob, view.position);
+    let passenger = MOBS
+        .get()
+        .and_then(|mobs| mobs.passengers(mob).first().copied());
+    let player = passenger.and_then(|id| {
+        ENTITIES
+            .get()?
+            .with_entity(world, id, |other| {
+                let look = other.view()?;
+                (look.kind & ENTITY_PLAYER != 0)
+                    .then_some((look.pitch, taming::is_owner(mob, other)))
+            })
+            .flatten()
+    });
+    let mut pitch = 0.0;
+    state(mob, |s| {
+        let locked = s.controls_locked(tick_count());
+        s.swim_visual.orientation(
+            view.yaw,
+            swimming,
+            locked,
+            player.is_some_and(|(_, owner)| owner),
+            s.ascend,
+            s.descend,
+        );
+        if swimming && !locked {
+            if let Some((mouse, _)) = player {
+                let raw = swim_visual_target(
+                    s.key_pitch,
+                    s.ascend,
+                    s.descend,
+                    mouse,
+                    s.last_forward.abs() > 0.01 || s.last_strafe.abs() > 0.01,
+                );
+                s.swim_visual.rider_pitch(raw);
+            } else if passenger.is_none() {
+                s.swim_visual.autonomous_pitch(view.motion);
+            }
+        }
+        // Item display coordinates pitch downward with a positive X rotation.
+        // Java's heightController bone uses the opposite convention.
+        pitch = -f64::from(s.swim_visual.pitch);
+    });
+    (pitch, 0.0, 0.0)
+}
+
+#[test]
+fn swim_orientation_tracks_turn_pitch_hold_and_resets() {
+    let mut visual = SwimVisual::default();
+    visual.orientation(0.0, true, false, true, false, false);
+    visual.orientation(1.0, true, false, true, true, false);
+    assert_eq!(visual.turn, -1);
+    assert_eq!(visual.pitch_state, -1);
+    assert!((visual.roll - 10.24).abs() < 1e-4);
+    for _ in 0..6 {
+        visual.orientation(1.0, true, false, true, false, false);
+    }
+    assert_eq!(visual.pitch_state, -1);
+    visual.orientation(1.0, true, false, true, false, false);
+    assert_eq!(visual.pitch_state, 0);
+    let raw = swim_visual_target(true, true, false, 90.0, false);
+    assert!((raw - 25_f32.to_radians()).abs() < 1e-6);
+    visual.rider_pitch(raw);
+    assert!((visual.pitch - raw * 0.35 * 0.35).abs() < 1e-6);
+    visual.rider_pitch(0.0);
+    assert!(visual.rider_pitch.abs() < 1e-6);
+    visual.orientation(1.0, false, false, false, false, false);
+    assert!(visual.pitch.abs() < 1e-6);
+    assert!(visual.roll.abs() < 1e-6);
+    visual.autonomous_pitch([0.1, 0.1, 0.0]);
+    assert!((visual.pitch - std::f32::consts::FRAC_PI_4 * 0.35).abs() < 1e-6);
 }
 pub fn forget(id: i32) {
     if let Some(states) = STATES
