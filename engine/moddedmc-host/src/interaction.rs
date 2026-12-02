@@ -943,7 +943,7 @@ struct BorrowedHand {
     disjoint_selected: Option<usize>,
 }
 
-struct BorrowedHandGuard;
+pub(crate) struct BorrowedHandGuard;
 
 impl BorrowedHandGuard {
     fn new(player: &Player) -> Self {
@@ -956,7 +956,7 @@ impl BorrowedHandGuard {
         Self
     }
 
-    fn item_on_block(player: &Player) -> Self {
+    pub(crate) fn item_on_block(player: &Player) -> Self {
         BORROWED_HANDS.with_borrow_mut(|hands| {
             hands.push(BorrowedHand {
                 player: ptr::from_ref(player),
