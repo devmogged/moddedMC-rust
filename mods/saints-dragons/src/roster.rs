@@ -23,7 +23,13 @@ fn ordinary_idle_goals(name: &str, is_swarm: bool) -> impl Iterator<Item = (u64,
     // float wander and pack follow goals, which also own LOOK.
     [(
         ai::IDLE_LOOK,
-        if name == "nulljaw" { 6 } else { 3 },
+        if is_swarm {
+            8
+        } else if name == "nulljaw" {
+            6
+        } else {
+            3
+        },
         goal_control::LOOK,
     )]
     .into_iter()
@@ -538,7 +544,8 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 if swarm_damage.is_some() {
                     for (key, priority, controls) in [
                         (swarm::TARGETING, 1, goal_control::TARGET),
-                        (swarm::COMBAT, 2, goal_control::MOVE | goal_control::LOOK),
+                        (swarm::MELEE, 2, 0),
+                        (swarm::COMBAT, 3, goal_control::MOVE | goal_control::LOOK),
                     ] {
                         ai.add_goal(
                             registry,
@@ -1099,7 +1106,7 @@ mod tests {
         assert_eq!(
             ordinary_idle_goals("winged", true).collect::<Vec<_>>(),
             [
-                (ai::IDLE_LOOK, 3, goal_control::LOOK),
+                (ai::IDLE_LOOK, 8, goal_control::LOOK),
                 (swarm::WANDER, 7, goal_control::MOVE),
             ]
         );

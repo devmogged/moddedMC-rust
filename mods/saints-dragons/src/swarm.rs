@@ -25,6 +25,7 @@ use crate::{
 pub const WANDER: u64 = 10;
 pub const TARGETING: u64 = 15;
 pub const COMBAT: u64 = 16;
+pub const MELEE: u64 = 17;
 pub const MEMBERS: [(&str, f64); 3] = [("latcher", 4.0), ("winged", 1.5), ("whettled", 4.0)];
 const WANDER_INTERVAL: u64 = 32;
 
@@ -510,7 +511,6 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 
 #[derive(Clone, Copy)]
 enum Action {
-    Melee(u64),
     Charge(u64, Option<Charge>),
     Dive(u64, Option<[f64; 3]>, f64, f64),
 }
@@ -586,7 +586,8 @@ struct Fight {
     unseen_since: Option<u64>,
     retreat_requested: bool,
     action: Option<Action>,
-    next_melee: u64,
+    melee_started: Option<u64>,
+    attack_window: bool,
     charge_cooldown: u64,
     orbit_until: u64,
     orbit_point: Option<[f64; 3]>,
@@ -948,27 +949,28 @@ fn retreat(
         retreat_point(view, center, target.center, distance),
         now + 30,
     ));
+    f.attack_window = false;
     stop_action(f, now);
 }
 
-fn stop_action(f: &mut Fight, now: u64) {
+fn stop_action(f: &mut Fight, _now: u64) {
     if matches!(f.action, Some(Action::Charge(..))) {
         f.charge_cooldown = 55;
-    }
-    if matches!(f.action, Some(Action::Melee(..))) {
-        f.next_melee = now;
     }
     f.action = None;
 }
 
-fn melee_can_continue(member: Member, in_reach: bool) -> bool {
-    member == Member::Winged || in_reach
-}
-
-fn continue_melee(member: Member, in_reach: bool, id: i32, target: i32, now: u64) -> bool {
+fn continue_melee(
+    member: Member,
+    active: bool,
+    eligible: bool,
+    id: i32,
+    target: i32,
+    now: u64,
+) -> bool {
     // Bite and claw call canUse again, renewing their reservation while
     // in reach. An already-running pull only checks that its target lives.
-    melee_can_continue(member, in_reach) && (member == Member::Winged || claim(id, target, now))
+    (member == Member::Winged && active) || (eligible && claim(id, target, now))
 }
 
 // WhettledHornChargeGoal only counts down while the attack window is open.
@@ -992,6 +994,7 @@ fn orbit(f: &mut Fight, member: Member, now: u64) {
         };
     f.orbit_point = None;
     f.orbit_refresh = now;
+    f.attack_window = false;
 }
 
 fn orbit_slot(world: World<'_>, mob: Entity<'_>, target: i32, body: EntityBody) -> f64 {
@@ -1063,7 +1066,100 @@ fn start_clip(
     }
 }
 
-/// LatcherPursuitGoal and DraconianSwarmCombatMovementGoal, plus their attack goals.
+/// The Java bite, pull and claw goals have no movement or look controls.
+/// They can run concurrently with pursuit and finish their own attack sequence.
+pub fn melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    let now = tick_count();
+    if phase == goal_phase::STOP {
+        with_fight(mob.id(), |f| f.melee_started = None);
+        release(mob.id());
+        return false;
+    }
+    let (Some(ai), Some(member), Some(view), Some(body)) =
+        (MOB_AI.get(), Member::of(mob), mob.view(), mob.body())
+    else {
+        return false;
+    };
+    let Some((id, target)) = ai
+        .target(mob)
+        .and_then(|id| victim(world, mob, id).map(|v| (id, v)))
+    else {
+        return false;
+    };
+    let distance_sq = length_squared(offset(target.view.position, view.position));
+    let in_reach = member.in_reach(distance_sq, body.max[0] - body.min[0], target.width);
+    let (active, window, swooping) = with_fight(mob.id(), |f| {
+        (
+            f.melee_started.is_some(),
+            f.attack_window,
+            committed_swoop(f.action),
+        )
+    });
+    let eligible = window && in_reach && !(member == Member::Winged && PullHits::load(mob).ready());
+    if swooping {
+        return false;
+    }
+    match phase {
+        goal_phase::CAN_START => return eligible && claim(mob.id(), id, now),
+        goal_phase::CONTINUE => return continue_melee(member, active, eligible, mob.id(), id, now),
+        goal_phase::TICK => {}
+        _ => return false,
+    }
+    let mut f = with_fight(mob.id(), std::mem::take);
+    let (_, impact, interval, damage) = member.melee();
+    if let Some(start) = f.melee_started {
+        if now == start + impact {
+            let victims = if member == Member::Whettled {
+                nearby(world, mob, body, 1.25)
+            } else if in_reach {
+                vec![id]
+            } else {
+                vec![]
+            };
+            let mut hit = false;
+            for victim in victims {
+                if ai.attack(world, mob, victim, damage) {
+                    hit = true;
+                }
+            }
+            if hit && member == Member::Winged {
+                let mut pulls = PullHits::load(mob);
+                pulls.record();
+                pulls.save(mob);
+                let center = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
+                if let Some(direction) = pull_direction(center, target.center) {
+                    impulse(world, id, direction, 0.25, 0.85, 0.0);
+                }
+            }
+            if hit && member != Member::Latcher {
+                release(mob.id());
+                f.retreat_requested = true;
+            }
+        }
+        if now >= start + interval {
+            f.melee_started = None;
+        }
+    } else if in_reach {
+        f.melee_started = Some(now);
+        let (clip, sound) = match member {
+            Member::Latcher => (
+                if length_squared(view.motion) > 0.003 {
+                    "bite_move"
+                } else {
+                    "bite"
+                },
+                Some("saintsdragons:latcher_bite"),
+            ),
+            Member::Winged => ("attack", None),
+            Member::Whettled => ("clawattack", Some("saintsdragons:whettled_strike")),
+        };
+        start_clip(world, mob, &mut f, clip, now + interval, sound);
+    }
+    restore_fight(mob.id(), f);
+    false
+}
+
+/// LatcherPursuitGoal and DraconianSwarmCombatMovementGoal, plus swoop goals.
 pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Some(ai), Some(member), Some(view)) = (MOB_AI.get(), Member::of(mob), mob.view()) else {
         return false;
@@ -1081,6 +1177,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         });
         with_fight(mob.id(), |f| {
             f.target = None;
+            f.attack_window = false;
             stop_action(f, tick_count());
             f.retreat = None;
             f.pursuit_point = None;
@@ -1139,6 +1236,7 @@ fn tick_fight(
     let center = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
     if let Some((at, until)) = f.retreat {
         if now < until && length_squared(offset(at, view.position)) >= 2.25 {
+            f.attack_window = false;
             move_direct(world, mob, view, at, member.speed() * 1.1);
             return;
         }
@@ -1157,8 +1255,10 @@ fn tick_fight(
                 35 + random(25)
             };
         f.orbit_refresh = now;
+        f.orbit_point = None;
     }
     let attack_window = now >= f.orbit_until && !committed_swoop(f.action);
+    f.attack_window = attack_window;
     let can_charge = charge_ready(f, member, attack_window);
     if f.action.is_none() && now >= f.orbit_until {
         let pulls = if member == Member::Winged {
@@ -1168,81 +1268,23 @@ fn tick_fight(
         };
         let charge = can_charge && (12.25..=225.0).contains(&distance_sq);
         let dive = pulls.ready() && distance_sq <= 256.0;
-        let melee = in_reach && now >= f.next_melee && !pulls.ready();
-        if !(charge || dive || melee) {
-            release(mob.id());
+        if !(charge || dive) {
+            // The independent melee goal owns its reservation.
         } else if !claim(mob.id(), id, now) {
             // Another member owns the attack window.
         } else if charge {
             f.action = Some(Action::Charge(now, None));
+            f.attack_window = false;
         } else if dive {
             if PullHits::default().save(mob) {
                 f.action = Some(Action::Dive(now, None, 1.0, 1.0));
+                f.attack_window = false;
             } else {
                 release(mob.id());
             }
-        } else if melee {
-            f.action = Some(Action::Melee(now));
-            f.next_melee = now + member.melee().2 + 1;
-            let (clip, sound) = match member {
-                Member::Latcher => (
-                    if length_squared(view.motion) > 0.003 {
-                        "bite_move"
-                    } else {
-                        "bite"
-                    },
-                    Some("saintsdragons:latcher_bite"),
-                ),
-                Member::Winged => ("attack", None),
-                Member::Whettled => ("clawattack", Some("saintsdragons:whettled_strike")),
-            };
-            start_clip(world, mob, f, clip, now + member.melee().2, sound);
         }
     }
     match f.action {
-        Some(Action::Melee(start)) => {
-            // The claw and bite goals recheck reach before their attack tick.
-            // The pull goal alone may finish its animation out of range.
-            if !continue_melee(member, in_reach, mob.id(), id, now) {
-                stop_action(f, now);
-                release(mob.id());
-                return;
-            }
-            let (_, impact, interval, damage) = member.melee();
-            if now == start + impact {
-                let victims = if member == Member::Whettled {
-                    nearby(world, mob, body, 1.25)
-                } else if in_reach {
-                    vec![id]
-                } else {
-                    vec![]
-                };
-                let mut hit = false;
-                for victim in victims {
-                    if ai.attack(world, mob, victim, damage) {
-                        hit = true;
-                    }
-                }
-                if hit && member == Member::Winged {
-                    let mut pulls = PullHits::load(mob);
-                    pulls.record();
-                    pulls.save(mob);
-                    if let Some(direction) = pull_direction(center, target.center) {
-                        impulse(world, id, direction, 0.25, 0.85, 0.0);
-                    }
-                }
-                if hit && member != Member::Latcher {
-                    release(mob.id());
-                    retreat(f, member, mob, view, target, now);
-                    return;
-                }
-            }
-            if now >= start + interval {
-                f.action = None;
-                // Completing an attack animation does not stop the Java
-                // goal. Keep the claim until the next eligibility check.
-            }
-        }
         Some(Action::Charge(start, committed)) => {
             let elapsed = now - start;
             if elapsed < CHARGE_WARNING_TICKS {
@@ -1774,19 +1816,15 @@ mod tests {
     }
 
     #[test]
-    fn melee_goal_cancels_before_impact_on_lost_reach_and_resets_cooldown() {
-        assert!(!melee_can_continue(Member::Whettled, false));
-        assert!(!melee_can_continue(Member::Latcher, false));
-        assert!(melee_can_continue(Member::Winged, false));
-        assert!(melee_can_continue(Member::Whettled, true));
+    fn stopping_movement_does_not_cancel_independent_melee_animation() {
         let mut fight = Fight {
-            action: Some(Action::Melee(10)),
-            next_melee: 29,
+            melee_started: Some(10),
+            action: Some(Action::Charge(12, None)),
             ..Fight::default()
         };
         stop_action(&mut fight, 15);
         assert!(fight.action.is_none());
-        assert_eq!(fight.next_melee, 15);
+        assert_eq!(fight.melee_started, Some(10));
     }
 
     #[test]
@@ -1798,7 +1836,7 @@ mod tests {
         assert_eq!(dive_curve_frame(29), None);
         assert!(committed_swoop(Some(Action::Dive(0, None, 1.0, 1.0))));
         assert!(committed_swoop(Some(Action::Charge(0, None))));
-        assert!(!committed_swoop(Some(Action::Melee(0))));
+        assert!(!committed_swoop(None));
     }
 
     #[test]
@@ -1992,19 +2030,35 @@ mod tests {
         let target = -402;
         let other = -403;
         assert!(claim(attacker, target, 0));
-        assert!(continue_melee(Member::Latcher, true, attacker, target, 12));
+        assert!(continue_melee(
+            Member::Latcher,
+            true,
+            true,
+            attacker,
+            target,
+            12
+        ));
         assert!(!claim(other, target, 80));
         assert!(!continue_melee(
             Member::Latcher,
+            true,
             false,
             attacker,
             target,
             81
         ));
-        assert!(continue_melee(Member::Winged, false, attacker, target, 90));
+        assert!(continue_melee(
+            Member::Winged,
+            true,
+            false,
+            attacker,
+            target,
+            90
+        ));
         assert!(claim(other, target, 92));
         assert!(!continue_melee(
             Member::Whettled,
+            true,
             true,
             attacker,
             target,
