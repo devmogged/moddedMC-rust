@@ -197,6 +197,11 @@ fn event(event: Event<'_>) -> bool {
     };
     // The host provides one native actor callback per mod; route saved payloads.
     let Ok(mut gust) = serde_json::from_slice::<Gust>(&data) else {
+        if serde_json::from_slice::<serde_json::Value>(&data)
+            .is_ok_and(|v| v.get("board_stack").is_some())
+        {
+            return super::straddleboard::event(event, &data);
+        }
         return super::hemolymph::event(event, &data);
     };
     if event.phase == Phase::Loaded {
@@ -356,6 +361,17 @@ fn spawn(world: World<'_>, p: Pos, facing: usize) {
 }
 
 pub(super) fn spawn_actor(world: World<'_>, position: [f64; 3], size: f32, data: &[u8]) -> bool {
+    spawn_sized_actor(world, position, size, size, false, data)
+}
+
+pub(super) fn spawn_sized_actor(
+    world: World<'_>,
+    position: [f64; 3],
+    width: f32,
+    height: f32,
+    physics: bool,
+    data: &[u8],
+) -> bool {
     let (Ok(actors), Some(kind)) = (native_entity::require(), KIND.get()) else {
         return false;
     };
@@ -371,9 +387,9 @@ pub(super) fn spawn_actor(world: World<'_>, position: [f64; 3], size: f32, data:
         &Spawn {
             uuid,
             position,
-            width: size,
-            height: size,
-            physics: false,
+            width,
+            height,
+            physics,
             data,
         },
     )
