@@ -1160,6 +1160,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         Some(super::guster::KIND) => super::guster::tick(world, mob),
         Some(super::mantis_shrimp::KIND) => super::mantis_shrimp::tick(world, mob),
         Some(super::mungus::KIND) => super::mungus::tick(world, mob),
+        Some(super::bunfungus::KIND) => super::bunfungus::tick(world, mob),
         Some(super::alligator_snapping_turtle::KIND) => {
             super::alligator_snapping_turtle::tick(world, mob)
         }
@@ -1201,6 +1202,7 @@ pub(super) fn lifecycle_travel(
         super::pack2::OCTOPUS => super::mimic_octopus::travel(mob),
         super::snow_leopard::KIND => super::snow_leopard::travel(mob),
         super::tiger::KIND => super::tiger::travel(mob),
+        super::bunfungus::KIND => super::bunfungus::travel(mob),
         super::tusklin::KIND => super::tusklin::travel(world, mob),
         super::tasmanian_devil::KIND => super::tasmanian_devil::travel(mob),
         ANACONDA
