@@ -205,7 +205,41 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     biome_water_color,
     mob_explosion_from,
     bonemeal,
+    has_structure_piece_at,
 };
+
+unsafe extern "C" fn has_structure_piece_at(raw: WorldRef, pos: Pos) -> i32 {
+    use pumpkin_data::structures::StructureKeys;
+
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return -1;
+    };
+    let pos = block_pos(pos);
+    if world.get_block_state_id_if_loaded(&pos).is_none() {
+        return -1;
+    }
+    let wanted: Vec<_> = StructureKeys::all_names()
+        .iter()
+        .filter_map(|name| StructureKeys::from_name(name))
+        .collect();
+    i32::from(
+        world
+            .level
+            .world_gen
+            .load()
+            .has_structure_piece_at(pos, &wanted),
+    )
+}
+
+#[test]
+fn structure_piece_query_rejects_missing_world() {
+    assert_eq!(
+        // SAFETY: null is an invalid handle explicitly supported by the ABI.
+        unsafe { has_structure_piece_at(ptr::null(), Pos::default()) },
+        -1
+    );
+}
 
 unsafe extern "C" fn biome_water_color(raw: WorldRef, pos: Pos) -> i32 {
     // SAFETY: the world is borrowed for this call.
