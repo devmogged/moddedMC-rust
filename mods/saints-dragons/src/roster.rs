@@ -1027,6 +1027,25 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         taming::regrow(mob);
     }
     if crate::eggs::grow(mob, name) {
+        if name == "stegonaut" {
+            crate::roost::owner_tick(world, mob, name);
+            let sit = crate::combat_stegonaut::sit_tick(mob);
+            let rest = crate::roost::sleep_clip(mob.id()).or(sit);
+            let wet = crate::combat_stegonaut::wet(world, mob);
+            let dancing = !wet && rest.is_none() && crate::dance::tick(world, mob, name);
+            let movement = crate::combat_stegonaut::ground_clip(
+                mob,
+                view.motion[0].hypot(view.motion[2]) > 0.035,
+            );
+            visuals::tick_species(
+                world,
+                mob,
+                "baby_stegonaut",
+                view,
+                stegonaut_baby_clip(wet, rest, dancing, movement),
+            );
+            return false;
+        }
         let dancing = crate::dance::tick(world, mob, name);
         let moving = view.motion[0].hypot(view.motion[2]) > 0.035;
         visuals::tick_species(
@@ -1180,9 +1199,34 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     false
 }
 
+fn stegonaut_baby_clip(
+    wet: bool,
+    rest: Option<&'static str>,
+    dancing: bool,
+    movement: &'static str,
+) -> &'static str {
+    if wet {
+        "swim"
+    } else if let Some(rest) = rest {
+        rest
+    } else if dancing {
+        "dance"
+    } else {
+        movement
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stegonaut_baby_movement_prioritizes_water_rest_and_dance() {
+        assert_eq!(stegonaut_baby_clip(true, Some("sit"), true, "walk"), "swim");
+        assert_eq!(stegonaut_baby_clip(false, Some("sit"), true, "walk"), "sit");
+        assert_eq!(stegonaut_baby_clip(false, None, true, "walk"), "dance");
+        assert_eq!(stegonaut_baby_clip(false, None, false, "run"), "run");
+    }
 
     #[test]
     fn nulljaw_idle_look_yields_to_flight_and_has_no_ground_wander() {
