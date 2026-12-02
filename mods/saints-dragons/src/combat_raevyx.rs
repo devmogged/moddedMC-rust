@@ -1943,6 +1943,11 @@ fn tick_attack(
             state.roar_next = age + 7 + random(6) as i32;
         }
         Attack::Dash => {
+            let dir = if state.rider.is_some() {
+                aim_angles(f64::from(view.yaw), 0.0)
+            } else {
+                dir
+            };
             let speed = dash_speed(age, if state.rider.is_some() { 32.0 } else { 30.0 });
             if age % 4 == 0 {
                 crate::vfx::burst(
@@ -2365,6 +2370,16 @@ fn aim_angles(yaw: f64, pitch: f64) -> [f64; 3] {
 
 fn yaw_error(from: f64, to: f64) -> f64 {
     (to - from + 180.0).rem_euclid(360.0) - 180.0
+}
+
+pub(crate) fn locked_rider_yaw(current: f32, rider: f32) -> f32 {
+    (f64::from(current) + yaw_error(f64::from(current), f64::from(rider)) * 0.18) as f32
+}
+
+#[test]
+fn locked_rider_yaw_follows_the_shortest_turn() {
+    assert!((locked_rider_yaw(170.0, -170.0) - 173.6).abs() < 1e-4);
+    assert!((locked_rider_yaw(-170.0, 170.0) + 173.6).abs() < 1e-4);
 }
 
 fn direction_angles(dir: [f64; 3], fallback_yaw: f64) -> (f64, f64) {

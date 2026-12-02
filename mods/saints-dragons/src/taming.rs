@@ -1408,6 +1408,22 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
             (false, false, false, false)
         };
     if locked {
+        if mobs.kind(mob) == Some("saintsdragons:raevyx") {
+            if let Some(ai) = MOB_AI.get() {
+                ai.stop(mob);
+                ai.set_target(world, mob, None);
+            }
+            let yaw = crate::combat_raevyx::locked_rider_yaw(view.yaw, look.yaw);
+            mob.change(&EntityChange {
+                mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
+                yaw,
+                body_yaw: yaw,
+                head_yaw: yaw,
+                ..EntityChange::default()
+            });
+            mob.reset_fall_distance();
+            rider.reset_fall_distance();
+        }
         return;
     }
     let mut sprint = accelerate || keys & PLAYER_INPUT_SPRINT != 0;
