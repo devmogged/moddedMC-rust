@@ -423,6 +423,32 @@ const SMALL_EXPLOSION: &str = "shared/explosions/smaller_fire_explosion/smaller_
 const GROUND_IMPACT: &str = "shared/explosions/fire_ground_impact/fire_ground_impact";
 const CIRCLE: &str = "shared/rings/circle_thinning/circle_thinning";
 
+fn skyfall_ring_stack(age: u32) -> Vec<u8> {
+    stack(
+        ARC,
+        HashMap::from([(
+            "moddedmc:impact".to_owned(),
+            Value::Compound(HashMap::from([
+                ("texture".to_owned(), Value::String("saintsdragons:textures/particle/shared/explosions/sharp_impact/sharp_impact".to_owned())),
+                ("size".to_owned(), Value::Float(80.0)),
+                ("frames".to_owned(), Value::Int(8)),
+                ("ticks_per_frame".to_owned(), Value::Float(2.5)),
+                ("flat".to_owned(), Value::Byte(1)),
+                ("linear_growth".to_owned(), Value::Byte(1)),
+                ("initial_age".to_owned(), Value::Int(age as i32)),
+            ])),
+        )]),
+    )
+}
+
+/// Ground-only expanding Skyfall ring. The saved actor controls its lifetime.
+pub(crate) fn skyfall_ring(world: World<'_>, at: [f64; 3], age: u32) -> Option<i32> {
+    let data = skyfall_ring_stack(age);
+    DISPLAYS
+        .get()?
+        .spawn_item(world, &data, &display(above(at, 0.1), 0.0))
+}
+
 fn above(at: [f64; 3], height: f64) -> [f64; 3] {
     [at[0], at[1] + height, at[2]]
 }
@@ -921,6 +947,32 @@ pub fn tick(world: World<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn skyfall_ring_carries_release_dimensions_and_animation_age() {
+        let nbt: HashMap<String, Value> = fastnbt::from_bytes(&skyfall_ring_stack(12)).unwrap();
+        let Value::Compound(components) = &nbt["components"] else {
+            panic!()
+        };
+        let Value::Compound(data) = &components["minecraft:custom_data"] else {
+            panic!()
+        };
+        let Value::Compound(ring) = &data["moddedmc:impact"] else {
+            panic!()
+        };
+        assert_eq!(ring["size"], Value::Float(80.0));
+        assert_eq!(ring["frames"], Value::Int(8));
+        assert_eq!(ring["ticks_per_frame"], Value::Float(2.5));
+        assert_eq!(ring["linear_growth"], Value::Byte(1));
+        assert_eq!(ring["flat"], Value::Byte(1));
+        assert_eq!(ring["initial_age"], Value::Int(12));
+        assert_eq!(
+            ring["texture"],
+            Value::String(
+                "saintsdragons:textures/particle/shared/explosions/sharp_impact/sharp_impact"
+                    .into()
+            )
+        );
+    }
     #[test]
     fn ribbon_carries_texture_frames_and_tint() {
         let style = Ribbon {
