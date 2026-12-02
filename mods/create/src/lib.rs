@@ -3016,13 +3016,7 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         }
         if states.switches.contains_key(&context.state) {
             return with_world(context.world, |kinetics| {
-                let switch = kinetics
-                    .threshold_switches
-                    .entry(context.position)
-                    .or_insert_with(|| {
-                        threshold_switch::Switch::load(context.world, context.position)
-                    });
-                threshold_switch::use_block(context, states, switch)
+                threshold_switch::use_block(context, states, kinetics)
             });
         }
         if matches!(states.kind(context.state), Some(Kind::Arm(_))) {

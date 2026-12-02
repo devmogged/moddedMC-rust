@@ -115,7 +115,9 @@ pub(crate) fn add_states(content: Content, states: &mut StateIds) {
 pub(crate) fn place(args: &Placement<'_>, states: &StateIds) -> Option<u32> {
     SwitchState {
         mount: Mount::preferred(args, |id| {
-            supports_stock(states, id) || crate::threshold_observables::provider(id).is_some()
+            supports_stock(states, id)
+                || pulley_target(states, id)
+                || crate::threshold_observables::provider(id).is_some()
         }),
         level: 0,
         powered: false,
@@ -304,6 +306,25 @@ fn fluid_target(state: u32) -> bool {
         || crate::fluids::runtime::is_spout(state)
 }
 
+fn pulley_target(states: &StateIds, id: u32) -> bool {
+    matches!(
+        states.kind(id),
+        Some(crate::kinetics::Kind::Pulley(_) | crate::kinetics::Kind::Elevator(_))
+    )
+}
+
+fn pulley_reading(
+    world: World<'_>,
+    kinetics: &Kinetics,
+    pos: Pos,
+) -> Option<moddedmc_api::services::create_threshold_observables::Reading> {
+    kinetics
+        .get(pos)?
+        .pulley
+        .as_ref()?
+        .threshold_reading(world, pos)
+}
+
 fn sample(
     world: World<'_>,
     kinetics: &Kinetics,
@@ -320,6 +341,14 @@ fn sample(
         });
     }
     let states = crate::states()?;
+    if pulley_target(states, state) {
+        let reading = pulley_reading(world, kinetics, pos)?;
+        return Some(Stock {
+            minimum: reading.min,
+            amount: reading.current,
+            capacity: reading.max,
+        });
+    }
     // These native inventories expose physical slots through their owning module,
     // independently of the host's limited automation output registration.
     if states.vaults.contains_key(&state) {
@@ -437,17 +466,21 @@ pub(crate) fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics,
                     } else {
                         amount >= switch.data.on_above_amount
                     };
-                switch.dirty |= (minimum, amount, capacity, powered)
+                let changed = (minimum, amount, capacity, powered)
                     != (
                         switch.data.current_min_amount,
                         switch.data.current_amount,
                         switch.data.current_max_amount,
                         switch.data.powered,
                     );
+                switch.dirty |= changed;
                 switch.data.current_min_amount = minimum;
                 switch.data.current_amount = amount;
                 switch.data.current_max_amount = capacity;
                 switch.data.powered = powered;
+                if changed {
+                    kinetics.display_links.notify_source(world, states, pos);
+                }
                 next.level = if amount > 0 {
                     (1.0 + normalized(minimum, amount, capacity) * 4.0) as u8
                 } else {
@@ -506,7 +539,7 @@ fn update(world: World<'_>, states: &StateIds, pos: Pos, previous: SwitchState, 
 pub(crate) fn use_block(
     context: &mut UseBlock<'_>,
     states: &StateIds,
-    switch: &mut Switch,
+    kinetics: &mut Kinetics,
 ) -> BlockUseResult {
     let Some(&state) = states.switches.get(&context.state) else {
         return BlockUseResult::TryEmptyHand;
@@ -525,8 +558,18 @@ pub(crate) fn use_block(
     let target = shift(context.position, state.mount.target);
     let target_state = read(world, target);
     let provider = crate::threshold_observables::provider(target_state);
-    let observable = provider.and_then(|p| p.read(world, target, target_state));
-    let is_fluid = provider.is_none() && fluid_target(target_state);
+    let native_pulley = pulley_target(states, target_state);
+    let custom = native_pulley || provider.is_some();
+    let observable = if native_pulley {
+        pulley_reading(world, kinetics, target)
+    } else {
+        provider.and_then(|p| p.read(world, target, target_state))
+    };
+    let is_fluid = !custom && fluid_target(target_state);
+    let switch = kinetics
+        .threshold_switches
+        .entry(context.position)
+        .or_insert_with(|| Switch::load(world, context.position));
     let editable = context.main_hand && context.player.is_some_and(|player| player.may_build());
     if editable && item.as_ref().and_then(item_id) == Some(WRENCH) {
         if !front {
@@ -544,7 +587,7 @@ pub(crate) fn use_block(
             update(world, states, context.position, state, next);
         } else {
             let step = if context.sneaking {
-                if provider.is_some() {
+                if custom {
                     10
                 } else if is_fluid {
                     1000
@@ -567,7 +610,7 @@ pub(crate) fn use_block(
                     switch.data.off_below_amount =
                         off.saturating_add(delta).clamp(range.min, on - 1);
                 }
-            } else if provider.is_some() {
+            } else if custom {
                 return BlockUseResult::Success;
             } else if y >= 0.0 {
                 switch.data.off_below_amount = switch.data.off_below_amount.clamp(0, i32::MAX - 1);
@@ -604,6 +647,9 @@ pub(crate) fn use_block(
         return BlockUseResult::TryEmptyHand;
     }
     let format_value = |value: i32| {
+        if native_pulley {
+            return format!("{value}y");
+        }
         provider
             .and_then(|p| p.format(world, target, target_state, value))
             .unwrap_or_else(|| value.to_string())
@@ -614,7 +660,7 @@ pub(crate) fn use_block(
             format_value(range.current),
             format_value(range.max)
         )
-    } else if provider.is_some() || switch.data.current_amount < 0 {
+    } else if custom || switch.data.current_amount < 0 {
         "No stock".to_owned()
     } else {
         format!(
