@@ -7,6 +7,19 @@ use moddedmc_api::{
 
 pub(crate) const ID: &str = "create:lectern_controller";
 
+fn sound(world: moddedmc_api::content::World<'_>, pos: moddedmc_api::Pos, id: &str) {
+    if let Some(effects) = crate::EFFECTS.get() {
+        effects.play_sound(
+            world,
+            [pos.x, pos.y, pos.z].map(|n| f64::from(n) + 0.5),
+            id,
+            moddedmc_api::effects::SOUND_BLOCKS,
+            1.0,
+            1.0,
+        );
+    }
+}
+
 fn properties() -> Vec<String> {
     DIRECTIONS[2..]
         .iter()
@@ -155,6 +168,7 @@ pub(crate) fn convert(
     if !context.creative {
         context.stack.shrink(1);
     }
+    sound(world, pos, "minecraft:item.book.put");
     Some(UseResult::Success)
 }
 
@@ -222,6 +236,7 @@ fn swap(
         return false;
     }
     crate::linked_controller::remove_lectern(world, pos);
+    sound(world, pos, "minecraft:item.book.put");
     true
 }
 
@@ -272,6 +287,11 @@ pub(crate) fn use_block(
         {
             return Some(BlockUseResult::Fail);
         }
+        sound(
+            context.world,
+            context.position,
+            "minecraft:entity.item_frame.remove_item",
+        );
         return Some(BlockUseResult::Success);
     }
     if in_range(player, context.position) && controller(context.world, context.position).is_some() {
@@ -317,12 +337,28 @@ pub(crate) fn replaced(
         && let (Some(stacks), Ok(bytes)) = (crate::STACKS.get(), fastnbt::to_bytes(&stack))
     {
         let p = event.position;
+        let direction = states
+            .by_id
+            .get(&event.previous)
+            .and_then(|entry| {
+                DIRECTIONS
+                    .iter()
+                    .position(|direction| entry.selector.contains(&format!("facing={direction},")))
+            })
+            .unwrap_or(2);
+        let (dx, dz) = match direction {
+            2 => (0.0, -0.25),
+            3 => (0.0, 0.25),
+            4 => (-0.25, 0.0),
+            5 => (0.25, 0.0),
+            _ => (0.0, 0.0),
+        };
         stacks.spawn(
             world,
             [
-                f64::from(p.x) + 0.5,
+                f64::from(p.x) + 0.5 + dx,
                 f64::from(p.y) + 1.0,
-                f64::from(p.z) + 0.5,
+                f64::from(p.z) + 0.5 + dz,
             ],
             [0.0, 0.125, 0.0],
             &bytes,
