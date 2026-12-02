@@ -269,6 +269,8 @@ pub fn attach(server: &Arc<Server>) {
     let _ = pumpkin_core::entity::item::install_item_destroyed_hook(entities::item_destroyed);
     let _ = pumpkin_core::entity::item::install_item_loss_veto(entities::item_loss);
     let _ = pumpkin_core::entity::living::install_armor_wear_hook(mob_ai::armor_wear);
+    let _ =
+        pumpkin_core::entity::living::install_equipment_tick_hook(equipment::living_equipment_tick);
     let _ = pumpkin_core::entity::mob::equipment::install_spawn_equipment_hook(
         equipment::mob_spawn_equipment,
     );

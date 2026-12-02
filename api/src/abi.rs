@@ -4592,11 +4592,16 @@ pub struct EquipmentV1 {
     pub stack_prevents_armor_change: unsafe extern "C" fn(stack: Str) -> i32,
     /// Register a fresh mob equipment proposal callback (one per mod).
     pub on_mob_spawn_equipment: unsafe extern "C" fn(Reg, MobSpawnEquipmentFn) -> i32,
+    /// Observe nonplayer equipped stacks and propose same-item component updates.
+    pub on_living_equipment_tick: unsafe extern "C" fn(Reg, LivingEquipmentTickFn) -> i32,
 }
 
 /// Difficulty 0..=3, independent random seed. Sink keys 0..=5 are native
 /// equipment slots; omitted keys retain the native item, air clears a slot.
 pub type MobSpawnEquipmentFn = unsafe extern "C" fn(WorldRef, EntityRef, u8, u64, Sink);
+/// Six saved stacks (empty bytes for empty slots), native slot order 0..5.
+/// Output keys select replacement stacks of identical item and count.
+pub type LivingEquipmentTickFn = unsafe extern "C" fn(WorldRef, EntityRef, *const [Str; 6], Sink);
 
 #[cfg(all(test, target_pointer_width = "64"))]
 mod equipment_layout {
@@ -4613,6 +4618,7 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, stack_slot), 48);
         assert_eq!(offset_of!(EquipmentV1, stack_prevents_armor_change), 56);
         assert_eq!(offset_of!(EquipmentV1, on_mob_spawn_equipment), 64);
-        assert_eq!(size_of::<EquipmentV1>(), 72);
+        assert_eq!(offset_of!(EquipmentV1, on_living_equipment_tick), 72);
+        assert_eq!(size_of::<EquipmentV1>(), 80);
     }
 }

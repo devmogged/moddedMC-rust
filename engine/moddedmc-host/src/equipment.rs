@@ -28,6 +28,7 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     stack_slot,
     stack_prevents_armor_change,
     on_mob_spawn_equipment,
+    on_living_equipment_tick,
 };
 
 unsafe extern "C" fn stack_prevents_armor_change(raw: Str) -> i32 {
@@ -52,6 +53,7 @@ pub enum Hook {
     Weapon(abi::WeaponHitFn),
     SuccessfulWeapon(abi::SuccessfulWeaponHitFn),
     MobSpawn(abi::MobSpawnEquipmentFn),
+    LivingTick(abi::LivingEquipmentTickFn),
 }
 
 #[derive(Default)]
@@ -60,6 +62,7 @@ struct Hooks {
     weapon: HashMap<String, abi::WeaponHitFn>,
     successful_weapon: HashMap<String, abi::SuccessfulWeaponHitFn>,
     mob_spawn: Vec<abi::MobSpawnEquipmentFn>,
+    living_tick: Vec<abi::LivingEquipmentTickFn>,
 }
 
 static HOOKS: Mutex<Option<Hooks>> = Mutex::new(None);
@@ -113,6 +116,25 @@ unsafe extern "C" fn on_weapon_hit(reg: Reg, item: Str, callback: abi::WeaponHit
     unsafe { stage(reg, item, Hook::Weapon(callback)) }
 }
 
+unsafe extern "C" fn on_living_equipment_tick(
+    reg: Reg,
+    callback: abi::LivingEquipmentTickFn,
+) -> i32 {
+    // SAFETY: registration is live.
+    let staging = unsafe { native::staging(reg) };
+    if staging
+        .equipment
+        .iter()
+        .any(|(_, hook)| matches!(hook, Hook::LivingTick(_)))
+    {
+        return code::DUPLICATE_ID;
+    }
+    staging
+        .equipment
+        .push((String::new(), Hook::LivingTick(callback)));
+    code::OK
+}
+
 unsafe extern "C" fn on_successful_weapon_hit(
     reg: Reg,
     item: Str,
@@ -138,6 +160,10 @@ pub fn register(staged: Vec<(String, Hook)>) {
             }
             Hook::MobSpawn(callback) => {
                 hooks.mob_spawn.push(callback);
+                false
+            }
+            Hook::LivingTick(callback) => {
+                hooks.living_tick.push(callback);
                 false
             }
         };
@@ -202,6 +228,91 @@ pub fn mob_spawn_equipment(
             // Preserve native drop chances; spawn equipment is not picked-up gear.
             mob.get_mob_entity().set_item_slot(slot, stack);
         }
+    }
+}
+
+unsafe extern "C" fn collect_tick_slot(ctx: *mut std::ffi::c_void, key: u64, value: Str) {
+    // SAFETY: ctx is the borrowed proposal array.
+    let proposals = unsafe { &mut *ctx.cast::<[Option<pumpkin_data::item_stack::ItemStack>; 6]>() };
+    if key < 6 && value.len != 0 && !value.ptr.is_null() {
+        proposals[key as usize] =
+            crate::stacks::read_stack(value).filter(|stack| !stack.is_empty());
+    }
+}
+
+pub fn living_equipment_tick(base: &dyn EntityBase) {
+    let callbacks = lock(&HOOKS)
+        .as_ref()
+        .map(|hooks| hooks.living_tick.clone())
+        .unwrap_or_default();
+    if callbacks.is_empty() {
+        return;
+    }
+    let Some(living) = base.get_living_entity() else {
+        return;
+    };
+    let world = base.get_entity().world.load_full();
+    let slots = [
+        EquipmentSlot::MAIN_HAND,
+        EquipmentSlot::FEET,
+        EquipmentSlot::LEGS,
+        EquipmentSlot::CHEST,
+        EquipmentSlot::HEAD,
+        EquipmentSlot::OFF_HAND,
+    ];
+    for callback in callbacks {
+        let before = {
+            let equipment = lock(&living.entity_equipment);
+            slots.each_ref().map(|slot| equipment.get(slot))
+        };
+        if before.iter().all(|stack| stack.is_empty()) {
+            continue;
+        }
+        let bytes = before.each_ref().map(|stack| {
+            stack.to_nbt().map_or_else(Vec::new, |nbt| {
+                pumpkin_nbt::Nbt::from(nbt).write_canonical()
+            })
+        });
+        let views = bytes.each_ref().map(|bytes| Str::new(bytes));
+        let mut proposals = Default::default();
+        // SAFETY: the world, entity, input stack array and sink live through the callback.
+        unsafe {
+            callback(
+                ptr::from_ref(world.as_ref()).cast(),
+                ptr::from_ref(&base).cast(),
+                &raw const views,
+                abi::Sink {
+                    ctx: (&raw mut proposals
+                        as *mut [Option<pumpkin_data::item_stack::ItemStack>; 6])
+                        .cast(),
+                    put: collect_tick_slot,
+                },
+            )
+        };
+        let mut changes = Vec::new();
+        {
+            let mut equipment = lock(&living.entity_equipment);
+            // Validate all six preimages, including offhand, before any mutation.
+            if slots
+                .iter()
+                .zip(&before)
+                .any(|(slot, expected)| equipment.get(slot).to_nbt() != expected.to_nbt())
+            {
+                continue;
+            }
+            for ((slot, expected), replacement) in slots.iter().zip(&before).zip(proposals) {
+                if let Some(replacement) = replacement
+                    && !expected.is_empty()
+                    && expected.item.id == replacement.item.id
+                    && expected.item_count == replacement.item_count
+                    && expected.to_nbt() != replacement.to_nbt()
+                {
+                    equipment.put(slot, replacement.clone());
+                    changes.push((slot.clone(), replacement));
+                }
+            }
+        }
+        living.send_equipment_changes(&changes);
     }
 }
 

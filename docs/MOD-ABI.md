@@ -623,6 +623,15 @@ projectile and its owner, retaining vanilla invulnerability handling.
 
 ## Worn and held equipment (`moddedmc:equipment` v1)
 
+The appended `on_living_equipment_tick` (offset 72 on 64-bit) runs once
+per nonplayer living tick before movement. It borrows six saved stacks in
+native slot order; an empty slot is empty bytes. It may propose replacement
+stacks of the same item ID and count. The host rechecks all six preimages
+under the equipment lock, applies changed components, releases the lock,
+then synchronizes native attributes and tracking clients. The callback
+may apply ordinary effects to the living entity. SDK:
+`require_living_equipment_tick`; no player inventory or drop mutation.
+
 The appended `on_mob_spawn_equipment` (offset 64 on 64-bit) registers one
 proposal callback per mod, after native fresh-mob equipment initialization.
 The callback receives the borrowed world and mob, difficulty (0..3), and a

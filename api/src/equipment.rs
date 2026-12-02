@@ -38,6 +38,8 @@ static SUCCESSFUL_WEAPON: OnceLock<SuccessfulWeaponHit> = OnceLock::new();
 /// Main hand, feet, legs, chest, head, offhand; None retains native equipment.
 pub type MobSpawnEquipment = fn(World<'_>, Entity<'_>, u8, u64) -> [Option<String>; 6];
 static MOB_SPAWN: OnceLock<MobSpawnEquipment> = OnceLock::new();
+pub type LivingEquipmentTick = fn(World<'_>, Entity<'_>, [&[u8]; 6]) -> [Option<Vec<u8>>; 6];
+static LIVING_TICK: OnceLock<LivingEquipmentTick> = OnceLock::new();
 
 pub fn require() -> Result<Equipment, InterfaceUnavailable> {
     // SAFETY: EquipmentV1 is the published table type; only the original prefix is required.
@@ -57,6 +59,38 @@ fn same<F: Copy>(slot: &OnceLock<F>, handler: F, eq: fn(F, F) -> bool) -> bool {
 }
 
 impl Equipment {
+    pub fn require_living_equipment_tick(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::EquipmentV1,
+                on_living_equipment_tick
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.on_living_equipment_tick",
+                version: 1,
+            })
+    }
+
+    pub fn on_living_equipment_tick(
+        self,
+        reg: &mut Registry<'_>,
+        callback: LivingEquipmentTick,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::EquipmentV1,
+            on_living_equipment_tick
+        )) else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        if LIVING_TICK.set(callback).is_err() {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: checked extension and live registration.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_living_equipment_tick).read())(reg.reg, living_equipment_tick)
+        })
+    }
     pub fn require_mob_spawn_equipment(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(
@@ -292,6 +326,33 @@ unsafe extern "C" fn mob_spawn_equipment(
     });
 }
 
+unsafe extern "C" fn living_equipment_tick(
+    world: abi::WorldRef,
+    entity: abi::EntityRef,
+    stacks: *const [abi::Str; 6],
+    out: abi::Sink,
+) {
+    guard("living equipment tick", (), || {
+        // SAFETY: host borrows the six stack views for the callback.
+        let (Some(callback), Some(world), Some(entity), Some(stacks)) = (
+            LIVING_TICK.get(),
+            World::borrowed(world),
+            Entity::borrowed(entity),
+            unsafe { stacks.as_ref() },
+        ) else {
+            return;
+        };
+        // SAFETY: stack contents are borrowed until the callback returns.
+        let views = stacks.map(|stack| unsafe { stack.bytes() });
+        for (slot, replacement) in callback(world, entity, views).into_iter().enumerate() {
+            if let Some(replacement) = replacement {
+                // SAFETY: sink copies the proposed bytes synchronously.
+                unsafe { (out.put)(out.ctx, slot as u64, abi::Str::new(&replacement)) };
+            }
+        }
+    });
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Slot {
     MainHand,
@@ -485,6 +546,7 @@ mod tests {
         assert!(equipment.require_stack_slot().is_err());
         assert!(equipment.require_armor_change().is_err());
         assert!(equipment.require_mob_spawn_equipment().is_err());
+        assert!(equipment.require_living_equipment_tick().is_err());
         assert_eq!(equipment.stack_slot(b"invalid"), None);
         assert_eq!(equipment.stack_prevents_armor_change(b"invalid"), None);
         assert_eq!(Slot::from_index(0), Some(Slot::MainHand));
