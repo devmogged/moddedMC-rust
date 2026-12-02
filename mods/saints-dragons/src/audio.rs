@@ -37,7 +37,7 @@ fn vocal(kind: &str, death: bool) -> Option<(&'static str, f32, f32)> {
         "saintsdragons:varasuchus" => (
             "saintsdragons:varasuchus_hurt",
             "saintsdragons:varasuchus_die",
-            1.1,
+            1.2,
             1.35,
             0.9,
         ),
@@ -618,7 +618,6 @@ fn investigation_vocal(name: &str, juvenile: bool, clip: &str) -> bool {
 fn varasuchus_sound_profile_matches_released_cues() {
     assert!(investigation_vocal("varasuchus", false, "investigating"));
     assert!(!investigation_vocal("varasuchus", true, "investigating"));
-    assert_eq!(vocal("saintsdragons:varasuchus", false).unwrap().1, 1.1);
     for (cue, duration) in [
         ("roar", 140),
         ("phase1", 85),
@@ -631,6 +630,15 @@ fn varasuchus_sound_profile_matches_released_cues() {
             Some(duration)
         );
     }
+}
+
+#[test]
+fn varasuchus_hurt_uses_actual_ability_volume() {
+    // HurtAbility plays at 1.2; the 1.1 vocal entry is not used by it.
+    let (cue, volume, _) = vocal("saintsdragons:varasuchus", false).unwrap();
+    assert_eq!(cue, "saintsdragons:varasuchus_hurt");
+    assert!((volume - 1.2).abs() < 1e-6);
+    assert_eq!(moving_duration(cue), Some(34));
 }
 
 #[derive(Default)]
