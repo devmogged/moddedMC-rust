@@ -296,8 +296,7 @@ fn ready(world: World<'_>, mob: Entity<'_>, breeder: &Breeder) -> bool {
 
 fn breeding_health(name: &str, health: f32, max: f32) -> bool {
     health > 0.0
-        && (!matches!(name, "volitans" | "ignivorus" | "varasuchus" | "stegonaut")
-            || health >= max)
+        && (!matches!(name, "volitans" | "ignivorus" | "varasuchus" | "stegonaut") || health >= max)
 }
 
 fn position(mob: Entity<'_>) -> Option<[f64; 3]> {
