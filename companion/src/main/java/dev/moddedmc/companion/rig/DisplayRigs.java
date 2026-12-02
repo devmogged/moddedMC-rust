@@ -300,6 +300,12 @@ public final class DisplayRigs {
             // Action and vocal sounds still use the server's entity audio leases.
             // Never replay world sounds when a screen renders a separate preview.
             if (preview || hidden || key == null || !renderer.definition.animations().getNamespace().equals("saintsdragons")) return;
+            String animationPath = renderer.definition.animations().getPath();
+            boolean babyCindervane = animationPath.contains("baby_cindervane");
+            if (animationPath.contains("cindervane")) {
+                key = CindervaneFlapSound.key(key, babyCindervane);
+                if (key == null) return;
+            }
             if (!key.endsWith("_step") && !key.endsWith("_flap")) return;
             if (key.equals("volitans_step") || key.equals("ignivorus_step")) return;
             var client = Minecraft.getInstance();
@@ -310,9 +316,13 @@ public final class DisplayRigs {
             var sound = Identifier.tryParse("saintsdragons:" + key);
             if (sound == null) return;
             float volume = 1f, pitch = 1f;
-            float variation = (entity.getRandom().nextFloat() - 0.5f) * 0.1f;
+            float roll = entity.getRandom().nextFloat();
+            float variation = (roll - 0.5f) * 0.1f;
             switch (key) {
-                case "cindervane_flap" -> { volume = 1.1f; pitch = 0.98f + variation; }
+                case "cindervane_flap" -> {
+                    volume = CindervaneFlapSound.volume(babyCindervane);
+                    pitch = CindervaneFlapSound.pitch(roll);
+                }
                 case "ignivorus_flap" -> {
                     volume = renderer.definition.animations().getPath().contains("baby_ignivorus") ? 0.7f : 1.2f;
                     pitch = 0.95f + variation;
