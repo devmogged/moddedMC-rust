@@ -723,7 +723,7 @@ pub fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
     BlockUseResult::Success
 }
 
-pub fn tick(world: World<'_>, events: &[ContentEvent]) {
+pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     let positions = {
         let mut worlds = LIVE.lock().unwrap_or_else(PoisonError::into_inner);
         let live = worlds
@@ -799,7 +799,7 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
             }
         }
     }
-    visuals::tick(world, &visible);
+    visuals::tick(world, tick, &visible);
 }
 
 #[cfg(test)]

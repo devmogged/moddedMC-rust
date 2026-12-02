@@ -933,3 +933,24 @@ the scenario now waits for it and confirms 64 RPM. The first capacity run
 omitted the required config fixture; the corrected run seeds it before
 startup. Logs `run/ca-visual-regression-*-v1/scenario.log` (goggles, burner,
 pipes) and `run/ca-visual-regression-*-v2/scenario.log` (heat, config).
+
+Stationary liquid burner rods: Create 6.0.10's exact `blaze_rods_small.obj`
+and `blaze_rods_large.obj` are four axis-aligned cuboids each; converted all
+48 faces to native model elements with the source flipped-V UV rectangles
+and rotations. Superheated variants inherit the geometry and use the release
+`blaze_super` texture instead of `blaze_active`. The two transient displays
+use the renderer's +1/8 and -3/16 offsets, active +0.175 displacement and
+sinusoidal 1/64-block bob. A deterministic position phase substitutes for
+Java's local entity hash; active pose changes remain discrete, not the
+original lerped transition. Fresh/restart visual scenario V2 passed both
+normal and superheated groups, measured small-rod Y 100.61683597 and
+100.63266486 during animation, cooled and reheated after restart, and removed
+all parts without duplication through a second restart. Pack audit confirmed
+the four item definitions, geometry, inherited models and both textures.
+Base f688e050, shared server 1239af46ea86, port 25610, seed 20261126.
+Create SHA-256 C683DA2EEDDC5172E37FBE3905E01D75872DA16D1F87D48696D98742BEF128B8;
+Additions SHA-256 F7EC19E9B897A9BC189B8747F3C8A289E7C7767A9779A537EB99FB885AD4C355.
+Pack SHA-1 2C80312EE51AC40EBD118DA5077BA2F6CD972D6E;
+log `run/ca-burner-rods-v1/scenario.log`. Full workspace gate passed before
+packaging. Exact client brightness, interpolation, performance, head tracking,
+flame and cage remain unverified or incomplete. No new block states.
