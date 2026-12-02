@@ -28,6 +28,7 @@ const FLIGHT: f64 = 0.42;
 const BITE_STARTUP: u64 = 5;
 const BITE_DURATION: u64 = 17;
 const BITE_COOLDOWN: u64 = 12;
+const GLOBAL_RECOVERY: u64 = 10;
 
 type Point = [f64; 3];
 type GroupKey = (i32, i32);
@@ -40,6 +41,7 @@ struct Brain {
     bite: Option<Bite>,
     ready: u64,
     teleport_ready: u64,
+    global_ready: u64,
     eat_until: u64,
     projectile: Option<i32>,
     next_projectile_scan: u64,
@@ -82,7 +84,7 @@ struct Bite {
 
 impl Brain {
     fn begin_bite(&mut self, now: u64) -> bool {
-        if self.bite.is_some() || now < self.ready {
+        if self.bite.is_some() || now < self.ready || now < self.global_ready {
             return false;
         }
         self.bite = Some(Bite {
@@ -90,6 +92,22 @@ impl Brain {
             applied: false,
         });
         true
+    }
+
+    fn can_teleport(&self, now: u64) -> bool {
+        self.bite.is_none() && now >= self.teleport_ready && now >= self.global_ready
+    }
+
+    /// An accepted instant ACTIVE section completes on the next ability tick;
+    /// the combat handler installs its cooldowns on the following tick.
+    fn begin_teleport(&mut self, now: u64, distance: Option<f64>) -> Option<f64> {
+        if !self.can_teleport(now) {
+            return None;
+        }
+        let distance = distance?;
+        self.teleport_ready = now + 2 + TELEPORT_COOLDOWN;
+        self.global_ready = now + 2 + GLOBAL_RECOVERY;
+        Some(distance)
     }
 
     /// DragonAbility ticks independently of tactical combat. Finish the full
@@ -100,7 +118,8 @@ impl Brain {
         };
         let age = now.saturating_sub(bite.start);
         if age >= BITE_DURATION {
-            self.ready = bite.start + BITE_DURATION + BITE_COOLDOWN;
+            self.ready = bite.start + BITE_DURATION + 1 + BITE_COOLDOWN;
+            self.global_ready = bite.start + BITE_DURATION + 1 + GLOBAL_RECOVERY;
             self.bite = None;
             return false;
         }
@@ -398,10 +417,11 @@ fn clear_shell(mob: Entity<'_>, at: Point) -> bool {
     mob.collision_box_clear(at, min, max) == Some(true)
 }
 
-/// NulljawForwardTeleportAbility: instant action with a 40-tick cooldown on success.
+/// NulljawForwardTeleportAbility: a valid destination starts the instant ability,
+/// even if its final clearance check subsequently fails.
 fn forward_teleport(world: World<'_>, mob: Entity<'_>, player: Entity<'_>) {
     let now = tick_count();
-    if brain(mob.id(), |b| b.bite.is_some() || now < b.teleport_ready) {
+    if !brain(mob.id(), |b| b.can_teleport(now)) {
         return;
     }
     let (Some(view), Some(rider), Some(dimension), Some(p)) = (
@@ -413,9 +433,9 @@ fn forward_teleport(world: World<'_>, mob: Entity<'_>, player: Entity<'_>) {
         return;
     };
     let look = direction(rider.yaw, rider.pitch);
-    let Some(distance) =
-        teleport_distance(|d| clear_shell(mob, flight::add(view.position, scale(look, d))))
-    else {
+    let distance =
+        teleport_distance(|d| clear_shell(mob, flight::add(view.position, scale(look, d))));
+    let Some(distance) = brain(mob.id(), |b| b.begin_teleport(now, distance)) else {
         return;
     };
     let delta = scale(look, distance);
@@ -433,7 +453,6 @@ fn forward_teleport(world: World<'_>, mob: Entity<'_>, player: Entity<'_>) {
     // shortcut: ordinary carrier position sync and player teleport replace the release's
     // dedicated mounted-teleport tracking packet.
     mob.set_position(destination);
-    brain(mob.id(), |b| b.teleport_ready = now + TELEPORT_COOLDOWN);
     if let Some(effects) = EFFECTS.get() {
         // MessageMountedTeleport draws 128 portal particles along the actual traversed path.
         // The host broadcasts the same cue until the dedicated tracking packet is available.
@@ -1296,9 +1315,27 @@ mod tests {
         assert!(!brain.advance_bite(117));
         assert!(brain.bite.is_none());
         assert!(!brain.begin_bite(128));
-        assert!(brain.begin_bite(129));
-        assert!(brain.advance_bite(135));
-        assert!(!brain.advance_bite(135));
+        assert!(!brain.begin_bite(129));
+        assert!(brain.begin_bite(130));
+        assert!(brain.advance_bite(136));
+        assert!(!brain.advance_bite(136));
+    }
+
+    #[test]
+    fn accepted_teleport_consumes_cooldown_and_shared_recovery() {
+        let mut brain = Brain::default();
+        assert!(brain.begin_teleport(100, None).is_none());
+        assert!(brain.can_teleport(100));
+        assert!(brain.begin_teleport(100, Some(4.5)).is_some());
+        // Even a failed final collision check cannot refund an accepted cast.
+        assert!(!brain.can_teleport(141));
+        assert!(brain.can_teleport(142));
+        assert!(!brain.begin_bite(111));
+        assert!(brain.begin_bite(112));
+        assert!(!brain.can_teleport(120));
+        assert!(!brain.advance_bite(129));
+        assert!(!brain.can_teleport(139));
+        assert!(brain.can_teleport(142));
     }
 
     #[test]
