@@ -712,6 +712,11 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                     1,
                     goal_control::MOVE | goal_control::LOOK,
                 ),
+                (
+                    crate::cindervane_wild::DRINK,
+                    2,
+                    goal_control::MOVE | goal_control::LOOK,
+                ),
             ] {
                 ai.add_goal(
                     registry,
@@ -1107,6 +1112,7 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         crate::baby::eating_clip(mob.id())
             .or_else(|| crate::stun::raevyx_stunned(mob).then_some("stunned"))
             .or(combat)
+            .or_else(|| crate::cindervane_wild::drinking(mob.id()).then_some("drinking"))
             .or(clip)
     } else {
         clip
