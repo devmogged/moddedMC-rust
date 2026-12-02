@@ -37,6 +37,7 @@ mod grizzly;
 mod gust;
 mod guster;
 mod hemolymph;
+mod ice_shard;
 mod insects;
 mod jerboa;
 mod laviathan;
@@ -69,6 +70,7 @@ mod pack6a;
 mod pack6a_combat;
 mod pack6f_blocks;
 mod pack6f_extras;
+mod pack6h_pollen;
 mod pack6j_blocks;
 mod pack6j_items;
 mod pack6k_items;
@@ -237,6 +239,10 @@ fn hurt(
     absorbed: f32,
     final_damage: f32,
 ) {
+    if mobs::require().ok().and_then(|m| m.kind(mob)) == Some(jerboa::JERBOA) {
+        jerboa::hurt(world, mob);
+        return;
+    }
     if mobs::require().ok().and_then(|m| m.kind(mob)) == Some(catfish::KIND) {
         catfish::hurt(world, mob);
         return;
@@ -411,6 +417,9 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if jerboa::owns(key) {
+        return jerboa::goal(phase, key, world, mob);
+    }
     if mudskipper::owns(key) {
         return mudskipper::goal(phase, key, world, mob);
     }
@@ -1036,6 +1045,7 @@ impl Mod for AlexsMobs {
         food::require()?;
         equipment::require()?;
         pack6_weapons::require()?;
+        pack6_ingredients::require()?;
         pack2::require()?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::NaturalSpawns)?;
@@ -1623,6 +1633,12 @@ mod tests {
             rain_frog::BURROW,
             rain_frog::WANDER,
             rain_frog::ITEMS,
+            jerboa::BEG,
+            jerboa::AVOID_PLAYER,
+            jerboa::AVOID_CAT,
+            jerboa::AVOID_OCELOT,
+            jerboa::AVOID_SNAKE,
+            jerboa::WANDER,
             potoo::TEMPT,
             potoo::PERCH,
             potoo::MELEE,

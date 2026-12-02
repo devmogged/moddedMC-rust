@@ -1263,6 +1263,11 @@ pub unsafe extern "C" fn flags(raw: abi::EntityRef) -> u32 {
     if base.on_climbable() {
         flags |= abi::ENTITY_ON_CLIMBABLE;
     }
+    if base.get_living_entity().is_some_and(|living| {
+        living.item_use_time.load(Ordering::Relaxed) > 0 && living.is_blocking()
+    }) {
+        flags |= abi::ENTITY_BLOCKING;
+    }
     flags
 }
 
@@ -1919,8 +1924,7 @@ mod tests {
     use pumpkin_util::GameMode;
 
     #[test]
-    fn player_activity_reads_native_flags_and_rejects_non_players()
-    -> Result<(), Box<dyn std::error::Error>> {
+    fn player_activity_and_blocking_read_native_flags() -> Result<(), Box<dyn std::error::Error>> {
         let root = std::env::temp_dir().join(format!("mmc-player-activity-{}", Uuid::new_v4()));
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
@@ -1956,6 +1960,25 @@ mod tests {
             );
             let base: &dyn EntityBase = &player;
             let raw = (&raw const base).cast();
+            let shield =
+                pumpkin_data::item_stack::ItemStack::new(1, &pumpkin_data::item::Item::SHIELD);
+            let duration = shield.get_max_use_time();
+            // SAFETY: the player handle is live throughout the test.
+            assert_eq!(unsafe { flags(raw) } & abi::ENTITY_BLOCKING, 0);
+            player
+                .living_entity
+                .set_active_hand(pumpkin_util::Hand::Left, shield, duration);
+            // SAFETY: the shield is raised but its blocking delay has not elapsed.
+            assert_eq!(unsafe { flags(raw) } & abi::ENTITY_BLOCKING, 0);
+            player
+                .living_entity
+                .item_use_time
+                .store(duration - 5, Ordering::Relaxed);
+            // SAFETY: the same live player is now actively blocking.
+            assert_ne!(unsafe { flags(raw) } & abi::ENTITY_BLOCKING, 0);
+            player.living_entity.clear_active_hand();
+            // SAFETY: the player handle is still live after releasing the shield.
+            assert_eq!(unsafe { flags(raw) } & abi::ENTITY_BLOCKING, 0);
             let mut state = abi::PlayerActivity::default();
             let native = player.get_entity();
             for bits in 0..8 {

@@ -5,8 +5,10 @@ use crate::{
     OPERATIONS, RUNTIME,
     autocrafting::Autocrafter,
     blocks,
+    constructor::Constructor,
     destructor::Destructor,
     detector::Detector,
+    disk_interface::Interface,
     network::Role,
     security_manager::Manager,
     settings::{Compound, Settings},
@@ -38,11 +40,28 @@ fn capture(kind: &str, role: Role, root: &Compound) -> Option<Card> {
         }
         Role::External => External::decode(root)?.encode(&mut config)?,
         Role::Drive | Role::Storage => Policy::decode(root)?.encode(&mut config)?,
+        Role::DiskInterface => {
+            let state = Interface::decode(root)?;
+            Interface {
+                policy: state.policy,
+                extract: state.extract,
+                fluid_filters: state.fluid_filters,
+                ..Default::default()
+            }
+            .encode(&mut config)?;
+        }
         Role::Detector => Detector::decode(root)?.encode(&mut config)?,
         Role::StorageMonitor => {
             let mut state = crate::storage_monitor::Monitor::decode(root)?;
             state.fluid_edit = false;
             state.encode(&mut config)?
+        }
+        Role::Constructor => {
+            let mut state = Constructor::decode(root)?;
+            if state.scheduling != crate::constructor::Scheduling::RoundRobin {
+                state.index = 0;
+            }
+            state.encode(&mut config)?;
         }
         Role::Destructor => Destructor::decode(root)?.encode(&mut config)?,
         Role::Wireless => Transmitter::decode(root)?.encode(&mut config)?,
@@ -100,10 +119,36 @@ fn apply(
         }
         Role::External => External::decode(config)?.encode(root)?,
         Role::Drive | Role::Storage => Policy::decode(config)?.encode(root)?,
+        Role::DiskInterface => {
+            let mut state = Interface::decode(root)?;
+            let copied = Interface::decode(config)?;
+            let mut policy = copied.policy;
+            let desired = std::mem::replace(&mut policy.upgrades, state.policy.upgrades);
+            for item in desired {
+                pay(&item, &mut |stack| policy.install_item(stack));
+            }
+            state.policy = policy;
+            state.extract = copied.extract;
+            state.fluid_filters = copied.fluid_filters;
+            state.encode(root)?;
+        }
         Role::Detector => Detector::decode(config)?.encode(root)?,
         Role::StorageMonitor => {
             let mut state = crate::storage_monitor::Monitor::decode(config)?;
             state.fluid_edit = crate::storage_monitor::Monitor::decode(root)?.fluid_edit;
+            state.encode(root)?;
+        }
+        Role::Constructor => {
+            let mut state = Constructor::decode(config)?;
+            let desired = std::mem::take(&mut state.upgrades);
+            let current = Constructor::decode(root)?;
+            if state.scheduling != crate::constructor::Scheduling::RoundRobin {
+                state.index = 0;
+            }
+            state.upgrades = current.upgrades;
+            for item in desired {
+                pay(&item, &mut |stack| state.install_item(stack));
+            }
             state.encode(root)?;
         }
         Role::Destructor => {
@@ -362,6 +407,46 @@ mod tests {
     use super::*;
 
     #[test]
+    fn constructor_card_copies_released_round_robin_index_but_not_unpaid_upgrades() {
+        let kind = "refinedstorage:constructor";
+        let mut source = Constructor {
+            index: 7,
+            drop_items: true,
+            scheduling: crate::constructor::Scheduling::RoundRobin,
+            ..Default::default()
+        };
+        let speed = Stack::of("refinedstorage:speed_upgrade").unwrap();
+        assert!(source.install_item(&speed));
+        let mut root = Compound::new();
+        source.encode(&mut root).unwrap();
+        let card = capture(kind, Role::Constructor, &root).unwrap();
+        assert_eq!(Constructor::decode(&card.config).unwrap().index, 7);
+        let target = Constructor {
+            index: 2,
+            ..Default::default()
+        };
+        target.encode(&mut root).unwrap();
+        apply(&card, kind, Role::Constructor, &mut root, |_, _| {}).unwrap();
+        let state = Constructor::decode(&root).unwrap();
+        assert_eq!(state.index, 7);
+        assert!(state.drop_items);
+        assert_eq!(state.scheduling, crate::constructor::Scheduling::RoundRobin);
+        assert!(state.upgrades.is_empty());
+        apply(
+            &card,
+            kind,
+            Role::Constructor,
+            &mut root,
+            |wanted, install| {
+                assert!(wanted.same_item(&speed));
+                assert!(install(&speed));
+            },
+        )
+        .unwrap();
+        assert_eq!(Constructor::decode(&root).unwrap().upgrades.len(), 1);
+    }
+
+    #[test]
     fn storage_monitor_card_copies_fluid_not_the_edit_selector() {
         let kind = "refinedstorage:storage_monitor";
         let mut source = crate::storage_monitor::Monitor {
@@ -392,6 +477,55 @@ mod tests {
             saved.fluid,
             Some(crate::fluid_storage::Resource::vanilla("minecraft:water"))
         );
+    }
+
+    #[test]
+    fn disk_interface_card_copies_mode_without_copying_cartridges() {
+        let kind = "refinedstorage:disk_interface";
+        let mut source = Interface::default();
+        source.disks[0] = Stack::of("refinedstorage:1k_storage_disk");
+        source.extract = true;
+        source.fluid_filters[7] = Some(crate::fluid_storage::Resource::vanilla("minecraft:water"));
+        source.fluid_edit = true;
+        let speed = Stack::of("refinedstorage:speed_upgrade").unwrap();
+        assert!(source.policy.install_item(&speed));
+        let mut root = Compound::new();
+        source.encode(&mut root).unwrap();
+        let card = capture(kind, Role::DiskInterface, &root).unwrap();
+        assert!(
+            Interface::decode(&card.config)
+                .unwrap()
+                .disks
+                .iter()
+                .all(Option::is_none)
+        );
+
+        let mut target = Interface::default();
+        target.disks[4] = Stack::of("refinedstorage:4k_storage_disk");
+        target.encode(&mut root).unwrap();
+        apply(&card, kind, Role::DiskInterface, &mut root, |_, _| {}).unwrap();
+        let state = Interface::decode(&root).unwrap();
+        assert!(state.extract);
+        assert!(!state.fluid_edit);
+        assert_eq!(state.fluid_filters[7], source.fluid_filters[7]);
+        assert!(state.disks[0].is_none());
+        assert_eq!(
+            state.disks[4].as_ref().unwrap().id,
+            "refinedstorage:4k_storage_disk"
+        );
+        assert!(state.policy.upgrades.is_empty());
+        apply(
+            &card,
+            kind,
+            Role::DiskInterface,
+            &mut root,
+            |wanted, install| {
+                assert!(wanted.same_item(&speed));
+                assert!(install(&speed));
+            },
+        )
+        .unwrap();
+        assert_eq!(Interface::decode(&root).unwrap().policy.upgrades.len(), 1);
     }
 
     #[test]

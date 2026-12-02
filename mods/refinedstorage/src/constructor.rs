@@ -1,0 +1,542 @@
+//! v3.2.1 Constructor configuration, scheduling and digital item-drop strategy.
+//! Placement, fluids and fireworks need the host's native placement operation.
+use crate::{
+    Runtime, decorated, indicator,
+    network::{self, Network},
+    player_storage,
+    settings::{self, Compound, Settings},
+    stack::Stack,
+    storage_policy::{self, Redstone},
+    transfer::Filters,
+};
+use fastnbt::Value;
+use moddedmc_api::{
+    Player, Pos,
+    content::{EntitySnapshot, UNLOADED_STATE, World},
+    interaction::{BlockUseResult, PlayerWillDestroy, UseBlock},
+    inventory_menu::{Action, Control},
+};
+
+const KEY: &str = "refinedstorage_constructor";
+const SCHEDULE: u64 = 1870;
+const DROP: u64 = 1871;
+pub const AUTOCRAFTING_UPGRADE: &str = "refinedstorage:autocrafting_upgrade";
+const SPEED: &str = "refinedstorage:speed_upgrade";
+const STACK: &str = "refinedstorage:stack_upgrade";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Scheduling {
+    #[default]
+    Default,
+    RoundRobin,
+    Random,
+}
+
+impl Scheduling {
+    fn next(self) -> Self {
+        match self {
+            Self::Default => Self::RoundRobin,
+            Self::RoundRobin => Self::Random,
+            Self::Random => Self::Default,
+        }
+    }
+    fn name(self) -> &'static str {
+        match self {
+            Self::Default => "Default",
+            Self::RoundRobin => "Round robin",
+            Self::Random => "Random",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Constructor {
+    pub filters: Filters,
+    pub upgrades: Vec<Stack>,
+    pub redstone: Redstone,
+    pub fuzzy: bool,
+    pub drop_items: bool,
+    pub scheduling: Scheduling,
+    pub index: usize,
+}
+
+impl Constructor {
+    pub fn install_item(&mut self, item: &Stack) -> bool {
+        let limit = match item.id.as_str() {
+            SPEED => 4,
+            STACK | AUTOCRAFTING_UPGRADE => 1,
+            _ => return false,
+        };
+        if self.upgrades.len() == 4
+            || self.upgrades.iter().filter(|u| u.id == item.id).count() >= limit
+        {
+            return false;
+        }
+        let Some(one) = item.with_count(1).and_then(|raw| Stack::parse(&raw)) else {
+            return false;
+        };
+        self.upgrades.push(one);
+        true
+    }
+    pub fn work_tick_rate(&self) -> u64 {
+        20 - 2 * self.upgrades.iter().filter(|u| u.id == SPEED).count() as u64
+    }
+    fn quota(&self) -> u32 {
+        if self.upgrades.iter().any(|u| u.id == STACK) {
+            64
+        } else {
+            1
+        }
+    }
+    /// Default and random stop at the first success. Round robin scans only
+    /// the suffix from its persisted index, increments the *old* index on
+    /// success, and resets on failure, as in the released Java implementation.
+    fn execute(&mut self, seed: u64, mut run: impl FnMut(&Stack) -> bool) -> bool {
+        let tasks: Vec<_> = self.filters.iter().flatten().collect();
+        if tasks.is_empty() {
+            return false;
+        }
+        let mut order: Vec<_> = (0..tasks.len()).collect();
+        match self.scheduling {
+            Scheduling::Default => {}
+            Scheduling::RoundRobin => {
+                order.drain(..self.index % tasks.len());
+            }
+            Scheduling::Random => {
+                let mut seed = seed;
+                for end in (1..order.len()).rev() {
+                    seed = seed.wrapping_add(0x9e3779b97f4a7c15);
+                    let mut value = seed;
+                    value = (value ^ (value >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+                    value = (value ^ (value >> 27)).wrapping_mul(0x94d049bb133111eb);
+                    value ^= value >> 31;
+                    order.swap(end, (value % (end as u64 + 1)) as usize);
+                }
+            }
+        }
+        let success = order.into_iter().any(|i| run(tasks[i]));
+        if self.scheduling == Scheduling::RoundRobin {
+            self.index = if success {
+                (self.index % tasks.len() + 1) % tasks.len()
+            } else {
+                0
+            };
+        }
+        success
+    }
+}
+
+impl Settings for Constructor {
+    fn decode(root: &Compound) -> Option<Self> {
+        let Some(raw) = root.get(KEY) else {
+            return Some(Self::default());
+        };
+        let Value::Compound(raw) = raw else {
+            return None;
+        };
+        let flag = |key| match raw.get(key)? {
+            Value::Byte(0) => Some(false),
+            Value::Byte(1) => Some(true),
+            _ => None,
+        };
+        let (
+            Value::Byte(signal),
+            Value::Byte(scheduling),
+            Value::Int(index),
+            Value::List(filters),
+            Value::List(upgrades),
+        ) = (
+            raw.get("signal")?,
+            raw.get("schedule")?,
+            raw.get("index")?,
+            raw.get("filters")?,
+            raw.get("upgrades")?,
+        )
+        else {
+            return None;
+        };
+        let mut state = Self {
+            redstone: Redstone::from_id(*signal)?,
+            fuzzy: flag("fuzzy")?,
+            drop_items: flag("drop")?,
+            scheduling: match scheduling {
+                0 => Scheduling::Default,
+                1 => Scheduling::RoundRobin,
+                2 => Scheduling::Random,
+                _ => return None,
+            },
+            index: usize::try_from(*index).ok()?,
+            filters: Filters::decode(filters)?,
+            upgrades: Vec::new(),
+        };
+        for entry in upgrades {
+            let item = crate::upgrade::decode_installed(entry)?;
+            if !state.install_item(&item) {
+                return None;
+            }
+        }
+        Some(state)
+    }
+    fn encode(&self, root: &mut Compound) -> Option<()> {
+        root.insert(
+            KEY.into(),
+            Value::Compound(Compound::from([
+                ("signal".into(), Value::Byte(self.redstone.id())),
+                ("fuzzy".into(), Value::Byte(i8::from(self.fuzzy))),
+                ("drop".into(), Value::Byte(i8::from(self.drop_items))),
+                ("schedule".into(), Value::Byte(self.scheduling as i8)),
+                ("index".into(), Value::Int(i32::try_from(self.index).ok()?)),
+                ("filters".into(), Value::List(self.filters.encode())),
+                (
+                    "upgrades".into(),
+                    Value::List(
+                        self.upgrades
+                            .iter()
+                            .map(crate::upgrade::encode_installed)
+                            .collect(),
+                    ),
+                ),
+            ])),
+        );
+        Some(())
+    }
+}
+
+pub fn use_block(
+    api: Runtime,
+    ctx: &mut UseBlock<'_>,
+    player: &Player<'_>,
+    held: Option<&Stack>,
+) -> BlockUseResult {
+    if let Some(item) = held {
+        if matches!(item.id.as_str(), SPEED | STACK | AUTOCRAFTING_UPGRADE) {
+            let prepared = settings::prepare::<Constructor, _>(ctx.world, ctx.position, |state| {
+                state.install_item(item).then_some(())
+            });
+            let installed = prepared.is_some_and(|(before, bytes, ())| {
+                player_storage::debit_held(api, ctx, item, 1, ctx.position, &before, &bytes)
+            });
+            ctx.action_bar(if installed {
+                "Constructor upgrade installed"
+            } else {
+                "No room for upgrade or inventory changed"
+            });
+            return BlockUseResult::Success;
+        }
+        return BlockUseResult::TryEmptyHand;
+    }
+    let _ = crate::show(player, ctx.world, ctx.position, 0, crate::Opened::AtBlock);
+    BlockUseResult::Success
+}
+
+pub fn render(
+    world: World<'_>,
+    site: Pos,
+    slots: &mut [Option<Vec<u8>>],
+    controls: &mut Vec<Control>,
+) -> Option<String> {
+    let state = settings::load::<Constructor>(world, site)?;
+    for (index, item) in state.filters.iter().enumerate() {
+        slots[index] = item.as_ref().and_then(|item| item.with_count(1));
+        controls.push(Control {
+            slot: index as u8,
+            tag: crate::REMOVE_FILTER + index as u64,
+        });
+    }
+    for (index, item) in state.upgrades.iter().enumerate() {
+        slots[18 + index] = Some(item.raw.clone());
+        controls.push(Control {
+            slot: (18 + index) as u8,
+            tag: crate::REMOVE_UPGRADE + index as u64,
+        });
+    }
+    for (slot, tag, icon, label) in [
+        (45, SCHEDULE, "minecraft:clock", state.scheduling.name()),
+        (
+            47,
+            DROP,
+            "minecraft:dropper",
+            if state.drop_items {
+                "Drop items"
+            } else {
+                "Place resources"
+            },
+        ),
+        (
+            49,
+            crate::PORT_POWER,
+            state.redstone.icon(),
+            state.redstone.name(),
+        ),
+        (
+            51,
+            crate::PORT_FUZZY,
+            "minecraft:gray_dye",
+            if state.fuzzy {
+                "Fuzzy: On"
+            } else {
+                "Fuzzy: Off"
+            },
+        ),
+    ] {
+        slots[slot] = Stack::of(icon).and_then(|item| decorated(&item, Some(label), &[], false));
+        controls.push(Control {
+            slot: slot as u8,
+            tag,
+        });
+    }
+    slots[53] = indicator("minecraft:barrier");
+    controls.push(Control {
+        slot: 53,
+        tag: crate::PORT_CLEAR,
+    });
+    Some("Constructor".into())
+}
+
+pub fn menu_action(api: Runtime, ctx: &Action<'_>, site: Pos) -> bool {
+    if (crate::REMOVE_FILTER..crate::REMOVE_FILTER + 9).contains(&ctx.tag) {
+        let Some(item) = crate::cursor_ghost(&api, ctx) else {
+            return false;
+        };
+        return settings::update::<Constructor>(ctx.world, site, |state| {
+            state
+                .filters
+                .set((ctx.tag - crate::REMOVE_FILTER) as usize, item.as_ref())
+        });
+    }
+    if (crate::REMOVE_UPGRADE..crate::REMOVE_UPGRADE + 4).contains(&ctx.tag) {
+        let edit = settings::prepare::<Constructor, _>(ctx.world, site, |state| {
+            let index = (ctx.tag - crate::REMOVE_UPGRADE) as usize;
+            (index < state.upgrades.len()).then(|| state.upgrades.remove(index))
+        });
+        return edit.is_some_and(|(before, bytes, item)| {
+            player_storage::receive(
+                api,
+                &ctx.player,
+                ctx.world,
+                site,
+                &before,
+                &bytes,
+                &item.raw,
+            )
+        });
+    }
+    settings::update::<Constructor>(ctx.world, site, |state| {
+        match ctx.tag {
+            SCHEDULE => {
+                state.scheduling = state.scheduling.next();
+                state.index = 0;
+            }
+            DROP => state.drop_items = !state.drop_items,
+            crate::PORT_POWER => state.redstone = state.redstone.next(),
+            crate::PORT_FUZZY => state.fuzzy = !state.fuzzy,
+            crate::PORT_CLEAR => return state.filters.clear(),
+            _ => return false,
+        }
+        true
+    })
+}
+
+pub fn drop_upgrades(api: Runtime, ctx: &PlayerWillDestroy<'_>) {
+    let Some((before, bytes, items)) =
+        settings::prepare::<Constructor, _>(ctx.world, ctx.position, |state| {
+            (!state.upgrades.is_empty()).then(|| std::mem::take(&mut state.upgrades))
+        })
+    else {
+        return;
+    };
+    if !ctx.world.compare_entity(ctx.position, &before, &bytes) {
+        return;
+    }
+    for item in items {
+        if api
+            .stacks
+            .spawn(ctx.world, center(ctx.position), [0.0, 0.05, 0.0], &item.raw)
+            .is_none()
+            && !settings::update::<Constructor>(ctx.world, ctx.position, |state| {
+                state.install_item(&item)
+            })
+        {
+            moddedmc_api::error("refinedstorage: Constructor upgrade drop and recovery failed");
+        }
+    }
+}
+
+fn center(pos: Pos) -> [f64; 3] {
+    [
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y) + 0.5,
+        f64::from(pos.z) + 0.5,
+    ]
+}
+
+/// Each accepted digital extraction owns the exact stack until it becomes
+/// an entity. A rejected spawn restores the guarded preimage. This does not
+/// claim cross-owner crash atomicity or support external storage.
+fn dispense(
+    api: Runtime,
+    world: World<'_>,
+    net: &Network,
+    site: Pos,
+    target: Pos,
+    filter: &Stack,
+    quota: u32,
+) -> bool {
+    let Some(sources) = storage_policy::targets(api, world, net, false) else {
+        return false;
+    };
+    let mut remaining = quota;
+    // The release constructs the strategy with the operating face's
+    // opposite (incoming direction), not the block's outgoing face.
+    let direction = [
+        f64::from(site.x - target.x),
+        f64::from(site.y - target.y),
+        f64::from(site.z - target.z),
+    ];
+    let mut pos = center(target);
+    if direction[1] < 0.0 {
+        pos[1] -= 0.05;
+    }
+    pos[1] -= if direction[1] != 0.0 { 0.125 } else { 0.15625 };
+    let motion = [
+        direction[0] * 0.25,
+        direction[1] * 0.25 + 0.2,
+        direction[2] * 0.25,
+    ];
+    for source in sources {
+        if remaining == 0 {
+            break;
+        }
+        let Some((before, bytes, moved)) = source.prepare_move(world, filter, remaining, false)
+        else {
+            continue;
+        };
+        let Some(raw) = filter.with_count(moved.accepted) else {
+            continue;
+        };
+        if !world.compare_entity(source.site, &before, &bytes) {
+            break;
+        }
+        if api.stacks.spawn(world, pos, motion, &raw).is_none() {
+            let after = EntitySnapshot {
+                state: before.state,
+                incarnation: before.incarnation,
+                nbt: bytes,
+            };
+            if !world.compare_entity(source.site, &after, &before.nbt) {
+                moddedmc_api::error(
+                    "refinedstorage: Constructor spawn failed and extraction could not be restored",
+                );
+            }
+            break;
+        }
+        remaining -= moved.accepted;
+    }
+    remaining < quota
+}
+
+/// The Constructor's autocrafting upgrade asks for one missing resource,
+/// not the stack-upgrade quota. An existing live task suffices.
+fn ensure_one(api: Runtime, world: World<'_>, site: Pos, net: &Network, filter: &Stack) {
+    let resource = crate::autocrafting::Item(filter.clone());
+    let Some(stored) = (crate::Digital { api, world, net }).stored() else {
+        return;
+    };
+    if stored.get(&resource) > 0 {
+        return;
+    }
+    for provider in crate::autocrafters(net) {
+        let Some(state) = crate::autocrafting::load(world, provider) else {
+            return;
+        };
+        if state.tasks.iter().any(|task| {
+            !task.cancelled
+                && task.state != crate::task::TaskState::Completed
+                && task.resource == resource
+        }) {
+            return;
+        }
+    }
+    // The same released calculator used by a Grid request chooses the
+    // provider and persists the task before the Constructor can retry it.
+    let _ = crate::request::start(api, world, site, filter, 1);
+}
+
+pub fn work(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    face: u8,
+    net: &Network,
+    mut state: Constructor,
+    now: u64,
+) {
+    if !state.drop_items || !net.external.is_empty() {
+        return;
+    }
+    let Some(target) = network::neighbor(site, face) else {
+        return;
+    };
+    let mut loaded = [UNLOADED_STATE];
+    if !world.read(&[target], &mut loaded) || loaded[0] == UNLOADED_STATE {
+        return;
+    }
+    let quota = state.quota();
+    let autocraft = state.upgrades.iter().any(|u| u.id == AUTOCRAFTING_UPGRADE);
+    let index = state.index;
+    let seed =
+        now ^ (site.x as u64).rotate_left(17) ^ (site.z as u64).rotate_left(39) ^ site.y as u64;
+    state.execute(seed, |filter| {
+        if dispense(api, world, net, site, target, filter, quota) {
+            true
+        } else {
+            if autocraft {
+                ensure_one(api, world, site, net, filter);
+            }
+            false
+        }
+    });
+    if index != state.index {
+        settings::update::<Constructor>(world, site, |current| {
+            if current.scheduling != Scheduling::RoundRobin || current.index != index {
+                return false;
+            }
+            current.index = state.index;
+            true
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn released_scheduling_and_upgrade_limits_survive_restart() {
+        let mut state = Constructor::default();
+        let diamond = Stack::of("minecraft:diamond").unwrap();
+        let emerald = Stack::of("minecraft:emerald").unwrap();
+        assert!(state.filters.set(0, Some(&diamond)));
+        assert!(state.filters.set(7, Some(&emerald)));
+        assert!(state.install_item(&Stack::of(SPEED).unwrap()));
+        assert!(state.install_item(&Stack::of(STACK).unwrap()));
+        assert!(!state.install_item(&Stack::of(STACK).unwrap()));
+        assert!(state.install_item(&Stack::of(AUTOCRAFTING_UPGRADE).unwrap()));
+        assert!(!state.install_item(&Stack::of(AUTOCRAFTING_UPGRADE).unwrap()));
+        assert_eq!(state.work_tick_rate(), 18);
+        assert_eq!(state.quota(), 64);
+        state.scheduling = Scheduling::RoundRobin;
+        state.drop_items = true;
+        assert!(state.execute(0, |item| item.same_item(&emerald)));
+        assert_eq!(state.index, 1);
+        let mut root = Compound::new();
+        state.encode(&mut root).unwrap();
+        let mut state = Constructor::decode(&root).unwrap();
+        assert!(state.drop_items);
+        assert_eq!(state.index, 1);
+        assert!(!state.execute(0, |item| item.same_item(&diamond)));
+        assert_eq!(state.index, 0);
+        assert!(state.execute(0, |item| item.same_item(&diamond)));
+        assert_eq!(state.index, 1);
+    }
+}

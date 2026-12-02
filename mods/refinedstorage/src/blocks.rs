@@ -41,6 +41,12 @@ pub const BLOCKS: &[Definition] = &[
         model: "minecraft:block/barrel",
     },
     Definition {
+        id: "refinedstorage:disk_interface",
+        label: "Disk Interface",
+        role: Role::DiskInterface,
+        model: "minecraft:block/barrel",
+    },
+    Definition {
         id: "refinedstorage:1k_storage_block",
         label: "1k Storage Block",
         role: Role::Storage,
@@ -159,6 +165,12 @@ pub const BLOCKS: &[Definition] = &[
         label: "Storage Monitor",
         role: Role::StorageMonitor,
         model: "minecraft:block/observer",
+    },
+    Definition {
+        id: "refinedstorage:constructor",
+        label: "Constructor",
+        role: Role::Constructor,
+        model: "minecraft:block/dropper",
     },
     Definition {
         id: "refinedstorage:destructor",

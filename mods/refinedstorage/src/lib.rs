@@ -5,10 +5,12 @@ mod autocrafting;
 mod blocks;
 mod bridge;
 mod configuration_card;
+mod constructor;
 mod craft;
 mod destructor;
 mod detector;
 mod disk;
+mod disk_interface;
 mod energy;
 mod fluid_storage;
 mod grid_preferences;
@@ -491,6 +493,11 @@ impl Mod for RefinedStorage {
                 "Stack Upgrade",
                 "minecraft:hopper",
             ),
+            (
+                constructor::AUTOCRAFTING_UPGRADE,
+                "Autocrafting Upgrade",
+                "minecraft:crafting_table",
+            ),
             ("refinedstorage:pattern", "Pattern", "minecraft:paper"),
             (bridge::CARD, "Network Card", "minecraft:map"),
             (
@@ -927,6 +934,21 @@ fn same_view(role: Role, opened: &[u8], now: &[u8]) -> bool {
     {
         return opened.same_settings(&now);
     }
+    if role == Role::Constructor {
+        let settings = |nbt: &[u8]| {
+            fastnbt::from_bytes::<settings::Compound>(nbt)
+                .ok()
+                .map(|mut root| {
+                    if let Some(fastnbt::Value::Compound(config)) =
+                        root.get_mut("refinedstorage_constructor")
+                    {
+                        config.remove("index");
+                    }
+                    root
+                })
+        };
+        return settings(opened).is_some() && settings(opened) == settings(now);
+    }
     opened == now
 }
 
@@ -1246,6 +1268,12 @@ fn show_view(
             title
         }
         Role::NetworkReceiver => return false,
+        Role::DiskInterface => {
+            let Some(title) = disk_interface::render(world, site, &mut slots, &mut controls) else {
+                return false;
+            };
+            title
+        }
         Role::Drive => {
             let Some(storage) = disk::load(world, site) else {
                 return false;
@@ -1534,6 +1562,12 @@ fn show_view(
                 config.mode.name(),
                 config.amount
             )
+        }
+        Role::Constructor => {
+            let Some(title) = constructor::render(world, site, &mut slots, &mut controls) else {
+                return false;
+            };
+            title
         }
         Role::Destructor => {
             let Some(config) = destructor::load(world, site) else {
@@ -2261,11 +2295,13 @@ fn show_view(
                 || (matches!(
                     role,
                     Role::Destructor
+                        | Role::Constructor
                         | Role::Importer
                         | Role::Exporter
                         | Role::External
                         | Role::Detector
                         | Role::StorageMonitor
+                        | Role::DiskInterface
                 ) && (REMOVE_FILTER..REMOVE_FILTER + transfer::FILTER_SLOTS as u64)
                     .contains(&control.tag))
         })
@@ -2317,9 +2353,11 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         return BlockUseResult::Success;
     }
     match role {
+        Role::Constructor => constructor::use_block(api, ctx, &player, held.as_ref()),
         Role::SecurityManager => security_manager::use_block(api, ctx, &player, held.as_ref()),
         Role::NetworkTransmitter => bridge::use_block(api, ctx, &player, held.as_ref()),
         Role::NetworkReceiver => BlockUseResult::Pass,
+        Role::DiskInterface => disk_interface::use_block(api, ctx, &player, held.as_ref()),
         Role::Drive => {
             if let Some(item) = held {
                 if disk::Tier::from_item(&item.id).is_some() {
@@ -2974,10 +3012,12 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
     if !matches!(
         role,
         Role::Drive
+            | Role::DiskInterface
             | Role::Storage
             | Role::Autocrafter
             | Role::CraftingGrid
             | Role::Destructor
+            | Role::Constructor
             | Role::Importer
             | Role::Exporter
             | Role::Wireless
@@ -2996,6 +3036,14 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
     }
     if role == Role::NetworkTransmitter {
         bridge::drop_card(api, ctx);
+        return;
+    }
+    if role == Role::DiskInterface {
+        disk_interface::drop_contents(api, ctx);
+        return;
+    }
+    if role == Role::Constructor {
+        constructor::drop_upgrades(api, ctx);
         return;
     }
     if role == Role::CraftingGrid {
@@ -3460,12 +3508,22 @@ fn action(ctx: Action<'_>) {
         return;
     }
     match session.role {
+        Role::Constructor => {
+            if constructor::menu_action(api, &ctx, session.site) {
+                let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
+            }
+        }
         Role::NetworkTransmitter => {
             if bridge::menu_action(api, &ctx, session.site) {
                 let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
             }
         }
         Role::NetworkReceiver => {}
+        Role::DiskInterface => {
+            if disk_interface::menu_action(api, &ctx, session.site) {
+                let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
+            }
+        }
         Role::SecurityManager => {
             if security_manager::menu_action(api, &ctx, session.site) {
                 let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
@@ -5361,7 +5419,9 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                             | Role::Exporter
                             | Role::Autocrafter
                             | Role::Destructor
+                            | Role::Constructor
                             | Role::Detector
+                            | Role::DiskInterface
                     )
                 })
             {
@@ -5396,10 +5456,38 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
         };
         if !matches!(
             definition.role,
-            Role::Importer | Role::Exporter | Role::Autocrafter | Role::Destructor | Role::Detector
+            Role::Importer
+                | Role::Exporter
+                | Role::Autocrafter
+                | Role::Destructor
+                | Role::Detector
+                | Role::DiskInterface
+                | Role::Constructor
         ) {
             continue;
         }
+        let disk_interface = if definition.role == Role::DiskInterface {
+            let Some(config) = settings::load::<disk_interface::Interface>(world, site) else {
+                continue;
+            };
+            if !config.policy.enabled(world.has_neighbor_signal(site)) {
+                continue;
+            }
+            Some(config)
+        } else {
+            None
+        };
+        let constructor = if definition.role == Role::Constructor {
+            let Some(config) = settings::load::<constructor::Constructor>(world, site) else {
+                continue;
+            };
+            if !config.redstone.active(world.has_neighbor_signal(site)) {
+                continue;
+            }
+            Some(config)
+        } else {
+            None
+        };
         let breaker = if definition.role == Role::Destructor {
             let Some(config) = destructor::load(world, site) else {
                 continue;
@@ -5413,7 +5501,11 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
         };
         let policy = if matches!(
             definition.role,
-            Role::Autocrafter | Role::Destructor | Role::Detector
+            Role::Autocrafter
+                | Role::Destructor
+                | Role::Detector
+                | Role::DiskInterface
+                | Role::Constructor
         ) {
             None
         } else {
@@ -5442,12 +5534,27 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                 *next = now.saturating_add(match &breaker {
                     Some(config) => config.work_tick_rate(),
                     None if matches!(definition.role, Role::Autocrafter | Role::Detector) => 1,
-                    None => policy.as_ref().map_or(9, transfer::Port::work_tick_rate),
+                    None => constructor.as_ref().map_or_else(
+                        || {
+                            disk_interface
+                                .as_ref()
+                                .map(|config| &config.policy)
+                                .or(policy.as_ref())
+                                .map_or(9, transfer::Port::work_tick_rate)
+                        },
+                        constructor::Constructor::work_tick_rate,
+                    ),
                 });
                 true
             }
         };
         if !due {
+            continue;
+        }
+        if definition.role == Role::DiskInterface {
+            if let Ok(net) = graph(api, world, site) {
+                disk_interface::work(api, world, site, &net);
+            }
             continue;
         }
         if definition.role == Role::Detector {
@@ -5485,6 +5592,10 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
         let net = &networks[index];
         if definition.role == Role::Autocrafter {
             run_autocrafter(api, world, site, net);
+            continue;
+        }
+        if let Some(config) = constructor {
+            constructor::work(api, world, site, face, net, config, now);
             continue;
         }
         if let Some(config) = &breaker {

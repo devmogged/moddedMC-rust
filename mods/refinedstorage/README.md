@@ -317,6 +317,19 @@ The native world handle cannot look up another dimension, so interdimensional
 links remain unsupported. Original block status models and menu layout require
 client verification.
 
+The Constructor has persistent nine-slot item ghost filters, three scheduling
+modes (default, round robin and random), redstone settings, paid speed, stack
+and autocrafting upgrades, and Configuration Card support. In drop mode it
+dispenses exact digital-storage resources (one item or 64 with a stack
+upgrade); a missing craftable resource requests one task through the existing
+autocrafting calculator without duplicating an active request. The round-robin
+cursor persists across restart. The native item-drop path restores the guarded
+cell preimage if spawning fails, but cannot make world entity creation and
+storage changes crash-atomic. External sources are refused until their
+ownership can be transferred safely. Block placement, fluid placement,
+fireworks, export-status indicators and the released random dispense spread
+are still pending.
+
 ## Current boundaries
 
 The v3.2.1 Storage Monitor registers its released recipe and 4 FE/t
@@ -372,8 +385,34 @@ port does not yet implement general fluid automation and container integration,
 full 3×3 native graphics and advanced filter variants,
 direct cursor-based Grid insertion gestures (the stock deposit selector is supported),
 full charging-machine integration, complete security enforcement,
-interdimensional network bridges, disk interfaces, the Constructor,
+interdimensional network bridges, automatic Disk Interface transfers, remaining Constructor strategies,
 Destructor fluid pickup, fuzzy ore normalization or multi-disk transactions.
+The native Disk Interface uses three input and three output cartridge slots,
+with exact item components, paid upgrades, persistent typed item/fluid ghost filters,
+redstone, fuzzy matching and direction settings. Configuration Cards copy
+settings without copying cartridges. A powered interface advances an already
+ready input into the first free output slot, retaining the exact cartridge
+and respecting redstone and filters. A pending transfer stays in its input
+slot. Automatic resource transfers require the atomic multi-block host
+operation in #541. Survival held installation, full-input refusal, exact
+upgrade installation and cartridge retrieval pass with the host fix #614. Six protocol scenarios passed on engine tree e6d9a52e2b2c, including exact input/output cartridge and paid upgrade drops on survival mining and ordinary restart. Multi-owner transfer and crash-atomic destruction are not implemented.
+Read-only digital transfer preparation distinguishes an input that could
+transfer from an input blocked by available capacity, filters or access.
+Blocked inputs do not starve later ready inputs; extract-mode cartridges
+also complete when the known digital network has no allowed resources.
+An input with a possible transfer or an unknown external inventory remains
+pending until the multi-owner operation exists. The stock menu's resource
+selector at slot 47 substitutes for the release's right-click alternate
+resource factory (the host action does not expose the click button).
+Plain water/lava buckets can be configured as item ghosts or fluid ghosts
+without consuming the bucket; fuzzy matching ignores fluid components.
+Configuration Cards preserve the typed filters, not the editing selector.
+Other fluid selection UI remains limited. Paired item and fluid preparation
+now stages a lossless cartridge replacement and the target's guarded NBT
+edit for the accepted partial amount, without writing either participant.
+The bucket exchange continues to require the full bucket amount. A zero
+capacity target permits a later ready input to proceed; a target that can
+accept even a partial quota leaves that input pending until #541.
 Fluid Storage Disks and Blocks use the released 64B, 256B, 1024B, 4096B
 and creative tiers. The eight drive slots are shared with item disks, but
 their quantities, capacities and resource identities are separate. Native
