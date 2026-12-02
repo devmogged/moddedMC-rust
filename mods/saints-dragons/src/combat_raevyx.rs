@@ -225,6 +225,12 @@ impl State {
         }
     }
 
+    fn note_chain_aggro(&mut self, hits: impl IntoIterator<Item = i32>, now: u64) {
+        for id in hits {
+            self.note_aggro(id, now);
+        }
+    }
+
     fn damage_multiplier(&self) -> f32 {
         if self.supercharge > 0 {
             crate::dragon_config::extra("raevyx", "summon_storm_supercharge_damage_multiplier", 2.0)
@@ -698,14 +704,15 @@ fn chain(
     radius: f64,
     jumps: i32,
     falloff: f32,
-) {
+) -> Vec<i32> {
     let Some(entities) = ENTITIES.get() else {
-        return;
+        return Vec::new();
     };
     let Some(mut at) = entities.with_entity(world, start, center).flatten() else {
-        return;
+        return Vec::new();
     };
     let mut hit = vec![start];
+    let mut return_after_discharge = false;
     let mut amount = base;
     for index in 0..jumps {
         let next = nearby(world, mob, at, radius)
@@ -722,6 +729,7 @@ fn chain(
                     == Some(true)
                 {
                     lightning(world, mob, start, amount, true);
+                    return_after_discharge = true;
                 }
                 arc(world, [at[0], at[1] + 0.35, at[2]], at);
                 if let Some(effects) = EFFECTS.get() {
@@ -735,6 +743,12 @@ fn chain(
         hit.push(id);
         at = next_at;
         amount *= falloff;
+    }
+    if return_after_discharge {
+        hit
+    } else {
+        hit.remove(0);
+        hit
     }
 }
 
@@ -1319,7 +1333,8 @@ fn tick_attack(
                         * state.damage_multiplier(),
                     [0.0; 3],
                 );
-                chain(
+                state.note_aggro(id, moddedmc_api::tick_count());
+                let hits = chain(
                     world,
                     mob,
                     id,
@@ -1328,6 +1343,7 @@ fn tick_attack(
                     5,
                     0.75,
                 );
+                state.note_chain_aggro(hits, moddedmc_api::tick_count());
             }
         }
         Attack::Gore if gore_active(age) => {
@@ -1738,7 +1754,7 @@ fn impact_stats(speed: f64) -> (f64, f32, f64, f64) {
     )
 }
 
-fn impact(world: World<'_>, mob: Entity<'_>, speed: f64) {
+fn impact(world: World<'_>, mob: Entity<'_>, state: &mut State, speed: f64) {
     let (power, damage, radius, knockback) = impact_stats(speed);
     if let Some(effects) = EFFECTS.get() {
         effects.screen_shake(
@@ -1800,15 +1816,16 @@ fn impact(world: World<'_>, mob: Entity<'_>, speed: f64) {
         }
     }
     if let Some((id, _)) = closest {
-        chain(
+        let hits = chain(
             world,
             mob,
             id,
-            (7.0 + 8.0 * power) as f32 * State::load(mob).damage_multiplier(),
+            (7.0 + 8.0 * power) as f32 * state.damage_multiplier(),
             12.0,
             4,
             0.8,
         );
+        state.note_chain_aggro(hits, moddedmc_api::tick_count());
     }
     if let Some(effects) = EFFECTS.get() {
         let (volume, pitch) = sound_parameters(
@@ -2936,7 +2953,8 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
         .is_some_and(|id| id.ends_with("water"));
     if wet || view.on_ground {
         if !wet && state.dive_ticks >= 8 && state.dive_drop >= 12.0 && state.dive_peak >= 1.45 {
-            impact(world, mob, state.dive_peak);
+            let speed = state.dive_peak;
+            impact(world, mob, &mut state, speed);
         }
         state.dive_ticks = 0;
         state.dive_drop = 0.0;
@@ -3350,6 +3368,32 @@ mod tests {
         state.note_aggro(7, 21);
         assert_eq!(state.recent_aggro.len(), 1);
         assert_eq!(state.recent_aggro[0].expires, 221);
+    }
+
+    #[test]
+    fn chain_aggro_refreshes_all_discharge_targets() {
+        let mut state = State::default();
+        state.note_chain_aggro([7, 8, 9], 20);
+        state.note_chain_aggro([8, 10], 21);
+        assert_eq!(state.recent_aggro.len(), 4);
+        assert_eq!(
+            state
+                .recent_aggro
+                .iter()
+                .find(|entry| entry.id == 8)
+                .unwrap()
+                .expires,
+            221
+        );
+        assert_eq!(
+            state
+                .recent_aggro
+                .iter()
+                .find(|entry| entry.id == 7)
+                .unwrap()
+                .expires,
+            220
+        );
     }
 
     #[test]
