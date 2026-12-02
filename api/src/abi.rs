@@ -227,6 +227,7 @@ pub mod native_goal_kind {
     pub const RANDOM_SWIMMING: u32 = 9;
     pub const MOVE_TOWARDS_RESTRICTION: u32 = 10;
     pub const ZOMBIE_ATTACK: u32 = 11;
+    pub const LOOK_AT_ENTITY: u32 = 12;
 }
 
 /// Native checks of a loaded candidate, returned by `MobGoalControlV1::target_predicates`.
@@ -246,7 +247,8 @@ pub type TargetChangedCallback = unsafe extern "C" fn(WorldRef, EntityRef, i32, 
 pub struct MobGoalControlV1 {
     pub size: usize,
     /// Add a native goal at priority. Speed applies to melee/wander/leap;
-    /// target_type names the vanilla entity type for ACTIVE_TARGET (empty means any).
+    /// target_type names the vanilla entity type for ACTIVE_TARGET (empty means any)
+    /// or LOOK_AT_ENTITY (required; speed is the look range).
     pub add: unsafe extern "C" fn(EntityRef, u32, u8, f64, Str) -> bool,
     /// Remove matching native registrations; priority -1 matches every priority.
     pub remove: unsafe extern "C" fn(EntityRef, u32, i32) -> usize,
