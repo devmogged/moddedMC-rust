@@ -873,3 +873,16 @@ Additions SHA-256 C5FF59C546A007FD4F468B1EAB9F0533D91F51A7709BF480AE2651064085F5
 Log `run/ca-burner-audio-v1/scenario.log`. The 90 focused tests and strict
 Clippy passed. Client ambience, particles and exact playback remain checks;
 mechanical arm and train schedule providers are tracked by #629 and #630.
+
+Accumulator threshold observable: the released 0..100 integer percentage
+reads the live multiblock controller through any member cell, truncating the
+Java float result. The shared Create service exposes plain percentage text.
+Fresh/restart `ws4-createaddition-accumulator-threshold.txt` passed on an
+8,000,000 FE 2x2 accumulator: 25% initial reading, Nixie Fill Level Percent,
+wrench thresholds 100%/64%, powered at 100%, still powered at 75% after
+restart, and unpowered at 64%. The exact action-bar text was also verified.
+Base 7823e56ea, shared server e6d9a52e2b2c, port 25610, seed 20261126.
+Create SHA-256 8AEDABB0CCB0F781A518409E487230467D6DC54A21B387E01EEDBBA20D42AA59;
+Additions SHA-256 70CFDACEF9D11647EB5628CCD505DA3DC64387FDFD38376064DCEDB1A9FBF0C5.
+Log `run/ca-threshold-v1/scenario.log`. Full workspace gate passed; no new
+states. Real-client controls and display rendering remain checks.
