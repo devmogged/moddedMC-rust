@@ -312,6 +312,41 @@ struct FlightVisuals {
     yaw: Option<f32>,
     bank_yaw: f64,
     bank: f64,
+    roll: BarrelRoll,
+}
+
+#[derive(Default)]
+struct BarrelRoll {
+    accumulated: f64,
+    smoothed: f64,
+}
+
+impl BarrelRoll {
+    fn tick(&mut self, upright: bool, landing: bool, allowed: bool, ease: bool, input: [f64; 3]) {
+        if upright {
+            *self = Self::default();
+            return;
+        }
+        let strafe = input[0] * 0.45;
+        let forward = input[2] * 0.9;
+        let active = allowed && forward > 0.1 && strafe.abs() > 0.1;
+        if active {
+            self.accumulated += strafe * 0.275;
+        }
+        if landing {
+            self.accumulated = 0.0;
+        } else if !active && ease && strafe.abs() <= 0.05 {
+            let normalize = |v: f64| {
+                (v + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI
+            };
+            self.accumulated = normalize(self.accumulated) * 0.88;
+            self.smoothed = normalize(self.smoothed);
+            if self.accumulated.abs() < 0.005 {
+                self.accumulated = 0.0;
+            }
+        }
+        self.smoothed += (self.accumulated - self.smoothed) * 0.04;
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -412,9 +447,13 @@ impl FlightVisuals {
     }
 }
 
-pub(crate) fn visual_angles(world: World<'_>, mob: Entity<'_>, view: EntityView) -> (f64, f64) {
+pub(crate) fn visual_angles(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+) -> (f64, f64, f64) {
     let Some(mobs) = MOBS.get() else {
-        return (0.0, 0.0);
+        return (0.0, 0.0, 0.0);
     };
     let wet = mob.water_contact().map_or_else(
         || medium(world, view) == Medium::Water,
@@ -473,8 +512,50 @@ pub(crate) fn visual_angles(world: World<'_>, mob: Entity<'_>, view: EntityView)
             .tick_pitch(flying, landing, wet, view.motion, rider);
         rt.flight_visuals
             .tick_bank(flying && !landing, collided, view.yaw);
-        (rt.flight_visuals.pitch, rt.flight_visuals.bank.to_radians())
+        let locked = rt.rider.movement.locked(tick_count())
+            || rt
+                .rider
+                .action
+                .as_ref()
+                .is_some_and(|a| rider_locked(a, tick_count()));
+        let burrowing = rt
+            .rider
+            .action
+            .as_ref()
+            .is_some_and(|a| a.kind == Attack::Burrow);
+        rt.flight_visuals.roll.tick(
+            passenger.is_none() || view.on_ground || wet,
+            landing,
+            flying
+                && !locked
+                && !burrowing
+                && rt.rider.dash.is_none()
+                && crate::config::gameplay("barrelRollEnabled"),
+            flying && !locked && !wet,
+            passenger.map_or([0.0; 3], |(_, input, _)| input),
+        );
+        (
+            rt.flight_visuals.pitch,
+            rt.flight_visuals.bank.to_radians(),
+            rt.flight_visuals.roll.smoothed,
+        )
     })
+}
+
+#[test]
+fn volitans_barrel_roll_respects_locks_and_landing() {
+    let mut roll = BarrelRoll::default();
+    let input = [1.0, 0.0, 1.0];
+    roll.tick(false, false, false, false, input);
+    assert_eq!(roll.accumulated, 0.0);
+    roll.tick(false, false, true, true, input);
+    assert!((roll.accumulated - 0.45 * 0.275).abs() < 1e-9);
+    let previous = roll.smoothed;
+    roll.tick(false, true, false, false, input);
+    assert_eq!(roll.accumulated, 0.0);
+    assert!((roll.smoothed - previous * 0.96).abs() < 1e-9);
+    roll.tick(true, false, true, true, input);
+    assert_eq!(roll.smoothed, 0.0);
 }
 
 #[derive(Default, Clone, Copy)]
