@@ -108,6 +108,24 @@ const fn stone(
     }
 }
 
+// PermafrostModule: raw and brick blocks share the released 1.5/10 strength,
+// light-blue stone material and ordinary slab/stair/wall shape behavior.
+const PERMAFROST: [BlockSpec; 2] = [
+    BlockSpec {
+        blast_resistance: 10.0,
+        ..stone("permafrost", "Permafrost", "color_light_blue", false)
+    },
+    BlockSpec {
+        blast_resistance: 10.0,
+        ..stone(
+            "permafrost_bricks",
+            "Permafrost Bricks",
+            "color_light_blue",
+            false,
+        )
+    },
+];
+
 const FAMILIES: [Family; 8] = [
     Family {
         name: "Granite",
@@ -696,7 +714,11 @@ pub(crate) fn register(
         register_slab(content, physics, registry, &shape)?;
         register_stairs(content, physics, registry, &shape)?;
     }
-    for spec in RAW_METAL_BRICKS.iter().chain(&MORE_BRICKS) {
+    for spec in RAW_METAL_BRICKS
+        .iter()
+        .chain(&MORE_BRICKS)
+        .chain(&PERMAFROST)
+    {
         let name = spec.display_name.trim_end_matches('s');
         let double_model = format!("quark:block/{}", spec.path);
         let shape = ShapeBase {
