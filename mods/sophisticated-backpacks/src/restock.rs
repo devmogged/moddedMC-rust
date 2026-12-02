@@ -1,8 +1,9 @@
-//! Basic restock on sneak-use of a container with a backpack in hand.
+//! Basic restock and deposit on sneak-use of a container with a backpack in hand.
 use super::*;
 use moddedmc_api::{Pos, containers, interaction::UseOnBlock};
 
 const ID: &str = "sophisticatedbackpacks:restock_upgrade";
+const DEPOSIT: &str = "sophisticatedbackpacks:deposit_upgrade";
 
 #[derive(Clone, Copy)]
 struct Request {
@@ -16,10 +17,10 @@ struct Request {
 static REQUESTS: LazyLock<Mutex<HashMap<(usize, i32), Request>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-fn installed(bag: &Bag) -> bool {
+fn installed(bag: &Bag, id: &str) -> bool {
     bag.infinity() == 0
         && bag.upgrades.iter().flatten().any(|raw| {
-            single_item_id(raw).as_deref() == Some(ID)
+            single_item_id(raw).as_deref() == Some(id)
                 && filters::Filter::read(raw).is_some_and(|filter| filter.enabled)
         })
 }
@@ -50,13 +51,16 @@ pub(super) fn use_on_block(event: &mut UseOnBlock<'_>) -> UseResult {
         return UseResult::Pass;
     };
     if store.root_lockout(id, tier).is_some()
-        || !store.bags.get(&store.canonical(id)).is_some_and(installed)
+        || !store
+            .bags
+            .get(&store.canonical(id))
+            .is_some_and(|bag| installed(bag, ID) || installed(bag, DEPOSIT))
     {
         return UseResult::Pass;
     }
     // The use callback borrows the held stack. Validate the coherent player
     // inventory and transfer on the next serial world tick instead.
-    // shortcut: needs host targeted keybind action for worn-backpack restock.
+    // shortcut: needs host targeted keybind action for worn-backpack restock and deposit.
     let Ok(mut pending) = REQUESTS.lock() else {
         return UseResult::Fail;
     };
@@ -95,13 +99,12 @@ fn refund(world: World<'_>, entity: Entity<'_>, request: Request, slot: u32, raw
     }
 }
 
-fn transfer_slot(
+fn load(
     world: World<'_>,
     entity: Entity<'_>,
     request: Request,
-    source: &containers::Container<'_>,
-    slot: u32,
-) -> Option<bool> {
+    upgrade: &str,
+) -> Option<(player_transactions::InventorySnapshot, Vec<u8>, Store, u64)> {
     let host = HOST.get()?;
     let key = *KEY.get()?;
     let snapshot = host.transfers.snapshot(entity)?;
@@ -116,7 +119,7 @@ fn transfer_slot(
         return None;
     }
     let before = host.transfers.read(world, key)??;
-    let mut store = Store::decode(&before)?;
+    let store = Store::decode(&before)?;
     let canonical = store.canonical(id);
     if store.root_lockout(id, tier).is_some()
         || ACTIVE
@@ -127,7 +130,24 @@ fn transfer_slot(
     {
         return None;
     }
-    let bag = store.bags.get(&canonical).filter(|bag| installed(bag))?;
+    store
+        .bags
+        .get(&canonical)
+        .filter(|bag| installed(bag, upgrade))?;
+    Some((snapshot, before, store, canonical))
+}
+
+fn transfer_slot(
+    world: World<'_>,
+    entity: Entity<'_>,
+    request: Request,
+    source: &containers::Container<'_>,
+    slot: u32,
+) -> Option<bool> {
+    let host = HOST.get()?;
+    let key = *KEY.get()?;
+    let (snapshot, before, mut store, canonical) = load(world, entity, request, ID)?;
+    let bag = store.bags.get(&canonical)?;
     let Some(raw) = source.extract(slot, u32::MAX, true) else {
         return Some(false);
     };
@@ -179,6 +199,134 @@ fn transfer_slot(
     }
 }
 
+fn deposit_slot(
+    world: World<'_>,
+    entity: Entity<'_>,
+    request: Request,
+    destination: &containers::Container<'_>,
+    target: &[Stack],
+    slot: usize,
+) -> Option<u32> {
+    let host = HOST.get()?;
+    let key = *KEY.get()?;
+    let (snapshot, before, mut store, canonical) = load(world, entity, request, DEPOSIT)?;
+    let bag = store.bags.get(&canonical)?;
+    let Some(limit) = bag
+        .items
+        .get(slot)
+        .and_then(|raw| raw.as_deref())
+        .and_then(filters::ghost)
+        .and_then(|raw| host.stacks.info(&raw))
+        .map(|info| info.max_count)
+    else {
+        return Some(0);
+    };
+    let Some(offer) = transfers::deposit_offer(bag, slot, target, limit, &host.stacks) else {
+        return Some(0);
+    };
+    let Some(simulated) = destination.insert_stacked(&offer, true) else {
+        return Some(0);
+    };
+    let planned = transfers::deposit_accepted(&offer, &simulated, &host.stacks)?;
+    if planned == 0 {
+        return Some(0);
+    }
+    let debit = transfers::deposit_debit(bag, slot, planned)?;
+    let mut fields = stack_fields(&offer)?;
+    fields.insert("count".into(), Value::Int(i32::try_from(planned).ok()?));
+    let offered = fastnbt::to_bytes(&fields).ok()?;
+    // shortcut: needs host exact container-slot plus archive compare-and-commit
+    // for crash atomicity. Debit the saved bag before inserting into the world.
+    let original = store.bags.insert(canonical, debit)?;
+    if transfers::commit(
+        world,
+        entity,
+        host,
+        key,
+        Some(&before),
+        &store,
+        &snapshot,
+        &snapshot.slots,
+        None,
+        None,
+    ) != Some(true)
+    {
+        return None;
+    }
+    let remainder = destination
+        .insert_stacked(&offered, false)
+        .unwrap_or_else(|| offered.clone());
+    let Some(moved) = transfers::deposit_accepted(&offered, &remainder, &host.stacks) else {
+        moddedmc_api::error("Deposit upgrade received an invalid container remainder");
+        return None;
+    };
+    if moved != planned {
+        // Restore the unaccepted portion to its original slot (including stacked
+        // counts), even if the backpack's input filter would reject it.
+        let restored = transfers::deposit_debit(&original, slot, moved)?;
+        store.bags.insert(canonical, restored);
+        let restored = host
+            .transfers
+            .read(world, key)
+            .flatten()
+            .is_some_and(|debited| {
+                transfers::commit(
+                    world,
+                    entity,
+                    host,
+                    key,
+                    Some(&debited),
+                    &store,
+                    &snapshot,
+                    &snapshot.slots,
+                    None,
+                    None,
+                ) == Some(true)
+            });
+        if !restored {
+            if !interaction::require().is_ok_and(|api| api.give(entity, &remainder)) {
+                moddedmc_api::error("Deposit upgrade could not return rejected items");
+            }
+            return None;
+        }
+    }
+    Some(moved)
+}
+
+fn deposit(
+    world: World<'_>,
+    entity: Entity<'_>,
+    request: Request,
+    destination: &containers::Container<'_>,
+) -> Option<()> {
+    let (_, _, store, canonical) = load(world, entity, request, DEPOSIT)?;
+    let slots = store.bags.get(&canonical)?.items.len();
+    let target: Vec<_> = (0..destination.slots()?)
+        .map(|slot| destination.stack(slot))
+        .collect();
+    let mut stacks = 0;
+    for slot in 0..slots {
+        let mut changed = false;
+        // Native containers accept at most a vanilla-sized stack per offer.
+        // Continue until the saved slot empties or the destination refuses it.
+        loop {
+            match deposit_slot(world, entity, request, destination, &target, slot) {
+                Some(0) => break,
+                Some(_) => changed = true,
+                None => return None,
+            }
+        }
+        stacks += usize::from(changed);
+    }
+    let player = entity.as_player()?;
+    if stacks == 0 {
+        player.action_bar("Nothing to deposit.");
+    } else {
+        player.action_bar(&format!("Stacks deposited: {stacks}"));
+    }
+    Some(())
+}
+
 fn run(world: World<'_>, entity: Entity<'_>, request: Request) -> Option<()> {
     let player = entity.as_player()?;
     let position = player.position();
@@ -193,9 +341,35 @@ fn run(world: World<'_>, entity: Entity<'_>, request: Request) -> Option<()> {
     let _lock = STORE_LOCK.try_lock().ok()?;
     let api = containers::require().ok()?;
     let source = api.at(world, request.position, request.face)?;
+    // Both upgrades may coexist; use the same validated request and execute
+    // them in the order in which they occur in the backpack.
+    let store = read(world)?;
+    let bag = store.bags.get(&store.canonical(request.id))?;
+    let mut restocked = false;
+    let mut deposited = false;
+    for raw in bag.upgrades.iter().flatten() {
+        let id = single_item_id(raw);
+        if id.as_deref() == Some(ID) && !restocked && installed(bag, ID) {
+            restocked = true;
+            restock(world, entity, request, &source)?;
+        } else if id.as_deref() == Some(DEPOSIT) && !deposited && installed(bag, DEPOSIT) {
+            deposited = true;
+            deposit(world, entity, request, &source)?;
+        }
+    }
+    Some(())
+}
+
+fn restock(
+    world: World<'_>,
+    entity: Entity<'_>,
+    request: Request,
+    source: &containers::Container<'_>,
+) -> Option<()> {
+    let player = entity.as_player()?;
     let mut moved = 0;
     for slot in 0..source.slots()? {
-        match transfer_slot(world, entity, request, &source, slot) {
+        match transfer_slot(world, entity, request, source, slot) {
             Some(true) => moved += 1,
             Some(false) => {}
             None => break,
