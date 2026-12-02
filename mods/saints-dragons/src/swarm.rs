@@ -218,6 +218,13 @@ fn forget_course(id: i32) {
 /// The ambient callback is registered after the combat and wander goals.
 /// Advance the controller once, using the final waypoint they selected.
 pub fn hover(world: World<'_>, mob: Entity<'_>, view: EntityView) {
+    hover_movement(world, mob, view);
+    if Member::of(mob) == Some(Member::Whettled) {
+        whettled_combat_facing(world, mob, view);
+    }
+}
+
+fn hover_movement(world: World<'_>, mob: Entity<'_>, view: EntityView) {
     if let Some(mobs) = MOBS.get() {
         mobs.set_no_gravity(mob, true);
     }
@@ -265,8 +272,41 @@ pub fn hover(world: World<'_>, mob: Entity<'_>, view: EntityView) {
         waypoint.at
     };
     move_waypoint(world, mob, view, lookahead, waypoint.at, waypoint.speed);
+}
+
+fn whettled_combat_facing(world: World<'_>, mob: Entity<'_>, view: EntityView) {
     if let Some(Action::Charge(_, Some(charge))) = with_fight(mob.id(), |f| f.action) {
         mob.change(&charge.facing());
+        return;
+    }
+    let Some(ai) = MOB_AI.get() else {
+        return;
+    };
+    let Some(target) = ai.target(mob).and_then(|id| victim(world, mob, id)) else {
+        return;
+    };
+    ai.look_at(mob, target.center);
+    mob.change(&whettled_target_facing(view, target.view.position));
+}
+
+/// Whettled.lockCombatFacing and its CombatBodyFacingLock turn speed.
+fn whettled_target_facing(view: EntityView, target: [f64; 3]) -> EntityChange {
+    let [dx, _, dz] = offset(target, view.position);
+    let (yaw, head_yaw) = if dx * dx + dz * dz > 1.0e-4 {
+        let target_yaw = dz.atan2(dx).to_degrees() as f32 - 90.0;
+        (
+            turn_toward(view.yaw, target_yaw, 14.0),
+            turn_toward(view.head_yaw, target_yaw, 24.0),
+        )
+    } else {
+        (view.yaw, view.head_yaw)
+    };
+    EntityChange {
+        mask: SET_YAW | SET_HEAD_YAW | SET_BODY_YAW,
+        yaw,
+        head_yaw,
+        body_yaw: turn_toward(view.body_yaw, yaw, 18.0),
+        ..EntityChange::default()
     }
 }
 
@@ -2176,6 +2216,27 @@ mod tests {
         assert!(!Member::Latcher.in_reach(2.425_f64.powi(2), 1.0, 0.6));
         assert_eq!(Member::Winged.melee(), (1.75, 5, 16, 1.5));
         assert_eq!(Member::Whettled.melee(), (2.5, 5, 18, 4.0));
+    }
+
+    #[test]
+    fn whettled_faces_target_during_retreat_and_wraps_turns() {
+        let view = EntityView {
+            yaw: 170.0,
+            head_yaw: 160.0,
+            body_yaw: 140.0,
+            motion: [0.0, 0.0, 1.0],
+            ..EntityView::default()
+        };
+        let facing = whettled_target_facing(view, [0.0, 0.0, -5.0]);
+        assert!((facing.yaw - 180.0).abs() < 1e-5);
+        assert!((facing.head_yaw - 180.0).abs() < 1e-5);
+        assert!((facing.body_yaw - 158.0).abs() < 1e-5);
+        let facing = whettled_target_facing(view, [5.0, 0.0, 0.0]);
+        assert!((facing.yaw - 184.0).abs() < 1e-5);
+        assert!((facing.head_yaw - 184.0).abs() < 1e-5);
+        let facing = whettled_target_facing(view, [0.0, 5.0, 0.0]);
+        assert!((facing.yaw - view.yaw).abs() < 1e-5);
+        assert!((facing.head_yaw - view.head_yaw).abs() < 1e-5);
     }
 
     #[test]
