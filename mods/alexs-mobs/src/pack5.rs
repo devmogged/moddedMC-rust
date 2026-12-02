@@ -1223,6 +1223,7 @@ pub(super) fn lifecycle_travel(
         super::tusklin::KIND => super::tusklin::travel(world, mob),
         super::gelada_monkey::KIND => super::gelada_monkey::travel(mob),
         super::sea_bear::KIND => super::sea_bear::travel(mob),
+        super::farseer::KIND => super::farseer::travel(mob),
         super::tasmanian_devil::KIND => super::tasmanian_devil::travel(mob),
         super::maned_wolf::KIND => super::maned_wolf::travel(mob),
         ANACONDA

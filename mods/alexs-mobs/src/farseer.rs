@@ -5,8 +5,11 @@ use moddedmc_api::{
     effects,
     entities::{self, Entity},
     items::{self, Item},
-    mob_ai::{self, Goal, goal_control, goal_phase, native_target_predicate},
-    mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
+    mob_ai::{
+        self, Goal, MobAiExtension, goal_control, goal_phase, native_goal_kind,
+        native_target_predicate,
+    },
+    mobs::{self, Mob, MobsExtension, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
 };
 
 pub const KIND: &str = "alexsmobs:farseer";
@@ -89,7 +92,7 @@ impl State {
         let mut hits = 0;
         for i in 0..4 {
             if active && self.striking[i] {
-                self.hands[i] += 1;
+                self.hands[i] = (self.hands[i] + 1).min(5);
                 if self.hands[i] == 5 {
                     self.striking[i] = false;
                     hits += 1;
@@ -108,7 +111,8 @@ fn laser_damage(max_health: f32, roll: u64) -> f32 {
     (max_health * 0.1).max(6.) + roll as f32
 }
 fn near_default_border(p: Pos, distance: u32) -> bool {
-    // The SDK does not expose the current world border center or size.
+    // shortcut: the SDK does not expose a world border's center or size;
+    // use the default vanilla border until that generic query is available.
     29_999_984. - f64::from(p.x).abs().max(f64::from(p.z).abs()) < f64::from(distance)
 }
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
@@ -169,6 +173,18 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         return;
     };
     m.set_no_gravity(mob, true);
+    if mob.age() == Some(1)
+        && let Ok(g) = mob_ai::require_goal_control()
+    {
+        for (kind, priority, speed, target) in [
+            (native_goal_kind::SWIM, 0, 1., ""),
+            (native_goal_kind::LOOK_AT_ENTITY, 4, 10., "minecraft:player"),
+            (native_goal_kind::LOOK_AROUND, 5, 1., ""),
+            (native_goal_kind::REVENGE, 1, 1., ""),
+        ] {
+            g.add(mob, kind, priority, speed, target);
+        }
+    }
     let mut s = State::load(mob);
     if !s.emerged {
         if player_target(world, mob, 9., false).is_some() {
@@ -181,7 +197,17 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     } else {
         s.emerge_ticks = s.emerge_ticks.saturating_sub(1);
     }
+    if !s.ready() {
+        mob.change(&abi::EntityChange {
+            mask: abi::SET_MOTION,
+            motion: [0.; 3],
+            ..Default::default()
+        });
+    }
     s.save(mob);
+}
+pub fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
+    (!State::load(mob).ready()).then_some([0.; 3])
 }
 pub fn hurt_allowed(mob: Entity<'_>, damage: &str) -> bool {
     State::load(mob).emerge_ticks == 0
@@ -208,14 +234,24 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let target = ai.target(mob);
     if key == TARGET {
         if phase == goal_phase::TICK {
-            if let Some((attacker, _)) = ai.last_hurt_by(mob)
-                && mob_ai::require_goal_control().is_ok_and(|g| {
-                    g.target_predicates(mob, attacker) & native_target_predicate::CAN_ATTACK != 0
-                })
-            {
-                ai.set_target(world, mob, Some(attacker));
-            } else if target.is_none() && super::random(3) == 0 {
-                ai.set_target(world, mob, player_target(world, mob, 16., true));
+            let valid = target.is_some_and(|id| {
+                mob_ai::require_goal_control().is_ok_and(|g| {
+                    g.target_predicates(mob, id) & native_target_predicate::CAN_ATTACK != 0
+                }) && es
+                    .with_entity(world, id, |e| {
+                        e.flags() & entities::ENTITY_ALIVE != 0
+                            && e.view()
+                                .is_some_and(|t| distance2(v.position, t.position) <= 256.)
+                    })
+                    .unwrap_or(false)
+            });
+            if !valid {
+                if target.is_some() {
+                    ai.set_target(world, mob, None);
+                }
+                if super::random(3) == 0 {
+                    ai.set_target(world, mob, player_target(world, mob, 16., true));
+                }
             }
         }
         return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
@@ -242,6 +278,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             }
             goal_phase::CONTINUE => {
                 target.is_none()
+                    && mobs::require().is_ok_and(|m| m.movement_collided(mob) != Some(true))
                     && s.destination
                         .is_some_and(|at| distance2(v.position, at) >= 4.)
             }
@@ -306,7 +343,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                                     .map_or(20., |(_, max)| max);
                                 e.hurt_by(
                                     mob.id(),
-                                    "minecraft:mob_attack",
+                                    "alexsmobs:farseer",
                                     laser_damage(max, super::random(2)),
                                 );
                             });
@@ -348,6 +385,10 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     }
     mobs::require_loot()?.require_select_default()?;
     mobs::require_lifecycle()?;
+    let m = mobs::require()?;
+    m.require_extension(MobsExtension::MovementCollision)?;
+    m.require_extension(MobsExtension::Taming)?;
+    mob_ai::require()?.require_extension(MobAiExtension::Combat)?;
     mob_ai::require_goal_control()?;
     let fx = effects::require()?;
     fx.require_mob_sounds()?;
@@ -357,7 +398,21 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let m = mobs::require().map_err(missing)?;
-    items::require().map_err(missing)?.add_item(
+    let defaults = fastnbt::to_bytes(&super::MobNbt::from([
+        (
+            "id".into(),
+            fastnbt::Value::String("minecraft:paper".into()),
+        ),
+        (
+            "components".into(),
+            fastnbt::Value::Compound(super::MobNbt::from([(
+                "minecraft:rarity".into(),
+                fastnbt::Value::String("rare".into()),
+            )])),
+        ),
+    ]))
+    .map_err(|_| RegistrationError::InvalidDefinition)?;
+    items::require_defaults().map_err(missing)?.add_item(
         reg,
         &Item {
             id: ARM,
@@ -365,6 +420,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             carrier: "minecraft:paper",
             model: "minecraft:item/blaze_rod",
         },
+        &defaults,
     )?;
     m.add_mob(
         reg,
@@ -422,7 +478,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         KIND,
         0,
         Some(super::pack5::lifecycle_tick),
-        None,
+        Some(super::pack5::lifecycle_travel),
     )?;
     effects::require().map_err(missing)?.mob_sounds(
         reg,
@@ -459,7 +515,22 @@ mod tests {
             assert_eq!(s.melee(true, 0), 0);
         }
         assert_eq!(s.melee(true, 0), 1);
+        // A new strike can pick the same still-extended hand.
+        assert_eq!(s.melee(true, 0), 1);
+        assert_eq!(s.hands[0], 5);
         assert_eq!(s.melee(false, 0), 0);
+    }
+    #[test]
+    fn emergence_state_is_persistent_and_gates_goals() {
+        let mut s = State::default();
+        assert!(!s.ready());
+        s.emerged = true;
+        s.emerge_ticks = EMERGE;
+        let bytes = serde_json::to_vec(&s).unwrap();
+        let mut loaded: State = serde_json::from_slice(&bytes).unwrap();
+        assert!(!loaded.ready());
+        loaded.emerge_ticks = 0;
+        assert!(loaded.ready());
     }
     #[test]
     fn border_distance_is_strict() {
