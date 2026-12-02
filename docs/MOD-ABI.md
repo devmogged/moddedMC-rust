@@ -1164,6 +1164,13 @@ The call rejects stale cells, unloaded participants, invalid stacks and
 cancellable external spawn handlers. Successful calls may publish the item
 on a later tick. The mod owns accounting inside its opaque archive.
 
+The append-only `protect` callback in the same table reserves the registering
+mod's custom block states for journal-only transitions. Ordinary native cell
+writes and piston movement are refused; break and explosion paths delegate
+to the owning mod before ordinary drops. The callback returns true only
+after the exact cell transition is durably committed; false retains the cell.
+The SDK requires the appended field with `require_protection`.
+
 `tests/scenarios/abi-inventory-menu.txt` exercises taking and quick moves,
 two viewers, rejected changes, and equipment restoration with overflow.
 `tests/scenarios/abi-inventory-actions.txt` exercises matching-slot restoration

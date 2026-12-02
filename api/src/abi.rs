@@ -2880,6 +2880,24 @@ pub struct BlockOutputV1 {
     ) -> bool,
 }
 
+pub type ProtectedBreakFn = unsafe extern "C" fn(WorldRef, Pos, u32) -> bool;
+
+#[repr(C)]
+pub struct BlockOutputV1Protected {
+    pub base: BlockOutputV1,
+    /// Reserve all custom cells registered by this mod for journal transitions.
+    pub protect: unsafe extern "C" fn(Reg, ProtectedBreakFn) -> i32,
+}
+
+#[test]
+fn block_output_protected_layout() {
+    assert_eq!(std::mem::offset_of!(BlockOutputV1Protected, base), 0);
+    assert_eq!(
+        std::mem::offset_of!(BlockOutputV1Protected, protect),
+        size_of::<BlockOutputV1>()
+    );
+}
+
 pub const ACTOR_TRANSACTION: &str = "moddedmc:actor_transaction";
 
 /// One exact saved compound edit. Empty expected/replacement denotes absence.
