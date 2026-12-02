@@ -70,7 +70,7 @@ pub(crate) fn ignivorus(
         travelled: 0.0,
         scale: 4.0 * multiplier,
         radius: 8.0 * f64::from(multiplier),
-        damage: 70.0 * multiplier,
+        damage: crate::dragon_config::damage("ignivorus", "fireball", 70.0) * multiplier,
         lifetime: 200,
     };
     let size = shot.size();
@@ -170,6 +170,27 @@ impl Charged {
         })
     }
 
+    // DragonEntity overrides isAlliedTo to delegate to isAlly, including village
+    // defenders. Use the same filter for fireball flight and impact.
+    fn target_eligible(&self, world: World<'_>, target: Entity<'_>, owner: Option<i32>) -> bool {
+        if !matches!(self.kind, Kind::Ignivorus) {
+            return Self::eligible(world, target, owner);
+        }
+        target.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
+            && target.flags() & ENTITY_ALIVE != 0
+            && owner.is_none_or(|id| {
+                id != target.id()
+                    && !ENTITIES
+                        .get()
+                        .and_then(|entities| {
+                            entities.with_entity(world, id, |mob| {
+                                abilities::impact_ally(world, mob, target)
+                            })
+                        })
+                        .unwrap_or(false)
+            })
+    }
+
     fn remove_display(world: World<'_>, display: Option<i32>) {
         if let Some(id) = display {
             crate::vfx::remove(world, id);
@@ -219,7 +240,7 @@ impl Charged {
                 self.velocity,
                 0.3,
                 false,
-                |target| Self::eligible(world, target, owner),
+                |target| self.target_eligible(world, target, owner),
             ) else {
                 Self::remove_display(world, display);
                 event.actor.entity.discard();
@@ -301,20 +322,33 @@ impl Charged {
                 crate::vfx::ignivorus_impact(world, point, self.scale, direct.id());
             }
         }
-        for id in entities.entities_in(
-            world,
-            point.map(|x| x - radius),
-            point.map(|x| x + radius),
-            direct.id(),
-        ) {
+        if matches!(self.kind, Kind::Ignivorus)
+            && let Some(effects) = EFFECTS.get()
+        {
+            effects.play_sound(
+                world,
+                point.map(|v| v.floor() + 0.5),
+                "minecraft:entity.generic.explode",
+                SOUND_NEUTRAL,
+                1.0 + self.scale * 0.2,
+                (0.9 / self.scale).max(0.4),
+            );
+        }
+        let min = point.map(|x| x - radius);
+        let max = point.map(|x| x + radius);
+        let ids = if matches!(self.kind, Kind::Ignivorus) {
+            entities.entities_matching(world, min, max, direct.id(), 0)
+        } else {
+            entities.entities_in(world, min, max, direct.id())
+        };
+        for id in ids {
             entities.with_entity(world, id, |target| {
-                if !Self::eligible(world, target, owner) {
+                if !self.target_eligible(world, target, owner) {
                     return;
                 }
                 match self.kind {
                     Kind::Ignivorus => {
-                        let damage = crate::dragon_config::damage("ignivorus", "fireball", 70.0)
-                            * (self.scale / 4.0);
+                        let damage = self.damage;
                         let hurt = |source: Entity<'_>| {
                             let immune = abilities::fire_immune(target);
                             let damaged = !immune
@@ -343,7 +377,7 @@ impl Charged {
                         if abilities::fire_immune(target) {
                             return;
                         }
-                        mobs.set_on_fire(target, (80.0 * self.scale) as u32);
+                        mobs.set_on_fire(target, fire_ticks(self.scale));
                         if self.scale >= 6.0 {
                             let (strength, lift) = if self.scale >= 8.0 {
                                 (0.25, 0.5)
@@ -396,17 +430,6 @@ impl Charged {
                     });
                 }
                 abilities::terrain::ignivorus_ignite(world, point, self.scale);
-                if let Some(effects) = EFFECTS.get() {
-                    effects.particles(world, "minecraft:explosion", point, [2.0; 3], 0.0, 12);
-                    effects.play_sound(
-                        world,
-                        point,
-                        "minecraft:entity.generic.explode",
-                        SOUND_NEUTRAL,
-                        1.0 + self.scale * 0.2,
-                        (0.9 / self.scale).max(0.4),
-                    );
-                }
             }
             Kind::Volitans { .. } => {
                 let visual = add(point, [0.0, 0.35 * f64::from(self.scale), 0.0]);
@@ -510,16 +533,32 @@ fn push(target: Entity<'_>, point: Vec3, strength: f64, lift: f64, vertical: boo
     let Some(view) = target.view() else { return };
     let delta = offset(view.position, point);
     let norm = length_squared(delta).sqrt();
-    if norm <= 0.001 {
+    if !vertical && norm <= 0.001 {
         return;
     }
-    let mut impulse = delta.map(|v| v * strength / norm);
+    let mut impulse = if vertical && norm < 0.0001 {
+        [0.0; 3]
+    } else {
+        delta.map(|v| v * strength / norm)
+    };
     impulse[1] = if vertical { impulse[1] + lift } else { lift };
     target.change(&EntityChange {
         mask: SET_MOTION,
         motion: add(view.motion, impulse),
         ..Default::default()
     });
+}
+
+fn fire_ticks(scale: f32) -> u32 {
+    (4.0 * scale) as u32 * 20
+}
+
+#[test]
+fn fireball_burn_duration_truncates_seconds_before_converting_to_ticks() {
+    assert_eq!(fire_ticks(4.0), 320);
+    assert_eq!(fire_ticks(6.0), 480);
+    assert_eq!(fire_ticks(8.0), 640);
+    assert_eq!(fire_ticks(4.2), 320);
 }
 
 #[test]
