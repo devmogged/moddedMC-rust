@@ -516,8 +516,15 @@ impl Abilities {
     }
 
     pub fn cancel(&mut self, _world: World<'_>, _mob: Entity<'_>) {
+        self.force_end(tick_count());
+    }
+
+    fn force_end(&mut self, now: u64) {
         self.running = None;
+        self.stop_fire(now);
         self.end_ai_fire();
+        self.fire_until = 0;
+        self.crash.height = None;
     }
 
     /// The release starts its cooldown when the ability ends.
@@ -1675,6 +1682,21 @@ mod tests {
             assert!(!state.start_rider(10 + duration + cooldown - 1, 1, kind));
             assert!(state.start_rider(10 + duration + cooldown, 1, kind));
         }
+    }
+
+    #[test]
+    fn force_end_disarms_fire_body_crash_and_stops_breathing_fire() {
+        let mut state = Abilities::default();
+        assert!(state.start_fire(10, 1));
+        assert!(!state.crash.tick(true, false, 20.0));
+        assert!(state.start_rider(10, 1, Attack::Bite));
+        state.force_end(11);
+        assert!(!state.fire_active_at(11));
+        assert!(!state.busy());
+        assert_eq!(state.rider_fire, None);
+        assert!(!state.crash.tick(true, true, 0.0));
+        assert!(!state.start_fire(50, 1));
+        assert!(state.start_fire(51, 1));
     }
 
     #[test]
