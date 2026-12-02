@@ -2,7 +2,7 @@
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{BlockUpdate, UPDATE_ALL, World},
-    effects::SOUND_NEUTRAL,
+    effects::{ParticleOption, SOUND_NEUTRAL},
     entities::{
         Entity, EntityBody, EntityChange, EntityView, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION,
         SET_YAW,
@@ -55,8 +55,8 @@ impl Attack {
             Self::Quake => (39, 50, 600, 240),
             Self::Gungnir => (37, 45, 400, 200),
             Self::Precise => (109, 110, 360, 180),
-            Self::Slam => (25, 28, 32, 0),
-            Self::Swipe => (20, 22, 24, 0),
+            Self::Slam => (25, 28, 37, 0),
+            Self::Swipe => (20, 22, 28, 0),
             Self::Bite => (19, 24, 24, 0),
         }
     }
@@ -162,7 +162,9 @@ impl State {
         if major != 0 {
             self.major = time + major;
         }
-        self.right = !self.right;
+        if matches!(attack, Attack::Slam | Attack::Swipe) {
+            self.right = !self.right;
+        }
         self.yaw = yaw;
         self.nudge = StrikeNudge::default();
     }
@@ -502,6 +504,7 @@ fn attack_audio(attack: Attack, elapsed: i64) -> Option<(f32, u32)> {
         Attack::Gungnir => Some((1.0, 60)),
         Attack::Precise => Some((1.0, 120)),
         Attack::Quake => Some((1.5, if elapsed >= 22 { 70 } else { 90 })),
+        Attack::Slam | Attack::Swipe => Some((1.0, 30)),
         _ => None,
     }
 }
@@ -687,14 +690,30 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut RiderState, a: RiderAb
         wet(world, mob)
     } else if matches!(
         a,
-        RiderAbility::Combat(Attack::Sweep | Attack::Gungnir | Attack::Precise | Attack::Quake)
+        RiderAbility::Combat(
+            Attack::Sweep
+                | Attack::Gungnir
+                | Attack::Precise
+                | Attack::Quake
+                | Attack::Slam
+                | Attack::Swipe
+        ) | RiderAbility::Slither
     ) {
         sweep_grounded(world, mob, v)
     } else {
         grounded(world, mob, v)
     };
+    let melee = matches!(a, RiderAbility::Combat(Attack::Slam | Attack::Swipe));
+    let mut combat = melee.then(|| State::load(mob));
+    if let Some(state) = &combat {
+        s.right = state.right;
+    }
     if !allowed || !s.begin(a, now()) {
         return;
+    }
+    if let Some(state) = &mut combat {
+        state.right = s.right;
+        state.save(mob);
     }
     if let Some(ai) = MOB_AI.get() {
         ai.stop(mob);
@@ -714,7 +733,22 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut RiderState, a: RiderAb
                 } else {
                     "minecraft:entity.ravager.roar".into()
                 };
-                effects.play_sound(world, v.position, &sound, SOUND_NEUTRAL, 1.4, 1.0);
+                if a == RiderAbility::Slither {
+                    if !effects.start_entity_audio(
+                        world,
+                        mob.id(),
+                        &sound,
+                        SOUND_NEUTRAL,
+                        1.4,
+                        1.0,
+                        80,
+                        false,
+                    ) {
+                        crate::audio::moving(world, mob, &sound, 1.4, 1.0);
+                    }
+                } else {
+                    effects.play_sound(world, v.position, &sound, SOUND_NEUTRAL, 1.4, 1.0);
+                }
             }
         }
     }
@@ -819,28 +853,112 @@ fn slither_contact(world: World<'_>, mob: Entity<'_>, s: &mut RiderState, t: i64
             continue;
         }
         entities.with_entity(world, id, |target| {
-            if hostile(world, mob, target) && ai.attack(world, mob, id, 5.0) {
+            if hostile(world, mob, target)
+                && target.is_attackable() == Some(true)
+                && !MOBS.get().is_some_and(|m| m.allied(mob, target))
+                && ai.attack(
+                    world,
+                    mob,
+                    id,
+                    crate::dragon_config::damage("atroxiia", "slither", 5.0),
+                )
+            {
                 if let Some(at) = target.view() {
-                    push(
-                        target,
-                        horizontal(sub(at.position, v.position), forward(v.yaw).map(|x| -x)),
-                        0.35,
-                        0.0,
+                    let motion = slither_knockback(
+                        at.motion,
+                        sub(at.position, v.position),
+                        v.yaw,
+                        at.on_ground,
+                        target
+                            .attribute_value("minecraft:knockback_resistance")
+                            .unwrap_or(0.0),
                     );
+                    target.change(&EntityChange {
+                        mask: SET_MOTION,
+                        motion,
+                        ..Default::default()
+                    });
                 }
                 s.contact.push(Contact { id, until: t + 10 });
             }
         });
     }
+    slither_particles(world, v, body);
+}
+
+fn slither_knockback(
+    mut motion: [f64; 3],
+    delta: [f64; 3],
+    yaw: f32,
+    grounded: bool,
+    resistance: f64,
+) -> [f64; 3] {
+    let strength = 0.35 * (1.0 - resistance);
+    if strength > 0.0 {
+        let dir = horizontal(delta, forward(yaw).map(|x| -x));
+        motion[0] = motion[0] * 0.5 + dir[0] * strength;
+        motion[2] = motion[2] * 0.5 + dir[2] * strength;
+        if grounded {
+            motion[1] = (motion[1] * 0.5 + strength).min(0.4);
+        }
+    }
+    motion
+}
+
+fn slither_speed(elapsed: i64) -> f64 {
+    match elapsed {
+        7..=21 => 24.0 / 15.0,
+        22..=66 => 0.43 * 4.0,
+        _ => 0.0,
+    }
+}
+
+fn slither_trail(v: EntityView, body: EntityBody, r: [f64; 5]) -> ([f64; 3], [f64; 3]) {
+    let f = forward(v.yaw);
+    let right = [-f[2], 0.0, f[0]];
+    let lateral = (r[0] - 0.5) * (width(body) * 0.8).max(1.0);
+    let trailing = r[1] * (width(body) * 0.55).max(1.0);
+    let outward = (0.05 + r[2] * 0.10).copysign(lateral);
+    let back = 0.08 + r[3] * 0.08;
+    (
+        [
+            v.position[0] + right[0] * lateral - f[0] * trailing,
+            body.min[1] + 0.08,
+            v.position[2] + right[2] * lateral - f[2] * trailing,
+        ],
+        [
+            right[0] * outward - f[0] * back,
+            0.06 + r[4] * 0.10,
+            right[2] * outward - f[2] * back,
+        ],
+    )
+}
+
+fn slither_particles(world: World<'_>, v: EntityView, body: EntityBody) {
     if let Some(effects) = EFFECTS.get() {
-        effects.particles(
-            world,
-            "minecraft:cloud",
-            v.position,
-            [0.75, 0.1, 0.75],
-            0.08,
-            2,
-        );
+        let dirt = CONTENT.get().and_then(|c| c.state("minecraft:dirt"));
+        for i in 0..6 {
+            let (position, velocity) = slither_trail(
+                v,
+                body,
+                std::array::from_fn(|_| crate::ai::random(1_000_000) as f64 / 1_000_000.0),
+            );
+            if i < 2 {
+                // shortcut: the companion does not register custom dragon dust particles.
+                effects.particles(world, "minecraft:cloud", position, velocity, 1.0, 0);
+            } else if let Some(dirt) = dirt {
+                effects.particles_with_options(
+                    world,
+                    "minecraft:block",
+                    position,
+                    velocity,
+                    1.0,
+                    0,
+                    ParticleOption::Block(dirt),
+                    None,
+                );
+            }
+        }
     }
 }
 
@@ -917,7 +1035,7 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         yaw,
         body_yaw: yaw,
         head_yaw: yaw,
-        motion: if locked {
+        motion: if locked || s.active == Some(RiderAbility::Slither) {
             [0.0, motion[1], 0.0]
         } else {
             motion
@@ -979,6 +1097,9 @@ fn rider_tick(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
     if !mounted
         || wet(world, mob) != (a == RiderAbility::Combat(Attack::Bite))
         || elapsed >= duration
+        || (a == RiderAbility::Slither
+            && (crate::stun::goal(goal_phase::CAN_START, world, mob)
+                || mob.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0))
     {
         s.end(t);
         s.tertiary = None;
@@ -1035,13 +1156,9 @@ fn rider_tick(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
             }
         }
         RiderAbility::Slither => {
-            match elapsed {
-                7..=21 => nudge(mob, v.yaw, 24.0 / 15.0),
-                22..=66 => {
-                    nudge(mob, v.yaw, 0.43 * 4.0);
-                    slither_contact(world, mob, &mut s, t, v);
-                }
-                _ => nudge(mob, v.yaw, 0.0),
+            nudge(mob, v.yaw, slither_speed(elapsed));
+            if (22..67).contains(&elapsed) {
+                slither_contact(world, mob, &mut s, t, v);
             }
             "slither"
         }
@@ -1238,7 +1355,12 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             if let Some(a) = attack.filter(|a| {
                 if matches!(
                     *a,
-                    Attack::Sweep | Attack::Gungnir | Attack::Precise | Attack::Quake
+                    Attack::Sweep
+                        | Attack::Gungnir
+                        | Attack::Precise
+                        | Attack::Quake
+                        | Attack::Slam
+                        | Attack::Swipe
                 ) {
                     sweep_grounded(world, mob, view)
                 } else {
@@ -1412,7 +1534,10 @@ fn hit(world: World<'_>, mob: Entity<'_>, attack: Attack, mut spec: Hit, pull: b
         return;
     };
     let radial = matches!(attack, Attack::Sweep | Attack::Quake);
-    let dir = if matches!(attack, Attack::Bite | Attack::Precise) {
+    let dir = if matches!(
+        attack,
+        Attack::Bite | Attack::Precise | Attack::Slam | Attack::Swipe
+    ) {
         let aim = MOBS
             .get()
             .and_then(|m| m.passengers(mob).first().copied())
@@ -1465,7 +1590,10 @@ fn hit(world: World<'_>, mob: Entity<'_>, attack: Attack, mut spec: Hit, pull: b
         )
     };
     let mut candidates = entities.entities_in(world, min, max, mob.id());
-    if matches!(attack, Attack::Gungnir | Attack::Precise) {
+    if matches!(
+        attack,
+        Attack::Gungnir | Attack::Precise | Attack::Slam | Attack::Swipe
+    ) {
         let mut distances = std::collections::HashMap::new();
         for &id in &candidates {
             let distance = entities
@@ -1486,7 +1614,12 @@ fn hit(world: World<'_>, mob: Entity<'_>, attack: Attack, mut spec: Hit, pull: b
             if !hostile(world, mob, target)
                 || (matches!(
                     attack,
-                    Attack::Sweep | Attack::Quake | Attack::Gungnir | Attack::Precise
+                    Attack::Sweep
+                        | Attack::Quake
+                        | Attack::Gungnir
+                        | Attack::Precise
+                        | Attack::Slam
+                        | Attack::Swipe
                 ) && (target.is_attackable() != Some(true)
                     || MOBS.get().is_some_and(|m| m.allied(mob, target))))
             {
@@ -1899,11 +2032,59 @@ mod tests {
 
     #[test]
     fn attack_sounds_follow_the_entity_for_the_release_lifetime() {
+        assert_eq!(attack_audio(Attack::Slam, 0), Some((1.0, 30)));
+        assert_eq!(attack_audio(Attack::Swipe, 0), Some((1.0, 30)));
         assert_eq!(attack_audio(Attack::Gungnir, 0), Some((1.0, 60)));
         assert_eq!(attack_audio(Attack::Precise, 0), Some((1.0, 120)));
         assert_eq!(attack_audio(Attack::Quake, 0), Some((1.5, 90)));
         assert_eq!(attack_audio(Attack::Quake, 22), Some((1.5, 70)));
         assert_eq!(approach_yaw(175.0, -165.0, 10.0), 185.0);
+    }
+    #[test]
+    fn melee_side_and_cooldown_follow_ability_track() {
+        let mut s = State::default();
+        s.begin(Attack::Sweep, 0, 0.0);
+        s.begin(Attack::Slam, 32, 0.0);
+        assert_eq!(Attack::Slam.clip(s.right, 0), "slam_right");
+        assert!(!s.ready(Attack::Slam, 68));
+        assert!(s.ready(Attack::Slam, 69));
+        s.begin(Attack::Swipe, 69, 0.0);
+        assert_eq!(Attack::Swipe.clip(s.right, 0), "swipe_left");
+        assert!(!s.ready(Attack::Swipe, 96));
+        assert!(s.ready(Attack::Swipe, 97));
+        let mut r = RiderState::default();
+        assert!(r.begin(RiderAbility::Slither, 0));
+        r.end(75);
+        assert!(!r.begin(RiderAbility::Slither, 104));
+        assert!(r.begin(RiderAbility::Slither, 105));
+    }
+
+    #[test]
+    fn slither_phases_and_contact_knockback() {
+        for (tick, speed) in [
+            (0, 0.0),
+            (6, 0.0),
+            (7, 1.6),
+            (21, 1.6),
+            (22, 1.72),
+            (66, 1.72),
+            (67, 0.0),
+            (74, 0.0),
+        ] {
+            assert!((slither_speed(tick) - speed).abs() < 1e-9);
+        }
+        let motion = slither_knockback([0.2, 0.2, 0.4], [3.0, 0.0, 0.0], 0.0, true, 0.0);
+        assert!((motion[0] - 0.45).abs() < 1e-9);
+        assert_eq!(motion[1], 0.4);
+        assert_eq!(motion[2], 0.2);
+        assert_eq!(
+            slither_knockback([0.0; 3], [0.0; 3], 0.0, false, 0.0),
+            [0.0, 0.0, -0.35]
+        );
+        assert_eq!(
+            slither_knockback([0.2; 3], [1.0, 0.0, 0.0], 0.0, true, 1.0),
+            [0.2; 3]
+        );
     }
     #[test]
     fn rider_quake_release_chain_and_cooldown() {
