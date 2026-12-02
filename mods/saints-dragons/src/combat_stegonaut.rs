@@ -21,6 +21,108 @@ pub const FIGHT: u64 = 141;
 pub const AURA: u64 = 142;
 const FOLLOW: f64 = 32.0;
 const CADENCE: i32 = 26;
+const SIT_DATA: &str = "saintsdragons:stegonaut_sit";
+const SIT_TICKS: u8 = 38;
+
+#[derive(Clone, Copy, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+struct SitTransition {
+    progress: u8,
+    remaining: u8,
+    down: bool,
+}
+
+impl SitTransition {
+    fn load(mob: Entity<'_>) -> Self {
+        mob.data(SIT_DATA)
+            .and_then(|data| fastnbt::from_bytes(&data).ok())
+            .unwrap_or_default()
+    }
+
+    fn tick(&mut self, ordered: bool, mounted: bool, sleeping: Option<&str>) {
+        if mounted {
+            *self = Self::default();
+            return;
+        }
+        if let Some(clip) = sleeping {
+            // The sleep component owns its animations while the dragon is asleep.
+            match clip {
+                "sit_down" => self.progress = (self.progress + 1).min(SIT_TICKS),
+                "sit_up" => self.progress = self.progress.saturating_sub(1),
+                _ => self.progress = SIT_TICKS,
+            }
+            self.remaining = 0;
+            return;
+        }
+        self.remaining = self.remaining.saturating_sub(1);
+        if ordered {
+            if (self.progress == 0 || (self.remaining > 0 && !self.down))
+                && !(self.remaining > 0 && self.down)
+            {
+                self.down = true;
+                self.remaining = SIT_TICKS;
+            }
+            self.progress = (self.progress + 1).min(SIT_TICKS);
+        } else if self.progress > 0 {
+            if (self.progress == SIT_TICKS || (self.remaining > 0 && self.down))
+                && !(self.remaining > 0 && !self.down)
+            {
+                self.down = false;
+                self.remaining = SIT_TICKS;
+            }
+            self.progress -= 1;
+        }
+    }
+
+    fn clip(self, ordered: bool) -> Option<&'static str> {
+        if self.remaining > 0 {
+            Some(if self.down { "sit_down" } else { "sit_up" })
+        } else {
+            ordered.then_some("sit")
+        }
+    }
+}
+
+pub(crate) fn sitting_transition(mob: Entity<'_>) -> bool {
+    SitTransition::load(mob).remaining > 0
+}
+
+pub(crate) fn sit_progress_full(mob: Entity<'_>) -> bool {
+    SitTransition::load(mob).progress >= SIT_TICKS
+}
+
+pub(crate) fn sit_tick(mob: Entity<'_>) -> Option<&'static str> {
+    let mut sit = SitTransition::load(mob);
+    let before = sit;
+    let ordered = taming::order_name(mob) == "stay";
+    let mounted = MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty());
+    let sleeping = crate::roost::sleep_clip(mob.id());
+    sit.tick(ordered, mounted, sleeping);
+    if sit != before
+        && let Ok(bytes) = fastnbt::to_bytes(&sit)
+    {
+        mob.set_data(SIT_DATA, &bytes);
+    }
+    sit.clip(ordered)
+}
+
+#[test]
+fn stegonaut_sit_transition_reverses_and_clears_on_mount() {
+    let mut sit = SitTransition::default();
+    for _ in 0..38 {
+        sit.tick(true, false, None);
+        assert_eq!(sit.clip(true), Some("sit_down"));
+    }
+    sit.tick(true, false, None);
+    assert_eq!(sit.clip(true), Some("sit"));
+    sit.tick(false, false, None);
+    assert_eq!(sit.clip(false), Some("sit_up"));
+    sit.tick(true, false, None);
+    assert_eq!(sit.clip(true), Some("sit_down"));
+    sit.tick(false, true, None);
+    assert_eq!(sit.clip(false), None);
+    assert_eq!(sit.progress, 0);
+}
 
 fn female_death_table(kind: &str, female: bool) -> Option<&'static str> {
     (kind == KIND && female).then_some("saintsdragons:entities/stegonaut_female")
@@ -105,7 +207,7 @@ fn enemy(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
 }
 
 fn can_fight(mob: Entity<'_>) -> bool {
-    crate::senses::free(mob)
+    crate::senses::free(mob) && !sitting_transition(mob)
 }
 
 fn follow_range(mob: Entity<'_>) -> f64 {
@@ -776,6 +878,7 @@ pub fn rider_action(
                     && !wet(world, mob)
                     && mob.view().is_some_and(|v| v.on_ground)
                     && crate::roost::sleep_clip(mob.id()).is_none()
+                    && !sitting_transition(mob)
                     && taming::order_name(mob) != "stay" =>
             {
                 s.begin(FLEX);
