@@ -1,5 +1,5 @@
-//! FramedGlassModule full blocks, with the original clear and sixteen dyed models.
-use crate::{BlockSpec, IDENTITY, configure_block};
+//! FramedGlassModule full blocks and panes, with the original clear and sixteen dyed models.
+use crate::{BlockSpec, IDENTITY, configure_block, register_pane};
 use moddedmc_api::{
     RegistrationError, Registry,
     block_physics::BlockPhysics,
@@ -71,6 +71,14 @@ pub(crate) fn register(
             None,
         )?;
         configure_block(content, physics, registry, &id, &spec)?;
+        register_pane(
+            content,
+            physics,
+            registry,
+            &format!("{path}_pane"),
+            &format!("{display_name} Pane"),
+            &spec,
+        )?;
     }
     Ok(())
 }

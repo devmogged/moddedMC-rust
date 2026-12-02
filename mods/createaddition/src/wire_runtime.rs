@@ -326,6 +326,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     api.require_extension(content::WorldExtension::Dimension)?;
     api.require_extension(content::WorldExtension::Signal)?;
     api.require_extension(content::WorldExtension::FaceSturdy)?;
+    api.require_extension(content::WorldExtension::Destroy)?;
     api.require_extension(content::WorldExtension::DescribeState)?;
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::BlockUse)?;
@@ -1327,7 +1328,49 @@ fn redstone(world: World<'_>, p: Pos, s: Spec) -> bool {
                 })
     })
 }
+// A loaded air block cannot provide either the release's connector arm
+// support or relay center support. Do not mistake an unloaded neighbor
+// or a partial support shape for air; exact support geometry is #389.
+fn support_lost(world: World<'_>, p: Pos, spec: Spec) -> bool {
+    if spec.block != 3 && crate::config::get().connector_ignore_face_check {
+        return false;
+    }
+    let support = if spec.block == 3 && !spec.vertical {
+        0
+    } else {
+        spec.face
+    };
+    actual(world, offset(p, support))
+        .and_then(|id| CONTENT.get()?.describe_state(id))
+        .is_some_and(|name| {
+            matches!(
+                name.split('[').next(),
+                Some("minecraft:air" | "minecraft:cave_air" | "minecraft:void_air")
+            )
+        })
+}
 pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
+    // Destruction invokes replacement and disconnect callbacks, so do this
+    // before taking the wire graph lock.
+    for event in events {
+        if event.reason != content::NEIGHBOR_CHANGED {
+            continue;
+        }
+        if let Some(state) = actual(world, event.position)
+            && let Some(spec) = states().get(&state).copied()
+            && support_lost(world, event.position, spec)
+        {
+            // Like the release, unlink while the old block entity is still
+            // addressable. The replacement callback sees no remaining wires.
+            if let Some(wires) = disconnect(world, bp(event.position)) {
+                for wire in wires {
+                    let (id, count) = wire.wire_drop();
+                    drop_item(world, bp(event.position), id, i32::from(count));
+                }
+                world.destroy(event.position, true);
+            }
+        }
+    }
     let loaded = with_runtime(world, |r| {
         if !r.healthy {
             return Vec::new();
@@ -1601,6 +1644,67 @@ pub(crate) fn inspect(world: World<'_>, p: Pos, command: &moddedmc_api::Command<
         ));
     });
     1
+}
+
+pub(crate) fn admin(world: World<'_>, tag: u64, command: &moddedmc_api::Command<'_>) -> i32 {
+    with_runtime(world, |r| {
+        if !r.healthy {
+            command.reply("This dimension has no readable wire graph");
+            return 0;
+        }
+        match tag {
+            4 => {
+                let (nodes, loaded, checked, networks) = r.graph.stats();
+                command.reply(&format!(
+                    "{nodes} wire nodes ({loaded} loaded, {checked} checked against the world), {networks} networks, {} positions waiting for loaded chunks",
+                    r.graph.unresolved().len()
+                ));
+                1
+            }
+            5 => {
+                let count = r.graph.verify_all();
+                command.reply(&format!(
+                    "Checking {count} wire nodes against the world (loaded chunks only)"
+                ));
+                i32::try_from(count).unwrap_or(i32::MAX)
+            }
+            6 => {
+                let positions: std::collections::BTreeSet<_> = r
+                    .graph
+                    .positions()
+                    .chain(r.loaded.keys().copied())
+                    .collect();
+                let mut observations = Vec::new();
+                let mut loaded = BTreeMap::new();
+                for p in positions {
+                    if let Some(ep) = endpoint(world, p) {
+                        loaded.insert(p, ep.spec);
+                        observations.push((p, ep.vertex));
+                    } else if !actual(world, pos(p)).is_some_and(|id| !states().contains_key(&id)) {
+                        command.reply(
+                            "Cannot rebuild the wire graph until all saved nodes are readable",
+                        );
+                        return 0;
+                    }
+                }
+                if !r.graph.rebuild_loaded(observations) {
+                    command.reply(
+                        "Cannot rebuild the wire graph without unresolved nodes or lost buffers",
+                    );
+                    return 0;
+                }
+                r.loaded = loaded;
+                r.pending_relay.clear();
+                if !r.persist_checked(world) {
+                    command.reply("Rebuilt the wire graph, but could not save it");
+                    return 0;
+                }
+                command.reply("Rebuilt the wire graph");
+                1
+            }
+            _ => 0,
+        }
+    })
 }
 
 #[cfg(test)]

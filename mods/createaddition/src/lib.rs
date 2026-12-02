@@ -4,6 +4,7 @@
 mod accumulator;
 mod amulet;
 mod barbed_wire;
+mod cake;
 pub mod capacitor;
 mod charging;
 mod config;

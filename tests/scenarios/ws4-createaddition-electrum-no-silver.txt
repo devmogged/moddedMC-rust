@@ -1,0 +1,41 @@
+# The published nonempty-silver-tag condition must not enable mixing without a provider.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3205.5 101 3200.5
+await-cmd 30 ^Test passed && execute if loaded 3198 99 3198 if loaded 3210 108 3210
+cmd fill 3198 99 3198 3210 99 3210 minecraft:stone
+cmd fill 3198 100 3198 3210 108 3210 minecraft:air
+cmd setblock 3205 100 3202 create:blaze_burner[blaze=smouldering,facing=north]
+cmd setblock 3205 101 3202 create:basin
+cmd setblock 3205 103 3202 create:mechanical_mixer
+cmd setblock 3204 102 3202 create:creative_motor[facing=up]
+cmd setblock 3204 103 3202 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 15 ^create:creative_motor.*3204 102 3202 Speed= && kinetics 3204 102 3202
+cmd kinetics 3204 102 3202 128
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with create:creative_blaze_cake
+wait 1
+bot use 3205 100 3202 north
+await-cmd 10 ^Test passed && execute if block 3205 100 3202 create:blaze_burner[blaze=kindled,facing=north]
+cmd summon minecraft:item 3205.5 102.6 3202.5 {Item:{id:"minecraft:gold_ingot",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 3205.5 102.6 3202.5 {Item:{id:"minecraft:iron_ingot",count:1},PickupDelay:32767s}
+await-cmd 10 block data: .*minecraft:gold_ingot.* && data get block 3205 101 3202 InputItems
+await-cmd 10 block data: .*minecraft:iron_ingot.* && data get block 3205 101 3202 InputItems
+wait 10
+await-cmd 5 Found no elements matching OutputItems && data get block 3205 101 3202 OutputItems.Items[0]
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 10 block data: .*minecraft:gold_ingot.* && data get block 3205 101 3202 InputItems
+await-cmd 10 block data: .*minecraft:iron_ingot.* && data get block 3205 101 3202 InputItems
+wait 5
+await-cmd 5 Found no elements matching OutputItems && data get block 3205 101 3202 OutputItems.Items[0]
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop
