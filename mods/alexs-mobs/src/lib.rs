@@ -10,6 +10,7 @@ mod desert;
 mod dropbear;
 mod eggs;
 mod enderiophage;
+mod enderiophage_rocket;
 mod equipment;
 mod feeder;
 mod food;
@@ -48,6 +49,7 @@ mod pack6f_blocks;
 mod pack6f_extras;
 mod platypus;
 mod raccoon;
+mod seagull;
 mod shoebill;
 mod snow_leopard;
 mod soul_vulture;
@@ -371,6 +373,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     ) {
         return froststalker::goal(phase, key, world, mob);
     }
+    if seagull::owns(key) {
+        return seagull::goal(phase, key, world, mob);
+    }
     if frilled_shark::owns(key) {
         return frilled_shark::goal(phase, key, world, mob);
     }
@@ -627,6 +632,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == bald_eagle::KIND {
         return bald_eagle::spawn_rule(world, check);
     }
+    if check.kind == seagull::KIND {
+        return seagull::spawn_rule(world, check);
+    }
     if check.kind == dropbear::KIND {
         return dropbear::spawn_rule(world, check);
     }
@@ -707,6 +715,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
         Some(enderiophage::KIND) => enderiophage::hurt_allowed(world, mob, damage, amount),
         Some(dropbear::KIND) => dropbear::hurt_allowed(damage),
         Some(bald_eagle::KIND) => bald_eagle::hurt_allowed(damage),
+        Some(seagull::KIND) => seagull::hurt(world, mob, damage, amount),
         Some(void_worm::KIND) => void_worm::hurt_allowed(damage),
         Some(stradpole::KIND) => stradpole::hurt_allowed(damage),
         Some(straddler::KIND) => straddler::hurt_allowed(world, mob, damage),
@@ -816,6 +825,7 @@ impl Mod for AlexsMobs {
         dropbear::require()?;
         enderiophage::require()?;
         bald_eagle::require()?;
+        seagull::require()?;
         frilled_shark::require()?;
         void_worm::require()?;
         pack6f_blocks::require()?;
@@ -908,6 +918,7 @@ impl Mod for AlexsMobs {
         dropbear::register(reg)?;
         enderiophage::register(reg)?;
         bald_eagle::register(reg)?;
+        seagull::register(reg)?;
         frilled_shark::register(reg)?;
         void_worm::register(reg)?;
         eggs::register(reg)?;
@@ -1142,6 +1153,10 @@ mod tests {
             bald_eagle::TACKLE,
             bald_eagle::TEMPT,
             bald_eagle::WANDER,
+            seagull::TEMPT,
+            seagull::WANDER,
+            seagull::ITEMS,
+            seagull::STEAL,
             frilled_shark::WATER,
             frilled_shark::MELEE,
             frilled_shark::BOTTOM,

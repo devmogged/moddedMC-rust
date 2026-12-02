@@ -197,10 +197,16 @@ fn event(event: Event<'_>) -> bool {
     };
     // The host provides one native actor callback per mod; route saved payloads.
     let Ok(mut gust) = serde_json::from_slice::<Gust>(&data) else {
-        if serde_json::from_slice::<serde_json::Value>(&data)
-            .is_ok_and(|v| v.get("board_stack").is_some())
-        {
-            return super::straddleboard::event(event, &data);
+        if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&data) {
+            if v.get("board_stack").is_some() {
+                return super::straddleboard::event(event, &data);
+            }
+            if v.get("worm_shot_owner").is_some() {
+                return super::void_worm::shot_event(event, &data);
+            }
+            if v.get("rocket_lifetime").is_some() {
+                return super::enderiophage_rocket::event(event, &data);
+            }
         }
         if serde_json::from_slice::<serde_json::Value>(&data)
             .is_ok_and(|v| v.get("cachalot_echo_owner").is_some())
