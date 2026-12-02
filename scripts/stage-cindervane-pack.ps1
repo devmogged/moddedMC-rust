@@ -144,6 +144,7 @@ foreach ($name in $species) {
         yaw_offset = 180
         author = 'Leon Saint'
     }
+    if ($name -eq 'nulljaw') { $rig.transition_ticks = 2 }
     if ($name -in @('cindervane','atroxiia','stegonaut')) {
         $rig.mounted_inventory = $true
         $rig.equipment_layers = @()
@@ -208,7 +209,7 @@ foreach ($name in $species) {
         $copies["$assets/animations/$baby.animation.json"] = "$assets/geckolib/animations/$baby.animation.json"
         $copies["$assets/textures/$baby.png"] = "$assets/textures/$baby.png"
         $copies["$assets/textures/${baby}_female.png"] = "$assets/textures/${baby}_female.png"
-        $files["$assets/moddedmc/rigs/baby_${name}_display.json"] = [ordered]@{
+        $babyRig = [ordered]@{
             geometry = "saintsdragons:$baby"
             preview_geometry = "saintsdragons:${baby}_baked"
             animations = "saintsdragons:$baby"
@@ -217,7 +218,9 @@ foreach ($name in $species) {
             clip = "animation.$name.idle"
             yaw_offset = 180
             author = 'Leon Saint'
-        } | ConvertTo-Json -Compress
+        }
+        if ($name -eq 'nulljaw') { $babyRig.transition_ticks = 2 }
+        $files["$assets/moddedmc/rigs/baby_${name}_display.json"] = $babyRig | ConvertTo-Json -Compress
     }
 }
 if ($AllDragons) {
