@@ -30,7 +30,7 @@ fn vocal(kind: &str, death: bool) -> Option<(&'static str, f32, f32)> {
         "saintsdragons:stegonaut" => (
             "saintsdragons:stegonaut_hurt",
             "saintsdragons:stegonaut_die",
-            1.0,
+            1.2,
             1.2,
             1.0,
         ),
@@ -471,6 +471,9 @@ pub(crate) fn atroxiia_flex(world: World<'_>, mob: Entity<'_>) {
 }
 
 pub(crate) fn stegonaut_flex(world: World<'_>, mob: Entity<'_>) {
+    if crate::eggs::is_juvenile(mob) {
+        return;
+    }
     if cfg!(feature = "original-assets") {
         let (volume, pitch) = atroxiia_flex_voice(random_float());
         moving(world, mob, "saintsdragons:stegonaut_flex", volume, pitch);
@@ -857,7 +860,19 @@ mod tests {
     #[test]
     fn stegonaut_vocal_profile_matches_release() {
         let (_, volume, _) = vocal("saintsdragons:stegonaut", false).unwrap();
-        assert!((volume - 1.0).abs() < 1e-6);
+        // HurtAbility supplies the actual playback volume, not the unused vocal entry.
+        assert!((volume - 1.2).abs() < 1e-6);
+        assert_eq!(moving_duration("saintsdragons:stegonaut_hurt"), Some(30));
+        assert_eq!(vocal("saintsdragons:stegonaut", true).unwrap().1, 1.2);
+        assert_eq!(moving_duration("saintsdragons:stegonaut_die"), None);
+        let profile = ambient_profile("stegonaut").unwrap();
+        assert_eq!(profile.voices, [(0.6, 1.1, 0.2); 3]);
+        for (i, ticks) in [54, 83, 60].into_iter().enumerate() {
+            assert_eq!(
+                moving_duration(&format!("saintsdragons:stegonaut_grumble{}", i + 1)),
+                Some(ticks)
+            );
+        }
         assert_eq!(moving_duration("saintsdragons:stegonaut_flex"), Some(140));
         assert_eq!(moving_duration("saintsdragons:stegonaut_bite"), Some(59));
         assert_eq!(
