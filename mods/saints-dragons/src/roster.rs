@@ -1095,6 +1095,7 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             .or_else(|| crate::stun::ignivorus_stunned(mob).then_some("stunned"))
             .or_else(|| crate::cindervane_wild::drinking(mob.id()).then_some("drinking"))
             .or(clip)
+            .or_else(|| crate::combat_ignivorus::sit_clip(mob))
     } else {
         clip
     };

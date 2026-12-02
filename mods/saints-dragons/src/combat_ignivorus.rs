@@ -90,6 +90,7 @@ impl Attack {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 struct State {
+    sit: SitTransition,
     phase_two: bool,
     wild_phase_target: Option<i32>,
     ultimate_used: bool,
@@ -150,6 +151,70 @@ struct State {
     breath_lost_ticks: i32,
     breath_alignment_ticks: i32,
     breath_blocked_ticks: i32,
+}
+#[derive(Default, Serialize, Deserialize, PartialEq, Eq, Clone, Copy)]
+#[serde(default)]
+struct SitTransition {
+    progress: u8,
+    remaining: u8,
+    standing: bool,
+}
+
+impl SitTransition {
+    fn tick(&mut self, ordered: bool, mounted: bool) -> bool {
+        let previous = *self;
+        self.remaining = self.remaining.saturating_sub(1);
+        if ordered {
+            if (self.progress == 0 || self.standing) && (self.remaining == 0 || self.standing) {
+                self.remaining = 38;
+                self.standing = false;
+            }
+            self.progress = (self.progress + 1).min(38);
+        } else if mounted {
+            *self = Self::default();
+        } else if self.progress > 0 {
+            if !self.standing {
+                self.remaining = 38;
+                self.standing = true;
+            }
+            self.progress -= 1;
+        }
+        *self != previous
+    }
+
+    fn clip(self) -> Option<&'static str> {
+        if self.remaining > 0 {
+            Some(if self.standing { "sit_up" } else { "sit_down" })
+        } else if self.progress == 38 {
+            Some("sit")
+        } else {
+            None
+        }
+    }
+}
+
+#[test]
+fn ignivorus_sit_transitions_last_38_ticks_and_mount_cancels() {
+    let mut sit = SitTransition::default();
+    for _ in 0..38 {
+        sit.tick(true, false);
+        assert_eq!(sit.clip(), Some("sit_down"));
+    }
+    sit.tick(true, false);
+    assert_eq!(sit.clip(), Some("sit"));
+    for _ in 0..38 {
+        sit.tick(false, false);
+        assert_eq!(sit.clip(), Some("sit_up"));
+    }
+    sit.tick(false, false);
+    assert_eq!(sit.clip(), None);
+    sit.tick(true, false);
+    sit.tick(false, true);
+    assert_eq!(sit.clip(), None);
+}
+
+pub(crate) fn sit_clip(mob: Entity<'_>) -> Option<&'static str> {
+    State::load(mob).sit.clip()
 }
 #[derive(Serialize, Deserialize)]
 struct BulldozeHit {
@@ -3334,12 +3399,17 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) {
     learning::expire(mob);
     let mut s = State::load(mob);
     let phase_changed = tick_wild_phase(world, mob, &mut s);
-    if tick_rider(world, mob, &mut s) || phase_changed {
-        s.save(mob);
-    }
+    let rider_changed = tick_rider(world, mob, &mut s);
     let mounted = MOBS
         .get()
         .is_some_and(|mobs| !mobs.passengers(mob).is_empty());
+    let sit_changed = s.sit.tick(
+        !mounted && taming::order_name(mob) == "stay" && mob.view().is_some_and(|v| v.on_ground),
+        mounted,
+    );
+    if rider_changed || phase_changed || sit_changed {
+        s.save(mob);
+    }
     if !crate::eggs::is_juvenile(mob)
         && !(mounted && s.bulldoze)
         && terrain_griefing(world)
