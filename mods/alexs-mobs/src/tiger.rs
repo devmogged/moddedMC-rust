@@ -31,11 +31,17 @@ const ATTRIBUTES: &[(&str, f64)] = &[
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(EntitiesExtension::Attackable)?;
+    entities::require()?.require_extension(EntitiesExtension::GlobalLookup)?;
+    entities::require()?.require_extension(EntitiesExtension::CombatEffects)?;
+    entities::require()?.require_extension(EntitiesExtension::WaterContact)?;
     mobs::require()?.require_extension(MobsExtension::OffspringInitialization)?;
     mobs::require_presentation()?;
     mobs::require_loot()?.require_select_default()?;
     effects::require()?.require_custom_effects()?;
     effects::require()?.require_mob_sounds()?;
+    effects::require()?.require_effect_flags()?;
+    effects::require()?.require_game_events()?;
+    effects::require()?.require_entity_sound()?;
     stacks::require()?.require_pickup()?;
     tags::require()?;
     Ok(())
@@ -128,7 +134,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     fx.mob_sounds(
         reg,
         KIND,
-        "alexsmobs:tiger_idle",
+        "",
         "alexsmobs:tiger_hurt",
         "alexsmobs:tiger_hurt",
         "minecraft:entity.cat.step",
@@ -207,6 +213,7 @@ struct State {
     anger: u16,
     food: Option<i32>,
     food_walk: u8,
+    ambient_time: i32,
 }
 impl Default for State {
     fn default() -> Self {
@@ -226,6 +233,7 @@ impl Default for State {
             anger: 0,
             food: None,
             food_walk: 0,
+            ambient_time: 0,
         }
     }
 }
@@ -568,7 +576,7 @@ fn food_goal(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bo
         return false;
     };
     let eligible = |item: Entity<'_>| {
-        item.age().is_some_and(|a| a > 30)
+        item.age().is_some_and(|a| a > 10)
             && st
                 .entity_stack(item)
                 .and_then(|b| super::pack2_items::item(&b))
@@ -607,7 +615,7 @@ fn food_goal(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bo
             } else {
                 s.food_walk -= 1;
             }
-            if dist2(v.position, iv.position) < 9.
+            if dist2(v.position, iv.position) < 3.
                 && let Some(b) = st.entity_stack(item)
                 && let Some(name) = super::pack2_items::item(&b)
             {
@@ -715,8 +723,14 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
 }
 pub fn hurt(world: World<'_>, mob: Entity<'_>) {
     if let (Ok(ai), Ok(e)) = (mob_ai::require(), entities::require())
-        && let Some((id, hit)) = ai.last_hurt_by(mob)
-        && mob.age().is_some_and(|age| age.saturating_sub(hit) <= 1)
+        && let Some(id) = ai.damage_source().map(|(id, _)| id).or_else(|| {
+            ai.last_hurt_by(mob).and_then(|(id, hit)| {
+                mob.age()
+                    .is_some_and(|age| age.saturating_sub(hit) <= 1)
+                    .then_some(id)
+            })
+        })
+        && id >= 0
     {
         e.with_entity(world, id, |t| t.remove_effect(BLESSING));
     }
@@ -749,6 +763,29 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         goals.remove(mob, native::ESCAPE_DANGER, Some(2));
     }
     s.anger = s.anger.saturating_sub(1);
+    // The native carrier's ambient interval is fixed. Use the source's
+    // anger-dependent reset and the vanilla escalating ambient roll here.
+    if (super::random(1000) as i32) < s.ambient_time {
+        s.ambient_time = if s.anger > 0 { -40 } else { -80 };
+        if !s.stealth
+            && let Ok(fx) = effects::require()
+        {
+            fx.play_sound(
+                world,
+                v.position,
+                if s.anger > 0 {
+                    "alexsmobs:tiger_angry"
+                } else {
+                    "alexsmobs:tiger_idle"
+                },
+                7,
+                1.,
+                1.,
+            );
+        }
+    } else {
+        s.ambient_time = s.ambient_time.saturating_add(1);
+    }
     let wet = mob.water_contact().is_some_and(|(w, _, _)| w);
     let interrupted =
         s.target.is_some() || s.food.is_some() || wet || m.is_in_love(mob) == Some(true);
