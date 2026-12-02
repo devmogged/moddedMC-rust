@@ -209,6 +209,7 @@ struct State {
     ready: [u64; 7],
     last_hurt: Option<i32>,
     linger: u16,
+    water_history: WaterHistory,
     left_claw: bool,
     left_tail: bool,
     committed: bool,
@@ -227,6 +228,25 @@ struct State {
     dash: Option<Dash>,
     dash_ready: u64,
     right_dash: bool,
+}
+#[derive(Clone, Copy, Default)]
+struct WaterHistory {
+    swim_ticks: u16,
+    in_water: u16,
+    out_of_water: u16,
+}
+impl WaterHistory {
+    fn tick(&mut self, wet: bool) {
+        if wet {
+            self.swim_ticks = (self.swim_ticks + 1).min(200);
+            self.in_water = (self.in_water + 1).min(1200);
+            self.out_of_water = 0;
+        } else {
+            self.swim_ticks = self.swim_ticks.saturating_sub(1);
+            self.out_of_water = (self.out_of_water + 1).min(1200);
+            self.in_water = 0;
+        }
+    }
 }
 #[derive(Clone, Copy, Default)]
 struct GroundJump {
@@ -369,7 +389,9 @@ pub fn debug_snapshot(mob: Entity<'_>) -> serde_json::Value {
     serde_json::json!({
         "ability":s.active.map(|a| a.clip),"age":s.active.map(|a| now.saturating_sub(a.start)),
         "cooldowns":cooldowns,"decision":s.next.saturating_sub(now),"guard":s.guard.map(|g| format!("{g:?}")),
-        "committed":s.committed
+        "committed":s.committed,
+        "swim_ticks":s.water_history.swim_ticks,"ticks_in_water":s.water_history.in_water,
+        "ticks_out_of_water":s.water_history.out_of_water
     })
 }
 fn clear_shift_shake(world: World<'_>, mob: Entity<'_>, active: Option<Running>) {
@@ -932,7 +954,7 @@ pub fn forget(id: i32) {
         states.remove(&id);
     }
 }
-fn wet(world: World<'_>, mob: Entity<'_>, at: [f64; 3]) -> bool {
+pub(crate) fn wet(world: World<'_>, mob: Entity<'_>, at: [f64; 3]) -> bool {
     mob.water_contact().map_or_else(
         || {
             matches!(
@@ -1536,6 +1558,13 @@ fn tick_phase_linger(world: World<'_>, mob: Entity<'_>) {
 }
 
 pub fn ability_tick(world: World<'_>, mob: Entity<'_>) {
+    if let Some(view) = mob.view() {
+        let in_water = wet(world, mob, view.position);
+        state(mob, |s| s.water_history.tick(in_water));
+        if in_water {
+            mob.set_air_supply(300);
+        }
+    }
     tick_phase_linger(world, mob);
     let s = snapshot(mob);
     let Some(r) = s.active else { return };
@@ -1858,6 +1887,22 @@ fn ridden_targets(
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn water_history_saturates_and_resets_on_contact_changes() {
+        let mut history = super::WaterHistory::default();
+        for _ in 0..1300 {
+            history.tick(true);
+        }
+        assert_eq!((history.swim_ticks, history.in_water, history.out_of_water), (200, 1200, 0));
+        history.tick(false);
+        assert_eq!((history.swim_ticks, history.in_water, history.out_of_water), (199, 0, 1));
+        for _ in 0..1300 {
+            history.tick(false);
+        }
+        assert_eq!((history.swim_ticks, history.in_water, history.out_of_water), (0, 0, 1200));
+        history.tick(true);
+        assert_eq!((history.swim_ticks, history.in_water, history.out_of_water), (1, 1, 0));
+    }
     #[test]
     fn dash_steps_limit_collision_displacement_and_keep_ground_contact() {
         let (count, step) = super::dash_steps(0.9, 1.2, true);
