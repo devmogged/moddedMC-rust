@@ -29,23 +29,28 @@ fn draw_index(kind: WeaponKind, phase: u16) -> Option<u16> {
 }
 
 /// Cue only on a progress boundary, never every tick or on a paused draw.
-pub fn draw(before: &Weapon, after: &Weapon, cooldown: u16) -> Option<String> {
-    if cooldown > 1 {
+pub fn draw(before: &Weapon, after: &Weapon, cooldown: u16, triggering: bool) -> Option<String> {
+    if cooldown > 1 || !triggering {
         return None;
     }
-    let (kind, old, new) = match (before, after) {
+    let (kind, old, new, finished) = match (before, after) {
         (
             Weapon::Catapult {
-                phase: CatapultPhase::Shot | CatapultPhase::Loading,
+                phase: CatapultPhase::Shot,
                 loading_ticks: old,
                 ..
             },
             Weapon::Catapult {
-                phase: CatapultPhase::Loading,
+                phase,
                 loading_ticks: new,
                 ..
             },
-        ) => (WeaponKind::Catapult, *old, *new),
+        ) if matches!(phase, CatapultPhase::Shot | CatapultPhase::Loaded) => (
+            WeaponKind::Catapult,
+            *old,
+            *new,
+            *phase == CatapultPhase::Loaded,
+        ),
         (
             Weapon::Ballista {
                 phase: BallistaPhase::Unloaded,
@@ -57,16 +62,16 @@ pub fn draw(before: &Weapon, after: &Weapon, cooldown: u16) -> Option<String> {
                 loading_ticks: new,
                 ..
             },
-        ) => (WeaponKind::Ballista, *old, *new),
+        ) => (WeaponKind::Ballista, *old, *new, false),
         _ => return None,
     };
-    if new <= old {
+    // The source plays before incrementing the ballista counter. For the
+    // catapult the post-shot counter starts at -1, so our count of eligible
+    // ticks likewise gives the sound phase before incrementing.
+    if (!finished && new <= old) || old % 20 != 0 {
         return None;
     }
-    if old != 0 && old / 20 == new / 20 && cooldown != 1 {
-        return None;
-    }
-    let phase = draw_index(kind, new / 20)?;
+    let phase = draw_index(kind, old / 20)?;
     let weapon = match kind {
         WeaponKind::Catapult => "catapult",
         WeaponKind::Ballista => "ballista",
@@ -99,15 +104,49 @@ mod tests {
             loading_ticks,
         };
         assert_eq!(
-            draw(&ballista(0), &ballista(1), 0).as_deref(),
+            draw(&ballista(0), &ballista(1), 0, true).as_deref(),
             Some("siegeweapons:ballista_draw_0")
         );
         assert_eq!(
-            draw(&ballista(19), &ballista(20), 0).as_deref(),
+            draw(&ballista(20), &ballista(21), 0, true).as_deref(),
             Some("siegeweapons:ballista_draw_1")
         );
-        assert!(draw(&ballista(20), &ballista(21), 0).is_none());
-        assert!(draw(&ballista(20), &ballista(20), 0).is_none());
-        assert!(draw(&ballista(19), &ballista(20), 2).is_none());
+        assert!(draw(&ballista(19), &ballista(20), 0, true).is_none());
+        assert!(draw(&ballista(20), &ballista(20), 0, false).is_none());
+        assert!(draw(&ballista(20), &ballista(21), 2, true).is_none());
+    }
+
+    #[test]
+    fn catapult_cues_count_only_eligible_draw_ticks_and_repeat_grouped_samples() {
+        use crate::physics::{Ammunition, Machine};
+        let operator = [1; 16];
+        let mut machine = Machine::new(WeaponKind::Catapult, operator, 0.0).unwrap();
+        assert!(machine.load_ammunition(Ammunition::Cobble));
+        machine.tick(true, [0.0; 3], operator);
+        assert_eq!(machine.tick(true, [0.0; 3], operator).len(), 1);
+        let mut cues = Vec::new();
+        for tick in 1..=261 {
+            let before = machine.weapon.clone();
+            let cooldown = machine.cooldown;
+            machine.tick(true, [0.0; 3], operator);
+            if let Some(cue) = draw(&before, &machine.weapon, cooldown, machine.triggering) {
+                cues.push((tick, cue));
+            }
+            if machine.ready_for_ammunition() {
+                break;
+            }
+        }
+        assert!(machine.ready_for_ammunition());
+        assert_eq!(
+            cues,
+            [0, 1, 2, 3, 4, 4, 4, 5, 5, 5, 6, 7]
+                .into_iter()
+                .enumerate()
+                .map(|(phase, sample)| (
+                    30 + phase * 20,
+                    format!("siegeweapons:catapult_draw_{sample}")
+                ))
+                .collect::<Vec<_>>()
+        );
     }
 }
