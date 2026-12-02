@@ -300,8 +300,12 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   the price, change the quantity, swap currency and check the quantity persists.
   A second player must not be able to change the price. Check the shopping
   list with an empty hand and restart. The managed dialog is an interim
-  interaction; the released price-tag model and value board and real-client
-  rendering checks are pending. Use the shopping list on its stock ticker:
+  interaction. The top/side price-tag models and currency item now project
+  from the released poses. Verify all four facings, adjacent cloth and solid
+  support occlusion, currency orientation and size, and removal. The bot
+  scenario verifies top/side switching, currency replacement and restart
+  cleanup; the value board and actual appearance still need client checks.
+  Use the shopping list on its stock ticker:
   insufficient payment must leave the list and goods intact; successful
   checkout must consume only exact matching currency, issue the addressed
   package, and consume the list. Restart, then collect the payment from the
