@@ -277,6 +277,21 @@ pub struct WorldV1 {
     pub command_dimension: unsafe extern "C" fn(source: *const c_void) -> Str,
 }
 
+pub const LOADED_WORLDS: &str = "moddedmc:loaded_worlds";
+
+/// The world is borrowed only until the visitor returns. The visitor must not unwind.
+pub type LoadedWorldVisit = unsafe extern "C" fn(ctx: *mut c_void, world: WorldRef);
+
+#[repr(C)]
+pub struct LoadedWorldsV1 {
+    pub size: usize,
+    /// Visit a uniquely matched loaded world by its canonical namespaced ID.
+    /// Calls the visitor once inline on success and returns true. Returns false without
+    /// calling it for invalid IDs or unavailable worlds. The lookup never loads chunks.
+    pub with_world:
+        unsafe extern "C" fn(dimension: Str, ctx: *mut c_void, visit: LoadedWorldVisit) -> bool,
+}
+
 /// Called exactly once for every accepted request. May run before the submit call returns.
 pub type ChunkCompletion = unsafe extern "C" fn(ctx: *mut c_void, generated: bool);
 pub type ChunkRequest = unsafe extern "C" fn(
@@ -550,6 +565,10 @@ mod layout {
             size_of::<ItemStacksV1Portable>() + size_of::<usize>()
         );
         assert_eq!(
+            offset_of!(ItemStacksV1Match, registry_id),
+            offset_of!(ItemStacksV1Match, in_tag) + size_of::<usize>()
+        );
+        assert_eq!(
             offset_of!(MobStorageV1Transfer, transfer),
             size_of::<MobStorageV1>()
         );
@@ -631,6 +650,7 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_pre_use_on_block), 208);
         assert_eq!(offset_of!(InteractionV1, on_player_destroyed), 216);
         assert_eq!(offset_of!(InteractionV1, on_use_actor), 224);
+        assert_eq!(offset_of!(InteractionV1, on_player_block_permission), 232);
         assert_eq!(size_of::<NativeEntitiesV1>(), 40);
         assert_eq!(size_of::<NativeEntitiesV1Visual>(), 56);
         assert_eq!(offset_of!(NativeEntitiesV1Seats, configure_seats), 56);
@@ -1890,7 +1910,22 @@ pub struct InteractionV1 {
     pub on_player_destroyed: unsafe extern "C" fn(reg: Reg, callback: PlayerWillDestroyFn) -> i32,
     /// Right-click on this mod's registered native actor, before its legacy Used event.
     pub on_use_actor: unsafe extern "C" fn(reg: Reg, callback: UseMobFn) -> i32,
+    /// Before a player places or destroys one of this mod's native blocks.
+    pub on_player_block_permission:
+        unsafe extern "C" fn(reg: Reg, callback: PlayerBlockPermissionFn) -> i32,
 }
+
+/// Return false to veto the action. State is the intended placement or existing destruction
+/// state; the world and player are borrowed for this synchronous, read-only decision.
+pub type PlayerBlockPermissionFn = unsafe extern "C" fn(
+    world: WorldRef,
+    player: EntityRef,
+    position: Pos,
+    state: u32,
+    placing: bool,
+    creative: bool,
+    sneaking: bool,
+) -> bool;
 
 /// The item identifier and saved stack NBT are borrowed for the callback.
 pub type BrewedPotionFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, Str);
@@ -2440,6 +2475,8 @@ pub struct ItemStacksV1Match {
     pub match_components: unsafe extern "C" fn(Str, Str, bool, bool) -> i32,
     /// Current item tag membership; -1 for an invalid stack.
     pub in_tag: unsafe extern "C" fn(Str, Str) -> i32,
+    /// Live numeric registry ID of a canonical namespaced item identifier; -1 if unknown.
+    pub registry_id: unsafe extern "C" fn(Str) -> i32,
 }
 
 #[repr(C)]

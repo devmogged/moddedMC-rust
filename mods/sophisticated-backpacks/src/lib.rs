@@ -5173,6 +5173,9 @@ impl Mod for Backpacks {
         interaction::require()?.require_extension(InteractionExtension::PreBlockUse)?;
         content::require()?.require_extension(content::WorldExtension::ContentEntityTransaction)?;
         content::require()?.require_extension(content::WorldExtension::Dimension)?;
+        content::require()?.require_extension(content::WorldExtension::DescribeState)?;
+        content::require()?.require_extension(content::WorldExtension::BlockEntities)?;
+        moddedmc_api::fluid_world::require_tick_control()?;
         moddedmc_api::commands::require()?;
         moddedmc_api::resources::require()?;
         moddedmc_api::container_loot::require()?.require_tables()?;
@@ -5188,6 +5191,7 @@ impl Mod for Backpacks {
         entities.require_extension(EntitiesExtension::Data)?;
         entities.require_extension(EntitiesExtension::WaterContact)?;
         entities.require_extension(EntitiesExtension::Players)?;
+        entities.require_extension(EntitiesExtension::MayBuild)?;
         let mobs = mobs::require()?;
         let effects = effects::require()?;
         effects.require_entity_audio()?;

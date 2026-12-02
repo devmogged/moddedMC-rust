@@ -431,20 +431,46 @@ pub(crate) fn enqueue(
         }
         Kind::Collect
     };
+    queue(ctx.world, ctx.position, player, before, frequency, kind)?;
+    Some(BlockUseResult::Success)
+}
+
+/// A keeper click buys a held shopping list, but never collects the register.
+pub(crate) fn enqueue_keeper(
+    world: World<'_>,
+    pos: Pos,
+    player: Entity<'_>,
+    before: &EntitySnapshot,
+    frequency: Frequency,
+    held: Value,
+) -> Option<()> {
+    let kind = Kind::Checkout {
+        slot: player.player_selected_slot().filter(|s| *s < 9)?,
+        held,
+    };
+    queue(world, pos, player, before, frequency, kind)
+}
+
+fn queue(
+    world: World<'_>,
+    pos: Pos,
+    player: Entity<'_>,
+    before: &EntitySnapshot,
+    frequency: Frequency,
+    kind: Kind,
+) -> Option<()> {
     let now = moddedmc_api::tick_count();
     let mut actions = ACTIONS.lock().unwrap_or_else(PoisonError::into_inner);
     actions.retain(|_, a| a.expires > now);
-    actions
-        .entry((ctx.world.id(), player.id()))
-        .or_insert(Action {
-            pos: ctx.position,
-            incarnation: before.incarnation,
-            frequency,
-            owner: network::player_uuid(player)?,
-            expires: now.saturating_add(40),
-            kind,
-        });
-    Some(BlockUseResult::Success)
+    actions.entry((world.id(), player.id())).or_insert(Action {
+        pos,
+        incarnation: before.incarnation,
+        frequency,
+        owner: network::player_uuid(player)?,
+        expires: now.saturating_add(40),
+        kind,
+    });
+    Some(())
 }
 
 pub(crate) fn tick(world: World<'_>) {

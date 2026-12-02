@@ -23,6 +23,8 @@ mod flutter;
 mod food;
 mod frilled_shark;
 mod froststalker;
+mod gelada_monkey;
+mod giant_squid;
 mod grizzly;
 mod gust;
 mod guster;
@@ -68,6 +70,7 @@ mod straddler;
 mod straddlite;
 mod stradpole;
 mod tasmanian_devil;
+mod terrapin;
 mod tiger;
 mod toucan;
 mod tusklin;
@@ -372,6 +375,9 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if gelada_monkey::owns(key) {
+        return gelada_monkey::goal(phase, key, world, mob);
+    }
     if anteater::owns(key) {
         return anteater::goal(phase, key, world, mob);
     }
@@ -411,6 +417,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if toucan::owns(key) {
         return toucan::goal(phase, key, world, mob);
+    }
+    if giant_squid::owns(key) {
+        return giant_squid::goal(phase, key, world, mob);
     }
     if frilled_shark::owns(key) {
         return frilled_shark::goal(phase, key, world, mob);
@@ -453,6 +462,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if alligator_snapping_turtle::owns(key) {
         return alligator_snapping_turtle::goal(phase, key, world, mob);
+    }
+    if terrapin::owns(key) {
+        return terrapin::goal(phase, key, world, mob);
     }
     if spectre::owns(key) {
         return spectre::goal(phase, key, world, mob);
@@ -680,6 +692,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if !config::spawn_allowed(check.kind) {
         return false;
     }
+    if check.kind == giant_squid::KIND {
+        return giant_squid::spawn_rule(world, check);
+    }
     if check.kind == anteater::KIND {
         return anteater::spawn_rule(world, check);
     }
@@ -721,6 +736,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     }
     if check.kind == platypus::KIND {
         return platypus::spawn_rule(world, check);
+    }
+    if check.kind == terrapin::KIND {
+        return terrapin::spawn_rule(world, check);
     }
     if check.kind == cachalot_whale::KIND {
         return cachalot_whale::spawn_rule(world, check);
@@ -785,6 +803,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
     match kind {
         Some(anteater::KIND) => anteater::hurt_allowed(world),
         Some(cachalot_whale::KIND) => cachalot_whale::hurt_allowed(damage),
+        Some(giant_squid::KIND) => damage != "minecraft:in_wall",
         Some(enderiophage::KIND) => enderiophage::hurt_allowed(world, mob, damage, amount),
         Some(dropbear::KIND) => dropbear::hurt_allowed(damage),
         Some(bald_eagle::KIND) => bald_eagle::hurt_allowed(damage),
@@ -899,6 +918,7 @@ impl Mod for AlexsMobs {
         straddler::require()?;
         stradpole::require()?;
         platypus::require()?;
+        terrapin::require()?;
         cachalot_whale::require()?;
         tasmanian_devil::require()?;
         straddlite::require()?;
@@ -912,10 +932,12 @@ impl Mod for AlexsMobs {
         toucan::require()?;
         anteater::require()?;
         cosmaw::require()?;
+        gelada_monkey::require()?;
         cosmic_cod::require()?;
         flutter::require()?;
         maned_wolf::require()?;
         frilled_shark::require()?;
+        giant_squid::require()?;
         comb_jelly::require()?;
         void_worm::require()?;
         pack6f_blocks::require()?;
@@ -1003,6 +1025,7 @@ impl Mod for AlexsMobs {
         straddler::register(reg)?;
         stradpole::register(reg)?;
         platypus::register(reg)?;
+        terrapin::register(reg)?;
         cachalot_whale::register(reg)?;
         tasmanian_devil::register(reg)?;
         straddlite::register(reg)?;
@@ -1016,10 +1039,12 @@ impl Mod for AlexsMobs {
         toucan::register(reg)?;
         anteater::register(reg)?;
         cosmaw::register(reg)?;
+        gelada_monkey::register(reg)?;
         cosmic_cod::register(reg)?;
         flutter::register(reg)?;
         maned_wolf::register(reg)?;
         frilled_shark::register(reg)?;
+        giant_squid::register(reg)?;
         comb_jelly::register(reg)?;
         void_worm::register(reg)?;
         eggs::register(reg)?;
@@ -1234,6 +1259,10 @@ mod tests {
             alligator_snapping_turtle::WATER,
             alligator_snapping_turtle::WANDER,
             alligator_snapping_turtle::LOOK,
+            terrapin::WATER,
+            terrapin::TEMPT,
+            terrapin::WANDER,
+            terrapin::MATE,
             guster::MELEE,
             guster::WANDER,
             warped_mosco::MELEE,
@@ -1287,6 +1316,10 @@ mod tests {
             cosmaw::TEMPT,
             cosmaw::WANDER,
             cosmaw::ITEMS,
+            gelada_monkey::MELEE,
+            gelada_monkey::CLEAR,
+            gelada_monkey::GROOM,
+            gelada_monkey::PANIC,
             cosmic_cod::IDLE,
             cosmic_cod::FOLLOW,
             flutter::ATTACK,
@@ -1301,6 +1334,10 @@ mod tests {
             frilled_shark::MELEE,
             frilled_shark::BOTTOM,
             frilled_shark::SWIM,
+            giant_squid::WATER,
+            giant_squid::AVOID,
+            giant_squid::MELEE,
+            giant_squid::DEEP,
             void_worm::ATTACK,
             void_worm::IDLE,
             void_worm::TARGET,

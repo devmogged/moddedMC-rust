@@ -390,8 +390,7 @@ pub(crate) fn motion(
     if input.grounded
         && session.airborne
         && now >= session.takeoff_until
-        && !(kind == crate::CINDERVANE && input.wet)
-        && !(kind == "saintsdragons:raevyx" && input.wet)
+        && !(matches!(kind, crate::CINDERVANE | "saintsdragons:ignivorus" | "saintsdragons:raevyx") && input.wet)
     {
         session.airborne = false;
         session.last_landing = Some(now);
@@ -417,6 +416,15 @@ pub(crate) fn motion(
         });
     }
     if kind == "saintsdragons:ignivorus" && input.wet {
+        let mut input = input;
+        if !session.airborne {
+            input.strafe = input.raw_strafe * 0.5;
+            input.forward =
+                input.raw_forward * 0.9 * if input.raw_forward < 0.0 { 0.5 } else { 1.0 };
+        }
+        // Water contact consumes the landing blend without firing the ground touchdown.
+        session.landing_blend_until = 0;
+        session.airborne_ticks = 0;
         let preserving =
             session.airborne && (now < session.takeoff_until || (input.up && !input.submerged));
         if !preserving {
@@ -902,6 +910,76 @@ mod tests {
         assert_eq!(visual_clip(id, 4), Some("takeoff"));
         forget(id);
     }
+    #[test]
+    fn ignivorus_water_touchdown_never_locks_rider_controls() {
+        let kind = "saintsdragons:ignivorus";
+        let id = -8242;
+        let input = |grounded, wet, down| Input {
+            strafe: 0.0,
+            forward: 0.0,
+            yaw: 0.0,
+            pitch: 0.0,
+            sprint: false,
+            up: false,
+            down,
+            grounded,
+            launch_clear: false,
+            near_terrain: true,
+            terrain_altitude: 1.0,
+            raw_forward: 0.0,
+            raw_strafe: 0.0,
+            wet,
+            submerged: wet,
+            key_pitch: false,
+            flight_speed: None,
+        };
+        for tick in 1..=2 {
+            motion(
+                kind,
+                id,
+                1,
+                tick,
+                [0.0, -0.2, 0.0],
+                input(false, false, true),
+            );
+        }
+        assert_eq!(visual_clip(id, 2), Some("landing"));
+        let swim = motion(kind, id, 1, 3, [0.0; 3], input(true, true, true)).unwrap();
+        assert!((swim[1] + 0.12).abs() < 1e-9);
+        assert!(!landing_locked(id, 3));
+        assert!(!airborne(id, 3));
+        assert_eq!(visual_clip(id, 3), None);
+        forget(id);
+    }
+
+    #[test]
+    fn ignivorus_swimming_uses_ground_scaled_rider_input() {
+        let id = -8243;
+        let input = Input {
+            strafe: 0.4,
+            forward: -0.5,
+            yaw: 0.0,
+            pitch: 0.0,
+            sprint: false,
+            up: false,
+            down: false,
+            grounded: false,
+            launch_clear: false,
+            near_terrain: false,
+            terrain_altitude: f64::INFINITY,
+            raw_forward: -1.0,
+            raw_strafe: 1.0,
+            wet: true,
+            submerged: true,
+            key_pitch: false,
+            flight_speed: None,
+        };
+        let swim = motion("saintsdragons:ignivorus", id, 1, 1, [0.0; 3], input).unwrap();
+        assert!((swim[0] - 0.5 * 0.4 * 0.6 * 0.15 * 0.88).abs() < 1e-9);
+        assert!((swim[2] + 0.45 * 0.4 * 0.6 * 0.15 * 0.88).abs() < 1e-9);
+        forget(id);
+    }
+
     #[test]
     fn roll_accumulates_smooths_and_aligns_near_landing() {
         let mut r = Roll::default();

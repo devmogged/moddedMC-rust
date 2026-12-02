@@ -316,6 +316,8 @@ pub enum InteractionExtension {
     PlayerDestroyed,
     /// `Interaction::on_use_actor`.
     ActorUse,
+    /// `Interaction::on_player_block_permission`.
+    PlayerBlockPermission,
 }
 
 /// Vanilla Item.use, with the held stack and the look reported by this action.
@@ -361,6 +363,60 @@ impl UseItem<'_> {
 /// Called after a player successfully places a block owned by this mod.
 pub type PlayerPlaced = fn(World<'_>, Entity<'_>, Pos, u32);
 static PLAYER_PLACED: OnceLock<PlayerPlaced> = OnceLock::new();
+
+/// The player action being authorized before any block or inventory mutation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlayerBlockAction {
+    Place,
+    Destroy,
+}
+
+/// A live, read-only permission decision for one of the mod's native blocks.
+pub struct PlayerBlockPermission<'a> {
+    pub world: World<'a>,
+    pub player: Entity<'a>,
+    pub position: Pos,
+    pub state: u32,
+    pub action: PlayerBlockAction,
+    pub creative: bool,
+    pub sneaking: bool,
+}
+
+pub type PlayerBlockPermissionCallback = fn(&PlayerBlockPermission<'_>) -> bool;
+static PLAYER_BLOCK_PERMISSION: OnceLock<PlayerBlockPermissionCallback> = OnceLock::new();
+
+unsafe extern "C" fn player_block_permission(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    position: Pos,
+    state: u32,
+    placing: bool,
+    creative: bool,
+    sneaking: bool,
+) -> bool {
+    guard("player block permission", false, || {
+        let (Some(callback), Some(world), Some(player)) = (
+            PLAYER_BLOCK_PERMISSION.get(),
+            World::borrowed(world),
+            Entity::borrowed(player),
+        ) else {
+            return false;
+        };
+        callback(&PlayerBlockPermission {
+            world,
+            player,
+            position,
+            state,
+            action: if placing {
+                PlayerBlockAction::Place
+            } else {
+                PlayerBlockAction::Destroy
+            },
+            creative,
+            sneaking,
+        })
+    })
+}
 
 /// Observe a player taking a brewing stand bottle, with its item id and saved stack NBT.
 pub type BrewedPotion = fn(World<'_>, Entity<'_>, &str, &[u8]);
@@ -1034,6 +1090,10 @@ impl Interaction {
                 std::mem::offset_of!(abi::InteractionV1, on_use_actor),
                 "moddedmc:interaction.actor_use",
             ),
+            InteractionExtension::PlayerBlockPermission => (
+                std::mem::offset_of!(abi::InteractionV1, on_player_block_permission),
+                "moddedmc:interaction.player_block_permission",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -1076,6 +1136,28 @@ impl Interaction {
         // SAFETY: the extension was required; registration is live and the trampoline static.
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).on_player_will_destroy).read())(reg.reg, player_will_destroy)
+        })
+    }
+
+    /// Authorize placement or destruction of this mod's native blocks. Return false to deny
+    /// without changing the world, drops or held stack. Inspect the live world but do not
+    /// mutate it or the player in this callback. A panic denies the action.
+    pub fn on_player_block_permission(
+        self,
+        reg: &mut Registry<'_>,
+        callback: PlayerBlockPermissionCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::PlayerBlockPermission)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        if PLAYER_BLOCK_PERMISSION.set(callback).is_err() {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: the extension was required; registration is live and the trampoline static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_player_block_permission).read())(
+                reg.reg,
+                player_block_permission,
+            )
         })
     }
 
@@ -1551,5 +1633,22 @@ mod tests {
             Err(RegistrationError::InvalidDefinition)
         );
         assert!(USE_ACTOR.get().is_none());
+    }
+
+    #[test]
+    fn previous_interaction_table_rejects_block_permission_registration() {
+        let interaction = Interaction(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::InteractionV1, on_player_block_permission),
+        });
+        let mut reg = Registry {
+            reg: std::ptr::null_mut(),
+            _call: PhantomData,
+        };
+        assert_eq!(
+            interaction.on_player_block_permission(&mut reg, |_| true),
+            Err(RegistrationError::InvalidDefinition)
+        );
+        assert!(PLAYER_BLOCK_PERMISSION.get().is_none());
     }
 }
