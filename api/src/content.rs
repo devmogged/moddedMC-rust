@@ -858,6 +858,14 @@ pub(crate) unsafe extern "C" fn bytes(ctx: *mut c_void, _key: u64, value: abi::S
 }
 
 impl World<'_> {
+    /// Dispatch a vanilla game event, optionally attributed to a loaded entity in this world.
+    /// Require `effects::require()?.require_game_events()` at startup when needed.
+    /// False means the host lacks support or rejected the input.
+    pub fn emit_game_event(self, event_id: &str, pos: [f64; 3], source: Option<i32>) -> bool {
+        crate::effects::require()
+            .is_ok_and(|effects| effects.emit_game_event(self, event_id, pos, source))
+    }
+
     pub(crate) const fn raw(&self) -> abi::WorldRef {
         self.raw
     }
