@@ -177,6 +177,8 @@ fn full_state(content: content::Content, id: u32) -> Option<Feeder> {
 }
 
 fn track_feeders(world: World<'_>, _: u64, events: &[ContentEvent]) {
+    super::pack3_capuchin_combat::tick_flights(world);
+    super::pack3_peel::check_support(world, events);
     let (Some(dimension), Ok(content)) = (world.dimension_id(), content::require()) else {
         return;
     };
@@ -577,8 +579,11 @@ pub fn goal(key: u64, phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     result
 }
 
-fn place(placement: Placement<'_>) -> Option<u32> {
+pub(crate) fn place(placement: Placement<'_>) -> Option<u32> {
     let content = content::require().ok()?;
+    if content.state(super::pack3_peel::ID) == Some(placement.state) {
+        return super::pack3_peel::place(placement);
+    }
     let waterlogged = placement.world.fluid_id(placement.position)?.as_str() == "minecraft:water";
     let prefer_hanging = placement.pitch < 0.;
     // shortcut: full-face support approximates vanilla center support; the

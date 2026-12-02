@@ -12,9 +12,52 @@ const CARRIER: &str = "minecraft:iron_boots";
 const MARACA: &str = "alexsmobs:maraca";
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    moddedmc_api::equipment::require()?;
     interaction::require()?.require_extension(InteractionExtension::ImmediateItemUse)?;
     effects::require()?;
     Ok(())
+}
+
+const FLOAT_ROLLS: u64 = 1 << 24;
+
+fn emu_dodge(projectile: bool, roll: u64, chance: f64) -> bool {
+    projectile && (roll as f64 / FLOAT_ROLLS as f64) < chance
+}
+
+pub fn worn_hurt(
+    _: moddedmc_api::content::World<'_>,
+    item: &str,
+    _: moddedmc_api::entities::Entity<'_>,
+    armor: [&str; 4],
+    damage: &str,
+    amount: f32,
+    _: f32,
+) -> f32 {
+    if item == "alexsmobs:emu_leggings"
+        && armor[2] == item
+        && emu_dodge(
+            moddedmc_api::tags::require()
+                .is_ok_and(|tags| tags.contains("damage_type", "minecraft:is_projectile", damage)),
+            super::random(FLOAT_ROLLS),
+            super::config::emu_pants_dodge_chance(),
+        )
+    {
+        -1.
+    } else {
+        amount
+    }
+}
+
+#[test]
+fn emu_leggings_dodge_only_projectiles_at_release_default() {
+    let first_miss = (0.45 * FLOAT_ROLLS as f64).ceil() as u64;
+    assert!(emu_dodge(true, first_miss - 1, 0.45));
+    assert!(!emu_dodge(true, first_miss, 0.45));
+    assert!(!emu_dodge(false, 0, 1.));
+    assert!(!emu_dodge(true, 0, 0.));
+    assert!(emu_dodge(true, FLOAT_ROLLS - 1, 1.));
+    assert!(emu_dodge(true, FLOAT_ROLLS / 8 - 1, 0.125));
+    assert!(!emu_dodge(true, FLOAT_ROLLS / 8, 0.125));
 }
 
 fn compound(entries: impl IntoIterator<Item = (&'static str, Value)>) -> Value {

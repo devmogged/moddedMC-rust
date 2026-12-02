@@ -14,6 +14,16 @@ mod mimic_octopus;
 mod pack2;
 mod pack2_items;
 mod pack3;
+mod pack3_capuchin;
+mod pack3_capuchin_combat;
+mod pack3_caravan;
+mod pack3_defense;
+mod pack3_elephant;
+mod pack3_emu;
+mod pack3_forage;
+mod pack3_looker;
+mod pack3_peel;
+mod pack3_pouch;
 mod pack5;
 mod pack6_food;
 mod pack6_ingredients;
@@ -169,6 +179,10 @@ fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
         pack6a::sunbird_hurt(world);
         return;
     }
+    if kind == pack3_emu::KIND {
+        pack3_emu::hurt(world, mob);
+        return;
+    }
     if kind != GAZELLE {
         return;
     }
@@ -284,7 +298,37 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
-    if matches!(key, pack3::EAT | pack3::PICK_UP_FOOD) {
+    if matches!(key, pack3_defense::DEFEND | pack3_defense::ASSIST) {
+        return pack3_defense::goal(phase, key, world, mob);
+    }
+    if key == pack3_capuchin_combat::MELEE {
+        return pack3_capuchin_combat::goal(phase, world, mob);
+    }
+    if key == pack3_capuchin::FOLLOW {
+        return pack3_capuchin::follow(phase, world, mob);
+    }
+    if key == pack3_emu::MELEE {
+        return pack3_emu::goal(phase, world, mob);
+    }
+    if key == pack3_forage::FORAGE {
+        return pack3_forage::goal(phase, world, mob);
+    }
+    if key == pack3_caravan::FOLLOW {
+        return pack3_caravan::goal(phase, world, mob);
+    }
+    if key == pack3_looker::CHARGE {
+        return pack3_looker::goal(phase, world, mob);
+    }
+    if matches!(
+        key,
+        pack3::EAT
+            | pack3::PICK_UP_FOOD
+            | pack3::GORILLA_MELEE
+            | pack3::ELEPHANT_MELEE
+            | pack3::KANGAROO_MELEE
+            | pack3::RIDE_PARENT
+            | pack3::KANGAROO_FOLLOW
+    ) {
         return pack3::goal(phase, key, world, mob);
     }
     if matches!(key, feeder::SIP | feeder::COOLDOWNS | feeder::POLLINATE) {
@@ -488,6 +532,10 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
     let kind = mobs::require().ok().and_then(|m| m.kind(mob));
     match kind {
         Some(desert::ROADRUNNER) => !desert::roadrunner_immune(damage),
+        Some("alexsmobs:gorilla") => {
+            pack3::gorilla_hurt(world, mob, amount);
+            true
+        }
         Some(jerboa::JERBOA | pack6a::ENDERGRADE) => damage != "minecraft:fall",
         Some(pack6a::LOBSTER) => damage != "minecraft:dry_out",
         Some(pack6a::SUNBIRD) => !matches!(
@@ -659,6 +707,7 @@ impl Mod for AlexsMobs {
             pack2::CROW,
             "alexsmobs:cockroach",
             pack6a::SUNBIRD,
+            pack3_emu::KIND,
         ] {
             entities::require()
                 .map_err(missing)?
@@ -794,6 +843,19 @@ mod tests {
             feeder::COOLDOWNS,
             pack3::EAT,
             pack3::PICK_UP_FOOD,
+            pack3::GORILLA_MELEE,
+            pack3::ELEPHANT_MELEE,
+            pack3::KANGAROO_MELEE,
+            pack3::RIDE_PARENT,
+            pack3::KANGAROO_FOLLOW,
+            pack3_emu::MELEE,
+            pack3_forage::FORAGE,
+            pack3_caravan::FOLLOW,
+            pack3_looker::CHARGE,
+            pack3_capuchin::FOLLOW,
+            pack3_capuchin_combat::MELEE,
+            pack3_defense::DEFEND,
+            pack3_defense::ASSIST,
             pack6a::SUNBIRD_TICK,
             pack6a::ENDERGRADE_TICK,
             pack6a_combat::TARGET,
