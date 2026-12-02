@@ -41,6 +41,7 @@ mod shoebill;
 mod snow_leopard;
 mod soul_vulture;
 mod spectre;
+mod straddleboard;
 mod straddler;
 mod warped_mosco;
 use moddedmc_api::{
@@ -706,6 +707,7 @@ impl Mod for AlexsMobs {
         mantis_shrimp::require()?;
         guster::require()?;
         gust::require()?;
+        straddleboard::require()?;
         warped_mosco::require()?;
         straddler::require()?;
         mungus::require()?;
@@ -784,6 +786,7 @@ impl Mod for AlexsMobs {
         mantis_shrimp::register(reg)?;
         guster::register(reg)?;
         gust::register(reg)?;
+        straddleboard::register(reg)?;
         warped_mosco::register(reg)?;
         straddler::register(reg)?;
         mungus::register(reg)?;

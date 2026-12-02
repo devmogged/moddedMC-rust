@@ -1,4 +1,5 @@
 //! Independent implementation of the observable backpack item behavior.
+mod alchemy;
 mod battery;
 pub mod dye;
 mod everlasting;
@@ -4319,6 +4320,7 @@ fn carried_upgrades(world: World<'_>, host: &Host, cooking: bool, now: u64) {
             }
             xp::tick(world, entity, id, tier);
             feeding::tick(world, entity, id, tier, now);
+            alchemy::tick(world, entity, id, tier, now);
             pump::tick(world, entity, id, tier, now);
             tick_closed_containers(world, host, entity, id, tier, now);
             let xp = if cooking {
@@ -4437,9 +4439,11 @@ fn tick(world: World<'_>, now: u64, _: &[content::ContentEvent]) {
                 open(world, e, owner, request, now)
             });
         }
+        alchemy::finish_due(world, now);
         if now.is_multiple_of(5) {
             carried_upgrades(world, host, now.is_multiple_of(20), now);
             feeding::tick_placed(world, now);
+            alchemy::tick_placed(world, now);
             pump::tick_placed(world, now);
             xp::tick_placed(world);
         }

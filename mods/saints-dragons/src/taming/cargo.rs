@@ -1,6 +1,6 @@
 //! DragonInventoryMenu: two attachment slots and species-specific persistent cargo.
 use super::{CHEST, SADDLE, Tamed, tamed, with_attachment_lock};
-use crate::{ENTITIES, MOBS, STACKS};
+use crate::{EFFECTS, ENTITIES, MOBS, STACKS};
 use fastnbt::Value;
 use moddedmc_api::{
     abi::MENU_ROUTE_PLAYER_FALLBACK,
@@ -179,7 +179,7 @@ fn accessible(player: Entity<'_>, mob: Entity<'_>, state: Tamed) -> bool {
                 .zip(b.position)
                 .map(|(a, b)| (a - b).powi(2))
                 .sum::<f64>()
-                < 64.0
+                <= 64.0
         })
 }
 
@@ -391,10 +391,27 @@ pub(crate) fn changed(mut event: ManagedChange<'_>) {
                     }
                     true
                 })
-                .then_some((drops, transitioned))
+                .then_some((drops, transitioned, attachment_removals(state, next)))
         });
-        if let Some((drops, transitioned)) = drops {
+        if let Some((drops, transitioned, (saddle_removed, chest_removed))) = drops {
             drop_stacks(world, mob, drops);
+            if mobs.kind(mob) == Some("saintsdragons:stegonaut") {
+                if chest_removed && let (Some(effects), Some(view)) = (EFFECTS.get(), mob.view()) {
+                    effects.play_sound(
+                        world,
+                        view.position,
+                        "minecraft:entity.donkey.chest",
+                        moddedmc_api::effects::SOUND_NEUTRAL,
+                        1.0,
+                        1.0,
+                    );
+                }
+                if saddle_removed {
+                    for passenger in mobs.passengers(mob) {
+                        entities.with_entity(world, passenger, |rider| rider.stop_riding());
+                    }
+                }
+            }
             if transitioned
                 && let (Some(dimension), Some(uuid)) = (world.dimension_id(), mobs.uuid(mob))
             {
@@ -406,6 +423,34 @@ pub(crate) fn changed(mut event: ManagedChange<'_>) {
             }
         }
     });
+}
+
+fn attachment_removals(before: Tamed, after: Tamed) -> (bool, bool) {
+    (before.saddle && !after.saddle, before.chest && !after.chest)
+}
+
+#[test]
+fn stegonaut_attachments_restore_saddle_and_detect_removal() {
+    let mut data = [0; 24];
+    data[0] = 1;
+    data[23] = 1;
+    let restored = Tamed::decode(&data).unwrap();
+    assert!(restored.saddle && restored.chest);
+    let without_chest = Tamed {
+        chest: false,
+        ..restored
+    };
+    assert_eq!(attachment_removals(restored, without_chest), (false, true));
+    assert_eq!(
+        attachment_removals(
+            without_chest,
+            Tamed {
+                saddle: false,
+                ..without_chest
+            }
+        ),
+        (true, false)
+    );
 }
 
 pub(super) fn take_on_death(mob: Entity<'_>) -> Vec<Stack> {

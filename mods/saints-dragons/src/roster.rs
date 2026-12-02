@@ -1056,6 +1056,9 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     crate::hunt::tick(world, mob, name);
     crate::senses::tick(world, mob, name);
     crate::roost::owner_tick(world, mob, name);
+    let stegonaut_sit = (name == "stegonaut")
+        .then(|| crate::combat_stegonaut::sit_tick(mob))
+        .flatten();
     let wet = if name == "varasuchus" {
         crate::combat_varasuchus::wet(world, mob, view.position)
     } else {
@@ -1084,7 +1087,7 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             return crate::combat_nulljaw::clip(mob);
         }
         if name == "stegonaut" {
-            return crate::combat_stegonaut::clip(mob);
+            return crate::combat_stegonaut::clip(mob).or(stegonaut_sit);
         }
         if name == "varasuchus" {
             crate::combat_varasuchus::clip(mob).or_else(|| crate::baby::eating_clip(mob.id()))
