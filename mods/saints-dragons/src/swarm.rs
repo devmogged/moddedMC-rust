@@ -470,7 +470,7 @@ struct Fight {
     retreat_requested: bool,
     action: Option<Action>,
     next_melee: u64,
-    next_charge: u64,
+    charge_cooldown: u64,
     orbit_until: u64,
     orbit_point: Option<[f64; 3]>,
     orbit_refresh: u64,
@@ -815,7 +815,7 @@ fn retreat(
 
 fn stop_action(f: &mut Fight, now: u64) {
     if matches!(f.action, Some(Action::Charge(..))) {
-        f.next_charge = now + 55;
+        f.charge_cooldown = 55;
     }
     if matches!(f.action, Some(Action::Melee(..))) {
         f.next_melee = now;
@@ -825,6 +825,18 @@ fn stop_action(f: &mut Fight, now: u64) {
 
 fn melee_can_continue(member: Member, in_reach: bool) -> bool {
     member == Member::Winged || in_reach
+}
+
+// WhettledHornChargeGoal only counts down while the attack window is open.
+fn charge_ready(f: &mut Fight, member: Member, attack_window: bool) -> bool {
+    if member != Member::Whettled || !attack_window {
+        return false;
+    }
+    if f.charge_cooldown > 0 {
+        f.charge_cooldown -= 1;
+        return false;
+    }
+    true
 }
 
 fn orbit(f: &mut Fight, member: Member, now: u64) {
@@ -995,16 +1007,15 @@ fn tick_fight(
             };
         f.orbit_refresh = now;
     }
+    let attack_window = now >= f.orbit_until && !committed_swoop(f.action);
+    let can_charge = charge_ready(f, member, attack_window);
     if f.action.is_none() && now >= f.orbit_until && claim(mob.id(), id, now) {
         let pulls = if member == Member::Winged {
             PullHits::load(mob)
         } else {
             PullHits::default()
         };
-        if member == Member::Whettled
-            && now >= f.next_charge
-            && (12.25..=225.0).contains(&distance_sq)
-        {
+        if can_charge && (12.25..=225.0).contains(&distance_sq) {
             f.action = Some(Action::Charge(now, None));
         } else if pulls.ready() && distance_sq <= 256.0 {
             if PullHits::default().save(mob) {
@@ -1728,7 +1739,24 @@ mod tests {
         };
         stop_action(&mut fight, 15);
         assert!(fight.action.is_none());
-        assert_eq!(fight.next_charge, 70);
+        assert_eq!(fight.charge_cooldown, 55);
+    }
+
+    #[test]
+    fn horn_charge_cooldown_counts_only_open_attack_windows() {
+        let mut fight = Fight {
+            charge_cooldown: 55,
+            ..Fight::default()
+        };
+        for _ in 0..100 {
+            assert!(!charge_ready(&mut fight, Member::Whettled, false));
+        }
+        assert_eq!(fight.charge_cooldown, 55);
+        for _ in 0..55 {
+            assert!(!charge_ready(&mut fight, Member::Whettled, true));
+        }
+        assert!(charge_ready(&mut fight, Member::Whettled, true));
+        assert!(!charge_ready(&mut fight, Member::Winged, true));
     }
 
     #[test]
