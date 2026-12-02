@@ -4,6 +4,7 @@ pub mod config;
 mod crocodile;
 mod crow;
 mod desert;
+mod dropbear;
 mod eggs;
 mod equipment;
 mod feeder;
@@ -334,6 +335,9 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if dropbear::owns(key) {
+        return dropbear::goal(phase, key, world, mob);
+    }
     if straddler::owns(key) {
         return straddler::goal(phase, key, world, mob);
     }
@@ -569,6 +573,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if !config::spawn_allowed(check.kind) {
         return false;
     }
+    if check.kind == dropbear::KIND {
+        return dropbear::spawn_rule(world, check);
+    }
     if check.kind == spectre::KIND {
         return true;
     }
@@ -630,6 +637,7 @@ struct AlexsMobs;
 fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
     let kind = mobs::require().ok().and_then(|m| m.kind(mob));
     match kind {
+        Some(dropbear::KIND) => dropbear::hurt_allowed(damage),
         Some(stradpole::KIND) => stradpole::hurt_allowed(damage),
         Some(straddler::KIND) => straddler::hurt_allowed(world, mob, damage),
         Some(warped_mosco::KIND) => warped_mosco::hurt_allowed(damage),
@@ -729,6 +737,7 @@ impl Mod for AlexsMobs {
         straddlite::require()?;
         mungus::require()?;
         soul_vulture::require()?;
+        dropbear::require()?;
         Ok(())
     }
 
@@ -811,6 +820,7 @@ impl Mod for AlexsMobs {
         straddlite::register(reg)?;
         mungus::register(reg)?;
         soul_vulture::register(reg)?;
+        dropbear::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
         pack6_food::register(reg)?;
@@ -1019,6 +1029,8 @@ mod tests {
             warped_mosco::MELEE,
             warped_mosco::WANDER,
             straddler::SHOOT,
+            dropbear::MELEE,
+            dropbear::WANDER,
             mantis_shrimp::SIT,
             mantis_shrimp::FOLLOW,
             mantis_shrimp::MELEE,
