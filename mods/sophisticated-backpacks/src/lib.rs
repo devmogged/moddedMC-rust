@@ -8,6 +8,7 @@ pub mod player_upgrades;
 mod processing;
 mod settings;
 mod stack_effects;
+mod transfers;
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
@@ -822,6 +823,7 @@ struct Host {
     stacks: moddedmc_api::stacks::ItemStacks,
     tags: moddedmc_api::tags::Tags,
     saved: SavedData,
+    transfers: player_transactions::ArchiveTransfers,
 }
 static HOST: OnceLock<Host> = OnceLock::new();
 static KEY: OnceLock<Key> = OnceLock::new();
@@ -2852,6 +2854,9 @@ fn tick(world: World<'_>, now: u64, _: &[content::ContentEvent]) {
         if now.is_multiple_of(20) {
             carried_cooking(world, host);
         }
+        if now.is_multiple_of(5) {
+            transfers::tick(world, host);
+        }
     }
 }
 fn use_item(event: &mut UseItem<'_>) -> UseResult {
@@ -3057,6 +3062,7 @@ impl Mod for Backpacks {
             stacks,
             tags,
             saved: saved_data::require()?,
+            transfers: player_transactions::require_archive_transfers()?,
         });
         Ok(())
     }
@@ -3066,6 +3072,10 @@ impl Mod for Backpacks {
             .register_tables(reg, loot::tables)?;
         let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
         let _ = KEY.set(host.saved.register(reg, "backpacks")?);
+        let hooks = player_transactions::require_transfer_hooks()
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        hooks.on_pickup(reg, transfers::pickup)?;
+        hooks.on_block_pick(reg, transfers::block_pick)?;
         host.entities.on_item_loss(reg, item_loss)?;
         let _ = KIND.set(
             host.menus
