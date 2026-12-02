@@ -6,6 +6,7 @@ Release rechecked 2026-12-02: [original CurseForge project](https://www.cursefor
 
 Implemented in code:
 - Seven items, five gun durability values, bayonet attributes, nine source recipes, enchantment and gameplay data.
+- Source enchantment data is complete: all guns have enchantability 14 and extend the vanilla durability tag; the per-enchantment tags admit Sharpness, Smite and Bane of Arthropods on the bayonet, Knockback on the plain/scoped musket, Flame on the blunderbuss, and Quick Charge on the pistol. Fire Aspect, Infinity, Looting and Power tags are intentionally empty. These are data-level additions; table/anvil admission still needs native host integration.
 - Native weapon/tool components charge one durability for successful melee hits and nonzero-hardness mining, or two for the scoped musket; firing still costs one. Mining uses ordinary item speed and allows creative block breaking.
 - Timed reload using source Quick Charge durations (30/27/24/14 ticks), offhand cartridge debit, Infinity/creative exemptions, persistent loaded state, fluid restrictions and pistol hand arbitration.
 - Owned native controlled projectiles: view-direction dispersion, per-tick gravity/drag, water attenuation, swept collisions, tagged headshots, nine-pellet blunderbuss, Power/Flame, one wear per shot and smoke/sound feedback. Partial spawn failures discard their carriers before returning.
@@ -18,6 +19,6 @@ Remaining parity:
 - Player damage and allied damage are conservatively suppressed because the existing damage ABI does not check PvP/friendly-fire permissions. Mob damage is implemented; server runtime validation is pending.
 - Exact water entry, previous-frame hitbox fallback, deferred combined pellet damage, TNT priming, mob equipment/AI, dispenser cartridges, scoped zoom, source audio and client model predicates remain incomplete.
 - Live projectile state is process-local, not restart-persistent. Firing and ammo mutation are not a durable cross-world transaction. The host owns the controlled carrier lifecycle.
-- Source configuration overrides and full enchantment/loot parity remain incomplete.
+- Source configuration overrides and full enchantment/loot parity remain incomplete. Native enchanting must use resolved supported/primary item tags and the per-enchantment additions instead of static vanilla item IDs; see HOST-REQUIREMENTS.md.
 
 Runtime validation: tests/scenarios/musketmod-reload-fire.txt plus moved regression scenarios are supplied for the coordinator. No server, pack or scenario run in this worker.
