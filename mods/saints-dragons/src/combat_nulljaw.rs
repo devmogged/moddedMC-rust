@@ -9,8 +9,8 @@ use moddedmc_api::{
     content::World,
     effects::SOUND_NEUTRAL,
     entities::{
-        ENTITY_ALIVE, ENTITY_PLAYER, Entity, EntityChange, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION,
-        SET_YAW,
+        ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, Entity, EntityChange, SET_BODY_YAW, SET_HEAD_YAW,
+        SET_MOTION, SET_YAW,
     },
     mob_ai::goal_phase,
     tick_count,
@@ -127,6 +127,12 @@ fn bite_victims(mounted: bool, target: Option<i32>) -> BiteVictims {
     } else {
         target.map_or(BiteVictims::None, BiteVictims::Direct)
     }
+}
+
+/// The direct AI strike additionally uses DragonEntity.canTarget; the mounted
+/// sweep only requires a living, attackable, non-allied entity.
+fn bite_target_allowed(direct: bool, attackable: bool, allied: bool, mode: Option<i32>) -> bool {
+    attackable && !allied && (!direct || !matches!(mode, Some(1 | 3)))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -979,7 +985,12 @@ fn bite_tick(world: World<'_>, mob: Entity<'_>, now: u64) {
         let width = own_body.max[0] - own_body.min[0];
         let height = own_body.max[1] - own_body.min[1];
         let (ids, direct) = match bite_victims(
-            MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty()),
+            MOBS.get()
+                .and_then(|m| m.passengers(mob).first().copied())
+                .is_some_and(|id| {
+                    entities.with_entity(world, id, |e| e.flags() & ENTITY_LIVING != 0)
+                        == Some(true)
+                }),
             ai.target(mob),
         ) {
             BiteVictims::Direct(id) => (vec![id], true),
@@ -995,14 +1006,15 @@ fn bite_tick(world: World<'_>, mob: Entity<'_>, now: u64) {
                     let (Some(v), Some(body)) = (e.view(), e.body()) else {
                         return false;
                     };
-                    enemy(world, mob, e)
-                        && (direct
-                            || !matches!(
-                                e.type_id(),
-                                "minecraft:villager"
-                                    | "minecraft:wandering_trader"
-                                    | "minecraft:iron_golem"
-                            ))
+                    e.id() != mob.id()
+                        && v.kind & ENTITY_LIVING != 0
+                        && e.flags() & ENTITY_ALIVE != 0
+                        && bite_target_allowed(
+                            direct,
+                            e.is_attackable() == Some(true),
+                            abilities::impact_ally(world, mob, e),
+                            MOBS.get().and_then(|m| m.game_mode(e)),
+                        )
                         && (!direct
                             || distance2(v.position, view.position)
                                 <= reach(2.75, width, body.max[0] - body.min[0]).powi(2))
@@ -1221,6 +1233,17 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn bite_uses_ability_target_rules_instead_of_pack_ai_exclusions() {
+        for direct in [false, true] {
+            assert!(bite_target_allowed(direct, true, false, None));
+            assert!(!bite_target_allowed(direct, false, false, None));
+            assert!(!bite_target_allowed(direct, true, true, None));
+        }
+        assert!(!bite_target_allowed(true, true, false, Some(1)));
+        assert!(!bite_target_allowed(true, true, false, Some(3)));
+        assert!(bite_target_allowed(false, true, false, Some(1)));
+    }
     #[test]
     fn bite_target_is_selected_at_active_section_and_cooldown_survives_transition() {
         let mut brain = Brain::default();
