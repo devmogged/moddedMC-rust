@@ -4967,6 +4967,10 @@ mod tests {
     use super::{block_item, describe_state, state};
 
     #[tokio::test(flavor = "multi_thread")]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "keep the shared world and native use scenarios together"
+    )]
     async fn bonemeal_player_and_dispenser_consume_only_when_handled_or_grown()
     -> Result<(), Box<dyn std::error::Error>> {
         use moddedmc_api::abi::{BonemealFn, EntityRef, Pos, WorldRef};
@@ -5000,12 +5004,12 @@ mod tests {
             pos: Pos,
             state: u32,
         ) -> bool {
-            // SAFETY: the host borrows these live handles for this callback.
-            let (Some(world), actor) = (unsafe { super::world(world) }, unsafe {
-                super::entity(actor)
-            }) else {
+            // SAFETY: the host borrows the live world for this callback.
+            let Some(world) = (unsafe { super::world(world) }) else {
                 return false;
             };
+            // SAFETY: the host borrows the optional actor for this callback.
+            let actor = unsafe { super::entity(actor) };
             if world.get_block_state_id(&super::block_pos(pos)).as_u32() != state {
                 return false;
             }
@@ -5128,6 +5132,8 @@ mod tests {
         assert_eq!(stack.item_count, 0);
         drop(player);
         server.shutdown().await;
+        drop(world);
+        drop(server);
         std::fs::remove_dir_all(root)?;
         Ok(())
     }
