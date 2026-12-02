@@ -304,7 +304,9 @@ fn kangaroo_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     }
                 });
                 let damage = mob.attribute_value("minecraft:attack_damage").unwrap_or(4.) as f32;
-                ai.attack(world, mob, target, damage);
+                if ai.attack(world, mob, target, damage) {
+                    super::pack3_pouch::wear_equipment(mob, true);
+                }
             }
         }
     } else if visible && distance <= (2. * own_width).powi(2) + width + 5. {

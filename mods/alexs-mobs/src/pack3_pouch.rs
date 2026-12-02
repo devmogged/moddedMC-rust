@@ -158,6 +158,74 @@ pub(super) fn refresh_equipment(mob: Entity<'_>) {
     }
 }
 
+// EntityKangaroo.damageItem shrinks the stack when its resulting damage
+// value is zero, including a non-damageable item or a fully negated wear roll.
+fn shrink_one(stack: &mut MobNbt) {
+    match stack.get("count") {
+        Some(Value::Int(count)) if *count > 1 => {
+            stack.insert("count".into(), Value::Int(count - 1));
+        }
+        _ => stack.clear(),
+    }
+}
+
+fn wear_stack(stack: &mut MobNbt) -> Option<()> {
+    let stacks = stacks::require().ok()?;
+    let bytes = fastnbt::to_bytes(stack).ok()?;
+    let result = stacks.damage(&bytes, 1)?;
+    if result.is_empty() {
+        stack.clear();
+        return Some(());
+    }
+    let mut worn: MobNbt = fastnbt::from_bytes(&result).ok()?;
+    let damage = stacks
+        .component(&result, "minecraft:damage")
+        .and_then(|bytes| fastnbt::from_bytes::<MobNbt>(&bytes).ok())
+        .and_then(|mut root| root.remove("value"));
+    if !matches!(damage, Some(Value::Int(n)) if n > 0) {
+        shrink_one(&mut worn);
+    }
+    *stack = worn;
+    Some(())
+}
+
+pub(super) fn wear_equipment(mob: Entity<'_>, weapon: bool) {
+    {
+        let _lock = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(mut slots) = load(mob, false) else {
+            return;
+        };
+        let (indices, _) = selected(mob, &slots);
+        let indices = if weapon { &indices[..1] } else { &indices[1..] };
+        let mut changed = false;
+        for &index in indices.iter().flatten() {
+            if !slots[index].is_empty() && wear_stack(&mut slots[index]).is_some() {
+                changed = true;
+            }
+        }
+        if !changed || !encode(&slots, SLOTS).is_some_and(|bytes| mob.set_data(KEY, &bytes)) {
+            return;
+        }
+    }
+    refresh_equipment(mob);
+}
+
+#[cfg(test)]
+#[test]
+fn kangaroo_zero_damage_wear_consumes_one_item() {
+    let mut stack = MobNbt::from([
+        (
+            "id".into(),
+            Value::String("minecraft:carved_pumpkin".into()),
+        ),
+        ("count".into(), Value::Int(2)),
+    ]);
+    shrink_one(&mut stack);
+    assert_eq!(stack.get("count"), Some(&Value::Int(1)));
+    shrink_one(&mut stack);
+    assert!(stack.is_empty());
+}
+
 #[cfg(test)]
 #[test]
 fn kangaroo_prefers_strongest_equipment_and_first_ties() {

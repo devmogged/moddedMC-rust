@@ -184,6 +184,10 @@ fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
         pack3_emu::hurt(world, mob);
         return;
     }
+    if kind == "alexsmobs:kangaroo" {
+        pack3_pouch::wear_equipment(mob, false);
+        return;
+    }
     if kind != GAZELLE {
         return;
     }
@@ -709,6 +713,7 @@ impl Mod for AlexsMobs {
             "alexsmobs:cockroach",
             pack6a::SUNBIRD,
             pack3_emu::KIND,
+            "alexsmobs:kangaroo",
         ] {
             entities::require()
                 .map_err(missing)?
