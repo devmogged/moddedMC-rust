@@ -840,3 +840,22 @@ Additions SHA-256 24EFF5099C2DA81DCF4EF7A0F75EE9095262952E2286AF9322C074F1CC3E9F
 Logs `run/ca-board-main-v1/scenario.log` and
 `run/ca-wrench-host273-v1/scenario.log`, port 25610, seed 20261126.
 Actual flap rendering and spool pickup presentation remain client checks.
+
+Wire administration: the release's level-2 `/cca_wires stats`, `verify` and
+`rebuild` commands are registered. The loaded graph is rebuilt from live
+block entities and preserves the original network-anchor buffers; an unreadable
+node or missing buffer anchor refuses the rebuild. The restart scenario reports
+two saved unverified nodes before their chunk loads, queues both, rejects the
+rebuild without losing either node, and rebuilds their single network after
+the player rejoins. The finite passive transfer regression still delivers
+exactly 5000 FE with empty source and buffers, including restart. The unit
+regression preserves both 37/63 FE buffers and rejects an unknown partner.
+The released asynchronous no-ticket saved-chunk verifier and rebuild of
+unloaded nodes require #626; the commands report that limit explicitly.
+Source tree 9262795c7494db56f716dc1b023a933c95c54727 on 4513ea8b, server
+9ed3306abfcb (SHA-256 A3E24787896EB9FBEF381A216CF64178797857A40CB3BA0270BB4D4D0B7F2A27).
+Create SHA-256 07EC3AF13F2E670674431FFD81E15655048C09441A9FAAD567EC0CBC41216B62;
+Additions SHA-256 7A13AA261300092322A2959D7C3C6AAE7ED9C450E568C65CB6BE1CDC3F925ADA.
+Logs `run/ca-wire-admin-v2/scenario.log` and
+`run/ca-wire-admin-passive-v1/scenario.log`, port 25610, seed 20261126.
+90 focused tests and strict Clippy passed. No added states.

@@ -1646,6 +1646,67 @@ pub(crate) fn inspect(world: World<'_>, p: Pos, command: &moddedmc_api::Command<
     1
 }
 
+pub(crate) fn admin(world: World<'_>, tag: u64, command: &moddedmc_api::Command<'_>) -> i32 {
+    with_runtime(world, |r| {
+        if !r.healthy {
+            command.reply("This dimension has no readable wire graph");
+            return 0;
+        }
+        match tag {
+            4 => {
+                let (nodes, loaded, checked, networks) = r.graph.stats();
+                command.reply(&format!(
+                    "{nodes} wire nodes ({loaded} loaded, {checked} checked against the world), {networks} networks, {} positions waiting for loaded chunks",
+                    r.graph.unresolved().len()
+                ));
+                1
+            }
+            5 => {
+                let count = r.graph.verify_all();
+                command.reply(&format!(
+                    "Checking {count} wire nodes against the world (loaded chunks only)"
+                ));
+                i32::try_from(count).unwrap_or(i32::MAX)
+            }
+            6 => {
+                let positions: std::collections::BTreeSet<_> = r
+                    .graph
+                    .positions()
+                    .chain(r.loaded.keys().copied())
+                    .collect();
+                let mut observations = Vec::new();
+                let mut loaded = BTreeMap::new();
+                for p in positions {
+                    if let Some(ep) = endpoint(world, p) {
+                        loaded.insert(p, ep.spec);
+                        observations.push((p, ep.vertex));
+                    } else if !actual(world, pos(p)).is_some_and(|id| !states().contains_key(&id)) {
+                        command.reply(
+                            "Cannot rebuild the wire graph until all saved nodes are readable",
+                        );
+                        return 0;
+                    }
+                }
+                if !r.graph.rebuild_loaded(observations) {
+                    command.reply(
+                        "Cannot rebuild the wire graph without unresolved nodes or lost buffers",
+                    );
+                    return 0;
+                }
+                r.loaded = loaded;
+                r.pending_relay.clear();
+                if !r.persist_checked(world) {
+                    command.reply("Rebuilt the wire graph, but could not save it");
+                    return 0;
+                }
+                command.reply("Rebuilt the wire graph");
+                1
+            }
+            _ => 0,
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

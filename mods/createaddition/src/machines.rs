@@ -1024,6 +1024,21 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         .ok_or(RegistrationError::InvalidDefinition)?
         .add(
             registry,
+            "cca_wires",
+            "Inspect, verify or rebuild the wire graph",
+            2,
+            &[("stats", 4), ("verify", 5), ("rebuild", 6)].map(|(name, tag)| Node {
+                parent: None,
+                name,
+                argument: Argument::Literal,
+                tag: Some(tag),
+            }),
+        )?;
+    COMMANDS
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?
+        .add(
+            registry,
             "createaddition_material",
             "Inspect loaded block hardness and blast resistance",
             2,
@@ -1799,6 +1814,12 @@ pub(crate) fn connector_receive(world: World<'_>, pos: Pos, amount: i32, simulat
 
 pub fn command(tag: u64, command: Command<'_>) -> i32 {
     let Some(api) = COMMANDS.get() else { return 0 };
+    if (4..=6).contains(&tag) {
+        let Some(world) = CONTENT.get().and_then(|c| c.command_world(&command)) else {
+            return 0;
+        };
+        return crate::wire_runtime::admin(world, tag, &command);
+    }
     let (Some(x), Some(y), Some(z), Some(world)) = (
         api.integer(&command, "x"),
         api.integer(&command, "y"),

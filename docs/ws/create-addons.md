@@ -22,6 +22,11 @@ Fresh/restart board and connector/relay wrench scenarios passed against the
 shared #614/#615 base; the disjoint-slot empty-spool exchange is restored.
 See the release acceptance ledger for exact artifacts and remaining checks.
 
+W1 wire administration: released `/cca_wires` commands report the graph,
+queue unverified nodes and rebuild fully readable graphs. Fresh/restart
+tests preserve topology, refuse an unloaded graph rebuild and retain finite
+FE delivery; asynchronous saved-chunk verification remains #626.
+
 Branch: `ws/create-addons`. Survey date: 2026-11-20. The target server is Java 26.3; versions below are the **mod's own latest available releases**, even when built for another Minecraft version. Work in a separate `.mmc` crate for each addon. The Create host is provided by `mods/create`, and WS-0 owns the shared ABI and inter-mod services.
 
 ## M0: addon inventory and dependencies
