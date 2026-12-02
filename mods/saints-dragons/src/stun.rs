@@ -124,6 +124,7 @@ struct Stun {
 
 const DATA: &str = "saintsdragons:taming_stun";
 const VOLITANS_FAILURES: &str = "saintsdragons:volitans_taming_failures";
+const IGNIVORUS_FAILURES: &str = "saintsdragons:ignivorus_taming_failures";
 
 #[derive(Default, Deserialize, Serialize)]
 struct VolitansFailures {
@@ -131,13 +132,17 @@ struct VolitansFailures {
 }
 
 fn record_volitans_failure(mob: Entity<'_>) {
+    record_failure(mob, VOLITANS_FAILURES);
+}
+
+fn record_failure(mob: Entity<'_>, key: &str) {
     let mut failures: VolitansFailures = mob
-        .data(VOLITANS_FAILURES)
+        .data(key)
         .and_then(|bytes| fastnbt::from_bytes(&bytes).ok())
         .unwrap_or_default();
     failures.count = failures.count.saturating_add(1);
     if let Ok(bytes) = fastnbt::to_bytes(&failures) {
-        mob.set_data(VOLITANS_FAILURES, &bytes);
+        mob.set_data(key, &bytes);
     }
 }
 
@@ -178,6 +183,11 @@ pub fn uses_stun(species: &str) -> bool {
 
 pub(crate) fn volitans_stunned(mob: Entity<'_>) -> bool {
     MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:volitans")
+        && Stun::load(mob).is_some()
+}
+
+pub(crate) fn ignivorus_stunned(mob: Entity<'_>) -> bool {
+    MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:ignivorus")
         && Stun::load(mob).is_some()
 }
 
@@ -257,6 +267,9 @@ fn hold(world: World<'_>, mob: Entity<'_>) {
     if MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:volitans") {
         crate::combat_volitans::interrupt_for_stun(world, mob);
     }
+    if ignivorus_stunned(mob) {
+        crate::combat_ignivorus::interrupt_for_stun(world, mob);
+    }
     lock(world, mob);
     if let (Some(effects), Some(view)) = (EFFECTS.get(), mob.view()) {
         effects.play_sound(
@@ -300,6 +313,10 @@ pub fn update(world: World<'_>, mob: Entity<'_>) {
     if profile.kind == "saintsdragons:volitans" {
         lock(world, mob);
         crate::combat_volitans::ground_for_stun(mob);
+    }
+    if profile.kind == "saintsdragons:ignivorus" {
+        lock(world, mob);
+        crate::combat_ignivorus::ground_for_stun(mob);
     }
     stun.remaining = stun.remaining.saturating_sub(1).max(0);
     if stun.awaiting {
@@ -404,7 +421,8 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     let now = tick_count();
     let tamed = taming::is_tamed(mob);
     let volitans = profile.kind == "saintsdragons:volitans";
-    let shared_cooldown = volitans || profile.kind == "saintsdragons:ignivorus";
+    let ignivorus = profile.kind == "saintsdragons:ignivorus";
+    let shared_cooldown = volitans || ignivorus;
     if shared_cooldown && tamed && (click.sneaking || mobs.game_mode(player) == Some(3)) {
         return None;
     }
@@ -503,12 +521,19 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         crate::combat_volitans::interrupt_for_stun(click.world, mob);
         lock(click.world, mob);
     }
+    if ignivorus {
+        crate::combat_ignivorus::interrupt_for_stun(click.world, mob);
+        lock(click.world, mob);
+    }
     let owner = mobs.uuid(player)?;
     let roll = random(1_000_000) as f64 / 10_000.0;
     if roll < chance(profile, item) && taming::tame(click.world, mob, owner) {
         clear_stun(mob);
         if volitans {
             mob.set_data(VOLITANS_FAILURES, &[]);
+        }
+        if ignivorus {
+            mob.set_data(IGNIVORUS_FAILURES, &[]);
         }
         if hearty {
             mob.add_effect("minecraft:regeneration", 200, 1, false, true);
@@ -518,6 +543,10 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         // `setRecoveryTarget(getMaxHealth())`.
         if volitans {
             record_volitans_failure(mob);
+        }
+        if ignivorus {
+            record_failure(mob, IGNIVORUS_FAILURES);
+            crate::combat_ignivorus::reset_after_failed_taming(mob);
         }
         Stun {
             awaiting: false,
@@ -565,6 +594,20 @@ mod tests {
         assert_eq!(chance(raevyx, taming::HEARTY_MEAL), 33.3333);
         let ignivorus = profile("saintsdragons:ignivorus").unwrap();
         assert_eq!(chance(ignivorus, "minecraft:beef"), 20.0);
+        for food in [
+            "minecraft:cod",
+            "minecraft:salmon",
+            "minecraft:mutton",
+            "minecraft:porkchop",
+        ] {
+            assert_eq!(taming_chance(ignivorus.kind, food), Some((14.2857, 20)));
+        }
+        assert_eq!(
+            taming_chance(ignivorus.kind, taming::HEARTY_MEAL),
+            Some((25.0, 20))
+        );
+        assert_eq!(ignivorus.cooldowns, (20, 23));
+        assert_eq!(ignivorus.heals, (10.0, 30.0, 16.0));
         assert_eq!(threshold(ignivorus, 450.0), 100.0);
         assert_eq!(threshold(ignivorus, 50.0), 50.0);
         let volitans = profile("saintsdragons:volitans").unwrap();

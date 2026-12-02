@@ -1087,6 +1087,7 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         crate::combat_ignivorus::ambient(world, mob);
         crate::combat_ignivorus::clip(mob)
             .or_else(|| crate::baby::eating_clip(mob.id()))
+            .or_else(|| crate::stun::ignivorus_stunned(mob).then_some("stunned"))
             .or(clip)
     } else {
         clip

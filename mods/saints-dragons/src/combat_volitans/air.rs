@@ -1,7 +1,7 @@
 //! Volitans aerial combat: pursuit, approach, attack and breath recovery.
 use super::{
-    Attack, Medium, Runtime, Target, aim, clear_line, energy, learning, now, run_action, saved,
-    start,
+    Attack, Medium, Runtime, Target, aim, breath_available, clear_line, learning, now,
+    poison_allowed, run_action, saved, start,
 };
 use crate::{
     combat::air as f,
@@ -43,8 +43,9 @@ impl Course {
     ) -> f::Tactic {
         let s = saved(mob);
         let time = now(world);
-        let ranged =
-            time >= s.major && time >= s.ready[Attack::Breath as usize] && energy(&s, time) >= 0.25;
+        let ranged = time >= s.major
+            && time >= s.ready[Attack::Breath as usize]
+            && breath_available(&s, time, poison_allowed(world, mob, id)) >= 0.25;
         self.tactic.plan(
             world,
             mob,
@@ -221,7 +222,7 @@ impl Course {
             && !prey
             && major
             && ready(Attack::Breath)
-            && energy(&s, time) >= 0.25
+            && breath_available(&s, time, poison_allowed(world, mob, id)) >= 0.25
             && tick >= self.retry_breath
             && distance <= BREATH_RANGE + 8.0
         {
