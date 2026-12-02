@@ -4,6 +4,7 @@ mod catalog;
 mod heraldry;
 mod loot;
 mod mob_equipment;
+mod source_combat;
 
 use fastnbt::Value;
 use moddedmc_api::{
@@ -438,6 +439,7 @@ impl Mod for EpicKnights {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         bag::start()?;
         mob_equipment::start()?;
+        source_combat::start()?;
         moddedmc_api::equipment::require()?.require_living_equipment_tick()?;
         moddedmc_api::container_loot::require()?.require_tables()?;
         let _ = ITEMS.set(items::require()?);
@@ -458,6 +460,7 @@ impl Mod for EpicKnights {
     }
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         mob_equipment::register(reg)?;
+        source_combat::register(reg)?;
         moddedmc_api::equipment::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .on_living_equipment_tick(reg, living_equipment_tick)?;
