@@ -3924,12 +3924,22 @@ mod tests {
     #[test]
     fn raevyx_female_death_preserves_base_and_adds_egg_chance() {
         assert_eq!(female_death_table("saintsdragons:raevyx", false), None);
-        assert_eq!(female_death_table("saintsdragons:raevyx", true), Some("saintsdragons:entities/raevyx_female"));
+        assert_eq!(
+            female_death_table("saintsdragons:raevyx", true),
+            Some("saintsdragons:entities/raevyx_female")
+        );
         let table: serde_json::Value = serde_json::from_str(include_str!(
             "../resources/data/saintsdragons/loot_table/entities/raevyx_female.json"
-        )).unwrap();
-        assert_eq!(table["pools"][0]["entries"][0]["value"], "saintsdragons:entities/raevyx");
-        assert_eq!(table["pools"][1]["entries"][0]["name"], "saintsdragons:raevyx_egg");
+        ))
+        .unwrap();
+        assert_eq!(
+            table["pools"][0]["entries"][0]["value"],
+            "saintsdragons:entities/raevyx"
+        );
+        assert_eq!(
+            table["pools"][1]["entries"][0]["name"],
+            "saintsdragons:raevyx_egg"
+        );
         assert_eq!(table["pools"][1]["conditions"][0]["chance"], 0.12);
     }
 
