@@ -34,6 +34,8 @@ struct State {
     target: Option<[i32; 3]>,
     reverting: u8,
     alt: bool,
+    #[serde(default)]
+    explosion_disabled: bool,
 }
 impl Default for State {
     fn default() -> Self {
@@ -46,6 +48,7 @@ impl Default for State {
             target: None,
             reverting: 0,
             alt: random(2) == 0,
+            explosion_disabled: false,
         }
     }
 }
@@ -311,10 +314,21 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     }
     s.save(mob);
 }
+pub(super) fn mosco_ready(mob: Entity<'_>) -> bool {
+    let s = State::load(mob);
+    s.mushroom == Some(3) && s.count >= 5
+}
+
+pub(super) fn disable_explosion(mob: Entity<'_>) {
+    let mut s = State::load(mob);
+    s.explosion_disabled = true;
+    s.save(mob);
+}
+
 fn death(world: World<'_>, mob: Entity<'_>) {
     let s = State::load(mob);
     // The death callback precedes removal; the SDK does not expose death tick 19.
-    if s.count >= 5 && adult(mob) {
+    if !s.explosion_disabled && s.count >= 5 && adult(mob) {
         spread(world, mob, &s, false);
     }
 }

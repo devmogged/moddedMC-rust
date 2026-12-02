@@ -180,6 +180,8 @@ fn track_feeders(world: World<'_>, _: u64, events: &[ContentEvent]) {
     super::equipment::tick_shells(world);
     super::pack3_capuchin_combat::tick_flights(world);
     super::guster::tick_shots(world);
+    super::warped_mosco::tick_shots(world);
+    super::straddler::tick_shots(world);
     super::pack3_peel::check_support(world, events);
     let (Some(dimension), Ok(content)) = (world.dimension_id(), content::require()) else {
         return;
