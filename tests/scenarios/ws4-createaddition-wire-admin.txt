@@ -1,0 +1,50 @@
+# Released operator command names, loaded graph reconstruction and restart.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1026.5 101 1023.5
+await-cmd 30 Test passed && execute if loaded 1020 99 1018 if loaded 1033 108 1033
+cmd fill 1020 99 1018 1033 99 1033 minecraft:stone
+cmd fill 1020 100 1018 1033 108 1033 minecraft:air
+cmd setblock 1025 100 1025 createaddition:connector[facing=down,mode=none,variant=default,rotation=none]
+cmd setblock 1028 100 1025 createaddition:connector[facing=down,mode=none,variant=default,rotation=none]
+await-cmd 8 2 wire nodes \(2 loaded, 2 checked against the world\), 2 networks && cca_wires stats
+cmd item replace entity tester weapon.mainhand with createaddition:copper_spool
+wait 0.5
+bot use 1025 100 1025
+wait 0.5
+bot use 1028 100 1025
+await-cmd 8 2 wire nodes \(2 loaded, 2 checked against the world\), 1 networks && cca_wires stats
+cmd cca_wires verify
+await 5 Checking 0 wire nodes against the world
+cmd cca_wires rebuild
+await 5 Rebuilt the wire graph
+await-cmd 8 2 wire nodes \(2 loaded, 2 checked against the world\), 1 networks && cca_wires stats
+await-cmd 8 nodes=1 healthy=true && createaddition_wire 1025 100 1025
+await-cmd 8 nodes=1 healthy=true && createaddition_wire 1028 100 1025
+cmd save-all flush
+bot quit
+stop
+start
+# The graph save is available before the distant chunk is loaded. The native
+# disk-snapshot dependency (#626) is not available, so never erase those nodes.
+await-cmd 8 2 wire nodes \(0 loaded, 0 checked against the world\), 1 networks, 2 positions waiting && cca_wires stats
+cmd cca_wires verify
+await 5 Checking 2 wire nodes against the world
+cmd cca_wires rebuild
+await 5 Cannot rebuild the wire graph until all saved nodes are readable
+await-cmd 8 2 wire nodes \(0 loaded, 0 checked against the world\), 1 networks && cca_wires stats
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 1026.5 101 1023.5
+await-cmd 8 2 wire nodes \(2 loaded, 2 checked against the world\), 1 networks && cca_wires stats
+cmd cca_wires rebuild
+await 5 Rebuilt the wire graph
+await-cmd 8 nodes=1 healthy=true && createaddition_wire 1025 100 1025
+await-cmd 8 nodes=1 healthy=true && createaddition_wire 1028 100 1025
+reject (?i)panicked|trapped|failed to register|dependencies missing
+bot quit
+stop

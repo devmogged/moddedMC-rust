@@ -1,4 +1,4 @@
-//! Fabric CEI 2.5.4 printer, ordinary liquid XP name-tag printing.
+//! Fabric CEI 2.5.4 printer, ordinary liquid XP name and enchanted-book printing.
 //! Transport owns the input and applies the machine preimage before converting.
 use std::{collections::HashMap, sync::OnceLock};
 
@@ -16,6 +16,7 @@ const FACINGS: [&str; 4] = ["north", "east", "south", "west"];
 const COST: i32 = 10;
 const CAPACITY: i32 = 4000;
 const NAME: &str = "minecraft:custom_name";
+const ENCHANTMENTS: &str = "minecraft:stored_enchantments";
 const TEMPLATE: &str = "PrintingTemplate";
 const ACTIVE: &str = "ActivePrinting";
 const TICKS: &str = "ProcessingTicks";
@@ -118,6 +119,76 @@ fn template_name(stack: &Tag) -> Option<&Value> {
     name(stack)
 }
 
+fn item_is(stack: &Tag, id: &str) -> bool {
+    matches!(stack.get("id"), Some(Value::String(actual)) if actual == id)
+}
+
+// The released defaults have empty custom-cost and denylist maps. Unknown
+// enchantments fail closed until effective registry metadata is exposed.
+fn book_cost(template: &Tag) -> Option<i32> {
+    if !item_is(template, "minecraft:enchanted_book") {
+        return None;
+    }
+    let enchants = compound(compound(template.get("components"))?.get(ENCHANTMENTS))?;
+    let mut total = 0i32;
+    for (id, value) in enchants {
+        let Value::Int(level @ 1..=255) = value else {
+            return None;
+        };
+        for l in 1..=*level {
+            let min = match id.as_str() {
+                "minecraft:binding_curse" | "minecraft:vanishing_curse" => 25,
+                _ => crate::disenchant::cost(id, l)??,
+            };
+            let xp = match min {
+                30.. => 9 * min - 158,
+                15..=29 => 5 * min - 38,
+                _ => 2 * min + 7,
+            };
+            total = total.checked_add(xp)?;
+            if total > CAPACITY {
+                return None;
+            }
+        }
+    }
+    (total > 0).then_some(total)
+}
+
+fn template_valid(template: &Tag) -> bool {
+    template_name(template).is_some() || book_cost(template).is_some()
+}
+
+fn output(template: &Tag, input: &Tag) -> Option<(i32, Tag)> {
+    if count(input) <= 0 || !matches!(input.get("id"), Some(Value::String(_))) {
+        return None;
+    }
+    let mut result = one(input.clone());
+    let Value::Compound(components) = result
+        .entry("components".into())
+        .or_insert_with(|| Value::Compound(Tag::new()))
+    else {
+        return None;
+    };
+    if let Some(new_name) = template_name(template) {
+        if name(input) == Some(new_name) {
+            return None;
+        }
+        components.insert(NAME.into(), new_name.clone());
+        return Some((COST, result));
+    }
+    if !item_is(input, "minecraft:book") {
+        return None;
+    }
+    let cost = book_cost(template)?;
+    let enchantments = compound(template.get("components"))?.get(ENCHANTMENTS)?;
+    components.insert(ENCHANTMENTS.into(), enchantments.clone());
+    result.insert(
+        "id".into(),
+        Value::String("minecraft:enchanted_book".into()),
+    );
+    Some((cost, result))
+}
+
 fn count(stack: &Tag) -> i32 {
     match stack.get("count") {
         Some(Value::Int(n)) => *n,
@@ -159,46 +230,36 @@ fn debit(data: &mut Tag, expected: &Tag) -> Option<()> {
     };
     let n = amount(fluid)?;
     let mut actual = fluid.clone();
-    actual.insert("amount".into(), Value::Int(COST));
-    if &actual != expected || n < COST {
+    let cost = amount(expected)?;
+    actual.insert("amount".into(), Value::Int(cost));
+    if &actual != expected || n < cost {
         return None;
     }
-    if n == COST {
+    if n == cost {
         content.remove("Fluid");
     } else {
-        fluid.insert("amount".into(), Value::Int(n - COST));
+        fluid.insert("amount".into(), Value::Int(n - cost));
     }
     Some(())
 }
 
 fn plan(data: &Tag, input: &Tag) -> Option<Tag> {
     let template = compound(data.get(TEMPLATE))?;
-    let new_name = template_name(template)?;
-    if count(input) <= 0 || input.get("id").is_none() || Some(new_name) == name(input) {
-        return None;
-    }
+    let (cost, result) = output(template, input)?;
     let fluid = fluid(data)?;
-    if fluid.get("id") != Some(&Value::String(XP.into())) || amount(fluid)? < COST {
+    if fluid.get("id") != Some(&Value::String(XP.into())) || amount(fluid)? < cost {
         return None;
     }
     let input = one(input.clone());
-    let mut result = input.clone();
-    let Value::Compound(components) = result
-        .entry("components".into())
-        .or_insert_with(|| Value::Compound(Tag::new()))
-    else {
-        return None;
-    };
-    components.insert(NAME.into(), new_name.clone());
     let mut required = fluid.clone();
-    required.insert("amount".into(), Value::Int(COST));
+    required.insert("amount".into(), Value::Int(cost));
     Some(HashMap::from([
         ("Input".into(), Value::Compound(input)),
         ("Template".into(), Value::Compound(template.clone())),
         ("Fluid".into(), Value::Compound(required)),
         ("Result".into(), Value::Compound(result)),
         ("RequiredItemCount".into(), Value::Int(1)),
-        ("RequiredFluidAmount".into(), Value::Long(i64::from(COST))),
+        ("RequiredFluidAmount".into(), Value::Long(i64::from(cost))),
     ]))
 }
 
@@ -215,11 +276,11 @@ fn process(offer: Offer<'_>) -> Proposal {
     ) else {
         return Proposal::Pass;
     };
-    let template = compound(data.get(TEMPLATE))
-        .and_then(template_name)
-        .cloned();
+    let eligible = compound(data.get(TEMPLATE))
+        .and_then(|template| output(template, &input))
+        .is_some();
     if !offer.held {
-        if template.is_none() || name(&input) == template.as_ref() {
+        if !eligible {
             return Proposal::Pass;
         }
         // Release holds a valid input with an empty tank, but passes incompatible fluid.
@@ -233,7 +294,10 @@ fn process(offer: Offer<'_>) -> Proposal {
         && compound(active.get("Input")) == Some(&one(input.clone()))
         && count(&input) > 0
         && active.get("RequiredItemCount") == Some(&Value::Int(1))
-        && active.get("RequiredFluidAmount") == Some(&Value::Long(i64::from(COST)))
+        && matches!(
+            active.get("RequiredFluidAmount"),
+            Some(Value::Long(1..=4000))
+        )
         && let Some(Value::Int(ticks @ 5..=50)) = data.get(TICKS).cloned()
     {
         if ticks > 5 {
@@ -279,10 +343,7 @@ fn process(offer: Offer<'_>) -> Proposal {
         data.insert(TICKS.into(), Value::Int(-1));
         return hold(&data);
     }
-    if template.is_some()
-        && name(&input) != template.as_ref()
-        && fluid(&data).is_none_or(|f| f.get("id") == Some(&Value::String(XP.into())))
-    {
+    if eligible && fluid(&data).is_none_or(|f| f.get("id") == Some(&Value::String(XP.into()))) {
         Proposal::Hold { entity: None }
     } else {
         Proposal::Pass
@@ -321,7 +382,7 @@ pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         else {
             return BlockUseResult::Fail;
         };
-        if template_name(&held).is_none() {
+        if !template_valid(&held) {
             return BlockUseResult::Pass;
         }
         data.insert(TEMPLATE.into(), Value::Compound(one(held)));
@@ -355,5 +416,48 @@ mod tests {
         debit(&mut data, compound(active.get("Fluid")).unwrap()).unwrap();
         assert!(fluid(&data).is_none());
         assert!(plan(&data, &input).is_none());
+    }
+
+    #[test]
+    fn book_cost_and_output_use_all_levels_and_preserve_input_components() {
+        let template = Tag::from([
+            (
+                "id".into(),
+                Value::String("minecraft:enchanted_book".into()),
+            ),
+            (
+                "components".into(),
+                Value::Compound(Tag::from([(
+                    ENCHANTMENTS.into(),
+                    Value::Compound(Tag::from([
+                        ("minecraft:efficiency".into(), Value::Int(2)),
+                        ("minecraft:mending".into(), Value::Int(1)),
+                    ])),
+                )])),
+            ),
+        ]);
+        // Efficiency I: 9, II: 29, Mending I: 87.
+        assert_eq!(book_cost(&template), Some(125));
+        let input = Tag::from([
+            ("id".into(), Value::String("minecraft:book".into())),
+            ("count".into(), Value::Int(3)),
+            (
+                "components".into(),
+                Value::Compound(Tag::from([(
+                    NAME.into(),
+                    Value::String("Input name".into()),
+                )])),
+            ),
+        ]);
+        let (cost, result) = output(&template, &input).unwrap();
+        assert_eq!(cost, 125);
+        assert!(item_is(&result, "minecraft:enchanted_book"));
+        assert_eq!(count(&result), 1);
+        assert_eq!(name(&result), name(&input));
+        assert_eq!(
+            compound(result.get("components")).unwrap()[ENCHANTMENTS],
+            compound(template.get("components")).unwrap()[ENCHANTMENTS]
+        );
+        assert!(output(&template, &result).is_none());
     }
 }

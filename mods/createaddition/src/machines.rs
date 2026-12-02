@@ -467,6 +467,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     crate::portable_energy::require(api)?;
     crate::tesla::require(api)?;
     crate::barbed_wire::require(api)?;
+    crate::cake::require(api)?;
     crate::liquid_burner::require(api)?;
     Ok(())
 }
@@ -548,6 +549,9 @@ fn placement(args: Placement<'_>) -> Option<u32> {
     }
     if crate::barbed_wire::handles_state(args.state) {
         return crate::barbed_wire::place(args);
+    }
+    if crate::cake::handles_state(args.state) {
+        return crate::cake::place(args);
     }
     let Some(&kind) = states().get(&args.state) else {
         return crate::rolling_runtime::placement(args, *KINETICS.get()?);
@@ -937,6 +941,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     crate::portable_energy::register(registry, placement)?;
     crate::tesla::register(registry, placement)?;
     crate::barbed_wire::register(registry, placement)?;
+    crate::cake::register(registry, placement)?;
     crate::liquid_burner::register(registry)?;
     for block in [
         MOTOR,
@@ -1013,6 +1018,21 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 number(Some(0), "y", -2048, 2047, None),
                 number(Some(1), "z", -30_000_000, 30_000_000, Some(2)),
             ],
+        )?;
+    COMMANDS
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?
+        .add(
+            registry,
+            "cca_wires",
+            "Inspect, verify or rebuild the wire graph",
+            2,
+            &[("stats", 4), ("verify", 5), ("rebuild", 6)].map(|(name, tag)| Node {
+                parent: None,
+                name,
+                argument: Argument::Literal,
+                tag: Some(tag),
+            }),
         )?;
     COMMANDS
         .get()
@@ -1468,6 +1488,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     crate::wire_runtime::tick(world, tick, events);
     crate::tesla::tick(world, events);
     crate::liquid_burner::tick(world, events);
+    crate::cake::tick(world, events);
     crate::amulet::tick(world, tick);
 }
 
@@ -1793,6 +1814,12 @@ pub(crate) fn connector_receive(world: World<'_>, pos: Pos, amount: i32, simulat
 
 pub fn command(tag: u64, command: Command<'_>) -> i32 {
     let Some(api) = COMMANDS.get() else { return 0 };
+    if (4..=6).contains(&tag) {
+        let Some(world) = CONTENT.get().and_then(|c| c.command_world(&command)) else {
+            return 0;
+        };
+        return crate::wire_runtime::admin(world, tag, &command);
+    }
     let (Some(x), Some(y), Some(z), Some(world)) = (
         api.integer(&command, "x"),
         api.integer(&command, "y"),

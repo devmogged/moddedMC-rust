@@ -79,6 +79,7 @@ impl StateIndex {
                 .chain(super::cei_drain::states(content))
                 .chain(super::cei_lantern::states(content))
                 .chain(super::cei_printer::states(content))
+                .chain(super::cei_blaze::states(content))
                 .chain(
                     super::addon_tanks::states(content)
                         .keys()
@@ -224,6 +225,7 @@ pub fn use_item_on(context: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         | EndpointKind::CeiDrain(_)
         | EndpointKind::CeiLantern(_)
         | EndpointKind::CeiPrinter
+        | EndpointKind::CeiBlaze(_)
         | EndpointKind::Addon(_) => return None,
     })
 }

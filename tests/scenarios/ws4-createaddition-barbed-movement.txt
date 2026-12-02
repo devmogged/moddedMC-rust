@@ -1,0 +1,37 @@
+# Native gravity through dry barbed wire versus a free fall; moving living
+# entities also take the configured damage. Repeat on the saved block states.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1029.5 106 1024.5
+wait 3
+cmd fill 1020 99 1018 1035 99 1032 minecraft:stone
+cmd fill 1020 100 1018 1035 110 1032 minecraft:air
+cmd fill 1026 100 1026 1026 104 1026 createaddition:barbed_wire[facing=north,vertical=false,waterlogged=false]
+cmd summon minecraft:item 1026.5 104.5 1026.5 {Tags:["wire_probe"],Item:{id:"minecraft:diamond",count:1},PickupDelay:32767s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 1032.5 104.5 1026.5 {Tags:["control_probe"],Item:{id:"minecraft:emerald",count:1},PickupDelay:32767s,Motion:[0.0d,0.0d,0.0d]}
+wait 2
+await-cmd 5 Test passed && execute positioned 1032.5 100 1026.5 if entity @e[tag=control_probe,distance=..1]
+await-cmd 5 Test passed && execute positioned 1026.5 104 1026.5 if entity @e[tag=wire_probe,distance=..1.5]
+cmd summon minecraft:pig 1026.5 104.5 1026.5 {Tags:["wire_pig"],Motion:[0.0d,-0.3d,0.0d]}
+await-cmd 5 entity data: (8|6|4|2)(\.0)?f$ && data get entity @e[tag=wire_pig,limit=1] Health
+cmd kill @e[tag=wire_probe]
+cmd kill @e[tag=control_probe]
+cmd kill @e[tag=wire_pig]
+cmd save-all flush
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 Test passed && execute if block 1026 104 1026 createaddition:barbed_wire[facing=north,vertical=false,waterlogged=false]
+cmd summon minecraft:item 1026.5 104.5 1026.5 {Tags:["wire_probe"],Item:{id:"minecraft:diamond",count:1},PickupDelay:32767s,Motion:[0.0d,0.0d,0.0d]}
+cmd summon minecraft:item 1032.5 104.5 1026.5 {Tags:["control_probe"],Item:{id:"minecraft:emerald",count:1},PickupDelay:32767s,Motion:[0.0d,0.0d,0.0d]}
+wait 2
+await-cmd 5 Test passed && execute positioned 1032.5 100 1026.5 if entity @e[tag=control_probe,distance=..1]
+await-cmd 5 Test passed && execute positioned 1026.5 104 1026.5 if entity @e[tag=wire_probe,distance=..1.5]
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop

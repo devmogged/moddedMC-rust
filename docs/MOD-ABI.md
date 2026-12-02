@@ -448,6 +448,21 @@ needed. Native target eligibility and lifecycle remain in Pumpkin. A target that
 becomes invalid without a setter call is filtered by the read operation; the
 observer reports committed setter changes rather than polling entity validity.
 
+## Player item transactions during block use
+
+`player_item_transaction` compare operations can also run inside a single
+non-nested content block `useItemOn` callback. A changed held slot must match
+both the live slot and the callback's staged stack, including its count and
+components; the selected slot must still be the same. After a successful held
+slot commit, the callback stack reflects the committed replacement, the action
+is consumed, and the engine does not write back a stale copy. Further changes
+to that hand in the callback must use another exact transaction; direct stack
+mutation, held-block placement and the callback's give helper are refused.
+Item-on-block callbacks (including pre-use) may edit slots disjoint from both
+hands, provided the selected slot has not changed. Other borrowed-hand phases,
+nested hand callbacks, `atomic_give` and actor transactions retain their
+fail-closed policy.
+
 ## Copper weathering (`moddedmc:weathering_copper` v1)
 
 `register(reg, ids)` accepts eight distinct IDs of blocks already staged by the same mod:
@@ -1748,7 +1763,10 @@ positions, target width, available line count, target line, selected mode and
 the source configuration as UTF-8 JSON. It emits zero-based UTF-8 text lines
 through the sink. Create copies the lines before the callback returns and
 clears unused rows for `MULTI_LINE` providers. `ALLOW_LABEL` enables the
-Display Link's label editor. The context, world handle, source configuration
+Display Link's label editor. A single-line mode can request `NUMERIC_LAYOUT`
+for numeric flaps or `PROGRESS_LAYOUT` for wide pixel flaps; without either
+flag it uses the alphabet layout. These flags are mutually exclusive and
+cannot be combined with `MULTI_LINE`. The context, world handle, source configuration
 and sink are valid only during the callback; providers must never retain them.
 
 ### Create scroll value setting providers
