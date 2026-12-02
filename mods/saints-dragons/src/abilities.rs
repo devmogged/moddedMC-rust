@@ -34,10 +34,10 @@ impl Attack {
 
     pub fn timers(self) -> (u64, u64, u64) {
         match self {
-            Self::Bite => (12, 20, 24),
-            Self::DoubleBite => (16, 28, 80),
+            Self::Bite => (12, 20, 27),
+            Self::DoubleBite => (20, 28, 80),
             Self::SlashGrab => (40, 40, 140),
-            Self::MagmaVolley => (29, 55, magma_cooldown()),
+            Self::MagmaVolley => (29, 55, 29 + magma_cooldown()),
         }
     }
 }
@@ -54,8 +54,15 @@ fn configured_damage(key: &str, fallback: f32) -> f32 {
 }
 
 fn magma_cooldown() -> u64 {
-    (crate::dragon_config::extra("cindervane", "magma_volley_cooldown_seconds", 20.0).max(0.0)
-        * 20.0) as u64
+    magma_cooldown_ticks(crate::dragon_config::extra(
+        "cindervane",
+        "magma_volley_cooldown_seconds",
+        20.0,
+    ))
+}
+
+fn magma_cooldown_ticks(seconds: f64) -> u64 {
+    (seconds * 20.0).round().clamp(0.0, f64::from(i32::MAX)) as u64
 }
 
 fn configured_enabled(attack: Attack) -> bool {
@@ -642,7 +649,7 @@ impl Abilities {
             }
             return;
         }
-        if let Some(rider) = action.rider {
+        if action.rider.is_some() {
             match (action.kind, age) {
                 (Attack::Bite, 5) => {
                     rider_bite(
@@ -661,7 +668,8 @@ impl Abilities {
                     age == 11,
                 ),
                 (Attack::MagmaVolley, 3 | 13 | 23) => {
-                    self.shots.extend(volley(world, mob, Some(rider)));
+                    self.shots.extend(volley(mob));
+                    mob.broadcast_event(78);
                     crate::audio::volley(world, mob);
                 }
                 _ => {}
@@ -672,24 +680,23 @@ impl Abilities {
             return;
         }
         match (action.kind, age) {
-            (Attack::Bite, 5) => melee(
+            (Attack::Bite, 5) => ai_bite(
                 world,
                 mob,
-                action.target,
                 configured_damage("bite", 12.0),
-                4.5,
+                &mut action.first_hits,
                 false,
             ),
-            (Attack::DoubleBite, 4 | 11) => melee(
+            (Attack::DoubleBite, 4 | 11) => ai_bite(
                 world,
                 mob,
-                action.target,
                 configured_damage("double_bite", 15.0),
-                4.75,
+                &mut action.first_hits,
                 age == 11,
             ),
             (Attack::MagmaVolley, 3 | 13 | 23) => {
-                let shots = volley(world, mob, None);
+                mob.broadcast_event(78);
+                let shots = volley(mob);
                 if !shots.is_empty() {
                     crate::audio::volley(world, mob);
                     self.shots.extend(shots);
@@ -745,6 +752,80 @@ fn rider_timers(kind: Attack) -> (u64, u64) {
     }
 }
 
+type BiteSweep = ([f64; 3], [f64; 3], [f64; 3]);
+
+fn bite_sweep(
+    position: [f64; 3],
+    body_yaw: f32,
+    width: f64,
+    height: f64,
+    flying: bool,
+) -> BiteSweep {
+    let (sin, cos) = f64::from(body_yaw).to_radians().sin_cos();
+    let range = if flying { 4.6 } else { 4.0 };
+    let forward = 5.0 + width * 0.35;
+    let origin = add(position, [-sin * forward, height * 0.52, cos * forward]);
+    let end = add(origin, [-sin * range, 0.0, cos * range]);
+    let min = std::array::from_fn(|i| origin[i].min(end[i]) - range);
+    let max = std::array::from_fn(|i| origin[i].max(end[i]) + range);
+    (origin, min, max)
+}
+
+fn bite_push(yaw: f32, pitch: f32, flying: bool) -> [f64; 3] {
+    let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
+    let horizontal = f64::from(pitch).to_radians().cos() * 0.3;
+    [
+        -sin * horizontal,
+        if flying { 0.15 } else { 0.05 },
+        cos * horizontal,
+    ]
+}
+
+fn bite_hit(
+    world: World<'_>,
+    mob: Entity<'_>,
+    target: Entity<'_>,
+    damage: f32,
+    first_hits: &mut Vec<i32>,
+    repeat: bool,
+) {
+    let (Some(ai), Some(mobs), Some(view)) = (MOB_AI.get(), MOBS.get(), mob.view()) else {
+        return;
+    };
+    let id = target.id();
+    if repeat && first_hits.contains(&id) {
+        mobs.reset_hurt_cooldown(target);
+    }
+    if ai.attack(
+        world,
+        mob,
+        id,
+        damage * crate::hunger::melee_multiplier(mob),
+    ) && !repeat
+    {
+        first_hits.push(id);
+    }
+    // Java pushes even if the damage was rejected by hurt immunity.
+    if let Some(at) = target.view() {
+        target.change(&EntityChange {
+            mask: SET_MOTION,
+            motion: add(at.motion, bite_push(view.yaw, view.pitch, !view.on_ground)),
+            ..EntityChange::default()
+        });
+    }
+}
+
+fn bite_bounds(mob: Entity<'_>) -> Option<BiteSweep> {
+    let (view, body) = (mob.view()?, mob.body()?);
+    Some(bite_sweep(
+        view.position,
+        view.body_yaw,
+        body.max[0] - body.min[0],
+        body.max[1] - body.min[1],
+        !view.on_ground,
+    ))
+}
+
 fn rider_bite(
     world: World<'_>,
     mob: Entity<'_>,
@@ -752,50 +833,32 @@ fn rider_bite(
     first_hits: &mut Vec<i32>,
     repeat: bool,
 ) {
-    let (Some(entities), Some(ai), Some(mobs), Some(view)) =
-        (ENTITIES.get(), MOB_AI.get(), MOBS.get(), mob.view())
-    else {
+    let (Some(entities), Some((origin, min, max))) = (ENTITIES.get(), bite_bounds(mob)) else {
         return;
     };
-    let (sin, cos) = f64::from(view.body_yaw).to_radians().sin_cos();
-    let range = if view.on_ground { 4.0 } else { 4.6 };
-    // CindervaneBiteAbility.selectTargets: body-forward swept box, using the released width.
-    let origin = add(view.position, [-sin * 5.875, 1.3, cos * 5.875]);
-    let end = add(origin, [-sin * range, 0.0, cos * range]);
-    let min = std::array::from_fn(|i| origin[i].min(end[i]) - range);
-    let max = std::array::from_fn(|i| origin[i].max(end[i]) + range);
     crate::debug::ability_box(world, mob, min, max, 0xFF5533);
-    for id in entities.entities_in(world, min, max, mob.id()) {
+    let mut targets: Vec<_> = entities
+        .entities_in(world, min, max, mob.id())
+        .into_iter()
+        .filter_map(|id| {
+            entities
+                .with_entity(world, id, |target| {
+                    let body = target.body()?;
+                    (enemy(world, mob, target) && target.is_attackable() != Some(false)).then(
+                        || {
+                            let nearest =
+                                std::array::from_fn(|i| origin[i].clamp(body.min[i], body.max[i]));
+                            (id, length_squared(offset(origin, nearest)))
+                        },
+                    )
+                })
+                .flatten()
+        })
+        .collect();
+    targets.sort_by(|a, b| a.1.total_cmp(&b.1));
+    for (id, _) in targets {
         entities.with_entity(world, id, |target| {
-            if !enemy(world, mob, target) {
-                return;
-            }
-            if repeat && first_hits.contains(&id) {
-                mobs.reset_hurt_cooldown(target);
-            }
-            if ai.attack(
-                world,
-                mob,
-                id,
-                damage * crate::hunger::melee_multiplier(mob),
-            ) && !repeat
-            {
-                first_hits.push(id);
-            }
-            if let Some(at) = target.view() {
-                target.change(&EntityChange {
-                    mask: SET_MOTION,
-                    motion: add(
-                        at.motion,
-                        [
-                            -sin * 0.3,
-                            if view.on_ground { 0.05 } else { 0.15 },
-                            cos * 0.3,
-                        ],
-                    ),
-                    ..EntityChange::default()
-                });
-            }
+            bite_hit(world, mob, target, damage, first_hits, repeat);
         });
     }
 }
@@ -956,22 +1019,18 @@ fn rider_slash(world: World<'_>, mob: Entity<'_>, primary: i32, damage: f32) {
     slash(world, mob, primary, damage);
 }
 
-fn volley(world: World<'_>, mob: Entity<'_>, rider: Option<i32>) -> Vec<Shot> {
+fn volley(mob: Entity<'_>) -> Vec<Shot> {
     let (Some(view), Some(body)) = (mob.view(), mob.body()) else {
         return Vec::new();
     };
-    let rider_look = rider.and_then(|id| ENTITIES.get()?.with_entity(world, id, |p| p.view())?);
-    let (yaw, head_yaw, pitch) = rider_look.map_or((view.yaw, view.head_yaw, view.pitch), |look| {
-        (look.yaw, look.yaw, look.pitch)
-    });
     let center = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
     volley_shots(
         center,
         body.max[0] - body.min[0],
-        yaw,
-        head_yaw,
-        pitch,
-        |range| (crate::ai::random(1001) as f64 / 1000.0 - 0.5) * range,
+        view.yaw,
+        view.head_yaw,
+        view.pitch,
+        |range| (crate::ai::random(1 << 24) as f64 / f64::from(1 << 24) - 0.5) * range,
     )
 }
 
@@ -1242,36 +1301,28 @@ fn fire_crash(world: World<'_>, mob: Entity<'_>, pos: [f64; 3]) {
     terrain::crash_ignite(world, pos);
 }
 
-fn melee(world: World<'_>, mob: Entity<'_>, id: i32, damage: f32, reach: f64, repeat: bool) {
-    let (Some(ai), Some(mobs), Some(entities), Some(view)) =
-        (MOB_AI.get(), MOBS.get(), ENTITIES.get(), mob.view())
-    else {
+fn ai_bite(
+    world: World<'_>,
+    mob: Entity<'_>,
+    damage: f32,
+    first_hits: &mut Vec<i32>,
+    repeat: bool,
+) {
+    if let Some((_, min, max)) = bite_bounds(mob) {
+        crate::debug::ability_box(world, mob, min, max, 0xFF5533);
+    }
+    let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get()) else {
         return;
     };
+    // Both bites reselect the current AI target at the hit frame. The release
+    // deliberately accepts a living non-ally even if it moved out of melee range.
+    let Some(id) = ai.target(mob) else { return };
     entities.with_entity(world, id, |target| {
-        let (Some(at), Some(body)) = (target.view(), target.body()) else {
-            return;
-        };
-        let gap = length_squared(offset(at.position, view.position)).sqrt()
-            - (2.5 + body.max[0] - body.min[0]) * 0.5;
-        if !enemy(world, mob, target) || gap > reach {
-            return;
-        }
-        if repeat {
-            mobs.reset_hurt_cooldown(target);
-        }
-        if ai.attack(
-            world,
-            mob,
-            id,
-            damage * crate::hunger::melee_multiplier(mob),
-        ) {
-            let angle = f64::from(view.yaw).to_radians();
-            target.change(&EntityChange {
-                mask: SET_MOTION,
-                motion: add(at.motion, [-angle.sin() * 0.3, 0.05, angle.cos() * 0.3]),
-                ..EntityChange::default()
-            });
+        if target.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
+            && target.flags() & ENTITY_ALIVE != 0
+            && !crate::allies::is_ally(world, mob, target)
+        {
+            bite_hit(world, mob, target, damage, first_hits, repeat);
         }
     });
 }
@@ -1401,17 +1452,58 @@ mod tests {
     }
 
     #[test]
+    fn bite_sweep_uses_actual_body_dimensions_and_air_range() {
+        let (origin, min, max) = bite_sweep([0.0, 10.0, 0.0], 0.0, 1.0, 2.0, true);
+        for (actual, expected) in [
+            (origin, [0.0, 11.04, 5.35]),
+            (min, [-4.6, 6.44, 0.75]),
+            (max, [4.6, 15.64, 14.55]),
+        ] {
+            for (a, b) in actual.into_iter().zip(expected) {
+                assert!((a - b).abs() < 1e-9);
+            }
+        }
+    }
+
+    #[test]
+    fn bite_knockback_uses_look_pitch_and_airborne_vertical_push() {
+        let push = bite_push(90.0, 60.0, true);
+        assert!((push[0] + 0.15).abs() < 1e-9);
+        assert!((push[1] - 0.15).abs() < 1e-9);
+        assert!(push[2].abs() < 1e-9);
+        let ground = bite_push(0.0, 0.0, false);
+        assert!((ground[1] - 0.05).abs() < 1e-9);
+        assert!((ground[2] - 0.3).abs() < 1e-9);
+    }
+
+    #[test]
     fn magma_volley_uses_release_mouth_offsets_and_downward_velocity() {
         let shots = volley_shots([0.0, 11.25, 0.0], 2.5, 0.0, 0.0, 0.0, |_| 0.0);
         assert_eq!(shots.len(), 3);
-        assert_eq!(shots[1].position, [0.0, 12.75, 6.875]);
-        assert_eq!(shots[1].motion, [0.0, -0.15, 0.55]);
+        for (actual, expected) in [
+            (shots[1].position, [0.0, 12.75, 6.875]),
+            (shots[1].motion, [0.0, -0.15, 0.55]),
+        ] {
+            for (a, b) in actual.into_iter().zip(expected) {
+                assert!((a - b).abs() < 1e-9);
+            }
+        }
         assert!(shots[0].motion[0] > 0.0 && shots[2].motion[0] < 0.0);
         let downward = volley_shots([0.0, 11.25, 0.0], 2.5, 0.0, 0.0, 30.0, |_| 0.0);
         assert!(downward.iter().all(|shot| shot.motion[1] < -0.4));
         let turned = volley_shots([0.0, 11.25, 0.0], 2.5, 0.0, 90.0, 0.0, |_| 0.0);
         assert!((turned[1].position[0] + 5.0).abs() < 1e-9);
         assert!((turned[1].position[2] - 1.875).abs() < 1e-9);
+    }
+
+    #[test]
+    fn magma_volley_applies_independent_yaw_and_pitch_jitter_to_every_shot() {
+        let mut offsets = [1.0, 2.0, -1.0, -2.0, 0.0, 0.0].into_iter();
+        let shots = volley_shots([0.0; 3], 0.0, 0.0, 90.0, 0.0, |_| offsets.next().unwrap());
+        assert!(offsets.next().is_none());
+        assert!(shots[0].motion[1] < -0.15);
+        assert!(shots[1].motion[1] > -0.15);
+        assert!((shots[2].motion[1] + 0.15).abs() < 1e-9);
     }
 
     #[test]
@@ -1439,6 +1531,16 @@ mod tests {
             clamp_grab_bone(origin, [26.0, 20.0, 30.0]),
             [18.0, 20.0, 30.0]
         );
+    }
+
+    #[test]
+    fn ai_attacks_allow_the_full_recovery_and_ability_cooldown() {
+        assert_eq!(Attack::Bite.timers(), (12, 20, 27));
+        assert_eq!(Attack::DoubleBite.timers(), (20, 28, 80));
+        assert_eq!(Attack::MagmaVolley.timers(), (29, 55, 429));
+        assert_eq!(magma_cooldown_ticks(1.03), 21);
+        assert_eq!(magma_cooldown_ticks(-1.0), 0);
+        assert_eq!(magma_cooldown_ticks(f64::MAX), i32::MAX as u64);
     }
 
     #[test]
