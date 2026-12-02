@@ -1,6 +1,7 @@
 //! Independent implementation of the observable backpack item behavior.
 mod battery;
 pub mod dye;
+mod feeding;
 mod filters;
 mod jukebox;
 mod linked;
@@ -4096,7 +4097,7 @@ fn tick_cooking(world: World<'_>, host: &Host, owner: Owner, id: u64, tier: u8) 
     if committed { xp } else { 0 }
 }
 
-fn carried_upgrades(world: World<'_>, host: &Host, cooking: bool) {
+fn carried_upgrades(world: World<'_>, host: &Host, cooking: bool, now: u64) {
     let mut carriers = HashMap::<u64, Option<(Owner, u8)>>::new();
     for entity_id in host.entities.players(world) {
         host.entities.with_entity(world, entity_id, |entity| {
@@ -4135,6 +4136,7 @@ fn carried_upgrades(world: World<'_>, host: &Host, cooking: bool) {
                 return;
             }
             xp::exchange(world, entity, id, tier, None, None);
+            feeding::tick(world, entity, id, tier, now);
             pump::tick(world, entity, id, tier);
             tick_closed_containers(world, host, entity, id, tier, cooking);
             let xp = if cooking {
@@ -4251,7 +4253,8 @@ fn tick(world: World<'_>, now: u64, _: &[content::ContentEvent]) {
             });
         }
         if now.is_multiple_of(5) {
-            carried_upgrades(world, host, now.is_multiple_of(20));
+            carried_upgrades(world, host, now.is_multiple_of(20), now);
+            feeding::tick_placed(world, now);
         }
         if now.is_multiple_of(20) {
             tick_placed_smelting(world);
