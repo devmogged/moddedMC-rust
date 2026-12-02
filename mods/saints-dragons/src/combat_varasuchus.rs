@@ -35,6 +35,54 @@ struct Saved {
     phase_two: bool,
     #[serde(rename = "MeleeMode")]
     horn_mode: bool,
+    #[serde(rename = "FeedingCooldownTicks")]
+    feeding_cooldown: i32,
+}
+
+impl Saved {
+    fn start_feeding(&mut self, ticks: u64) -> bool {
+        if self.feeding_cooldown > 0 {
+            return false;
+        }
+        self.feeding_cooldown = ticks.min(i32::MAX as u64) as i32;
+        true
+    }
+
+    fn tick_feeding(&mut self) -> bool {
+        if self.feeding_cooldown > 0 {
+            self.feeding_cooldown -= 1;
+            true
+        } else {
+            false
+        }
+    }
+}
+
+pub(crate) fn start_eating(mob: Entity<'_>, ticks: u64) -> bool {
+    let mut saved = Saved::load(mob);
+    if !saved.start_feeding(ticks) {
+        return false;
+    }
+    if ticks > 0 {
+        saved.save(mob);
+    }
+    true
+}
+
+#[test]
+fn feeding_cooldown_survives_reload_and_advances_on_entity_ticks() {
+    let mut saved = Saved::default();
+    assert!(saved.start_feeding(50));
+    for _ in 0..12 {
+        assert!(saved.tick_feeding());
+    }
+    let mut loaded: Saved = fastnbt::from_bytes(&fastnbt::to_bytes(&saved).unwrap()).unwrap();
+    assert_eq!(loaded.feeding_cooldown, 38);
+    assert!(!loaded.start_feeding(50));
+    for _ in 0..38 {
+        assert!(loaded.tick_feeding());
+    }
+    assert!(loaded.start_feeding(50));
 }
 impl Saved {
     fn load(mob: Entity<'_>) -> Self {
@@ -500,7 +548,7 @@ fn dash_steps(x: f64, z: f64, grounded: bool) -> (usize, [f64; 3]) {
         ],
     )
 }
-// Short-lived ability and targeting timers. Persist only the phase, as in Varasuchus.addAdditionalSaveData.
+// Short-lived ability and targeting timers are kept outside the persisted state.
 static STATES: Mutex<Option<HashMap<i32, State>>> = Mutex::new(None);
 fn state(mob: Entity<'_>, f: impl FnOnce(&mut State)) {
     let mut all = STATES.lock().unwrap_or_else(PoisonError::into_inner);
@@ -1942,6 +1990,10 @@ fn tick_phase_linger(world: World<'_>, mob: Entity<'_>) {
 }
 
 pub fn ability_tick(world: World<'_>, mob: Entity<'_>) {
+    let mut saved = Saved::load(mob);
+    if saved.tick_feeding() {
+        saved.save(mob);
+    }
     if let Some(view) = mob.view() {
         let in_water = wet(world, mob, view.position);
         let mut changed = false;
