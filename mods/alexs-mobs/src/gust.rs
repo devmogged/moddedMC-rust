@@ -202,6 +202,11 @@ fn event(event: Event<'_>) -> bool {
         {
             return super::straddleboard::event(event, &data);
         }
+        if serde_json::from_slice::<serde_json::Value>(&data)
+            .is_ok_and(|v| v.get("cachalot_echo_owner").is_some())
+        {
+            return super::cachalot_echo::event(event, &data);
+        }
         return super::hemolymph::event(event, &data);
     };
     if event.phase == Phase::Loaded {
@@ -411,7 +416,7 @@ fn state(c: content::Content, id: u32) -> Option<(usize, bool)> {
     })?;
     Some((facing, properties.split(',').any(|p| p == "triggered=true")))
 }
-fn place(p: Placement<'_>) -> Option<u32> {
+pub(super) fn place(p: Placement<'_>) -> Option<u32> {
     let yaw = f64::from(p.yaw).to_radians();
     let pitch = f64::from(p.pitch).to_radians();
     let opposite = [
@@ -483,7 +488,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             item_model: "minecraft:item/dispenser",
             states: &states,
         },
-        Some(place),
+        Some(super::feeder::place),
     )?;
     c.set_block_material(
         reg,

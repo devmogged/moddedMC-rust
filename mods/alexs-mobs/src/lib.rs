@@ -1,6 +1,7 @@
 //! Alex's Mobs 1.22.9: savanna and desert species.
 mod alligator_snapping_turtle;
 mod bald_eagle;
+mod cachalot_echo;
 mod cachalot_whale;
 pub mod config;
 mod crocodile;
@@ -42,6 +43,8 @@ mod pack6_patterns;
 mod pack6_weapons;
 mod pack6a;
 mod pack6a_combat;
+mod pack6f_blocks;
+mod pack6f_extras;
 mod platypus;
 mod raccoon;
 mod shoebill;
@@ -795,6 +798,7 @@ impl Mod for AlexsMobs {
         bald_eagle::require()?;
         frilled_shark::require()?;
         void_worm::require()?;
+        pack6f_blocks::require()?;
         Ok(())
     }
 
@@ -891,6 +895,8 @@ impl Mod for AlexsMobs {
         pack6_ingredients::register(reg)?;
         pack6_patterns::register(reg)?;
         pack6_weapons::register(reg)?;
+        pack6f_extras::register(reg)?;
+        pack6f_blocks::register(reg)?;
         equipment::register(reg)?;
         ai.add_goal(
             reg,
