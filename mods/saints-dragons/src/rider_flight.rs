@@ -277,6 +277,8 @@ pub(crate) struct Input {
     pub raw_forward: f64,
     pub raw_strafe: f64,
     pub wet: bool,
+    pub key_pitch: bool,
+    pub flight_speed: Option<f64>,
 }
 
 pub(crate) fn motion(
@@ -287,7 +289,13 @@ pub(crate) fn motion(
     current: [f64; 3],
     input: Input,
 ) -> Option<[f64; 3]> {
-    let p = settings(kind)?;
+    let mut p = settings(kind)?;
+    if kind == "saintsdragons:ignivorus"
+        && let Some(speed) = input.flight_speed
+    {
+        p.base = speed * 3.95;
+        p.sprint = speed * 4.75;
+    }
     let mut lock = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
     let sessions = lock.get_or_insert_with(HashMap::new);
     // Entries are transient, and input from a different or interrupted ride cannot inherit momentum.
@@ -356,7 +364,7 @@ pub(crate) fn motion(
     if !input.grounded
         && now >= session.takeoff_until
         && input.near_terrain
-        && (input.down || input.pitch > 30.0)
+        && (input.down || (!input.key_pitch && input.pitch > 30.0))
     {
         session.landing_blend_until = now + if kind == crate::CINDERVANE { 3 } else { 5 };
     }
@@ -370,17 +378,24 @@ pub(crate) fn motion(
     );
     let takeoff =
         (now < session.takeoff_until && (!requires_up || input.up)).then_some((boost, minimum));
-    Some(velocity(p, &mut session.throttle, current, input, takeoff))
+    let key_pitch = input.key_pitch;
+    Some(velocity_with_pitch_mode(
+        p,
+        &mut session.throttle,
+        current,
+        input,
+        takeoff,
+        key_pitch,
+    ))
 }
 
-fn velocity(
-    p: Settings,
-    throttle: &mut Throttle,
-    current: [f64; 3],
-    i: Input,
-    takeoff: Option<(f64, f64)>,
-) -> [f64; 3] {
-    velocity_with_pitch_mode(p, throttle, current, i, takeoff, false)
+pub(crate) fn landing_locked(id: i32, now: u64) -> bool {
+    SESSIONS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|sessions| sessions.get(&id))
+        .is_some_and(|s| now.saturating_sub(s.tick) <= 1 && now < s.landing_lock_until)
 }
 
 /// Volitans uses the same throttle and dive controller without a flight boost.
@@ -515,6 +530,8 @@ mod tests {
             raw_forward: 1.0,
             raw_strafe: 1.0,
             wet: false,
+            key_pitch: false,
+            flight_speed: None,
         };
         r.tick("saintsdragons:ignivorus", &input, false, true);
         assert!((r.accumulated - 0.235).abs() < 1e-9);
@@ -551,6 +568,8 @@ mod tests {
                     raw_forward: 0.0,
                     raw_strafe: 0.0,
                     wet: false,
+                    key_pitch: false,
+                    flight_speed: None,
                 },
             )
         };
@@ -595,6 +614,8 @@ mod tests {
                         raw_forward: 0.0,
                         raw_strafe: 0.0,
                         wet: false,
+                        key_pitch: false,
+                        flight_speed: None,
                     },
                 );
                 visual_clip(id, now)
@@ -609,6 +630,32 @@ mod tests {
             forget(id);
         }
     }
+    #[test]
+    fn ignivorus_key_pitch_uses_live_speed_and_vertical_thrust() {
+        let input = Input {
+            strafe: 0.0,
+            forward: 1.0,
+            yaw: 0.0,
+            pitch: 70.0,
+            sprint: false,
+            up: true,
+            down: false,
+            grounded: false,
+            launch_clear: false,
+            near_terrain: false,
+            terrain_altitude: f64::INFINITY,
+            raw_forward: 1.0,
+            raw_strafe: 0.0,
+            wet: false,
+            key_pitch: true,
+            flight_speed: Some(0.5),
+        };
+        let v = motion("saintsdragons:ignivorus", -106, -200, 1, [0.0; 3], input).unwrap();
+        assert!((v[1] - 0.45).abs() < 1e-9);
+        assert!((v[2] - 0.5 * 3.95 * 0.975 * 0.35).abs() < 1e-9);
+        forget(-106);
+    }
+
     #[test]
     fn vertical_keys_bias_mouse_pitch() {
         assert_eq!(biased_pitch(0.0, 1.0, true, false), -45.0);
