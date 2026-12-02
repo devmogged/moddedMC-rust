@@ -44,7 +44,7 @@ pub(super) fn begin(world: World<'_>, mob: Entity<'_>, s: &mut State, view: Enti
     if s.skyfall_transition {
         s.wild_phase_target = Some(s.target);
     }
-    if s.skyfall_transition && s.skyfall_air {
+    if s.skyfall_transition {
         s.ultimate_used = true;
     }
     s.locked_until = now() + i64::from(DURATION - s.skyfall_offset);
@@ -80,6 +80,7 @@ pub(super) fn finish_ai(mob: Entity<'_>, s: &mut State) {
             s.skyfall_wait_landing = true;
         } else {
             s.skyfall_idle_until = Some(now() + 10);
+            s.locked_until = now() + 11;
         }
     }
 }
@@ -105,6 +106,7 @@ pub(super) fn advance_transition(
         crate::combat::air::stop(mob);
         s.skyfall_wait_landing = false;
         s.skyfall_idle_until = Some(now() + 10);
+        s.locked_until = now() + 11;
     }
     if let Some(until) = s.skyfall_idle_until {
         if taming::is_tamed(mob) || crate::stun::ignivorus_stunned(mob) || !view.on_ground {
@@ -119,6 +121,7 @@ pub(super) fn advance_transition(
             s.skyfall_idle_until = None;
             s.phase_two = true;
             s.ultimate_used = true;
+            s.phase_ready = 0;
             s.locked_until = now() + 17;
             s.phase_animation = Some(true);
             tracked_sound(world, mob, view.position, "phase2_enter", 1.0, 1.0, 47);

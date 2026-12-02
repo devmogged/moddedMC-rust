@@ -497,7 +497,7 @@ fn velocity_with_pitch_mode(
 }
 
 // DragonRiderControllerHelper.applyVerticalFlightPitchBias, mouse pitch mode.
-fn biased_pitch(mouse: f64, forward: f64, up: bool, down: bool) -> f64 {
+pub(crate) fn biased_pitch(mouse: f64, forward: f64, up: bool, down: bool) -> f64 {
     if up == down {
         return mouse.clamp(-90.0, 90.0);
     }
