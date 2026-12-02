@@ -281,6 +281,8 @@ pub fn capture(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
             || (binder.dragon == "saintsdragons:volitans" && !crate::combat_volitans::can_bind(mob))
             || (binder.dragon == "saintsdragons:ignivorus"
                 && !crate::combat_ignivorus::can_bind(mob))
+            || (binder.dragon == crate::wild::VARASUCHUS
+                && !crate::combat_varasuchus::can_bind(mob))
             || (binder.dragon == "saintsdragons:stegonaut"
                 && !stegonaut_bindable(
                     mob.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0,

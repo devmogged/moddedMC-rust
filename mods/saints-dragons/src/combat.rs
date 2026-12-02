@@ -103,7 +103,7 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
     if kind == Some("saintsdragons:raevyx") && crate::combat_raevyx::immune(mob, damage_type) {
         return false;
     }
-    if kind == Some("saintsdragons:ignivorus") && mob.flags() & ENTITY_ALIVE == 0 {
+    if rejects_dying_damage(kind, mob.flags()) {
         return false;
     }
     if kind == Some("saintsdragons:ignivorus") && crate::combat_ignivorus::immune(mob, damage_type)
@@ -203,6 +203,24 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
         mobs.set_on_fire(mob, 0);
     }
     !immune
+}
+
+fn rejects_dying_damage(kind: Option<&str>, flags: u32) -> bool {
+    matches!(
+        kind,
+        Some("saintsdragons:ignivorus" | crate::wild::VARASUCHUS)
+    ) && flags & ENTITY_ALIVE == 0
+}
+
+#[test]
+fn varasuchus_rejects_damage_while_dying() {
+    assert!(rejects_dying_damage(Some(crate::wild::VARASUCHUS), 0));
+    assert!(!rejects_dying_damage(
+        Some(crate::wild::VARASUCHUS),
+        ENTITY_ALIVE
+    ));
+    assert!(rejects_dying_damage(Some("saintsdragons:ignivorus"), 0));
+    assert!(!rejects_dying_damage(Some("saintsdragons:nulljaw"), 0));
 }
 
 /// Projectile evidence precedes native invulnerability and cooldown checks.
@@ -334,7 +352,7 @@ pub(crate) fn damage_tag(damage_type: &str, tag: &str) -> bool {
             ))
 }
 
-fn is_dragon(kind: &str) -> bool {
+pub(crate) fn is_dragon(kind: &str) -> bool {
     matches!(
         kind,
         "saintsdragons:cindervane"

@@ -7,13 +7,12 @@ use std::{
 
 use moddedmc_api::{
     content::World,
-    effects::SOUND_NEUTRAL,
     entities::{ENTITY_ALIVE, ENTITY_PLAYER, Entity, EntityChange, SET_MOTION},
     interaction::{UseMob, UseResult},
     mob_ai::goal_phase,
 };
 
-use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS, TAGS, ai::random, taming};
+use crate::{ENTITIES, MOB_AI, MOBS, TAGS, ai::random, taming};
 
 pub const GOAL: u64 = 14;
 const STEGONAUT: &str = "saintsdragons:stegonaut";
@@ -59,6 +58,14 @@ impl Rodeo {
     fn clear_ride(&mut self) {
         self.remaining = 0;
     }
+
+    fn tick_attempt(&mut self) -> bool {
+        if self.remaining <= 0 {
+            return false;
+        }
+        self.remaining -= 1;
+        self.remaining == 0
+    }
 }
 
 pub fn forget(id: i32) {
@@ -70,6 +77,45 @@ pub fn forget(id: i32) {
 
 pub(crate) fn active(mob: Entity<'_>) -> bool {
     Rodeo::load(mob).remaining > 0
+        && wild_adult(mob)
+        && MOBS
+            .get()
+            .is_some_and(|mobs| !mobs.passengers(mob).is_empty())
+}
+
+pub(crate) fn ride_clip(wet: bool) -> &'static str {
+    if wet {
+        "thrashing_underwater"
+    } else {
+        "bucking"
+    }
+}
+
+fn stop_ride_motion(mob: Entity<'_>) {
+    if let Some(ai) = MOB_AI.get() {
+        ai.stop(mob);
+    }
+    mob.reset_fall_distance();
+    mob.change(&EntityChange {
+        mask: SET_MOTION,
+        motion: [0.0; 3],
+        ..EntityChange::default()
+    });
+}
+
+fn start_ride(world: World<'_>, mob: Entity<'_>, state: &mut Rodeo) {
+    state.remaining = RIDE_TICKS as i32;
+    state.save(mob);
+    stop_ride_motion(mob);
+    if let Some(ai) = MOB_AI.get() {
+        ai.set_target(world, mob, None);
+    }
+    let sound = if cfg!(feature = "original-assets") {
+        "saintsdragons:varasuchus_bucking"
+    } else {
+        "minecraft:entity.ravager.roar"
+    };
+    crate::audio::moving(world, mob, sound, 1.0, 1.0);
 }
 
 fn mounted_rider(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
@@ -88,6 +134,12 @@ fn mounted_rider(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
 pub fn tick_state(world: World<'_>, mob: Entity<'_>) {
     let mut state = Rodeo::load(mob);
     if !wild_adult(mob) || crate::dragon_config::legacy_taming(VARASUCHUS) {
+        if state.remaining > 0 {
+            stop_ride_motion(mob);
+            if taming::is_tamed(mob) {
+                taming::set_follow(mob);
+            }
+        }
         if state.remaining > 0 || state.cooldown > 0 {
             Rodeo::default().save(mob);
         }
@@ -97,14 +149,25 @@ pub fn tick_state(world: World<'_>, mob: Entity<'_>) {
         state.cooldown -= 1;
         state.save(mob);
     }
-    let rider = mounted_rider(world, mob);
-    if rider.is_some() {
+    if let Some(rider) = mounted_rider(world, mob) {
         if state.remaining <= 0 {
             // Java also restarts an untamed ride if a loaded mount already has a rider.
-            state.remaining = RIDE_TICKS as i32;
-            state.save(mob);
+            start_ride(world, mob, &mut state);
+        }
+        stop_ride_motion(mob);
+        let finished = state.tick_attempt();
+        state.save(mob);
+        if let Some(entities) = ENTITIES.get() {
+            entities.with_entity(world, rider, |rider| {
+                crate::combat_varasuchus::rider_breathing(rider);
+                rider.reset_fall_distance();
+                if finished {
+                    finish(world, mob, rider);
+                }
+            });
         }
     } else if state.remaining > 0 {
+        stop_ride_motion(mob);
         state.clear_ride();
         state.save(mob);
     }
@@ -115,7 +178,7 @@ fn roll(percent: f64) -> bool {
 }
 
 fn wild_adult(mob: Entity<'_>) -> bool {
-    !taming::is_tamed(mob) && !crate::eggs::is_juvenile(mob)
+    mob.flags() & ENTITY_ALIVE != 0 && !taming::is_tamed(mob) && !crate::eggs::is_juvenile(mob)
 }
 
 /// `VarasuchusInteractionHandler.handleUntamedInteraction`: all ordinary clicks
@@ -353,64 +416,19 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     if !mobs.passengers(mob).is_empty() || !player.start_riding(mob.id(), false) {
         return Some(UseResult::Fail);
     }
-    state.remaining = RIDE_TICKS as i32;
-    state.save(mob);
-    if let Some(ai) = MOB_AI.get() {
-        ai.stop(mob);
-        ai.set_target(click.world, mob, None);
-    }
-    if let (Some(effects), Some(view)) = (EFFECTS.get(), mob.view()) {
-        let sound = if cfg!(feature = "original-assets") {
-            "saintsdragons:varasuchus_bucking"
-        } else {
-            "minecraft:entity.ravager.roar"
-        };
-        effects.play_sound(click.world, view.position, sound, SOUND_NEUTRAL, 1.0, 1.0);
-    }
+    start_ride(click.world, mob, &mut state);
     Some(UseResult::Success)
 }
 
 /// `tickWildRideState`, as a goal that holds the Varasuchus still while it bucks.
 pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
-    let mut state = Rodeo::load(mob);
-    if state.remaining <= 0 {
-        return false;
-    }
-    let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get()) else {
-        return false;
-    };
-    let rider = mounted_rider(world, mob);
-    if !wild_adult(mob) || rider.is_none() {
-        state.clear_ride();
-        state.save(mob);
+    if !active(mob) || mounted_rider(world, mob).is_none() {
         return false;
     }
     match phase {
         goal_phase::CAN_START | goal_phase::CONTINUE => true,
         goal_phase::START | goal_phase::TICK => {
-            ai.stop(mob);
-            mob.reset_fall_distance();
-            let Some(rider) = rider else {
-                return false;
-            };
-            mob.change(&EntityChange {
-                mask: SET_MOTION,
-                motion: [0.0; 3],
-                ..EntityChange::default()
-            });
-            if phase == goal_phase::START {
-                return false;
-            }
-            entities.with_entity(world, rider, crate::combat_varasuchus::rider_breathing);
-            state.remaining -= 1;
-            if state.remaining > 0 {
-                state.save(mob);
-                entities.with_entity(world, rider, |rider| rider.reset_fall_distance());
-                return false;
-            }
-            state.clear_ride();
-            state.save(mob);
-            entities.with_entity(world, rider, |rider| finish(world, mob, rider));
+            stop_ride_motion(mob);
             false
         }
         _ => false,
@@ -440,25 +458,16 @@ fn finish(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     }
     .save(mob);
     rider.stop_riding();
-    let (Some(at), Some(from)) = (mob.view(), rider.view()) else {
-        return;
-    };
-    let (dx, dz) = (
-        from.position[0] - at.position[0],
-        from.position[2] - at.position[2],
-    );
-    let length = dx.hypot(dz);
-    let (dx, dz) = if length > 1.0e-2 {
-        (dx / length, dz / length)
-    } else {
-        let yaw = f64::from(at.yaw).to_radians();
-        (yaw.sin(), -yaw.cos())
-    };
-    rider.change(&EntityChange {
-        mask: SET_MOTION,
-        motion: [dx, 1.25, dz],
-        ..EntityChange::default()
-    });
+    if rider.vehicle().is_none()
+        && rider.flags() & ENTITY_ALIVE != 0
+        && let (Some(at), Some(from)) = (mob.view(), rider.view())
+    {
+        rider.change(&EntityChange {
+            mask: SET_MOTION,
+            motion: buck_velocity(at.position, from.position, at.yaw),
+            ..EntityChange::default()
+        });
+    }
     rider.reset_fall_distance();
     taming::feed_particles(world, mob, false);
     // `triggerFailedTamingAggro` skips creative and spectator riders.
@@ -471,9 +480,44 @@ fn finish(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     }
 }
 
+fn buck_velocity(at: [f64; 3], from: [f64; 3], yaw: f32) -> [f64; 3] {
+    let (dx, dz) = (from[0] - at[0], from[2] - at[2]);
+    let length = dx.hypot(dz);
+    let (dx, dz) = if length > 1.0e-2 {
+        (dx / length, dz / length)
+    } else {
+        let yaw = f64::from(yaw).to_radians();
+        (yaw.sin(), -yaw.cos())
+    };
+    [dx, 1.25, dz]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wild_ride_finishes_once_after_90_ticks_and_uses_water_clip() {
+        let mut state = Rodeo {
+            remaining: 90,
+            cooldown: 0,
+        };
+        for _ in 0..89 {
+            assert!(!state.tick_attempt());
+        }
+        assert!(state.tick_attempt());
+        assert!(!state.tick_attempt());
+        assert_eq!(ride_clip(false), "bucking");
+        assert_eq!(ride_clip(true), "thrashing_underwater");
+        let actual = buck_velocity([0.0; 3], [3.0, 2.0, 4.0], 0.0);
+        for (a, b) in actual.into_iter().zip([0.6, 1.25, 0.8]) {
+            assert!((a - b).abs() < 1e-9);
+        }
+        let actual = buck_velocity([0.0; 3], [0.0; 3], 0.0);
+        for (a, b) in actual.into_iter().zip([0.0, 1.25, -1.0]) {
+            assert!((a - b).abs() < 1e-9);
+        }
+    }
 
     #[test]
     fn adult_ground_pet_food_uses_species_healing() {

@@ -357,6 +357,17 @@ pub(super) enum Control {
     Ground,
     Flying(Option<Attack>),
 }
+/// Raevyx.usesAiAirBeamPacing: airborne targets and surface passes use
+/// the shorter cooldown; merely flying above a ground target does not.
+pub(super) fn uses_air_target_pacing(mob: Entity<'_>) -> bool {
+    COURSES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|courses| courses.get(&mob.id()))
+        .is_some_and(|c| c.tactic.target_air() || tick_count() < c.water_until)
+}
+
 pub(super) fn reset(mob: Entity<'_>) {
     let old = COURSES
         .lock()
