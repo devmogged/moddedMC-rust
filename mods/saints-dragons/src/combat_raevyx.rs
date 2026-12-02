@@ -2459,11 +2459,9 @@ pub fn rider_action(
             state.accelerate = phase != ACTION_RELEASED;
             state.movement_seen[2] = now;
         }
-        "moddedmc:mounted_use" => {
-            if phase == ACTION_RELEASED || rider_ready(&state) {
-                state.key_pitch = phase != ACTION_RELEASED;
-                state.pitch_seen = now;
-            }
+        "moddedmc:mounted_use" if phase == ACTION_RELEASED || rider_ready(&state) => {
+            state.key_pitch = phase != ACTION_RELEASED;
+            state.pitch_seen = now;
         }
         _ => {}
     }
