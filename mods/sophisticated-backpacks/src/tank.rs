@@ -243,6 +243,15 @@ pub(super) fn capacity(bag: &Bag, upgrades: &[Stack]) -> u32 {
         .min(i32::MAX as u64) as u32
 }
 
+pub(super) fn transfer_limit(bag: &Bag) -> u32 {
+    let columns = if bag.items.len() <= 81 { 9 } else { 12 };
+    (bag.items.len().div_ceil(columns) as u64
+        * 20
+        * u64::from(stack_effects::base_limit(&bag.upgrades))
+        / 64)
+        .clamp(u64::from(BUCKET), i32::MAX as u64) as u32
+}
+
 pub(super) fn access() -> Vec<Access> {
     let mut access = vec![
         Access {

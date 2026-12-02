@@ -4,6 +4,7 @@ use super::*;
 pub(super) const ID: &str = "sophisticatedbackpacks:xp_pump_upgrade";
 pub(super) const FLUID: &str = "sophisticatedcore:xp_still";
 const RATIO: u32 = 20;
+const ALL_LEVELS: u32 = 10_000;
 const KEY: &str = "sophisticatedbackpacks:xp_pump";
 pub(super) const FIRST_PAGE: u8 = 56;
 pub(super) const DIRECTION: u64 = 330;
@@ -106,7 +107,7 @@ impl Pump {
     fn requested(self, balance: i32, tag: Option<u64>) -> i32 {
         match tag {
             Some(STORE_ALL) => -balance,
-            Some(TAKE_ALL) => i32::MAX - balance,
+            Some(TAKE_ALL) => (points(ALL_LEVELS) - balance).max(0),
             Some(STORE_LEVEL) => {
                 points(level_for(balance).saturating_sub(self.store_levels)) - balance
             }
@@ -127,14 +128,17 @@ impl Pump {
     }
 }
 
-fn points(level: u32) -> i32 {
+fn exact_points(level: u32) -> i64 {
     let l = i64::from(level.min(100_000));
-    let xp = match l {
+    match l {
         0..=15 => l * l + 6 * l,
         16..=30 => (5 * l * l - 81 * l + 720) / 2,
         _ => (9 * l * l - 325 * l + 4440) / 2,
-    };
-    xp.min(i64::from(i32::MAX)) as i32
+    }
+}
+
+fn points(level: u32) -> i32 {
+    exact_points(level).min(i64::from(i32::MAX)) as i32
 }
 
 fn level_for(balance: i32) -> u32 {
@@ -142,7 +146,7 @@ fn level_for(balance: i32) -> u32 {
     let (mut low, mut high) = (0u32, 100_000u32);
     while low < high {
         let mid = (low + high).div_ceil(2);
-        if points(mid) <= balance {
+        if exact_points(mid) <= i64::from(balance) {
             low = mid;
         } else {
             high = mid - 1;
@@ -160,7 +164,7 @@ fn plan(bag: &mut Bag, requested: i32, automatic: bool) -> i32 {
     // Released tank transfer rate: 20 mB per row and stack multiplier,
     // with at least one bucket per operation. Manual XP buttons bypass it.
     let limit = if automatic {
-        (cap / 200).max(1000)
+        tank::transfer_limit(bag)
     } else {
         u32::MAX
     };
@@ -336,7 +340,14 @@ mod tests {
         );
         assert_eq!(level_for(351), 15);
         assert_eq!(level_for(352), 16);
+        let max_level = level_for(i32::MAX);
+        assert!(exact_points(max_level) <= i64::from(i32::MAX));
+        assert!(exact_points(max_level + 1) > i64::from(i32::MAX));
         let pump = Pump::default();
+        assert!(pump.requested(i32::MAX, Some(STORE_LEVEL)) < 0);
+        assert_eq!(pump.requested(points(ALL_LEVELS), Some(TAKE_ALL)), 0);
+        assert_eq!(pump.requested(0, Some(TAKE_ALL)), points(ALL_LEVELS));
+        assert_eq!(pump.requested(i32::MAX, Some(TAKE_ALL)), 0);
         assert_eq!(pump.requested(200, None), -40);
         assert_eq!(pump.requested(100, None), 0);
         assert_eq!(
@@ -394,5 +405,15 @@ mod tests {
         assert_eq!(plan(&mut bag, -100, true), -50);
         assert_eq!(plan(&mut bag, -100, false), -100);
         assert_eq!(plan(&mut bag, 100, true), 50);
+    }
+
+    #[test]
+    fn automatic_transfer_rate_is_independent_of_saturated_capacity() {
+        let mut bag = Bag::new(2);
+        bag.upgrades[0] = marker(tank::ID);
+        bag.upgrades[1] = marker("sophisticatedbackpacks:stack_upgrade_omega_tier");
+        assert_eq!(tank::capacity(&bag, &bag.upgrades), i32::MAX as u32);
+        assert!(tank::transfer_limit(&bag) > i32::MAX as u32 / 200);
+        assert_eq!(plan(&mut bag, -1_000_000, true), -1_000_000);
     }
 }
