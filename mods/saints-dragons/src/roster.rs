@@ -295,6 +295,9 @@ impl Species {
                 "idle"
             };
         }
+        if wet && self.name == "volitans" && view.motion[0].hypot(view.motion[2]) <= 0.05 {
+            return "swim_idle";
+        }
         if wet && let Some(swim) = self.swim {
             return swim;
         }
@@ -1020,7 +1023,7 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 "dance"
             } else if moving && name == "nulljaw" {
                 "hover"
-            } else if name == "varasuchus" {
+            } else if matches!(name, "varasuchus" | "volitans") {
                 crate::baby::eating_clip(mob.id()).unwrap_or(if moving { "walk" } else { "idle" })
             } else if moving {
                 "walk"
@@ -1083,6 +1086,19 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let clip = if name == "ignivorus" {
         crate::combat_ignivorus::ambient(world, mob);
         crate::combat_ignivorus::clip(mob).or(clip)
+    } else {
+        clip
+    };
+    let clip = if name == "volitans" {
+        crate::baby::eating_clip(mob.id())
+            .or_else(|| {
+                crate::stun::volitans_stunned(mob).then_some(if wet {
+                    "underwater_stunned"
+                } else {
+                    "stunned"
+                })
+            })
+            .or(clip)
     } else {
         clip
     };
