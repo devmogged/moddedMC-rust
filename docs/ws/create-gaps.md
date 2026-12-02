@@ -220,6 +220,12 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   use release priority and expiry. The fresh/restart chain scenario verifies
   two conveyors at 64 RPM, a two-chain debit, a selected Frogport target,
   delivery of 17 diamonds in an addressed package, and link cleanup on break.
+  Chain costs are paid atomically across other main inventory slots, the selected
+  slot, then offhand, in release order. Duplicate and unaffordable connections
+  consume neither items nor a vanilla chain placement. The split-payment and
+  original chain scenarios pass fresh/restart on SHA-256
+  `45C267EB72B212217185025D5E0184C358EFC36D4DD399A26A7CFD09344241E7`.
+  The transaction is not crash-atomic across player and chunk files.
   Sneak-wrench selection of the exposed strand disconnects the link, splits
   the kinetic network, refunds the chain cost in survival, and drops travelling
   packages with their original components. Normal endpoint wrench clicks mount

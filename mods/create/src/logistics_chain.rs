@@ -15,13 +15,15 @@ use fastnbt::{IntArray, Value};
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{Block, BlockMaterial, Content, Placement, State, UNLOADED_STATE, World},
+    entities::Entity,
     interaction::{BlockUseResult, UseBlock},
+    player_transactions::{self, SlotEdit},
 };
 use serde::{Deserialize, Serialize};
 
 use crate::{
     STACKS, StateIds, WorldLevel,
-    belt_inventory::count,
+    belt_inventory::{count, with_count},
     belt_tunnel::read,
     kinetics::{Kind, Kinetics, offset},
     logistics_chain_routes::{Offset, Routes},
@@ -111,6 +113,57 @@ pub(super) fn valid_connection(step: Offset) -> bool {
 
 pub(super) fn chain_cost(step: Offset) -> u32 {
     ((length(step) / 2.5).round() as u32).max(1)
+}
+
+/// Match the release's inventory scan: other main slots, selected slot, offhand.
+/// Commit every debit together, including a staged interaction hand.
+fn pay_chains(world: World<'_>, player: Entity<'_>, cost: u32) -> bool {
+    let Some(selected) = player.player_selected_slot().filter(|slot| *slot < 9) else {
+        return false;
+    };
+    let mut remaining = cost as i32;
+    let mut changes = Vec::new();
+    for slot in (0..36)
+        .filter(|slot| *slot != selected)
+        .chain([selected, 40])
+    {
+        let Some(before) = player.player_inventory_stack(slot) else {
+            continue;
+        };
+        let Ok(item) = fastnbt::from_bytes::<Value>(&before) else {
+            return false;
+        };
+        if item_id(&item) != Some(CHAIN) || count(&item) <= 0 {
+            continue;
+        }
+        let taken = remaining.min(count(&item));
+        let rest = count(&item) - taken;
+        let after = if rest == 0 {
+            Vec::new()
+        } else {
+            let Ok(bytes) = fastnbt::to_bytes(&with_count(&item, rest)) else {
+                return false;
+            };
+            bytes
+        };
+        changes.push((slot, before, after));
+        remaining -= taken;
+        if remaining == 0 {
+            break;
+        }
+    }
+    if remaining != 0 {
+        return false;
+    }
+    let edits: Vec<_> = changes
+        .iter()
+        .map(|(slot, before, after)| SlotEdit {
+            slot: *slot,
+            expected: before,
+            replacement: after,
+        })
+        .collect();
+    player_transactions::require().is_ok_and(|tx| tx.compare(world, player, &edits, None))
 }
 
 fn array(step: Offset) -> IntArray {
@@ -651,7 +704,7 @@ pub(super) fn use_block(ctx: &mut UseBlock<'_>, states: &'static StateIds) -> Bl
         let now = moddedmc_api::tick_count();
         let key = (ctx.world.id(), player.id());
         let Some(current) = ctx.world.entity_snapshot(ctx.position) else {
-            return BlockUseResult::Fail;
+            return BlockUseResult::Success;
         };
         let old = {
             let mut selections = SELECTIONS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -682,14 +735,21 @@ pub(super) fn use_block(ctx: &mut UseBlock<'_>, states: &'static StateIds) -> Bl
                 .entity_snapshot(old.pos)
                 .is_none_or(|s| s.incarnation != old.incarnation)
         {
-            return BlockUseResult::Fail;
+            ctx.action_bar("Invalid Chain Conveyor connection");
+            return BlockUseResult::Success;
         }
         let cost = chain_cost(step);
-        if !ctx.creative && ctx.stack.count() < cost {
-            ctx.action_bar("Not enough chains in hand");
-            return BlockUseResult::Fail;
-        }
         let connected = crate::with_world(ctx.world, |kinetics| {
+            // Validate both endpoints under the same kinetic lock before
+            // debiting. An existing link or full endpoint costs nothing.
+            if !kinetics.can_connect_conveyors(old.pos, ctx.position) {
+                ctx.action_bar("Invalid Chain Conveyor connection");
+                return false;
+            }
+            if !ctx.creative && !pay_chains(ctx.world, player, cost) {
+                ctx.action_bar("Not enough chains or inventory changed");
+                return false;
+            }
             let mut level = WorldLevel {
                 world: ctx.world,
                 states,
@@ -701,13 +761,11 @@ pub(super) fn use_block(ctx: &mut UseBlock<'_>, states: &'static StateIds) -> Bl
             connected
         });
         if connected {
-            if !ctx.creative {
-                ctx.stack.shrink(cost);
-            }
             ctx.action_bar("Chain Conveyors connected");
-            return BlockUseResult::Success;
         }
-        return BlockUseResult::Fail;
+        // An attempted connection is handled even when rejected. Do not
+        // let the vanilla chain item place a block at the clicked face.
+        return BlockUseResult::Success;
     }
     if !package_valid(&item) {
         return BlockUseResult::Pass;

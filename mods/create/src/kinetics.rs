@@ -1682,22 +1682,26 @@ impl Kinetics {
         }
     }
 
-    pub(crate) fn connect_conveyors(&mut self, level: &mut dyn Level, a: Pos, b: Pos) -> bool {
+    pub(crate) fn can_connect_conveyors(&self, a: Pos, b: Pos) -> bool {
         let step = diff(a, b);
         let back = step.map(|v| -v);
-        if !self
-            .bes
+        self.bes
             .get(&a)
             .and_then(|be| be.conveyor.as_ref())
             .is_some_and(|c| c.can_connect(step))
-            || !self
+            && self
                 .bes
                 .get(&b)
                 .and_then(|be| be.conveyor.as_ref())
                 .is_some_and(|c| c.can_connect(back))
-        {
+    }
+
+    pub(crate) fn connect_conveyors(&mut self, level: &mut dyn Level, a: Pos, b: Pos) -> bool {
+        if !self.can_connect_conveyors(a, b) {
             return false;
         }
+        let step = diff(a, b);
+        let back = step.map(|v| -v);
         for (pos, direction) in [(a, step), (b, back)] {
             self.detach_kinetics(level, pos);
             if let Some(be) = self.bes.get_mut(&pos) {
