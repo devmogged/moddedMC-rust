@@ -200,6 +200,17 @@ impl StateIndex {
                 .get(&neighbor)
                 .is_some_and(|kind| can_connect_to(*kind, direction))
     }
+
+    fn fitting_pipe(&self, state: u32) -> Option<Kind> {
+        let pipe = *self.kinds.get(&state)?;
+        match pipe {
+            Kind::Normal(_) => None,
+            Kind::Pump { facing, wet } => {
+                (self.pump[usize::from(facing)][usize::from(wet)] == Some(state)).then_some(pipe)
+            }
+            _ => Some(pipe),
+        }
+    }
 }
 
 pub(crate) fn use_smart_pipe(context: &mut UseBlock<'_>) -> Option<BlockUseResult> {
@@ -583,10 +594,8 @@ pub(crate) fn event(world: World<'_>, kinetics: &mut Kinetics, event: &ContentEv
         pointer.clear(world);
     }
     let fittings = &mut kinetics.pipe_fittings;
-    let has_fittings = [current, previous]
-        .into_iter()
-        .flatten()
-        .any(|pipe| matches!(pipe, Kind::Encased(_)) || axis_pipe(pipe).is_some());
+    let has_fittings =
+        ids.fitting_pipe(event.state).is_some() || ids.fitting_pipe(event.previous).is_some();
     if event.reason == content::UNLOADED {
         if has_fittings {
             fittings.clear(world, pos);
@@ -651,7 +660,10 @@ fn refresh_fittings(
     pos: Pos,
 ) {
     let topology = LoadedTopology { world, states: ids };
-    let Some((_, Some(pipe))) = topology.read(pos) else {
+    let Some(pipe) = topology
+        .read(pos)
+        .and_then(|(state, _)| ids.fitting_pipe(state))
+    else {
         fittings.clear(world, pos);
         return;
     };
@@ -676,6 +688,19 @@ fn fittings_for(
                 .then_some(Fitting::DrainWithConnector)
         });
     }
+    if let Kind::Pump { facing, .. } = pipe {
+        return std::array::from_fn(|side| {
+            let direction = side as u8;
+            if face_axis(direction) != face_axis(facing) {
+                return None;
+            }
+            let (other, endpoint) = neighbor(side);
+            // PumpBlockEntity keeps drains and suppresses ordinary rims.
+            (!matches!(other, Some(Kind::Pump { facing, .. }) if facing == direction ^ 1)
+                && drain_endpoint(endpoint, direction))
+            .then_some(Fitting::DrainWithConnector)
+        });
+    }
     let Some(axis) = axis_pipe(pipe) else {
         return [None; 6];
     };
@@ -695,7 +720,11 @@ pub(crate) fn mounted_fittings(blocks: &Blocks) -> Vec<fittings::Mounted> {
     if !blocks.palette.iter().any(|entry| {
         matches!(
             entry.name.as_str(),
-            super::blocks::GLASS_PIPE | super::blocks::ENCASED_PIPE | smart_pipe::ID | valve::ID
+            super::blocks::GLASS_PIPE
+                | super::blocks::ENCASED_PIPE
+                | super::blocks::PUMP
+                | smart_pipe::ID
+                | valve::ID
         )
     }) {
         return Vec::new();
@@ -709,11 +738,11 @@ pub(crate) fn mounted_fittings(blocks: &Blocks) -> Vec<fittings::Mounted> {
     let mut result = Vec::new();
     for block in &blocks.block_list {
         let local = block.local_pos();
-        let Some(pipe) = palette[block.palette_index()].and_then(|state| ids.kinds.get(&state))
+        let Some(pipe) = palette[block.palette_index()].and_then(|state| ids.fitting_pipe(state))
         else {
             continue;
         };
-        let needed = fittings_for(*pipe, |side| {
+        let needed = fittings_for(pipe, |side| {
             let [dx, dy, dz] = FACES[side];
             let [x, y, z] = local;
             states

@@ -306,6 +306,12 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         goal_phase::STOP => {
             crate::flight_route::forget(mob.id());
             crate::landing::forget(mob.id());
+            if released
+                && mobs.kind(mob) == Some("saintsdragons:raevyx")
+                && mobs.passengers(mob).is_empty()
+            {
+                mobs.set_no_gravity(mob, false);
+            }
             state.active = None;
             state.retry = now + LANDING_COOLDOWN;
             false
@@ -332,6 +338,11 @@ fn fly(
 ) -> bool {
     if flight.released {
         if grounded {
+            if let Some(mobs) = MOBS.get()
+                && mobs.kind(mob) == Some("saintsdragons:raevyx")
+            {
+                mobs.set_no_gravity(mob, false);
+            }
             return false;
         }
         flight.landing = true;
