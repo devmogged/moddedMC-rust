@@ -4379,7 +4379,7 @@ fn carried_upgrades(world: World<'_>, host: &Host, cooking: bool, now: u64) {
     }
 }
 
-fn tick_placed_smelting(world: World<'_>) {
+fn tick_placed_processing(world: World<'_>, now: u64) {
     let Some(dimension) = world.dimension_id() else {
         return;
     };
@@ -4391,20 +4391,16 @@ fn tick_placed_smelting(world: World<'_>) {
     };
     let mut changed = false;
     for (id, placement) in store.placed.clone() {
-        if placement.dimension != dimension {
-            continue;
-        }
-        let [x, y, z] = placement.position;
-        let mut state = [content::UNLOADED_STATE];
-        if !world.read(&[moddedmc_api::abi::Pos { x, y, z }], &mut state)
-            || state[0] == content::UNLOADED_STATE
-        {
+        if placement.dimension != dimension || !pump::loaded_placement(world, &placement) {
             continue;
         }
         let members = inception::members(&store, id);
         for member in inception::upgrade_bags(&members) {
             if let Some(bag) = store.bags.get_mut(&member) {
-                changed |= processing::smelting_tick(world, bag, 20);
+                changed |= battery::process_bag(bag) | tank::process_bag(bag, now);
+                if now.is_multiple_of(20) {
+                    changed |= processing::smelting_tick(world, bag, 20);
+                }
             }
         }
     }
@@ -4442,6 +4438,7 @@ fn tick_closed_containers(
     // Transfers stay within the same archive record, so no external participant
     // needs a separate commit. Nested upgrades tick with the parent's carrier.
     let mut changed = false;
+    let mut xp = 0u32;
     for member in inception::upgrade_bags(&members) {
         let bag = store.bags.get_mut(&member)?;
         changed |= battery::process_bag(bag)
@@ -4449,11 +4446,21 @@ fn tick_closed_containers(
             | processing::automatic_compaction(world, bag);
         if member != id && now.is_multiple_of(20) && bag.infinity() == 0 {
             changed |= processing::filtered_void(bag) | processing::smelting_tick(world, bag, 20);
-            // shortcut: needs host nested cooking XP publication with the archive commit.
-            // Manual cooking menus and root cooking already manage their own projection.
+            let (cooked, earned) = processing::cooking_tick(world, bag, 20);
+            changed |= cooked;
+            xp = xp.saturating_add(earned);
         }
     }
-    Some(changed && write(world, &store))
+    let committed = changed && write(world, &store);
+    drop(_lock);
+    if committed
+        && xp > 0
+        && let Some(player) = entity.as_player()
+    {
+        let p = player.position();
+        let _ = host.mobs.award_experience(world, [p.x, p.y, p.z], xp);
+    }
+    Some(committed)
 }
 
 fn tick(world: World<'_>, now: u64, _: &[content::ContentEvent]) {
@@ -4506,10 +4513,8 @@ fn tick(world: World<'_>, now: u64, _: &[content::ContentEvent]) {
             pump::tick_placed(world, now);
             xp::tick_placed(world);
         }
-        if now.is_multiple_of(20) {
-            tick_placed_smelting(world);
-        }
         if now.is_multiple_of(5) {
+            tick_placed_processing(world, now);
             transfers::tick(world, host);
         }
     }
