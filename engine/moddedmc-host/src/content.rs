@@ -834,6 +834,7 @@ struct Runtime {
     vanilla_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     use_item: BTreeMap<usize, abi::UseItemFn>,
     player_placed: BTreeMap<usize, abi::PlayerPlacedFn>,
+    player_block_permission: BTreeMap<usize, abi::PlayerBlockPermissionFn>,
     melee_damage: BTreeMap<usize, abi::MeleeDamageFn>,
     use_block: BTreeMap<usize, abi::UseBlockFn>,
     conversion: BTreeMap<usize, abi::ContainerConversionFn>,
@@ -857,6 +858,7 @@ pub struct Hooks {
     pub vanilla_use_on_block: Option<abi::UseOnBlockFn>,
     pub use_item: Option<abi::UseItemFn>,
     pub player_placed: Option<abi::PlayerPlacedFn>,
+    pub player_block_permission: Option<abi::PlayerBlockPermissionFn>,
     pub melee_damage: Option<abi::MeleeDamageFn>,
     pub use_block: Option<abi::UseBlockFn>,
     conversion: Option<abi::ContainerConversionFn>,
@@ -879,6 +881,7 @@ struct Pending {
     vanilla_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     use_item: BTreeMap<usize, abi::UseItemFn>,
     player_placed: BTreeMap<usize, abi::PlayerPlacedFn>,
+    player_block_permission: BTreeMap<usize, abi::PlayerBlockPermissionFn>,
     melee_damage: BTreeMap<usize, abi::MeleeDamageFn>,
     use_block: BTreeMap<usize, abi::UseBlockFn>,
     conversion: BTreeMap<usize, abi::ContainerConversionFn>,
@@ -888,6 +891,7 @@ struct Pending {
 }
 static PENDING: Mutex<Pending> = Mutex::new(Pending {
     blocks: Vec::new(),
+    protected_breaks: BTreeMap::new(),
     items: Vec::new(),
     ticks: BTreeMap::new(),
     replaced: BTreeMap::new(),
@@ -898,6 +902,7 @@ static PENDING: Mutex<Pending> = Mutex::new(Pending {
     vanilla_use_on_block: BTreeMap::new(),
     use_item: BTreeMap::new(),
     player_placed: BTreeMap::new(),
+    player_block_permission: BTreeMap::new(),
     melee_damage: BTreeMap::new(),
     use_block: BTreeMap::new(),
     conversion: BTreeMap::new(),
@@ -1865,6 +1870,9 @@ pub fn register(
     if let Some(callback) = hooks.player_placed {
         pending.player_placed.insert(owner, callback);
     }
+    if let Some(callback) = hooks.player_block_permission {
+        pending.player_block_permission.insert(owner, callback);
+    }
     if let Some(callback) = hooks.use_item {
         pending.use_item.insert(owner, callback);
     }
@@ -2298,6 +2306,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         vanilla_use_on_block,
         use_item,
         player_placed,
+        player_block_permission,
         melee_damage,
         use_block,
         conversion,
@@ -2351,6 +2360,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         vanilla_use_on_block,
         use_item,
         player_placed,
+        player_block_permission,
         melee_damage,
         use_block,
         conversion,
@@ -3014,6 +3024,51 @@ fn observe(world: &World, pos: BlockPos, change: Change) {
 fn owner(id: BlockStateId) -> Option<usize> {
     let entry = content::state(id.as_u32())?;
     Some(RUNTIME.get()?.blocks.get(&entry.block.id.as_u16())?.owner)
+}
+
+pub unsafe extern "C" fn on_player_block_permission(
+    reg: Reg,
+    callback: abi::PlayerBlockPermissionFn,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration staging is borrowed for this call.
+    let slot = &mut unsafe { native::staging(reg) }
+        .content_hooks
+        .player_block_permission;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
+pub(crate) fn player_block_permission(
+    world: &World,
+    player: &Player,
+    pos: BlockPos,
+    state: BlockStateId,
+    placing: bool,
+) -> bool {
+    let Some(callback) =
+        owner(state).and_then(|owner| RUNTIME.get()?.player_block_permission.get(&owner))
+    else {
+        return true;
+    };
+    let entity: &dyn EntityBase = player;
+    // SAFETY: the world and player remain borrowed for this synchronous callback.
+    unsafe {
+        callback(
+            ptr::from_ref(world).cast(),
+            ptr::from_ref(&entity).cast(),
+            abi_pos(pos),
+            state.as_u32(),
+            placing,
+            player.is_creative(),
+            player.get_entity().is_sneaking(),
+        )
+    }
 }
 
 pub(crate) unsafe extern "C" fn protect_cells(reg: Reg, callback: abi::ProtectedBreakFn) -> i32 {
