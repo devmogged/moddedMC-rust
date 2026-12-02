@@ -244,6 +244,10 @@ fn fireball_trail_sample(
     (particle, at, velocity)
 }
 
+fn fireball_sound_position(impact: [f64; 3]) -> [f64; 3] {
+    impact.map(|coordinate| coordinate.floor() + 0.5)
+}
+
 pub fn fireball(world: World<'_>, mob: Entity<'_>, at: [f64; 3], motion: [f64; 3]) {
     let Some(owner) = MOBS.get().and_then(|m| m.uuid(mob)) else {
         return;
@@ -391,7 +395,7 @@ impl Fireball {
         if let Some(effects) = EFFECTS.get() {
             effects.play_sound(
                 world,
-                point,
+                fireball_sound_position(point),
                 "minecraft:entity.generic.explode",
                 moddedmc_api::effects::SOUND_NEUTRAL,
                 0.7,
@@ -639,6 +643,14 @@ impl Fissure {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fireball_explosion_sound_uses_impact_block_center() {
+        assert_eq!(
+            fireball_sound_position([-0.1, 64.9, 3.0]),
+            [-0.5, 64.5, 3.5]
+        );
+    }
 
     #[test]
     fn fireball_preserves_launch_damage_across_save_and_reload() {
