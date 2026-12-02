@@ -254,6 +254,8 @@ mod tests {
             world.get_block_state_id_if_loaded(&native_pos),
             Some(filled)
         );
+        assert!(replace_loaded_state(&world, cell(filled), empty.as_u32()));
+        assert_eq!(world.get_block_state_id_if_loaded(&native_pos), Some(empty));
         world.level.shutdown().await;
         drop(world);
         std::fs::remove_dir_all(folder)
