@@ -397,6 +397,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             if phase == goal_phase::START {
                 return false;
             }
+            entities.with_entity(world, rider, crate::combat_varasuchus::rider_breathing);
             state.remaining -= 1;
             if state.remaining > 0 {
                 state.save(mob);

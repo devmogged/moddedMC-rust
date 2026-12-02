@@ -221,6 +221,8 @@ struct State {
     descend: bool,
     accelerate: bool,
     key_pitch: bool,
+    last_forward: f64,
+    last_strafe: f64,
     dash: Option<Dash>,
     dash_ready: u64,
     right_dash: bool,
@@ -238,6 +240,17 @@ impl State {
         self.ascend = false;
         self.descend = false;
         self.accelerate = false;
+        self.last_forward = 0.0;
+        self.last_strafe = 0.0;
+    }
+
+    fn record_rider_input(&mut self, strafe: f64, forward: f64) {
+        let deadzone = |v: f64| {
+            let v = v.clamp(-1.0, 1.0);
+            if v.abs() > 0.02 { v } else { 0.0 }
+        };
+        self.last_strafe = deadzone(strafe);
+        self.last_forward = deadzone(forward);
     }
 
     fn vertical_input(&mut self, action: &str, down: bool, wet: bool, now: u64) {
@@ -314,9 +327,7 @@ fn begin_ride(mob: Entity<'_>, rider: Entity<'_>) {
         if s.rider != Some(rider.id()) {
             s.rider = Some(rider.id());
             s.guard = None;
-            s.ascend = false;
-            s.descend = false;
-            s.accelerate = false;
+            s.clear_movement_input();
             s.key_pitch = false;
             s.dash = None;
             s.flex_end = 0;
@@ -337,6 +348,8 @@ fn end_ride(mob: Entity<'_>) {
             }
             s.dash = None;
             s.flex_end = 0;
+            s.clear_movement_input();
+            s.key_pitch = false;
         }
     });
 }
@@ -394,7 +407,8 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
         let down = phase != ACTION_RELEASED;
         state(mob, |s| {
             if action == "accelerate" {
-                s.accelerate = down && !s.controls_locked(now);
+                s.accelerate = down && !s.controls_locked(now)
+                    && !s.active.is_some_and(|r| r.attack == Attack::Barrage && now < r.end);
             } else {
                 s.vertical_input(action, down, in_water, now);
             }
@@ -674,6 +688,11 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         return;
     };
     begin_ride(mob, rider);
+    rider_breathing(rider);
+    if let Some(ai) = MOB_AI.get() {
+        ai.stop(mob);
+        ai.set_target(world, mob, None);
+    }
     let now = tick_count();
     let in_water = wet(world, mob, view.position);
     let mut s = snapshot(mob);
@@ -702,16 +721,22 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
             }
         });
     }
-    let yaw = f64::from(look.yaw).to_radians();
-    let forward = input.input[2];
-    let strafe = input.input[0];
+    let facing = rider_yaw(view.yaw, look.yaw, locked);
+    let yaw = f64::from(facing).to_radians();
+    let (strafe, forward) = rider_inputs(input.input[0], input.input[2], in_water);
     state(mob, |s| {
         if s.dash.is_some_and(|d| now >= d.end) {
             s.dash = None;
         }
+        if !locked {
+            s.record_rider_input(strafe, forward);
+        }
+        if s.active.is_some_and(|r| r.attack == Attack::Barrage && now < r.end) {
+            s.accelerate = false;
+        }
     });
     s = snapshot(mob);
-    let accelerating = s.accelerate && !s.active.is_some_and(|r| r.attack == Attack::Barrage);
+    let accelerating = s.accelerate;
     let happiness = taming::happiness(mob).unwrap_or(100);
     let multiplier = match happiness {
         61.. => 1.0,
@@ -729,15 +754,7 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         let [x, z] = dash.horizontal_motion(now, yaw);
         [x, view.motion[1], z]
     } else if locked {
-        [
-            0.0,
-            if in_water {
-                0.0
-            } else {
-                view.motion[1].min(0.0)
-            },
-            0.0,
-        ]
+        [0.0; 3]
     } else if in_water {
         let speed = crate::dragon_config::extra("varasuchus", "swim_speed", 1.45).max(0.0)
             * if accelerating { 1.6 } else { 1.0 };
@@ -748,11 +765,11 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
             look.pitch,
         ))
         .to_radians();
-        let f = forward * if forward < 0.0 { 0.5 } else { 1.0 };
+        let f = forward;
         let desired = [
-            -yaw.sin() * pitch.cos() * f + yaw.cos() * strafe * 0.3,
+            -yaw.sin() * pitch.cos() * f + yaw.cos() * strafe * 0.5,
             -pitch.sin() * f * 1.2,
-            yaw.cos() * pitch.cos() * f + yaw.sin() * strafe * 0.3,
+            yaw.cos() * pitch.cos() * f + yaw.sin() * strafe * 0.5,
         ];
         let len = flight::length_squared(desired).sqrt();
         let desired = if len > 0.01 {
@@ -774,16 +791,16 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         let speed = if accelerating { 0.30 } else { 0.15 } * multiplier;
         let jump =
             (mobs.player_input(rider).unwrap_or(0) & PLAYER_INPUT_JUMP != 0) && view.on_ground;
-        let f = forward * if forward < 0.0 { 0.5 } else { 1.0 };
+        let f = forward;
         [
-            (strafe * 0.5 * yaw.cos() - f * yaw.sin()) * speed
+            (strafe * yaw.cos() - f * yaw.sin()) * speed
                 - if jump && f > 0.0 {
                     yaw.sin() * 0.4
                 } else {
                     0.0
                 },
             if jump { 1.0 } else { view.motion[1] },
-            (strafe * 0.5 * yaw.sin() + f * yaw.cos()) * speed
+            (strafe * yaw.sin() + f * yaw.cos()) * speed
                 + if jump && f > 0.0 {
                     yaw.cos() * 0.4
                 } else {
@@ -794,24 +811,35 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     mob.change(&EntityChange {
         mask: SET_MOTION | SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
         motion,
-        yaw: if locked && s.dash.is_none() {
-            view.yaw
-        } else {
-            look.yaw
-        },
-        body_yaw: if locked && s.dash.is_none() {
-            view.yaw
-        } else {
-            look.yaw
-        },
-        head_yaw: if locked && s.dash.is_none() {
-            view.yaw
-        } else {
-            look.yaw
-        },
+        yaw: facing,
+        body_yaw: facing,
+        head_yaw: facing,
         ..EntityChange::default()
     });
     rider.reset_fall_distance();
+    mob.reset_fall_distance();
+    mob.set_pitch(0.0);
+}
+
+fn rider_yaw(current: f32, rider: f32, locked: bool) -> f32 {
+    if locked {
+        rider
+    } else {
+        current + ((rider - current + 180.0).rem_euclid(360.0) - 180.0) * 0.28
+    }
+}
+
+fn rider_inputs(strafe: f64, forward: f64, wet: bool) -> (f64, f64) {
+    let reverse = if forward < 0.0 { 0.5 } else { 1.0 };
+    if wet {
+        (strafe * 0.6, forward * reverse)
+    } else {
+        (strafe * 0.5, forward * 0.9 * reverse)
+    }
+}
+
+pub(crate) fn rider_breathing(rider: Entity<'_>) {
+    rider.add_effect("minecraft:water_breathing", 220, 0, true, false);
 }
 fn rider_swim_pitch(key_mode: bool, up: bool, down: bool, mouse: f32) -> f32 {
     if !key_mode {
@@ -1721,6 +1749,23 @@ fn ridden_targets(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ridden_input_scaling_deadzone_and_yaw_match_ground_controller() {
+        let (strafe, forward) = rider_inputs(1.0, -1.0, false);
+        assert!((strafe - 0.5).abs() < 1e-9);
+        assert!((forward + 0.45).abs() < 1e-9);
+        let (strafe, forward) = rider_inputs(1.0, 1.0, true);
+        assert!((strafe - 0.6).abs() < 1e-9);
+        assert!((forward - 1.0).abs() < 1e-9);
+        let mut state = State::default();
+        state.record_rider_input(0.02, 1.5);
+        assert!(state.last_strafe.abs() < 1e-9);
+        assert!((state.last_forward - 1.0).abs() < 1e-9);
+        state.clear_movement_input();
+        assert!(state.last_forward.abs() < 1e-9);
+        assert!((rider_yaw(170.0, -170.0, false) - 175.6).abs() < 1e-4);
+        assert!((rider_yaw(170.0, -170.0, true) + 170.0).abs() < 1e-4);
+    }
     #[test]
     fn ridden_dash_steers_and_hits_once_even_after_the_damage_tick() {
         for (phase_two, tick) in [(false, 32), (true, 18)] {
