@@ -428,6 +428,21 @@ fn target_seen(flags: Option<u32>, fallback: impl FnOnce() -> bool) -> bool {
     flags.map_or_else(fallback, |flags| flags & target_flag::LINE_OF_SIGHT != 0)
 }
 
+// Vanilla Mob.serverAiStep evaluates ordinary goals every other entity tick.
+// The host invokes mod goals every tick, so retain the Java goal clock here
+// while keeping reservation leases and animation timestamps on world time.
+fn goal_clock(age: u64, id: i32) -> Option<u64> {
+    let parity = (id & 1) as u64;
+    (age <= 1 || (age + parity).is_multiple_of(2)).then_some((age + parity) / 2)
+}
+
+fn goal_time(mob: Entity<'_>) -> Option<u64> {
+    goal_clock(
+        mob.age().map_or_else(tick_count, |age| age.max(0) as u64),
+        mob.id(),
+    )
+}
+
 fn unseen_expired(since: &mut Option<u64>, now: u64, seen: bool, retaliation: bool) -> bool {
     if seen {
         *since = None;
@@ -441,6 +456,9 @@ fn unseen_expired(since: &mut Option<u64>, now: u64, seen: bool, retaliation: bo
 pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase != goal_phase::TICK {
         return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
+    }
+    if goal_time(mob).is_none() {
+        return false;
     }
     let (Some(ai), Some(entities), Some(view), Some(member)) =
         (MOB_AI.get(), ENTITIES.get(), mob.view(), Member::of(mob))
@@ -476,7 +494,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     }
     let now = tick_count();
-    let scan = (now + mob.id() as u64).is_multiple_of(2) && random(5) == 0;
+    let scan = random(5) == 0;
     if let Some((id, v)) = current {
         let retaliation = last.is_some_and(|(attacker, _)| attacker == id);
         let seen = target_seen(native_target(mob, id), || visible(world, center, v.center));
@@ -1106,12 +1124,15 @@ fn start_clip(
 /// The Java bite, pull and claw goals have no movement or look controls.
 /// They can run concurrently with pursuit and finish their own attack sequence.
 pub fn melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
-    let now = tick_count();
     if phase == goal_phase::STOP {
         with_fight(mob.id(), |f| f.melee_started = None);
         release(mob.id());
         return false;
     }
+    let Some(now) = goal_time(mob) else {
+        return false;
+    };
+    let real_now = tick_count();
     let (Some(ai), Some(member), Some(view), Some(body)) =
         (MOB_AI.get(), Member::of(mob), mob.view(), mob.body())
     else {
@@ -1137,8 +1158,10 @@ pub fn melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     }
     match phase {
-        goal_phase::CAN_START => return eligible && claim(mob.id(), id, now),
-        goal_phase::CONTINUE => return continue_melee(member, active, eligible, mob.id(), id, now),
+        goal_phase::CAN_START => return eligible && claim(mob.id(), id, real_now),
+        goal_phase::CONTINUE => {
+            return continue_melee(member, active, eligible, mob.id(), id, real_now);
+        }
         goal_phase::TICK => {}
         _ => return false,
     }
@@ -1190,7 +1213,7 @@ pub fn melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             Member::Winged => ("attack", None),
             Member::Whettled => ("clawattack", Some("saintsdragons:whettled_strike")),
         };
-        start_clip(world, mob, &mut f, clip, now + interval, sound);
+        start_clip(world, mob, &mut f, clip, real_now + interval, sound);
     }
     restore_fight(mob.id(), f);
     false
@@ -1227,7 +1250,9 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some((id, target)) = target else {
         return false;
     };
-    let now = tick_count();
+    let Some(now) = goal_time(mob) else {
+        return false;
+    };
     let mut f = with_fight(mob.id(), std::mem::take);
     if f.target != Some(id) {
         crate::flight_route::forget(mob.id());
@@ -1273,7 +1298,10 @@ fn tick_movement(
         f.retreat = None;
         orbit(f, member, now);
     }
-    if now >= f.orbit_until && member != Member::Latcher && reserved_by_other(mob.id(), id, now) {
+    if now >= f.orbit_until
+        && member != Member::Latcher
+        && reserved_by_other(mob.id(), id, tick_count())
+    {
         f.orbit_until = now
             + if member == Member::Winged {
                 25 + random(25)
@@ -1328,13 +1356,12 @@ fn tick_movement(
 
 /// WingedDiveBombGoal and WhettledHornChargeGoal preempt the movement goal.
 pub fn swoop(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
-    let now = tick_count();
     let Some(member) = Member::of(mob) else {
         return false;
     };
     if phase == goal_phase::STOP {
         with_fight(mob.id(), |f| {
-            stop_action(f, now);
+            stop_action(f, tick_count());
             if member == Member::Whettled {
                 f.charge_cooldown = 55;
             }
@@ -1342,6 +1369,9 @@ pub fn swoop(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         release(mob.id());
         return false;
     }
+    let Some(now) = goal_time(mob) else {
+        return false;
+    };
     let (Some(ai), Some(view), Some(body)) = (MOB_AI.get(), mob.view(), mob.body()) else {
         return false;
     };
@@ -1365,7 +1395,7 @@ pub fn swoop(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     Member::Winged => distance_sq <= 256.0 && PullHits::load(mob).ready(),
                     Member::Latcher => false,
                 };
-            return eligible && claim(mob.id(), id, now);
+            return eligible && claim(mob.id(), id, tick_count());
         }
         goal_phase::START => {
             let action = match member {
@@ -1488,7 +1518,7 @@ fn tick_swoop(
                     mob,
                     f,
                     "movehornattack",
-                    now + 24,
+                    tick_count() + 24,
                     Some("saintsdragons:whettled_strike2"),
                 );
             }
@@ -1545,7 +1575,7 @@ fn tick_swoop(
                 // executor and the entity's velocity before steering the arc.
                 move_direct(world, mob, view, view.position, 0.0);
                 view.motion = [0.0; 3];
-                start_clip(world, mob, f, "attack2", now + 21, None);
+                start_clip(world, mob, f, "attack2", tick_count() + 21, None);
                 dive_unit(approach)
             };
             if frame < 0.55 && length_squared(horizontal) > 0.0001 {
@@ -1772,6 +1802,18 @@ fn destination(world: World<'_>, mob: Entity<'_>, from: [f64; 3], yaw: f32) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ordinary_swarm_goals_use_entity_age_and_selector_parity() {
+        assert_eq!(goal_clock(1, 2), Some(0));
+        assert_eq!(goal_clock(2, 2), Some(1));
+        assert_eq!(goal_clock(3, 2), None);
+        assert_eq!(goal_clock(4, 2), Some(2));
+        assert_eq!(goal_clock(1, 3), Some(1));
+        assert_eq!(goal_clock(2, 3), None);
+        assert_eq!(goal_clock(3, 3), Some(2));
+        assert_eq!(goal_clock(5, 3), Some(3));
+    }
 
     #[test]
     fn native_sensing_and_retaliation_use_distinct_visibility_memory() {
