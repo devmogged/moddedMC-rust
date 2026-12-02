@@ -323,7 +323,23 @@ impl SitTransition {
 }
 
 pub(crate) fn sit_clip(mob: Entity<'_>) -> Option<&'static str> {
-    snapshot(mob).sitting.clip()
+    snapshot(mob).sitting.clip().map(|clip| phase_sit_clip(clip, Saved::load(mob).phase_two))
+}
+
+fn phase_sit_clip(clip: &'static str, phase_two: bool) -> &'static str {
+    match (clip, phase_two) {
+        ("sit_down", true) => "sit_down2",
+        ("sit_up", true) => "sit_up2",
+        _ => clip,
+    }
+}
+
+#[test]
+fn varasuchus_phase_two_sit_animation() {
+    assert_eq!(phase_sit_clip("sit_down", true), "sit_down2");
+    assert_eq!(phase_sit_clip("sit_up", true), "sit_up2");
+    assert_eq!(phase_sit_clip("sit", true), "sit");
+    assert_eq!(phase_sit_clip("sit_down", false), "sit_down");
 }
 
 pub(crate) fn sitting_transition(mob: Entity<'_>) -> bool {
