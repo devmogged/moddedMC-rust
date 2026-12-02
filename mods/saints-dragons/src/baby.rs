@@ -185,6 +185,23 @@ pub fn eating_clip(id: i32) -> Option<&'static str> {
     (tick_count().saturating_sub(*started) < 40).then_some("eat")
 }
 
+/// Both adult and baby Cindervane eat clips last 1.6667 seconds.
+pub(crate) fn cindervane_eating_clip(id: i32) -> Option<&'static str> {
+    let fed = FED.lock().unwrap_or_else(PoisonError::into_inner);
+    let (started, _) = fed.as_ref()?.get(&id)?;
+    cindervane_eat_at(*started, tick_count())
+}
+
+fn cindervane_eat_at(started: u64, now: u64) -> Option<&'static str> {
+    (now.saturating_sub(started) < 34).then_some("eat")
+}
+
+#[test]
+fn cindervane_eating_animation_ends_before_feeding_cooldown() {
+    assert_eq!(cindervane_eat_at(100, 133), Some("eat"));
+    assert_eq!(cindervane_eat_at(100, 134), None);
+}
+
 /// Nulljaw.mobInteract: chorus fruit is ordinary food, and wild feeding rolls
 /// one in five without starting a cooldown or applying feeding hunger.
 fn nulljaw_wild_tame(roll: u64) -> bool {
