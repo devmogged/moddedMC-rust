@@ -1601,22 +1601,6 @@ fn raevyx_ground_speed(accelerating: bool, motion: [f64; 3], happiness: u8) -> f
     (if running { 0.35 } else { 0.20 }) * crate::hunger::speed_multiplier(happiness)
 }
 
-fn cindervane_ground_speed(accelerating: bool, happiness: u8) -> f64 {
-    (if accelerating { 0.45 } else { 0.18 }) * crate::hunger::speed_multiplier(happiness)
-}
-
-#[test]
-fn cindervane_ground_speed_respects_acceleration_and_happiness() {
-    for (accelerating, happiness, expected) in [
-        (false, 100, 0.18),
-        (true, 100, 0.45),
-        (false, 45, 0.135),
-        (true, 30, 0.225),
-    ] {
-        assert!((cindervane_ground_speed(accelerating, happiness) - expected).abs() < 1e-9);
-    }
-}
-
 fn mounted_input(kind: &str, air: bool, input: [f64; 3], yaw: f32, target: f32) -> (f64, f64, f32) {
     let (strafe, forward, blend) = match (kind, air) {
         (crate::CINDERVANE, true) => (0.3, 0.8, 0.30),
