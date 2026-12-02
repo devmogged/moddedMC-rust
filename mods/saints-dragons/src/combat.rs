@@ -214,8 +214,7 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
     if rejects_dying_damage(kind, mob.flags()) {
         return false;
     }
-    if kind == Some("saintsdragons:raevyx")
-        && !crate::combat_raevyx::before_hurt(world, mob, damage_type)
+    if kind == Some("saintsdragons:raevyx") && !crate::combat_raevyx::before_hurt(mob, damage_type)
     {
         return false;
     }
@@ -304,6 +303,11 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
     };
     // DragonEntity.hurt rejects damage from a current rider or their projectile.
     if rider_hit {
+        return false;
+    }
+    if kind == "saintsdragons:raevyx"
+        && crate::combat_raevyx::temporarily_invulnerable(world, mob, damage_type)
+    {
         return false;
     }
     if kind == crate::ivy::KIND && !crate::ivy::hurt(world, mob, damage_type, amount) {
