@@ -191,6 +191,9 @@ impl Mod for LegendaryMonsters {
         entities.require_extension(moddedmc_api::entities::EntitiesExtension::Carriers)?;
         entities.require_extension(moddedmc_api::entities::EntitiesExtension::Player)?;
         entities.require_extension(moddedmc_api::entities::EntitiesExtension::IncomingDamage)?;
+        entities.require_extension(moddedmc_api::entities::EntitiesExtension::Players)?;
+        entities.require_extension(moddedmc_api::entities::EntitiesExtension::PlayerInventory)?;
+        entities.require_extension(moddedmc_api::entities::EntitiesExtension::CombatEffects)?;
         let _ = ENTITIES.set(entities);
         let _ = COMMANDS.set(moddedmc_api::commands::require()?);
         let interaction = moddedmc_api::interaction::require()?;
@@ -198,7 +201,9 @@ impl Mod for LegendaryMonsters {
         interaction
             .require_extension(moddedmc_api::interaction::InteractionExtension::ImmediateItemUse)?;
         let _ = INTERACTION.set(interaction);
-        let _ = EFFECTS.set(moddedmc_api::effects::require()?);
+        let effects = moddedmc_api::effects::require()?;
+        effects.require_effect_flags()?;
+        let _ = EFFECTS.set(effects);
         Ok(())
     }
 
@@ -232,6 +237,10 @@ impl Mod for LegendaryMonsters {
             )?;
         }
         equipment::register(*defaults, registry)?;
+        CONTENT
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .on_tick(registry, equipment::tick)?;
         chorus_blade::register(*defaults, registry)?;
         warper::register(*defaults, registry)?;
         discs::register(*defaults, registry)?;

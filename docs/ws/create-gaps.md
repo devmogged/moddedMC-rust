@@ -17,7 +17,7 @@ its runtime mechanic or an optional mod to run.
 | 3 | **Item storage and control.** Funnels, Chutes, Tunnels, the Mechanical Arm, Threshold Switch and Smart Observer cover basic routing and sensing. Redstone Links carry analog strength between matching frequency pairs within 256 blocks, power the block they hang on, and keep their mode and frequencies across restart ([issue #64](https://github.com/devmogged/moddedMC-rust/issues/64)). Item Vaults, the Linked Controller and lectern controller, links on contraptions, Item Hatches, Factory Gauges, Redstone Requesters, Creative Crates, Toolboxes, analog levers and brass diodes remain. Attribute Filter creative-tab matching and special Arm targets sit behind these paths. |
 | 4 | **Farm, belts and processing.** Stationary Drills, stationary and mounted Saws, moving Harvesters, and piston-mounted Ploughs cover tested jobs. Ploughs still need falling-block handling, the flying-anvil advancement and train-mounted actors ([issue #29](https://github.com/devmogged/moddedMC-rust/issues/29)). Smart Fluid Pipes can filter stationary fluid lines and retain the sample across restarts. Their multipart fittings remain. Mounted Deployers, Portable Storage and Fluid Interfaces, and more custom filling and sequenced recipes remain. Belt slicing, dyes, stock-client slope transport, and full bulk blasting and smoking coverage remain. |
 | 5 | **Packages, displays and notes.** Packagers and Repackagers, Frogports and Postboxes, Chain Conveyors, Stock Links and Stock Tickers, address filters and Shopping Lists remain. Display Links and Boards, Nixie Tubes, Clipboards, Placards, bells, and lectern controls remain. |
-| 6 | **Equipment and tools.** A sneaking Wrench picks up every wrenchable Create block into the inventory, or removes it in Creative ([issue #65](https://github.com/devmogged/moddedMC-rust/issues/65)). A plain Wrench use rotates them the way IWrenchable and its overrides do. Wooden and Metal Brackets craft, attach to shafts, cogs and straight pipes, and come off with a Wrench. Bracketed fluid pipes hold their axis until the bracket is removed. The attachment persists on stationary blocks and on a moving bearing through restart. Plain Wrench uses swap regular and glass pipes and remove copper casing. Deployer punch mode, Item Vaults, Rose Quartz Lamps, Sequenced Gearshifts, Gantry Shafts, contacts, bogeys and girders still need their own wrench behavior. Engineer's Goggles and Ponder, Extendo Grip, Potato Cannon, Diving Gear and Backtanks, Cardboard armor and sword, Symmetry Wand, Tree Fertilizer, Nugget and Block of Experience, Builder's Tea and the other food items remain. |
+| 6 | **Equipment and tools.** A sneaking Wrench picks up every wrenchable Create block into the inventory, or removes it in Creative ([issue #65](https://github.com/devmogged/moddedMC-rust/issues/65)). A plain Wrench use rotates them the way IWrenchable and its overrides do. Wooden and Metal Brackets craft, attach to shafts, cogs and straight pipes, and come off with a Wrench. Bracketed fluid pipes hold their axis until the bracket is removed. The attachment persists on stationary blocks and on a moving bearing through restart. Plain Wrench uses swap regular and glass pipes and remove copper casing. Deployer punch mode, Item Vaults, Rose Quartz Lamps, Sequenced Gearshifts, Gantry Shafts, contacts, bogeys and girders still need their own wrench behavior. Engineer's Goggles now craft and equip in the head slot; their worn model and tooltip overlay remain, along with Ponder, Extendo Grip, Potato Cannon, Diving Gear and Backtanks, Cardboard armor and sword, Symmetry Wand, Tree Fertilizer, Nugget and Block of Experience, Builder's Tea and the other food items remain. |
 | 7 | **Schematics.** Schematic and Quill, Schematic editing and placement, Schematic Table and Schematicannon remain. Empty Schematics are available as an item. |
 | 8 | **Contraptions and rail upgrades.** Pistons, bearings, pulleys, elevators, seats, assembled train driving, occupied signals and two-stop schedules work in the checked cases. Train Observers detect trains at bound track positions, power redstone, and match mounted item and fluid cargo. The filter and attachment survive restart. A marker shows the bound rail and clears on removal. Observers can watch a segment on a curve. Fluid Tank multiblocks retain fluid through movement and disassembly. Rendering the moving liquid surface, Portable Fluid Interface transfer and Observer Display Link output remain. Double chests and trapped double chests move both inventories together. Upright rotation keeps the pair connected, and a sideways turn can leave two single chests. Mounted chest displays use Minecraft's single and double chest models. Opening chests while mounted remains. Cart Assemblers and minecart contraptions, station editing, schedule conditions, Sequenced Gearshifts, contraption controls and standing-player carrying remain. |
 
@@ -77,6 +77,10 @@ Source: Create `mc1.21.1-6.0.10`, commit `ac0c444d9828da3453ae8cc65338e8de063286
 
 Smart Observer's Read Package Address Display Link source is scenario-verified with the first matching visible container slot, wildcard address filtering, empty output when no package matches, unchanged package contents, and looping Chain Conveyor packages across restart. Travelling packages are excluded as in the release. Mod-owned container enumeration and actual client glyphs remain pending.
 
+Peculiar and Haunted Bell successful player strikes award the vanilla `minecraft:bell_ring` statistic. The large-bell fresh/restart scenario verifies three accepted strikes persist and that vertical strikes, Haunted Bell cooldown rejection and redstone activation do not increment the statistic. Exact soul spawn-placement eligibility is tracked in #616.
+
+Linked Controller sessions accept the selected main-hand controller or the offhand controller, reject spectator input and expire when neither hand holds a controller, the player disconnects/dies, or the lectern is no longer accessible. Mounted input uses the player position as in the release. Fresh/restart handheld and mounted scenarios verify offhand input, independent frequencies, hotbar invalidation, spectator release, retained exact controller stacks and lectern range expiry. Sneak-use the selected controller to edit its twelve frequency samples in a stock two-row inventory, copying one item from the cursor or clearing with an empty cursor. Duplicate samples are allowed; exact held-stack preimages prevent stale edits. Fresh/restart scenario verifies ghost copy/clear, seven real diamonds retained, unrelated custom data preserved, wireless output from the edited sample and stale replacement rejection. Owner-slot locking, immediate screen invalidation, shift/drag/creative-clone ghost policies (#632), released GUI and client movement suppression remain pending.
+
 Andesite and Brass Tunnel Accumulate Items sources count successful belt entries before lateral splitting, ignore blocked retries and powered links, persist counts and reset on falling redstone signals. Fresh/restart scenario verifies both materials, count 5, subsequent unpowered count 8, powered count held at 5 and reset to 0 on release. Item Throughput uses ten rolling samples, second/minute/hour scaling, persisted timestamps and inactivity state, and ignores arrivals while powered. Fresh/restart scenario verifies both tunnel materials, a nonzero sign rate, interval changes without losing samples, inactivity and zero output, and powered suppression. Exact passive refresh timing and visible glyphs remain pending.
 
 Factory Gauge Status reads the ordered linked panels, includes item names and released status colors, and offers shortened and full-number formats. A powered 2×2 board scenario verifies the rows and saved format across restart. The versioned `create:display_sources` service lets add-ons register source modes and callbacks; provider registration, output handling and ABI layout are unit-tested, with actual add-on integration and client rendering pending.
@@ -86,6 +90,8 @@ Item, fluid and Factory Gauge list sources now save the released split-flap sect
 Display Boards persist nonzero first-line reservations in the controller's `DisplayLink.LineN` compound, using released packed block positions. Multiline sources stop at another live or unloaded link's reservation and remove it when its owner is known to be absent. The fresh/restart list scenario confirms saved ownership, inhibition while the owner is powered, and cleanup when removed. Unloaded-owner retention is unit-tested at the reservation boundary; a live chunk-unload check remains. Native sign persistence and guarded text editing depend on #593.
 
 Single-line board sources use released alphabet, numeric, and wide-pixel flap layouts, with separate label and value sections. Numeric Nixie text uses the numeric cycle. Fresh/restart board and Nixie-label scenarios verify mode changes, saved labels and section widths, full-signal bars, and stopped-board gating. Actual animated glyphs and sign localization remain client/host gaps.
+
+External single-line Display Link providers can now declare numeric or wide-pixel progress layouts per mode through the existing `create:display_sources` registration flags. Unflagged modes retain the alphabet layout; conflicting flags and multiline layout overrides are rejected. Registration and layout selection are unit-covered. Additions accumulator provider adoption and its live board/restart scenario are tracked with #67.
 
 Smart Observer reads owned vault groups, Toolbox physical slots (not compartment ghost filters), and the Creative Crate's maximum-sized sample. The same read-only inventory path supports presence, count, list and package-address sources. Fresh/restart owned-storage scenario verifies combined vault counts, split membership, Toolbox filtering, unchanged inventories and bottomless sample clearing. Other mods' arbitrary item handlers and multi-tank handlers remain unexposed.
 
@@ -164,7 +170,12 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   lazy tick. Fresh/restart scenarios cover packaging, manual pickup/unpacking,
   port insertion, payload persistence and blocked export recovery. A shared SDK
   extraction callback now registers all package ports alongside the Item Vault
-  without changing the ABI. The standalone text protocol rejects wildcard input,
+  without changing the ABI. Using a clipboard on either port appends its address
+  to the first available page, suppresses both hash-prefix spellings of existing
+  addresses and ignores blank addresses. The fresh/restart scenario
+  `create-logistics-port-clipboard.txt` passed on SHA-256
+  `EC73C3F9B5FB9EF89FF27960856B236AEA564ECCDA855006B93EA000D5498113`.
+  The standalone text protocol rejects wildcard input,
   and the managed inventory protocol lacks integrated text fields. Target
   connections, adjacent outbound pulling and animations were initially pending.
   Loaded train mail now supports a stock-client two-click station selection,
@@ -209,17 +220,29 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   use release priority and expiry. The fresh/restart chain scenario verifies
   two conveyors at 64 RPM, a two-chain debit, a selected Frogport target,
   delivery of 17 diamonds in an addressed package, and link cleanup on break.
-  Wrench selection of both endpoints disconnects the link, splits the kinetic
-  network, refunds the chain cost in survival, and drops travelling packages
-  with their original components. The released mid-span wrench targeting
-  still needs the companion interaction.
+  Chain costs are paid atomically across other main inventory slots, the selected
+  slot, then offhand, in release order. Duplicate and unaffordable connections
+  consume neither items nor a vanilla chain placement. The split-payment and
+  original chain scenarios pass fresh/restart on SHA-256
+  `45C267EB72B212217185025D5E0184C358EFC36D4DD399A26A7CFD09344241E7`.
+  The transaction is not crash-atomic across player and chunk files.
+  Sneak-wrench selection of the exposed strand disconnects the link, splits
+  the kinetic network, refunds the chain cost in survival, and drops travelling
+  packages with their original components. Normal endpoint wrench clicks mount
+  the loop; the interim two-endpoint wrench disconnection was removed.
   Straight-chain Frogport targets can be selected via both connected endpoints.
   Packages addressed to the port transfer mid-span; reversing rotation moves the
   target to the opposite endpoint and preserves the target and delivered contents
   across restart. `create-logistics-chain-straight.txt` and the original chain
   regression passed with package SHA-256
   `918C8C8800BA0F2352480FA7A74747518679E5127AFC29424626067A33E5917B`.
-  The released direct mid-span selection still needs the companion interaction.
+  Direct mid-span selection now uses the server's clipped interaction ray and
+  released strand OBB/selection dots. `create-logistics-chain-target.txt`
+  passed fresh/restart on SHA-256
+  `8493F04B54B50B332864A320C1CCCD8ABE33BD8669D6303D79EA8A038BEAF6ED`:
+  Frogport selection at 1.9771198, exact 17-diamond package insertion at
+  0.9771198, restart and delivery, sneak-wrench removal of both connections
+  and exactly two chains refunded. Client selection outlines remain pending.
   Frogports pull outbound packages from the inventory below after their own
   inventory, only when the connected chain can accept them. Adjacent Packager
   outputs bypass the receiving-address filter once their animation finishes.
@@ -246,8 +269,14 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   on SHA-256 `443BD24B3C7F42734FA50A59D22AFA7956C3EA50E16560A871A8B7363C353B1F`
   observed the body/head, active tongue/package/rigging, exact 17-diamond
   delivery, restart reconstruction and removal cleanup. The actual client
-  appearance, manual opening, goggles application and hover nameplate remain
-  unverified or unimplemented.
+  appearance, manual opening and hover nameplate remain unverified or
+  unimplemented. Engineer's Goggles now have their release recipe, single-stack
+  limit and head-slot equip behavior. Applying them to a Frogport retains the
+  item, plays the gold equip sound and persists the goggles head model.
+  `create-logistics-frogport-goggles.txt` passed fresh/restart on SHA-256
+  `1D0BF8E3C483814BB8CA584FDBD0352B76721EBBCAEB3FD54734108EF860E807`:
+  exact decoration, one retained item, head-slot equip, restart and display
+  cleanup. Shared hover overlay (#563) and actual worn model remain pending.
   Chain packages now have independent transient body and rigging displays,
   with release loop/straight positioning, spring sway, and reversed rigging.
   Runtime identities follow packages between conveyors without changing the
@@ -263,9 +292,23 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   The generated pack contains the models and released guard texture. The
   guard is a cuboid approximation of the OBJ; UV scrolling and real-client
   visual verification remain pending.
-  Still missing:
-  riding, direct mid-span interaction, general custom inventory interoperability
-  and physical package entities. No crash-atomic claim is made.
+  Server-owned chain riding follows release strand and loop geometry, motor
+  speed and direction, and releases on sneak, loss of a rideable item or link.
+  `create-logistics-chain-riding.txt` passed fresh/restart on SHA-256
+  `7B8F06DCD26E221DC2C413C53A3E9E87729572BE7E94471933FB11A687F159B7`:
+  stationary catch-up, forward motion, reversal, sneak dismount, and remount
+  after restart followed by dismount on item replacement. The extended scenario
+  and chain regression pass on SHA-256
+  `DD7C955EDA68D1DC5CD2B10E57E4883AAE5885BFFF2B35A8A4C58E5F91E0857E`:
+  endpoint wrench mounting, stopped exposed-loop package placement at 0 degrees,
+  exact package persistence, direct loop Frogport selection and delivery of
+  eleven emeralds after restarting the motor, with target and delivery preserved
+  after restart. The chain regression verifies strand removal, exact refund,
+  package drop, repeated removal, and reconnection. Real-client skyhook rendering,
+  third-party rideable-item dispatch and branch selection live checks remain
+  pending. Direct package removal (#622),
+  general custom inventory interoperability and remaining physical package
+  actor hooks (#418) are still missing. No crash-atomic claim is made.
 - Stock gameplay slice: 56 additional states (350/1,200 total), persisted
   network frequencies, tuned block items, linked Packager suppression of
   redstone packaging, live stock summaries and priority-based source allocation.

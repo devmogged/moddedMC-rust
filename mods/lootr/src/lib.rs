@@ -27,6 +27,7 @@ use std::sync::{LazyLock, Mutex, OnceLock};
 struct Interfaces {
     conversion: Conversion,
     content: Content,
+    physics: moddedmc_api::block_physics::BlockPhysics,
     interaction: Interaction,
     menus: Validated,
     mobs: Mobs,
@@ -94,6 +95,7 @@ impl Mod for Lootr {
         let _ = API.set(Interfaces {
             conversion: container_conversion::require()?,
             content,
+            physics: moddedmc_api::block_physics::require()?,
             interaction,
             menus: inventory_menu::require_validity()?,
             mobs,
@@ -126,7 +128,13 @@ impl Mod for Lootr {
                 .register(registry, &format!("inventories/v2/{i:02x}"))?;
         }
         let menu = api.menus.register(registry, changed, valid)?;
-        variants::register(api.content, registry, policy.power_comparators)?;
+        variants::register(
+            api.content,
+            registry,
+            policy.power_comparators,
+            api.physics,
+            policy.blast_resistance,
+        )?;
         api.content.on_tick(registry, lifecycle_tick)?;
         commands::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
@@ -1183,19 +1191,24 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
             }
         }
         let data = &mut shard.archive;
+        let mut table_failure = false;
         let Some(id) = data.open_bounded(&chest.id, owner, SIZE, shards::MAX_ID, || {
             let slots = if chest.reference != 0 {
                 chest.reference_slots()
             } else {
                 match chest.table.as_deref() {
-                    Some(table) => runtime.api.loot.generate(
-                        world,
-                        &player,
-                        table,
-                        loot_seed(chest.seed, runtime.randomise_seed),
-                        pos,
-                        SIZE,
-                    ),
+                    Some(table) => {
+                        let generated = runtime.api.loot.generate(
+                            world,
+                            &player,
+                            table,
+                            loot_seed(chest.seed, runtime.randomise_seed),
+                            pos,
+                            SIZE,
+                        );
+                        table_failure = generated.is_none();
+                        generated
+                    }
                     None => Some(vec![None; SIZE]),
                 }
             }?;
@@ -1215,6 +1228,21 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
                 })
                 .then_some(slots)
         }) else {
+            drop(guard);
+            if table_failure && let Some(table) = chest.table.as_deref() {
+                // The host returns one failure bit for missing tables and failed
+                // generation/encoding. Do not falsely assert that a table is absent.
+                let name: String = table.chars().take(256).collect();
+                moddedmc_api::warn(&format!(
+                    "Lootr could not resolve or generate loot table {name:?} in {dimension} at {}, {}, {}",
+                    pos.x, pos.y, pos.z,
+                ));
+                if policy.report_unresolved_tables {
+                    player.send_message(&format!(
+                        "Lootr could not load loot from table {name:?}. Check the server log. No private inventory was claimed."
+                    ));
+                }
+            }
             return failed("archive open / loot generation failed");
         };
         let Some(record) = data.get_mut(id, owner) else {
