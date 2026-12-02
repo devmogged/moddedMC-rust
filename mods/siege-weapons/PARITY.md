@@ -48,8 +48,9 @@ catapult_shot, trebuchet_shot, ballista_shot, catapult_loaded, ballista_loaded,
 siegeweapon_hit, catapult_draw_0 through catapult_draw_11, and ballista_draw_0
 through ballista_draw_5. The trebuchet is not a registered release entity and
 has no gameplay dispatch. Loading, draw progress, accepted shots and direct
-weapon hits above ten damage send the corresponding events. Exact source
-draw phase timing, original samples, projectile impact/ignition sounds,
+weapon hits above ten damage send the corresponding events. Draw cues follow
+the source's cooldown-gated phase counter; the catapult shot cue plays when
+the arm starts moving. Original samples, projectile impact/ignition sounds,
 particles require client-siege-assets. Native ignition and projectile shoot/land game events are wired; exact source hit audio remains open.
 The optional hash-pinned local audio staging script can populate a private
 asset archive with the 23 released definitions, 28 samples and corresponding
@@ -62,7 +63,7 @@ operator/coordinator responsibilities. See PORT-STATUS.md.
 
 | Mechanic | Concrete residual work |
 | --- | --- |
-| Source ammo/repair use directly on actor, including vanilla cobblestone, iron nugget + plank, name tags and interaction priority | Direct main-hand use captures exact held and plank snapshots; actor tick commits the guarded slots and payload together outside the host's staged hand callback. Names persist in the actor payload and are restored on load. Crash-durable transfer and runtime verification remain open. |
+| Source ammo/repair use directly on actor, including vanilla cobblestone, iron nugget + plank, name tags and interaction priority | Direct main-hand use captures exact held and plank snapshots; actor tick commits the guarded slots and payload together outside the host's staged hand callback. Mounted ballista loading uses the same transaction; ammunition is spent even in creative, and air use no longer selects nearby weapons. The legacy cobble-shot bridge is registered but not accepted as source ammunition. Names persist in the actor payload and are restored on load. Crash-durable transfer and runtime verification remain open. |
 | Timed table craft, recipe input quantities, output, busy state, interruption and restart | Recipe/debit/job logic, custom block entity, read-only recipe and inventory preview, and guarded loaded-tick progress are implemented. Completed jobs remain pending. Starting paid jobs, source selection UI, crash-safe completion and block-break recovery remain open; the live actor/block transaction requires an already spawned actor and is not a durable spawn-once guarantee. |
 | Team friendly fire including 0.2.5 fix, left-owner rules, vanilla explosion and arrow handling, hit/ignite events, portal ignition and large radius | Native scoreboard admission, persisted owner clearance, resistance/exposure/knockback explosions, native ignition and game events are wired. Exact native arrow side effects, machine explosion damage/vehicle passenger admission, very large radii and portal runtime verification remain open. |
 | Vehicle push, gravity/fall/fire, attacks and death, collision, seat/dismount positions, NPC aiming/driver input, horse positioning/AI, inventory automation | Native damage and projectile admission, blast exposure, stable driver/horse seats, yaw-relative offsets, NPC input, collision movement, gravity and nearby living-entity push are implemented. Registry-key-based cactus, freezing, hot-floor and thorns immunity and the twenty-tick in-fire/on-fire cadence are applied before actor mutation. Tag-based immunity, actual environmental damage delivery, horse AI, inventory automation, destructive archive drops and coordinator runtime verification remain open. |

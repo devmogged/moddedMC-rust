@@ -533,8 +533,25 @@ fn on_actor(event: Event<'_>) -> bool {
                         let before_weapon = machine.weapon.clone();
                         let before_cooldown = machine.cooldown;
                         let shots = machine.tick_with_input(trigger, origin, shooter);
-                        let draw_sound =
-                            audio::draw(&before_weapon, &machine.weapon, before_cooldown);
+                        let draw_sound = audio::draw(
+                            &before_weapon,
+                            &machine.weapon,
+                            before_cooldown,
+                            machine.triggering,
+                        );
+                        let catapult_release = matches!(
+                            before_weapon,
+                            physics::Weapon::Catapult {
+                                phase: physics::CatapultPhase::ProjectileLoaded,
+                                ..
+                            }
+                        ) && matches!(
+                            machine.weapon,
+                            physics::Weapon::Catapult {
+                                phase: physics::CatapultPhase::Shooting,
+                                ..
+                            }
+                        );
                         let draw_finished = !was_ready && machine.ready_for_ammunition();
                         let mut record = MachineRecord {
                             dimension,
@@ -560,6 +577,10 @@ fn on_actor(event: Event<'_>) -> bool {
                                 &sound,
                                 5.3,
                             );
+                        }
+                        if catapult_release && index_saved && actor_saved {
+                            let (sound, volume) = audio::shot(WeaponKind::Catapult);
+                            play_sound(runtime, event.world, position, sound, volume);
                         }
                         if !shots.is_empty() {
                             let count = shots.len();
@@ -597,8 +618,10 @@ fn on_actor(event: Event<'_>) -> bool {
                                     );
                                 }
                             } else {
-                                let (sound, volume) = audio::shot(record.machine.kind());
-                                play_sound(runtime, event.world, position, sound, volume);
+                                if record.machine.kind() == WeaponKind::Ballista {
+                                    let (sound, volume) = audio::shot(WeaponKind::Ballista);
+                                    play_sound(runtime, event.world, position, sound, volume);
+                                }
                                 if accepted < count {
                                     moddedmc_api::warn(
                                         "siegeweapons: partial cluster launch; round spent",
@@ -1041,16 +1064,10 @@ fn use_siege_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     let Some(runtime) = RUNTIME.get().copied() else {
         return ItemUseResult::Handled;
     };
-    let ammo = match ctx.item {
-        COBBLE_SHOT => Some(Ammunition::Cobble),
-        COBBLE_CLUSTER => Some(Ammunition::Cluster),
-        FIRE_POT => Some(Ammunition::FirePot),
-        EXPLOSION_POT => Some(Ammunition::ExplosivePot),
-        BALLISTA_BOLT => Some(Ammunition::BallistaBolt),
-        _ => None,
-    };
-    let repair = ctx.item == REPAIR_KIT;
-    if ammo.is_none() && !repair {
+    if ctx.item == BALLISTA_BOLT {
+        return vehicle_interactions::load_mounted_bolt(ctx, runtime);
+    }
+    if ctx.item != REPAIR_KIT {
         return ItemUseResult::Pass;
     }
     let Some(player) = ctx.player else {
@@ -1103,56 +1120,32 @@ fn use_siege_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
         .into_iter()
         .filter(|(key, _, _)| {
             let machine = &records[key].machine;
-            if let Some(ammunition) = ammo {
-                ammunition.valid_for(machine.kind()) && machine.ready_for_ammunition()
-            } else {
-                machine.health > 0.0 && machine.health < machine.max_health()
-            }
+            machine.health > 0.0 && machine.health < machine.max_health()
         })
         .min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
     let Some((key, _, position)) = nearest else {
-        ctx.action_bar(if repair {
-            "This weapon cannot be repaired further."
-        } else {
-            "This ammunition does not fit the weapon or it is not ready to load."
-        });
+        ctx.action_bar("This weapon cannot be repaired further.");
         return ItemUseResult::Handled;
     };
     let Some(record) = records.get_mut(&key) else {
         return ItemUseResult::Handled;
     };
     record.position = position;
-    let changed = if let Some(ammunition) = ammo {
-        record.machine.load_ammunition(ammunition)
-    } else {
-        let amount = (record.machine.max_health() * 0.05) as u32 + rand::random_range(0..5);
-        record.machine.repair(amount) > 0
-    };
+    let amount = (record.machine.max_health() * 0.05) as u32 + rand::random_range(0..5);
+    let changed = record.machine.repair(amount) > 0;
     if !changed {
-        ctx.action_bar(if repair {
-            "This weapon cannot be repaired further."
-        } else {
-            "This ammunition does not fit the weapon or it is not ready to load."
-        });
+        ctx.action_bar("This weapon cannot be repaired further.");
         return ItemUseResult::Handled;
     }
     if !write_machines(runtime, ctx.world, &records) {
         ctx.action_bar("Weapon state could not be saved; item was not consumed.");
         return ItemUseResult::Handled;
     }
-    if !repair {
-        let (sound, volume) = audio::loaded(records[&key].machine.kind());
-        play_sound(runtime, ctx.world, position, sound, volume);
-    }
     cache_replace(records);
     if !ctx.creative {
         ctx.stack.shrink(1);
     }
-    ctx.action_bar(if repair {
-        "Siege weapon repaired."
-    } else {
-        "Ammunition loaded."
-    });
+    ctx.action_bar("Siege weapon repaired.");
     ItemUseResult::Handled
 }
 

@@ -7,6 +7,7 @@ use moddedmc_api::{
 
 struct PendingUse {
     player: [u8; 16],
+    mounted: bool,
     selected_slot: u32,
     expected: Vec<u8>,
     replacement: Vec<u8>,
@@ -56,6 +57,7 @@ pub(super) fn apply_pending(runtime: Runtime, world: World<'_>, actor: native_en
         .entities
         .with_entity(world, player_id, |player| {
             if player.player_selected_slot() != Some(action.selected_slot)
+                || (action.mounted && player.vehicle() != Some(actor.entity.id()))
                 || !player
                     .view()
                     .is_some_and(|p| squared_distance(p.position, view.position) <= 64.0)
@@ -401,7 +403,7 @@ pub(super) fn damage_vehicle(event: native_entity::DamageEvent<'_>) -> bool {
 
 fn ammunition(item: &str) -> Option<Ammunition> {
     match item {
-        "minecraft:cobblestone" | COBBLE_SHOT => Some(Ammunition::Cobble),
+        "minecraft:cobblestone" => Some(Ammunition::Cobble),
         COBBLE_CLUSTER => Some(Ammunition::Cluster),
         FIRE_POT => Some(Ammunition::FirePot),
         EXPLOSION_POT => Some(Ammunition::ExplosivePot),
@@ -419,6 +421,81 @@ fn debit_one(bytes: &[u8]) -> Option<Vec<u8>> {
             fastnbt::to_bytes(&tag).ok()
         }
         _ => None,
+    }
+}
+
+/// Mounted right-click loads only the rider's own ballista. Reuse the same
+/// deferred guarded inventory/payload transaction as direct vehicle use.
+pub(super) fn load_mounted_bolt(ctx: &mut ItemUse<'_>, runtime: Runtime) -> ItemUseResult {
+    let Some(player) = ctx.player.filter(|_| ctx.main_hand) else {
+        return ItemUseResult::Pass;
+    };
+    let (Some(vehicle), Some(slot), Some(player_uuid)) = (
+        player.vehicle(),
+        player.player_selected_slot().filter(|slot| *slot < 9),
+        runtime.apis.mobs.uuid(player),
+    ) else {
+        return ItemUseResult::Pass;
+    };
+    let Some(held) = player.player_inventory_stack(slot) else {
+        return ItemUseResult::Pass;
+    };
+    if player.player_inventory_item(slot).as_deref() != Some(BALLISTA_BOLT)
+        || ctx.stack.read().as_deref() != Some(held.as_slice())
+    {
+        return ItemUseResult::Pass;
+    }
+    let Some(after) = debit_one(&held) else {
+        return ItemUseResult::Pass;
+    };
+    let queued = runtime
+        .apis
+        .entities
+        .with_entity(ctx.world, vehicle, |actor| {
+            let (Some(expected), Some(uuid)) = (
+                runtime.apis.actors.data(actor),
+                runtime.apis.mobs.uuid(actor),
+            ) else {
+                return false;
+            };
+            let Ok(ActorData::Machine(mut machine)) = serde_json::from_slice(&expected) else {
+                return false;
+            };
+            if let Some(record) = cache_get(&uuid_key(&uuid))
+                && record.machine.revision > machine.revision
+            {
+                machine = record.machine;
+            }
+            if !machine.load_ammunition(Ammunition::BallistaBolt) {
+                return false;
+            }
+            let Some(replacement) = encode_actor(&ActorData::Machine(machine)) else {
+                return false;
+            };
+            let mut actions = pending().lock().unwrap_or_else(|p| p.into_inner());
+            if actions.len() >= MAX_MACHINES || actions.contains_key(&uuid) {
+                return false;
+            }
+            actions.insert(
+                uuid,
+                PendingUse {
+                    player: player_uuid,
+                    mounted: true,
+                    selected_slot: slot,
+                    expected,
+                    replacement,
+                    slots: vec![(slot, held, after)],
+                    loaded: Some(WeaponKind::Ballista),
+                    name: None,
+                },
+            );
+            true
+        })
+        .unwrap_or(false);
+    if queued {
+        ItemUseResult::Handled
+    } else {
+        ItemUseResult::Pass
     }
 }
 
@@ -603,6 +680,7 @@ pub(super) fn use_vehicle(ctx: &mut UseMob<'_>) -> UseResult {
         uuid,
         PendingUse {
             player: player_uuid,
+            mounted: false,
             selected_slot: slot,
             expected,
             replacement,
@@ -702,6 +780,7 @@ mod tests {
             Some(Ammunition::Cobble)
         );
         assert_eq!(ammunition("minecraft:stone"), None);
+        assert_eq!(ammunition(COBBLE_SHOT), None);
         assert_eq!(ammunition(BALLISTA_BOLT), Some(Ammunition::BallistaBolt));
     }
 
