@@ -53,6 +53,11 @@ pub(super) struct Filter {
     pub void_mode: VoidMode,
     #[serde(default, skip_serializing_if = "is_false")]
     pub void_in_gui: bool,
+    #[serde(
+        default,
+        skip_serializing_if = "super::player_upgrades::Feeding::is_default"
+    )]
+    pub feeding: super::player_upgrades::Feeding,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -69,6 +74,7 @@ pub(super) enum Kind {
     Deposit,
     Compacting,
     Void,
+    Feeding,
 }
 
 pub(super) fn kind(raw: &[u8]) -> Option<(Kind, bool, usize)> {
@@ -84,6 +90,7 @@ pub(super) fn kind(raw: &[u8]) -> Option<(Kind, bool, usize)> {
         "deposit_upgrade" => Kind::Deposit,
         "compacting_upgrade" => Kind::Compacting,
         "void_upgrade" => Kind::Void,
+        "feeding_upgrade" => Kind::Feeding,
         _ => return None,
     };
     let slots = match (kind, advanced) {
@@ -124,6 +131,7 @@ impl Filter {
             compact_in_gui: false,
             void_mode: VoidMode::Always,
             void_in_gui: false,
+            feeding: Default::default(),
         }
     }
     pub fn has_saved_settings(raw: &[u8]) -> bool {
@@ -155,6 +163,7 @@ impl Filter {
                 compact_in_gui: false,
                 void_mode: VoidMode::Always,
                 void_in_gui: false,
+                feeding: Default::default(),
             },
         };
         if settings.templates.len() > slots
@@ -179,7 +188,7 @@ impl Filter {
             settings.targets.fill(0);
             settings.block_pick = false;
         }
-        if matches!(kind, Kind::Compacting | Kind::Void) {
+        if matches!(kind, Kind::Compacting | Kind::Void | Kind::Feeding) {
             settings.storage = false;
         }
         Some(settings)
