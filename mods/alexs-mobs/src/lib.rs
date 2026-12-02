@@ -31,6 +31,7 @@ mod pack6a;
 mod pack6a_combat;
 mod raccoon;
 mod shoebill;
+mod snow_leopard;
 mod soul_vulture;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
@@ -192,6 +193,10 @@ fn hurt(
         pack6a::sunbird_hurt(world);
         return;
     }
+    if kind == snow_leopard::KIND {
+        snow_leopard::wake(mob);
+        return;
+    }
     if kind == pack3_emu::KIND {
         pack3_emu::hurt(world, mob);
         return;
@@ -311,6 +316,12 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if matches!(
+        key,
+        snow_leopard::TARGET | snow_leopard::MELEE | snow_leopard::FOOD
+    ) {
+        return snow_leopard::goal(phase, key, world, mob);
+    }
     if shoebill::owns(key) {
         return shoebill::goal(phase, key, world, mob);
     }
@@ -534,6 +545,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == jerboa::JERBOA {
         return jerboa::spawn_rule(world, check);
     }
+    if check.kind == snow_leopard::KIND {
+        return snow_leopard::spawn_rule(world, check);
+    }
     if matches!(check.kind, desert::ROADRUNNER | desert::RATTLESNAKE) {
         return desert::spawn_rule(world, check);
     }
@@ -555,6 +569,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
     match kind {
         Some(soul_vulture::KIND) => !soul_vulture::immune(damage),
         Some(desert::ROADRUNNER) => !desert::roadrunner_immune(damage),
+        Some(snow_leopard::KIND) => !snow_leopard::immune(damage),
         Some("alexsmobs:gorilla") => {
             pack3::gorilla_hurt(world, mob, amount);
             true
@@ -629,6 +644,7 @@ impl Mod for AlexsMobs {
         feeder::require()?;
         jerboa::require()?;
         pack6a::require()?;
+        snow_leopard::require()?;
         shoebill::require()?;
         soul_vulture::require()?;
         Ok(())
@@ -698,6 +714,7 @@ impl Mod for AlexsMobs {
         jerboa::register(reg)?;
         pack6a::register(reg)?;
         pack6a_combat::register(reg)?;
+        snow_leopard::register(reg)?;
         shoebill::register(reg)?;
         soul_vulture::register(reg)?;
         eggs::register(reg)?;
