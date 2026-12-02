@@ -126,6 +126,7 @@ const DATA: &str = "saintsdragons:taming_stun";
 const VOLITANS_FAILURES: &str = "saintsdragons:volitans_taming_failures";
 const IGNIVORUS_FAILURES: &str = "saintsdragons:ignivorus_taming_failures";
 const ATROXIIA_FAILURES: &str = "saintsdragons:atroxiia_taming_failures";
+const RAEVYX_FAILURES: &str = "saintsdragons:raevyx_taming_failures";
 
 #[derive(Default, Deserialize, Serialize)]
 struct VolitansFailures {
@@ -194,6 +195,11 @@ pub(crate) fn ignivorus_stunned(mob: Entity<'_>) -> bool {
 
 pub(crate) fn atroxiia_stunned(mob: Entity<'_>) -> bool {
     MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:atroxiia")
+        && Stun::load(mob).is_some()
+}
+
+pub(crate) fn raevyx_stunned(mob: Entity<'_>) -> bool {
+    MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:raevyx")
         && Stun::load(mob).is_some()
 }
 
@@ -437,7 +443,8 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     let volitans = profile.kind == "saintsdragons:volitans";
     let ignivorus = profile.kind == "saintsdragons:ignivorus";
     let atroxiia = profile.kind == "saintsdragons:atroxiia";
-    let shared_cooldown = volitans || ignivorus || atroxiia;
+    let raevyx = profile.kind == "saintsdragons:raevyx";
+    let shared_cooldown = volitans || ignivorus || atroxiia || raevyx;
     if shared_cooldown && tamed && (click.sneaking || mobs.game_mode(player) == Some(3)) {
         return None;
     }
@@ -493,7 +500,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
             _ => normal,
         };
         mobs.heal(mob, heal);
-        if atroxiia {
+        if atroxiia || raevyx {
             taming::feed_particles(click.world, mob, false);
         }
         taming::feed_particles(click.world, mob, true);
@@ -562,6 +569,9 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         if atroxiia {
             mob.set_data(ATROXIIA_FAILURES, &[]);
         }
+        if raevyx {
+            mob.set_data(RAEVYX_FAILURES, &[]);
+        }
         if hearty {
             mob.add_effect("minecraft:regeneration", 200, 1, false, true);
         }
@@ -577,6 +587,9 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         }
         if atroxiia {
             record_failure(mob, ATROXIIA_FAILURES);
+        }
+        if raevyx {
+            record_failure(mob, RAEVYX_FAILURES);
         }
         Stun {
             awaiting: false,

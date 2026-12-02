@@ -33,6 +33,7 @@ mod pack3_pouch;
 mod pack5;
 mod pack6_food;
 mod pack6_ingredients;
+mod pack6_weapons;
 mod pack6a;
 mod pack6a_combat;
 mod raccoon;
@@ -668,6 +669,7 @@ impl Mod for AlexsMobs {
         eggs::require()?;
         food::require()?;
         equipment::require()?;
+        pack6_weapons::require()?;
         pack2::require()?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::NaturalSpawns)?;
@@ -790,6 +792,7 @@ impl Mod for AlexsMobs {
         food::register(reg)?;
         pack6_food::register(reg)?;
         pack6_ingredients::register(reg)?;
+        pack6_weapons::register(reg)?;
         equipment::register(reg)?;
         ai.add_goal(
             reg,
