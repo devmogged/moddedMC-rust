@@ -110,7 +110,7 @@ pub(super) fn mound(world: World<'_>, state: u32, center: [f64; 3], yaw: f32) {
     }
 }
 
-pub(super) fn falling(world: World<'_>, state: u32, position: [f64; 3], velocity: [f64; 3]) {
+pub(crate) fn falling(world: World<'_>, state: u32, position: [f64; 3], velocity: [f64; 3]) {
     spawn(
         world,
         state,
