@@ -30,6 +30,7 @@ mod pack6_ingredients;
 mod pack6a;
 mod pack6a_combat;
 mod raccoon;
+mod spectre;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     commands::{self, Argument, Node},
@@ -298,6 +299,9 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if spectre::owns(key) {
+        return spectre::goal(phase, key, world, mob);
+    }
     if matches!(key, pack3_defense::DEFEND | pack3_defense::ASSIST) {
         return pack3_defense::goal(phase, key, world, mob);
     }
@@ -500,6 +504,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if !config::spawn_allowed(check.kind) {
         return false;
     }
+    if check.kind == spectre::KIND {
+        return true;
+    }
     if pack2::owns(check.kind) {
         return pack2::spawn_rule(world, check);
     }
@@ -531,6 +538,7 @@ struct AlexsMobs;
 fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
     let kind = mobs::require().ok().and_then(|m| m.kind(mob));
     match kind {
+        Some(spectre::KIND) => spectre::hurt_allowed(world, damage),
         Some(desert::ROADRUNNER) => !desert::roadrunner_immune(damage),
         Some("alexsmobs:gorilla") => {
             pack3::gorilla_hurt(world, mob, amount);
@@ -606,6 +614,7 @@ impl Mod for AlexsMobs {
         feeder::require()?;
         jerboa::require()?;
         pack6a::require()?;
+        spectre::require()?;
         Ok(())
     }
 
@@ -673,6 +682,7 @@ impl Mod for AlexsMobs {
         jerboa::register(reg)?;
         pack6a::register(reg)?;
         pack6a_combat::register(reg)?;
+        spectre::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
         pack6_food::register(reg)?;
@@ -862,6 +872,8 @@ mod tests {
             pack6a_combat::CIRCLE,
             pack6a_combat::PINCH,
             pack6a_combat::ORCA_MELEE,
+            spectre::TEMPT,
+            spectre::FLY,
             pack5::ANACONDA_MELEE,
             pack5::ANACONDA_PREY,
             pack5::ANACONDA_RETALIATION,
