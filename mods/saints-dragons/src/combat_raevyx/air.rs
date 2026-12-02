@@ -161,7 +161,8 @@ struct Dodge {
     uuid: Option<[u8; 16]>,
     start: u64,
     velocity: f::Point,
-    left: bool,
+    clip: &'static str,
+    rider: bool,
 }
 static DODGES: Mutex<Option<HashMap<i32, Dodge>>> = Mutex::new(None);
 
@@ -216,11 +217,89 @@ pub(super) fn start_dodge(world: World<'_>, mob: Entity<'_>, view: EntityView) -
             uuid: crate::MOBS.get().and_then(|m| m.uuid(mob)),
             start: now,
             velocity,
-            left,
+            clip: if left {
+                "dodge_air_left"
+            } else {
+                "dodge_air_right"
+            },
+            rider: false,
         },
     );
     crate::flight_route::forget(mob.id());
+    if cfg!(feature = "original-assets") {
+        crate::audio::moving(world, mob, "saintsdragons:raevyx_dodge", 1.6, 1.0);
+    }
     true
+}
+
+fn rider_dodge_motion(yaw: f32, aerial: bool, direction: &str) -> Option<(f::Point, &'static str)> {
+    let forward = f::forward(yaw);
+    let side = f::side(forward);
+    let speed = if aerial { 30.0 } else { 10.0 } / 12.0;
+    let (velocity, clip) = match direction {
+        "left" => (
+            f::scale(side, speed),
+            if aerial {
+                "dodge_air_left"
+            } else {
+                "dodge_left"
+            },
+        ),
+        "right" => (
+            f::scale(side, -speed),
+            if aerial {
+                "dodge_air_right"
+            } else {
+                "dodge_right"
+            },
+        ),
+        "back" => (
+            f::scale(forward, -speed),
+            if aerial {
+                "dodge_air_right"
+            } else {
+                "dash_backward"
+            },
+        ),
+        _ => return None,
+    };
+    Some((velocity, clip))
+}
+
+pub(super) fn start_rider_dodge(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+    direction: &str,
+) -> bool {
+    if dodge_active(mob, 30) || crate::swim_route::wet(world, view.position) {
+        return false;
+    }
+    let Some((velocity, clip)) = rider_dodge_motion(view.yaw, !view.on_ground, direction) else {
+        return false;
+    };
+    let now = tick_count();
+    let mut all = DODGES.lock().unwrap_or_else(PoisonError::into_inner);
+    let all = all.get_or_insert_default();
+    all.retain(|_, d| now.saturating_sub(d.start) < 60);
+    all.insert(
+        mob.id(),
+        Dodge {
+            uuid: crate::MOBS.get().and_then(|m| m.uuid(mob)),
+            start: now,
+            velocity,
+            clip,
+            rider: true,
+        },
+    );
+    if cfg!(feature = "original-assets") {
+        crate::audio::moving(world, mob, "saintsdragons:raevyx_dodge", 1.6, 1.0);
+    }
+    true
+}
+
+pub(super) fn rider_dodging(mob: Entity<'_>) -> bool {
+    dodge_active(mob, 12)
 }
 
 pub(super) fn tick_dodge(
@@ -232,17 +311,24 @@ pub(super) fn tick_dodge(
     let d = all.as_ref()?.get(&mob.id())?;
     if tick_count().saturating_sub(d.start) >= 12
         || d.uuid != crate::MOBS.get().and_then(|m| m.uuid(mob))
-        || view.on_ground
+        || (!d.rider && view.on_ground)
+        || (d.rider
+            && !crate::MOBS
+                .get()
+                .is_some_and(|m| !m.passengers(mob).is_empty()))
     {
         return None;
     }
     let body = mob.body()?;
-    let velocity = if crate::flight_route::motion_clear(world, mob, body, view.position, d.velocity)
-    {
-        d.velocity
-    } else {
-        [0.0; 3]
-    };
+    let mut velocity =
+        if crate::flight_route::motion_clear(world, mob, body, view.position, d.velocity) {
+            d.velocity
+        } else {
+            [0.0; 3]
+        };
+    if d.rider && view.on_ground {
+        velocity[1] = view.motion[1].min(0.0);
+    }
     if let Some(ai) = crate::MOB_AI.get() {
         ai.stop(mob);
     }
@@ -252,11 +338,19 @@ pub(super) fn tick_dodge(
         motion: velocity,
         ..Default::default()
     });
-    Some(if d.left {
-        "dodge_air_left"
-    } else {
-        "dodge_air_right"
-    })
+    Some(d.clip)
+}
+
+#[cfg(test)]
+#[test]
+fn rider_dodge_distance_and_clips_match_release() {
+    let (ground, clip) = rider_dodge_motion(0.0, false, "back").unwrap();
+    assert_eq!(clip, "dash_backward");
+    assert!((ground[2] * 12.0 + 10.0).abs() < 1e-9);
+    let (air, clip) = rider_dodge_motion(0.0, true, "left").unwrap();
+    assert_eq!(clip, "dodge_air_left");
+    assert!((air[0].abs() * 12.0 - 30.0).abs() < 1e-9);
+    assert!(rider_dodge_motion(0.0, false, "forward").is_none());
 }
 #[derive(Clone, Copy)]
 pub(super) enum Control {
