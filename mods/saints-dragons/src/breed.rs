@@ -285,11 +285,15 @@ fn ready(world: World<'_>, mob: Entity<'_>, breeder: &Breeder) -> bool {
         && MOBS
             .get()
             .and_then(|mobs| mobs.health(mob))
-            .is_some_and(|(health, _)| health > 0.0)
+            .is_some_and(|(health, max)| breeding_health(breeder.name, health, max))
         && {
             let state = Breeding::load(mob);
             state.love > 0 && state.cooldown == 0
         }
+}
+
+fn breeding_health(name: &str, health: f32, max: f32) -> bool {
+    health > 0.0 && (name != "volitans" || health >= max)
 }
 
 fn position(mob: Entity<'_>) -> Option<[f64; 3]> {
@@ -593,6 +597,14 @@ fn lay(world: World<'_>, mob: Entity<'_>, partner: Entity<'_>, breeder: &Breeder
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn volitans_requires_full_health_to_breed() {
+        assert!(!breeding_health("volitans", 159.0, 160.0));
+        assert!(breeding_health("volitans", 160.0, 160.0));
+        assert!(breeding_health("nulljaw", 159.0, 160.0));
+        assert!(!breeding_health("volitans", 0.0, 160.0));
+    }
 
     #[test]
     fn breeding_countdowns_and_cause_survive_nbt_roundtrip() {

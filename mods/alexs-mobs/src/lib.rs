@@ -11,6 +11,7 @@ mod food;
 mod grizzly;
 mod insects;
 mod jerboa;
+mod mantis_shrimp;
 mod mimic_octopus;
 mod mungus;
 mod pack2;
@@ -319,6 +320,9 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if mantis_shrimp::owns(key) {
+        return mantis_shrimp::goal(phase, key, world, mob);
+    }
     if mungus::owns(key) {
         return mungus::goal(phase, key, world, mob);
     }
@@ -545,6 +549,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == spectre::KIND {
         return true;
     }
+    if check.kind == mantis_shrimp::KIND {
+        return mantis_shrimp::spawn_rule(world, check);
+    }
     if check.kind == mungus::KIND {
         return mungus::spawn_rule(world, check);
     }
@@ -588,6 +595,7 @@ struct AlexsMobs;
 fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
     let kind = mobs::require().ok().and_then(|m| m.kind(mob));
     match kind {
+        Some(mantis_shrimp::KIND) => mantis_shrimp::hurt_allowed(world, mob, damage, amount),
         Some(spectre::KIND) => spectre::hurt_allowed(world, damage),
         Some(soul_vulture::KIND) => !soul_vulture::immune(damage),
         Some(desert::ROADRUNNER) => !desert::roadrunner_immune(damage),
@@ -670,6 +678,7 @@ impl Mod for AlexsMobs {
         snow_leopard::require()?;
         shoebill::require()?;
         alligator_snapping_turtle::require()?;
+        mantis_shrimp::require()?;
         mungus::require()?;
         soul_vulture::require()?;
         Ok(())
@@ -743,6 +752,7 @@ impl Mod for AlexsMobs {
         snow_leopard::register(reg)?;
         shoebill::register(reg)?;
         alligator_snapping_turtle::register(reg)?;
+        mantis_shrimp::register(reg)?;
         mungus::register(reg)?;
         soul_vulture::register(reg)?;
         eggs::register(reg)?;
@@ -947,6 +957,12 @@ mod tests {
             alligator_snapping_turtle::WATER,
             alligator_snapping_turtle::WANDER,
             alligator_snapping_turtle::LOOK,
+            mantis_shrimp::SIT,
+            mantis_shrimp::FOLLOW,
+            mantis_shrimp::MELEE,
+            mantis_shrimp::WATER,
+            mantis_shrimp::TEMPT,
+            mantis_shrimp::WANDER,
             mungus::TEMPT,
             mungus::BEAM,
             mungus::ITEMS,

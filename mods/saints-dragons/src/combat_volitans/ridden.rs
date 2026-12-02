@@ -118,7 +118,8 @@ impl Movement {
     ) -> [f64; 3] {
         let now = tick_count();
         let contact = mob.water_contact();
-        let wet = medium == Medium::Water || contact.is_some_and(|(wet, eyes, _)| wet || eyes);
+        let wet =
+            medium == Medium::Water || contact.is_some_and(|(wet, eyes, lava)| wet || eyes || lava);
         let grounded = medium == Medium::Ground && !wet;
         if self.flying && grounded && now >= self.takeoff_until {
             *self = Self {

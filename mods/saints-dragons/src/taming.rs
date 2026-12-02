@@ -1162,6 +1162,9 @@ pub fn feed_particles(world: World<'_>, mob: Entity<'_>, happy: bool) {
 pub fn death(world: World<'_>, mob: Entity<'_>) {
     crate::rider_actions::clear_cinder_movement(mob);
     crate::combat_nulljaw::death(world, mob);
+    if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:ignivorus") {
+        crate::combat_ignivorus::death(world, mob);
+    }
     if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some(crate::mossback::KIND)
         && crate::mossback::baby(mob)
         && let Ok(loot) = moddedmc_api::mobs::require_loot()
