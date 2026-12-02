@@ -57,7 +57,9 @@ pub(super) fn authorize(
     let Some(store) = read(world) else {
         return false;
     };
-    live_session(world, &store, id, tier, cell) && no_foreign_carrier(world, None, id)
+    live_session(world, &store, id, tier, cell)
+        && !carries_id(player, id)
+        && no_foreign_carrier(world, Some(player.id()), id)
 }
 
 pub(super) fn live_session(

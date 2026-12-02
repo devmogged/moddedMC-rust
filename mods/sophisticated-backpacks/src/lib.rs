@@ -1324,34 +1324,22 @@ fn has_bag(entity: Entity<'_>, id: u64, tier: u8) -> bool {
     )
 }
 
-/// Detect competing physical carriers among loaded players in this dimension.
-/// Never read the transaction's own inventory here: its exact image is
-/// already covered by the caller's snapshot or managed menu preimage.
+/// Compare against loaded and persisted foreign player images across dimensions.
 fn no_foreign_carrier(world: World<'_>, except: Option<i32>, id: u64) -> bool {
-    let Some(host) = HOST.get() else { return false };
-    host.entities
-        .players(world)
-        .into_iter()
-        .filter(|entity| Some(*entity) != except)
-        .all(|entity| {
-            host.entities
-                .with_entity(world, entity, |other| {
-                    other.as_player().is_some()
-                        && !(0..=40).any(|slot| {
-                            other
-                                .player_inventory_item(slot)
-                                .as_deref()
-                                .and_then(tier)
-                                .is_some()
-                                && other
-                                    .player_inventory_stack(slot)
-                                    .as_deref()
-                                    .and_then(stack_bag)
-                                    .is_some_and(|(other_id, _)| other_id == id)
-                        })
-                })
-                .unwrap_or(false)
+    player_transactions::require_player_custody().is_ok_and(|custody| {
+        custody.foreign_clear(world, except, |raw| {
+            stack_bag(raw).is_some_and(|(other, _)| other == id)
         })
+    })
+}
+fn carries_id(entity: Entity<'_>, id: u64) -> bool {
+    (0..=40).any(|slot| {
+        entity
+            .player_inventory_stack(slot)
+            .as_deref()
+            .and_then(stack_bag)
+            .is_some_and(|(other, _)| other == id)
+    })
 }
 
 fn has_unique_loaded_carrier(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8) -> bool {
@@ -3739,6 +3727,7 @@ struct Backpacks;
 impl Mod for Backpacks {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         content::require()?;
+        player_transactions::require_player_custody()?;
         moddedmc_api::block_output::require()?.require_protection()?;
         player_transactions::require_archive_cell_transfers()?;
         interaction::require()?.require_extension(InteractionExtension::PreBlockUse)?;

@@ -2799,6 +2799,20 @@ pub struct ArchiveItemTransferV2 {
     ) -> bool,
 }
 
+/// Read-only carrier conflict admission against all saved player identities.
+/// The visitor returns true for a conflicting stack. Any unavailable image
+/// rejects admission. The current transaction's player may be excluded.
+#[repr(C)]
+pub struct ArchiveItemTransferV3 {
+    pub base: ArchiveItemTransferV2,
+    pub foreign_player_clear: unsafe extern "C" fn(
+        WorldRef,
+        i32,
+        *mut std::ffi::c_void,
+        unsafe extern "C" fn(*mut std::ffi::c_void, Str) -> bool,
+    ) -> bool,
+}
+
 /// A physical player inventory slot, with full saved stack NBT on either
 /// side. Empty bytes denote an empty slot. Armor slots 36..=39 require
 /// compare_equipped.
