@@ -726,6 +726,12 @@ impl RiderState {
     fn quake_chain(&self, elapsed: i64) -> bool {
         self.chain_at == 0 && elapsed >= 22 && (!self.released || self.chain_requested)
     }
+    fn vertical_input(&mut self, in_water: bool, locked: bool) {
+        if !in_water || locked {
+            self.ascend = false;
+            self.descend = false;
+        }
+    }
 }
 
 fn controlling(mob: Entity<'_>, player: Entity<'_>) -> bool {
@@ -911,6 +917,13 @@ pub fn rider_action(
     if let Some(a) = a {
         begin_rider(world, mob, &mut s, a);
     }
+    s.vertical_input(
+        wet(world, mob),
+        matches!(
+            s.active,
+            Some(RiderAbility::Flex | RiderAbility::Combat(Attack::Quake) | RiderAbility::Slither)
+        ),
+    );
     s.save(mob);
 }
 
@@ -1066,22 +1079,27 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     let forward = body.input[2] * if body.input[2] < 0.0 { 0.5 } else { 1.0 };
     let strafe = body.input[0];
     let in_water = wet(world, mob);
-    let locked = matches!(
+    let input_locked = matches!(
         s.active,
         Some(RiderAbility::Flex | RiderAbility::Combat(Attack::Quake) | RiderAbility::Slither)
     );
-    s.last_forward = tracked_rider_input(forward * if in_water { 1.0 } else { 0.9 }, locked);
-    s.last_strafe = tracked_rider_input(strafe * if in_water { 0.6 } else { 0.5 }, locked);
+    s.vertical_input(in_water, input_locked);
+    s.last_forward = tracked_rider_input(forward * if in_water { 1.0 } else { 0.9 }, input_locked);
+    s.last_strafe = tracked_rider_input(strafe * if in_water { 0.6 } else { 0.5 }, input_locked);
     s.running = sprint;
     let mut motion = if in_water {
-        let up = s.ascend || keys & PLAYER_INPUT_JUMP != 0;
+        let up = !input_locked && (s.ascend || keys & PLAYER_INPUT_JUMP != 0);
         let down = s.descend;
         let pitch = swim_pitch(s.key_pitch, up, down, look.pitch);
         swim_motion(
             v.motion,
             yaw,
             pitch,
-            [strafe * 0.6, forward],
+            if input_locked {
+                [0.0; 2]
+            } else {
+                [strafe * 0.6, forward]
+            },
             [up, down, sprint],
         )
     } else {
@@ -2230,6 +2248,23 @@ fn execute_impact(world: World<'_>, mob: Entity<'_>, a: Attack, t: i64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vertical_keys_clear_on_land_and_during_control_lock() {
+        let mut s = RiderState {
+            ascend: true,
+            descend: true,
+            ..Default::default()
+        };
+        s.vertical_input(true, false);
+        assert!(s.ascend && s.descend);
+        s.vertical_input(false, false);
+        assert!(!s.ascend && !s.descend);
+        s.ascend = true;
+        s.descend = true;
+        s.vertical_input(true, true);
+        assert!(!s.ascend && !s.descend);
+    }
 
     #[test]
     fn rider_animation_input_respects_deadzone_and_control_lock() {
