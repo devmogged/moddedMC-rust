@@ -5,6 +5,7 @@ use crate::{
     OPERATIONS, RUNTIME,
     autocrafting::Autocrafter,
     blocks,
+    constructor::Constructor,
     destructor::Destructor,
     detector::Detector,
     disk_interface::Interface,
@@ -55,6 +56,7 @@ fn capture(kind: &str, role: Role, root: &Compound) -> Option<Card> {
             state.fluid_edit = false;
             state.encode(&mut config)?
         }
+        Role::Constructor => Constructor::decode(root)?.encode(&mut config)?,
         Role::Destructor => Destructor::decode(root)?.encode(&mut config)?,
         Role::Wireless => Transmitter::decode(root)?.encode(&mut config)?,
         Role::NetworkTransmitter => {
@@ -128,6 +130,16 @@ fn apply(
         Role::StorageMonitor => {
             let mut state = crate::storage_monitor::Monitor::decode(config)?;
             state.fluid_edit = crate::storage_monitor::Monitor::decode(root)?.fluid_edit;
+            state.encode(root)?;
+        }
+        Role::Constructor => {
+            let mut state = Constructor::decode(config)?;
+            let desired = std::mem::take(&mut state.upgrades);
+            let current = Constructor::decode(root)?;
+            state.upgrades = current.upgrades;
+            for item in desired {
+                pay(&item, &mut |stack| state.install_item(stack));
+            }
             state.encode(root)?;
         }
         Role::Destructor => {

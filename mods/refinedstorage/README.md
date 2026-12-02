@@ -317,6 +317,19 @@ The native world handle cannot look up another dimension, so interdimensional
 links remain unsupported. Original block status models and menu layout require
 client verification.
 
+The Constructor has persistent nine-slot item ghost filters, three scheduling
+modes (default, round robin and random), redstone settings, paid speed, stack
+and autocrafting upgrades, and Configuration Card support. In drop mode it
+dispenses exact digital-storage resources (one item or 64 with a stack
+upgrade); a missing craftable resource requests one task through the existing
+autocrafting calculator without duplicating an active request. The round-robin
+cursor persists across restart. The native item-drop path restores the guarded
+cell preimage if spawning fails, but cannot make world entity creation and
+storage changes crash-atomic. External sources are refused until their
+ownership can be transferred safely. Block placement, fluid placement,
+fireworks, export-status indicators and the released random dispense spread
+are still pending.
+
 ## Current boundaries
 
 The v3.2.1 Storage Monitor registers its released recipe and 4 FE/t
@@ -372,7 +385,7 @@ port does not yet implement general fluid automation and container integration,
 full 3×3 native graphics and advanced filter variants,
 direct cursor-based Grid insertion gestures (the stock deposit selector is supported),
 full charging-machine integration, complete security enforcement,
-interdimensional network bridges, automatic Disk Interface transfers, the Constructor,
+interdimensional network bridges, automatic Disk Interface transfers, remaining Constructor strategies,
 Destructor fluid pickup, fuzzy ore normalization or multi-disk transactions.
 The native Disk Interface uses three input and three output cartridge slots,
 with exact item components, paid upgrades, persistent typed item/fluid ghost filters,
