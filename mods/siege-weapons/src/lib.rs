@@ -2343,10 +2343,31 @@ mod tests {
                 );
             }
             if output == SIEGE_TABLE {
-                assert_eq!(recipe["key"]["C"]["tag"], "c:chests/wooden");
+                assert_eq!(recipe["key"]["x"]["tag"], "c:chests/wooden");
                 assert_eq!(count, 1);
             }
         }
+    }
+
+    #[test]
+    fn siege_table_block_recipe_matches_release() {
+        let recipe: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/siegeweapons/recipe/siege_table_block.json"
+        ))
+        .unwrap();
+        assert_eq!(
+            recipe,
+            serde_json::json!({
+                "type": "minecraft:crafting_shaped",
+                "pattern": ["lll", "lxl", "bbb"],
+                "key": {
+                    "l": { "item": "minecraft:iron_block" },
+                    "x": { "tag": "c:chests/wooden" },
+                    "b": { "item": "minecraft:crafting_table" }
+                },
+                "result": { "id": "siegeweapons:siege_table_block", "count": 1 }
+            })
+        );
     }
 
     #[test]
