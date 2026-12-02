@@ -1,11 +1,9 @@
 //! Raevyx's committed aerial runs, orbit, beam alignment and flyby egress.
 use super::{Attack, State, learning};
 use crate::{
-    ENTITIES,
     ai::random,
     combat::air as f,
     flight::{add, offset},
-    hunt,
 };
 use moddedmc_api::{
     content::World,
@@ -444,10 +442,7 @@ pub(super) fn tick(
             .insert(mob.id(), course);
         return Control::Flying(None);
     }
-    let prey = ENTITIES
-        .get()
-        .and_then(|e| e.with_entity(world, id, |t| hunt::prey_type("raevyx", t.type_id())))
-        .unwrap_or(false);
+    let prey = super::bite_only_prey(world, mob, id);
     let ranged = state.ready(Attack::Beam) && state.energy >= 0.6 && state.mobility >= 0.25;
     let was_landing = course.tactic.is_landing();
     let tactic = course.tactic.plan(
@@ -538,10 +533,7 @@ fn tick_course(
 ) -> Option<Attack> {
     let surface = now < c.water_until;
     let target_air = c.tactic.target_air() && !surface;
-    let prey = ENTITIES
-        .get()
-        .and_then(|e| e.with_entity(world, id, |t| hunt::prey_type("raevyx", t.type_id())))
-        .unwrap_or(false);
+    let prey = super::bite_only_prey(world, mob, id);
     let mut feet = c.last_anchor;
     if surface {
         feet[1] = c.surface_height.unwrap_or(view.position[1] - 10.0);

@@ -1404,7 +1404,8 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     );
     if controlled_flight {
         let (strafe, forward, yaw) = mounted_input(kind, true, body.input, view.yaw, look.yaw);
-        let (wet, submerged) = if kind == "saintsdragons:ignivorus" {
+        let (wet, submerged) = if matches!(kind, "saintsdragons:ignivorus" | "saintsdragons:raevyx")
+        {
             mob.water_contact().map_or_else(
                 || {
                     let wet = crate::swim_route::wet(world, view.position);
@@ -1474,7 +1475,12 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
                             view.position,
                             [
                                 0.0,
-                                if wet && kind == "saintsdragons:ignivorus" {
+                                if wet
+                                    && matches!(
+                                        kind,
+                                        "saintsdragons:ignivorus" | "saintsdragons:raevyx"
+                                    )
+                                {
                                     1.0
                                 } else {
                                     3.0

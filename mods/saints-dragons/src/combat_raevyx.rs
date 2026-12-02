@@ -103,14 +103,18 @@ struct State {
     beam_blocked: i32,
     beam_retreat: i32,
     beam_retreat_used: bool,
+    ai_dodge_cooldown: i32,
     beam_firing: i32,
     beam_aerial: bool,
     beam_air_pacing: bool,
+    beam_needs_followup: bool,
+    beam_pursuit_ticks: u8,
     beam_stop_ticks: i32,
     dive_ticks: i32,
     dive_drop: f64,
     dive_peak: f64,
     dive_rider: Option<i32>,
+    rider_diving: bool,
     dive_sample_tick: u64,
     dive_sample_position: Option<[f64; 3]>,
     dive_ring_cooldown: u8,
@@ -180,14 +184,18 @@ impl Default for State {
             beam_blocked: 0,
             beam_retreat: 0,
             beam_retreat_used: false,
+            ai_dodge_cooldown: 0,
             beam_firing: 0,
             beam_aerial: false,
             beam_air_pacing: false,
+            beam_needs_followup: false,
+            beam_pursuit_ticks: 0,
             beam_stop_ticks: 0,
             dive_ticks: 0,
             dive_drop: 0.0,
             dive_peak: 0.0,
             dive_rider: None,
+            rider_diving: false,
             dive_sample_tick: 0,
             dive_sample_position: None,
             dive_ring_cooldown: 0,
@@ -218,6 +226,13 @@ impl Default for State {
 }
 
 impl State {
+    fn update_rider_dive(&mut self, rider: Option<i32>, diving: bool) -> bool {
+        let exited = rider.is_some() && self.dive_rider == rider && self.rider_diving && !diving;
+        self.dive_rider = rider;
+        self.rider_diving = rider.is_some() && diving;
+        exited
+    }
+
     fn note_aggro(&mut self, id: i32, now: u64) {
         let expires = now + 200;
         if let Some(entry) = self.recent_aggro.iter_mut().find(|entry| entry.id == id) {
@@ -257,7 +272,39 @@ impl State {
     fn ready(&self, attack: Attack) -> bool {
         self.cooldowns[attack.index()] <= 0
             && self.cadence <= 0
+            && (attack != Attack::Beam || !self.beam_needs_followup)
             && (!matches!(attack, Attack::Beam | Attack::Roar | Attack::Rend) || self.major <= 0)
+    }
+
+    fn record_beam_followup(&mut self) {
+        self.beam_needs_followup = false;
+        self.beam_pursuit_ticks = 0;
+    }
+
+    fn tick_beam_pursuit(
+        &mut self,
+        air_pacing: bool,
+        movement: Option<[f64; 3]>,
+        toward: Option<[f64; 3]>,
+    ) {
+        if !self.beam_needs_followup {
+            return;
+        }
+        if air_pacing {
+            self.record_beam_followup();
+        } else if self.rider.is_none()
+            && self.active.is_none()
+            && movement
+                .zip(toward)
+                .is_some_and(|(m, t)| flight::length_squared(m) > 0.0025 && dot(m, t) > 0.0)
+        {
+            self.beam_pursuit_ticks += 1;
+            if self.beam_pursuit_ticks >= 60 {
+                self.record_beam_followup();
+            }
+        } else {
+            self.beam_pursuit_ticks = 0;
+        }
     }
 
     fn update_ground_mode(&mut self, gap: f64, hurt_stamp: Option<i32>) {
@@ -336,12 +383,19 @@ impl State {
                 300 + random(101) as i32
             };
             self.cadence = self.cadence.max(10);
+            if self.rider.is_none() {
+                self.beam_needs_followup = self.beam_firing > 0 && !self.beam_air_pacing;
+                self.beam_pursuit_ticks = 0;
+            }
         }
         self.hit_ids.clear();
         self.hit_ticks.clear();
     }
 
     fn start(&mut self, attack: Attack, target: i32, direction: [f64; 3]) {
+        if self.rider.is_none() && matches!(attack, Attack::Bite | Attack::Gore | Attack::Rend) {
+            self.record_beam_followup();
+        }
         self.active = Some(attack);
         self.age = 0;
         self.target = target;
@@ -415,6 +469,21 @@ fn target_view(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<EntityView>
     ENTITIES.get()?.with_entity(world, id, |target| {
         enemy(world, mob, target).then(|| target.view()).flatten()
     })?
+}
+
+fn passive_prey(kind: &str, retaliating: bool) -> bool {
+    !retaliating && crate::hunt::prey_type("raevyx", kind)
+}
+
+fn bite_only_prey(world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
+    let retaliating = MOB_AI
+        .get()
+        .and_then(|ai| ai.last_hurt_by(mob))
+        .is_some_and(|(attacker, _)| attacker == id);
+    ENTITIES
+        .get()
+        .and_then(|e| e.with_entity(world, id, |t| passive_prey(t.type_id(), retaliating)))
+        .unwrap_or(false)
 }
 
 fn center(entity: Entity<'_>) -> Option<[f64; 3]> {
@@ -1212,6 +1281,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let visible = clear_line(world, mob, from, to);
             let expected = learning::observe(mob, observation.filter(|_| visible), aerial);
             let beam_ok = visible
+                && !bite_only_prey(world, mob, id)
                 && MOBS
                     .get()
                     .and_then(|m| {
@@ -1592,7 +1662,10 @@ fn tick_attack(
                         target.position[2] - view.position[2],
                     ]);
                     let back = horizontal.map(|v| -0.6 * v);
-                    let blocked = !retreat_clear(world, mob, back, 10);
+                    let blocked = air::rider_dodging(mob)
+                        || mob.vehicle().is_some()
+                        || !MOBS.get().is_some_and(|m| m.passengers(mob).is_empty())
+                        || !retreat_clear(world, mob, back, 10);
                     if state.beam_retreat_used || dot(horizontal, toward) < 0.5 || blocked {
                         learning::finish(
                             mob,
@@ -1610,6 +1683,7 @@ fn tick_attack(
                     }
                     state.beam_retreat_used = true;
                     state.beam_retreat = 11;
+                    state.ai_dodge_cooldown = state.ai_dodge_cooldown.max(30);
                     turn(mob, state.direction, Some(back));
                 }
             }
@@ -2244,31 +2318,83 @@ fn shot_grace(state: &mut State, aligned: bool, blocked: bool, aerial: bool) -> 
 /// Raevyx.canRetreatWithAiBeam: test the body and all four feet for the entire retreat.
 fn retreat_clear(world: World<'_>, mob: Entity<'_>, step: [f64; 3], ticks: i32) -> bool {
     let Some(body) = mob.body() else { return false };
-    (1..=ticks * 2).all(|n| {
-        let shift = step.map(|v| v * f64::from(n) * 0.5);
+    if ticks <= 0 {
+        return false;
+    }
+    let displacement = step.map(|v| v * f64::from(ticks));
+    let steps = (flight::length_squared(displacement).sqrt() / 0.5)
+        .ceil()
+        .max(1.0) as i32;
+    (1..=steps).all(|n| {
+        let shift = displacement.map(|v| v * f64::from(n) / f64::from(steps));
         if !mob.can_move_by(shift) {
+            return false;
+        }
+        let min = flight::add(body.min, shift);
+        let max = flight::add(body.max, shift);
+        if !retreat_cells(min, max).all(|pos| {
+            world
+                .fluid_id(pos)
+                .is_some_and(|id| id == "minecraft:empty")
+        }) {
             return false;
         }
         [body.min[0] + 0.2, body.max[0] - 0.2].into_iter().all(|x| {
             [body.min[2] + 0.2, body.max[2] - 0.2].into_iter().all(|z| {
-                let foot = [x + shift[0], body.min[1] - 0.15, z + shift[2]];
-                let cell = flight::cell(foot);
-                let local = foot.map(|v| v - v.floor());
-                world
-                    .fluid_id(cell)
-                    .is_some_and(|id| id == "minecraft:empty")
-                    && world.collision_shape(cell).is_some_and(|boxes| {
-                        boxes.iter().any(|b| {
-                            local[0] >= b.min[0]
-                                && local[0] <= b.max[0]
-                                && local[2] >= b.min[2]
-                                && local[2] <= b.max[2]
-                                && b.max[1] >= local[1] - 0.15
-                        })
-                    })
+                let min = [x + shift[0] - 0.1, min[1] - 0.3, z + shift[2] - 0.1];
+                let max = [
+                    x + shift[0] + 0.1,
+                    max[1].min(body.min[1] + shift[1] + 0.01),
+                    z + shift[2] + 0.1,
+                ];
+                let mut support = false;
+                for pos in retreat_cells(min, max) {
+                    if !world
+                        .fluid_id(pos)
+                        .is_some_and(|id| id == "minecraft:empty")
+                    {
+                        return false;
+                    }
+                    let Some(boxes) = world.collision_shape(pos) else {
+                        return false;
+                    };
+                    let origin = [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)];
+                    support |= boxes.iter().any(|b| {
+                        retreat_overlap(
+                            min,
+                            max,
+                            flight::add(b.min, origin),
+                            flight::add(b.max, origin),
+                        )
+                    });
+                }
+                support
             })
         })
     })
+}
+
+fn retreat_cells(min: [f64; 3], max: [f64; 3]) -> impl Iterator<Item = moddedmc_api::Pos> {
+    let min = flight::cell(min);
+    let max = flight::cell(max.map(|v| v - 1e-9));
+    (min.x..=max.x).flat_map(move |x| {
+        (min.y..=max.y)
+            .flat_map(move |y| (min.z..=max.z).map(move |z| moddedmc_api::Pos { x, y, z }))
+    })
+}
+
+fn retreat_overlap(min: [f64; 3], max: [f64; 3], other_min: [f64; 3], other_max: [f64; 3]) -> bool {
+    (0..3).all(|i| min[i] < other_max[i] && max[i] > other_min[i])
+}
+
+#[test]
+fn retreat_foot_accepts_partial_overlap_but_not_a_gap() {
+    let min = [0.95, 0.7, 0.4];
+    let max = [1.15, 1.01, 0.6];
+    assert!(retreat_overlap(min, max, [0.0; 3], [1.0; 3]));
+    assert!(!retreat_overlap(min, max, [0.0; 3], [0.94, 1.0, 1.0]));
+    assert!(!retreat_overlap(min, max, [0.0; 3], [1.0, 0.69, 1.0]));
+    assert_eq!(retreat_cells(min, max).count(), 4);
 }
 
 fn clipped_beam(world: World<'_>, mob: Entity<'_>, from: [f64; 3], dir: [f64; 3]) -> [f64; 3] {
@@ -2352,6 +2478,33 @@ fn rider_ready(state: &State) -> bool {
     state.active.is_none() && state.storm_age.is_none() && state.flex_ticks == 0
 }
 
+fn rider_can_flex(
+    state: &State,
+    grounded: bool,
+    wet: bool,
+    flight_transition: bool,
+    locked: bool,
+) -> bool {
+    rider_ready(state)
+        && grounded
+        && !wet
+        && !flight_transition
+        && !locked
+        && state.flex_cooldown == 0
+}
+
+#[test]
+fn raevyx_flex_requires_dry_ground_without_flight_or_control_lock() {
+    let mut state = State::default();
+    assert!(rider_can_flex(&state, true, false, false, false));
+    assert!(!rider_can_flex(&state, false, false, false, false));
+    assert!(!rider_can_flex(&state, true, true, false, false));
+    assert!(!rider_can_flex(&state, true, false, true, false));
+    assert!(!rider_can_flex(&state, true, false, false, true));
+    state.active = Some(Attack::Beam);
+    assert!(!rider_can_flex(&state, true, false, false, false));
+}
+
 fn supports_rider_action(state: &State) -> bool {
     state.active != Some(Attack::Rend)
 }
@@ -2378,6 +2531,8 @@ fn rider_start(
     attack: Attack,
 ) {
     if !rider_ready(state)
+        || crate::rider_flight::landing_locked(mob.id(), moddedmc_api::tick_count())
+        || air::rider_dodging(mob)
         || state.rider_cooldowns[attack.index()] > 0
         || (attack == Attack::Rend
             && (!view.on_ground
@@ -2471,6 +2626,23 @@ pub fn rider_action(
     if !supports_rider_action(&state) {
         return;
     }
+    let locked = state.flex_ticks > 0
+        || state
+            .storm_age
+            .is_some_and(|age| age < storm_timing(state.storm_air).1)
+        || crate::rider_flight::landing_locked(mob.id(), now)
+        || air::rider_dodging(mob);
+    if locked {
+        state.ascend = false;
+        state.descend = false;
+        state.accelerate = false;
+        state.key_pitch = false;
+        state.secondary_since = None;
+        if phase != ACTION_RELEASED {
+            state.save(mob);
+            return;
+        }
+    }
     match action {
         "moddedmc:double_tap/forward"
             if phase == ACTION_PRESSED
@@ -2545,16 +2717,30 @@ pub fn rider_action(
         }
         "saintsdragons:flex"
             if phase == ACTION_PRESSED
-                && rider_ready(&state)
-                && view.on_ground
-                && !matches!(
-                    world.fluid_id(flight::cell(view.position)).as_deref(),
-                    Some("minecraft:water" | "minecraft:flowing_water")
-                )
-                && state.flex_cooldown == 0 =>
+                && rider_can_flex(
+                    &state,
+                    view.on_ground,
+                    mob.water_contact().map_or_else(
+                        || crate::swim_route::wet(world, view.position),
+                        |(water, _, _)| water,
+                    ),
+                    matches!(
+                        crate::rider_flight::visual_clip(mob.id(), now),
+                        Some("takeoff" | "landing" | "landed" | "fly_idle")
+                    ),
+                    locked,
+                ) =>
         {
             state.flex_ticks = 65;
             state.flex_cooldown = 120;
+            if let Some(ai) = MOB_AI.get() {
+                ai.stop(mob);
+            }
+            mob.change(&EntityChange {
+                mask: SET_MOTION,
+                motion: [0.0; 3],
+                ..Default::default()
+            });
             sound(world, mob, "flex", 1.4);
         }
         "saintsdragons:ascend" => {
@@ -2640,6 +2826,7 @@ impl State {
         self.dive_drop = 0.0;
         self.dive_peak = 0.0;
         self.dive_rider = None;
+        self.rider_diving = false;
         self.dive_ring_cooldown = 0;
         self.dive_sample_position = None;
         self.rider = None;
@@ -2919,6 +3106,7 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
     state.recent_damage = (state.recent_damage - 1).max(0);
     state.mobility_lock = (state.mobility_lock - 1).max(0);
     state.beam_lock = (state.beam_lock - 1).max(0);
+    state.ai_dodge_cooldown = (state.ai_dodge_cooldown - 1).max(0);
     state.mobility = (state.mobility + 0.025).min(1.0);
     if state.active != Some(Attack::Beam) || state.age < 20 {
         state.energy = (state.energy
@@ -3025,6 +3213,18 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
         .filter(|_| state.dive_sample_tick.checked_add(1) == Some(now))
         .map(|p| flight::offset(view.position, p));
     state.dive_sample_tick = now;
+    if state.beam_needs_followup {
+        let toward = MOB_AI
+            .get()
+            .and_then(|ai| ai.target(mob))
+            .and_then(|id| target_view(world, mob, id))
+            .map(|target| flight::offset(target.position, view.position));
+        state.tick_beam_pursuit(
+            !view.on_ground && air::uses_air_target_pacing(mob) && toward.is_some(),
+            movement.filter(|_| !occupied),
+            toward,
+        );
+    }
     let diving = rider.is_some_and(|id| {
         ENTITIES.get().is_some_and(|entities| {
             entities.with_entity(world, id, |player| {
@@ -3038,6 +3238,37 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
     let wet = world
         .fluid_id(flight::cell(view.position))
         .is_some_and(|id| id.ends_with("water"));
+    let flight_diving = !wet
+        && !view.on_ground
+        && state.flex_ticks == 0
+        && state.active != Some(Attack::Rend)
+        && storm_clip.is_none()
+        && !air::rider_dodging(mob)
+        && !crate::rider_flight::landing_locked(mob.id(), now)
+        && !(state.key_pitch && now.saturating_sub(state.pitch_seen) <= 12)
+        && rider.is_some_and(|id| {
+            ENTITIES.get().is_some_and(|entities| {
+                entities.with_entity(world, id, |player| {
+                    player.body().is_some_and(|b| {
+                        let forward = b.input[2];
+                        forward > 0.01
+                            && player.view().is_some_and(|v| {
+                                crate::rider_flight::biased_pitch(
+                                    f64::from(v.pitch),
+                                    forward,
+                                    state.ascend,
+                                    state.descend,
+                                ) > 30.0
+                            })
+                    })
+                }) == Some(true)
+            })
+        });
+    if state.update_rider_dive(rider, flight_diving)
+        && let Some(owner) = taming::owner(mob)
+    {
+        crate::advancements::award_uuid(world, owner, "raevyx_dive_exit", "raevyx_dive_exit");
+    }
     if wet || view.on_ground {
         if !wet && state.dive_ticks >= 8 && state.dive_drop >= 12.0 && state.dive_peak >= 1.45 {
             let speed = state.dive_peak;
@@ -3062,22 +3293,14 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
             }
         }
     } else {
-        if rider.is_some()
-            && state.dive_rider == rider
-            && state.dive_ticks >= 8
-            && !view.on_ground
-            && let Some(owner) = taming::owner(mob)
-        {
-            crate::advancements::award_uuid(world, owner, "raevyx_dive_exit", "raevyx_dive_exit");
-        }
         state.dive_ticks = 0;
         state.dive_drop = 0.0;
         state.dive_peak = 0.0;
         state.dive_ring_cooldown = 0;
     }
-    state.dive_rider = rider;
     let clip = dodge_clip
         .or(storm_clip)
+        .or_else(|| (state.beam_retreat > 0).then_some("dash_backward"))
         .or_else(|| {
             state.active.map(|attack| {
                 if attack == Attack::Dash && !state.dash_left {
@@ -3121,6 +3344,7 @@ pub fn reactive_air_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> boo
         || mob.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
         || matches!(state.active, Some(Attack::Rend | Attack::Dash))
         || state.storm_age.is_some()
+        || state.ai_dodge_cooldown > 0
         || (!taming::is_tamed(mob)
             && mob
                 .data("saintsdragons:taming_stun")
@@ -3207,6 +3431,26 @@ mod tests {
     }
 
     #[test]
+    fn passive_prey_excludes_retaliation_targets() {
+        assert!(passive_prey("minecraft:pig", false));
+        assert!(!passive_prey("minecraft:pig", true));
+        assert!(!passive_prey("minecraft:zombie", false));
+    }
+
+    #[test]
+    fn rider_dive_exit_is_independent_of_impact_charge() {
+        let mut s = State::default();
+        assert!(!s.update_rider_dive(Some(1), true));
+        assert_eq!(s.dive_ticks, 0);
+        assert!(s.update_rider_dive(Some(1), false));
+        assert!(!s.update_rider_dive(Some(1), false));
+        assert!(!s.update_rider_dive(Some(1), true));
+        assert!(!s.update_rider_dive(Some(2), false));
+        assert!(!s.update_rider_dive(Some(2), true));
+        assert!(!s.update_rider_dive(None, false));
+    }
+
+    #[test]
     fn beam_energy_depletes_at_one_percent_and_latches() {
         let mut s = State {
             energy: 0.025,
@@ -3217,6 +3461,37 @@ mod tests {
         assert!(!s.drain_beam(0.002));
         assert!(s.depleted);
         assert!((s.energy - 0.009).abs() < 1e-6);
+    }
+
+    #[test]
+    fn ground_beam_requires_followup_or_sixty_consecutive_pursuit_ticks() {
+        let mut s = State::default();
+        s.start(Attack::Beam, 1, [0.0, 0.0, 1.0]);
+        s.beam_firing = 1;
+        s.finish(false);
+        s.cooldowns = [0; 6];
+        s.cadence = 0;
+        s.major = 0;
+        assert!(!s.ready(Attack::Beam));
+        let movement = Some([0.1, 0.0, 0.0]);
+        let toward = Some([1.0, 0.0, 0.0]);
+        for _ in 0..59 {
+            s.tick_beam_pursuit(false, movement, toward);
+        }
+        assert!(!s.ready(Attack::Beam));
+        s.tick_beam_pursuit(false, Some([-0.1, 0.0, 0.0]), toward);
+        for _ in 0..60 {
+            s.tick_beam_pursuit(false, movement, toward);
+        }
+        assert!(s.ready(Attack::Beam));
+        s.beam_needs_followup = true;
+        s.start(Attack::Roar, 1, [0.0, 0.0, 1.0]);
+        assert!(s.beam_needs_followup);
+        s.start(Attack::Bite, 1, [0.0, 0.0, 1.0]);
+        assert!(!s.beam_needs_followup);
+        s.beam_needs_followup = true;
+        s.tick_beam_pursuit(true, None, None);
+        assert!(!s.beam_needs_followup);
     }
 
     #[test]
