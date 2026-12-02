@@ -66,6 +66,7 @@ mod pack6a;
 mod pack6a_combat;
 mod pack6f_blocks;
 mod pack6f_extras;
+mod pack6h_pollen;
 mod platypus;
 mod potoo;
 mod raccoon;

@@ -39,14 +39,6 @@ struct State {
     owner_attack: Option<i64>,
     target: Option<(i32, [u8; 16])>,
     destination: Option<[f64; 3]>,
-    shots: Vec<Shot>,
-}
-
-#[derive(Serialize, Deserialize)]
-struct Shot {
-    id: i32,
-    uuid: [u8; 16],
-    age: u16,
 }
 
 impl State {
@@ -331,69 +323,19 @@ fn velocity(from: [f64; 3], to: [f64; 3], speed: f64) -> [f64; 3] {
     }
     std::array::from_fn(|i| (to[i] - from[i]) * speed / d)
 }
-fn spit(world: World<'_>, mob: Entity<'_>, s: &mut State, at: [f64; 3]) {
-    let (Ok(m), Ok(es), Some(v)) = (mobs::require(), entities::require(), mob.view()) else {
+fn spit(world: World<'_>, mob: Entity<'_>, at: [f64; 3]) {
+    let (Ok(m), Some(v)) = (mobs::require(), mob.view()) else {
         return;
     };
     let mut from = v.position;
     from[1] += 0.4;
     let mut to = at;
     to[1] += 0.4 + (items::distance(from, to) * 0.2);
-    // shortcut: snowball carrier, without the custom pollen model or initial inaccuracy.
-    if let Some(id) = m.spawn_controlled_projectile(
-        world,
-        "minecraft:snowball",
-        mob.id(),
-        from,
-        velocity(from, to, 0.5),
-    ) && let Some(uuid) = es.with_entity(world, id, |e| m.uuid(e)).flatten()
+    if let Some(uuid) = m.uuid(mob)
+        && super::pack6h_pollen::spawn(world, uuid, from, velocity(from, to, 0.5))
     {
-        s.shots.push(Shot { id, uuid, age: 0 });
         sound(world, mob, "minecraft:entity.llama.spit", 1., 1.);
     }
-}
-fn tick_shots(world: World<'_>, mob: Entity<'_>, s: &mut State, at: Option<[f64; 3]>) {
-    let (Ok(m), Ok(es)) = (mobs::require(), entities::require()) else {
-        return;
-    };
-    let owner = s.owner;
-    s.shots.retain_mut(|shot| {
-        es.with_entity(world, shot.id, |actor| {
-            if m.uuid(actor) != Some(shot.uuid) {
-                return false;
-            }
-            let Some(v) = actor.view() else { return false };
-            shot.age += 1;
-            if shot.age >= 100 {
-                actor.discard();
-                return false;
-            }
-            let motion = at.map_or(v.motion, |mut a| {
-                a[1] += 0.5;
-                velocity(v.position, a, 0.35)
-            });
-            let hit = m.step_controlled_projectile_hit(actor, motion, |e| {
-                e.id() != mob.id()
-                    && !m.allied(mob, e)
-                    && !owner.is_some_and(|u| m.uuid(e) == Some(u) || m.pet_owner(e) == Some(u))
-            });
-            match hit {
-                Some((mobs::ProjectileStep::Miss(_), _)) => true,
-                Some((mobs::ProjectileStep::Entity(_), Some((id, mult)))) => {
-                    es.with_entity(world, id, |e| {
-                        m.hurt_from(e, actor, mob, "minecraft:thrown", 3. * mult)
-                    });
-                    actor.discard();
-                    false
-                }
-                _ => {
-                    actor.discard();
-                    false
-                }
-            }
-        })
-        .unwrap_or(false)
-    });
 }
 pub fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(m), Some(v)) = (mobs::require(), mob.view()) else {
@@ -413,7 +355,6 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     let mut s = State::load(mob);
     select_target(world, mob, &mut s);
     let prey = target(world, mob, &s).map(|(_, at)| at);
-    tick_shots(world, mob, &mut s, prey);
     if s.shoot_step(
         prey.is_some_and(|at| items::distance(v.position, at) < 25.)
             && s.command != 2
@@ -421,7 +362,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         random(10),
     ) && let Some(at) = prey
     {
-        spit(world, mob, &mut s, at);
+        spit(world, mob, at);
     }
     s.flight_step(v.on_ground);
     m.set_no_gravity(mob, s.flying);
