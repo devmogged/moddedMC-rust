@@ -912,6 +912,13 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
 /// an appearance.
 pub fn finalize_spawn(world: World<'_>, mob: Entity<'_>) {
     let kind = MOBS.get().and_then(|mobs| mobs.kind(mob));
+    if kind
+        .and_then(|kind| kind.strip_prefix("saintsdragons:"))
+        .and_then(swarm::damage)
+        .is_some()
+    {
+        swarm::attach_idle_goals(mob);
+    }
     // Dragons are `TamableAnimal`s, which never despawn far from players; their ravager and
     // spider carriers would.
     if let (Some(mobs), Some(kind)) = (MOBS.get(), kind)

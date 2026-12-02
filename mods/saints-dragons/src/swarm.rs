@@ -12,7 +12,7 @@ use moddedmc_api::{
         ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, Entity, EntityBody, EntityChange, EntityView,
         SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION, SET_YAW,
     },
-    mob_ai::{goal_phase, native_target_predicate as target_flag},
+    mob_ai::{goal_phase, native_goal_kind, native_target_predicate as target_flag},
     tick_count,
 };
 
@@ -647,6 +647,7 @@ impl Charge {
 
 #[derive(Default)]
 struct Fight {
+    native_player_look: bool,
     target: Option<i32>,
     last_hurt: Option<i32>,
     unseen_since: Option<u64>,
@@ -708,6 +709,35 @@ fn with_fight<T>(id: i32, f: impl FnOnce(&mut Fight) -> T) -> T {
         .get_or_insert_default()
         .entry(id)
         .or_default())
+}
+
+const NATIVE_IDLE_GOALS: [(u32, u8, f64, &str); 3] = [
+    (native_goal_kind::SWIM, 0, 1.0, ""),
+    (native_goal_kind::LOOK_AT_ENTITY, 8, 8.0, "minecraft:player"),
+    (native_goal_kind::LOOK_AROUND, 9, 1.0, ""),
+];
+
+/// Restore the released native idle goals on each newly attached carrier.
+pub fn attach_idle_goals(mob: Entity<'_>) {
+    let Ok(goals) = moddedmc_api::mob_ai::require_goal_control() else {
+        return;
+    };
+    for (kind, priority, speed, target) in NATIVE_IDLE_GOALS {
+        goals.remove(mob, kind, Some(priority));
+        let added = goals.add(mob, kind, priority, speed, target);
+        if kind == native_goal_kind::LOOK_AT_ENTITY {
+            with_fight(mob.id(), |f| f.native_player_look = added);
+        }
+    }
+}
+
+pub fn uses_native_player_look(id: i32) -> bool {
+    FIGHTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|fights| fights.get(&id))
+        .is_some_and(|fight| fight.native_player_look)
 }
 
 /// Winged and Whettled retreat after any accepted hit they survive, including
@@ -1775,6 +1805,18 @@ fn destination(world: World<'_>, mob: Entity<'_>, from: [f64; 3], yaw: f32) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn released_idle_goal_priorities_and_range() {
+        assert_eq!(
+            NATIVE_IDLE_GOALS,
+            [
+                (native_goal_kind::SWIM, 0, 1.0, ""),
+                (native_goal_kind::LOOK_AT_ENTITY, 8, 8.0, "minecraft:player"),
+                (native_goal_kind::LOOK_AROUND, 9, 1.0, ""),
+            ]
+        );
+    }
 
     #[test]
     fn ordinary_swarm_goals_use_entity_age_and_selector_parity() {

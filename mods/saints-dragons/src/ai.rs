@@ -217,6 +217,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 fn idle_look(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    if crate::swarm::uses_native_player_look(mob.id()) {
+        return false;
+    }
     let kind = crate::MOBS.get().and_then(|mobs| mobs.kind(mob));
     let range = match kind {
         Some(crate::mossback::KIND) => 6.0,
