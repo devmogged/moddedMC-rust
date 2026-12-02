@@ -4,6 +4,7 @@ mod bald_eagle;
 mod cachalot_echo;
 mod cachalot_whale;
 pub mod config;
+mod cosmaw;
 mod crocodile;
 mod crow;
 mod desert;
@@ -359,6 +360,9 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if cosmaw::owns(key) {
+        return cosmaw::goal(phase, key, world, mob);
+    }
     if enderiophage::owns(key) {
         return enderiophage::goal(phase, key, world, mob);
     }
@@ -649,6 +653,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == seagull::KIND {
         return seagull::spawn_rule(world, check);
     }
+    if check.kind == cosmaw::KIND {
+        return cosmaw::spawn_rule(world, check);
+    }
     if check.kind == dropbear::KIND {
         return dropbear::spawn_rule(world, check);
     }
@@ -730,6 +737,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
         Some(dropbear::KIND) => dropbear::hurt_allowed(damage),
         Some(bald_eagle::KIND) => bald_eagle::hurt_allowed(damage),
         Some(seagull::KIND) => seagull::hurt(world, mob, damage, amount),
+        Some(cosmaw::KIND) => cosmaw::hurt_allowed(damage),
         Some(void_worm::KIND) => void_worm::hurt_allowed(damage),
         Some(stradpole::KIND) => stradpole::hurt_allowed(damage),
         Some(straddler::KIND) => straddler::hurt_allowed(world, mob, damage),
@@ -843,6 +851,7 @@ impl Mod for AlexsMobs {
         enderiophage::require()?;
         bald_eagle::require()?;
         seagull::require()?;
+        cosmaw::require()?;
         frilled_shark::require()?;
         void_worm::require()?;
         pack6f_blocks::require()?;
@@ -938,6 +947,7 @@ impl Mod for AlexsMobs {
         enderiophage::register(reg)?;
         bald_eagle::register(reg)?;
         seagull::register(reg)?;
+        cosmaw::register(reg)?;
         frilled_shark::register(reg)?;
         void_worm::register(reg)?;
         eggs::register(reg)?;
@@ -1182,6 +1192,13 @@ mod tests {
             seagull::WANDER,
             seagull::ITEMS,
             seagull::STEAL,
+            cosmaw::ATTACK,
+            cosmaw::SIT,
+            cosmaw::FOLLOW,
+            cosmaw::RESCUE,
+            cosmaw::TEMPT,
+            cosmaw::WANDER,
+            cosmaw::ITEMS,
             frilled_shark::WATER,
             frilled_shark::MELEE,
             frilled_shark::BOTTOM,
