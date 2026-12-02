@@ -9,8 +9,8 @@ use moddedmc_api::{
     content::World,
     effects::SOUND_NEUTRAL,
     entities::{
-        ENTITY_ALIVE, ENTITY_PLAYER, Entity, EntityChange, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION,
-        SET_YAW,
+        ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, Entity, EntityChange, SET_BODY_YAW,
+        SET_HEAD_YAW, SET_MOTION, SET_YAW,
     },
     mob_ai::goal_phase,
     tick_count,
@@ -28,6 +28,7 @@ const FLIGHT: f64 = 0.42;
 const BITE_STARTUP: u64 = 5;
 const BITE_DURATION: u64 = 17;
 const BITE_COOLDOWN: u64 = 12;
+const GLOBAL_RECOVERY: u64 = 10;
 
 type Point = [f64; 3];
 type GroupKey = (i32, i32);
@@ -40,6 +41,7 @@ struct Brain {
     bite: Option<Bite>,
     ready: u64,
     teleport_ready: u64,
+    global_ready: u64,
     eat_until: u64,
     projectile: Option<i32>,
     next_projectile_scan: u64,
@@ -82,7 +84,7 @@ struct Bite {
 
 impl Brain {
     fn begin_bite(&mut self, now: u64) -> bool {
-        if self.bite.is_some() || now < self.ready {
+        if self.bite.is_some() || now < self.ready || now < self.global_ready {
             return false;
         }
         self.bite = Some(Bite {
@@ -90,6 +92,22 @@ impl Brain {
             applied: false,
         });
         true
+    }
+
+    fn can_teleport(&self, now: u64) -> bool {
+        self.bite.is_none() && now >= self.teleport_ready && now >= self.global_ready
+    }
+
+    /// An accepted instant ACTIVE section completes on the next ability tick;
+    /// the combat handler installs its cooldowns on the following tick.
+    fn begin_teleport(&mut self, now: u64, distance: Option<f64>) -> Option<f64> {
+        if !self.can_teleport(now) {
+            return None;
+        }
+        let distance = distance?;
+        self.teleport_ready = now + 2 + TELEPORT_COOLDOWN;
+        self.global_ready = now + 2 + GLOBAL_RECOVERY;
+        Some(distance)
     }
 
     /// DragonAbility ticks independently of tactical combat. Finish the full
@@ -100,7 +118,8 @@ impl Brain {
         };
         let age = now.saturating_sub(bite.start);
         if age >= BITE_DURATION {
-            self.ready = bite.start + BITE_DURATION + BITE_COOLDOWN;
+            self.ready = bite.start + BITE_DURATION + 1 + BITE_COOLDOWN;
+            self.global_ready = bite.start + BITE_DURATION + 1 + GLOBAL_RECOVERY;
             self.bite = None;
             return false;
         }
@@ -127,6 +146,12 @@ fn bite_victims(mounted: bool, target: Option<i32>) -> BiteVictims {
     } else {
         target.map_or(BiteVictims::None, BiteVictims::Direct)
     }
+}
+
+/// The direct AI strike additionally uses DragonEntity.canTarget; the mounted
+/// sweep only requires a living, attackable, non-allied entity.
+fn bite_target_allowed(direct: bool, attackable: bool, allied: bool, mode: Option<i32>) -> bool {
+    attackable && !allied && (!direct || !matches!(mode, Some(1 | 3)))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -377,17 +402,26 @@ fn teleport_distance(mut clear: impl FnMut(f64) -> bool) -> Option<f64> {
     last
 }
 
-/// Nulljaw.createMountedCollisionShell, using released dimensions and actual block shapes.
+/// Nulljaw.createMountedCollisionShell uses the current pose dimensions.
+fn shell_bounds(at: Point, width: f64, height: f64) -> (Point, Point) {
+    let half = width * 0.5 - 1.0e-4;
+    (
+        flight::add(at, [-half, -1.65 + 1.0e-4, -half]),
+        flight::add(at, [half, height - 1.0e-4, half]),
+    )
+}
+
 fn clear_shell(mob: Entity<'_>, at: Point) -> bool {
-    let min = flight::add(at, [-0.5999, -1.6499, -0.5999]);
-    let max = flight::add(at, [0.5999, 1.1499, 0.5999]);
+    let Some(body) = mob.body() else { return false };
+    let (min, max) = shell_bounds(at, body.max[0] - body.min[0], body.max[1] - body.min[1]);
     mob.collision_box_clear(at, min, max) == Some(true)
 }
 
-/// NulljawForwardTeleportAbility: instant action with a 40-tick cooldown on success.
+/// NulljawForwardTeleportAbility: a valid destination starts the instant ability,
+/// even if its final clearance check subsequently fails.
 fn forward_teleport(world: World<'_>, mob: Entity<'_>, player: Entity<'_>) {
     let now = tick_count();
-    if brain(mob.id(), |b| b.bite.is_some() || now < b.teleport_ready) {
+    if !brain(mob.id(), |b| b.can_teleport(now)) {
         return;
     }
     let (Some(view), Some(rider), Some(dimension), Some(p)) = (
@@ -399,9 +433,9 @@ fn forward_teleport(world: World<'_>, mob: Entity<'_>, player: Entity<'_>) {
         return;
     };
     let look = direction(rider.yaw, rider.pitch);
-    let Some(distance) =
-        teleport_distance(|d| clear_shell(mob, flight::add(view.position, scale(look, d))))
-    else {
+    let distance =
+        teleport_distance(|d| clear_shell(mob, flight::add(view.position, scale(look, d))));
+    let Some(distance) = brain(mob.id(), |b| b.begin_teleport(now, distance)) else {
         return;
     };
     let delta = scale(look, distance);
@@ -419,8 +453,8 @@ fn forward_teleport(world: World<'_>, mob: Entity<'_>, player: Entity<'_>) {
     // shortcut: ordinary carrier position sync and player teleport replace the release's
     // dedicated mounted-teleport tracking packet.
     mob.set_position(destination);
-    brain(mob.id(), |b| b.teleport_ready = now + TELEPORT_COOLDOWN);
     if let Some(effects) = EFFECTS.get() {
+        effects.emit_game_event(world, "minecraft:teleport", view.position, Some(mob.id()));
         // MessageMountedTeleport draws 128 portal particles along the actual traversed path.
         // The host broadcasts the same cue until the dedicated tracking packet is available.
         let (width, height) = mob.body().map_or((WIDTH, 1.15), |body| {
@@ -954,7 +988,7 @@ fn start_bite(world: World<'_>, mob: Entity<'_>, now: u64) -> bool {
 }
 
 /// DragonMeleeGeometry.findBodySweepTargets: horizontal body facing, not rider pitch.
-fn bite_bounds(at: Point, yaw: f32, width: f64, height: f64) -> (Point, Point) {
+fn bite_bounds(at: Point, yaw: f32, width: f64, height: f64) -> (Point, Point, Point) {
     let dir = direction(yaw, 0.0);
     let start = flight::add(
         flight::add(at, [0.0, height * 0.52, 0.0]),
@@ -962,9 +996,15 @@ fn bite_bounds(at: Point, yaw: f32, width: f64, height: f64) -> (Point, Point) {
     );
     let end = flight::add(start, scale(dir, 2.75));
     (
+        start,
         std::array::from_fn(|i| start[i].min(end[i]) - 3.3),
         std::array::from_fn(|i| start[i].max(end[i]) + 3.3),
     )
+}
+
+fn sweep_distance_squared(origin: Point, min: Point, max: Point) -> f64 {
+    let closest = std::array::from_fn(|i| origin[i].clamp(min[i], max[i]));
+    distance2(origin, closest)
 }
 
 fn bite_tick(world: World<'_>, mob: Entity<'_>, now: u64) {
@@ -978,37 +1018,60 @@ fn bite_tick(world: World<'_>, mob: Entity<'_>, now: u64) {
         let Some(own_body) = mob.body() else { return };
         let width = own_body.max[0] - own_body.min[0];
         let height = own_body.max[1] - own_body.min[1];
-        let (ids, direct) = match bite_victims(
-            MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty()),
+        let (ids, sweep_origin) = match bite_victims(
+            MOBS.get()
+                .and_then(|m| m.passengers(mob).first().copied())
+                .is_some_and(|id| {
+                    entities.with_entity(world, id, |e| {
+                        e.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
+                    }) == Some(true)
+                }),
             ai.target(mob),
         ) {
-            BiteVictims::Direct(id) => (vec![id], true),
+            BiteVictims::Direct(id) => (vec![id], None),
             BiteVictims::Sweep => {
-                let (min, max) = bite_bounds(view.position, view.body_yaw, width, height);
-                (entities.entities_in(world, min, max, mob.id()), false)
+                let (origin, min, max) = bite_bounds(view.position, view.body_yaw, width, height);
+                (
+                    entities.entities_in(world, min, max, mob.id()),
+                    Some(origin),
+                )
             }
             BiteVictims::None => return,
         };
-        for target in ids {
-            let valid = entities
-                .with_entity(world, target, |e| {
-                    let (Some(v), Some(body)) = (e.view(), e.body()) else {
-                        return false;
-                    };
-                    enemy(world, mob, e)
-                        && (direct
-                            || !matches!(
-                                e.type_id(),
-                                "minecraft:villager"
-                                    | "minecraft:wandering_trader"
-                                    | "minecraft:iron_golem"
-                            ))
-                        && (!direct
-                            || distance2(v.position, view.position)
-                                <= reach(2.75, width, body.max[0] - body.min[0]).powi(2))
-                })
-                .unwrap_or(false);
-            if valid && ai.attack(world, mob, target, damage) {
+        let direct = sweep_origin.is_none();
+        let mut targets: Vec<_> = ids
+            .into_iter()
+            .filter_map(|target| {
+                entities
+                    .with_entity(world, target, |e| {
+                        let (v, body) = (e.view()?, e.body()?);
+                        (e.id() != mob.id()
+                            && v.kind & ENTITY_LIVING != 0
+                            && e.flags() & ENTITY_ALIVE != 0
+                            && bite_target_allowed(
+                                direct,
+                                e.is_attackable() == Some(true),
+                                abilities::impact_ally(world, mob, e),
+                                MOBS.get().and_then(|m| m.game_mode(e)),
+                            )
+                            && (!direct
+                                || distance2(v.position, view.position)
+                                    <= reach(2.75, width, body.max[0] - body.min[0]).powi(2)))
+                        .then(|| {
+                            (
+                                target,
+                                sweep_origin.map_or(0.0, |origin| {
+                                    sweep_distance_squared(origin, body.min, body.max)
+                                }),
+                            )
+                        })
+                    })
+                    .flatten()
+            })
+            .collect();
+        targets.sort_by(|a, b| a.1.total_cmp(&b.1));
+        for (target, _) in targets {
+            if ai.attack(world, mob, target, damage) {
                 entities.with_entity(world, target, |e| {
                     if let Some(v) = e.view() {
                         let push = scale(direction(view.yaw, view.pitch), 0.2);
@@ -1104,12 +1167,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                             b.projectile_track = ProjectileTrack::default();
                             b.eat_until = now + 22;
                         });
-                        sound(
-                            world,
-                            mob,
-                            "saintsdragons:nulljaw_eat",
-                            "entity.generic.eat",
-                        );
+                        crate::audio::nulljaw_eat(world, mob);
                     } else {
                         let velocity = brain(mob.id(), |b| {
                             b.projectile_track.sample(id, center, v.motion)
@@ -1222,6 +1280,17 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 mod tests {
     use super::*;
     #[test]
+    fn bite_uses_ability_target_rules_instead_of_pack_ai_exclusions() {
+        for direct in [false, true] {
+            assert!(bite_target_allowed(direct, true, false, None));
+            assert!(!bite_target_allowed(direct, false, false, None));
+            assert!(!bite_target_allowed(direct, true, true, None));
+        }
+        assert!(!bite_target_allowed(true, true, false, Some(1)));
+        assert!(!bite_target_allowed(true, true, false, Some(3)));
+        assert!(bite_target_allowed(false, true, false, Some(1)));
+    }
+    #[test]
     fn bite_target_is_selected_at_active_section_and_cooldown_survives_transition() {
         let mut brain = Brain::default();
         assert_eq!(bite_victims(false, Some(1)), BiteVictims::Direct(1));
@@ -1242,9 +1311,27 @@ mod tests {
         assert!(!brain.advance_bite(117));
         assert!(brain.bite.is_none());
         assert!(!brain.begin_bite(128));
-        assert!(brain.begin_bite(129));
-        assert!(brain.advance_bite(135));
-        assert!(!brain.advance_bite(135));
+        assert!(!brain.begin_bite(129));
+        assert!(brain.begin_bite(130));
+        assert!(brain.advance_bite(136));
+        assert!(!brain.advance_bite(136));
+    }
+
+    #[test]
+    fn accepted_teleport_consumes_cooldown_and_shared_recovery() {
+        let mut brain = Brain::default();
+        assert!(brain.begin_teleport(100, None).is_none());
+        assert!(brain.can_teleport(100));
+        assert!(brain.begin_teleport(100, Some(4.5)).is_some());
+        // Even a failed final collision check cannot refund an accepted cast.
+        assert!(!brain.can_teleport(141));
+        assert!(brain.can_teleport(142));
+        assert!(!brain.begin_bite(111));
+        assert!(brain.begin_bite(112));
+        assert!(!brain.can_teleport(120));
+        assert!(!brain.advance_bite(129));
+        assert!(!brain.can_teleport(139));
+        assert!(brain.can_teleport(142));
     }
 
     #[test]
@@ -1285,15 +1372,35 @@ mod tests {
     }
 
     #[test]
+    fn teleport_shell_uses_current_dragon_dimensions() {
+        let (min, max) = shell_bounds([10.0, 20.0, 30.0], 2.4, 2.3);
+        for (actual, expected) in min.into_iter().zip([8.8001, 18.3501, 28.8001]) {
+            assert!((actual - expected).abs() < 1e-8);
+        }
+        for (actual, expected) in max.into_iter().zip([11.1999, 22.2999, 31.1999]) {
+            assert!((actual - expected).abs() < 1e-8);
+        }
+    }
+
+    #[test]
     fn rider_bite_sweep_uses_body_forward_offset() {
-        let (min, max) = bite_bounds([0.0; 3], 0.0, 1.2, 1.15);
+        let (_, min, max) = bite_bounds([0.0; 3], 0.0, 1.2, 1.15);
         assert!((min[2] + 1.13).abs() < 1e-8);
         assert!((max[2] - 8.22).abs() < 1e-8);
         assert_eq!(min[0], -3.3);
         assert_eq!(max[0], 3.3);
-        let (scaled_min, scaled_max) = bite_bounds([0.0; 3], 0.0, 2.4, 2.3);
+        let (_, scaled_min, scaled_max) = bite_bounds([0.0; 3], 0.0, 2.4, 2.3);
         assert!((scaled_min[2] - min[2] - 0.42).abs() < 1e-8);
         assert!((scaled_max[1] - max[1] - 1.15 * 0.52).abs() < 1e-8);
+    }
+    #[test]
+    fn bite_sweep_ranks_nearest_box_surface_not_center() {
+        let (origin, _, _) = bite_bounds([0.0; 3], 0.0, 1.2, 1.15);
+        let large = sweep_distance_squared(origin, [-1.0, 0.0, 2.0], [1.0, 4.0, 8.0]);
+        let small = sweep_distance_squared(origin, [-0.2, 0.0, 3.0], [0.2, 1.0, 3.4]);
+        assert!(large.abs() < 1e-8);
+        assert!((small - 0.83_f64.powi(2)).abs() < 1e-8);
+        assert!(large < small);
     }
     #[test]
     fn bite_and_intercept_geometry() {
