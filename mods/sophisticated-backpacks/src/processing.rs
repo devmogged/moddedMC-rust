@@ -457,6 +457,144 @@ pub fn execute_stone(
     Ok(())
 }
 
+pub const SMITH_FIRST_PAGE: u8 = 103;
+pub const SMITH_OPEN: u64 = 480;
+pub const SMITH_TAKE: u64 = 487;
+const SMITH_DATA: &str = "sophisticatedbackpacks:smithing";
+
+pub fn smith_index(page: u8) -> Option<usize> {
+    page.checked_sub(SMITH_FIRST_PAGE)
+        .filter(|&i| i < 7)
+        .map(usize::from)
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+pub struct Smithing {
+    pub slots: [Stack; 3],
+}
+
+impl Smithing {
+    pub fn decode(raw: &[u8]) -> Option<Self> {
+        if single_item_id(raw).as_deref() != Some("sophisticatedbackpacks:smithing_upgrade") {
+            return None;
+        }
+        let state: Self = match tank::field(raw, SMITH_DATA)? {
+            None => Self::default(),
+            Some(Value::ByteArray(bytes)) => {
+                serde_json::from_slice(&bytes.iter().map(|&v| v as u8).collect::<Vec<_>>()).ok()?
+            }
+            _ => return None,
+        };
+        state
+            .slots
+            .iter()
+            .flatten()
+            .all(|raw| safe_stack(raw) && amount(raw).is_some())
+            .then_some(state)
+    }
+
+    pub fn encode(&self, raw: &[u8]) -> Stack {
+        tank::set_field(
+            raw,
+            SMITH_DATA,
+            Value::ByteArray(fastnbt::ByteArray::new(
+                serde_json::to_vec(self)
+                    .ok()?
+                    .into_iter()
+                    .map(|v| v as i8)
+                    .collect(),
+            )),
+        )
+    }
+
+    pub fn replace_inputs(&mut self, before: &[Stack], slots: &[Stack]) -> bool {
+        if before.len() != 3
+            || slots.len() != 3
+            || before
+                .iter()
+                .zip(&self.slots)
+                .any(|(a, b)| !same_stack(a, b))
+            || slots
+                .iter()
+                .flatten()
+                .any(|raw| !safe_stack(raw) || amount(raw).is_none())
+        {
+            return false;
+        }
+        self.slots.clone_from_slice(slots);
+        true
+    }
+
+    fn preview_with(
+        &self,
+        recipe: impl FnOnce(&[u8], &[u8], &[u8]) -> Option<Vec<u8>>,
+    ) -> Option<Choice> {
+        let template = with_amount(self.slots[0].as_deref()?, 1)?;
+        let base = with_amount(self.slots[1].as_deref()?, 1)?;
+        let addition = with_amount(self.slots[2].as_deref()?, 1)?;
+        let result = recipe(&template, &base, &addition)?;
+        (safe_stack(&result) && amount(&result).is_some()).then_some(Choice {
+            result,
+            id: None,
+            serializer: "minecraft:smithing".into(),
+        })
+    }
+
+    pub fn preview(&self, world: World<'_>) -> Option<Choice> {
+        let craft = crafting::require().ok()?;
+        self.preview_with(|template, base, addition| {
+            craft.smithing_result(world, template, base, addition)
+        })
+    }
+
+    fn take(
+        &self,
+        preview: &Choice,
+        items: &[Stack],
+        max: impl Fn(&[u8]) -> Option<u32>,
+    ) -> Option<(Self, Vec<Stack>)> {
+        let mut next = self.clone();
+        let mut items = items.to_vec();
+        for slot in &mut next.slots {
+            debit(slot, 1)?;
+        }
+        insert(&mut items, &preview.result, max)?;
+        Some((next, items))
+    }
+}
+
+pub fn execute_smith(
+    world: World<'_>,
+    bag: &mut Bag,
+    index: usize,
+    expected: &Stack,
+    preview: &Choice,
+) -> Result<(), &'static str> {
+    let raw = bag
+        .upgrades
+        .get(index)
+        .filter(|raw| same_stack(raw, expected))
+        .and_then(Option::as_deref)
+        .ok_or("Smithing upgrade changed. Reopen the backpack.")?;
+    let state = Smithing::decode(raw).ok_or("Smithing upgrade unavailable.")?;
+    let current = state.preview(world).ok_or("No matching smithing recipe.")?;
+    if !same_stack(&Some(current.result.clone()), &Some(preview.result.clone())) {
+        return Err("Smithing result changed. Reopen the backpack.");
+    }
+    let stacks = stacks::require().map_err(|_| "Native stack service unavailable.")?;
+    let (next, items) = state
+        .take(&current, &bag.items, |raw| {
+            stacks.info(raw).map(|i| i.max_count)
+        })
+        .ok_or("Smithing output does not fit.")?;
+    bag.upgrades[index] = Some(
+        next.encode(raw)
+            .ok_or("Smithing upgrade could not be saved.")?,
+    );
+    bag.items = items;
+    Ok(())
+}
+
 pub const SMELTING_PAGE: u8 = 79;
 const SMOKING_PAGE: u8 = 87;
 const BLASTING_PAGE: u8 = 88;
@@ -1178,7 +1316,7 @@ pub fn controls(bag: &Bag) -> impl Iterator<Item = (u8, u64, &'static str, &'sta
             52,
             SMITH,
             "minecraft:smithing_table",
-            "Smith slots 1-3: template, base, addition",
+            "Open the smithing upgrade",
         ),
         (
             Operation::VoidFilter,
@@ -2148,22 +2286,7 @@ pub fn execute(
                 outputs: vec![results.pop()?],
             })
         })(),
-        Operation::Smith => (|| {
-            let inputs: Vec<_> = bag
-                .items
-                .get(..3)?
-                .iter()
-                .map(|s| with_amount(s.as_deref()?, 1))
-                .collect::<Option<_>>()?;
-            if !inputs.iter().all(|s| safe_stack(s)) {
-                return None;
-            }
-            let result = craft.smithing_result(world, &inputs[0], &inputs[1], &inputs[2])?;
-            Some(Plan {
-                debits: vec![(0, 1), (1, 1), (2, 1)],
-                outputs: vec![result],
-            })
-        })(),
+        Operation::Smith => return Err("Open the dedicated smithing upgrade tab."),
         Operation::VoidFilter | Operation::Anvil | Operation::Cook => unreachable!(),
     }
     .ok_or("No supported recipe for these inputs (stonecutting needs one unambiguous result).")?;
@@ -2228,6 +2351,60 @@ mod tests {
         );
         assert_eq!(grid.slots, input);
     }
+    #[test]
+    fn smithing_inputs_persist_and_result_consumes_one_of_each_atomically() {
+        let raw = stack("sophisticatedbackpacks:smithing_upgrade", 1);
+        let mut smith = Smithing::decode(&raw).unwrap();
+        let inputs = [
+            Some(stack("minecraft:netherite_upgrade_smithing_template", 2)),
+            Some(stack("minecraft:diamond_sword", 1)),
+            Some(stack("minecraft:netherite_ingot", 3)),
+        ];
+        assert!(
+            smith
+                .preview_with(|_, _, _| panic!("empty input"))
+                .is_none()
+        );
+        assert!(smith.replace_inputs(&[None, None, None], &inputs));
+        assert!(!smith.replace_inputs(&[None, None, None], &inputs));
+        let saved = smith.encode(&raw).unwrap();
+        assert_eq!(Smithing::decode(&saved), Some(smith.clone()));
+        assert!(Smithing::decode(&stack("sophisticatedbackpacks:crafting_upgrade", 1)).is_none());
+        let preview = smith
+            .preview_with(|template, base, addition| {
+                assert_eq!(
+                    item_id(template).as_deref(),
+                    Some("minecraft:netherite_upgrade_smithing_template")
+                );
+                assert_eq!(item_id(base).as_deref(), Some("minecraft:diamond_sword"));
+                assert_eq!(
+                    item_id(addition).as_deref(),
+                    Some("minecraft:netherite_ingot")
+                );
+                assert!(
+                    [template, base, addition]
+                        .iter()
+                        .all(|raw| amount(raw) == Some(1))
+                );
+                Some(stack("minecraft:netherite_sword", 1))
+            })
+            .unwrap();
+        let full = [Some(stack("minecraft:dirt", 64))];
+        assert!(smith.take(&preview, &full, |_| Some(64)).is_none());
+        assert_eq!(smith.slots, inputs);
+        let (next, items) = smith.take(&preview, &[None], |_| Some(1)).unwrap();
+        assert_eq!(amount(next.slots[0].as_deref().unwrap()), Some(1));
+        assert!(next.slots[1].is_none());
+        assert_eq!(amount(next.slots[2].as_deref().unwrap()), Some(2));
+        assert!(same_stack(&items[0], &Some(preview.result.clone())));
+        assert!(
+            next.preview_with(|_, _, _| panic!("missing base"))
+                .is_none()
+        );
+        assert!(next.take(&preview, &[None], |_| Some(1)).is_none());
+        assert_eq!(Smithing::decode(&next.encode(&raw).unwrap()), Some(next));
+    }
+
     #[test]
     fn stonecutter_selection_and_input_persist_and_take_is_atomic() {
         let raw = stack("sophisticatedbackpacks:stonecutter_upgrade", 1);
