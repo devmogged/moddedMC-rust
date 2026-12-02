@@ -596,7 +596,8 @@ pub fn tick_clip(
         && !ignivorus_busy
         && !atroxiia_busy
         && !vara_locked
-        && !(name == "varasuchus" && matches!(clip, "sit_down" | "sit_up" | "sit_down2" | "sit_up2"))
+        && !(name == "varasuchus"
+            && matches!(clip, "sit_down" | "sit_up" | "sit_down2" | "sit_up2"))
         && clip != "die"
         && !(matches!(name, "cindervane" | "volitans")
             && matches!(clip, "takeoff" | "landing" | "landed"))

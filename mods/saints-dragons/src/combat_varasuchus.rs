@@ -258,7 +258,10 @@ struct GroundJump {
 impl GroundJump {
     fn tick(&mut self, now: u64, grounded: bool, wet: bool, allowed: bool, pressed: bool) -> bool {
         if wet {
-            *self = Self { held: pressed, ..Self::default() };
+            *self = Self {
+                held: pressed,
+                ..Self::default()
+            };
             return false;
         }
         if let Some(start) = self.started {
@@ -285,7 +288,11 @@ impl GroundJump {
 
     fn clip(self, now: u64, phase_two: bool) -> Option<&'static str> {
         if now < self.landed_until {
-            Some(if phase_two { "jump_landed2" } else { "jump_landed" })
+            Some(if phase_two {
+                "jump_landed2"
+            } else {
+                "jump_landed"
+            })
         } else if self.started.is_some() {
             Some(if phase_two { "jump2" } else { "jump" })
         } else {
@@ -362,7 +369,14 @@ impl Dash {
 }
 fn dash_steps(x: f64, z: f64, grounded: bool) -> (usize, [f64; 3]) {
     let count = (x.hypot(z) / 0.45).ceil().max(1.0) as usize;
-    (count, [x / count as f64, if grounded { -0.0001 } else { 0.0 }, z / count as f64])
+    (
+        count,
+        [
+            x / count as f64,
+            if grounded { -0.0001 } else { 0.0 },
+            z / count as f64,
+        ],
+    )
 }
 // Short-lived ability and targeting timers. Persist only the phase, as in Varasuchus.addAdditionalSaveData.
 static STATES: Mutex<Option<HashMap<i32, State>>> = Mutex::new(None);
@@ -488,8 +502,11 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
         let down = phase != ACTION_RELEASED;
         state(mob, |s| {
             if action == "accelerate" {
-                s.accelerate = down && !s.controls_locked(now)
-                    && !s.active.is_some_and(|r| r.attack == Attack::Barrage && now < r.end);
+                s.accelerate = down
+                    && !s.controls_locked(now)
+                    && !s
+                        .active
+                        .is_some_and(|r| r.attack == Attack::Barrage && now < r.end);
             } else {
                 s.vertical_input(action, down, in_water, now);
             }
@@ -813,7 +830,9 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         if !locked {
             s.record_rider_input(strafe, forward);
         }
-        if s.active.is_some_and(|r| r.attack == Attack::Barrage && now < r.end) {
+        if s.active
+            .is_some_and(|r| r.attack == Attack::Barrage && now < r.end)
+        {
             s.accelerate = false;
         }
         jump = s.jump.tick(
@@ -835,14 +854,17 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     let motion = if let Some(dash) = s.dash {
         let mut hit = false;
         state(mob, |s| {
-            hit = s.dash.as_mut().is_some_and(|d| d.take_damage_tick(now, true));
+            hit = s
+                .dash
+                .as_mut()
+                .is_some_and(|d| d.take_damage_tick(now, true));
         });
         if hit {
             dash_hit(world, mob, dash.phase_two);
         }
         let [x, z] = dash.horizontal_motion(now, yaw);
-        let grounded = view.on_ground && !in_water
-            && !mob.water_contact().is_some_and(|(_, _, lava)| lava);
+        let grounded =
+            view.on_ground && !in_water && !mob.water_contact().is_some_and(|(_, _, lava)| lava);
         let (count, step) = dash_steps(x, z, grounded);
         for _ in 0..count {
             mob.move_by(step);
@@ -1507,7 +1529,13 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 
 /// DragonCombatHandler.tick runs outside the movement brain. Select targets and
 /// the controlling passenger when the active section fires, even if pursuit stopped.
-fn linger_tick(remaining: &mut u16, phase_two: bool, mounted: bool, shifting: bool, nearby: bool) -> bool {
+fn linger_tick(
+    remaining: &mut u16,
+    phase_two: bool,
+    mounted: bool,
+    shifting: bool,
+    nearby: bool,
+) -> bool {
     if mounted || !phase_two {
         *remaining = 0;
         return false;
@@ -1536,20 +1564,35 @@ fn tick_phase_linger(world: World<'_>, mob: Entity<'_>) {
     let phase_two = Saved::load(mob).phase_two;
     let mounted = !mobs.passengers(mob).is_empty();
     let in_water = wet(world, mob, view.position);
-    let range = mob.attribute_value("minecraft:follow_range").filter(|r| *r > 0.0).unwrap_or(16.0);
+    let range = mob
+        .attribute_value("minecraft:follow_range")
+        .filter(|r| *r > 0.0)
+        .unwrap_or(16.0);
     let nearby = ai.target(mob).is_some_and(|id| {
-        entities.with_entity(world, id, |target| {
-            target.view().is_some_and(|v| {
-                let multiplier = if in_water && wet(world, target, v.position) { 2.0 } else { 1.0 };
-                dist(view.position, v.position) <= range * multiplier
+        entities
+            .with_entity(world, id, |target| {
+                target.view().is_some_and(|v| {
+                    let multiplier = if in_water && wet(world, target, v.position) {
+                        2.0
+                    } else {
+                        1.0
+                    };
+                    dist(view.position, v.position) <= range * multiplier
+                })
             })
-        }).unwrap_or(false)
+            .unwrap_or(false)
     });
     let now = tick_count();
     let mut due = false;
     state(mob, |s| {
-        due = linger_tick(&mut s.linger, phase_two, mounted, s.active.is_some_and(|r| r.attack == Attack::Shift && now < r.end), nearby)
-            && s.active.is_none()
+        due = linger_tick(
+            &mut s.linger,
+            phase_two,
+            mounted,
+            s.active
+                .is_some_and(|r| r.attack == Attack::Shift && now < r.end),
+            nearby,
+        ) && s.active.is_none()
             && now >= s.ready[Attack::Shift as usize];
     });
     if due && (in_water || view.on_ground) {
@@ -1893,15 +1936,27 @@ mod tests {
         for _ in 0..1300 {
             history.tick(true);
         }
-        assert_eq!((history.swim_ticks, history.in_water, history.out_of_water), (200, 1200, 0));
+        assert_eq!(
+            (history.swim_ticks, history.in_water, history.out_of_water),
+            (200, 1200, 0)
+        );
         history.tick(false);
-        assert_eq!((history.swim_ticks, history.in_water, history.out_of_water), (199, 0, 1));
+        assert_eq!(
+            (history.swim_ticks, history.in_water, history.out_of_water),
+            (199, 0, 1)
+        );
         for _ in 0..1300 {
             history.tick(false);
         }
-        assert_eq!((history.swim_ticks, history.in_water, history.out_of_water), (0, 0, 1200));
+        assert_eq!(
+            (history.swim_ticks, history.in_water, history.out_of_water),
+            (0, 0, 1200)
+        );
         history.tick(true);
-        assert_eq!((history.swim_ticks, history.in_water, history.out_of_water), (1, 1, 0));
+        assert_eq!(
+            (history.swim_ticks, history.in_water, history.out_of_water),
+            (1, 1, 0)
+        );
     }
     #[test]
     fn dash_steps_limit_collision_displacement_and_keep_ground_contact() {
@@ -1916,19 +1971,55 @@ mod tests {
     #[test]
     fn phase_linger_counts_ticks_and_resets_for_riders_and_targets() {
         let mut remaining = 0;
-        assert!(!super::linger_tick(&mut remaining, true, false, false, false));
+        assert!(!super::linger_tick(
+            &mut remaining,
+            true,
+            false,
+            false,
+            false
+        ));
         assert_eq!(remaining, 600);
-        assert!(!super::linger_tick(&mut remaining, true, false, true, false));
+        assert!(!super::linger_tick(
+            &mut remaining,
+            true,
+            false,
+            true,
+            false
+        ));
         assert_eq!(remaining, 600);
         for _ in 0..599 {
-            assert!(!super::linger_tick(&mut remaining, true, false, false, false));
+            assert!(!super::linger_tick(
+                &mut remaining,
+                true,
+                false,
+                false,
+                false
+            ));
         }
-        assert!(super::linger_tick(&mut remaining, true, false, false, false));
+        assert!(super::linger_tick(
+            &mut remaining,
+            true,
+            false,
+            false,
+            false
+        ));
         remaining = 42;
-        assert!(!super::linger_tick(&mut remaining, true, true, false, false));
+        assert!(!super::linger_tick(
+            &mut remaining,
+            true,
+            true,
+            false,
+            false
+        ));
         assert_eq!(remaining, 0);
         remaining = 42;
-        assert!(!super::linger_tick(&mut remaining, true, false, false, true));
+        assert!(!super::linger_tick(
+            &mut remaining,
+            true,
+            false,
+            false,
+            true
+        ));
         assert_eq!(remaining, 0);
     }
     use super::*;
@@ -1936,7 +2027,12 @@ mod tests {
     fn ambient_timer_pauses_during_control_locks_but_only_mutes_ordinary_attacks() {
         let mut s = State::default();
         assert_eq!(s.ambient_blocks(0, true), (true, false));
-        s.active = Some(Running { attack: Attack::Bite, start: 0, end: 20, clip: "bite" });
+        s.active = Some(Running {
+            attack: Attack::Bite,
+            start: 0,
+            end: 20,
+            clip: "bite",
+        });
         assert_eq!(s.ambient_blocks(10, false), (false, true));
         assert_eq!(s.ambient_blocks(20, false), (false, false));
         s.flex_end = 30;

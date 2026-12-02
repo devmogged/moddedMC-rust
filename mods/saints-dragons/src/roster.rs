@@ -980,8 +980,7 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(species) = SPECIES.iter().find(|species| species.name == name) else {
         return false;
     };
-    if name == "volitans" && crate::combat::air::water(world, view.position)
-    {
+    if name == "volitans" && crate::combat::air::water(world, view.position) {
         mob.set_air_supply(300);
     } else if name == "raevyx"
         && !crate::combat::air::water(world, view.position)
@@ -1049,11 +1048,13 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     crate::roost::owner_tick(world, mob, name);
     let wet = if name == "varasuchus" {
         crate::combat_varasuchus::wet(world, mob, view.position)
-    } else { species.swim.is_some()
-        && matches!(
-            world.fluid_id(flight::cell(view.position)).as_deref(),
-            Some("minecraft:water" | "minecraft:flowing_water")
-        ) };
+    } else {
+        species.swim.is_some()
+            && matches!(
+                world.fluid_id(flight::cell(view.position)).as_deref(),
+                Some("minecraft:water" | "minecraft:flowing_water")
+            )
+    };
     if swarm::damage(name).is_some() {
         if crate::nucleus::clean_up(world, mob) {
             swarm::forget(mob.id());
