@@ -264,13 +264,6 @@ pub fn apply(mob: Entity<'_>, species: &str, defaults: &[(&str, f64)]) {
         if previous.map_or(value == default, |old| old.get(index) == Some(&value)) {
             continue;
         }
-        if key == "minecraft:max_health"
-            && species == "raevyx"
-            && crate::combat_raevyx::supercharged(mob)
-        {
-            // The storm buff restores its saved base when it expires; retry then.
-            return;
-        }
         let effective = if key == "minecraft:flying_speed" && species == "cindervane" {
             value * crate::hunger::speed_multiplier(crate::taming::happiness(mob).unwrap_or(100))
         } else {
@@ -281,12 +274,18 @@ pub fn apply(mob: Entity<'_>, species: &str, defaults: &[(&str, f64)]) {
         }
         if key == "minecraft:max_health"
             && let Some((hp, max)) = old_health
+            && let Some((_, effective_max)) = crate::MOBS.get().and_then(|mobs| mobs.health(mob))
         {
             health.set(
                 mob,
                 // A swarm fills health on initial spawn only. Reapplying a
                 // profile to a loaded mob merely clamps to the new maximum.
-                configured_health(hp, max, value as f32, !swarm || previous.is_none()),
+                configured_health(
+                    hp,
+                    max,
+                    effective_max,
+                    species != "raevyx" && (!swarm || previous.is_none()),
+                ),
             );
         }
     }

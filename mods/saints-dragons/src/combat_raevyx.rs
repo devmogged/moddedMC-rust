@@ -18,6 +18,8 @@ const DATA: &str = "saintsdragons:raevyx_combat";
 const RANGE: f64 = 64.0;
 const STORM_DURATION: i32 = 1200;
 const STORM_COOLDOWN: i32 = 4800;
+const MAX_HEALTH: &str = "minecraft:max_health";
+const SUPERCHARGE_HEALTH: &str = "saintsdragons:raevyx_supercharge_health";
 
 pub fn require(
     content: moddedmc_api::content::Content,
@@ -259,6 +261,21 @@ impl State {
         } else {
             1.0
         }
+    }
+
+    fn extend_supercharge(&mut self, ticks: i32) -> bool {
+        let was_charged = self.supercharge > 0;
+        self.supercharge = self.supercharge.max(ticks.max(0));
+        !was_charged && self.supercharge > 0
+    }
+
+    fn tick_supercharge(&mut self, age: Option<i32>) -> bool {
+        if self.supercharge == 0 {
+            return false;
+        }
+        let decrement = age.map_or(1, |age| if age % 5 == 0 { 5 } else { 0 });
+        self.supercharge = (self.supercharge - decrement).max(0);
+        self.supercharge == 0
     }
 
     fn load(mob: Entity<'_>) -> Self {
@@ -3181,7 +3198,10 @@ fn start_storm(world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     }
     state.storm_age = Some(0);
-    state.storm_air = !view.on_ground;
+    state.storm_air = !view.on_ground
+        && (flight::active(mob.id())
+            || state.ai_airborne_tick.is_some()
+            || crate::rider_flight::airborne(mob.id(), moddedmc_api::tick_count()));
     state.ascend = false;
     state.descend = false;
     state.accelerate = false;
@@ -3216,23 +3236,57 @@ pub(crate) fn storm_casting(mob: Entity<'_>) -> bool {
         .is_some_and(|age| age < storm_timing(state.storm_air).1)
 }
 
-pub(crate) fn supercharged(mob: Entity<'_>) -> bool {
-    State::load(mob).supercharge > 0
+fn sync_supercharge_health(mob: Entity<'_>, charged: bool) {
+    use moddedmc_api::mobs::AttributeOperation;
+    if let Some(modifiers) = crate::ATTRIBUTE_MODIFIERS.get() {
+        if charged {
+            modifiers.set(
+                mob,
+                MAX_HEALTH,
+                SUPERCHARGE_HEALTH,
+                1.0,
+                AttributeOperation::AddMultipliedBase,
+                false,
+            );
+        } else {
+            modifiers.remove(mob, MAX_HEALTH, SUPERCHARGE_HEALTH);
+        }
+    }
+}
+
+/// Reapply the transient modifier after a load, migrating saves that doubled the base.
+pub(crate) fn on_load(mob: Entity<'_>) {
+    let mut state = State::load(mob);
+    if state.precharge_max > 0.0
+        && (state.supercharge == 0
+            || crate::MOB_HEALTH.get().is_some_and(|health| {
+                health.set_attribute(mob, MAX_HEALTH, f64::from(state.precharge_max))
+            }))
+    {
+        state.precharge_max = 0.0;
+        state.save(mob);
+    }
+    if state.supercharge > 0 {
+        sync_supercharge_health(mob, true);
+    }
+}
+
+fn tick_charge(mob: Entity<'_>, state: &mut State) {
+    if state.supercharge > 0 && state.tick_supercharge(mob.perception_state().map(|info| info.age))
+    {
+        sync_supercharge_health(mob, false);
+        if let (Some(health), Some((hp, max))) = (
+            crate::MOB_HEALTH.get(),
+            MOBS.get().and_then(|mobs| mobs.health(mob)),
+        ) && hp > max
+        {
+            health.set(mob, max);
+        }
+    }
 }
 
 fn tick_storm(world: World<'_>, mob: Entity<'_>, state: &mut State) -> Option<&'static str> {
     state.storm_cooldown = (state.storm_cooldown - 1).max(0);
-    if state.supercharge > 0 {
-        state.supercharge -= 1;
-        if state.supercharge == 0
-            && let (Some(health), Some(mobs)) = (crate::MOB_HEALTH.get(), MOBS.get())
-        {
-            health.set_attribute(mob, "minecraft:max_health", f64::from(state.precharge_max));
-            if let Some((hp, _)) = mobs.health(mob) {
-                health.set(mob, hp.min(state.precharge_max));
-            }
-        }
-    }
     let age = state.storm_age? + 1;
     let (charge, cast) = storm_timing(state.storm_air);
     state.storm_age = Some(age);
@@ -3244,22 +3298,20 @@ fn tick_storm(world: World<'_>, mob: Entity<'_>, state: &mut State) -> Option<&'
             effects.screen_shake(world, mob.id(), 25.0, 1.5, 0, 0.34);
         }
     }
-    if age == charge {
-        if state.supercharge == 0
-            && let (Some(health), Some(mobs)) = (crate::MOB_HEALTH.get(), MOBS.get())
-            && let Some((_, max)) = mobs.health(mob)
-        {
-            state.precharge_max = max;
-            health.set_attribute(mob, "minecraft:max_health", f64::from(max) * 2.0);
-            health.set(mob, max * 2.0);
+    if age == charge
+        && state.extend_supercharge(storm_config_ticks(crate::dragon_config::extra(
+            "raevyx",
+            "summon_storm_supercharge_ticks",
+            f64::from(STORM_DURATION),
+        )))
+    {
+        sync_supercharge_health(mob, true);
+        if let (Some(health), Some((_, max))) = (
+            crate::MOB_HEALTH.get(),
+            MOBS.get().and_then(|mobs| mobs.health(mob)),
+        ) {
+            health.set(mob, max);
         }
-        state.supercharge = state
-            .supercharge
-            .max(storm_config_ticks(crate::dragon_config::extra(
-                "raevyx",
-                "summon_storm_supercharge_ticks",
-                f64::from(STORM_DURATION),
-            )));
     }
     if age == cast {
         crate::raevyx_weather::summon(
@@ -3299,11 +3351,16 @@ fn tick_storm(world: World<'_>, mob: Entity<'_>, state: &mut State) -> Option<&'
 
 /// Tick energy and cooldowns even outside the combat goal.
 pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'static str> {
+    let mut state = State::load(mob);
+    let charged = state.supercharge > 0;
+    tick_charge(mob, &mut state);
     if crate::stun::raevyx_stunned(mob) {
+        if charged {
+            state.save(mob);
+        }
         return None;
     }
     let dodge_clip = air::tick_dodge(world, mob, view);
-    let mut state = State::load(mob);
     state
         .recent_aggro
         .retain(|entry| entry.expires >= moddedmc_api::tick_count());
@@ -4127,5 +4184,19 @@ mod tests {
         ] {
             assert_eq!(storm_config_ticks(value), expected);
         }
+    }
+
+    #[test]
+    fn supercharge_heals_once_per_activation_and_only_extends_the_timer() {
+        let mut state = State::default();
+        assert!(!state.extend_supercharge(-1));
+        assert!(state.extend_supercharge(2));
+        assert!(!state.tick_supercharge(None));
+        assert!(!state.extend_supercharge(0));
+        assert!(!state.extend_supercharge(2));
+        assert!(!state.tick_supercharge(Some(4)));
+        assert!(state.tick_supercharge(Some(5)));
+        assert!(!state.tick_supercharge(Some(10)));
+        assert!(state.extend_supercharge(1));
     }
 }
