@@ -32,9 +32,20 @@ fn ordinary(raw: &[u8]) -> bool {
 fn insert(
     bag: &mut Bag,
     raw: &[u8],
+    remaining: u32,
+    limit: u32,
+    native: &impl filters::Native,
+) -> Option<u32> {
+    insert_with_void(bag, raw, remaining, limit, native, true)
+}
+
+fn insert_with_void(
+    bag: &mut Bag,
+    raw: &[u8],
     mut remaining: u32,
     limit: u32,
     native: &impl filters::Native,
+    allow_void: bool,
 ) -> Option<u32> {
     use filters::VoidMode;
     if limit == 0
@@ -44,7 +55,7 @@ fn insert(
     {
         return Some(remaining);
     }
-    if processing::void_matches(bag, raw, VoidMode::Always, false, native) {
+    if allow_void && processing::void_matches(bag, raw, VoidMode::Always, false, native) {
         return Some(0);
     }
     let limit = stack_effects::limit(
@@ -57,14 +68,16 @@ fn insert(
             equal_resource(existing, raw, native) && amount(existing).is_some_and(|n| n >= limit)
         })
     };
-    let slot_void = processing::void_matches(bag, raw, VoidMode::SlotOverflow, false, native);
-    let storage_void = processing::void_matches(bag, raw, VoidMode::StorageOverflow, false, native);
+    let slot_void =
+        allow_void && processing::void_matches(bag, raw, VoidMode::SlotOverflow, false, native);
+    let storage_void =
+        allow_void && processing::void_matches(bag, raw, VoidMode::StorageOverflow, false, native);
     // InventoryHandler handles exact full-stack overflow before inserting.
     if slot_void && has_full(bag) {
         return Some(0);
     }
     for empty in [false, true] {
-        if empty && processing::slot_overflow_matches(bag, raw, native) {
+        if empty && allow_void && processing::slot_overflow_matches(bag, raw, native) {
             // A matching partial or full stack makes the empty-slot insertion
             // itself consume the remainder, even if components differ.
             if bag
@@ -100,6 +113,27 @@ fn insert(
     } else {
         remaining
     })
+}
+
+pub(super) fn restock_plan(
+    bag: &Bag,
+    raw: &[u8],
+    limit: u32,
+    native: &impl filters::Native,
+) -> Option<(Bag, u32)> {
+    if !bag.upgrades.iter().flatten().any(|upgrade| {
+        single_item_id(upgrade).as_deref() == Some("sophisticatedbackpacks:restock_upgrade")
+            && filters::Filter::read(upgrade).is_some_and(|filter| {
+                filter.enabled
+                    && filter.matches(raw, &bag.items, &bag.settings, native) == Some(true)
+            })
+    }) {
+        return None;
+    }
+    let count = amount(raw)?;
+    let mut trial = bag.clone();
+    let remaining = insert_with_void(&mut trial, raw, count, limit, native, false)?;
+    (remaining < count).then_some((trial, count - remaining))
 }
 
 fn insert_pickup(
@@ -855,6 +889,41 @@ mod tests {
         assert!(bag.items[0].is_none());
         assert_eq!(insert(&mut bag, &stone, 5, 64, &Exact), Some(0));
         assert_eq!(amount(bag.items[0].as_deref().unwrap()), Some(5));
+    }
+
+    #[test]
+    fn restock_respects_basic_filters_capacity_and_conserves_items() {
+        let stone = marker("minecraft:stone").unwrap();
+        let diamond = marker("minecraft:diamond").unwrap();
+        let upgrade = marker("sophisticatedbackpacks:restock_upgrade").unwrap();
+        let mut bag = Bag::new(0);
+        bag.items.fill(counted(&stone, 64));
+        bag.items[0] = counted(&stone, 61);
+        let source = counted(&stone, 10).unwrap();
+        assert!(restock_plan(&bag, &source, 64, &Exact).is_none());
+        bag.upgrades[0] = marker("sophisticatedbackpacks:advanced_restock_upgrade");
+        assert!(restock_plan(&bag, &source, 64, &Exact).is_none());
+        bag.upgrades[0] = Some(upgrade.clone());
+        let (trial, moved) = restock_plan(&bag, &source, 64, &Exact).unwrap();
+        assert_eq!(moved, 3);
+        assert_eq!(amount(trial.items[0].as_deref().unwrap()), Some(64));
+        assert_eq!(amount(bag.items[0].as_deref().unwrap()), Some(61));
+        assert!(restock_plan(&trial, &source, 64, &Exact).is_none());
+
+        let mut filter = filters::Filter::read(&upgrade).unwrap();
+        filter.allow = true;
+        assert!(filter.set_template(0, Some(&diamond)));
+        bag.upgrades[0] = filter.write(&upgrade);
+        assert!(restock_plan(&bag, &source, 64, &Exact).is_none());
+        bag.items[1] = None;
+        assert_eq!(restock_plan(&bag, &diamond, 64, &Exact).unwrap().1, 1);
+        filter.storage = true;
+        bag.upgrades[0] = filter.write(&upgrade);
+        assert!(restock_plan(&bag, &diamond, 64, &Exact).is_none());
+        assert_eq!(restock_plan(&bag, &source, 64, &Exact).unwrap().1, 10);
+        filter.enabled = false;
+        bag.upgrades[0] = filter.write(&upgrade);
+        assert!(restock_plan(&bag, &source, 64, &Exact).is_none());
     }
 
     #[test]
