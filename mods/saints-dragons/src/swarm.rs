@@ -12,7 +12,7 @@ use moddedmc_api::{
         ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, Entity, EntityBody, EntityChange, EntityView,
         SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION, SET_YAW,
     },
-    mob_ai::goal_phase,
+    mob_ai::{goal_phase, native_target_predicate as target_flag},
     tick_count,
 };
 
@@ -385,6 +385,32 @@ fn visible(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> bool {
     })
 }
 
+fn native_target(mob: Entity<'_>, id: i32) -> Option<u32> {
+    moddedmc_api::mob_ai::require_goal_control()
+        .ok()
+        .map(|control| control.target_predicates(mob, id))
+}
+
+fn target_permitted(flags: Option<u32>) -> bool {
+    flags.is_none_or(|flags| {
+        flags & (target_flag::VALID | target_flag::CAN_ATTACK)
+            == (target_flag::VALID | target_flag::CAN_ATTACK)
+    })
+}
+
+fn target_seen(flags: Option<u32>, fallback: impl FnOnce() -> bool) -> bool {
+    flags.map_or_else(fallback, |flags| flags & target_flag::LINE_OF_SIGHT != 0)
+}
+
+fn unseen_expired(since: &mut Option<u64>, now: u64, seen: bool, retaliation: bool) -> bool {
+    if seen {
+        *since = None;
+        false
+    } else {
+        now.saturating_sub(*since.get_or_insert(now)) > if retaliation { 300 } else { 60 }
+    }
+}
+
 /// HurtByTargetGoal, followed by players, then other living entities.
 pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase != goal_phase::TICK {
@@ -407,7 +433,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     let mut current = ai.target(mob).and_then(|id| {
         victim(world, mob, id)
-            .filter(|v| eligible(*v))
+            .filter(|v| eligible(*v) && target_permitted(native_target(mob, id)))
             .map(|v| (id, v))
     });
     let last = ai.last_hurt_by(mob);
@@ -417,29 +443,23 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if new_hurt
         && let Some((id, _)) = last
         && victim(world, mob, id).is_some_and(eligible)
+        && target_permitted(native_target(mob, id))
     {
         ai.set_target(world, mob, Some(id));
         with_fight(mob.id(), |f| f.unseen_since = None);
         return false;
     }
     let now = tick_count();
-    let scan = (now + mob.id() as u64).is_multiple_of(10);
+    let scan = (now + mob.id() as u64).is_multiple_of(2) && random(5) == 0;
     if let Some((id, v)) = current {
-        if last.is_some_and(|(attacker, _)| attacker == id) {
+        let retaliation = last.is_some_and(|(attacker, _)| attacker == id);
+        let seen = target_seen(native_target(mob, id), || visible(world, center, v.center));
+        if with_fight(mob.id(), |f| {
+            unseen_expired(&mut f.unseen_since, now, seen, retaliation)
+        }) {
+            current = None;
+        } else if retaliation {
             return false;
-        }
-        if scan {
-            let seen = visible(world, center, v.center);
-            if with_fight(mob.id(), |f| {
-                if seen {
-                    f.unseen_since = None;
-                    false
-                } else {
-                    now - *f.unseen_since.get_or_insert(now) >= 60
-                }
-            }) {
-                current = None;
-            }
         }
     }
     if current.is_none() && ai.target(mob).is_some() {
@@ -454,7 +474,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             .into_iter()
             .filter_map(|id| {
                 let v = victim(world, mob, id)?;
-                eligible(v).then_some((
+                (eligible(v) && target_permitted(native_target(mob, id))).then_some((
                     id,
                     v.center,
                     length_squared(offset(v.view.position, origin)),
@@ -464,7 +484,9 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         candidates.sort_by(|a, b| a.2.total_cmp(&b.2).then_with(|| a.0.cmp(&b.0)));
         candidates
             .into_iter()
-            .find(|(_, at, _)| visible(world, center, *at))
+            .find(|(id, at, _)| {
+                target_seen(native_target(mob, *id), || visible(world, center, *at))
+            })
             .map(|(id, _, _)| id)
     };
     let selected = nearest(entities.players(world)).or_else(|| {
@@ -1606,6 +1628,27 @@ fn destination(world: World<'_>, mob: Entity<'_>, from: [f64; 3], yaw: f32) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn native_sensing_and_retaliation_use_distinct_visibility_memory() {
+        let valid = target_flag::VALID | target_flag::CAN_ATTACK;
+        assert!(target_permitted(Some(valid)));
+        assert!(!target_permitted(Some(target_flag::VALID)));
+        assert!(target_seen(
+            Some(valid | target_flag::LINE_OF_SIGHT),
+            || false
+        ));
+        assert!(!target_seen(Some(valid), || true));
+        assert!(target_seen(None, || true));
+        let mut since = None;
+        assert!(!unseen_expired(&mut since, 10, false, false));
+        assert!(!unseen_expired(&mut since, 70, false, false));
+        assert!(unseen_expired(&mut since, 71, false, false));
+        assert!(!unseen_expired(&mut since, 310, false, true));
+        assert!(unseen_expired(&mut since, 311, false, true));
+        assert!(!unseen_expired(&mut since, 312, true, true));
+        assert_eq!(since, None);
+    }
 
     #[test]
     fn direct_swarm_lookahead_and_idle_drag_match_release() {
