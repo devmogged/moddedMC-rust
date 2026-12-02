@@ -277,6 +277,9 @@ fn hold(world: World<'_>, mob: Entity<'_>) {
     if ignivorus_stunned(mob) {
         crate::combat_ignivorus::interrupt_for_stun(world, mob);
     }
+    if atroxiia_stunned(mob) {
+        crate::combat_atroxiia::interrupt_for_stun(world, mob);
+    }
     lock(world, mob);
     if let (Some(effects), Some(view)) = (EFFECTS.get(), mob.view()) {
         effects.play_sound(
@@ -324,6 +327,10 @@ pub fn update(world: World<'_>, mob: Entity<'_>) {
     if profile.kind == "saintsdragons:ignivorus" {
         lock(world, mob);
         crate::combat_ignivorus::ground_for_stun(mob);
+    }
+    if profile.kind == "saintsdragons:atroxiia" {
+        lock(world, mob);
+        crate::combat_atroxiia::ground_for_stun(world, mob);
     }
     stun.remaining = stun.remaining.saturating_sub(1).max(0);
     if stun.awaiting {
@@ -538,6 +545,10 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         crate::combat_ignivorus::interrupt_for_stun(click.world, mob);
         lock(click.world, mob);
     }
+    if atroxiia {
+        crate::combat_atroxiia::interrupt_for_stun(click.world, mob);
+        lock(click.world, mob);
+    }
     let owner = mobs.uuid(player)?;
     let roll = random(1_000_000) as f64 / 10_000.0;
     if roll < chance(profile, item) && taming::tame(click.world, mob, owner) {
@@ -646,6 +657,37 @@ mod tests {
             Some((30.0, 61))
         );
         assert_eq!(volitans.cooldowns.1, 24);
+        let atroxiia = profile("saintsdragons:atroxiia").unwrap();
+        assert_eq!(threshold(atroxiia, 200.0), 60.0);
+        assert_eq!(threshold(atroxiia, 40.0), 40.0);
+        assert_eq!(atroxiia.cooldowns, (40, 40));
+        assert_eq!(atroxiia.heals, (10.0, 28.0, 10.0));
+        let foods: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/saintsdragons/tags/item/foods/atroxiia.json"
+        ))
+        .unwrap();
+        let foods = foods["values"].as_array().unwrap();
+        assert_eq!(foods.len(), 7);
+        for food in [
+            "minecraft:beef",
+            "minecraft:chicken",
+            "minecraft:cod",
+            "minecraft:mutton",
+            "minecraft:porkchop",
+            "minecraft:salmon",
+        ] {
+            assert!(foods.iter().any(|value| value.as_str() == Some(food)));
+            assert_eq!(taming_chance(atroxiia.kind, food), Some((20.0, 40)));
+        }
+        assert!(
+            foods
+                .iter()
+                .any(|value| value.as_str() == Some(taming::HEARTY_MEAL))
+        );
+        assert_eq!(
+            taming_chance(atroxiia.kind, taming::HEARTY_MEAL),
+            Some((33.3333, 40))
+        );
         assert!(uses_stun("volitans") && uses_stun("atroxiia") && !uses_stun("cindervane"));
         assert_eq!(
             text(raevyx.weakened, "Raevyx").replacen("%s", "60", 1),

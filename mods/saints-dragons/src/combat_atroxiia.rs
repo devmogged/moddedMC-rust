@@ -532,6 +532,56 @@ pub fn clip(mob: Entity<'_>) -> Option<&'static str> {
     s.active.map(|a| a.clip(s.right, now() - s.started))
 }
 
+pub(crate) fn pauses_vocal(mob: Entity<'_>) -> bool {
+    crate::stun::atroxiia_stunned(mob)
+        || State::load(mob).active.is_some()
+        || RiderState::load(mob).active.is_some()
+}
+
+/// AtroxiiaTamingHandler force-ends active abilities when grounding a stunned dragon.
+pub(crate) fn interrupt_for_stun(world: World<'_>, mob: Entity<'_>) {
+    goal(goal_phase::STOP, world, mob);
+    let mut rider = RiderState::load(mob);
+    rider.end(now());
+    rider.tertiary = None;
+    rider.jump_started = None;
+    rider.landed_until = 0;
+    rider.save(mob);
+}
+
+fn stun_motion(on_ground: bool) -> [f64; 3] {
+    if on_ground {
+        [0.0; 3]
+    } else {
+        [0.0, -0.42, 0.0]
+    }
+}
+
+pub(crate) fn ground_for_stun(world: World<'_>, mob: Entity<'_>) {
+    let Some(view) = mob.view() else { return };
+    let delta = stun_motion(view.on_ground);
+    mob.change(&EntityChange {
+        mask: SET_MOTION,
+        motion: delta,
+        ..Default::default()
+    });
+    if !view.on_ground {
+        interrupt_for_stun(world, mob);
+        mob.move_by(delta);
+        mob.change(&EntityChange {
+            mask: SET_MOTION,
+            motion: stun_motion(mob.view().is_some_and(|v| v.on_ground)),
+            ..Default::default()
+        });
+    }
+}
+
+#[test]
+fn taming_stun_grounds_atroxiia() {
+    assert_eq!(stun_motion(true), [0.0; 3]);
+    assert_eq!(stun_motion(false), [0.0, -0.42, 0.0]);
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(into = "i32", try_from = "i32")]
 enum RiderAbility {
@@ -750,33 +800,25 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut RiderState, a: RiderAb
     }
     match a {
         RiderAbility::Combat(attack) => sound(world, mob, attack, 0),
-        RiderAbility::Slither | RiderAbility::Flex => {
-            let cue = if a == RiderAbility::Slither {
-                "slither"
-            } else {
-                "flex"
-            };
+        RiderAbility::Flex => crate::audio::atroxiia_flex(world, mob),
+        RiderAbility::Slither => {
             if let Some(effects) = EFFECTS.get() {
                 let sound = if cfg!(feature = "original-assets") {
-                    format!("saintsdragons:atroxiia_{cue}")
+                    "saintsdragons:atroxiia_slither"
                 } else {
-                    "minecraft:entity.ravager.roar".into()
+                    "minecraft:entity.ravager.roar"
                 };
-                if a == RiderAbility::Slither {
-                    if !effects.start_entity_audio(
-                        world,
-                        mob.id(),
-                        &sound,
-                        SOUND_NEUTRAL,
-                        1.4,
-                        1.0,
-                        80,
-                        false,
-                    ) {
-                        crate::audio::moving(world, mob, &sound, 1.4, 1.0);
-                    }
-                } else {
-                    effects.play_sound(world, v.position, &sound, SOUND_NEUTRAL, 1.4, 1.0);
+                if !effects.start_entity_audio(
+                    world,
+                    mob.id(),
+                    sound,
+                    SOUND_NEUTRAL,
+                    1.4,
+                    1.0,
+                    80,
+                    false,
+                ) {
+                    crate::audio::moving(world, mob, sound, 1.4, 1.0);
                 }
             }
         }
