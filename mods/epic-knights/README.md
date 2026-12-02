@@ -27,9 +27,18 @@ coordinator owns packaging and live scenario execution.
   materials. Melee damage, attack speed, reach, durability, repair tags and
   enchantability follow source defaults. Armor uses per-slot source defense,
   toughness, knockback resistance and durability.
+  All 70 humanoid armor pieces use the release defaults, including the
+  singular gambeson repair tag. The release jar supplies only the plural
+  tag, so gambeson has no default repair ingredient unless a datapack
+  populates the singular tag. The local importer declares that tag empty.
+  Horse armor uses the corresponding vanilla iron and diamond carriers,
+  matching the materials used by the release.
 - Vanilla carriers provide the baseline shield/armor/weapon behavior and
   visuals. Heavy shields refresh Slowness I in a player's held slots according
   to the source weight threshold; equipped jousting pieces refresh Slowness II.
+  Each jousting piece independently applies the penalty; the release has no
+  full-set bonus. Its warning appears in item lore. Nonplayer equipment
+  effects are pending because the SDK only exposes player equipment queries.
   Shield tooltips report release weight and block limit, including fractional
   material bonuses. The block limit is informational until overflow is wired.
   Dyeable armor retains its release default color component. Standalone
@@ -39,8 +48,9 @@ coordinator owns packaging and live scenario execution.
   inventory weapon stacks when offhand occupancy changes. Guarded slot edits
   preserve unrelated stack components and reject a concurrent offhand swap.
   Native equipment synchronization applies the changed damage/speed and
-  exposes them in stock attribute tooltips. Release-specific warning text,
-  nonplayer inventory ticks and live multiplayer verification remain pending.
+  exposes them in stock attribute tooltips. The active penalty also adds two
+  red warning lines, clearing them on restoration.
+  Nonplayer inventory ticks and live multiplayer verification remain pending.
   Custom shield damage overflow, sword blocking,
   armor piercing, silver undead damage, flame laceration, halberd
   dismount, lance charge and ranged draw/velocity behavior require additional
