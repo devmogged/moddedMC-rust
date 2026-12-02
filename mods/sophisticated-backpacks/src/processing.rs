@@ -290,6 +290,173 @@ pub fn execute_grid(
     bag.items = items;
     Ok(())
 }
+pub const STONE_FIRST_PAGE: u8 = 96;
+pub const STONE_OPEN: u64 = 460;
+pub const STONE_TAKE: u64 = 467;
+pub const STONE_SELECT: u64 = 600;
+const STONE_DATA: &str = "sophisticatedbackpacks:stonecutter";
+
+pub fn stone_index(page: u8) -> Option<usize> {
+    page.checked_sub(STONE_FIRST_PAGE)
+        .filter(|&i| i < 7)
+        .map(usize::from)
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+pub struct Stonecutter {
+    pub input: Stack,
+    // The native service exposes results, not recipe IDs. Preserve the
+    // input identity and exact result, rather than a reload-sensitive index.
+    selected: Option<(Vec<u8>, Vec<u8>)>,
+}
+
+impl Stonecutter {
+    pub fn decode(raw: &[u8]) -> Option<Self> {
+        if single_item_id(raw).as_deref() != Some("sophisticatedbackpacks:stonecutter_upgrade") {
+            return None;
+        }
+        let state: Self = match tank::field(raw, STONE_DATA)? {
+            None => Self::default(),
+            Some(Value::ByteArray(bytes)) => {
+                serde_json::from_slice(&bytes.iter().map(|&v| v as u8).collect::<Vec<_>>()).ok()?
+            }
+            _ => return None,
+        };
+        state
+            .input
+            .as_deref()
+            .is_none_or(|raw| safe_stack(raw) && amount(raw).is_some())
+            .then_some(state)
+    }
+
+    pub fn encode(&self, raw: &[u8]) -> Stack {
+        tank::set_field(
+            raw,
+            STONE_DATA,
+            Value::ByteArray(fastnbt::ByteArray::new(
+                serde_json::to_vec(self)
+                    .ok()?
+                    .into_iter()
+                    .map(|v| v as i8)
+                    .collect(),
+            )),
+        )
+    }
+
+    pub fn replace_input(&mut self, before: &Stack, input: &Stack) -> bool {
+        if !same_stack(before, &self.input)
+            || input
+                .as_deref()
+                .is_some_and(|raw| !safe_stack(raw) || amount(raw).is_none())
+        {
+            return false;
+        }
+        self.input = input.clone();
+        true
+    }
+
+    fn input_identity(&self) -> Stack {
+        with_amount(self.input.as_deref()?, 1)
+    }
+
+    pub fn choices(&self, world: World<'_>) -> Vec<Choice> {
+        let Some(input) = self.input_identity() else {
+            return Vec::new();
+        };
+        crafting::require()
+            .ok()
+            .and_then(|craft| craft.stonecutting_results(world, &input, 45))
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|raw| safe_stack(raw) && amount(raw).is_some())
+            .map(|result| Choice {
+                result,
+                id: None,
+                serializer: "minecraft:stonecutting".into(),
+            })
+            .collect()
+    }
+
+    fn select(&mut self, choice: &Choice, choices: &[Choice]) -> Option<()> {
+        let input = self.input_identity()?;
+        let choice = choices
+            .iter()
+            .find(|c| same_stack(&Some(c.result.clone()), &Some(choice.result.clone())))?;
+        self.selected = Some((input, choice.result.clone()));
+        Some(())
+    }
+
+    pub fn preview<'a>(&self, choices: &'a [Choice]) -> Option<&'a Choice> {
+        let (input, result) = self.selected.as_ref()?;
+        if !same_stack(&self.input_identity(), &Some(input.clone())) {
+            return None;
+        }
+        choices
+            .iter()
+            .find(|c| same_stack(&Some(c.result.clone()), &Some(result.clone())))
+    }
+
+    fn take(
+        &self,
+        choices: &[Choice],
+        items: &[Stack],
+        max: impl Fn(&[u8]) -> Option<u32>,
+    ) -> Option<(Self, Vec<Stack>)> {
+        let result = self.preview(choices)?;
+        let mut next = self.clone();
+        let mut items = items.to_vec();
+        debit(&mut next.input, 1)?;
+        insert(&mut items, &result.result, max)?;
+        Some((next, items))
+    }
+}
+
+pub fn execute_stone(
+    world: World<'_>,
+    bag: &mut Bag,
+    index: usize,
+    expected: &Stack,
+    choice: &Choice,
+    take: bool,
+) -> Result<(), &'static str> {
+    let raw = bag
+        .upgrades
+        .get(index)
+        .filter(|raw| same_stack(raw, expected))
+        .and_then(Option::as_deref)
+        .ok_or("Stonecutter upgrade changed. Reopen the backpack.")?;
+    let mut state = Stonecutter::decode(raw).ok_or("Stonecutter upgrade unavailable.")?;
+    let choices = state.choices(world);
+    let mut items = None;
+    if take {
+        if !state.preview(&choices).is_some_and(|current| {
+            same_stack(&Some(current.result.clone()), &Some(choice.result.clone()))
+        }) {
+            return Err("Stonecutting result changed. Reopen the backpack.");
+        }
+        let stacks = stacks::require().map_err(|_| "Native stack service unavailable.")?;
+        let (next, output) = state
+            .take(&choices, &bag.items, |raw| {
+                stacks.info(raw).map(|i| i.max_count)
+            })
+            .ok_or("Stonecutting output does not fit.")?;
+        state = next;
+        items = Some(output);
+    } else {
+        state
+            .select(choice, &choices)
+            .ok_or("Stonecutting recipe changed.")?;
+    }
+    let replacement = state
+        .encode(raw)
+        .ok_or("Stonecutter upgrade could not be saved.")?;
+    bag.upgrades[index] = Some(replacement);
+    if let Some(items) = items {
+        bag.items = items;
+    }
+    Ok(())
+}
+
 pub const SMELTING_PAGE: u8 = 79;
 const SMOKING_PAGE: u8 = 87;
 const BLASTING_PAGE: u8 = 88;
@@ -1004,7 +1171,7 @@ pub fn controls(bag: &Bag) -> impl Iterator<Item = (u8, u64, &'static str, &'sta
             50,
             STONECUT,
             "minecraft:stonecutter",
-            "Choose stonecutting recipe for slot 1",
+            "Open the stonecutter upgrade",
         ),
         (
             Operation::Smith,
@@ -2061,6 +2228,53 @@ mod tests {
         );
         assert_eq!(grid.slots, input);
     }
+    #[test]
+    fn stonecutter_selection_and_input_persist_and_take_is_atomic() {
+        let raw = stack("sophisticatedbackpacks:stonecutter_upgrade", 1);
+        let mut state = Stonecutter::decode(&raw).unwrap();
+        let input = Some(stack("minecraft:stone", 2));
+        assert!(state.replace_input(&None, &input));
+        assert!(!state.replace_input(&None, &None));
+        let choices = vec![
+            Choice {
+                result: stack("minecraft:stone_slab", 2),
+                id: None,
+                serializer: "minecraft:stonecutting".into(),
+            },
+            Choice {
+                result: stack("minecraft:stone_bricks", 1),
+                id: None,
+                serializer: "minecraft:stonecutting".into(),
+            },
+        ];
+        assert!(state.preview(&choices).is_none());
+        state.select(&choices[0], &choices).unwrap();
+        let saved = state.encode(&raw).unwrap();
+        assert_eq!(Stonecutter::decode(&saved), Some(state.clone()));
+        assert_eq!(
+            state.preview(&[choices[1].clone(), choices[0].clone()]),
+            Some(&choices[0])
+        );
+        assert!(state.preview(&choices[1..]).is_none());
+        assert!(
+            state
+                .take(&choices, &[Some(stack("minecraft:dirt", 64))], |_| Some(64))
+                .is_none()
+        );
+        assert_eq!(state.input, input);
+        let (next, items) = state.take(&choices, &[None], |_| Some(64)).unwrap();
+        assert_eq!(amount(next.input.as_deref().unwrap()), Some(1));
+        assert!(same_stack(&items[0], &Some(choices[0].result.clone())));
+        let (mut next, items) = next.take(&choices, &items, |_| Some(64)).unwrap();
+        assert!(next.input.is_none());
+        assert!(next.preview(&choices).is_none());
+        assert_eq!(amount(items[0].as_deref().unwrap()), Some(4));
+        assert!(next.replace_input(&None, &Some(stack("minecraft:granite", 1))));
+        assert!(next.preview(&choices).is_none());
+        assert!(next.replace_input(&next.input.clone(), &input));
+        assert_eq!(next.preview(&choices), Some(&choices[0]));
+    }
+
     #[test]
     fn smelting_uses_separate_slots_and_burns_through_idle_time() {
         let upgrade = stack("sophisticatedbackpacks:smelting_upgrade", 1);

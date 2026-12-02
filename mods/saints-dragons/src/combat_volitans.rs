@@ -83,6 +83,9 @@ struct Saved {
     rider_ready: [i64; 9],
     rider_gore: bool,
     depleted: bool,
+    // The selected breath mode survives stopping the ability and unloading.
+    breath_poison: bool,
+    temp_invuln_ticks: u64,
 }
 impl Default for Saved {
     fn default() -> Self {
@@ -100,6 +103,8 @@ impl Default for Saved {
             rider_ready: [0; 9],
             rider_gore: false,
             depleted: false,
+            breath_poison: false,
+            temp_invuln_ticks: 0,
         }
     }
 }
@@ -116,45 +121,45 @@ fn save(mob: Entity<'_>, state: &Saved) {
 fn now(world: World<'_>) -> i64 {
     world.game_time().unwrap_or(tick_count() as i64)
 }
-fn energy(s: &Saved, time: i64, poison: bool) -> f32 {
-    let regen =
-        crate::dragon_config::extra("volitans", "breath_regen_per_tick", 0.0025).max(0.0) as f32;
-    let (value, tick) = if poison {
-        (s.poison_energy, s.poison_energy_tick)
-    } else {
-        (s.energy, s.energy_tick)
-    };
-    (value + (time - tick).max(0) as f32 * regen).min(1.0)
+fn energy(s: &Saved, _time: i64, _poison: bool) -> f32 {
+    s.energy
 }
 
 fn refresh_breath(s: &mut Saved, time: i64, poison: bool) {
     let value = energy(s, time, poison);
-    if poison {
-        s.poison_energy = value;
-        s.poison_energy_tick = time;
-        s.poison_depleted &= value < 0.20;
-    } else {
-        s.energy = value;
-        s.energy_tick = time;
-        s.depleted &= value < 0.20;
-    }
+    s.energy = value;
+    s.depleted &= value < 0.20;
+    touch_breath(s, time, poison);
 }
 
-fn touch_breath(s: &mut Saved, time: i64, poison: bool) {
-    if poison {
-        s.poison_energy_tick = time;
-    } else {
-        s.energy_tick = time;
-    }
+fn touch_breath(s: &mut Saved, time: i64, _poison: bool) {
+    s.energy_tick = time;
+    // Both Java NBT fields represent one gauge. Keep the old serialized fields
+    // synchronized for compatibility with existing saves and debug consumers.
+    s.poison_energy_tick = time;
+    s.poison_energy = s.energy;
+    s.poison_depleted = s.depleted;
 }
 
-fn breath_available(s: &Saved, time: i64, poison_allowed: bool) -> f32 {
-    let water = energy(s, time, false);
-    if poison_allowed {
-        water.max(energy(s, time, true))
-    } else {
-        water
+fn breath_available(s: &Saved, time: i64, _poison_allowed: bool) -> f32 {
+    energy(s, time, false)
+}
+
+// Java advances these counters only on a loaded dragon's server tick.
+fn advance_saved(s: &mut Saved, breathing: bool, regen: f32) -> bool {
+    let mut changed = false;
+    if s.temp_invuln_ticks > 0 {
+        s.temp_invuln_ticks -= 1;
+        changed = true;
     }
+    if !breathing && s.energy < 1.0 {
+        s.energy = (s.energy + regen.max(0.0)).min(1.0);
+        s.depleted &= s.energy < 0.20;
+        s.poison_energy = s.energy;
+        s.poison_depleted = s.depleted;
+        changed = true;
+    }
+    changed
 }
 
 fn poison_allowed(world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
@@ -191,21 +196,17 @@ fn breath_duration() -> u64 {
             .clamp(1, 1200)
 }
 
-fn drain_breath(s: &mut Saved, drain: f32, poison: bool) -> bool {
-    let (value, depleted) = if poison {
-        (&mut s.poison_energy, &mut s.poison_depleted)
-    } else {
-        (&mut s.energy, &mut s.depleted)
-    };
-    *value = (*value - drain.max(0.0)).clamp(0.0, 1.0);
-    if *value >= 0.20 {
-        *depleted = false;
+fn drain_breath(s: &mut Saved, drain: f32, _poison: bool) -> bool {
+    s.energy = (s.energy - drain.max(0.0)).clamp(0.0, 1.0);
+    if s.energy >= 0.20 {
+        s.depleted = false;
     }
-    if *value <= 0.01 {
-        *depleted = true;
-        return false;
+    if s.energy <= 0.01 {
+        s.depleted = true;
     }
-    !*depleted
+    s.poison_energy = s.energy;
+    s.poison_depleted = s.depleted;
+    !s.depleted
 }
 
 fn breath_drain() -> f32 {
@@ -393,17 +394,7 @@ pub(crate) fn sleep_blocked(mob: Entity<'_>) -> bool {
 }
 
 pub fn exit_invulnerable(mob: Entity<'_>) -> bool {
-    with_runtime(mob, |rt| {
-        rt.rider
-            .action
-            .as_ref()
-            .or(rt.action.as_ref())
-            .is_some_and(|a| {
-                a.kind == Attack::Burrow
-                    && a.exit
-                        .is_some_and(|(start, _)| tick_count().saturating_sub(start) < 52)
-            })
-    })
+    saved(mob).temp_invuln_ticks > 0
 }
 
 /// Volitans.tryReactiveHitEvade: incoming sourced hits have a 35% chance
@@ -1171,10 +1162,12 @@ fn start(
     let poison = kind == Attack::Breath
         && poison_allowed(world, mob, id)
         && energy(&s, time, true) >= 0.25
-        && (energy(&s, time, false) < 0.25 || (!s.poison_last && crate::ai::random(100) < 75));
+        && !s.poison_last
+        && crate::ai::random(100) < 75;
     if kind == Attack::Breath {
         refresh_breath(&mut s, time, poison);
         s.poison_last = poison;
+        s.breath_poison = poison;
     }
     if kind == Attack::Roar {
         rt.opener_used = true;
@@ -1706,7 +1699,7 @@ fn run_action(
                     && !a.breath_extended
                     && aim.is_some()
                     && gap >= 10.0
-                    && (if a.poison { s.poison_energy } else { s.energy }) >= 0.4
+                    && s.energy >= 0.4
                     && target.is_some_and(|(_, (tv, _, _, _))| length_squared(tv.motion) < 0.04)
                     && crate::ai::random(100) < 40
                 {
@@ -1840,6 +1833,9 @@ fn run_action(
                 }
                 if reached || aborted || timed_out {
                     a.exit = Some((tick_count(), (reached || timed_out) && !aborted));
+                    let mut state = saved(mob);
+                    state.temp_invuln_ticks = state.temp_invuln_ticks.max(BURROW_RECOVERY);
+                    save(mob, &state);
                     rt.rider.ascend = false;
                     rt.rider.descend = false;
                     rt.rider.takeoff_block = rt
@@ -2030,8 +2026,12 @@ pub fn rider_input(world: World<'_>, mob: Entity<'_>, player: Entity<'_>, action
                 start_dash(world, mob, &mut rt, view, i);
             }
         }
-        "saintsdragons:ascend" => rt.rider.ascend = !released,
-        "saintsdragons:descend" => rt.rider.descend = !released,
+        "saintsdragons:ascend" => {
+            rt.rider.ascend = !released && tick_count() >= rt.rider.takeoff_block
+        }
+        "saintsdragons:descend" => {
+            rt.rider.descend = !released && tick_count() >= rt.rider.takeoff_block
+        }
         "saintsdragons:accelerate" => {
             rt.rider.accelerate = !released && active != Some(Attack::Burrow)
         }
@@ -2078,7 +2078,7 @@ pub fn rider_input(world: World<'_>, mob: Entity<'_>, player: Entity<'_>, action
             }) {
                 a.released = true;
             } else if !locked {
-                let kind = if medium(world, view) == Medium::Ground {
+                let kind = if medium(world, view) == Medium::Ground && !rt.rider.movement.aerial() {
                     Attack::Burrow
                 } else {
                     Attack::Ultimate
@@ -2095,6 +2095,7 @@ pub fn rider_input(world: World<'_>, mob: Entity<'_>, player: Entity<'_>, action
             {
                 a.poison = !a.poison;
                 let mut s = saved(mob);
+                s.breath_poison = a.poison;
                 refresh_breath(&mut s, now(world), a.poison);
                 save(mob, &s);
                 if let Some(m) = MOBS.get() {
@@ -2210,7 +2211,7 @@ fn start_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, kind: Attack
         start: tick_count(),
         duration,
         medium: m,
-        poison: false,
+        poison: kind == Attack::Breath && s.breath_poison,
         hit: HashSet::new(),
         exit: None,
         burrow_origin: v.position,
@@ -2356,6 +2357,15 @@ fn start_dash(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, v: EntityView
         velocity: dash_direction(if i == 1 { v.body_yaw } else { v.yaw }, i).map(|x| x * speed),
     });
     rt.rider.dash_ready = tick + DASH_COOLDOWN;
+    block_orb_takeoff(
+        &mut rt.rider,
+        tick,
+        match i {
+            0 => FORWARD_DASH_TICKS,
+            1 => BACK_DASH_TICKS + DASH_RECOVERY_TICKS,
+            _ => SIDE_DODGE_TICKS + DASH_RECOVERY_TICKS,
+        },
+    );
     sound(world, mob, if i < 2 { DASH_CLIPS[i] } else { "dodge" }, 1.6);
 }
 fn dash_vertical_motion(direction: usize, vertical: f64) -> f64 {
@@ -2367,9 +2377,14 @@ fn dash_vertical_motion(direction: usize, vertical: f64) -> f64 {
         }
 }
 
-fn update_dash(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, v: EntityView) -> bool {
+fn update_dash(
+    world: World<'_>,
+    mob: Entity<'_>,
+    rt: &mut Runtime,
+    v: EntityView,
+    rider_yaw: Option<f32>,
+) -> bool {
     let tick = tick_count();
-    let ground = medium(world, v) == Medium::Ground;
     let Some(dash) = rt.rider.dash.as_mut() else {
         return false;
     };
@@ -2379,17 +2394,25 @@ fn update_dash(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, v: EntityVie
         1 => BACK_DASH_TICKS + DASH_RECOVERY_TICKS,
         _ => SIDE_DODGE_TICKS + DASH_RECOVERY_TICKS,
     };
-    if age >= duration || !ground {
+    if age >= duration {
         rt.rider.dash = None;
         return false;
     }
-    if dash.direction == 0 && age == 14 {
+    if let Some(yaw) = rider_yaw {
+        let speed = dash.velocity[0].hypot(dash.velocity[2]);
+        dash.velocity = dash_direction(yaw, dash.direction).map(|x| x * speed);
+    }
+    if dash.direction == 0 && age == 14 && rider_yaw.is_some() {
         let width = mob.body().map_or(2.0, |b| b.max[0] - b.min[0]);
-        let center = add(
-            v.position,
-            look_dir(v.body_yaw, 0.0).map(|x| x * width * 0.75),
-        );
-        for_near(world, mob, center, 8.0, false, |t| hit(world, mob, t, 16.0));
+        let center = mob.body().map_or(v.position, |b| {
+            std::array::from_fn(|i| (b.min[i] + b.max[i]) * 0.5)
+        });
+        let center = add(center, look_dir(v.yaw, v.pitch).map(|x| x * width * 0.75));
+        for_near(world, mob, center, 8.0, false, |t| {
+            if t.is_attackable() == Some(true) {
+                hit(world, mob, t, 16.0);
+            }
+        });
     } else if dash.direction == 1 && age == BACK_DASH_TICKS {
         let forward = look_dir(v.yaw, 0.0);
         let right = [-forward[2], 0.0, forward[0]];
@@ -2414,13 +2437,19 @@ fn update_dash(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, v: EntityVie
             });
         }
     }
+    let recovery = (dash.direction == 1 && age >= BACK_DASH_TICKS)
+        || (dash.direction >= 2 && age >= SIDE_DODGE_TICKS);
     motion(
         mob,
-        [
-            dash.velocity[0],
-            dash_vertical_motion(dash.direction, v.motion[1]),
-            dash.velocity[2],
-        ],
+        if recovery {
+            recovery_motion(dash.direction, dash.velocity, v.motion[1], v.on_ground)
+        } else {
+            [
+                dash.velocity[0],
+                dash_vertical_motion(dash.direction, v.motion[1]),
+                dash.velocity[2],
+            ]
+        },
     );
     let drag = match dash.direction {
         0 => DASH_HORIZONTAL_DRAG,
@@ -2430,6 +2459,27 @@ fn update_dash(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, v: EntityVie
     };
     dash.velocity = dash.velocity.map(|x| x * drag);
     true
+}
+
+fn recovery_motion(
+    direction: usize,
+    velocity: [f64; 3],
+    vertical: f64,
+    grounded: bool,
+) -> [f64; 3] {
+    let drag = if grounded {
+        1.0
+    } else if direction == 1 {
+        0.90
+    } else {
+        0.88
+    };
+    let y = if grounded {
+        vertical.max(0.0)
+    } else {
+        ((vertical - 0.22) * 0.98).min(-0.45)
+    };
+    [velocity[0] * drag, y, velocity[2] * drag]
 }
 
 /// DragonMeleeGeometry.bodyForwardAttack and sweep.
@@ -2596,6 +2646,10 @@ pub fn ride(
 ) {
     let mut rt = with_runtime(mob, std::mem::take);
     reset_rider(&mut rt, player.id());
+    if tick_count() < rt.rider.takeoff_block {
+        rt.rider.ascend = false;
+        rt.rider.descend = false;
+    }
     if rt
         .rider
         .primary
@@ -2629,9 +2683,21 @@ pub fn ride(
         .action
         .as_ref()
         .is_some_and(|a| a.kind == Attack::Ultimate);
-    if update_dash(world, mob, &mut rt, v) {
+    if update_dash(world, mob, &mut rt, v, Some(look.yaw)) {
         // Dash owns motion until its recovery completes.
     } else if locked {
+        rt.rider.accelerate = false;
+        if !rt.rider.movement.aerial() {
+            rt.rider.ascend = false;
+            rt.rider.descend = false;
+        }
+        mob.change(&EntityChange {
+            mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
+            yaw: look.yaw,
+            body_yaw: look.yaw,
+            head_yaw: look.yaw,
+            ..Default::default()
+        });
         if !ultimate {
             motion(mob, [0.0, v.motion[1].min(0.0), 0.0]);
         }
@@ -2680,6 +2746,9 @@ pub fn ride(
     }
     mob.reset_fall_distance();
     player.reset_fall_distance();
+    if let Some(mobs) = MOBS.get() {
+        mobs.set_no_gravity(mob, rt.rider.movement.aerial() || ultimate);
+    }
     if let Some(ai) = MOB_AI.get() {
         ai.set_target(world, mob, None);
     }
@@ -3125,6 +3194,20 @@ fn step_shot(
     true
 }
 pub fn ambient(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
+    let mut state = saved(mob);
+    let breathing = with_runtime(mob, |rt| {
+        rt.rider
+            .action
+            .as_ref()
+            .or(rt.action.as_ref())
+            .is_some_and(|a| {
+                a.kind == Attack::Breath && tick_count().saturating_sub(a.start) >= BREATH_STARTUP
+            })
+    });
+    let regen = crate::dragon_config::extra("volitans", "breath_regen_per_tick", 0.0025) as f32;
+    if advance_saved(&mut state, breathing, regen) {
+        save(mob, &state);
+    }
     let mut neutralized = Neutralized::load(mob);
     if neutralized.advance() {
         neutralized.save(mob);
@@ -3145,7 +3228,7 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
         && let Some(view) = mob.view()
     {
         let mut rt = with_runtime(mob, std::mem::take);
-        update_dash(world, mob, &mut rt, view);
+        update_dash(world, mob, &mut rt, view, None);
         with_runtime(mob, |s| *s = rt);
     }
     let (mut shots, mut hits, clip) = with_runtime(mob, |rt| {
@@ -3414,15 +3497,16 @@ mod tests {
         assert!(drain_breath(&mut state, 0.005, false));
         assert!(!drain_breath(&mut state, 0.006, false));
         assert!(state.depleted);
-        assert!(!state.poison_depleted);
-        assert_eq!(state.poison_energy, 1.0);
-        assert!(drain_breath(&mut state, 0.25, true));
-        assert_eq!(state.poison_energy, 0.75);
-        assert_eq!(breath_available(&state, 0, true), 0.75);
+        assert!(state.poison_depleted);
+        assert_eq!(state.poison_energy, state.energy);
+        assert!(!drain_breath(&mut state, 0.25, true));
+        assert_eq!(breath_available(&state, 0, true), 0.0);
         assert!(breath_available(&state, 0, false) <= 0.01);
         touch_breath(&mut state, 100, true);
-        refresh_breath(&mut state, 120, true);
-        assert!((state.poison_energy - 0.80).abs() < 1e-6);
+        for _ in 0..20 {
+            advance_saved(&mut state, false, 0.0025);
+        }
+        assert!((state.poison_energy - 0.05).abs() < 1e-6);
         assert!(state.depleted);
         state.energy = 0.2;
         assert!(drain_breath(&mut state, -1.0, false));
@@ -3507,13 +3591,40 @@ mod tests {
         let state = Saved {
             energy: 0.5,
             energy_tick: 100,
+            breath_poison: true,
+            temp_invuln_ticks: 52,
             ..Saved::default()
         };
-        let decoded: Saved = fastnbt::from_bytes(&fastnbt::to_bytes(&state).unwrap()).unwrap();
+        let mut decoded: Saved = fastnbt::from_bytes(&fastnbt::to_bytes(&state).unwrap()).unwrap();
         assert_eq!(decoded.ready, [0; 7]);
-        assert_eq!(energy(&decoded, 200, false), 0.75);
-        assert_eq!(energy(&decoded, 500, false), 1.0);
-        assert_eq!(energy(&decoded, 200, true), 1.0);
+        assert!(decoded.breath_poison);
+        assert_eq!(energy(&decoded, 500, false), 0.5);
+        assert_eq!(energy(&decoded, 500, true), 0.5);
+        assert_eq!(decoded.temp_invuln_ticks, 52);
+        assert!(advance_saved(&mut decoded, true, 0.0025));
+        assert_eq!(decoded.energy, 0.5);
+        assert_eq!(decoded.temp_invuln_ticks, 51);
+        for _ in 0..51 {
+            assert!(advance_saved(&mut decoded, false, 0.0025));
+        }
+        assert_eq!(decoded.temp_invuln_ticks, 0);
+        assert!((decoded.energy - 0.6275).abs() < 1e-5);
+    }
+
+    #[test]
+    fn dash_recovery_keeps_moving_off_ledges() {
+        assert_eq!(
+            recovery_motion(1, [2.0, 0.0, 1.0], 0.0, false),
+            [1.8, -0.45, 0.9]
+        );
+        assert_eq!(
+            recovery_motion(2, [2.0, 0.0, 1.0], 0.0, false),
+            [1.76, -0.45, 0.88]
+        );
+        assert_eq!(
+            recovery_motion(1, [2.0, 0.0, 1.0], -0.5, true),
+            [2.0, 0.0, 1.0]
+        );
     }
 
     #[test]
