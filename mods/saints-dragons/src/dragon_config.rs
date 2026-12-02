@@ -216,6 +216,14 @@ struct AppliedProfile {
     values: Vec<f64>,
 }
 
+fn configured_health(hp: f32, old_max: f32, new_max: f32, fill: bool) -> f32 {
+    if fill && hp >= old_max {
+        new_max
+    } else {
+        hp.min(new_max)
+    }
+}
+
 pub fn apply(mob: Entity<'_>, species: &str, defaults: &[(&str, f64)]) {
     let swarm = matches!(species, "latcher" | "winged" | "whettled");
     if crate::eggs::is_juvenile(mob) || (!SPECIES.contains(&species) && !swarm) {
@@ -276,11 +284,9 @@ pub fn apply(mob: Entity<'_>, species: &str, defaults: &[(&str, f64)]) {
         {
             health.set(
                 mob,
-                if hp >= max {
-                    value as f32
-                } else {
-                    hp.min(value as f32)
-                },
+                // A swarm fills health on initial spawn only. Reapplying a
+                // profile to a loaded mob merely clamps to the new maximum.
+                configured_health(hp, max, value as f32, !swarm || previous.is_none()),
             );
         }
     }
@@ -295,6 +301,18 @@ pub fn apply(mob: Entity<'_>, species: &str, defaults: &[(&str, f64)]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn swarm_attribute_reload_clamps_without_healing() {
+        for (hp, old, new, initial, expected) in [
+            (12.0, 12.0, 18.0, true, 18.0),
+            (12.0, 12.0, 18.0, false, 12.0),
+            (10.0, 12.0, 8.0, false, 8.0),
+            (5.0, 12.0, 18.0, false, 5.0),
+        ] {
+            assert!((configured_health(hp, old, new, initial) - expected).abs() < 1e-6);
+        }
+    }
+
     #[test]
     fn local_override_keeps_unrelated_datapack_ability_fields() {
         let mut base =

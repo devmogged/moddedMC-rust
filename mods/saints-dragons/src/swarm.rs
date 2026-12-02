@@ -204,6 +204,24 @@ pub fn forget(id: i32) {
     release(id);
 }
 
+/// The death callback clears the controller and freezes the dying swarm member.
+pub fn death(mob: Entity<'_>) {
+    if Member::of(mob).is_some() {
+        mob.change(&death_motion(mob.id()));
+    } else {
+        forget(mob.id());
+    }
+}
+
+fn death_motion(id: i32) -> EntityChange {
+    forget(id);
+    EntityChange {
+        mask: SET_MOTION,
+        motion: [0.0; 3],
+        ..EntityChange::default()
+    }
+}
+
 fn forget_course(id: i32) {
     crate::flight_route::forget(id);
     if let Some(courses) = COURSES
@@ -233,10 +251,7 @@ pub fn hover(world: World<'_>, mob: Entity<'_>, view: EntityView) {
                 })
             });
             if !allowed {
-                ai.set_target(world, mob, None);
-                with_fight(mob.id(), |f| f.attack_window = false);
-                release(mob.id());
-                set_waypoint(mob, view.position, 0.0, true);
+                clear_target(world, mob, view.position);
             }
         }
         if ai.target(mob).is_none()
@@ -451,6 +466,22 @@ fn target_seen(flags: Option<u32>, fallback: impl FnOnce() -> bool) -> bool {
     flags.map_or_else(fallback, |flags| flags & target_flag::LINE_OF_SIGHT != 0)
 }
 
+fn clear_target(world: World<'_>, mob: Entity<'_>, position: [f64; 3]) {
+    if let Some(ai) = MOB_AI.get() {
+        ai.set_target(world, mob, None);
+    }
+    clear_attack_window(mob.id());
+    set_waypoint(mob, position, 0.0, true);
+}
+
+fn clear_attack_window(id: i32) {
+    with_fight(id, |f| {
+        f.attack_window = false;
+        f.unseen_since = None;
+    });
+    release(id);
+}
+
 // Vanilla Mob.serverAiStep evaluates ordinary goals every other entity tick.
 // The host invokes mod goals every tick, so retain the Java goal clock here
 // while keeping reservation leases and animation timestamps on world time.
@@ -530,8 +561,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
     }
     if current.is_none() && ai.target(mob).is_some() {
-        ai.set_target(world, mob, None);
-        with_fight(mob.id(), |f| f.unseen_since = None);
+        clear_target(world, mob, origin);
     }
     if !scan || current.is_some_and(|(_, v)| v.view.kind & ENTITY_PLAYER != 0) {
         return false;
@@ -1823,6 +1853,37 @@ fn destination(world: World<'_>, mob: Entity<'_>, from: [f64; 3], yaw: f32) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dying_swarm_stops_motion_and_releases_attack() {
+        let id = -305;
+        let target = -306;
+        assert!(claim(id, target, 0));
+        with_executor(id, |executor| executor.velocity = [1.0, 0.5, 0.0]);
+        let change = death_motion(id);
+        assert_eq!(change.mask, SET_MOTION);
+        assert!(length_squared(change.motion) < 1e-9);
+        assert!(claim(-307, target, 1));
+        assert!(length_squared(with_executor(id, |executor| executor.velocity)) < 1e-9);
+        forget(id);
+        release(-307);
+    }
+
+    #[test]
+    fn clearing_invalid_target_closes_attack_window_and_frees_reservation() {
+        let id = -308;
+        let target = -309;
+        assert!(claim(id, target, 0));
+        with_fight(id, |f| {
+            f.attack_window = true;
+            f.unseen_since = Some(1);
+        });
+        clear_attack_window(id);
+        assert!(with_fight(id, |f| !f.attack_window && f.unseen_since.is_none()));
+        assert!(claim(-310, target, 2));
+        forget(id);
+        release(-310);
+    }
 
     #[test]
     fn released_idle_goal_priorities_and_range() {

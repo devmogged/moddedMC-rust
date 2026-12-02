@@ -587,7 +587,9 @@ pub fn combat_center(mob: Entity<'_>) -> Option<[f64; 3]> {
 }
 
 pub fn clean_up(world: World<'_>, mob: Entity<'_>) -> bool {
-    if !(tick_count() + mob.id() as u64).is_multiple_of(20) {
+    // AbstractDraconianSwarmEntity.tickNucleusLeash checks on every server tick.
+    // Death already removes the UUID from the active list; leave its animation alone.
+    if mob.flags() & ENTITY_ALIVE == 0 {
         return false;
     }
     let Some(link) = mob
@@ -607,10 +609,12 @@ pub fn clean_up(world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     }
     let active = states().is_some_and(|(a, b)| [a, b].contains(&state[0]))
-        && load(world, pos)
-            .members
-            .contains(&uuid.map(|byte| byte as i8));
+        && active_member(&load(world, pos), uuid.map(|byte| byte as i8));
     !active && mob.discard()
+}
+
+fn active_member(encounter: &Encounter, uuid: [i8; 16]) -> bool {
+    encounter.wave > 0 && !encounter.complete && encounter.members.contains(&uuid)
 }
 
 pub fn defeated(world: World<'_>, mob: Entity<'_>) {
@@ -773,6 +777,23 @@ pub fn use_on_block(click: &UseOnBlock<'_>) -> Option<UseResult> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn leash_rejects_members_of_inactive_or_replaced_encounters() {
+        let member = [7; 16];
+        let mut encounter = Encounter {
+            wave: 1,
+            members: vec![member],
+            ..Encounter::default()
+        };
+        assert!(active_member(&encounter, member));
+        assert!(!active_member(&encounter, [8; 16]));
+        encounter.complete = true;
+        assert!(!active_member(&encounter, member));
+        encounter.complete = false;
+        encounter.wave = 0;
+        assert!(!active_member(&encounter, member));
+    }
 
     #[test]
     fn summon_sounds_merge_only_same_event_within_forty_blocks_and_ten_ticks() {
