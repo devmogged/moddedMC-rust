@@ -137,6 +137,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         crate::combat_stegonaut::TARGET => crate::combat_stegonaut::targeting(phase, world, mob),
         crate::combat_stegonaut::FIGHT => crate::combat_stegonaut::fight(phase, world, mob),
         crate::combat_stegonaut::AURA => crate::combat_stegonaut::aura(phase, world, mob),
+        crate::combat_stegonaut::PACK => crate::combat_stegonaut::pack_follow(phase, world, mob),
         crate::combat_varasuchus::TARGET => crate::combat_varasuchus::targeting(phase, world, mob),
         crate::combat_varasuchus::COMBAT => crate::combat_varasuchus::combat(phase, world, mob),
         crate::combat_nulljaw::TARGETING => crate::combat_nulljaw::targeting(phase, world, mob),
