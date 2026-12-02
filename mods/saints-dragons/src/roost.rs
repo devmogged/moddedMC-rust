@@ -343,7 +343,7 @@ fn sleep_sit_durations(
     down: u64,
     up: u64,
 ) -> (u64, u64) {
-    if name == "varasuchus" {
+    if matches!(name, "varasuchus" | "cindervane") {
         (
             if ordered && fully_seated { 0 } else { down },
             if ordered { 0 } else { up },
@@ -481,7 +481,11 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             name,
             wet,
             ordered,
-            name == "varasuchus" && crate::combat_varasuchus::seated(mob),
+            match name {
+                "varasuchus" => crate::combat_varasuchus::seated(mob),
+                "cindervane" => crate::combat::sit_clip(mob) == Some("sit"),
+                _ => false,
+            },
             sit_down,
             sit_up,
         );
@@ -532,7 +536,7 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             }
             all.remove(&mob.id());
             pressure.command_snapshot = None;
-            pressure.delay = if name == "volitans" {
+            pressure.delay = if matches!(name, "volitans" | "cindervane") {
                 20
             } else {
                 40 + crate::ai::random(21) as i64
@@ -1119,6 +1123,13 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cindervane_waits_for_seating_and_keeps_the_sit_order_on_wake() {
+        assert_eq!(sleep_sit_durations("cindervane", false, true, false, 33, 17), (33, 0));
+        assert_eq!(sleep_sit_durations("cindervane", false, true, true, 33, 17), (0, 0));
+        assert_eq!(sleep_sit_durations("cindervane", false, false, false, 33, 17), (33, 17));
+    }
 
     #[test]
     fn volitans_uses_underwater_rest_animations_only_in_water() {
