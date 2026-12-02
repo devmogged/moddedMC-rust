@@ -6,6 +6,10 @@ use moddedmc_api::{
 };
 
 const ID: &str = "abi_permission:ledger";
+// A named integer in a root NBT compound, distinct from default entity data.
+const MARKER: &[u8] = &[
+    10, 0, 0, 3, 0, 6, b'm', b'a', b'r', b'k', b'e', b'r', 0, 0, 0, 42, 0,
+];
 
 fn permission(event: &PlayerBlockPermission<'_>) -> bool {
     let api = content::require().unwrap();
@@ -26,7 +30,12 @@ fn permission(event: &PlayerBlockPermission<'_>) -> bool {
         && if placing {
             api.state("minecraft:air") == Some(states[0]) && !block_entity
         } else {
-            api.state(ID) == Some(states[0]) && block_entity
+            api.state(ID) == Some(states[0])
+                && block_entity
+                && event.world.entity(event.position).is_some_and(|nbt| {
+                    let tag = &MARKER[3..MARKER.len() - 1];
+                    nbt.windows(tag.len()).any(|window| window == tag)
+                })
         };
     let allow = valid && player.name() == "tester";
     moddedmc_api::info(&format!(
@@ -76,7 +85,11 @@ impl Mod for Fixture {
         )?;
         let interaction = interaction::require().unwrap();
         interaction.on_player_block_permission(reg, permission)?;
-        interaction.on_player_placed(reg, |_, _, _, _| moddedmc_api::info("permission placed"))?;
+        interaction.on_player_placed(reg, |world, _, position, _| {
+            if world.set_entity(position, MARKER) {
+                moddedmc_api::info("permission placed");
+            }
+        })?;
         interaction
             .on_player_will_destroy(reg, |_| moddedmc_api::info("permission will destroy"))?;
         interaction.on_player_destroyed(reg, |_| moddedmc_api::info("permission destroyed"))

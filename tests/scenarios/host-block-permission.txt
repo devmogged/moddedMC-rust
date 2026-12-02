@@ -25,6 +25,7 @@ wait 1
 botselect witness
 bot place 3101 299 3100 up
 await 5 block permission player=witness action=Place creative=false valid=true allow=false
+wait 0.5
 reject permission placed
 await-cmd 5 ^Test passed$ && execute if block 3101 300 3100 minecraft:air
 bot expect block 3101 300 3100 minecraft:air
@@ -48,10 +49,11 @@ bot dig start 3101 300 3100 south
 wait 2
 bot dig finish
 await 5 block permission player=witness action=Destroy creative=false valid=true allow=false
+wait 0.5
 reject permission will destroy|permission destroyed
 await-cmd 5 ^Test passed$ && execute if block 3101 300 3100 abi_permission:ledger
 await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=3101,y=300,z=3100,distance=..4]
-bot expect block 3101 300 3100 minecraft:dirt
+bot expect block 3101 300 3100 minecraft:note_block
 await 5 \[bot\] expect block ok 3101 300 3100
 
 cmd item replace entity tester hotbar.0 with minecraft:diamond_shovel
@@ -77,6 +79,7 @@ wait 1
 botselect witness
 bot place 3101 299 3100 up
 await 5 block permission player=witness action=Place creative=true valid=true allow=false
+wait 0.5
 reject permission placed
 await-cmd 5 ^Test passed$ && execute if block 3101 300 3100 minecraft:air
 bot expect block 3101 300 3100 minecraft:air
@@ -92,9 +95,10 @@ await-cmd 5 Found 2 matching item && clear tester abi_permission:ledger 0
 botselect witness
 bot break 3101 300 3100
 await 5 block permission player=witness action=Destroy creative=true valid=true allow=false
+wait 0.5
 reject permission will destroy|permission destroyed
 await-cmd 5 ^Test passed$ && execute if block 3101 300 3100 abi_permission:ledger
-bot expect block 3101 300 3100 minecraft:dirt
+bot expect block 3101 300 3100 minecraft:note_block
 await 5 \[bot\] expect block ok 3101 300 3100
 
 # The denied block and its entity must survive restart, then the owner can break it.
