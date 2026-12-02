@@ -79,6 +79,11 @@ unsafe extern "C" fn exchange(
                 tanks.store(&mut data);
             }
             moved
+        } else if let EndpointKind::CeiBlaze(heat) = kind {
+            if attached != owner {
+                return 0;
+            }
+            super::cei_blaze::exchange(&mut data, heat, &request, drain)
         } else {
             if attached != owner {
                 return 0;
