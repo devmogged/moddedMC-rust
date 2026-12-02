@@ -75,6 +75,96 @@ struct Course {
 }
 
 static COURSES: Mutex<Option<HashMap<i32, Course>>> = Mutex::new(None);
+static EXECUTORS: Mutex<Option<HashMap<i32, FlightExecutor>>> = Mutex::new(None);
+
+#[derive(Clone, Copy, Default)]
+struct FlightExecutor {
+    velocity: [f64; 3],
+    direction: [f64; 3],
+}
+
+impl FlightExecutor {
+    fn steer(
+        &mut self,
+        actual_motion: [f64; 3],
+        delta: [f64; 3],
+        speed: f64,
+        final_distance: Option<f64>,
+        arrival: f64,
+    ) {
+        let baseline = if length_squared(self.velocity) > 1.0e-4 {
+            self.velocity
+        } else {
+            actual_motion
+        };
+        self.velocity = waypoint_motion(baseline, delta, speed, final_distance, arrival);
+    }
+
+    fn idle(&mut self) {
+        self.velocity = idle_motion(self.velocity);
+    }
+
+    fn rotation(&mut self, yaw: f32, pitch: f32) -> (f32, f32) {
+        if length_squared(self.velocity) < 1.0e-4 {
+            return (yaw, pitch);
+        }
+        let [x, y, z] = self.velocity;
+        let horizontal = [x, 0.0, z];
+        let yaw = if length_squared(horizontal) > 1.0e-4 {
+            let horizontal = unit(horizontal);
+            self.direction = if length_squared(self.direction) < 1.0e-4 {
+                horizontal
+            } else {
+                dive_unit(add(
+                    self.direction.map(|value| value * 0.84),
+                    horizontal.map(|value| value * 0.16),
+                ))
+            };
+            let target = -self.direction[0].atan2(self.direction[2]).to_degrees() as f32;
+            turn_toward(yaw, target, 7.0)
+        } else {
+            yaw
+        };
+        let target_pitch = -y.atan2(x.hypot(z)).to_degrees() as f32;
+        (yaw, turn_toward(pitch, target_pitch, 4.0))
+    }
+}
+
+fn turn_toward(current: f32, target: f32, limit: f32) -> f32 {
+    let delta = (target - current + 180.0).rem_euclid(360.0) - 180.0;
+    current + delta.clamp(-limit, limit)
+}
+
+fn with_executor<T>(id: i32, f: impl FnOnce(&mut FlightExecutor) -> T) -> T {
+    f(EXECUTORS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get_or_insert_default()
+        .entry(id)
+        .or_default())
+}
+
+fn forget_executor(id: i32) {
+    if let Some(executors) = EXECUTORS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_mut()
+    {
+        executors.remove(&id);
+    }
+}
+
+fn idle_executor(mob: Entity<'_>) {
+    let motion = with_executor(mob.id(), |executor| {
+        executor.idle();
+        executor.velocity
+    });
+    mob.change(&EntityChange {
+        mask: SET_MOTION,
+        motion,
+        ..EntityChange::default()
+    });
+}
 
 pub fn damage(name: &str) -> Option<f64> {
     MEMBERS
@@ -84,6 +174,7 @@ pub fn damage(name: &str) -> Option<f64> {
 
 pub fn forget(id: i32) {
     forget_course(id);
+    forget_executor(id);
     let mut all = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(fights) = all.as_mut() {
         fights.remove(&id);
@@ -103,7 +194,7 @@ fn forget_course(id: i32) {
     }
 }
 
-pub fn hover(mob: Entity<'_>, motion: [f64; 3]) {
+pub fn hover(mob: Entity<'_>, _motion: [f64; 3]) {
     if let Some(mobs) = MOBS.get() {
         mobs.set_no_gravity(mob, true);
     }
@@ -112,17 +203,8 @@ pub fn hover(mob: Entity<'_>, motion: [f64; 3]) {
         .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
         .is_some_and(|courses| courses.contains_key(&mob.id()));
-    if !active && MOB_AI.get().and_then(|ai| ai.target(mob)).is_none() && motion != [0.0; 3] {
-        let motion = if length_squared(motion) < 0.0001 {
-            [0.0; 3]
-        } else {
-            motion.map(|speed| speed * 0.86)
-        };
-        mob.change(&EntityChange {
-            mask: SET_MOTION,
-            motion,
-            ..EntityChange::default()
-        });
+    if !active && MOB_AI.get().and_then(|ai| ai.target(mob)).is_none() {
+        idle_executor(mob);
     }
 }
 
@@ -705,6 +787,8 @@ fn move_waypoint(
     final_at: [f64; 3],
     speed: f64,
 ) {
+    let mut executor = with_executor(mob.id(), |state| *state);
+    let mut moving = false;
     let mut motion = [0.0; 3];
     if speed > 0.0
         && let Some(body) = mob.body()
@@ -714,30 +798,49 @@ fn move_waypoint(
         let delta = local_lookahead(offset(waypoint, view.position));
         let clear =
             |step| crate::flight_route::swarm_motion_clear(world, mob, body, view.position, step);
-        motion = idle_motion(view.motion);
-        if final_distance > arrival && length_squared(delta) >= 0.01 {
+        if final_distance <= arrival {
+            return;
+        }
+        if length_squared(delta) >= 0.01 {
             if clear(delta) {
-                motion = waypoint_motion(
+                executor.steer(
                     view.motion,
                     delta,
                     speed,
                     (waypoint == final_at).then_some(final_distance),
                     arrival,
                 );
+                moving = true;
             } else {
                 crate::flight_route::blocked(mob.id());
+                executor.idle();
             }
+        } else {
+            executor.idle();
         }
+        motion = executor.velocity;
         if !clear(motion) {
             crate::flight_route::blocked(mob.id());
             motion = [0.0; 3];
         }
+    } else {
+        executor = FlightExecutor::default();
     }
+    let (yaw, pitch) = if moving {
+        executor.rotation(view.yaw, view.pitch)
+    } else {
+        (view.yaw, view.pitch)
+    };
+    with_executor(mob.id(), |state| *state = executor);
     mob.change(&EntityChange {
-        mask: SET_MOTION,
+        mask: SET_MOTION | SET_YAW,
         motion,
+        yaw,
         ..EntityChange::default()
     });
+    if moving {
+        mob.set_pitch(pitch);
+    }
 }
 
 fn attack_bounds(body: EntityBody, radius: f64) -> ([f64; 3], [f64; 3]) {
@@ -935,6 +1038,12 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         .and_then(|id| victim(world, mob, id).map(|v| (id, v)));
     if phase == goal_phase::STOP {
         crate::flight_route::forget(mob.id());
+        forget_executor(mob.id());
+        mob.change(&EntityChange {
+            mask: SET_MOTION,
+            motion: [0.0; 3],
+            ..EntityChange::default()
+        });
         with_fight(mob.id(), |f| {
             f.target = None;
             stop_action(f, tick_count());
@@ -954,6 +1063,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let mut f = with_fight(mob.id(), std::mem::take);
     if f.target != Some(id) {
         crate::flight_route::forget(mob.id());
+        forget_executor(mob.id());
         release(mob.id());
         f.target = Some(id);
         stop_action(&mut f, now);
@@ -1106,8 +1216,8 @@ fn tick_fight(
                     // Commit on the last warning tick; hit detection begins
                     // on the following tick.
                     let charge = Charge::commit(center, target.center, view);
-                    mob.change(&charge.facing());
                     move_direct(world, mob, view, charge.destination, 1.5);
+                    mob.change(&charge.facing());
                     f.action = Some(Action::Charge(start, Some(charge)));
                 }
                 return;
@@ -1127,6 +1237,7 @@ fn tick_fight(
                 return;
             }
             move_direct(world, mob, view, charge.destination, 1.5);
+            mob.change(&charge.facing());
             let hits = nearby(world, mob, body, 0.85);
             let hit = hits
                 .iter()
@@ -1310,11 +1421,7 @@ fn tick_fight(
                 move_toward(world, mob, view, at, member.speed());
             } else {
                 crate::flight_route::forget(mob.id());
-                mob.change(&EntityChange {
-                    mask: SET_MOTION,
-                    motion: idle_motion(view.motion),
-                    ..EntityChange::default()
-                });
+                idle_executor(mob);
             }
         } else {
             // DraconianSwarmCombatMovementGoal switches from a routed orbit to
@@ -1326,7 +1433,27 @@ fn tick_fight(
 
 pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase == goal_phase::STOP {
+        let course = COURSES
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .and_then(|courses| courses.get(&mob.id()))
+            .copied();
+        let unfinished = course.is_some_and(|course| {
+            mob.view().is_some_and(|view| {
+                let width = mob.body().map_or(1.5, |body| body.max[0] - body.min[0]);
+                !waypoint_idle(view.position, Some(course.at), width)
+            })
+        });
         forget_course(mob.id());
+        if unfinished {
+            forget_executor(mob.id());
+            mob.change(&EntityChange {
+                mask: SET_MOTION,
+                motion: [0.0; 3],
+                ..EntityChange::default()
+            });
+        }
         return false;
     }
     let (Some(view), Some(ai), Some(member)) = (mob.view(), MOB_AI.get(), Member::of(mob)) else {
@@ -1385,16 +1512,6 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase != goal_phase::TICK || distance <= arrival {
         return false;
     }
-    let waypoint = crate::flight_route::waypoint(world, mob, view.position, course.at, true);
-    let delta = offset(waypoint, view.position);
-    if length_squared(delta) < 0.01 {
-        mob.change(&EntityChange {
-            mask: SET_MOTION,
-            motion: [0.0; 3],
-            ..EntityChange::default()
-        });
-        return false;
-    }
     let speed = if course.returning {
         member.speed() * 1.1
     } else {
@@ -1404,35 +1521,7 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             Member::Whettled => 0.38,
         }
     };
-    let motion = waypoint_motion(
-        view.motion,
-        delta,
-        speed,
-        (waypoint == course.at).then_some(distance),
-        arrival,
-    );
-    if !mob.body().is_some_and(|body| {
-        crate::flight_route::swarm_motion_clear(world, mob, body, view.position, motion)
-    }) {
-        crate::flight_route::blocked(mob.id());
-        mob.change(&EntityChange {
-            mask: SET_MOTION,
-            motion: [0.0; 3],
-            ..EntityChange::default()
-        });
-        return false;
-    }
-    let heading = -motion[0].atan2(motion[2]).to_degrees() as f32;
-    let turn = (heading - view.yaw + 180.0).rem_euclid(360.0) - 180.0;
-    let yaw = view.yaw + turn.clamp(-7.0, 7.0);
-    mob.change(&EntityChange {
-        mask: SET_MOTION | SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
-        motion,
-        yaw,
-        body_yaw: yaw,
-        head_yaw: yaw,
-        ..EntityChange::default()
-    });
+    move_toward(world, mob, view, course.at, speed);
     true
 }
 
@@ -1492,6 +1581,21 @@ mod tests {
         assert_eq!(local_lookahead([0.0, 0.0, 8.0]), [0.0, 0.0, 4.0]);
         assert_eq!(idle_motion([0.005, 0.0, 0.0]), [0.0; 3]);
         assert_eq!(idle_motion([1.0, 0.0, -1.0]), [0.86, 0.0, -0.86]);
+    }
+
+    #[test]
+    fn flight_executor_retains_its_smoothed_velocity_and_limits_rotation() {
+        let mut executor = FlightExecutor::default();
+        executor.steer([0.0; 3], [1.0, 1.0, 0.0], 1.0, None, 1.0);
+        let first = executor.velocity;
+        executor.steer([0.0; 3], [1.0, 1.0, 0.0], 1.0, None, 1.0);
+        assert!(executor.velocity[0] > first[0]);
+        assert!(executor.velocity[1] > first[1]);
+        assert_eq!(executor.rotation(0.0, 0.0), (-7.0, -4.0));
+        let last = executor.velocity;
+        executor.idle();
+        assert_eq!(executor.velocity, last.map(|value| value * 0.86));
+        assert_eq!(turn_toward(179.0, -179.0, 7.0), 181.0);
     }
 
     #[test]
