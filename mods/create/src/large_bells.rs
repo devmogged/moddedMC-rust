@@ -546,6 +546,9 @@ pub(crate) fn use_block(context: &UseBlock<'_>, s: Bell, active: &mut Active) ->
         return BlockUseResult::Pass;
     }
     if ring(context.world, context.position, s, context.face, active) {
+        if let (Some(mobs), Some(player)) = (MOBS.get(), context.player) {
+            mobs.award_stat(player, "minecraft:custom", "minecraft:bell_ring", 1);
+        }
         BlockUseResult::Success
     } else {
         BlockUseResult::Fail

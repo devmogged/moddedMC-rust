@@ -618,6 +618,9 @@ fn take(args: Take<'_>) -> Option<Vec<u8>> {
 }
 
 fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
+    if let Some(result) = crate::cake::use_block(args) {
+        return result;
+    }
     if let Some(result) = CONTENT
         .get()
         .and_then(|&api| crate::wrench::use_block(api, args))

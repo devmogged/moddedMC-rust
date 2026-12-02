@@ -36,7 +36,12 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             ACCUMULATOR,
             mode as i32,
             name,
-            display::ALLOW_LABEL,
+            display::ALLOW_LABEL
+                | match mode {
+                    0 => display::PROGRESS_LAYOUT,
+                    1 => display::NUMERIC_LAYOUT,
+                    _ => 0,
+                },
             read_accumulator,
         )?;
     }
