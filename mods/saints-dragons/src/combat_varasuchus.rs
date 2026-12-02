@@ -340,6 +340,10 @@ impl Dash {
         [-yaw.sin() * speed, yaw.cos() * speed]
     }
 }
+fn dash_steps(x: f64, z: f64, grounded: bool) -> (usize, [f64; 3]) {
+    let count = (x.hypot(z) / 0.45).ceil().max(1.0) as usize;
+    (count, [x / count as f64, if grounded { -0.0001 } else { 0.0 }, z / count as f64])
+}
 // Short-lived ability and targeting timers. Persist only the phase, as in Varasuchus.addAdditionalSaveData.
 static STATES: Mutex<Option<HashMap<i32, State>>> = Mutex::new(None);
 fn state(mob: Entity<'_>, f: impl FnOnce(&mut State)) {
@@ -815,7 +819,13 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
             dash_hit(world, mob, dash.phase_two);
         }
         let [x, z] = dash.horizontal_motion(now, yaw);
-        [x, view.motion[1], z]
+        let grounded = view.on_ground && !in_water
+            && !mob.water_contact().is_some_and(|(_, _, lava)| lava);
+        let (count, step) = dash_steps(x, z, grounded);
+        for _ in 0..count {
+            mob.move_by(step);
+        }
+        [0.0, mob.view().map_or(view.motion[1], |v| v.motion[1]), 0.0]
     } else if locked {
         [0.0; 3]
     } else if in_water {
@@ -1848,6 +1858,16 @@ fn ridden_targets(
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn dash_steps_limit_collision_displacement_and_keep_ground_contact() {
+        let (count, step) = super::dash_steps(0.9, 1.2, true);
+        assert_eq!(count, 4);
+        assert!(step[0].hypot(step[2]) <= 0.45);
+        assert!((step[0] * count as f64 - 0.9).abs() < 1e-9);
+        assert!((step[2] * count as f64 - 1.2).abs() < 1e-9);
+        assert!((step[1] + 0.0001).abs() < 1e-9);
+        assert!(super::dash_steps(0.9, 1.2, false).1[1].abs() < 1e-9);
+    }
     #[test]
     fn phase_linger_counts_ticks_and_resets_for_riders_and_targets() {
         let mut remaining = 0;
