@@ -20,6 +20,7 @@ mod enderiophage_rocket;
 mod equipment;
 mod feeder;
 mod flutter;
+mod flying_fish;
 mod food;
 mod frilled_shark;
 mod froststalker;
@@ -213,6 +214,10 @@ fn hurt(
 ) {
     if mobs::require().ok().and_then(|m| m.kind(mob)) == Some(cosmic_cod::KIND) {
         cosmic_cod::hurt(mob);
+        return;
+    }
+    if mobs::require().ok().and_then(|m| m.kind(mob)) == Some(flying_fish::KIND) {
+        flying_fish::hurt(world, mob, damage, amount, absorbed, final_damage);
         return;
     }
     if mobs::require().ok().and_then(|m| m.kind(mob)) == Some(shoebill::KIND) {
@@ -422,6 +427,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if sea_bear::owns(key) {
         return sea_bear::goal(phase, key, world, mob);
+    }
+    if flying_fish::owns(key) {
+        return flying_fish::goal(phase, key, world, mob);
     }
     if giant_squid::owns(key) {
         return giant_squid::goal(phase, key, world, mob);
@@ -697,6 +705,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == comb_jelly::KIND {
         return comb_jelly::spawn_rule(world, check);
     }
+    if check.kind == flying_fish::KIND {
+        return flying_fish::spawn_rule(world, check);
+    }
     if !config::spawn_allowed(check.kind) {
         return false;
     }
@@ -826,6 +837,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
         Some(toucan::KIND) => damage != "minecraft:fall",
         Some(cosmaw::KIND) => cosmaw::hurt_allowed(damage),
         Some(cosmic_cod::KIND) => cosmic_cod::hurt_allowed(damage),
+        Some(flying_fish::KIND) => damage != "minecraft:fall",
         Some(flutter::KIND) => flutter::hurt_allowed(damage),
         Some(void_worm::KIND) => void_worm::hurt_allowed(damage),
         Some(stradpole::KIND) => stradpole::hurt_allowed(damage),
@@ -956,6 +968,7 @@ impl Mod for AlexsMobs {
         giant_squid::require()?;
         sea_bear::require()?;
         comb_jelly::require()?;
+        flying_fish::require()?;
         void_worm::require()?;
         pack6f_blocks::require()?;
         Ok(())
@@ -1065,6 +1078,7 @@ impl Mod for AlexsMobs {
         giant_squid::register(reg)?;
         sea_bear::register(reg)?;
         comb_jelly::register(reg)?;
+        flying_fish::register(reg)?;
         void_worm::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
@@ -1364,6 +1378,9 @@ mod tests {
             sea_bear::ATTACK,
             sea_bear::AVOID,
             sea_bear::BOTTOM,
+            flying_fish::WATER,
+            flying_fish::GLIDE,
+            flying_fish::SWIM,
             void_worm::ATTACK,
             void_worm::IDLE,
             void_worm::TARGET,
