@@ -178,6 +178,7 @@ fn full_state(content: content::Content, id: u32) -> Option<Feeder> {
 
 fn track_feeders(world: World<'_>, now: u64, events: &[ContentEvent]) {
     super::pack6f_blocks::tick(world, events);
+    super::rainbow_glass::tick(world, events);
     super::gust::tick_makers(world, now, events);
     super::equipment::tick_shells(world);
     super::pack6k_items::tick(world);
@@ -590,6 +591,9 @@ pub fn goal(key: u64, phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 pub(crate) fn place(placement: Placement<'_>) -> Option<u32> {
     let content = content::require().ok()?;
     let name = content.describe_state(placement.state)?;
+    if name.split('[').next() == Some(super::rainbow_glass::ID) {
+        return super::rainbow_glass::place(placement);
+    }
     if name.starts_with(super::pack6f_blocks::CAPSID)
         || name.starts_with(super::pack6f_blocks::BEAK)
         || name.starts_with(super::pack6f_blocks::EFFIGY)

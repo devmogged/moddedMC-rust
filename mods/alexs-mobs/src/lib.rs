@@ -73,6 +73,7 @@ mod platypus;
 mod potoo;
 mod raccoon;
 mod rain_frog;
+mod rainbow_glass;
 mod rhinoceros;
 mod rocky_roller;
 mod sea_bear;
@@ -1235,6 +1236,7 @@ impl Mod for AlexsMobs {
         pack6f_extras::register(reg)?;
         pack6k_items::register(reg)?;
         pack6f_blocks::register(reg)?;
+        rainbow_glass::register(reg)?;
         equipment::register(reg)?;
         ai.add_goal(
             reg,
