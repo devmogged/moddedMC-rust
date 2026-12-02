@@ -300,7 +300,7 @@ fn sweep_direction(delta: [f64; 3], yaw: f32) -> [f64; 3] {
 fn gap(a: EntityView, b: EntityView, aw: f64, bw: f64) -> f64 {
     (length(sub(a.position, b.position)) - (aw + bw) * 0.5).max(0.0)
 }
-fn wet(world: World<'_>, entity: Entity<'_>) -> bool {
+pub(crate) fn wet(world: World<'_>, entity: Entity<'_>) -> bool {
     entity
         .water_contact()
         .map(|(water, _, _)| water)
@@ -614,6 +614,15 @@ struct RiderState {
     ascend: bool,
     descend: bool,
     accelerate: bool,
+    key_pitch: bool,
+    jump_held: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    jump_started: Option<i64>,
+    airborne_ticks: u8,
+    landed_until: i64,
+    last_forward: f64,
+    last_strafe: f64,
+    running: bool,
     nudge: StrikeNudge,
     bite_hit: bool,
 }
@@ -799,6 +808,10 @@ pub fn rider_action(
         }
         ("saintsdragons:accelerate", ACTION_PRESSED | ACTION_RELEASED) => {
             s.accelerate = phase == ACTION_PRESSED;
+            None
+        }
+        ("moddedmc:mounted_use", ACTION_PRESSED | ACTION_RELEASED) => {
+            s.key_pitch = phase == ACTION_PRESSED;
             None
         }
         ("saintsdragons:toggle_melee", ACTION_PRESSED)
@@ -993,55 +1006,34 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     if !controlling(mob, rider) {
         return;
     }
-    let s = RiderState::load(mob);
+    let mut s = RiderState::load(mob);
     let keys = mobs.player_input(rider).unwrap_or(0);
     let sprint = s.accelerate || keys & PLAYER_INPUT_SPRINT != 0;
     let yaw = v.yaw + ((look.yaw - v.yaw + 180.0).rem_euclid(360.0) - 180.0) * 0.28;
     let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
     let forward = body.input[2] * if body.input[2] < 0.0 { 0.5 } else { 1.0 };
     let strafe = body.input[0];
-    let motion = if wet(world, mob) {
+    let in_water = wet(world, mob);
+    s.last_forward = forward * if in_water { 1.0 } else { 0.9 };
+    s.last_strafe = strafe * if in_water { 0.6 } else { 0.5 };
+    s.running = sprint;
+    let mut motion = if in_water {
         let up = s.ascend || keys & PLAYER_INPUT_JUMP != 0;
         let down = s.descend;
-        let pitch = f64::from(if up {
-            -25.0
-        } else if down {
-            25.0
-        } else {
-            look.pitch
-        })
-        .to_radians();
-        let dir = [
-            -sin * pitch.cos() * forward + cos * strafe * 0.36,
-            if up || down {
-                0.0
-            } else {
-                -pitch.sin() * forward * 0.65
-            },
-            cos * pitch.cos() * forward + sin * strafe * 0.36,
-        ];
-        let norm = length(dir);
-        let speed = if sprint { 0.42 } else { 0.30 };
-        let desired = if norm > 1e-6 {
-            dir.map(|d| d / norm * speed)
-        } else {
-            [0.0, v.motion[1] * 0.9, 0.0]
-        };
-        let mut motion = std::array::from_fn(|i| {
-            (v.motion[i] + (desired[i] - v.motion[i]) * 0.28) * if i == 1 { 0.96 } else { 0.94 }
-        });
-        if up {
-            motion[1] = (motion[1] + 0.10).min(0.36);
-        } else if down {
-            motion[1] = (motion[1] - 0.12).max(-0.36);
-        }
-        motion
+        let pitch = swim_pitch(s.key_pitch, up, down, look.pitch);
+        swim_motion(
+            v.motion,
+            yaw,
+            pitch,
+            [strafe * 0.6, forward],
+            [up, down, sprint],
+        )
     } else {
         let speed = if sprint { 0.43 } else { 0.12 };
         let speed = speed * crate::hunger::speed_multiplier(taming::happiness(mob).unwrap_or(100));
         [
             (-sin * forward * 0.9 + cos * strafe * 0.5) * speed,
-            v.motion[1].min(0.0),
+            v.motion[1],
             (cos * forward * 0.9 + sin * strafe * 0.5) * speed,
         ]
     };
@@ -1049,6 +1041,28 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         s.active,
         Some(RiderAbility::Flex | RiderAbility::Combat(Attack::Quake))
     );
+    let jumping = keys & PLAYER_INPUT_JUMP != 0;
+    let time = now();
+    if in_water {
+        s.jump_started = None;
+        s.airborne_ticks = 0;
+        s.landed_until = 0;
+    } else {
+        s.track_landing(v.on_ground, time);
+        // The native input exposes a jump key, not Java's charged jump packet.
+        if jumping && !s.jump_held && v.on_ground && s.active.is_none() {
+            motion[1] = 1.15;
+            if forward > 0.0 {
+                motion[0] -= sin * 0.7;
+                motion[2] += cos * 0.7;
+            }
+            s.jump_started = Some(time);
+            s.airborne_ticks = 0;
+            s.landed_until = 0;
+        }
+    }
+    s.jump_held = jumping;
+    s.save(mob);
     let yaw = if locked { v.yaw } else { yaw };
     mob.change(&EntityChange {
         mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW | SET_MOTION,
@@ -1064,22 +1078,145 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     });
     rider.reset_fall_distance();
     mob.reset_fall_distance();
+    mob.set_pitch(0.0);
+    if let Some(ai) = MOB_AI.get() {
+        ai.set_target(world, mob, None);
+    }
     rider_tick(world, mob);
+}
+
+fn swim_pitch(key_mode: bool, up: bool, down: bool, mouse: f32) -> f32 {
+    if !key_mode {
+        mouse
+    } else if up {
+        -25.0
+    } else if down {
+        25.0
+    } else {
+        0.0
+    }
+}
+
+fn swim_motion(
+    current: [f64; 3],
+    yaw: f32,
+    pitch: f32,
+    input: [f64; 2],
+    controls: [bool; 3],
+) -> [f64; 3] {
+    let [strafe, forward] = input;
+    let [up, down, sprint] = controls;
+    let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
+    let (psin, pcos) = f64::from(pitch).to_radians().sin_cos();
+    let dir = [
+        -sin * pcos * forward + cos * strafe * 0.6,
+        if up || down {
+            0.0
+        } else {
+            -psin * forward * 0.65
+        },
+        cos * pcos * forward + sin * strafe * 0.6,
+    ];
+    let norm = length(dir);
+    let speed = if sprint { 0.42 } else { 0.30 };
+    let desired = if (forward.abs() > 0.01 || strafe.abs() > 0.01) && norm > 0.001 {
+        dir.map(|d| d / norm * speed)
+    } else {
+        [0.0, current[1] * 0.9, 0.0]
+    };
+    // Server simulation uses the remote-instance drag.
+    let mut motion = std::array::from_fn(|i| {
+        (current[i] + (desired[i] - current[i]) * 0.28) * if i == 1 { 0.96 } else { 0.94 }
+    });
+    if up {
+        motion[1] = (motion[1] + 0.10).min(0.36);
+    } else if down {
+        motion[1] = (motion[1] - 0.12).max(-0.36);
+    }
+    motion
+}
+
+impl RiderState {
+    fn track_landing(&mut self, grounded: bool, time: i64) {
+        if let Some(started) = self.jump_started {
+            if !grounded {
+                self.airborne_ticks = self.airborne_ticks.saturating_add(1);
+            } else if self.airborne_ticks > 0 || time - started > 8 {
+                if self.airborne_ticks >= 2 {
+                    self.landed_until = time + 14;
+                }
+                self.jump_started = None;
+                self.airborne_ticks = 0;
+            }
+        }
+    }
+}
+
+pub(crate) fn movement_clip(mob: Entity<'_>, view: EntityView, wet: bool) -> &'static str {
+    let mounted = MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty());
+    let (input, running) = if mounted {
+        let s = RiderState::load(mob);
+        ([s.last_forward, s.last_strafe], s.running)
+    } else {
+        (
+            [0.0; 2],
+            MOB_AI.get().is_some_and(|ai| ai.target(mob).is_some()),
+        )
+    };
+    if wet {
+        swim_clip(view.motion, input)
+    } else if !mounted && taming::order_name(mob) == "stay" {
+        "sit"
+    } else if (mounted && input[0].abs() + input[1].abs() > 0.05)
+        || (!mounted && view.motion[0].hypot(view.motion[2]) > 0.035)
+    {
+        if running { "run" } else { "walk" }
+    } else {
+        "idle"
+    }
+}
+
+fn swim_clip(motion: [f64; 3], input: [f64; 2]) -> &'static str {
+    if motion.iter().map(|v| v * v).sum::<f64>() > 0.0025 || input.iter().any(|v| v.abs() > 0.02) {
+        "swim"
+    } else {
+        "swim_idle"
+    }
 }
 
 /// Ambient animation and cleanup when the controlling passenger dismounts.
 pub fn rider_clip(mob: Entity<'_>) -> Option<&'static str> {
     let mut s = RiderState::load(mob);
     if MOBS.get().is_none_or(|m| m.passengers(mob).is_empty()) {
-        if s.active.is_some() || s.tertiary.is_some() || s.ascend || s.descend || s.accelerate {
+        if s.active.is_some()
+            || s.tertiary.is_some()
+            || s.ascend
+            || s.descend
+            || s.accelerate
+            || s.key_pitch
+            || s.jump_held
+            || s.jump_started.is_some()
+            || s.landed_until != 0
+        {
             s.end(now());
             s.tertiary = None;
             s.ascend = false;
             s.descend = false;
             s.accelerate = false;
+            s.key_pitch = false;
+            s.jump_held = false;
+            s.jump_started = None;
+            s.airborne_ticks = 0;
+            s.landed_until = 0;
             s.save(mob);
         }
         return None;
+    }
+    if now() < s.landed_until {
+        return Some("jump_landed");
+    }
+    if s.jump_started.is_some() {
+        return Some("jump");
     }
     match s.active? {
         RiderAbility::Combat(Attack::Quake) => Some(if s.chain_at == 0 {
@@ -2037,6 +2174,42 @@ fn execute_impact(world: World<'_>, mob: Entity<'_>, a: Attack, t: i64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn swimming_uses_source_deadzone_drag_and_pitch_modes() {
+        assert_eq!(swim_pitch(false, true, false, 60.0), 60.0);
+        assert_eq!(swim_pitch(true, true, true, 60.0), -25.0);
+        assert_eq!(swim_pitch(true, false, false, 60.0), 0.0);
+        let idle = swim_motion([0.0, 0.2, 0.0], 0.0, 0.0, [0.005, 0.005], [false; 3]);
+        assert!((idle[1] - 0.186624).abs() < 1e-9);
+        assert_eq!(idle[0], 0.0);
+        assert_eq!(idle[2], 0.0);
+        let sprint = swim_motion([0.0; 3], 0.0, 0.0, [0.0, 1.0], [false, false, true]);
+        assert!((sprint[2] - 0.42 * 0.28 * 0.94).abs() < 1e-9);
+        assert_eq!(swim_clip([0.0; 3], [0.0; 2]), "swim_idle");
+        assert_eq!(swim_clip([0.0, 0.051, 0.0], [0.0; 2]), "swim");
+        assert_eq!(swim_clip([0.0; 3], [0.0, 0.021]), "swim");
+    }
+
+    #[test]
+    fn jump_landing_requires_two_airborne_ticks_and_expires() {
+        let mut s = RiderState {
+            jump_started: Some(10),
+            ..Default::default()
+        };
+        s.track_landing(false, 11);
+        s.track_landing(false, 12);
+        s.track_landing(true, 13);
+        assert_eq!(s.landed_until, 27);
+        assert_eq!(s.jump_started, None);
+        s.jump_started = Some(30);
+        s.track_landing(true, 39);
+        assert_eq!(s.jump_started, None);
+        s.jump_started = Some(40);
+        s.track_landing(false, 41);
+        s.track_landing(true, 42);
+        assert_eq!(s.landed_until, 27);
+    }
     #[test]
     fn underwater_bite_hits_once_in_either_active_tick_and_recovers() {
         let mut ai = State::default();
