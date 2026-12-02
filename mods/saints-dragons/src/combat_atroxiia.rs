@@ -1040,6 +1040,15 @@ fn slither_particles(world: World<'_>, v: EntityView, body: EntityBody) {
 
 /// AtroxiiaRiderController: the ground dragon must not use Cindervane's flight
 /// controls. Apply the ability movement after the ordinary rider movement.
+fn tracked_rider_input(input: f64, locked: bool) -> f64 {
+    let input = input.clamp(-1.0, 1.0);
+    if locked || input.abs() <= 0.02 {
+        0.0
+    } else {
+        input
+    }
+}
+
 pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     let (Some(v), Some(look), Some(body), Some(mobs)) =
         (mob.view(), rider.view(), rider.body(), MOBS.get())
@@ -1057,8 +1066,12 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     let forward = body.input[2] * if body.input[2] < 0.0 { 0.5 } else { 1.0 };
     let strafe = body.input[0];
     let in_water = wet(world, mob);
-    s.last_forward = forward * if in_water { 1.0 } else { 0.9 };
-    s.last_strafe = strafe * if in_water { 0.6 } else { 0.5 };
+    let locked = matches!(
+        s.active,
+        Some(RiderAbility::Flex | RiderAbility::Combat(Attack::Quake) | RiderAbility::Slither)
+    );
+    s.last_forward = tracked_rider_input(forward * if in_water { 1.0 } else { 0.9 }, locked);
+    s.last_strafe = tracked_rider_input(strafe * if in_water { 0.6 } else { 0.5 }, locked);
     s.running = sprint;
     let mut motion = if in_water {
         let up = s.ascend || keys & PLAYER_INPUT_JUMP != 0;
@@ -2217,6 +2230,15 @@ fn execute_impact(world: World<'_>, mob: Entity<'_>, a: Attack, t: i64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rider_animation_input_respects_deadzone_and_control_lock() {
+        assert!(tracked_rider_input(0.02, false).abs() < 1e-9);
+        assert!(tracked_rider_input(-0.02, false).abs() < 1e-9);
+        assert!((tracked_rider_input(-0.5, false) + 0.5).abs() < 1e-9);
+        assert!((tracked_rider_input(1.5, false) - 1.0).abs() < 1e-9);
+        assert!(tracked_rider_input(1.0, true).abs() < 1e-9);
+    }
 
     #[test]
     fn swimming_uses_source_deadzone_drag_and_pitch_modes() {
