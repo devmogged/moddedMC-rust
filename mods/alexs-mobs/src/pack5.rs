@@ -1137,6 +1137,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         Some(super::soul_vulture::KIND) => super::soul_vulture::tick(world, mob),
         Some(super::pack2::OCTOPUS) => super::mimic_octopus::tick(world, mob),
         Some(super::snow_leopard::KIND) => super::snow_leopard::tick(world, mob),
+        Some(super::shoebill::KIND) => super::shoebill::tick(world, mob),
         Some(KOMODO) => {
             if mob.age() == Some(1)
                 && let Ok(goals) = mob_ai::require_goal_control()

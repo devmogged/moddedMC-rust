@@ -216,6 +216,7 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
     match click.mob.and_then(|mob| mobs::require().ok()?.kind(mob)) {
         Some(CROCODILE) => super::crocodile::interact(click),
         Some(CROW) => super::crow::interact(click),
+        Some(super::shoebill::KIND) => super::shoebill::interact(click),
         Some(OCTOPUS) => super::mimic_octopus::interact(click),
         Some(super::pack5::KOMODO) => super::pack5::use_pet(click),
         Some(super::snow_leopard::KIND) => super::snow_leopard::interact(click),
