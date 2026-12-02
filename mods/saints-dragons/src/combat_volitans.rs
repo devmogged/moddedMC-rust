@@ -110,7 +110,48 @@ fn now(world: World<'_>) -> i64 {
     world.game_time().unwrap_or(tick_count() as i64)
 }
 fn energy(s: &Saved, time: i64) -> f32 {
-    (s.energy + (time - s.energy_tick).max(0) as f32 * 0.0025).min(1.0)
+    let regen =
+        crate::dragon_config::extra("volitans", "breath_regen_per_tick", 0.0025).max(0.0) as f32;
+    (s.energy + (time - s.energy_tick).max(0) as f32 * regen).min(1.0)
+}
+
+const BREATH_STARTUP: u64 = 17;
+const BURROW_STARTUP: u64 = 14;
+const BURROW_ACTIVE_MAX: u64 = 300;
+const BURROW_RECOVERY: u64 = 52;
+const BURROW_TAKEOFF_BUFFER: u64 = 8;
+mod burrow_visuals;
+pub(crate) use burrow_visuals::{require as require_burrow_visuals, tick as tick_burrow_visuals};
+
+fn breath_duration() -> u64 {
+    BREATH_STARTUP
+        + (crate::dragon_config::extra("volitans", "breath_active_ticks_max", 240.0).round() as u64)
+            .clamp(1, 1200)
+}
+
+fn drain_breath(s: &mut Saved, drain: f32) -> bool {
+    s.energy = (s.energy - drain.max(0.0)).clamp(0.0, 1.0);
+    if s.energy >= 0.20 {
+        s.depleted = false;
+    }
+    if s.energy <= 0.01 {
+        s.depleted = true;
+        return false;
+    }
+    true
+}
+
+fn breath_drain() -> f32 {
+    crate::dragon_config::extra("volitans", "breath_drain_per_tick", 1.0 / 240.0) as f32
+}
+
+fn bite_push(v: EntityView, motion: [f64; 3]) -> [f64; 3] {
+    bite_push_direction(v.yaw, v.pitch, motion)
+}
+
+fn bite_push_direction(yaw: f32, pitch: f32, motion: [f64; 3]) -> [f64; 3] {
+    let f = look_dir(yaw, pitch);
+    add(motion, [f[0] * 0.30, 0.1, f[2] * 0.30])
 }
 
 struct Action {
@@ -125,11 +166,13 @@ struct Action {
     burrow_origin: [f64; 3],
     burrow_progress: u64,
     burrow_particle_pos: Option<[f64; 3]>,
+    burrow_chunk_pos: Option<[f64; 3]>,
     rider: bool,
     released: bool,
     learning_firing: u32,
     learning_blocked: u32,
     learning_outcome: learning::Outcome,
+    breath_extended: bool,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ShotKind {
@@ -162,6 +205,7 @@ struct Runtime {
     water_entry: water::Entry,
     air: air::Course,
     reactive_ready: u64,
+    breath_end_until: u64,
     rider: RiderRuntime,
 }
 #[derive(Default)]
@@ -597,19 +641,17 @@ fn sound(world: World<'_>, mob: Entity<'_>, event: &str, volume: f32) {
                 }
                 "breath_end" => {
                     e.stop_entity_audio(world, mob.id(), "saintsdragons:volitans_breathing");
-                    crate::audio::moving(world, mob, &id, volume, 1.0);
-                    return;
-                }
-                "breath_start" => {
-                    crate::audio::moving(world, mob, &id, volume, 1.0);
-                    return;
-                }
-                "enter_burrow" | "burrow_exit" => {
+                    // The same randomized moving cue as breath_start.
                     let pitch = 0.96 + crate::ai::random(1 << 24) as f32 / (1 << 24) as f32 * 0.08;
                     crate::audio::moving(world, mob, &id, volume, pitch);
                     return;
                 }
-                "poison_ball_ready" | "poison_ball_shoot" => {
+                "breath_start" | "enter_burrow" | "burrow_exit" => {
+                    let pitch = 0.96 + crate::ai::random(1 << 24) as f32 / (1 << 24) as f32 * 0.08;
+                    crate::audio::moving(world, mob, &id, volume, pitch);
+                    return;
+                }
+                "bite" | "poison_ball_ready" | "poison_ball_shoot" => {
                     crate::audio::moving(world, mob, &id, volume, 1.0);
                     return;
                 }
@@ -626,10 +668,21 @@ fn particle(world: World<'_>, id: &str, p: [f64; 3], spread: f64, count: u32) {
 }
 
 fn burrow_ground(world: World<'_>, mob: Entity<'_>, p: [f64; 3]) -> Option<([f64; 3], u32)> {
+    ground_at(
+        world,
+        cell([p[0], mob.body().map_or(p[1], |b| b.min[1]) - 0.05, p[2]]),
+        4,
+    )
+}
+
+fn ground_at(
+    world: World<'_>,
+    origin: moddedmc_api::Pos,
+    depth_limit: i32,
+) -> Option<([f64; 3], u32)> {
     let content = CONTENT.get()?;
-    let origin = cell([p[0], mob.body().map_or(p[1], |b| b.min[1]) - 0.05, p[2]]);
     let mut pos = origin;
-    for depth in 0..=4 {
+    for depth in 0..=depth_limit {
         pos.y = origin.y - depth;
         let mut states = [moddedmc_api::content::UNLOADED_STATE];
         if !world.read(&[pos], &mut states) {
@@ -802,6 +855,32 @@ fn emit_burrow_exit(world: World<'_>, mob: Entity<'_>, p: [f64; 3], late: bool) 
             }
         },
     );
+    if !late
+        && let Some(content) = CONTENT.get()
+        && content.state("minecraft:bedrock") != Some(state)
+    {
+        let random = || crate::ai::random(1 << 24) as f64 / (1 << 24) as f64;
+        for _ in 0..16 {
+            let angle = random() * std::f64::consts::TAU;
+            let radius = 0.6 + random() * 3.8;
+            let (s, c) = angle.sin_cos();
+            let origin = cell(add(center, [c * radius, 0.35, s * radius]));
+            if let Some((at, sampled)) = ground_at(world, origin, 5) {
+                let material = if content.state("minecraft:bedrock") == Some(sampled) {
+                    state
+                } else {
+                    sampled
+                };
+                let speed = 0.32 + random() * 0.30;
+                burrow_visuals::falling(
+                    world,
+                    material,
+                    add(at, [0.0, 0.05, 0.0]),
+                    [c * speed, 0.32 + random() * 0.26, s * speed],
+                );
+            }
+        }
+    }
 }
 
 /// AI melee ranges and the ground/water/air pacing from the respective Java behaviours.
@@ -932,7 +1011,7 @@ fn start(
             2.0,
         ),
         Attack::Burrow => (
-            314,
+            BURROW_STARTUP + BURROW_ACTIVE_MAX,
             14,
             160 + crate::ai::random(61) as i64,
             80,
@@ -979,11 +1058,13 @@ fn start(
         burrow_origin: v.position,
         burrow_progress: tick_count(),
         burrow_particle_pos: None,
+        burrow_chunk_pos: None,
         rider: false,
         released: false,
         learning_firing: 0,
         learning_blocked: 0,
         learning_outcome: learning::Outcome::Cancelled,
+        breath_extended: false,
     });
     if kind == Attack::Breath {
         learning::begin(mob, v.position, m == Medium::Air);
@@ -1012,7 +1093,8 @@ fn breath_origin(mob: Entity<'_>, view: EntityView, yaw: f32, pitch: f32) -> [f6
             if mobs.passengers(mob).is_empty() {
                 return None;
             }
-            mobs.rig_bone_position(mob, "breathBone", Some(&owner))
+            mobs.rig_bone_position(mob, "breathBoneOrigin", Some(&owner))
+                .or_else(|| mobs.rig_bone_position(mob, "breathBone", Some(&owner)))
         })
         .filter(|point| length_squared(offset(*point, fallback)) <= 9.0)
         .unwrap_or(fallback)
@@ -1098,7 +1180,25 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             with_runtime(mob, |s| s.water_entry = water::Entry::default());
             if let Some(action) = with_runtime(mob, |s| s.action.take()) {
                 if action.kind == Attack::Breath {
+                    with_runtime(mob, |rt| rt.breath_end_until = tick_count() + 14);
+                    let mut s = saved(mob);
+                    let time = now(world);
+                    if tick_count().saturating_sub(action.start) < BREATH_STARTUP {
+                        s.energy = energy(&s, time);
+                    }
+                    s.energy_tick = time;
+                    s.ready[Attack::Breath as usize] = time + 40 + crate::ai::random(21) as i64;
+                    save(mob, &s);
                     sound(world, mob, "breath_end", 2.0);
+                } else if action.kind == Attack::Burrow {
+                    with_runtime(mob, |rt| {
+                        rt.rider.takeoff_block = rt
+                            .rider
+                            .takeoff_block
+                            .max(tick_count() + 8 + BURROW_TAKEOFF_BUFFER);
+                        rt.rider.ascend = false;
+                        rt.rider.descend = false;
+                    });
                 }
                 ai.stop(mob);
             }
@@ -1335,34 +1435,52 @@ fn run_action(
         && age == if a.kind == Attack::Claw { 3 } else { 5 }
         && let Some(e) = ENTITIES.get()
     {
-        e.with_entity(world, a.target, |t| {
-            if !enemy(world, mob, t) {
-                return;
-            }
-            let damage = match a.kind {
-                Attack::Bite => 12.0,
-                Attack::Claw => 11.0,
-                _ => 15.0,
-            };
-            hit(world, mob, t, damage * crate::hunger::melee_multiplier(mob));
-            if a.kind != Attack::Claw
-                && let Some(tv) = t.view()
-            {
-                let dir = unit(offset(tv.position, v.position));
-                let push = if a.kind == Attack::Gore { 1.4 } else { 0.3 };
-                motion(
-                    t,
-                    add(
-                        tv.motion,
-                        [
-                            dir[0] * push,
-                            if a.kind == Attack::Gore { 0.35 } else { 0.1 },
-                            dir[2] * push,
-                        ],
-                    ),
-                );
-            }
-        });
+        let target_id = if a.kind == Attack::Bite {
+            let (width, height) = mob
+                .body()
+                .map_or((2.0, 2.0), |b| (b.max[0] - b.min[0], b.max[1] - b.min[1]));
+            let (min, max) = melee_sweep(v, width, height, 4.5);
+            crate::debug::ability_box(world, mob, min, max, 0x33D1FF);
+            MOB_AI.get().and_then(|ai| ai.target(mob))
+        } else {
+            Some(a.target)
+        };
+        if let Some(target_id) = target_id {
+            e.with_entity(world, target_id, |t| {
+                if !enemy(world, mob, t)
+                    || (a.kind == Attack::Bite && t.is_attackable() != Some(true))
+                {
+                    return;
+                }
+                let damage = match a.kind {
+                    Attack::Bite => crate::dragon_config::damage("volitans", "bite", 12.0),
+                    Attack::Claw => 11.0,
+                    _ => 15.0,
+                };
+                hit(world, mob, t, damage * crate::hunger::melee_multiplier(mob));
+                if a.kind != Attack::Claw
+                    && let Some(tv) = t.view()
+                {
+                    if a.kind == Attack::Bite {
+                        motion(t, bite_push(mob.view().unwrap_or(v), tv.motion));
+                        return;
+                    }
+                    let dir = unit(offset(tv.position, v.position));
+                    let push = if a.kind == Attack::Gore { 1.4 } else { 0.3 };
+                    motion(
+                        t,
+                        add(
+                            tv.motion,
+                            [
+                                dir[0] * push,
+                                if a.kind == Attack::Gore { 0.35 } else { 0.1 },
+                                dir[2] * push,
+                            ],
+                        ),
+                    );
+                }
+            });
+        }
     }
     match a.kind {
         Attack::Orb => {
@@ -1380,8 +1498,16 @@ fn run_action(
         }
         Attack::Breath => {
             if !a.rider {
-                if target.is_none_or(|(id, _)| id != a.target) {
+                if gap < 4.5 || target.is_none_or(|(id, _)| id != a.target) {
                     a.learning_outcome = learning::Outcome::Cancelled;
+                    let mut s = saved(mob);
+                    s.ready[a.kind as usize] = now(world) + 40 + crate::ai::random(21) as i64;
+                    if age < BREATH_STARTUP {
+                        s.energy = energy(&s, now(world));
+                    }
+                    s.energy_tick = now(world);
+                    save(mob, &s);
+                    rt.breath_end_until = tick_count() + 14;
                     sound(world, mob, "breath_end", 2.0);
                     return false;
                 }
@@ -1394,16 +1520,42 @@ fn run_action(
                     a.learning_outcome = learning::Outcome::Blocked;
                     let mut s = saved(mob);
                     s.ready[a.kind as usize] = now(world) + 40 + crate::ai::random(21) as i64;
+                    if age < BREATH_STARTUP {
+                        s.energy = energy(&s, now(world));
+                    }
                     s.energy_tick = now(world);
                     save(mob, &s);
+                    rt.breath_end_until = tick_count() + 14;
                     sound(world, mob, "breath_end", 2.0);
                     return false;
                 }
             }
-            if age >= 17 {
+            if age >= BREATH_STARTUP {
                 let time = now(world);
                 let mut s = saved(mob);
-                if gap < 4.5 || s.energy < 1.0 / 240.0 || target.is_none() || age >= a.duration {
+                if age == BREATH_STARTUP {
+                    s.energy = energy(&s, time);
+                    learning::release(mob);
+                    sound(world, mob, "breathing", 2.0);
+                }
+                let origin = breath_origin(mob, v, v.head_yaw, v.pitch);
+                let aim = learning::predict(mob, 1.0, 2.0)
+                    .filter(|center| length_squared(offset(*center, origin)) >= 1.0e-6);
+                if age >= a.duration
+                    && age < breath_duration()
+                    && !a.breath_extended
+                    && aim.is_some()
+                    && gap >= 10.0
+                    && s.energy >= 0.4
+                    && target.is_some_and(|(_, (tv, _, _, _))| length_squared(tv.motion) < 0.04)
+                    && crate::ai::random(100) < 40
+                {
+                    a.duration += 20;
+                    a.breath_extended = true;
+                }
+                if age >= a.duration.min(breath_duration())
+                    || (aim.is_some() && !drain_breath(&mut s, breath_drain()))
+                {
                     a.learning_outcome = if a.learning_firing >= 10 {
                         learning::Outcome::Completed
                     } else {
@@ -1412,19 +1564,17 @@ fn run_action(
                     s.ready[a.kind as usize] = time + 40 + crate::ai::random(21) as i64;
                     s.energy_tick = time;
                     save(mob, &s);
+                    rt.breath_end_until = tick_count() + 14;
                     sound(world, mob, "breath_end", 2.0);
                     return false;
                 }
-                if age == 17 {
-                    learning::release(mob);
-                    sound(world, mob, "breathing", 2.0);
-                }
-                s.energy = (s.energy - 1.0 / 240.0).max(0.0);
                 s.energy_tick = time;
                 save(mob, &s);
-                if let Some(center) = learning::predict(mob, 1.0, 2.0) {
+                if let Some(center) = aim {
                     a.learning_firing += 1;
-                    let origin = breath_origin(mob, v, v.head_yaw, v.pitch);
+                    if !tick_count().is_multiple_of(2) {
+                        return true;
+                    }
                     rt.shots.push(Shot {
                         kind: if a.poison {
                             ShotKind::Poison
@@ -1501,8 +1651,10 @@ fn run_action(
             }
         }
         Attack::Burrow => {
-            if age == 13 {
-                particle(world, "minecraft:cloud", v.position, 1.2, 15);
+            if age == 13
+                && let Some((center, state)) = burrow_ground(world, mob, v.position)
+            {
+                burrow_visuals::mound(world, state, center, v.body_yaw);
             }
             if age >= 14 && a.exit.is_none() {
                 if distance(v.position, a.burrow_origin) > 1.5 {
@@ -1514,7 +1666,7 @@ fn run_action(
                 } else {
                     gap <= 4.75 && m == Medium::Ground
                 };
-                let timed_out = age >= 314;
+                let timed_out = age >= BURROW_STARTUP + BURROW_ACTIVE_MAX;
                 let aborted = mob
                     .water_contact()
                     .map_or(m == Medium::Water, |(wet, eyes, _)| wet || eyes)
@@ -1522,6 +1674,16 @@ fn run_action(
                 if let Some(previous) = a.burrow_particle_pos.replace(v.position) {
                     let delta = offset(v.position, previous);
                     if delta[0] * delta[0] + delta[2] * delta[2] >= 0.015 {
+                        if let Some((center, state)) = burrow_ground(world, mob, v.position)
+                            && burrow_visuals::chunk_due(
+                                age - BURROW_STARTUP,
+                                a.burrow_chunk_pos,
+                                center,
+                            )
+                        {
+                            burrow_visuals::ground(world, state, center, delta);
+                            a.burrow_chunk_pos = Some(center);
+                        }
                         burrow_movement_particles(world, mob, v.position, delta);
                     }
                 }
@@ -1529,7 +1691,10 @@ fn run_action(
                     a.exit = Some((tick_count(), (reached || timed_out) && !aborted));
                     rt.rider.ascend = false;
                     rt.rider.descend = false;
-                    rt.rider.takeoff_block = rt.rider.takeoff_block.max(tick_count() + 60);
+                    rt.rider.takeoff_block = rt
+                        .rider
+                        .takeoff_block
+                        .max(tick_count() + BURROW_RECOVERY + BURROW_TAKEOFF_BUFFER);
                     sound(world, mob, "burrow_exit", 2.0);
                 } else if !a.rider
                     && let Some((_, (tv, _, _, _))) = target
@@ -1539,6 +1704,11 @@ fn run_action(
             }
             if let Some((exit, burst)) = a.exit {
                 let elapsed = tick_count() - exit;
+                if elapsed == 26
+                    && let Some((center, state)) = burrow_ground(world, mob, v.position)
+                {
+                    burrow_visuals::mound(world, state, center, v.body_yaw);
+                }
                 if elapsed == 28 && burst {
                     emit_burrow_exit(world, mob, v.position, false);
                     for_near(world, mob, v.position, 12.0, true, |t| {
@@ -1566,7 +1736,7 @@ fn run_action(
                 if elapsed == 50 {
                     emit_burrow_exit(world, mob, v.position, true);
                 }
-                return elapsed < 52;
+                return elapsed < BURROW_RECOVERY;
             }
             return true;
         }
@@ -1786,7 +1956,7 @@ fn start_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, kind: Attack
         Attack::Bite => (14, "bite", 1.4),
         Attack::Claw => (10, "claws", 1.9),
         Attack::Gore => (15, "horn_gore", 1.4),
-        Attack::Breath => (257, "breath_start", 2.0),
+        Attack::Breath => (breath_duration(), "breath_start", 2.0),
         Attack::Orb => (u64::MAX, "poison_ball_ready", 2.0),
         Attack::Roar => (
             if m == Medium::Ground { 64 } else { 33 },
@@ -1797,7 +1967,7 @@ fn start_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, kind: Attack
             },
             1.6,
         ),
-        Attack::Burrow => (314, "enter_burrow", 2.0),
+        Attack::Burrow => (BURROW_STARTUP + BURROW_ACTIVE_MAX, "enter_burrow", 2.0),
         Attack::Ultimate => (12025, "slamming", 1.6),
         Attack::Flex => (65, "roar", 1.6),
     };
@@ -1818,11 +1988,13 @@ fn start_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, kind: Attack
         burrow_origin: v.position,
         burrow_progress: tick_count(),
         burrow_particle_pos: None,
+        burrow_chunk_pos: None,
         rider: true,
         released: false,
         learning_firing: 0,
         learning_blocked: 0,
         learning_outcome: learning::Outcome::Cancelled,
+        breath_extended: false,
     });
     sound(world, mob, event, volume);
 }
@@ -1838,12 +2010,13 @@ fn finish_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime) {
                 s.energy = energy(&s, now(world));
             }
             s.energy_tick = now(world);
+            rt.breath_end_until = tick_count() + 14;
             sound(world, mob, "breath_end", 2.0);
         }
         let block = match a.kind {
             Attack::Orb => 16,
             Attack::Roar if a.medium == Medium::Ground => 10,
-            Attack::Burrow if a.exit.is_none() => 16,
+            Attack::Burrow if a.exit.is_none() => 8 + BURROW_TAKEOFF_BUFFER,
             Attack::Ultimate => 8,
             _ => 0,
         };
@@ -1976,16 +2149,23 @@ fn rider_melee(world: World<'_>, mob: Entity<'_>, a: &mut Action, v: EntityView,
     };
     for id in entities.entities_in(world, min, max, mob.id()) {
         entities.with_entity(world, id, |t| {
-            if !enemy(world, mob, t) || !a.hit.insert(id) {
+            if !enemy(world, mob, t)
+                || (a.kind == Attack::Bite && t.is_attackable() != Some(true))
+                || !a.hit.insert(id)
+            {
                 return;
             }
             let damage = match a.kind {
-                Attack::Bite => 12.0,
+                Attack::Bite => crate::dragon_config::damage("volitans", "bite", 12.0),
                 Attack::Claw => 11.0,
                 _ => 15.0,
             };
             hit(world, mob, t, damage * crate::hunger::melee_multiplier(mob));
             if let Some(tv) = t.view().filter(|_| a.kind != Attack::Claw) {
+                if a.kind == Attack::Bite {
+                    motion(t, bite_push(v, tv.motion));
+                    return;
+                }
                 let f = look_dir(v.yaw, v.pitch);
                 let push = if a.kind == Attack::Gore { 1.4 } else { 0.3 };
                 motion(
@@ -2033,22 +2213,20 @@ fn run_rider_action(
             }
         }
         Attack::Breath => {
-            if age >= 17 {
-                let mut s = saved(mob);
-                if age == 17 {
-                    s.energy = energy(&s, now(world));
-                }
-                s.energy = (s.energy - 1.0 / 240.0).max(0.0);
-                s.energy_tick = now(world);
-                if s.energy <= 0.01 {
-                    s.depleted = true;
-                }
-                save(mob, &s);
-                if s.depleted || age >= a.duration {
+            if age >= BREATH_STARTUP {
+                if age >= a.duration {
                     return false;
                 }
-                if age == 17 {
+                let mut s = saved(mob);
+                if age == BREATH_STARTUP {
+                    s.energy = energy(&s, now(world));
                     sound(world, mob, "breathing", 2.0);
+                }
+                let can_continue = drain_breath(&mut s, breath_drain());
+                s.energy_tick = now(world);
+                save(mob, &s);
+                if !can_continue {
+                    return false;
                 }
                 if tick_count().is_multiple_of(2) {
                     let direction = look_dir(look.yaw, look.pitch);
@@ -2058,7 +2236,7 @@ fn run_rider_action(
                         } else {
                             ShotKind::Water
                         },
-                        pos: breath_origin(mob, v, look.yaw, look.pitch),
+                        pos: breath_origin(mob, v, v.head_yaw, v.pitch),
                         velocity: direction.map(|x| x * 1.6),
                         age: 0,
                         display: None,
@@ -2549,6 +2727,7 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
                 }
                 Attack::Flex => "roar",
             })
+            .or_else(|| (tick_count() < rt.breath_end_until).then_some("breath_end"))
             .or_else(|| rt.rider.dash.as_ref().map(|d| DASH_CLIPS[d.direction]));
         (
             std::mem::take(&mut rt.shots),
@@ -2567,6 +2746,29 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn bite_knockback_uses_dragon_look_not_target_position() {
+        let push = bite_push_direction(90.0, 60.0, [1.0, -0.2, 0.0]);
+        assert!((push[0] - 0.85).abs() < 1e-6);
+        assert!((push[1] + 0.1).abs() < 1e-6);
+        assert!(push[2].abs() < 1e-6);
+    }
+
+    #[test]
+    fn breath_gauge_depletes_and_rearms_at_java_thresholds() {
+        let mut state = Saved {
+            energy: 0.02,
+            ..Saved::default()
+        };
+        assert!(drain_breath(&mut state, 0.005));
+        assert!(!drain_breath(&mut state, 0.006));
+        assert!(state.depleted);
+        state.energy = 0.2;
+        assert!(drain_breath(&mut state, -1.0));
+        assert!(!state.depleted);
+        assert_eq!(state.energy, 0.2);
+        assert_eq!(breath_duration(), 257);
+    }
     #[test]
     fn burrow_exit_visuals_match_release_counts_and_geometry() {
         let mut dust = Vec::new();
