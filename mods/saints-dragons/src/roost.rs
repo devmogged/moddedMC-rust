@@ -114,6 +114,23 @@ fn species_sleep_blocked(mob: Entity<'_>, name: &str) -> bool {
     }
 }
 
+// Cindervane.tick prioritizes a combat wake animation over an immediate fluid wake.
+fn cindervane_sleep_interrupt(target: bool, unsafe_fluid: bool) -> Option<bool> {
+    if target {
+        Some(false)
+    } else {
+        unsafe_fluid.then_some(true)
+    }
+}
+
+#[test]
+fn cindervane_sleep_interrupt_prioritizes_combat_over_fluid() {
+    assert_eq!(cindervane_sleep_interrupt(true, true), Some(false));
+    assert_eq!(cindervane_sleep_interrupt(true, false), Some(false));
+    assert_eq!(cindervane_sleep_interrupt(false, true), Some(true));
+    assert_eq!(cindervane_sleep_interrupt(false, false), None);
+}
+
 fn health_ratio(mob: Entity<'_>) -> f32 {
     MOBS.get().and_then(|m| m.health(mob)).map_or(
         1.0,
@@ -417,6 +434,15 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         return;
     };
     let current = owner_clip(mob.id());
+    if name == "cindervane"
+        && current.is_some()
+        && let Some(immediate) = cindervane_sleep_interrupt(ai.target(mob).is_some(), wet || lava)
+    {
+        self::wake(mob, immediate, 200);
+        if immediate {
+            return;
+        }
+    }
     let recent_combat = world.game_time().is_some_and(|now| {
         mobs.last_hurt_by_mob(mob)
             .is_some_and(|(_, stamp)| (0..600).contains(&now.saturating_sub(stamp)))
@@ -941,11 +967,17 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             if state.clip(now).is_some()
                 && (target || ability || unsafe_fluid || !is_night || rested)
             {
-                state.wake(now, unsafe_fluid && !target);
+                let cindervane = MOBS.get().and_then(|m| m.kind(mob)) == Some(crate::CINDERVANE);
+                let immediate = if cindervane {
+                    cindervane_sleep_interrupt(target, unsafe_fluid).unwrap_or(false)
+                } else {
+                    unsafe_fluid && !target
+                };
+                state.wake(now, immediate);
                 if target || unsafe_fluid {
                     let mut all = SUPPRESSED.lock().unwrap_or_else(PoisonError::into_inner);
                     let until = all.get_or_insert_default().entry(id).or_default();
-                    *until = (*until).max(now + if target { 600 } else { 200 });
+                    *until = (*until).max(now + if target && !cindervane { 600 } else { 200 });
                 }
             }
             if let Some(wake) = state.waking_since {

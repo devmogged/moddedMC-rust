@@ -59,6 +59,67 @@ struct Combat {
     flex_cooldown: u64,
     sitting: SitTransition,
     air: cinder_air::Course,
+    bank: FlightBank,
+}
+
+#[derive(Default)]
+struct FlightBank {
+    yaw: Option<f32>,
+    smoothed_yaw: f64,
+    angle: f64,
+    tail: [f64; 4],
+}
+
+impl FlightBank {
+    fn tick(&mut self, flying: bool, collided: bool, yaw: f32) {
+        let previous = self.yaw.replace(yaw).unwrap_or(yaw);
+        if !flying {
+            self.smoothed_yaw = 0.0;
+            self.angle = 0.0;
+        } else if collided {
+            self.smoothed_yaw *= 0.45;
+            self.angle *= 0.45;
+        } else {
+            self.smoothed_yaw = self.smoothed_yaw * 0.70 + f64::from(wrap(yaw - previous)) * 0.30;
+            self.angle += ((self.smoothed_yaw * 5.5).clamp(-90.0, 90.0) - self.angle) * 0.32;
+        }
+        if self.angle.abs() < 0.01 {
+            self.angle = 0.0;
+        }
+        let previous = self.tail;
+        for (i, follow) in self.tail.iter_mut().enumerate() {
+            let target = if i == 0 {
+                (self.angle / 90.0).clamp(-1.0, 1.0)
+            } else {
+                previous[i - 1]
+            };
+            *follow += (target - *follow) * 0.45;
+        }
+    }
+
+    fn tail_angles(&self) -> [f64; 4] {
+        std::array::from_fn(|i| (self.tail[i] * [2.0, 3.0, 4.0, 3.0][i]).to_radians())
+    }
+}
+
+pub(crate) fn visual_bank(mob: Entity<'_>, view: moddedmc_api::entities::EntityView) -> (f64, f64) {
+    let now = moddedmc_api::tick_count();
+    let rider_clip = crate::rider_flight::visual_clip(mob.id(), now);
+    let flight = crate::flight::landing(mob.id());
+    let rider_flying = crate::rider_flight::airborne(mob.id(), now);
+    let collided = MOBS
+        .get()
+        .and_then(|m| m.movement_collided(mob))
+        .unwrap_or(false);
+    with_combat(mob, |c| {
+        let flying = !view.on_ground
+            && (rider_flying || flight.is_some() || c.air.active())
+            && flight != Some(true)
+            && !matches!(rider_clip, Some("landing" | "fly_idle"));
+        c.bank.tick(flying, collided, view.yaw);
+        // The fallback carrier has a single tail display, not four articulated bones.
+        (c.bank.angle.to_radians(), c.bank.tail_angles()[0])
+    })
 }
 
 #[derive(Default)]
@@ -70,7 +131,7 @@ struct SitTransition {
 impl SitTransition {
     fn tick(&mut self, now: u64, ordered: bool, mounted: bool, sleeping: bool) {
         if mounted || sleeping {
-            self.ordered = ordered;
+            self.ordered = ordered && !mounted;
             self.transition = None;
             return;
         }
@@ -795,6 +856,9 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) {
     let rider = controlling_rider(world, mob);
     let ordered = crate::taming::order_name(mob) == "stay";
     let mounted = MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty());
+    if mounted && ordered {
+        crate::taming::clear_cindervane_sit_order(mob);
+    }
     let sleeping = crate::roost::sleep_clip(mob.id()).is_some();
     with_combat(mob, |c| {
         c.sitting
@@ -1029,6 +1093,32 @@ mod tests {
         sit.tick(62, true, false, false);
         sit.tick(63, false, true, false);
         assert_eq!(sit.clip(), None);
+    }
+
+    #[test]
+    fn mounted_cindervane_clears_even_a_stale_sit_order() {
+        let mut sit = SitTransition::default();
+        sit.tick(1, true, false, false);
+        sit.tick(2, true, true, false);
+        assert_eq!(sit.clip(), None);
+        sit.tick(3, false, false, false);
+        assert_eq!(sit.clip(), None);
+    }
+
+    #[test]
+    fn cindervane_bank_and_tail_follow_the_released_turn_and_collision_blends() {
+        let mut bank = FlightBank::default();
+        bank.tick(true, false, 170.0);
+        bank.tick(true, false, -170.0);
+        assert!((bank.angle - 10.56).abs() < 1e-6);
+        let tail = bank.tail_angles();
+        assert!((tail[0] - (10.56_f64 / 90.0 * 0.45 * 2.0).to_radians()).abs() < 1e-6);
+        assert!(tail[1].abs() < 1e-6);
+        bank.tick(true, true, -170.0);
+        assert!((bank.angle - 4.752).abs() < 1e-6);
+        assert!(bank.tail_angles()[1] > 0.0);
+        bank.tick(false, false, -170.0);
+        assert!(bank.angle.abs() < 1e-6);
     }
 
     #[test]
