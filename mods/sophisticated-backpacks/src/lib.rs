@@ -76,6 +76,8 @@ const FEEDING_HUNGER: u64 = 134;
 const FEEDING_HURT: u64 = 135;
 const MAGNET_ITEMS: u64 = 136;
 const MAGNET_XP: u64 = 137;
+const TOOL_SWAP_WEAPON: u64 = 138;
+const TOOL_SWAP_MODE: u64 = 139;
 const FILTER_TARGET: u64 = 140;
 const MEMORY_PAGE: u8 = 24;
 const NOSORT_PAGE: u8 = 27;
@@ -3273,6 +3275,33 @@ fn open(
             stacks[usize::from(slot)] = processing::icon(item, &label);
         }
     }
+    if let Some((_, settings, (filters::Kind::ToolSwapper, _, _))) = &filter {
+        let (mode_icon, mode_label) = match settings.tool_swapper.mode {
+            tool_swapper::Mode::Any => ("minecraft:iron_pickaxe", "Swap tools automatically"),
+            tool_swapper::Mode::OnlyTools => ("minecraft:iron_sword", "Only swap from swords"),
+            tool_swapper::Mode::NoSwap => ("minecraft:gray_dye", "Do not swap tools"),
+        };
+        for (slot, tag, item, label) in [
+            (
+                48,
+                TOOL_SWAP_WEAPON,
+                if settings.tool_swapper.swap_weapon {
+                    "minecraft:iron_sword"
+                } else {
+                    "minecraft:gray_dye"
+                },
+                if settings.tool_swapper.swap_weapon {
+                    "Swap weapon on attack"
+                } else {
+                    "Do not swap weapon on attack"
+                },
+            ),
+            (52, TOOL_SWAP_MODE, mode_icon, mode_label),
+        ] {
+            controls.push(Control { slot, tag });
+            stacks[usize::from(slot)] = processing::icon(item, label);
+        }
+    }
     if page == processing::PAGE {
         for (slot, tag, item, label) in processing::controls(&bag) {
             controls.push(Control { slot, tag });
@@ -4364,7 +4393,10 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
         FILTER_MODE if kind != Kind::Refill => {
             if kind == Kind::Deposit {
                 deposit::cycle_mode(&mut filter);
-            } else if matches!(kind, Kind::Compacting | Kind::Void | Kind::Feeding) {
+            } else if matches!(
+                kind,
+                Kind::Compacting | Kind::Void | Kind::Feeding | Kind::ToolSwapper
+            ) {
                 filter.allow = !filter.allow;
             } else if filter.storage {
                 filter.storage = false;
@@ -4447,6 +4479,12 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
         }
         MAGNET_XP if kind == Kind::Magnet => {
             filter.magnet.xp = !filter.magnet.xp;
+        }
+        TOOL_SWAP_WEAPON if kind == Kind::ToolSwapper => {
+            filter.tool_swapper.swap_weapon = !filter.tool_swapper.swap_weapon;
+        }
+        TOOL_SWAP_MODE if kind == Kind::ToolSwapper => {
+            filter.tool_swapper.mode = filter.tool_swapper.mode.next();
         }
         FILTER_PRIMARY if advanced && kind != Kind::Refill => {
             filter.primary = match filter.primary {
