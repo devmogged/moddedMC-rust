@@ -54,6 +54,7 @@ mod straddlite;
 mod stradpole;
 mod tasmanian_devil;
 mod tiger;
+mod void_worm;
 mod warped_mosco;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
@@ -363,6 +364,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if matches!(key, tiger::TARGET | tiger::MELEE | tiger::FOOD) {
         return tiger::goal(phase, key, world, mob);
+    }
+    if void_worm::owns(key) {
+        return void_worm::goal(phase, key, world, mob);
     }
     if straddler::owns(key) {
         return straddler::goal(phase, key, world, mob);
@@ -682,6 +686,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
         Some(enderiophage::KIND) => enderiophage::hurt_allowed(world, mob, damage, amount),
         Some(dropbear::KIND) => dropbear::hurt_allowed(damage),
         Some(bald_eagle::KIND) => bald_eagle::hurt_allowed(damage),
+        Some(void_worm::KIND) => void_worm::hurt_allowed(damage),
         Some(stradpole::KIND) => stradpole::hurt_allowed(damage),
         Some(straddler::KIND) => straddler::hurt_allowed(world, mob, damage),
         Some(warped_mosco::KIND) => warped_mosco::hurt_allowed(damage),
@@ -789,6 +794,7 @@ impl Mod for AlexsMobs {
         enderiophage::require()?;
         bald_eagle::require()?;
         frilled_shark::require()?;
+        void_worm::require()?;
         Ok(())
     }
 
@@ -878,6 +884,7 @@ impl Mod for AlexsMobs {
         enderiophage::register(reg)?;
         bald_eagle::register(reg)?;
         frilled_shark::register(reg)?;
+        void_worm::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
         pack6_food::register(reg)?;
@@ -1107,6 +1114,9 @@ mod tests {
             frilled_shark::MELEE,
             frilled_shark::BOTTOM,
             frilled_shark::SWIM,
+            void_worm::ATTACK,
+            void_worm::IDLE,
+            void_worm::TARGET,
             mantis_shrimp::SIT,
             mantis_shrimp::FOLLOW,
             mantis_shrimp::MELEE,
