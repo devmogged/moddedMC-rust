@@ -1,4 +1,5 @@
 //! Independent implementation of the equipment stat rules in release 10.18.
+mod bag;
 mod catalog;
 mod heraldry;
 mod loot;
@@ -186,6 +187,7 @@ fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
     let Some(entities) = ENTITIES.get() else {
         return;
     };
+    bag::tick(world, *entities);
     for id in entities.players(world) {
         entities.with_entity(world, id, |player| {
             let heavy = player
@@ -211,6 +213,7 @@ fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
 }
 impl Mod for EpicKnights {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        bag::start()?;
         moddedmc_api::container_loot::require()?.require_tables()?;
         let _ = ITEMS.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
@@ -232,7 +235,11 @@ impl Mod for EpicKnights {
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .finish_recipes(
                 reg,
-                &[heraldry::RECIPE, heraldry::DECORATION_RECIPE],
+                &[
+                    heraldry::RECIPE,
+                    heraldry::DECORATION_RECIPE,
+                    heraldry::REMOVE_RECIPE,
+                ],
                 heraldry::finish,
             )?;
         moddedmc_api::container_loot::require()
@@ -316,6 +323,7 @@ impl Mod for EpicKnights {
             }
             register_equipment(reg, path, &label(path), "paper", components)?;
         }
+        bag::register(reg)?;
         // Range charging/speed and lance collision remain vanilla until the appropriate generic hooks exist.
         for (path, carrier, durability) in
             [("longbow", "bow", 420), ("heavy_crossbow", "crossbow", 500)]

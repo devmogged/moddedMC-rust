@@ -49,8 +49,12 @@ coordinator owns packaging and live scenario execution.
   in namespaced custom data without discarding existing armor components.
   Dyeable standalone decorations expose their release default tints, and the
   first attachment adds a stock-client-visible decorated name without stacking
-  the prefix on subsequent attachments. Removal into a medieval bag and client
-  rendering remain pending; no custom blocks are added.
+  the prefix on subsequent attachments. Removal returns the banner, reverse
+  decoration order and stripped armor in a native container component on a
+  single-use medieval bag. Opening atomically replaces the bag with all its
+  contents in the same player inventory. If they do not fit, the bag remains
+  intact; release-style overflow drops require durable world transfer. Client
+  rendering and live verification remain pending; no custom blocks are added.
 - The eight source loot tables are appended to their matching vanilla chests
   through native nested evaluation (same seeded random stream, weighted
   alternatives and variable rolls). The local resource preparation above

@@ -27,7 +27,7 @@ def registered_ids():
     names = {f"{tier}_{kind}" for tier in tiers for kind in weapons + shields}
     names.update(special + material + re.findall(r'id:\s*"([^"]+)"', armor))
     names.update(re.findall(r'"([^"]+)"', catalog.split("pub const DECORATIONS", 1)[1]))
-    names.update(["corruptedroundshield", "longbow", "heavy_crossbow"])
+    names.update(["corruptedroundshield", "longbow", "heavy_crossbow", "medieval_bag"])
     return {"magistuarmory:" + name for name in names}
 
 
@@ -88,6 +88,21 @@ def add_heraldry(resources, known):
         "type": "minecraft:crafting_shapeless",
         "ingredients": [{"tag": "magistuarmory:native_decoration_targets"}, {"tag": "magistuarmory:native_decoration_items"}],
         "result": {"id": "magistuarmory:stechhelm", "count": 1},
+    }
+    removable = armor_ids | targets | {"minecraft:shield", "magistuarmory:corruptedroundshield"}
+    removable.update("magistuarmory:" + name for name in re.findall(r'id:\s*"([^"]+)"', armor))
+    removable.update(item for item in known if item.split(":", 1)[1].split("_", 1)[-1] in
+                     {"heatershield", "target", "buckler", "rondache", "tartsche", "ellipticalshield", "roundshield", "pavese", "kiteshield"})
+    removable.update("minecraft:" + material + "_" + piece for material in
+                     ("leather", "chainmail", "copper", "iron", "golden", "diamond", "netherite")
+                     for piece in ("leggings", "boots"))
+    resources["data/magistuarmory/tags/item/native_decoration_removal_targets.json"] = {
+        "replace": False, "values": sorted(removable)
+    }
+    resources["data/epic-knights/recipe/decoration_remove_recipes.json"] = {
+        "type": "minecraft:crafting_shapeless",
+        "ingredients": [{"tag": "magistuarmory:native_decoration_removal_targets"}],
+        "result": {"id": "magistuarmory:medieval_bag", "count": 1},
     }
 
 

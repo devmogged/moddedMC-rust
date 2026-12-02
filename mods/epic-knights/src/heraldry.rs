@@ -7,6 +7,7 @@ use std::collections::HashMap;
 // Finishers are scoped to the native module id, not the original item namespace.
 pub const RECIPE: &str = "epic-knights:heraldry_recipes";
 pub const DECORATION_RECIPE: &str = "epic-knights:armor_decoration_recipes";
+pub const REMOVE_RECIPE: &str = "epic-knights:decoration_remove_recipes";
 const CUSTOM_DATA: &str = "minecraft:custom_data";
 const DECORATIONS: &str = "magistuarmory:armor_decoration";
 const PATTERNS: &str = "minecraft:banner_patterns";
@@ -233,6 +234,8 @@ fn armor_slot(item: &str) -> Option<&'static str> {
     match piece {
         "helmet" => Some("head"),
         "chestplate" => Some("chest"),
+        "leggings" => Some("legs"),
+        "boots" => Some("feet"),
         _ => None,
     }
 }
@@ -380,11 +383,125 @@ fn apply_decoration(grid: &[&[u8]]) -> Option<Vec<u8>> {
     fastnbt::to_bytes(&armor).ok()
 }
 
+fn removable(item: &str) -> bool {
+    if armor_slot(item).is_some() || target(item).is_some() || item == "minecraft:shield" {
+        return true;
+    }
+    let Some(path) = item.strip_prefix("magistuarmory:") else {
+        return false;
+    };
+    path == catalog::CORRUPTED.id
+        || path.split_once('_').is_some_and(|(tier, kind)| {
+            catalog::TIERS.iter().any(|t| t.id == tier)
+                && catalog::SHIELDS.iter().any(|s| s.id == kind)
+        })
+}
+
+fn new_stack(item: &str, data: Tag) -> Tag {
+    Tag::from([
+        ("id".into(), crate::text(item)),
+        ("count".into(), Value::Int(1)),
+        ("components".into(), Value::Compound(data)),
+    ])
+}
+
+fn remove_decorations(grid: &[&[u8]]) -> Option<Vec<u8>> {
+    let mut present = grid.iter().filter(|bytes| !bytes.is_empty());
+    let mut armor: Tag = fastnbt::from_bytes(present.next()?).ok()?;
+    if present.next().is_some() || !removable(id(&armor)?) {
+        return None;
+    }
+    armor.insert("count".into(), Value::Int(1));
+    let data = components_mut(&mut armor)?;
+    let layers = patterns(Some(data))?;
+    let base = match data.get(BASE) {
+        Some(Value::String(color)) if COLORS.contains(&color.as_str()) => Some(color.clone()),
+        None => None,
+        _ => return None,
+    };
+    let mut decorations = Vec::new();
+    if let Some(custom) = data.get_mut(CUSTOM_DATA) {
+        let Value::Compound(custom) = custom else {
+            return None;
+        };
+        if let Some(value) = custom.remove(DECORATIONS) {
+            let Value::Compound(value) = value else {
+                return None;
+            };
+            let Some(Value::List(items)) = value.get("Items") else {
+                return None;
+            };
+            if items.len() > 8 {
+                return None;
+            }
+            for entry in items.iter().rev() {
+                let Value::Compound(entry) = entry else {
+                    return None;
+                };
+                let Some(Value::String(name)) = entry.get("name") else {
+                    return None;
+                };
+                let path = format!("{}_decoration", name.strip_prefix("magistuarmory:")?);
+                decoration_slot(&path)?;
+                let mut tint = Tag::new();
+                if decoration_default_color(&path).is_some() {
+                    let Some(Value::Int(color)) = entry.get("color") else {
+                        return None;
+                    };
+                    tint.insert("minecraft:dyed_color".into(), Value::Int(color & 0xffffff));
+                }
+                decorations.push(new_stack(&format!("magistuarmory:{path}"), tint));
+            }
+        }
+        if custom.is_empty() {
+            data.remove(CUSTOM_DATA);
+        }
+    }
+    // A painted blank banner still has a base color. Do not manufacture a
+    // banner when malformed saved patterns have no corresponding base.
+    if base.is_none() && layers.is_some() {
+        return None;
+    }
+    if base.is_none() && decorations.is_empty() {
+        return None;
+    }
+    let mut recovered = Vec::new();
+    if let Some(base) = base {
+        let mut banner_data = Tag::new();
+        if let Some(layers) = layers {
+            banner_data.insert(PATTERNS.into(), layers);
+        }
+        recovered.push(new_stack(&format!("minecraft:{base}_banner"), banner_data));
+    }
+    recovered.extend(decorations);
+    for key in [PATTERNS, BASE, "minecraft:custom_name"] {
+        data.remove(key);
+        data.remove(&format!("!{key}"));
+    }
+    recovered.push(armor);
+    let items = recovered
+        .into_iter()
+        .enumerate()
+        .map(|(slot, item)| {
+            crate::map([
+                ("slot", Value::Int(slot as i32)),
+                ("item", Value::Compound(item)),
+            ])
+        })
+        .collect();
+    fastnbt::to_bytes(&new_stack(
+        crate::bag::ID,
+        Tag::from([("minecraft:container".into(), Value::List(items))]),
+    ))
+    .ok()
+}
+
 pub fn finish(input: &Finish<'_>) -> Option<Finished> {
     Some(Finished {
         result: match input.recipe {
             RECIPE => apply(&input.grid)?,
             DECORATION_RECIPE => apply_decoration(&input.grid)?,
+            REMOVE_RECIPE => remove_decorations(&input.grid)?,
             _ => return None,
         },
         remainders: Vec::new(),
@@ -487,6 +604,72 @@ mod tests {
                 ])])
             )])
         );
+    }
+
+    #[test]
+    fn removal_returns_banner_reverse_decorations_and_stripped_armor() {
+        let armor = stack(
+            "magistuarmory:stechhelm",
+            Tag::from([
+                ("minecraft:damage".into(), Value::Int(17)),
+                (CUSTOM_DATA.into(), crate::map([("other", Value::Int(42))])),
+            ]),
+        );
+        let plume = stack(
+            "magistuarmory:big_plume_decoration",
+            Tag::from([("minecraft:dyed_color".into(), Value::Int(0x123456))]),
+        );
+        let duck = stack("magistuarmory:duck_decoration", Tag::new());
+        let decorated = apply_decoration(&[&armor, &plume]).unwrap();
+        let decorated = apply_decoration(&[&decorated, &duck]).unwrap();
+        let mut tag: Tag = fastnbt::from_bytes(&decorated).unwrap();
+        let data = components_mut(&mut tag).unwrap();
+        data.insert(BASE.into(), crate::text("blue"));
+        let layers = Value::List(vec![crate::map([
+            ("pattern", crate::text("minecraft:cross")),
+            ("color", crate::text("white")),
+        ])]);
+        data.insert(PATTERNS.into(), layers.clone());
+        let decorated = fastnbt::to_bytes(&tag).unwrap();
+        let bag = remove_decorations(&[&decorated]).unwrap();
+        let outputs = crate::bag::contents(&bag).unwrap();
+        let outputs: Vec<Tag> = outputs
+            .iter()
+            .map(|bytes| fastnbt::from_bytes(bytes).unwrap())
+            .collect();
+        assert_eq!(
+            outputs
+                .iter()
+                .map(|tag| id(tag).unwrap())
+                .collect::<Vec<_>>(),
+            [
+                "minecraft:blue_banner",
+                "magistuarmory:duck_decoration",
+                "magistuarmory:big_plume_decoration",
+                "magistuarmory:stechhelm"
+            ]
+        );
+        assert_eq!(components(&outputs[0]).unwrap().unwrap()[PATTERNS], layers);
+        assert_eq!(
+            components(&outputs[2]).unwrap().unwrap()["minecraft:dyed_color"],
+            Value::Int(0x123456)
+        );
+        assert_eq!(
+            components(&outputs[3]).unwrap().unwrap()["minecraft:damage"],
+            Value::Int(17)
+        );
+        assert_eq!(
+            components(&outputs[3]).unwrap().unwrap()[CUSTOM_DATA],
+            crate::map([("other", Value::Int(42))])
+        );
+        assert!(
+            !components(&outputs[3])
+                .unwrap()
+                .unwrap()
+                .contains_key("minecraft:custom_name")
+        );
+        assert!(remove_decorations(&[&armor]).is_none());
+        assert!(remove_decorations(&[&decorated, &duck]).is_none());
     }
 
     #[test]
