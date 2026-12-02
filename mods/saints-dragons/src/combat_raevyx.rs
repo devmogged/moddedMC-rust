@@ -122,6 +122,8 @@ struct State {
     storm_air: bool,
     storm_cooldown: i32,
     supercharge: i32,
+    storm_timer_phase: u8,
+    storm_invulnerability: Option<i32>,
     precharge_max: f32,
     rider: Option<i32>,
     secondary_since: Option<u64>,
@@ -203,6 +205,8 @@ impl Default for State {
             storm_air: false,
             storm_cooldown: 0,
             supercharge: 0,
+            storm_timer_phase: 0,
+            storm_invulnerability: None,
             precharge_max: 0.0,
             rider: None,
             secondary_since: None,
@@ -255,6 +259,27 @@ impl State {
         } else {
             1.0
         }
+    }
+
+    fn storm_invulnerability_remaining(&self) -> i32 {
+        self.storm_invulnerability.unwrap_or_else(|| {
+            // Older saves represented invulnerability by the cast age.
+            self.storm_age
+                .map_or(0, |age| (storm_timing(self.storm_air).1 - age).max(0))
+        })
+    }
+
+    /// Raevyx ticks the two timers in batches of five entity ticks.
+    fn tick_storm_timers(&mut self) -> bool {
+        self.storm_timer_phase = (self.storm_timer_phase % 5 + 1) % 5;
+        if self.storm_timer_phase != 0 {
+            return false;
+        }
+        let invulnerability = self.storm_invulnerability_remaining();
+        self.storm_invulnerability = Some((invulnerability - 5).max(0));
+        let was_charged = self.supercharge > 0;
+        self.supercharge = (self.supercharge - 5).max(0);
+        was_charged && self.supercharge == 0
     }
 
     fn load(mob: Entity<'_>) -> Self {
@@ -3075,6 +3100,7 @@ impl State {
         self.beam_retreat = 0;
         self.beam_stop_ticks = 0;
         self.storm_age = None;
+        self.storm_invulnerability = None;
         self.flex_ticks = 0;
         self.ai_airborne_tick = None;
         self.landed_recovery_until = 0;
@@ -3220,6 +3246,7 @@ fn start_storm(world: World<'_>, mob: Entity<'_>) -> bool {
     }
     state.storm_age = Some(0);
     state.storm_air = !view.on_ground;
+    state.storm_invulnerability = Some(storm_timing(state.storm_air).1);
     state.ascend = false;
     state.descend = false;
     state.accelerate = false;
@@ -3260,17 +3287,6 @@ pub(crate) fn supercharged(mob: Entity<'_>) -> bool {
 
 fn tick_storm(world: World<'_>, mob: Entity<'_>, state: &mut State) -> Option<&'static str> {
     state.storm_cooldown = (state.storm_cooldown - 1).max(0);
-    if state.supercharge > 0 {
-        state.supercharge -= 1;
-        if state.supercharge == 0
-            && let (Some(health), Some(mobs)) = (crate::MOB_HEALTH.get(), MOBS.get())
-        {
-            health.set_attribute(mob, "minecraft:max_health", f64::from(state.precharge_max));
-            if let Some((hp, _)) = mobs.health(mob) {
-                health.set(mob, hp.min(state.precharge_max));
-            }
-        }
-    }
     let age = state.storm_age? + 1;
     let (charge, cast) = storm_timing(state.storm_air);
     state.storm_age = Some(age);
@@ -3322,6 +3338,7 @@ fn tick_storm(world: World<'_>, mob: Entity<'_>, state: &mut State) -> Option<&'
     }
     if age >= cast + 20 {
         state.storm_age = None;
+        state.storm_invulnerability = None;
         state.storm_cooldown = storm_config_ticks(crate::dragon_config::extra(
             "raevyx",
             "summon_storm_cooldown_ticks",
@@ -3335,17 +3352,35 @@ fn tick_storm(world: World<'_>, mob: Entity<'_>, state: &mut State) -> Option<&'
     })
 }
 
+fn tick_storm_timers(mob: Entity<'_>, state: &mut State) {
+    if state.tick_storm_timers()
+        && let (Some(health), Some(mobs)) = (crate::MOB_HEALTH.get(), MOBS.get())
+    {
+        health.set_attribute(mob, "minecraft:max_health", f64::from(state.precharge_max));
+        if let Some((hp, _)) = mobs.health(mob) {
+            health.set(mob, hp.min(state.precharge_max));
+        }
+    }
+}
+
 /// Tick energy and cooldowns even outside the combat goal.
 pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'static str> {
     if crate::stun::raevyx_stunned(mob) {
+        let mut state = State::load(mob);
+        tick_storm_timers(mob, &mut state);
+        state.save(mob);
         return None;
     }
     let dodge_clip = air::tick_dodge(world, mob, view);
     let mut state = State::load(mob);
+    if state.storm_invulnerability.is_none() && state.storm_age.is_some() {
+        state.storm_invulnerability = Some(state.storm_invulnerability_remaining());
+    }
     state
         .recent_aggro
         .retain(|entry| entry.expires >= moddedmc_api::tick_count());
     let storm_clip = tick_storm(world, mob, &mut state);
+    tick_storm_timers(mob, &mut state);
     state.beam_stop_ticks = (state.beam_stop_ticks - 1).max(0);
     state.flex_ticks = (state.flex_ticks - 1).max(0);
     state.flex_cooldown = (state.flex_cooldown - 1).max(0);
@@ -3582,9 +3617,7 @@ pub fn immune(mob: Entity<'_>, damage_type: &str) -> bool {
             "minecraft:fall" | "minecraft:lightning_bolt" | "saintsdragons:raevyx_lightning"
         )
         || state.active == Some(Attack::Rend)
-        || state
-            .storm_age
-            .is_some_and(|age| age < storm_timing(state.storm_air).1)
+        || state.storm_invulnerability_remaining() > 0
 }
 
 pub fn reactive_air_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> bool {
@@ -4110,6 +4143,30 @@ mod tests {
         assert_eq!(state.damage_multiplier(), 1.0);
         state.supercharge = STORM_DURATION;
         assert_eq!(state.damage_multiplier(), 2.0);
+    }
+
+    #[test]
+    fn storm_timers_decrement_in_five_tick_batches_and_saturate() {
+        let mut state = State {
+            supercharge: 7,
+            storm_invulnerability: Some(6),
+            ..State::default()
+        };
+        for _ in 0..4 {
+            assert!(!state.tick_storm_timers());
+            assert_eq!(state.supercharge, 7);
+            assert_eq!(state.storm_invulnerability_remaining(), 6);
+        }
+        assert!(!state.tick_storm_timers());
+        assert_eq!(state.supercharge, 2);
+        assert_eq!(state.storm_invulnerability_remaining(), 1);
+        for _ in 0..4 {
+            assert!(!state.tick_storm_timers());
+        }
+        assert!(state.tick_storm_timers());
+        assert_eq!(state.supercharge, 0);
+        assert_eq!(state.storm_invulnerability_remaining(), 0);
+        assert!(!state.tick_storm_timers());
     }
 
     #[test]
