@@ -15,6 +15,54 @@ const EGGS: &[(&str, &str, &str, &str)] = &[
         "minecraft:item/pig_spawn_egg",
     ),
     (
+        "alexsmobs:spawn_egg_toucan",
+        super::toucan::KIND,
+        "Toucan Spawn Egg",
+        "minecraft:item/parrot_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_anteater",
+        super::anteater::KIND,
+        "Anteater Spawn Egg",
+        "minecraft:item/pig_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_bunfungus",
+        super::bunfungus::KIND,
+        "Bunfungus Spawn Egg",
+        "minecraft:item/iron_golem_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_comb_jelly",
+        super::comb_jelly::KIND,
+        "Comb Jelly Spawn Egg",
+        "minecraft:item/cod_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_cosmic_cod",
+        super::cosmic_cod::KIND,
+        "Cosmic Cod Spawn Egg",
+        "minecraft:item/cod_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_maned_wolf",
+        super::maned_wolf::KIND,
+        "Maned Wolf Spawn Egg",
+        "minecraft:item/wolf_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_bison",
+        super::bison::KIND,
+        "Bison Spawn Egg",
+        "minecraft:item/cow_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_laviathan",
+        super::laviathan::KIND,
+        "Laviathan Spawn Egg",
+        "minecraft:item/strider_spawn_egg",
+    ),
+    (
         "alexsmobs:spawn_egg_cosmaw",
         super::cosmaw::KIND,
         "Cosmaw Spawn Egg",
@@ -388,6 +436,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
+    if context.item == super::cosmic_cod::BUCKET {
+        return super::cosmic_cod::empty_bucket(context);
+    }
     if context.item == super::enderiophage_rocket::ITEM {
         return super::enderiophage_rocket::use_on_block(context);
     }

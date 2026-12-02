@@ -101,6 +101,9 @@ fn vocal(kind: &str, death: bool) -> Option<(&'static str, f32, f32)> {
 }
 
 pub fn hurt(world: World<'_>, dragon: Entity<'_>, kind: &str) {
+    if kind == "saintsdragons:nulljaw" {
+        crate::visuals::hurt_reaction(world, dragon, kind);
+    }
     if kind == "saintsdragons:raevyx" {
         let now = moddedmc_api::tick_count();
         let mounted = MOBS.get().is_some_and(|m| !m.passengers(dragon).is_empty());
@@ -152,7 +155,12 @@ pub fn hurt(world: World<'_>, dragon: Entity<'_>, kind: &str) {
                 .and_then(ambient_profile)
                 .is_some()
         {
-            moving(world, dragon, sound, volume, pitch);
+            if kind == "saintsdragons:nulljaw" {
+                // HurtAbility uses a direct sound lease, not the vocal profile.
+                moving_for(world, dragon, sound, volume, pitch, 44);
+            } else {
+                moving(world, dragon, sound, volume, pitch);
+            }
         } else {
             play(world, dragon, sound, volume, pitch);
         }
@@ -164,10 +172,14 @@ pub fn eat(world: World<'_>, dragon: Entity<'_>, food: &str) {
         .get()
         .and_then(|mobs| mobs.kind(dragon))
         .and_then(|kind| kind.strip_prefix("saintsdragons:"));
+    if name == Some("nulljaw") {
+        nulljaw_eat(world, dragon);
+        return;
+    }
     if name == Some("stegonaut") {
         // The released interaction handler triggers the eat clip and moving sound,
         // without spawning the food-drop hunting particles.
-        crate::visuals::stegonaut_eat(world, dragon);
+        crate::visuals::interaction_eat(world, dragon, "stegonaut");
     }
     // DragonHuntAndEatBehaviour.spawnEatingParticles: use the actual food's texture.
     if name != Some("stegonaut")
@@ -195,7 +207,7 @@ pub fn eat(world: World<'_>, dragon: Entity<'_>, food: &str) {
         && let Some(name) = name
         && ambient_profile(name).is_some()
     {
-        let pitch = if !matches!(name, "atroxiia" | "nulljaw") && crate::eggs::is_juvenile(dragon) {
+        let pitch = if name != "atroxiia" && crate::eggs::is_juvenile(dragon) {
             1.6
         } else {
             1.0
@@ -207,6 +219,16 @@ pub fn eat(world: World<'_>, dragon: Entity<'_>, food: &str) {
             1.0,
             pitch,
         );
+    } else {
+        play(world, dragon, "entity.generic.eat", 0.9, 0.8);
+    }
+}
+
+pub(crate) fn nulljaw_eat(world: World<'_>, dragon: Entity<'_>) {
+    crate::visuals::interaction_eat(world, dragon, "nulljaw");
+    if cfg!(feature = "original-assets") {
+        // Nulljaw.playEatMovingSound uses 22 ticks, not the vocal profile's 51.
+        moving_for(world, dragon, "saintsdragons:nulljaw_eat", 1.0, 1.0, 22);
     } else {
         play(world, dragon, "entity.generic.eat", 0.9, 0.8);
     }
@@ -320,15 +342,32 @@ fn cindervane_flex_pitch_matches_vocal_entry() {
     }
 }
 
-pub fn tick(world: World<'_>, id: i32, view: EntityView, now: u64) {
+fn cindervane_flapping(flying: bool, vertical: f64) -> bool {
+    flying && vertical > -0.1
+}
+
+#[test]
+fn cindervane_flapping_requires_flight_and_strict_vertical_threshold() {
+    assert!(cindervane_flapping(true, 0.0));
+    assert!(cindervane_flapping(true, -0.099));
+    assert!(!cindervane_flapping(true, -0.1));
+    assert!(!cindervane_flapping(false, 0.5));
+}
+
+pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, now: u64) {
     if cfg!(feature = "original-assets") {
         return;
     }
+    let id = mob.id();
     let phase = now.wrapping_add(id as u64);
     if !phase.is_multiple_of(20) {
         return;
     }
-    let (sound, volume, pitch) = if !view.on_ground && view.motion[1] > 0.08 {
+    let flying = !view.on_ground
+        && (crate::flight::active(id)
+            || crate::rider_flight::airborne(id, now)
+            || crate::combat::cindervane_combat_air(mob));
+    let (sound, volume, pitch) = if cindervane_flapping(flying, view.motion[1]) {
         (
             event("entity.ender_dragon.flap", "saintsdragons:cindervane_flap"),
             0.55,
@@ -418,11 +457,13 @@ fn moving_duration(sound: &str) -> Option<u32> {
         ("raevyx" | "ignivorus", "hurt") => 40,
         ("varasuchus", "hurt") => 34,
         ("stegonaut" | "volitans", "hurt") => 30,
-        ("nulljaw", "hurt") => 44,
+        ("nulljaw", "hurt") => 13,
+        ("nulljaw", "die") => 44,
         ("atroxiia", "hurt") => 20,
         ("cindervane", "eat") => 33,
         ("raevyx", "eat") => 56,
-        ("stegonaut" | "nulljaw", "eat") => 22,
+        ("stegonaut", "eat") => 22,
+        ("nulljaw", "eat") => 51,
         ("varasuchus", "eat") => 59,
         ("ignivorus", "eat") => 75,
         ("volitans", "eat") => 34,
@@ -476,21 +517,34 @@ fn moving_duration(sound: &str) -> Option<u32> {
 
 /// DragonSoundSpec.moving: companion tracks the emitter for its released lifetime.
 pub(crate) fn moving(world: World<'_>, mob: Entity<'_>, sound: &str, volume: f32, pitch: f32) {
+    if let Some(duration) = moving_duration(sound) {
+        moving_for(world, mob, sound, volume, pitch, duration);
+    } else if let Some(effects) = EFFECTS.get()
+        && !effects.play_entity_sound(world, mob.id(), sound, SOUND_NEUTRAL, volume, pitch)
+    {
+        play(world, mob, sound, volume, pitch);
+    }
+}
+
+fn moving_for(
+    world: World<'_>,
+    mob: Entity<'_>,
+    sound: &str,
+    volume: f32,
+    pitch: f32,
+    duration: u32,
+) {
     if let Some(effects) = EFFECTS.get() {
-        if let Some(duration) = moving_duration(sound) {
-            effects.start_entity_audio(
-                world,
-                mob.id(),
-                sound,
-                SOUND_NEUTRAL,
-                volume,
-                pitch,
-                duration,
-                false,
-            );
-        } else if !effects.play_entity_sound(world, mob.id(), sound, SOUND_NEUTRAL, volume, pitch) {
-            play(world, mob, sound, volume, pitch);
-        }
+        effects.start_entity_audio(
+            world,
+            mob.id(),
+            sound,
+            SOUND_NEUTRAL,
+            volume,
+            pitch,
+            duration,
+            false,
+        );
     }
 }
 
@@ -675,6 +729,27 @@ struct AudioState {
     investigating: bool,
     varasuchus_sleep_until: u64,
     hurt_until: u64,
+    nulljaw_grumble: Option<(&'static str, u64)>,
+}
+
+fn nulljaw_grumble_animation(index: usize, now: u64) -> (&'static str, u64) {
+    let (clip, ticks) = [("grumble1", 41), ("grumble2", 34), ("grumble3", 35)][index];
+    (clip, now + ticks)
+}
+
+pub(crate) fn nulljaw_vocal_clip(id: i32, now: u64, movement: &'static str) -> &'static str {
+    // shortcut: the single rig controller cannot blend vocal and movement clips.
+    if !matches!(movement, "idle" | "hover") {
+        return movement;
+    }
+    AUDIO
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|all| all.get(&id))
+        .and_then(|state| state.nulljaw_grumble)
+        .filter(|(_, until)| now < *until)
+        .map_or(movement, |(clip, _)| clip)
 }
 
 fn cindervane_pauses_vocal(clip: &str, locked: bool) -> bool {
@@ -807,12 +882,18 @@ pub fn tick_clip(
                 return None;
             }
             state.remaining = p.delay(false);
-            if mute_vocal || vara_ability || raevyx_ability || clip == "hurt" {
+            if mute_vocal || vara_ability || raevyx_ability || (clip == "hurt" && name != "nulljaw")
+            {
                 return None;
             }
             let i = p.voice(random_float());
             Some((i, p.voices[i]))
         });
+        if name == "nulljaw"
+            && let Some((index, _)) = voice
+        {
+            state.nulljaw_grumble = Some(nulljaw_grumble_animation(index, now));
+        }
         let transition = state
             .on_ground
             .filter(|old| *old != view.on_ground)
@@ -936,6 +1017,34 @@ fn volitans_pauses_vocal(clip: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn nulljaw_grumbles_select_the_matching_released_animation() {
+        for (index, clip, ticks) in [
+            (0, "grumble1", 41),
+            (1, "grumble2", 34),
+            (2, "grumble3", 35),
+        ] {
+            assert_eq!(nulljaw_grumble_animation(index, 100), (clip, 100 + ticks));
+        }
+    }
+    #[test]
+    fn nulljaw_vocal_profile_durations_and_centered_pitch() {
+        for (cue, ticks) in [
+            ("grumble1", 81),
+            ("grumble2", 73),
+            ("grumble3", 35),
+            ("eat", 51),
+            ("hurt", 13),
+            ("die", 44),
+        ] {
+            assert_eq!(
+                moving_duration(&format!("saintsdragons:nulljaw_{cue}")),
+                Some(ticks)
+            );
+        }
+        assert!((ambient_pitch("nulljaw", 1.0, 0.08, 0.0) - 0.96).abs() < 1e-6);
+        assert!((ambient_pitch("nulljaw", 1.0, 0.08, 1.0) - 1.04).abs() < 1e-6);
+    }
     #[test]
     fn raevyx_investigation_is_adult_only() {
         assert!(investigation_vocal("raevyx", false, "investigating"));

@@ -20,6 +20,7 @@ PREFIX = f"assets/{NAMESPACE}/"
 RELEASE = "alexsmobs-1.22.9.jar"
 MAX_ASSET = 8 * 1024 * 1024
 DESERT_EVENTS = (
+    "cosmic_cod_hurt",
     "gazelle_hurt",
     "roadrunner_idle",
     "roadrunner_hurt",
@@ -27,6 +28,8 @@ DESERT_EVENTS = (
     "rattlesnake_loop",
     "rattlesnake_hurt",
     "rattlesnake_attack",
+    "bison_idle",
+    "bison_hurt",
 )
 DESERT_MODELS = {
     "gazelle": ("Gazelle", ("gazelle",)),

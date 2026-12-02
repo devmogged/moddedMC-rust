@@ -278,6 +278,11 @@ pub fn capture(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     }
     Some(taming::with_attachment_lock(|| {
         if !binder.allows_age(crate::eggs::is_juvenile(mob))
+            || (binder.dragon == crate::CINDERVANE
+                && !cindervane_bindable(
+                    mob.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0,
+                    crate::rider_actions::cinder_accelerating(mob),
+                ))
             || (binder.dragon == "saintsdragons:volitans" && !crate::combat_volitans::can_bind(mob))
             || (binder.dragon == "saintsdragons:ignivorus"
                 && !crate::combat_ignivorus::can_bind(mob))
@@ -302,6 +307,18 @@ pub fn capture(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
 fn sleeping_dragon_bindable(kind: &str, alive: bool, sleep_clip: Option<&str>) -> bool {
     !matches!(kind, "saintsdragons:stegonaut" | "saintsdragons:atroxiia")
         || (alive && sleep_clip != Some("sleep"))
+}
+
+fn cindervane_bindable(alive: bool, accelerating: bool) -> bool {
+    alive && !accelerating
+}
+
+#[test]
+fn cindervane_binding_requires_alive_and_not_accelerating() {
+    assert!(cindervane_bindable(true, false));
+    assert!(!cindervane_bindable(true, true));
+    assert!(!cindervane_bindable(false, false));
+    assert!(!cindervane_bindable(false, true));
 }
 
 #[test]
