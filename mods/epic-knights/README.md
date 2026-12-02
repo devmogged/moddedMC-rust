@@ -45,8 +45,13 @@ coordinator owns packaging and live scenario execution.
   Each jousting piece independently applies the penalty; the release has no
   full-set bonus. Its warning appears in item lore. Nonplayer equipment
   effects are pending because the SDK only exposes player equipment queries.
-  Shield tooltips report release weight and block limit, including fractional
-  material bonuses. The block limit is informational until overflow is wired.
+  All 100 shields use native directional blocking, five-tick activation,
+  vanilla disable cooldown and block wear, material repair tags, and their
+  release damage limits (including fractional material bonuses). Netherite
+  shields are fire resistant. Excess damage remains part of the original hit
+  rather than being dealt as a separate release damage source. Native wear
+  uses the blocked amount; the release's additional attacker-dependent wear
+  and weight-dependent maximum use duration require host support.
   Dyeable armor retains its release default color component. Standalone
   decorations have their original IDs and one-item stack limits, with standard
   crafting recipes imported when available. Attachment and rendering are pending.
@@ -70,7 +75,7 @@ coordinator owns packaging and live scenario execution.
   packet and five-tick click window; nonqualifying living-target strikes
   deal zero damage. Native swing/durability handling still applies, and
   lance-specific armor/blocking wear, break drops, and model animation are
-  pending. Nonplayer melee, sword blocking, shield damage overflow and
+  pending. Nonplayer melee, sword blocking, exact shield overflow and
   ranged draw/velocity remain pending. The release has no separate blunt
   stun, generic mounted-target damage multiplier, or special sweep penalty.
 - Imported standard shaped, blasting and smithing transform recipes are available
