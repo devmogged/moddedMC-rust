@@ -1179,8 +1179,16 @@ mod tests {
 
     #[test]
     fn varasuchus_step_height_matches_constructor() {
-        let attributes = SPECIES.iter().find(|s| s.name == "varasuchus").unwrap().attributes();
-        let step = attributes.iter().find(|(key, _)| *key == "minecraft:step_height").unwrap().1;
+        let attributes = SPECIES
+            .iter()
+            .find(|s| s.name == "varasuchus")
+            .unwrap()
+            .attributes();
+        let step = attributes
+            .iter()
+            .find(|(key, _)| *key == "minecraft:step_height")
+            .unwrap()
+            .1;
         assert!((step - 1.25).abs() < 1e-9);
     }
 
