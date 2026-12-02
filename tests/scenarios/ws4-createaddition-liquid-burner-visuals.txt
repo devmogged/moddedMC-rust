@@ -10,6 +10,8 @@ cmd fill 2316 100 2316 2324 104 2324 minecraft:air
 cmd setblock 2319 100 2319 createaddition:liquid_blaze_burner[blaze=smouldering,facing=north]
 cmd setblock 2321 100 2319 createaddition:liquid_blaze_burner[blaze=smouldering,facing=west]
 await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/inert"}}}]
+await-cmd 10 entity data: 100\.44[0-9]*d?$ && data get entity @e[type=minecraft:item_display,x=2319.5,y=100.5,z=2319.5,distance=..0.25,limit=1,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/inert"}}}] Pos[1]
+await-cmd 10 entity data: 100\.55[0-9]*d?$ && data get entity @e[type=minecraft:item_display,x=2319.5,y=100.5,z=2319.5,distance=..0.25,limit=1,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/inert"}}}] Pos[1]
 await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/hat"}}}]
 await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/goggles_small"}}}]
 await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/rods_small"}}}]

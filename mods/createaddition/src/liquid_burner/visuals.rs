@@ -68,9 +68,10 @@ fn yaw(facing: usize, hat: bool) -> [f32; 4] {
     [0., half.sin(), 0., half.cos()]
 }
 
-fn pose(pos: Pos, spec: Spec, active: bool, part: usize) -> ItemDisplay {
+fn pose(pos: Pos, spec: Spec, active: bool, tick: u64, part: usize) -> ItemDisplay {
     let inert = spec.heat == Heat::Smouldering;
-    let head_y = if active { -0.175 * 0.75 } else { 0. };
+    let bob = bob_angle(pos, tick).sin() / if inert { 16. } else { 64. };
+    let head_y = bob - if active { 0.175 * 0.75 } else { 0. };
     let (dy, scale) = match part {
         1 => (
             if inert { 0.5 } else { 0.75 },
@@ -100,12 +101,16 @@ fn rod_models(heat: Heat) -> [Option<&'static str>; 2] {
     }
 }
 
-fn rod_pose(pos: Pos, active: bool, tick: u64, small: bool) -> ItemDisplay {
+fn bob_angle(pos: Pos, tick: u64) -> f64 {
     // Java offsets the local render clock by an entity hash. A stable position
     // phase avoids synchronizing all native burners and survives reload.
     let phase =
         (i64::from(pos.x) * 31 + i64::from(pos.y) * 17 + i64::from(pos.z)).rem_euclid(13) as f64;
-    let angle = (tick as f64 / 16. + phase).rem_euclid(std::f64::consts::TAU);
+    (tick as f64 / 16. + phase).rem_euclid(std::f64::consts::TAU)
+}
+
+fn rod_pose(pos: Pos, active: bool, tick: u64, small: bool) -> ItemDisplay {
+    let angle = bob_angle(pos, tick);
     let bob = (angle
         + if small {
             std::f64::consts::PI
@@ -230,7 +235,7 @@ pub(super) fn tick(world: World<'_>, tick: u64, visible: &[(Pos, Spec, bool)]) {
                     entities,
                     model,
                     if index < 3 {
-                        pose(pos, spec, active, index)
+                        pose(pos, spec, active, tick, index)
                     } else {
                         rod_pose(pos, active, tick, index == 3)
                     },
@@ -265,9 +270,12 @@ mod tests {
             heat: Heat::Smouldering,
             facing: 0,
         };
-        assert_eq!(pose(pos, spec, false, 0).position, [0.5; 3]);
-        assert_eq!(pose(pos, spec, false, 1).scale, 0.75);
-        assert_eq!(pose(pos, spec, false, 2).position, [0.5, 1., 0.5]);
+        assert_eq!(pose(pos, spec, false, 0, 0).position, [0.5; 3]);
+        assert_eq!(pose(pos, spec, false, 0, 1).scale, 0.75);
+        assert_eq!(pose(pos, spec, false, 0, 2).position, [0.5, 1., 0.5]);
+        let head = pose(pos, spec, false, 25, 0).position[1];
+        assert!((head - 0.5625).abs() < 0.00001);
+        assert!((pose(pos, spec, false, 25, 2).position[1] - head - 0.5).abs() < 1e-9);
     }
 
     #[test]

@@ -20,6 +20,7 @@ use moddedmc_api::{
 };
 use serde_json::Value as Json;
 
+mod particles;
 mod visuals;
 
 pub const ID: &str = "createaddition:liquid_blaze_burner";
@@ -383,6 +384,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     let _ = FLUID_TANKS.set(create_fluid_tanks::require()?);
     let _ = EFFECTS.set(effects::require()?);
     visuals::require(api)?;
+    particles::require(api)?;
     Ok(())
 }
 
@@ -710,6 +712,7 @@ pub fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
             live.creative.remove(&args.position);
         }
         refuel_sound(args.world, args.position, false);
+        particles::burst(args.world, args.position, spec.heat == Heat::Seething);
     } else if filled_bucket {
         fuel_sound(
             args.world,
@@ -719,6 +722,7 @@ pub fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
         );
     } else if solid_fuel {
         refuel_sound(args.world, args.position, previous_heat != spec.heat);
+        particles::burst(args.world, args.position, burner.fuel == Fuel::Special);
     }
     BlockUseResult::Success
 }
@@ -789,6 +793,9 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         {
             if let Some(refuel_heat) = refueled {
                 refuel_sound(world, pos, previous_heat != refuel_heat);
+                if previous_heat != refuel_heat {
+                    particles::burst(world, pos, refuel_heat == Heat::Seething);
+                }
             }
             if burner.creative {
                 let mut worlds = LIVE.lock().unwrap_or_else(PoisonError::into_inner);
@@ -800,6 +807,7 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         }
     }
     visuals::tick(world, tick, &visible);
+    particles::tick(world, tick, &visible);
 }
 
 #[cfg(test)]

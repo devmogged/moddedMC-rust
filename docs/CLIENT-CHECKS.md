@@ -909,8 +909,12 @@ eight head/hat/goggles models and required textures. The normal and
 superheated small/large rod models now animate with the released bobbing
 offsets, and the bot verified position changes, heat transitions, removal and
 restart; compare brightness, UVs and interpolation on the actual client.
-Viewer-local head tracking/bobbing, flame and original OBJ cage still need
-implementation/visual acceptance.
+The head, hat and goggles now share the released bobbing offsets; the bot
+measured both sides of the inert head's motion. Check actual head tracking,
+angle interpolation and bobbing against 1.7.2. Ambient smoke, flame/soul
+flame and refuel burst positions/motion are implemented as bounded server
+packets and unit-tested; actual receipt and rendering remain unverified
+(#923). Scrolling flame mesh and original OBJ cage remain incomplete.
 [Scenario](../tests/scenarios/ws4-createaddition-liquid-burner-visuals.txt)
 
 Portable energy interface: place opposed interfaces on a powered servo body

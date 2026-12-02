@@ -954,3 +954,34 @@ Pack SHA-1 2C80312EE51AC40EBD118DA5077BA2F6CD972D6E;
 log `run/ca-burner-rods-v1/scenario.log`. Full workspace gate passed before
 packaging. Exact client brightness, interpolation, performance, head tracking,
 flame and cage remain unverified or incomplete. No new block states.
+
+Liquid burner effects: the head, hat and goggles now share the released
+sinusoidal head offset, amplitude 1/16 when inert and 1/64 when heated.
+The stationary projection still uses a position-derived phase and discrete
+active pose instead of the original client-local angle/chaser. Ambient
+emission uses the release 1/3 smoke chance and 1/2 heated flame chance,
+normal/soul selection, collision-dependent radial offset and upward motion.
+The 20-particle burst is emitted after successful solid/creative refueling
+or a fluid refuel heat transition. Native directional particle packets are
+sent only to viewers within 32 blocks; this is a bounded server projection
+of client-local effects, not identical Java RNG or client particle settings.
+Two unit tests cover burst geometry, counts, heat gating, probabilities,
+collision motion and viewer distance. Fresh/restart visual V3 passed head
+Y 100.44327001 and 100.55787390 plus the existing rod/decoration lifecycle;
+the ordinary solid/liquid/creative fuel scenario also passed. Actual packet
+receipt/count/velocity and rendered particles remain pending #923 and client
+acceptance, respectively; the headless bot does not decode CParticle.
+Base 743b32607, shared server 1239af46ea86, port 25610, seed 20261126.
+Create SHA-256 AC7FE5DFE8E6C991CF4BA26F11626DCFD660EC9F87349B0B886A1AE13A4899F1;
+Additions SHA-256 184E128738EAC19DC1DEDDEEC799A412A08646C5F7CB1DDB8B9D436EF8B526B9.
+Logs `run/ca-burner-particles-v1/scenario.log` and
+`run/ca-burner-particles-fuel-v1/scenario.log`. Full workspace gate passed.
+64 loaded idle burners with one nearby bot, same engine/Create artifact:
+prior Additions F7EC19E9...4C355 versus new artifact, CPU over 5 s 5.02% ->
+7.28% (32 logical cores), RSS 558.4 -> 554.9 MB. Two 200-tick sprints
+reported 24.48/40.26 ms -> 23.80/35.92 ms per tick (40.85/24.84 ->
+42.02/27.84 TPS). Both samples below 50 ms; parallel builds were uncontrolled,
+so this is a local regression check, not a definitive performance comparison.
+Logs `run/ca-burner-perf-{before,after}-v1/scenario.log`, fixture
+`tests/scenarios/ws4-createaddition-burner-effects-perf.txt` (baseline uses
+the previous Additions artifact with the same Create artifact). No new states.
