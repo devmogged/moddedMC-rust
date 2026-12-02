@@ -150,6 +150,43 @@ pub fn basic_cooking_kind(raw: &[u8]) -> Option<crafting::CookingKind> {
     })
 }
 
+pub fn auto_cooking_kind(raw: &[u8]) -> Option<crafting::CookingKind> {
+    use crafting::CookingKind::*;
+    Some(match single_item_id(raw)?.strip_prefix(NS)? {
+        "auto_smelting_upgrade" => Smelting,
+        "auto_smoking_upgrade" => Smoking,
+        "auto_blasting_upgrade" => Blasting,
+        _ => return None,
+    })
+}
+
+pub fn slot_cooking_kind(raw: &[u8]) -> Option<crafting::CookingKind> {
+    basic_cooking_kind(raw).or_else(|| auto_cooking_kind(raw))
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub struct AutoCooking {
+    pub input: filters::Filter,
+    pub fuel: filters::Filter,
+    cooldown: [u32; 3],
+}
+
+impl Default for AutoCooking {
+    fn default() -> Self {
+        Self {
+            input: filters::Filter::cooking(8),
+            fuel: filters::Filter::cooking(4),
+            cooldown: [0; 3],
+        }
+    }
+}
+
+impl AutoCooking {
+    pub fn reset_cooldowns(&mut self) {
+        self.cooldown = [0; 3];
+    }
+}
+
 pub fn cooking_tab(kind: crafting::CookingKind) -> (u8, &'static str, &'static str) {
     use crafting::CookingKind::*;
     match kind {
@@ -168,12 +205,14 @@ pub struct Smelting {
     progress: u32,
     recipe: String,
     experience: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub automatic: Option<AutoCooking>,
 }
 
 impl Smelting {
     pub fn decode(raw: &[u8]) -> Option<Self> {
-        basic_cooking_kind(raw)?;
-        let state = match tank::field(raw, SMELTING_DATA)? {
+        slot_cooking_kind(raw)?;
+        let mut state = match tank::field(raw, SMELTING_DATA)? {
             None => Self::default(),
             Some(Value::ByteArray(bytes)) => {
                 let bytes: Vec<_> = bytes.iter().map(|&v| v as u8).collect();
@@ -181,6 +220,14 @@ impl Smelting {
             }
             _ => return None,
         };
+        if auto_cooking_kind(raw).is_some() {
+            let auto = state.automatic.get_or_insert_with(AutoCooking::default);
+            if auto.input.templates.len() != 8 || auto.fuel.templates.len() != 4 {
+                return None;
+            }
+        } else {
+            state.automatic = None;
+        }
         (state.experience.is_finite()
             && state.experience >= 0.0
             && state
@@ -212,8 +259,7 @@ impl Smelting {
     pub fn on_page(bag: &Bag, page: u8) -> Option<(usize, Self)> {
         let kind = cooking_page_kind(page)?;
         let (index, state) = Self::in_bag(bag)?;
-        (basic_cooking_kind(bag.upgrades[index].as_deref()?) == Some(kind))
-            .then_some((index, state))
+        (slot_cooking_kind(bag.upgrades[index].as_deref()?) == Some(kind)).then_some((index, state))
     }
 
     pub fn replace_slots(
@@ -224,11 +270,23 @@ impl Smelting {
         slots: &[Stack],
     ) -> Option<u32> {
         let craft = crafting::require().ok()?;
+        let native = stacks::require().ok()?;
+        let auto = self.automatic.clone();
         self.replace_with(
             before,
             slots,
-            |raw| craft.cooking_recipe(world, kind, raw).is_some(),
-            |raw| craft.cooking_fuel(kind, raw).is_some(),
+            |raw| {
+                craft.cooking_recipe(world, kind, raw).is_some()
+                    && auto
+                        .as_ref()
+                        .is_none_or(|a| cooking_filter(&a.input, raw, false, &native))
+            },
+            |raw| {
+                craft.cooking_fuel(kind, raw).is_some()
+                    && auto
+                        .as_ref()
+                        .is_none_or(|a| cooking_filter(&a.fuel, raw, true, &native))
+            },
         )
     }
 
@@ -374,6 +432,162 @@ impl Smelting {
     }
 }
 
+fn cooking_filter(
+    filter: &filters::Filter,
+    raw: &[u8],
+    empty_allow: bool,
+    native: &impl filters::Native,
+) -> bool {
+    if empty_allow && filter.allow && filter.templates.iter().all(Option::is_none) {
+        return true;
+    }
+    filter.matches(raw, &[], &settings::Settings::default(), native) == Some(true)
+}
+
+fn pull_cooking_slot(
+    items: &mut [Stack],
+    slot: &mut Stack,
+    valid: impl Fn(&[u8]) -> bool,
+    max: &impl Fn(&[u8]) -> Option<u32>,
+) -> bool {
+    let Some(template) = slot
+        .clone()
+        .or_else(|| items.iter().flatten().find(|raw| valid(raw)).cloned())
+    else {
+        return false;
+    };
+    if !valid(&template) {
+        return false;
+    }
+    let Some(limit) = max(&template) else {
+        return false;
+    };
+    let initial = slot.as_deref().and_then(amount).unwrap_or(0);
+    let mut remaining = limit.saturating_sub(initial);
+    for item in items.iter_mut() {
+        let Some(raw) = item.as_deref().filter(|raw| same_item(raw, &template)) else {
+            continue;
+        };
+        let moved = remaining.min(amount(raw).unwrap_or(0));
+        if moved != 0 && debit(item, moved).is_some() {
+            remaining -= moved;
+        }
+        if remaining == 0 {
+            break;
+        }
+    }
+    let count = limit.saturating_sub(remaining);
+    if count <= initial {
+        return false;
+    }
+    *slot = with_amount(&template, count);
+    true
+}
+
+fn push_cooking_slot(
+    items: &mut [Stack],
+    slot: &mut Stack,
+    max: &impl Fn(&[u8]) -> Option<u32>,
+) -> bool {
+    let Some(raw) = slot.as_deref() else {
+        return false;
+    };
+    let Some(count) = amount(raw) else {
+        return false;
+    };
+    let Some(limit) = max(raw) else { return false };
+    let mut remaining = count;
+    for empty in [false, true] {
+        for dest in items.iter_mut() {
+            let current = match dest.as_deref() {
+                None if empty => 0,
+                Some(s) if !empty && same_item(s, raw) => amount(s).unwrap_or(limit),
+                _ => continue,
+            };
+            let moved = remaining.min(limit.saturating_sub(current));
+            if moved > 0
+                && let Some(next) = with_amount(raw, current + moved)
+            {
+                *dest = Some(next);
+                remaining -= moved;
+            }
+            if remaining == 0 {
+                break;
+            }
+        }
+    }
+    if remaining == count {
+        return false;
+    }
+    *slot = if remaining == 0 {
+        None
+    } else {
+        with_amount(raw, remaining)
+    };
+    true
+}
+
+impl Smelting {
+    #[allow(clippy::too_many_arguments)]
+    fn advance_auto(
+        &mut self,
+        items: &mut [Stack],
+        ticks: u32,
+        kind: crafting::CookingKind,
+        recipe: impl Fn(crafting::CookingKind, &[u8]) -> Option<crafting::CookingRecipe>,
+        fuel: impl Fn(crafting::CookingKind, &[u8]) -> Option<(u32, Vec<u8>)>,
+        max: impl Fn(&[u8]) -> Option<u32>,
+        storage_max: impl Fn(&[u8]) -> Option<u32>,
+        native: &impl filters::Native,
+    ) -> bool {
+        let Some(mut auto) = self.automatic.take() else {
+            return false;
+        };
+        let mut pushed = false;
+        for _ in 0..ticks {
+            if auto.cooldown[0] > 0 {
+                auto.cooldown[0] -= 1;
+            } else {
+                if push_cooking_slot(items, &mut self.slots[2], &storage_max) {
+                    pushed = true;
+                } else {
+                    auto.cooldown[0] = 60;
+                }
+                if self.slots[1]
+                    .as_deref()
+                    .is_some_and(|raw| fuel(kind, raw).is_none())
+                {
+                    push_cooking_slot(items, &mut self.slots[1], &storage_max);
+                }
+            }
+            for (i, filter) in [(1, &auto.fuel), (0, &auto.input)] {
+                let cooldown = &mut auto.cooldown[i + 1];
+                if *cooldown > 0 {
+                    *cooldown -= 1;
+                } else if !pull_cooking_slot(
+                    items,
+                    &mut self.slots[i],
+                    |raw| {
+                        safe_stack(raw)
+                            && cooking_filter(filter, raw, i == 1, native)
+                            && if i == 1 {
+                                fuel(kind, raw).is_some()
+                            } else {
+                                recipe(kind, raw).is_some()
+                            }
+                    },
+                    &max,
+                ) {
+                    *cooldown = 60;
+                }
+            }
+            self.advance_kind(kind, 1, &recipe, &fuel, &max);
+        }
+        self.automatic = Some(auto);
+        pushed
+    }
+}
+
 pub fn smelting_tick(world: World<'_>, bag: &mut Bag, ticks: u32) -> bool {
     let Some((index, mut state)) = Smelting::in_bag(bag) else {
         return false;
@@ -382,17 +596,60 @@ pub fn smelting_tick(world: World<'_>, bag: &mut Bag, ticks: u32) -> bool {
         return false;
     };
     let before = state.clone();
-    let Some(kind) = bag.upgrades[index].as_deref().and_then(basic_cooking_kind) else {
+    let Some(kind) = bag.upgrades[index].as_deref().and_then(slot_cooking_kind) else {
         return false;
     };
-    state.advance_kind(
-        kind,
-        ticks,
-        |kind, raw| craft.cooking_recipe(world, kind, raw),
-        |kind, raw| craft.cooking_fuel(kind, raw),
-        |raw| stacks.info(raw).map(|i| i.max_count),
-    );
-    if state == before {
+    let recipe = |kind, raw: &[u8]| craft.cooking_recipe(world, kind, raw);
+    let fuel = |kind, raw: &[u8]| craft.cooking_fuel(kind, raw);
+    let max = |raw: &[u8]| {
+        with_amount(raw, 1)
+            .and_then(|raw| stacks.info(&raw))
+            .map(|i| i.max_count)
+    };
+    let mut trial = bag.clone();
+    if state.automatic.is_some() {
+        if bag.cooking.busy() || bag.infinity() != 0 {
+            return false;
+        }
+        let base = stack_effects::base_limit(&bag.upgrades);
+        let pushed = state.advance_auto(
+            &mut trial.items,
+            ticks,
+            kind,
+            recipe,
+            fuel,
+            max,
+            |raw| Some(stack_effects::limit(&item_id(raw)?, max(raw)?, base)),
+            &stacks,
+        );
+        if pushed {
+            let capacity = tank::capacity(&trial, &trial.upgrades);
+            for upgrade in &mut trial.upgrades {
+                let Some(raw) = upgrade.as_deref() else {
+                    continue;
+                };
+                let Some(mut tank) = tank::Tank::decode(raw) else {
+                    continue;
+                };
+                let moved = tank.insert(xp::FLUID, (state.experience * 20.0) as u32, capacity);
+                if moved > 0
+                    && let Some(encoded) = tank.encode(raw)
+                {
+                    *upgrade = Some(encoded);
+                    state.experience = (state.experience - moved as f32 / 20.0).max(0.0);
+                }
+            }
+        }
+    } else {
+        state.advance_kind(
+            kind,
+            ticks,
+            |kind, raw| craft.cooking_recipe(world, kind, raw),
+            |kind, raw| craft.cooking_fuel(kind, raw),
+            |raw| stacks.info(raw).map(|i| i.max_count),
+        );
+    }
+    if state == before && trial.items == bag.items {
         return false;
     }
     let Some(raw) = bag.upgrades[index]
@@ -401,7 +658,8 @@ pub fn smelting_tick(world: World<'_>, bag: &mut Bag, ticks: u32) -> bool {
     else {
         return false;
     };
-    bag.upgrades[index] = Some(raw);
+    trial.upgrades[index] = Some(raw);
+    *bag = trial;
     true
 }
 const ANVIL_ID: &str = "sophisticatedbackpacks:anvil_upgrade";
@@ -1413,9 +1671,9 @@ fn start_cooking_with(
 
 /// Advance only while carried and loaded. Returns whether a durable save is
 /// necessary and the whole experience points earned by a completed result.
-pub fn cooking_tick(world: World<'_>, bag: &mut Bag, ticks: u32) -> (bool, u32) {
+pub fn cooking_tick(_world: World<'_>, bag: &mut Bag, ticks: u32) -> (bool, u32) {
     if bag.cooking.job.is_none() {
-        return (cooking_start(world, bag, true), 0);
+        return (false, 0);
     }
     let Ok(stacks) = stacks::require() else {
         return (false, 0);
@@ -1639,6 +1897,125 @@ mod tests {
     }
 
     #[test]
+    fn automatic_cooking_filters_pull_and_push_for_all_variants() {
+        struct Native;
+        impl filters::Native for Native {
+            fn components(&self, a: &[u8], b: &[u8], _: bool, _: bool) -> Option<bool> {
+                Some(same_item(a, b))
+            }
+            fn tag(&self, _: &[u8], _: &str) -> Option<bool> {
+                Some(false)
+            }
+        }
+        use crafting::CookingKind::*;
+        for (name, kind) in [
+            ("auto_smelting_upgrade", Smelting),
+            ("auto_smoking_upgrade", Smoking),
+            ("auto_blasting_upgrade", Blasting),
+        ] {
+            let upgrade = stack(&format!("{NS}{name}"), 1);
+            let mut state = self::Smelting::decode(&upgrade).unwrap();
+            let ore = stack("minecraft:raw_iron", 3);
+            let coal = stack("minecraft:coal", 2);
+            let stick = stack("minecraft:stick", 3);
+            let mut items = vec![
+                Some(ore.clone()),
+                Some(stick.clone()),
+                Some(coal.clone()),
+                None,
+            ];
+            let recipe = |k, raw: &[u8]| {
+                (k == kind && item_id(raw).as_deref() == Some("minecraft:raw_iron")).then(|| {
+                    crafting::CookingRecipe {
+                        id: "test:iron".into(),
+                        result: stack("minecraft:iron_ingot", 1),
+                        ticks: 4,
+                        experience: 1.0,
+                    }
+                })
+            };
+            let fuel = |k, raw: &[u8]| {
+                (k == kind
+                    && matches!(
+                        item_id(raw).as_deref(),
+                        Some("minecraft:coal" | "minecraft:stick")
+                    ))
+                .then_some((40, vec![]))
+            };
+            state.advance_auto(
+                &mut items,
+                1,
+                kind,
+                recipe,
+                fuel,
+                |_| Some(64),
+                |_| Some(64),
+                &Native,
+            );
+            assert!(state.slots[0].is_none(), "empty input allowlist must block");
+            assert_eq!(
+                state.slots[1].as_deref().and_then(amount),
+                Some(3),
+                "empty fuel allowlist permits fuel"
+            );
+            // Return the initial fuel, then configure both filters.
+            assert!(push_cooking_slot(&mut items, &mut state.slots[1], &|_| {
+                Some(64)
+            }));
+            let auto = state.automatic.as_mut().unwrap();
+            assert!(auto.input.set_template(0, Some(&ore)));
+            assert!(auto.fuel.set_template(0, Some(&coal)));
+            auto.reset_cooldowns();
+            state.advance_auto(
+                &mut items,
+                100,
+                kind,
+                recipe,
+                fuel,
+                |_| Some(64),
+                |_| Some(64),
+                &Native,
+            );
+            assert!(state.slots[0].is_none());
+            assert!(state.slots[2].is_none());
+            assert_eq!(state.experience, 3.0);
+            assert_eq!(
+                items
+                    .iter()
+                    .flatten()
+                    .filter(|raw| item_id(raw).as_deref() == Some("minecraft:iron_ingot"))
+                    .map(|raw| amount(raw).unwrap())
+                    .sum::<u32>(),
+                3
+            );
+            assert!(
+                items
+                    .iter()
+                    .any(|raw| same_stack(raw, &Some(stick.clone())))
+            );
+            let saved = state.encode(&upgrade).unwrap();
+            assert_eq!(self::Smelting::decode(&saved), Some(state));
+        }
+    }
+
+    #[test]
+    fn automatic_output_partially_fits_and_preserves_remainder() {
+        let mut items = vec![
+            Some(stack("minecraft:iron_ingot", 63)),
+            Some(stack("minecraft:stone", 64)),
+        ];
+        let mut output = Some(stack("minecraft:iron_ingot", 3));
+        assert!(push_cooking_slot(&mut items, &mut output, &|_| Some(64)));
+        assert_eq!(items[0].as_deref().and_then(amount), Some(64));
+        assert_eq!(output.as_deref().and_then(amount), Some(2));
+        assert!(!push_cooking_slot(&mut items, &mut output, &|_| Some(64)));
+        items[1] = None;
+        assert!(push_cooking_slot(&mut items, &mut output, &|_| Some(64)));
+        assert!(output.is_none());
+        assert_eq!(items[1].as_deref().and_then(amount), Some(2));
+    }
+
+    #[test]
     fn smelting_short_fuel_cools_down_and_full_output_does_not_consume_fuel() {
         let mut state = Smelting {
             slots: [
@@ -1743,7 +2120,12 @@ mod tests {
             assert_eq!(state.experience, 0.0);
         }
         for name in ["auto_smoking_upgrade", "auto_blasting_upgrade"] {
-            assert!(Smelting::decode(&stack(&format!("{NS}{name}"), 1)).is_none());
+            assert!(
+                Smelting::decode(&stack(&format!("{NS}{name}"), 1))
+                    .unwrap()
+                    .automatic
+                    .is_some()
+            );
         }
     }
     fn compact_at(

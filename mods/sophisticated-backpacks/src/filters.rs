@@ -106,6 +106,26 @@ pub(super) fn ghost(raw: &[u8]) -> Option<Vec<u8>> {
 }
 
 impl Filter {
+    pub fn cooking(slots: usize) -> Self {
+        Self {
+            enabled: true,
+            allow: true,
+            storage: false,
+            primary: Primary::Item,
+            durability: false,
+            components: false,
+            any_tag: true,
+            tags: Vec::new(),
+            direction: Direction::Both,
+            templates: vec![None; slots],
+            targets: vec![0; slots],
+            block_pick: false,
+            compact_non_reversible: false,
+            compact_in_gui: false,
+            void_mode: VoidMode::Always,
+            void_in_gui: false,
+        }
+    }
     pub fn has_saved_settings(raw: &[u8]) -> bool {
         custom_data(raw).is_some_and(|data| data.contains_key(KEY))
     }
