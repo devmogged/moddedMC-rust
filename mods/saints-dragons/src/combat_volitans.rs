@@ -303,6 +303,61 @@ struct Runtime {
     water_preference: WaterPreference,
     flight_visuals: FlightVisuals,
     burrow_shaking: bool,
+    sitting: SitTransition,
+}
+
+#[derive(Default)]
+struct SitTransition {
+    progress: u8,
+    transition: Option<(&'static str, u8)>,
+}
+
+impl SitTransition {
+    fn tick(&mut self, ordered: bool, wet: bool, mounted: bool) -> Option<&'static str> {
+        if wet || (!ordered && mounted) {
+            *self = Self::default();
+            return None;
+        }
+        if let Some((clip, remaining)) = self.transition {
+            self.transition = (remaining > 1).then(|| (clip, remaining - 1));
+        }
+        if ordered {
+            if (self.progress == 0 || self.transition.is_some_and(|(c, _)| c == "sit_up"))
+                && !self.transition.is_some_and(|(c, _)| c == "sit_down")
+            {
+                self.transition = Some(("sit_down", 50));
+            }
+            self.progress = (self.progress + 1).min(50);
+        } else if self.progress > 0 {
+            if (self.progress == 50 || self.transition.is_some_and(|(c, _)| c == "sit_down"))
+                && !self.transition.is_some_and(|(c, _)| c == "sit_up")
+            {
+                self.transition = Some(("sit_up", 25));
+            }
+            self.progress = self.progress.saturating_sub(2);
+        }
+        self.transition.map(|(c, _)| c).or(ordered.then_some("sit"))
+    }
+}
+
+pub(crate) fn sitting_transition(mob: Entity<'_>) -> bool {
+    with_runtime(mob, |rt| rt.sitting.transition.is_some())
+}
+
+#[test]
+fn volitans_sit_transition_timing_and_water_reset() {
+    let mut sit = SitTransition::default();
+    for _ in 0..50 {
+        assert_eq!(sit.tick(true, false, false), Some("sit_down"));
+    }
+    assert_eq!(sit.tick(true, false, false), Some("sit"));
+    for _ in 0..25 {
+        assert_eq!(sit.tick(false, false, false), Some("sit_up"));
+    }
+    assert_eq!(sit.tick(false, false, false), None);
+    assert_eq!(sit.tick(true, false, false), Some("sit_down"));
+    assert_eq!(sit.tick(true, true, false), None);
+    assert_eq!(sit.progress, 0);
 }
 
 #[derive(Default)]
@@ -3639,6 +3694,15 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
     learning::expire(mob);
     // Drop pressed keys and unfinished abilities when the controlling passenger leaves.
     let rider = MOBS.get().and_then(|m| m.passengers(mob).first().copied());
+    let ordered = crate::taming::order_name(mob) == "stay";
+    let wet = mob.water_contact().map_or_else(
+        || {
+            mob.view()
+                .is_some_and(|v| medium(world, v) == Medium::Water)
+        },
+        |(water, eyes, _)| water || eyes,
+    );
+    let sit_clip = with_runtime(mob, |rt| rt.sitting.tick(ordered, wet, rider.is_some()));
     let stale = with_runtime(mob, |rt| rt.rider.id.is_some() && rt.rider.id != rider);
     if stale {
         let mut rt = with_runtime(mob, std::mem::take);
@@ -3751,7 +3815,8 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
             })
             .or_else(|| (tick_count() < rt.breath_end_until).then_some("breath_end"))
             .or_else(|| rt.rider.dash.as_ref().map(|d| DASH_CLIPS[d.direction]))
-            .or(rt.rider.movement.clip);
+            .or(rt.rider.movement.clip)
+            .or(sit_clip);
         (
             std::mem::take(&mut rt.shots),
             std::mem::take(&mut rt.breath_hits),
