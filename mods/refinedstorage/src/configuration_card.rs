@@ -58,7 +58,9 @@ fn capture(kind: &str, role: Role, root: &Compound) -> Option<Card> {
         }
         Role::Constructor => {
             let mut state = Constructor::decode(root)?;
-            state.index = 0;
+            if state.scheduling != crate::constructor::Scheduling::RoundRobin {
+                state.index = 0;
+            }
             state.encode(&mut config)?;
         }
         Role::Destructor => Destructor::decode(root)?.encode(&mut config)?,
@@ -140,7 +142,9 @@ fn apply(
             let mut state = Constructor::decode(config)?;
             let desired = std::mem::take(&mut state.upgrades);
             let current = Constructor::decode(root)?;
-            state.index = current.index;
+            if state.scheduling != crate::constructor::Scheduling::RoundRobin {
+                state.index = 0;
+            }
             state.upgrades = current.upgrades;
             for item in desired {
                 pay(&item, &mut |stack| state.install_item(stack));
@@ -403,7 +407,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn constructor_card_copies_settings_not_scheduler_progress_or_unpaid_upgrades() {
+    fn constructor_card_copies_released_round_robin_index_but_not_unpaid_upgrades() {
         let kind = "refinedstorage:constructor";
         let mut source = Constructor {
             index: 7,
@@ -416,7 +420,7 @@ mod tests {
         let mut root = Compound::new();
         source.encode(&mut root).unwrap();
         let card = capture(kind, Role::Constructor, &root).unwrap();
-        assert_eq!(Constructor::decode(&card.config).unwrap().index, 0);
+        assert_eq!(Constructor::decode(&card.config).unwrap().index, 7);
         let target = Constructor {
             index: 2,
             ..Default::default()
@@ -424,7 +428,7 @@ mod tests {
         target.encode(&mut root).unwrap();
         apply(&card, kind, Role::Constructor, &mut root, |_, _| {}).unwrap();
         let state = Constructor::decode(&root).unwrap();
-        assert_eq!(state.index, 2);
+        assert_eq!(state.index, 7);
         assert!(state.drop_items);
         assert_eq!(state.scheduling, crate::constructor::Scheduling::RoundRobin);
         assert!(state.upgrades.is_empty());
