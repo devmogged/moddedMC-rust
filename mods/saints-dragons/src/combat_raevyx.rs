@@ -901,6 +901,7 @@ fn rend_bounds(
 
 fn can_fight(mob: Entity<'_>) -> bool {
     !crate::eggs::is_juvenile(mob)
+        && !crate::stun::raevyx_stunned(mob)
         && State::load(mob).storm_age.is_none()
         && taming::order_name(mob) != "stay"
         && MOBS
@@ -2501,7 +2502,106 @@ pub(crate) fn ambient_blocks(mob: Entity<'_>) -> (bool, bool) {
         || state
             .storm_age
             .is_some_and(|age| age < storm_timing(state.storm_air).1);
-    (locked, state.active.is_some() || state.storm_age.is_some())
+    (
+        locked || crate::stun::raevyx_stunned(mob),
+        state.active.is_some() || state.storm_age.is_some(),
+    )
+}
+
+/// The taming stun handler interrupts combat and clears aerial controllers.
+pub(crate) fn interrupt_for_stun(world: World<'_>, mob: Entity<'_>) {
+    air::cancel_for_stun(mob);
+    flight::forget(mob.id());
+    crate::rider_flight::forget(mob.id());
+    learning::clear(mob);
+    let mut state = State::load(mob);
+    if state.active == Some(Attack::Beam) {
+        beam_stop_effects(world, mob, &mut state);
+    }
+    state.clear_for_stun();
+    state.save(mob);
+}
+
+impl State {
+    fn clear_for_stun(&mut self) {
+        self.finish(true);
+        self.target = 0;
+        self.beam_retreat = 0;
+        self.beam_stop_ticks = 0;
+        self.storm_age = None;
+        self.flex_ticks = 0;
+        self.ai_airborne_tick = None;
+        self.landed_recovery_until = 0;
+        self.dive_ticks = 0;
+        self.dive_drop = 0.0;
+        self.dive_peak = 0.0;
+        self.dive_rider = None;
+        self.dive_ring_cooldown = 0;
+        self.dive_sample_position = None;
+        self.rider = None;
+        self.secondary_since = None;
+        self.secondary_triggered = false;
+        self.ascend = false;
+        self.descend = false;
+        self.accelerate = false;
+        self.key_pitch = false;
+    }
+}
+
+fn stun_motion(on_ground: bool) -> [f64; 3] {
+    if on_ground {
+        [0.0; 3]
+    } else {
+        [0.0, -0.42, 0.0]
+    }
+}
+
+pub(crate) fn ground_for_stun(world: World<'_>, mob: Entity<'_>) {
+    let Some(view) = mob.view() else { return };
+    if !view.on_ground {
+        interrupt_for_stun(world, mob);
+    }
+    let delta = stun_motion(view.on_ground);
+    mob.change(&EntityChange {
+        mask: SET_MOTION,
+        motion: delta,
+        ..Default::default()
+    });
+    if !view.on_ground {
+        mob.move_by(delta);
+        mob.change(&EntityChange {
+            mask: SET_MOTION,
+            motion: stun_motion(mob.view().is_some_and(|v| v.on_ground)),
+            ..Default::default()
+        });
+    }
+}
+
+#[test]
+fn raevyx_stun_cancels_active_flight_and_abilities() {
+    let mut state = State {
+        active: Some(Attack::Beam),
+        beam_retreat: 4,
+        storm_age: Some(5),
+        dive_ticks: 10,
+        dive_peak: 2.0,
+        ai_airborne_tick: Some(1),
+        landed_recovery_until: 30,
+        ..State::default()
+    };
+    state.clear_for_stun();
+    assert!(state.active.is_none() && state.storm_age.is_none());
+    assert_eq!(
+        (
+            state.beam_retreat,
+            state.dive_ticks,
+            state.landed_recovery_until
+        ),
+        (0, 0, 0)
+    );
+    assert_eq!(state.ai_airborne_tick, None);
+    assert_eq!(stun_motion(false), [0.0, -0.42, 0.0]);
+    assert_eq!(stun_motion(true), [0.0; 3]);
 }
 
 #[test]
@@ -2690,6 +2790,9 @@ fn tick_storm(world: World<'_>, mob: Entity<'_>, state: &mut State) -> Option<&'
 
 /// Tick energy and cooldowns even outside the combat goal.
 pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'static str> {
+    if crate::stun::raevyx_stunned(mob) {
+        return None;
+    }
     let dodge_clip = air::tick_dodge(world, mob, view);
     let mut state = State::load(mob);
     state
