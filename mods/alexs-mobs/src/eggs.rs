@@ -33,6 +33,12 @@ const EGGS: &[(&str, &str, &str, &str)] = &[
         "minecraft:item/turtle_spawn_egg",
     ),
     (
+        "alexsmobs:spawn_egg_blue_jay",
+        super::blue_jay::KIND,
+        "Blue Jay Spawn Egg",
+        "minecraft:item/parrot_spawn_egg",
+    ),
+    (
         "alexsmobs:spawn_egg_flying_fish",
         super::flying_fish::KIND,
         "Flying Fish Spawn Egg",
@@ -61,14 +67,6 @@ const EGGS: &[(&str, &str, &str, &str)] = &[
         super::rhinoceros::KIND,
         "Rhinoceros Spawn Egg",
         "minecraft:item/cow_spawn_egg",
-    ),
-    (
-    ),
-    (
-        "alexsmobs:spawn_egg_blue_jay",
-        super::blue_jay::KIND,
-        "Blue Jay Spawn Egg",
-        "minecraft:item/parrot_spawn_egg",
     ),
     (
         "alexsmobs:spawn_egg_skelewag",
