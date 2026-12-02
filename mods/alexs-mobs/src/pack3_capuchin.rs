@@ -92,6 +92,18 @@ pub(super) fn tilting(mob: Entity<'_>) -> bool {
     Idle::load(mob).tilt > 0
 }
 
+fn tempted_tilt(distance_squared: f64, roll: u64) -> bool {
+    distance_squared < 6.25 && roll == 0
+}
+
+pub(super) fn temptation_tick(mob: Entity<'_>, distance_squared: f64) {
+    if tempted_tilt(distance_squared, super::random(14)) {
+        let mut idle = Idle::load(mob);
+        idle.tilt = 15;
+        idle.save(mob);
+    }
+}
+
 pub(super) fn idle_tick(world: World<'_>, mob: Entity<'_>) {
     let Ok(ai) = mob_ai::require() else { return };
     let old = Idle::load(mob);
@@ -342,6 +354,13 @@ mod tests {
         let blocked = Idle::default().step(0, false, true, 0, 0, 0);
         assert_eq!(blocked.sit, 0);
         assert_eq!(blocked.tilt, 0);
+    }
+
+    #[test]
+    fn temptation_tilt_uses_strict_distance_and_one_in_fourteen_roll() {
+        assert!(tempted_tilt(6.24, 0));
+        assert!(!tempted_tilt(6.25, 0));
+        assert!(!tempted_tilt(0., 13));
     }
     #[test]
     fn command_cycles_without_losing_equipped_dart() {

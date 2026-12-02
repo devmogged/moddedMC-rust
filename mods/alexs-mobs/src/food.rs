@@ -424,7 +424,11 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 let mut eyes = position;
                 eyes[1] += player.eye_height().unwrap_or(1.62);
                 ai.look_at(mob, eyes);
-                if distance_squared(view.position, position) < 6.25 {
+                let distance = distance_squared(view.position, position);
+                if mobs.kind(mob) == Some("alexsmobs:capuchin_monkey") {
+                    super::pack3_capuchin::temptation_tick(mob, distance);
+                }
+                if distance < 6.25 {
                     ai.stop(mob);
                 } else {
                     ai.walk_to(mob, position, speed(mobs.kind(mob).unwrap_or_default()));
