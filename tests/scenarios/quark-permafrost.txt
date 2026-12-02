@@ -1,0 +1,110 @@
+# Quark PermafrostModule: building content; underground generation tracked separately.
+mods target/mods/quark.mmc
+start
+expect-all registered content block quark:permafrost \(1 states\) && registered content block quark:permafrost_bricks \(1 states\) && registered content block quark:permafrost_wall \(324 states\) && registered content block quark:permafrost_bricks_stairs \(80 states\)
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 1028.5 105 1028.5 180 0
+await-cmd 60 ^Test passed$ && execute if loaded 1024 104 1024 if loaded 1034 109 1034
+cmd fill 1024 105 1024 1034 109 1034 minecraft:air
+cmd fill 1024 104 1024 1034 104 1034 minecraft:stone
+cmd setblock 1029 105 1030 minecraft:crafting_table
+cmd gamemode survival tester
+cmd recipe give tester quark:world/crafting/permafrost_bricks
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:permafrost 4
+wait 0.5
+bot use 1029 105 1030 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 5 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester quark:permafrost_bricks 0
+await 5 Found 4 matching item
+cmd clear tester quark:permafrost 0
+await 5 No items were found
+cmd recipe give tester quark:world/crafting/slabs/permafrost_slab
+await 5 Unlocked 1 recipe
+cmd clear tester
+wait 1
+cmd item replace entity tester hotbar.0 with quark:permafrost 3
+wait 0.5
+bot use 1029 105 1030 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 3 right
+wait 2
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd data get entity tester Inventory
+cmd clear tester quark:permafrost_slab 0
+await 5 Found 6 matching item
+cmd clear tester quark:permafrost 0
+await 5 No items were found
+cmd recipe give tester quark:world/stonecutting/stairs/permafrost_bricks_stairs_stonecutter2
+await 5 Unlocked 1 recipe
+cmd tp tester 1029.5 105 1028.5 180 0
+cmd item replace entity tester hotbar.0 with quark:permafrost_slab 2
+wait 0.5
+bot place 1027 104 1026 up
+wait 0.5
+await-cmd 5 Test passed && execute if block 1027 105 1026 quark:permafrost_slab[type=bottom,waterlogged=false] if block 1027 105 1026 #minecraft:slabs if block 1027 105 1026 #minecraft:mineable/pickaxe
+bot place 1027 105 1026 up
+wait 0.5
+await-cmd 5 Test passed && execute if block 1027 105 1026 quark:permafrost_slab[type=double,waterlogged=false]
+cmd loot spawn 1030 107 1026 mine 1027 105 1026 minecraft:iron_pickaxe
+await 5 Dropped 2 .*Permafrost Slab
+cmd setblock 1031 106 1026 minecraft:stone
+cmd setblock 1030 106 1026 minecraft:water[level=0]
+cmd item replace entity tester hotbar.0 with quark:permafrost_bricks_stairs
+wait 0.5
+bot place 1031 106 1026 west main 0.0 0.75 0.5
+wait 0.7
+await-cmd 5 Test passed && execute if block 1030 106 1026 quark:permafrost_bricks_stairs[half=top,waterlogged=true] if block 1030 106 1026 #minecraft:stairs
+cmd tp tester 1028.5 105 1024.5 0 0
+cmd setblock 1027 105 1027 minecraft:cobblestone_wall
+cmd setblock 1029 105 1027 minecraft:stone
+cmd item replace entity tester hotbar.0 with quark:permafrost_wall
+wait 0.5
+bot place 1028 104 1027 up
+wait 1
+await-cmd 5 Test passed && execute if block 1028 105 1027 quark:permafrost_wall[east=low,west=low,north=none,south=none,up=false] if block 1028 105 1027 #minecraft:walls
+cmd setblock 1030 105 1029 quark:permafrost
+cmd setblock 1031 105 1029 quark:permafrost_bricks
+await-cmd 5 Test passed && execute if block 1030 105 1029 #c:stones unless block 1031 105 1029 #c:stones
+cmd loot spawn 1030 107 1029 mine 1030 105 1029 minecraft:iron_pickaxe
+await 5 Dropped 1 .*Permafrost
+cmd loot spawn 1031 107 1029 mine 1031 105 1029 minecraft:iron_pickaxe
+await 5 Dropped 1 .*Permafrost Bricks
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 60 Test passed && execute if loaded 1027 105 1026 if block 1027 105 1026 quark:permafrost_slab[type=double,waterlogged=false] if block 1030 106 1026 quark:permafrost_bricks_stairs[half=top,waterlogged=true] if block 1028 105 1027 quark:permafrost_wall[east=low,west=low,up=false] if block 1030 105 1029 #c:stones
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|some content pack assets are missing|\[bot\] error
+bot quit
+stop

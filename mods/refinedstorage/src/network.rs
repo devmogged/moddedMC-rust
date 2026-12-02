@@ -24,6 +24,7 @@ pub enum Role {
     Wireless,
     Monitor,
     StorageMonitor,
+    Constructor,
     Destructor,
     Detector,
     SecurityManager,

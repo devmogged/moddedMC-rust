@@ -27,7 +27,7 @@ static CONTROLLERS: LazyLock<Mutex<HashMap<String, HashSet<Pos>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// Keys and defaults from the released Fabric ConfigImpl and DefaultEnergyUsage.
-const COSTS: [(&str, &str, i64); 41] = [
+const COSTS: [(&str, &str, i64); 43] = [
     ("cable", "energyUsage", 0),
     ("importer", "energyUsage", 2),
     ("exporter", "energyUsage", 2),
@@ -69,6 +69,8 @@ const COSTS: [(&str, &str, i64); 41] = [
     ("storageMonitor", "energyUsage", 4),
     ("diskInterface", "energyUsage", 6),
     ("diskInterface", "energyUsagePerDisk", 4),
+    ("constructor", "energyUsage", 3),
+    ("upgrade", "autocraftingUpgradeRange", 8),
 ];
 
 struct Usage {
@@ -119,6 +121,7 @@ impl Usage {
                 "refinedstorage:silk_touch_upgrade" => 24,
                 wireless::RANGE => 25,
                 wireless::CREATIVE_RANGE => 26,
+                crate::constructor::AUTOCRAFTING_UPGRADE => 42,
                 _ => return sum,
             };
             sum.saturating_add(self.costs[index])
@@ -172,6 +175,13 @@ impl Usage {
                 }
                 let disks = interface.disks.iter().flatten().count() as i64;
                 self.disk_interface_cost(disks, &interface.policy.upgrades)
+            }
+            Role::Constructor => {
+                let config = settings::load::<crate::constructor::Constructor>(world, pos)?;
+                if !config.redstone.active(world.has_neighbor_signal(pos)) {
+                    return None;
+                }
+                c[41].saturating_add(self.upgrade_cost(&config.upgrades))
             }
             Role::Destructor => {
                 let config = destructor::load(world, pos)?;
