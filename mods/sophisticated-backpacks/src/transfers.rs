@@ -928,7 +928,7 @@ mod tests {
         let diamond = marker("minecraft:diamond").unwrap();
         let stone = marker("minecraft:stone").unwrap();
         let other = marker("sophisticatedbackpacks:upgrade_base").unwrap();
-        let mut bag = Bag::new(1);
+        let mut bag = Bag::new(2);
         let mut filter = filters::Filter::read(&magnet).unwrap();
         assert_eq!(filter.templates.len(), 16);
         assert!(filter.magnet.items && filter.magnet.xp);
