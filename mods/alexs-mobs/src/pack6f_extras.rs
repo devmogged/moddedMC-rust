@@ -7,6 +7,7 @@ use moddedmc_api::{
 
 pub const GLOVE: &str = "alexsmobs:falconry_glove";
 pub const WORM: &str = "alexsmobs:mysterious_worm";
+pub const ENDOLOCATOR: &str = "alexsmobs:endolocator";
 
 fn defaults(components: impl IntoIterator<Item = (String, Value)>) -> Result<Vec<u8>, RegistrationError> {
     fastnbt::to_bytes(&super::MobNbt::from([
@@ -48,7 +49,76 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
         &defaults([("minecraft:rarity".into(), Value::String("rare".into()))])?,
     )?;
+    items::require_defaults().map_err(missing)?.add_item(
+        reg,
+        &Item {
+            id: ENDOLOCATOR,
+            display_name: "Endolocator",
+            carrier: "minecraft:paper",
+            model: "minecraft:item/ender_eye",
+        },
+        &defaults([
+            ("minecraft:max_stack_size".into(), Value::Int(1)),
+            ("minecraft:max_damage".into(), Value::Int(25)),
+            ("minecraft:damage".into(), Value::Int(0)),
+        ])?,
+    )?;
     Ok(())
+}
+
+pub fn use_endolocator(ctx: &mut moddedmc_api::interaction::UseItem<'_>) -> moddedmc_api::interaction::UseResult {
+    use moddedmc_api::{effects, interaction::UseResult, stacks, worldgen_lookup::{self, Lookup}};
+    ctx.cooldown(5);
+    let (Some(view), Ok(structures), Ok(fx), Ok(stacks)) = (
+        ctx.player.and_then(|p| p.view()),
+        worldgen_lookup::require_structures(),
+        effects::require(),
+        stacks::require(),
+    ) else { return UseResult::Success };
+    let [x, _, z] = view.position;
+    let cx = (x.floor() as i32).div_euclid(16);
+    let cz = (z.floor() as i32).div_euclid(16);
+    let mut candidates = Vec::new();
+    let target = "minecraft:stronghold";
+    for (placement, spacing) in structures.placements(ctx.world, target).unwrap_or_default() {
+        if spacing != 0 { continue; }
+        if let Lookup::Found(chunks) = structures.ring_chunks(ctx.world, placement) {
+            for chunk in chunks {
+                let dx = i64::from(chunk.x) - i64::from(cx);
+                let dz = i64::from(chunk.z) - i64::from(cz);
+                if dx.abs() <= 100 && dz.abs() <= 100 {
+                    candidates.push((dx * dx + dz * dz, placement, chunk));
+                }
+            }
+        }
+    }
+    candidates.sort_by_key(|c| c.0);
+    // shortcut: no portal-frame POI lookup or travelling echo actor yet;
+    // direct the player toward the nearest confirmed stronghold using particles.
+    for (_, placement, chunk) in candidates {
+        match structures.structure_start(ctx.world, placement, target, chunk.x, chunk.z) {
+            Lookup::Found(pos) => {
+                let delta = [f64::from(pos.x) + 0.5 - x, f64::from(pos.y) + 0.5 - view.position[1], f64::from(pos.z) + 0.5 - z];
+                let len = delta.iter().map(|v| v * v).sum::<f64>().sqrt();
+                if len > 0. {
+                    for step in 1..=8 {
+                        let at = std::array::from_fn(|i| view.position[i] + delta[i] / len * f64::from(step));
+                        fx.particles(ctx.world, "minecraft:portal", at, [0.; 3], 0., 1);
+                    }
+                }
+                fx.play_sound(ctx.world, view.position, "alexsmobs:cachalot_whale_click", effects::SOUND_PLAYERS, 1., 1.);
+                if let Some(raw) = ctx.stack.read() {
+                    if let Some(damaged) = stacks.damage(&raw, 1) {
+                        ctx.stack.write(&damaged);
+                    }
+                }
+                break;
+            }
+            Lookup::Pending => break,
+            _ => {}
+        }
+    }
+    UseResult::Success
 }
 
 #[cfg(test)]
