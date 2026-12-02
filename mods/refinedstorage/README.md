@@ -397,9 +397,14 @@ allow within each tier, and deny if neither tier makes a decision. Grid access,
 insertion, extraction, autocrafting actions and configuration access recheck
 the live policy. Card installation and retrieval use exact inventory and block
 preimages. Configuration Cards copy redstone mode, not ownership or card contents.
-The released BUILD permission (including physical block removal and placement)
-and operator bypass still need host hooks (#540 and #43); the port must not be
-relied on as complete network security against physical modification. The host's
+The released BUILD permission uses the generic pre-mutation host veto (#540).
+Placement consults every adjacent native provider, including nonconnecting
+faces; destruction checks the existing block's network. The manager's
+own provider allows its placer, not all other providers on that network.
+The port refuses an unavailable adjacent snapshot rather than assuming
+permission. Two-player runtime acceptance is pending a compatible host
+binary; operator bypass still needs #43. The port must not yet be relied
+on as complete network security against physical modification. The host's
 immediate-use callback does not identify the hand, so two identical held cards
 are refused rather than risk editing the wrong one.
 The Constructor needs a block placement path without a connected player, which
