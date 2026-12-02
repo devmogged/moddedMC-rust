@@ -336,6 +336,10 @@ fn data_path(raw: WorldRef) -> Option<PathBuf> {
     )
 }
 
+pub(crate) fn output_archive_key(handle: u64) -> Option<String> {
+    keys().get(&handle).map(|key| key.stored.clone())
+}
+
 fn decode(bytes: &[u8]) -> Result<HashMap<String, Vec<u8>>, String> {
     if bytes.len() > MAX_TOTAL_BYTES {
         return Err("saved data exceeds maximum file size".into());
