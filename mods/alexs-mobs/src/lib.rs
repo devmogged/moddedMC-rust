@@ -1,6 +1,7 @@
 //! Alex's Mobs 1.22.9: savanna and desert species.
 mod alligator_snapping_turtle;
 mod bald_eagle;
+mod bison;
 mod cachalot_echo;
 mod cachalot_whale;
 pub mod config;
@@ -388,6 +389,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if tasmanian_devil::owns(key) {
         return tasmanian_devil::goal(phase, key, world, mob);
     }
+    if bison::owns(key) {
+        return bison::goal(phase, key, world, mob);
+    }
     if tusklin::owns(key) {
         return tusklin::goal(phase, key, world, mob);
     }
@@ -644,6 +648,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == bald_eagle::KIND {
         return bald_eagle::spawn_rule(world, check);
     }
+    if check.kind == bison::KIND {
+        return bison::spawn_rule(world, check);
+    }
     if check.kind == tusklin::KIND {
         return tusklin::spawn_rule(world, check);
     }
@@ -829,6 +836,7 @@ impl Mod for AlexsMobs {
         spectre::require()?;
         snow_leopard::require()?;
         tiger::require()?;
+        bison::require()?;
         tusklin::require()?;
         laviathan::require()?;
         froststalker::require()?;
@@ -925,6 +933,7 @@ impl Mod for AlexsMobs {
         spectre::register(reg)?;
         snow_leopard::register(reg)?;
         tiger::register(reg)?;
+        bison::register(reg)?;
         tusklin::register(reg)?;
         laviathan::register(reg)?;
         froststalker::register(reg)?;
@@ -1169,6 +1178,9 @@ mod tests {
             dropbear::TARGET,
             enderiophage::TARGET,
             enderiophage::MOVE,
+            bison::TARGET,
+            bison::MELEE,
+            bison::SPAR,
             tusklin::TARGET,
             tusklin::MELEE,
             laviathan::PANIC,
