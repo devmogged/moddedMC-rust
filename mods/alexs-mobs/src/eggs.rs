@@ -9,6 +9,12 @@ use moddedmc_api::{
 
 const EGGS: &[(&str, &str, &str, &str)] = &[
     (
+        "alexsmobs:spawn_egg_mudskipper",
+        super::mudskipper::KIND,
+        "Mudskipper Spawn Egg",
+        "minecraft:item/frog_spawn_egg",
+    ),
+    (
         "alexsmobs:spawn_egg_underminer",
         super::underminer::KIND,
         "Underminer Spawn Egg",
@@ -472,6 +478,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
+    if context.item == super::mudskipper::BUCKET {
+        return super::mudskipper::empty_bucket(context);
+    }
     if super::catfish::is_bucket(context.item) {
         return super::catfish::empty_bucket(context);
     }
