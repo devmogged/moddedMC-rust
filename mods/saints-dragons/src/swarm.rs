@@ -240,6 +240,7 @@ struct Victim {
     body: EntityBody,
     width: f64,
     center: [f64; 3],
+    age: u64,
 }
 
 /// LatcherPursuitGoal uses half the target height; the other combat movement
@@ -268,6 +269,7 @@ fn victim(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<Victim> {
             body,
             width: body.max[0] - body.min[0],
             center: std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5),
+            age: target.age().map_or_else(tick_count, |age| age as u64),
         })
     })?
 }
@@ -472,6 +474,8 @@ struct Fight {
     orbit_until: u64,
     orbit_point: Option<[f64; 3]>,
     orbit_refresh: u64,
+    pursuit_point: Option<[f64; 3]>,
+    pursuit_refresh: u64,
     retreat: Option<([f64; 3], u64)>,
     clip: Option<(&'static str, u64)>,
 }
@@ -625,6 +629,30 @@ fn move_toward(world: World<'_>, mob: Entity<'_>, view: EntityView, at: [f64; 3]
 
 fn arrival_distance(width: f64) -> f64 {
     (width * 0.8).max(1.0)
+}
+
+fn waypoint_idle(at: [f64; 3], waypoint: Option<[f64; 3]>, width: f64) -> bool {
+    waypoint
+        .is_none_or(|point| length_squared(offset(point, at)) <= arrival_distance(width).powi(2))
+}
+
+fn latcher_waypoint(
+    fight: &mut Fight,
+    at: [f64; 3],
+    width: f64,
+    in_reach: bool,
+    now: u64,
+    predicted: [f64; 3],
+) -> Option<[f64; 3]> {
+    let idle = waypoint_idle(at, fight.pursuit_point, width);
+    if in_reach && idle {
+        fight.pursuit_point = None;
+        fight.pursuit_refresh = 0;
+    } else if idle || now >= fight.pursuit_refresh {
+        fight.pursuit_point = Some(predicted);
+        fight.pursuit_refresh = now + 8;
+    }
+    fight.pursuit_point
 }
 
 fn waypoint_motion(
@@ -893,6 +921,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             f.target = None;
             stop_action(f, tick_count());
             f.retreat = None;
+            f.pursuit_point = None;
         });
         release(mob.id());
         return false;
@@ -911,6 +940,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         f.target = Some(id);
         stop_action(&mut f, now);
         f.retreat = None;
+        f.pursuit_point = None;
         orbit(&mut f, member, now);
     }
     if !matches!(f.action, Some(Action::Charge(_, Some(_)))) {
@@ -1224,8 +1254,10 @@ fn tick_fight(
         None => {}
     }
     if now < f.orbit_until {
-        if now >= f.orbit_refresh || f.orbit_point.is_none() {
-            let angle = now as f64 * 0.07 * if id & 1 == 0 { 1.0 } else { -1.0 }
+        if now >= f.orbit_refresh
+            || waypoint_idle(view.position, f.orbit_point, body.max[0] - body.min[0])
+        {
+            let angle = target.age as f64 * 0.07 * if id & 1 == 0 { 1.0 } else { -1.0 }
                 + orbit_slot(world, mob, id, target.body);
             let (radius, height) = if member == Member::Winged {
                 (8.0, 3.0)
@@ -1241,12 +1273,26 @@ fn tick_fight(
         if let Some(at) = f.orbit_point {
             move_toward(world, mob, view, at, member.speed() * 0.85);
         }
-    } else if member == Member::Latcher && in_reach {
-        move_toward(world, mob, view, view.position, 0.0);
     } else {
         let at = pursuit_point(member, target.view, target.body.max[1] - target.body.min[1]);
         if member == Member::Latcher {
-            move_toward(world, mob, view, at, member.speed());
+            if let Some(at) = latcher_waypoint(
+                f,
+                view.position,
+                body.max[0] - body.min[0],
+                in_reach,
+                now,
+                at,
+            ) {
+                move_toward(world, mob, view, at, member.speed());
+            } else {
+                crate::flight_route::forget(mob.id());
+                mob.change(&EntityChange {
+                    mask: SET_MOTION,
+                    motion: idle_motion(view.motion),
+                    ..EntityChange::default()
+                });
+            }
         } else {
             // DraconianSwarmCombatMovementGoal switches from a routed orbit to
             // a direct waypoint and cancels any outstanding orbit route.
@@ -1443,6 +1489,34 @@ mod tests {
         assert_eq!(
             pursuit_point(Member::Whettled, target, 4.0),
             [11.0, 21.95, 28.0]
+        );
+    }
+
+    #[test]
+    fn latcher_keeps_its_active_waypoint_until_refresh_or_arrival() {
+        let mut fight = Fight::default();
+        let origin = [0.0; 3];
+        let first = [5.0, 0.0, 0.0];
+        let next = [6.0, 0.0, 0.0];
+        assert_eq!(
+            latcher_waypoint(&mut fight, origin, 1.75, false, 10, first),
+            Some(first)
+        );
+        assert_eq!(
+            latcher_waypoint(&mut fight, origin, 1.75, true, 17, next),
+            Some(first)
+        );
+        assert_eq!(
+            latcher_waypoint(&mut fight, origin, 1.75, true, 18, next),
+            Some(next)
+        );
+        assert_eq!(
+            latcher_waypoint(&mut fight, next, 1.75, true, 19, next),
+            None
+        );
+        assert_eq!(
+            latcher_waypoint(&mut fight, next, 1.75, false, 20, first),
+            Some(first)
         );
     }
 
