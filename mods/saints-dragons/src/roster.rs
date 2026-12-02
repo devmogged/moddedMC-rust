@@ -253,6 +253,9 @@ impl Species {
         if let Some(speed) = flying {
             attributes.push(("minecraft:flying_speed", speed));
         }
+        if self.name == "varasuchus" {
+            attributes.push(("minecraft:step_height", 1.25));
+        }
         // DragonEntity.causeFallDamage returns false, including on ground dragons.
         // Keep direct fall-tagged damage (e.g. /damage) on the normal hurt path.
         if matches!(
@@ -1172,6 +1175,13 @@ mod tests {
         assert_eq!(melee_base("ignivorus", true), Some(0.0));
         assert_eq!(melee_base("cindervane", false), None);
         assert_eq!(melee_base("mossback", false), None);
+    }
+
+    #[test]
+    fn varasuchus_step_height_matches_constructor() {
+        let attributes = SPECIES.iter().find(|s| s.name == "varasuchus").unwrap().attributes();
+        let step = attributes.iter().find(|(key, _)| *key == "minecraft:step_height").unwrap().1;
+        assert!((step - 1.25).abs() < 1e-9);
     }
 
     #[test]
