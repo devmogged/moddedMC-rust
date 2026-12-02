@@ -219,6 +219,8 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
         Some(super::toucan::KIND) => super::toucan::interact(click),
         Some(super::sugar_glider::KIND) => super::sugar_glider::interact(click),
         Some(super::potoo::KIND) => super::potoo::interact(click),
+        Some(super::blue_jay::KIND) => super::blue_jay::interact(click),
+        Some(RACCOON) => super::blue_jay::interact_raccoon(click),
         Some(super::anteater::KIND) => super::anteater::interact(click),
         Some(super::cosmaw::KIND) => super::cosmaw::interact(click),
         Some(super::gelada_monkey::KIND) => super::gelada_monkey::interact(click),
@@ -625,7 +627,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     super::crow::register(reg)?;
     super::mimic_octopus::register(reg)?;
     let interaction = interaction::require().map_err(missing)?;
-    for kind in [CROCODILE, CROW, OCTOPUS] {
+    for kind in [CROCODILE, CROW, OCTOPUS, RACCOON] {
         interaction.on_use_mob(reg, kind, use_mob)?;
     }
     Ok(())
