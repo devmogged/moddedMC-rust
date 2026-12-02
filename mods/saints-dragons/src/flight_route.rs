@@ -699,6 +699,18 @@ pub fn swim_waypoint(world: World<'_>, mob: Entity<'_>, at: Point, target: Point
     route_waypoint(world, mob, at, target, false, true)
 }
 
+pub(crate) fn swim_moving(id: i32, now: u64) -> bool {
+    let planner = PLANNER.lock().unwrap_or_else(PoisonError::into_inner);
+    planner.requests.get(&id).is_some_and(|r| {
+        r.swim
+            && now.saturating_sub(r.touched) <= 1
+            && (r.search.is_some()
+                || r.route
+                    .as_ref()
+                    .is_some_and(|route| !route.points.is_empty()))
+    })
+}
+
 fn route_waypoint(
     world: World<'_>,
     mob: Entity<'_>,

@@ -462,7 +462,11 @@ fn finish(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     rider.reset_fall_distance();
     taming::feed_particles(world, mob, false);
     // `triggerFailedTamingAggro` skips creative and spectator riders.
-    if !matches!(mobs.game_mode(rider), Some(1 | 3)) {
+    if crate::combat_varasuchus::wild_aggression(mob)
+        && mobs.health(rider).is_some_and(|(hp, _)| hp > 0.0)
+        && !matches!(mobs.game_mode(rider), Some(1 | 3))
+    {
+        crate::combat_varasuchus::clear_baby_protection(mob);
         ai.set_target(world, mob, Some(rider.id()));
     }
 }
