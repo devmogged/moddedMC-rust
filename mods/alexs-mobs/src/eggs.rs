@@ -15,6 +15,36 @@ const EGGS: &[(&str, &str, &str, &str)] = &[
         "minecraft:item/dolphin_spawn_egg",
     ),
     (
+        "alexsmobs:spawn_egg_enderiophage",
+        super::enderiophage::KIND,
+        "Enderiophage Spawn Egg",
+        "minecraft:item/endermite_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_tiger",
+        super::tiger::KIND,
+        "Tiger Spawn Egg",
+        "minecraft:item/cat_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_bald_eagle",
+        super::bald_eagle::KIND,
+        "Bald Eagle Spawn Egg",
+        "minecraft:item/parrot_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_frilled_shark",
+        super::frilled_shark::KIND,
+        "Frilled Shark Spawn Egg",
+        "minecraft:item/cod_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_void_worm",
+        super::void_worm::KIND,
+        "Void Worm Spawn Egg",
+        "minecraft:item/phantom_spawn_egg",
+    ),
+    (
         "alexsmobs:spawn_egg_tasmanian_devil",
         super::tasmanian_devil::KIND,
         "Tasmanian Devil Spawn Egg",
@@ -287,8 +317,10 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let native = mobs::require_spawn_eggs().map_err(missing)?;
     for &(id, kind, display_name, model) in EGGS {
         let carrier = if super::pack2::owns(kind)
-            || matches!(kind, super::snow_leopard::KIND | super::soul_vulture::KIND)
-        {
+            || matches!(
+                kind,
+                super::snow_leopard::KIND | super::soul_vulture::KIND | super::tiger::KIND
+            ) {
             model
                 .strip_prefix("minecraft:item/")
                 .map(|path| format!("minecraft:{path}"))
@@ -306,7 +338,10 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
         if super::pack2::owns(kind)
-            || matches!(kind, super::snow_leopard::KIND | super::soul_vulture::KIND)
+            || matches!(
+                kind,
+                super::snow_leopard::KIND | super::soul_vulture::KIND | super::tiger::KIND
+            )
         {
             native.bind(reg, id, kind)?;
         }
@@ -330,7 +365,10 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
         return UseResult::Pass;
     };
     if super::pack2::owns(kind)
-        || matches!(kind, super::snow_leopard::KIND | super::soul_vulture::KIND)
+        || matches!(
+            kind,
+            super::snow_leopard::KIND | super::soul_vulture::KIND | super::tiger::KIND
+        )
     {
         return UseResult::Pass;
     }
