@@ -6,6 +6,16 @@ use moddedmc_api::{
 };
 
 const DICTIONARY: &str = "alexsmobs:animal_dictionary";
+const TAB_ICON: &str = "alexsmobs:tab_icon";
+
+fn tab_icon() -> Item<'static> {
+    Item {
+        id: TAB_ICON,
+        display_name: "Alex's Mobs",
+        carrier: "minecraft:paper",
+        model: "minecraft:item/paper",
+    }
+}
 
 fn dictionary_defaults() -> Result<Vec<u8>, RegistrationError> {
     fastnbt::to_bytes(&super::MobNbt::from([
@@ -35,7 +45,12 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
                 model: "minecraft:item/book",
             },
             &dictionary_defaults()?,
-        )
+        )?;
+    // shortcut: the renderer-only icon and exclusion from the creative
+    // inventory need companion rendering and creative-tab registration support.
+    items::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .add_item(reg, &tab_icon())
 }
 
 #[cfg(test)]
@@ -61,5 +76,12 @@ mod tests {
             ])
         );
         assert_eq!(recipe["result"]["id"], DICTIONARY);
+    }
+
+    #[test]
+    fn tab_icon_keeps_its_inventory_item_identity() {
+        let icon = tab_icon();
+        assert_eq!(icon.id, "alexsmobs:tab_icon");
+        assert_eq!(icon.display_name, "Alex's Mobs");
     }
 }
