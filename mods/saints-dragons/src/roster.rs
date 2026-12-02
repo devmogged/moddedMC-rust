@@ -1142,7 +1142,7 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         .or_else(|| {
             (name == "varasuchus").then(|| {
                 if crate::wild::active(mob) {
-                    "bucking"
+                    crate::wild::ride_clip(wet)
                 } else if let Some(clip) = crate::combat_varasuchus::sit_clip(mob) {
                     clip
                 } else if wet {

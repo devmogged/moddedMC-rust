@@ -322,6 +322,7 @@ fn moving_duration(sound: &str) -> Option<u32> {
         ("varasuchus", "grumble1") => 161,
         ("varasuchus", "grumble2") => 136,
         ("varasuchus", "grumble3") => 135,
+        ("varasuchus", "bucking") => 90,
         ("ignivorus", "grumble1") => 56,
         ("ignivorus", "grumble2") => 61,
         ("ignivorus", "grumble3") => 55,
