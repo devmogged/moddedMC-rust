@@ -391,6 +391,7 @@ pub(crate) fn motion(
         && session.airborne
         && now >= session.takeoff_until
         && !(kind == crate::CINDERVANE && input.wet)
+        && !(kind == "saintsdragons:raevyx" && input.wet)
     {
         session.airborne = false;
         session.last_landing = Some(now);
@@ -409,7 +410,11 @@ pub(crate) fn motion(
         session.landing_blend_until = 0;
     }
     if now < session.landing_lock_until {
-        return Some([0.0, current[1].min(0.0), 0.0]);
+        return Some(if kind == "saintsdragons:raevyx" {
+            [0.0; 3]
+        } else {
+            [0.0, current[1].min(0.0), 0.0]
+        });
     }
     if kind == "saintsdragons:ignivorus" && input.wet {
         let preserving =
@@ -473,6 +478,7 @@ pub(crate) fn motion(
         return Some(ignivorus_swim(current, &swim_input, session.airborne));
     }
     if kind == "saintsdragons:raevyx" && input.wet {
+        session.landing_blend_until = 0;
         let preserving =
             session.airborne && (now < session.takeoff_until || (input.up && !input.submerged));
         if !preserving {
@@ -515,6 +521,7 @@ pub(crate) fn motion(
     }
     if !input.grounded
         && now >= session.takeoff_until
+        && !(kind == "saintsdragons:raevyx" && input.wet)
         && input.near_terrain
         && (input.down || (!input.key_pitch && input.pitch > 30.0))
     {
@@ -1007,6 +1014,44 @@ mod tests {
         assert!(tick(62, true, true, true).unwrap()[1] > 0.0);
         forget(-101);
     }
+    #[test]
+    fn raevyx_water_touchdown_skips_landing_lock() {
+        let tick = |now, grounded, wet, up| {
+            motion(
+                "saintsdragons:raevyx",
+                -1902,
+                -200,
+                now,
+                [0.0, -0.1, 0.0],
+                Input {
+                    strafe: 0.0,
+                    forward: 0.0,
+                    yaw: 0.0,
+                    pitch: 0.0,
+                    sprint: false,
+                    up,
+                    down: false,
+                    grounded,
+                    launch_clear: up,
+                    near_terrain: true,
+                    terrain_altitude: 1.0,
+                    raw_forward: 0.0,
+                    raw_strafe: 0.0,
+                    wet,
+                    submerged: wet && !up,
+                    key_pitch: false,
+                    flight_speed: None,
+                },
+            )
+        };
+        assert!(tick(1, false, false, false).is_some());
+        assert!(tick(2, false, false, false).is_some());
+        assert!(tick(3, true, true, false).is_none());
+        assert!(!landing_locked(-1902, 3));
+        assert!(tick(4, true, true, true).unwrap()[1] > 0.0);
+        forget(-1902);
+    }
+
     #[test]
     fn idle_and_terrain_landing_blend_follow_species_windows() {
         for (id, kind, duration) in [
