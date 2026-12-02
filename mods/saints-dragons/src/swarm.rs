@@ -1312,11 +1312,30 @@ pub fn melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             Member::Winged => ("attack", None),
             Member::Whettled => ("clawattack", Some("saintsdragons:whettled_strike")),
         };
-        start_clip(world, mob, &mut f, clip, real_now + interval, sound);
+        start_clip(
+            world,
+            mob,
+            &mut f,
+            clip,
+            real_now + melee_clip_ticks(member, interval),
+            sound,
+        );
     }
     restore_fight(mob.id(), f);
     false
 }
+
+// The released claw clip is 0.75 seconds, independent of the 18-tick attack interval.
+fn melee_clip_ticks(member: Member, interval: u64) -> u64 {
+    if member == Member::Whettled {
+        15
+    } else {
+        interval
+    }
+}
+
+// The released horn clip is 0.7292 seconds (rounded up to a whole server tick).
+const WHETTLED_HORN_CLIP_TICKS: u64 = 15;
 
 /// LatcherPursuitGoal and DraconianSwarmCombatMovementGoal.
 pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
@@ -1635,7 +1654,7 @@ fn tick_swoop(
                     mob,
                     f,
                     "movehornattack",
-                    tick_count() + 24,
+                    tick_count() + WHETTLED_HORN_CLIP_TICKS,
                     Some("saintsdragons:whettled_strike2"),
                 );
             }
@@ -2216,6 +2235,15 @@ mod tests {
         assert!(!Member::Latcher.in_reach(2.425_f64.powi(2), 1.0, 0.6));
         assert_eq!(Member::Winged.melee(), (1.75, 5, 16, 1.5));
         assert_eq!(Member::Whettled.melee(), (2.5, 5, 18, 4.0));
+    }
+
+    #[test]
+    fn whettled_attack_clips_end_before_attack_intervals() {
+        let (_, _, interval, _) = Member::Whettled.melee();
+        assert_eq!(interval, 18);
+        assert_eq!(melee_clip_ticks(Member::Whettled, interval), 15);
+        assert_eq!(WHETTLED_HORN_CLIP_TICKS, 15);
+        assert_eq!(melee_clip_ticks(Member::Winged, 16), 16);
     }
 
     #[test]
