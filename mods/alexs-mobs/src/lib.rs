@@ -42,8 +42,10 @@ mod laviathan;
 mod maned_wolf;
 mod mantis_shrimp;
 mod mimic_octopus;
+mod mud_ball;
 mod mudskipper;
 mod mungus;
+mod murmur;
 mod pack2;
 mod pack2_items;
 mod pack3;
@@ -66,10 +68,14 @@ mod pack6a;
 mod pack6a_combat;
 mod pack6f_blocks;
 mod pack6f_extras;
+mod pack6j_blocks;
+mod pack6j_items;
+mod pack6k_items;
 mod platypus;
 mod potoo;
 mod raccoon;
 mod rain_frog;
+mod rainbow_glass;
 mod rhinoceros;
 mod rocky_roller;
 mod sea_bear;
@@ -81,6 +87,7 @@ mod skunk;
 mod snow_leopard;
 mod soul_vulture;
 mod spectre;
+mod squid_grapple;
 mod straddleboard;
 mod straddler;
 mod straddlite;
@@ -472,6 +479,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if sea_bear::owns(key) {
         return sea_bear::goal(phase, key, world, mob);
     }
+    if murmur::owns(key) {
+        return murmur::goal(phase, key, world, mob);
+    }
     if skreecher::owns(key) {
         return skreecher::goal(phase, key, world, mob);
     }
@@ -854,6 +864,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == rocky_roller::KIND {
         return rocky_roller::spawn_rule(world, check);
     }
+    if check.kind == murmur::KIND {
+        return murmur::spawn_rule(world, check);
+    }
     if check.kind == skreecher::KIND {
         return skreecher::spawn_rule(world, check);
     }
@@ -949,6 +962,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
             rocky_roller::reflect(world, mob, damage);
             rocky_roller::hurt_allowed(damage)
         }
+        Some(murmur::HEAD) => murmur::hurt(world, mob, damage, amount),
         Some(underminer::KIND) => underminer::hurt_allowed(world, mob, damage),
         Some(farseer::KIND) => farseer::hurt_allowed(mob, damage),
         Some(bald_eagle::KIND) => bald_eagle::hurt_allowed(damage),
@@ -1073,6 +1087,7 @@ impl Mod for AlexsMobs {
         catfish::require()?;
         banana_slug::require()?;
         rocky_roller::require()?;
+        murmur::require()?;
         potoo::require()?;
         rhinoceros::require()?;
         farseer::require()?;
@@ -1108,6 +1123,7 @@ impl Mod for AlexsMobs {
         flying_fish::require()?;
         void_worm::require()?;
         pack6f_blocks::require()?;
+        pack6j_blocks::require()?;
         Ok(())
     }
 
@@ -1199,6 +1215,7 @@ impl Mod for AlexsMobs {
         catfish::register(reg)?;
         banana_slug::register(reg)?;
         rocky_roller::register(reg)?;
+        murmur::register(reg)?;
         potoo::register(reg)?;
         rhinoceros::register(reg)?;
         farseer::register(reg)?;
@@ -1240,7 +1257,12 @@ impl Mod for AlexsMobs {
         pack6_patterns::register(reg)?;
         pack6_weapons::register(reg)?;
         pack6f_extras::register(reg)?;
+        pack6k_items::register(reg)?;
         pack6f_blocks::register(reg)?;
+        rainbow_glass::register(reg)?;
+        pack6j_blocks::register(reg)?;
+        pack6j_items::register(reg)?;
+        squid_grapple::register(reg)?;
         equipment::register(reg)?;
         ai.add_goal(
             reg,
@@ -1568,6 +1590,9 @@ mod tests {
             sea_bear::ATTACK,
             sea_bear::AVOID,
             sea_bear::BOTTOM,
+            murmur::LEAVE,
+            murmur::WANDER,
+            murmur::ATTACK,
             skreecher::FOLLOW,
             skreecher::WANDER,
             skreecher::AVOID,

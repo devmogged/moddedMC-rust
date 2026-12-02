@@ -1,0 +1,68 @@
+# Entity Name reads only the occupied seat's actual rider. -Seed 20261126
+mods target\mods\create.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3002.5 105 3005.5
+wait 3
+cmd fill 2995 97 2995 3010 110 3015 minecraft:air
+cmd fill 2995 98 2995 3010 99 3015 minecraft:stone
+cmd setblock 3000 100 3006 create:nixie_tube[double_face=floor,facing=north,waterlogged=false]
+cmd setblock 3000 100 3007 create:nixie_tube[double_face=floor,facing=north,waterlogged=false]
+cmd setblock 3003 100 3006 create:red_seat
+cmd tp tester 3002.5 100 3004.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:display_link
+bot hotbar 0
+wait 0.5
+bot use 3000 100 3006 north
+wait 0.5
+bot use 3003 100 3006 north
+await-cmd 5 Test passed && execute if block 3003 100 3005 create:display_link[facing=north]
+bot expect riding none
+await 5 ^\[bot\] expect riding ok none
+bot hotbar 1
+wait 0.5
+bot use 3003 100 3005 north
+wait 0.5
+bot click-label Entity Name
+await-cmd 5 following block data: "create:entity_name" && data get block 3003 100 3005 Source.Id
+cmd summon minecraft:pig 3004.5 100 3007.5 {CustomName:"Nearby",NoAI:1b,Tags:["nearby_name"]}
+bot use 3003 100 3006 west
+await 5 ^\[bot\] did: use 3003 100 3006 west
+wait 0.5
+bot expect riding minecraft:item_display
+await 5 ^\[bot\] expect riding ok minecraft:item_display
+await-cmd 8 following block data: .*tester.* && data get block 3000 100 3006 RawCustomText
+await-cmd 5 following block data: .*tester.* && data get block 3000 100 3007 RawCustomText
+bot input sneak
+wait 0.5
+bot input none
+bot expect riding none
+await 5 ^\[bot\] expect riding ok none
+await-cmd 8 following block data: "[\\\\]["][\\\\]["]"$ && data get block 3000 100 3006 RawCustomText
+cmd tp tester 3002.5 100 3004.5
+cmd summon minecraft:pig 3003.5 102 3006.5 {CustomName:"Copper",Tags:["seat_name"]}
+await-cmd 8 Test passed && execute as @e[tag=seat_name,limit=1] on vehicle if entity @s[type=minecraft:item_display]
+await-cmd 8 following block data: .*Copper.* && data get block 3000 100 3006 RawCustomText
+bot screen-enable
+wait 0.5
+bot use 3003 100 3005 north
+wait 0.5
+bot click-label Edit Label
+wait 0.5
+bot screen-click set_label Pilot
+await-cmd 8 following block data: "Pilot" && data get block 3003 100 3005 Source.Label
+await-cmd 8 following block data: (?=.*Pilot)(?=.*Copper).* && data get block 3000 100 3006 RawCustomText
+stop
+start
+botstart tester
+wait 4
+await-cmd 8 following block data: (?=.*Pilot)(?=.*Copper).* && data get block 3000 100 3006 RawCustomText
+cmd data merge entity @e[tag=seat_name,limit=1] {CustomName:"Brass"}
+await-cmd 8 following block data: (?=.*Pilot)(?=.*Brass).* && data get block 3000 100 3007 RawCustomText
+cmd kill @e[tag=seat_name]
+await-cmd 8 following block data: "[\\\\]["][\\\\]["]"$ && data get block 3000 100 3006 RawCustomText
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

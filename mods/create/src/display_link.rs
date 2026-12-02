@@ -528,6 +528,13 @@ fn source_id(world: World<'_>, states: &StateIds, pos: Pos) -> Option<&'static s
     if states.nixies.contains_key(&id) {
         return Some("create:nixie_tube");
     }
+    if states
+        .by_id
+        .get(&id)
+        .is_some_and(|entry| crate::seat::is_seat(entry.block))
+    {
+        return Some("create:entity_name");
+    }
     if states.switches.contains_key(&id) {
         return Some("create:fill_level");
     }
@@ -578,6 +585,7 @@ fn source_choices(source: &str) -> Vec<SourceChoice> {
         ],
         "create:nixie_tube" => &[("create:nixie_tube", 0, "Nixie Tube")],
         "create:item_names" => &[("create:item_names", 0, "Combine Item Names")],
+        "create:entity_name" => &[("create:entity_name", 0, "Entity Name")],
         "create:enchant_power" => &[("create:enchant_power", 0, "Max Enchanting Cost")],
         "create:boiler" => &[("create:boiler", 0, "Boiler Status")],
         "create:current_floor" => &[("create:current_floor", 0, "Current Floor")],
@@ -956,6 +964,7 @@ fn allows_label(id: &str, nixie_target: bool) -> bool {
             | "create:count_items"
             | "create:count_fluids"
             | "create:item_names"
+            | "create:entity_name"
             | "create:read_package_address"
             | "create:enchant_power"
             | "create:accumulate_items"
@@ -1337,6 +1346,15 @@ fn source_text(
             transported_names(world, states, kinetics, pos, direction)?,
             label(source),
         ),
+        "create:entity_name" => {
+            let name = crate::seat::passenger_name(world, pos);
+            let raw = serde_json::to_string(name.as_deref().unwrap_or_default()).ok()?;
+            if name.is_some() {
+                prepend_label(raw, label(source))
+            } else {
+                Some(raw)
+            }
+        }
         "create:count_items" | "create:count_fluids" => {
             let state = *states.observers.get(&read(world, pos))?;
             let observer = kinetics.content_observers.get(&pos)?;

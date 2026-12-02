@@ -454,8 +454,21 @@ ingredient conservation, stacked placement, pickaxe tag, loot and persistence.
 The existing sky-light fixture measured adjacent brightness 14 with enclosed
 sky light 0 for both variants, at night and after restart. Generated resource
 pack contains both released models and textures. Strict Quark Clippy and all
-four tests passed. Manual client checks, the advanced-only anniversary tooltip
-and configurable emission (#279) remain pending. The previously blocked workspace gate (#179) was restored by #405;
+four tests passed. Manual client checks and the advanced-only anniversary tooltip
+remain pending. Configurable emission now uses the native block-light interface
+from #279. At startup, `config/quark/celebratory-lamps.json` accepts `lightLevel`
+in 0–15 (default 15); malformed values log an error and fall back to 15.
+The 14 and 0 scenarios verified both variants with enclosed adjacent brightness
+13 and 0, respectively, against a separate vanilla glowstone control, including
+restart. Both passed on Pumpkin `2489070e1`, server SHA-256
+`8DE01845D58CC15155F1978F44423C07D1292E579D553BF251475D4155D84986`,
+MMC `663F5FEF6730D623D60DDC3948C8C8A4A27D8B2E62FD49A944FB5320867C9565`,
+fixture `562E817DCF0BEDB1FC6478BD2171C2FA6AC6A5483285E626D560574FC76EA4EC`,
+scenarios 14/0 `755946ADD134FF4D302330EF3AFC7A11250969441D6E34D8DF5E6979627C2215` /
+`870F6FCDBF4091814F8A5CB431A484332F22CD9AD1A9B41396C1177CDD8CAEFF`, logs
+`ABBA48FB1E7D65E049DE223C712229DCC0C77A1B808C38DD0EDAA7F176E698E2` /
+`184EB04864FC5962AB90CAC29D2B82540C22A0828422B4827E09E92FA24DE0B4`.
+The previously blocked workspace gate (#179) was restored by #405;
 celebratory lamps merged in #411 after the complete gate passed.
 
 SHA-256: DLL `79D866F3489EB8A981D481B602C2A1F761AC1FEDB8499E63D1908A871BD74788`,
