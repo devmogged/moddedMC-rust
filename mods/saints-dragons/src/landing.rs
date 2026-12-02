@@ -38,8 +38,12 @@ struct Recovery {
     until: u64,
 }
 impl Recovery {
+    fn recent_descent(&self, now: u64) -> bool {
+        self.until == 0 && now.saturating_sub(self.descent_at) <= 5
+    }
+
     fn start(&mut self, now: u64, duration: u64) -> bool {
-        if self.until == 0 && now.saturating_sub(self.descent_at) <= 5 {
+        if self.recent_descent(now) {
             self.until = now + duration;
             true
         } else {
@@ -97,12 +101,22 @@ pub fn recovery(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         recoveries.remove(&mob.id());
         return false;
     }
-    let dry = !mob.water_contact().map_or_else(
-        || crate::swim_route::wet(world, v.position),
-        |(water, _, lava)| water || lava,
+    let (water, lava) = mob.water_contact().map_or_else(
+        || (crate::swim_route::wet(world, v.position), false),
+        |(water, _, lava)| (water, lava),
     );
+    let dry = !water && !lava;
     if !dry || !mobs.passengers(mob).is_empty() || mob.vehicle().is_some() {
-        recoveries.remove(&mob.id());
+        let descent = recoveries.remove(&mob.id());
+        if water
+            && mobs.kind(mob) == Some(crate::CINDERVANE)
+            && mobs.passengers(mob).is_empty()
+            && mob.vehicle().is_none()
+            && descent.is_some_and(|state| state.recent_descent(now))
+        {
+            drop(recoveries);
+            crate::roost::wake(mob, false, 60);
+        }
         return false;
     }
     if !v.on_ground {
@@ -116,7 +130,7 @@ pub fn recovery(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             if state.start(now, recovery_duration(mob))
                 && matches!(
                     mobs.kind(mob),
-                    Some("saintsdragons:volitans" | "saintsdragons:ignivorus")
+                    Some("saintsdragons:volitans" | "saintsdragons:ignivorus" | crate::CINDERVANE)
                 )
             {
                 crate::roost::wake(mob, true, 60);
@@ -379,6 +393,18 @@ pub fn motion(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cindervane_touchdown_is_recent_and_recovery_cannot_repeat() {
+        let mut state = Recovery {
+            descent_at: 100,
+            until: 0,
+        };
+        assert!(state.recent_descent(105));
+        assert!(!state.recent_descent(106));
+        assert!(state.start(105, 34));
+        assert_eq!(state.until, 139);
+        assert!(!state.recent_descent(105));
+    }
     #[test]
     fn ignivorus_touchdown_recovery_has_phase_specific_duration_and_cannot_restart() {
         for (phase_two, duration) in [(false, 18), (true, 20)] {

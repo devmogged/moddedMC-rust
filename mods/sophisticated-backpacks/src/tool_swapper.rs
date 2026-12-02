@@ -1,8 +1,58 @@
-//! Basic tool swapper, matching the release's automatic click/attack selection.
+//! Basic and advanced tool swapper automatic click/attack selection.
 use super::*;
 use crate::player_upgrades::{ToolCandidate, best_tool};
+use serde::{Deserialize, Serialize};
 
 const ID: &str = "sophisticatedbackpacks:tool_swapper_upgrade";
+const ADVANCED: &str = "sophisticatedbackpacks:advanced_tool_swapper_upgrade";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) enum Mode {
+    #[default]
+    Any,
+    OnlyTools,
+    NoSwap,
+}
+
+impl Mode {
+    pub fn next(self) -> Self {
+        match self {
+            Self::Any => Self::OnlyTools,
+            Self::OnlyTools => Self::NoSwap,
+            Self::NoSwap => Self::Any,
+        }
+    }
+
+    // The pinned Java release checks the swords tag in ONLY_TOOLS.
+    fn permits_block_click(self, held_is_sword: bool) -> bool {
+        match self {
+            Self::Any => true,
+            Self::OnlyTools => held_is_sword,
+            Self::NoSwap => false,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct Settings {
+    pub swap_weapon: bool,
+    pub mode: Mode,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            swap_weapon: true,
+            mode: Mode::Any,
+        }
+    }
+}
+
+impl Settings {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Decision {
@@ -11,13 +61,31 @@ enum Decision {
     Swap(usize),
 }
 
-fn installed(bag: &Bag) -> bool {
-    bag.infinity() == 0
-        && bag
-            .upgrades
-            .iter()
-            .flatten()
-            .any(|raw| single_item_id(raw).as_deref() == Some(ID))
+fn installed(bag: &Bag) -> Option<filters::Filter> {
+    if bag.infinity() != 0 {
+        return None;
+    }
+    for raw in bag.upgrades.iter().flatten() {
+        match single_item_id(raw).as_deref() {
+            Some(ID) => {
+                let mut filter = filters::Filter::cooking(0);
+                filter.allow = false;
+                return Some(filter);
+            }
+            Some(ADVANCED) => return filters::Filter::read(raw).filter(|filter| filter.enabled),
+            _ => {}
+        }
+    }
+    None
+}
+
+fn matches_filter(
+    filter: &filters::Filter,
+    bag: &Bag,
+    raw: &[u8],
+    native: &impl filters::Native,
+) -> bool {
+    filter.matches(raw, &bag.items, &bag.settings, native) == Some(true)
 }
 
 fn sword(host: &Host, raw: &[u8]) -> bool {
@@ -92,7 +160,7 @@ fn best_weapon(main: f64, candidates: impl IntoIterator<Item = (usize, bool, f64
 fn run(
     world: World<'_>,
     entity: Entity<'_>,
-    choose: impl Fn(&Host, &Bag, &[u8]) -> Decision,
+    choose: impl Fn(&Host, &Bag, &filters::Filter, &[u8]) -> Decision,
 ) -> Option<bool> {
     let host = HOST.get()?;
     let key = *KEY.get()?;
@@ -120,10 +188,13 @@ fn run(
         {
             continue;
         }
-        let Some(bag) = store.bags.get(&canonical).filter(|bag| installed(bag)) else {
+        let Some(bag) = store.bags.get(&canonical) else {
             continue;
         };
-        let slot = match choose(host, bag, held) {
+        let Some(filter) = installed(bag) else {
+            continue;
+        };
+        let slot = match choose(host, bag, &filter, held) {
             Decision::Pass => continue,
             Decision::Keep => return Some(true),
             Decision::Swap(slot) => slot,
@@ -183,8 +254,14 @@ pub fn on_block_click(
     {
         return false;
     }
-    run(world, entity, |host, bag, held| {
-        if !tool(host, held) && host.stacks.component(held, "minecraft:weapon").is_none() {
+    run(world, entity, |host, bag, filter, held| {
+        if !filter
+            .tool_swapper
+            .mode
+            .permits_block_click(sword(host, held))
+            || (!tool(host, held) && host.stacks.component(held, "minecraft:weapon").is_none())
+            || !matches_filter(filter, bag, held, &host.stacks)
+        {
             return Decision::Pass;
         }
         let Some(main) = inspection.tool(held, state) else {
@@ -201,7 +278,7 @@ pub fn on_block_click(
                 slot,
                 tool: inspection.tool(raw, state)?,
                 progress: progress(raw, true),
-                filter_matches: true,
+                filter_matches: matches_filter(filter, bag, raw, &host.stacks),
             })
         });
         best_tool(if good { main.speed } else { 0.0 }, candidates)
@@ -213,17 +290,21 @@ pub fn on_block_click(
 /// Before the native attack reads the held stack and damage modifiers.
 // shortcut: needs host pre-player-attack dispatch before inventory/attack locks.
 pub fn on_attack(world: World<'_>, entity: Entity<'_>) -> bool {
-    run(world, entity, |host, bag, held| {
+    run(world, entity, |host, bag, filter, held| {
+        if !filter.tool_swapper.swap_weapon {
+            return Decision::Pass;
+        }
         if sword(host, held) {
             return Decision::Keep;
         }
-        if !tool(host, held) {
+        if !tool(host, held) || !matches_filter(filter, bag, held, &host.stacks) {
             return Decision::Pass;
         }
         let candidates = bag.items.iter().enumerate().filter_map(|(slot, raw)| {
             let raw = raw.as_deref()?;
             let is_sword = sword(host, raw);
-            (is_sword || tool(host, raw)).then(|| (slot, is_sword, weapon_damage(host, raw)))
+            ((is_sword || tool(host, raw)) && matches_filter(filter, bag, raw, &host.stacks))
+                .then(|| (slot, is_sword, weapon_damage(host, raw)))
         });
         best_weapon(weapon_damage(host, held), candidates)
     })
@@ -248,11 +329,52 @@ mod tests {
     }
 
     #[test]
-    fn basic_upgrade_only() {
+    fn advanced_defaults_and_modes() {
         let mut bag = Bag::new(0);
-        bag.upgrades[0] = marker("sophisticatedbackpacks:advanced_tool_swapper_upgrade");
-        assert!(!installed(&bag));
+        bag.upgrades[0] = marker(ADVANCED);
+        let defaults = installed(&bag).unwrap();
+        assert_eq!(defaults.templates.len(), 8);
+        assert_eq!(defaults.tool_swapper, Settings::default());
+        assert!(Mode::Any.permits_block_click(false));
+        assert!(Mode::OnlyTools.permits_block_click(true));
+        assert!(!Mode::OnlyTools.permits_block_click(false));
+        assert!(!Mode::NoSwap.permits_block_click(true));
+        assert_eq!(Mode::Any.next().next().next(), Mode::Any);
         bag.upgrades[0] = marker(ID);
-        assert!(installed(&bag));
+        let basic = installed(&bag).unwrap();
+        assert_eq!(basic.tool_swapper, Settings::default());
+        assert!(basic.templates.is_empty());
+    }
+
+    #[test]
+    fn advanced_settings_round_trip_and_filter_selection() {
+        struct Native;
+        impl filters::Native for Native {
+            fn components(&self, _: &[u8], _: &[u8], _: bool, _: bool) -> Option<bool> {
+                Some(true)
+            }
+            fn tag(&self, _: &[u8], _: &str) -> Option<bool> {
+                Some(false)
+            }
+        }
+        let mut bag = Bag::new(0);
+        let upgrade = marker(ADVANCED).unwrap();
+        let sword = marker("minecraft:diamond_sword").unwrap();
+        let pickaxe = marker("minecraft:iron_pickaxe").unwrap();
+        let mut filter = filters::Filter::read(&upgrade).unwrap();
+        filter.tool_swapper.mode = Mode::NoSwap;
+        filter.tool_swapper.swap_weapon = false;
+        filter.set_template(0, Some(&sword));
+        bag.upgrades[0] = filter.write(&upgrade);
+        let saved = installed(&bag).unwrap();
+        assert_eq!(saved, filter);
+        assert!(!matches_filter(&saved, &bag, &sword, &Native));
+        assert!(matches_filter(&saved, &bag, &pickaxe, &Native));
+        filter.allow = true;
+        assert!(matches_filter(&filter, &bag, &sword, &Native));
+        assert!(!matches_filter(&filter, &bag, &pickaxe, &Native));
+        filter.enabled = false;
+        bag.upgrades[0] = filter.write(&upgrade);
+        assert!(installed(&bag).is_none());
     }
 }

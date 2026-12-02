@@ -66,6 +66,14 @@ pub(crate) fn clear_cinder_movement(mount: Entity<'_>) {
         .remove(&mount.id());
 }
 
+pub(crate) fn cinder_accelerating(mount: Entity<'_>) -> bool {
+    CINDER_INPUT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&mount.id())
+        .is_some_and(|(_, movement)| movement.active(moddedmc_api::tick_count())[2])
+}
+
 pub(crate) fn cinder_key_pitch(mount: Entity<'_>, rider: Entity<'_>) -> bool {
     CINDER_INPUT
         .lock()
