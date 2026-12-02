@@ -60,6 +60,7 @@ mod pack6f_blocks;
 mod pack6f_extras;
 mod platypus;
 mod raccoon;
+mod rocky_roller;
 mod sea_bear;
 mod seagull;
 mod shoebill;
@@ -470,6 +471,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if terrapin::owns(key) {
         return terrapin::goal(phase, key, world, mob);
     }
+    if rocky_roller::owns(key) {
+        return rocky_roller::goal(phase, key, world, mob);
+    }
     if spectre::owns(key) {
         return spectre::goal(phase, key, world, mob);
     }
@@ -744,6 +748,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == terrapin::KIND {
         return terrapin::spawn_rule(world, check);
     }
+    if check.kind == rocky_roller::KIND {
+        return rocky_roller::spawn_rule(world, check);
+    }
     if check.kind == cachalot_whale::KIND {
         return cachalot_whale::spawn_rule(world, check);
     }
@@ -810,6 +817,10 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
         Some(giant_squid::KIND) => damage != "minecraft:in_wall",
         Some(enderiophage::KIND) => enderiophage::hurt_allowed(world, mob, damage, amount),
         Some(dropbear::KIND) => dropbear::hurt_allowed(damage),
+        Some(rocky_roller::KIND) => {
+            rocky_roller::reflect(world, mob, damage);
+            rocky_roller::hurt_allowed(damage)
+        }
         Some(bald_eagle::KIND) => bald_eagle::hurt_allowed(damage),
         Some(seagull::KIND) => seagull::hurt(world, mob, damage, amount),
         Some(toucan::KIND) => damage != "minecraft:fall",
@@ -923,6 +934,7 @@ impl Mod for AlexsMobs {
         stradpole::require()?;
         platypus::require()?;
         terrapin::require()?;
+        rocky_roller::require()?;
         cachalot_whale::require()?;
         tasmanian_devil::require()?;
         straddlite::require()?;
@@ -1031,6 +1043,7 @@ impl Mod for AlexsMobs {
         stradpole::register(reg)?;
         platypus::register(reg)?;
         terrapin::register(reg)?;
+        rocky_roller::register(reg)?;
         cachalot_whale::register(reg)?;
         tasmanian_devil::register(reg)?;
         straddlite::register(reg)?;
@@ -1269,6 +1282,9 @@ mod tests {
             terrapin::TEMPT,
             terrapin::WANDER,
             terrapin::MATE,
+            rocky_roller::MELEE,
+            rocky_roller::IDLE_ROLL,
+            rocky_roller::ROLL,
             guster::MELEE,
             guster::WANDER,
             warped_mosco::MELEE,
