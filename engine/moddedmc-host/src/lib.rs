@@ -281,6 +281,9 @@ pub fn attach(server: &Arc<Server>) {
     let _ = pumpkin_core::entity::mob::install_embedded_mob_tick(mobs::lifecycle_tick);
     let _ = pumpkin_core::entity::mob::install_embedded_mob_travel(mobs::lifecycle_travel);
     let _ = pumpkin_core::block::registry::install_block_placed_hook(block_placed);
+    let _ = pumpkin_core::block::registry::install_player_block_permission_hook(
+        content::player_block_permission,
+    );
     pack_screen::attach(server);
     let pm = &server.plugin_manager;
     pm.register_blocking::<ServerTickStartEvent, _>(

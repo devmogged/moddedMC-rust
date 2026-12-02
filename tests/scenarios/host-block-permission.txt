@@ -1,0 +1,119 @@
+# Build tests/fixtures/host-block-permission/Cargo.toml and copy the DLL to target/fixtures/.
+# The owning mod checks live adjacent content and player identity before either mutation.
+mods target\fixtures\host_block_permission_fixture.dll
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3102.5 300 3102.5
+wait 4
+cmd fill 3098 299 3098 3106 299 3106 minecraft:stone
+cmd fill 3098 300 3098 3106 304 3106 minecraft:air
+cmd setblock 3100 300 3100 abi_permission:ledger
+await 10 Changed the block
+botstart witness
+await 15 \[bot\] joined as witness
+cmd tp witness 3100.5 300 3102.5
+cmd gamemode survival witness
+cmd gamemode survival tester
+cmd item replace entity witness hotbar.0 with abi_permission:ledger 2
+cmd item replace entity tester hotbar.0 with abi_permission:ledger 2
+wait 1
+
+# Denied survival placement: world and both the server and client hand remain unchanged.
+botselect witness
+bot place 3101 299 3100 up
+await 5 block permission player=witness action=Place creative=false valid=true allow=false
+wait 0.5
+reject permission placed
+await-cmd 5 ^Test passed$ && execute if block 3101 300 3100 minecraft:air
+bot expect block 3101 300 3100 minecraft:air
+await 5 \[bot\] expect block ok 3101 300 3100
+bot expect slot 36 minecraft:paper 2
+await 5 expect inventory ok slot 36 paper 2
+await-cmd 5 Found 2 matching item && clear witness abi_permission:ledger 0
+
+botselect tester
+bot place 3101 299 3100 up
+await 5 block permission player=tester action=Place creative=false valid=true allow=true
+await 5 permission placed
+await-cmd 5 ^Test passed$ && execute if block 3101 300 3100 abi_permission:ledger
+await-cmd 5 Found 1 matching item && clear tester abi_permission:ledger 0
+
+# Denied survival destruction: no notifications, drop or removal.
+cmd item replace entity witness hotbar.0 with minecraft:diamond_shovel
+botselect witness
+wait 1
+bot dig start 3101 300 3100 south
+wait 2
+bot dig finish
+await 5 block permission player=witness action=Destroy creative=false valid=true allow=false
+wait 0.5
+reject permission will destroy|permission destroyed
+await-cmd 5 ^Test passed$ && execute if block 3101 300 3100 abi_permission:ledger
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=3101,y=300,z=3100,distance=..4]
+bot expect block 3101 300 3100 minecraft:note_block
+await 5 \[bot\] expect block ok 3101 300 3100
+
+cmd item replace entity tester hotbar.0 with minecraft:diamond_shovel
+botselect tester
+wait 1
+bot dig start 3101 300 3100 south
+wait 2
+bot dig finish
+await 5 block permission player=tester action=Destroy creative=false valid=true allow=true
+await 5 permission will destroy
+await 5 permission destroyed
+await-cmd 5 ^Test passed$ && execute if block 3101 300 3100 minecraft:air
+cmd kill @e[type=minecraft:item,x=3101,y=300,z=3100,distance=..4]
+cmd clear tester abi_permission:ledger
+cmd clear witness abi_permission:ledger
+
+# Repeat both denied and permitted actions in creative.
+cmd gamemode creative witness
+cmd gamemode creative tester
+cmd item replace entity witness hotbar.0 with abi_permission:ledger 2
+cmd item replace entity tester hotbar.0 with abi_permission:ledger 2
+wait 1
+botselect witness
+bot place 3101 299 3100 up
+await 5 block permission player=witness action=Place creative=true valid=true allow=false
+wait 0.5
+reject permission placed
+await-cmd 5 ^Test passed$ && execute if block 3101 300 3100 minecraft:air
+bot expect block 3101 300 3100 minecraft:air
+await 5 \[bot\] expect block ok 3101 300 3100
+await-cmd 5 Found 2 matching item && clear witness abi_permission:ledger 0
+
+botselect tester
+bot place 3101 299 3100 up
+await 5 block permission player=tester action=Place creative=true valid=true allow=true
+await 5 permission placed
+await-cmd 5 ^Test passed$ && execute if block 3101 300 3100 abi_permission:ledger
+await-cmd 5 Found 2 matching item && clear tester abi_permission:ledger 0
+botselect witness
+bot break 3101 300 3100
+await 5 block permission player=witness action=Destroy creative=true valid=true allow=false
+wait 0.5
+reject permission will destroy|permission destroyed
+await-cmd 5 ^Test passed$ && execute if block 3101 300 3100 abi_permission:ledger
+bot expect block 3101 300 3100 minecraft:note_block
+await 5 \[bot\] expect block ok 3101 300 3100
+
+# The denied block and its entity must survive restart, then the owner can break it.
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3102.5 300 3102.5
+wait 4
+await-cmd 5 ^Test passed$ && execute if block 3101 300 3100 abi_permission:ledger
+bot break 3101 300 3100
+await 5 block permission player=tester action=Destroy creative=true valid=true allow=true
+await 5 permission will destroy
+await 5 permission destroyed
+await-cmd 5 ^Test passed$ && execute if block 3101 300 3100 minecraft:air
+reject \[bot\] error|panicked
+stop
