@@ -320,6 +320,8 @@ impl Mod for Quark {
         content.require_extension(content::WorldExtension::Destroy)?;
         let physics = block_physics::require()?;
         let items = items::require()?;
+        moddedmc_api::block_fire::require()?;
+        moddedmc_api::items::require_compostability()?;
         let _ = CONTENT.set(content);
         let _ = PHYSICS.set(physics);
         let _ = ITEMS.set(items);

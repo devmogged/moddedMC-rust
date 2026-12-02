@@ -810,9 +810,10 @@ full-cube moss template avoids borrowing vanilla hay's fall reduction.
 Four release crafting recipes (including reversible wheat conversion)
 and three loot tables are copied byte-for-byte. The source's full-block
 fall-damage multiplier (default 0.5) needs #396; the slab and stair
-classes inherit flammability but not the fall override. Fire behavior
-(flammability 300), compost chance 0.65 and module settings remain
-pending (#279), vertical slabs require #293, and the stone slab/stair
+classes inherit flammability but not the fall override. Native fire and
+compost registration now preserve Zeta's burn odds 300, spread odds 0,
+no lava ignition, and full-block compost chance 0.65. Module settings
+remain pending, vertical slabs require #293, and the stone slab/stair
 carrier's inherited pickaxe tag is tracked by #317.
 
 Fresh `quark-thatch.txt` passed on base `a9b1c435`, engine
@@ -825,6 +826,15 @@ SHA-256: DLL `75656A5AC1765BC640ED4C5A3BEBED62B23F5DF6FD6757606A54D42883859052`,
 MMC `9C213C0228867C2E4B96355504063450528CAC0503E1C6AF8A33E5D25405C9A9`,
 scenario `726A95AA77AA9B5498075652EA1DE8220AE92E5FAC39EB5DBA36D6075C7E0DAF`,
 log `2F6F6FF43210821EB8490C0D5CC1990AD33DF3EF9BC03A3EFD5832B011468632`.
+
+`quark-thatch-properties.txt` passed on engine tree `eb9e7909584152e2d29cb42741859b304e6d5fca`:
+dry block/slab/stair combustion, wet slab/stair survival, full-block
+composting with both shape items retained, lava ignition negative with
+oak positive control, and restart. The exact 0.65 chance follows the
+source; the scenario verifies the gameplay path, not a statistical fit.
+SHA-256: MMC `9E89BC2BE5330D6EE22CC601F000E2A3032D1677CCD43FA77588277CF154C0DA`,
+scenario `33871115B8A32D34FB75E1BD1D1A16AAFED09251FC75C28ACD7FCCA15722EB81`,
+log `F803181C6A6543566B7C8D47F4C1F7BA3A67A0B6D1352796EE3A41AB0F99A0E1`.
 
 ## Sturdy stone
 

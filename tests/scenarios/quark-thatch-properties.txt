@@ -1,0 +1,70 @@
+# Quark ThatchModule: fire behavior and composting, including wet variants.
+mods target/mods/quark.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 3004.5 300 3004.5
+cmd weather clear 100000
+wait 3
+cmd fill 2998 299 2998 3015 299 3015 minecraft:stone
+cmd fill 2998 300 2998 3015 305 3015 minecraft:air
+cmd gamerule minecraft:fire_spread_radius_around_player 128
+# Three isolated netherrack fires, adjacent to each dry variant.
+cmd setblock 3000 299 3000 minecraft:netherrack
+cmd setblock 3000 300 3000 minecraft:fire
+cmd setblock 3001 300 3000 quark:thatch
+cmd setblock 3004 299 3000 minecraft:netherrack
+cmd setblock 3004 300 3000 minecraft:fire
+cmd setblock 3005 300 3000 quark:thatch_slab[type=bottom,waterlogged=false]
+cmd setblock 3008 299 3000 minecraft:netherrack
+cmd setblock 3008 300 3000 minecraft:fire
+cmd setblock 3009 300 3000 quark:thatch_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+await-cmd 20 Test passed && execute unless block 3001 300 3000 quark:thatch unless block 3005 300 3000 quark:thatch_slab unless block 3009 300 3000 quark:thatch_stairs
+# A wet slab and stair cannot burn in the current vanilla fire simulation.
+cmd setblock 3000 299 3008 minecraft:netherrack
+cmd setblock 3000 300 3008 minecraft:fire
+cmd setblock 3001 300 3008 quark:thatch_slab[type=bottom,waterlogged=true]
+cmd setblock 3004 299 3008 minecraft:netherrack
+cmd setblock 3004 300 3008 minecraft:fire
+cmd setblock 3005 300 3008 quark:thatch_stairs[facing=north,half=bottom,shape=straight,waterlogged=true]
+# Only full thatch is compostable. Sixteen attempts make no increase very unlikely.
+cmd setblock 3010 300 3005 minecraft:composter[level=0]
+cmd setblock 3010 301 3005 minecraft:hopper[facing=down]
+cmd item replace block 3010 301 3005 container.0 with quark:thatch 16
+await-cmd 20 Test passed && execute unless block 3010 300 3005 minecraft:composter[level=0]
+cmd setblock 3012 300 3005 minecraft:composter[level=0]
+cmd setblock 3012 301 3005 minecraft:hopper[facing=down]
+cmd item replace block 3012 301 3005 container.0 with quark:thatch_slab 1
+wait 2
+await-cmd 5 block data: .*quark:thatch_slab && data get block 3012 301 3005 Items[0].id
+cmd item replace block 3012 301 3005 container.0 with quark:thatch_stairs 1
+wait 2
+await-cmd 5 block data: .*quark:thatch_stairs && data get block 3012 301 3005 Items[0].id
+await-cmd 5 Test passed && execute if block 3012 300 3005 minecraft:composter[level=0] if block 3001 300 3008 quark:thatch_slab[waterlogged=true] if block 3005 300 3008 quark:thatch_stairs[waterlogged=true]
+# Lava must not ignite grass-material thatch. A separate oak control proves the
+# random-tick ignition path has actually run.
+cmd fill 2998 299 3018 3015 301 3022 minecraft:stone
+cmd setblock 3001 300 3020 quark:thatch
+cmd setblock 3001 301 3020 minecraft:air
+cmd setblock 3000 300 3020 minecraft:lava
+cmd setblock 3007 300 3020 minecraft:oak_planks
+cmd setblock 3007 301 3020 minecraft:air
+cmd setblock 3006 300 3020 minecraft:lava
+cmd gamerule minecraft:random_tick_speed 4096
+await-cmd 20 Test passed && execute if block 3007 301 3020 minecraft:fire
+cmd gamerule minecraft:random_tick_speed 3
+await-cmd 5 Test passed && execute if block 3001 300 3020 quark:thatch if block 3001 301 3020 minecraft:air
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 3004.5 300 3004.5
+await-cmd 20 Test passed && execute if loaded 3001 300 3008 if block 3001 300 3008 quark:thatch_slab[waterlogged=true] if block 3005 300 3008 quark:thatch_stairs[waterlogged=true] if block 3001 300 3020 quark:thatch if block 3012 300 3005 minecraft:composter[level=0]
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|some content pack assets are missing|\[bot\] error
+bot quit
+stop
