@@ -5491,8 +5491,8 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
             continue;
         }
         if definition.role == Role::DiskInterface {
-            if graph(api, world, site).is_ok() {
-                disk_interface::work(world, site);
+            if let Ok(net) = graph(api, world, site) {
+                disk_interface::work(api, world, site, &net);
             }
             continue;
         }

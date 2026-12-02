@@ -1,9 +1,12 @@
 //! Six disk slots, persistent settings and exact cartridge ownership.
 //! Network transfer commits will use the atomic multi-entity host capability.
 use crate::{
-    Runtime, decorated, disk, indicator, player_storage,
+    Runtime, decorated, disk, indicator,
+    network::Network,
+    player_storage,
     settings::{self, Compound, Settings},
     stack::Stack,
+    storage_policy::{self, Access, Target},
     transfer::{FILTER_SLOTS, Port, Upgrade},
 };
 use fastnbt::Value;
@@ -18,6 +21,15 @@ const KEY: &str = "refinedstorage_disk_interface";
 const MODE: u64 = 1860;
 const INPUTS: usize = 3;
 const SLOTS: usize = 6;
+
+/// Released processResult: a failed input does not monopolize the ticker.
+/// Success (including a full output tray) or partial transfer ends the tick.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum InputResult {
+    Ready,
+    Blocked,
+    Pending,
+}
 
 pub struct Interface {
     pub disks: [Option<Stack>; SLOTS],
@@ -103,41 +115,153 @@ impl Interface {
         true
     }
 
-    /// The released node completes already-empty/filtered inputs and full
-    /// extraction targets without transferring resources. Until #541, stop
-    /// at the first input that could require a cross-owner transfer.
-    fn complete_ready(&mut self) -> bool {
-        let Some(input) = self.disks[..INPUTS].iter().position(Option::is_some) else {
-            return false;
-        };
-        let Some(disk) = self.disks[input].as_ref().and_then(disk::load_cartridge) else {
-            return false;
-        };
-        let ready = if self.extract {
-            !disk.tier.unlimited() && disk.remaining() == 0
-        } else if disk.tier.fluid() {
-            // The existing filter menu accepts item resources only.
-            disk.fluids.is_empty() || self.policy.allowlist
-        } else {
-            !disk
-                .items
-                .iter()
-                .any(|entry| self.policy.allows(&entry.sample))
-        };
-        if !ready {
-            return false;
+    /// No ownership crosses block entities here. Until #541, any input
+    /// which could transfer is a barrier to later inputs, whereas an input
+    /// known to fail may be skipped just as in the released doWork.
+    fn complete_ready(
+        &mut self,
+        mut classify: impl FnMut(&disk::Disk, &Port, bool) -> InputResult,
+    ) -> bool {
+        for input in 0..INPUTS {
+            let Some(stack) = &self.disks[input] else {
+                continue;
+            };
+            let Some(disk) = disk::load_cartridge(stack) else {
+                return false;
+            };
+            match classify(&disk, &self.policy, self.extract) {
+                InputResult::Blocked => continue,
+                InputResult::Pending => return false,
+                InputResult::Ready => {
+                    let Some(output) = (INPUTS..SLOTS).find(|&i| self.disks[i].is_none()) else {
+                        return false;
+                    };
+                    self.disks[output] = self.disks[input].take();
+                    return true;
+                }
+            }
         }
-        let Some(output) = (INPUTS..SLOTS).find(|&index| self.disks[index].is_none()) else {
-            return false;
-        };
-        self.disks[output] = self.disks[input].take();
-        true
+        false
     }
 }
 
-pub fn work(world: World<'_>, site: Pos) {
+fn cartridge_ready(disk: &disk::Disk, policy: &Port, extract: bool) -> bool {
+    if extract {
+        !disk.tier.unlimited() && disk.remaining() == 0
+    } else {
+        // Ghost slots currently contain item resources, not fluid keys.
+        !disk.items.iter().any(|entry| policy.allows(&entry.sample))
+            && (disk.fluids.is_empty() || policy.allowlist)
+    }
+}
+
+fn transfer_quota(disk: &disk::Disk, policy: &Port) -> u64 {
+    if disk.tier.fluid() {
+        if policy.rate() == 64 { 16_000 } else { 1_000 }
+    } else {
+        u64::from(policy.rate())
+    }
+}
+
+/// Read-only transfer preparation. A rejected capacity/filter check does not
+/// edit either owner. Unknown external sources are deliberately not treated
+/// as empty. A positive plan awaits the multi-owner commit API in #541.
+fn classify(
+    world: World<'_>,
+    disk: &disk::Disk,
+    policy: &Port,
+    extract: bool,
+    targets: &[Target],
+    external: bool,
+) -> Option<InputResult> {
+    if cartridge_ready(disk, policy, extract) {
+        return Some(InputResult::Ready);
+    }
+    if external {
+        return Some(InputResult::Pending);
+    }
+    let quota = transfer_quota(disk, policy);
+    if extract {
+        let mut available = false;
+        for target in targets {
+            if target.policy.access == Access::Insert {
+                continue;
+            }
+            for entry in target.records(world)? {
+                if !policy.allows(&entry.sample) {
+                    continue;
+                }
+                available = true;
+                let mut candidate = disk.clone();
+                if candidate.insert(&entry.sample, entry.count.min(quota) as u32) > 0 {
+                    return Some(InputResult::Pending);
+                }
+            }
+            if !policy.allowlist {
+                for entry in target.fluid_records(world)? {
+                    available = true;
+                    let mut candidate = disk.clone();
+                    if crate::fluid_storage::change_disk(
+                        &mut candidate,
+                        &entry.resource,
+                        entry.amount.min(quota),
+                        true,
+                    ) > 0
+                    {
+                        return Some(InputResult::Pending);
+                    }
+                }
+            }
+        }
+        return Some(if available {
+            InputResult::Blocked
+        } else {
+            InputResult::Ready
+        });
+    }
+    for target in targets {
+        for entry in &disk.items {
+            if policy.allows(&entry.sample)
+                && target
+                    .prepare_move(world, &entry.sample, entry.count.min(quota) as u32, true)
+                    .is_some()
+            {
+                return Some(InputResult::Pending);
+            }
+        }
+        // Partial fluid insertion is not yet exposed by Target. Treat any
+        // compatible digital capacity as pending instead of moving past it.
+        if !policy.allowlist
+            && !disk.fluids.is_empty()
+            && target.active(world)
+            && target.policy.access != Access::Extract
+            && target.fluid_capacity(world)? > 0
+        {
+            return Some(InputResult::Pending);
+        }
+    }
+    Some(InputResult::Blocked)
+}
+
+pub fn work(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
     settings::update::<Interface>(world, site, |state| {
-        state.policy.enabled(world.has_neighbor_signal(site)) && state.complete_ready()
+        if !state.policy.enabled(world.has_neighbor_signal(site)) {
+            return false;
+        }
+        let Some(targets) = storage_policy::targets(api, world, net, !state.extract) else {
+            return false;
+        };
+        state.complete_ready(|disk, policy, extract| {
+            classify(
+                world,
+                disk,
+                policy,
+                extract,
+                &targets,
+                !net.external.is_empty(),
+            )
+            .unwrap_or(InputResult::Pending)
+        })
     });
 }
 
@@ -370,6 +494,14 @@ pub fn drop_contents(api: Runtime, ctx: &PlayerWillDestroy<'_>) {
 mod tests {
     use super::*;
 
+    fn readiness(disk: &disk::Disk, policy: &Port, extract: bool) -> InputResult {
+        if cartridge_ready(disk, policy, extract) {
+            InputResult::Ready
+        } else {
+            InputResult::Pending
+        }
+    }
+
     #[test]
     fn ready_inputs_move_once_to_first_available_output_without_rewriting_stack() {
         let mut state = Interface::default();
@@ -380,21 +512,21 @@ mod tests {
         let blank = Stack::of(disk::Tier::OneK.item()).unwrap();
         state.disks[0] = Some(filled.clone());
         state.disks[1] = Some(blank.clone());
-        assert!(!state.complete_ready());
+        assert!(!state.complete_ready(readiness));
         assert!(state.policy.filters.set(0, Some(&diamond)));
         state.disks[3] = Some(blank.clone());
-        assert!(state.complete_ready());
+        assert!(state.complete_ready(readiness));
         assert!(state.disks[0].is_none());
         assert_eq!(state.disks[4].as_ref().unwrap().raw, filled.raw);
-        assert!(state.complete_ready());
+        assert!(state.complete_ready(readiness));
         assert!(state.disks[1].is_none());
         assert_eq!(state.disks[5].as_ref().unwrap().raw, blank.raw);
         state.disks[2] = Some(blank.clone());
-        assert!(!state.complete_ready());
+        assert!(!state.complete_ready(readiness));
         assert_eq!(state.disks[2].as_ref().unwrap().raw, blank.raw);
         state.disks[4] = None;
-        assert!(state.complete_ready());
-        assert!(!state.complete_ready());
+        assert!(state.complete_ready(readiness));
+        assert!(!state.complete_ready(readiness));
     }
 
     #[test]
@@ -409,9 +541,42 @@ mod tests {
         let remainder = full.remaining() as u32;
         full.insert(&Stack::of("minecraft:diamond").unwrap(), remainder);
         state.disks[0] = Some(Stack::parse(&disk::cartridge_item(&full).unwrap()).unwrap());
-        assert!(state.complete_ready());
+        assert!(state.complete_ready(readiness));
         state.disks[0] = Stack::of(disk::Tier::Creative.item());
-        assert!(!state.complete_ready());
+        assert!(!state.complete_ready(readiness));
+    }
+
+    #[test]
+    fn blocked_input_does_not_starve_ready_later_input() {
+        let mut state = Interface::default();
+        let mut cell = disk::Disk::empty(disk::Tier::OneK);
+        cell.insert(&Stack::of("minecraft:diamond").unwrap(), 7);
+        let filled = Stack::parse(&disk::cartridge_item(&cell).unwrap()).unwrap();
+        let blank = Stack::of(disk::Tier::OneK.item()).unwrap();
+        state.disks[0] = Some(filled.clone());
+        state.disks[1] = Some(blank.clone());
+        assert!(state.complete_ready(|disk, policy, extract| {
+            if cartridge_ready(disk, policy, extract) {
+                InputResult::Ready
+            } else {
+                InputResult::Blocked
+            }
+        }));
+        assert_eq!(state.disks[0].as_ref().unwrap().raw, filled.raw);
+        assert!(state.disks[1].is_none());
+        assert_eq!(state.disks[3].as_ref().unwrap().raw, blank.raw);
+    }
+
+    #[test]
+    fn released_item_and_fluid_quotas_are_independent() {
+        let item = disk::Disk::empty(disk::Tier::OneK);
+        let fluid = disk::Disk::empty(disk::Tier::Fluid64);
+        let mut policy = Port::defaults(false);
+        assert_eq!(transfer_quota(&item, &policy), 1);
+        assert_eq!(transfer_quota(&fluid, &policy), 1000);
+        assert!(policy.install_item(&Stack::of(Upgrade::Stack.id()).unwrap()));
+        assert_eq!(transfer_quota(&item, &policy), 64);
+        assert_eq!(transfer_quota(&fluid, &policy), 16000);
     }
 
     #[test]

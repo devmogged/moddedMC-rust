@@ -383,8 +383,13 @@ and respecting redstone and filters. A pending transfer stays in its input
 slot. Automatic resource transfers require the atomic multi-block host
 operation in #541. Survival held installation, full-input refusal, exact
 upgrade installation and cartridge retrieval pass with the host fix #614.
-The current completion path conservatively stops at the first input
-that needs an actual network transfer.
+Read-only digital transfer preparation distinguishes an input that could
+transfer from an input blocked by available capacity, filters or access.
+Blocked inputs do not starve later ready inputs; extract-mode cartridges
+also complete when the known digital network has no allowed resources.
+An input with a possible transfer or an unknown external inventory remains
+pending until the multi-owner operation exists. Fluid ghosts and partial
+fluid transfer preparation remain limited.
 Fluid Storage Disks and Blocks use the released 64B, 256B, 1024B, 4096B
 and creative tiers. The eight drive slots are shared with item disks, but
 their quantities, capacities and resource identities are separate. Native
