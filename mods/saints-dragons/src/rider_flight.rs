@@ -73,7 +73,7 @@ fn settings(kind: &str) -> Option<Settings> {
 }
 
 #[derive(Default)]
-struct Throttle {
+pub(crate) struct Throttle {
     speed: f64,
     hold: u8,
 }
@@ -380,7 +380,51 @@ fn velocity(
     i: Input,
     takeoff: Option<(f64, f64)>,
 ) -> [f64; 3] {
-    let pitch_degrees = biased_pitch(i.pitch, i.forward, i.up, i.down);
+    velocity_with_pitch_mode(p, throttle, current, i, takeoff, false)
+}
+
+/// Volitans uses the same throttle and dive controller without a flight boost.
+pub(crate) fn volitans_velocity(
+    throttle: &mut Throttle,
+    current: [f64; 3],
+    input: Input,
+    flight_speed: f64,
+    key_pitch: bool,
+) -> [f64; 3] {
+    let p = Settings {
+        base: flight_speed * 4.0,
+        sprint: flight_speed * 5.0,
+        acceleration: 0.35,
+        dive_multiplier: 2.75,
+        dive_acceleration: 0.30,
+        strafe: 0.4,
+        drag: 0.5,
+        ascend: 0.45,
+        descend: 0.85,
+        limit: 1.5,
+    };
+    velocity_with_pitch_mode(p, throttle, current, input, None, key_pitch)
+}
+
+fn velocity_with_pitch_mode(
+    p: Settings,
+    throttle: &mut Throttle,
+    current: [f64; 3],
+    i: Input,
+    takeoff: Option<(f64, f64)>,
+    key_pitch: bool,
+) -> [f64; 3] {
+    let pitch_degrees = if key_pitch {
+        if i.up {
+            -25.0
+        } else if i.down {
+            25.0
+        } else {
+            0.0
+        }
+    } else {
+        biased_pitch(i.pitch, i.forward, i.up, i.down)
+    };
     let pitch = pitch_degrees.to_radians();
     let yaw = i.yaw.to_radians();
     let active = i.forward.abs() > 0.01 || i.strafe.abs() > 0.01;
@@ -389,7 +433,11 @@ fn velocity(
     let speed = throttle.tick(p, active, i.forward > 0.01, intensity, i.sprint);
     let target = [
         -yaw.sin() * pitch.cos() * i.forward + yaw.cos() * i.strafe * p.strafe,
-        -pitch.sin() * i.forward * 1.35,
+        if key_pitch {
+            0.0
+        } else {
+            -pitch.sin() * i.forward * 1.35
+        },
         yaw.cos() * pitch.cos() * i.forward + yaw.sin() * i.strafe * p.strafe,
     ];
     let mut pulling_up = false;
@@ -416,7 +464,7 @@ fn velocity(
     };
     if !diving && let Some((boost, minimum)) = takeoff {
         v[1] = (v[1] + boost).max(minimum);
-    } else if !diving && !(i.forward > 0.01 && i.up != i.down) {
+    } else if !diving && (key_pitch || !(i.forward > 0.01 && i.up != i.down)) {
         if i.up {
             v[1] += p.ascend;
         } else if i.down {
