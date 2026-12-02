@@ -948,6 +948,8 @@ value-box appearance and feedback sounds remain client checks.
 
 ## Lootr 1.25.42.124 (#36; pending graphical client)
 
+- In each `break_mode` (`default`, `always`, `never`), try ordinary and sneaking destruction of a loot-table chest and reference barrel in survival and creative; check that denied attempts preserve the block and private inventories, that the client corrects its block state, and that the warnings appear. Unconfigured containers should remain breakable. Compare mining animation, message style and localization with the release; custom tag overrides and break-to-drop-loot remain open.
+
 - In a disposable world, verify the seven variants retain their respective mining sounds and hardness under `blast_resistance=none`, `resistant` and `immune`. Confirm the visible destruction/survival of the blocks matches the protocol scenarios (63 block assertions across all three modes and restart). This does not validate private-inventory drops.
 
 - With default configuration and then `power_comparators=false`, place each supported Lootr chest or barrel against a comparator. Confirm strength one or zero respectively and observe the comparator lamp and dust after reopening and restarting. Protocol scenarios verify the seven output values with a neighbor update; visual feedback remains unchecked.
