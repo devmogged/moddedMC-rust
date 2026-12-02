@@ -38,6 +38,7 @@ mod shoebill;
 mod snow_leopard;
 mod soul_vulture;
 mod spectre;
+mod straddler;
 mod warped_mosco;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
@@ -322,6 +323,9 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if straddler::owns(key) {
+        return straddler::goal(phase, key, world, mob);
+    }
     if warped_mosco::owns(key) {
         return warped_mosco::goal(phase, key, world, mob);
     }
@@ -557,6 +561,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == spectre::KIND {
         return true;
     }
+    if check.kind == straddler::KIND {
+        return straddler::spawn_rule(world, check);
+    }
     if check.kind == guster::KIND {
         return guster::spawn_rule(world, check);
     }
@@ -606,6 +613,7 @@ struct AlexsMobs;
 fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
     let kind = mobs::require().ok().and_then(|m| m.kind(mob));
     match kind {
+        Some(straddler::KIND) => straddler::hurt_allowed(world, mob, damage),
         Some(warped_mosco::KIND) => warped_mosco::hurt_allowed(damage),
         Some(guster::KIND) => guster::hurt_allowed(world, mob, damage, amount),
         Some(mantis_shrimp::KIND) => mantis_shrimp::hurt_allowed(world, mob, damage, amount),
@@ -694,6 +702,7 @@ impl Mod for AlexsMobs {
         mantis_shrimp::require()?;
         guster::require()?;
         warped_mosco::require()?;
+        straddler::require()?;
         mungus::require()?;
         soul_vulture::require()?;
         Ok(())
@@ -770,6 +779,7 @@ impl Mod for AlexsMobs {
         mantis_shrimp::register(reg)?;
         guster::register(reg)?;
         warped_mosco::register(reg)?;
+        straddler::register(reg)?;
         mungus::register(reg)?;
         soul_vulture::register(reg)?;
         eggs::register(reg)?;
@@ -978,6 +988,7 @@ mod tests {
             guster::WANDER,
             warped_mosco::MELEE,
             warped_mosco::WANDER,
+            straddler::SHOOT,
             mantis_shrimp::SIT,
             mantis_shrimp::FOLLOW,
             mantis_shrimp::MELEE,
