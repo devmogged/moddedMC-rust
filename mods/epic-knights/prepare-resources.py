@@ -27,6 +27,8 @@ def registered_ids():
     names = {f"{tier}_{kind}" for tier in tiers for kind in weapons + shields}
     names.update(special + material + re.findall(r'id:\s*"([^"]+)"', armor))
     names.update(re.findall(r'"([^"]+)"', catalog.split("pub const DECORATIONS", 1)[1]))
+    names.update(name + "_pattern" for name in re.findall(
+        r'"([^"]+)"', catalog.split("pub const BANNER_PATTERNS", 1)[1].split("];", 1)[0]))
     names.update(["corruptedroundshield", "longbow", "heavy_crossbow", "medieval_bag"])
     return {"magistuarmory:" + name for name in names}
 
@@ -114,7 +116,7 @@ def main(jar):
     resources = {}
     with ZipFile(jar) as archive:
         for entry in archive.namelist():
-            if not re.fullmatch(r"data/(?:magistuarmory|c|minecraft)/(?:recipe|loot_table|tags/item)/[a-z0-9_/]+\.json", entry):
+            if not re.fullmatch(r"data/(?:magistuarmory|c|minecraft)/(?:recipe|loot_table|tags/item|banner_pattern|tags/banner_pattern|villager_trade|tags/villager_trade)/[a-z0-9_/]+\.json", entry):
                 continue
             data = json.loads(archive.read(entry))
             if "/tags/item/" in entry:
@@ -130,10 +132,26 @@ def main(jar):
                 refs = [s for key, value in data.items() if key != "group" for s in strings(value) if s.startswith("magistuarmory:")]
                 if any(s not in known for s in refs):
                     continue
+            elif "/villager_trade/" in entry and "/tags/" not in entry:
+                if any(s.startswith("magistuarmory:") and s not in known for s in strings(data)):
+                    continue
+            elif "/banner_pattern/" in entry or "/tags/villager_trade/" in entry:
+                # These IDs refer to their own registries rather than items.
+                pass
             elif any(s.startswith("magistuarmory:") and s not in known for s in strings(data)):
                 continue
             resources[entry] = data
     add_heraldry(resources, known)
+    pattern_items = sorted(item for item in known if item.endswith("_pattern"))
+    loom_tag = resources.setdefault("data/minecraft/tags/item/loom_patterns.json",
+                                    {"replace": False, "values": []})
+    loom_tag["values"] = sorted(set(loom_tag["values"]) | set(pattern_items))
+    # Preserve only trade tag references whose definitions were imported.
+    trade_ids = {entry.split("/")[1] + ":" + entry.split("/villager_trade/", 1)[1][:-5]
+                 for entry in resources if "/villager_trade/" in entry and "/tags/" not in entry}
+    for entry, data in resources.items():
+        if "/tags/villager_trade/" in entry:
+            data["values"] = [v for v in data["values"] if v in trade_ids]
     # Forge conventional aliases are absent from a standalone vanilla-compatible server.
     for tag, item in {
         "ingots/iron": "iron_ingot", "ingots/gold": "gold_ingot",
@@ -159,7 +177,8 @@ def main(jar):
         dest = output / entry
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    for category in ("recipe", "loot_table", "tags/item"):
+    for category in ("recipe", "loot_table", "tags/item", "banner_pattern", "tags/banner_pattern",
+                     "villager_trade", "tags/villager_trade"):
         print(f"{category}: {sum('/' + category + '/' in name for name in resources)}")
 
 

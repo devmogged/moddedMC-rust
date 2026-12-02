@@ -324,6 +324,22 @@ impl Mod for EpicKnights {
             register_equipment(reg, path, &label(path), "paper", components)?;
         }
         bag::register(reg)?;
+        for pattern in catalog::BANNER_PATTERNS {
+            let path = format!("{pattern}_pattern");
+            register_equipment(
+                reg,
+                &path,
+                &label(&path),
+                "paper",
+                HashMap::from([
+                    ("minecraft:max_stack_size".into(), Value::Int(1)),
+                    (
+                        "minecraft:provides_banner_patterns".into(),
+                        text(format!("#magistuarmory:pattern_item/{pattern}")),
+                    ),
+                ]),
+            )?;
+        }
         // Range charging/speed and lance collision remain vanilla until the appropriate generic hooks exist.
         for (path, carrier, durability) in
             [("longbow", "bow", 420), ("heavy_crossbow", "crossbow", 500)]
@@ -390,7 +406,16 @@ mod tests {
         for id in catalog::DECORATIONS {
             assert!(ids.insert((*id).to_owned()));
         }
-        for id in ["corruptedroundshield", "longbow", "heavy_crossbow"] {
+        assert_eq!(catalog::BANNER_PATTERNS.len(), 18);
+        for pattern in catalog::BANNER_PATTERNS {
+            assert!(ids.insert(format!("{pattern}_pattern")));
+        }
+        for id in [
+            "corruptedroundshield",
+            "longbow",
+            "heavy_crossbow",
+            "medieval_bag",
+        ] {
             assert!(ids.insert(id.to_owned()));
         }
     }

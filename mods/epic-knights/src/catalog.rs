@@ -487,6 +487,27 @@ pub const MATERIALS: &[(&str, &str)] = &[
 ];
 include!("armor_catalog.rs");
 
+pub const BANNER_PATTERNS: &[&str] = &[
+    "apostolic_cross",
+    "bowl",
+    "bull",
+    "chess",
+    "crusader_cross",
+    "dragon",
+    "eagle",
+    "horse",
+    "lily",
+    "lion1",
+    "lion2",
+    "orthodox_cross",
+    "snake",
+    "sun",
+    "swords",
+    "tower",
+    "tree",
+    "two_headed_eagle",
+];
+
 // Standalone armor decorations have a stack limit of one. Attachment and
 // rendering require the decoration recipe and client support.
 pub const DECORATIONS: &[&str] = &[
