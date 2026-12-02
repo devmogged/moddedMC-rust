@@ -12,12 +12,7 @@ const EGGS: &[(&str, &str, &str, &str)] = &[
         "alexsmobs:spawn_egg_flying_fish",
         super::flying_fish::KIND,
         "Flying Fish Spawn Egg",
-    ),
-    (
-        "alexsmobs:spawn_egg_skelewag",
-        super::skelewag::KIND,
-        "Skelewag Spawn Egg",
-        "minecraft:item/drowned_spawn_egg",
+        "minecraft:item/cod_spawn_egg",
     ),
     (
         "alexsmobs:spawn_egg_rain_frog",
@@ -32,12 +27,22 @@ const EGGS: &[(&str, &str, &str, &str)] = &[
         "minecraft:item/parrot_spawn_egg",
     ),
     (
-    ),
-    (
         "alexsmobs:spawn_egg_mudskipper",
         super::mudskipper::KIND,
         "Mudskipper Spawn Egg",
         "minecraft:item/frog_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_rhinoceros",
+        super::rhinoceros::KIND,
+        "Rhinoceros Spawn Egg",
+        "minecraft:item/cow_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_skelewag",
+        super::skelewag::KIND,
+        "Skelewag Spawn Egg",
+        "minecraft:item/drowned_spawn_egg",
     ),
     (
         "alexsmobs:spawn_egg_underminer",
@@ -62,12 +67,6 @@ const EGGS: &[(&str, &str, &str, &str)] = &[
         super::rocky_roller::KIND,
         "Rocky Roller Spawn Egg",
         "minecraft:item/husk_spawn_egg",
-    ),
-    (
-        "alexsmobs:spawn_egg_rhinoceros",
-        super::rhinoceros::KIND,
-        "Rhinoceros Spawn Egg",
-        "minecraft:item/cow_spawn_egg",
     ),
     (
         "alexsmobs:spawn_egg_gelada_monkey",
