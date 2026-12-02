@@ -215,8 +215,10 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         message(player, "Dragon breeding is disabled on this server", "");
         return Some(UseResult::Success);
     }
-    if matches!(breeder.name, "varasuchus" | "nulljaw" | "stegonaut")
-        && crate::MOBS.get()?.game_mode(player) == Some(3)
+    if matches!(
+        breeder.name,
+        "varasuchus" | "nulljaw" | "stegonaut" | "volitans"
+    ) && crate::MOBS.get()?.game_mode(player) == Some(3)
     {
         return None;
     }
@@ -227,7 +229,10 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         state.fed.retain(|_, until| *until > now);
         state.fed.contains_key(&id)
     });
-    let shared_cooldown = matches!(breeder.name, "varasuchus" | "nulljaw" | "stegonaut");
+    let shared_cooldown = matches!(
+        breeder.name,
+        "varasuchus" | "nulljaw" | "stegonaut" | "volitans"
+    );
     if busy || (shared_cooldown && !crate::baby::start_eating(id, 0)) {
         message(player, "%s is still eating...", name);
         return Some(UseResult::Consume);
