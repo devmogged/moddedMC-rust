@@ -47,6 +47,7 @@ const SELECTOR: u8 = 4;
 const RETURN_PARENT: u64 = 8;
 const OPEN_CHILD: u64 = 16;
 const FILTER_PAGE: u8 = 16;
+const FUEL_FILTER_PAGE: u8 = 72;
 const GHOST: u64 = 100;
 const FILTER_MODE: u64 = 120;
 const FILTER_DIRECTION: u64 = 121;
@@ -62,6 +63,7 @@ const COMPACT_NON_REVERSIBLE: u64 = 130;
 const COMPACT_IN_GUI: u64 = 131;
 const VOID_MODE: u64 = 132;
 const VOID_IN_GUI: u64 = 133;
+const COOKING_FILTER_SWAP: u64 = 134;
 const FILTER_TARGET: u64 = 140;
 const MEMORY_PAGE: u8 = 24;
 const NOSORT_PAGE: u8 = 27;
@@ -807,9 +809,7 @@ impl Context {
             .then(|| self.page - SELECTOR)
     }
     fn filter_slot(self) -> Option<usize> {
-        (FILTER_PAGE..FILTER_PAGE + 7)
-            .contains(&self.page)
-            .then(|| usize::from(self.page - FILTER_PAGE))
+        filter_page_slot(self.page)
     }
     fn settings_page(self) -> Option<(bool, u8)> {
         if (MEMORY_PAGE..MEMORY_PAGE + 3).contains(&self.page) {
@@ -820,6 +820,18 @@ impl Context {
             None
         }
     }
+}
+fn filter_page_slot(page: u8) -> Option<usize> {
+    if (FILTER_PAGE..FILTER_PAGE + 7).contains(&page) {
+        Some(usize::from(page - FILTER_PAGE))
+    } else if (FUEL_FILTER_PAGE..FUEL_FILTER_PAGE + 7).contains(&page) {
+        Some(usize::from(page - FUEL_FILTER_PAGE))
+    } else {
+        None
+    }
+}
+fn fuel_filter_page(page: u8) -> bool {
+    (FUEL_FILTER_PAGE..FUEL_FILTER_PAGE + 7).contains(&page)
 }
 fn jukebox_slot(page: u8) -> Option<usize> {
     (JUKEBOX_PAGE..JUKEBOX_PAGE + 7)
@@ -1814,9 +1826,7 @@ fn open(
     let battery_slot = battery::index(page);
     let xp_slot = xp::index(page);
     let pump_slot = pump::index(page);
-    let filter_slot = (FILTER_PAGE..FILTER_PAGE + 7)
-        .contains(&page)
-        .then(|| usize::from(page - FILTER_PAGE));
+    let filter_slot = filter_page_slot(page);
     let storage_page = if selector {
         page - SELECTOR
     } else if page == processing::PAGE || choice_page {
@@ -1941,10 +1951,10 @@ fn open(
         let Some(raw) = bag.upgrades.get(slot).and_then(|s| s.as_deref()) else {
             return false;
         };
-        let Some(settings) = filters::Filter::read(raw) else {
+        let Some(settings) = filters::Filter::read_for(raw, fuel_filter_page(page)) else {
             return false;
         };
-        let Some(kind) = filters::kind(raw) else {
+        let Some(kind) = filters::kind_for(raw, fuel_filter_page(page)) else {
             return false;
         };
         Some((raw, settings, kind))
@@ -2059,15 +2069,31 @@ fn open(
         control(45, u64::from(processing::PAGE), "minecraft:arrow");
     } else if let Some((_, settings, (kind, advanced, _))) = &filter {
         control(45, u64::from(UPGRADES), "minecraft:arrow");
-        control(
-            46,
-            FILTER_ENABLED,
-            if settings.enabled {
-                "minecraft:lime_dye"
-            } else {
-                "minecraft:gray_dye"
-            },
-        );
+        if *kind != filters::Kind::CookingFuel {
+            control(
+                46,
+                FILTER_ENABLED,
+                if settings.enabled {
+                    "minecraft:lime_dye"
+                } else {
+                    "minecraft:gray_dye"
+                },
+            );
+        }
+        if matches!(
+            kind,
+            filters::Kind::CookingInput | filters::Kind::CookingFuel
+        ) {
+            control(
+                53,
+                COOKING_FILTER_SWAP,
+                if *kind == filters::Kind::CookingFuel {
+                    "minecraft:raw_iron"
+                } else {
+                    "minecraft:coal"
+                },
+            );
+        }
         if *kind != filters::Kind::Refill {
             control(
                 47,
@@ -2345,13 +2371,18 @@ fn open(
     } else {
         ""
     };
-    let title = if let Some((raw, settings, _)) = &filter {
+    let title = if let Some((raw, settings, (kind, _, _))) = &filter {
         format!(
-            "{}: {} / {:?}",
+            "{}{}: {} / {:?}",
             item_id(raw)
                 .unwrap_or_default()
                 .trim_start_matches(NS)
                 .replace('_', " "),
+            match kind {
+                filters::Kind::CookingInput => " input",
+                filters::Kind::CookingFuel => " fuel",
+                _ => "",
+            },
             if settings.storage {
                 "Storage"
             } else if settings.allow {
@@ -2733,6 +2764,27 @@ fn action(event: Action<'_>) {
                     destination: Destination::Page(UPGRADES),
                 },
             );
+        } else if event.tag == COOKING_FILTER_SWAP {
+            if displayed_child(ctx, 0)
+                .flatten()
+                .as_deref()
+                .and_then(filters::kind)
+                .is_some_and(|(kind, _, _)| kind == filters::Kind::CookingInput)
+            {
+                let page = if fuel_filter_page(ctx.page) {
+                    FILTER_PAGE
+                } else {
+                    FUEL_FILTER_PAGE
+                };
+                queue(
+                    event.world,
+                    ctx.owner,
+                    OpenRequest::From {
+                        context: ctx,
+                        destination: Destination::Page(page + slot as u8),
+                    },
+                );
+            }
         } else {
             edit_filter(&event, ctx, slot);
         }
@@ -2973,10 +3025,11 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
     let Some(bytes) = raw.as_deref() else {
         return;
     };
-    let Some(mut filter) = filters::Filter::read(bytes) else {
+    let fuel = fuel_filter_page(ctx.page);
+    let Some(mut filter) = filters::Filter::read_for(bytes, fuel) else {
         return;
     };
-    let Some((kind, advanced, _)) = filters::kind(bytes) else {
+    let Some((kind, advanced, _)) = filters::kind_for(bytes, fuel) else {
         return;
     };
     use filters::{Direction, Kind, Primary};
@@ -2985,6 +3038,12 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
             let Some(cursor) = cursor else {
                 return;
             };
+            if !cursor.is_empty()
+                && matches!(kind, Kind::CookingInput | Kind::CookingFuel)
+                && !processing::cooking_filter_accepts(event.world, bytes, &cursor, fuel)
+            {
+                return;
+            }
             if !filter.set_template(
                 (tag - GHOST) as usize,
                 (!cursor.is_empty()).then_some(cursor.as_slice()),
@@ -2992,9 +3051,12 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
                 return;
             }
         }
-        FILTER_ENABLED => filter.enabled = !filter.enabled,
+        FILTER_ENABLED if kind != Kind::CookingFuel => filter.enabled = !filter.enabled,
         FILTER_MODE if kind != Kind::Refill => {
-            if matches!(kind, Kind::Compacting | Kind::Void) {
+            if matches!(
+                kind,
+                Kind::Compacting | Kind::Void | Kind::CookingInput | Kind::CookingFuel
+            ) {
                 filter.allow = !filter.allow;
             } else if filter.storage {
                 filter.storage = false;
@@ -3116,7 +3178,11 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
         }
         _ => return,
     }
-    let Some(replacement) = filter.write(bytes) else {
+    let Some(replacement) = (if fuel {
+        filter.write_for(bytes, true)
+    } else {
+        filter.write(bytes)
+    }) else {
         return;
     };
     *raw = Some(replacement);

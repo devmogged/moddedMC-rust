@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 const KEY: &str = "moddedmc:backpack_filter";
+const FUEL_KEY: &str = "moddedmc:backpack_cooking_fuel_filter";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum Primary {
@@ -69,6 +70,8 @@ pub(super) enum Kind {
     Deposit,
     Compacting,
     Void,
+    CookingInput,
+    CookingFuel,
 }
 
 pub(super) fn kind(raw: &[u8]) -> Option<(Kind, bool, usize)> {
@@ -84,6 +87,9 @@ pub(super) fn kind(raw: &[u8]) -> Option<(Kind, bool, usize)> {
         "deposit_upgrade" => Kind::Deposit,
         "compacting_upgrade" => Kind::Compacting,
         "void_upgrade" => Kind::Void,
+        "auto_smelting_upgrade" | "auto_smoking_upgrade" | "auto_blasting_upgrade" => {
+            return Some((Kind::CookingInput, true, 8));
+        }
         _ => return None,
     };
     let slots = match (kind, advanced) {
@@ -93,6 +99,15 @@ pub(super) fn kind(raw: &[u8]) -> Option<(Kind, bool, usize)> {
         (_, true) => 16,
     };
     Some((kind, advanced, slots))
+}
+
+pub(super) fn kind_for(raw: &[u8], fuel: bool) -> Option<(Kind, bool, usize)> {
+    let kind = kind(raw)?;
+    if fuel {
+        (kind.0 == Kind::CookingInput).then_some((Kind::CookingFuel, false, 4))
+    } else {
+        Some(kind)
+    }
 }
 
 pub(super) fn ghost(raw: &[u8]) -> Option<Vec<u8>> {
@@ -106,9 +121,23 @@ pub(super) fn ghost(raw: &[u8]) -> Option<Vec<u8>> {
 }
 
 impl Filter {
+    /// Auto cooking has distinct input and fuel allowlists. Only fuel treats
+    /// an empty allowlist as unrestricted, as in AutoCookingUpgradeWrapper.
+    pub fn cooking_matches(&self, raw: &[u8], fuel: bool, native: &impl Native) -> bool {
+        if fuel && self.allow && self.templates.iter().all(Option::is_none) {
+            return ghost(raw).is_some();
+        }
+        self.matches(raw, &[], &super::settings::Settings::default(), native) == Some(true)
+    }
+
     pub fn read(raw: &[u8]) -> Option<Self> {
-        let (kind, advanced, slots) = kind(raw)?;
-        let mut settings = match custom_data(raw).and_then(|mut data| data.remove(KEY)) {
+        Self::read_for(raw, false)
+    }
+
+    pub fn read_for(raw: &[u8], fuel: bool) -> Option<Self> {
+        let (kind, advanced, slots) = kind_for(raw, fuel)?;
+        let key = if fuel { FUEL_KEY } else { KEY };
+        let mut settings = match custom_data(raw).and_then(|mut data| data.remove(key)) {
             Some(Value::ByteArray(bytes)) => {
                 let bytes: Vec<u8> = bytes.iter().map(|b| *b as u8).collect();
                 serde_json::from_slice::<Self>(&bytes).ok()?
@@ -116,7 +145,10 @@ impl Filter {
             Some(_) => return None,
             None => Self {
                 enabled: true,
-                allow: matches!(kind, Kind::Refill | Kind::Void),
+                allow: matches!(
+                    kind,
+                    Kind::Refill | Kind::Void | Kind::CookingInput | Kind::CookingFuel
+                ),
                 storage: false,
                 primary: Primary::Item,
                 durability: false,
@@ -155,14 +187,24 @@ impl Filter {
             settings.targets.fill(0);
             settings.block_pick = false;
         }
-        if matches!(kind, Kind::Compacting | Kind::Void) {
+        if matches!(
+            kind,
+            Kind::Compacting | Kind::Void | Kind::CookingInput | Kind::CookingFuel
+        ) {
             settings.storage = false;
+        }
+        if kind == Kind::CookingFuel {
+            settings.enabled = true;
         }
         Some(settings)
     }
 
     pub fn write(&self, raw: &[u8]) -> Option<Vec<u8>> {
-        kind(raw)?;
+        self.write_for(raw, false)
+    }
+
+    pub fn write_for(&self, raw: &[u8], fuel: bool) -> Option<Vec<u8>> {
+        kind_for(raw, fuel)?;
         let mut fields = stack_fields(raw)?;
         let Value::Compound(components) = fields
             .entry("components".into())
@@ -178,7 +220,7 @@ impl Filter {
             return None;
         };
         custom.insert(
-            KEY.into(),
+            if fuel { FUEL_KEY.into() } else { KEY.into() },
             Value::ByteArray(fastnbt::ByteArray::new(
                 serde_json::to_vec(self)
                     .ok()?
@@ -191,7 +233,7 @@ impl Filter {
         if bytes.len() > moddedmc_api::stacks::MAX_STACK_BYTES {
             return None;
         }
-        Self::read(&bytes)?;
+        Self::read_for(&bytes, fuel)?;
         Some(bytes)
     }
 
