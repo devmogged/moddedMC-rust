@@ -26,8 +26,9 @@ Stone slabs, stairs and walls move on contraptions and retain their stock-client
 Regular, glass and encased fluid pipes can move together on a contraption. Bearings restore
 their rotated openings and captured brackets after restart. Regular and glass pipes leave
 source water behind and take on water at the destination. The restored line passed a
-tank-to-tank transfer. Regular and encased pipes still use simplified block models. Their
-multipart bodies and fittings need rendering work. Stationary Glass and Smart Fluid Pipes draw
+tank-to-tank transfer. Regular pipes use the released body for each connection mask, including
+the casing around crowded junctions. Their connector arms and rims, and the multipart
+Encased Fluid Pipe models, remain. Stationary Glass and Smart Fluid Pipes draw
 open rims and tank drains. Fluid Valves draw their tank drains and the pointer that turns as the
 valve opens and closes. Mounted Fluid Valves retain their pointer angle and carry their housing,
 idle shaft and fittings through restart. Glass and Smart Fluid Pipe fittings follow mounted pipes

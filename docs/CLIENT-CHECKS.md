@@ -649,6 +649,11 @@ All checks below are **pending owner real-client verification**. Native runtime 
 
 - Glue a line of regular, glass and encased pipes to an upward Mechanical Bearing. Apply a bracket to the regular pipe and waterlog it. Start the bearing and expect the bracket to move with the pipe while the source water stays behind. Restart while it turns. Expect the glass window and bracket to return with the assembly. Check for stray bracket drops.
 
+## Create regular Fluid Pipe bodies
+
+- Build a straight run, elbow, tee and four-way junction from regular Fluid Pipes. Compare their center geometry with Create 6.0.10 and expect the casing to appear when three or more ports lie in one plane. Rotate the same assembly on a bearing and restart while it moves. Expect the pipe bodies to keep their geometry and orientation. Connector arms and rims are a separate check once that work lands.
+- Place matching attached and loose vanilla tripwires through the pipe area, then walk through an attached line. Expect the hooks to power and the string to retain its color, direction and height. All 32 visible vanilla tripwire combinations were compared to the Java 26.3 asset definitions. [Pipe scenario](../tests/scenarios/create-mounted-pipes.txt)
+
 ## Create straight fluid pipe fittings (`b7bdb47c`)
 
 - Place a Glass Fluid Pipe with both ends open and expect a copper rim at each end. Attach a Fluid Tank to one end and point the front of a Mechanical Pump at the other. Expect a drain fitting beside the tank and a flush connection at the pump. Remove the tank and expect the open-end rim to return.

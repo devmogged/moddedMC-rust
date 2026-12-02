@@ -2088,6 +2088,17 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
         .into_iter()
         .flat_map(|block| reserve_variants(block, "triggered", &["true"], "false"));
     let records = reserve_variants(&Block::JUKEBOX, "has_record", &["true"], "false");
+    // Tripwire's attached flag and connections determine its stock model and shape.
+    let tripwire = Block::TRIPWIRE.states.iter().filter_map(|state| {
+        use pumpkin_data::block_properties::TripwireProperties;
+        let mut properties = TripwireProperties::from_state_id(state.id);
+        if !properties.disarmed && !properties.powered {
+            return None;
+        }
+        properties.disarmed = false;
+        properties.powered = false;
+        Some((state.id, properties.to_state_id(&Block::TRIPWIRE)))
+    });
     let mut carriers: Vec<_> = notes
         .chain(targets)
         .chain(hives)
@@ -2099,7 +2110,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
     let overflow = carriers
         .pop()
         .ok_or_else(|| io::Error::other("no stock block carriers"))?;
-    let mut carriers = carriers.into_iter();
+    let mut carriers = carriers.into_iter().chain(tripwire);
     let mut overflowed = 0usize;
     let mut dry_leaves = reserve_dry_leaves();
     let mut pane_carriers = content_panes::CARRIERS.into_iter();

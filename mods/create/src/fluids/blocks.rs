@@ -82,7 +82,7 @@ impl PipeState {
 struct RegisteredState {
     properties: String,
     physical: String,
-    model: &'static str,
+    model: String,
     x: i16,
     y: i16,
     orientation: [f32; 4],
@@ -107,7 +107,7 @@ fn register_block(
         .map(|row| State {
             properties: &row.properties,
             physical: &row.physical,
-            model: row.model,
+            model: &row.model,
             rotating_model,
             x: row.x,
             y: row.y,
@@ -136,8 +136,11 @@ fn pipe_rows() -> Vec<RegisteredState> {
                 RegisteredState {
                     properties: state.properties(true),
                     physical: format!("minecraft:iron_chain[axis=y,waterlogged={wet}]"),
-                    // Model parts depend on connectivity and need composite rendering.
-                    model: "create:block/fluid_pipe/core_y",
+                    model: if mask.count_ones() >= 5 {
+                        "create:block/fluid_pipe/casing".into()
+                    } else {
+                        format!("create:block/fluid_pipe/body/{mask:02x}")
+                    },
                     x: 0,
                     y: 0,
                     orientation: IDENTITY,
@@ -153,7 +156,7 @@ fn encased_rows() -> Vec<RegisteredState> {
         .map(|mask| RegisteredState {
             properties: PipeState::from_mask(mask, false).properties(false),
             physical: "minecraft:copper_block".into(),
-            model: "create:block/fluid_pipe/casing",
+            model: "create:block/fluid_pipe/casing".into(),
             x: 0,
             y: 0,
             orientation: IDENTITY,
@@ -174,7 +177,7 @@ fn glass_rows() -> Vec<RegisteredState> {
             [false, true].map(move |wet| RegisteredState {
                 properties: format!("axis={axis},alt={alt},waterlogged={wet}"),
                 physical: format!("minecraft:iron_chain[axis={axis},waterlogged={wet}]"),
-                model: "create:block/fluid_pipe/window",
+                model: "create:block/fluid_pipe/window".into(),
                 x,
                 y,
                 orientation: IDENTITY,
@@ -207,7 +210,7 @@ fn pump_rows() -> Vec<RegisteredState> {
         [false, true].map(move |wet| RegisteredState {
             properties: format!("facing={face},waterlogged={wet}"),
             physical: format!("minecraft:iron_chain[axis=y,waterlogged={wet}]"),
-            model: "create:block/mechanical_pump/block",
+            model: "create:block/mechanical_pump/block".into(),
             x,
             y,
             orientation,
