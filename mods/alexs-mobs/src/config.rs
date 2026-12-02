@@ -14,6 +14,7 @@ struct Settings {
     soul_vulture_spawn_on_fossil: bool,
     restrict_skelewag_spawns: bool,
     restrict_underminer_spawns: bool,
+    murmur_spawn_height: i32,
     #[serde(deserialize_with = "underminer_distance")]
     underminer_disappear_distance: f64,
     #[serde(deserialize_with = "probability")]
@@ -29,6 +30,7 @@ impl Default for Settings {
             soul_vulture_spawn_on_fossil: true,
             restrict_skelewag_spawns: true,
             restrict_underminer_spawns: true,
+            murmur_spawn_height: -30,
             underminer_disappear_distance: 8.,
             emu_pants_dodge_chance: 0.45,
         }
@@ -71,6 +73,10 @@ pub fn restrict_skelewag_spawns() -> bool {
 
 pub fn restrict_underminer_spawns() -> bool {
     with_settings(|s| s.restrict_underminer_spawns)
+}
+
+pub fn murmur_spawn_height() -> i32 {
+    with_settings(|s| s.murmur_spawn_height.clamp(-64, 320))
 }
 
 pub fn underminer_disappear_distance() -> f64 {
@@ -116,6 +122,7 @@ pub fn spawn_allowed(kind: &str) -> bool {
             super::dropbear::KIND => 1,
             super::enderiophage::KIND => 2,
             super::catfish::KIND => 2,
+            super::murmur::KIND => 1,
             _ => 0,
         })
     });
