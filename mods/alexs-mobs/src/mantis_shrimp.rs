@@ -1,4 +1,4 @@
-//! Mantis shrimp from Alex's Mobs 1.22.9 (excluding block breaking and rice frying).
+//! Mantis shrimp from Alex's Mobs 1.22.9.
 use super::{pack2_items as items, random};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
@@ -19,11 +19,24 @@ pub const MELEE: u64 = 63043;
 pub const WATER: u64 = 63044;
 pub const TEMPT: u64 = 63045;
 pub const WANDER: u64 = 63046;
+pub const BREAK: u64 = 63047;
+pub const FRY: u64 = 63048;
 const TAME: &str = "alexsmobs:mantis_shrimp_tameables";
 const BREED: &str = "alexsmobs:mantis_shrimp_breedables";
 const WHITE: &str = "#alexsmobs:spawns_white_mantis_shrimp";
 const TARGETS: &str = "alexsmobs:mantis_shrimp_targets";
 const MAX_MOISTURE: i32 = 60000;
+const FRYABLE: &str = "alexsmobs:shrimp_rice_fryables";
+
+#[derive(Default, Serialize, Deserialize)]
+struct Work {
+    target: Option<[i32; 3]>,
+    delay: u32,
+    timeout: i32,
+    idle: u32,
+    was_lit: bool,
+    max_stay: i32,
+}
 
 #[derive(Serialize, Deserialize)]
 struct State {
@@ -41,6 +54,12 @@ struct State {
     owner_hit: Option<i32>,
     owner_attack: Option<i64>,
     destination: Option<[f64; 3]>,
+    #[serde(default)]
+    breaking: Work,
+    #[serde(default)]
+    frying: Work,
+    #[serde(default)]
+    punch_progress: u8,
 }
 impl Default for State {
     fn default() -> Self {
@@ -59,6 +78,9 @@ impl Default for State {
             owner_hit: None,
             owner_attack: None,
             destination: None,
+            breaking: Work::default(),
+            frying: Work::default(),
+            punch_progress: 0,
         }
     }
 }
@@ -95,6 +117,11 @@ impl State {
     }
     fn punch_tick(&mut self) -> bool {
         let hit = self.punch == 2;
+        if self.punch > 0 {
+            self.punch_progress = (self.punch_progress + 4).min(8);
+        } else {
+            self.punch_progress = self.punch_progress.saturating_sub(1);
+        }
         self.punch = self.punch.saturating_sub(1);
         self.cooldown = self.cooldown.saturating_sub(1);
         hit
@@ -123,6 +150,209 @@ fn wet(world: World<'_>, e: Entity<'_>) -> bool {
 }
 fn center(p: Pos) -> [f64; 3] {
     [p.x as f64 + 0.5, p.y as f64, p.z as f64 + 0.5]
+}
+fn offset(p: Pos, x: i32, y: i32, z: i32) -> Pos {
+    Pos {
+        x: p.x + x,
+        y: p.y + y,
+        z: p.z + z,
+    }
+}
+fn read_block(world: World<'_>, p: Pos) -> Option<u32> {
+    let mut state = [moddedmc_api::content::UNLOADED_STATE];
+    (world.read(&[p], &mut state) && state[0] != moddedmc_api::content::UNLOADED_STATE)
+        .then_some(state[0])
+}
+fn block_matches(c: content::Content, state: u32, item: &str) -> bool {
+    c.block_item(state).as_deref() == Some(item) && item != "minecraft:air"
+}
+fn water_neighbor(world: World<'_>, p: Pos) -> bool {
+    [
+        (1, 0, 0),
+        (-1, 0, 0),
+        (0, 1, 0),
+        (0, -1, 0),
+        (0, 0, 1),
+        (0, 0, -1),
+    ]
+    .into_iter()
+    .any(|(x, y, z)| water(world, offset(p, x, y, z)))
+}
+fn break_target(world: World<'_>, mob: Entity<'_>, at: [f64; 3], item: &str) -> Option<Pos> {
+    let c = content::require().ok()?;
+    let origin = pos(at);
+    let eye = [at[0], at[1] + mob.eye_height().unwrap_or(1.02), at[2]];
+    let wet = wet(world, mob);
+    let mut candidates = Vec::new();
+    let mut matching = std::collections::HashMap::new();
+    // Java scans the closed 33-cube, with X changing fastest.
+    for z in -16..=16 {
+        for y in -16..=16 {
+            let positions: Vec<_> = (-16..=16).map(|x| offset(origin, x, y, z)).collect();
+            let mut states = [moddedmc_api::content::UNLOADED_STATE; 33];
+            if !world.read(&positions, &mut states) {
+                continue;
+            }
+            for (p, state) in positions.into_iter().zip(states) {
+                if state != moddedmc_api::content::UNLOADED_STATE
+                    && *matching
+                        .entry(state)
+                        .or_insert_with(|| block_matches(c, state, item))
+                    && (!wet || water_neighbor(world, p))
+                {
+                    candidates.push(p);
+                }
+            }
+        }
+    }
+    let middle = |p: Pos| [p.x as f64 + 0.5, p.y as f64 + 0.5, p.z as f64 + 0.5];
+    candidates.sort_by(|a, b| {
+        let distance = |p| {
+            eye.into_iter()
+                .zip(middle(p))
+                .map(|(x, y)| (x - y).powi(2))
+                .sum::<f64>()
+        };
+        distance(*a).total_cmp(&distance(*b))
+    });
+    candidates.into_iter().find(|p| {
+        world
+            .raycast(eye, middle(*p), Some(mob.id()))
+            .is_some_and(|(block, _)| block.is_none_or(|hit| hit == *p))
+    })
+}
+fn break_reached(at: [f64; 3], target: Pos) -> bool {
+    let p = pos(at);
+    let dx = f64::from(p.x - target.x);
+    let dz = f64::from(p.z - target.z);
+    dx * dx + dz * dz < 2.3 * 2.3 && (f64::from(target.y) - at[1] - 0.6).abs() <= 2.
+}
+fn stop_break(work: &mut Work) {
+    work.target = None;
+    work.timeout = 0;
+    work.delay = 50;
+}
+fn break_tick(work: &mut Work, reached: bool) -> bool {
+    if reached {
+        work.timeout -= 1;
+        if work.idle >= 2 {
+            work.idle = 0;
+            return true;
+        }
+        work.idle += 1;
+    } else {
+        work.timeout += 1;
+    }
+    false
+}
+fn furnace(selector: &str) -> bool {
+    matches!(
+        selector.split('[').next(),
+        Some("minecraft:furnace" | "minecraft:blast_furnace" | "minecraft:smoker")
+    )
+}
+fn fryable_block(world: World<'_>, p: Pos) -> Option<bool> {
+    let c = content::require().ok()?;
+    let above = c.describe_state(read_block(world, offset(p, 0, 1, 0))?)?;
+    if !matches!(
+        above.as_str(),
+        "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+    ) {
+        return None;
+    }
+    let state = c.describe_state(read_block(world, p)?)?;
+    if furnace(&state) {
+        Some(state.contains("lit=true"))
+    } else {
+        tags::require()
+            .ok()?
+            .contains("block", "minecraft:campfires", state.split('[').next()?)
+            .then_some(false)
+    }
+}
+fn set_furnace_lit(world: World<'_>, p: Pos, lit: bool) {
+    let Ok(c) = content::require() else { return };
+    let Some(state) = read_block(world, p) else {
+        return;
+    };
+    let Some(selector) = c.describe_state(state) else {
+        return;
+    };
+    if furnace(&selector) {
+        let next = if lit {
+            selector.replace("lit=false", "lit=true")
+        } else {
+            selector.replace("lit=true", "lit=false")
+        };
+        if let Some(next) = c.state(&next)
+            && state != next
+        {
+            world.compare_state(p, state, next);
+        }
+    }
+}
+fn fry_target(world: World<'_>, origin: Pos) -> Option<(Pos, bool)> {
+    // MoveToBlockGoal searches successive square rings.
+    for y in [-1, 0, -2] {
+        for r in 0_i32..8 {
+            for x in (0..=r)
+                .flat_map(|n| {
+                    if n == 0 {
+                        [Some(0), None]
+                    } else {
+                        [Some(n), Some(-n)]
+                    }
+                })
+                .flatten()
+            {
+                for z in (0..=r)
+                    .flat_map(|n| {
+                        if n == 0 {
+                            [Some(0), None]
+                        } else {
+                            [Some(n), Some(-n)]
+                        }
+                    })
+                    .flatten()
+                {
+                    if x.abs().max(z.abs()) != r {
+                        continue;
+                    }
+                    let p = offset(origin, x, y, z);
+                    if let Some(lit) = fryable_block(world, p) {
+                        return Some((p, lit));
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+fn fry_tick(work: &mut Work, reached: bool) -> bool {
+    if reached {
+        work.timeout -= 1;
+        work.idle += 1;
+        if work.idle > 200 {
+            work.idle = 0;
+            return true;
+        }
+    } else {
+        work.timeout += 1;
+        work.idle = 0;
+    }
+    false
+}
+fn fried_rice(held: &[u8]) -> Option<Vec<u8>> {
+    let raw: super::MobNbt = fastnbt::from_bytes(held).ok()?;
+    let count = raw.get("count")?.clone();
+    fastnbt::to_bytes(&super::MobNbt::from([
+        (
+            "id".into(),
+            fastnbt::Value::String("alexsmobs:shrimp_fried_rice".into()),
+        ),
+        ("count".into(), count),
+    ]))
+    .ok()
 }
 fn sound(world: World<'_>, mob: Entity<'_>, id: &str) {
     super::desert::mob_sound(world, mob, id, 1.);
@@ -501,7 +731,10 @@ fn teleport_near(world: World<'_>, mob: Entity<'_>, owner: [f64; 3], moisture: i
     false
 }
 pub fn owns(key: u64) -> bool {
-    matches!(key, SIT | FOLLOW | MELEE | WATER | TEMPT | WANDER)
+    matches!(
+        key,
+        SIT | FOLLOW | MELEE | WATER | TEMPT | WANDER | BREAK | FRY
+    )
 }
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Ok(ai), Ok(m), Ok(es), Some(v)) = (
@@ -515,6 +748,21 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let mut s = State::load(mob);
     if phase == goal_phase::STOP {
         ai.stop(mob);
+        if key == BREAK {
+            stop_break(&mut s.breaking);
+            s.save(mob);
+        }
+        if key == FRY {
+            if !s.frying.was_lit
+                && let Some([x, y, z]) = s.frying.target
+            {
+                set_furnace_lit(world, Pos { x, y, z }, false);
+            }
+            s.frying.target = None;
+            s.frying.idle = 0;
+            s.frying.timeout = 0;
+            s.save(mob);
+        }
         if matches!(key, WATER | WANDER) {
             s.destination = None;
             s.save(mob);
@@ -531,6 +779,130 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     }
     match key {
+        BREAK => {
+            let Some(item) = s.held.as_deref().and_then(items::item) else {
+                return false;
+            };
+            if s.command != 3 || current(world, mob, &s).is_some() {
+                return false;
+            }
+            match phase {
+                goal_phase::CAN_START => {
+                    if m.age(mob).is_none_or(|age| age < 0) {
+                        return false;
+                    }
+                    if s.breaking.delay > 0 {
+                        s.breaking.delay -= 1;
+                        s.save(mob);
+                        return false;
+                    }
+                    s.breaking.delay = 100 + random(200) as u32;
+                    s.breaking.target =
+                        break_target(world, mob, v.position, &item).map(|p| [p.x, p.y, p.z]);
+                    s.save(mob) && s.breaking.target.is_some()
+                }
+                goal_phase::CONTINUE => s.breaking.target.is_some() && s.breaking.timeout < 1200,
+                goal_phase::TICK => {
+                    let Some([x, y, z]) = s.breaking.target else {
+                        return false;
+                    };
+                    let p = Pos { x, y, z };
+                    ai.walk_to(mob, [x as f64 + 0.5, y as f64 + 0.5, z as f64 + 0.5], 1.);
+                    let reached = break_reached(v.position, p);
+                    if reached {
+                        ai.look_at(mob, center(p));
+                    }
+                    if break_tick(&mut s.breaking, reached) {
+                        // shortcut: the mob-griefing gamerule substitutes for Forge's entity-destroy hook.
+                        if m.boolean_gamerule(world, "minecraft:mob_griefing") == Some(true)
+                            && world.destroy_speed(p).is_some_and(|h| h >= 0.)
+                            && let (Ok(c), Some(state)) = (content::require(), read_block(world, p))
+                            && block_matches(c, state, &item)
+                        {
+                            world.destroy(p, true);
+                        }
+                        stop_break(&mut s.breaking);
+                        ai.stop(mob);
+                    } else if reached {
+                        s.punch = 4;
+                    }
+                    s.save(mob);
+                    false
+                }
+                _ => false,
+            }
+        }
+        FRY => {
+            if !s
+                .held
+                .as_deref()
+                .and_then(items::item)
+                .is_some_and(|i| items::tagged(FRYABLE, &i))
+            {
+                return false;
+            }
+            match phase {
+                goal_phase::CAN_START => {
+                    if s.frying.delay > 0 {
+                        s.frying.delay -= 1;
+                        s.save(mob);
+                        return false;
+                    }
+                    s.frying.delay = (200 + random(200) as u32).div_ceil(2);
+                    let found = fry_target(world, pos(v.position));
+                    s.frying.target = found.map(|(p, _)| [p.x, p.y, p.z]);
+                    s.frying.was_lit = found.is_some_and(|(_, lit)| lit);
+                    s.save(mob) && found.is_some()
+                }
+                goal_phase::CONTINUE => {
+                    s.frying.timeout <= 1200
+                        && s.frying.timeout >= -s.frying.max_stay
+                        && s.frying.target.is_some_and(|[x, y, z]| {
+                            fryable_block(world, Pos { x, y, z }).is_some()
+                        })
+                }
+                goal_phase::START | goal_phase::TICK => {
+                    let Some([x, y, z]) = s.frying.target else {
+                        return false;
+                    };
+                    let p = Pos { x, y, z };
+                    let above = offset(p, 0, 1, 0);
+                    if phase == goal_phase::START {
+                        s.frying.timeout = 0;
+                        s.frying.max_stay = 1200 + random(1200 + random(1200)) as i32;
+                        ai.walk_to(mob, center(above), 1.);
+                    } else {
+                        let reached = items::distance(
+                            v.position,
+                            [x as f64 + 0.5, y as f64 + 1.5, z as f64 + 0.5],
+                        ) < f64::from(3.9_f32);
+                        if reached {
+                            if s.punch_progress == 0 {
+                                s.punch = 4;
+                            }
+                            if !s.frying.was_lit {
+                                set_furnace_lit(world, p, true);
+                            }
+                        } else if (s.frying.timeout + 1) % 40 == 0 {
+                            ai.walk_to(mob, center(above), 1.);
+                        }
+                        if fry_tick(&mut s.frying, reached) {
+                            if let Some(rice) = s.held.as_deref().and_then(fried_rice) {
+                                s.held = Some(rice);
+                            }
+                            if !s.frying.was_lit {
+                                set_furnace_lit(world, p, false);
+                            }
+                            s.frying.target = None;
+                            ai.stop(mob);
+                        }
+                    }
+                    s.save(mob);
+                    false
+                }
+                _ => false,
+            }
+        }
         FOLLOW => {
             if s.command != 1 || current(world, mob, &s).is_some() {
                 return false;
@@ -728,6 +1100,15 @@ pub(super) fn hurt_allowed(world: World<'_>, mob: Entity<'_>, damage: &str, amou
     true
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    let content = content::require()?;
+    for extension in [
+        content::WorldExtension::Survival,
+        content::WorldExtension::Destroy,
+        content::WorldExtension::DescribeState,
+        content::WorldExtension::CompareState,
+    ] {
+        content.require_extension(extension)?;
+    }
     effects::require()?.require_mob_sounds()?;
     effects::require()?.require_game_events()?;
     mobs::require_loot()?;
@@ -783,6 +1164,8 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let ai = mob_ai::require().map_err(missing)?;
     ai.replace_goals(reg, KIND)?;
     for (key, priority, controls) in [
+        (FRY, 0, goal_control::MOVE),
+        (BREAK, 0, goal_control::MOVE | goal_control::LOOK),
         (SIT, 1, goal_control::MOVE | goal_control::JUMP),
         (FOLLOW, 2, goal_control::MOVE | goal_control::LOOK),
         (MELEE, 3, goal_control::MOVE | goal_control::LOOK),
@@ -820,6 +1203,48 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn breaking_requires_three_reached_ticks_and_resets_cooldown() {
+        let mut work = Work {
+            target: Some([0, 0, 0]),
+            ..Default::default()
+        };
+        assert!(!break_tick(&mut work, true));
+        assert!(!break_tick(&mut work, false));
+        assert!(!break_tick(&mut work, true));
+        assert!(break_tick(&mut work, true));
+        stop_break(&mut work);
+        assert_eq!(work.delay, 50);
+        assert_eq!(work.timeout, 0);
+        assert!(work.target.is_none());
+        assert!(break_reached([0.5, 0., 0.5], Pos { x: 2, y: 0, z: 1 }));
+        assert!(!break_reached([0.5, 0., 0.5], Pos { x: 2, y: 0, z: 2 }));
+        assert!(!break_reached([0.5, 0., 0.5], Pos { x: 0, y: 4, z: 0 }));
+    }
+    #[test]
+    fn frying_resets_when_out_of_range_and_preserves_stack_count() {
+        let mut work = Work::default();
+        for _ in 0..200 {
+            assert!(!fry_tick(&mut work, true));
+        }
+        assert!(!fry_tick(&mut work, false));
+        for _ in 0..200 {
+            assert!(!fry_tick(&mut work, true));
+        }
+        assert!(fry_tick(&mut work, true));
+        let held = fastnbt::to_bytes(&super::super::MobNbt::from([
+            ("id".into(), fastnbt::Value::String("minecraft:rice".into())),
+            ("count".into(), fastnbt::Value::Int(5)),
+        ]))
+        .unwrap();
+        let rice = fried_rice(&held).unwrap();
+        assert_eq!(
+            items::item(&rice).as_deref(),
+            Some("alexsmobs:shrimp_fried_rice")
+        );
+        let decoded: super::super::MobNbt = fastnbt::from_bytes(&rice).unwrap();
+        assert_eq!(decoded.get("count"), Some(&fastnbt::Value::Int(5)));
+    }
     #[test]
     fn taming_thresholds() {
         assert!(!tames(10, 0));
