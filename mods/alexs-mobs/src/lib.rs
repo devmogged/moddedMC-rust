@@ -10,6 +10,7 @@ mod desert;
 mod dropbear;
 mod eggs;
 mod enderiophage;
+mod enderiophage_rocket;
 mod equipment;
 mod feeder;
 mod food;
