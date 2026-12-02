@@ -46,6 +46,31 @@ fn center(p: Key) -> Point {
 fn distance(a: Point, b: Point) -> f64 {
     length_squared(offset(a, b)).sqrt()
 }
+
+/// Swarm flight follows the furthest consecutive visible node within four
+/// blocks, advancing past intermediate nodes reached within 1.25 blocks.
+fn swarm_lookahead(
+    points: &mut VecDeque<Point>,
+    at: Point,
+    mut clear: impl FnMut(Point) -> bool,
+) -> Option<Point> {
+    while points.len() > 1 && points.front().is_some_and(|&p| distance(at, p) < 1.25) {
+        points.pop_front();
+    }
+    let first = *points.front()?;
+    if !clear(first) {
+        return None;
+    }
+    let mut selected = 0;
+    for (index, &point) in points.iter().enumerate().skip(1) {
+        if distance(at, point) > 4.0 || !clear(point) {
+            break;
+        }
+        selected = index;
+    }
+    points.drain(..selected);
+    points.front().copied()
+}
 fn scale(p: Point, n: f64) -> Point {
     p.map(|v| v * n)
 }
@@ -662,7 +687,8 @@ fn route_waypoint(
                 && r.route
                     .as_ref()
                     .is_none_or(|p| p.points.is_empty() && !p.reached))
-            || (r.search.is_none() && now.saturating_sub(r.submitted) >= 100)
+            || (r.search.is_none()
+                && now.saturating_sub(r.submitted) >= if swarm { 35 } else { 100 })
     });
     if replace {
         let pending = planner
@@ -684,6 +710,13 @@ fn route_waypoint(
                 .ok()
                 .and_then(|lookup| lookup.height_bounds(world))
                 .unwrap_or((-64, 320));
+            // Keep a previously usable swarm path while its replacement is
+            // being calculated, as AsyncSwarmFlightController does.
+            let previous = planner.requests.get_mut(&id).and_then(|r| {
+                (swarm && r.swarm && r.dimension == dimension && !r.swim)
+                    .then(|| r.route.take())
+                    .flatten()
+            });
             planner.requests.insert(
                 id,
                 Request {
@@ -694,7 +727,7 @@ fn route_waypoint(
                     swarm,
                     swim,
                     search: Some(Search::new(at, target, bounds, height)),
-                    route: None,
+                    route: previous,
                     cells: HashMap::new(),
                     water: HashMap::new(),
                     sweeps: HashMap::new(),
@@ -717,7 +750,13 @@ fn route_waypoint(
     if route.direct && route.reached && !swim {
         return target;
     }
-    let arrival = if swarm { 0.6 } else { 0.8 };
+    if swarm && !route.points.is_empty() {
+        return swarm_lookahead(&mut route.points, at, |point| {
+            swarm_motion_clear(world, mob, body, at, offset(point, at))
+        })
+        .unwrap_or(at);
+    }
+    let arrival = 0.8;
     while route
         .points
         .front()
@@ -903,6 +942,31 @@ fn advance(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn swarm_lookahead_advances_only_across_consecutive_clear_nodes() {
+        let points = [
+            [1.0, 0.0, 0.0],
+            [2.0, 0.0, 0.0],
+            [3.0, 0.0, 0.0],
+            [5.0, 0.0, 0.0],
+        ];
+        let mut route = VecDeque::from(points);
+        assert_eq!(
+            swarm_lookahead(&mut route, [0.0; 3], |p| p[0] != 3.0),
+            Some(points[1])
+        );
+        assert_eq!(route.front(), Some(&points[1]));
+        assert_eq!(
+            swarm_lookahead(&mut route, [0.0; 3], |_| true),
+            Some(points[2])
+        );
+        assert_eq!(swarm_lookahead(&mut route, [0.0; 3], |_| false), None);
+        let mut last = VecDeque::from([[1.0, 0.0, 0.0]]);
+        assert_eq!(
+            swarm_lookahead(&mut last, [0.0; 3], |_| true),
+            Some(points[0])
+        );
+    }
     use super::*;
 
     #[test]
