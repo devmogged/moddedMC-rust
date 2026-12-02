@@ -6,6 +6,7 @@ pub(crate) mod basin_tanks;
 pub mod blocks;
 pub(crate) mod boiler;
 mod boiler_gauge;
+mod cei_blaze;
 mod cei_drain;
 mod cei_lantern;
 mod cei_printer;

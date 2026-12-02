@@ -629,6 +629,14 @@ const MUD_LATTICE: BlockSpec = BlockSpec {
 
 const MIDORI: BlockSpec = stone("midori_block", "Midori Block", "color_light_green", false);
 const MIDORI_PILLAR: BlockSpec = stone("midori_pillar", "Midori Pillar", "color_light_green", true);
+const STURDY_STONE: BlockSpec = BlockSpec {
+    // Lodestone has full stone collision and an immovable piston reaction,
+    // without obsidian's diamond-tool requirement.
+    physical: "minecraft:lodestone",
+    hardness: 4.0,
+    blast_resistance: 10.0,
+    ..stone("sturdy_stone", "Sturdy Stone", "stone", false)
+};
 
 // ThatchBlock has ordinary full-cube geometry and grass sounds. Do not borrow
 // hay's fall-damage behavior: Thatch has its own configurable multiplier (#396).
@@ -792,6 +800,7 @@ pub(crate) fn register(
     };
     register_slab(content, physics, registry, &shape)?;
     register_stairs(content, physics, registry, &shape)?;
+    register_solid(content, physics, registry, &STURDY_STONE)?;
     Ok(())
 }
 
