@@ -18,8 +18,10 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     Ok(())
 }
 
-pub fn emu_dodge(projectile: bool, roll: u64) -> bool {
-    projectile && roll < 45
+const FLOAT_ROLLS: u64 = 1 << 24;
+
+fn emu_dodge(projectile: bool, roll: u64, chance: f64) -> bool {
+    projectile && (roll as f64 / FLOAT_ROLLS as f64) < chance
 }
 
 pub fn worn_hurt(
@@ -36,7 +38,8 @@ pub fn worn_hurt(
         && emu_dodge(
             moddedmc_api::tags::require()
                 .is_ok_and(|tags| tags.contains("damage_type", "minecraft:is_projectile", damage)),
-            super::random(100),
+            super::random(FLOAT_ROLLS),
+            super::config::emu_pants_dodge_chance(),
         )
     {
         -1.
@@ -47,9 +50,14 @@ pub fn worn_hurt(
 
 #[test]
 fn emu_leggings_dodge_only_projectiles_at_release_default() {
-    assert_eq!((0..100).filter(|&roll| emu_dodge(true, roll)).count(), 45);
-    assert!(!emu_dodge(false, 0));
-    assert!(!emu_dodge(true, 45));
+    let first_miss = (0.45 * FLOAT_ROLLS as f64).ceil() as u64;
+    assert!(emu_dodge(true, first_miss - 1, 0.45));
+    assert!(!emu_dodge(true, first_miss, 0.45));
+    assert!(!emu_dodge(false, 0, 1.));
+    assert!(!emu_dodge(true, 0, 0.));
+    assert!(emu_dodge(true, FLOAT_ROLLS - 1, 1.));
+    assert!(emu_dodge(true, FLOAT_ROLLS / 8 - 1, 0.125));
+    assert!(!emu_dodge(true, FLOAT_ROLLS / 8, 0.125));
 }
 
 fn compound(entries: impl IntoIterator<Item = (&'static str, Value)>) -> Value {

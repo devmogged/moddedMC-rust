@@ -5,11 +5,44 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-#[derive(Default, serde::Deserialize)]
+#[derive(serde::Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 struct Settings {
     super_secret_settings: bool,
     spawn_rolls: BTreeMap<String, u32>,
+    emu_target_skeletons: bool,
+    #[serde(deserialize_with = "probability")]
+    emu_pants_dodge_chance: f64,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            super_secret_settings: false,
+            spawn_rolls: BTreeMap::new(),
+            emu_target_skeletons: true,
+            emu_pants_dodge_chance: 0.45,
+        }
+    }
+}
+
+fn probability<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
+    let value = <f64 as serde::Deserialize>::deserialize(d)?;
+    if (0.0..=1.0).contains(&value) {
+        Ok(value)
+    } else {
+        Err(serde::de::Error::custom(
+            "probability must be between 0 and 1",
+        ))
+    }
+}
+
+pub fn emu_target_skeletons() -> bool {
+    with_settings(|s| s.emu_target_skeletons)
+}
+
+pub fn emu_pants_dodge_chance() -> f64 {
+    with_settings(|s| s.emu_pants_dodge_chance)
 }
 
 static SETTINGS: Mutex<Option<(u64, Settings)>> = Mutex::new(None);
@@ -142,5 +175,19 @@ mod tests {
             serde_json::from_str::<Settings>(r#"{"spawnRolls":{"alexsmobs:roadrunner":-1}}"#)
                 .is_err()
         );
+    }
+
+    #[test]
+    fn emu_settings_match_release_defaults_and_bounds() {
+        let defaults: Settings = serde_json::from_str("{}").unwrap();
+        assert!(defaults.emu_target_skeletons);
+        assert_eq!(defaults.emu_pants_dodge_chance, 0.45);
+        let custom: Settings =
+            serde_json::from_str(r#"{"emuTargetSkeletons":false,"emuPantsDodgeChance":0.125}"#)
+                .unwrap();
+        assert!(!custom.emu_target_skeletons);
+        assert_eq!(custom.emu_pants_dodge_chance, 0.125);
+        assert!(serde_json::from_str::<Settings>(r#"{"emuPantsDodgeChance":1.01}"#).is_err());
+        assert!(serde_json::from_str::<Settings>(r#"{"emuPantsDodgeChance":-0.01}"#).is_err());
     }
 }

@@ -148,15 +148,17 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         goals.remove(mob, native::REVENGE, None);
         goals.remove(mob, native::ACTIVE_TARGET, None);
         goals.add(mob, native::REVENGE, 1, 1., "");
-        for kind in [
-            "minecraft:skeleton",
-            "minecraft:stray",
-            "minecraft:wither_skeleton",
-            "minecraft:bogged",
-        ] {
-            goals.add(mob, native::ACTIVE_TARGET, 2, 1., kind);
+        if super::config::emu_target_skeletons() {
+            for kind in [
+                "minecraft:skeleton",
+                "minecraft:stray",
+                "minecraft:wither_skeleton",
+                "minecraft:bogged",
+            ] {
+                goals.add(mob, native::ACTIVE_TARGET, 2, 1., kind);
+            }
+            goals.add(mob, native::ACTIVE_TARGET, 3, 1., "minecraft:pillager");
         }
-        goals.add(mob, native::ACTIVE_TARGET, 3, 1., "minecraft:pillager");
     }
     if lifecycle.age(mob).is_some_and(|age| age < 0) && ai.target(mob).is_some() {
         ai.set_target(world, mob, None);
