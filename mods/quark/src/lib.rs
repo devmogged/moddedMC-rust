@@ -13,6 +13,7 @@ mod compressed_properties;
 mod endermosh;
 mod framed_glass;
 mod glass_shards;
+mod gold_bars;
 mod map_washing;
 mod paper_decor;
 mod renewable_spore_blossoms;
@@ -385,6 +386,7 @@ impl Mod for Quark {
         bookshelves::register(content, physics, registry)?;
         bamboo_mats::register(content, physics, registry)?;
         framed_glass::register(content, physics, registry)?;
+        gold_bars::register(content, physics, registry)?;
         glass_shards::register(
             content,
             physics,
@@ -504,6 +506,26 @@ fn register_pane(
     display_name: &str,
     spec: &BlockSpec,
 ) -> Result<(), RegistrationError> {
+    register_pane_with_template(
+        content,
+        physics,
+        registry,
+        path,
+        display_name,
+        spec,
+        "minecraft:glass_pane",
+    )
+}
+
+fn register_pane_with_template(
+    content: Content,
+    physics: BlockPhysics,
+    registry: &mut Registry<'_>,
+    path: &str,
+    display_name: &str,
+    spec: &BlockSpec,
+    physical_template: &str,
+) -> Result<(), RegistrationError> {
     let id = format!("quark:{path}");
     let post = format!("quark:block/{path}_post");
     let item_model = format!("quark:item/{path}");
@@ -517,7 +539,7 @@ fn register_pane(
             flag(4),
             flag(3)
         );
-        let physical = format!("minecraft:glass_pane[{properties}]");
+        let physical = format!("{physical_template}[{properties}]");
         (properties, physical)
     });
     let states = variants.each_ref().map(|(properties, physical)| State {

@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
+    "quark:gold_bars",
     "quark:raw_gold_bricks",
     "quark:raw_gold_bricks_stairs",
     "quark:raw_gold_bricks_slab",

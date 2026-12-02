@@ -1005,6 +1005,21 @@ SHA-256: DLL `3C8EA01236C97239B49E81D21E9CDBBF7DDB8B5E558BD16473B7E8CA76462F87`,
 MMC `36C223E6981D8AAFA51A66203716138CCB842C166964EEEE441A32BAC323CE31`,
 scenario `D0C8126B8D11D2A2003090F89A173E92F9B63CB7DD78593EEEEF9360D3F9DA9F`,
 log `0FE121E6F89CED9BEC02624B2892696127DA47DCBB9D24E0B0E0CFA06D0A943B`.
+## Gold Bars
+
+`GoldBarsModule` constructs a `ZetaPaneBlock` with a full copy of vanilla iron-bars
+properties. The native registration uses the 32 corresponding physical states,
+hardness 5, resistance 6, metal sounds and correct-tool mining. The exact release
+recipe (six gold ingots for 16 bars), loot table and recipe advancement are included,
+along with the Gold Bars entries of the piglin and mining tags. The NeoForge
+`c:needs_iron_tool` tag is mirrored to the 26.3 vanilla tool-tier tag so stone
+pickaxes cannot harvest the block. The released multipart models stay in the local
+asset jar.
+
+The exact iron-bars template needs generic pane recognition (#836). The release's
+default Nether Fortress fence replacement is tracked separately in #835; it is not
+implemented by ordinary block registration. Runtime validation, recipe-book unlock,
+piglin behavior and real companion-client checks remain pending.
 
 ## Quark-parent vertical slabs
 
