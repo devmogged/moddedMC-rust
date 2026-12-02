@@ -1134,6 +1134,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         Some(super::pack2::BEAR) => super::grizzly::tick(world, mob),
         Some(super::pack2::RACCOON) => super::raccoon::tick(world, mob),
         Some(super::pack2::CROW) => super::crow::tick(world, mob),
+        Some(super::soul_vulture::KIND) => super::soul_vulture::tick(world, mob),
         Some(super::pack2::OCTOPUS) => super::mimic_octopus::tick(world, mob),
         Some(super::shoebill::KIND) => super::shoebill::tick(world, mob),
         Some(KOMODO) => {
@@ -1170,6 +1171,7 @@ pub(super) fn lifecycle_travel(
         super::pack2::BEAR => super::grizzly::travel(mob),
         super::pack2::RACCOON => super::raccoon::travel(mob),
         super::pack2::CROW => super::crow::travel(mob),
+        super::soul_vulture::KIND => Some([0.; 3]),
         super::pack2::OCTOPUS => super::mimic_octopus::travel(mob),
         ANACONDA
             if mobs
