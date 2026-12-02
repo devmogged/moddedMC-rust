@@ -81,7 +81,7 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 ## Quark Midori (issue #270; pending manual execution)
 
-- Smelt moss into moss paste (200 ticks, one XP per item), including restart mid-cook. Craft four blocks from four paste, then slabs, stairs and pillars; compare stonecutter results, map color, mining, note-block instrument and models with Quark 4.1-489. Place pillars on three axes, merge slabs and recover two, waterlog stairs and restart. Bot verified furnace output and extraction, representative crafting, placement, loot and persistence; official-client visuals, XP and stonecutter UI remain pending. Composting chance 0.5 needs #279; vertical slabs need #293.
+- Smelt moss into moss paste (200 ticks, one XP per item), including restart mid-cook. Craft four blocks from four paste, then slabs, stairs and pillars; compare stonecutter results, map color, mining, note-block instrument and models with Quark 4.1-489. Place pillars on three axes, merge slabs and recover two, waterlog stairs and restart. Bot verified furnace output and extraction, representative crafting, placement, loot, moss-paste composting versus retained Midori blocks, and persistence. Official-client visuals, XP, compost feedback and stonecutter UI remain pending; vertical slabs need #293.
 
 ## Quark paper lanterns (issue #270; pending manual execution)
 
