@@ -9,6 +9,7 @@ mod eggs;
 mod equipment;
 mod feeder;
 mod food;
+mod frilled_shark;
 mod grizzly;
 mod gust;
 mod guster;
@@ -574,6 +575,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
+    if check.kind == frilled_shark::KIND {
+        return frilled_shark::spawn_rule(world, check);
+    }
     if !config::spawn_allowed(check.kind) {
         return false;
     }
@@ -746,6 +750,7 @@ impl Mod for AlexsMobs {
         mungus::require()?;
         soul_vulture::require()?;
         dropbear::require()?;
+        frilled_shark::require()?;
         Ok(())
     }
 
@@ -830,6 +835,7 @@ impl Mod for AlexsMobs {
         mungus::register(reg)?;
         soul_vulture::register(reg)?;
         dropbear::register(reg)?;
+        frilled_shark::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
         pack6_food::register(reg)?;
