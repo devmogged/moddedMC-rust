@@ -73,6 +73,7 @@ mod straddleboard;
 mod straddler;
 mod straddlite;
 mod stradpole;
+mod sugar_glider;
 mod tasmanian_devil;
 mod terrapin;
 mod tiger;
@@ -433,6 +434,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if toucan::owns(key) {
         return toucan::goal(phase, key, world, mob);
     }
+    if sugar_glider::owns(key) {
+        return sugar_glider::goal(phase, key, world, mob);
+    }
     if sea_bear::owns(key) {
         return sea_bear::goal(phase, key, world, mob);
     }
@@ -719,6 +723,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if !config::spawn_allowed(check.kind) {
         return false;
     }
+    if check.kind == sugar_glider::KIND {
+        return sugar_glider::spawn_rule(world, check);
+    }
     if check.kind == catfish::KIND {
         return catfish::spawn_rule(world, check);
     }
@@ -842,6 +849,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
         Some(giant_squid::KIND) => damage != "minecraft:in_wall",
         Some(enderiophage::KIND) => enderiophage::hurt_allowed(world, mob, damage, amount),
         Some(dropbear::KIND) => dropbear::hurt_allowed(damage),
+        Some(sugar_glider::KIND) => sugar_glider::hurt_allowed(damage),
         Some(rocky_roller::KIND) => {
             rocky_roller::reflect(world, mob, damage);
             rocky_roller::hurt_allowed(damage)
@@ -984,6 +992,7 @@ impl Mod for AlexsMobs {
         frilled_shark::require()?;
         giant_squid::require()?;
         sea_bear::require()?;
+        sugar_glider::require()?;
         comb_jelly::require()?;
         void_worm::require()?;
         pack6f_blocks::require()?;
@@ -1096,6 +1105,7 @@ impl Mod for AlexsMobs {
         frilled_shark::register(reg)?;
         giant_squid::register(reg)?;
         sea_bear::register(reg)?;
+        sugar_glider::register(reg)?;
         comb_jelly::register(reg)?;
         void_worm::register(reg)?;
         eggs::register(reg)?;
@@ -1370,6 +1380,11 @@ mod tests {
             toucan::PLANT,
             toucan::TEMPT,
             toucan::WANDER,
+            sugar_glider::SIT,
+            sugar_glider::FOLLOW,
+            sugar_glider::TEMPT,
+            sugar_glider::GLIDE,
+            sugar_glider::WANDER,
             anteater::TARGET,
             anteater::MELEE,
             anteater::ITEMS,

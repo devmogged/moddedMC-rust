@@ -217,6 +217,7 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
         Some(super::bald_eagle::KIND) => super::bald_eagle::interact(click),
         Some(super::seagull::KIND) => super::seagull::interact(click),
         Some(super::toucan::KIND) => super::toucan::interact(click),
+        Some(super::sugar_glider::KIND) => super::sugar_glider::interact(click),
         Some(super::anteater::KIND) => super::anteater::interact(click),
         Some(super::cosmaw::KIND) => super::cosmaw::interact(click),
         Some(super::gelada_monkey::KIND) => super::gelada_monkey::interact(click),
