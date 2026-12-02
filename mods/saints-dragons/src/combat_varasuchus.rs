@@ -587,6 +587,10 @@ impl State {
                 .is_some_and(|r| now < r.end && matches!(r.attack, Attack::Tail | Attack::Shift))
     }
 
+    fn binder_blocked(&self, now: u64) -> bool {
+        self.accelerate || self.controls_locked(now)
+    }
+
     fn clear_movement_input(&mut self) {
         self.ascend = false;
         self.descend = false;
@@ -612,6 +616,26 @@ impl State {
             _ => {}
         }
     }
+}
+
+pub(crate) fn can_bind(mob: Entity<'_>) -> bool {
+    mob.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0
+        && !snapshot(mob).binder_blocked(tick_count())
+}
+
+#[test]
+fn varasuchus_binding_requires_unlocked_nonaccelerating_dragon() {
+    let mut s = State::default();
+    assert!(!s.binder_blocked(10));
+    s.accelerate = true;
+    assert!(s.binder_blocked(10));
+    s.accelerate = false;
+    s.flex_end = 11;
+    assert!(s.binder_blocked(10));
+    assert!(!s.binder_blocked(11));
+    s.active = Some(Running { attack: Attack::Shift, start: 10, end: 31, clip: "shift" });
+    assert!(s.binder_blocked(11));
+    assert!(!s.binder_blocked(31));
 }
 #[derive(Clone, Copy)]
 struct Dash {
