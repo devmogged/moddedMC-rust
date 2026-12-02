@@ -95,6 +95,7 @@ struct State {
     roar_cursor: usize,
     hit_ids: Vec<i32>,
     hit_ticks: Vec<i32>,
+    recent_aggro: Vec<RecentAggro>,
     direction: [f64; 3],
     beam_lost: i32,
     beam_aligning: i32,
@@ -132,6 +133,12 @@ struct State {
     accelerate: bool,
 }
 
+#[derive(Deserialize, Serialize)]
+struct RecentAggro {
+    id: i32,
+    expires: u64,
+}
+
 impl Default for State {
     fn default() -> Self {
         Self {
@@ -160,6 +167,7 @@ impl Default for State {
             roar_cursor: 0,
             hit_ids: Vec::new(),
             hit_ticks: Vec::new(),
+            recent_aggro: Vec::new(),
             direction: [0.0, 0.0, 1.0],
             beam_lost: 0,
             beam_aligning: 0,
@@ -200,6 +208,15 @@ impl Default for State {
 }
 
 impl State {
+    fn note_aggro(&mut self, id: i32, now: u64) {
+        let expires = now + 200;
+        if let Some(entry) = self.recent_aggro.iter_mut().find(|entry| entry.id == id) {
+            entry.expires = expires;
+        } else {
+            self.recent_aggro.push(RecentAggro { id, expires });
+        }
+    }
+
     fn damage_multiplier(&self) -> f32 {
         if self.supercharge > 0 {
             crate::dragon_config::extra("raevyx", "summon_storm_supercharge_damage_multiplier", 2.0)
@@ -449,6 +466,9 @@ fn sound_parameters(name: &str, volume: f32, roll: f32) -> (f32, f32) {
         "bite" => (1.0, 0.95 + roll * 0.10),
         "lightning_beam_start" => (1.8, 0.9 + roll * 0.2),
         "lightning_beam_stop" => (1.6, 0.95 + roll * 0.15),
+        "dive_impact" => (2.0, 0.9 + roll * 0.15),
+        "ground_rend" => (1.4, 1.0),
+        "horngore" => (1.3, 0.9 + roll * 0.2),
         _ => (volume, 1.0),
     }
 }
@@ -675,31 +695,81 @@ fn armor_hit(
     mob: Entity<'_>,
     id: i32,
     raw: impl FnOnce(f32, f32) -> f32,
-    push: [f64; 3],
-) {
+    motion: impl FnOnce(Entity<'_>, EntityView) -> [f64; 3],
+) -> bool {
     if let Some(entities) = ENTITIES.get() {
-        entities.with_entity(world, id, |target| {
-            if !enemy(world, mob, target) {
-                return;
-            }
-            let armor = target.attribute_value("minecraft:armor").unwrap_or(0.0) as f32;
-            let toughness = target
-                .attribute_value("minecraft:armor_toughness")
-                .unwrap_or(0.0) as f32;
-            target.hurt_by(
-                mob.id(),
-                "minecraft:mob_attack",
-                raw(armor.max(0.0), toughness),
-            );
-            if let Some(view) = target.view() {
-                target.change(&EntityChange {
-                    mask: SET_MOTION,
-                    motion: flight::add(view.motion, push),
-                    ..Default::default()
-                });
-            }
-        });
+        return entities
+            .with_entity(world, id, |target| {
+                if !enemy(world, mob, target) || !target.is_attackable().unwrap_or(true) {
+                    return false;
+                }
+                let armor = target.attribute_value("minecraft:armor").unwrap_or(0.0) as f32;
+                let toughness = target
+                    .attribute_value("minecraft:armor_toughness")
+                    .unwrap_or(0.0) as f32;
+                target.hurt_by(
+                    mob.id(),
+                    "minecraft:mob_attack",
+                    raw(armor.max(0.0), toughness),
+                );
+                if let Some(view) = target.view() {
+                    target.change(&EntityChange {
+                        mask: SET_MOTION,
+                        motion: motion(target, view),
+                        ..Default::default()
+                    });
+                }
+                true
+            })
+            .unwrap_or(false);
     }
+    false
+}
+
+fn knockback_motion(
+    mut motion: [f64; 3],
+    dir: [f64; 3],
+    strength: f64,
+    resistance: f64,
+    grounded: bool,
+) -> [f64; 3] {
+    let strength = strength * (1.0 - resistance);
+    if strength > 0.0 {
+        let dir = unit([dir[0], 0.0, dir[2]]);
+        motion[0] = motion[0] * 0.5 + dir[0] * strength;
+        motion[2] = motion[2] * 0.5 + dir[2] * strength;
+        if grounded {
+            motion[1] = (motion[1] * 0.5 + strength).min(0.4);
+        }
+    }
+    motion
+}
+
+fn rend_speed(age: i32, ridden: bool) -> f64 {
+    if !(20..55).contains(&age) {
+        return 0.0;
+    }
+    let base = if ridden { 2.0 } else { 0.9 };
+    base * (1.0 - 0.875 * (f64::from(age - 25) / 30.0).clamp(0.0, 1.0))
+}
+
+fn rend_bounds(
+    min: [f64; 3],
+    max: [f64; 3],
+    position: [f64; 3],
+    direction: [f64; 3],
+) -> ([f64; 3], [f64; 3]) {
+    let width = max[0] - min[0];
+    let height = max[1] - min[1];
+    let mouth = [
+        position[0] + direction[0] * width * 0.35,
+        position[1] + height * 0.52,
+        position[2] + direction[2] * width * 0.35,
+    ];
+    (
+        std::array::from_fn(|i| (min[i] - 0.9).min(mouth[i] - 1.35)),
+        std::array::from_fn(|i| (max[i] + 0.9).max(mouth[i] + 1.35)),
+    )
 }
 
 fn can_fight(mob: Entity<'_>) -> bool {
@@ -1150,29 +1220,43 @@ fn tick_attack(
                 );
             }
         }
-        Attack::Gore if age == 3 => {
-            debug_melee_box(world, mob, view, 4.0, 4.0, 4.0, 0xFFCC33);
+        Attack::Gore if gore_active(age) => {
             let mult = state.damage_multiplier();
             let damage = crate::dragon_config::damage("raevyx", "horn_gore", 15.0)
                 * mult
                 * crate::hunger::melee_multiplier(mob);
-            armor_hit(
-                world,
-                mob,
-                id,
-                |armor, toughness| gore_raw(damage, armor, toughness, 2.0 * mult),
-                [
-                    dir[0] * 1.4 * f64::from(mult),
-                    0.35 * f64::from(mult),
-                    dir[2] * 1.4 * f64::from(mult),
-                ],
-            );
+            let (penetration, strength, lift) = gore_parameters(state.supercharge > 0);
+            let look = aim(view);
+            for hit in gore_targets(world, mob, view, state.rider.is_some(), age == 3) {
+                if state.hit_ids.contains(&hit) {
+                    continue;
+                }
+                if armor_hit(
+                    world,
+                    mob,
+                    hit,
+                    |armor, toughness| gore_raw(damage, armor, toughness, penetration),
+                    |target, view| {
+                        let mut motion = knockback_motion(
+                            view.motion,
+                            look,
+                            strength,
+                            target
+                                .attribute_value("minecraft:knockback_resistance")
+                                .unwrap_or(0.0),
+                            view.on_ground,
+                        );
+                        motion[1] = motion[1].max(lift);
+                        motion
+                    },
+                ) {
+                    state.hit_ids.push(hit);
+                    state.note_aggro(hit, moddedmc_api::tick_count());
+                }
+            }
         }
-        Attack::Rend if state.rider.is_some() && age < 20 => {
-            turn(mob, dir, Some([0.0, view.motion[1], 0.0]));
-        }
-        Attack::Rend if (20..55).contains(&age) => {
-            if !view.on_ground
+        Attack::Rend => {
+            if (state.rider.is_none() && flight::active(mob.id()))
                 || matches!(
                     world.fluid_id(flight::cell(view.position)).as_deref(),
                     Some("minecraft:water" | "minecraft:flowing_water")
@@ -1184,47 +1268,73 @@ fn tick_attack(
                 state.finish(true);
                 return;
             }
-            if state.rider.is_none() && gap > 6.0 && age < 50 {
+            if age < 20 && state.rider.is_none() {
+                return;
+            }
+            if let Some(rider) = state.rider {
+                let look = ENTITIES
+                    .get()
+                    .and_then(|e| e.with_entity(world, rider, |r| r.view()).flatten())
+                    .unwrap_or(view);
+                let yaw = f64::from(look.yaw).to_radians();
+                state.direction = [-yaw.sin(), 0.0, yaw.cos()];
+            } else if gap > 6.0 && (20..50).contains(&age) {
                 let d = flight::offset(target.position, view.position);
                 state.direction = unit([d[0], 0.0, d[2]]);
             }
             let dir = state.direction;
-            let base = if state.rider.is_some() { 2.0 } else { 0.9 };
-            let speed = base * (1.0 - 0.875 * ((age - 25) as f64 / 30.0).clamp(0.0, 1.0));
+            let speed = rend_speed(age, state.rider.is_some());
             turn(
                 mob,
                 dir,
                 Some([dir[0] * speed, view.motion[1], dir[2] * speed]),
             );
-            if age < 50 || state.rider.is_some() {
-                let at = flight::add(view.position, [dir[0] * 2.0, 1.0, dir[2] * 2.0]);
-                for (hit, _, _) in nearby(world, mob, at, 3.0) {
-                    if let Some(index) = state.hit_ids.iter().position(|&old| old == hit) {
-                        if age - state.hit_ticks[index] < 5 {
-                            continue;
-                        }
-                        state.hit_ticks[index] = age;
-                    } else {
-                        state.hit_ids.push(hit);
-                        state.hit_ticks.push(age);
+            if speed > 0.0
+                && (age < 50 || state.rider.is_some())
+                && let (Some(entities), Some(body)) = (ENTITIES.get(), mob.body())
+            {
+                let (min, max) = rend_bounds(body.min, body.max, view.position, dir);
+                for hit in entities.entities_in(world, min, max, mob.id()) {
+                    let previous = state.hit_ids.iter().position(|&old| old == hit);
+                    if previous.is_some_and(|index| age - state.hit_ticks[index] < 5) {
+                        continue;
                     }
-                    armor_hit(
+                    let supercharged = state.supercharge > 0;
+                    if armor_hit(
                         world,
                         mob,
                         hit,
                         |armor, toughness| {
-                            rend_raw(5.0 * state.damage_multiplier(), armor, toughness)
+                            rend_raw(if supercharged { 10.0 } else { 5.0 }, armor, toughness)
                         },
-                        [dir[0] * 0.55, 0.0, dir[2] * 0.55],
-                    );
-                }
-                if age <= 40 {
-                    spark(world, at, 5);
+                        |target, view| {
+                            knockback_motion(
+                                view.motion,
+                                dir,
+                                0.55,
+                                target
+                                    .attribute_value("minecraft:knockback_resistance")
+                                    .unwrap_or(0.0),
+                                view.on_ground,
+                            )
+                        },
+                    ) {
+                        if let Some(index) = previous {
+                            state.hit_ticks[index] = age;
+                        } else {
+                            state.hit_ids.push(hit);
+                            state.hit_ticks.push(age);
+                        }
+                        state.note_aggro(hit, moddedmc_api::tick_count());
+                        if supercharged {
+                            // shortcut: a cosmetic lightning bolt entity needs visual-only spawn support.
+                            if let Some(at) = entities.with_entity(world, hit, center).flatten() {
+                                arc(world, [at[0], at[1] + 3.0, at[2]], at);
+                            }
+                        }
+                    }
                 }
             }
-        }
-        Attack::Rend if state.rider.is_some() && age >= 55 => {
-            turn(mob, dir, Some([0.0, view.motion[1], 0.0]));
         }
         Attack::Beam if state.rider.is_some() => {
             if age >= 20 {
@@ -1487,7 +1597,7 @@ fn tick_attack(
         }
         if state.rider.is_some() {
             state.rider_cooldowns[attack.index()] = match attack {
-                Attack::Bite => 3,
+                Attack::Bite | Attack::Gore => 3,
                 Attack::Rend => 32,
                 Attack::Roar => 30,
                 _ => 0,
@@ -1512,7 +1622,7 @@ fn impact_stats(speed: f64) -> (f64, f32, f64, f64) {
     )
 }
 
-fn impact(world: World<'_>, mob: Entity<'_>, at: [f64; 3], speed: f64) {
+fn impact(world: World<'_>, mob: Entity<'_>, speed: f64) {
     let (power, damage, radius, knockback) = impact_stats(speed);
     if let Some(effects) = EFFECTS.get() {
         effects.screen_shake(
@@ -1527,8 +1637,12 @@ fn impact(world: World<'_>, mob: Entity<'_>, at: [f64; 3], speed: f64) {
     let (Some(entities), Some(body)) = (ENTITIES.get(), mob.body()) else {
         return;
     };
-    let at = [at[0], body.min[1], at[2]];
-    crate::particles::dive_impact(world, at, power);
+    let at = [
+        (body.min[0] + body.max[0]) * 0.5,
+        body.min[1],
+        (body.min[2] + body.max[2]) * 0.5,
+    ];
+    crate::particles::dive_impact(world, at, power, mob.view().map_or(0.0, |v| v.yaw));
     let inflate = [radius, (radius * 0.6).max(3.0), radius];
     let min = std::array::from_fn(|i| body.min[i] - inflate[i]);
     let max = std::array::from_fn(|i| body.max[i] + inflate[i]);
@@ -1536,7 +1650,7 @@ fn impact(world: World<'_>, mob: Entity<'_>, at: [f64; 3], speed: f64) {
     for id in entities.entities_in(world, min, max, mob.id()) {
         let found = entities
             .with_entity(world, id, |target| {
-                if !enemy(world, mob, target) {
+                if !enemy(world, mob, target) || !target.is_attackable().unwrap_or(true) {
                     return None;
                 }
                 let b = target.body()?;
@@ -1546,7 +1660,7 @@ fn impact(world: World<'_>, mob: Entity<'_>, at: [f64; 3], speed: f64) {
                     return None;
                 }
                 let d = flight::offset(v.position, at);
-                let outward = unit([d[0], 0.0, d[2]]);
+                let outward = impact_outward(d);
                 target.hurt_by(mob.id(), "minecraft:mob_attack", damage);
                 target.change(&EntityChange {
                     mask: SET_MOTION,
@@ -1580,8 +1694,35 @@ fn impact(world: World<'_>, mob: Entity<'_>, at: [f64; 3], speed: f64) {
             0.8,
         );
     }
-    spark(world, at, 35);
-    sound(world, mob, "dive_impact", 2.0);
+    if let Some(effects) = EFFECTS.get() {
+        let (volume, pitch) = sound_parameters(
+            "dive_impact",
+            2.0,
+            random(1 << 24) as f32 / (1 << 24) as f32,
+        );
+        let event = if cfg!(feature = "original-assets") {
+            "saintsdragons:raevyx_dive_impact"
+        } else {
+            "minecraft:entity.lightning_bolt.impact"
+        };
+        effects.play_sound(
+            world,
+            at.map(f64::floor),
+            event,
+            SOUND_NEUTRAL,
+            volume,
+            pitch,
+        );
+    }
+}
+
+fn impact_outward(delta: [f64; 3]) -> [f64; 3] {
+    let horizontal = [delta[0], 0.0, delta[2]];
+    if flight::length_squared(horizontal) < 1.0e-4 {
+        [0.0, 0.0, 1.0]
+    } else {
+        unit(horizontal)
+    }
 }
 
 /// The release uses an inflated target box clipped against the rider's beam segment.
@@ -1649,28 +1790,69 @@ fn bite_target(world: World<'_>, mob: Entity<'_>, view: EntityView, ridden: bool
         .map(|(id, _)| id)
 }
 
-fn debug_melee_box(
+fn gore_active(age: i32) -> bool {
+    (3..5).contains(&age)
+}
+
+fn gore_parameters(supercharged: bool) -> (f32, f64, f64) {
+    if supercharged {
+        (4.0, 2.8, 0.7)
+    } else {
+        (2.0, 1.4, 0.35)
+    }
+}
+
+fn gore_targets(
     world: World<'_>,
     mob: Entity<'_>,
     view: EntityView,
-    range: f64,
-    horizontal: f64,
-    vertical: f64,
-    color: u32,
-) {
-    let Some(body) = mob.body() else { return };
+    ridden: bool,
+    debug: bool,
+) -> Vec<i32> {
+    let (Some(body), Some(entities)) = (mob.body(), ENTITIES.get()) else {
+        return Vec::new();
+    };
     let width = body.max[0] - body.min[0];
     let height = body.max[1] - body.min[1];
-    let (_, min, max) = melee_sweep(
-        view.position,
-        view.body_yaw,
-        width,
-        height,
-        range,
-        horizontal,
-        vertical,
-    );
-    crate::debug::ability_box(world, mob, min, max, color);
+    let (origin, min, max) =
+        melee_sweep(view.position, view.body_yaw, width, height, 4.0, 4.0, 4.0);
+    if debug {
+        crate::debug::ability_box(world, mob, min, max, 0xFFCC33);
+    }
+    if !ridden {
+        return MOB_AI
+            .get()
+            .and_then(|ai| ai.target(mob))
+            .filter(|id| {
+                entities.with_entity(world, *id, |target| {
+                    enemy(world, mob, target) && target.is_attackable().unwrap_or(true)
+                }) == Some(true)
+            })
+            .into_iter()
+            .collect();
+    }
+    let mut hits: Vec<_> = entities
+        .entities_in(world, min, max, mob.id())
+        .into_iter()
+        .filter_map(|id| {
+            entities
+                .with_entity(world, id, |target| {
+                    if !enemy(world, mob, target) || !target.is_attackable().unwrap_or(true) {
+                        return None;
+                    }
+                    let body = target.body()?;
+                    let distance = flight::length_squared(std::array::from_fn(|i| {
+                        (body.min[i] - origin[i])
+                            .max(origin[i] - body.max[i])
+                            .max(0.0)
+                    }));
+                    Some((id, distance))
+                })
+                .flatten()
+        })
+        .collect();
+    hits.sort_by(|a, b| a.1.total_cmp(&b.1));
+    hits.into_iter().map(|(id, _)| id).collect()
 }
 
 fn segment_entry(from: [f64; 3], to: [f64; 3], min: [f64; 3], max: [f64; 3]) -> Option<[f64; 3]> {
@@ -1992,6 +2174,9 @@ fn rider_start(
     }
     let yaw = f64::from(view.yaw).to_radians();
     state.start(attack, 0, [-yaw.sin(), 0.0, yaw.cos()]);
+    if attack == Attack::Rend {
+        state.accelerate = false;
+    }
     if attack == Attack::Beam {
         state.burst = 400;
     }
@@ -2016,6 +2201,13 @@ fn rider_start(
                 if [recent_attacker, rider_attacker, current_target].contains(&Some(*id)) {
                     return true;
                 }
+                if state
+                    .recent_aggro
+                    .iter()
+                    .any(|entry| entry.id == *id && entry.expires >= moddedmc_api::tick_count())
+                {
+                    return true;
+                }
                 ENTITIES.get().is_some_and(|e| {
                     e.with_entity(world, *id, |target| {
                         MOB_AI
@@ -2038,6 +2230,7 @@ fn rider_start(
         match attack {
             Attack::Beam => "lightning_beam_start",
             Attack::Bite => "bite",
+            Attack::Gore => "horngore",
             Attack::Roar => "roar",
             Attack::Rend => "ground_rend",
             _ => return,
@@ -2101,8 +2294,13 @@ pub fn rider_action(
         "saintsdragons:ability_primary" if phase == ACTION_PRESSED => {
             rider_start(world, mob, view, &mut state, Attack::Roar)
         }
-        "moddedmc:mounted_attack" if phase == ACTION_PRESSED && !state.melee_mode => {
-            rider_start(world, mob, view, &mut state, Attack::Bite)
+        "moddedmc:mounted_attack" if phase == ACTION_PRESSED => {
+            let attack = if state.melee_mode {
+                Attack::Gore
+            } else {
+                Attack::Bite
+            };
+            rider_start(world, mob, view, &mut state, attack)
         }
         "saintsdragons:ability_secondary" => match phase {
             ACTION_PRESSED => {
@@ -2351,6 +2549,9 @@ fn tick_storm(world: World<'_>, mob: Entity<'_>, state: &mut State) -> Option<&'
 pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'static str> {
     let dodge_clip = air::tick_dodge(world, mob, view);
     let mut state = State::load(mob);
+    state
+        .recent_aggro
+        .retain(|entry| entry.expires >= moddedmc_api::tick_count());
     let storm_clip = tick_storm(world, mob, &mut state);
     state.beam_stop_ticks = (state.beam_stop_ticks - 1).max(0);
     state.flex_ticks = (state.flex_ticks - 1).max(0);
@@ -2483,25 +2684,20 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
     }) && state.flex_ticks == 0
         && state.active != Some(Attack::Rend)
         && storm_clip.is_none();
-    let continuous = rider.is_some()
-        && state.dive_rider == rider
-        && movement.is_some()
-        && !world
-            .fluid_id(flight::cell(view.position))
-            .is_some_and(|id| id.ends_with("water"));
-    if continuous && view.on_ground {
-        if state.dive_ticks >= 8 && state.dive_drop >= 12.0 && state.dive_peak >= 1.45 {
-            impact(world, mob, view.position, state.dive_peak);
+    let wet = world
+        .fluid_id(flight::cell(view.position))
+        .is_some_and(|id| id.ends_with("water"));
+    if wet || view.on_ground {
+        if !wet && state.dive_ticks >= 8 && state.dive_drop >= 12.0 && state.dive_peak >= 1.45 {
+            impact(world, mob, state.dive_peak);
         }
         state.dive_ticks = 0;
         state.dive_drop = 0.0;
         state.dive_peak = 0.0;
         state.dive_ring_cooldown = 0;
-    } else if continuous
-        && !view.on_ground
-        && diving
-        && let Some(delta) = movement.filter(|d| d[1] < 0.0)
-    {
+    } else if rider.is_none() {
+        // Upstream preserves an armed charge when the controlling owner dismounts in midair.
+    } else if diving && let Some(delta) = movement.filter(|d| d[1] < 0.0) {
         state.dive_ticks += 1;
         state.dive_drop -= delta[1];
         state.dive_peak = state.dive_peak.max(flight::length_squared(delta).sqrt());
@@ -2776,8 +2972,28 @@ mod tests {
 
     #[test]
     fn dive_stats_match_released_minimum_and_cap() {
-        assert_eq!(impact_stats(1.45), (0.0, 8.0, 7.0, 0.8));
-        assert_eq!(impact_stats(3.25), (1.0, 40.0, 12.0, 2.0));
+        for (speed, expected) in [(1.45, [0.0, 8.0, 7.0, 0.8]), (3.25, [1.0, 40.0, 12.0, 2.0])] {
+            let (power, damage, radius, knockback) = impact_stats(speed);
+            for (actual, expected) in [power, f64::from(damage), radius, knockback]
+                .into_iter()
+                .zip(expected)
+            {
+                assert!((actual - expected).abs() < 1.0e-6);
+            }
+        }
+    }
+
+    #[test]
+    fn dive_impact_centered_targets_push_south() {
+        let actual = impact_outward([0.005, 4.0, 0.005]);
+        assert!(
+            actual
+                .into_iter()
+                .zip([0.0, 0.0, 1.0])
+                .all(|(a, b)| (a - b).abs() < 1.0e-6)
+        );
+        let (_, pitch) = sound_parameters("dive_impact", 2.0, 0.5);
+        assert!((pitch - 0.975).abs() < 1.0e-6);
     }
 
     #[test]
@@ -2789,6 +3005,57 @@ mod tests {
         );
         let raw = rend_raw(5.0, 20.0, 8.0);
         assert!((damage_after_armor(raw, 20.0, 8.0) - 5.0).abs() < 0.005);
+    }
+
+    #[test]
+    fn horn_gore_active_window_and_supercharged_knockback_match_release() {
+        assert!(!gore_active(2));
+        assert!(gore_active(3));
+        assert!(gore_active(4));
+        assert!(!gore_active(5));
+        let (pen, strength, lift) = gore_parameters(true);
+        assert!((pen - 4.0).abs() < 1.0e-6);
+        assert!((strength - 2.8).abs() < 1.0e-6);
+        assert!((lift - 0.7).abs() < 1.0e-6);
+        let mut motion = knockback_motion([0.4, 0.9, 0.0], [0.0, 0.8, 0.6], strength, 0.5, false);
+        motion[1] = motion[1].max(lift);
+        assert!(
+            motion
+                .into_iter()
+                .zip([0.2, 0.9, 1.4])
+                .all(|(a, b)| (a - b).abs() < 1.0e-6)
+        );
+        let (volume, pitch) = sound_parameters("horngore", 1.0, 0.5);
+        assert!((volume - 1.3).abs() < 1.0e-6);
+        assert!((pitch - 1.0).abs() < 1.0e-6);
+    }
+
+    #[test]
+    fn rend_stops_at_55_and_sweeps_the_entire_body_and_mouth() {
+        assert!((rend_speed(20, true) - 2.0).abs() < 1.0e-6);
+        assert!((rend_speed(40, false) - 0.50625).abs() < 1.0e-6);
+        assert!(rend_speed(54, true) > 0.25);
+        assert!(rend_speed(55, false).abs() < 1.0e-6);
+        let (min, max) = rend_bounds(
+            [-2.0, 0.0, -2.0],
+            [2.0, 3.0, 2.0],
+            [0.0; 3],
+            [0.0, 0.0, 1.0],
+        );
+        assert!((min[2] + 2.9).abs() < 1.0e-6);
+        assert!((max[2] - 2.9).abs() < 1.0e-6);
+        let motion = knockback_motion([1.0, 0.0, -0.2], [0.0, 0.0, 1.0], 0.55, 0.5, true);
+        assert!(
+            motion
+                .into_iter()
+                .zip([0.5, 0.275, 0.175])
+                .all(|(a, b)| (a - b).abs() < 1.0e-6)
+        );
+        let mut state = State::default();
+        state.note_aggro(7, 20);
+        state.note_aggro(7, 21);
+        assert_eq!(state.recent_aggro.len(), 1);
+        assert_eq!(state.recent_aggro[0].expires, 221);
     }
 
     #[test]
