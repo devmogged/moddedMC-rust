@@ -63,7 +63,10 @@ impl Storage for OutputAbsence<'_> {
     }
 }
 
-#[expect(clippy::option_option, reason = "distinguishes invalid input from absent block entity")]
+#[expect(
+    clippy::option_option,
+    reason = "distinguishes invalid input from absent block entity"
+)]
 fn optional_entity(raw: Str) -> Option<Option<NbtCompound>> {
     if raw.len == 0 {
         return Some(None);
