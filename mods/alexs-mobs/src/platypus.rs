@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 pub const KIND: &str = "alexsmobs:platypus";
 pub const BUCKET: &str = "alexsmobs:platypus_bucket";
 const FEDORA: &str = "alexsmobs:fedora";
-const EGG: &str = "alexsmobs:platypus_egg";
+pub(super) const EGG: &str = "alexsmobs:platypus_egg";
 const CHARGE: &str = "alexsmobs:platypus_chargeables";
 const SUPER: &str = "alexsmobs:platypus_super_chargeables";
 const FOOD: &str = "alexsmobs:platypus_foodstuffs";
@@ -634,7 +634,7 @@ fn death(world: World<'_>, e: Entity<'_>) {
         drop_item(world, v.position, FEDORA, 1);
     }
 }
-fn hatch(world: World<'_>, p: Pos, state: u32) {
+pub(super) fn hatch(world: World<'_>, p: Pos, state: u32) {
     if !habitat(world, p) || random(15) != 0 {
         return;
     }
@@ -739,8 +739,7 @@ fn register_egg(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             hardness: Some(0.5),
             map_color: Some("sand"),
         },
-    )?;
-    c.on_random_tick(reg, &[EGG], hatch)
+    )
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require_loot()?;

@@ -177,6 +177,7 @@ fn full_state(content: content::Content, id: u32) -> Option<Feeder> {
 }
 
 fn track_feeders(world: World<'_>, now: u64, events: &[ContentEvent]) {
+    super::pack6f_blocks::tick(world, events);
     super::gust::tick_makers(world, now, events);
     super::equipment::tick_shells(world);
     super::pack3_capuchin_combat::tick_flights(world);
@@ -586,6 +587,16 @@ pub fn goal(key: u64, phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 
 pub(crate) fn place(placement: Placement<'_>) -> Option<u32> {
     let content = content::require().ok()?;
+    let name = content.describe_state(placement.state)?;
+    if name.starts_with(super::pack6f_blocks::CAPSID)
+        || name.starts_with(super::pack6f_blocks::BEAK)
+        || name.starts_with(super::pack6f_blocks::EFFIGY)
+    {
+        return super::pack6f_blocks::place(placement);
+    }
+    if name.starts_with("alexsmobs:gustmaker") {
+        return super::gust::place(placement);
+    }
     if content.state(super::pack3_peel::ID) == Some(placement.state) {
         return super::pack3_peel::place(placement);
     }
@@ -633,6 +644,12 @@ fn use_feeder(click: &mut UseBlock<'_>) -> BlockUseResult {
     let Ok(content) = content::require() else {
         return BlockUseResult::Pass;
     };
+    if content
+        .describe_state(click.state)
+        .is_some_and(|name| name.starts_with(super::pack6f_blocks::CAPSID))
+    {
+        return super::pack6f_blocks::use_capsid(click);
+    }
     let Some(state) = Feeder::all().find(|state| state.id(content) == Some(click.state)) else {
         return BlockUseResult::Pass;
     };
