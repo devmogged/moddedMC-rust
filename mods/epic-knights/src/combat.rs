@@ -98,6 +98,9 @@ fn set_raised(mut stack: StackNbt, raised: bool) -> Option<Vec<u8>> {
 }
 
 fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
+    if ctx.item == crate::heraldry::BAG {
+        return crate::heraldry::open_bag(ctx);
+    }
     if !weapon_profile(ctx.item).is_some_and(|(w, _)| w.id == "chivalrylance") {
         return UseResult::Pass;
     }

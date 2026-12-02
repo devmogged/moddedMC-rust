@@ -7,6 +7,29 @@ use std::collections::HashMap;
 // Finishers are scoped to the native module id, not the original item namespace.
 pub const RECIPE: &str = "epic-knights:heraldry_recipes";
 pub const DECORATION_RECIPE: &str = "epic-knights:armor_decoration_recipes";
+pub const REMOVE_RECIPE: &str = "epic-knights:decoration_remove_recipes";
+pub const BAG: &str = "magistuarmory:medieval_bag";
+const CONTAINER: &str = "minecraft:container";
+pub const PATTERN_ITEMS: &[&str] = &[
+    "apostolic_cross_pattern",
+    "bowl_pattern",
+    "bull_pattern",
+    "chess_pattern",
+    "crusader_cross_pattern",
+    "dragon_pattern",
+    "eagle_pattern",
+    "horse_pattern",
+    "lily_pattern",
+    "lion1_pattern",
+    "lion2_pattern",
+    "orthodox_cross_pattern",
+    "snake_pattern",
+    "sun_pattern",
+    "swords_pattern",
+    "tower_pattern",
+    "tree_pattern",
+    "two_headed_eagle_pattern",
+];
 const CUSTOM_DATA: &str = "minecraft:custom_data";
 const DECORATIONS: &str = "magistuarmory:armor_decoration";
 const PATTERNS: &str = "minecraft:banner_patterns";
@@ -97,10 +120,22 @@ fn target(item: &str) -> Option<Target> {
         if matches!(
             path,
             "leather_horse_armor"
+                | "copper_horse_armor"
                 | "iron_horse_armor"
                 | "golden_horse_armor"
                 | "diamond_horse_armor"
-        ) {
+                | "netherite_horse_armor"
+                | "copper_nautilus_armor"
+                | "iron_nautilus_armor"
+                | "golden_nautilus_armor"
+                | "diamond_nautilus_armor"
+                | "netherite_nautilus_armor"
+                | "wolf_armor"
+        ) || path
+            .strip_suffix("_carpet")
+            .or_else(|| path.strip_suffix("_harness"))
+            .is_some_and(|color| COLORS.contains(&color))
+        {
             return Some(Target::Caparison);
         }
         if matches!(
@@ -112,6 +147,7 @@ fn target(item: &str) -> Option<Target> {
                 | "golden_chestplate"
                 | "diamond_chestplate"
                 | "netherite_chestplate"
+                | "elytra"
         ) {
             return Some(Target::Surcoat);
         }
@@ -139,7 +175,13 @@ fn apply(grid: &[&[u8]]) -> Option<Vec<u8>> {
             if banner.is_some() {
                 return None;
             }
-            banner = Some((color.to_owned(), patterns(components(&stack)?)?));
+            let data = components(&stack)?;
+            // Vanilla banners have an empty pattern component by default.
+            let layers = patterns(data)?.or_else(|| {
+                (!data.is_some_and(|tag| tag.contains_key("!minecraft:banner_patterns")))
+                    .then(|| Value::List(Vec::new()))
+            });
+            banner = Some((color.to_owned(), layers));
         } else {
             let kind = target(item)?;
             if equipment.is_some() {
@@ -164,29 +206,47 @@ fn apply(grid: &[&[u8]]) -> Option<Vec<u8>> {
         data.insert(PATTERNS.into(), layers);
     }
     if kind != Target::Shield {
-        // Preserve an explicit name as the translated suffix argument. For
-        // unnamed items use the native item translation key.
+        // Use native name components and an English suffix so stock clients
+        // without the original translation assets can read the result.
         let old_name = data
             .get("minecraft:custom_name")
             .cloned()
             .unwrap_or_else(|| {
-                let (namespace, path) = item.split_once(':').unwrap_or(("minecraft", &item));
-                crate::map([("translate", crate::text(format!("item.{namespace}.{path}")))])
+                if let Some(path) = item.strip_prefix("magistuarmory:") {
+                    crate::text(crate::label(path))
+                } else {
+                    let key = item.replace(':', ".");
+                    crate::map([("translate", crate::text(format!("item.{key}")))])
+                }
             });
         let variant = if kind == Target::Surcoat {
-            "withsurcoat"
+            "Surcoat"
         } else {
-            "withcaparison"
+            "Caparison"
         };
         data.remove("!minecraft:custom_name");
         data.insert(
             "minecraft:custom_name".into(),
             crate::map([
+                ("text", crate::text("")),
                 (
-                    "translate",
-                    crate::text(format!("magistuarmory.{variant}.{color}")),
+                    "extra",
+                    Value::List(vec![
+                        match old_name {
+                            Value::String(name) => crate::map([("text", crate::text(name))]),
+                            Value::List(parts) => crate::map([
+                                ("text", crate::text("")),
+                                ("extra", Value::List(parts)),
+                            ]),
+                            Value::Compound(_) => old_name,
+                            _ => return None,
+                        },
+                        crate::map([(
+                            "text",
+                            crate::text(format!(" with {} {variant}", crate::label(&color))),
+                        )]),
+                    ]),
                 ),
-                ("with", Value::List(vec![old_name])),
             ]),
         );
     }
@@ -235,6 +295,199 @@ fn armor_slot(item: &str) -> Option<&'static str> {
         "chestplate" => Some("chest"),
         _ => None,
     }
+}
+
+fn can_remove(item: &str) -> bool {
+    if target(item).is_some() || armor_slot(item).is_some() || item == "minecraft:shield" {
+        return true;
+    }
+    if let Some(path) = item.strip_prefix("magistuarmory:") {
+        return path == "corruptedroundshield"
+            || path.split_once('_').is_some_and(|(tier, kind)| {
+                catalog::TIERS.iter().any(|entry| entry.id == tier)
+                    && catalog::SHIELDS.iter().any(|entry| entry.id == kind)
+            });
+    }
+    item.strip_prefix("minecraft:").is_some_and(|path| {
+        path == "turtle_helmet"
+            || path.rsplit_once('_').is_some_and(|(material, piece)| {
+                matches!(
+                    material,
+                    "leather"
+                        | "chainmail"
+                        | "copper"
+                        | "iron"
+                        | "golden"
+                        | "diamond"
+                        | "netherite"
+                ) && matches!(piece, "leggings" | "boots")
+            })
+    })
+}
+
+fn new_stack(item: &str, components: Tag) -> Tag {
+    Tag::from([
+        ("id".into(), crate::text(item)),
+        ("count".into(), Value::Int(1)),
+        ("components".into(), Value::Compound(components)),
+    ])
+}
+
+fn remove_decorations(grid: &[&[u8]]) -> Option<Vec<u8>> {
+    let mut inputs = grid.iter().filter(|bytes| !bytes.is_empty());
+    let mut equipment: Tag = fastnbt::from_bytes(inputs.next()?).ok()?;
+    if inputs.next().is_some() || !can_remove(id(&equipment)?) {
+        return None;
+    }
+    let vanilla_shield = id(&equipment)? == "minecraft:shield";
+    equipment.insert("count".into(), Value::Int(1));
+    let data = components_mut(&mut equipment)?;
+    let layers = patterns(Some(data))?;
+    // The vanilla shield supplies an empty default pattern component; an
+    // explicit removal suppresses it.
+    let has_patterns =
+        layers.is_some() || (vanilla_shield && !data.contains_key("!minecraft:banner_patterns"));
+    let mut contents = Vec::new();
+    if let Some(Value::String(color)) = data.get(BASE) {
+        if !COLORS.contains(&color.as_str()) {
+            return None;
+        }
+        let mut banner = Tag::new();
+        if let Some(Value::List(layers)) = &layers
+            && !layers.is_empty()
+        {
+            banner.insert(PATTERNS.into(), Value::List(layers.clone()));
+        }
+        contents.push(new_stack(&format!("minecraft:{color}_banner"), banner));
+    }
+    let mut has_decoration = false;
+    if let Some(Value::Compound(custom)) = data.get_mut(CUSTOM_DATA)
+        && let Some(decorations) = custom.remove(DECORATIONS)
+    {
+        let Value::Compound(decorations) = decorations else {
+            return None;
+        };
+        let Value::List(entries) = decorations.get("Items")? else {
+            return None;
+        };
+        has_decoration = !entries.is_empty();
+        for entry in entries.iter().rev() {
+            let Value::Compound(entry) = entry else {
+                return None;
+            };
+            let Value::String(name) = entry.get("name")? else {
+                return None;
+            };
+            let path = format!("{}_decoration", name.strip_prefix("magistuarmory:")?);
+            decoration_slot(&path)?;
+            let mut components = Tag::new();
+            if decoration_default_color(&path).is_some() {
+                let Value::Int(color) = entry.get("color")? else {
+                    return None;
+                };
+                components.insert("minecraft:dyed_color".into(), Value::Int(color & 0xffffff));
+            }
+            contents.push(new_stack(&format!("magistuarmory:{path}"), components));
+        }
+        if custom.is_empty() {
+            data.remove(CUSTOM_DATA);
+        }
+    }
+    if !has_decoration && !has_patterns {
+        return None;
+    }
+    for component in [BASE, PATTERNS, "minecraft:custom_name"] {
+        data.remove(component);
+        // A component removal must also mask any carrier default.
+        data.insert(format!("!{component}"), Value::Compound(Tag::new()));
+    }
+    contents.push(equipment);
+    bag_stack(&contents)
+}
+
+fn bag_stack(contents: &[Tag]) -> Option<Vec<u8>> {
+    let container = contents
+        .iter()
+        .enumerate()
+        .map(|(slot, stack)| {
+            crate::map([
+                ("slot", Value::Int(slot as i32)),
+                ("item", Value::Compound(stack.clone())),
+            ])
+        })
+        .collect();
+    fastnbt::to_bytes(&new_stack(
+        BAG,
+        Tag::from([(CONTAINER.into(), Value::List(container))]),
+    ))
+    .ok()
+}
+
+fn bag_contents(stack: &Tag) -> Option<Vec<Tag>> {
+    let Some(data) = components(stack)? else {
+        return Some(Vec::new());
+    };
+    let Some(container) = data.get(CONTAINER) else {
+        return Some(Vec::new());
+    };
+    let Value::List(entries) = container else {
+        return None;
+    };
+    entries
+        .iter()
+        .map(|entry| {
+            let Value::Compound(entry) = entry else {
+                return None;
+            };
+            let Value::Compound(item) = entry.get("item")? else {
+                return None;
+            };
+            Some(item.clone())
+        })
+        .collect()
+}
+
+pub fn open_bag(
+    ctx: &mut moddedmc_api::interaction::UseItem<'_>,
+) -> moddedmc_api::interaction::UseResult {
+    use moddedmc_api::interaction::{self, UseResult};
+    let (Some(player), Ok(interaction), Some(bytes)) =
+        (ctx.player, interaction::require(), ctx.stack.read())
+    else {
+        return UseResult::Pass;
+    };
+    let Some(contents) = fastnbt::from_bytes::<Tag>(&bytes)
+        .ok()
+        .and_then(|stack| bag_contents(&stack))
+    else {
+        return UseResult::Pass;
+    };
+    // Keep remaining contents in the held bag until each give succeeds.
+    // The final stack replaces the bag, freeing its inventory slot.
+    for (index, item) in contents.iter().enumerate() {
+        let Some(saved) = fastnbt::to_bytes(item).ok() else {
+            return UseResult::Success;
+        };
+        if index + 1 == contents.len() {
+            let _ = ctx.stack.write(&saved);
+            return UseResult::Success;
+        }
+        let Some(remaining) = bag_stack(&contents[index + 1..]) else {
+            return UseResult::Success;
+        };
+        let Some(previous) = bag_stack(&contents[index..]) else {
+            return UseResult::Success;
+        };
+        if !ctx.stack.write(&remaining) {
+            return UseResult::Success;
+        }
+        if !interaction.give(player, &saved) {
+            let _ = ctx.stack.write(&previous);
+            return UseResult::Success;
+        }
+    }
+    let _ = ctx.stack.write(&[]);
+    UseResult::Success
 }
 
 // Source defaults use map colors (not dye RGB values), and the stored
@@ -385,6 +638,7 @@ pub fn finish(input: &Finish<'_>) -> Option<Finished> {
         result: match input.recipe {
             RECIPE => apply(&input.grid)?,
             DECORATION_RECIPE => apply_decoration(&input.grid)?,
+            REMOVE_RECIPE => remove_decorations(&input.grid)?,
             _ => return None,
         },
         remainders: Vec::new(),
@@ -451,6 +705,87 @@ mod tests {
             components(&tag).unwrap().unwrap()[BASE],
             crate::text("blue")
         );
+    }
+
+    #[test]
+    fn plain_banner_can_be_recolored_and_extra_equipment_is_eligible() {
+        let red = stack("minecraft:red_banner", Tag::new());
+        let blue = stack("minecraft:blue_banner", Tag::new());
+        for item in [
+            "minecraft:elytra",
+            "minecraft:netherite_horse_armor",
+            "minecraft:wolf_armor",
+            "minecraft:cyan_harness",
+            "minecraft:light_blue_carpet",
+            "minecraft:diamond_nautilus_armor",
+        ] {
+            let first = apply(&[&stack(item, Tag::new()), &red]).unwrap();
+            let result: Tag = fastnbt::from_bytes(&apply(&[&first, &blue]).unwrap()).unwrap();
+            let data = components(&result).unwrap().unwrap();
+            assert_eq!(data[BASE], crate::text("blue"));
+            assert_eq!(data[PATTERNS], Value::List(Vec::new()));
+        }
+    }
+
+    #[test]
+    fn removal_recovers_banner_and_decorations_without_losing_other_data() {
+        let layers = Value::List(vec![
+            crate::map([
+                ("pattern", crate::text("magistuarmory:lion1")),
+                ("color", crate::text("white")),
+            ]),
+            crate::map([
+                ("pattern", crate::text("minecraft:cross")),
+                ("color", crate::text("black")),
+            ]),
+        ]);
+        let banner = stack(
+            "minecraft:red_banner",
+            Tag::from([(PATTERNS.into(), layers.clone())]),
+        );
+        let armor = stack(
+            "minecraft:iron_chestplate",
+            Tag::from([
+                ("minecraft:damage".into(), Value::Int(17)),
+                (CUSTOM_DATA.into(), crate::map([("other", Value::Int(42))])),
+            ]),
+        );
+        let heraldic = apply(&[&banner, &armor]).unwrap();
+        let hood = stack(
+            "magistuarmory:hood_decoration",
+            Tag::from([("minecraft:dyed_color".into(), Value::Int(0x123456))]),
+        );
+        let attached = apply_decoration(&[&heraldic, &hood]).unwrap();
+        let bag: Tag = fastnbt::from_bytes(&remove_decorations(&[&attached]).unwrap()).unwrap();
+        assert_eq!(id(&bag), Some(BAG));
+        let contents = bag_contents(&bag).unwrap();
+        assert_eq!(contents.len(), 3);
+        assert_eq!(id(&contents[0]), Some("minecraft:red_banner"));
+        assert_eq!(components(&contents[0]).unwrap().unwrap()[PATTERNS], layers);
+        assert_eq!(id(&contents[1]), Some("magistuarmory:hood_decoration"));
+        assert_eq!(
+            components(&contents[1]).unwrap().unwrap()["minecraft:dyed_color"],
+            Value::Int(0x123456)
+        );
+        assert_eq!(id(&contents[2]), Some("minecraft:iron_chestplate"));
+        let clean = components(&contents[2]).unwrap().unwrap();
+        assert_eq!(clean["minecraft:damage"], Value::Int(17));
+        assert_eq!(clean[CUSTOM_DATA], crate::map([("other", Value::Int(42))]));
+        assert!(!clean.contains_key(PATTERNS) && !clean.contains_key(BASE));
+        assert!(!clean.contains_key("minecraft:custom_name"));
+        assert!(remove_decorations(&[&armor]).is_none());
+        assert!(remove_decorations(&[&attached, &banner]).is_none());
+        assert!(remove_decorations(&[&fastnbt::to_bytes(&contents[2]).unwrap()]).is_none());
+    }
+
+    #[test]
+    fn default_vanilla_shield_patterns_allow_one_removal() {
+        let shield = stack("minecraft:shield", Tag::new());
+        let bag: Tag = fastnbt::from_bytes(&remove_decorations(&[&shield]).unwrap()).unwrap();
+        let contents = bag_contents(&bag).unwrap();
+        assert_eq!(contents.len(), 1);
+        assert_eq!(id(&contents[0]), Some("minecraft:shield"));
+        assert!(remove_decorations(&[&fastnbt::to_bytes(&contents[0]).unwrap()]).is_none());
     }
 
     #[test]
