@@ -29,7 +29,7 @@ coordinator owns packaging and live scenario execution.
   Netherite weapons retain fire resistance. Both ranged weapons have the
   release durability, enchantability and lack of a repair ingredient.
   Weapon lore records release weight, two-handed level, and reach, and labels
-  the currently informational piercing, silver bonus, block limit, laceration,
+  piercing, silver bonus, block limit, laceration,
   dismount and ranged draw/velocity properties as release values.
   Armor uses per-slot source defense,
   toughness, knockback resistance and durability.
@@ -57,10 +57,22 @@ coordinator owns packaging and live scenario execution.
   exposes them in stock attribute tooltips. The active penalty also adds two
   red warning lines, clearing them on restoration.
   Nonplayer inventory ticks and live multiplayer verification remain pending.
-  Custom shield damage overflow, sword blocking,
-  armor piercing, silver undead damage, flame laceration, halberd
-  dismount, lance charge and ranged draw/velocity behavior require additional
-  generic combat and held-stack APIs. They are not represented as completed.
+  Player melee hooks implement release armor piercing, silver undead bonuses
+  (which take precedence over piercing), halberd dismount rolls, and flameblade
+  laceration with a server-side max-health modifier. Bonus calculations
+  approximate source mitigation using armor, toughness and resistance;
+  enchantment protection, absorption consumption and custom damage sources
+  are not reproduced. Laceration lasts for its calculated duration; the
+  source's conditional tick removal and custom client icon are not reproduced.
+  Lances use right-click raised/lowered state, mounted forward speed and mass
+  for charge damage, impact motion, dismount and attack-period cooldowns.
+  A direct player strike substitutes for the source's automatic collision
+  packet and five-tick click window; nonqualifying living-target strikes
+  deal zero damage. Native swing/durability handling still applies, and
+  lance-specific armor/blocking wear, break drops, and model animation are
+  pending. Nonplayer melee, sword blocking, shield damage overflow and
+  ranged draw/velocity remain pending. The release has no separate blunt
+  stun, generic mounted-target damage multiplier, or special sweep penalty.
 - Imported standard shaped, blasting and smithing transform recipes are available
   as local datapack resources. Tag ingredients use the object format accepted by
   Pumpkin's dynamic recipe loader. Dye recipes accept one target and multiple dyes, preserving saved components.

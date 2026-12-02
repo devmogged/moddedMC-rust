@@ -1,0 +1,535 @@
+//! Release 10.18 melee effects, using the player's native equipment callbacks.
+use crate::{
+    ENTITIES, PENALTY_KEY, TRANSACTIONS,
+    catalog::{Tier, Weapon},
+    weapon_profile, weapon_stats,
+};
+use moddedmc_api::{
+    InterfaceUnavailable, RegistrationError, Registry,
+    content::World,
+    effects::{self, EffectCategory, EffectModifier, EffectModifierOperation},
+    entities::{EntitiesExtension, Entity},
+    equipment,
+    interaction::{self, InteractionExtension, UseItem, UseResult},
+    mobs::{self, MobsExtension},
+    player_transactions::SlotEdit,
+    tags,
+};
+use std::{
+    cell::Cell,
+    collections::HashMap,
+    hash::{BuildHasher, Hasher, RandomState},
+};
+
+const LACERATION: &str = "magistuarmory:laceration";
+const RAISED: &str = "magistuarmory:lance_raised";
+
+pub fn start() -> Result<(), InterfaceUnavailable> {
+    equipment::require()?.require_successful_weapon_hit()?;
+    let entities = moddedmc_api::entities::require()?;
+    entities.require_extension(EntitiesExtension::Carriers)?;
+    entities.require_extension(EntitiesExtension::CombatEffects)?;
+    effects::require()?.require_custom_effects()?;
+    mobs::require()?.require_extension(MobsExtension::Taming)?;
+    tags::require()?;
+    let interaction = interaction::require()?;
+    interaction.require_extension(InteractionExtension::ImmediateItemUse)?;
+    interaction.require_extension(InteractionExtension::BlockUse)?;
+    Ok(())
+}
+
+pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    effects::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .register_custom_effect(
+            reg,
+            LACERATION,
+            EffectCategory::Harmful,
+            0x660000,
+            &[EffectModifier {
+                attribute: "minecraft:max_health",
+                id: LACERATION,
+                amount: -2.0,
+                operation: EffectModifierOperation::AddValue,
+            }],
+            |_, _, _| true,
+        )?;
+    interaction::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .on_use_item(reg, use_item)
+}
+
+type StackNbt = HashMap<String, fastnbt::Value>;
+
+fn stack_marker(stack: &StackNbt, key: &str) -> Option<i32> {
+    use fastnbt::Value;
+    match stack.get("components") {
+        None => Some(0),
+        Some(Value::Compound(components)) => match components.get("minecraft:custom_data") {
+            None => Some(0),
+            Some(Value::Compound(data)) => match data.get(key) {
+                None => Some(0),
+                Some(Value::Int(n)) => Some(*n),
+                _ => None,
+            },
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn set_raised(mut stack: StackNbt, raised: bool) -> Option<Vec<u8>> {
+    use fastnbt::Value;
+    let Value::Compound(components) = stack
+        .entry("components".into())
+        .or_insert_with(|| Value::Compound(HashMap::new()))
+    else {
+        return None;
+    };
+    components.remove("!minecraft:custom_data");
+    let Value::Compound(data) = components
+        .entry("minecraft:custom_data".into())
+        .or_insert_with(|| Value::Compound(HashMap::new()))
+    else {
+        return None;
+    };
+    data.insert(RAISED.into(), Value::Int(i32::from(raised)));
+    fastnbt::to_bytes(&stack).ok()
+}
+
+fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
+    if !weapon_profile(ctx.item).is_some_and(|(w, _)| w.id == "chivalrylance") {
+        return UseResult::Pass;
+    }
+    let Some(stack) = ctx
+        .stack
+        .read()
+        .and_then(|bytes| fastnbt::from_bytes::<StackNbt>(&bytes).ok())
+    else {
+        return UseResult::Pass;
+    };
+    let Some(raised) = stack_marker(&stack, RAISED) else {
+        return UseResult::Pass;
+    };
+    if set_raised(stack, raised == 0).is_some_and(|bytes| ctx.stack.write(&bytes)) {
+        UseResult::Success
+    } else {
+        UseResult::Pass
+    }
+}
+
+// The attack pipeline wears the original stack after the successful-hit hook.
+// Raise the selected lance on the next inventory tick, as the release does.
+pub fn sync_lance(world: World<'_>, player: Entity<'_>) {
+    let Some(slot) = player.player_selected_slot() else {
+        return;
+    };
+    let Some(item) = player.player_inventory_item(slot) else {
+        return;
+    };
+    if !weapon_profile(&item).is_some_and(|(w, _)| w.id == "chivalrylance")
+        || player.player_item_ready(&item, 0)
+    {
+        return;
+    }
+    let Some(before) = player.player_inventory_stack(slot) else {
+        return;
+    };
+    let Ok(stack) = fastnbt::from_bytes::<StackNbt>(&before) else {
+        return;
+    };
+    if stack_marker(&stack, RAISED) != Some(0) {
+        return;
+    }
+    if let (Some(after), Some(transactions)) = (set_raised(stack, true), TRANSACTIONS.get()) {
+        transactions.compare(
+            world,
+            player,
+            &[SlotEdit {
+                slot,
+                expected: &before,
+                replacement: &after,
+            }],
+            None,
+        );
+    }
+}
+
+fn special(weapon: Weapon, tier: Tier) -> bool {
+    weapon.armor_piercing > 0
+        || tier.id == "silver"
+        || weapon.flamebladed
+        || weapon.halberd
+        || weapon.id == "chivalrylance"
+}
+
+pub fn register_weapon(
+    reg: &mut Registry<'_>,
+    id: &str,
+    weapon: Weapon,
+    tier: Tier,
+) -> Result<(), RegistrationError> {
+    if special(weapon, tier) {
+        let equipment = equipment::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+        equipment.on_weapon_hit(reg, id, before_hit)?;
+        equipment.on_successful_weapon_hit(reg, id, after_hit)?;
+    }
+    Ok(())
+}
+
+#[derive(Clone, Copy)]
+struct Defenses {
+    armor: f32,
+    toughness: f32,
+    resistance: f32,
+}
+
+impl Defenses {
+    fn read(entity: Entity<'_>) -> Self {
+        let resistance = effects::require()
+            .ok()
+            .and_then(|e| e.effect_instance(entity, "minecraft:resistance"))
+            .map_or(1.0, |e| {
+                (1.0 - 0.2 * (f32::from(e.amplifier) + 1.0)).max(0.0)
+            });
+        Self {
+            armor: attribute(entity, "minecraft:armor").floor() as f32,
+            toughness: attribute(entity, "minecraft:armor_toughness") as f32,
+            resistance,
+        }
+    }
+
+    // The native callback exposes armor and resistance, but not the complete
+    // source-specific enchantment/absorption calculation.
+    fn remaining(self, damage: f32) -> f32 {
+        let armor = (self.armor - damage / (2.0 + self.toughness / 4.0))
+            .max(self.armor / 5.0)
+            .min(20.0);
+        damage * (1.0 - armor / 25.0) * self.resistance
+    }
+}
+
+fn attribute(entity: Entity<'_>, id: &str) -> f64 {
+    entity.attribute_value(id).unwrap_or(0.0).max(0.0)
+}
+
+fn extra_damage(
+    weapon: Weapon,
+    tier: Tier,
+    undead: bool,
+    defenses: Defenses,
+    damage: f32,
+    scale: f32,
+) -> f32 {
+    if tier.id == "silver" && undead {
+        defenses.remaining(weapon.silver_damage(tier)) * scale
+    } else if defenses.armor > 0.0 {
+        f32::from(weapon.armor_piercing) / 100.0 * (damage - defenses.remaining(damage)).max(0.0)
+    } else {
+        0.0
+    }
+}
+
+fn mass(entity: Entity<'_>) -> f64 {
+    let volume = entity.body().map_or(0.0, |b| {
+        (b.max[0] - b.min[0]) * (b.max[1] - b.min[1]) * (b.max[2] - b.min[2])
+    });
+    volume
+        + (attribute(entity, "minecraft:armor") + attribute(entity, "minecraft:armor_toughness"))
+            / 20.0
+}
+
+#[derive(Clone, Copy)]
+struct Mount {
+    id: i32,
+    motion: [f64; 3],
+    minimum: f64,
+}
+
+fn mass_and_mount(world: World<'_>, entity: Entity<'_>) -> (f64, Option<Mount>) {
+    let Some(entities) = ENTITIES.get() else {
+        return (mass(entity), None);
+    };
+    let mut total = mass(entity);
+    if let Ok(mobs) = mobs::require() {
+        for id in mobs.passengers(entity) {
+            total += entities.with_entity(world, id, mass).unwrap_or(0.0);
+        }
+    }
+    let mut vehicle = entity.vehicle();
+    let mut root = None;
+    let mut visited = vec![entity.id()];
+    while let Some(id) = vehicle {
+        if visited.contains(&id) || visited.len() >= 16 {
+            break;
+        }
+        visited.push(id);
+        let Some((weight, next, mount)) = entities.with_entity(world, id, |v| {
+            let mount = v.view().map(|view| Mount {
+                id,
+                motion: view.motion,
+                minimum: if v.type_id().trim_start_matches("minecraft:") == "horse" {
+                    attribute(v, "minecraft:movement_speed")
+                } else {
+                    0.233
+                },
+            });
+            (mass(v), v.vehicle(), mount)
+        }) else {
+            break;
+        };
+        total += weight;
+        root = mount;
+        vehicle = next;
+    }
+    (total, root)
+}
+
+fn direction(yaw: f32, pitch: f32) -> [f64; 3] {
+    let (y, p) = (f64::from(yaw).to_radians(), f64::from(pitch).to_radians());
+    [-y.sin() * p.cos(), -p.sin(), y.cos() * p.cos()]
+}
+
+fn charge_bonus(speed: f64, minimum: f64, mass: f64, base: f32) -> f32 {
+    if speed < minimum || speed <= 0.0 {
+        0.0
+    } else {
+        (3.0 * mass * speed).clamp(0.0, f64::from(base) * 0.7) as f32
+    }
+}
+
+fn roll_dismount(scale: f32, roll: u8) -> bool {
+    f32::from(roll) * scale >= 14.0
+}
+
+#[derive(Clone, Copy)]
+struct Pending {
+    attacker: i32,
+    target: i32,
+    weapon: &'static str,
+    tier: &'static str,
+    scale: f32,
+    laceration: f32,
+    impulse: Option<[f64; 3]>,
+}
+
+// The native pre/post hooks are synchronous on the same thread. Replace the
+// pending record on every relevant pre-hit, including rejected hits.
+thread_local! { static PENDING: Cell<Option<Pending>> = const { Cell::new(None) }; }
+
+fn before_hit(
+    world: World<'_>,
+    item: &str,
+    attacker: Entity<'_>,
+    target: Entity<'_>,
+    _: &str,
+    damage: f32,
+) -> f32 {
+    PENDING.set(None);
+    let Some((weapon, tier)) = weapon_profile(item) else {
+        return damage;
+    };
+    if damage <= 0.0
+        || !target
+            .view()
+            .is_some_and(|v| v.kind & moddedmc_api::abi::ENTITY_LIVING != 0)
+    {
+        return damage;
+    }
+    let held = attacker
+        .player_selected_slot()
+        .and_then(|slot| attacker.player_inventory_stack(slot))
+        .and_then(|bytes| fastnbt::from_bytes::<StackNbt>(&bytes).ok());
+    let level = held
+        .as_ref()
+        .and_then(|s| stack_marker(s, PENALTY_KEY))
+        .unwrap_or(0)
+        .clamp(0, i32::from(weapon.two_handed)) as u8;
+    let base = weapon_stats(weapon, tier, level).0;
+    let defenses = Defenses::read(target);
+    let undead = tags::require()
+        .is_ok_and(|t| t.contains("entity_type", "minecraft:undead", target.type_id()));
+    let mut bonus = 0.0;
+    let mut impulse = None;
+    // A stock client's direct mounted strike stands in for the release's
+    // client collision packet. An immediate strike is the dismount attempt.
+    if weapon.id == "chivalrylance" {
+        if held.as_ref().and_then(|s| stack_marker(s, RAISED)) != Some(0)
+            || !attacker.player_item_ready(item, 0)
+        {
+            return 0.0;
+        }
+        let Some(view) = attacker.view() else {
+            return 0.0;
+        };
+        let (weight, mount) = mass_and_mount(world, attacker);
+        if let Some(mount) = mount {
+            let dir = direction(view.yaw, view.pitch);
+            let speed = dir.iter().zip(mount.motion).map(|(d, v)| d * v).sum();
+            bonus = charge_bonus(speed, mount.minimum, weight, weapon.damage(tier));
+            if bonus > 0.0 {
+                let target_mass = mass_and_mount(world, target).0;
+                let strength = (speed * weight / target_mass.max(f64::EPSILON)).min(1.0);
+                impulse = Some(dir.map(|d| d * strength));
+            }
+        }
+        if impulse.is_none() {
+            return 0.0;
+        }
+    }
+    let damage = damage + bonus;
+    let scale = damage / base.max(f32::EPSILON);
+    PENDING.set(Some(Pending {
+        attacker: attacker.id(),
+        target: target.id(),
+        weapon: weapon.id,
+        tier: tier.id,
+        scale,
+        laceration: defenses.remaining(damage * scale),
+        impulse,
+    }));
+    damage + extra_damage(weapon, tier, undead, defenses, damage, scale)
+}
+
+fn laceration(damage: f32, existing: Option<(i32, u8)>) -> (i32, u8) {
+    let (duration, amplifier) = ((damage * 50.0) as i32, (damage as u8).min(2));
+    existing.map_or((duration, amplifier), |(d, a)| {
+        (d.max(duration), a.max(amplifier))
+    })
+}
+
+fn after_hit(world: World<'_>, item: &str, attacker: Entity<'_>, target: Entity<'_>, dealt: f32) {
+    let Some(pending) = PENDING.take() else {
+        return;
+    };
+    let Some((weapon, tier)) = weapon_profile(item) else {
+        return;
+    };
+    if pending.attacker != attacker.id()
+        || pending.target != target.id()
+        || pending.weapon != weapon.id
+        || pending.tier != tier.id
+        || dealt <= 0.0
+    {
+        return;
+    }
+    if weapon.halberd && target.vehicle().is_some() {
+        let roll = (RandomState::new().build_hasher().finish() % 20) as u8;
+        if roll_dismount(pending.scale, roll) {
+            target.stop_riding();
+        }
+    }
+    if weapon.flamebladed && target.type_id().trim_start_matches("minecraft:") != "creeper" {
+        let existing = effects::require()
+            .ok()
+            .and_then(|e| e.effect_instance(target, LACERATION))
+            .map(|e| (e.duration, e.amplifier));
+        let (duration, amplifier) = laceration(pending.laceration, existing);
+        if duration > 0 {
+            if existing.is_some() {
+                target.remove_effect(LACERATION);
+            }
+            target.add_effect(LACERATION, duration, amplifier, true, true);
+        }
+    }
+    if let Some(impulse) = pending.impulse {
+        let speed = attribute(attacker, "minecraft:attack_speed");
+        if speed > 0.0 {
+            let ticks = (20.0 / speed).clamp(1.0, 1200.0) as u32;
+            for slot in 0..36 {
+                if let Some(id) = attacker.player_inventory_item(slot) {
+                    attacker.player_item_ready(&id, ticks);
+                }
+            }
+        }
+        let push = |entity: Entity<'_>| {
+            if let Some(view) = entity.view() {
+                entity.change(&moddedmc_api::abi::EntityChange {
+                    mask: moddedmc_api::abi::SET_MOTION,
+                    motion: std::array::from_fn(|i| view.motion[i] + impulse[i]),
+                    ..Default::default()
+                });
+            }
+        };
+        if let Some(mount) = mass_and_mount(world, target).1 {
+            if let Some(entities) = ENTITIES.get() {
+                entities.with_entity(world, mount.id, push);
+            }
+            target.stop_riding();
+        } else {
+            push(target);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn armor_piercing_and_silver_precedence() {
+        let (weapon, tier) = weapon_profile("magistuarmory:silver_stylet").unwrap();
+        let defenses = Defenses {
+            armor: 20.0,
+            toughness: 0.0,
+            resistance: 1.0,
+        };
+        assert!((defenses.remaining(10.0) - 4.0).abs() < 0.001);
+        assert!(
+            (extra_damage(weapon, tier, false, defenses, 10.0, 1.0)
+                - f32::from(weapon.armor_piercing) * 0.06)
+                .abs()
+                < 0.001
+        );
+        assert_eq!(
+            extra_damage(weapon, tier, true, defenses, 10.0, 0.5),
+            defenses.remaining(weapon.silver_damage(tier)) * 0.5
+        );
+        let no_armor = Defenses {
+            armor: 0.0,
+            ..defenses
+        };
+        assert_eq!(extra_damage(weapon, tier, false, no_armor, 10.0, 1.0), 0.0);
+    }
+    #[test]
+    fn charge_threshold_cap_and_direction() {
+        assert_eq!(charge_bonus(0.232, 0.233, 3.0, 10.0), 0.0);
+        assert!((charge_bonus(0.233, 0.233, 3.0, 10.0) - 2.097).abs() < 0.001);
+        assert_eq!(charge_bonus(1.0, 0.233, 10.0, 10.0), 7.0);
+        assert_eq!(charge_bonus(-1.0, 0.233, 10.0, 10.0), 0.0);
+        assert_eq!(direction(0.0, 0.0), [0.0, 0.0, 1.0]);
+    }
+    #[test]
+    fn halberd_roll_and_laceration_refresh() {
+        assert!(!roll_dismount(1.0, 13));
+        assert!(roll_dismount(1.0, 14));
+        assert!(!roll_dismount(0.5, 19));
+        assert_eq!(laceration(1.5, None), (75, 1));
+        assert_eq!(laceration(4.0, Some((300, 1))), (300, 2));
+        assert_eq!(laceration(0.5, Some((10, 2))), (25, 2));
+    }
+
+    #[test]
+    fn lance_raised_marker_preserves_penalty_and_other_data() {
+        use fastnbt::Value;
+        let stack = HashMap::from([(
+            "components".into(),
+            Value::Compound(HashMap::from([(
+                "minecraft:custom_data".into(),
+                Value::Compound(HashMap::from([
+                    (PENALTY_KEY.into(), Value::Int(2)),
+                    ("other".into(), Value::String("keep".into())),
+                ])),
+            )])),
+        )]);
+        assert_eq!(stack_marker(&stack, RAISED), Some(0));
+        let raised: StackNbt =
+            fastnbt::from_bytes(&set_raised(stack.clone(), true).unwrap()).unwrap();
+        assert_eq!(stack_marker(&raised, RAISED), Some(1));
+        assert_eq!(stack_marker(&raised, PENALTY_KEY), Some(2));
+        let lowered: StackNbt = fastnbt::from_bytes(&set_raised(raised, false).unwrap()).unwrap();
+        assert_eq!(
+            lowered,
+            fastnbt::from_bytes::<StackNbt>(&set_raised(stack, false).unwrap()).unwrap()
+        );
+    }
+}
