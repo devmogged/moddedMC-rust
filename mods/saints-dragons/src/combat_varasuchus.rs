@@ -208,7 +208,7 @@ struct State {
     next: u64,
     ready: [u64; 7],
     last_hurt: Option<i32>,
-    linger: Option<u64>,
+    linger: u16,
     left_claw: bool,
     left_tail: bool,
     committed: bool,
@@ -1230,25 +1230,6 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             state(mob, |s| s.committed = false);
         }
     }
-    // Phase two remains active for 30 seconds after the target leaves.
-    if Saved::load(mob).phase_two && snapshot(mob).active.is_none() {
-        if ai
-            .target(mob)
-            .and_then(|id| target_at(world, mob, id))
-            .is_some_and(|(p, _, _)| dist(view.position, p) <= 32.0)
-        {
-            state(mob, |s| s.linger = None);
-        } else {
-            let now = tick_count();
-            let mut due = false;
-            state(mob, |s| due = now >= *s.linger.get_or_insert(now + 600));
-            let in_water = wet(world, mob, view.position);
-            if due && (in_water || view.on_ground) {
-                start(world, mob, Attack::Shift, false, in_water);
-                state(mob, |s| s.linger = None);
-            }
-        }
-    }
     false
 }
 
@@ -1494,7 +1475,58 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 
 /// DragonCombatHandler.tick runs outside the movement brain. Select targets and
 /// the controlling passenger when the active section fires, even if pursuit stopped.
+fn linger_tick(remaining: &mut u16, phase_two: bool, mounted: bool, shifting: bool, nearby: bool) -> bool {
+    if mounted || !phase_two {
+        *remaining = 0;
+        return false;
+    }
+    if shifting {
+        return false;
+    }
+    if nearby {
+        *remaining = 0;
+        return false;
+    }
+    if *remaining == 0 {
+        *remaining = 600;
+        return false;
+    }
+    *remaining -= 1;
+    *remaining == 0
+}
+
+fn tick_phase_linger(world: World<'_>, mob: Entity<'_>) {
+    let (Some(ai), Some(mobs), Some(entities), Some(view)) =
+        (MOB_AI.get(), MOBS.get(), ENTITIES.get(), mob.view())
+    else {
+        return;
+    };
+    let phase_two = Saved::load(mob).phase_two;
+    let mounted = !mobs.passengers(mob).is_empty();
+    let in_water = wet(world, mob, view.position);
+    let range = mob.attribute_value("minecraft:follow_range").filter(|r| *r > 0.0).unwrap_or(16.0);
+    let nearby = ai.target(mob).is_some_and(|id| {
+        entities.with_entity(world, id, |target| {
+            target.view().is_some_and(|v| {
+                let multiplier = if in_water && wet(world, target, v.position) { 2.0 } else { 1.0 };
+                dist(view.position, v.position) <= range * multiplier
+            })
+        }).unwrap_or(false)
+    });
+    let now = tick_count();
+    let mut due = false;
+    state(mob, |s| {
+        due = linger_tick(&mut s.linger, phase_two, mounted, s.active.is_some_and(|r| r.attack == Attack::Shift && now < r.end), nearby)
+            && s.active.is_none()
+            && now >= s.ready[Attack::Shift as usize];
+    });
+    if due && (in_water || view.on_ground) {
+        start(world, mob, Attack::Shift, false, in_water);
+    }
+}
+
 pub fn ability_tick(world: World<'_>, mob: Entity<'_>) {
+    tick_phase_linger(world, mob);
     let s = snapshot(mob);
     let Some(r) = s.active else { return };
     let now = tick_count();
@@ -1816,6 +1848,24 @@ fn ridden_targets(
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn phase_linger_counts_ticks_and_resets_for_riders_and_targets() {
+        let mut remaining = 0;
+        assert!(!super::linger_tick(&mut remaining, true, false, false, false));
+        assert_eq!(remaining, 600);
+        assert!(!super::linger_tick(&mut remaining, true, false, true, false));
+        assert_eq!(remaining, 600);
+        for _ in 0..599 {
+            assert!(!super::linger_tick(&mut remaining, true, false, false, false));
+        }
+        assert!(super::linger_tick(&mut remaining, true, false, false, false));
+        remaining = 42;
+        assert!(!super::linger_tick(&mut remaining, true, true, false, false));
+        assert_eq!(remaining, 0);
+        remaining = 42;
+        assert!(!super::linger_tick(&mut remaining, true, false, false, true));
+        assert_eq!(remaining, 0);
+    }
     use super::*;
     #[test]
     fn ambient_timer_pauses_during_control_locks_but_only_mutes_ordinary_attacks() {
