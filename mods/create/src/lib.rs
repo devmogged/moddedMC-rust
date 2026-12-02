@@ -142,6 +142,7 @@ mod speed_controller;
 mod steam_engine;
 mod steam_whistle;
 mod sticker;
+mod threshold_observables;
 mod threshold_switch;
 mod train_trapdoor;
 mod trains;
@@ -334,6 +335,7 @@ impl Mod for Create {
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let content = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
         display_link::publish(registry)?;
+        threshold_observables::publish(registry)?;
         value_settings::publish(registry)?;
         addon_kinetics::publish(registry)?;
         addon_mounted_energy::publish(registry)?;
