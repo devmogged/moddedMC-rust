@@ -958,7 +958,7 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
         return UseResult::Pass;
     }
     if crate::eggs::is_juvenile(mob) {
-        return if matches!(kind, "saintsdragons:ignivorus" | "saintsdragons:atroxiia") && owner {
+        return if juvenile_mount_consumes(kind, owner) {
             UseResult::Consume
         } else {
             UseResult::Pass
@@ -1061,6 +1061,20 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
         crate::senses::clear_combat_memory(mob.id());
     }
     UseResult::Success
+}
+
+fn juvenile_mount_consumes(kind: &str, owner: bool) -> bool {
+    owner
+        && matches!(
+            kind,
+            "saintsdragons:ignivorus" | "saintsdragons:atroxiia" | "saintsdragons:stegonaut"
+        )
+}
+
+#[test]
+fn stegonaut_juvenile_mount_click_is_handled_only_for_owner() {
+    assert!(juvenile_mount_consumes("saintsdragons:stegonaut", true));
+    assert!(!juvenile_mount_consumes("saintsdragons:stegonaut", false));
 }
 
 /// DragonSaddleInteractionHelper.handle: attach equipment on an owned adult.

@@ -4,6 +4,7 @@ pub mod config;
 mod crocodile;
 mod crow;
 mod desert;
+mod dropbear;
 mod eggs;
 mod equipment;
 mod feeder;
@@ -46,6 +47,7 @@ mod straddleboard;
 mod straddler;
 mod straddlite;
 mod stradpole;
+mod tasmanian_devil;
 mod warped_mosco;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
@@ -334,6 +336,12 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if tasmanian_devil::owns(key) {
+        return tasmanian_devil::goal(phase, key, world, mob);
+    }
+    if dropbear::owns(key) {
+        return dropbear::goal(phase, key, world, mob);
+    }
     if straddler::owns(key) {
         return straddler::goal(phase, key, world, mob);
     }
@@ -569,11 +577,17 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if !config::spawn_allowed(check.kind) {
         return false;
     }
+    if check.kind == dropbear::KIND {
+        return dropbear::spawn_rule(world, check);
+    }
     if check.kind == spectre::KIND {
         return true;
     }
     if check.kind == platypus::KIND {
         return platypus::spawn_rule(world, check);
+    }
+    if check.kind == tasmanian_devil::KIND {
+        return tasmanian_devil::spawn_rule(world, check);
     }
     if check.kind == stradpole::KIND {
         return stradpole::spawn_rule(world, check);
@@ -630,6 +644,7 @@ struct AlexsMobs;
 fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
     let kind = mobs::require().ok().and_then(|m| m.kind(mob));
     match kind {
+        Some(dropbear::KIND) => dropbear::hurt_allowed(damage),
         Some(stradpole::KIND) => stradpole::hurt_allowed(damage),
         Some(straddler::KIND) => straddler::hurt_allowed(world, mob, damage),
         Some(warped_mosco::KIND) => warped_mosco::hurt_allowed(damage),
@@ -726,9 +741,11 @@ impl Mod for AlexsMobs {
         straddler::require()?;
         stradpole::require()?;
         platypus::require()?;
+        tasmanian_devil::require()?;
         straddlite::require()?;
         mungus::require()?;
         soul_vulture::require()?;
+        dropbear::require()?;
         Ok(())
     }
 
@@ -808,9 +825,11 @@ impl Mod for AlexsMobs {
         straddler::register(reg)?;
         stradpole::register(reg)?;
         platypus::register(reg)?;
+        tasmanian_devil::register(reg)?;
         straddlite::register(reg)?;
         mungus::register(reg)?;
         soul_vulture::register(reg)?;
+        dropbear::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
         pack6_food::register(reg)?;
@@ -1019,6 +1038,12 @@ mod tests {
             warped_mosco::MELEE,
             warped_mosco::WANDER,
             straddler::SHOOT,
+            tasmanian_devil::MELEE,
+            tasmanian_devil::TEMPT,
+            tasmanian_devil::ITEMS,
+            dropbear::MELEE,
+            dropbear::WANDER,
+            dropbear::TARGET,
             mantis_shrimp::SIT,
             mantis_shrimp::FOLLOW,
             mantis_shrimp::MELEE,

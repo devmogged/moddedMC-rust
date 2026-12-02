@@ -24,6 +24,65 @@ const NULLJAW_TAME_DENOMINATOR: u64 = 5;
 // Transient eating animation and feeding cooldowns for species without saved counters.
 static FED: Mutex<Option<HashMap<i32, (u64, u64)>>> = Mutex::new(None);
 
+const RAEVYX_FEEDING: &str = "saintsdragons:raevyx_feeding";
+
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+struct RaevyxFeeding {
+    remaining: i32,
+}
+
+impl RaevyxFeeding {
+    fn load(mob: moddedmc_api::entities::Entity<'_>) -> Self {
+        mob.data(RAEVYX_FEEDING)
+            .and_then(|bytes| fastnbt::from_bytes(&bytes).ok())
+            .unwrap_or_default()
+    }
+
+    fn save(&self, mob: moddedmc_api::entities::Entity<'_>) {
+        if let Ok(bytes) = fastnbt::to_bytes(self) {
+            mob.set_data(RAEVYX_FEEDING, &bytes);
+        }
+    }
+
+    fn start(&mut self, ticks: u64) -> bool {
+        if self.remaining > 0 {
+            return false;
+        }
+        self.remaining = ticks.min(i32::MAX as u64) as i32;
+        true
+    }
+
+    fn tick(&mut self) -> bool {
+        if self.remaining <= 0 {
+            return false;
+        }
+        self.remaining -= 1;
+        true
+    }
+}
+
+pub(crate) fn tick_raevyx_feeding(mob: moddedmc_api::entities::Entity<'_>) {
+    let mut feeding = RaevyxFeeding::load(mob);
+    if feeding.tick() {
+        feeding.save(mob);
+    }
+}
+
+#[test]
+fn raevyx_feeding_counts_entity_ticks_even_after_reload() {
+    let mut feeding = RaevyxFeeding::default();
+    assert!(feeding.start(61));
+    for _ in 0..60 {
+        assert!(feeding.tick());
+    }
+    let mut restored: RaevyxFeeding =
+        fastnbt::from_bytes(&fastnbt::to_bytes(&feeding).unwrap()).unwrap();
+    assert!(!restored.start(0));
+    assert!(restored.tick());
+    assert!(restored.start(22));
+    assert!(!restored.start(0));
+}
+
 fn display(species: &str) -> String {
     let mut name = species.to_owned();
     if let Some(first) = name.get_mut(..1) {
@@ -71,6 +130,20 @@ fn wild_chance(kind: &str, item: &str) -> Option<(f64, u64)> {
 /// A zero duration only checks whether the dragon can feed.
 pub(crate) fn start_eating(mob: moddedmc_api::entities::Entity<'_>, cooldown: u64) -> bool {
     let mut fed = FED.lock().unwrap_or_else(PoisonError::into_inner);
+    if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:raevyx") {
+        let mut feeding = RaevyxFeeding::load(mob);
+        if !feeding.start(cooldown) {
+            return false;
+        }
+        if cooldown > 0 {
+            feeding.save(mob);
+            let now = tick_count();
+            let all = fed.get_or_insert_default();
+            all.retain(|_, (_, until)| *until > now);
+            all.insert(mob.id(), (now, now + cooldown));
+        }
+        return true;
+    }
     if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:volitans") {
         return crate::combat_volitans::start_eating(mob, cooldown);
     }
@@ -174,7 +247,7 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         mobs.message(player, &format!("{name} will stay small forever"), true);
         return Some(UseResult::Success);
     }
-    let food = (!nulljaw && item == taming::HEARTY_MEAL)
+    let food = (!nulljaw && species != "stegonaut" && item == taming::HEARTY_MEAL)
         || TAGS
             .get()?
             .contains("item", &format!("saintsdragons:foods/{species}"), item);
@@ -257,11 +330,22 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         }
         Some(false) => format!("{name} grows a bit stronger!"),
     };
-    if (!nulljaw && species != "atroxiia") || growth.is_some() {
+    if growth_particles(species, growth) {
         taming::feed_particles(click.world, mob, true);
     }
     mobs.message(player, &message, true);
     Some(UseResult::Success)
+}
+
+fn growth_particles(species: &str, growth: Option<bool>) -> bool {
+    growth.is_some() || !matches!(species, "nulljaw" | "atroxiia" | "stegonaut")
+}
+
+#[test]
+fn stegonaut_stunted_baby_feeds_without_growth_particles() {
+    assert!(!growth_particles("stegonaut", None));
+    assert!(growth_particles("stegonaut", Some(false)));
+    assert!(growth_particles("stegonaut", Some(true)));
 }
 
 pub fn forget(id: i32) {

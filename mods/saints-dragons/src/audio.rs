@@ -30,7 +30,7 @@ fn vocal(kind: &str, death: bool) -> Option<(&'static str, f32, f32)> {
         "saintsdragons:stegonaut" => (
             "saintsdragons:stegonaut_hurt",
             "saintsdragons:stegonaut_die",
-            1.0,
+            1.2,
             1.2,
             1.0,
         ),
@@ -160,8 +160,20 @@ pub fn hurt(world: World<'_>, dragon: Entity<'_>, kind: &str) {
 }
 
 pub fn eat(world: World<'_>, dragon: Entity<'_>, food: &str) {
+    let name = MOBS
+        .get()
+        .and_then(|mobs| mobs.kind(dragon))
+        .and_then(|kind| kind.strip_prefix("saintsdragons:"));
+    if name == Some("stegonaut") {
+        // The released interaction handler triggers the eat clip and moving sound,
+        // without spawning the food-drop hunting particles.
+        crate::visuals::stegonaut_eat(world, dragon);
+    }
     // DragonHuntAndEatBehaviour.spawnEatingParticles: use the actual food's texture.
-    if let (Some(effects), Some(view), Some(body)) = (EFFECTS.get(), dragon.view(), dragon.body()) {
+    if name != Some("stegonaut")
+        && let (Some(effects), Some(view), Some(body)) =
+            (EFFECTS.get(), dragon.view(), dragon.body())
+    {
         let [x, _, z] = view.position;
         let [min_x, min_y, min_z] = body.min;
         let [max_x, max_y, max_z] = body.max;
@@ -179,10 +191,6 @@ pub fn eat(world: World<'_>, dragon: Entity<'_>, food: &str) {
             None,
         );
     }
-    let name = MOBS
-        .get()
-        .and_then(|mobs| mobs.kind(dragon))
-        .and_then(|kind| kind.strip_prefix("saintsdragons:"));
     if cfg!(feature = "original-assets")
         && let Some(name) = name
         && ambient_profile(name).is_some()
@@ -352,6 +360,9 @@ fn moving_duration(sound: &str) -> Option<u32> {
         ("stegonaut", "flex") => 140,
         ("stegonaut", "bite") => 59,
         ("stegonaut", "chin_slam") => 51,
+        ("stegonaut", "ground_eating") => 37,
+        ("stegonaut", "ground_eating_cancel") => 22,
+        ("stegonaut", "ground_eating_shoot") => 75,
         ("varasuchus", "grumble1") => 161,
         ("varasuchus", "grumble2") => 136,
         ("varasuchus", "grumble3") => 135,
@@ -467,6 +478,9 @@ pub(crate) fn atroxiia_flex(world: World<'_>, mob: Entity<'_>) {
 }
 
 pub(crate) fn stegonaut_flex(world: World<'_>, mob: Entity<'_>) {
+    if crate::eggs::is_juvenile(mob) {
+        return;
+    }
     if cfg!(feature = "original-assets") {
         let (volume, pitch) = atroxiia_flex_voice(random_float());
         moving(world, mob, "saintsdragons:stegonaut_flex", volume, pitch);
@@ -874,7 +888,19 @@ mod tests {
     #[test]
     fn stegonaut_vocal_profile_matches_release() {
         let (_, volume, _) = vocal("saintsdragons:stegonaut", false).unwrap();
-        assert!((volume - 1.0).abs() < 1e-6);
+        // HurtAbility supplies the actual playback volume, not the unused vocal entry.
+        assert!((volume - 1.2).abs() < 1e-6);
+        assert_eq!(moving_duration("saintsdragons:stegonaut_hurt"), Some(30));
+        assert_eq!(vocal("saintsdragons:stegonaut", true).unwrap().1, 1.2);
+        assert_eq!(moving_duration("saintsdragons:stegonaut_die"), None);
+        let profile = ambient_profile("stegonaut").unwrap();
+        assert_eq!(profile.voices, [(0.6, 1.1, 0.2); 3]);
+        for (i, ticks) in [54, 83, 60].into_iter().enumerate() {
+            assert_eq!(
+                moving_duration(&format!("saintsdragons:stegonaut_grumble{}", i + 1)),
+                Some(ticks)
+            );
+        }
         assert_eq!(moving_duration("saintsdragons:stegonaut_flex"), Some(140));
         assert_eq!(moving_duration("saintsdragons:stegonaut_bite"), Some(59));
         assert_eq!(

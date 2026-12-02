@@ -712,6 +712,11 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                     1,
                     goal_control::MOVE | goal_control::LOOK,
                 ),
+                (
+                    crate::cindervane_wild::DRINK,
+                    2,
+                    goal_control::MOVE | goal_control::LOOK,
+                ),
             ] {
                 ai.add_goal(
                     registry,
@@ -1014,6 +1019,9 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if crate::hunger::DRAGONS.contains(&name) {
         crate::dragon_config::apply(mob, name, &species.attributes());
+        if name == "raevyx" {
+            crate::baby::tick_raevyx_feeding(mob);
+        }
         if crate::breed::breeds(name) {
             crate::breed::tick_age(mob);
         }
@@ -1029,6 +1037,25 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         taming::regrow(mob);
     }
     if crate::eggs::grow(mob, name) {
+        if name == "stegonaut" {
+            crate::roost::owner_tick(world, mob, name);
+            let sit = crate::combat_stegonaut::sit_tick(mob);
+            let rest = crate::roost::sleep_clip(mob.id()).or(sit);
+            let wet = crate::combat_stegonaut::wet(world, mob);
+            let dancing = !wet && rest.is_none() && crate::dance::tick(world, mob, name);
+            let movement = crate::combat_stegonaut::ground_clip(
+                mob,
+                view.motion[0].hypot(view.motion[2]) > 0.035,
+            );
+            visuals::tick_species(
+                world,
+                mob,
+                "baby_stegonaut",
+                view,
+                stegonaut_baby_clip(wet, rest, dancing, movement),
+            );
+            return false;
+        }
         let dancing = crate::dance::tick(world, mob, name);
         let moving = view.motion[0].hypot(view.motion[2]) > 0.035;
         visuals::tick_species(
@@ -1061,6 +1088,8 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         .flatten();
     let wet = if name == "varasuchus" {
         crate::combat_varasuchus::wet(world, mob, view.position)
+    } else if name == "stegonaut" {
+        crate::combat_stegonaut::wet(world, mob)
     } else {
         species.swim.is_some()
             && matches!(
@@ -1076,7 +1105,9 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         swarm::hover(world, mob, view);
     }
     let clip = if cfg!(feature = "original-assets") {
-        crate::roost::sleep_clip(mob.id())
+        (!(name == "stegonaut" && wet))
+            .then(|| crate::roost::sleep_clip(mob.id()))
+            .flatten()
             .map(|clip| crate::roost::water_sleep_clip(clip, name == "volitans" && wet))
             .or_else(|| crate::senses::assessment_clip(mob, name))
     } else {
@@ -1087,7 +1118,15 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             return crate::combat_nulljaw::clip(mob);
         }
         if name == "stegonaut" {
-            return crate::combat_stegonaut::clip(mob).or(stegonaut_sit);
+            return crate::combat_stegonaut::clip(mob)
+                .or(wet.then_some("swim"))
+                .or(stegonaut_sit)
+                .or_else(|| {
+                    Some(crate::combat_stegonaut::ground_clip(
+                        mob,
+                        view.motion[0].hypot(view.motion[2]) > 0.035,
+                    ))
+                });
         }
         if name == "varasuchus" {
             crate::combat_varasuchus::clip(mob).or_else(|| crate::baby::eating_clip(mob.id()))
@@ -1104,6 +1143,7 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         crate::baby::eating_clip(mob.id())
             .or_else(|| crate::stun::raevyx_stunned(mob).then_some("stunned"))
             .or(combat)
+            .or_else(|| crate::cindervane_wild::drinking(mob.id()).then_some("drinking"))
             .or(clip)
     } else {
         clip
@@ -1174,9 +1214,34 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     false
 }
 
+fn stegonaut_baby_clip(
+    wet: bool,
+    rest: Option<&'static str>,
+    dancing: bool,
+    movement: &'static str,
+) -> &'static str {
+    if wet {
+        "swim"
+    } else if let Some(rest) = rest {
+        rest
+    } else if dancing {
+        "dance"
+    } else {
+        movement
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stegonaut_baby_movement_prioritizes_water_rest_and_dance() {
+        assert_eq!(stegonaut_baby_clip(true, Some("sit"), true, "walk"), "swim");
+        assert_eq!(stegonaut_baby_clip(false, Some("sit"), true, "walk"), "sit");
+        assert_eq!(stegonaut_baby_clip(false, None, true, "walk"), "dance");
+        assert_eq!(stegonaut_baby_clip(false, None, false, "run"), "run");
+    }
 
     #[test]
     fn nulljaw_idle_look_yields_to_flight_and_has_no_ground_wander() {
