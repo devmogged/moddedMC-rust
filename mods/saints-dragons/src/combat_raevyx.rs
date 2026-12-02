@@ -3275,6 +3275,10 @@ pub(crate) fn interrupt_for_stun(world: World<'_>, mob: Entity<'_>) {
     state.save(mob);
 }
 
+pub(crate) fn flying_for_sit(mob: Entity<'_>) -> bool {
+    flight::active(mob.id()) || State::load(mob).saved_flying
+}
+
 pub(crate) fn clear_aerial_for_sit(mob: Entity<'_>) {
     air::cancel_for_stun(mob);
     flight::forget(mob.id());
