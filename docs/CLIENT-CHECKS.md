@@ -33,7 +33,7 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 ## Quark vertical planks (issue #270; pending manual execution)
 
-- Craft three vertical planks from a column of three ordinary planks and revert one vertical plank to its ordinary counterpart. Repeat for all eleven vanilla wood types from Quark 4.1-489. Compare inventory and placed textures against the release, mine with an axe, and verify full-block collision and persistence after reconnect/restart. Check crimson and warped fire behavior separately; exact fire and fuel parity remains pending (#279). The ancient, azalea and blossom variants depend on unported woodsets.
+- Craft three vertical planks from a column of three ordinary planks and revert one vertical plank to its ordinary counterpart. Repeat for all eleven vanilla wood types from Quark 4.1-489. Compare inventory and placed textures against the release, mine with an axe, and verify full-block collision and persistence after reconnect/restart. Check crimson and warped fire behavior separately; automated checks confirm nine 300-tick fuels, both Nether fuel exclusions, lava ignition controls and persistence. The ancient, azalea and blossom variants depend on unported woodsets.
 
 ## Quark utility recipes (issue #270; pending manual execution)
 
@@ -678,9 +678,13 @@ All checks below are **pending owner real-client verification**. Native runtime 
 - Apply Copper Casing to a straight run, elbow and junction of Fluid Pipes. Expect a recessed port on each connected face and a flat copper panel on the other faces. Rotate the assembly across a horizontal bearing, restart while it moves, and land it. Expect the same panels to follow each connection. [Pipe scenario](../tests/scenarios/create-mounted-pipes.txt)
 - Trigger an ordinary sculk sensor, let it cool, and compare its tendrils and waterlogging with the official 26.3 server. Toggle a daylight detector between both modes and expect its model, signal and inversion to match.
 
-## Create Encased Fluid Pipe drains
+## Create Encased Fluid Pipe drains (`c4aa0126b`)
 
 - Attach a Fluid Tank to an open face of an Encased Fluid Pipe. Expect the drain and its connector to appear at the tank. Glue both blocks onto a bearing and restart while it turns. Expect one fitting on the same face. Stop at a quarter turn and check the fitting on the new face, then break the tank and expect the fitting to disappear. [Scenario](../tests/scenarios/create-encased-pipe-drain.txt)
+
+## Create Mechanical Pump drains
+
+- Put a Fluid Tank against each end of a Mechanical Pump in turn. Expect a drain and its connector at the tank. Move the tank to a side perpendicular to the pump axis and expect no fitting there. Glue the pump and a tank to a horizontal bearing, start it, then restart the server. Expect one fitting to follow the pump beside the tank. Stop the bearing at a quarter turn, then break the tank. Expect the fitting to appear on the rotated end after landing and disappear when the tank breaks. [Scenario](../tests/scenarios/create-mechanical-pump-drains.txt)
 
 ## Create straight fluid pipe fittings (`b7bdb47c`)
 
@@ -1030,6 +1034,8 @@ value-box appearance and feedback sounds remain client checks.
 - Place the enchanter facing each horizontal direction. Apply an ordinary XP block and a cake slice, expect 27 mB ordinary and 250 mB special in separate tanks, and restart. Compare cage shape, blaze hat, facing, fuel effects and tank goggles with the Fabric release. Headless fuel quantities, source heat states, partial fill/full refusal and creative cake cycling are verified; renderer, sound and enchanting behavior remain pending.
 
 - Connect a pump to the bottom of the enchanter, fill the ordinary tank and reverse the pump to empty both tanks. The special tank cannot accept piped XP but can be extracted as ordinary XP; water and top-face connection must not fill an ordinary machine. Fresh/restart scenario verifies the 4350 mB total and heat transitions. Check bottom pipe fitting, fluid appearance and goggles in the stock client. Headless creative cycling and reload verify the live two-creative-handler behavior and finite normal tank after seething reload; compare tank goggles and piping visuals in the client.
+
+- With ordinary XP and the Blaze Enchanter facing west, select level 30 using the settings plate, insert an unenchanted diamond pickaxe and retrieve the result into an empty hand. Use a pickaxe as the non-consuming ghost sample, insert a blank enchanting template from a stack of two, and inspect the filled template's stored enchantments and glint. Headless seeded scenario verifies the Efficiency IV result, exact 321 mB debit, paused operation across restart, retrieval, ghost sample, template persistence and held-item drop. Check actual interaction hit area, dialog, item rendering, animation, sounds and tooltip; the original Create scroll UI and special enchanting remain pending.
 
 ## Generic food, block-item defaults and stuck movement (#266)
 

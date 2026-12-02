@@ -1,0 +1,118 @@
+# Vanilla 1.20.1 server 84194a2f286ef7c14ed7ce0090dba59902951553; values queried from the executable registry.
+# E: id, min, max, weight, anvil cost, min:max at each level through max+1, incompatible IDs.
+# I: id, enchantability, isEnchantable for a single blank stack, supported IDs.
+E	protection	1	4	10	1	1:12,12:23,23:34,34:45,45:56	protection,fire_protection,blast_protection,projectile_protection
+E	fire_protection	1	4	5	2	10:18,18:26,26:34,34:42,42:50	protection,fire_protection,blast_protection,projectile_protection
+E	feather_falling	1	4	5	2	5:11,11:17,17:23,23:29,29:35	feather_falling
+E	blast_protection	1	4	2	4	5:13,13:21,21:29,29:37,37:45	protection,fire_protection,blast_protection,projectile_protection
+E	projectile_protection	1	4	5	2	3:9,9:15,15:21,21:27,27:33	protection,fire_protection,blast_protection,projectile_protection
+E	respiration	1	3	2	4	10:40,20:50,30:60,40:70	respiration
+E	aqua_affinity	1	1	2	4	1:41,1:41	aqua_affinity
+E	thorns	1	3	1	8	10:61,30:71,50:81,70:91	thorns
+E	depth_strider	1	3	2	4	10:25,20:35,30:45,40:55	depth_strider,frost_walker
+E	frost_walker	1	2	2	4	10:25,20:35,30:45	depth_strider,frost_walker
+E	binding_curse	1	1	1	8	25:50,25:50	binding_curse
+E	soul_speed	1	3	1	8	10:25,20:35,30:45,40:55	soul_speed
+E	swift_sneak	1	3	1	8	25:75,50:100,75:125,100:150	swift_sneak
+E	sharpness	1	5	10	1	1:21,12:32,23:43,34:54,45:65,56:76	sharpness,smite,bane_of_arthropods
+E	smite	1	5	5	2	5:25,13:33,21:41,29:49,37:57,45:65	sharpness,smite,bane_of_arthropods
+E	bane_of_arthropods	1	5	5	2	5:25,13:33,21:41,29:49,37:57,45:65	sharpness,smite,bane_of_arthropods
+E	knockback	1	2	5	2	5:61,25:71,45:81	knockback
+E	fire_aspect	1	2	2	4	10:61,30:71,50:81	fire_aspect
+E	looting	1	3	2	4	15:61,24:71,33:81,42:91	looting,silk_touch
+E	sweeping	1	3	2	4	5:20,14:29,23:38,32:47	sweeping
+E	efficiency	1	5	10	1	1:61,11:71,21:81,31:91,41:101,51:111	efficiency
+E	silk_touch	1	1	1	8	15:61,15:71	looting,silk_touch,fortune,luck_of_the_sea
+E	unbreaking	1	3	5	2	5:61,13:71,21:81,29:91	unbreaking
+E	fortune	1	3	2	4	15:61,24:71,33:81,42:91	silk_touch,fortune
+E	power	1	5	10	1	1:16,11:26,21:36,31:46,41:56,51:66	power
+E	punch	1	2	2	4	12:37,32:57,52:77	punch
+E	flame	1	1	2	4	20:50,20:50	flame
+E	infinity	1	1	1	8	20:50,20:50	infinity,mending
+E	luck_of_the_sea	1	3	2	4	15:61,24:71,33:81,42:91	silk_touch,luck_of_the_sea
+E	lure	1	3	2	4	15:61,24:71,33:81,42:91	lure
+E	loyalty	1	3	5	2	12:50,19:50,26:50,33:50	loyalty,riptide
+E	impaling	1	5	2	4	1:21,9:29,17:37,25:45,33:53,41:61	impaling
+E	riptide	1	3	2	4	17:50,24:50,31:50,38:50	loyalty,riptide,channeling
+E	channeling	1	1	1	8	25:50,25:50	riptide,channeling
+E	multishot	1	1	2	4	20:50,20:50	multishot,piercing
+E	quick_charge	1	3	5	2	12:50,32:50,52:50,72:50	quick_charge
+E	piercing	1	4	10	1	1:50,11:50,21:50,31:50,41:50	multishot,piercing
+E	mending	1	1	2	4	25:75,50:100	infinity,mending
+E	vanishing_curse	1	1	1	8	25:50,25:50	vanishing_curse
+I	carved_pumpkin	0	0	binding_curse,vanishing_curse
+I	carrot_on_a_stick	0	1	unbreaking,mending,vanishing_curse
+I	warped_fungus_on_a_stick	0	1	unbreaking,mending,vanishing_curse
+I	elytra	0	1	binding_curse,unbreaking,mending,vanishing_curse
+I	turtle_helmet	9	1	protection,fire_protection,blast_protection,projectile_protection,respiration,aqua_affinity,thorns,binding_curse,unbreaking,mending,vanishing_curse
+I	flint_and_steel	0	1	unbreaking,mending,vanishing_curse
+I	bow	1	1	unbreaking,power,punch,flame,infinity,mending,vanishing_curse
+I	wooden_sword	15	1	sharpness,smite,bane_of_arthropods,knockback,fire_aspect,looting,sweeping,unbreaking,mending,vanishing_curse
+I	wooden_shovel	15	1	efficiency,silk_touch,unbreaking,fortune,mending,vanishing_curse
+I	wooden_pickaxe	15	1	efficiency,silk_touch,unbreaking,fortune,mending,vanishing_curse
+I	wooden_axe	15	1	sharpness,smite,bane_of_arthropods,efficiency,silk_touch,unbreaking,fortune,mending,vanishing_curse
+I	wooden_hoe	15	1	efficiency,silk_touch,unbreaking,fortune,mending,vanishing_curse
+I	stone_sword	5	1	sharpness,smite,bane_of_arthropods,knockback,fire_aspect,looting,sweeping,unbreaking,mending,vanishing_curse
+I	stone_shovel	5	1	efficiency,silk_touch,unbreaking,fortune,mending,vanishing_curse
+I	stone_pickaxe	5	1	efficiency,silk_touch,unbreaking,fortune,mending,vanishing_curse
+I	stone_axe	5	1	sharpness,smite,bane_of_arthropods,efficiency,silk_touch,unbreaking,fortune,mending,vanishing_curse
+I	stone_hoe	5	1	efficiency,silk_touch,unbreaking,fortune,mending,vanishing_curse
+I	golden_sword	22	1	sharpness,smite,bane_of_arthropods,knockback,fire_aspect,looting,sweeping,unbreaking,mending,vanishing_curse
+I	golden_shovel	22	1	efficiency,silk_touch,unbreaking,fortune,mending,vanishing_curse
+I	golden_pickaxe	22	1	efficiency,silk_touch,unbreaking,fortune,mending,vanishing_curse
+I	golden_axe	22	1	sharpness,smite,bane_of_arthropods,efficiency,silk_touch,unbreaking,fortune,mending,vanishing_curse
+I	golden_hoe	22	1	efficiency,silk_touch,unbreaking,fortune,mending,vanishing_curse
+I	iron_sword	14	1	sharpness,smite,bane_of_arthropods,knockback,fire_aspect,looting,sweeping,unbreaking,mending,vanishing_curse
+I	iron_shovel	14	1	efficiency,silk_touch,unbreaking,fortune,mending,vanishing_curse
+I	iron_pickaxe	14	1	efficiency,silk_touch,unbreaking,fortune,mending,vanishing_curse
+I	iron_axe	14	1	sharpness,smite,bane_of_arthropods,efficiency,silk_touch,unbreaking,fortune,mending,vanishing_curse
+I	iron_hoe	14	1	efficiency,silk_touch,unbreaking,fortune,mending,vanishing_curse
+I	diamond_sword	10	1	sharpness,smite,bane_of_arthropods,knockback,fire_aspect,looting,sweeping,unbreaking,mending,vanishing_curse
+I	diamond_shovel	10	1	efficiency,silk_touch,unbreaking,fortune,mending,vanishing_curse
+I	diamond_pickaxe	10	1	efficiency,silk_touch,unbreaking,fortune,mending,vanishing_curse
+I	diamond_axe	10	1	sharpness,smite,bane_of_arthropods,efficiency,silk_touch,unbreaking,fortune,mending,vanishing_curse
+I	diamond_hoe	10	1	efficiency,silk_touch,unbreaking,fortune,mending,vanishing_curse
+I	netherite_sword	15	1	sharpness,smite,bane_of_arthropods,knockback,fire_aspect,looting,sweeping,unbreaking,mending,vanishing_curse
+I	netherite_shovel	15	1	efficiency,silk_touch,unbreaking,fortune,mending,vanishing_curse
+I	netherite_pickaxe	15	1	efficiency,silk_touch,unbreaking,fortune,mending,vanishing_curse
+I	netherite_axe	15	1	sharpness,smite,bane_of_arthropods,efficiency,silk_touch,unbreaking,fortune,mending,vanishing_curse
+I	netherite_hoe	15	1	efficiency,silk_touch,unbreaking,fortune,mending,vanishing_curse
+I	leather_helmet	15	1	protection,fire_protection,blast_protection,projectile_protection,respiration,aqua_affinity,thorns,binding_curse,unbreaking,mending,vanishing_curse
+I	leather_chestplate	15	1	protection,fire_protection,blast_protection,projectile_protection,thorns,binding_curse,unbreaking,mending,vanishing_curse
+I	leather_leggings	15	1	protection,fire_protection,blast_protection,projectile_protection,thorns,binding_curse,swift_sneak,unbreaking,mending,vanishing_curse
+I	leather_boots	15	1	protection,fire_protection,feather_falling,blast_protection,projectile_protection,thorns,depth_strider,frost_walker,binding_curse,soul_speed,unbreaking,mending,vanishing_curse
+I	chainmail_helmet	12	1	protection,fire_protection,blast_protection,projectile_protection,respiration,aqua_affinity,thorns,binding_curse,unbreaking,mending,vanishing_curse
+I	chainmail_chestplate	12	1	protection,fire_protection,blast_protection,projectile_protection,thorns,binding_curse,unbreaking,mending,vanishing_curse
+I	chainmail_leggings	12	1	protection,fire_protection,blast_protection,projectile_protection,thorns,binding_curse,swift_sneak,unbreaking,mending,vanishing_curse
+I	chainmail_boots	12	1	protection,fire_protection,feather_falling,blast_protection,projectile_protection,thorns,depth_strider,frost_walker,binding_curse,soul_speed,unbreaking,mending,vanishing_curse
+I	iron_helmet	9	1	protection,fire_protection,blast_protection,projectile_protection,respiration,aqua_affinity,thorns,binding_curse,unbreaking,mending,vanishing_curse
+I	iron_chestplate	9	1	protection,fire_protection,blast_protection,projectile_protection,thorns,binding_curse,unbreaking,mending,vanishing_curse
+I	iron_leggings	9	1	protection,fire_protection,blast_protection,projectile_protection,thorns,binding_curse,swift_sneak,unbreaking,mending,vanishing_curse
+I	iron_boots	9	1	protection,fire_protection,feather_falling,blast_protection,projectile_protection,thorns,depth_strider,frost_walker,binding_curse,soul_speed,unbreaking,mending,vanishing_curse
+I	diamond_helmet	10	1	protection,fire_protection,blast_protection,projectile_protection,respiration,aqua_affinity,thorns,binding_curse,unbreaking,mending,vanishing_curse
+I	diamond_chestplate	10	1	protection,fire_protection,blast_protection,projectile_protection,thorns,binding_curse,unbreaking,mending,vanishing_curse
+I	diamond_leggings	10	1	protection,fire_protection,blast_protection,projectile_protection,thorns,binding_curse,swift_sneak,unbreaking,mending,vanishing_curse
+I	diamond_boots	10	1	protection,fire_protection,feather_falling,blast_protection,projectile_protection,thorns,depth_strider,frost_walker,binding_curse,soul_speed,unbreaking,mending,vanishing_curse
+I	golden_helmet	25	1	protection,fire_protection,blast_protection,projectile_protection,respiration,aqua_affinity,thorns,binding_curse,unbreaking,mending,vanishing_curse
+I	golden_chestplate	25	1	protection,fire_protection,blast_protection,projectile_protection,thorns,binding_curse,unbreaking,mending,vanishing_curse
+I	golden_leggings	25	1	protection,fire_protection,blast_protection,projectile_protection,thorns,binding_curse,swift_sneak,unbreaking,mending,vanishing_curse
+I	golden_boots	25	1	protection,fire_protection,feather_falling,blast_protection,projectile_protection,thorns,depth_strider,frost_walker,binding_curse,soul_speed,unbreaking,mending,vanishing_curse
+I	netherite_helmet	15	1	protection,fire_protection,blast_protection,projectile_protection,respiration,aqua_affinity,thorns,binding_curse,unbreaking,mending,vanishing_curse
+I	netherite_chestplate	15	1	protection,fire_protection,blast_protection,projectile_protection,thorns,binding_curse,unbreaking,mending,vanishing_curse
+I	netherite_leggings	15	1	protection,fire_protection,blast_protection,projectile_protection,thorns,binding_curse,swift_sneak,unbreaking,mending,vanishing_curse
+I	netherite_boots	15	1	protection,fire_protection,feather_falling,blast_protection,projectile_protection,thorns,depth_strider,frost_walker,binding_curse,soul_speed,unbreaking,mending,vanishing_curse
+I	book	1	1
+I	compass	0	0	vanishing_curse
+I	fishing_rod	1	1	unbreaking,luck_of_the_sea,lure,mending,vanishing_curse
+I	shears	0	1	efficiency,unbreaking,mending,vanishing_curse
+I	skeleton_skull	0	0	binding_curse,vanishing_curse
+I	wither_skeleton_skull	0	0	binding_curse,vanishing_curse
+I	player_head	0	0	binding_curse,vanishing_curse
+I	zombie_head	0	0	binding_curse,vanishing_curse
+I	creeper_head	0	0	binding_curse,vanishing_curse
+I	dragon_head	0	0	binding_curse,vanishing_curse
+I	piglin_head	0	0	binding_curse,vanishing_curse
+I	shield	0	1	unbreaking,mending,vanishing_curse
+I	trident	1	1	unbreaking,loyalty,impaling,riptide,channeling,mending,vanishing_curse
+I	crossbow	1	1	unbreaking,multishot,quick_charge,piercing,mending,vanishing_curse
+I	brush	0	1	unbreaking,mending,vanishing_curse

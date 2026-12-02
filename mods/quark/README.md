@@ -45,10 +45,20 @@ configured blocks while remaining on vanilla netherrack. Scenario SHA-256
 `VerticalPlanksModule` registers the eleven vanilla wood families in Zeta 1.1-41's
 `VanillaWoods.ALL`, with their matching vanilla plank materials, original models, 22 crafting
 recipes and eleven loot tables. The original plank and non-flammable wood block/item tags are
-included. The host accepts the plank tag but does not recognize the release's `non_flammable_wood`
-block tag in `execute if block`; fire immunity and fuel parity remain unverified (issue #279).
+included. Zeta's copied plank material supplies spread/burn odds of 5/20 and lava ignition for
+the nine overworld plank families; their plank item tag grants 300 ticks of furnace fuel. Crimson
+and warped planks are non-flammable and excluded from fuel. These properties are registered through
+the host's fire and block-item-default interfaces (issue #279). The separate runtime command-tag
+fix is tracked in #399.
 Ancient, azalea and blossom vertical planks depend on the three Quark woodsets, which remain
 unimplemented, as do the other modules. Manual visual and sound checks are pending.
+
+`quark-vertical-planks-properties.txt` passed on integrated Pumpkin `501a750b0`: all nine
+overworld fuels measured 300 ticks, both Nether fuels were retained with zero burn duration,
+oak ignited beside lava while crimson/warped did not, and Nether blocks/fuel persisted across
+restart. MMC SHA-256 `0315C9AC4264FFFDE40AFE4A18B21403608F57C4718F9469A26AE326B3F1704D`,
+scenario `344AA57474205FFBB5326C3726F5FFDE6923125B5B2C2263567587D8B552808A`, log
+`53B146D3ACB17D06801DCC10FBE034BBD73E7F685A9E1745D9468F2C8F94F444`.
 
 Live verification on engine tree `75ec520113e42752804291a689e672a3fbc49011`, base
 `4446da26604dc297a9170024213e49c933d0b65d`: `quark-vertical-planks.txt` passed crafting in both
