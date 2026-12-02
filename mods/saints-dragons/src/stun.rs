@@ -444,7 +444,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         state.fed.retain(|_, until| *until > now);
         state.fed.contains_key(&mob.id())
     });
-    if busy || (shared_cooldown && !crate::baby::start_eating(mob.id(), 0)) {
+    if (!volitans && busy) || (shared_cooldown && !crate::baby::start_eating(mob, 0)) {
         mobs.message(player, &text(profile.still_eating, profile.display), true);
         return Some(UseResult::Consume);
     }
@@ -463,10 +463,12 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     } else {
         profile.cooldowns.0
     };
-    if shared_cooldown && !crate::baby::start_eating(mob.id(), cooldown) {
+    if shared_cooldown && !crate::baby::start_eating(mob, cooldown) {
         return Some(UseResult::Consume);
     }
-    with(|state| state.fed.insert(mob.id(), now + cooldown));
+    if !volitans {
+        with(|state| state.fed.insert(mob.id(), now + cooldown));
+    }
     if !click.creative {
         click.stack.shrink(1);
     }
