@@ -46,7 +46,14 @@ impl CellReplace {
     /// equals `expected`. Block types may differ; normal replacement and
     /// neighbor notifications run without mining loot.
     pub fn replace_state(self, world: World<'_>, pos: abi::Pos, expected: u32, next: u32) -> bool {
-        self.replace(world, abi::VolumeCell { pos, state: expected }, next)
+        self.replace(
+            world,
+            abi::VolumeCell {
+                pos,
+                state: expected,
+            },
+            next,
+        )
     }
 
     /// Replaces exactly the state observed by a contact query, even across
