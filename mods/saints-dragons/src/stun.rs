@@ -125,6 +125,7 @@ struct Stun {
 const DATA: &str = "saintsdragons:taming_stun";
 const VOLITANS_FAILURES: &str = "saintsdragons:volitans_taming_failures";
 const IGNIVORUS_FAILURES: &str = "saintsdragons:ignivorus_taming_failures";
+const ATROXIIA_FAILURES: &str = "saintsdragons:atroxiia_taming_failures";
 
 #[derive(Default, Deserialize, Serialize)]
 struct VolitansFailures {
@@ -188,6 +189,11 @@ pub(crate) fn volitans_stunned(mob: Entity<'_>) -> bool {
 
 pub(crate) fn ignivorus_stunned(mob: Entity<'_>) -> bool {
     MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:ignivorus")
+        && Stun::load(mob).is_some()
+}
+
+pub(crate) fn atroxiia_stunned(mob: Entity<'_>) -> bool {
+    MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:atroxiia")
         && Stun::load(mob).is_some()
 }
 
@@ -423,7 +429,8 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     let tamed = taming::is_tamed(mob);
     let volitans = profile.kind == "saintsdragons:volitans";
     let ignivorus = profile.kind == "saintsdragons:ignivorus";
-    let shared_cooldown = volitans || ignivorus;
+    let atroxiia = profile.kind == "saintsdragons:atroxiia";
+    let shared_cooldown = volitans || ignivorus || atroxiia;
     if shared_cooldown && tamed && (click.sneaking || mobs.game_mode(player) == Some(3)) {
         return None;
     }
@@ -467,7 +474,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     let hearty = item == taming::HEARTY_MEAL;
     let hungry = crate::hunger::feed(mob, hearty);
     if tamed {
-        if hearty {
+        if hearty && !atroxiia {
             mob.add_effect("minecraft:regeneration", 200, 1, false, true);
         }
         let (normal, hearty_heal, beef) = profile.heals;
@@ -477,6 +484,9 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
             _ => normal,
         };
         mobs.heal(mob, heal);
+        if atroxiia {
+            taming::feed_particles(click.world, mob, false);
+        }
         taming::feed_particles(click.world, mob, true);
         let message = if health + heal >= max {
             if hungry {
@@ -536,6 +546,9 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         if ignivorus {
             mob.set_data(IGNIVORUS_FAILURES, &[]);
         }
+        if atroxiia {
+            mob.set_data(ATROXIIA_FAILURES, &[]);
+        }
         if hearty {
             mob.add_effect("minecraft:regeneration", 200, 1, false, true);
         }
@@ -548,6 +561,9 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         if ignivorus {
             record_failure(mob, IGNIVORUS_FAILURES);
             crate::combat_ignivorus::reset_after_failed_taming(mob);
+        }
+        if atroxiia {
+            record_failure(mob, ATROXIIA_FAILURES);
         }
         Stun {
             awaiting: false,

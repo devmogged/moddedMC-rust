@@ -963,6 +963,8 @@ mod tests {
             mantis_shrimp::WATER,
             mantis_shrimp::TEMPT,
             mantis_shrimp::WANDER,
+            mantis_shrimp::BREAK,
+            mantis_shrimp::FRY,
             mungus::TEMPT,
             mungus::BEAM,
             mungus::ITEMS,

@@ -87,6 +87,7 @@ impl Breeder {
     fn feed_ticks(&self) -> u64 {
         match self.name {
             "nulljaw" => 24,
+            "atroxiia" => 40,
             "stegonaut" => 0,
             _ => FEED_COOLDOWN,
         }
@@ -217,7 +218,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     }
     if matches!(
         breeder.name,
-        "varasuchus" | "nulljaw" | "stegonaut" | "volitans" | "ignivorus"
+        "varasuchus" | "nulljaw" | "stegonaut" | "volitans" | "ignivorus" | "atroxiia"
     ) && crate::MOBS.get()?.game_mode(player) == Some(3)
     {
         return None;
@@ -231,7 +232,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     });
     let shared_cooldown = matches!(
         breeder.name,
-        "varasuchus" | "nulljaw" | "stegonaut" | "volitans" | "ignivorus"
+        "varasuchus" | "nulljaw" | "stegonaut" | "volitans" | "ignivorus" | "atroxiia"
     );
     if busy || (shared_cooldown && !crate::baby::start_eating(id, 0)) {
         message(player, "%s is still eating...", name);
@@ -649,6 +650,14 @@ mod tests {
 
     #[test]
     fn aquatic_and_live_birth_courtship_use_fixed_released_timings() {
+        assert_eq!(
+            BREEDERS
+                .iter()
+                .find(|b| b.name == "atroxiia")
+                .unwrap()
+                .feed_ticks(),
+            40
+        );
         for (name, range, distance, feed) in
             [("volitans", 20.0, 16.0, 61), ("nulljaw", 24.0, 9.0, 24)]
         {

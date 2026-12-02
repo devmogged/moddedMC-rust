@@ -1023,7 +1023,7 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 "dance"
             } else if moving && name == "nulljaw" {
                 "hover"
-            } else if matches!(name, "varasuchus" | "volitans" | "ignivorus") {
+            } else if matches!(name, "varasuchus" | "volitans" | "ignivorus" | "atroxiia") {
                 crate::baby::eating_clip(mob.id()).unwrap_or(if moving { "walk" } else { "idle" })
             } else if moving {
                 "walk"
@@ -1075,14 +1075,6 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     } else {
         clip
     };
-    let clip = clip.or_else(|| {
-        (name == "atroxiia")
-            .then(|| {
-                crate::combat_atroxiia::rider_clip(mob)
-                    .or_else(|| crate::combat_atroxiia::clip(mob))
-            })
-            .flatten()
-    });
     let clip = if name == "ignivorus" {
         crate::combat_ignivorus::ambient(world, mob);
         crate::combat_ignivorus::clip(mob)
@@ -1102,6 +1094,21 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 })
             })
             .or(clip)
+    } else {
+        clip
+    };
+    let clip = if name == "atroxiia" {
+        let wet = crate::combat_atroxiia::wet(world, mob);
+        let rider = crate::combat_atroxiia::rider_clip(mob);
+        let jump = rider.filter(|c| matches!(*c, "jump" | "jump_landed"));
+        crate::baby::eating_clip(mob.id())
+            .or(jump)
+            .or_else(|| crate::stun::atroxiia_stunned(mob).then_some("stunned"))
+            .or_else(|| crate::senses::assessment_clip(mob, name))
+            .or(rider)
+            .or_else(|| crate::combat_atroxiia::clip(mob))
+            .or_else(|| (!wet).then(|| crate::roost::sleep_clip(mob.id())).flatten())
+            .or_else(|| Some(crate::combat_atroxiia::movement_clip(mob, view, wet)))
     } else {
         clip
     };
