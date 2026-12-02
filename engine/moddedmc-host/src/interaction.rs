@@ -162,11 +162,30 @@ unsafe extern "C" fn eat_food(
     true
 }
 
-pub static PLAYER_EXPERIENCE: abi::PlayerExperienceV1 = abi::PlayerExperienceV1 {
-    size: size_of::<abi::PlayerExperienceV1>(),
-    balance: experience_balance,
-    compare: compare_experience_balance,
+pub static PLAYER_EXPERIENCE: abi::PlayerExperienceV2 = abi::PlayerExperienceV2 {
+    base: abi::PlayerExperienceV1 {
+        size: size_of::<abi::PlayerExperienceV2>(),
+        balance: experience_balance,
+        compare: compare_experience_balance,
+    },
+    compare_with: compare_experience_with,
 };
+
+unsafe extern "C" fn compare_experience_with(
+    player: abi::PlayerRef,
+    expected: i32,
+    delta: i32,
+    ctx: *mut std::ffi::c_void,
+    commit: unsafe extern "C" fn(*mut std::ffi::c_void) -> bool,
+) -> bool {
+    if ctx.is_null() {
+        return false;
+    }
+    // SAFETY: the player and callback context are borrowed for this call.
+    unsafe { crate::native::player(player) }.is_some_and(|player| {
+        player.compare_experience_balance_with(expected, delta, || unsafe { commit(ctx) })
+    })
+}
 
 unsafe extern "C" fn experience_balance(player: abi::PlayerRef) -> i32 {
     // SAFETY: the player reference is borrowed for this call.

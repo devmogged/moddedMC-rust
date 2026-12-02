@@ -161,7 +161,7 @@ fn candidates(store: &Store, snapshot: &InventorySnapshot) -> Option<Vec<u64>> {
 
 // Keep every compared participant explicit at the durable commit boundary.
 #[allow(clippy::too_many_arguments)]
-fn commit(
+pub(super) fn commit(
     world: World<'_>,
     player: Entity<'_>,
     host: &Host,
