@@ -223,13 +223,22 @@ unsafe extern "C" fn has_structure_piece_at(raw: WorldRef, pos: Pos) -> i32 {
         .iter()
         .filter_map(|name| StructureKeys::from_name(name))
         .collect();
-    i32::from(world.level.world_gen.load().has_structure_piece_at(pos, &wanted))
+    i32::from(
+        world
+            .level
+            .world_gen
+            .load()
+            .has_structure_piece_at(pos, &wanted),
+    )
 }
 
 #[test]
 fn structure_piece_query_rejects_missing_world() {
     // SAFETY: null is an invalid handle explicitly supported by the ABI.
-    assert_eq!(unsafe { has_structure_piece_at(ptr::null(), Pos::default()) }, -1);
+    assert_eq!(
+        unsafe { has_structure_piece_at(ptr::null(), Pos::default()) },
+        -1
+    );
 }
 
 unsafe extern "C" fn biome_water_color(raw: WorldRef, pos: Pos) -> i32 {
