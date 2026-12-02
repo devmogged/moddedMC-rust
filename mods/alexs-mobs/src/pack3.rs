@@ -33,6 +33,7 @@ const PARENT_TARGET: &str = "alexsmobs:pack3_parent";
 const KANGAROO_ATTACK: &str = "alexsmobs:kangaroo_attack";
 const KANGAROO_WATER: &str = "alexsmobs:kangaroo_water";
 const KANGAROO_IDLE: &str = "alexsmobs:kangaroo_idle";
+const KANGAROO_GRAZE: &str = "alexsmobs:kangaroo_graze";
 const ELEPHANT_ATTACK: &str = "alexsmobs:elephant_attack";
 const ELEPHANT_CHARGE: &str = "alexsmobs:elephant_charge";
 
@@ -646,7 +647,7 @@ fn kangaroo_idle_tick(world: World<'_>, mob: Entity<'_>) {
         return;
     };
     let old = KangarooIdle::load(mob);
-    let animated = !kangaroo_attack_pose(mob, now).is_empty();
+    let animated = !kangaroo_attack_pose(mob, now).is_empty() || kangaroo_grazing(mob);
     let next = old.advance(
         kangaroo_mode(mob),
         ai.target(mob).is_some(),
@@ -658,6 +659,101 @@ fn kangaroo_idle_tick(world: World<'_>, mob: Entity<'_>) {
         mob.set_data(KANGAROO_IDLE, &[next.pose, lo, hi]);
     }
     if next.active() == 1 {
+        ai.stop(mob);
+    }
+    kangaroo_graze_tick(
+        world,
+        mob,
+        animated,
+        next.active() != 0 || kangaroo_mode(mob) == 2,
+    );
+}
+
+fn graze_elapsed(mob: Entity<'_>) -> Option<u8> {
+    match mob.data(KANGAROO_GRAZE)?.as_slice() {
+        [tick @ 0..=29] => Some(*tick),
+        _ => None,
+    }
+}
+
+fn kangaroo_grazing(mob: Entity<'_>) -> bool {
+    graze_elapsed(mob).is_some()
+}
+
+fn graze_roll(injured: bool, roll: impl Fn(u64) -> u64) -> bool {
+    roll(180) == 0 || (injured && roll(40) == 0)
+}
+
+fn graze_step(elapsed: u8) -> (Option<u8>, bool) {
+    let next = elapsed + 1;
+    ((next < 30).then_some(next), next == 20)
+}
+
+fn kangaroo_graze_tick(world: World<'_>, mob: Entity<'_>, animated: bool, idle_pose: bool) {
+    let (Ok(mobs), Ok(blocks), Ok(ai), Some(view)) = (
+        mobs::require(),
+        content::require(),
+        mob_ai::require(),
+        mob.view(),
+    ) else {
+        return;
+    };
+    let injured = mobs.health(mob).is_some_and(|(hp, max)| hp < max);
+    let [x, y, z] = view.position.map(|v| v.floor() as i32);
+    let below = Pos {
+        x,
+        y: y.saturating_sub(1),
+        z,
+    };
+    let grass = || {
+        let mut state = [content::UNLOADED_STATE];
+        if !world.read(&[below], &mut state) {
+            return None;
+        }
+        blocks
+            .describe_state(state[0])
+            .filter(|name| name.split('[').next() == Some("minecraft:grass_block"))?;
+        Some(state[0])
+    };
+    if let Some(elapsed) = graze_elapsed(mob) {
+        ai.stop(mob);
+        let (next, bite) = graze_step(elapsed);
+        let saved = match next {
+            Some(tick) => mob.set_data(KANGAROO_GRAZE, &[tick]),
+            None => mob.set_data(KANGAROO_GRAZE, &[]),
+        };
+        if saved
+            && bite
+            && injured
+            && let Some(state) = grass()
+            && let Some(dirt) = blocks.state("minecraft:dirt")
+            && world.write(&[content::BlockUpdate {
+                position: below,
+                state: dirt,
+                flags: content::UPDATE_CLIENTS,
+            }]) == 1
+        {
+            mobs.heal(mob, 6.);
+            if let Ok(effects) = moddedmc_api::effects::require() {
+                effects.particles_with_options(
+                    world,
+                    "minecraft:block",
+                    [x as f64 + 0.5, y as f64, z as f64 + 0.5],
+                    [0.25; 3],
+                    0.1,
+                    20,
+                    moddedmc_api::effects::ParticleOption::Block(state),
+                    None,
+                );
+            }
+        }
+    } else if !animated
+        && !idle_pose
+        && view.motion.iter().map(|v| v * v).sum::<f64>() <= 0.03
+        && graze_roll(injured, super::random)
+        && grass().is_some()
+        && mob.set_data(KANGAROO_GRAZE, &[0])
+    {
         ai.stop(mob);
     }
 }
@@ -696,7 +792,11 @@ pub(super) fn lifecycle_travel(mob: Entity<'_>) -> Option<[f64; 3]> {
     match mobs::require().ok()?.kind(mob)? {
         GORILLA if gorilla_sitting(mob) => Some([0.; 3]),
         CAPUCHIN if super::pack3_capuchin::sitting(mob) => Some([0.; 3]),
-        KANGAROO if kangaroo_mode(mob) == 2 || KangarooIdle::load(mob).active() == 1 => {
+        KANGAROO
+            if kangaroo_mode(mob) == 2
+                || KangarooIdle::load(mob).active() == 1
+                || kangaroo_grazing(mob) =>
+        {
             Some([0.; 3])
         }
         _ => None,
@@ -1202,7 +1302,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
             "sit"
         } else if kind == KANGAROO {
             let attack = world.game_time().map_or("", |now| kangaroo_attack_pose(mob, now));
-            if !attack.is_empty() { attack } else {
+            if !attack.is_empty() { attack } else if kangaroo_grazing(mob) { "eat_grass" } else {
                 match KangarooIdle::load(mob).active() {
                     1 => "sit",
                     2 => "stand",
@@ -1668,6 +1768,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     super::pack3_peel::require()?;
     super::pack3_pouch::require()?;
     super::pack3_egg::require()?;
+    moddedmc_api::effects::require()?.require_particle_options()?;
     content::require()?.require_extension(content::WorldExtension::Survival)?;
     content::require()?.require_extension(content::WorldExtension::DescribeState)?;
     let interaction = interaction::require()?;
@@ -2666,6 +2767,17 @@ mod tests {
         );
         assert_eq!(KangarooIdle::decode(&[1, 244, 1]), sit);
         assert_eq!(KangarooIdle::decode(&[1, 0, 0]).active(), 0);
+    }
+
+    #[test]
+    fn kangaroo_grazing_uses_source_rolls_and_bite_tick() {
+        assert!(graze_roll(false, |_| 0));
+        assert!(!graze_roll(false, |n| if n == 40 { 0 } else { 1 }));
+        assert!(graze_roll(true, |n| if n == 40 { 0 } else { 1 }));
+        assert_eq!(graze_step(18), (Some(19), false));
+        assert_eq!(graze_step(19), (Some(20), true));
+        assert_eq!(graze_step(20), (Some(21), false));
+        assert_eq!(graze_step(29), (None, false));
     }
 
     #[test]
