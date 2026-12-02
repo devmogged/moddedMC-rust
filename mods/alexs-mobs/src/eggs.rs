@@ -381,6 +381,12 @@ const EGGS: &[(&str, &str, &str, &str)] = &[
         "minecraft:item/cod_spawn_egg",
     ),
     (
+        "alexsmobs:spawn_egg_triops",
+        super::triops::KIND,
+        "Triops Spawn Egg",
+        "minecraft:item/cod_spawn_egg",
+    ),
+    (
         "alexsmobs:spawn_egg_jerboa",
         super::jerboa::JERBOA,
         "Jerboa Spawn Egg",
