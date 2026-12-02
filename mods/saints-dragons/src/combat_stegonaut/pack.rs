@@ -1,0 +1,233 @@
+//! Stegonaut's persisted ground-pack leadership and following.
+use super::{distance, nearby, stegonaut};
+use crate::{ENTITIES, MOB_AI, MOBS, cindervane_wild, eggs, family, taming};
+use moddedmc_api::{
+    content::World,
+    entities::{ENTITY_ALIVE, Entity},
+    mob_ai::goal_phase,
+    tick_count,
+};
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex, PoisonError},
+};
+
+const LINK: &str = "saintsdragons:pack";
+const RADIUS: f64 = 48.0;
+const MAX_FOLLOWERS: usize = 3;
+type Uuid = [u8; 16];
+
+pub(super) fn leader(mob: Entity<'_>) -> Option<Uuid> {
+    cindervane_wild::link(mob, LINK)
+}
+
+pub(super) fn clear_tame_link(mob: Entity<'_>) {
+    if taming::is_tamed(mob) {
+        cindervane_wild::save_link(mob, LINK, None);
+    }
+}
+
+pub(super) fn participates(mob: Entity<'_>) -> bool {
+    stegonaut(mob)
+        && !taming::is_tamed(mob)
+        && !eggs::is_juvenile(mob)
+        && mob.flags() & ENTITY_ALIVE != 0
+        && crate::roost::sleep_clip(mob.id()).is_none()
+}
+
+#[derive(Clone, Copy)]
+struct Member {
+    id: i32,
+    uuid: Uuid,
+    health: f32,
+    female: bool,
+}
+
+fn member(mob: Entity<'_>) -> Option<Member> {
+    if !participates(mob) {
+        return None;
+    }
+    let mobs = MOBS.get()?;
+    let (health, max) = mobs.health(mob)?;
+    Some(Member {
+        id: mob.id(),
+        uuid: mobs.uuid(mob)?,
+        health: health / max.max(1.0),
+        female: crate::appearance::Appearance::is_female(mob),
+    })
+}
+
+fn better(candidate: Member, current: Member) -> bool {
+    let rank = |m: Member| (m.health * 100.0).round() as i32;
+    rank(candidate) > rank(current)
+        || (rank(candidate) == rank(current)
+            && if (candidate.health - current.health).abs() > 0.0001 {
+                candidate.health > current.health
+            } else {
+                candidate.uuid < current.uuid
+            })
+}
+
+fn has_capacity(followers: usize, already_assigned: bool) -> bool {
+    if already_assigned {
+        followers <= MAX_FOLLOWERS
+    } else {
+        followers < MAX_FOLLOWERS
+    }
+}
+
+fn capacity(world: World<'_>, candidate: Entity<'_>, uuid: Uuid, stored: Option<Uuid>) -> bool {
+    let Some(entities) = ENTITIES.get() else {
+        return false;
+    };
+    let followers = nearby(world, candidate, RADIUS)
+        .into_iter()
+        .filter(|&id| {
+            entities.with_entity(world, id, |other| {
+                stegonaut(other) && leader(other) == Some(uuid)
+            }) == Some(true)
+        })
+        .count();
+    has_capacity(followers, stored == Some(uuid))
+}
+
+fn resolve(world: World<'_>, mob: Entity<'_>, me: Member) -> Option<Uuid> {
+    let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get()) else {
+        return None;
+    };
+    let stored = leader(mob);
+    let eligible = |id| {
+        entities
+            .with_entity(world, id, |candidate| {
+                let m = member(candidate)?;
+                (!m.female && m.id != me.id && capacity(world, candidate, m.uuid, stored))
+                    .then_some(m)
+            })
+            .flatten()
+    };
+    let selected = stored
+        .and_then(|uuid| mobs.by_uuid(world, &uuid))
+        .and_then(eligible)
+        .or_else(|| {
+            let mut best = (!me.female).then_some(me);
+            for candidate in nearby(world, mob, RADIUS).into_iter().filter_map(eligible) {
+                if best.is_none_or(|current| better(candidate, current)) {
+                    best = Some(candidate);
+                }
+            }
+            best.filter(|m| m.id != me.id)
+        });
+    cindervane_wild::save_link(mob, LINK, Some(selected.map_or(me.uuid, |m| m.uuid)));
+    selected.map(|m| m.uuid)
+}
+
+#[derive(Clone, Copy)]
+struct Refresh {
+    next: u64,
+    leader: Option<Uuid>,
+}
+static REFRESH: LazyLock<Mutex<HashMap<Uuid, Refresh>>> = LazyLock::new(Mutex::default);
+
+fn pace(distance: f64) -> f64 {
+    if distance > 10.0 { 1.1 } else { 0.7 }
+}
+
+pub(crate) fn follow(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Some(ai), Some(mobs), Some(entities), Some(view)) =
+        (MOB_AI.get(), MOBS.get(), ENTITIES.get(), mob.view())
+    else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        ai.stop(mob);
+        return false;
+    }
+    let Some(me) = member(mob) else {
+        cindervane_wild::save_link(mob, LINK, None);
+        return false;
+    };
+    if ai.target(mob).is_some()
+        || !mobs.passengers(mob).is_empty()
+        || mob.vehicle().is_some()
+        || crate::breed::in_love(mob)
+        || mob.water_contact().is_some_and(|(water, _, _)| water)
+        || nearby(world, mob, 16.0).into_iter().any(|id| {
+            entities.with_entity(world, id, |baby| {
+                stegonaut(baby)
+                    && eggs::is_juvenile(baby)
+                    && baby.flags() & ENTITY_ALIVE != 0
+                    && family::assigned_parent(baby) == Some(me.uuid)
+            }) == Some(true)
+        })
+    {
+        return false;
+    }
+
+    let now = tick_count();
+    let cached = REFRESH
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&me.uuid)
+        .copied();
+    let selected = if let Some(cached) = cached.filter(|r| now < r.next) {
+        cached.leader
+    } else {
+        let selected = resolve(world, mob, me);
+        let mut refresh = REFRESH.lock().unwrap_or_else(PoisonError::into_inner);
+        refresh.retain(|_, r| r.next.saturating_add(200) > now);
+        refresh.insert(
+            me.uuid,
+            Refresh {
+                next: now + 60 + crate::ai::random(11),
+                leader: selected,
+            },
+        );
+        selected
+    };
+    let Some(at) = selected
+        .and_then(|uuid| mobs.by_uuid(world, &uuid))
+        .and_then(|id| {
+            entities
+                .with_entity(world, id, |other| {
+                    member(other).filter(|m| !m.female)?;
+                    other.view().map(|v| v.position)
+                })
+                .flatten()
+        })
+    else {
+        return false;
+    };
+    let d = distance(view.position, at);
+    match phase {
+        goal_phase::CAN_START => d > 16.0,
+        goal_phase::CONTINUE => d > 8.0,
+        goal_phase::START | goal_phase::TICK => {
+            ai.look_at(mob, at);
+            if d <= 8.0 {
+                ai.stop(mob);
+            } else if phase == goal_phase::START || now.is_multiple_of(8) || !ai.navigating(mob) {
+                ai.walk_to(mob, at, pace(d));
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
+#[test]
+fn pack_leadership_capacity_and_pace_match_release() {
+    let m = |id, health| Member {
+        id,
+        uuid: [id as u8; 16],
+        health,
+        female: false,
+    };
+    assert!(better(m(2, 0.9), m(1, 0.8)));
+    assert!(better(m(1, 0.90001), m(2, 0.90002)));
+    assert!(has_capacity(2, false));
+    assert!(!has_capacity(3, false));
+    assert!(has_capacity(3, true));
+    assert!(!has_capacity(4, true));
+    assert!((pace(10.0) - 0.7).abs() < 1e-6);
+    assert!((pace(10.01) - 1.1).abs() < 1e-6);
+}
