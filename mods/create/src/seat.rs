@@ -182,6 +182,17 @@ pub(crate) fn occupied(world: World<'_>, pos: Pos) -> bool {
         .is_some_and(|carrier| passenger(world, position, carrier).is_some())
 }
 
+pub(crate) fn passenger_name(world: World<'_>, pos: Pos) -> Option<String> {
+    let position = position(pos);
+    let carrier = carrier_at(world, position, 0.1)?;
+    let (id, _) = passenger(world, position, carrier)?;
+    let names = moddedmc_api::mobs::require_lifecycle().ok()?;
+    ENTITIES
+        .get()?
+        .with_entity(world, id, |rider| names.name(rider))
+        .flatten()
+}
+
 fn sit_down(world: World<'_>, position: [f64; 3], rider: Entity<'_>) -> Option<i32> {
     let entities = ENTITIES.get()?;
     let carrier = entities.spawn_carrier(world, CARRIER_SEAT, position, KEY, TAG)?;
@@ -205,11 +216,19 @@ pub fn use_item_on(context: &UseBlock<'_>, selector: &str) -> BlockUseResult {
     if context.sneaking {
         return BlockUseResult::TryEmptyHand;
     }
-    if let Some(item) = context
+    let item = context
         .stack
         .read()
         .as_deref()
-        .and_then(|data| fastnbt::from_bytes::<ItemId>(data).ok())
+        .and_then(|data| fastnbt::from_bytes::<ItemId>(data).ok());
+    if context.with_item
+        && item
+            .as_ref()
+            .is_some_and(|item| item.id == "create:display_link")
+    {
+        return BlockUseResult::Pass;
+    }
+    if let Some(item) = item
         && let Some(color) = item
             .id
             .strip_prefix("minecraft:")

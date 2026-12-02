@@ -29,15 +29,23 @@ source water behind and take on water at the destination. The restored line pass
 tank-to-tank transfer. Regular pipes use the released body for each connection mask, including
 the casing around crowded junctions. Encased Fluid Pipes draw the released open and flat panels
 on the matching faces and carry the drain and connector when mounted beside a tank. Mechanical
-Pumps also draw drains at their fluid ports on stationary and mounted pumps. Regular pipe fittings
-remain. Stationary Glass and Smart Fluid Pipes draw
-open rims and tank drains. Fluid Valves draw their tank drains and the pointer that turns as the
-valve opens and closes. Mounted Fluid Valves retain their pointer angle and carry their housing,
+Pumps also draw drains at their fluid ports on stationary and mounted pumps. Regular pipes bake
+plain and detailed connectors into their block models and draw rims and drains on the appropriate
+faces. Mounted pipes choose the fittings against the captured neighbors. Stationary Glass and
+Smart Fluid Pipes draw open rims and tank drains. Fluid Valves draw tank drains and a pointer that
+turns as the valve opens and closes. Mounted Fluid Valves retain their pointer angle and carry their housing,
 idle shaft and fittings through restart. Glass and Smart Fluid Pipe fittings follow mounted pipes
 through restart. Smart Fluid Pipes also keep their filter and
 preview on contraptions and rotate their mounting face on landing. Mechanical
 Pumps carry the housing and idle cog on contraptions, rotate their facing on landing, and
 reconnect to a matching cogwheel at the destination.
+
+A seed `20261126` bot run on Pumpkin `d00c06a60` placed 32 lines of 128 regular pipes.
+The resource pack baked all 4,032 interior pipes and used 64 rim displays at the open ends.
+The preceding build used zero fittings. From the pre-fill byte counter to four seconds after
+the last fill, the bot received 28,519 bytes before and 38,464 bytes with fittings. The following
+15-second sample recorded 527.1 versus 529.4 MiB server RSS and 0.32% versus 0.30% server CPU.
+These are single pack-profile samples with one bot. The Java client rendering check remains open.
 
 Encased Chain Drives and Adjustable Chain Gearshifts also move on contraptions. A quarter
 turn can reverse the end caps. A landed Gearshift reads power at its new position.
@@ -110,6 +118,8 @@ Max Enchanting Cost reads the enchanting table's two bookshelf rings, requires a
 Boiler Status reads live tank-controller size, water supply and heat levels from any member of the tank. The fresh/restart board scenario verifies the four-line idle status, separate label and wide pixel sections, heat changes and insufficient-space fallback. Sign bar components and active/passive level formatting are unit-covered; actual client glyphs, localized text and lectern book targets remain pending.
 
 Current Floor reads the last visited elevator contact's short name. The elevator initializes default floor numbers using the release naming rules and broadcasts intermediate and destination floors to all contacts, immediately refreshing attached display links. Fresh/restart scenario verifies a three-floor column, up/down travel and sign output. The elevator's custom floor-name editor and discovery of contacts added to an already assembled column remain separate elevator parity gaps.
+
+Entity Name reads the actual stationary seat passenger, not nearby mobs, and uses the host's plain display-name lookup. The fresh/restart Nixie-row scenario verifies a player's name, an empty seat, a named pig, the saved label, a live rename and clearing when the rider is removed. Placing a Display Link against the seat no longer mounts the player. Visible glyphs and localized default mob names remain to verify in a real client.
 
 Only the base orange Nixie Tube is registered as `nixie_tube` in the release; the generated
 `orange_nixie_tube` resource does not represent a separate registered block. All colored toolboxes
