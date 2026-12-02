@@ -290,10 +290,18 @@ impl State {
         occupied: bool,
         fighting: bool,
     ) -> bool {
-        if occupied || wet {
+        if occupied {
             self.ai_airborne_tick = None;
             self.landed_recovery_until = 0;
             return false;
+        }
+        if wet {
+            self.landed_recovery_until = 0;
+            // Water touchdown still suppresses sleep, but skips the landed animation.
+            return self
+                .ai_airborne_tick
+                .take()
+                .is_some_and(|last| now >= last && now - last <= 1);
         }
         if !grounded {
             self.landed_recovery_until = 0;
@@ -2344,6 +2352,20 @@ fn rider_ready(state: &State) -> bool {
     state.active.is_none() && state.storm_age.is_none() && state.flex_ticks == 0
 }
 
+fn supports_rider_action(state: &State) -> bool {
+    state.active != Some(Attack::Rend)
+}
+
+#[test]
+fn ground_rend_rejects_rider_actions_until_it_ends() {
+    let mut state = State::default();
+    assert!(supports_rider_action(&state));
+    state.active = Some(Attack::Rend);
+    assert!(!supports_rider_action(&state));
+    state.active = Some(Attack::Beam);
+    assert!(supports_rider_action(&state));
+}
+
 fn rider_dash_speed(age: i32) -> f64 {
     32.0 * 0.9_f64.powi(age - 1) / (0..27).map(|i| 0.9_f64.powi(i)).sum::<f64>()
 }
@@ -2372,6 +2394,8 @@ fn rider_start(
     let yaw = f64::from(view.yaw).to_radians();
     state.start(attack, 0, [-yaw.sin(), 0.0, yaw.cos()]);
     if attack == Attack::Rend {
+        state.ascend = false;
+        state.descend = false;
         state.accelerate = false;
         state.key_pitch = false;
     }
@@ -2443,6 +2467,9 @@ pub fn rider_action(
         state.descend = false;
         state.accelerate = false;
         state.key_pitch = false;
+    }
+    if !supports_rider_action(&state) {
+        return;
     }
     match action {
         "moddedmc:double_tap/forward"
@@ -3373,11 +3400,20 @@ mod tests {
         let mut state = State::default();
         assert!(!state.update_landed_recovery(100, false, false, false, false, true));
         assert!(!state.update_landed_recovery(101, true, false, false, false, true));
-        for (wet, occupied, gap) in [(true, false, 1), (false, true, 1), (false, false, 5)] {
+        for (wet, occupied, gap) in [(true, true, 1), (false, true, 1), (false, false, 5)] {
             state.update_landed_recovery(110, false, false, true, false, true);
             assert!(!state.update_landed_recovery(110 + gap, true, wet, false, occupied, true));
             assert!(!state.landing_recovery_active(110 + gap));
         }
+    }
+
+    #[test]
+    fn raevyx_water_touchdown_suppresses_sleep_without_landed_recovery() {
+        let mut state = State::default();
+        assert!(!state.update_landed_recovery(100, false, false, true, false, false));
+        assert!(state.update_landed_recovery(101, false, true, false, false, false));
+        assert!(!state.landing_recovery_active(101));
+        assert!(!state.update_landed_recovery(102, false, true, false, false, false));
     }
 
     #[test]
