@@ -113,6 +113,38 @@ impl Equipment {
         })
     }
 
+    pub fn require_living_worn_hurt(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, on_living_worn_hurt))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.on_living_worn_hurt",
+                version: 1,
+            })
+    }
+
+    /// Register a worn damage hook for any living wearer, including players.
+    pub fn on_living_worn_hurt(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        handler: WornHurt,
+    ) -> Result<(), RegistrationError> {
+        if !same(&WORN, handler, std::ptr::fn_addr_eq) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, on_living_worn_hurt))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        // SAFETY: the field is present; registration and item id are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_living_worn_hurt).read())(reg.reg, s(item), worn)
+        })
+    }
+
     pub fn on_weapon_hit(
         self,
         reg: &mut Registry<'_>,
@@ -429,5 +461,23 @@ mod tests {
         assert_eq!(Slot::from_index(7), Some(Slot::Saddle));
         assert_eq!(Slot::from_index(-1), None);
         assert_eq!(Slot::from_index(8), None);
+    }
+
+    #[test]
+    fn living_worn_hurt_requires_complete_appended_field() {
+        let offset = std::mem::offset_of!(abi::EquipmentV1, on_living_worn_hurt);
+        for size in [offset, offset + 7] {
+            let equipment = Equipment(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert!(equipment.require_armor_change().is_ok());
+            assert!(equipment.require_living_worn_hurt().is_err());
+        }
+        let equipment = Equipment(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: offset + 8,
+        });
+        assert!(equipment.require_living_worn_hurt().is_ok());
     }
 }

@@ -663,6 +663,11 @@ and the handler receives the item id. Require the table with
   effective enchantment effects through Pumpkin, including the native
   prevent-armor-change effect. Returns 1 for prevented, 0 for allowed, or -1
   for invalid or empty stacks. Require `Equipment::require_armor_change`.
+- `on_living_worn_hurt(reg, item, callback)` (offset 64 on 64-bit): opt into
+  worn damage callbacks for all living wearers, including players. Arguments,
+  slot ordering and cancellation semantics match `on_worn_hurt`. The old
+  registration remains player-only. An item can register only one of these
+  two worn hooks. Require `Equipment::require_living_worn_hurt` at startup.
 - `EntitiesV1::is_attackable(entity)` (offset 408 on 64-bit): whether the
   entity is living, alive and can be hit (excludes spectators and marker armor
   stands). Damage immunity is checked by

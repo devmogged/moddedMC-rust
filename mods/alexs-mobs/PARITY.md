@@ -134,7 +134,7 @@ Gorilla caravans: priority-2 movement goal prefers existing open tails over free
 
 Gorilla stare display: wild silverbacks scan nonspectator players on the release 100–299 evaluation delay, test the distance-dependent eye-direction cone and occlusion, approach at 1.6, and stop the display goal at chest-pound tick ten. A separate 40-tick presentation state supports the source 1/800 idle display chance and 50-tick cooldown (GorillaAIChargeLooker.java; EntityGorilla.java:348–354,462–488). Native sprint/stand animation and exact selector cadence remain provisional; runtime verification pending.
 
-Emu configuration: the worn-player damage hook cancels damage tagged minecraft:is_projectile using the release's 24-bit float roll and reloadable `emuPantsDodgeChance` (default 0.45, range 0–1). The `emuTargetSkeletons` setting (default true) controls skeleton and pillager goals when initialized, matching the source's goal registration (ServerEvents.java:589–592; EntityEmu.java:128–131). Both are accepted in settings.json. Non-player worn damage hooks and coordinator runtime validation remain pending.
+Emu configuration: the living-wearer damage hook cancels damage tagged minecraft:is_projectile using the release's 24-bit float roll and reloadable `emuPantsDodgeChance` (default 0.45, range 0–1). The `emuTargetSkeletons` setting (default true) controls skeleton and pillager goals when initialized, matching the source's goal registration (ServerEvents.java:589–592; EntityEmu.java:128–131). Both are accepted in settings.json. The appended equipment hook covers non-player wearers while preserving legacy player-only callbacks. Coordinator runtime validation remains pending.
 
 ### am-pack-4 (5 primary creatures)
 

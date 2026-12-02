@@ -27,6 +27,7 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     living_armor,
     stack_slot,
     stack_prevents_armor_change,
+    on_living_worn_hurt,
 };
 
 unsafe extern "C" fn stack_prevents_armor_change(raw: Str) -> i32 {
@@ -48,13 +49,14 @@ unsafe extern "C" fn stack_slot(raw: Str) -> i32 {
 #[derive(Clone, Copy)]
 pub enum Hook {
     Worn(abi::WornHurtFn),
+    LivingWorn(abi::WornHurtFn),
     Weapon(abi::WeaponHitFn),
     SuccessfulWeapon(abi::SuccessfulWeaponHitFn),
 }
 
 #[derive(Default)]
 struct Hooks {
-    worn: HashMap<String, abi::WornHurtFn>,
+    worn: HashMap<String, (abi::WornHurtFn, bool)>,
     weapon: HashMap<String, abi::WeaponHitFn>,
     successful_weapon: HashMap<String, abi::SuccessfulWeaponHitFn>,
 }
@@ -72,8 +74,10 @@ unsafe fn stage(reg: Reg, item: Str, hook: Hook) -> i32 {
         id == item
             && matches!(
                 (staged, hook),
-                (Hook::Worn(_), Hook::Worn(_))
-                    | (Hook::Weapon(_), Hook::Weapon(_))
+                (
+                    Hook::Worn(_) | Hook::LivingWorn(_),
+                    Hook::Worn(_) | Hook::LivingWorn(_)
+                ) | (Hook::Weapon(_), Hook::Weapon(_))
                     | (Hook::SuccessfulWeapon(_), Hook::SuccessfulWeapon(_))
             )
     });
@@ -87,6 +91,11 @@ unsafe fn stage(reg: Reg, item: Str, hook: Hook) -> i32 {
 unsafe extern "C" fn on_worn_hurt(reg: Reg, item: Str, callback: abi::WornHurtFn) -> i32 {
     // SAFETY: forwarded from the caller.
     unsafe { stage(reg, item, Hook::Worn(callback)) }
+}
+
+unsafe extern "C" fn on_living_worn_hurt(reg: Reg, item: Str, callback: abi::WornHurtFn) -> i32 {
+    // SAFETY: forwarded from the caller.
+    unsafe { stage(reg, item, Hook::LivingWorn(callback)) }
 }
 
 unsafe extern "C" fn on_weapon_hit(reg: Reg, item: Str, callback: abi::WeaponHitFn) -> i32 {
@@ -112,7 +121,8 @@ pub fn register(staged: Vec<(String, Hook)>) {
     let hooks = hooks.get_or_insert_default();
     for (item, hook) in staged {
         match hook {
-            Hook::Worn(callback) => hooks.worn.insert(item, callback).is_some(),
+            Hook::Worn(callback) => hooks.worn.insert(item, (callback, false)).is_some(),
+            Hook::LivingWorn(callback) => hooks.worn.insert(item, (callback, true)).is_some(),
             Hook::Weapon(callback) => hooks.weapon.insert(item, callback).is_some(),
             Hook::SuccessfulWeapon(callback) => {
                 hooks.successful_weapon.insert(item, callback).is_some()
@@ -220,7 +230,7 @@ unsafe extern "C" fn living_armor(raw: abi::EntityRef, out: abi::Sink) -> bool {
     true
 }
 
-/// Lets each distinct worn content item with a hurt hook change or cancel a player's damage.
+/// Lets each distinct worn content item with a hurt hook change or cancel damage.
 pub struct WornHurtHandler;
 
 impl EventRwHandler<EntityDamageEvent> for WornHurtHandler {
@@ -233,29 +243,34 @@ impl EventRwHandler<EntityDamageEvent> for WornHurtHandler {
             if event.cancelled() {
                 return;
             }
-            let (player, armor, worn) = {
+            let (entity, armor, worn) = {
                 let hooks = lock(&HOOKS);
                 let Some(hooks) = hooks.as_ref().filter(|hooks| !hooks.worn.is_empty()) else {
                     return;
                 };
-                let Some(player) = server
+                let Some(entity) = server
                     .worlds
                     .load()
                     .iter()
-                    .find_map(|world| world.get_player_by_id(event.entity_id))
+                    .find_map(|world| world.get_entity_by_id(event.entity_id))
                 else {
                     return;
                 };
-                let armor = armor_ids(&player.living_entity);
+                let Some(living) = entity.get_living_entity() else {
+                    return;
+                };
+                let player = entity.get_player().is_some();
+                let armor = armor_ids(living);
                 let mut worn: Vec<(String, abi::WornHurtFn)> = Vec::new();
                 for key in &armor {
-                    if let Some(&callback) = hooks.worn.get(key)
+                    if let Some(&(callback, all_living)) = hooks.worn.get(key)
+                        && (player || all_living)
                         && !worn.iter().any(|(id, _)| id == key)
                     {
                         worn.push((key.clone(), callback));
                     }
                 }
-                (player, armor, worn)
+                (entity, armor, worn)
             };
             if worn.is_empty() {
                 return;
@@ -263,11 +278,14 @@ impl EventRwHandler<EntityDamageEvent> for WornHurtHandler {
             let ids = [0, 1, 2, 3].map(|slot| Str::new(armor[slot].as_bytes()));
             // `registry_key` is the death message id (`inFire`); this is `minecraft:in_fire`.
             let name = crate::mob_ai::damage_type_name(server, &event.damage_type);
-            let world = player.living_entity.entity.world.load_full();
-            let fall = player.living_entity.fall_distance.load();
-            let base: &dyn EntityBase = player.as_ref();
+            let Some(living) = entity.get_living_entity() else {
+                return;
+            };
+            let world = living.entity.world.load_full();
+            let fall = living.fall_distance.load();
+            let base: &dyn EntityBase = entity.as_ref();
             for (item, callback) in worn {
-                // SAFETY: the world, player and ids outlive this synchronous callback.
+                // SAFETY: the world, wearer and ids outlive this synchronous callback.
                 let amount = crate::mob_ai::with_damage_source(event, || unsafe {
                     callback(
                         ptr::from_ref(world.as_ref()).cast(),

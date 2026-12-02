@@ -12,7 +12,7 @@ const CARRIER: &str = "minecraft:iron_boots";
 const MARACA: &str = "alexsmobs:maraca";
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
-    moddedmc_api::equipment::require()?;
+    moddedmc_api::equipment::require()?.require_living_worn_hurt()?;
     interaction::require()?.require_extension(InteractionExtension::ImmediateItemUse)?;
     effects::require()?;
     Ok(())

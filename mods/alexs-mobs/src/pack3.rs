@@ -2476,7 +2476,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     )?;
     moddedmc_api::equipment::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
-        .on_worn_hurt(reg, "alexsmobs:emu_leggings", super::equipment::worn_hurt)?;
+        .on_living_worn_hurt(reg, "alexsmobs:emu_leggings", super::equipment::worn_hurt)?;
     Ok(())
 }
 
