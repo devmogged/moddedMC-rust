@@ -988,6 +988,7 @@ pub fn finalize_spawn(world: World<'_>, mob: Entity<'_>) {
 pub(crate) const RAEVYX_MAX_AIR: i32 = 20 * 60 * 3;
 
 fn raevyx_refill_air(air: i32) -> i32 {
+    // shortcut: the carrier can also refill below its native maximum, until the host exposes per-mob breath profiles.
     air.saturating_add(50).min(RAEVYX_MAX_AIR)
 }
 
