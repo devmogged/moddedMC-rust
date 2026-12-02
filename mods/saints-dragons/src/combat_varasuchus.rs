@@ -86,7 +86,8 @@ impl Attack {
     }
     fn hit(self, tick: u64) -> bool {
         match self {
-            Self::Bite | Self::Bite2 | Self::Horn => tick == 5,
+            Self::Bite | Self::Bite2 => tick == 5,
+            Self::Horn => (5..11).contains(&tick),
             Self::Claw => tick == 1,
             Self::Tail => tick == 12,
             Self::Barrage => BARRAGE_HITS.contains(&tick),
@@ -95,7 +96,7 @@ impl Attack {
     }
     fn moving_sound_ticks(self) -> Option<u32> {
         match self {
-            Self::Bite | Self::Bite2 => Some(24),
+            Self::Bite | Self::Bite2 | Self::Horn => Some(24),
             Self::Claw => Some(30),
             _ => None,
         }
@@ -222,10 +223,11 @@ impl Guard {
         }
     }
 }
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 struct State {
     active: Option<Running>,
     claw: Option<Running>,
+    horn_hits: Vec<i32>,
     bite_recovery_until: u64,
     next: u64,
     ready: [u64; 7],
@@ -428,6 +430,14 @@ impl GroundJump {
     }
 }
 impl State {
+    fn take_horn_hit(&mut self, id: i32) -> bool {
+        if self.horn_hits.contains(&id) {
+            return false;
+        }
+        self.horn_hits.push(id);
+        true
+    }
+
     fn running_attack(&self, now: u64) -> Option<Running> {
         self.active
             .filter(|r| now < r.end)
@@ -544,7 +554,7 @@ fn state(mob: Entity<'_>, f: impl FnOnce(&mut State)) {
 }
 fn snapshot(mob: Entity<'_>) -> State {
     let mut copy = State::default();
-    state(mob, |s| copy = *s);
+    state(mob, |s| copy = s.clone());
     copy
 }
 pub fn debug_snapshot(mob: Entity<'_>) -> serde_json::Value {
@@ -1708,6 +1718,7 @@ fn start(world: World<'_>, mob: Entity<'_>, attack: Attack, phase_two: bool, wet
             s.claw = running;
         } else {
             s.active = running;
+            s.horn_hits.clear();
         }
         if matches!(attack, Attack::Bite | Attack::Bite2) {
             s.bite_recovery_until = end + 10;
@@ -1853,7 +1864,10 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let phase_two = Saved::load(mob).phase_two;
             if let Some(r) = s.active {
                 if now >= r.end {
-                    state(mob, |s| s.active = None);
+                    state(mob, |s| {
+                        s.active = None;
+                        s.horn_hits.clear();
+                    });
                     clear_shift_shake(world, mob, Some(r));
                 } else {
                     if r.attack == Attack::Barrage
@@ -2050,7 +2064,10 @@ pub fn ability_tick(world: World<'_>, mob: Entity<'_>) {
     }
     let Some(r) = s.active else { return };
     if now >= r.end {
-        state(mob, |s| s.active = None);
+        state(mob, |s| {
+            s.active = None;
+            s.horn_hits.clear();
+        });
         clear_shift_shake(world, mob, Some(r));
         return;
     }
@@ -2152,6 +2169,9 @@ fn hit(
                 return;
             }
             let Some(other) = e.view() else { return };
+            if attack == Attack::Horn && !e.is_attackable().unwrap_or(true) {
+                return;
+            }
             if matches!(attack, Attack::Bite | Attack::Bite2 | Attack::Claw)
                 && (!e.is_attackable().unwrap_or(true) || abilities::impact_ally(world, mob, e))
             {
@@ -2170,6 +2190,13 @@ fn hit(
                 })
             {
                 return;
+            }
+            if attack == Attack::Horn {
+                let mut fresh = false;
+                state(mob, |s| fresh = s.take_horn_hit(id));
+                if !fresh {
+                    return;
+                }
             }
             let mut damage = attack.scaled_damage(
                 phase_two,
@@ -2353,6 +2380,7 @@ fn ridden_targets(
             entities
                 .with_entity(world, id, |e| {
                     if !enemy(world, mob, e)
+                        || (attack == Attack::Horn && !e.is_attackable().unwrap_or(true))
                         || (matches!(attack, Attack::Bite | Attack::Bite2 | Attack::Claw)
                             && (!e.is_attackable().unwrap_or(true)
                                 || abilities::impact_ally(world, mob, e)))
@@ -2383,6 +2411,20 @@ fn ridden_targets(
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn horn_gore_hits_late_arrivals_once_per_active_section() {
+        let mut state = super::State::default();
+        assert!(!super::Attack::Horn.hit(4));
+        assert!(super::Attack::Horn.hit(5));
+        assert!(state.take_horn_hit(1));
+        assert!(super::Attack::Horn.hit(10));
+        assert!(!state.take_horn_hit(1));
+        assert!(state.take_horn_hit(2));
+        assert!(!super::Attack::Horn.hit(11));
+        state.horn_hits.clear();
+        assert!(state.take_horn_hit(1));
+        assert_eq!(super::Attack::Horn.moving_sound_ticks(), Some(24));
+    }
     #[test]
     fn claw_can_overlap_bite_and_respects_its_own_slot_and_recovery() {
         let mut s = super::State {
