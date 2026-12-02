@@ -9,6 +9,7 @@ mod inception;
 mod jukebox;
 mod linked;
 mod loot;
+mod magnet;
 mod mob_catcher;
 mod placed_transfer;
 pub mod player_upgrades;
@@ -72,6 +73,8 @@ const VOID_MODE: u64 = 132;
 const VOID_IN_GUI: u64 = 133;
 const FEEDING_HUNGER: u64 = 134;
 const FEEDING_HURT: u64 = 135;
+const MAGNET_ITEMS: u64 = 136;
+const MAGNET_XP: u64 = 137;
 const FILTER_TARGET: u64 = 140;
 const MEMORY_PAGE: u8 = 24;
 const NOSORT_PAGE: u8 = 27;
@@ -3232,6 +3235,41 @@ fn open(
             control(48, linked::UNLINK, "minecraft:shears");
         }
     }
+    if let Some((_, settings, (filters::Kind::Magnet, advanced, _))) = &filter {
+        for (slot, tag, item, label) in [
+            (
+                48,
+                MAGNET_ITEMS,
+                if settings.magnet.items {
+                    "minecraft:hopper"
+                } else {
+                    "minecraft:gray_dye"
+                },
+                format!(
+                    "Collect items: {} (magnet range: {} blocks)",
+                    settings.magnet.items,
+                    magnet::range(*advanced)
+                ),
+            ),
+            (
+                52,
+                MAGNET_XP,
+                if settings.magnet.xp {
+                    "minecraft:experience_bottle"
+                } else {
+                    "minecraft:gray_dye"
+                },
+                format!(
+                    "Collect XP: {} (magnet range: {} blocks)",
+                    settings.magnet.xp,
+                    magnet::range(*advanced)
+                ),
+            ),
+        ] {
+            controls.push(Control { slot, tag });
+            stacks[usize::from(slot)] = processing::icon(item, &label);
+        }
+    }
     if page == processing::PAGE {
         for (slot, tag, item, label) in processing::controls(&bag) {
             controls.push(Control { slot, tag });
@@ -4395,6 +4433,12 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
                     "Ignore health when feeding"
                 });
         }
+        MAGNET_ITEMS if kind == Kind::Magnet => {
+            filter.magnet.items = !filter.magnet.items;
+        }
+        MAGNET_XP if kind == Kind::Magnet => {
+            filter.magnet.xp = !filter.magnet.xp;
+        }
         FILTER_PRIMARY if advanced && kind != Kind::Refill => {
             filter.primary = match filter.primary {
                 Primary::Item => Primary::Mod,
@@ -5133,6 +5177,7 @@ impl Mod for Backpacks {
         tank::configure();
         pump::configure();
         xp::configure();
+        magnet::configure();
         Ok(())
     }
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
