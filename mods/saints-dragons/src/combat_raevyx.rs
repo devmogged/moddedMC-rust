@@ -1843,8 +1843,7 @@ fn tick_attack(
                 state.finish(!view.on_ground);
                 return;
             }
-            if aerial
-                && age >= 20
+            if flight_pass_cancellable(state.beam_aerial, aerial, wet, age)
                 && let Some(predicted) = learning::predict(mob, 4.0, 6.0)
                 && flight_pass_overextended(
                     center(mob).unwrap_or(view.position),
@@ -2591,6 +2590,12 @@ fn ai_beam_tracks_faster_in_flight_without_ground_cone() {
 
 /// DragonCombatAim.flightPassOverextended: stop firing when the target has
 /// passed behind the dragon or its predicted approach crosses the firing lane.
+fn flight_pass_cancellable(beam_aerial: bool, airborne: bool, wet: bool, age: i32) -> bool {
+    // Java checks overextension only while the active aerial beam is ticking,
+    // not during startup or its initial shot.
+    beam_aerial && airborne && !wet && age > 20
+}
+
 fn flight_pass_overextended(
     origin: [f64; 3],
     target: [f64; 3],
@@ -4268,6 +4273,16 @@ mod tests {
         s.beam_firing = 1;
         s.finish(true);
         assert!((300..=400).contains(&s.cooldowns[Attack::Beam.index()]));
+    }
+
+    #[test]
+    fn flight_pass_cancellation_requires_active_dry_aerial_beam() {
+        assert!(!flight_pass_cancellable(true, true, false, 19));
+        assert!(!flight_pass_cancellable(true, true, false, 20));
+        assert!(flight_pass_cancellable(true, true, false, 21));
+        assert!(!flight_pass_cancellable(false, true, false, 21));
+        assert!(!flight_pass_cancellable(true, false, false, 21));
+        assert!(!flight_pass_cancellable(true, true, true, 21));
     }
 
     #[test]
