@@ -134,7 +134,8 @@ impl Attack {
     }
     fn hit(self, tick: u64) -> bool {
         match self {
-            Self::Bite | Self::Bite2 | Self::Horn => tick == 5,
+            Self::Bite | Self::Bite2 => tick == 5,
+            Self::Horn => (5..11).contains(&tick),
             Self::Claw => tick == 1,
             Self::Tail => tick == 12,
             Self::Barrage => BARRAGE_HITS.contains(&tick),
@@ -143,8 +144,9 @@ impl Attack {
     }
     fn moving_sound_ticks(self) -> Option<u32> {
         match self {
-            Self::Bite | Self::Bite2 => Some(24),
+            Self::Bite | Self::Bite2 | Self::Horn => Some(24),
             Self::Claw => Some(30),
+            Self::Barrage => Some(140),
             _ => None,
         }
     }
@@ -270,10 +272,12 @@ impl Guard {
         }
     }
 }
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 struct State {
     active: Option<Running>,
     claw: Option<Running>,
+    horn_hits: Vec<i32>,
+    barrage_hits_applied: usize,
     bite_recovery_until: u64,
     next: u64,
     ready: [u64; 7],
@@ -619,6 +623,26 @@ impl GroundJump {
     }
 }
 impl State {
+    fn take_barrage_hits(&mut self, age: u64) -> usize {
+        let due = BARRAGE_HITS.partition_point(|&tick| tick <= age);
+        let count = due.saturating_sub(self.barrage_hits_applied);
+        self.barrage_hits_applied += count;
+        count
+    }
+
+    fn barrage_active(&self, now: u64) -> bool {
+        self.active
+            .is_some_and(|r| r.attack == Attack::Barrage && now < r.end)
+    }
+
+    fn take_horn_hit(&mut self, id: i32) -> bool {
+        if self.horn_hits.contains(&id) {
+            return false;
+        }
+        self.horn_hits.push(id);
+        true
+    }
+
     fn running_attack(&self, now: u64) -> Option<Running> {
         self.active
             .filter(|r| now < r.end)
@@ -631,7 +655,8 @@ impl State {
         } else {
             self.active
         };
-        slot.is_none_or(|r| now >= r.end)
+        !self.barrage_active(now)
+            && slot.is_none_or(|r| now >= r.end)
             && now >= self.ready[attack as usize]
             && (self.active.is_some_and(|r| now < r.end) || now >= self.bite_recovery_until)
     }
@@ -764,7 +789,7 @@ fn state(mob: Entity<'_>, f: impl FnOnce(&mut State)) {
 }
 fn snapshot(mob: Entity<'_>) -> State {
     let mut copy = State::default();
-    state(mob, |s| copy = *s);
+    state(mob, |s| copy = s.clone());
     copy
 }
 pub fn debug_snapshot(mob: Entity<'_>) -> serde_json::Value {
@@ -794,6 +819,30 @@ fn clear_shift_shake(world: World<'_>, mob: Entity<'_>, active: Option<Running>)
     {
         effects.screen_shake(world, mob.id(), 18.0, 0.0, 0, 0.02);
     }
+}
+fn phase_shift_sound_ticks(phase_two: bool, wet: bool) -> u32 {
+    match (phase_two, wet) {
+        (true, _) => 60,
+        (false, true) => 20,
+        (false, false) => 21,
+    }
+}
+
+fn phase_shift_support_box(min: [f64; 3], max: [f64; 3]) -> ([f64; 3], [f64; 3]) {
+    let inset = ((max[0] - min[0]) * 0.08).clamp(0.05, 0.5);
+    (
+        [min[0] + inset, min[1] - 0.35, min[2] + inset],
+        [max[0] - inset, min[1] + 0.05, max[2] - inset],
+    )
+}
+
+fn can_phase_shift(mob: Entity<'_>, view: EntityView, wet: bool) -> bool {
+    wet || (!mob.water_contact().is_some_and(|(_, _, lava)| lava)
+        && (view.on_ground
+            || mob.body().is_some_and(|body| {
+                let (min, max) = phase_shift_support_box(body.min, body.max);
+                mob.collision_box_clear(view.position, min, max) == Some(false)
+            })))
 }
 fn begin_ride(mob: Entity<'_>, rider: Entity<'_>) {
     state(mob, |s| {
@@ -958,7 +1007,7 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
         _ => {
             if let Some(attack) = requested
                 && s.can_start_attack(attack, now)
-                && (attack != Attack::Shift || view.on_ground || in_water)
+                && (attack != Attack::Shift || can_phase_shift(mob, view, in_water))
             {
                 let phase_two = if attack == Attack::Shift {
                     !saved.phase_two
@@ -1897,7 +1946,7 @@ fn choose(
 fn start(world: World<'_>, mob: Entity<'_>, attack: Attack, phase_two: bool, wet: bool) {
     let now = tick_count();
     let end = now + attack.duration(wet);
-    if matches!(attack, Attack::Bite2 | Attack::Claw) && !phase_two {
+    if matches!(attack, Attack::Bite2 | Attack::Claw | Attack::Barrage) && !phase_two {
         return;
     }
     let ai_running = MOB_AI.get().is_some_and(|ai| ai.target(mob).is_some());
@@ -1928,6 +1977,11 @@ fn start(world: World<'_>, mob: Entity<'_>, attack: Attack, phase_two: bool, wet
             s.claw = running;
         } else {
             s.active = running;
+            s.horn_hits.clear();
+        }
+        if attack == Attack::Barrage {
+            s.barrage_hits_applied = 0;
+            s.accelerate = false;
         }
         if matches!(attack, Attack::Bite | Attack::Bite2) {
             s.bite_recovery_until = end + 10;
@@ -1935,18 +1989,23 @@ fn start(world: World<'_>, mob: Entity<'_>, attack: Attack, phase_two: bool, wet
         s.ready[attack as usize] = end + attack.cooldown();
         if attack != Attack::Shift {
             s.next = now + CADENCE;
+        } else {
+            s.clear_movement_input();
         }
     });
     if attack == Attack::Shift {
+        if let Some(ai) = MOB_AI.get() {
+            ai.stop(mob);
+        }
         let mut saved = Saved::load(mob);
         saved.phase_two = phase_two;
         saved.save(mob);
-        if let Some(effects) = EFFECTS.get() {
+        if phase_two && let Some(effects) = EFFECTS.get() {
             effects.screen_shake(
                 world,
                 mob.id(),
                 18.0,
-                if phase_two { 1.5 } else { 0.0 },
+                1.5,
                 attack.duration(wet) as u32,
                 0.02,
             );
@@ -1959,18 +2018,23 @@ fn start(world: World<'_>, mob: Entity<'_>, attack: Attack, phase_two: bool, wet
             "entity.ender_dragon.growl"
         };
         if !cfg!(feature = "original-assets")
-            || !attack.moving_sound_ticks().is_some_and(|ticks| {
-                effects.start_entity_audio(
-                    world,
-                    mob.id(),
-                    sound,
-                    SOUND_NEUTRAL,
-                    1.0,
-                    1.0,
-                    ticks,
-                    false,
-                )
-            })
+            || !attack
+                .moving_sound_ticks()
+                .or_else(|| {
+                    (attack == Attack::Shift).then(|| phase_shift_sound_ticks(phase_two, wet))
+                })
+                .is_some_and(|ticks| {
+                    effects.start_entity_audio(
+                        world,
+                        mob.id(),
+                        sound,
+                        SOUND_NEUTRAL,
+                        1.0,
+                        1.0,
+                        ticks,
+                        false,
+                    )
+                })
         {
             effects.play_sound(world, view.position, sound, SOUND_NEUTRAL, 1.0, 1.0);
         }
@@ -2003,7 +2067,8 @@ fn ground_animation(phase_two: bool, moving: bool, running: bool) -> &'static st
 pub(crate) fn ground_clip(mob: Entity<'_>, view: EntityView) -> &'static str {
     let s = snapshot(mob);
     let moving = view.motion[0].hypot(view.motion[2]) > 0.035;
-    let running = s.accelerate || MOB_AI.get().is_some_and(|ai| ai.target(mob).is_some());
+    let running = !s.barrage_active(tick_count())
+        && (s.accelerate || MOB_AI.get().is_some_and(|ai| ai.target(mob).is_some()));
     ground_animation(Saved::load(mob).phase_two, moving, running)
 }
 
@@ -2073,7 +2138,10 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let phase_two = Saved::load(mob).phase_two;
             if let Some(r) = s.active {
                 if now >= r.end {
-                    state(mob, |s| s.active = None);
+                    state(mob, |s| {
+                        s.active = None;
+                        s.horn_hits.clear();
+                    });
                     clear_shift_shake(world, mob, Some(r));
                 } else {
                     if r.attack == Attack::Barrage
@@ -2095,7 +2163,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             };
             let prey = prey && !s.committed;
             if !phase_two
-                && (view.on_ground || in_water)
+                && can_phase_shift(mob, view, in_water)
                 && MOBS
                     .get()
                     .and_then(|m| m.health(mob))
@@ -2228,7 +2296,7 @@ fn tick_phase_linger(world: World<'_>, mob: Entity<'_>) {
         ) && s.active.is_none()
             && now >= s.ready[Attack::Shift as usize];
     });
-    if due && (in_water || view.on_ground) {
+    if due && can_phase_shift(mob, view, in_water) {
         start(world, mob, Attack::Shift, false, in_water);
     }
 }
@@ -2282,7 +2350,10 @@ pub fn ability_tick(world: World<'_>, mob: Entity<'_>) {
     }
     let Some(r) = s.active else { return };
     if now >= r.end {
-        state(mob, |s| s.active = None);
+        state(mob, |s| {
+            s.active = None;
+            s.horn_hits.clear();
+        });
         clear_shift_shake(world, mob, Some(r));
         return;
     }
@@ -2315,17 +2386,27 @@ fn hit_running(world: World<'_>, mob: Entity<'_>, r: Running) {
         });
         return;
     }
-    if !r.attack.hit(now.saturating_sub(r.start)) {
+    let age = now.saturating_sub(r.start);
+    let mut hits = usize::from(r.attack.hit(age));
+    if r.attack == Attack::Barrage {
+        state(mob, |s| {
+            s.accelerate = false;
+            hits = s.take_barrage_hits(age);
+        });
+    }
+    if hits == 0 {
         return;
     }
     let phase_two = Saved::load(mob).phase_two;
     let in_water = wet(world, mob, view.position);
-    if let Some(id) = passenger {
-        entities.with_entity(world, id, |rider| {
-            hit(world, mob, None, r.attack, phase_two, in_water, Some(rider));
-        });
-    } else {
-        hit(world, mob, target, r.attack, phase_two, in_water, None);
+    for _ in 0..hits {
+        if let Some(id) = passenger {
+            entities.with_entity(world, id, |rider| {
+                hit(world, mob, None, r.attack, phase_two, in_water, Some(rider));
+            });
+        } else {
+            hit(world, mob, target, r.attack, phase_two, in_water, None);
+        }
     }
 }
 /// The direct AI bite, gore, claw and barrage use the committed target; tail sweeps a cone.
@@ -2384,6 +2465,11 @@ fn hit(
                 return;
             }
             let Some(other) = e.view() else { return };
+            if matches!(attack, Attack::Horn | Attack::Barrage)
+                && !e.is_attackable().unwrap_or(true)
+            {
+                return;
+            }
             if matches!(attack, Attack::Bite | Attack::Bite2 | Attack::Claw)
                 && (!e.is_attackable().unwrap_or(true) || abilities::impact_ally(world, mob, e))
             {
@@ -2402,6 +2488,13 @@ fn hit(
                 })
             {
                 return;
+            }
+            if attack == Attack::Horn {
+                let mut fresh = false;
+                state(mob, |s| fresh = s.take_horn_hit(id));
+                if !fresh {
+                    return;
+                }
             }
             let mut damage = attack.scaled_damage(
                 phase_two,
@@ -2585,6 +2678,8 @@ fn ridden_targets(
             entities
                 .with_entity(world, id, |e| {
                     if !enemy(world, mob, e)
+                        || (matches!(attack, Attack::Horn | Attack::Barrage)
+                            && !e.is_attackable().unwrap_or(true))
                         || (matches!(attack, Attack::Bite | Attack::Bite2 | Attack::Claw)
                             && (!e.is_attackable().unwrap_or(true)
                                 || abilities::impact_ally(world, mob, e)))
@@ -2615,6 +2710,52 @@ fn ridden_targets(
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn barrage_catches_up_each_hit_once_and_locks_other_abilities() {
+        use super::*;
+        let mut state = State {
+            active: Some(Running {
+                attack: Attack::Barrage,
+                start: 100,
+                end: 193,
+                clip: "slash_barrage",
+            }),
+            ..State::default()
+        };
+        assert_eq!(state.take_barrage_hits(1), 0);
+        assert_eq!(state.take_barrage_hits(8), 2);
+        assert_eq!(state.take_barrage_hits(8), 0);
+        assert_eq!(state.take_barrage_hits(82), 12);
+        assert_eq!(state.take_barrage_hits(92), 0);
+        assert!(!state.can_start_attack(Attack::Claw, 192));
+        assert!(state.can_start_attack(Attack::Claw, 193));
+        assert_eq!(Attack::Barrage.moving_sound_ticks(), Some(140));
+    }
+    #[test]
+    fn phase_shift_uses_release_support_probe_and_moving_audio() {
+        use super::*;
+        assert_eq!(phase_shift_sound_ticks(true, false), 60);
+        assert_eq!(phase_shift_sound_ticks(true, true), 60);
+        assert_eq!(phase_shift_sound_ticks(false, true), 20);
+        assert_eq!(phase_shift_sound_ticks(false, false), 21);
+        let (min, max) = phase_shift_support_box([0.0, 1.0, 0.0], [2.5, 3.0, 2.5]);
+        assert_eq!(min, [0.2, 0.65, 0.2]);
+        assert_eq!(max, [2.3, 1.05, 2.3]);
+    }
+    #[test]
+    fn horn_gore_hits_late_arrivals_once_per_active_section() {
+        let mut state = super::State::default();
+        assert!(!super::Attack::Horn.hit(4));
+        assert!(super::Attack::Horn.hit(5));
+        assert!(state.take_horn_hit(1));
+        assert!(super::Attack::Horn.hit(10));
+        assert!(!state.take_horn_hit(1));
+        assert!(state.take_horn_hit(2));
+        assert!(!super::Attack::Horn.hit(11));
+        state.horn_hits.clear();
+        assert!(state.take_horn_hit(1));
+        assert_eq!(super::Attack::Horn.moving_sound_ticks(), Some(24));
+    }
     #[test]
     fn claw_can_overlap_bite_and_respects_its_own_slot_and_recovery() {
         let mut s = super::State {
