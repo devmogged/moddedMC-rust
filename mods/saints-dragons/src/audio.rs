@@ -160,8 +160,20 @@ pub fn hurt(world: World<'_>, dragon: Entity<'_>, kind: &str) {
 }
 
 pub fn eat(world: World<'_>, dragon: Entity<'_>, food: &str) {
+    let name = MOBS
+        .get()
+        .and_then(|mobs| mobs.kind(dragon))
+        .and_then(|kind| kind.strip_prefix("saintsdragons:"));
+    if name == Some("stegonaut") {
+        // The released interaction handler triggers the eat clip and moving sound,
+        // without spawning the food-drop hunting particles.
+        crate::visuals::stegonaut_eat(world, dragon);
+    }
     // DragonHuntAndEatBehaviour.spawnEatingParticles: use the actual food's texture.
-    if let (Some(effects), Some(view), Some(body)) = (EFFECTS.get(), dragon.view(), dragon.body()) {
+    if name != Some("stegonaut")
+        && let (Some(effects), Some(view), Some(body)) =
+            (EFFECTS.get(), dragon.view(), dragon.body())
+    {
         let [x, _, z] = view.position;
         let [min_x, min_y, min_z] = body.min;
         let [max_x, max_y, max_z] = body.max;
@@ -179,10 +191,6 @@ pub fn eat(world: World<'_>, dragon: Entity<'_>, food: &str) {
             None,
         );
     }
-    let name = MOBS
-        .get()
-        .and_then(|mobs| mobs.kind(dragon))
-        .and_then(|kind| kind.strip_prefix("saintsdragons:"));
     if cfg!(feature = "original-assets")
         && let Some(name) = name
         && ambient_profile(name).is_some()

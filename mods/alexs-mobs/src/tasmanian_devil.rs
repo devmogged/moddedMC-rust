@@ -13,9 +13,9 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 pub const KIND: &str = "alexsmobs:tasmanian_devil";
-pub const MELEE: u64 = 63081;
-pub const TEMPT: u64 = 63082;
-pub const ITEMS: u64 = 63083;
+pub const MELEE: u64 = 63091;
+pub const TEMPT: u64 = 63092;
+pub const ITEMS: u64 = 63093;
 const HOWL_FOOD: &str = "alexsmobs:tasmanian_devil_howling_foods";
 const BIOMES: &str = "#minecraft:is_forest|terralith:birch_taiga|terralith:blooming_valley|terralith:mirage_isles|terralith:lavender_valley|terralith:lavender_forest|terralith:moonlight_grove|terralith:moonlight_valley|terralith:sakura_grove|terralith:sakura_valley|terralith:temperate_highlands";
 
