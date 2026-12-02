@@ -64,6 +64,7 @@ pub(crate) struct Config {
     pub disable_conversion: bool,
     pub power_comparators: bool,
     pub blast_resistance: ResistanceMode,
+    pub break_mode: BreakMode,
     pub report_unresolved_tables: bool,
     pub restrictions: Restrictions,
 }
@@ -77,9 +78,28 @@ impl Default for Config {
             disable_conversion: false,
             power_comparators: true,
             blast_resistance: ResistanceMode::None,
+            break_mode: BreakMode::Default,
             report_unresolved_tables: true,
             restrictions: Restrictions::default(),
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BreakMode {
+    Default,
+    Always,
+    Never,
+}
+
+impl BreakMode {
+    pub fn permits(self, protected: bool, creative: bool, sneaking: bool) -> bool {
+        !protected
+            || match self {
+                Self::Default => sneaking,
+                Self::Always => true,
+                Self::Never => creative && sneaking,
+            }
     }
 }
 
@@ -174,6 +194,15 @@ impl Config {
                     "none" => ResistanceMode::None,
                     "resistant" => ResistanceMode::Resistant,
                     "immune" => ResistanceMode::Immune,
+                    _ => return None,
+                };
+                continue;
+            }
+            if key == "break_mode" {
+                config.break_mode = match value {
+                    "default" => BreakMode::Default,
+                    "always" => BreakMode::Always,
+                    "never" => BreakMode::Never,
                     _ => return None,
                 };
                 continue;
@@ -338,6 +367,33 @@ impl Schedule {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn break_modes_match_release_for_protected_and_ordinary_blocks() {
+        assert_eq!(Config::default().break_mode, BreakMode::Default);
+        for (name, mode, allowed) in [
+            ("default", BreakMode::Default, [false, true, false, true]),
+            ("always", BreakMode::Always, [true, true, true, true]),
+            ("never", BreakMode::Never, [false, false, false, true]),
+        ] {
+            assert_eq!(
+                Config::parse(&format!("break_mode={name}"))
+                    .unwrap()
+                    .break_mode,
+                mode
+            );
+            for ((creative, sneaking), expected) in
+                [(false, false), (false, true), (true, false), (true, true)]
+                    .into_iter()
+                    .zip(allowed)
+            {
+                assert_eq!(mode.permits(true, creative, sneaking), expected);
+                assert!(mode.permits(false, creative, sneaking));
+            }
+        }
+        assert!(Config::parse("break_mode=invalid").is_none());
+        assert!(Config::parse("break_mode=always\nbreak_mode=never").is_none());
+    }
 
     #[test]
     fn report_unresolved_tables_defaults_on_and_is_strict() {
