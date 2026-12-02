@@ -357,8 +357,16 @@ Fresh/restart `quark-midori.txt` passed with mod base
 four paste recovered from the furnace, four blocks crafted from four paste,
 six slabs crafted from three blocks, recipe unlocks, three pillar axes,
 slab merging and double loot, wet upside-down stairs and restart persistence.
-Composting chance 0.5 needs #279, vertical slabs need #293, and module
-configuration, furnace XP and official-client appearance remain pending.
+Moss paste now registers the released compost chance 0.5 through #279;
+the Midori block itself is not compostable. The expanded fresh/restart
+scenario passed all prior checks, hopper composting, and retention of the
+non-compostable Midori block after restart. The probability is source-derived.
+MMC SHA-256 `BD1BCB6CB128922E8EC2F0F660F06DD6CF9FE5349D8C24E77E940C2C41B93DFA`,
+scenario `0F330F0C6FB85513B37035E28A57CE231E5A260B13FC7BE358039F457DBD1FF2`,
+log `28CBEBCF53FCA21AD7D1C830BAD010F1C02206E30398BF53F8B844355893FB05`
+(server engine `eb9e79095841`, run `quark-midori-compost-01`). Vertical slabs
+need #293; module configuration, furnace XP and official-client appearance
+remain pending.
 
 SHA-256: DLL `250A60F6C765D45895F87E26BE15616A5EE8246728FA773F7CE7FB8B420F90D0`,
 MMC `7827179387D7C8A617E84FD8A7E10BED740691B5CF297EFCD779E1BD37E5816B`,

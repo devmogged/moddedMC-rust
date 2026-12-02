@@ -353,6 +353,10 @@ impl Mod for Quark {
                     model: "quark:item/moss_paste",
                 },
             )?;
+        // MidoriModule.loadComplete registers moss paste (not its block variants).
+        items::require_compostability()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .register(registry, "quark:moss_paste", 0.5)?;
 
         for spec in &BLOCKS {
             if spec.pillar {
