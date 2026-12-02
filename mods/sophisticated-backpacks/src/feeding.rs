@@ -81,8 +81,7 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
     let Some(host) = HOST.get() else { return };
     let Ok(mut next) = NEXT.lock() else { return };
     next.retain(|(w, _), due| *w != world.id() || *due > now);
-    let key = (world.id(), id);
-    if next.contains_key(&key) || closed_root(host, entity, id) != Some(true) {
+    if closed_root(host, entity, id) != Some(true) {
         return;
     }
     let Ok(_lock) = STORE_LOCK.try_lock() else {
@@ -98,19 +97,30 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
     if store.root_lockout(id, tier).is_some() || store.group_view(id, tier).is_some() {
         return;
     }
-    if !store.bags.get(&id).is_some_and(installed) {
+    let Some(snapshot) = host.transfers.snapshot(entity) else {
+        return;
+    };
+    if !unique_carrier(snapshot.slots.iter().cloned(), id, tier)
+        || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
+    {
         return;
     }
-    let hungry = feed(world, entity, id, &mut store);
-    next.insert(key, now.saturating_add(if hungry { 10 } else { 100 }));
+    let members = inception::held_members(&store, id, &snapshot);
+    for upgrade in inception::upgrade_bags(&members) {
+        let key = (world.id(), upgrade);
+        if next.contains_key(&key) || !store.bags.get(&upgrade).is_some_and(installed) {
+            continue;
+        }
+        let sources =
+            inception::ordered(&store, upgrade, &members, inception::inventories_enabled());
+        let hungry = feed(world, entity, &sources, &mut store);
+        next.insert(key, now.saturating_add(if hungry { 10 } else { 100 }));
+    }
 }
 
 // Caller owns STORE_LOCK and has validated the carrier and archive.
-fn feed(world: World<'_>, entity: Entity<'_>, id: u64, store: &mut Store) -> bool {
+fn feed(world: World<'_>, entity: Entity<'_>, sources: &[u64], store: &mut Store) -> bool {
     let Some(host) = HOST.get() else { return false };
-    let Some(bag) = store.bags.get_mut(&id).filter(|bag| installed(bag)) else {
-        return false;
-    };
     let (Ok(inspection), Ok(eat)) = (
         moddedmc_api::stacks::require_inspection(),
         interaction::require_player_food(),
@@ -133,14 +143,21 @@ fn feed(world: World<'_>, entity: Entity<'_>, id: u64, store: &mut Store) -> boo
     let mut consumed = false;
     if health > 0.0
         && host.mobs.game_mode(entity).is_some_and(|mode| mode != 3)
-        && let Some((slot, food, remaining)) =
+        && let Some((id, (slot, food, remaining))) = sources.iter().find_map(|&id| {
+            let bag = store.bags.get(&id)?;
+            if bag.infinity() != 0 {
+                return None;
+            }
             candidate(&bag.items, hunger.food, health, max_health, |raw| {
                 plain_consumable(host.stacks, raw)
                     .then(|| inspection.food(raw))
                     .flatten()
             })
+            .map(|candidate| (id, candidate))
+        })
     {
-        let original = std::mem::replace(&mut bag.items[slot], remaining);
+        let original =
+            std::mem::replace(&mut store.bags.get_mut(&id).unwrap().items[slot], remaining);
         // shortcut: needs host food compare-and-commit transaction for crash
         // atomicity. Commit the debit first; never grant food on a failed write.
         // Native rejection restores the exact stack while the store is locked.
@@ -193,11 +210,8 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
         .iter()
         .filter_map(|(&id, placement)| {
             let (_, tier) = single_bag(&placement.stack)?;
-            (placement.dimension == dimension
-                && !next.contains_key(&(world.id(), id))
-                && store.group_view(id, tier).is_none()
-                && store.bags.get(&id).is_some_and(installed))
-            .then_some((id, placement.position))
+            (placement.dimension == dimension && store.group_view(id, tier).is_none())
+                .then_some((id, placement.position))
         })
         .collect();
     if candidates.is_empty() {
@@ -215,23 +229,29 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
         {
             continue;
         }
-        let mut hungry = false;
-        for &player in &players {
-            if host.entities.with_entity(world, player, |entity| {
-                entity
-                    .as_player()
-                    .is_some_and(|p| in_range(p.position(), position))
-                    && feed(world, entity, id, &mut store)
-            }) == Some(true)
-            {
-                hungry = true;
-                break;
+        let members = inception::members(&store, id);
+        for upgrade in inception::upgrade_bags(&members) {
+            let key = (world.id(), upgrade);
+            if next.contains_key(&key) || !store.bags.get(&upgrade).is_some_and(installed) {
+                continue;
             }
+            let sources =
+                inception::ordered(&store, upgrade, &members, inception::inventories_enabled());
+            let mut hungry = false;
+            for &player in &players {
+                if host.entities.with_entity(world, player, |entity| {
+                    entity
+                        .as_player()
+                        .is_some_and(|p| in_range(p.position(), position))
+                        && feed(world, entity, &sources, &mut store)
+                }) == Some(true)
+                {
+                    hungry = true;
+                    break;
+                }
+            }
+            next.insert(key, now.saturating_add(if hungry { 10 } else { 100 }));
         }
-        next.insert(
-            (world.id(), id),
-            now.saturating_add(if hungry { 10 } else { 100 }),
-        );
     }
 }
 

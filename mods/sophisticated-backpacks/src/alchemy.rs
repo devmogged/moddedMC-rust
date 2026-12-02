@@ -15,7 +15,9 @@ enum Carrier {
 
 struct Drink {
     carrier: Carrier,
+    root: u64,
     tier: u8,
+    source: u64,
     target: i32,
     uuid: [u8; 16],
     slot: usize,
@@ -139,7 +141,17 @@ fn exchange(bag: &Bag, slot: usize, native: &impl filters::Native) -> Option<Bag
     transfers::tool_swap_plan(bag, slot, &bottle, 64, native).map(|(trial, _)| trial)
 }
 
-fn select(host: &Host, entity: Entity<'_>, bag: &Bag, tier: u8, carrier: Carrier) -> Option<Drink> {
+fn select(
+    host: &Host,
+    entity: Entity<'_>,
+    bag: &Bag,
+    root: (u64, u8),
+    source: u64,
+    carrier: Carrier,
+) -> Option<Drink> {
+    if bag.infinity() != 0 {
+        return None;
+    }
     let state = living_state(host, entity)?;
     let inspect = moddedmc_api::stacks::require_inspection().ok()?;
     let uuid = host.mobs.uuid(entity)?;
@@ -171,7 +183,9 @@ fn select(host: &Host, entity: Entity<'_>, bag: &Bag, tier: u8, carrier: Carrier
         if useful(state, &effects, &active) && exchange(bag, slot, &host.stacks).is_some() {
             return Some(Drink {
                 carrier,
-                tier,
+                root: root.0,
+                tier: root.1,
+                source,
                 target: entity.id(),
                 uuid,
                 slot,
@@ -207,17 +221,29 @@ fn schedule(key: (usize, u64), now: u64, drink: Option<Drink>) {
     }
 }
 
-fn bag_for(store: &Store, id: u64, tier: u8) -> Option<&Bag> {
-    if store.root_lockout(id, tier).is_some() || store.group_view(id, tier).is_some() {
-        return None;
-    }
-    store.bags.get(&id).filter(|bag| installed(bag))
+fn select_route(
+    host: &Host,
+    entity: Entity<'_>,
+    store: &Store,
+    root: (u64, u8),
+    sources: &[u64],
+    carrier: Carrier,
+) -> Option<Drink> {
+    sources.iter().find_map(|&source| {
+        select(
+            host,
+            entity,
+            store.bags.get(&source)?,
+            root,
+            source,
+            carrier,
+        )
+    })
 }
 
 pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now: u64) {
     let Some(host) = HOST.get() else { return };
-    let key = (world.id(), id);
-    if !ready(key, now) || closed_root(host, entity, id) != Some(true) {
+    if closed_root(host, entity, id) != Some(true) {
         return;
     }
     let Some(owner) = Owner::capture(entity) else {
@@ -230,17 +256,38 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
         return;
     }
     let Some(store) = read(world) else { return };
-    if store.placed.contains_key(&id) {
+    if store.root_lockout(id, tier).is_some() || store.group_view(id, tier).is_some() {
         return;
     }
-    let Some(bag) = bag_for(&store, id, tier) else {
+    let Some(snapshot) = host.transfers.snapshot(entity) else {
         return;
     };
-    schedule(
-        key,
-        now,
-        select(host, entity, bag, tier, Carrier::Held(owner)),
-    );
+    if !unique_carrier(snapshot.slots.iter().cloned(), id, tier)
+        || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
+    {
+        return;
+    }
+    let members = inception::held_members(&store, id, &snapshot);
+    for upgrade in inception::upgrade_bags(&members) {
+        let key = (world.id(), upgrade);
+        if !ready(key, now) || !store.bags.get(&upgrade).is_some_and(installed) {
+            continue;
+        }
+        let sources =
+            inception::ordered(&store, upgrade, &members, inception::inventories_enabled());
+        schedule(
+            key,
+            now,
+            select_route(
+                host,
+                entity,
+                &store,
+                (id, tier),
+                &sources,
+                Carrier::Held(owner),
+            ),
+        );
+    }
 }
 
 fn loaded(world: World<'_>, position: [i32; 3]) -> bool {
@@ -267,9 +314,7 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
     };
     let Some(store) = read(world) else { return };
     for (&id, placement) in &store.placed {
-        let key = (world.id(), id);
         if placement.dimension != dimension
-            || !ready(key, now)
             || ACTIVE.lock().map_or(true, |views| views.contains_key(&id))
         {
             continue;
@@ -277,25 +322,38 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
         let Some((_, tier)) = single_bag(&placement.stack) else {
             continue;
         };
-        let Some(bag) = bag_for(&store, id, tier) else {
-            continue;
-        };
-        if !loaded(world, placement.position) {
+        if store.group_view(id, tier).is_some() || !loaded(world, placement.position) {
             continue;
         }
+        let members = inception::members(&store, id);
         let (min, max) = bounds(placement.position);
-        let drink = host
-            .entities
-            .entities_matching(world, min, max, 0, 0)
-            .into_iter()
-            .find_map(|target| {
-                host.entities
-                    .with_entity(world, target, |entity| {
-                        select(host, entity, bag, tier, Carrier::Placed(placement.position))
-                    })
-                    .flatten()
-            });
-        schedule(key, now, drink);
+        for upgrade in inception::upgrade_bags(&members) {
+            let key = (world.id(), upgrade);
+            if !ready(key, now) || !store.bags.get(&upgrade).is_some_and(installed) {
+                continue;
+            }
+            let sources =
+                inception::ordered(&store, upgrade, &members, inception::inventories_enabled());
+            let drink = host
+                .entities
+                .entities_matching(world, min, max, 0, 0)
+                .into_iter()
+                .find_map(|target| {
+                    host.entities
+                        .with_entity(world, target, |entity| {
+                            select_route(
+                                host,
+                                entity,
+                                &store,
+                                (id, tier),
+                                &sources,
+                                Carrier::Placed(placement.position),
+                            )
+                        })
+                        .flatten()
+                });
+            schedule(key, now, drink);
+        }
     }
 }
 
@@ -329,7 +387,7 @@ fn unique_held(world: World<'_>, host: &Host, id: u64) -> bool {
 }
 
 fn finish(world: World<'_>, host: &Host, id: u64, drink: Drink) {
-    if matches!(drink.carrier, Carrier::Held(_)) && !unique_held(world, host, id) {
+    if matches!(drink.carrier, Carrier::Held(_)) && !unique_held(world, host, drink.root) {
         return;
     }
     host.entities.with_entity(world, drink.target, |entity| {
@@ -338,32 +396,63 @@ fn finish(world: World<'_>, host: &Host, id: u64, drink: Drink) {
         }
         if let Carrier::Held(owner) = drink.carrier
             && (!owner.matches(entity)
-                || !has_bag(entity, id, drink.tier)
-                || closed_root(host, entity, id) != Some(true))
+                || !has_bag(entity, drink.root, drink.tier)
+                || closed_root(host, entity, drink.root) != Some(true))
         {
             return;
         }
         let Ok(_lock) = STORE_LOCK.try_lock() else {
             return;
         };
-        if ACTIVE.lock().map_or(true, |views| views.contains_key(&id)) {
+        if ACTIVE
+            .lock()
+            .map_or(true, |views| views.contains_key(&drink.root))
+        {
             return;
         }
         let Some(mut store) = read(world) else { return };
-        match drink.carrier {
-            Carrier::Held(_) if store.placed.contains_key(&id) => return,
-            Carrier::Placed(position)
-                if !store.placed.get(&id).is_some_and(|p| {
+        if store.group_view(drink.root, drink.tier).is_some() {
+            return;
+        }
+        let members = match drink.carrier {
+            Carrier::Held(_) => {
+                if store.root_lockout(drink.root, drink.tier).is_some() {
+                    return;
+                }
+                let Some(snapshot) = host.transfers.snapshot(entity) else {
+                    return;
+                };
+                if !unique_carrier(snapshot.slots.iter().cloned(), drink.root, drink.tier)
+                    || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == drink.root)
+                {
+                    return;
+                }
+                inception::held_members(&store, drink.root, &snapshot)
+            }
+            Carrier::Placed(position) => {
+                if !store.placed.get(&drink.root).is_some_and(|p| {
                     p.position == position
                         && world.dimension_id() == Some(p.dimension.as_str())
-                        && single_bag(&p.stack) == Some((id, drink.tier))
-                }) || !loaded(world, position) =>
-            {
-                return;
+                        && single_bag(&p.stack) == Some((drink.root, drink.tier))
+                }) || !loaded(world, position)
+                {
+                    return;
+                }
+                inception::members(&store, drink.root)
             }
-            _ => {}
+        };
+        if !inception::upgrade_bags(&members).any(|upgrade| upgrade == id)
+            || !store.bags.get(&id).is_some_and(installed)
+            || !inception::ordered(&store, id, &members, inception::inventories_enabled())
+                .contains(&drink.source)
+        {
+            return;
         }
-        let Some(bag) = bag_for(&store, id, drink.tier) else {
+        let Some(bag) = store
+            .bags
+            .get(&drink.source)
+            .filter(|bag| bag.infinity() == 0)
+        else {
             return;
         };
         if !same_stack(
@@ -375,7 +464,7 @@ fn finish(world: World<'_>, host: &Host, id: u64, drink: Drink) {
         let Some(trial) = exchange(bag, drink.slot, &host.stacks) else {
             return;
         };
-        let Some(original) = store.bags.insert(id, trial) else {
+        let Some(original) = store.bags.insert(drink.source, trial) else {
             return;
         };
         // shortcut: needs host atomic compare-and-commit of archive and native
@@ -396,7 +485,7 @@ fn finish(world: World<'_>, host: &Host, id: u64, drink: Drink) {
             };
         }
         if !applied {
-            store.bags.insert(id, original);
+            store.bags.insert(drink.source, original);
             if !write(world, &store) {
                 moddedmc_api::error("Alchemy upgrade could not restore rejected potion debit");
             }

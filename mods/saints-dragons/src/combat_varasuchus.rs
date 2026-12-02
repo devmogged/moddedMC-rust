@@ -35,6 +35,54 @@ struct Saved {
     phase_two: bool,
     #[serde(rename = "MeleeMode")]
     horn_mode: bool,
+    #[serde(rename = "FeedingCooldownTicks")]
+    feeding_cooldown: i32,
+}
+
+impl Saved {
+    fn start_feeding(&mut self, ticks: u64) -> bool {
+        if self.feeding_cooldown > 0 {
+            return false;
+        }
+        self.feeding_cooldown = ticks.min(i32::MAX as u64) as i32;
+        true
+    }
+
+    fn tick_feeding(&mut self) -> bool {
+        if self.feeding_cooldown > 0 {
+            self.feeding_cooldown -= 1;
+            true
+        } else {
+            false
+        }
+    }
+}
+
+pub(crate) fn start_eating(mob: Entity<'_>, ticks: u64) -> bool {
+    let mut saved = Saved::load(mob);
+    if !saved.start_feeding(ticks) {
+        return false;
+    }
+    if ticks > 0 {
+        saved.save(mob);
+    }
+    true
+}
+
+#[test]
+fn feeding_cooldown_survives_reload_and_advances_on_entity_ticks() {
+    let mut saved = Saved::default();
+    assert!(saved.start_feeding(50));
+    for _ in 0..12 {
+        assert!(saved.tick_feeding());
+    }
+    let mut loaded: Saved = fastnbt::from_bytes(&fastnbt::to_bytes(&saved).unwrap()).unwrap();
+    assert_eq!(loaded.feeding_cooldown, 38);
+    assert!(!loaded.start_feeding(50));
+    for _ in 0..38 {
+        assert!(loaded.tick_feeding());
+    }
+    assert!(loaded.start_feeding(50));
 }
 impl Saved {
     fn load(mob: Entity<'_>) -> Self {
@@ -269,6 +317,104 @@ struct State {
     right_dash: bool,
     swim_visual: SwimVisual,
     swimming: bool,
+    sitting: SitTransition,
+}
+
+#[derive(Clone, Copy, Default)]
+struct SitTransition {
+    progress: u8,
+    transition: Option<(&'static str, u8)>,
+}
+
+impl SitTransition {
+    fn tick(&mut self, ordered: bool, wet: bool, mounted: bool) {
+        if wet || mounted {
+            *self = Self::default();
+            return;
+        }
+        if let Some((clip, remaining)) = self.transition {
+            self.transition = (remaining > 1).then(|| (clip, remaining - 1));
+        }
+        if ordered {
+            if (self.progress == 0 || self.transition.is_some_and(|(c, _)| c == "sit_up"))
+                && !self.transition.is_some_and(|(c, _)| c == "sit_down")
+            {
+                self.transition = Some(("sit_down", 22));
+            }
+            self.progress = (self.progress + 1).min(22);
+        } else if self.progress > 0 {
+            if (self.progress == 22 || self.transition.is_some_and(|(c, _)| c == "sit_down"))
+                && !self.transition.is_some_and(|(c, _)| c == "sit_up")
+            {
+                self.transition = Some(("sit_up", 22));
+            }
+            self.progress -= 1;
+        }
+    }
+
+    fn clip(self) -> Option<&'static str> {
+        self.transition
+            .map(|(clip, _)| clip)
+            .or((self.progress > 0).then_some("sit"))
+    }
+}
+
+pub(crate) fn sit_clip(mob: Entity<'_>) -> Option<&'static str> {
+    snapshot(mob)
+        .sitting
+        .clip()
+        .map(|clip| phase_sit_clip(clip, Saved::load(mob).phase_two))
+}
+
+fn phase_sit_clip(clip: &'static str, phase_two: bool) -> &'static str {
+    match (clip, phase_two) {
+        ("sit_down", true) => "sit_down2",
+        ("sit_up", true) => "sit_up2",
+        _ => clip,
+    }
+}
+
+#[test]
+fn varasuchus_phase_two_sit_animation() {
+    assert_eq!(phase_sit_clip("sit_down", true), "sit_down2");
+    assert_eq!(phase_sit_clip("sit_up", true), "sit_up2");
+    assert_eq!(phase_sit_clip("sit", true), "sit");
+    assert_eq!(phase_sit_clip("sit_down", false), "sit_down");
+}
+
+pub(crate) fn sitting_transition(mob: Entity<'_>) -> bool {
+    snapshot(mob).sitting.transition.is_some()
+}
+
+pub(crate) fn seated(mob: Entity<'_>) -> bool {
+    snapshot(mob).sitting.progress >= 22
+}
+
+pub(crate) fn finish_sleep_sit_up(mob: Entity<'_>) {
+    state(mob, |s| s.sitting = SitTransition::default());
+}
+
+#[test]
+fn varasuchus_sit_transitions_clear_on_water_or_mount() {
+    let mut sit = SitTransition::default();
+    for _ in 0..22 {
+        sit.tick(true, false, false);
+        assert_eq!(sit.clip(), Some("sit_down"));
+    }
+    sit.tick(true, false, false);
+    assert_eq!(sit.clip(), Some("sit"));
+    for _ in 0..22 {
+        sit.tick(false, false, false);
+        assert_eq!(sit.clip(), Some("sit_up"));
+    }
+    sit.tick(false, false, false);
+    assert_eq!(sit.clip(), None);
+    for (wet, mounted) in [(true, false), (false, true)] {
+        sit.tick(true, false, false);
+        sit.tick(true, wet, mounted);
+        assert_eq!(sit.clip(), None);
+        assert_eq!(sit.progress, 0);
+    }
 }
 
 #[derive(Clone, Copy, Default)]
@@ -379,6 +525,19 @@ struct WaterHistory {
     out_of_water: u16,
 }
 impl WaterHistory {
+    fn wants_water(
+        self,
+        burning: bool,
+        wounded_with_target: bool,
+        roll: impl FnOnce() -> u64,
+    ) -> bool {
+        burning || wounded_with_target || (self.out_of_water > 1000 && roll() < 8)
+    }
+
+    fn wants_land(self, owner_ashore: bool, roll: impl FnOnce() -> u64) -> bool {
+        owner_ashore || (self.in_water > 1200 && roll() < 8)
+    }
+
     fn tick(&mut self, wet: bool) {
         if wet {
             self.swim_ticks = (self.swim_ticks + 1).min(200);
@@ -390,6 +549,38 @@ impl WaterHistory {
             self.in_water = 0;
         }
     }
+}
+
+pub(crate) fn prefers_water(mob: Entity<'_>, burning: bool, wounded_with_target: bool) -> bool {
+    snapshot(mob)
+        .water_history
+        .wants_water(burning, wounded_with_target, || crate::ai::random(100))
+}
+
+pub(crate) fn prefers_land(mob: Entity<'_>, owner_ashore: bool) -> bool {
+    snapshot(mob)
+        .water_history
+        .wants_land(owner_ashore, || crate::ai::random(100))
+}
+
+#[test]
+fn water_preferences_match_strict_java_thresholds() {
+    let mut history = WaterHistory {
+        out_of_water: 1000,
+        in_water: 1200,
+        ..WaterHistory::default()
+    };
+    assert!(!history.wants_water(false, false, || 0));
+    assert!(history.wants_water(true, false, || 99));
+    assert!(history.wants_water(false, true, || 99));
+    history.out_of_water += 1;
+    assert!(history.wants_water(false, false, || 7));
+    assert!(!history.wants_water(false, false, || 8));
+    assert!(!history.wants_land(false, || 0));
+    assert!(history.wants_land(true, || 99));
+    history.in_water += 1;
+    assert!(history.wants_land(false, || 7));
+    assert!(!history.wants_land(false, || 8));
 }
 #[derive(Clone, Copy, Default)]
 struct GroundJump {
@@ -536,6 +727,10 @@ impl State {
                 .is_some_and(|r| now < r.end && matches!(r.attack, Attack::Tail | Attack::Shift))
     }
 
+    fn binder_blocked(&self, now: u64) -> bool {
+        self.accelerate || self.controls_locked(now)
+    }
+
     fn clear_movement_input(&mut self) {
         self.ascend = false;
         self.descend = false;
@@ -561,6 +756,31 @@ impl State {
             _ => {}
         }
     }
+}
+
+pub(crate) fn can_bind(mob: Entity<'_>) -> bool {
+    mob.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0
+        && !snapshot(mob).binder_blocked(tick_count())
+}
+
+#[test]
+fn varasuchus_binding_requires_unlocked_nonaccelerating_dragon() {
+    let mut s = State::default();
+    assert!(!s.binder_blocked(10));
+    s.accelerate = true;
+    assert!(s.binder_blocked(10));
+    s.accelerate = false;
+    s.flex_end = 11;
+    assert!(s.binder_blocked(10));
+    assert!(!s.binder_blocked(11));
+    s.active = Some(Running {
+        attack: Attack::Shift,
+        start: 10,
+        end: 31,
+        clip: "shift",
+    });
+    assert!(s.binder_blocked(11));
+    assert!(!s.binder_blocked(31));
 }
 #[derive(Clone, Copy)]
 struct Dash {
@@ -598,7 +818,7 @@ fn dash_steps(x: f64, z: f64, grounded: bool) -> (usize, [f64; 3]) {
         ],
     )
 }
-// Short-lived ability and targeting timers. Persist only the phase, as in Varasuchus.addAdditionalSaveData.
+// Short-lived ability and targeting timers are kept outside the persisted state.
 static STATES: Mutex<Option<HashMap<i32, State>>> = Mutex::new(None);
 fn state(mob: Entity<'_>, f: impl FnOnce(&mut State)) {
     let mut all = STATES.lock().unwrap_or_else(PoisonError::into_inner);
@@ -2171,11 +2391,23 @@ fn tick_phase_linger(world: World<'_>, mob: Entity<'_>) {
 }
 
 pub fn ability_tick(world: World<'_>, mob: Entity<'_>) {
+    let mut saved = Saved::load(mob);
+    if saved.tick_feeding() {
+        saved.save(mob);
+    }
     if let Some(view) = mob.view() {
         let in_water = wet(world, mob, view.position);
+        let mounted = MOBS
+            .get()
+            .is_some_and(|mobs| !mobs.passengers(mob).is_empty());
+        if mounted && taming::order_name(mob) == "stay" {
+            taming::set_follow(mob);
+        }
+        let ordered = taming::order_name(mob) == "stay";
         let mut changed = false;
         state(mob, |s| {
             s.water_history.tick(in_water);
+            s.sitting.tick(ordered, in_water, mounted);
             changed = s.swim_transition(in_water, view.yaw);
         });
         if changed {

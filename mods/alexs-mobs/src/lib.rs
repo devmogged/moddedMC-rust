@@ -44,6 +44,7 @@ mod spectre;
 mod straddleboard;
 mod straddler;
 mod straddlite;
+mod stradpole;
 mod warped_mosco;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
@@ -566,6 +567,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == spectre::KIND {
         return true;
     }
+    if check.kind == stradpole::KIND {
+        return stradpole::spawn_rule(world, check);
+    }
     if check.kind == straddler::KIND {
         return straddler::spawn_rule(world, check);
     }
@@ -618,6 +622,7 @@ struct AlexsMobs;
 fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
     let kind = mobs::require().ok().and_then(|m| m.kind(mob));
     match kind {
+        Some(stradpole::KIND) => stradpole::hurt_allowed(damage),
         Some(straddler::KIND) => straddler::hurt_allowed(world, mob, damage),
         Some(warped_mosco::KIND) => warped_mosco::hurt_allowed(damage),
         Some(guster::KIND) => guster::hurt_allowed(world, mob, damage, amount),
@@ -711,6 +716,7 @@ impl Mod for AlexsMobs {
         straddleboard::require()?;
         warped_mosco::require()?;
         straddler::require()?;
+        stradpole::require()?;
         straddlite::require()?;
         mungus::require()?;
         soul_vulture::require()?;
@@ -791,6 +797,7 @@ impl Mod for AlexsMobs {
         straddleboard::register(reg)?;
         warped_mosco::register(reg)?;
         straddler::register(reg)?;
+        stradpole::register(reg)?;
         straddlite::register(reg)?;
         mungus::register(reg)?;
         soul_vulture::register(reg)?;
