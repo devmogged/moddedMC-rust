@@ -210,6 +210,19 @@ fn can_fight(mob: Entity<'_>) -> bool {
     crate::senses::free(mob) && !sitting_transition(mob)
 }
 
+fn player_target_allowed(tamed: bool, aggressive: bool, attacker: bool, current: bool) -> bool {
+    tamed || aggressive || attacker || current
+}
+
+#[test]
+fn peaceful_wild_stegonaut_only_targets_players_in_its_own_combat() {
+    assert!(!player_target_allowed(false, false, false, false));
+    assert!(player_target_allowed(false, false, true, false));
+    assert!(player_target_allowed(false, false, false, true));
+    assert!(player_target_allowed(false, true, false, false));
+    assert!(player_target_allowed(true, false, false, false));
+}
+
 fn follow_range(mob: Entity<'_>) -> f64 {
     mob.attribute_value("minecraft:follow_range")
         .unwrap_or(FOLLOW)
@@ -256,6 +269,18 @@ fn usable(world: World<'_>, mob: Entity<'_>, id: i32, range: f64) -> bool {
     entities
         .with_entity(world, id, |target| {
             enemy(world, mob, target)
+                && (!target
+                    .view()
+                    .is_some_and(|v| v.kind & moddedmc_api::entities::ENTITY_PLAYER != 0)
+                    || player_target_allowed(
+                        taming::is_tamed(mob),
+                        crate::dragon_config::aggressive_wild(KIND),
+                        MOB_AI
+                            .get()
+                            .and_then(|ai| ai.last_hurt_by(mob))
+                            .is_some_and(|(attacker, _)| attacker == id),
+                        MOB_AI.get().and_then(|ai| ai.target(mob)) == Some(id),
+                    ))
                 && target
                     .view()
                     .is_some_and(|v| distance(v.position, view.position) <= range)
