@@ -71,6 +71,7 @@ mod pack6f_extras;
 mod pack6j_blocks;
 mod pack6j_items;
 mod pack6k_items;
+mod pack6m_blocks;
 mod platypus;
 mod potoo;
 mod raccoon;
@@ -1124,6 +1125,7 @@ impl Mod for AlexsMobs {
         void_worm::require()?;
         pack6f_blocks::require()?;
         pack6j_blocks::require()?;
+        pack6m_blocks::require()?;
         Ok(())
     }
 
@@ -1258,6 +1260,7 @@ impl Mod for AlexsMobs {
         pack6_weapons::register(reg)?;
         pack6f_extras::register(reg)?;
         pack6k_items::register(reg)?;
+        pack6m_blocks::register(reg)?;
         pack6f_blocks::register(reg)?;
         rainbow_glass::register(reg)?;
         pack6j_blocks::register(reg)?;
