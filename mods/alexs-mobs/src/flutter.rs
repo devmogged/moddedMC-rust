@@ -155,14 +155,16 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
         m.tame_effect(click.world, mob, tamed);
         return UseResult::Success;
     }
-    if s.owner.is_some() && is_flower && m.health(mob).is_some_and(|(h, max)| h < max) {
-        if m.heal(mob, 5.) {
-            if !click.creative {
-                click.stack.shrink(1);
-            }
-            sound(click.world, mob, "minecraft:entity.cat.eat", 1., 1.);
-            return UseResult::Success;
+    if s.owner.is_some()
+        && is_flower
+        && m.health(mob).is_some_and(|(h, max)| h < max)
+        && m.heal(mob, 5.)
+    {
+        if !click.creative {
+            click.stack.shrink(1);
         }
+        sound(click.world, mob, "minecraft:entity.cat.eat", 1., 1.);
+        return UseResult::Success;
     }
     if s.owner.is_some() && items::tagged(BREED, &id) {
         return if m.feed_breeding(mob, player, &mut click.stack) {
@@ -286,27 +288,27 @@ fn select_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
         return;
     };
     let mut next = target(world, mob, s).map(|(id, _)| id);
-    if let Some(owner) = s.owner.and_then(|u| m.by_uuid(world, &u)) {
-        if let Some((hit, attack)) = es.with_entity(world, owner, |e| {
+    if let Some(owner) = s.owner.and_then(|u| m.by_uuid(world, &u))
+        && let Some((hit, attack)) = es.with_entity(world, owner, |e| {
             (m.last_hurt_by_mob(e), m.last_hurt_mob(e))
-        }) {
-            for (event, stamp) in [(hit, &mut s.owner_hit), (attack, &mut s.owner_attack)] {
-                if let Some((id, t)) = event
-                    && *stamp != Some(t)
+        })
+    {
+        for (event, stamp) in [(hit, &mut s.owner_hit), (attack, &mut s.owner_attack)] {
+            if let Some((id, t)) = event
+                && *stamp != Some(t)
+            {
+                *stamp = Some(t);
+                if es.with_entity(world, id, |e| {
+                    e.flags() & entities::ENTITY_ALIVE != 0
+                        && m.health(e).is_some()
+                        && !matches!(m.game_mode(e), Some(1 | 3))
+                        && m.uuid(e) != s.owner
+                        && m.pet_owner(e) != s.owner
+                        && !m.allied(mob, e)
+                }) == Some(true)
                 {
-                    *stamp = Some(t);
-                    if es.with_entity(world, id, |e| {
-                        e.flags() & entities::ENTITY_ALIVE != 0
-                            && m.health(e).is_some()
-                            && !matches!(m.game_mode(e), Some(1 | 3))
-                            && m.uuid(e) != s.owner
-                            && m.pet_owner(e) != s.owner
-                            && !m.allied(mob, e)
-                    }) == Some(true)
-                    {
-                        next = Some(id);
-                        break;
-                    }
+                    next = Some(id);
+                    break;
                 }
             }
         }
