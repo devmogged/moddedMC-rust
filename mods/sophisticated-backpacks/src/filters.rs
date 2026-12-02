@@ -58,6 +58,8 @@ pub(super) struct Filter {
         skip_serializing_if = "super::player_upgrades::Feeding::is_default"
     )]
     pub feeding: super::player_upgrades::Feeding,
+    #[serde(default, skip_serializing_if = "super::magnet::Pickup::is_default")]
+    pub magnet: super::magnet::Pickup,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -132,6 +134,7 @@ impl Filter {
             void_mode: VoidMode::Always,
             void_in_gui: false,
             feeding: Default::default(),
+            magnet: Default::default(),
         }
     }
     pub fn has_saved_settings(raw: &[u8]) -> bool {
@@ -164,6 +167,7 @@ impl Filter {
                 void_mode: VoidMode::Always,
                 void_in_gui: false,
                 feeding: Default::default(),
+                magnet: Default::default(),
             },
         };
         if settings.templates.len() > slots
@@ -429,6 +433,27 @@ mod tests {
                 .unwrap()
         );
     }
+    #[test]
+    fn magnet_settings_survive_basic_to_advanced_upgrade() {
+        let basic = stack("sophisticatedbackpacks:magnet_upgrade");
+        let mut settings = Filter::read(&basic).unwrap();
+        assert_eq!(settings.templates.len(), 9);
+        settings.magnet.items = false;
+        settings.magnet.xp = false;
+        assert!(settings.set_template(8, Some(&stack("minecraft:diamond"))));
+        let saved = settings.write(&basic).unwrap();
+        assert_eq!(Filter::read(&saved), Some(settings.clone()));
+        let mut fields = stack_fields(&saved).unwrap();
+        fields.insert(
+            "id".into(),
+            Value::String("sophisticatedbackpacks:advanced_magnet_upgrade".into()),
+        );
+        let advanced = Filter::read(&fastnbt::to_bytes(&fields).unwrap()).unwrap();
+        assert_eq!(advanced.templates.len(), 16);
+        assert_eq!(advanced.templates[8], settings.templates[8]);
+        assert_eq!(advanced.magnet, settings.magnet);
+    }
+
     #[test]
     fn mixed_allow_block_precedence_direction_and_tags() {
         let raw = stack("sophisticatedbackpacks:advanced_filter_upgrade");
