@@ -208,6 +208,8 @@ impl Movement {
                     raw_forward: c.input[2],
                     raw_strafe: c.input[0],
                     wet,
+                    key_pitch: c.key_pitch,
+                    flight_speed: None,
                 },
                 speed,
                 c.key_pitch,
@@ -323,6 +325,8 @@ mod tests {
             raw_forward: 1.0,
             raw_strafe: 0.0,
             wet: false,
+            key_pitch: true,
+            flight_speed: None,
         };
         let next = volitans_velocity(&mut throttle, [0.0; 3], input, 0.38, true);
         assert!((next[1] - 0.45).abs() < 1e-9);

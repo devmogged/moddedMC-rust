@@ -60,6 +60,9 @@ fn wild_chance(kind: &str, item: &str) -> Option<(f64, u64)> {
             },
             50,
         )),
+        "saintsdragons:ignivorus" => {
+            crate::stun::taming_chance(kind, item).map(|(chance, _)| (chance, 61))
+        }
         _ => crate::stun::taming_chance(kind, item),
     }
 }
@@ -118,6 +121,8 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         44
     } else if species == "volitans" {
         24
+    } else if species == "ignivorus" {
+        23
     } else {
         TAMED_COOLDOWN
     };
@@ -153,7 +158,7 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
             .contains("item", &format!("saintsdragons:foods/{species}"), item);
     if !food
         || (tamed
-            && matches!(species, "nulljaw" | "stegonaut" | "volitans")
+            && matches!(species, "nulljaw" | "stegonaut" | "volitans" | "ignivorus")
             && mobs.game_mode(player) == Some(3))
         || (tamed && species == "stegonaut" && click.sneaking)
         || (kind == crate::wild::VARASUCHUS
@@ -201,10 +206,12 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         click.stack.shrink(1);
     }
     crate::audio::eat(click.world, mob, item);
-    if hearty && !(matches!(species, "stegonaut" | "volitans") && tamed) {
+    if hearty && !(matches!(species, "stegonaut" | "volitans" | "ignivorus") && tamed) {
         mob.add_effect("minecraft:regeneration", 200, 1, false, true);
     }
-    crate::hunger::feed(mob, hearty);
+    if !(species == "ignivorus" && tamed) {
+        crate::hunger::feed(mob, hearty);
+    }
     if let Some((chance, _)) = wild {
         // `handleBabyFoodTaming`.
         let roll = random(1_000_000) as f64 / 10_000.0;
@@ -269,6 +276,10 @@ mod tests {
         assert_eq!(
             wild_chance("saintsdragons:stegonaut", "minecraft:wheat"),
             Some((100.0, 0))
+        );
+        assert_eq!(
+            wild_chance("saintsdragons:ignivorus", "minecraft:beef"),
+            Some((20.0, 61))
         );
         assert_eq!(wild_chance("saintsdragons:nulljaw", "minecraft:beef"), None);
     }
