@@ -1066,6 +1066,7 @@ unsafe fn read_shape(
     Some(shape)
 }
 
+#[allow(clippy::too_many_lines)]
 unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition) -> i32 {
     // SAFETY: the host owns staging and the definition is borrowed by the registration call.
     let (staging, Some(def)) = (unsafe { (native::staging(reg), def.as_ref()) }) else {
