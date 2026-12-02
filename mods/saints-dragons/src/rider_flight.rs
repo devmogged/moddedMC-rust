@@ -509,6 +509,7 @@ pub(crate) fn motion(
     if !session.airborne {
         if input.up
             && input.launch_clear
+            && (!raevyx || input.grounded)
             && session
                 .last_landing
                 .is_none_or(|last| now.saturating_sub(last) >= cooldown)
@@ -1211,6 +1212,45 @@ mod tests {
         assert!(!landed_this_tick(-1902, 3));
         assert!(tick(4, true, true, true).unwrap()[1] > 0.0);
         forget(-1902);
+    }
+
+    #[test]
+    fn raevyx_manual_takeoff_requires_ground_or_water_breach() {
+        let id = -8260;
+        let tick = |now, grounded| {
+            motion(
+                "saintsdragons:raevyx",
+                id,
+                1,
+                now,
+                [0.0; 3],
+                Input {
+                    strafe: 0.0,
+                    forward: 0.0,
+                    yaw: 0.0,
+                    pitch: 0.0,
+                    sprint: false,
+                    up: true,
+                    down: false,
+                    grounded,
+                    launch_clear: true,
+                    near_terrain: false,
+                    terrain_altitude: f64::INFINITY,
+                    raw_forward: 0.0,
+                    raw_strafe: 0.0,
+                    wet: false,
+                    submerged: false,
+                    key_pitch: false,
+                    flight_speed: None,
+                },
+            )
+        };
+        assert!(tick(1, false).is_some());
+        assert_ne!(visual_clip(id, 1), Some("takeoff"));
+        forget(id);
+        assert!(tick(2, true).is_some());
+        assert_eq!(visual_clip(id, 2), Some("takeoff"));
+        forget(id);
     }
 
     #[test]
