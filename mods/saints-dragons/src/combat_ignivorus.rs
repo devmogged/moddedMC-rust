@@ -607,8 +607,92 @@ fn target_at(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<([f64; 3], f6
 }
 fn eligible(mob: Entity<'_>) -> bool {
     !crate::eggs::is_juvenile(mob)
+        && !crate::stun::ignivorus_stunned(mob)
         && taming::order_name(mob) != "stay"
         && MOBS.get().is_some_and(|m| m.passengers(mob).is_empty())
+}
+
+/// Taming stun interrupts flight and active abilities and clears phase two.
+pub(crate) fn interrupt_for_stun(world: World<'_>, mob: Entity<'_>) {
+    let mut s = State::load(mob);
+    let phase_two = s.phase_two;
+    let ultimate_used = s.ultimate_used;
+    goal(goal_phase::STOP, world, mob);
+    s = State::load(mob);
+    finish_rider(world, mob, &mut s);
+    s.phase_two = false;
+    s.ultimate_used = ultimate_used;
+    s.phase_ready = 0;
+    s.phase_animation = None;
+    s.locked_until = 0;
+    s.flex_until = 0;
+    s.bulldoze = false;
+    s.skyfall_wait_landing = false;
+    s.skyfall_idle_until = None;
+    s.save(mob);
+    crate::combat::air::stop(mob);
+    if phase_two {
+        tracked_sound(
+            world,
+            mob,
+            mob.view().map_or([0.0; 3], |v| v.position),
+            "phase2_exit",
+            1.0,
+            1.0,
+            38,
+        );
+    }
+}
+
+pub(crate) fn reset_after_failed_taming(mob: Entity<'_>) {
+    let mut s = State::load(mob);
+    s.ultimate_used = false;
+    s.ready = [0; 9];
+    s.next_decision = 0;
+    s.last = None;
+    s.previous = None;
+    s.save(mob);
+    learning::clear(mob);
+}
+
+fn stun_motion(on_ground: bool) -> [f64; 3] {
+    if on_ground {
+        [0.0; 3]
+    } else {
+        [0.0, -0.42, 0.0]
+    }
+}
+
+pub(crate) fn ground_for_stun(mob: Entity<'_>) {
+    let Some(view) = mob.view() else { return };
+    let delta = stun_motion(view.on_ground);
+    mob.change(&EntityChange {
+        mask: SET_MOTION,
+        motion: delta,
+        ..Default::default()
+    });
+    if !view.on_ground {
+        mob.move_by(delta);
+        mob.change(&EntityChange {
+            mask: SET_MOTION,
+            motion: stun_motion(mob.view().is_some_and(|v| v.on_ground)),
+            ..Default::default()
+        });
+    }
+}
+
+pub(crate) fn pauses_vocal(mob: Entity<'_>) -> bool {
+    let s = State::load(mob);
+    s.attack.is_some()
+        || now() < s.locked_until
+        || s.bulldoze
+        || crate::stun::ignivorus_stunned(mob)
+}
+
+#[test]
+fn released_taming_stun_descent() {
+    assert_eq!(stun_motion(false), [0.0, -0.42, 0.0]);
+    assert_eq!(stun_motion(true), [0.0; 3]);
 }
 
 pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
@@ -757,7 +841,15 @@ fn sound(world: World<'_>, at: [f64; 3], clip: &str) {
         } else {
             "minecraft:entity.ender_dragon.growl".into()
         };
-        effects.play_sound(world, at, &id, SOUND_NEUTRAL, 1.0, 1.0);
+        let (volume, pitch) = if clip == "flex" && cfg!(feature = "original-assets") {
+            (
+                2.0,
+                0.95 + crate::ai::random(1 << 24) as f32 / (1 << 24) as f32 * 0.05,
+            )
+        } else {
+            (1.0, 1.0)
+        };
+        effects.play_sound(world, at, &id, SOUND_NEUTRAL, volume, pitch);
     }
 }
 fn ability_sound(world: World<'_>, mob: Entity<'_>, at: [f64; 3], clip: &str) {
