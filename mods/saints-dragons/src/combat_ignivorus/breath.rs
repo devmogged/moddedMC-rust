@@ -47,6 +47,14 @@ fn half(distance: f64) -> f64 {
 fn key(world: World<'_>, mob: Entity<'_>) -> Option<Key> {
     Some((world.id(), MOBS.get()?.uuid(mob)?))
 }
+pub(super) fn clear(world: World<'_>, mob: Entity<'_>) {
+    if let Some(key) = key(world, mob) {
+        STREAMS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&key);
+    }
+}
 pub(super) fn emit(
     world: World<'_>,
     mob: Entity<'_>,
