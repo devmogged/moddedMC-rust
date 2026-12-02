@@ -12,6 +12,7 @@ const CARRIER: &str = "minecraft:iron_boots";
 const MARACA: &str = "alexsmobs:maraca";
 const SHELL: &str = "alexsmobs:spiked_turtle_shell";
 const SHELL_CARRIER: &str = "minecraft:turtle_helmet";
+const FROST_HELMET: &str = "alexsmobs:froststalker_helmet";
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     moddedmc_api::equipment::require()?;
@@ -257,7 +258,66 @@ fn shell_components() -> Value {
     ])
 }
 
+fn frost_helmet_components() -> Value {
+    let attributes = [
+        ("minecraft:armor", "alexsmobs:froststalker_helmet/armor", 3.),
+        (
+            "minecraft:armor_toughness",
+            "alexsmobs:froststalker_helmet/toughness",
+            0.5,
+        ),
+    ]
+    .map(|(kind, id, amount)| {
+        compound([
+            ("type", string(kind)),
+            ("id", string(id)),
+            ("amount", Value::Double(amount)),
+            ("operation", string("add_value")),
+            ("slot", string("head")),
+        ])
+    });
+    compound([
+        ("minecraft:max_stack_size", Value::Int(1)),
+        ("minecraft:max_damage", Value::Int(99)),
+        ("minecraft:damage", Value::Int(0)),
+        (
+            "minecraft:enchantable",
+            compound([("value", Value::Int(15))]),
+        ),
+        (
+            "minecraft:attribute_modifiers",
+            Value::List(attributes.into()),
+        ),
+        (
+            "minecraft:equippable",
+            compound([
+                ("slot", string("head")),
+                ("equip_sound", string("minecraft:item.armor.equip_leather")),
+                // shortcut: use a vanilla wearable model until licensed assets are available.
+                ("asset_id", string("minecraft:iron")),
+            ]),
+        ),
+    ])
+}
+
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let frost = fastnbt::to_bytes(&HashMap::from([
+        ("id", string("minecraft:paper")),
+        ("components", frost_helmet_components()),
+    ]))
+    .map_err(|_| RegistrationError::InvalidDefinition)?;
+    items::require_defaults()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .add_item(
+            reg,
+            &Item {
+                id: FROST_HELMET,
+                display_name: "Froststalker Helmet",
+                carrier: "minecraft:paper",
+                model: "minecraft:item/iron_helmet",
+            },
+            &frost,
+        )?;
     let shell = fastnbt::to_bytes(&HashMap::from([
         ("id", string(SHELL_CARRIER)),
         ("components", shell_components()),
@@ -309,6 +369,33 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     interaction::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .on_use_item(reg, use_maraca)
+}
+
+#[test]
+fn frost_helmet_uses_release_material_and_recipe() {
+    let Value::Compound(c) = frost_helmet_components() else {
+        panic!("missing components")
+    };
+    assert_eq!(c["minecraft:max_damage"], Value::Int(99));
+    assert_eq!(
+        c["minecraft:enchantable"],
+        compound([("value", Value::Int(15))])
+    );
+    let Value::List(attrs) = &c["minecraft:attribute_modifiers"] else {
+        panic!("missing attributes")
+    };
+    assert_eq!(attrs.len(), 2);
+    let Value::Compound(toughness) = &attrs[1] else {
+        panic!("missing toughness")
+    };
+    assert_eq!(toughness["amount"], Value::Double(0.5));
+    let recipe: serde_json::Value = serde_json::from_str(include_str!(
+        "../resources/data/alexsmobs/recipe/froststalker_helmet.json"
+    ))
+    .unwrap();
+    assert_eq!(recipe["result"]["id"], FROST_HELMET);
+    assert_eq!(recipe["key"]["H"]["item"], "alexsmobs:froststalker_horn");
+    assert_eq!(recipe["key"]["I"]["item"], "minecraft:packed_ice");
 }
 
 fn use_maraca(context: &mut UseItem<'_>) -> UseResult {
