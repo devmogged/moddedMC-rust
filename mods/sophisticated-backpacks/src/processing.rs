@@ -126,7 +126,38 @@ pub const ANVIL_FIRST_PAGE: u8 = 72;
 pub const ANVIL_OPEN: u64 = 420;
 pub const ANVIL_TAKE: u64 = 427;
 pub const SMELTING_PAGE: u8 = 79;
+const SMOKING_PAGE: u8 = 87;
+const BLASTING_PAGE: u8 = 88;
 const SMELTING_DATA: &str = "sophisticatedbackpacks:smelting";
+
+pub fn cooking_page_kind(page: u8) -> Option<crafting::CookingKind> {
+    use crafting::CookingKind::*;
+    Some(match page {
+        SMELTING_PAGE => Smelting,
+        SMOKING_PAGE => Smoking,
+        BLASTING_PAGE => Blasting,
+        _ => return None,
+    })
+}
+
+pub fn basic_cooking_kind(raw: &[u8]) -> Option<crafting::CookingKind> {
+    use crafting::CookingKind::*;
+    Some(match single_item_id(raw)?.strip_prefix(NS)? {
+        "smelting_upgrade" => Smelting,
+        "smoking_upgrade" => Smoking,
+        "blasting_upgrade" => Blasting,
+        _ => return None,
+    })
+}
+
+pub fn cooking_tab(kind: crafting::CookingKind) -> (u8, &'static str, &'static str) {
+    use crafting::CookingKind::*;
+    match kind {
+        Smelting => (SMELTING_PAGE, "Smelting", "minecraft:furnace"),
+        Smoking => (SMOKING_PAGE, "Smoking", "minecraft:smoker"),
+        Blasting => (BLASTING_PAGE, "Blasting", "minecraft:blast_furnace"),
+    }
+}
 
 /// The basic upgrade owns its three slots and its timers, so removing or
 /// moving the upgrade preserves the contents without touching bag storage.
@@ -141,9 +172,7 @@ pub struct Smelting {
 
 impl Smelting {
     pub fn decode(raw: &[u8]) -> Option<Self> {
-        if single_item_id(raw).as_deref() != Some("sophisticatedbackpacks:smelting_upgrade") {
-            return None;
-        }
+        basic_cooking_kind(raw)?;
         let state = match tank::field(raw, SMELTING_DATA)? {
             None => Self::default(),
             Some(Value::ByteArray(bytes)) => {
@@ -180,9 +209,17 @@ impl Smelting {
             .find_map(|(i, raw)| Some((i, Self::decode(raw.as_deref()?)?)))
     }
 
+    pub fn on_page(bag: &Bag, page: u8) -> Option<(usize, Self)> {
+        let kind = cooking_page_kind(page)?;
+        let (index, state) = Self::in_bag(bag)?;
+        (basic_cooking_kind(bag.upgrades[index].as_deref()?) == Some(kind))
+            .then_some((index, state))
+    }
+
     pub fn replace_slots(
         &mut self,
         world: World<'_>,
+        kind: crafting::CookingKind,
         before: &[Stack],
         slots: &[Stack],
     ) -> Option<u32> {
@@ -190,16 +227,8 @@ impl Smelting {
         self.replace_with(
             before,
             slots,
-            |raw| {
-                craft
-                    .cooking_recipe(world, crafting::CookingKind::Smelting, raw)
-                    .is_some()
-            },
-            |raw| {
-                craft
-                    .cooking_fuel(crafting::CookingKind::Smelting, raw)
-                    .is_some()
-            },
+            |raw| craft.cooking_recipe(world, kind, raw).is_some(),
+            |raw| craft.cooking_fuel(kind, raw).is_some(),
         )
     }
 
@@ -318,6 +347,31 @@ impl Smelting {
             }
         }
     }
+
+    fn advance_kind(
+        &mut self,
+        kind: crafting::CookingKind,
+        ticks: u32,
+        recipe: impl Fn(crafting::CookingKind, &[u8]) -> Option<crafting::CookingRecipe>,
+        fuel: impl Fn(crafting::CookingKind, &[u8]) -> Option<(u32, Vec<u8>)>,
+        max: impl Fn(&[u8]) -> Option<u32>,
+    ) {
+        self.advance(
+            ticks,
+            |raw| {
+                let mut recipe = recipe(kind, raw)?;
+                // Java CookingLogic applies the wrapper's 0.5 modifier to
+                // the smoking/blasting recipe's own duration.
+                if kind != crafting::CookingKind::Smelting {
+                    recipe.ticks /= 2;
+                }
+                Some(recipe)
+            },
+            // Native fuel lookup already applies the fast-cooking modifier.
+            |raw| fuel(kind, raw),
+            max,
+        );
+    }
 }
 
 pub fn smelting_tick(world: World<'_>, bag: &mut Bag, ticks: u32) -> bool {
@@ -328,10 +382,14 @@ pub fn smelting_tick(world: World<'_>, bag: &mut Bag, ticks: u32) -> bool {
         return false;
     };
     let before = state.clone();
-    state.advance(
+    let Some(kind) = bag.upgrades[index].as_deref().and_then(basic_cooking_kind) else {
+        return false;
+    };
+    state.advance_kind(
+        kind,
         ticks,
-        |raw| craft.cooking_recipe(world, crafting::CookingKind::Smelting, raw),
-        |raw| craft.cooking_fuel(crafting::CookingKind::Smelting, raw),
+        |kind, raw| craft.cooking_recipe(world, kind, raw),
+        |kind, raw| craft.cooking_fuel(kind, raw),
         |raw| stacks.info(raw).map(|i| i.max_count),
     );
     if state == before {
@@ -1611,6 +1669,82 @@ mod tests {
         state.advance(110, recipe, fuel, |_| Some(64));
         assert_eq!(state.progress, 80);
         assert_eq!(state.slots[0].as_deref().and_then(amount), Some(1));
+    }
+
+    #[test]
+    fn basic_fast_cooking_uses_variant_recipes_and_persists_slots_timers_and_xp() {
+        use crafting::CookingKind::{Blasting, Smoking};
+        for (name, kind, input, output, other_page) in [
+            (
+                "smoking_upgrade",
+                Smoking,
+                "minecraft:beef",
+                "minecraft:cooked_beef",
+                BLASTING_PAGE,
+            ),
+            (
+                "blasting_upgrade",
+                Blasting,
+                "minecraft:raw_iron",
+                "minecraft:iron_ingot",
+                SMOKING_PAGE,
+            ),
+        ] {
+            let upgrade = stack(&format!("{NS}{name}"), 1);
+            let (page, _, _) = cooking_tab(kind);
+            assert_eq!(cooking_page_kind(page), Some(kind));
+            let mut bag = Bag::new(0);
+            bag.upgrades[0] = Some(upgrade.clone());
+            assert!(Smelting::on_page(&bag, other_page).is_none());
+            assert!(!Operation::Cook.enabled(&bag));
+            let (_, mut state) = Smelting::on_page(&bag, page).unwrap();
+            let slots = [
+                Some(stack(input, 2)),
+                Some(stack("minecraft:coal", 1)),
+                None,
+            ];
+            assert_eq!(
+                state.replace_with(
+                    &[None, None, None],
+                    &slots,
+                    |raw| item_id(raw).as_deref() == Some(input),
+                    |_| true
+                ),
+                Some(0)
+            );
+            let recipe = |requested, raw: &[u8]| {
+                assert_eq!(requested, kind);
+                (item_id(raw).as_deref() == Some(input)).then(|| crafting::CookingRecipe {
+                    id: format!("test:{name}"),
+                    result: stack(output, 1),
+                    ticks: 100,
+                    experience: 1.0,
+                })
+            };
+            let fuel = |requested, _: &[u8]| {
+                assert_eq!(requested, kind);
+                Some((800, Vec::new()))
+            };
+            state.advance_kind(kind, 49, recipe, fuel, |_| Some(64));
+            assert_eq!(state.progress, 49);
+            assert_eq!(state.burn, 751);
+            assert!(state.slots[2].is_none());
+            bag.upgrades[0] = state.encode(&upgrade);
+            let (_, mut state) = Smelting::on_page(&bag, page).unwrap();
+            state.advance_kind(kind, 51, recipe, fuel, |_| Some(64));
+            assert_eq!(state.burn, 700);
+            assert!(same_stack(&state.slots[2], &Some(stack(output, 2))));
+            assert!(state.slots[0].is_none());
+            let before = state.slots.clone();
+            assert_eq!(
+                state.replace_with(&before, &[None, None, None], |_| false, |_| false),
+                Some(2)
+            );
+            assert_eq!(state.experience, 0.0);
+        }
+        for name in ["auto_smoking_upgrade", "auto_blasting_upgrade"] {
+            assert!(Smelting::decode(&stack(&format!("{NS}{name}"), 1)).is_none());
+        }
     }
     fn compact_at(
         items: &[Stack],
