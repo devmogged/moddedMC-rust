@@ -13,6 +13,8 @@ struct Settings {
     emu_target_skeletons: bool,
     soul_vulture_spawn_on_fossil: bool,
     restrict_skelewag_spawns: bool,
+    restrict_farseer_spawns: bool,
+    farseer_border_spawn_distance: u32,
     restrict_underminer_spawns: bool,
     #[serde(deserialize_with = "underminer_distance")]
     underminer_disappear_distance: f64,
@@ -28,6 +30,8 @@ impl Default for Settings {
             emu_target_skeletons: true,
             soul_vulture_spawn_on_fossil: true,
             restrict_skelewag_spawns: true,
+            restrict_farseer_spawns: true,
+            farseer_border_spawn_distance: 100,
             restrict_underminer_spawns: true,
             underminer_disappear_distance: 8.,
             emu_pants_dodge_chance: 0.45,
@@ -67,6 +71,15 @@ pub fn soul_vulture_spawn_on_fossil() -> bool {
 
 pub fn restrict_skelewag_spawns() -> bool {
     with_settings(|s| s.restrict_skelewag_spawns)
+}
+
+pub fn farseer_border() -> (bool, u32) {
+    with_settings(|s| {
+        (
+            s.restrict_farseer_spawns,
+            s.farseer_border_spawn_distance.clamp(2, 1_000_000_000),
+        )
+    })
 }
 
 pub fn restrict_underminer_spawns() -> bool {

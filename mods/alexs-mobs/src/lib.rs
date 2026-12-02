@@ -20,6 +20,7 @@ mod eggs;
 mod enderiophage;
 mod enderiophage_rocket;
 mod equipment;
+mod farseer;
 mod feeder;
 mod flutter;
 mod food;
@@ -491,6 +492,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if rocky_roller::owns(key) {
         return rocky_roller::goal(phase, key, world, mob);
     }
+    if farseer::owns(key) {
+        return farseer::goal(phase, key, world, mob);
+    }
     if underminer::owns(key) {
         return underminer::goal(phase, key, world, mob);
     }
@@ -777,6 +781,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == rocky_roller::KIND {
         return rocky_roller::spawn_rule(world, check);
     }
+    if check.kind == farseer::KIND {
+        return farseer::spawn_rule(world, check);
+    }
     if check.kind == skelewag::KIND {
         return skelewag::spawn_rule(world, check);
     }
@@ -854,6 +861,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
             rocky_roller::hurt_allowed(damage)
         }
         Some(underminer::KIND) => underminer::hurt_allowed(world, mob, damage),
+        Some(farseer::KIND) => farseer::hurt_allowed(mob, damage),
         Some(bald_eagle::KIND) => bald_eagle::hurt_allowed(damage),
         Some(seagull::KIND) => seagull::hurt(world, mob, damage, amount),
         Some(toucan::KIND) => damage != "minecraft:fall",
@@ -970,6 +978,7 @@ impl Mod for AlexsMobs {
         devils_hole_pupfish::require()?;
         catfish::require()?;
         rocky_roller::require()?;
+        farseer::require()?;
         underminer::require()?;
         cachalot_whale::require()?;
         tasmanian_devil::require()?;
@@ -1083,6 +1092,7 @@ impl Mod for AlexsMobs {
         devils_hole_pupfish::register(reg)?;
         catfish::register(reg)?;
         rocky_roller::register(reg)?;
+        farseer::register(reg)?;
         underminer::register(reg)?;
         cachalot_whale::register(reg)?;
         tasmanian_devil::register(reg)?;
@@ -1335,6 +1345,9 @@ mod tests {
             rocky_roller::MELEE,
             rocky_roller::IDLE_ROLL,
             rocky_roller::ROLL,
+            farseer::ATTACK,
+            farseer::FLY,
+            farseer::TARGET,
             underminer::MINE,
             guster::MELEE,
             guster::WANDER,
