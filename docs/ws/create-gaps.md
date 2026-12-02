@@ -28,9 +28,10 @@ their rotated openings and captured brackets after restart. Regular and glass pi
 source water behind and take on water at the destination. The restored line passed a
 tank-to-tank transfer. Regular and encased pipes still use simplified block models. Their
 multipart bodies and fittings need rendering work. Stationary Glass and Smart Fluid Pipes draw
-open rims and tank drains. Stationary Fluid Valves draw their tank drains and the pointer
-that turns as the valve opens and closes. Mounted Fluid Valves remain. Glass and Smart Fluid Pipe
-fittings follow mounted pipes through restart. Smart Fluid Pipes also keep their filter and
+open rims and tank drains. Fluid Valves draw their tank drains and the pointer that turns as the
+valve opens and closes. Mounted Fluid Valves retain their pointer angle and carry their housing,
+idle shaft and fittings through restart. Glass and Smart Fluid Pipe fittings follow mounted pipes
+through restart. Smart Fluid Pipes also keep their filter and
 preview on contraptions and rotate their mounting face on landing. Mechanical
 Pumps carry the housing and idle cog on contraptions, rotate their facing on landing, and
 reconnect to a matching cogwheel at the destination.
@@ -94,6 +95,10 @@ Single-line board sources use released alphabet, numeric, and wide-pixel flap la
 External single-line Display Link providers can now declare numeric or wide-pixel progress layouts per mode through the existing `create:display_sources` registration flags. Unflagged modes retain the alphabet layout; conflicting flags and multiline layout overrides are rejected. Registration and layout selection are unit-covered. Additions accumulator provider adoption and its live board/restart scenario are tracked with #67.
 
 Smart Observer reads owned vault groups, Toolbox physical slots (not compartment ghost filters), and the Creative Crate's maximum-sized sample. The same read-only inventory path supports presence, count, list and package-address sources. Fresh/restart owned-storage scenario verifies combined vault counts, split membership, Toolbox filtering, unchanged inventories and bottomless sample clearing. Other mods' arbitrary item handlers and multi-tank handlers remain unexposed.
+
+Threshold Switch and Fill Level now measure native vault groups, Toolbox physical slots and both Creative Crate slots independently of the host automation slot limit. Fresh/restart scenario verifies filtered count 12/3840 in a three-member vault, split capacity 5/1280, Toolbox 9/2048, crate 64/128 (50% on both Nixie Tubes), clearing, a nonstackable sample's 65-slot-item capacity and a 480-slot vault's 30720-item capacity. Host comparator and arbitrary mod inventory support remain pending.
+
+The versioned `create:threshold_observables` service accepts a block owner's scalar range and formatted readout, samples independently of item filters, and persists the signed minimum for normalized Fill Level. ABI layout, registration, formatting sink and signed range unit tests pass; ordinary inventory, fluid and Fill Level fresh/restart regression scenarios pass. Accumulator provider and moving pulley integration still require dedicated runtime evidence.
 
 The `create:value_settings` v1 service dispatches scroll-setting reads and guarded writes to owning mods. Creative Motor signed RPM selection, stale-menu rejection, release `Speed` clipboard capture and restart persistence pass the server scenario. Add-on providers, clipboard attack-paste (#332) and the exact graphical scroll board remain pending.
 

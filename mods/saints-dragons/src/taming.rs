@@ -1408,6 +1408,7 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
             (false, false, false, false)
         };
     if locked {
+        crate::rider_flight::hold_locked_raevyx(mob.id(), rider.id(), tick_count());
         return;
     }
     let mut sprint = accelerate || keys & PLAYER_INPUT_SPRINT != 0;
@@ -1480,7 +1481,7 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         } else {
             (crate::swim_route::wet(world, view.position), false)
         };
-        let air_input = kind != "saintsdragons:ignivorus"
+        let air_input = !matches!(kind, "saintsdragons:ignivorus" | "saintsdragons:raevyx")
             || !wet
             || crate::rider_flight::airborne(mob.id(), tick_count());
         let (strafe, forward, yaw) = mounted_input(kind, air_input, body.input, view.yaw, look.yaw);
@@ -1508,7 +1509,11 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
                 forward,
                 yaw: f64::from(yaw),
                 pitch: f64::from(look.pitch),
-                sprint,
+                sprint: if wet && kind == "saintsdragons:raevyx" {
+                    accelerate
+                } else {
+                    sprint
+                },
                 up: jump,
                 down: descend,
                 grounded: view.on_ground,

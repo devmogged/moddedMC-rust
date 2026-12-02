@@ -182,8 +182,14 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Some(ai), Some(mobs), Some(view)) = (MOB_AI.get(), MOBS.get(), mob.view()) else {
         return false;
     };
-    if mobs.kind(mob) == Some("saintsdragons:ignivorus") && crate::combat_ignivorus::wet(world, mob)
-    {
+    let wet_handoff = match mobs.kind(mob) {
+        Some("saintsdragons:ignivorus") => crate::combat_ignivorus::wet(world, mob),
+        Some("saintsdragons:raevyx") if mobs.passengers(mob).is_empty() => mob
+            .water_contact()
+            .is_some_and(|(water, _, lava)| water || lava),
+        _ => false,
+    };
+    if wet_handoff {
         let was_flying = FLIGHTS
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
