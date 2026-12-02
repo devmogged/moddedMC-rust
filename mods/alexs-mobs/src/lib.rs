@@ -1031,6 +1031,7 @@ mod tests {
             straddler::SHOOT,
             dropbear::MELEE,
             dropbear::WANDER,
+            dropbear::TARGET,
             mantis_shrimp::SIT,
             mantis_shrimp::FOLLOW,
             mantis_shrimp::MELEE,

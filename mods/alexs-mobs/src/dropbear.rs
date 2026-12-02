@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 pub const KIND: &str = "alexsmobs:dropbear";
 pub const MELEE: u64 = 63081;
 pub const WANDER: u64 = 63082;
+pub const TARGET: u64 = 63083;
 const WIDTH: f64 = 1.65_f32 as f64;
 const HEIGHT: f64 = 1.5;
 
@@ -61,6 +62,10 @@ struct State {
     animation: Animation,
     tick: u8,
     destination: Option<[f64; 3]>,
+    target: Option<(i32, [u8; 16])>,
+    last_hit: Option<i32>,
+    retaliation: bool,
+    unseen: u16,
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
@@ -153,6 +158,107 @@ fn visible(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
     world
         .raycast(from, to, Some(mob.id()))
         .is_some_and(|(block, _)| block.is_none())
+}
+fn target_class(kind: &str) -> Option<usize> {
+    match kind {
+        "minecraft:player" => Some(0),
+        "minecraft:villager" | "minecraft:wandering_trader" => Some(1),
+        _ => None,
+    }
+}
+fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
+    let (Ok(m), Ok(es), Ok(ai), Ok(g), Some(v)) = (
+        mobs::require(),
+        entities::require(),
+        mob_ai::require(),
+        mob_ai::require_goal_control(),
+        mob.view(),
+    ) else {
+        return;
+    };
+    let range = mob.attribute_value("minecraft:follow_range").unwrap_or(20.);
+    let valid = |e: Entity<'_>| {
+        e.id() != mob.id()
+            && m.kind(e) != Some(KIND)
+            && !m.allied(mob, e)
+            && e.flags() & entities::ENTITY_ALIVE != 0
+            && !matches!(m.game_mode(e), Some(1 | 3))
+            && g.target_predicates(mob, e.id()) & abi::native_target_predicate::CAN_ATTACK != 0
+    };
+    let mut selected = None;
+    if let Some((id, hit)) = ai.last_hurt_by(mob)
+        && Some(hit) != s.last_hit
+    {
+        s.last_hit = Some(hit);
+        selected = es
+            .with_entity(world, id, |e| {
+                valid(e).then(|| m.uuid(e).map(|uuid| (id, uuid))).flatten()
+            })
+            .flatten();
+        if selected.is_some() {
+            s.retaliation = true;
+        }
+    }
+    if selected.is_none()
+        && let Some((id, uuid)) = s.target
+    {
+        let retained = es
+            .with_entity(world, id, |e| {
+                if !valid(e)
+                    || m.uuid(e) != Some(uuid)
+                    || !e
+                        .view()
+                        .is_some_and(|t| distance2(v.position, t.position) <= range * range)
+                {
+                    return false;
+                }
+                if visible(world, mob, e) {
+                    s.unseen = 0;
+                } else {
+                    s.unseen = s.unseen.saturating_add(1);
+                }
+                s.unseen <= if s.retaliation { 150 } else { 30 }
+            })
+            .unwrap_or(false);
+        if retained {
+            if ai.target(mob) != Some(id) {
+                ai.set_target(world, mob, Some(id));
+            }
+            return;
+        }
+    }
+    if selected.is_none() {
+        s.retaliation = false;
+        let rolls = [random(10) == 0, random(10) == 0];
+        if rolls[0] || rolls[1] {
+            let [x, _, z] = v.position;
+            let mut best = (usize::MAX, range * range);
+            for id in es.entities_matching(
+                world,
+                [x - range, 0., z - range],
+                [x + range, 256., z + range],
+                mob.id(),
+                0,
+            ) {
+                let Some(Some((class, d, uuid))) = es.with_entity(world, id, |e| {
+                    let class = target_class(e.type_id())?;
+                    if !rolls[class] || !valid(e) || !visible(world, mob, e) {
+                        return None;
+                    }
+                    Some((class, distance2(v.position, e.view()?.position), m.uuid(e)?))
+                }) else {
+                    continue;
+                };
+                if d <= range * range && (class < best.0 || (class == best.0 && d < best.1)) {
+                    best = (class, d);
+                    selected = Some((id, uuid));
+                }
+            }
+        }
+    }
+    s.target = selected;
+    s.unseen = 0;
+    ai.set_target(world, mob, selected.map(|(id, _)| id));
 }
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     world.face_sturdy(
@@ -304,15 +410,6 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     {
         for (kind, priority, speed, target) in [
             (native_goal_kind::SWIM, 0, 1., ""),
-            (native_goal_kind::REVENGE, 1, 1., ""),
-            (native_goal_kind::ACTIVE_TARGET, 2, 1., "minecraft:player"),
-            (native_goal_kind::ACTIVE_TARGET, 2, 1., "minecraft:villager"),
-            (
-                native_goal_kind::ACTIVE_TARGET,
-                2,
-                1.,
-                "minecraft:wandering_trader",
-            ),
             (native_goal_kind::LOOK_AROUND, 6, 1., ""),
             (native_goal_kind::LOOK_AT_ENTITY, 7, 30., "minecraft:player"),
         ] {
@@ -387,9 +484,17 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     s.save(mob);
 }
 pub fn owns(key: u64) -> bool {
-    matches!(key, MELEE | WANDER)
+    matches!(key, MELEE | WANDER | TARGET)
 }
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if key == TARGET {
+        if phase == goal_phase::TICK {
+            let mut s = State::load(mob);
+            choose_target(world, mob, &mut s);
+            s.save(mob);
+        }
+        return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
+    }
     let (Ok(ai), Ok(es), Some(v)) = (mob_ai::require(), entities::require(), mob.view()) else {
         return false;
     };
@@ -546,6 +651,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     for (key, priority, controls) in [
         (MELEE, 1, goal_control::MOVE | goal_control::LOOK),
         (WANDER, 2, goal_control::MOVE),
+        (TARGET, 1, goal_control::TARGET),
     ] {
         ai.add_goal(
             reg,
