@@ -16,9 +16,9 @@ use pumpkin_core::{
         BlockBehaviour, BlockHitResult, BrokenArgs, CanPlaceAtArgs, CanUpdateAtArgs,
         EmitsRedstonePowerArgs, ExplodeArgs, GetComparatorOutputArgs, GetRedstonePowerArgs,
         GetStateForNeighborUpdateArgs, ItemInputArgs, ItemOutputArgs, NormalUseArgs,
-        OnEntityCollisionArgs, OnNeighborUpdateArgs, OnPlaceArgs, OnScheduledTickArgs,
-        PathComputationType, PlacedArgs, PlayerPlacedArgs, PlayerWillDestroyArgs, RandomTickArgs,
-        UseWithItemArgs,
+        OnEntityCollisionArgs, OnLandedUponArgs, OnNeighborUpdateArgs, OnPlaceArgs,
+        OnScheduledTickArgs, PathComputationType, PlacedArgs, PlayerPlacedArgs,
+        PlayerWillDestroyArgs, RandomTickArgs, UseWithItemArgs,
         blocks::{
             iron_bars::IronBarsBlock,
             ladder::LadderBlock,
@@ -805,6 +805,7 @@ pub struct Registration {
     item_output: Option<(u32, abi::ItemOutputFn)>,
     random_tick: Option<abi::ContentRandomTick>,
     physics: Option<content::BlockPhysics>,
+    landing_damage_multiplier: Option<f32>,
     fire: Option<content::BlockFire>,
     copper_stage: Option<usize>,
     copper_ids: Option<[String; 8]>,
@@ -855,6 +856,7 @@ struct RuntimeBlock {
     random_tick: Option<abi::ContentRandomTick>,
     item_input: Option<abi::ItemInputFn>,
     item_output: Option<(u32, abi::ItemOutputFn)>,
+    landing_damage_multiplier: Option<f32>,
 }
 
 struct Runtime {
@@ -1164,6 +1166,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         item_input: None,
         item_output: None,
         physics: None,
+        landing_damage_multiplier: None,
         fire: None,
         copper_stage: None,
         copper_ids: None,
@@ -1312,7 +1315,31 @@ unsafe extern "C" fn set_comparator_output(reg: Reg, id: Str, strength: u8) -> i
 pub static BLOCK_PHYSICS: abi::BlockPhysicsV1 = abi::BlockPhysicsV1 {
     size: size_of::<abi::BlockPhysicsV1>(),
     set: set_block_physics,
+    set_landing_damage_multiplier,
 };
+
+unsafe extern "C" fn set_landing_damage_multiplier(reg: Reg, id: Str, multiplier: f32) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and the ID are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    register_landing_multiplier(&mut block.landing_damage_multiplier, multiplier)
+}
+
+fn register_landing_multiplier(slot: &mut Option<f32>, multiplier: f32) -> i32 {
+    if !multiplier.is_finite() || multiplier < 0.0 {
+        return code::INVALID_DEFINITION;
+    }
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(multiplier);
+    code::OK
+}
 
 pub static BLOCK_LIGHT: abi::BlockLightV1 = abi::BlockLightV1 {
     size: size_of::<abi::BlockLightV1>(),
@@ -2531,6 +2558,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 random_tick: block.random_tick,
                 item_input: block.item_input,
                 item_output: block.item_output,
+                landing_damage_multiplier: block.landing_damage_multiplier,
             },
         );
         tracing::info!(
@@ -2683,7 +2711,22 @@ struct DefaultBlockBehaviour;
 
 impl BlockBehaviour for DefaultBlockBehaviour {}
 
+fn land_on_content(args: OnLandedUponArgs<'_>, multiplier: Option<f32>) {
+    if let Some(multiplier) = multiplier {
+        args.entity
+            .cause_fall_damage(args.entity, args.fall_distance, multiplier);
+    } else {
+        DefaultBlockBehaviour.on_landed_upon(args);
+    }
+}
+
 impl BlockBehaviour for Behaviour {
+    fn on_landed_upon(&self, args: OnLandedUponArgs<'_>) {
+        let multiplier =
+            runtime_block(args.block.id).and_then(|block| block.landing_damage_multiplier);
+        land_on_content(args, multiplier);
+    }
+
     fn is_pathfindable(&self, state: &BlockState, computation: PathComputationType) -> bool {
         match runtime_block(state.id.to_block().id) {
             Some(block) if block.stairs => StairBlock.is_pathfindable(state, computation),
@@ -4861,6 +4904,109 @@ mod tests {
 
     use super::{block_item, describe_state, state};
 
+    #[test]
+    fn landing_multiplier_registration_validates_and_rejects_duplicates() {
+        use moddedmc_api::abi::code;
+        for multiplier in [0.0, 0.5, 1.0] {
+            let mut slot = None;
+            assert_eq!(
+                super::register_landing_multiplier(&mut slot, multiplier),
+                code::OK
+            );
+            assert!((slot.unwrap_or(-1.0) - multiplier).abs() < f32::EPSILON);
+            assert_eq!(
+                super::register_landing_multiplier(&mut slot, 0.2),
+                code::DUPLICATE_ID
+            );
+        }
+        let mut slot = None;
+        for multiplier in [-1.0, f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            assert_eq!(
+                super::register_landing_multiplier(&mut slot, multiplier),
+                code::INVALID_DEFINITION
+            );
+            assert!(slot.is_none());
+        }
+    }
+
+    #[tokio::test]
+    async fn landing_multiplier_uses_native_damage_and_protections() -> std::io::Result<()> {
+        use pumpkin_config::world::LevelConfig;
+        use pumpkin_core::{
+            block::{OnLandedUponArgs, registry::default_registry},
+            entity::{Entity, living::LivingEntity},
+            world::World,
+        };
+        use pumpkin_data::{attributes::Attributes, dimension::Dimension, entity::EntityType};
+        use pumpkin_util::{math::vector3::Vector3, world_seed::Seed};
+        use pumpkin_world::{level::Level, world_info::LevelData};
+        use std::sync::{Arc, Weak};
+
+        let folder =
+            std::env::temp_dir().join(format!("moddedmc-landing-{}", uuid::Uuid::new_v4()));
+        let dimension = Dimension::OVERWORLD.clone();
+        let world = World::load(
+            Level::from_root_folder(
+                &LevelConfig::default(),
+                folder.clone(),
+                0,
+                dimension.clone(),
+            ),
+            Arc::new(Arc::new(LevelData::default(Seed(0))).into()),
+            dimension,
+            default_registry(),
+            Weak::new(),
+        );
+        let land = |multiplier, distance, safe_distance, entity_type| {
+            let entity = LivingEntity::new(Entity::new(
+                world.clone(),
+                Vector3::new(0.5, 64.0, 0.5),
+                entity_type,
+            ));
+            entity.set_attribute_base(&Attributes::SAFE_FALL_DISTANCE, safe_distance);
+            super::land_on_content(
+                OnLandedUponArgs {
+                    world: &world,
+                    block: &Block::STONE,
+                    fall_distance: distance,
+                    entity: &entity,
+                },
+                multiplier,
+            );
+            entity.last_damage_taken.load()
+        };
+        // Ten blocks above the three-block safe threshold, not half the distance.
+        for (multiplier, expected) in [
+            (None, 10.0),
+            (Some(0.0), 0.0),
+            (Some(0.5), 5.0),
+            (Some(1.0), 10.0),
+        ] {
+            assert!(
+                (land(multiplier, 13.0, 3.0, &EntityType::ZOMBIE) - expected).abs() < f32::EPSILON
+            );
+        }
+        assert!(land(Some(0.5), 3.0, 3.0, &EntityType::ZOMBIE).abs() < f32::EPSILON);
+        assert!((land(Some(0.5), 13.0, 7.0, &EntityType::ZOMBIE) - 3.0).abs() < f32::EPSILON);
+        assert!(land(Some(1.0), 13.0, 3.0, &EntityType::BAT).abs() < f32::EPSILON);
+
+        // Ordinary vanilla blocks still use their own registry dispatch and hay protection.
+        for (block, expected) in [(&Block::STONE, 10.0), (&Block::HAY_BLOCK, 2.0)] {
+            let entity = LivingEntity::new(Entity::new(
+                world.clone(),
+                Vector3::new(0.5, 64.0, 0.5),
+                &EntityType::ZOMBIE,
+            ));
+            world
+                .block_registry
+                .on_landed_upon(block, &world, 13.0, &entity);
+            assert!((entity.last_damage_taken.load() - expected).abs() < f32::EPSILON);
+        }
+        world.level.shutdown().await;
+        drop(world);
+        std::fs::remove_dir_all(folder)
+    }
+
     unsafe extern "C" fn collect(ctx: *mut std::ffi::c_void, _key: u64, value: Str) {
         // SAFETY: ctx is the String the test passed, and value is live until we return.
         unsafe { (*ctx.cast::<String>()).push_str(value.str()) };
@@ -4951,6 +5097,7 @@ mod tests {
                     item_output: None,
                     random_tick: None,
                     physics: None,
+                    landing_damage_multiplier: None,
                     fire: None,
                     copper_stage: None,
                     copper_ids: None,

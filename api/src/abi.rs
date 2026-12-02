@@ -538,6 +538,11 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, on_random_tick), 48);
         assert_eq!(offset_of!(ContentV1, set_block_material), 56);
         assert_eq!(offset_of!(ContentV1, trigger_bred_animals), 64);
+        assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
+        assert_eq!(
+            offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
+            16
+        );
         assert_eq!(offset_of!(BlockWorldV1, raw_brightness), 184);
         assert_eq!(offset_of!(ItemsV1, size), 0);
         assert_eq!(offset_of!(ItemsV1, add_item), 8);
@@ -3089,6 +3094,8 @@ pub struct BlockPhysicsV1 {
     /// Set the physics of a block already staged by the calling mod. Sound is
     /// inherited from the specified vanilla state; other template properties remain unchanged.
     pub set: unsafe extern "C" fn(Reg, Str, f32, f32, bool, Str) -> i32,
+    /// Set a staged block's native landing damage multiplier, after the safe-fall distance.
+    pub set_landing_damage_multiplier: unsafe extern "C" fn(Reg, Str, f32) -> i32,
 }
 
 /// A hopper or dropper offers saved stack NBT. Return the accepted item count.
