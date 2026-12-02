@@ -107,13 +107,16 @@ pub fn hurt(world: World<'_>, dragon: Entity<'_>, kind: &str) {
     if kind == "saintsdragons:raevyx" {
         let now = moddedmc_api::tick_count();
         let mounted = MOBS.get().is_some_and(|m| !m.passengers(dragon).is_empty());
-        let mut all = AUDIO.lock().unwrap_or_else(PoisonError::into_inner);
-        let state = all.get_or_insert_default().entry(dragon.id()).or_default();
-        if now < state.hurt_until {
+        let ready = {
+            let mut all = AUDIO.lock().unwrap_or_else(PoisonError::into_inner);
+            let state = all.get_or_insert_default().entry(dragon.id()).or_default();
+            state.last = now;
+            state.try_raevyx_hurt(now, mounted)
+        };
+        if !ready {
             return;
         }
-        state.hurt_until = now + raevyx_hurt_cooldown(mounted);
-        state.last = now;
+        crate::visuals::hurt_reaction(world, dragon, kind);
     }
     let sound = if kind == CINDERVANE {
         Some((
@@ -737,7 +740,23 @@ struct AudioState {
     investigating: bool,
     varasuchus_sleep_until: u64,
     hurt_until: u64,
+    raevyx_hurt_ability_until: u64,
     nulljaw_grumble: Option<(&'static str, u64)>,
+}
+
+impl AudioState {
+    fn try_raevyx_hurt(&mut self, now: u64, mounted: bool) -> bool {
+        if now < self.hurt_until {
+            return false;
+        }
+        self.hurt_until = now + raevyx_hurt_cooldown(mounted);
+        if now < self.raevyx_hurt_ability_until {
+            return false;
+        }
+        // HurtAbility runs for 11 ticks and cools down for 10 more.
+        self.raevyx_hurt_ability_until = now + 21;
+        true
+    }
 }
 
 fn nulljaw_grumble_animation(index: usize, now: u64) -> (&'static str, u64) {
@@ -1064,6 +1083,12 @@ mod tests {
     fn raevyx_hurt_and_death_use_ability_timing_and_pitch() {
         assert_eq!(raevyx_hurt_cooldown(false), 8);
         assert_eq!(raevyx_hurt_cooldown(true), 15);
+        let mut audio = AudioState::default();
+        assert!(audio.try_raevyx_hurt(0, false));
+        assert!(!audio.try_raevyx_hurt(7, false));
+        assert!(!audio.try_raevyx_hurt(8, true));
+        assert!(!audio.try_raevyx_hurt(21, true));
+        assert!(audio.try_raevyx_hurt(23, true));
         assert_eq!(moving_duration("saintsdragons:raevyx_hurt"), Some(40));
         assert!((raevyx_death_pitch(0.0) - 0.85).abs() < 1e-6);
         assert!((raevyx_death_pitch(1.0) - 1.05).abs() < 1e-6);
