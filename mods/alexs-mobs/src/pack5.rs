@@ -1153,17 +1153,18 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
             spit_tick(world, mob);
         }
         Some(TOAD) => mob.set_step_height(1.),
-        _ => {}
+        _ => super::pack3::lifecycle_tick(world, mob),
     }
 }
 
 pub(super) fn lifecycle_travel(
-    _world: World<'_>,
+    world: World<'_>,
     mob: Entity<'_>,
     _input: [f64; 3],
 ) -> Option<[f64; 3]> {
     let mobs = mobs::require().ok()?;
     match mobs.kind(mob)? {
+        super::pack3_elephant::KIND => super::pack3_elephant::travel(world, mob),
         super::pack2::CROCODILE => super::crocodile::travel(mob),
         super::pack2::BEAR => super::grizzly::travel(mob),
         super::pack2::RACCOON => super::raccoon::travel(mob),
@@ -1181,7 +1182,7 @@ pub(super) fn lifecycle_travel(
         {
             Some([0.; 3])
         }
-        _ => None,
+        _ => super::pack3::lifecycle_travel(mob),
     }
 }
 

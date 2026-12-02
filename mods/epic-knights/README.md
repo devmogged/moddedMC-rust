@@ -30,17 +30,30 @@ coordinator owns packaging and live scenario execution.
 - Vanilla carriers provide the baseline shield/armor/weapon behavior and
   visuals. Heavy shields refresh Slowness I in a player's held slots according
   to the source weight threshold; equipped jousting pieces refresh Slowness II.
+  Shield tooltips report release weight and block limit, including fractional
+  material bonuses. The block limit is informational until overflow is wired.
   Dyeable armor retains its release default color component. Standalone
   decorations have their original IDs and one-item stack limits, with standard
   crafting recipes imported when available. Attachment and rendering are pending.
-  Custom shield damage overflow, sword blocking, dynamic two-handed
-  penalties, armor piercing, silver undead damage, flame laceration, halberd
+  Two-handed weapon penalties update the saved attribute component on player
+  inventory weapon stacks when offhand occupancy changes. Guarded slot edits
+  preserve unrelated stack components and reject a concurrent offhand swap.
+  Native equipment synchronization applies the changed damage/speed and
+  exposes them in stock attribute tooltips. Release-specific warning text,
+  nonplayer inventory ticks and live multiplayer verification remain pending.
+  Custom shield damage overflow, sword blocking,
+  armor piercing, silver undead damage, flame laceration, halberd
   dismount, lance charge and ranged draw/velocity behavior require additional
   generic combat and held-stack APIs. They are not represented as completed.
 - Imported standard shaped, blasting and smithing transform recipes are available
   as local datapack resources. Tag ingredients use the object format accepted by
-  Pumpkin's dynamic recipe loader. Dye recipes accept one target and multiple dyes, preserving saved components. Custom heraldry/decoration serializers
-  remain omitted pending support; no custom blocks are added.
+  Pumpkin's dynamic recipe loader. Dye recipes accept one target and multiple dyes, preserving saved components.
+  The local importer also generates a native-module-scoped heraldry recipe:
+  a crafting finisher transfers the banner base color and layers onto eligible
+  shields, chestplates and horse armor while retaining other saved components.
+  The stock recipe-book entry uses a representative shield; live crafting
+  and rendering still need coordinator verification. Decoration attachment
+  and removal remain pending; no custom blocks are added.
 - The eight source loot tables are appended to their matching vanilla chests
   through native nested evaluation (same seeded random stream, weighted
   alternatives and variable rolls). The local resource preparation above

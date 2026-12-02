@@ -72,7 +72,7 @@ pub struct Transaction {
 }
 
 #[derive(Clone)]
-pub(crate) struct ExternalCheckpoint {
+pub struct ExternalCheckpoint {
     pub path: PathBuf,
     pub player: Uuid,
     pub before_order: u64,
@@ -86,11 +86,11 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
-pub(crate) fn external_checkpoint() -> Option<(ExternalCheckpoint, bool)> {
+pub fn external_checkpoint() -> Option<(ExternalCheckpoint, bool)> {
     EXTERNAL_CHECKPOINT.with(|slot| slot.borrow().clone())
 }
 
-pub(crate) fn acknowledge_external_checkpoint() {
+pub fn acknowledge_external_checkpoint() {
     EXTERNAL_CHECKPOINT.with(|slot| {
         if let Some((_, committed)) = slot.borrow_mut().as_mut() {
             *committed = true;
@@ -338,11 +338,11 @@ fn data_path(raw: WorldRef) -> Option<PathBuf> {
 
 /// Registered keys are capabilities allocated to the owning mod during
 /// registration. The durable adapter never accepts an arbitrary archive name.
-pub(crate) fn transfer_key_name(handle: u64) -> Option<String> {
+pub fn transfer_key_name(handle: u64) -> Option<String> {
     keys().get(&handle).map(|key| key.stored.clone())
 }
 
-pub(crate) unsafe extern "C" fn read_transfer_value(raw: WorldRef, handle: u64, out: Sink) -> u8 {
+pub unsafe extern "C" fn read_transfer_value(raw: WorldRef, handle: u64, out: Sink) -> u8 {
     let (Some(path), Some(key)) = (data_path(raw), transfer_key_name(handle)) else {
         return 0;
     };
@@ -356,13 +356,11 @@ pub(crate) unsafe extern "C" fn read_transfer_value(raw: WorldRef, handle: u64, 
         }
         save.values.get(&key).cloned()
     };
-    if let Some(value) = value {
+    value.map_or(1, |value| {
         // SAFETY: output borrows these bytes for the call.
         unsafe { (out.put)(out.ctx, 0, Str::new(&value)) };
         2
-    } else {
-        1
-    }
+    })
 }
 
 fn decode(bytes: &[u8]) -> Result<HashMap<String, Vec<u8>>, String> {
@@ -564,7 +562,12 @@ fn transfer_available(values: &HashMap<String, Vec<u8>>, target: &Target) -> boo
             key.strip_prefix(TRANSFER_PREFIX)
                 .and_then(|id| Uuid::parse_str(id).ok())
                 .and_then(|id| Transfer::decode(id, bytes))
-                .is_some_and(|transfer| !transfer.edits.iter().any(|edit| &edit.target == target))
+                .is_some_and(|transfer| {
+                    !transfer
+                        .edits
+                        .iter()
+                        .any(|edit| edit.target.overlaps(target))
+                })
         })
 }
 
@@ -577,7 +580,7 @@ fn target_available(values: &HashMap<String, Vec<u8>>, target: &Target) -> bool 
             !values.contains_key(&drop_key(*id)) && transfer_available(values, target)
         }
         Target::Archive(key) => participant_available(values, key),
-        Target::Block { .. } => transfer_available(values, target),
+        Target::Block { .. } | Target::Cell { .. } => transfer_available(values, target),
     }
 }
 
@@ -761,7 +764,7 @@ fn retire_checkpoint(
     (values.len() <= MAX_KEYS && encoded_size(&values) <= MAX_TOTAL_BYTES).then_some(values)
 }
 
-pub(crate) fn world_save_path(world: &pumpkin_core::world::World) -> PathBuf {
+pub fn world_save_path(world: &pumpkin_core::world::World) -> PathBuf {
     world
         .level
         .level_folder
@@ -873,7 +876,7 @@ fn crash_at(boundary: &str) {
     }
 }
 
-pub(crate) fn fail_stop(reason: &str) -> ! {
+pub fn fail_stop(reason: &str) -> ! {
     tracing::error!("moddedmc: durable menu transaction requires restart: {reason}");
     std::process::abort()
 }
@@ -1367,6 +1370,110 @@ mod tests {
         assert_eq!(disk.writes, 3);
         saves().remove(&path);
         std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn item_routes_recover_at_each_external_publication_boundary() -> std::io::Result<()> {
+        // Each image starts with a resource count; a second player byte
+        // represents a checkpoint revision even for pickup-only transfers.
+        // Exercise the actual journal with the participant shapes used by
+        // refill, pickup (partial/full), and native actor inventory moves.
+        let player = Target::Player(uuid::Uuid::new_v4());
+        let actor = Target::Entity(uuid::Uuid::new_v4());
+        let archive = Target::Archive("fixture:backpack".into());
+        let edit = |target: &Target, before: &[u8], after: Option<&[u8]>| TransferEdit {
+            target: target.clone(),
+            before: Some(before.to_vec()),
+            after: after.map(<[u8]>::to_vec),
+        };
+        let routes = [
+            vec![
+                edit(&archive, &[10], Some(&[6])),
+                edit(&player, &[60, 0], Some(&[64, 1])),
+            ],
+            vec![
+                edit(&archive, &[60], Some(&[64])),
+                edit(&player, &[0, 0], Some(&[0, 1])),
+                edit(&actor, &[7], Some(&[3])),
+            ],
+            vec![
+                edit(&archive, &[0], Some(&[7])),
+                edit(&player, &[0, 0], Some(&[0, 1])),
+                edit(&actor, &[7], None),
+            ],
+            vec![
+                edit(&player, &[12, 0], Some(&[5, 1])),
+                edit(&actor, &[2], Some(&[9])),
+            ],
+            vec![
+                edit(&player, &[5, 0], Some(&[12, 1])),
+                edit(&actor, &[9], Some(&[2])),
+            ],
+        ];
+        for edits in routes {
+            let external_count = edits
+                .iter()
+                .filter(|edit| !matches!(edit.target, Target::Archive(_)))
+                .count();
+            let total: u32 = edits
+                .iter()
+                .map(|edit| u32::from(edit.before.as_ref().unwrap()[0]))
+                .sum();
+            for boundary in 0..external_count {
+                let root =
+                    std::env::temp_dir().join(format!("mmc-item-route-{}", uuid::Uuid::new_v4()));
+                let path = root.join("data.nbt");
+                let transfer = Transfer {
+                    id: uuid::Uuid::new_v4(),
+                    edits: edits.clone(),
+                };
+                let mut disk = DiskImages {
+                    fail_after: Some(boundary),
+                    ..DiskImages::default()
+                };
+                let mut initial = HashMap::new();
+                for edit in &edits {
+                    let before = edit.before.clone().unwrap();
+                    match &edit.target {
+                        Target::Archive(key) => {
+                            initial.insert(key.clone(), before);
+                        }
+                        target => {
+                            disk.values.insert(target.clone(), before);
+                        }
+                    }
+                }
+                persist(&path, &initial)?;
+                assert_eq!(
+                    super::commit_transfer(&path, &transfer, &mut disk),
+                    TransferOutcome::CommittedPending(ReplayError::Unavailable)
+                );
+                assert_eq!(disk.writes, boundary);
+                saves().remove(&path);
+                disk.fail_after = None;
+                assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+                let retired = decode(&std::fs::read(&path)?).unwrap();
+                assert!(!retired.contains_key(&super::transfer_key(transfer.id)));
+                let mut recovered_total = 0;
+                for edit in &edits {
+                    let actual = match &edit.target {
+                        Target::Archive(key) => retired.get(key).cloned(),
+                        target => disk.read(target).unwrap(),
+                    };
+                    assert_eq!(actual, edit.after);
+                    recovered_total += actual.as_ref().map_or(0, |image| u32::from(image[0]));
+                }
+                assert_eq!(recovered_total, total);
+                assert_eq!(disk.writes, external_count);
+                saves().remove(&path);
+                assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+                assert_eq!(disk.writes, external_count);
+                saves().remove(&path);
+                std::fs::remove_dir_all(root)?;
+            }
+        }
         Ok(())
     }
 

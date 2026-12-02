@@ -9,7 +9,7 @@ use uuid::Uuid;
 use super::block::{wait, world_for};
 use super::{Edit, ReplayError, Storage, Target, valid_dimension};
 
-pub(crate) fn encode(dimension: &str, id: Uuid, record: &NbtCompound) -> Option<Vec<u8>> {
+pub fn encode(dimension: &str, id: Uuid, record: &NbtCompound) -> Option<Vec<u8>> {
     if !valid_dimension(dimension)
         || record.get_uuid("UUID") != Some(id)
         || record.get_string("id")?.is_empty()

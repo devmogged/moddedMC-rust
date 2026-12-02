@@ -181,9 +181,12 @@ unsafe extern "C" fn compare_experience_with(
     if ctx.is_null() {
         return false;
     }
-    // SAFETY: the player and callback context are borrowed for this call.
+    // SAFETY: the player handle is borrowed for this call.
     unsafe { crate::native::player(player) }.is_some_and(|player| {
-        player.compare_experience_balance_with(expected, delta, || unsafe { commit(ctx) })
+        player.compare_experience_balance_with(expected, delta, || {
+            // SAFETY: the callback and context remain valid until this call returns.
+            unsafe { commit(ctx) }
+        })
     })
 }
 
