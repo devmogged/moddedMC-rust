@@ -533,11 +533,11 @@ fn water_surface(pos: moddedmc_api::Pos) -> [f64; 3] {
     ]
 }
 
-fn drink_profile(ignivorus: bool) -> (f64, i32, u64) {
-    if ignivorus {
-        (7.5, 20, 140)
-    } else {
-        (4.5, 12, 80)
+fn drink_profile(kind: &str) -> (f64, i32, u64) {
+    match kind {
+        "saintsdragons:ignivorus" => (7.5, 20, 140),
+        "saintsdragons:raevyx" => (5.5, 12, 100),
+        _ => (4.5, 12, 80),
     }
 }
 
@@ -618,19 +618,26 @@ pub fn drink(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     let now = tick_count();
-    let ignivorus = mobs.kind(mob) == Some("saintsdragons:ignivorus");
-    let (reach, radius, duration) = drink_profile(ignivorus);
+    let kind = mobs.kind(mob).unwrap_or_default();
+    let ignivorus = kind == "saintsdragons:ignivorus";
+    let raevyx = kind == "saintsdragons:raevyx";
+    let (reach, radius, duration) = drink_profile(kind);
     let mut state = DRINKS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .get(&mob.id())
         .copied()
         .unwrap_or_default();
-    let eligible = (if ignivorus {
+    let eligible = (if ignivorus || raevyx {
         mob.flags() & ENTITY_ALIVE != 0
             && !eggs::is_juvenile(mob)
             && !crate::stun::ignivorus_stunned(mob)
-            && !crate::combat_ignivorus::rescue_blocked(mob)
+            && !crate::stun::raevyx_stunned(mob)
+            && !(if ignivorus {
+                crate::combat_ignivorus::rescue_blocked(mob)
+            } else {
+                crate::combat_raevyx::rescue_blocked(mob)
+            })
             && crate::roost::sleep_clip(mob.id()).is_none()
             && (!taming::is_tamed(mob) || taming::order_name(mob) == "wander")
     } else {
@@ -773,10 +780,19 @@ mod tests {
 
     #[test]
     fn ignivorus_drinking_uses_released_reach_and_duration() {
-        let (reach, radius, duration) = drink_profile(true);
+        let (reach, radius, duration) = drink_profile("saintsdragons:ignivorus");
         assert!((reach - 7.5).abs() < 1e-6);
         assert_eq!((radius, duration), (20, 140));
         assert!(in_reach([0.0, 2.5, 0.0], [7.5, 0.0, 0.0], reach));
         assert!(!in_reach([0.0, 0.0, 0.0], [7.51, 0.0, 0.0], reach));
+    }
+
+    #[test]
+    fn raevyx_drinking_uses_release_duration_and_reach() {
+        let (reach, _, duration) = drink_profile("saintsdragons:raevyx");
+        assert!((reach - 5.5).abs() < 1e-6);
+        assert_eq!(duration, 100);
+        assert!(in_reach([0.0; 3], [5.5, 0.0, 0.0], reach));
+        assert!(!in_reach([0.0; 3], [5.51, 0.0, 0.0], reach));
     }
 }

@@ -48,6 +48,7 @@ mod straddleboard;
 mod straddler;
 mod straddlite;
 mod stradpole;
+mod tasmanian_devil;
 mod warped_mosco;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
@@ -339,6 +340,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if enderiophage::owns(key) {
         return enderiophage::goal(phase, key, world, mob);
     }
+    if tasmanian_devil::owns(key) {
+        return tasmanian_devil::goal(phase, key, world, mob);
+    }
     if dropbear::owns(key) {
         return dropbear::goal(phase, key, world, mob);
     }
@@ -586,6 +590,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == platypus::KIND {
         return platypus::spawn_rule(world, check);
     }
+    if check.kind == tasmanian_devil::KIND {
+        return tasmanian_devil::spawn_rule(world, check);
+    }
     if check.kind == stradpole::KIND {
         return stradpole::spawn_rule(world, check);
     }
@@ -739,6 +746,7 @@ impl Mod for AlexsMobs {
         straddler::require()?;
         stradpole::require()?;
         platypus::require()?;
+        tasmanian_devil::require()?;
         straddlite::require()?;
         mungus::require()?;
         soul_vulture::require()?;
@@ -823,6 +831,7 @@ impl Mod for AlexsMobs {
         straddler::register(reg)?;
         stradpole::register(reg)?;
         platypus::register(reg)?;
+        tasmanian_devil::register(reg)?;
         straddlite::register(reg)?;
         mungus::register(reg)?;
         soul_vulture::register(reg)?;
@@ -1036,6 +1045,9 @@ mod tests {
             warped_mosco::MELEE,
             warped_mosco::WANDER,
             straddler::SHOOT,
+            tasmanian_devil::MELEE,
+            tasmanian_devil::TEMPT,
+            tasmanian_devil::ITEMS,
             dropbear::MELEE,
             dropbear::WANDER,
             dropbear::TARGET,
