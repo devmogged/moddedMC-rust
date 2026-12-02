@@ -1433,7 +1433,28 @@ fn melee_tick(world: World<'_>, mob: Entity<'_>) {
 
 type Uuid = [u8; 16];
 type AuraKey = (&'static str, Uuid);
-type AuraTargets = HashMap<AuraKey, HashSet<Uuid>>;
+const BUFF_RANGE: f64 = 8.0;
+const BUFF_INTERVAL: u8 = 20;
+const BUFF_DURATION: i32 = 40;
+
+#[derive(Default)]
+struct AuraState {
+    ticks: u8,
+    targets: HashSet<Uuid>,
+}
+
+impl AuraState {
+    fn tick(&mut self) -> bool {
+        self.ticks += 1;
+        if self.ticks < BUFF_INTERVAL {
+            return false;
+        }
+        self.ticks = 0;
+        true
+    }
+}
+
+type AuraTargets = HashMap<AuraKey, AuraState>;
 static AURA_TARGETS: std::sync::LazyLock<Mutex<AuraTargets>> =
     std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
 static PORTABLE_TARGETS: std::sync::LazyLock<Mutex<HashMap<&'static str, HashSet<Uuid>>>> =
@@ -1441,12 +1462,19 @@ static PORTABLE_TARGETS: std::sync::LazyLock<Mutex<HashMap<&'static str, HashSet
 
 fn replace_targets(key: AuraKey, current: HashSet<Uuid>) -> Vec<Uuid> {
     let mut tracked = AURA_TARGETS.lock().unwrap_or_else(PoisonError::into_inner);
-    let previous = tracked.remove(&key).unwrap_or_default();
-    let missing = previous.difference(&current).copied().collect();
-    if !current.is_empty() {
-        tracked.insert(key, current);
+    let state = tracked.entry(key).or_default();
+    let previous = std::mem::replace(&mut state.targets, current);
+    previous.difference(&state.targets).copied().collect()
+}
+
+fn clear_aura(world: World<'_>, key: AuraKey) {
+    let previous = AURA_TARGETS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&key);
+    if let Some(state) = previous {
+        remove_buffs(world, state.targets);
     }
-    missing
 }
 
 fn clear_missing(world: World<'_>, key: AuraKey, current: HashSet<Uuid>) {
@@ -1497,11 +1525,102 @@ fn has_bound_binder(player: Entity<'_>) -> bool {
     })
 }
 
+fn player_loaded(world: World<'_>, uuid: Uuid) -> bool {
+    use moddedmc_api::entities::ENTITY_PLAYER;
+    MOBS.get()
+        .and_then(|mobs| mobs.by_uuid(world, &uuid))
+        .is_some_and(|id| {
+            ENTITIES.get().is_some_and(|entities| {
+                entities
+                    .with_entity(world, id, |entity| {
+                        entity.view().is_some_and(|v| v.kind & ENTITY_PLAYER != 0)
+                    })
+                    .unwrap_or(false)
+            })
+        })
+}
+
+#[derive(Clone, Copy)]
+enum AuraTarget {
+    Player,
+    Dragon,
+    Stegonaut,
+    Ownable,
+}
+
+fn eligible_buff(
+    kind: AuraTarget,
+    portable: bool,
+    same_owner: bool,
+    owner_trusts_target: bool,
+    target_trusts_owner: bool,
+) -> bool {
+    match kind {
+        AuraTarget::Player => portable || same_owner || owner_trusts_target,
+        AuraTarget::Dragon => same_owner,
+        AuraTarget::Stegonaut => same_owner || target_trusts_owner,
+        AuraTarget::Ownable => same_owner || (!portable && owner_trusts_target),
+    }
+}
+
+fn buff_target(world: World<'_>, target: Entity<'_>, owner: Uuid, portable: bool) -> bool {
+    use moddedmc_api::entities::{ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER};
+    let (Some(mobs), Some(view)) = (MOBS.get(), target.view()) else {
+        return false;
+    };
+    if target.flags() & ENTITY_ALIVE == 0 || view.kind & (ENTITY_LIVING | ENTITY_PLAYER) == 0 {
+        return false;
+    }
+    if view.kind & ENTITY_PLAYER != 0 {
+        return mobs.uuid(target).is_some_and(|uuid| {
+            eligible_buff(
+                AuraTarget::Player,
+                portable,
+                owner == uuid,
+                crate::allies::trusts_uuid(world, owner, uuid),
+                false,
+            )
+        });
+    }
+    let kind = mobs.kind(target);
+    let (category, other) = match kind {
+        Some(KIND) => (AuraTarget::Stegonaut, taming::owner(target)),
+        Some(kind) if crate::combat::is_dragon(kind) => (AuraTarget::Dragon, taming::owner(target)),
+        Some(crate::ivy::KIND) => (AuraTarget::Ownable, taming::owner(target)),
+        _ => (AuraTarget::Ownable, mobs.pet_owner(target)),
+    };
+    other.is_some_and(|other| {
+        eligible_buff(
+            category,
+            portable,
+            other == owner,
+            crate::allies::trusts_uuid(world, owner, other),
+            crate::allies::trusts_uuid(world, other, owner),
+        ) && (!matches!(category, AuraTarget::Ownable) || player_loaded(world, other))
+    })
+}
+
+fn apply_buffs(target: Entity<'_>, show_icon: bool) {
+    if let Some(effects) = EFFECTS.get() {
+        for effect in ["minecraft:resistance", "minecraft:absorption"] {
+            effects.add_effect_with_flags(
+                target,
+                effect,
+                BUFF_DURATION,
+                0,
+                false,
+                false,
+                show_icon,
+            );
+        }
+    }
+}
+
 /// StegonautBuffAbility.updateAllPortableBuffs: players and recruited Ivy with a bound binder
 /// share one target set per dimension. Refresh every 20 ticks and remove lost targets.
 pub fn portable_aura(world: World<'_>, time: u64) {
-    use moddedmc_api::entities::{ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER};
-    if !crate::config::gameplay("stegonautBuffsEnabled") || !time.is_multiple_of(20) {
+    use moddedmc_api::entities::ENTITY_ALIVE;
+    if !time.is_multiple_of(u64::from(BUFF_INTERVAL)) {
         return;
     }
     let (Some(dimension), Some(mobs), Some(entities)) =
@@ -1509,6 +1628,15 @@ pub fn portable_aura(world: World<'_>, time: u64) {
     else {
         return;
     };
+    if !crate::config::gameplay("stegonautBuffsEnabled") {
+        let previous = PORTABLE_TARGETS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(dimension)
+            .unwrap_or_default();
+        remove_buffs(world, previous);
+        return;
+    }
     let mut current = HashSet::new();
     for id in entities.players(world) {
         entities.with_entity(world, id, |player| {
@@ -1516,32 +1644,20 @@ pub fn portable_aura(world: World<'_>, time: u64) {
                 return;
             };
             let mut apply = |target: Entity<'_>| {
-                let Some(view) = target.view() else { return };
-                if target.flags() & ENTITY_ALIVE == 0
-                    || view.kind & (ENTITY_LIVING | ENTITY_PLAYER) == 0
-                {
-                    return;
-                }
-                if (view.kind & ENTITY_PLAYER != 0
-                    || taming::companion_owner(target).is_some_and(|other| {
-                        other == owner
-                            || (stegonaut(target)
-                                && crate::allies::trusts_uuid(world, other, owner))
-                    }))
+                if buff_target(world, target, owner, true)
                     && let Some(uuid) = mobs.uuid(target)
                 {
-                    target.add_effect("minecraft:resistance", 40, 0, false, false);
-                    target.add_effect("minecraft:absorption", 40, 0, false, false);
+                    apply_buffs(target, false);
                     current.insert(uuid);
                 }
             };
             if player.flags() & ENTITY_ALIVE != 0 && has_bound_binder(player) {
                 apply(player);
-                for target in nearby(world, player, 8.0) {
+                for target in nearby(world, player, BUFF_RANGE) {
                     entities.with_entity(world, target, &mut apply);
                 }
             }
-            for id in nearby(world, player, 16.0) {
+            for id in nearby(world, player, BUFF_RANGE * 2.0) {
                 entities.with_entity(world, id, |ivy| {
                     if ivy.flags() & ENTITY_ALIVE != 0
                         && mobs.kind(ivy) == Some(crate::ivy::KIND)
@@ -1549,7 +1665,7 @@ pub fn portable_aura(world: World<'_>, time: u64) {
                         && crate::ivy::has_bound_binder(world, ivy)
                     {
                         apply(ivy);
-                        for target in nearby(world, ivy, 8.0) {
+                        for target in nearby(world, ivy, BUFF_RANGE) {
                             entities.with_entity(world, target, &mut apply);
                         }
                     }
@@ -1596,8 +1712,8 @@ pub fn sweep_aura(world: World<'_>) {
                 })
                 .unwrap_or(false)
         });
-        if !active {
-            clear_missing(world, key, HashSet::new());
+        if !active || !crate::config::gameplay("stegonautBuffsEnabled") {
+            clear_aura(world, key);
         }
     }
 }
@@ -1611,48 +1727,45 @@ pub fn aura(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     melee_tick(world, mob);
     rider_tick(world, mob);
     pack::clear_tame_link(mob);
-    if !crate::config::gameplay("stegonautBuffsEnabled")
-        || !moddedmc_api::tick_count().is_multiple_of(20)
-    {
-        return false;
-    }
-    let (Some(owner), Some(mobs), Some(entities), Some(dimension)) = (
-        taming::owner(mob),
-        MOBS.get(),
-        ENTITIES.get(),
-        world.dimension_id(),
-    ) else {
+    let (Some(mobs), Some(entities), Some(dimension)) =
+        (MOBS.get(), ENTITIES.get(), world.dimension_id())
+    else {
         return false;
     };
     let Some(uuid) = mobs.uuid(mob) else {
         return false;
     };
-    let mut current = HashSet::new();
-    for id in nearby(world, mob, 8.0) {
-        entities.with_entity(world, id, |target| {
-            if target.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0
-                && let Some(target_uuid) = mobs.uuid(target)
-                && (target_uuid == owner
-                    || (target
-                        .view()
-                        .is_some_and(|v| v.kind & moddedmc_api::entities::ENTITY_PLAYER != 0)
-                        && (crate::allies::trusts_uuid(world, owner, target_uuid)
-                            || mobs.allied(mob, target)))
-                    || taming::companion_owner(target).is_some_and(|other| {
-                        other == owner
-                            || (stegonaut(target)
-                                && crate::allies::trusts_uuid(world, other, owner))
-                            || (mobs.kind(target) == Some(crate::ivy::KIND)
-                                && crate::allies::trusts_uuid(world, owner, other))
-                    }))
-            {
-                target.add_effect("minecraft:resistance", 40, 0, false, false);
-                target.add_effect("minecraft:absorption", 40, 0, false, false);
-                current.insert(target_uuid);
-            }
-        });
+    let key = (dimension, uuid);
+    let Some(owner) = taming::owner(mob).filter(|_| {
+        crate::config::gameplay("stegonautBuffsEnabled")
+            && mob.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0
+    }) else {
+        clear_aura(world, key);
+        return false;
+    };
+    let refresh = AURA_TARGETS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .entry(key)
+        .or_default()
+        .tick();
+    if !refresh {
+        return false;
     }
-    clear_missing(world, (dimension, uuid), current);
+    let mut current = HashSet::new();
+    if player_loaded(world, owner) {
+        for id in nearby(world, mob, BUFF_RANGE) {
+            entities.with_entity(world, id, |target| {
+                if buff_target(world, target, owner, false)
+                    && let Some(target_uuid) = mobs.uuid(target)
+                {
+                    apply_buffs(target, true);
+                    current.insert(target_uuid);
+                }
+            });
+        }
+    }
+    clear_missing(world, key, current);
     false
 }
 
@@ -1788,6 +1901,34 @@ mod tests {
         assert_eq!(replace_targets(key, HashSet::from([b])), vec![a]);
         assert_eq!(replace_targets(key, HashSet::new()), vec![b]);
         assert!(replace_targets(key, HashSet::new()).is_empty());
+    }
+
+    #[test]
+    fn aura_refreshes_per_source_every_twenty_ticks() {
+        let mut first = AuraState::default();
+        let mut second = AuraState::default();
+        for _ in 0..19 {
+            assert!(!first.tick());
+        }
+        assert!(first.tick());
+        assert!(!second.tick());
+        assert!(!first.tick());
+        assert_eq!(BUFF_DURATION, 40);
+    }
+
+    #[test]
+    fn aura_uses_directional_alliance_and_portable_owner_rules() {
+        use AuraTarget::*;
+        assert!(eligible_buff(Player, true, false, false, false));
+        assert!(!eligible_buff(Player, false, false, false, true));
+        assert!(eligible_buff(Player, false, false, true, false));
+        assert!(eligible_buff(Stegonaut, false, false, false, true));
+        assert!(eligible_buff(Stegonaut, true, false, false, true));
+        assert!(!eligible_buff(Stegonaut, false, false, true, false));
+        assert!(!eligible_buff(Dragon, false, false, true, true));
+        assert!(eligible_buff(Ownable, false, false, true, false));
+        assert!(!eligible_buff(Ownable, true, false, true, false));
+        assert!(eligible_buff(Ownable, true, true, false, false));
     }
 
     #[test]
