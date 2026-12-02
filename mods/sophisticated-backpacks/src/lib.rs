@@ -895,6 +895,7 @@ enum Destination {
     RecipeChoice(usize),
     AnvilTake,
     CraftTake,
+    SmithTake,
     StoneSelect(usize),
     StoneTake,
 }
@@ -1331,6 +1332,7 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
         || processing::anvil_index(ctx.page).is_some()
         || processing::craft_index(ctx.page).is_some()
         || processing::stone_index(ctx.page).is_some()
+        || processing::smith_index(ctx.page).is_some()
         || processing::cooking_page_kind(ctx.page).is_some()
     {
         return true;
@@ -1365,6 +1367,13 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
         .unwrap_or(false)
 }
 fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
+    if processing::smith_index(ctx.page).is_some() {
+        // shortcut: needs host smithing ingredient predicates for each input role.
+        return ctx.link.is_none()
+            && ctx.parent.is_none()
+            && slot < 3
+            && processing::safe_stack(stack);
+    }
     if processing::stone_index(ctx.page).is_some() {
         return ctx.link.is_none()
             && ctx.parent.is_none()
@@ -1561,6 +1570,43 @@ fn changed(mut event: ManagedChange<'_>) {
             return;
         };
         if !state.replace_input(&before[0], &slots[0]) {
+            return;
+        }
+        let Some(replacement) = state.encode(raw) else {
+            return;
+        };
+        *raw = replacement;
+        if let Some(&key) = KEY.get()
+            && let Ok(bytes) = serde_json::to_vec(&store)
+            && event.change.commit(key, &bytes)
+        {
+            queue(
+                world,
+                ctx.owner,
+                OpenRequest::From {
+                    context: ctx,
+                    destination: Destination::Page(ctx.page),
+                },
+            );
+        }
+        return;
+    }
+    if let Some(index) = processing::smith_index(ctx.page) {
+        if ctx.parent.is_some() || ctx.link.is_some() || !store.valid_context(ctx) {
+            return;
+        }
+        let Some(raw) = store
+            .bags
+            .get_mut(&ctx.bag)
+            .and_then(|bag| bag.upgrades.get_mut(index))
+            .and_then(Option::as_mut)
+        else {
+            return;
+        };
+        let Some(mut state) = processing::Smithing::decode(raw) else {
+            return;
+        };
+        if !state.replace_inputs(&before, &slots) {
             return;
         }
         let Some(replacement) = state.encode(raw) else {
@@ -2029,6 +2075,24 @@ fn open(
                             false,
                         ));
                     }
+                    if op == processing::Operation::Smith {
+                        let index = bag
+                            .upgrades
+                            .iter()
+                            .position(|raw| {
+                                raw.as_deref()
+                                    .and_then(processing::Smithing::decode)
+                                    .is_some()
+                            })
+                            .ok_or("Install a smithing upgrade first.")?;
+                        return Ok((
+                            context.bag,
+                            context.tier,
+                            processing::SMITH_FIRST_PAGE + index as u8,
+                            None,
+                            false,
+                        ));
+                    }
                     if op == processing::Operation::Anvil {
                         let index = bag
                             .upgrades
@@ -2089,6 +2153,33 @@ fn open(
                         &choice,
                         matches!(destination, Destination::StoneTake),
                     )?;
+                    ACTIVE
+                        .lock()
+                        .map_err(|_| "Backpack menu is unavailable.")?
+                        .remove(&root_id);
+                    Ok((context.bag, context.tier, context.page, None, true))
+                }
+                Destination::SmithTake => {
+                    let index = processing::smith_index(context.page)
+                        .filter(|_| context.parent.is_none() && context.link.is_none())
+                        .ok_or("Smithing menu is no longer active.")?;
+                    let (expected, preview) = ACTIVE
+                        .lock()
+                        .ok()
+                        .and_then(|views| {
+                            let view =
+                                views.get(&root_id).filter(|view| view.context == context)?;
+                            Some((
+                                view.selector.as_ref()?.first()?.clone(),
+                                view.choices.as_ref()?.first()?.clone(),
+                            ))
+                        })
+                        .ok_or("Smithing result is no longer available.")?;
+                    let bag = store
+                        .bags
+                        .get_mut(&context.bag)
+                        .ok_or("Backpack is missing.")?;
+                    processing::execute_smith(world, bag, index, &expected, &preview)?;
                     ACTIVE
                         .lock()
                         .map_err(|_| "Backpack menu is unavailable.")?
@@ -2193,6 +2284,7 @@ fn open(
     let anvil_slot = processing::anvil_index(page);
     let craft_slot = processing::craft_index(page);
     let stone_slot = processing::stone_index(page);
+    let smith_slot = processing::smith_index(page);
     let cooking_kind = processing::cooking_page_kind(page);
     let smelting_page = cooking_kind.is_some();
     let jukebox_index = jukebox_slot(page);
@@ -2223,6 +2315,7 @@ fn open(
         && anvil_slot.is_none()
         && craft_slot.is_none()
         && stone_slot.is_none()
+        && smith_slot.is_none()
         && !smelting_page
         && filter_slot.is_none()
         && jukebox_index.is_none()
@@ -2258,7 +2351,10 @@ fn open(
         player.action_bar("Install a supported processing upgrade first.");
         return false;
     }
-    if (anvil_slot.is_some() || craft_slot.is_some() || stone_slot.is_some())
+    if (anvil_slot.is_some()
+        || craft_slot.is_some()
+        || stone_slot.is_some()
+        || smith_slot.is_some())
         && (parent.is_some() || link.is_some())
     {
         return false;
@@ -2287,6 +2383,7 @@ fn open(
             && anvil_slot.is_none()
             && craft_slot.is_none()
             && stone_slot.is_none()
+            && smith_slot.is_none()
             && !smelting_page
             && bag.count(storage_page) == 0)
     {
@@ -2311,6 +2408,9 @@ fn open(
     let craft_state = craft_slot
         .and_then(|index| processing::CraftGrid::decode(bag.upgrades.get(index)?.as_deref()?));
     let craft_preview = craft_state.as_ref().and_then(|state| state.preview(world));
+    let smith_state = smith_slot
+        .and_then(|index| processing::Smithing::decode(bag.upgrades.get(index)?.as_deref()?));
+    let smith_preview = smith_state.as_ref().and_then(|state| state.preview(world));
     let stone_state = stone_slot
         .and_then(|index| processing::Stonecutter::decode(bag.upgrades.get(index)?.as_deref()?));
     let stone_choices = stone_state.as_ref().map(|state| state.choices(world));
@@ -2338,6 +2438,11 @@ fn open(
     let contents = if xp_slot.is_some() || pump_slot.is_some() {
         &[][..]
     } else if let Some((_, state)) = &smelting_state {
+        state.slots.as_slice()
+    } else if smith_slot.is_some() {
+        let Some(state) = &smith_state else {
+            return false;
+        };
         state.slots.as_slice()
     } else if stone_slot.is_some() {
         let Some(state) = &stone_state else {
@@ -2506,7 +2611,11 @@ fn open(
     };
     if choice_page {
         control(45, u64::from(processing::PAGE), "minecraft:arrow");
-    } else if anvil_slot.is_some() || craft_slot.is_some() || stone_slot.is_some() || smelting_page
+    } else if anvil_slot.is_some()
+        || craft_slot.is_some()
+        || stone_slot.is_some()
+        || smith_slot.is_some()
+        || smelting_page
     {
         control(45, u64::from(UPGRADES), "minecraft:arrow");
     } else if let Some((_, settings, (kind, advanced, _))) = &filter {
@@ -2718,6 +2827,17 @@ fn open(
                         "minecraft:stonecutter",
                     );
                 } else if parent.is_none()
+                    && raw
+                        .as_deref()
+                        .and_then(processing::Smithing::decode)
+                        .is_some()
+                {
+                    control(
+                        9 + slot as u8,
+                        processing::SMITH_OPEN + slot as u64,
+                        "minecraft:smithing_table",
+                    );
+                } else if parent.is_none()
                     && let Some(kind) = raw.as_deref().and_then(processing::slot_cooking_kind)
                     && raw
                         .as_deref()
@@ -2852,6 +2972,20 @@ fn open(
             slot: 13,
             tag: processing::CRAFT_TAKE,
         });
+    }
+    if smith_slot.is_some() {
+        for (slot, label) in [(9, "Template"), (10, "Base"), (11, "Addition")] {
+            stacks[slot] = processing::icon("minecraft:paper", label);
+        }
+        // shortcut: needs host result-control shift-click and transactional
+        // cursor/player pickup; a left click deposits into backpack storage.
+        if let Some(preview) = &smith_preview {
+            stacks[4] = Some(preview.result.clone());
+            controls.push(Control {
+                slot: 4,
+                tag: processing::SMITH_TAKE,
+            });
+        }
     }
     if let Some(state) = &anvil_state {
         if let Some(preview) = &anvil_preview {
@@ -2988,6 +3122,8 @@ fn open(
         } else {
             format!("{prefix}{title} - input | fuel | output")
         }
+    } else if smith_slot.is_some() {
+        format!("{prefix}Smithing - template | base | addition | result")
     } else if stone_slot.is_some() {
         format!("{prefix}Stonecutter - input | select | take result")
     } else if craft_slot.is_some() {
@@ -3047,7 +3183,8 @@ fn open(
                     .then(|| contents.to_vec()),
                 choices: choices
                     .or(stone_choices)
-                    .or_else(|| craft_preview.map(|preview| vec![preview])),
+                    .or_else(|| craft_preview.map(|preview| vec![preview]))
+                    .or_else(|| smith_preview.map(|preview| vec![preview])),
                 anvil_preview,
                 projection: stacks.clone(),
                 // Keep preimages only for displayed child markers.
@@ -3055,7 +3192,7 @@ fn open(
                     Some(vec![Some(raw.to_vec())])
                 } else if let Some(slot) = xp_slot.or(pump_slot) {
                     Some(vec![bag.upgrades[slot].clone()])
-                } else if let Some(slot) = anvil_slot.or(craft_slot).or(stone_slot) {
+                } else if let Some(slot) = anvil_slot.or(craft_slot).or(stone_slot).or(smith_slot) {
                     Some(vec![bag.upgrades[slot].clone()])
                 } else {
                     selector.then(|| {
@@ -3117,6 +3254,7 @@ fn open(
         || anvil_slot.is_some()
         || craft_slot.is_some()
         || stone_slot.is_some()
+        || smith_slot.is_some()
         || smelting_page
     {
         host.menus
@@ -3449,6 +3587,12 @@ fn action(event: Action<'_>) {
             }
             _ => return,
         }
+    } else if processing::smith_index(ctx.page).is_some() {
+        match event.tag {
+            processing::SMITH_TAKE => Destination::SmithTake,
+            tag if tag == u64::from(UPGRADES) => Destination::Page(UPGRADES),
+            _ => return,
+        }
     } else if processing::craft_index(ctx.page).is_some() {
         match event.tag {
             processing::CRAFT_TAKE => Destination::CraftTake,
@@ -3503,6 +3647,11 @@ fn action(event: Action<'_>) {
         && (processing::STONE_OPEN..processing::STONE_OPEN + 7).contains(&event.tag)
     {
         Destination::Page(processing::STONE_FIRST_PAGE + (event.tag - processing::STONE_OPEN) as u8)
+    } else if ctx.page == UPGRADES
+        && ctx.link.is_none()
+        && (processing::SMITH_OPEN..processing::SMITH_OPEN + 7).contains(&event.tag)
+    {
+        Destination::Page(processing::SMITH_FIRST_PAGE + (event.tag - processing::SMITH_OPEN) as u8)
     } else if ctx.page == UPGRADES
         && ctx.link.is_none()
         && (pump::OPEN..pump::OPEN + 7).contains(&event.tag)

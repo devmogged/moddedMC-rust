@@ -22,6 +22,19 @@ pub const AURA: u64 = 142;
 const FOLLOW: f64 = 32.0;
 const CADENCE: i32 = 26;
 
+fn female_death_table(kind: &str, female: bool) -> Option<&'static str> {
+    (kind == KIND && female).then_some("saintsdragons:entities/stegonaut_female")
+}
+
+pub(crate) fn select_death_loot(mob: Entity<'_>) {
+    if let Some(kind) = MOBS.get().and_then(|mobs| mobs.kind(mob))
+        && let Some(table) = female_death_table(kind, crate::appearance::Appearance::is_female(mob))
+        && let Ok(loot) = moddedmc_api::mobs::require_loot()
+    {
+        loot.select_default(mob, table);
+    }
+}
+
 #[derive(Clone, Copy, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 struct State {
@@ -550,7 +563,48 @@ struct RiderState {
     chain: bool,
     accelerating: bool,
     jump_held: bool,
+    jump_tracking: Option<JumpAnimation>,
     chunks: Vec<GroundChunk>,
+}
+
+#[derive(Clone, Default, Deserialize, Serialize, PartialEq)]
+struct JumpAnimation {
+    launch_wait: u8,
+    airborne: u8,
+    falling: u8,
+    landed: u8,
+}
+
+impl JumpAnimation {
+    fn tick(&mut self, grounded: bool, vertical: f64) -> bool {
+        if self.landed > 0 {
+            self.landed -= 1;
+            return self.landed > 0;
+        }
+        if !grounded {
+            self.airborne = self.airborne.saturating_add(1);
+            if vertical <= 0.0 {
+                self.falling = self.falling.saturating_add(1);
+            }
+        } else if self.airborne >= 2 {
+            self.landed = 9; // 0.4167 seconds in the release landing clip.
+        } else if self.airborne != 0 {
+            return false;
+        } else {
+            self.launch_wait += 1;
+        }
+        self.launch_wait <= 8
+    }
+
+    fn clip(&self) -> Option<&'static str> {
+        if self.landed > 0 {
+            Some("jump_landed")
+        } else if self.falling <= 3 {
+            Some("jump")
+        } else {
+            None
+        }
+    }
 }
 
 #[derive(Clone, Deserialize, Serialize, PartialEq)]
@@ -572,6 +626,9 @@ impl RiderState {
         }
     }
     fn clip(&self) -> Option<&'static str> {
+        if let Some(clip) = self.jump_tracking.as_ref().and_then(JumpAnimation::clip) {
+            return Some(clip);
+        }
         match self.action {
             1 | 2 => Some(attack_spec(self.action).4),
             EATING if self.age >= 29 => Some("ground_eating_hold"),
@@ -660,6 +717,7 @@ pub fn rider_action(
     use moddedmc_api::player_actions::{ACTION_HELD, ACTION_PRESSED, ACTION_RELEASED};
     if !taming::is_owner(mob, player)
         || eggs::is_juvenile(mob)
+        || mob.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
         || !MOBS
             .get()
             .is_some_and(|m| m.passengers(mob).first() == Some(&player.id()))
@@ -717,11 +775,20 @@ pub fn rider_action(
                 if s.flex_cd == 0
                     && !wet(world, mob)
                     && mob.view().is_some_and(|v| v.on_ground)
+                    && crate::roost::sleep_clip(mob.id()).is_none()
                     && taming::order_name(mob) != "stay" =>
             {
                 s.begin(FLEX);
                 s.flex_cd = 160;
-                rider_sound(world, mob, "flex", 1.4);
+                if let Some(ai) = MOB_AI.get() {
+                    ai.stop(mob);
+                }
+                mob.change(&EntityChange {
+                    mask: SET_MOTION,
+                    motion: [0.0; 3],
+                    ..EntityChange::default()
+                });
+                crate::audio::stegonaut_flex(world, mob);
             }
             _ => {}
         }
@@ -732,7 +799,7 @@ pub fn rider_action(
 }
 
 /// Ground-only movement from StegonautRiderController.
-pub fn ride(mob: Entity<'_>, rider: Entity<'_>) {
+pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     use moddedmc_api::{
         entities::SET_HEAD_YAW,
         mobs::{PLAYER_INPUT_JUMP, PLAYER_INPUT_SPRINT},
@@ -746,6 +813,14 @@ pub fn ride(mob: Entity<'_>, rider: Entity<'_>) {
     let old = s.clone();
     let keys = mobs.player_input(rider).unwrap_or(0);
     let jumping = keys & PLAYER_INPUT_JUMP != 0;
+    let in_water = wet(world, mob);
+    if in_water
+        || s.jump_tracking
+            .as_mut()
+            .is_some_and(|jump| !jump.tick(view.on_ground, view.motion[1]))
+    {
+        s.jump_tracking = None;
+    }
     let locked = matches!(s.action, SLAM | SLAM2 | FLEX);
     let speed = if s.accelerating || keys & PLAYER_INPUT_SPRINT != 0 {
         0.25
@@ -769,9 +844,17 @@ pub fn ride(mob: Entity<'_>, rider: Entity<'_>) {
     if locked {
         motion[0] = 0.0;
         motion[2] = 0.0;
-    } else if jumping && !s.jump_held && s.action == 0 && view.on_ground {
-        motion = flight::add(motion, scale(f, 0.7));
-        motion[1] = 0.75;
+    } else if jumping
+        && !s.jump_held
+        && s.action == 0
+        && view.on_ground
+        && !in_water
+        && !eggs::is_juvenile(mob)
+        && taming::order_name(mob) != "stay"
+        && State::load(mob).attack == 0
+    {
+        motion = jump_motion(motion, f, forward);
+        s.jump_tracking = Some(JumpAnimation::default());
     }
     s.jump_held = jumping;
     mob.change(&EntityChange {
@@ -787,6 +870,14 @@ pub fn ride(mob: Entity<'_>, rider: Entity<'_>) {
     if s != old {
         s.save(mob);
     }
+}
+
+fn jump_motion(mut motion: [f64; 3], facing: [f64; 3], forward: f64) -> [f64; 3] {
+    if forward > 0.0 {
+        motion = flight::add(motion, scale(facing, 0.7));
+    }
+    motion[1] = 0.75;
+    motion
 }
 
 /// DragonMeleeGeometry's mounted sweep uses the rider's view, dragon dimensions
@@ -1097,6 +1188,7 @@ fn rider_tick(world: World<'_>, mob: Entity<'_>) {
         }
         s.accelerating = false;
         s.jump_held = false;
+        s.jump_tracking = None;
     }
     if s != old {
         s.save(mob);
@@ -1359,6 +1451,60 @@ pub fn aura(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rider_jump_boosts_only_forward_and_tracks_landing() {
+        let still = jump_motion([0.0; 3], [0.0, 0.0, 1.0], 0.0);
+        let forward = jump_motion([0.0; 3], [0.0, 0.0, 1.0], 1.0);
+        assert!((still[1] - 0.75).abs() < 1e-6);
+        assert!(still[2].abs() < 1e-6);
+        assert!((forward[2] - 0.7).abs() < 1e-6);
+        let mut jump = JumpAnimation::default();
+        assert_eq!(jump.clip(), Some("jump"));
+        assert!(jump.tick(false, 0.4));
+        for _ in 0..3 {
+            assert!(jump.tick(false, -0.1));
+            assert_eq!(jump.clip(), Some("jump"));
+        }
+        assert!(jump.tick(false, -0.1));
+        assert_eq!(jump.clip(), None);
+        assert!(jump.tick(true, 0.0));
+        assert_eq!(jump.clip(), Some("jump_landed"));
+        for _ in 0..8 {
+            assert!(jump.tick(true, 0.0));
+        }
+        assert!(!jump.tick(true, 0.0));
+    }
+
+    #[test]
+    fn female_death_loot_adds_egg_chance() {
+        assert_eq!(female_death_table(KIND, false), None);
+        assert_eq!(female_death_table("saintsdragons:volitans", true), None);
+        assert_eq!(
+            female_death_table(KIND, true),
+            Some("saintsdragons:entities/stegonaut_female")
+        );
+        let table: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/saintsdragons/loot_table/entities/stegonaut_female.json"
+        ))
+        .unwrap();
+        assert_eq!(
+            table["pools"][0]["entries"][0]["value"],
+            "saintsdragons:entities/stegonaut"
+        );
+        assert_eq!(
+            table["pools"][1]["entries"][0]["name"],
+            "saintsdragons:stegonaut_egg"
+        );
+        assert!(
+            (table["pools"][1]["conditions"][0]["chance"]
+                .as_f64()
+                .unwrap()
+                - 0.12)
+                .abs()
+                < 1e-6
+        );
+    }
 
     #[test]
     fn ground_eating_requires_full_charge_and_cooldown() {
