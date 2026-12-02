@@ -1,0 +1,89 @@
+# Both released cakes: real item placement, hungry-only bites, comparator, restart and no drop.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1027.5 101 1023.5
+wait 3
+cmd fill 1020 99 1018 1035 99 1032 minecraft:stone
+cmd fill 1020 100 1018 1035 108 1032 minecraft:air
+cmd tp tester 1026.5 100 1023.5
+cmd gamemode survival tester
+cmd setblock 1025 100 1026 minecraft:comparator[facing=north]
+cmd item replace entity tester hotbar.0 with createaddition:chocolate_cake
+bot hotbar 0
+wait 1
+bot use 1025 99 1025 up
+await-cmd 8 Test passed && execute if block 1025 100 1025 createaddition:chocolate_cake[bites=0]
+await-cmd 5 No items were found && clear tester createaddition:chocolate_cake 0
+await-cmd 8 following block data: 14$ && data get block 1025 100 1026 OutputSignal
+bot use 1025 100 1025 north
+wait 1
+await-cmd 5 Test passed && execute if block 1025 100 1025 createaddition:chocolate_cake[bites=0]
+cmd effect give tester minecraft:hunger 60 255 true
+await-cmd 35 tester has the following entity data: 0$ && data get entity tester foodLevel
+cmd effect clear tester minecraft:hunger
+bot use 1025 100 1025 north
+await-cmd 8 Test passed && execute if block 1025 100 1025 createaddition:chocolate_cake[bites=1]
+await-cmd 5 tester has the following entity data: 3$ && data get entity tester foodLevel
+await-cmd 5 tester has the following entity data: 1\.8.*f$ && data get entity tester foodSaturationLevel
+await-cmd 5 tester has the following entity data: 1$ && data get entity tester Statistics."8:39"
+await-cmd 5 following block data: 12$ && data get block 1025 100 1026 OutputSignal
+bot use 1025 100 1025 north
+await-cmd 8 Test passed && execute if block 1025 100 1025 createaddition:chocolate_cake[bites=2]
+await-cmd 5 tester has the following entity data: 6$ && data get entity tester foodLevel
+cmd setblock 1029 100 1025 minecraft:furnace
+cmd item replace block 1029 100 1025 container.0 with minecraft:raw_iron 3
+cmd item replace block 1029 100 1025 container.1 with createaddition:biomass_pellet_block 1
+await-cmd 8 following block data: -7936s$ && data get block 1029 100 1025 lit_total_time
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+wait 2
+await-cmd 5 Test passed && execute if block 1025 100 1025 createaddition:chocolate_cake[bites=2]
+await-cmd 5 tester has the following entity data: 6$ && data get entity tester foodLevel
+await-cmd 5 following block data: -7936s$ && data get block 1029 100 1025 lit_total_time
+bot use 1025 100 1025 north
+await-cmd 8 Test passed && execute if block 1025 100 1025 createaddition:chocolate_cake[bites=3]
+bot use 1025 100 1025 north
+await-cmd 8 Test passed && execute if block 1025 100 1025 createaddition:chocolate_cake[bites=4]
+bot use 1025 100 1025 north
+await-cmd 8 Test passed && execute if block 1025 100 1025 createaddition:chocolate_cake[bites=5]
+bot use 1025 100 1025 north
+await-cmd 8 Test passed && execute if block 1025 100 1025 createaddition:chocolate_cake[bites=6]
+await-cmd 5 following block data: 2$ && data get block 1025 100 1026 OutputSignal
+bot use 1025 100 1025 north
+await-cmd 8 Test passed && execute if block 1025 100 1025 minecraft:air
+await-cmd 5 tester has the following entity data: 20$ && data get entity tester foodLevel
+await-cmd 5 tester has the following entity data: 7$ && data get entity tester Statistics."8:39"
+cmd setblock 1028 100 1025 createaddition:honey_cake
+cmd tp tester 1028.5 100 1023.5
+wait 1
+bot use 1028 100 1025 north
+wait 1
+await-cmd 5 Test passed && execute if block 1028 100 1025 createaddition:honey_cake[bites=0]
+cmd effect give tester minecraft:hunger 60 255 true
+await-cmd 45 tester has the following entity data: 0$ && data get entity tester foodLevel
+cmd effect clear tester minecraft:hunger
+bot use 1028 100 1025 north
+await-cmd 8 Test passed && execute if block 1028 100 1025 createaddition:honey_cake[bites=1]
+await-cmd 5 tester has the following entity data: 3$ && data get entity tester foodLevel
+await-cmd 5 tester has the following entity data: 8$ && data get entity tester Statistics."8:39"
+cmd setblock 1028 100 1025 createaddition:honey_cake
+cmd item replace entity tester hotbar.0 with minecraft:red_candle
+wait 1
+bot use 1028 100 1025 north
+await-cmd 8 Test passed && execute if block 1028 100 1025 minecraft:red_candle_cake[lit=false]
+await-cmd 5 No items were found && clear tester minecraft:red_candle 0
+cmd setblock 1028 100 1025 createaddition:honey_cake
+cmd setblock 1028 99 1025 minecraft:air
+await-cmd 8 Test passed && execute if block 1028 100 1025 minecraft:air
+reject (?i)panicked|trapped|failed to register|dependencies missing|cake bite state change failed|\[bot\] error
+stop

@@ -172,6 +172,18 @@ pub const BLOCKS: &[Definition] = &[
         role: Role::SecurityManager,
         model: "minecraft:block/iron_block",
     },
+    Definition {
+        id: crate::bridge::RECEIVER,
+        label: "Network Receiver",
+        role: Role::NetworkReceiver,
+        model: "minecraft:block/emerald_block",
+    },
+    Definition {
+        id: crate::bridge::TRANSMITTER,
+        label: "Network Transmitter",
+        role: Role::NetworkTransmitter,
+        model: "minecraft:block/lapis_block",
+    },
 ];
 const FACING: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 

@@ -105,7 +105,7 @@ the issue, that pin governs.
 | Farmer's Delight | unclaimed (held by KaustuvMohapatra) | doing (KaustuvMohapatra, #18) | Crops/storage, rope, food, 74 source profiles, pie crust #475; cooking/remaining recipes and client parity. |
 | L_Ender's Cataclysm | unclaimed | todo | Private Cataclysm branches exist (not accepted main port); confirm owner before claim, 3.33 bosses/structures/equipment. |
 | Legendary Monsters | W9 | doing (W9, #35) | Native encounter snapshot #441, 6 slabs/36 states #525, 6 stairs+6 walls/2,424 states #545; custom blocks/combat and client checks. |
-| Lootr | W9 | doing (W9, #36) | Exact preimages #482, #512 four forced-crash boundaries and two-player fence, world-drop #522; #580 conversion restrictions and durable slot/cursor throws pass (7 diamonds + 3 gold ingots recovered); remaining release/client checks. |
+| Lootr | W9 | doing (W9, #36) | Exact preimages #482, #512 four forced-crash boundaries and two-player fence, world-drop #522; #580 conversion restrictions and durable slot/cursor throws pass (7 diamonds + 3 gold ingots recovered); #583 conversion disable, #587 administrative selector clear, and configurable comparator strength across all seven registered variants tested across restart; remaining release/client checks. |
 | Musket Mod | sting-raider | doing (sting-raider, #191) | Native port on main; #249 Quick Charge over-level timing, projectile/reload and client acceptance. |
 | Nature's Compass | W8 | doing (W8, #34) | Paid biome search and persistent wear #433; #43/#432 and graphical checks. |
 | Polymorph | unclaimed (held in separate 63-polymorph worktree) | doing (Noel-Alex, #63) | Real player/Crafter recipe selection 83d1ade7/0c6c1caa; furnace/smithing/persistent player IDs and graphical recipe widgets. |
