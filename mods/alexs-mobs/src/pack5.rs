@@ -1153,6 +1153,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         Some(super::enderiophage::KIND) => super::enderiophage::tick(world, mob),
         Some(super::bald_eagle::KIND) => super::bald_eagle::tick(world, mob),
         Some(super::seagull::KIND) => super::seagull::tick(world, mob),
+        Some(super::toucan::KIND) => super::toucan::tick(world, mob),
         Some(super::cosmaw::KIND) => super::cosmaw::tick(world, mob),
         Some(super::frilled_shark::KIND) => super::frilled_shark::tick(world, mob),
         Some(super::void_worm::KIND) => super::void_worm::tick(world, mob),

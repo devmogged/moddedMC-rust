@@ -62,6 +62,7 @@ mod straddlite;
 mod stradpole;
 mod tasmanian_devil;
 mod tiger;
+mod toucan;
 mod tusklin;
 mod void_worm;
 mod warped_mosco;
@@ -382,6 +383,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if seagull::owns(key) {
         return seagull::goal(phase, key, world, mob);
     }
+    if toucan::owns(key) {
+        return toucan::goal(phase, key, world, mob);
+    }
     if frilled_shark::owns(key) {
         return frilled_shark::goal(phase, key, world, mob);
     }
@@ -653,6 +657,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == seagull::KIND {
         return seagull::spawn_rule(world, check);
     }
+    if check.kind == toucan::KIND {
+        return toucan::spawn_rule(world, check);
+    }
     if check.kind == cosmaw::KIND {
         return cosmaw::spawn_rule(world, check);
     }
@@ -737,6 +744,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
         Some(dropbear::KIND) => dropbear::hurt_allowed(damage),
         Some(bald_eagle::KIND) => bald_eagle::hurt_allowed(damage),
         Some(seagull::KIND) => seagull::hurt(world, mob, damage, amount),
+        Some(toucan::KIND) => damage != "minecraft:fall",
         Some(cosmaw::KIND) => cosmaw::hurt_allowed(damage),
         Some(void_worm::KIND) => void_worm::hurt_allowed(damage),
         Some(stradpole::KIND) => stradpole::hurt_allowed(damage),
@@ -851,6 +859,7 @@ impl Mod for AlexsMobs {
         enderiophage::require()?;
         bald_eagle::require()?;
         seagull::require()?;
+        toucan::require()?;
         cosmaw::require()?;
         frilled_shark::require()?;
         void_worm::require()?;
@@ -947,6 +956,7 @@ impl Mod for AlexsMobs {
         enderiophage::register(reg)?;
         bald_eagle::register(reg)?;
         seagull::register(reg)?;
+        toucan::register(reg)?;
         cosmaw::register(reg)?;
         frilled_shark::register(reg)?;
         void_worm::register(reg)?;
@@ -1192,6 +1202,10 @@ mod tests {
             seagull::WANDER,
             seagull::ITEMS,
             seagull::STEAL,
+            toucan::ITEMS,
+            toucan::PLANT,
+            toucan::TEMPT,
+            toucan::WANDER,
             cosmaw::ATTACK,
             cosmaw::SIT,
             cosmaw::FOLLOW,
