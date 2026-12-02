@@ -62,6 +62,7 @@ mod pack6a;
 mod pack6a_combat;
 mod pack6f_blocks;
 mod pack6f_extras;
+mod pack6j_blocks;
 mod platypus;
 mod potoo;
 mod raccoon;
@@ -1042,6 +1043,7 @@ impl Mod for AlexsMobs {
         flying_fish::require()?;
         void_worm::require()?;
         pack6f_blocks::require()?;
+        pack6j_blocks::require()?;
         Ok(())
     }
 
@@ -1167,6 +1169,7 @@ impl Mod for AlexsMobs {
         pack6_weapons::register(reg)?;
         pack6f_extras::register(reg)?;
         pack6f_blocks::register(reg)?;
+        pack6j_blocks::register(reg)?;
         equipment::register(reg)?;
         ai.add_goal(
             reg,
