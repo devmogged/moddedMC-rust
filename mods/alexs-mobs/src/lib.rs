@@ -66,6 +66,7 @@ mod platypus;
 mod potoo;
 mod raccoon;
 mod rain_frog;
+mod rhinoceros;
 mod rocky_roller;
 mod sea_bear;
 mod seagull;
@@ -511,6 +512,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if rocky_roller::owns(key) {
         return rocky_roller::goal(phase, key, world, mob);
     }
+    if rhinoceros::owns(key) {
+        return rhinoceros::goal(phase, key, world, mob);
+    }
     if underminer::owns(key) {
         return underminer::goal(phase, key, world, mob);
     }
@@ -812,6 +816,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == potoo::KIND {
         return potoo::spawn_rule(world, check);
     }
+    if check.kind == rhinoceros::KIND {
+        return rhinoceros::spawn_rule(world, check);
+    }
     if check.kind == underminer::KIND {
         return underminer::spawn_rule(world, check);
     }
@@ -1007,6 +1014,7 @@ impl Mod for AlexsMobs {
         catfish::require()?;
         rocky_roller::require()?;
         potoo::require()?;
+        rhinoceros::require()?;
         underminer::require()?;
         cachalot_whale::require()?;
         tasmanian_devil::require()?;
@@ -1124,6 +1132,7 @@ impl Mod for AlexsMobs {
         catfish::register(reg)?;
         rocky_roller::register(reg)?;
         potoo::register(reg)?;
+        rhinoceros::register(reg)?;
         underminer::register(reg)?;
         cachalot_whale::register(reg)?;
         tasmanian_devil::register(reg)?;
@@ -1378,6 +1387,9 @@ mod tests {
             rocky_roller::MELEE,
             rocky_roller::IDLE_ROLL,
             rocky_roller::ROLL,
+            rhinoceros::MELEE,
+            rhinoceros::TEMPT,
+            rhinoceros::WANDER,
             underminer::MINE,
             guster::MELEE,
             guster::WANDER,
