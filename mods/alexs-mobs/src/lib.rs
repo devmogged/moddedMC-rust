@@ -30,6 +30,7 @@ mod pack6_ingredients;
 mod pack6a;
 mod pack6a_combat;
 mod raccoon;
+mod shoebill;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     commands::{self, Argument, Node},
@@ -155,7 +156,18 @@ fn panic_state(world: World<'_>, mob: Entity<'_>) -> Option<PanicState> {
     state.has_threat(world.game_time()?).then_some(state)
 }
 
-fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
+fn hurt(
+    world: World<'_>,
+    mob: Entity<'_>,
+    damage: &str,
+    amount: f32,
+    absorbed: f32,
+    final_damage: f32,
+) {
+    if mobs::require().ok().and_then(|m| m.kind(mob)) == Some(shoebill::KIND) {
+        shoebill::hurt(world, mob, damage, amount, absorbed, final_damage);
+        return;
+    }
     insects::roach_hurt(mob);
     let (Ok(mobs), Ok(ai), Ok(entities), Ok(health), Some(view), Some(now)) = (
         mobs::require(),
@@ -298,6 +310,9 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if shoebill::owns(key) {
+        return shoebill::goal(phase, key, world, mob);
+    }
     if matches!(key, pack3_defense::DEFEND | pack3_defense::ASSIST) {
         return pack3_defense::goal(phase, key, world, mob);
     }
@@ -536,7 +551,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
             pack3::gorilla_hurt(world, mob, amount);
             true
         }
-        Some(jerboa::JERBOA | pack6a::ENDERGRADE) => damage != "minecraft:fall",
+        Some(jerboa::JERBOA | pack6a::ENDERGRADE | shoebill::KIND) => damage != "minecraft:fall",
         Some(pack6a::LOBSTER) => damage != "minecraft:dry_out",
         Some(pack6a::SUNBIRD) => !matches!(
             damage,
@@ -606,6 +621,7 @@ impl Mod for AlexsMobs {
         feeder::require()?;
         jerboa::require()?;
         pack6a::require()?;
+        shoebill::require()?;
         Ok(())
     }
 
@@ -673,6 +689,7 @@ impl Mod for AlexsMobs {
         jerboa::register(reg)?;
         pack6a::register(reg)?;
         pack6a_combat::register(reg)?;
+        shoebill::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
         pack6_food::register(reg)?;
@@ -862,6 +879,13 @@ mod tests {
             pack6a_combat::CIRCLE,
             pack6a_combat::PINCH,
             pack6a_combat::ORCA_MELEE,
+            shoebill::FISH,
+            shoebill::MELEE,
+            shoebill::FLEE,
+            shoebill::ITEMS,
+            shoebill::IDLE,
+            shoebill::WADE,
+            shoebill::LOOK,
             pack5::ANACONDA_MELEE,
             pack5::ANACONDA_PREY,
             pack5::ANACONDA_RETALIATION,
