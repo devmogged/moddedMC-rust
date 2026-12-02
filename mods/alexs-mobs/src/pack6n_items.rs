@@ -22,10 +22,13 @@ fn dictionary_defaults() -> Result<Vec<u8>, RegistrationError> {
         ("id".into(), Value::String("minecraft:book".into())),
         (
             "components".into(),
-            Value::Compound(super::MobNbt::from([(
-                "minecraft:max_stack_size".into(),
-                Value::Int(1),
-            )])),
+            Value::Compound(super::MobNbt::from([
+                ("minecraft:max_stack_size".into(), Value::Int(1)),
+                (
+                    "minecraft:lore".into(),
+                    Value::List(vec![Value::String("By Professor Alex Khaan".into())]),
+                ),
+            ])),
         ),
     ]))
     .map_err(|_| RegistrationError::InvalidDefinition)
@@ -65,6 +68,10 @@ mod tests {
             panic!("components")
         };
         assert_eq!(components["minecraft:max_stack_size"], Value::Int(1));
+        assert_eq!(
+            components["minecraft:lore"],
+            Value::List(vec![Value::String("By Professor Alex Khaan".into())])
+        );
         let recipe: serde_json::Value = serde_json::from_str(include_str!(
             "../resources/data/alexsmobs/recipe/animal_dictionary.json"
         ))
