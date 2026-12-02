@@ -8,14 +8,17 @@ use moddedmc_api::{
     items::{self, Item},
     mob_ai, mobs,
     native_entity::{Event, Phase},
-    stacks,
+    player_transactions, stacks,
 };
 use serde::{Deserialize, Serialize};
+use std::sync::Mutex;
 
 pub(super) const ITEM: &str = "alexsmobs:vine_lasso";
 const MARKER: &str = "alexsmobs:vine_lasso";
 const WIDTH: f32 = 0.85;
 const HEIGHT: f32 = 0.2;
+// A click and a projectile tick may both edit a target's marker.
+static BINDINGS: Mutex<()> = Mutex::new(());
 
 #[derive(Serialize, Deserialize)]
 struct Lasso {
@@ -23,6 +26,8 @@ struct Lasso {
     motion: [f64; 3],
     left_owner: bool,
     target: Option<[u8; 16]>,
+    #[serde(default)]
+    target_is_player: bool,
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug)]
@@ -49,6 +54,8 @@ fn matches_marker(entity: Entity<'_>, uuid: [u8; 16]) -> bool {
 pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(entities::EntitiesExtension::Data)?;
     effects::require()?.require_projectile_owner()?;
+    player_transactions::require_atomic_give()?;
+    mobs::require_lookup()?;
     Ok(())
 }
 
@@ -179,6 +186,7 @@ pub(super) fn item_use(ctx: &mut ItemUse<'_>) -> ItemUseResult {
         motion,
         left_owner: false,
         target: None,
+        target_is_player: false,
     };
     if ctx.stack.count() > 0
         && serde_json::to_vec(&shot).is_ok_and(|data| {
@@ -207,18 +215,25 @@ fn drop_lasso(world: World<'_>, at: [f64; 3]) -> bool {
 }
 
 fn recover(world: World<'_>, at: [f64; 3], owner: Option<i32>) -> bool {
-    if let (Some(owner), Ok(es), Ok(interaction), Some(stack)) =
-        (owner, entities::require(), interaction::require(), stack())
-        && es
-            .with_entity(world, owner, |e| interaction.give(e, &stack))
-            .unwrap_or(false)
+    if let (Some(owner), Ok(es), Ok(give), Some(stack)) = (
+        owner,
+        entities::require(),
+        player_transactions::require_atomic_give(),
+        stack(),
+    ) && es
+        .with_entity(world, owner, |e| give.give(world, e, &stack))
+        .unwrap_or(false)
     {
         return true;
     }
     drop_lasso(world, at)
 }
 
-fn release_target(world: World<'_>, target: Entity<'_>) -> bool {
+fn release_target(world: World<'_>, target: Entity<'_>, expected: [u8; 16]) -> bool {
+    let _guard = BINDINGS.lock().unwrap_or_else(|e| e.into_inner());
+    if !matches_marker(target, expected) {
+        return false;
+    }
     let (Some(saved), Some(view)) = (target.data(MARKER), target.view()) else {
         return false;
     };
@@ -234,11 +249,32 @@ fn release_target(world: World<'_>, target: Entity<'_>) -> bool {
 }
 
 pub(super) fn interact(click: &UseMob<'_>) -> UseResult {
-    if !click.sneaking
-        && click
-            .mob
-            .is_some_and(|target| release_target(click.world, target))
-    {
+    let released = !click.sneaking
+        && click.mob.is_some_and(|target| {
+            let Some(marker) = target
+                .data(MARKER)
+                .and_then(|data| fastnbt::from_bytes::<Marker>(&data).ok())
+            else {
+                return false;
+            };
+            let uuid = marker.actor.map(|value| value as u8);
+            let (Ok(es), Ok(m)) = (entities::require(), mobs::require()) else {
+                return false;
+            };
+            let Some(id) = m.by_uuid(click.world, &uuid) else {
+                return false;
+            };
+            es.with_entity(click.world, id, |proxy| {
+                if release_target(click.world, target, uuid) {
+                    proxy.discard();
+                    true
+                } else {
+                    false
+                }
+            })
+            .unwrap_or(false)
+        });
+    if released {
         UseResult::Success
     } else {
         UseResult::Pass
@@ -341,9 +377,11 @@ fn flight(event: &Event<'_>, shot: &mut Lasso) {
         if owner.is_some_and(|owner| owner != id)
             && es
                 .with_entity(world, id, |target| {
-                    if target
-                        .view()
-                        .is_none_or(|v| v.kind & entities::ENTITY_LIVING == 0)
+                    let _guard = BINDINGS.lock().unwrap_or_else(|e| e.into_inner());
+                    let Some(view) = target.view() else {
+                        return false;
+                    };
+                    if view.kind & entities::ENTITY_LIVING == 0
                         || target.flags() & entities::ENTITY_ALIVE == 0
                         || target.data(MARKER).is_some()
                     {
@@ -357,7 +395,14 @@ fn flight(event: &Event<'_>, shot: &mut Lasso) {
                         return false;
                     }
                     shot.target = Some(uuid);
+                    shot.target_is_player = view.kind & entities::ENTITY_PLAYER != 0;
                     if serde_json::to_vec(shot).is_ok_and(|data| event.actor.set_data(&data)) {
+                        actor.set_position(view.position);
+                        actor.change(&EntityChange {
+                            mask: entities::SET_MOTION,
+                            motion: [0.; 3],
+                            ..Default::default()
+                        });
                         true
                     } else {
                         shot.target = None;
@@ -398,8 +443,17 @@ fn tether(event: &Event<'_>, shot: &Lasso, target_uuid: [u8; 16]) -> bool {
         return false;
     };
     let Some(target) = m.by_uuid(world, &target_uuid) else {
-        // Preserve the tether across chunk unloads; the SDK has no global living
-        // death/interaction event for vanilla targets.
+        // Preserve unloaded targets and offline players. A confirmed missing
+        // mob was removed before the tether could observe its death.
+        if !shot.target_is_player
+            && event.phase == Phase::Tick
+            && moddedmc_api::tick_count().is_multiple_of(20)
+            && mobs::require_lookup()
+                .is_ok_and(|lookup| lookup.lookup(world, target_uuid) == mobs::MobIdentity::Absent)
+            && actor.view().is_some_and(|v| drop_lasso(world, v.position))
+        {
+            actor.discard();
+        }
         return false;
     };
     let owner = m
@@ -418,7 +472,7 @@ fn tether(event: &Event<'_>, shot: &Lasso, target_uuid: [u8; 16]) -> bool {
                     p.with_entity_context(|_, e| e.flags() & entities::ENTITY_SNEAKING == 0)
                 })
                 .unwrap_or(false)
-                && release_target(world, target)
+                && release_target(world, target, event.actor.uuid)
             {
                 actor.discard();
                 return true;
@@ -428,7 +482,7 @@ fn tether(event: &Event<'_>, shot: &Lasso, target_uuid: [u8; 16]) -> bool {
         let Some(v) = target.view() else { return false };
         actor.set_position(v.position);
         if target.flags() & entities::ENTITY_ALIVE == 0 {
-            if release_target(world, target) {
+            if release_target(world, target, event.actor.uuid) {
                 actor.discard();
             }
             return false;
