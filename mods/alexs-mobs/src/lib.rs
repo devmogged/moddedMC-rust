@@ -48,6 +48,7 @@ mod straddler;
 mod straddlite;
 mod stradpole;
 mod tasmanian_devil;
+mod void_worm;
 mod warped_mosco;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
@@ -341,6 +342,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if dropbear::owns(key) {
         return dropbear::goal(phase, key, world, mob);
+    }
+    if void_worm::owns(key) {
+        return void_worm::goal(phase, key, world, mob);
     }
     if straddler::owns(key) {
         return straddler::goal(phase, key, world, mob);
@@ -645,6 +649,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
     let kind = mobs::require().ok().and_then(|m| m.kind(mob));
     match kind {
         Some(dropbear::KIND) => dropbear::hurt_allowed(damage),
+        Some(void_worm::KIND) => void_worm::hurt_allowed(damage),
         Some(stradpole::KIND) => stradpole::hurt_allowed(damage),
         Some(straddler::KIND) => straddler::hurt_allowed(world, mob, damage),
         Some(warped_mosco::KIND) => warped_mosco::hurt_allowed(damage),
@@ -746,6 +751,7 @@ impl Mod for AlexsMobs {
         mungus::require()?;
         soul_vulture::require()?;
         dropbear::require()?;
+        void_worm::require()?;
         Ok(())
     }
 
@@ -830,6 +836,7 @@ impl Mod for AlexsMobs {
         mungus::register(reg)?;
         soul_vulture::register(reg)?;
         dropbear::register(reg)?;
+        void_worm::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
         pack6_food::register(reg)?;
@@ -1044,6 +1051,9 @@ mod tests {
             dropbear::MELEE,
             dropbear::WANDER,
             dropbear::TARGET,
+            void_worm::ATTACK,
+            void_worm::IDLE,
+            void_worm::TARGET,
             mantis_shrimp::SIT,
             mantis_shrimp::FOLLOW,
             mantis_shrimp::MELEE,

@@ -9,6 +9,12 @@ use moddedmc_api::{
 
 const EGGS: &[(&str, &str, &str, &str)] = &[
     (
+        "alexsmobs:spawn_egg_void_worm",
+        super::void_worm::KIND,
+        "Void Worm Spawn Egg",
+        "minecraft:item/phantom_spawn_egg",
+    ),
+    (
         "alexsmobs:spawn_egg_tasmanian_devil",
         super::tasmanian_devil::KIND,
         "Tasmanian Devil Spawn Egg",

@@ -1,0 +1,564 @@
+//! Void Worm head from Alex's Mobs 1.22.9 (EntityVoidWorm).
+use super::random;
+use moddedmc_api::{
+    InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
+    content::World,
+    effects,
+    entities::{self, Entity, EntityChange},
+    mob_ai::{self, Goal, goal_control, goal_phase},
+    mobs::{self, Mob, MobsExtension},
+};
+use serde::{Deserialize, Serialize};
+
+pub const KIND: &str = "alexsmobs:void_worm";
+pub const ATTACK: u64 = 63101;
+pub const IDLE: u64 = 63102;
+pub const TARGET: u64 = 63103;
+const WIDTH: f64 = 3.4_f32 as f64;
+const HEIGHT: f64 = 3.;
+const RANGE: f64 = 256.;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+enum Mode {
+    #[default]
+    Circle,
+    Rise,
+    Fall,
+}
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct State {
+    mode: Mode,
+    ticks: u16,
+    circle_time: u16,
+    jaw: u8,
+    destination: Option<[f64; 3]>,
+    target: Option<(i32, [u8; 16])>,
+}
+impl State {
+    fn load(mob: Entity<'_>) -> Self {
+        mobs::require()
+            .ok()
+            .and_then(|m| m.state(mob))
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
+    }
+    fn save(&self, mob: Entity<'_>) {
+        if let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self)) {
+            m.set_state(mob, &b);
+        }
+    }
+    fn reset_circle(&mut self, roll: u64) {
+        self.mode = Mode::Circle;
+        self.ticks = 0;
+        self.circle_time = 60 + roll as u16;
+        self.destination = None;
+    }
+    fn mouth_open(&self) -> bool {
+        self.jaw >= 5
+    }
+    fn advance_circle(&mut self, roll: u64) {
+        self.ticks += 1;
+        if self.ticks > self.circle_time {
+            self.reset_circle(roll);
+            self.mode = Mode::Rise;
+        }
+    }
+}
+
+fn dist2(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
+}
+fn unit_random() -> f64 {
+    random(1 << 24) as f64 / (1 << 24) as f64
+}
+fn pos([x, y, z]: [f64; 3]) -> Pos {
+    Pos {
+        x: x.floor() as i32,
+        y: y.floor() as i32,
+        z: z.floor() as i32,
+    }
+}
+fn center(p: Pos) -> [f64; 3] {
+    [p.x as f64 + 0.5, p.y as f64 + 0.5, p.z as f64 + 0.5]
+}
+fn clear(world: World<'_>, mob: Entity<'_>, to: [f64; 3]) -> bool {
+    mob.view().is_some_and(|v| {
+        let mut from = v.position;
+        from[1] += mob.eye_height().unwrap_or(2.55);
+        world
+            .raycast(from, to, Some(mob.id()))
+            .is_some_and(|(b, _)| b.is_none())
+    })
+}
+fn destination(
+    world: World<'_>,
+    mob: Entity<'_>,
+    around: [f64; 3],
+    radius_scale: f64,
+    slam: bool,
+) -> Option<[f64; 3]> {
+    let v = mob.view()?;
+    let radius = if slam {
+        3. + random(3) as f64
+    } else {
+        (-9.45 - random(24) as f64) * radius_scale
+    };
+    let sign = if random(2) == 0 { -1. } else { 1. };
+    let angle = f64::from(v.body_yaw).to_radians() + 3.15_f32 as f64 + unit_random() * sign;
+    let mut p = pos([
+        around[0] + radius * (std::f64::consts::PI + angle).sin(),
+        v.position[1],
+        around[2] + radius * angle.cos(),
+    ]);
+    if slam {
+        let limit = (v.position[1] + 20. + random(20) as f64).min(256.);
+        while f64::from(p.y) < limit && world.block_solid(p) == Some(false) {
+            p.y += 1;
+        }
+    } else {
+        while p.y > -63 && world.block_solid(p) == Some(false) {
+            p.y -= 1;
+        }
+        if p.y < -62 {
+            p.y += 120 + random(5) as i32;
+        }
+        p.y += if v.position[1] as i32 - p.y > 8 {
+            10 + random(20) as i32
+        } else {
+            15 + random(10) as i32
+        };
+    }
+    let to = center(p);
+    (dist2(v.position, to) > 1. && clear(world, mob, to)).then_some(to)
+}
+fn steer(mob: Entity<'_>, to: [f64; 3], speed: f64) {
+    let Some(v) = mob.view() else { return };
+    let d = dist2(v.position, to).sqrt();
+    let motion = if d < (WIDTH * 2. + HEIGHT) / 3. {
+        v.motion.map(|x| x * 0.5)
+    } else {
+        let mut velocity =
+            std::array::from_fn(|i| v.motion[i] + (to[i] - v.position[i]) * speed * 0.05 / d);
+        // FlightMoveController's vertical support uses the movement speed attribute.
+        velocity[1] += mob
+            .attribute_value("minecraft:movement_speed")
+            .unwrap_or(0.3)
+            * (to[1] - v.position[1]).clamp(-1., 1.)
+            * 0.6_f32 as f64;
+        velocity
+    };
+    let yaw = -motion[0].atan2(motion[2]).to_degrees() as f32;
+    mob.change(&EntityChange {
+        mask: entities::SET_MOTION | entities::SET_YAW | entities::SET_BODY_YAW,
+        motion,
+        yaw,
+        body_yaw: yaw,
+        ..Default::default()
+    });
+}
+fn target_priority(kind: &str) -> Option<u8> {
+    match kind {
+        "minecraft:player" => Some(0),
+        "minecraft:ender_dragon" => Some(1),
+        _ => None,
+    }
+}
+fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
+    let (Ok(m), Ok(es), Ok(ai), Ok(g), Some(v)) = (
+        mobs::require(),
+        entities::require(),
+        mob_ai::require(),
+        mob_ai::require_goal_control(),
+        mob.view(),
+    ) else {
+        return;
+    };
+    let valid = |e: Entity<'_>| {
+        target_priority(e.type_id()).is_some()
+            && e.flags() & entities::ENTITY_ALIVE != 0
+            && !matches!(m.game_mode(e), Some(1 | 3))
+            && !m.allied(mob, e)
+            && g.target_predicates(mob, e.id()) & abi::native_target_predicate::CAN_ATTACK != 0
+            && e.view()
+                .is_some_and(|t| dist2(v.position, t.position) <= RANGE * RANGE)
+    };
+    if let Some((id, uuid)) = s.target
+        && es
+            .with_entity(world, id, |e| valid(e) && m.uuid(e) == Some(uuid))
+            .unwrap_or(false)
+    {
+        if ai.target(mob) != Some(id) {
+            ai.set_target(world, mob, Some(id));
+        }
+        return;
+    }
+    let rolls = [random(10) == 0, random(10) == 0];
+    s.target = None;
+    if rolls[0] || rolls[1] {
+        let mut best = (u8::MAX, RANGE * RANGE);
+        for id in es.entities_matching(
+            world,
+            v.position.map(|x| x - RANGE),
+            v.position.map(|x| x + RANGE),
+            mob.id(),
+            0,
+        ) {
+            let Some(Some((priority, d, uuid))) = es.with_entity(world, id, |e| {
+                let priority = target_priority(e.type_id())?;
+                if !rolls[priority as usize] || !valid(e) {
+                    return None;
+                }
+                Some((priority, dist2(v.position, e.view()?.position), m.uuid(e)?))
+            }) else {
+                continue;
+            };
+            if priority < best.0 || (priority == best.0 && d < best.1) {
+                best = (priority, d);
+                s.target = Some((id, uuid));
+            }
+        }
+    }
+    ai.set_target(world, mob, s.target.map(|(id, _)| id));
+}
+fn launch_delta(dx: f64, dz: f64, huge: bool) -> [f64; 3] {
+    let d = (dx * dx + dz * dz).max(0.001);
+    let f = if huge { 2. } else { 0.5 };
+    [
+        dx / d * f,
+        if huge { 0.5 } else { 0.2_f32 as f64 },
+        dz / d * f,
+    ]
+}
+fn contact(world: World<'_>, mob: Entity<'_>, s: &mut State, attack: bool) -> bool {
+    let (Ok(m), Ok(es), Some(v), Some(body)) =
+        (mobs::require(), entities::require(), mob.view(), mob.body())
+    else {
+        return false;
+    };
+    let mut hit = false;
+    for id in es.entities_matching(
+        world,
+        body.min.map(|x| x - 2.),
+        body.max.map(|x| x + 2.),
+        mob.id(),
+        0,
+    ) {
+        es.with_entity(world, id, |e| {
+            let Some(t) = e.view() else { return };
+            if t.kind & abi::ENTITY_LIVING == 0
+                || e.flags() & entities::ENTITY_ALIVE == 0
+                || m.allied(mob, e)
+            {
+                return;
+            }
+            let huge = attack && s.mouth_open();
+            if !attack || huge {
+                if t.on_ground {
+                    let delta = launch_delta(
+                        t.position[0] - v.position[0],
+                        t.position[2] - v.position[2],
+                        huge,
+                    );
+                    e.change(&EntityChange {
+                        mask: entities::SET_MOTION,
+                        motion: std::array::from_fn(|i| t.motion[i] + delta[i]),
+                        ..Default::default()
+                    });
+                }
+                if huge {
+                    let damage = 8. + unit_random() as f32 * 8.;
+                    e.hurt_by(
+                        mob.id(),
+                        "minecraft:mob_attack",
+                        if e.type_id() == "minecraft:ender_dragon" {
+                            damage * 0.5
+                        } else {
+                            damage
+                        },
+                    );
+                    hit = true;
+                }
+            } else {
+                s.jaw = 15;
+            }
+        });
+    }
+    hit
+}
+pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
+    let (Ok(m), Some(v)) = (mobs::require(), mob.view()) else {
+        return;
+    };
+    m.set_no_gravity(mob, true);
+    m.make_persistent(mob);
+    let mut s = State::load(mob);
+    s.jaw = s.jaw.saturating_sub(1);
+    if mob.flags() & entities::ENTITY_ALIVE != 0 {
+        contact(world, mob, &mut s, false);
+        mob.change(&EntityChange {
+            mask: entities::SET_MOTION,
+            motion: [v.motion[0], v.motion[1] + 0.01, v.motion[2]],
+            ..Default::default()
+        });
+    }
+    mob.set_pitch(-v.motion[1].to_degrees() as f32);
+    s.save(mob);
+}
+pub fn owns(key: u64) -> bool {
+    matches!(key, ATTACK | IDLE | TARGET)
+}
+pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Ok(ai), Ok(es), Some(v)) = (mob_ai::require(), entities::require(), mob.view()) else {
+        return false;
+    };
+    let mut s = State::load(mob);
+    if key == TARGET {
+        if phase == goal_phase::TICK {
+            choose_target(world, mob, &mut s);
+            s.save(mob);
+        }
+        return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
+    }
+    let target = ai.target(mob);
+    if key == ATTACK {
+        if phase == goal_phase::STOP {
+            s.reset_circle(0);
+            s.save(mob);
+            ai.stop(mob);
+            return false;
+        }
+        let Some(id) = target else { return false };
+        if phase == goal_phase::START {
+            s.reset_circle(random(200));
+            s.save(mob);
+        }
+        if phase == goal_phase::TICK {
+            let hit = contact(world, mob, &mut s, true);
+            es.with_entity(world, id, |e| {
+                let Some(t) = e.view() else { return };
+                let mut speed = 1.;
+                match s.mode {
+                    Mode::Circle => {
+                        if s.destination.is_none_or(|p| dist2(v.position, p) < 16.) {
+                            s.destination = destination(
+                                world,
+                                mob,
+                                t.position,
+                                0.4 + unit_random() * 0.2,
+                                false,
+                            );
+                        }
+                        s.advance_circle(random(200));
+                    }
+                    Mode::Rise => {
+                        if s.destination.is_none() {
+                            s.destination = destination(world, mob, t.position, 1., true);
+                        }
+                        if s.destination.is_some() && v.position[1] > t.position[1] + 15. {
+                            s.mode = Mode::Fall;
+                            s.ticks = 0;
+                            s.destination = None;
+                        }
+                    }
+                    Mode::Fall => {
+                        speed = 2.;
+                        s.destination = Some(t.position);
+                        s.jaw = 20;
+                        if dist2(v.position, t.position) < 4. || hit {
+                            s.reset_circle(random(200));
+                        }
+                    }
+                }
+                if let Some(p) = s.destination {
+                    steer(mob, p, speed);
+                }
+            });
+            s.save(mob);
+        }
+        return true;
+    }
+    if target.is_some() {
+        return false;
+    }
+    match phase {
+        goal_phase::CAN_START => {
+            s.destination = destination(world, mob, v.position, 1., false);
+            s.save(mob);
+            s.destination.is_some()
+        }
+        goal_phase::CONTINUE => s.destination.is_some_and(|p| dist2(v.position, p) > 20.),
+        goal_phase::START | goal_phase::TICK => {
+            if let Some(p) = s.destination {
+                steer(mob, p, 1.);
+                true
+            } else {
+                false
+            }
+        }
+        goal_phase::STOP => {
+            ai.stop(mob);
+            s.destination = None;
+            s.save(mob);
+            false
+        }
+        _ => false,
+    }
+}
+pub fn hurt_allowed(damage: &str) -> bool {
+    !matches!(
+        damage,
+        "minecraft:fall"
+            | "minecraft:drown"
+            | "minecraft:in_wall"
+            | "minecraft:lava"
+            | "minecraft:out_of_world"
+            | "minecraft:in_fire"
+            | "minecraft:on_fire"
+            | "minecraft:hot_floor"
+            | "minecraft:campfire"
+    )
+}
+fn death(_: World<'_>, mob: Entity<'_>) {
+    if let Ok(loot) = mobs::require_loot() {
+        loot.select_default(mob, "alexsmobs:entities/void_worm");
+    }
+}
+pub fn require() -> Result<(), InterfaceUnavailable> {
+    mobs::require()?.require_extension(MobsExtension::Taming)?;
+    mobs::require_loot()?.require_select_default()?;
+    effects::require()?.require_mob_sounds()?;
+    moddedmc_api::items::require_defaults()?;
+    Ok(())
+}
+pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let missing = |_| RegistrationError::InvalidDefinition;
+    let m = mobs::require().map_err(missing)?;
+    m.add_mob(
+        reg,
+        &Mob {
+            id: KIND,
+            carrier: "minecraft:phantom",
+            attributes: &[
+                ("minecraft:max_health", 160.),
+                ("minecraft:armor", 4.),
+                ("minecraft:follow_range", RANGE),
+                ("minecraft:movement_speed", 0.3_f32 as f64),
+                ("minecraft:attack_damage", 5.),
+            ],
+        },
+    )?;
+    entities::require().map_err(missing)?.mob_geometry(
+        reg,
+        KIND,
+        [WIDTH as f32, HEIGHT as f32, 2.55],
+        false,
+        "",
+    )?;
+    // AMConfig.voidWormSpawnWeight defaults to zero; no natural biome pool entry.
+    let ai = mob_ai::require().map_err(missing)?;
+    ai.replace_goals(reg, KIND)?;
+    for (key, priority, controls) in [
+        (ATTACK, 2, goal_control::MOVE | goal_control::LOOK),
+        (IDLE, 3, goal_control::MOVE),
+        (TARGET, 1, goal_control::TARGET),
+    ] {
+        ai.add_goal(
+            reg,
+            &Goal {
+                kind: KIND,
+                key,
+                priority,
+                controls,
+            },
+        )?;
+    }
+    ai.on_hurt(reg, KIND, super::hurt_veto)?;
+    m.on_death(reg, KIND, death)?;
+    effects::require().map_err(missing)?.mob_sounds(
+        reg,
+        KIND,
+        "alexsmobs:void_worm_idle",
+        "alexsmobs:void_worm_hurt",
+        "alexsmobs:void_worm_hurt",
+        "",
+    )?;
+    mobs::require_lifecycle().map_err(missing)?.configure(
+        reg,
+        KIND,
+        0,
+        Some(super::pack5::lifecycle_tick),
+        None,
+    )?;
+    let defaults = fastnbt::to_bytes(&super::MobNbt::from([
+        (
+            "id".into(),
+            fastnbt::Value::String("minecraft:paper".into()),
+        ),
+        (
+            "components".into(),
+            fastnbt::Value::Compound(std::collections::HashMap::from([(
+                "minecraft:rarity".into(),
+                fastnbt::Value::String("rare".into()),
+            )])),
+        ),
+    ]))
+    .map_err(|_| RegistrationError::InvalidDefinition)?;
+    moddedmc_api::items::require_defaults()
+        .map_err(missing)?
+        .add_item(
+            reg,
+            &moddedmc_api::items::Item {
+                id: "alexsmobs:void_worm_eye",
+                display_name: "Void Worm Eye",
+                carrier: "minecraft:paper",
+                model: "minecraft:item/ender_eye",
+            },
+            &defaults,
+        )?;
+    Ok(())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn circle_duration_and_jaw() {
+        for roll in [0, 199] {
+            let mut s = State::default();
+            s.reset_circle(roll);
+            for _ in 0..s.circle_time {
+                s.advance_circle(0);
+                assert_eq!(s.mode, Mode::Circle);
+            }
+            s.advance_circle(0);
+            assert_eq!(s.mode, Mode::Rise);
+            assert_eq!(s.ticks, 0);
+        }
+        let mut s = State {
+            jaw: 5,
+            ..Default::default()
+        };
+        assert!(s.mouth_open());
+        s.jaw -= 1;
+        assert!(!s.mouth_open());
+    }
+    #[test]
+    fn contact_and_immunity() {
+        assert_eq!(launch_delta(2., 0., true), [1., 0.5, 0.]);
+        assert_eq!(launch_delta(0., 0., false), [0., 0.2_f32 as f64, 0.]);
+        for damage in [
+            "minecraft:fall",
+            "minecraft:drown",
+            "minecraft:in_wall",
+            "minecraft:lava",
+            "minecraft:out_of_world",
+            "minecraft:on_fire",
+        ] {
+            assert!(!hurt_allowed(damage));
+        }
+        assert!(hurt_allowed("minecraft:mob_attack"));
+        assert_eq!(target_priority("minecraft:player"), Some(0));
+        assert_eq!(target_priority("minecraft:ender_dragon"), Some(1));
+        assert_eq!(target_priority("minecraft:zombie"), None);
+    }
+}
