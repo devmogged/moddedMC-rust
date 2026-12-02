@@ -163,25 +163,19 @@ pub(super) fn restock_plan(
 
 pub(super) fn deposit_offer(
     bag: &Bag,
+    upgrade_slot: usize,
     slot: usize,
     target: &[Stack],
     limit: u32,
     native: &impl filters::Native,
 ) -> Option<Vec<u8>> {
     let raw = bag.items.get(slot)?.as_deref()?;
-    if bag.infinity() != 0
-        || !ordinary(raw)
+    let filter = deposit::filter(bag, upgrade_slot)?;
+    if !ordinary(raw)
         || !filters::io_allowed(&bag.upgrades, raw, false, &bag.items, &bag.settings, native)
-        || !bag.upgrades.iter().flatten().any(|upgrade| {
-            single_item_id(upgrade).as_deref() == Some("sophisticatedbackpacks:deposit_upgrade")
-                && filters::Filter::read(upgrade).is_some_and(|filter| {
-                    // Inventory mode matches the destination's initial contents,
-                    // never the backpack's memory slots.
-                    filter.enabled
-                        && filter.matches(raw, target, &settings::Settings::default(), native)
-                            == Some(true)
-                })
-        })
+        // Inventory mode matches the destination's initial contents, never
+        // the backpack's memory slots.
+        || filter.matches(raw, target, &settings::Settings::default(), native) != Some(true)
     {
         return None;
     }
@@ -454,6 +448,22 @@ pub(super) fn initialize_slot(
     initialize(world, player, raw, tier, |_| Some(slot))
 }
 
+fn pickup_allowed(bag: &Bag, raw: &[u8], native: &impl filters::Native) -> bool {
+    bag.upgrades.iter().flatten().any(|upgrade| {
+        let Some((kind, _, _)) = filters::kind(upgrade) else {
+            return false;
+        };
+        if !matches!(kind, filters::Kind::Pickup | filters::Kind::Magnet) {
+            return false;
+        }
+        filters::Filter::read(upgrade).is_some_and(|filter| {
+            filter.enabled
+                && (kind != filters::Kind::Magnet || filter.magnet.items)
+                && filter.matches(raw, &bag.items, &bag.settings, native) == Some(true)
+        })
+    })
+}
+
 pub(super) fn pickup(world: World<'_>, player: Entity<'_>, entity: Entity<'_>, raw: &[u8]) -> bool {
     pickup_inner(world, player, entity, raw).unwrap_or(false)
 }
@@ -482,14 +492,7 @@ fn pickup_inner(
             continue;
         }
         let bag = store.bags.get(&id)?;
-        let eligible = bag.upgrades.iter().flatten().any(|upgrade| {
-            filters::kind(upgrade).is_some_and(|(kind, _, _)| kind == filters::Kind::Pickup)
-                && filters::Filter::read(upgrade).is_some_and(|filter| {
-                    filter.enabled
-                        && filter.matches(raw, &bag.items, &bag.settings, &host.stacks)
-                            == Some(true)
-                })
-        });
+        let eligible = pickup_allowed(bag, raw, &host.stacks);
         if eligible {
             for target in inception::ordered(&store, id, &ids, inception::inventories_enabled()) {
                 let bag = store.bags.get_mut(&target)?;
@@ -914,6 +917,75 @@ mod tests {
     }
 
     #[test]
+    fn magnet_pickup_uses_advanced_matching_and_independent_toggles() {
+        let magnet = marker("sophisticatedbackpacks:advanced_magnet_upgrade").unwrap();
+        let diamond = marker("minecraft:diamond").unwrap();
+        let stone = marker("minecraft:stone").unwrap();
+        let other = marker("sophisticatedbackpacks:upgrade_base").unwrap();
+        let mut bag = Bag::new(2);
+        let mut filter = filters::Filter::read(&magnet).unwrap();
+        assert_eq!(filter.templates.len(), 16);
+        assert!(filter.magnet.items && filter.magnet.xp);
+        assert!(filter.set_template(15, Some(&diamond)));
+        filter.allow = true;
+        filter.primary = filters::Primary::Mod;
+        bag.upgrades[0] = filter.write(&magnet);
+        assert!(pickup_allowed(&bag, &stone, &Exact));
+        assert!(!pickup_allowed(&bag, &other, &Exact));
+        filter.primary = filters::Primary::Tags;
+        filter.tags = vec!["c:gems".into()];
+        bag.upgrades[0] = filter.write(&magnet);
+        assert!(pickup_allowed(&bag, &diamond, &Exact));
+        assert!(!pickup_allowed(&bag, &stone, &Exact));
+        filter.allow = false;
+        bag.upgrades[0] = filter.write(&magnet);
+        assert!(!pickup_allowed(&bag, &diamond, &Exact));
+        assert!(pickup_allowed(&bag, &stone, &Exact));
+        filter.storage = true;
+        filter.primary = filters::Primary::Item;
+        bag.items[0] = Some(diamond.clone());
+        bag.upgrades[0] = filter.write(&magnet);
+        assert!(pickup_allowed(&bag, &diamond, &Exact));
+        assert!(!pickup_allowed(&bag, &stone, &Exact));
+        filter.magnet.items = false;
+        bag.upgrades[0] = filter.write(&magnet);
+        assert!(!pickup_allowed(&bag, &diamond, &Exact));
+        assert!(
+            filters::Filter::read(bag.upgrades[0].as_deref().unwrap())
+                .unwrap()
+                .magnet
+                .xp
+        );
+        filter.magnet.items = true;
+        filter.magnet.xp = false;
+        bag.upgrades[0] = filter.write(&magnet);
+        assert!(pickup_allowed(&bag, &diamond, &Exact));
+        assert!(
+            !filters::Filter::read(bag.upgrades[0].as_deref().unwrap())
+                .unwrap()
+                .magnet
+                .xp
+        );
+        filter.enabled = false;
+        bag.upgrades[0] = filter.write(&magnet);
+        assert!(!pickup_allowed(&bag, &diamond, &Exact));
+        bag.upgrades[1] = marker("sophisticatedbackpacks:pickup_upgrade");
+        assert!(pickup_allowed(&bag, &diamond, &Exact));
+    }
+
+    #[test]
+    fn magnet_contact_pickup_preserves_partial_remainder() {
+        let mut bag = Bag::new(0);
+        let diamond = marker("minecraft:diamond").unwrap();
+        bag.items.fill(marker("minecraft:stone"));
+        bag.items[0] = counted(&diamond, 63);
+        bag.upgrades[0] = marker("sophisticatedbackpacks:advanced_magnet_upgrade");
+        assert!(pickup_allowed(&bag, &diamond, &Exact));
+        assert_eq!(insert_pickup(&mut bag, &diamond, 7, 64, &Exact), Some(6));
+        assert_eq!(amount(bag.items[0].as_deref().unwrap()), Some(64));
+    }
+
+    #[test]
     fn void_modes_only_consume_matching_items_and_respect_overflow() {
         let stone = marker("minecraft:stone").unwrap();
         let diamond = marker("minecraft:diamond").unwrap();
@@ -1156,11 +1228,11 @@ mod tests {
         bag.items[1] = counted(&stone, 5);
         bag.items[2] = counted(&diamond, 2);
         let target = vec![Some(stone.clone()), None];
-        assert!(deposit_offer(&bag, 0, &target, 64, &Exact).is_none());
+        assert!(deposit_offer(&bag, 0, 0, &target, 64, &Exact).is_none());
         bag.upgrades[0] = marker("sophisticatedbackpacks:advanced_deposit_upgrade");
-        assert!(deposit_offer(&bag, 0, &target, 64, &Exact).is_none());
+        assert!(deposit_offer(&bag, 0, 0, &target, 64, &Exact).is_some());
         bag.upgrades[0] = Some(upgrade.clone());
-        let offered = deposit_offer(&bag, 0, &target, 64, &Exact).unwrap();
+        let offered = deposit_offer(&bag, 0, 0, &target, 64, &Exact).unwrap();
         assert_eq!(amount(&offered), Some(64));
         let remainder = counted(&stone, 61).unwrap();
         let moved = deposit_accepted(&offered, &remainder, &Exact).unwrap();
@@ -1180,16 +1252,105 @@ mod tests {
         filter.allow = true;
         assert!(filter.set_template(0, Some(&diamond)));
         bag.upgrades[0] = filter.write(&upgrade);
-        assert!(deposit_offer(&bag, 0, &target, 64, &Exact).is_none());
-        assert!(deposit_offer(&bag, 2, &target, 64, &Exact).is_some());
+        assert!(deposit_offer(&bag, 0, 0, &target, 64, &Exact).is_none());
+        assert!(deposit_offer(&bag, 0, 2, &target, 64, &Exact).is_some());
         filter.storage = true;
         bag.upgrades[0] = filter.write(&upgrade);
-        assert!(deposit_offer(&bag, 0, &target, 64, &Exact).is_some());
-        assert!(deposit_offer(&bag, 2, &target, 64, &Exact).is_none());
-        assert!(deposit_offer(&bag, 0, &[], 64, &Exact).is_none());
+        assert!(deposit_offer(&bag, 0, 0, &target, 64, &Exact).is_some());
+        assert!(deposit_offer(&bag, 0, 2, &target, 64, &Exact).is_none());
+        assert!(deposit_offer(&bag, 0, 0, &[], 64, &Exact).is_none());
         filter.enabled = false;
         bag.upgrades[0] = filter.write(&upgrade);
-        assert!(deposit_offer(&bag, 0, &target, 64, &Exact).is_none());
+        assert!(deposit_offer(&bag, 0, 0, &target, 64, &Exact).is_none());
+    }
+
+    #[test]
+    fn advanced_deposit_modes_use_each_upgrade_and_destination_snapshot() {
+        let advanced = marker("sophisticatedbackpacks:advanced_deposit_upgrade").unwrap();
+        let basic = marker("sophisticatedbackpacks:deposit_upgrade").unwrap();
+        let stone = marker("minecraft:stone").unwrap();
+        let diamond = marker("minecraft:diamond").unwrap();
+        let foreign = marker("example:ore").unwrap();
+        let mut bag = Bag::new(0);
+        bag.upgrades.resize(2, None);
+        bag.upgrades[0] = Some(basic);
+        bag.items[0] = Some(stone.clone());
+        bag.items[1] = Some(diamond.clone());
+        bag.items[2] = Some(foreign);
+        let mut filter = filters::Filter::read(&advanced).unwrap();
+        assert_eq!(filter.templates.len(), 16);
+        assert!(filter.set_template(15, Some(&diamond)));
+        bag.upgrades[1] = filter.write(&advanced);
+        let target = vec![Some(stone.clone())];
+        assert!(deposit_offer(&bag, 1, 1, &target, 64, &Exact).is_none());
+        assert!(deposit_offer(&bag, 0, 1, &target, 64, &Exact).is_some());
+        deposit::cycle_mode(&mut filter);
+        assert!(filter.storage);
+        filter.primary = filters::Primary::Mod;
+        bag.upgrades[1] = filter.write(&advanced);
+        assert!(deposit_offer(&bag, 1, 1, &target, 64, &Exact).is_some());
+        assert!(deposit_offer(&bag, 1, 2, &target, 64, &Exact).is_none());
+        assert!(deposit_offer(&bag, 1, 1, &[], 64, &Exact).is_none());
+        deposit::cycle_mode(&mut filter);
+        assert!(filter.allow && !filter.storage);
+        filter.primary = filters::Primary::Item;
+        bag.upgrades[1] = filter.write(&advanced);
+        assert!(deposit_offer(&bag, 1, 1, &target, 64, &Exact).is_some());
+        assert!(deposit_offer(&bag, 1, 0, &target, 64, &Exact).is_none());
+        deposit::cycle_mode(&mut filter);
+        assert!(!filter.allow && !filter.storage);
+        filter.enabled = false;
+        bag.upgrades[1] = filter.write(&advanced);
+        assert!(deposit_offer(&bag, 1, 0, &target, 64, &Exact).is_none());
+    }
+
+    #[test]
+    fn advanced_deposit_tag_and_component_matching() {
+        let upgrade = marker("sophisticatedbackpacks:advanced_deposit_upgrade").unwrap();
+        let stone = marker("minecraft:stone").unwrap();
+        let diamond = marker("minecraft:diamond").unwrap();
+        let tool = marker("minecraft:iron_pickaxe").unwrap();
+        let mut fields = stack_fields(&tool).unwrap();
+        fields.insert(
+            "components".into(),
+            Value::Compound(HashMap::from([("minecraft:damage".into(), Value::Int(5))])),
+        );
+        let damaged = fastnbt::to_bytes(&fields).unwrap();
+        fields.insert(
+            "components".into(),
+            Value::Compound(HashMap::from([(
+                "minecraft:custom_name".into(),
+                Value::String("named".into()),
+            )])),
+        );
+        let named = fastnbt::to_bytes(&fields).unwrap();
+        let mut bag = Bag::new(0);
+        bag.items[0] = Some(stone);
+        bag.items[1] = Some(diamond);
+        bag.items[2] = Some(damaged);
+        bag.items[3] = Some(named);
+        let mut filter = filters::Filter::read(&upgrade).unwrap();
+        filter.allow = true;
+        filter.primary = filters::Primary::Tags;
+        filter.tags = vec!["c:gems".into(), "c:materials".into()];
+        bag.upgrades[0] = filter.write(&upgrade);
+        assert!(deposit_offer(&bag, 0, 0, &[], 64, &Exact).is_some());
+        filter.any_tag = false;
+        bag.upgrades[0] = filter.write(&upgrade);
+        assert!(deposit_offer(&bag, 0, 0, &[], 64, &Exact).is_none());
+        assert!(deposit_offer(&bag, 0, 1, &[], 64, &Exact).is_some());
+        filter.storage = true;
+        filter.primary = filters::Primary::Item;
+        filter.components = true;
+        let target = vec![Some(tool)];
+        bag.upgrades[0] = filter.write(&upgrade);
+        assert!(deposit_offer(&bag, 0, 2, &target, 1, &Exact).is_some());
+        assert!(deposit_offer(&bag, 0, 3, &target, 1, &Exact).is_none());
+        filter.components = false;
+        filter.durability = true;
+        bag.upgrades[0] = filter.write(&upgrade);
+        assert!(deposit_offer(&bag, 0, 2, &target, 1, &Exact).is_none());
+        assert!(deposit_offer(&bag, 0, 3, &target, 1, &Exact).is_some());
     }
 
     #[test]

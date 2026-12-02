@@ -10,7 +10,7 @@ use crate::{
     ai::random,
     flight::{add, cell},
 };
-use moddedmc_api::entities::{ENTITY_LIVING, Entity};
+use moddedmc_api::entities::{ENTITY_ALIVE, ENTITY_LIVING, Entity};
 
 const IMPRINT_RADIUS: i32 = 9;
 
@@ -35,7 +35,7 @@ pub(super) fn crash_explosion(world: World<'_>, mob: Entity<'_>, position: [f64;
         .filter(|id| {
             entities
                 .with_entity(world, *id, |target| {
-                    target.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
+                    crash_protects(target.view().map_or(0, |v| v.kind), target.flags())
                 })
                 .unwrap_or(false)
         })
@@ -48,6 +48,17 @@ pub(super) fn crash_explosion(world: World<'_>, mob: Entity<'_>, position: [f64;
         &immune,
         &protected,
     );
+}
+
+fn crash_protects(kind: u8, flags: u32) -> bool {
+    kind & ENTITY_LIVING != 0 && flags & ENTITY_ALIVE != 0
+}
+
+#[test]
+fn native_crash_protects_only_living_entities_that_are_alive() {
+    assert!(crash_protects(ENTITY_LIVING, ENTITY_ALIVE));
+    assert!(!crash_protects(ENTITY_LIVING, 0));
+    assert!(!crash_protects(0, ENTITY_ALIVE));
 }
 
 fn griefing(world: World<'_>) -> bool {

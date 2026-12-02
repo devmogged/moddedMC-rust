@@ -15,6 +15,7 @@ mod equipment;
 mod feeder;
 mod food;
 mod frilled_shark;
+mod froststalker;
 mod grizzly;
 mod gust;
 mod guster;
@@ -230,6 +231,10 @@ fn hurt(
         snow_leopard::wake(mob);
         return;
     }
+    if kind == froststalker::KIND {
+        froststalker::hurt(world, mob);
+        return;
+    }
     if kind == tiger::KIND {
         tiger::hurt(world, mob);
         return;
@@ -358,6 +363,16 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if bald_eagle::owns(key) {
         return bald_eagle::goal(phase, key, world, mob);
+    }
+    if matches!(
+        key,
+        froststalker::TARGET
+            | froststalker::MELEE
+            | froststalker::FOLLOW
+            | froststalker::FLEE
+            | froststalker::WATER
+    ) {
+        return froststalker::goal(phase, key, world, mob);
     }
     if seagull::owns(key) {
         return seagull::goal(phase, key, world, mob);
@@ -630,6 +645,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == dropbear::KIND {
         return dropbear::spawn_rule(world, check);
     }
+    if check.kind == froststalker::KIND {
+        return froststalker::spawn_rule(world, check);
+    }
     if check.kind == tiger::KIND {
         return tiger::spawn_rule(world, check);
     }
@@ -715,6 +733,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
         Some(soul_vulture::KIND) => !soul_vulture::immune(damage),
         Some(desert::ROADRUNNER) => !desert::roadrunner_immune(damage),
         Some(snow_leopard::KIND) => !snow_leopard::immune(damage),
+        Some(froststalker::KIND) => froststalker::hurt_allowed(mob, damage, amount),
         Some(tiger::KIND) => damage != "minecraft:fall",
         Some("alexsmobs:gorilla") => {
             pack3::gorilla_hurt(world, mob, amount);
@@ -795,6 +814,7 @@ impl Mod for AlexsMobs {
         snow_leopard::require()?;
         tiger::require()?;
         tusklin::require()?;
+        froststalker::require()?;
         shoebill::require()?;
         alligator_snapping_turtle::require()?;
         mantis_shrimp::require()?;
@@ -888,6 +908,7 @@ impl Mod for AlexsMobs {
         snow_leopard::register(reg)?;
         tiger::register(reg)?;
         tusklin::register(reg)?;
+        froststalker::register(reg)?;
         shoebill::register(reg)?;
         alligator_snapping_turtle::register(reg)?;
         mantis_shrimp::register(reg)?;
@@ -1130,6 +1151,11 @@ mod tests {
             enderiophage::MOVE,
             tusklin::TARGET,
             tusklin::MELEE,
+            froststalker::TARGET,
+            froststalker::MELEE,
+            froststalker::FOLLOW,
+            froststalker::FLEE,
+            froststalker::WATER,
             tiger::TARGET,
             tiger::MELEE,
             tiger::FOOD,
