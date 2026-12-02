@@ -639,7 +639,11 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, perception_state), 592);
         assert_eq!(offset_of!(EntitiesV1, water_contact), 600);
         assert_eq!(offset_of!(EntitiesV1, on_item_loss), 608);
-        assert_eq!(size_of::<EntitiesV1>(), 616);
+        assert_eq!(offset_of!(EntitiesV1, player_activity), 616);
+        assert_eq!(size_of::<EntitiesV1>(), 624);
+        assert_eq!(size_of::<PlayerActivity>(), 3);
+        assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
+        assert_eq!(offset_of!(PlayerActivity, mining), 2);
         assert_eq!(offset_of!(PlayerFallState, movement), 8);
         assert_eq!(size_of::<PlayerFallState>(), 32);
         assert_eq!(offset_of!(InteractionV1, on_vanilla_use_on_block), 104);
@@ -1704,6 +1708,17 @@ pub struct EntitiesV1 {
     pub water_contact: unsafe extern "C" fn(EntityRef) -> i32,
     /// Veto native item damage, age despawn or void removal before mutation.
     pub on_item_loss: unsafe extern "C" fn(Reg, ItemLossFn) -> i32,
+    /// Read a player's native burning, sprinting and active block destruction flags.
+    /// False for a non-player or null handle/output.
+    pub player_activity: unsafe extern "C" fn(EntityRef, *mut PlayerActivity) -> bool,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PlayerActivity {
+    pub burning: bool,
+    pub sprinting: bool,
+    pub mining: bool,
 }
 
 #[repr(C)]
