@@ -125,7 +125,7 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 ## Quark thatch (issue #270; pending manual execution)
 
-- Craft four thatch from four wheat and reverse them, craft slabs and stairs, place and merge slabs and recover two, waterlog upside-down stairs and restart. Compare the release textures, UV orientation, grass sound, yellow map color, hardness and hoe mining. Compare landing damage on a full block (default 0.5 multiplier) versus its slab and stair variants when #396 is implemented; check tool-tag isolation (#317). Bot verified recipes, conservation, survival placement, drops, waterlogging, fire, lava ignition controls, full-block composting versus rejected shapes and restart. Check flame rendering, composter UI and actual client appearance/sound.
+- Craft four thatch from four wheat and reverse them, craft slabs and stairs, place and merge slabs and recover two, waterlog upside-down stairs and restart. Compare the release textures, UV orientation, grass sound, yellow map color, hardness and hoe mining. Drop a survival player from the same height onto a full block (default 0.5 multiplier), a double slab, top stair and stone; repeat with `config/quark/thatch.json` set to 0 and 1, after restart. Bot verified all three configured landing multipliers with actual mobs, safe falls and unchanged slab/stair/stone controls, alongside recipes, drops, waterlogging, fire, compost and persistence. Check player damage feedback, fall sound, flame rendering, composter UI, client appearance and tool-tag isolation (#317).
 
 ## Quark permafrost (issue #270; pending manual execution)
 
