@@ -2894,6 +2894,8 @@ fn open(
         || smelting_page
     {
         control(45, u64::from(UPGRADES), "minecraft:arrow");
+    } else if let Some((_, _, (filters::Kind::Alchemy, _, _))) = &filter {
+        control(45, u64::from(UPGRADES), "minecraft:arrow");
     } else if let Some((_, settings, (kind, advanced, _))) = &filter {
         control(45, u64::from(UPGRADES), "minecraft:arrow");
         control(
@@ -3303,6 +3305,12 @@ fn open(
             stacks[usize::from(slot)] = processing::icon(item, label);
         }
     }
+    if let Some((_, settings, (filters::Kind::Alchemy, _, _))) = &filter {
+        for (slot, tag, item, label) in alchemy::controls(settings, ctx.placed.is_some()) {
+            controls.push(Control { slot, tag });
+            stacks[usize::from(slot)] = processing::icon(item, &label);
+        }
+    }
     if page == processing::PAGE {
         for (slot, tag, item, label) in processing::controls(&bag) {
             controls.push(Control { slot, tag });
@@ -3458,7 +3466,9 @@ fn open(
             stacks[usize::from(slot)] = linked::control_icon(icon, &name);
         }
     }
-    let title = if let Some((raw, settings, _)) = &filter {
+    let title = if let Some((_, _, (filters::Kind::Alchemy, _, _))) = &filter {
+        "Advanced Alchemy - potion filters".to_owned()
+    } else if let Some((raw, settings, _)) = &filter {
         format!(
             "{}: {} / {:?}",
             item_id(raw)
@@ -4351,6 +4361,22 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
     };
     use filters::{Direction, Kind, Primary};
     match event.tag {
+        tag if kind == Kind::Alchemy => {
+            let changed = if (GHOST..GHOST + 16).contains(&tag) {
+                cursor.as_deref().is_some_and(|cursor| {
+                    alchemy::set_template(&mut filter, (tag - GHOST) as usize, cursor, |one| {
+                        moddedmc_api::stacks::require_inspection()
+                            .ok()?
+                            .potion_effects(one)
+                    })
+                })
+            } else {
+                alchemy::edit(&mut filter, tag, ctx.placed.is_some())
+            };
+            if !changed {
+                return;
+            }
+        }
         tag if (GHOST..GHOST + 16).contains(&tag) => {
             if kind == Kind::Deposit && filter.storage {
                 return;
