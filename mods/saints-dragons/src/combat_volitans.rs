@@ -563,7 +563,11 @@ pub(crate) fn can_bind(mob: Entity<'_>) -> bool {
 }
 
 fn female_death_table(kind: &str, female: bool) -> Option<&'static str> {
-    (kind == "saintsdragons:volitans" && female).then_some("saintsdragons:entities/volitans_female")
+    match (kind, female) {
+        ("saintsdragons:volitans", true) => Some("saintsdragons:entities/volitans_female"),
+        ("saintsdragons:ignivorus", true) => Some("saintsdragons:entities/ignivorus_female"),
+        _ => None,
+    }
 }
 
 pub(crate) fn select_death_loot(mob: Entity<'_>) {
@@ -3683,6 +3687,35 @@ mod tests {
             "saintsdragons:volitans_egg"
         );
         assert_eq!(table["pools"][1]["conditions"][0]["chance"], 0.12);
+    }
+
+    #[test]
+    fn ignivorus_female_death_retains_base_loot_and_adds_egg_chance() {
+        assert_eq!(female_death_table("saintsdragons:ignivorus", false), None);
+        assert_eq!(
+            female_death_table("saintsdragons:ignivorus", true),
+            Some("saintsdragons:entities/ignivorus_female")
+        );
+        let table: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/saintsdragons/loot_table/entities/ignivorus_female.json"
+        ))
+        .unwrap();
+        assert_eq!(
+            table["pools"][0]["entries"][0]["value"],
+            "saintsdragons:entities/ignivorus"
+        );
+        assert_eq!(
+            table["pools"][1]["entries"][0]["name"],
+            "saintsdragons:ignivorus_egg"
+        );
+        assert!(
+            (table["pools"][1]["conditions"][0]["chance"]
+                .as_f64()
+                .unwrap()
+                - 0.12)
+                .abs()
+                < 1e-6
+        );
     }
 
     #[test]
