@@ -905,8 +905,12 @@ model parts. Compare their facing, pivot, scale, heat variant and alignment
 with the actual 1.7.2 client, including basin and fluid tank above the burner.
 The bot verified exact part identities, two independent burners, no duplicate
 displays after restart, and complete cleanup. The generated pack contains all
-eight models and required textures. Viewer-local tracking, bobbing, rods,
-flame and original OBJ cage still need implementation/visual acceptance.
+eight head/hat/goggles models and required textures. The normal and
+superheated small/large rod models now animate with the released bobbing
+offsets, and the bot verified position changes, heat transitions, removal and
+restart; compare brightness, UVs and interpolation on the actual client.
+Viewer-local head tracking/bobbing, flame and original OBJ cage still need
+implementation/visual acceptance.
 [Scenario](../tests/scenarios/ws4-createaddition-liquid-burner-visuals.txt)
 
 Portable energy interface: place opposed interfaces on a powered servo body
