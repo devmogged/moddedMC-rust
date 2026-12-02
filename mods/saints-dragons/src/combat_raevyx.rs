@@ -2838,6 +2838,31 @@ fn rider_ready(state: &State) -> bool {
     state.active.is_none() && state.storm_age.is_none() && state.flex_ticks == 0
 }
 
+fn bindable(state: &State, alive: bool, sleeping: bool) -> bool {
+    alive && !sleeping && !(state.active == Some(Attack::Beam) && state.age >= 20)
+}
+
+pub(crate) fn can_bind(mob: Entity<'_>) -> bool {
+    bindable(
+        &State::load(mob),
+        mob.flags() & ENTITY_ALIVE != 0,
+        crate::roost::sleep_clip(mob.id()) == Some("sleep"),
+    )
+}
+
+#[test]
+fn raevyx_binder_refuses_sleep_death_and_active_beam() {
+    let mut state = State::default();
+    assert!(bindable(&state, true, false));
+    assert!(!bindable(&state, false, false));
+    assert!(!bindable(&state, true, true));
+    state.active = Some(Attack::Beam);
+    state.age = 19;
+    assert!(bindable(&state, true, false));
+    state.age = 20;
+    assert!(!bindable(&state, true, false));
+}
+
 fn rider_can_flex(
     state: &State,
     grounded: bool,
