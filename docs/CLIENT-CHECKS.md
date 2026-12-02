@@ -687,11 +687,10 @@ didgeridoo at volume 0.7 against the release, including the original
 client-local audience versus the server's nearby-player delivery.
 
 Wire wrench: automated fresh/restart checks verify mode cycle, bone-block hit
-sound, raw copper-wire refund, and relay pickup with no creative refund.
-The empty-spool exchange currently fails with the staged-hand transaction
-restriction (#273), even with a verified spool in a different slot. Check
-actual connector mode textures, wire removal visuals and pickup sounds in the
-companion client once the exchange works again.
+sound, raw copper-wire refund, relay pickup with no creative refund, and both
+connector and relay empty-spool exchanges after the #614 host fix. Check
+actual connector mode textures, wire removal visuals, inventory updates and
+pickup sounds in the companion client.
 
 Stationary wire displays: connect copper, gold, electrum and festive spools
 between differently oriented connectors and relay ports. Compare the sag,
@@ -776,9 +775,10 @@ full packages. Bind a Display Link on an accumulator member and select each
 of its five modes; confirm the value, SI suffix, percentage, bar width and
 label as stored FE changes. Bind the adapter to a sign and check that the
 initially empty lines clear its text. Restart and verify the source settings.
-The headless scenario verifies these sign values and persistence. Check the
-actual glyphs and flap layouts; external progress flap layout and optional
-ComputerCraft interactions remain pending.
+The headless scenarios verify these sign values and persistence, plus a powered
+2x2 board's numeric and wide pixel cycles, saved FE label and three-glyph full
+bar after restart. Check the actual glyphs, width, flap animations and optional
+ComputerCraft interactions; the latter require the ComputerCraft provider.
 
 Mechanical crafting: arrange the released alternator, motor, pump and Tesla
 recipes in sparse crafter grids, insert ingredients in survival and power the
