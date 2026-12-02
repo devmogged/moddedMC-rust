@@ -100,6 +100,10 @@ fn ground(current: [f64; 3], c: &Controls) -> [f64; 3] {
 }
 
 impl Movement {
+    pub(super) fn aerial(&self) -> bool {
+        self.flying
+    }
+
     pub(super) fn locked(&self, now: u64) -> bool {
         now < self.lift_at || now < self.landing_until
     }
@@ -113,8 +117,9 @@ impl Movement {
         c: Controls,
     ) -> [f64; 3] {
         let now = tick_count();
-        let grounded = medium == Medium::Ground;
-        let wet = medium == Medium::Water;
+        let contact = mob.water_contact();
+        let wet = medium == Medium::Water || contact.is_some_and(|(wet, eyes, _)| wet || eyes);
+        let grounded = medium == Medium::Ground && !wet;
         if self.flying && grounded && now >= self.takeoff_until {
             *self = Self {
                 landing_until: now + 20,
@@ -126,7 +131,7 @@ impl Movement {
             return [0.0, v.motion[1].min(0.0), 0.0];
         }
         if !self.flying
-            && (grounded || wet && mob.water_contact().is_some_and(|(_, eyes, _)| !eyes))
+            && takeoff_surface(v.on_ground, wet, contact)
             && c.up
             && !c.burrowing
             && mob.body().is_some_and(|body| {
@@ -182,7 +187,7 @@ impl Movement {
         } else if !wet {
             self.water_ticks = 0;
         }
-        if self.flying || medium == Medium::Air {
+        if self.flying || medium == Medium::Air && !wet {
             self.flying = true;
             let (strafe, forward) = input(Medium::Air, c.input);
             let speed = crate::combat::air::flight_speed(mob, "volitans", 0.38);
@@ -236,16 +241,11 @@ impl Movement {
             let speed = crate::dragon_config::extra("volitans", "rider_swim_speed", 1.42).max(0.0)
                 * if c.sprint { 1.6 } else { 1.0 };
             let next = swim(v.motion, &c, speed);
-            self.clip = Some(
-                if c.input[0].abs() > 0.03
-                    || c.input[2].abs() > 0.03
-                    || next[0].hypot(next[2]) > 0.05
-                {
-                    "swim"
-                } else {
-                    "swim_idle"
-                },
-            );
+            self.clip = Some(if swimming_moving(c.input, next) {
+                "swim"
+            } else {
+                "swim_idle"
+            });
             next
         } else {
             let next = ground(v.motion, &c);
@@ -259,6 +259,16 @@ impl Movement {
             next
         }
     }
+}
+
+fn swimming_moving(input: [f64; 3], motion: [f64; 3]) -> bool {
+    input[0].abs() > 0.03
+        || input[2].abs() > 0.03
+        || motion[0] * motion[0] + motion[2] * motion[2] > 0.0025
+}
+
+fn takeoff_surface(grounded: bool, wet: bool, contact: Option<(bool, bool, bool)>) -> bool {
+    grounded || contact.is_some_and(|(_, eyes, lava)| (wet && !eyes) || lava)
 }
 
 #[cfg(test)]
@@ -303,6 +313,23 @@ mod tests {
         let c = controls();
         let next = ground([0.0, 0.0, 0.1], &c);
         assert!((next[2] - (0.1 + 0.8 * 0.24) * 0.82).abs() < 1e-9);
+    }
+
+    #[test]
+    fn swimming_motion_threshold_matches_entity() {
+        assert!(!swimming_moving([0.03, 0.0, -0.03], [0.0, 1.0, 0.0]));
+        assert!(swimming_moving([0.031, 0.0, 0.0], [0.0; 3]));
+        assert!(swimming_moving([0.0; 3], [0.04, 0.0, 0.04]));
+        assert!(!swimming_moving([0.0; 3], [0.049, 0.0, 0.0]));
+    }
+
+    #[test]
+    fn takeoff_accepts_ground_water_surface_and_lava() {
+        assert!(takeoff_surface(true, false, None));
+        assert!(takeoff_surface(false, true, Some((true, false, false))));
+        assert!(!takeoff_surface(false, true, Some((true, true, false))));
+        assert!(takeoff_surface(false, false, Some((false, false, true))));
+        assert!(!takeoff_surface(false, false, Some((false, false, false))));
     }
 
     #[test]
