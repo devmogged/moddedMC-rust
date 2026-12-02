@@ -114,6 +114,7 @@ struct State {
     dive_drop: f64,
     dive_peak: f64,
     dive_rider: Option<i32>,
+    rider_diving: bool,
     dive_sample_tick: u64,
     dive_sample_position: Option<[f64; 3]>,
     dive_ring_cooldown: u8,
@@ -194,6 +195,7 @@ impl Default for State {
             dive_drop: 0.0,
             dive_peak: 0.0,
             dive_rider: None,
+            rider_diving: false,
             dive_sample_tick: 0,
             dive_sample_position: None,
             dive_ring_cooldown: 0,
@@ -224,6 +226,13 @@ impl Default for State {
 }
 
 impl State {
+    fn update_rider_dive(&mut self, rider: Option<i32>, diving: bool) -> bool {
+        let exited = rider.is_some() && self.dive_rider == rider && self.rider_diving && !diving;
+        self.dive_rider = rider;
+        self.rider_diving = rider.is_some() && diving;
+        exited
+    }
+
     fn note_aggro(&mut self, id: i32, now: u64) {
         let expires = now + 200;
         if let Some(entry) = self.recent_aggro.iter_mut().find(|entry| entry.id == id) {
@@ -2801,6 +2810,7 @@ impl State {
         self.dive_drop = 0.0;
         self.dive_peak = 0.0;
         self.dive_rider = None;
+        self.rider_diving = false;
         self.dive_ring_cooldown = 0;
         self.dive_sample_position = None;
         self.rider = None;
@@ -3212,6 +3222,37 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
     let wet = world
         .fluid_id(flight::cell(view.position))
         .is_some_and(|id| id.ends_with("water"));
+    let flight_diving = !wet
+        && !view.on_ground
+        && state.flex_ticks == 0
+        && state.active != Some(Attack::Rend)
+        && storm_clip.is_none()
+        && !air::rider_dodging(mob)
+        && !crate::rider_flight::landing_locked(mob.id(), now)
+        && !(state.key_pitch && now.saturating_sub(state.pitch_seen) <= 12)
+        && rider.is_some_and(|id| {
+            ENTITIES.get().is_some_and(|entities| {
+                entities.with_entity(world, id, |player| {
+                    player.body().is_some_and(|b| {
+                        let forward = b.input[2];
+                        forward > 0.01
+                            && player.view().is_some_and(|v| {
+                                crate::rider_flight::biased_pitch(
+                                    f64::from(v.pitch),
+                                    f64::from(forward),
+                                    state.ascend,
+                                    state.descend,
+                                ) > 30.0
+                            })
+                    })
+                }) == Some(true)
+            })
+        });
+    if state.update_rider_dive(rider, flight_diving)
+        && let Some(owner) = taming::owner(mob)
+    {
+        crate::advancements::award_uuid(world, owner, "raevyx_dive_exit", "raevyx_dive_exit");
+    }
     if wet || view.on_ground {
         if !wet && state.dive_ticks >= 8 && state.dive_drop >= 12.0 && state.dive_peak >= 1.45 {
             let speed = state.dive_peak;
@@ -3236,20 +3277,11 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
             }
         }
     } else {
-        if rider.is_some()
-            && state.dive_rider == rider
-            && state.dive_ticks >= 8
-            && !view.on_ground
-            && let Some(owner) = taming::owner(mob)
-        {
-            crate::advancements::award_uuid(world, owner, "raevyx_dive_exit", "raevyx_dive_exit");
-        }
         state.dive_ticks = 0;
         state.dive_drop = 0.0;
         state.dive_peak = 0.0;
         state.dive_ring_cooldown = 0;
     }
-    state.dive_rider = rider;
     let clip = dodge_clip
         .or(storm_clip)
         .or_else(|| (state.beam_retreat > 0).then_some("dash_backward"))
@@ -3380,6 +3412,19 @@ mod tests {
         let (volume, pitch) = sound_parameters("roar", 1.3, 0.5);
         assert!((volume - 1.4).abs() < 1e-6);
         assert!((pitch - 0.975).abs() < 1e-6);
+    }
+
+    #[test]
+    fn rider_dive_exit_is_independent_of_impact_charge() {
+        let mut s = State::default();
+        assert!(!s.update_rider_dive(Some(1), true));
+        assert_eq!(s.dive_ticks, 0);
+        assert!(s.update_rider_dive(Some(1), false));
+        assert!(!s.update_rider_dive(Some(1), false));
+        assert!(!s.update_rider_dive(Some(1), true));
+        assert!(!s.update_rider_dive(Some(2), false));
+        assert!(!s.update_rider_dive(Some(2), true));
+        assert!(!s.update_rider_dive(None, false));
     }
 
     #[test]
