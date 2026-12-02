@@ -1,7 +1,7 @@
 //! Alex's Mobs 1.22.9: savanna and desert species.
 mod alligator_snapping_turtle;
-mod cachalot_whale;
 mod bald_eagle;
+mod cachalot_whale;
 pub mod config;
 mod crocodile;
 mod crow;
