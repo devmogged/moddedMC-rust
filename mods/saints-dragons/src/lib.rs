@@ -61,6 +61,7 @@ mod stun;
 mod swarm;
 mod swim_route;
 mod taming;
+mod tree_destruction;
 mod venom_arrow;
 mod vfx;
 mod visuals;
@@ -155,6 +156,8 @@ impl Mod for SaintsDragons {
         content.require_extension(WorldExtension::DescribeState)?;
         content.require_extension(WorldExtension::GameTime)?;
         content.require_extension(WorldExtension::BlockEntities)?;
+        content.require_extension(WorldExtension::Destroy)?;
+        content.require_extension(WorldExtension::StructurePieces)?;
         spawners::require()?;
         content.require_comparator_output()?;
         content.require_block_material()?;
