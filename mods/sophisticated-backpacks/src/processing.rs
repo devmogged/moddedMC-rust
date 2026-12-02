@@ -123,6 +123,114 @@ pub const SMITH: u64 = 93;
 pub const VOID_FILTER: u64 = 94;
 pub const ANVIL: u64 = 95;
 pub const COOK: u64 = 96;
+pub const ANVIL_FIRST_PAGE: u8 = 72;
+pub const ANVIL_OPEN: u64 = 420;
+pub const ANVIL_TAKE: u64 = 427;
+const ANVIL_ID: &str = "sophisticatedbackpacks:anvil_upgrade";
+const ANVIL_DATA: &str = "sophisticatedbackpacks:anvil";
+
+pub fn anvil_index(page: u8) -> Option<usize> {
+    page.checked_sub(ANVIL_FIRST_PAGE)
+        .filter(|&i| i < 7)
+        .map(usize::from)
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+pub struct Anvil {
+    pub slots: [Stack; 2],
+    pub name: Option<String>,
+}
+
+impl Anvil {
+    pub fn decode(raw: &[u8]) -> Option<Self> {
+        if single_item_id(raw).as_deref() != Some(ANVIL_ID) {
+            return None;
+        }
+        let state = match tank::field(raw, ANVIL_DATA)? {
+            None => Self::default(),
+            Some(Value::ByteArray(bytes)) => {
+                let bytes: Vec<_> = bytes.iter().map(|&v| v as u8).collect();
+                serde_json::from_slice::<Self>(&bytes).ok()?
+            }
+            _ => return None,
+        };
+        (state
+            .slots
+            .iter()
+            .flatten()
+            .all(|raw| safe_stack(raw) && amount(raw).is_some())
+            && state.name.as_deref().is_none_or(valid_anvil_name)
+            && (state.slots[0].is_some() || state.name.is_none()))
+        .then_some(state)
+    }
+
+    pub fn encode(&self, raw: &[u8]) -> Stack {
+        let bytes = serde_json::to_vec(self).ok()?;
+        tank::set_field(
+            raw,
+            ANVIL_DATA,
+            Value::ByteArray(fastnbt::ByteArray::new(
+                bytes.into_iter().map(|v| v as i8).collect(),
+            )),
+        )
+    }
+
+    pub fn replace_inputs(&mut self, before: &[Stack], slots: &[Stack]) -> bool {
+        if before.len() != 2
+            || slots.len() != 2
+            || before
+                .iter()
+                .zip(&self.slots)
+                .any(|(a, b)| !same_stack(a, b))
+            || slots
+                .iter()
+                .flatten()
+                .any(|raw| !safe_stack(raw) || amount(raw).is_none())
+        {
+            return false;
+        }
+        if slots[0].is_none() || self.slots[0].is_none() {
+            self.name = None;
+        }
+        self.slots.clone_from_slice(slots);
+        true
+    }
+
+    pub fn preview(&self, player: moddedmc_api::Player<'_>) -> Option<crafting::AnvilResult> {
+        crafting::require().ok()?.anvil_result(
+            player,
+            self.slots[0].as_deref()?,
+            self.slots[1].as_deref().unwrap_or_default(),
+            self.name.as_deref(),
+        )
+    }
+
+    fn apply(
+        &self,
+        result: &crafting::AnvilResult,
+        items: &[Stack],
+        max: impl Fn(&[u8]) -> Option<u32>,
+    ) -> Option<(Self, Vec<Stack>)> {
+        if result.base_count == 0 || result.levels <= 0 {
+            return None;
+        }
+        let mut next = self.clone();
+        debit(&mut next.slots[0], u32::from(result.base_count))?;
+        if result.addition_count != 0 {
+            debit(&mut next.slots[1], u32::from(result.addition_count))?;
+        }
+        if next.slots[0].is_none() {
+            next.name = None;
+        }
+        let mut items = items.to_vec();
+        insert(&mut items, &result.result, max)?;
+        Some((next, items))
+    }
+}
+
+pub fn valid_anvil_name(name: &str) -> bool {
+    name.encode_utf16().count() <= 50 && name.chars().all(|c| c >= ' ' && c != '\u{7f}')
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Operation {
@@ -229,7 +337,7 @@ pub fn controls(bag: &Bag) -> impl Iterator<Item = (u8, u64, &'static str, &'sta
             51,
             ANVIL,
             "minecraft:anvil",
-            "Anvil slots 1-2; costs native experience levels",
+            "Open anvil upgrade",
         ),
         (
             Operation::Cook,
@@ -863,32 +971,26 @@ pub fn execute_anvil(
     player: moddedmc_api::Player<'_>,
     store: &mut Store,
     id: u64,
-    expected: &[Stack],
+    index: usize,
+    expected: &Stack,
+    preview: &crafting::AnvilResult,
 ) -> Result<(), &'static str> {
     let bag = store.bags.get(&id).ok_or("Backpack is missing.")?;
-    validate_operation(bag, Operation::Anvil, expected)?;
-    let base = bag
-        .items
-        .first()
+    let raw = bag
+        .upgrades
+        .get(index)
+        .filter(|raw| same_stack(raw, expected))
         .and_then(Option::as_deref)
-        .filter(|raw| safe_stack(raw))
-        .ok_or("Put an anvil base item in slot 1.")?
-        .to_vec();
-    let addition = bag
-        .items
-        .get(1)
-        .and_then(Option::as_deref)
-        .unwrap_or_default()
-        .to_vec();
-    if !addition.is_empty() && !safe_stack(&addition) {
-        return Err("Invalid anvil addition.");
-    }
+        .ok_or("Anvil upgrade changed. Reopen the backpack.")?;
+    let state = Anvil::decode(raw).ok_or("Anvil upgrade is unavailable.")?;
+    let base = state.slots[0]
+        .as_deref()
+        .ok_or("Put an item in the anvil base slot.")?;
+    let addition = state.slots[1].as_deref().unwrap_or_default();
+    let name = state.name.as_deref();
     let craft = crafting::require().map_err(|_| "Native anvil service unavailable.")?;
     let stacks = stacks::require().map_err(|_| "Native stack service unavailable.")?;
-    let preview = craft
-        .anvil_result(player, &base, &addition, None)
-        .ok_or("No native anvil result for these inputs.")?;
-    let committed = craft.anvil_commit(player, &base, &addition, None, |result| {
+    let committed = craft.anvil_commit(player, base, addition, name, |result| {
         if result.levels != preview.levels
             || result.base_count != preview.base_count
             || result.addition_count != preview.addition_count
@@ -896,21 +998,20 @@ pub fn execute_anvil(
         {
             return false;
         }
-        let mut debits = vec![(0, u32::from(result.base_count))];
-        if result.addition_count != 0 {
-            debits.push((1, u32::from(result.addition_count)));
-        }
-        let plan = Plan {
-            debits,
-            outputs: vec![result.result],
-        };
         let Some(bag) = store.bags.get_mut(&id) else {
             return false;
         };
-        let Some(next) = plan.apply(&bag.items, |raw| stacks.info(raw).map(|i| i.max_count)) else {
+        let Some((next, items)) = state.apply(&result, &bag.items, |raw| {
+            stacks.info(raw).map(|i| i.max_count)
+        }) else {
             return false;
         };
-        bag.items = next;
+        let Some(replacement) = next.encode(bag.upgrades[index].as_deref().unwrap_or_default())
+        else {
+            return false;
+        };
+        bag.upgrades[index] = Some(replacement);
+        bag.items = items;
         write(world, store)
     });
     if committed {
@@ -1006,6 +1107,68 @@ mod tests {
     use super::*;
     fn stack(id: &str, count: u32) -> Vec<u8> {
         with_amount(marker(id).as_deref().unwrap(), count).unwrap()
+    }
+    #[test]
+    fn anvil_inputs_and_name_are_persistent_on_the_upgrade() {
+        let upgrade = stack(ANVIL_ID, 1);
+        let mut state = Anvil::decode(&upgrade).unwrap();
+        let inputs = [
+            Some(stack("minecraft:iron_pickaxe", 1)),
+            Some(stack("minecraft:iron_ingot", 3)),
+        ];
+        assert!(state.replace_inputs(&[None, None], &inputs));
+        state.name = Some("Mining pick".into());
+        let encoded = state.encode(&upgrade).unwrap();
+        assert_eq!(Anvil::decode(&encoded), Some(state.clone()));
+        assert!(!state.replace_inputs(&[None, None], &[None, None]));
+        assert_eq!(state.slots, inputs);
+        assert!(state.replace_inputs(&inputs, &[None, inputs[1].clone()]));
+        assert_eq!(state.name, None);
+        assert!(!valid_anvil_name(&"a".repeat(51)));
+        assert!(!valid_anvil_name("bad\nname"));
+        assert!(valid_anvil_name(""));
+        assert!(valid_anvil_name(&"a".repeat(50)));
+    }
+
+    #[test]
+    fn anvil_debits_exact_materials_and_requires_output_space() {
+        let state = Anvil {
+            slots: [
+                Some(stack("minecraft:iron_pickaxe", 1)),
+                Some(stack("minecraft:iron_ingot", 3)),
+            ],
+            name: Some("Mining pick".into()),
+        };
+        let result = crafting::AnvilResult {
+            result: stack("minecraft:iron_pickaxe", 1),
+            levels: 4,
+            base_count: 1,
+            addition_count: 2,
+        };
+        let max = |_: &[u8]| Some(1);
+        let (next, items) = state.apply(&result, &[None], max).unwrap();
+        assert!(next.slots[0].is_none());
+        assert_eq!(amount(next.slots[1].as_deref().unwrap()), Some(1));
+        assert_eq!(next.name, None);
+        assert!(same_stack(&items[0], &Some(result.result.clone())));
+        assert!(
+            state
+                .apply(&result, &[Some(stack("minecraft:stone", 1))], max)
+                .is_none()
+        );
+        let invalid = crafting::AnvilResult {
+            addition_count: 4,
+            ..result.clone()
+        };
+        assert!(state.apply(&invalid, &[None], max).is_none());
+        let rename_only = crafting::AnvilResult {
+            addition_count: 0,
+            levels: 1,
+            ..result
+        };
+        let (next, _) = state.apply(&rename_only, &[None], max).unwrap();
+        assert!(same_stack(&state.slots[1], &next.slots[1]));
+        assert_eq!(amount(state.slots[1].as_deref().unwrap()), Some(3));
     }
     fn recipe(id: &str, count: u32) -> crafting::RecipeMatch {
         crafting::RecipeMatch {

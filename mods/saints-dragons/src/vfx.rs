@@ -314,6 +314,45 @@ fn ribbon(
 
 /// World-fixed fissure particle, independent of the saved damage actor.
 pub fn fissure_decal(world: World<'_>, at: [f64; 3], yaw: f32, radius: f32, duration: u32) {
+    ground_decal(
+        world,
+        at,
+        yaw,
+        radius,
+        duration,
+        "saintsdragons:textures/particle/shared/ground/ground_crack_fissure.png",
+    );
+}
+
+pub fn volitans_impact_ground(world: World<'_>, at: [f64; 3], yaw: f32) {
+    ground_decal(
+        world,
+        [at[0], at[1] + 0.002, at[2]],
+        yaw,
+        7.0,
+        34,
+        "saintsdragons:textures/particle/shared/ground/ground_crack.png",
+    );
+    // shortcut: existing animated flat ribbon displays the impact sprite; exact expanding
+    // scale and opacity require a dedicated companion impact-ring renderer.
+    burst(
+        world,
+        [at[0], at[1] + 0.12, at[2]],
+        6.4,
+        "shared/rings/impact_ring/impact_ring",
+        4,
+        true,
+    );
+}
+
+fn ground_decal(
+    world: World<'_>,
+    at: [f64; 3],
+    yaw: f32,
+    radius: f32,
+    duration: u32,
+    texture: &str,
+) {
     let (Some(displays), Some(dimension)) = (DISPLAYS.get(), world.dimension_id()) else {
         return;
     };
@@ -322,13 +361,7 @@ pub fn fissure_decal(world: World<'_>, at: [f64; 3], yaw: f32, radius: f32, dura
         HashMap::from([(
             "moddedmc:decal".to_owned(),
             Value::Compound(HashMap::from([
-                (
-                    "texture".to_owned(),
-                    Value::String(
-                        "saintsdragons:textures/particle/shared/ground/ground_crack_fissure.png"
-                            .to_owned(),
-                    ),
-                ),
+                ("texture".to_owned(), Value::String(texture.to_owned())),
                 ("yaw".to_owned(), Value::Float(yaw)),
                 ("radius".to_owned(), Value::Float(radius)),
                 ("lifetime".to_owned(), Value::Int(duration as i32)),
