@@ -138,6 +138,7 @@ function Start-Server([string]$CrashBoundary = '') {
 
 # Test settings, written before the first start; Pumpkin merges in the remaining defaults.
 # Offline mode without encryption/compression lets moddedmc-bot join; telemetry stays off.
+# The bot can hold its scripted position in the air when its physics is disabled.
 $config = Join-Path $RunDir 'pumpkin.toml'
 if (-not (Test-Path $config)) {
     # Coordinate-based scenarios document their required seed in the header.
@@ -154,7 +155,9 @@ if (-not (Test-Path $config)) {
     }
     $seedSetting = if ($hasSeed) { "seed = `"$Seed`"`n" } else { '' }
     [IO.File]::WriteAllText($config, @"
-${seedSetting}[telemetry]
+${seedSetting}allow_flight = true
+
+[telemetry]
 enabled = false
 
 [networking.java]
