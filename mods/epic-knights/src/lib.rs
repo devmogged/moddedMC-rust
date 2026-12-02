@@ -600,7 +600,15 @@ impl Mod for EpicKnights {
         combat::register(reg)?;
         moddedmc_api::crafting::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
-            .finish_recipes(reg, &[heraldry::RECIPE], heraldry::finish)?;
+            .finish_recipes(
+                reg,
+                &[
+                    heraldry::RECIPE,
+                    heraldry::DECORATION_RECIPE,
+                    heraldry::REMOVE_RECIPE,
+                ],
+                heraldry::finish,
+            )?;
         moddedmc_api::container_loot::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .register_tables(reg, loot::tables)?;
@@ -666,14 +674,41 @@ impl Mod for EpicKnights {
             )?;
         }
         for path in catalog::DECORATIONS {
+            let mut components =
+                HashMap::from([("minecraft:max_stack_size".into(), Value::Int(1))]);
+            if let Some(color) = heraldry::decoration_default_color(path) {
+                components.insert("minecraft:dyed_color".into(), Value::Int(color & 0xffffff));
+            }
+            register_equipment(reg, path, &label(path), "paper", components)?;
+        }
+        for path in heraldry::PATTERN_ITEMS {
+            let pattern = path
+                .strip_suffix("_pattern")
+                .ok_or(RegistrationError::InvalidDefinition)?;
             register_equipment(
                 reg,
                 path,
                 &label(path),
                 "paper",
-                HashMap::from([("minecraft:max_stack_size".into(), Value::Int(1))]),
+                HashMap::from([
+                    ("minecraft:max_stack_size".into(), Value::Int(1)),
+                    (
+                        "minecraft:provides_banner_patterns".into(),
+                        text(format!("#magistuarmory:pattern_item/{pattern}")),
+                    ),
+                ]),
             )?;
         }
+        register_equipment(
+            reg,
+            "medieval_bag",
+            "Medieval Bag",
+            "rabbit_hide",
+            HashMap::from([
+                ("minecraft:max_stack_size".into(), Value::Int(1)),
+                ("minecraft:container".into(), Value::List(Vec::new())),
+            ]),
+        )?;
         // Ranged charging/speed and automatic lance collision still need generic hooks.
         for &(path, carrier, durability, pull_ticks, speed) in RANGED_WEAPONS {
             register_equipment(
@@ -748,7 +783,15 @@ mod tests {
         for id in catalog::DECORATIONS {
             assert!(ids.insert((*id).to_owned()));
         }
-        for id in ["corruptedroundshield", "longbow", "heavy_crossbow"] {
+        for id in heraldry::PATTERN_ITEMS {
+            assert!(ids.insert((*id).to_owned()));
+        }
+        for id in [
+            "corruptedroundshield",
+            "longbow",
+            "heavy_crossbow",
+            "medieval_bag",
+        ] {
             assert!(ids.insert(id.to_owned()));
         }
     }
