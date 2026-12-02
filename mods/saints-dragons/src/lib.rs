@@ -114,6 +114,7 @@ static ENTITIES: OnceLock<Entities> = OnceLock::new();
 static EQUIPMENT: OnceLock<Equipment> = OnceLock::new();
 static FISH_BUCKETS: OnceLock<mobs::FishBuckets> = OnceLock::new();
 static MOB_HEALTH: OnceLock<mobs::MobHealth> = OnceLock::new();
+static ATTRIBUTE_MODIFIERS: OnceLock<mobs::AttributeModifiers> = OnceLock::new();
 static MOBS: OnceLock<Mobs> = OnceLock::new();
 static STRUCTURE_MOBS: OnceLock<mobs::StructureMobs> = OnceLock::new();
 static MOB_AI: OnceLock<MobAi> = OnceLock::new();
@@ -214,6 +215,7 @@ impl Mod for SaintsDragons {
         health.require_attributes()?;
         health.require_death_animation()?;
         let _ = MOB_HEALTH.set(health);
+        let _ = ATTRIBUTE_MODIFIERS.set(mobs::require_attribute_modifiers()?);
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
         mobs.require_extension(MobsExtension::CombatHistory)?;

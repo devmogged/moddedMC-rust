@@ -103,9 +103,12 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
     if kind == Some("saintsdragons:raevyx") && crate::combat_raevyx::immune(mob, damage_type) {
         return false;
     }
+    if kind == Some("saintsdragons:ignivorus") && mob.flags() & ENTITY_ALIVE == 0 {
+        return false;
+    }
     if kind == Some("saintsdragons:ignivorus") && crate::combat_ignivorus::immune(mob, damage_type)
     {
-        if IMMUNE.contains(&damage_type)
+        if crate::combat_ignivorus::fire_immune(damage_type)
             && let Some(mobs) = MOBS.get()
         {
             mobs.set_on_fire(mob, 0);
@@ -320,7 +323,7 @@ fn is_fall_damage(damage_type: &str) -> bool {
         })
 }
 
-fn damage_tag(damage_type: &str, tag: &str) -> bool {
+pub(crate) fn damage_tag(damage_type: &str, tag: &str) -> bool {
     crate::TAGS
         .get()
         .is_some_and(|tags| tags.contains("minecraft:damage_type", tag, damage_type))

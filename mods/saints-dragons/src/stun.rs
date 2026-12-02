@@ -208,11 +208,12 @@ fn wild(mob: Entity<'_>) -> Option<(&'static Profile, f32, f32)> {
 }
 
 fn threshold(profile: &Profile, max: f32) -> f32 {
-    (crate::dragon_config::extra(
-        profile.kind,
-        "taming_stun_health",
-        f64::from(profile.stun_health),
-    ) as f32)
+    let fallback = if profile.kind == "saintsdragons:ignivorus" {
+        max / 3.0
+    } else {
+        profile.stun_health
+    };
+    (crate::dragon_config::extra(profile.kind, "taming_stun_health", f64::from(fallback)) as f32)
         .clamp(0.0, max)
 }
 
@@ -608,8 +609,10 @@ mod tests {
         );
         assert_eq!(ignivorus.cooldowns, (20, 23));
         assert_eq!(ignivorus.heals, (10.0, 30.0, 16.0));
-        assert_eq!(threshold(ignivorus, 450.0), 100.0);
-        assert_eq!(threshold(ignivorus, 50.0), 50.0);
+        // No resource provider in this test; the configured datapack threshold
+        // remains 100, while the Java fallback follows max health.
+        assert_eq!(threshold(ignivorus, 450.0), 150.0);
+        assert_eq!(threshold(ignivorus, 60.0), 20.0);
         let volitans = profile("saintsdragons:volitans").unwrap();
         assert_eq!(threshold(volitans, 160.0), 60.0);
         for fish in [
