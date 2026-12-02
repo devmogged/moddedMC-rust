@@ -6,6 +6,7 @@ mod bison;
 mod bunfungus;
 mod cachalot_echo;
 mod cachalot_whale;
+mod caiman;
 mod catfish;
 mod comb_jelly;
 pub mod config;
@@ -455,6 +456,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if skunk::owns(key) {
         return skunk::goal(phase, key, world, mob);
     }
+    if caiman::owns(key) {
+        return caiman::goal(phase, key, world, mob);
+    }
     if sea_bear::owns(key) {
         return sea_bear::goal(phase, key, world, mob);
     }
@@ -819,6 +823,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == terrapin::KIND {
         return terrapin::spawn_rule(world, check);
     }
+    if check.kind == caiman::KIND {
+        return caiman::spawn_rule(world, check);
+    }
     if check.kind == rocky_roller::KIND {
         return rocky_roller::spawn_rule(world, check);
     }
@@ -1056,6 +1063,7 @@ impl Mod for AlexsMobs {
         maned_wolf::require()?;
         frilled_shark::require()?;
         giant_squid::require()?;
+        caiman::require()?;
         sea_bear::require()?;
         sugar_glider::require()?;
         skunk::require()?;
@@ -1177,6 +1185,7 @@ impl Mod for AlexsMobs {
         maned_wolf::register(reg)?;
         frilled_shark::register(reg)?;
         giant_squid::register(reg)?;
+        caiman::register(reg)?;
         sea_bear::register(reg)?;
         sugar_glider::register(reg)?;
         skunk::register(reg)?;
@@ -1500,6 +1509,14 @@ mod tests {
             giant_squid::AVOID,
             giant_squid::MELEE,
             giant_squid::DEEP,
+            caiman::MELEE,
+            caiman::BELLOW,
+            caiman::SIT,
+            caiman::BREEDING,
+            caiman::FOLLOW,
+            caiman::TEMPT,
+            caiman::WATER,
+            caiman::SWIM,
             sea_bear::WATER,
             sea_bear::ATTACK,
             sea_bear::AVOID,

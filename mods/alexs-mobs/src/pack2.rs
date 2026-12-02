@@ -228,6 +228,7 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
         Some(super::rain_frog::KIND) => super::rain_frog::interact(click),
         Some(super::skunk::KIND) => super::skunk::interact(click),
         Some(super::cachalot_whale::KIND) => super::cachalot_whale::interact(click),
+        Some(super::caiman::KIND) => super::caiman::interact(click),
         Some(CROCODILE) => super::crocodile::interact(click),
         Some(CROW) => super::crow::interact(click),
         Some(super::stradpole::KIND) => super::stradpole::interact(click),
