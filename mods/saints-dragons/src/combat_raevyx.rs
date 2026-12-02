@@ -92,6 +92,8 @@ struct State {
     beam_lock: i32,
     ai_airborne_tick: Option<u64>,
     landed_recovery_until: u64,
+    saved_flying: bool,
+    saved_landed_ticks: u64,
     roar_next: i32,
     roar_strikes: i32,
     roar_targets: Vec<i32>,
@@ -178,6 +180,8 @@ impl Default for State {
             beam_lock: 0,
             ai_airborne_tick: None,
             landed_recovery_until: 0,
+            saved_flying: false,
+            saved_landed_ticks: 0,
             roar_next: 6,
             roar_strikes: 0,
             roar_targets: Vec::new(),
@@ -329,8 +333,20 @@ impl State {
             supercharge: self.supercharge.max(0),
             temp_invuln_ticks: Some(self.temporary_invulnerability().max(0)),
             precharge_max: self.precharge_max,
+            saved_flying: self.saved_flying,
+            saved_landed_ticks: self.saved_landed_ticks.min(38),
             ..Self::default()
         };
+    }
+
+    fn restore_flight(&mut self, now: u64, grounded: bool, wet: bool, stunned: bool) -> bool {
+        self.landed_recovery_until = if grounded && !wet && !stunned {
+            now + self.saved_landed_ticks
+        } else {
+            0
+        };
+        self.saved_flying &= !grounded && !wet && !stunned;
+        self.saved_flying
     }
 
     fn clear_locked_movement(&mut self, flying: bool) {
@@ -3270,6 +3286,8 @@ impl State {
         self.flex_ticks = 0;
         self.ai_airborne_tick = None;
         self.landed_recovery_until = 0;
+        self.saved_flying = false;
+        self.saved_landed_ticks = 0;
         self.dive_ticks = 0;
         self.dive_drop = 0.0;
         self.dive_peak = 0.0;
@@ -3495,6 +3513,23 @@ fn sync_supercharge_health(mob: Entity<'_>, charged: bool) {
 pub(crate) fn on_load(mob: Entity<'_>) {
     let mut state = State::load(mob);
     state.reset_after_load();
+    if let (Some(view), Some(mobs)) = (mob.view(), MOBS.get()) {
+        let wet = mob
+            .water_contact()
+            .is_some_and(|(water, _, lava)| water || lava);
+        let flying = state.restore_flight(
+            moddedmc_api::tick_count(),
+            view.on_ground,
+            wet,
+            crate::stun::raevyx_stunned(mob),
+        );
+        if flying && mobs.passengers(mob).is_empty() {
+            // The saved flight has no live route or target after a reload.
+            // Hand it to the normal safe landing controller.
+            flight::released(mob);
+        }
+        mobs.set_no_gravity(mob, flying);
+    }
     if state.precharge_max > 0.0
         && (state.supercharge == 0
             || crate::MOB_HEALTH.get().is_some_and(|health| {
@@ -3507,6 +3542,26 @@ pub(crate) fn on_load(mob: Entity<'_>) {
         sync_supercharge_health(mob, true);
     }
     state.save(mob);
+}
+
+#[test]
+fn raevyx_reload_restores_only_saved_dry_flight_and_remaining_recovery() {
+    let saved = State {
+        saved_flying: true,
+        saved_landed_ticks: 12,
+        ..State::default()
+    };
+    let nbt = fastnbt::to_bytes(&saved).unwrap();
+    let mut flying: State = fastnbt::from_bytes(&nbt).unwrap();
+    flying.reset_after_load();
+    assert!(flying.restore_flight(100, false, false, false));
+    assert_eq!(flying.landed_recovery_until, 0);
+    let mut grounded: State = fastnbt::from_bytes(&nbt).unwrap();
+    grounded.reset_after_load();
+    assert!(!grounded.restore_flight(100, true, false, false));
+    assert_eq!(grounded.landed_recovery_until, 112);
+    let mut wet: State = fastnbt::from_bytes(&nbt).unwrap();
+    assert!(!wet.restore_flight(100, false, true, false));
 }
 
 #[test]
@@ -3881,6 +3936,12 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
         .or_else(|| (state.beam_stop_ticks > 0).then_some("lightning_beam_stop"))
         .or_else(|| (state.flex_ticks > 0).then_some("flex"))
         .or_else(|| recovering.then_some("landed"));
+    state.saved_flying = !view.on_ground
+        && !wet
+        && (flight::active(mob.id())
+            || crate::rider_flight::airborne(mob.id(), now)
+            || state.ai_airborne_tick == Some(now));
+    state.saved_landed_ticks = state.landed_recovery_until.saturating_sub(now);
     state.save(mob);
     clip
 }
