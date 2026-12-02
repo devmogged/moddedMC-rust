@@ -10,6 +10,7 @@ mod jukebox;
 mod linked;
 mod loot;
 mod mob_catcher;
+mod placed_transfer;
 pub mod player_upgrades;
 mod processing;
 mod pump;
@@ -469,6 +470,109 @@ impl Store {
                 && positions.insert((placement.dimension.as_str(), placement.position))
         })
     }
+    /// Build the archive and hand postimages for a survival placement.
+    /// The caller must publish both together with the complete physical cell
+    /// transition, while excluding active views of the same storage.
+    #[allow(dead_code, reason = "awaiting the durable live cell adapter")]
+    fn plan_placement(
+        &mut self,
+        mut placement: PlacedCarrier,
+        slots: &[Vec<u8>],
+        slot: usize,
+        cursor: &[u8],
+    ) -> Option<(u64, Vec<Vec<u8>>)> {
+        if slots.len() != 41
+            || !(slot < 9 || slot == 40)
+            || slots.get(slot)? != &placement.stack
+            || placement.dimension.is_empty()
+            || self.placed.values().any(|existing| {
+                existing.dimension == placement.dimension && existing.position == placement.position
+            })
+        {
+            return None;
+        }
+        let (tier, identity) = carrier(&placement.stack)?;
+        let id = match identity {
+            Identity::Fresh => {
+                let id = self.next_id()?;
+                placement.stack = with_new_identity(&placement.stack, id)?;
+                if self.reserve(tier)? != id {
+                    return None;
+                }
+                id
+            }
+            Identity::Existing(id) => {
+                if self.root_lockout(id, tier).is_some()
+                    || !unique_carrier(slots.iter().cloned(), id, tier)
+                    || stack_bag(cursor).is_some_and(|(other, _)| other == id)
+                {
+                    return None;
+                }
+                if !self.bags.get_mut(&id)?.grow(tier) {
+                    return None;
+                }
+                id
+            }
+        };
+        self.placed.insert(id, placement);
+        let mut replacement = slots.to_vec();
+        replacement[slot].clear();
+        Some((id, replacement))
+    }
+
+    /// Pick up only the exact observed placed wrapper into an empty main hand.
+    /// No inventory page is copied or cleared; the same storage id is returned.
+    #[allow(dead_code, reason = "awaiting the durable live cell adapter")]
+    fn plan_pickup(
+        &mut self,
+        expected: &PlacedCarrier,
+        slots: &[Vec<u8>],
+        selected: usize,
+        cursor: &[u8],
+        admin: bool,
+    ) -> Option<Vec<Vec<u8>>> {
+        let (id, tier) = single_bag(&expected.stack)?;
+        if slots.len() != 41
+            || selected >= 9
+            || !slots[selected].is_empty()
+            || self.placed.get(&id)? != expected
+            || self.nested(id)
+            || stack_bag(cursor).is_some_and(|(other, _)| other == id)
+            || slots
+                .iter()
+                .any(|raw| stack_bag(raw).is_some_and(|(other, _)| other == id))
+        {
+            return None;
+        }
+        let bag = self.bags.get(&id)?;
+        let storage = self.bags.get(&self.canonical(id))?;
+        if !bag.valid()
+            || bag.tier != tier
+            || !storage.valid()
+            || (storage.infinity() == 2 && !admin)
+        {
+            return None;
+        }
+        let mut replacement = slots.to_vec();
+        replacement[selected] = expected.stack.clone();
+        self.placed.remove(&id);
+        Some(replacement)
+    }
+    fn plan_break(&mut self, expected: &PlacedCarrier) -> Option<Vec<u8>> {
+        let (id, tier) = single_bag(&expected.stack)?;
+        if self.placed.get(&id)? != expected
+            || self.nested(id)
+            || !self
+                .bags
+                .get(&id)
+                .is_some_and(|b| b.valid() && b.tier == tier)
+            || !self.bags.get(&self.canonical(id)).is_some_and(Bag::valid)
+        {
+            return None;
+        }
+        self.placed.remove(&id);
+        Some(expected.stack.clone())
+    }
     fn highest_observed_id(&self) -> u64 {
         let last = self.bags.last_key_value().map_or(0, |(&id, _)| id);
         let placed = self.placed.last_key_value().map_or(0, |(&id, _)| id);
@@ -587,6 +691,20 @@ impl Store {
     }
     fn context_lockout(&self, ctx: Context) -> Option<&'static str> {
         let (_, carrier_tier) = ctx.root();
+        if let Some(cell) = ctx.placed {
+            if ctx.parent.is_some()
+                || ctx.link.is_some()
+                || ctx.page >= UPGRADES
+                || !self.placed.get(&ctx.bag).is_some_and(|p| {
+                    p.position == cell.position && single_bag(&p.stack) == Some((ctx.bag, ctx.tier))
+                })
+                || self.nested(ctx.bag)
+                || self.group_view(ctx.bag, ctx.tier).is_some()
+            {
+                return Some("Placed backpack ownership changed.");
+            }
+            return None;
+        }
         let lockout = self.lockout(
             ctx.bag,
             if ctx.link.is_some() {
@@ -852,6 +970,8 @@ struct Context {
     parent: Option<Parent>,
     #[serde(default)]
     link: Option<linked::View>,
+    #[serde(default)]
+    placed: Option<placed_transfer::Session>,
 }
 impl Context {
     fn storage_page(self) -> u8 {
@@ -953,6 +1073,23 @@ enum Destination {
     StoneTake,
 }
 enum OpenRequest {
+    Placed {
+        bag: u64,
+        tier: u8,
+        cell: placed_transfer::Session,
+    },
+    Place {
+        position: moddedmc_api::Pos,
+        raw: Vec<u8>,
+        facing: HorizontalFacing,
+        waterlogged: bool,
+    },
+    Pickup {
+        position: moddedmc_api::Pos,
+        state: u32,
+        incarnation: u64,
+        selected: u8,
+    },
     Root {
         bag: u64,
         tier: u8,
@@ -1287,6 +1424,28 @@ fn has_bag(entity: Entity<'_>, id: u64, tier: u8) -> bool {
     )
 }
 
+/// Compare against loaded and persisted foreign player images across dimensions.
+fn no_foreign_carrier(world: World<'_>, except: Option<i32>, id: u64) -> bool {
+    player_transactions::require_player_custody().is_ok_and(|custody| {
+        custody.foreign_clear(world, except, |raw| {
+            stack_bag(raw).is_some_and(|(other, _)| other == id)
+        })
+    })
+}
+fn carries_id(entity: Entity<'_>, id: u64) -> bool {
+    (0..=40).any(|slot| {
+        entity
+            .player_inventory_stack(slot)
+            .as_deref()
+            .and_then(stack_bag)
+            .is_some_and(|(other, _)| other == id)
+    })
+}
+
+fn has_unique_loaded_carrier(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8) -> bool {
+    has_bag(entity, id, tier) && no_foreign_carrier(world, Some(entity.id()), id)
+}
+
 fn everlasting(store: &Store, raw: &[u8]) -> bool {
     let Some((id, tier)) = single_bag(raw) else {
         return false;
@@ -1321,6 +1480,14 @@ fn active(context: Context) -> bool {
             .is_some_and(|view| view.context == context)
     })
 }
+
+fn authorized_context(world: World<'_>, entity: Entity<'_>, ctx: Context) -> bool {
+    if let Some(cell) = ctx.placed {
+        placed_transfer::authorize(world, entity, ctx.bag, ctx.tier, cell)
+    } else {
+        has_unique_loaded_carrier(world, entity, ctx.root().0, ctx.root().1)
+    }
+}
 /// The host's native view, not the last remembered page, determines whether
 /// a carrier currently has a menu. Never acquire a native menu lock under
 /// STORE_LOCK (the click path locks in the opposite order).
@@ -1350,7 +1517,7 @@ fn valid(event: Validity<'_>) -> bool {
     if context.menu != event.inventory || !active(context) {
         return false;
     }
-    if (context.page == UPGRADES || context.infinity == 2)
+    if (context.page == UPGRADES || context.placed.is_some() || context.infinity == 2)
         && context.admin
             != HOST
                 .get()
@@ -1366,7 +1533,7 @@ fn valid(event: Validity<'_>) -> bool {
                         && entity
                             .as_player()
                             .is_some_and(|player| player.name() == event.player.name())
-                        && has_bag(entity, context.root().0, context.root().1)
+                        && authorized_context(event.world, entity, context)
                 })
         })
         .unwrap_or(false)
@@ -1550,6 +1717,11 @@ fn changed(mut event: ManagedChange<'_>) {
     let Some(mut store) = read(world) else {
         return;
     };
+    if let Some(cell) = ctx.placed
+        && !placed_transfer::live_session(world, &store, ctx.bag, ctx.tier, cell)
+    {
+        return;
+    }
     let Some(before) = event.change.before_slots() else {
         return;
     };
@@ -1962,15 +2134,29 @@ fn open(
     };
     let (root_id, root_tier) = match request {
         OpenRequest::Root { bag, tier } => (bag, tier),
+        OpenRequest::Placed { bag, tier, .. } => (bag, tier),
         OpenRequest::From { context, .. } => context.root(),
-        OpenRequest::Fresh { .. } | OpenRequest::TankCursor { .. } => return false,
+        OpenRequest::Fresh { .. }
+        | OpenRequest::Place { .. }
+        | OpenRequest::Pickup { .. }
+        | OpenRequest::TankCursor { .. } => {
+            return false;
+        }
     };
     if let OpenRequest::From { context, .. } = request
         && context.owner != owner
     {
         return false;
     }
-    if !has_bag(entity, root_id, root_tier) {
+    let placed = match request {
+        OpenRequest::Placed { cell, .. } => Some(cell),
+        OpenRequest::From { context, .. } => context.placed,
+        _ => None,
+    };
+    if !placed.map_or_else(
+        || has_unique_loaded_carrier(world, entity, root_id, root_tier),
+        |cell| placed_transfer::authorize(world, entity, root_id, root_tier, cell),
+    ) {
         player.action_bar("Backpack carrier changed, is missing, or is duplicated.");
         return false;
     }
@@ -1983,11 +2169,28 @@ fn open(
         player.action_bar("Backpack storage is unavailable.");
         return false;
     };
+    if let Some(cell) = placed {
+        if !placed_transfer::live_session(world, &store, root_id, root_tier, cell) {
+            return false;
+        }
+        // Reject a second viewer rather than replacing a live admission.
+        let Ok(views) = ACTIVE.lock() else {
+            return false;
+        };
+        if views.values().any(|view| {
+            store.canonical(view.context.root().0) == store.canonical(root_id)
+                && view.context.owner != owner
+        }) {
+            return false;
+        }
+    }
     let selected = (|| match request {
         OpenRequest::Root { bag, tier } => Ok((bag, tier, 0, None, false)),
-        OpenRequest::Fresh { .. } | OpenRequest::TankCursor { .. } => {
-            Err("Backpack carrier is not initialized.")
-        }
+        OpenRequest::Placed { bag, tier, .. } => Ok((bag, tier, 0, None, false)),
+        OpenRequest::Fresh { .. }
+        | OpenRequest::Place { .. }
+        | OpenRequest::Pickup { .. }
+        | OpenRequest::TankCursor { .. } => Err("Backpack carrier is not initialized."),
         OpenRequest::From {
             context,
             destination,
@@ -1997,6 +2200,11 @@ fn open(
             }
             if let Some(message) = store.context_lockout(context) {
                 return Err(message);
+            }
+            if placed.is_some()
+                && !matches!(destination, Destination::Page(page) if page < UPGRADES)
+            {
+                return Err("Placed backpack supports storage pages only.");
             }
             match destination {
                 Destination::Page(page) => Ok((
@@ -2330,7 +2538,9 @@ fn open(
             return false;
         }
     };
-    if let Some(message) = store.lockout(bag_id, tier, parent) {
+    if placed.is_none()
+        && let Some(message) = store.lockout(bag_id, tier, parent)
+    {
         drop(store_lock);
         player.action_bar(message);
         return false;
@@ -2567,6 +2777,7 @@ fn open(
         admin: host.menus.gamemaster(&player),
         parent,
         link,
+        placed,
     };
     let Ok(mut context) = serde_json::to_value(ctx) else {
         return false;
@@ -3452,7 +3663,7 @@ fn action(event: Action<'_>) {
             ctx.owner.matches(e)
                 && e.as_player()
                     .is_some_and(|p| p.name() == event.player.name())
-                && has_bag(e, ctx.root().0, ctx.root().1)
+                && authorized_context(event.world, e, ctx)
         })
         .unwrap_or(false);
     if !valid {
@@ -4449,7 +4660,7 @@ fn carried_upgrades(world: World<'_>, host: &Host, cooking: bool, now: u64) {
             continue;
         };
         host.entities.with_entity(world, owner.entity, |entity| {
-            if !owner.matches(entity) || !has_bag(entity, id, tier) {
+            if !owner.matches(entity) || !has_unique_loaded_carrier(world, entity, id, tier) {
                 return;
             }
             xp::tick(world, entity, id, tier);
@@ -4556,7 +4767,8 @@ fn tick_closed_containers(
     Some(committed)
 }
 
-fn tick(world: World<'_>, now: u64, _: &[content::ContentEvent]) {
+fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
+    placed_transfer::retire_sessions(world, events);
     everlasting::tick(world, now);
     restock::tick(world);
     jukebox::tick(world, now);
@@ -4581,6 +4793,12 @@ fn tick(world: World<'_>, now: u64, _: &[content::ContentEvent]) {
                     return false;
                 }
                 let request = match request {
+                    OpenRequest::Place { position, raw, facing, waterlogged } => {
+                        return placed_transfer::place_held(world, e, position, &raw, facing, waterlogged);
+                    }
+                    OpenRequest::Pickup { position, state, incarnation, selected } => {
+                        return placed_transfer::pickup_observed(world, e, position, state, incarnation, selected);
+                    }
                     OpenRequest::Fresh { raw, tier } => {
                         let Some(bag) = transfers::initialize_held(world, e, &raw, tier) else {
                             if let Some(player) = e.as_player() {
@@ -4619,6 +4837,9 @@ fn use_item(event: &mut UseItem<'_>) -> UseResult {
     let Some(entity) = event.player else {
         return UseResult::Fail;
     };
+    if !entity.player_item_ready(event.item, 0) {
+        return UseResult::Fail;
+    }
     let Some(owner) = Owner::capture(entity) else {
         return UseResult::Fail;
     };
@@ -4854,6 +5075,12 @@ impl Mod for Backpacks {
     }
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         content::require()?;
+        player_transactions::require_player_custody()?;
+        moddedmc_api::block_output::require()?.require_protection()?;
+        player_transactions::require_archive_cell_transfers()?;
+        interaction::require()?.require_extension(InteractionExtension::PreBlockUse)?;
+        content::require()?.require_extension(content::WorldExtension::ContentEntityTransaction)?;
+        content::require()?.require_extension(content::WorldExtension::Dimension)?;
         moddedmc_api::commands::require()?;
         moddedmc_api::resources::require()?;
         moddedmc_api::container_loot::require()?.require_tables()?;
@@ -4955,6 +5182,7 @@ impl Mod for Backpacks {
             .register_tables(reg, loot::tables)?;
         let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
         let _ = KEY.set(host.saved.register(reg, "backpacks")?);
+        placed_transfer::register(reg)?;
         let hooks = player_transactions::require_transfer_hooks()
             .map_err(|_| RegistrationError::InvalidDefinition)?;
         hooks.on_pickup(reg, transfers::pickup)?;
@@ -5063,9 +5291,16 @@ impl Mod for Backpacks {
             .on_use_item(reg, use_item)?;
         interaction::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
-            .on_pre_use_on_block(reg, |event| match mob_catcher::release(event) {
-                UseResult::Pass => restock::use_on_block(event),
-                result => result,
+            .on_pre_use_on_block(reg, |event| {
+                // The SDK permits only one pre-use callback per mod. Preserve
+                // container and mob interactions before falling back to placement.
+                match mob_catcher::release(event) {
+                    UseResult::Pass => match restock::use_on_block(event) {
+                        UseResult::Pass => placed_transfer::placement_click(event),
+                        result => result,
+                    },
+                    result => result,
+                }
             })?;
         player_actions::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
@@ -5303,6 +5538,7 @@ mod tests {
             admin: false,
             parent: None,
             link: None,
+            placed: None,
         };
         let decoded: Context = serde_json::from_slice(&serde_json::to_vec(&ctx).unwrap()).unwrap();
         assert!(decoded == ctx);
@@ -5384,6 +5620,7 @@ mod tests {
             admin: false,
             parent: None,
             link: None,
+            placed: None,
         };
         let selector = Context {
             page: SELECTOR,
@@ -5528,6 +5765,7 @@ mod tests {
             admin: false,
             parent: None,
             link: None,
+            placed: None,
         };
         let mut proposed = vec![None; 27];
         proposed[0] = Some(stacked.clone());
@@ -5592,6 +5830,7 @@ mod tests {
             admin: false,
             parent: None,
             link: None,
+            placed: None,
         };
         assert!(select_current_child(&mut store, ctx, 0).is_err());
         // Remove both dangling carriers before allocating any identity.
@@ -5692,6 +5931,7 @@ mod tests {
             admin: false,
             parent: None,
             link: None,
+            placed: None,
         };
         assert!(!restored.valid_change(ctx, &vec![None; 27]));
         let mut parent = Bag::new(0);
@@ -5711,6 +5951,195 @@ mod tests {
         // host's atomic block-to-item transfer. The same storage then opens.
         restored.placed.remove(&7);
         assert!(restored.accessible(7, 0, None));
+    }
+
+    #[test]
+    fn placement_and_pickup_plan_preserves_identity_contents_and_exact_hand() {
+        let mut store = Store::default();
+        let mut bag = Bag::new(0);
+        let contents = marker("minecraft:diamond");
+        bag.items[0] = contents.clone();
+        bag.upgrades[0] = marker("sophisticatedbackpacks:pickup_upgrade");
+        let original_bag = serde_json::to_value(&bag).unwrap();
+        store.bags.insert(7, bag);
+        let stack = identified("sophisticatedbackpacks:backpack", 7);
+        let placement = PlacedCarrier {
+            dimension: "minecraft:overworld".into(),
+            position: [3, 64, -8],
+            facing: HorizontalFacing::East,
+            waterlogged: true,
+            stack: stack.clone(),
+        };
+        let mut slots = vec![Vec::new(); 41];
+        slots[2] = stack.clone();
+        slots[40] = stack.clone();
+        let before = serde_json::to_vec(&store).unwrap();
+        assert!(
+            store
+                .plan_placement(placement.clone(), &slots, 2, &[])
+                .is_none()
+        );
+        assert_eq!(serde_json::to_vec(&store).unwrap(), before);
+        slots[40].clear();
+        assert!(
+            store
+                .plan_placement(placement.clone(), &slots, 2, &stack)
+                .is_none()
+        );
+        assert_eq!(serde_json::to_vec(&store).unwrap(), before);
+        let (id, empty_hand) = store
+            .plan_placement(placement.clone(), &slots, 2, &[])
+            .unwrap();
+        assert_eq!(id, 7);
+        assert!(empty_hand[2].is_empty());
+        let mut store = Store::decode(&serde_json::to_vec(&store).unwrap()).unwrap();
+        assert_eq!(serde_json::to_value(&store.bags[&7]).unwrap(), original_bag);
+        assert_eq!(store.placed[&7].stack, stack);
+        assert!(!store.accessible(7, 0, None));
+        let mut stale = placement.clone();
+        stale.facing = HorizontalFacing::West;
+        let before = serde_json::to_vec(&store).unwrap();
+        assert!(
+            store
+                .plan_pickup(&stale, &empty_hand, 2, &[], true)
+                .is_none()
+        );
+        assert!(
+            store
+                .plan_pickup(&placement, &slots, 2, &[], true)
+                .is_none()
+        );
+        assert!(
+            store
+                .plan_pickup(&placement, &empty_hand, 2, &stack, true)
+                .is_none()
+        );
+        assert_eq!(serde_json::to_vec(&store).unwrap(), before);
+        let infinity = marker("sophisticatedbackpacks:infinity_upgrade");
+        store.bags.get_mut(&7).unwrap().upgrades[0] = infinity.clone();
+        assert!(
+            store
+                .plan_pickup(&placement, &empty_hand, 2, &[], false)
+                .is_none()
+        );
+        let restored_slots = store
+            .plan_pickup(&placement, &empty_hand, 2, &[], true)
+            .unwrap();
+        assert_eq!(restored_slots, slots);
+        assert!(store.accessible(7, 0, None));
+        assert_eq!(store.bags[&7].items[0], contents);
+        assert_eq!(store.bags[&7].upgrades[0], infinity);
+        assert!(
+            store
+                .plan_pickup(&placement, &empty_hand, 2, &[], true)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn pickup_returns_exact_carrier_and_latest_placed_storage() {
+        let mut store = Store::default();
+        store.bags.insert(7, Bag::new(3));
+        let stack = identified("sophisticatedbackpacks:gold_backpack", 7);
+        let placement = PlacedCarrier {
+            dimension: "minecraft:overworld".into(),
+            position: [3, 64, -8],
+            facing: HorizontalFacing::East,
+            waterlogged: true,
+            stack: stack.clone(),
+        };
+        let mut slots = vec![Vec::new(); 41];
+        slots[40] = stack.clone();
+        let (_, mut slots) = store
+            .plan_placement(placement.clone(), &slots, 40, &[])
+            .unwrap();
+        let bag = store.bags.get_mut(&7).unwrap();
+        bag.items[0] = marker("minecraft:diamond");
+        *bag.items.last_mut().unwrap() = marker("minecraft:gold_ingot");
+        bag.upgrades[0] = marker("sophisticatedbackpacks:survival_infinity_upgrade");
+        let original = serde_json::to_value(bag).unwrap();
+        let mut store = Store::decode(&serde_json::to_vec(&store).unwrap()).unwrap();
+        slots[40] = marker("minecraft:torch").unwrap();
+        slots[0] = marker("minecraft:stone").unwrap();
+        let cursor = marker("minecraft:apple").unwrap();
+        let before = serde_json::to_vec(&store).unwrap();
+        assert!(
+            store
+                .plan_pickup(&placement, &slots, 0, &cursor, false)
+                .is_none()
+        );
+        assert_eq!(serde_json::to_vec(&store).unwrap(), before);
+        let after = store
+            .plan_pickup(&placement, &slots, 2, &cursor, false)
+            .unwrap();
+        slots[2] = stack;
+        assert_eq!(after, slots);
+        assert_eq!(serde_json::to_value(&store.bags[&7]).unwrap(), original);
+        assert!(store.accessible(7, 3, None));
+        assert!(
+            store
+                .plan_pickup(&placement, &after, 3, &cursor, false)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn placed_backpack_break_preserves_all_storage_and_upgrade_bytes() {
+        let mut store = Store::default();
+        let mut bag = Bag::new(3);
+        bag.items[0] = marker("minecraft:diamond");
+        *bag.items.last_mut().unwrap() = marker("minecraft:gold_ingot");
+        bag.upgrades[0] = marker("sophisticatedbackpacks:pickup_upgrade");
+        bag.upgrades[1] = marker("sophisticatedbackpacks:smelting_upgrade");
+        let original = serde_json::to_value(&bag).unwrap();
+        store.bags.insert(7, bag);
+        let stack = identified("sophisticatedbackpacks:gold_backpack", 7);
+        let placement = PlacedCarrier {
+            dimension: "minecraft:overworld".into(),
+            position: [1, 64, 2],
+            facing: HorizontalFacing::South,
+            waterlogged: false,
+            stack: stack.clone(),
+        };
+        let mut slots = vec![Vec::new(); 41];
+        slots[40] = stack.clone();
+        let (id, after) = store
+            .plan_placement(placement.clone(), &slots, 40, &[])
+            .unwrap();
+        assert_eq!(id, 7);
+        assert!(after[40].is_empty());
+        let mut store = Store::decode(&serde_json::to_vec(&store).unwrap()).unwrap();
+        assert_eq!(serde_json::to_value(&store.bags[&id]).unwrap(), original);
+        assert_eq!(store.plan_break(&placement), Some(stack));
+        assert_eq!(store.plan_break(&placement), None);
+        assert_eq!(serde_json::to_value(&store.bags[&id]).unwrap(), original);
+        assert!(store.accessible(id, 3, None));
+    }
+
+    #[test]
+    fn fresh_placement_reserves_once_and_rejects_duplicate_cell() {
+        let mut store = Store::default();
+        let raw = marker("sophisticatedbackpacks:backpack").unwrap();
+        let mut slots = vec![Vec::new(); 41];
+        slots[40] = raw.clone();
+        let placement = PlacedCarrier {
+            dimension: "minecraft:overworld".into(),
+            position: [1, 2, 3],
+            facing: HorizontalFacing::North,
+            waterlogged: false,
+            stack: raw,
+        };
+        let (id, replacement) = store
+            .plan_placement(placement.clone(), &slots, 40, &[])
+            .unwrap();
+        assert_eq!(id, 1);
+        assert!(replacement[40].is_empty());
+        assert_eq!(single_bag(&store.placed[&id].stack), Some((id, 0)));
+        let before = serde_json::to_vec(&store).unwrap();
+        assert!(store.plan_placement(placement, &slots, 40, &[]).is_none());
+        assert_eq!(serde_json::to_vec(&store).unwrap(), before);
+        assert_eq!(store.next_id(), Some(2));
+        assert!(Store::decode(&before).is_some());
     }
 
     #[test]
@@ -5759,6 +6188,7 @@ mod tests {
             admin: false,
             parent: None,
             link: None,
+            placed: None,
         };
         let mut store = Store::decode(&serde_json::to_vec(&store).unwrap()).unwrap();
         let before = serde_json::to_vec(&store).unwrap();
@@ -5840,6 +6270,7 @@ mod tests {
             admin: false,
             parent: None,
             link: None,
+            placed: None,
         };
         let bag = marker("sophisticatedbackpacks:backpack").unwrap();
         let upgrade = marker("sophisticatedbackpacks:pickup_upgrade").unwrap();
@@ -5958,6 +6389,7 @@ mod tests {
             admin: false,
             parent: None,
             link: None,
+            placed: None,
         };
         let mut slots = vec![None; 45];
         slots[0] = Some(identified("sophisticatedbackpacks:backpack", 2));
@@ -5998,6 +6430,7 @@ mod tests {
             admin: false,
             parent: None,
             link: None,
+            placed: None,
         };
         let view = ActiveView {
             context: ctx,
@@ -6124,6 +6557,7 @@ mod tests {
             admin: false,
             parent: None,
             link: None,
+            placed: None,
         };
         assert!(!store.valid_change(selector, &vec![None; 36]));
         assert!(select_current_child(&mut store, selector, 0).is_err());
@@ -6146,6 +6580,7 @@ mod tests {
             admin: false,
             parent: Some(parent),
             link: None,
+            placed: None,
         };
         let mut proposed = vec![None; 45];
         proposed[0] = marker("minecraft:diamond");
@@ -6235,6 +6670,7 @@ mod tests {
                 admin: false,
                 parent: None,
                 link: None,
+                placed: None,
             };
             let mut upgrades = bag.upgrades.clone();
             upgrades[0] = marker(upgrade);
@@ -6310,6 +6746,7 @@ mod tests {
             admin: false,
             parent: None,
             link: None,
+            placed: None,
         };
         assert!(!accepts_item(ctx, 2, shulker.as_deref().unwrap()));
         assert!(!accepts_item(ctx, 2, colored.as_deref().unwrap()));
@@ -6351,6 +6788,7 @@ mod tests {
             admin: false,
             parent: None,
             link: None,
+            placed: None,
         };
         let mut proposed = vec![None; 36];
         proposed[0] = Some(child.clone());
@@ -6404,6 +6842,7 @@ mod tests {
             admin: false,
             parent: None,
             link: None,
+            placed: None,
         };
         let mut page = store.bags[&1].page(1).unwrap().to_vec();
         // New duplicates still fail, even when the existing ones are invalid.
@@ -6480,6 +6919,7 @@ mod tests {
             admin: false,
             parent: None,
             link: None,
+            placed: None,
         };
         let mut page = store.bags[&1].upgrades.clone();
         page[1] = malformed;
@@ -6536,6 +6976,7 @@ mod tests {
             admin: false,
             parent: None,
             link: None,
+            placed: None,
         };
         let mut page = vec![None; 27];
         page[0] = Some(identified("sophisticatedbackpacks:backpack", 2));

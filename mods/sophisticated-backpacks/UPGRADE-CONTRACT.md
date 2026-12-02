@@ -109,14 +109,19 @@ upgrade's permissions); ordinary use opens its contents. External item
 access uses the wrapper's input/output inventory unless the adjacent block
 is disallowed by configuration.
 
-The saved store now validates a placed-carrier ledger against the exact
+The saved store validates the placed-carrier ledger against the exact
 storage identity, tier and dimension/position; placed identities cannot
-also enter carried/nested views. This is a precondition for integration,
-not a physical placement implementation. Publish ledger addition/removal,
-the block entity's complete carrier stack, block state, hand/drop and
-menu invalidation in one recoverable transaction. No interim block or
-duplicate carrier may become observable. The ordinary carried item
-registration remains unchanged until that adapter is available.
+also enter carried/nested views. The placed-transfer adapter prepares a
+single archive/player/cell journal decision, including the exact carrier
+component bytes, state/facing/waterlogging, all physical slots, cursor and
+selection. It rejects active canonical storage views, stale entities and
+occupied destinations. Physical placement and empty-hand pickup are registered
+through the journal, ordinary break queues durable item output, and placed
+storage pages use the same inventory identity. Installed upgrades and their
+saved state are retained. Creative placement is rejected until it can clone
+independent storage identities safely. Linked placed menus, upgrade controls,
+rotation, automation and runtime crash checks remain open. General replaceable
+blocks and obstruction checks within the atomic cell transfer need host support.
 
 ### Filter controls and matching
 

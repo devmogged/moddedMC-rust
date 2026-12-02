@@ -823,6 +823,7 @@ struct RuntimeBlock {
 
 struct Runtime {
     blocks: HashMap<u16, RuntimeBlock>,
+    protected_breaks: BTreeMap<usize, abi::ProtectedBreakFn>,
     overlays: HashMap<u32, content_pack::OverlayModel>,
     ticks: BTreeMap<usize, abi::ContentTick>,
     replaced: BTreeMap<usize, abi::ContentReplaced>,
@@ -847,6 +848,7 @@ struct Runtime {
 #[derive(Clone, Copy, Default)]
 pub struct Hooks {
     pub tick: Option<abi::ContentTick>,
+    pub protected_break: Option<abi::ProtectedBreakFn>,
     pub replaced: Option<abi::ContentReplaced>,
     pub entity_inside: Option<abi::EntityInside>,
     pub use_on_block: Option<abi::UseOnBlockFn>,
@@ -866,6 +868,7 @@ pub struct Hooks {
 #[derive(Default)]
 struct Pending {
     blocks: Vec<(usize, Registration)>,
+    protected_breaks: BTreeMap<usize, abi::ProtectedBreakFn>,
     items: Vec<(usize, ItemRegistration)>,
     ticks: BTreeMap<usize, abi::ContentTick>,
     replaced: BTreeMap<usize, abi::ContentReplaced>,
@@ -1838,6 +1841,9 @@ pub fn register(
     hooks: Hooks,
 ) {
     let mut pending = lock(&PENDING);
+    if let Some(callback) = hooks.protected_break {
+        pending.protected_breaks.insert(owner, callback);
+    }
     pending
         .blocks
         .extend(definitions.into_iter().map(|def| (owner, def)));
@@ -2281,6 +2287,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     load_mods();
     let Pending {
         mut blocks,
+        protected_breaks,
         mut items,
         ticks,
         replaced,
@@ -2333,6 +2340,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     }
     let mut runtime = Runtime {
         blocks: HashMap::new(),
+        protected_breaks,
         overlays: HashMap::new(),
         ticks,
         replaced,
@@ -3006,6 +3014,38 @@ fn observe(world: &World, pos: BlockPos, change: Change) {
 fn owner(id: BlockStateId) -> Option<usize> {
     let entry = content::state(id.as_u32())?;
     Some(RUNTIME.get()?.blocks.get(&entry.block.id.as_u16())?.owner)
+}
+
+pub(crate) unsafe extern "C" fn protect_cells(reg: Reg, callback: abi::ProtectedBreakFn) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration staging is borrowed for this call.
+    let slot = &mut unsafe { native::staging(reg) }
+        .content_hooks
+        .protected_break;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
+pub(crate) fn protected_cell(state: BlockStateId) -> bool {
+    owner(state).is_some_and(|owner| {
+        RUNTIME
+            .get()
+            .is_some_and(|r| r.protected_breaks.contains_key(&owner))
+    })
+}
+
+pub(crate) fn protected_break(world: &World, pos: BlockPos, state: BlockStateId) -> bool {
+    let Some(callback) = owner(state).and_then(|owner| RUNTIME.get()?.protected_breaks.get(&owner))
+    else {
+        return false;
+    };
+    // SAFETY: the world remains borrowed until the synchronous callback returns.
+    unsafe { callback(ptr::from_ref(world).cast(), abi_pos(pos), state.as_u32()) }
 }
 
 const fn event(pos: BlockPos, old: BlockStateId, state: BlockStateId, reason: u8) -> ContentEvent {

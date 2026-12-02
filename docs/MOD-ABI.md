@@ -1155,6 +1155,22 @@ saved-data operations while the archive lock is held. This is a journal
 foundation, not an advertised crash-durable cross-file ABI: live player,
 block, and entity persistence adapters and startup replay are still required.
 
+`moddedmc:block_output` v1 (SDK `block_output::require`) journals one
+complete loaded custom-cell state/NBT transition, an optional registered
+archive exact preimage/replacement, and one saved native item stack.
+The cell and archive are debited before the preselected entity record can
+enter the durable publication queue; restarting replays the same identity.
+The call rejects stale cells, unloaded participants, invalid stacks and
+cancellable external spawn handlers. Successful calls may publish the item
+on a later tick. The mod owns accounting inside its opaque archive.
+
+The append-only `protect` callback in the same table reserves the registering
+mod's custom block states for journal-only transitions. Ordinary native cell
+writes and piston movement are refused; break and explosion paths delegate
+to the owning mod before ordinary drops. The callback returns true only
+after the exact cell transition is durably committed; false retains the cell.
+The SDK requires the appended field with `require_protection`.
+
 `tests/scenarios/abi-inventory-menu.txt` exercises taking and quick moves,
 two viewers, rejected changes, and equipment restoration with overflow.
 `tests/scenarios/abi-inventory-actions.txt` exercises matching-slot restoration
@@ -1800,3 +1816,5 @@ world operation. Callback pointers, contexts and output storage are borrowed
 only for the synchronous call. Owners must not retain pointers or unwind.
 Clipboard right-click capture writes the released `Row`/`Value` compound under
 the registered key; left-click paste depends on the cancellable attack hook.
+
+moddedmc:archive_item_transfer v3 appends foreign_player_clear after the complete v2 prefix. The synchronous stack predicate returns true on conflict; false from the host means conflict or unavailable evidence. The scan covers live players in all dimensions and persisted offline player inventories and cursors, excluding the specified live entity ID (or -1 for none). Live images supersede disk snapshots. The predicate must not reenter the host. This is an admission check, not a global custody reservation or transaction fence.

@@ -343,7 +343,13 @@ impl Rotation {
     }
 }
 
-fn frames(view: EntityView, time: u64, striking: bool, roll: f64) -> [ItemDisplay; PARTS] {
+fn frames(
+    view: EntityView,
+    time: u64,
+    striking: bool,
+    roll: f64,
+    tail_bank: f64,
+) -> [ItemDisplay; PARTS] {
     let elapsed = (time % 20_000) as f64;
     let speed = view.motion[0].hypot(view.motion[2]);
     let air = !view.on_ground;
@@ -377,7 +383,8 @@ fn frames(view: EntityView, time: u64, striking: bool, roll: f64) -> [ItemDispla
             0,
             head_pitch + if striking { 0.24 } else { 0.0 },
         )),
-        Rotation::axis(1, (elapsed * if air { 0.28 } else { 0.14 }).sin() * 0.23),
+        Rotation::axis(1, (elapsed * if air { 0.28 } else { 0.14 }).sin() * 0.23)
+            .then(Rotation::axis(2, tail_bank)),
         Rotation::axis(2, -wing),
         Rotation::axis(2, wing),
     ];
@@ -413,11 +420,13 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     crate::audio::tick(world, mob.id(), view, tick_count());
     let attack = crate::combat::active_attack(mob);
     let landing = crate::flight::landing(mob.id());
+    let (bank, tail_bank) = crate::combat::visual_bank(mob, view);
     let descriptions = frames(
         view,
         now + (mob.id() as u64 % 47),
         attack.is_some(),
-        crate::rider_flight::roll(mob.id(), tick_count()),
+        crate::rider_flight::roll(mob.id(), tick_count()) - bank,
+        tail_bank,
     );
     draw(world, mob, "cindervane", view, &descriptions, |pose| {
         hurt_clip(mob.id(), now)
@@ -812,7 +821,7 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
                 mob,
                 &species,
                 view,
-                &frames(view, display_tick(world), false, 0.0),
+                &frames(view, display_tick(world), false, 0.0, 0.0),
                 |_| clip,
             );
         } else {
@@ -1050,8 +1059,8 @@ mod tests {
             yaw: 90.0,
             ..EntityView::default()
         };
-        let first = frames(view, 0, false, 0.0);
-        let next = frames(view, 5, false, 0.0);
+        let first = frames(view, 0, false, 0.0, 0.0);
+        let next = frames(view, 5, false, 0.0, 0.0);
         assert_ne!(first[3].rotation, next[3].rotation);
         assert_ne!(first[4].rotation, next[4].rotation);
         for sample in [first, next] {

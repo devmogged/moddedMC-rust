@@ -312,6 +312,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn use_maraca(context: &mut UseItem<'_>) -> UseResult {
+    if context.item == super::pack6f_extras::ENDOLOCATOR {
+        return super::pack6f_extras::use_endolocator(context);
+    }
     if context.item != MARACA {
         return super::pack2::use_item(context);
     }
