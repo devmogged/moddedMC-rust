@@ -55,7 +55,9 @@ static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
                     Item {
                         enchantability: number(2),
                         enchantable: number(3) == 1,
-                        supported: fields[4].split(',').collect(),
+                        supported: fields
+                            .get(4)
+                            .map_or_else(Vec::new, |field| field.split(',').collect()),
                     },
                 );
             }

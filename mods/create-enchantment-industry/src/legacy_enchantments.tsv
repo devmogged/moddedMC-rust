@@ -101,7 +101,7 @@ I	netherite_helmet	15	1	protection,fire_protection,blast_protection,projectile_p
 I	netherite_chestplate	15	1	protection,fire_protection,blast_protection,projectile_protection,thorns,binding_curse,unbreaking,mending,vanishing_curse
 I	netherite_leggings	15	1	protection,fire_protection,blast_protection,projectile_protection,thorns,binding_curse,swift_sneak,unbreaking,mending,vanishing_curse
 I	netherite_boots	15	1	protection,fire_protection,feather_falling,blast_protection,projectile_protection,thorns,depth_strider,frost_walker,binding_curse,soul_speed,unbreaking,mending,vanishing_curse
-I	book	1	1	
+I	book	1	1
 I	compass	0	0	vanishing_curse
 I	fishing_rod	1	1	unbreaking,luck_of_the_sea,lure,mending,vanishing_curse
 I	shears	0	1	efficiency,unbreaking,mending,vanishing_curse
