@@ -506,7 +506,7 @@ fn attack(world: World<'_>, mob: Entity<'_>, t: Entity<'_>, s: &mut State) {
     }
 }
 
-fn meat(id: &str) -> bool {
+pub(super) fn meat(id: &str) -> bool {
     // Modern food components do not retain the Java isMeat flag.
     matches!(
         id,
