@@ -170,7 +170,12 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   lazy tick. Fresh/restart scenarios cover packaging, manual pickup/unpacking,
   port insertion, payload persistence and blocked export recovery. A shared SDK
   extraction callback now registers all package ports alongside the Item Vault
-  without changing the ABI. The standalone text protocol rejects wildcard input,
+  without changing the ABI. Using a clipboard on either port appends its address
+  to the first available page, suppresses both hash-prefix spellings of existing
+  addresses and ignores blank addresses. The fresh/restart scenario
+  `create-logistics-port-clipboard.txt` passed on SHA-256
+  `EC73C3F9B5FB9EF89FF27960856B236AEA564ECCDA855006B93EA000D5498113`.
+  The standalone text protocol rejects wildcard input,
   and the managed inventory protocol lacks integrated text fields. Target
   connections, adjacent outbound pulling and animations were initially pending.
   Loaded train mail now supports a stock-client two-click station selection,
