@@ -178,6 +178,11 @@ fn selected(mob: Entity<'_>, slots: &[MobNbt]) -> ([Option<usize>; 3], Vec<Candi
     (select_equipment(&candidates, baby), candidates)
 }
 
+pub(super) fn has_weapon(mob: Entity<'_>) -> bool {
+    let _lock = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    load(mob, false).is_some_and(|slots| selected(mob, &slots).0[0].is_some())
+}
+
 /// Apply all selected pouch item attribute operations without copying
 /// stacks into a second inventory.
 pub(super) fn refresh_equipment(mob: Entity<'_>) {

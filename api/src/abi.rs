@@ -3271,6 +3271,8 @@ pub struct MobsV1 {
         bool,
         *mut ControlledProjectileContact,
     ) -> i32,
+    /// Native mob handedness, -1 for a non-mob or invalid handle.
+    pub left_handed: unsafe extern "C" fn(EntityRef) -> i32,
 }
 
 #[repr(C)]
@@ -3637,8 +3639,9 @@ mod mobs_layout {
         );
         assert_eq!(
             size_of::<MobsV1>(),
-            offset_of!(MobsV1, step_controlled_projectile_contact) + size_of::<usize>()
+            offset_of!(MobsV1, left_handed) + size_of::<usize>()
         );
+        assert_eq!(offset_of!(MobsV1, left_handed), 520);
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);
         assert_eq!(size_of::<ControlledProjectileContact>(), 56);

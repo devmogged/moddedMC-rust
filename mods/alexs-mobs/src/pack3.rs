@@ -46,6 +46,36 @@ fn kangaroo_attack_window(attack: i32) -> (i64, i64, f64, f32) {
     }
 }
 
+fn kangaroo_attack_choice(roll: u64, weapon: bool, left_handed: bool) -> i32 {
+    if roll < 2 {
+        0
+    } else if weapon {
+        if left_handed { 1 } else { 2 }
+    } else if roll == 2 {
+        1
+    } else {
+        2
+    }
+}
+
+#[test]
+fn equipped_kangaroo_punches_with_dominant_hand() {
+    for roll in 0..4 {
+        assert_eq!(
+            kangaroo_attack_choice(roll, true, true),
+            if roll < 2 { 0 } else { 1 }
+        );
+        assert_eq!(
+            kangaroo_attack_choice(roll, true, false),
+            if roll < 2 { 0 } else { 2 }
+        );
+        assert_eq!(
+            kangaroo_attack_choice(roll, false, true),
+            if roll < 2 { 0 } else { roll as i32 - 1 }
+        );
+    }
+}
+
 pub(super) fn kangaroo_knockback(
     motion: [f64; 3],
     yaw: f32,
@@ -310,12 +340,11 @@ fn kangaroo_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             }
         }
     } else if visible && distance <= (2. * own_width).powi(2) + width + 5. {
-        // Half kick, one quarter for each punch when no weapon is equipped.
-        let attack = match super::random(4) {
-            0 | 1 => 0,
-            2 => 1,
-            _ => 2,
-        };
+        let attack = kangaroo_attack_choice(
+            super::random(4),
+            super::pack3_pouch::has_weapon(mob),
+            mobs.left_handed(mob).unwrap_or(false),
+        );
         write_state(
             mob,
             KANGAROO_ATTACK,
@@ -1817,6 +1846,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require()?.require_extension(mobs::MobsExtension::CombatHistory)?;
     mobs::require()?.require_extension(mobs::MobsExtension::ControlledProjectiles)?;
     mobs::require()?.require_extension(mobs::MobsExtension::ControlledProjectileHit)?;
+    mobs::require()?.require_extension(mobs::MobsExtension::LeftHanded)?;
     mobs::require_lifecycle()?;
     mobs::require_presentation()?;
     Ok(())

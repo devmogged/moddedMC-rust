@@ -544,6 +544,7 @@ pub enum MobsExtension {
     EggLaying,
     OffspringInitialization,
     ControlledProjectileContact,
+    LeftHanded,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1085,6 +1086,10 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, step_controlled_projectile_contact),
                 "moddedmc:mobs.controlled_projectile_contact",
             ),
+            MobsExtension::LeftHanded => (
+                std::mem::offset_of!(abi::MobsV1, left_handed),
+                "moddedmc:mobs.left_handed",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -1271,6 +1276,19 @@ impl Mobs {
         let id =
             unsafe { ((&raw const (*api).last_hurt_mob).read())(mob.raw(), &raw mut timestamp) };
         (id >= 0).then_some((id, timestamp))
+    }
+
+    /// Read the native mob's saved dominant hand.
+    pub fn left_handed(self, mob: Entity<'_>) -> Option<bool> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, left_handed))?;
+        // SAFETY: the prefix includes this field and the entity is borrowed.
+        match unsafe { ((&raw const (*api).left_handed).read())(mob.raw()) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
     }
 
     /// Whether the mob is within an active native raid.

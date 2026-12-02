@@ -107,7 +107,15 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     set_egg_lay_table,
     on_bred,
     step_controlled_projectile_contact: crate::entities::step_controlled_projectile_contact,
+    left_handed,
 };
+
+unsafe extern "C" fn left_handed(raw: EntityRef) -> i32 {
+    // SAFETY: the entity is borrowed for this call.
+    unsafe { entity(raw) }
+        .and_then(EntityBase::get_mob)
+        .map_or(-1, |mob| i32::from(mob.get_mob_entity().is_left_handed()))
+}
 
 unsafe extern "C" fn set_egg_lay_table(reg: Reg, kind: Str, table: Str) -> i32 {
     // SAFETY: registration and identifiers are borrowed for the call.
