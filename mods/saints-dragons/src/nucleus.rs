@@ -12,7 +12,10 @@ use moddedmc_api::{
         UPDATE_ALL, World,
     },
     effects::SOUND_BLOCKS,
-    entities::{ENTITY_ALIVE, ENTITY_PLAYER, ENTITY_SNEAKING, Entity},
+    entities::{
+        ENTITY_ALIVE, ENTITY_PLAYER, ENTITY_SNEAKING, Entity, EntityChange, SET_BODY_YAW,
+        SET_HEAD_YAW, SET_YAW,
+    },
     interaction::{UseItem, UseMob, UseOnBlock, UseResult},
     items::{Item, ItemDefaults},
     mobs::{self, MobLoot},
@@ -66,9 +69,46 @@ struct Encounter {
     members: Vec<[i8; 16]>,
     delay: u16,
     cooldown: u16,
+    next_action: Option<i64>,
+    cooldown_until: Option<i64>,
+    effects_start: Option<i64>,
     complete: bool,
     music_start: i64,
     last_signal: i64,
+}
+
+impl Encounter {
+    // Migrate countdowns saved by older versions once, at the first loaded tick.
+    fn migrate_timers(&mut self, now: i64) -> bool {
+        let mut changed = false;
+        if self.next_action.is_none() {
+            self.next_action = Some(now.saturating_add(i64::from(self.delay)));
+            self.delay = 0;
+            changed = true;
+        }
+        if self.cooldown_until.is_none() {
+            self.cooldown_until = Some(now.saturating_add(i64::from(self.cooldown)));
+            self.cooldown = 0;
+            changed = true;
+        }
+        if self.effects_start.is_none() {
+            self.effects_start = Some(now);
+            changed = true;
+        }
+        changed
+    }
+
+    fn ready(&self, now: i64) -> bool {
+        self.next_action.is_some_and(|at| now >= at)
+    }
+
+    fn cooling_down(&self, now: i64) -> bool {
+        self.cooldown_until.is_some_and(|at| now < at)
+    }
+
+    fn effects_active(&self, now: i64) -> bool {
+        self.wave > 0 && !self.complete && self.effects_start.is_some_and(|at| now >= at)
+    }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -238,17 +278,57 @@ fn center(pos: Pos) -> [f64; 3] {
     ]
 }
 
-fn sound(world: World<'_>, pos: Pos, event: &str) {
+#[derive(Clone, Copy)]
+struct SummonSound {
+    pos: Pos,
+    event: &'static str,
+    time: i64,
+}
+
+static RECENT_SOUNDS: LazyLock<Mutex<HashMap<usize, Vec<SummonSound>>>> =
+    LazyLock::new(Mutex::default);
+
+fn claim_sound(recent: &mut Vec<SummonSound>, pos: Pos, event: &'static str, now: i64) -> bool {
+    recent.retain(|sound| now >= sound.time && now.saturating_sub(sound.time) <= 10);
+    if recent.iter().any(|sound| {
+        sound.event == event
+            && flight::length_squared(flight::offset(center(pos), center(sound.pos))) <= 1600.0
+    }) {
+        return false;
+    }
+    recent.push(SummonSound {
+        pos,
+        event,
+        time: now,
+    });
+    true
+}
+
+fn sound(world: World<'_>, pos: Pos, event: &'static str) {
     if let Some(effects) = EFFECTS.get() {
-        effects.play_sound(world, center(pos), event, SOUND_BLOCKS, 1.0, 1.0);
+        let claimed = claim_sound(
+            RECENT_SOUNDS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .entry(world.id())
+                .or_default(),
+            pos,
+            event,
+            game_time(world),
+        );
+        if claimed {
+            effects.play_sound(world, center(pos), event, SOUND_BLOCKS, 3.0, 1.0);
+        }
     }
 }
 
 fn begin(world: World<'_>, pos: Pos, data: &mut Encounter) {
+    let now = game_time(world);
     data.wave = 1;
     data.spawned = 0;
-    data.delay = 219;
-    data.music_start = game_time(world).saturating_add(250);
+    data.next_action = Some(now.saturating_add(220));
+    data.effects_start = Some(now.saturating_add(200));
+    data.music_start = now.saturating_add(250);
     data.last_signal = 0;
     sound(
         world,
@@ -260,7 +340,7 @@ fn begin(world: World<'_>, pos: Pos, data: &mut Encounter) {
         },
     );
     set_harvestable(world, pos, false);
-    animate(world, pos, true);
+    animate(world, pos, false);
 }
 
 fn animate(world: World<'_>, pos: Pos, active: bool) {
@@ -281,9 +361,9 @@ fn nearby_players(world: World<'_>, pos: Pos) -> Vec<i32> {
     let Some(entities) = ENTITIES.get() else {
         return Vec::new();
     };
-    let at = center(pos);
+    let (min, max) = nucleus_bounds(pos, 64.0);
     entities
-        .entities_matching(world, at.map(|v| v - 64.5), at.map(|v| v + 64.5), -1, 0)
+        .entities_matching(world, min, max, -1, 0)
         .into_iter()
         .filter(|&id| {
             entities.with_entity(world, id, |e| {
@@ -334,26 +414,30 @@ fn stop_display(world: World<'_>, pos: Pos) {
     }
 }
 
+fn nucleus_bounds(pos: Pos, radius: f64) -> ([f64; 3], [f64; 3]) {
+    let at = center(pos);
+    let extent = radius + 0.5;
+    (at.map(|v| v - extent), at.map(|v| v + extent))
+}
+
 fn survival_near(world: World<'_>, pos: Pos) -> bool {
     let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
         return false;
     };
-    let at = center(pos);
-    entities
-        .entities_in(world, at.map(|v| v - 20.0), at.map(|v| v + 20.0), -1)
-        .into_iter()
-        .any(|id| {
-            entities.with_entity(world, id, |e| {
-                e.view().is_some_and(|v| v.kind & ENTITY_PLAYER != 0)
-                    && mobs.game_mode(e) == Some(0)
-                    && e.view().is_some_and(|v| {
-                        flight::length_squared(flight::offset(at, v.position)) <= 400.0
-                    })
-            }) == Some(true)
-        })
+    let (min, max) = nucleus_bounds(pos, 20.0);
+    entities.players(world).into_iter().any(|id| {
+        entities.with_entity(world, id, |e| {
+            e.flags() & ENTITY_ALIVE != 0
+                && e.view().is_some_and(|v| v.kind & ENTITY_PLAYER != 0)
+                && mobs.game_mode(e) == Some(0)
+                && e.body().is_some_and(|body| {
+                    (0..3).all(|i| body.min[i] < max[i] && body.max[i] > min[i])
+                })
+        }) == Some(true)
+    })
 }
 
-pub fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+pub fn tick(world: World<'_>, _time: u64, events: &[ContentEvent]) {
     let Some((locked, open)) = states() else {
         return;
     };
@@ -375,22 +459,34 @@ pub fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     for pos in positions {
         let _mutation = MUTATIONS.lock().unwrap_or_else(PoisonError::into_inner);
         let mut data = load(world, pos);
-        animate(world, pos, data.wave > 0 && !data.complete);
+        let now = game_time(world);
+        let migrated = data.migrate_timers(now);
+        animate(world, pos, data.effects_active(now));
         if data.complete {
+            if migrated {
+                save(world, pos, &data);
+            }
             continue;
         }
-        let now = game_time(world);
         let signalled = data.wave > 0 && signal(world, pos, &mut data, now);
         if data.wave == 0 {
-            if data.cooldown > 0 {
-                data.cooldown -= 1;
-            } else if data.owner.is_none() && time.is_multiple_of(20) && survival_near(world, pos) {
+            if !data.cooling_down(now)
+                && data.owner.is_none()
+                && now.rem_euclid(20) == 0
+                && survival_near(world, pos)
+            {
                 begin(world, pos, &mut data);
             } else {
+                if migrated {
+                    save(world, pos, &data);
+                }
                 continue;
             }
-        } else if data.delay > 0 {
-            data.delay -= 1;
+        } else if wave_size(data.wave).is_some_and(|size| data.spawned < size) && !data.ready(now) {
+            if migrated || signalled {
+                save(world, pos, &data);
+            }
+            continue;
         } else if let Some(wave_size) = wave_size(data.wave) {
             if data.spawned < wave_size {
                 if let Some(uuid) = spawn(world, pos, data.spawned, data.owner.is_some()) {
@@ -407,7 +503,7 @@ pub fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                     data.spawned += 1;
                     data.members.push(uuid);
                 }
-                data.delay = 9;
+                data.next_action = Some(now.saturating_add(10));
             } else if data.members.is_empty() {
                 if data.wave == 3 {
                     data.complete = true;
@@ -419,13 +515,13 @@ pub fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                 } else {
                     data.wave += 1;
                     data.spawned = 0;
-                    data.delay = 39;
+                    data.next_action = Some(now.saturating_add(40));
                     if data.music_start == 0 {
                         data.music_start = now.saturating_add(30);
                     }
                 }
             } else {
-                if signalled {
+                if migrated || signalled {
                     save(world, pos, &data);
                 }
                 continue;
@@ -447,26 +543,25 @@ fn spawn(world: World<'_>, origin: Pos, number: u8, controller_summoned: bool) -
             y: origin.y + y,
             z: origin.z + z,
         };
-        let free = |pos| {
-            world
-                .collision_shape(pos)
-                .is_some_and(|shape| shape.is_empty())
-        };
-        if !free(pos)
-            || !free(Pos {
-                y: pos.y + 1,
-                ..pos
-            })
-        {
-            continue;
-        }
         let at = [
             f64::from(pos.x) + 0.5,
             f64::from(pos.y),
             f64::from(pos.z) + 0.5,
         ];
-        let id = roster::spawn(world, &format!("saintsdragons:{member}"), at)?;
+        let kind = format!("saintsdragons:{member}");
+        if !entities.mob_spawn_clear(world, &kind, at) {
+            continue;
+        }
+        let id = roster::spawn(world, &kind, at)?;
         return entities.with_entity(world, id, |mob| {
+            let yaw = crate::ai::random(360_000) as f32 / 1000.0;
+            mob.change(&EntityChange {
+                mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
+                yaw,
+                body_yaw: yaw,
+                head_yaw: yaw,
+                ..Default::default()
+            });
             let uuid = mobs.uuid(mob)?.map(|byte| byte as i8);
             let link = fastnbt::to_bytes(&Link {
                 position: [origin.x, origin.y, origin.z],
@@ -479,6 +574,7 @@ fn spawn(world: World<'_>, origin: Pos, number: u8, controller_summoned: bool) -
                 return None;
             }
             mobs.make_persistent(mob);
+            swarm::play_spawn_animation(mob);
             Some(uuid)
         })?;
     }
@@ -540,7 +636,14 @@ pub fn defeated(world: World<'_>, mob: Entity<'_>) {
 
 /// `awardNearbyAdvancement`: living players in the nucleus block's box inflated by 64.
 fn award_near(world: World<'_>, pos: Pos, advancement: &str) {
-    crate::advancements::award_near(world, center(pos), 64.5, true, advancement, advancement);
+    let Some(entities) = ENTITIES.get() else {
+        return;
+    };
+    for id in nearby_players(world, pos) {
+        entities.with_entity(world, id, |player| {
+            crate::advancements::award(player, advancement, advancement);
+        });
+    }
 }
 
 fn change_encounters(world: World<'_>, player: Entity<'_>, sneaking: bool) -> bool {
@@ -567,6 +670,7 @@ fn change_encounters(world: World<'_>, player: Entity<'_>, sneaking: bool) -> bo
         })
         .unwrap_or_default();
     let mut changed = false;
+    let now = game_time(world);
     for pos in &nearby {
         let mut data = load(world, *pos);
         if data.owner != Some(owner) || data.wave == 0 || data.complete {
@@ -581,7 +685,7 @@ fn change_encounters(world: World<'_>, player: Entity<'_>, sneaking: bool) -> bo
         animate(world, *pos, false);
         data = Encounter {
             owner: Some(owner),
-            cooldown: 1200,
+            cooldown_until: Some(now.saturating_add(1200)),
             ..Encounter::default()
         };
         set_harvestable(world, *pos, true);
@@ -592,7 +696,11 @@ fn change_encounters(world: World<'_>, player: Entity<'_>, sneaking: bool) -> bo
     }
     for pos in nearby {
         let mut data = load(world, pos);
-        if data.owner != Some(owner) || data.wave > 0 || data.complete || data.cooldown > 0 {
+        let migrated = data.migrate_timers(now);
+        if data.owner != Some(owner) || data.wave > 0 || data.complete || data.cooling_down(now) {
+            if migrated {
+                save(world, pos, &data);
+            }
             continue;
         }
         begin(world, pos, &mut data);
@@ -667,6 +775,32 @@ mod tests {
     use super::*;
 
     #[test]
+    fn summon_sounds_merge_only_same_event_within_forty_blocks_and_ten_ticks() {
+        let mut recent = Vec::new();
+        let origin = Pos { x: 0, y: 64, z: 0 };
+        let edge = Pos { x: 40, ..origin };
+        let outside = Pos { x: 41, ..origin };
+        assert!(claim_sound(&mut recent, origin, "summon", 100));
+        assert!(!claim_sound(&mut recent, edge, "summon", 110));
+        assert!(claim_sound(&mut recent, outside, "summon", 110));
+        assert!(claim_sound(&mut recent, origin, "later", 110));
+        assert!(claim_sound(&mut recent, origin, "summon", 111));
+        assert!(claim_sound(&mut recent, origin, "summon", 90));
+    }
+
+    #[test]
+    fn encounter_areas_inflate_the_whole_block() {
+        assert_eq!(
+            nucleus_bounds(Pos { x: 5, y: 70, z: -5 }, 20.0),
+            ([-15.0, 50.0, -25.0], [26.0, 91.0, 16.0])
+        );
+        assert_eq!(
+            nucleus_bounds(Pos { x: 5, y: 70, z: -5 }, 64.0),
+            ([-59.0, 6.0, -69.0], [70.0, 135.0, 60.0])
+        );
+    }
+
+    #[test]
     fn encounter_nbt_round_trips_owner_and_active_members() {
         let owner = [-101; 16];
         let state = Encounter {
@@ -704,5 +838,29 @@ mod tests {
         assert!(!signal_due(&data, 280));
         let restored: Encounter = fastnbt::from_bytes(&fastnbt::to_bytes(&data).unwrap()).unwrap();
         assert_eq!(restored.music_start, 250);
+    }
+
+    #[test]
+    fn encounter_deadlines_survive_unloaded_ticks_and_legacy_countdowns_migrate_once() {
+        let mut data = Encounter {
+            wave: 1,
+            delay: 120,
+            cooldown: 500,
+            ..Encounter::default()
+        };
+        assert!(data.migrate_timers(1000));
+        assert!(!data.ready(1119));
+        assert!(data.ready(1120));
+        assert!(data.cooling_down(1499));
+        let bytes = fastnbt::to_bytes(&data).unwrap();
+        let mut restored: Encounter = fastnbt::from_bytes(&bytes).unwrap();
+        assert!(!restored.migrate_timers(2000));
+        assert!(restored.ready(2000));
+        assert!(!restored.cooling_down(2000));
+        restored.effects_start = Some(2200);
+        assert!(!restored.effects_active(2199));
+        assert!(restored.effects_active(2200));
+        restored.complete = true;
+        assert!(!restored.effects_active(2200));
     }
 }
