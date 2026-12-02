@@ -1,8 +1,43 @@
 //! Plain Item(new Item.Properties()) entries owned by pack 6.
 use moddedmc_api::{
-    RegistrationError, Registry,
+    InterfaceUnavailable, RegistrationError, Registry,
+    container_loot::{self, LootTableAppend},
     items::{self, Item},
 };
+
+const PIGSHOES_LOOT: &str = "alexsmobs:gameplay/pigshoes";
+const LAVA_BOTTLE: &str = "alexsmobs:lava_bottle";
+
+fn lava_bottle_defaults() -> Result<Vec<u8>, RegistrationError> {
+    use fastnbt::Value;
+    fastnbt::to_bytes(&super::MobNbt::from([
+        ("id".into(), Value::String("minecraft:paper".into())),
+        (
+            "components".into(),
+            Value::Compound(super::MobNbt::from([(
+                "minecraft:max_stack_size".into(),
+                Value::Int(1),
+            )])),
+        ),
+    ]))
+    .map_err(|_| RegistrationError::InvalidDefinition)
+}
+
+pub fn require() -> Result<(), InterfaceUnavailable> {
+    items::require_defaults()?;
+    container_loot::require()?.require_tables()
+}
+
+fn pigshoes_tables(key: &str) -> Vec<LootTableAppend> {
+    if key == "minecraft:gameplay/piglin_bartering" {
+        vec![LootTableAppend {
+            table: PIGSHOES_LOOT.into(),
+            inherit_modifiers: false,
+        }]
+    } else {
+        Vec::new()
+    }
+}
 
 // Names are the released en_us translations. Models are vanilla placeholders
 // until the original assets can be imported locally.
@@ -135,6 +170,9 @@ const FIREPROOF_INGREDIENTS: &[(&str, &str, &str)] = &[
 ];
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    container_loot::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .register_tables(reg, pigshoes_tables)?;
     let items = items::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     for &(id, display_name, model) in INGREDIENTS {
         items.add_item(
@@ -149,6 +187,18 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     }
     let defaults = super::straddlite::fireproof_defaults()?;
     let fireproof = items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
+    // Filling glass bottles in source lava and lava-vision brewing require
+    // vanilla use-in-air/fluid raycast and custom brewing hooks.
+    fireproof.add_item(
+        reg,
+        &Item {
+            id: LAVA_BOTTLE,
+            display_name: "Lava Bottle",
+            carrier: "minecraft:paper",
+            model: "minecraft:item/honey_bottle",
+        },
+        &lava_bottle_defaults()?,
+    )?;
     for &(id, display_name, model) in FIREPROOF_INGREDIENTS {
         fireproof.add_item(
             reg,
@@ -169,6 +219,39 @@ mod tests {
     use super::*;
     use fastnbt::Value;
     use serde_json::Value as Json;
+
+    #[test]
+    fn lava_bottle_is_nonstackable_and_not_fireproof() {
+        let defaults: super::super::MobNbt =
+            fastnbt::from_bytes(&lava_bottle_defaults().unwrap()).unwrap();
+        let Value::Compound(components) = &defaults["components"] else {
+            panic!("missing components");
+        };
+        assert_eq!(components["minecraft:max_stack_size"], Value::Int(1));
+        assert!(!components.contains_key("minecraft:damage_resistant"));
+    }
+
+    #[test]
+    fn hogshoes_append_only_to_piglin_bartering() {
+        let tables = pigshoes_tables("minecraft:gameplay/piglin_bartering");
+        assert_eq!(tables.len(), 1);
+        assert_eq!(tables[0].table, PIGSHOES_LOOT);
+        assert!(pigshoes_tables(PIGSHOES_LOOT).is_empty());
+        assert!(pigshoes_tables("minecraft:chests/bastion_treasure").is_empty());
+        let loot: Json = serde_json::from_str(include_str!(
+            "../resources/data/alexsmobs/loot_table/gameplay/pigshoes.json"
+        ))
+        .unwrap();
+        assert_eq!(loot["pools"][0]["entries"][0]["name"], "alexsmobs:pigshoes");
+        assert!(
+            (loot["pools"][0]["conditions"][0]["chance"]
+                .as_f64()
+                .unwrap()
+                - 0.025)
+                .abs()
+                < 1e-8
+        );
+    }
 
     #[test]
     fn straddlite_gear_is_fire_resistant_and_craftable() {

@@ -5,7 +5,7 @@ use moddedmc_api::{
     content::{self, World, WorldExtension},
     effects,
     entities::{self, EntitiesExtension, Entity, EntityChange},
-    interaction::{self, UseMob, UseResult},
+    interaction::{self, UseMob, UseOnBlock, UseResult},
     mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind},
     mobs::{self, Mob, MobsExtension, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
     stacks, tags,
@@ -13,6 +13,7 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 pub const KIND: &str = "alexsmobs:flutter";
+pub const POT: &str = "alexsmobs:potted_flutter";
 const EGG: &str = "alexsmobs:spawn_egg_flutter";
 const BREED: &str = "alexsmobs:flutter_breedables";
 pub const ATTACK: u64 = 64881;
@@ -39,14 +40,6 @@ struct State {
     owner_attack: Option<i64>,
     target: Option<(i32, [u8; 16])>,
     destination: Option<[f64; 3]>,
-    shots: Vec<Shot>,
-}
-
-#[derive(Serialize, Deserialize)]
-struct Shot {
-    id: i32,
-    uuid: [u8; 16],
-    age: u16,
 }
 
 impl State {
@@ -122,6 +115,111 @@ fn pot_stats(mob: Entity<'_>, potted: bool) {
     }
 }
 
+fn pot_stack(state: &State) -> Option<Vec<u8>> {
+    use fastnbt::Value;
+    let data = super::MobNbt::from([(
+        "FlutterData".into(),
+        Value::String(serde_json::to_string(state).ok()?),
+    )]);
+    fastnbt::to_bytes(&super::MobNbt::from([
+        ("id".into(), Value::String(POT.into())),
+        ("count".into(), Value::Int(1)),
+        (
+            "components".into(),
+            Value::Compound(super::MobNbt::from([(
+                "minecraft:custom_data".into(),
+                Value::Compound(data),
+            )])),
+        ),
+    ]))
+    .ok()
+}
+
+fn pot_state(raw: &[u8]) -> Option<State> {
+    use fastnbt::Value;
+    let stack: super::MobNbt = fastnbt::from_bytes(raw).ok()?;
+    let Value::Compound(components) = stack.get("components")? else {
+        return None;
+    };
+    let Value::Compound(data) = components.get("minecraft:custom_data")? else {
+        return None;
+    };
+    let Value::String(saved) = data.get("FlutterData")? else {
+        return None;
+    };
+    serde_json::from_str(saved).ok()
+}
+
+pub(super) fn empty_pot(click: &mut UseOnBlock<'_>) -> UseResult {
+    let (Ok(m), Ok(es)) = (mobs::require(), entities::require()) else {
+        return UseResult::Fail;
+    };
+    if click.stack.count() == 0 {
+        return UseResult::Fail;
+    }
+    let Some(&[dx, dy, dz]) = [
+        [0, -1, 0],
+        [0, 1, 0],
+        [0, 0, -1],
+        [0, 0, 1],
+        [-1, 0, 0],
+        [1, 0, 0],
+    ]
+    .get(usize::from(click.face)) else {
+        return UseResult::Fail;
+    };
+    let p = click.position;
+    let Some(shape) = click.world.collision_shape(p) else {
+        return UseResult::Fail;
+    };
+    let p = if shape.is_empty() {
+        p
+    } else {
+        Pos {
+            x: p.x + dx,
+            y: p.y + dy,
+            z: p.z + dz,
+        }
+    };
+    if !click
+        .world
+        .collision_shape(p)
+        .is_some_and(|shape| shape.is_empty())
+    {
+        return UseResult::Fail;
+    }
+    let mut s = click
+        .stack
+        .read()
+        .and_then(|raw| pot_state(&raw))
+        .unwrap_or_default();
+    s.command = s.command.min(2);
+    s.target = None;
+    s.destination = None;
+    s.owner_hit = None;
+    s.owner_attack = None;
+    let at = [f64::from(p.x) + 0.5, f64::from(p.y), f64::from(p.z) + 0.5];
+    let Some(id) = m.spawn(click.world, KIND, at) else {
+        return UseResult::Fail;
+    };
+    if es.with_entity(click.world, id, |mob| {
+        if !s.save(mob) {
+            mob.discard();
+            return false;
+        }
+        pot_stats(mob, s.potted);
+        m.make_persistent(mob);
+        true
+    }) != Some(true)
+    {
+        return UseResult::Fail;
+    }
+    if !click.creative {
+        click.stack.shrink(1);
+    }
+    UseResult::Success
+}
+
 pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     let (Some(mob), Some(player), Ok(m)) = (click.mob, click.player, mobs::require()) else {
         return UseResult::Pass;
@@ -191,8 +289,10 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
         pot_stats(mob, false);
         drop_pot(click.world, mob);
     } else if s.potted && click.sneaking {
-        // shortcut: portable potted Flutter item requires a separate capture/restore slice.
-        return UseResult::Pass;
+        if pot_stack(&s).is_none_or(|raw| !click.give(&raw)) {
+            return UseResult::Fail;
+        }
+        mob.discard();
     } else {
         s.command = (s.command + 1) % 3;
         if !s.save(mob) {
@@ -331,69 +431,19 @@ fn velocity(from: [f64; 3], to: [f64; 3], speed: f64) -> [f64; 3] {
     }
     std::array::from_fn(|i| (to[i] - from[i]) * speed / d)
 }
-fn spit(world: World<'_>, mob: Entity<'_>, s: &mut State, at: [f64; 3]) {
-    let (Ok(m), Ok(es), Some(v)) = (mobs::require(), entities::require(), mob.view()) else {
+fn spit(world: World<'_>, mob: Entity<'_>, at: [f64; 3]) {
+    let (Ok(m), Some(v)) = (mobs::require(), mob.view()) else {
         return;
     };
     let mut from = v.position;
     from[1] += 0.4;
     let mut to = at;
     to[1] += 0.4 + (items::distance(from, to) * 0.2);
-    // shortcut: snowball carrier, without the custom pollen model or initial inaccuracy.
-    if let Some(id) = m.spawn_controlled_projectile(
-        world,
-        "minecraft:snowball",
-        mob.id(),
-        from,
-        velocity(from, to, 0.5),
-    ) && let Some(uuid) = es.with_entity(world, id, |e| m.uuid(e)).flatten()
+    if let Some(uuid) = m.uuid(mob)
+        && super::pack6h_pollen::spawn(world, uuid, from, velocity(from, to, 0.5))
     {
-        s.shots.push(Shot { id, uuid, age: 0 });
         sound(world, mob, "minecraft:entity.llama.spit", 1., 1.);
     }
-}
-fn tick_shots(world: World<'_>, mob: Entity<'_>, s: &mut State, at: Option<[f64; 3]>) {
-    let (Ok(m), Ok(es)) = (mobs::require(), entities::require()) else {
-        return;
-    };
-    let owner = s.owner;
-    s.shots.retain_mut(|shot| {
-        es.with_entity(world, shot.id, |actor| {
-            if m.uuid(actor) != Some(shot.uuid) {
-                return false;
-            }
-            let Some(v) = actor.view() else { return false };
-            shot.age += 1;
-            if shot.age >= 100 {
-                actor.discard();
-                return false;
-            }
-            let motion = at.map_or(v.motion, |mut a| {
-                a[1] += 0.5;
-                velocity(v.position, a, 0.35)
-            });
-            let hit = m.step_controlled_projectile_hit(actor, motion, |e| {
-                e.id() != mob.id()
-                    && !m.allied(mob, e)
-                    && !owner.is_some_and(|u| m.uuid(e) == Some(u) || m.pet_owner(e) == Some(u))
-            });
-            match hit {
-                Some((mobs::ProjectileStep::Miss(_), _)) => true,
-                Some((mobs::ProjectileStep::Entity(_), Some((id, mult)))) => {
-                    es.with_entity(world, id, |e| {
-                        m.hurt_from(e, actor, mob, "minecraft:thrown", 3. * mult)
-                    });
-                    actor.discard();
-                    false
-                }
-                _ => {
-                    actor.discard();
-                    false
-                }
-            }
-        })
-        .unwrap_or(false)
-    });
 }
 pub fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(m), Some(v)) = (mobs::require(), mob.view()) else {
@@ -413,7 +463,6 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     let mut s = State::load(mob);
     select_target(world, mob, &mut s);
     let prey = target(world, mob, &s).map(|(_, at)| at);
-    tick_shots(world, mob, &mut s, prey);
     if s.shoot_step(
         prey.is_some_and(|at| items::distance(v.position, at) < 25.)
             && s.command != 2
@@ -421,7 +470,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         random(10),
     ) && let Some(at) = prey
     {
-        spit(world, mob, &mut s, at);
+        spit(world, mob, at);
     }
     s.flight_step(v.on_ground);
     m.set_no_gravity(mob, s.flying);
@@ -646,15 +695,6 @@ fn death(world: World<'_>, mob: Entity<'_>) {
     if s.potted {
         drop_pot(world, mob);
     }
-    if let (Ok(m), Ok(es)) = (mobs::require(), entities::require()) {
-        for shot in s.shots {
-            es.with_entity(world, shot.id, |e| {
-                if m.uuid(e) == Some(shot.uuid) {
-                    e.discard();
-                }
-            });
-        }
-    }
 }
 pub fn hurt_allowed(damage: &str) -> bool {
     damage != "minecraft:fall"
@@ -698,6 +738,32 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
 }
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
+    let defaults = fastnbt::to_bytes(&super::MobNbt::from([
+        (
+            "id".into(),
+            fastnbt::Value::String("minecraft:paper".into()),
+        ),
+        (
+            "components".into(),
+            fastnbt::Value::Compound(super::MobNbt::from([(
+                "minecraft:max_stack_size".into(),
+                fastnbt::Value::Int(1),
+            )])),
+        ),
+    ]))
+    .map_err(|_| RegistrationError::InvalidDefinition)?;
+    moddedmc_api::items::require_defaults()
+        .map_err(missing)?
+        .add_item(
+            reg,
+            &moddedmc_api::items::Item {
+                id: POT,
+                display_name: "Potted Flutter",
+                carrier: "minecraft:paper",
+                model: "minecraft:item/flower_pot",
+            },
+            &defaults,
+        )?;
     let m = mobs::require().map_err(missing)?;
     m.add_mob(
         reg,
@@ -789,6 +855,24 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pot_preserves_owner_flowers_and_command() {
+        let state = State {
+            owner: Some([3; 16]),
+            flowers: vec!["minecraft:dandelion".into()],
+            potted: true,
+            command: 2,
+            ..Default::default()
+        };
+        let raw = pot_stack(&state).unwrap();
+        assert_eq!(items::item(&raw).as_deref(), Some(POT));
+        let restored = pot_state(&raw).unwrap();
+        assert_eq!(restored.owner, state.owner);
+        assert_eq!(restored.flowers, state.flowers);
+        assert_eq!(restored.command, 2);
+        assert!(restored.potted);
+        assert!(pot_state(&[]).is_none());
+    }
     #[test]
     fn flowers_are_unique_and_seventh_guarantees_taming() {
         let mut s = State::default();

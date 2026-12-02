@@ -167,6 +167,12 @@ pub const BLOCKS: &[Definition] = &[
         model: "minecraft:block/observer",
     },
     Definition {
+        id: "refinedstorage:constructor",
+        label: "Constructor",
+        role: Role::Constructor,
+        model: "minecraft:block/dropper",
+    },
+    Definition {
         id: "refinedstorage:destructor",
         label: "Destructor",
         role: Role::Destructor,

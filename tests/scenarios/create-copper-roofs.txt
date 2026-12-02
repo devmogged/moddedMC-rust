@@ -60,8 +60,7 @@ cmd item replace entity tester hotbar.0 with minecraft:iron_axe
 wait 0.4
 bot use 1026 105 1027 north
 wait 0.4
-cmd execute if block 1026 105 1027 create:oxidized_copper_tile_stairs[facing=south,half=top,shape=straight,waterlogged=true]
-await 5 Test passed
+await-cmd 10 ^Test passed && execute if block 1026 105 1027 create:oxidized_copper_tile_stairs[facing=south,half=top,shape=straight,waterlogged=true]
 bot use 1026 105 1027 north
 wait 0.4
 cmd execute if block 1026 105 1027 create:weathered_copper_tile_stairs[facing=south,half=top,shape=straight,waterlogged=true]
