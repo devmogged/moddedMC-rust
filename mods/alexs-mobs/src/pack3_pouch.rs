@@ -6,6 +6,7 @@ use moddedmc_api::{
     abi::MENU_ROUTE_PLAYER_FALLBACK,
     content::World,
     entities::{self, EntitiesExtension, Entity},
+    equipment::{self, Slot},
     interaction::{UseMob, UseResult},
     inventory_menu::{self, Access, Action, ManagedChange, ManagedSlots, MenuKind, Validity},
     mobs, stacks, tags,
@@ -20,6 +21,179 @@ const CHEST: &str = "alexsmobs:elephant_chest";
 const CHEST_SLOTS: usize = 54;
 static MENU: OnceLock<MenuKind> = OnceLock::new();
 static LOCK: Mutex<()> = Mutex::new(());
+
+#[derive(Clone, Copy, Default)]
+struct Candidate {
+    damage: f64,
+    head: bool,
+    helmet: f64,
+    chest: f64,
+}
+
+/// Highest positive damage/protection wins, with first-slot ties and
+/// a wearable-head fallback even when the head item has no protection.
+fn select_equipment(candidates: &[Candidate], baby: bool) -> [Option<usize>; 3] {
+    let mut slots = [None; 3];
+    let mut best = [0.; 3];
+    for (i, candidate) in candidates.iter().enumerate() {
+        if candidate.damage > best[0] {
+            best[0] = candidate.damage;
+            slots[0] = Some(i);
+        }
+        if baby {
+            continue;
+        }
+        if candidate.head && slots[1].is_none() {
+            slots[1] = Some(i);
+        }
+        if candidate.helmet > best[1] {
+            best[1] = candidate.helmet;
+            slots[1] = Some(i);
+        }
+        if candidate.chest > best[2] {
+            best[2] = candidate.chest;
+            slots[2] = Some(i);
+        }
+    }
+    slots
+}
+
+fn modifier_amount(value: &Value, attribute: &str, slot: &str) -> f64 {
+    let Value::List(modifiers) = value else {
+        return 0.;
+    };
+    modifiers.iter().filter_map(|entry| {
+        let Value::Compound(m) = entry else { return None };
+        if !matches!(m.get("type"), Some(Value::String(name)) if name.trim_start_matches("minecraft:") == attribute) {
+            return None;
+        }
+        if matches!(m.get("slot"), Some(Value::String(s)) if s != slot && s != "any" && !(s == "armor" && slot != "mainhand") && !(s == "hand" && slot == "mainhand")) {
+            return None;
+        }
+        match m.get("amount") {
+            Some(Value::Double(n)) if n.is_finite() => Some(*n),
+            Some(Value::Float(n)) if n.is_finite() => Some(f64::from(*n)),
+            _ => None,
+        }
+    }).sum()
+}
+
+fn equipment_candidates(slots: &[MobNbt]) -> Vec<Candidate> {
+    let (Ok(stacks), Ok(equipment)) = (stacks::require(), equipment::require()) else {
+        return vec![Candidate::default(); slots.len()];
+    };
+    slots
+        .iter()
+        .map(|stack| {
+            let Ok(bytes) = fastnbt::to_bytes(stack) else {
+                return Candidate::default();
+            };
+            let slot = equipment.stack_slot(&bytes);
+            let attributes = stacks
+                .component(&bytes, "minecraft:attribute_modifiers")
+                .and_then(|bytes| fastnbt::from_bytes::<MobNbt>(&bytes).ok())
+                .and_then(|mut root| root.remove("value"))
+                .unwrap_or(Value::List(vec![]));
+            Candidate {
+                damage: modifier_amount(&attributes, "attack_damage", "mainhand"),
+                head: slot == Some(Slot::Head),
+                helmet: if slot == Some(Slot::Head) {
+                    modifier_amount(&attributes, "armor", "head")
+                } else {
+                    0.
+                },
+                chest: if slot == Some(Slot::Chest) {
+                    modifier_amount(&attributes, "armor", "chest")
+                } else {
+                    0.
+                },
+            }
+        })
+        .collect()
+}
+
+fn selected(mob: Entity<'_>, slots: &[MobNbt]) -> ([Option<usize>; 3], Vec<Candidate>) {
+    let candidates = equipment_candidates(slots);
+    let baby = mobs::require()
+        .ok()
+        .and_then(|m| m.age(mob))
+        .is_none_or(|age| age < 0);
+    (select_equipment(&candidates, baby), candidates)
+}
+
+/// Apply the selected pouch items' attack and armor bonuses without copying
+/// stacks into a second inventory.
+pub(super) fn refresh_equipment(mob: Entity<'_>) {
+    let Ok(modifiers) = mobs::require_attribute_modifiers() else {
+        return;
+    };
+    let _lock = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(slots) = load(mob, false) else {
+        return;
+    };
+    let (selected, candidates) = selected(mob, &slots);
+    let damage = selected[0].map_or(0., |i| candidates[i].damage);
+    let armor = selected[1].map_or(0., |i| candidates[i].helmet)
+        + selected[2].map_or(0., |i| candidates[i].chest);
+    for (attribute, id, amount) in [
+        (
+            "minecraft:attack_damage",
+            "alexsmobs:kangaroo_pouch_weapon",
+            damage,
+        ),
+        ("minecraft:armor", "alexsmobs:kangaroo_pouch_armor", armor),
+    ] {
+        if amount > 0. {
+            modifiers.set(
+                mob,
+                attribute,
+                id,
+                amount,
+                mobs::AttributeOperation::AddValue,
+                false,
+            );
+        } else {
+            modifiers.remove(mob, attribute, id);
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn kangaroo_prefers_strongest_equipment_and_first_ties() {
+    let candidates = [
+        Candidate {
+            head: true,
+            ..Default::default()
+        },
+        Candidate {
+            damage: 3.,
+            helmet: 2.,
+            head: true,
+            ..Default::default()
+        },
+        Candidate {
+            damage: 5.,
+            chest: 4.,
+            ..Default::default()
+        },
+        Candidate {
+            damage: 5.,
+            chest: 4.,
+            helmet: 1.,
+            head: true,
+        },
+    ];
+    assert_eq!(
+        select_equipment(&candidates, false),
+        [Some(2), Some(1), Some(2)]
+    );
+    assert_eq!(select_equipment(&candidates, true), [Some(2), None, None]);
+    assert_eq!(
+        select_equipment(&candidates[..1], false),
+        [None, Some(0), None]
+    );
+}
 
 fn encode(slots: &[MobNbt], size: usize) -> Option<Vec<u8>> {
     if slots.len() != size {
@@ -123,6 +297,9 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     inventory_menu::require_before_slots()?;
     entities::require()?.require_extension(EntitiesExtension::Player)?;
     entities::require()?.require_extension(EntitiesExtension::Carriers)?;
+    equipment::require()?.require_stack_slot()?;
+    stacks::require()?.require_extension(stacks::StacksExtension::Component)?;
+    mobs::require_attribute_modifiers()?;
     Ok(())
 }
 

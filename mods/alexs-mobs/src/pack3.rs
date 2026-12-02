@@ -1223,6 +1223,9 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
     }
     if kind == KANGAROO {
         kangaroo_idle_tick(world, mob);
+        if mob.age().is_some_and(|age| age == 1 || age % 20 == 0) {
+            super::pack3_pouch::refresh_equipment(mob);
+        }
     }
     if kind == EMU {
         super::pack3_emu::tick(world, mob);
