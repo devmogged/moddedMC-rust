@@ -332,6 +332,7 @@ fn moving_duration(sound: &str) -> Option<u32> {
         ("nulljaw", "grumble3") => 35,
         ("atroxiia", "grumble1" | "grumble2") => 40,
         ("atroxiia", "grumble3") => 60,
+        ("atroxiia", "flex") => 80,
         ("cindervane", "hurt") => 52,
         ("raevyx" | "ignivorus", "hurt") => 40,
         ("varasuchus", "hurt") => 34,
@@ -399,6 +400,19 @@ pub(crate) fn moving(world: World<'_>, mob: Entity<'_>, sound: &str, volume: f32
         } else if !effects.play_entity_sound(world, mob.id(), sound, SOUND_NEUTRAL, volume, pitch) {
             play(world, mob, sound, volume, pitch);
         }
+    }
+}
+
+fn atroxiia_flex_voice(roll: f32) -> (f32, f32) {
+    (1.4, 0.95 + roll * 0.05)
+}
+
+pub(crate) fn atroxiia_flex(world: World<'_>, mob: Entity<'_>) {
+    if cfg!(feature = "original-assets") {
+        let (volume, pitch) = atroxiia_flex_voice(random_float());
+        moving(world, mob, "saintsdragons:atroxiia_flex", volume, pitch);
+    } else {
+        play(world, mob, "minecraft:entity.ravager.roar", 1.4, 1.0);
     }
 }
 
@@ -495,6 +509,10 @@ fn ambient_pitch(name: &str, base: f32, variance: f32, roll: f32) -> f32 {
     base + if name == "nulljaw" { roll - 0.5 } else { roll } * variance
 }
 
+fn investigation_vocal(name: &str, juvenile: bool, clip: &str) -> bool {
+    matches!(name, "volitans" | "ignivorus" | "atroxiia") && !juvenile && clip == "investigating"
+}
+
 #[derive(Default)]
 struct AudioState {
     remaining: u64,
@@ -543,7 +561,7 @@ pub fn tick_clip(
     if profile.is_none() && !swarm && name != "mossback" {
         return;
     }
-    let sleeping = matches!(name, "ignivorus" | "varasuchus" | "volitans")
+    let sleeping = matches!(name, "ignivorus" | "varasuchus" | "volitans" | "atroxiia")
         && crate::roost::sleep_clip(mob.id()).is_some();
     let riding = matches!(name, "cindervane" | "volitans" | "nulljaw")
         && MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty());
@@ -558,12 +576,16 @@ pub fn tick_clip(
             || crate::combat_volitans::rescue_blocked(mob)
             || volitans_pauses_vocal(clip));
     let ignivorus_busy = name == "ignivorus" && crate::combat_ignivorus::pauses_vocal(mob);
+    let atroxiia_busy = name == "atroxiia"
+        && (crate::combat_atroxiia::pauses_vocal(mob)
+            || matches!(clip, "sit_down" | "sit_up" | "hurt"));
     let tick_vocal = !pause_vocal
         && !sleeping
         && !riding
         && !cindervane_attack
         && !volitans_busy
         && !ignivorus_busy
+        && !atroxiia_busy
         && clip != "die"
         && !(matches!(name, "cindervane" | "volitans")
             && matches!(clip, "takeoff" | "landing" | "landed"))
@@ -606,8 +628,7 @@ pub fn tick_clip(
         };
         state.on_ground = Some(view.on_ground);
         state.last = now;
-        let investigate =
-            matches!(name, "volitans" | "ignivorus") && !juvenile && clip == "investigating";
+        let investigate = investigation_vocal(name, juvenile, clip);
         let start_investigation = investigate && !state.investigating;
         state.investigating = investigate;
         (voice, transition, swarm_voice, start_investigation)
@@ -696,6 +717,28 @@ fn volitans_pauses_vocal(clip: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn atroxiia_vocal_windows_and_flex_pitch_match_profile() {
+        let p = ambient_profile("atroxiia").unwrap();
+        assert_eq!((p.min, p.max, p.seed), (200, 600, true));
+        assert_eq!(p.voices, [(1.0, 0.95, 0.1); 3]);
+        for (i, duration) in [40, 40, 60].into_iter().enumerate() {
+            assert_eq!(
+                moving_duration(&format!("saintsdragons:atroxiia_grumble{}", i + 1)),
+                Some(duration)
+            );
+        }
+        assert_eq!(moving_duration("saintsdragons:atroxiia_flex"), Some(80));
+        assert_eq!(
+            moving_duration("saintsdragons:atroxiia_investigating"),
+            None
+        );
+        assert_eq!(atroxiia_flex_voice(0.0), (1.4, 0.95));
+        assert_eq!(atroxiia_flex_voice(1.0), (1.4, 1.0));
+        assert!(investigation_vocal("atroxiia", false, "investigating"));
+        assert!(!investigation_vocal("atroxiia", true, "investigating"));
+        assert!(!investigation_vocal("atroxiia", false, "idle"));
+    }
     #[test]
     fn ignivorus_vocals_match_release_profile() {
         let p = ambient_profile("ignivorus").unwrap();
