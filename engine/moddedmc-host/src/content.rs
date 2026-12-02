@@ -888,6 +888,7 @@ struct Pending {
 }
 static PENDING: Mutex<Pending> = Mutex::new(Pending {
     blocks: Vec::new(),
+    protected_breaks: BTreeMap::new(),
     items: Vec::new(),
     ticks: BTreeMap::new(),
     replaced: BTreeMap::new(),
@@ -3016,7 +3017,7 @@ fn owner(id: BlockStateId) -> Option<usize> {
     Some(RUNTIME.get()?.blocks.get(&entry.block.id.as_u16())?.owner)
 }
 
-pub(crate) unsafe extern "C" fn protect_cells(reg: Reg, callback: abi::ProtectedBreakFn) -> i32 {
+pub unsafe extern "C" fn protect_cells(reg: Reg, callback: abi::ProtectedBreakFn) -> i32 {
     if RUNTIME.get().is_some() {
         return code::INVALID_DEFINITION;
     }
@@ -3031,7 +3032,7 @@ pub(crate) unsafe extern "C" fn protect_cells(reg: Reg, callback: abi::Protected
     code::OK
 }
 
-pub(crate) fn protected_cell(state: BlockStateId) -> bool {
+pub fn protected_cell(state: BlockStateId) -> bool {
     owner(state).is_some_and(|owner| {
         RUNTIME
             .get()
@@ -3039,7 +3040,7 @@ pub(crate) fn protected_cell(state: BlockStateId) -> bool {
     })
 }
 
-pub(crate) fn protected_break(world: &World, pos: BlockPos, state: BlockStateId) -> bool {
+pub fn protected_break(world: &World, pos: BlockPos, state: BlockStateId) -> bool {
     let Some(callback) = owner(state).and_then(|owner| RUNTIME.get()?.protected_breaks.get(&owner))
     else {
         return false;

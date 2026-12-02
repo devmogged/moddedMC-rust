@@ -2399,6 +2399,23 @@ pub struct ItemInspectionV1 {
 }
 
 #[repr(C)]
+pub struct ItemInspectionV1Mending {
+    pub base: ItemInspectionV1,
+    /// Pure proposal: emit a repaired native stack and return the durability
+    /// restored for an item with the native Mending enchantment; zero on failure.
+    pub mending_repair: unsafe extern "C" fn(Str, i32, Sink) -> i32,
+}
+
+#[test]
+fn item_inspection_mending_preserves_v1_prefix() {
+    assert_eq!(std::mem::offset_of!(ItemInspectionV1Mending, base), 0);
+    assert_eq!(
+        std::mem::offset_of!(ItemInspectionV1Mending, mending_repair),
+        std::mem::size_of::<ItemInspectionV1>()
+    );
+}
+
+#[repr(C)]
 pub struct ItemStacksV1Portable {
     pub base: ItemStacksV1Damage,
     /// Attach a full saved custom block entity to its matching single block item.

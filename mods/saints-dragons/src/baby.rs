@@ -25,22 +25,23 @@ const NULLJAW_TAME_DENOMINATOR: u64 = 5;
 static FED: Mutex<Option<HashMap<i32, (u64, u64)>>> = Mutex::new(None);
 
 const RAEVYX_FEEDING: &str = "saintsdragons:raevyx_feeding";
+const CINDERVANE_FEEDING: &str = "saintsdragons:cindervane_feeding";
 
 #[derive(Default, serde::Serialize, serde::Deserialize)]
-struct RaevyxFeeding {
+struct SavedFeeding {
     remaining: i32,
 }
 
-impl RaevyxFeeding {
-    fn load(mob: moddedmc_api::entities::Entity<'_>) -> Self {
-        mob.data(RAEVYX_FEEDING)
+impl SavedFeeding {
+    fn load(mob: moddedmc_api::entities::Entity<'_>, key: &str) -> Self {
+        mob.data(key)
             .and_then(|bytes| fastnbt::from_bytes(&bytes).ok())
             .unwrap_or_default()
     }
 
-    fn save(&self, mob: moddedmc_api::entities::Entity<'_>) {
+    fn save(&self, mob: moddedmc_api::entities::Entity<'_>, key: &str) {
         if let Ok(bytes) = fastnbt::to_bytes(self) {
-            mob.set_data(RAEVYX_FEEDING, &bytes);
+            mob.set_data(key, &bytes);
         }
     }
 
@@ -62,25 +63,51 @@ impl RaevyxFeeding {
 }
 
 pub(crate) fn tick_raevyx_feeding(mob: moddedmc_api::entities::Entity<'_>) {
-    let mut feeding = RaevyxFeeding::load(mob);
+    tick_saved_feeding(mob, RAEVYX_FEEDING);
+}
+
+pub(crate) fn tick_cindervane_feeding(mob: moddedmc_api::entities::Entity<'_>) {
+    tick_saved_feeding(mob, CINDERVANE_FEEDING);
+}
+
+fn tick_saved_feeding(mob: moddedmc_api::entities::Entity<'_>, key: &str) {
+    let mut feeding = SavedFeeding::load(mob, key);
     if feeding.tick() {
-        feeding.save(mob);
+        feeding.save(mob, key);
     }
 }
 
 #[test]
 fn raevyx_feeding_counts_entity_ticks_even_after_reload() {
-    let mut feeding = RaevyxFeeding::default();
+    let mut feeding = SavedFeeding::default();
     assert!(feeding.start(61));
     for _ in 0..60 {
         assert!(feeding.tick());
     }
-    let mut restored: RaevyxFeeding =
+    let mut restored: SavedFeeding =
         fastnbt::from_bytes(&fastnbt::to_bytes(&feeding).unwrap()).unwrap();
     assert!(!restored.start(0));
     assert!(restored.tick());
     assert!(restored.start(22));
     assert!(!restored.start(0));
+}
+
+#[test]
+fn cindervane_feeding_survives_reload_and_ticks_only_while_loaded() {
+    let mut feeding = SavedFeeding::default();
+    assert!(feeding.start(taming::CINDERVANE_FEED_COOLDOWN));
+    for _ in 0..10 {
+        assert!(feeding.tick());
+    }
+    let mut restored: SavedFeeding =
+        fastnbt::from_bytes(&fastnbt::to_bytes(&feeding).unwrap()).unwrap();
+    assert_eq!(restored.remaining, 34);
+    assert!(!restored.start(44));
+    for _ in 0..34 {
+        assert!(restored.tick());
+    }
+    assert!(!restored.tick());
+    assert!(restored.start(44));
 }
 
 fn display(species: &str) -> String {
@@ -130,13 +157,18 @@ fn wild_chance(kind: &str, item: &str) -> Option<(f64, u64)> {
 /// A zero duration only checks whether the dragon can feed.
 pub(crate) fn start_eating(mob: moddedmc_api::entities::Entity<'_>, cooldown: u64) -> bool {
     let mut fed = FED.lock().unwrap_or_else(PoisonError::into_inner);
-    if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:raevyx") {
-        let mut feeding = RaevyxFeeding::load(mob);
+    let saved_key = match MOBS.get().and_then(|mobs| mobs.kind(mob)) {
+        Some("saintsdragons:raevyx") => Some(RAEVYX_FEEDING),
+        Some(crate::CINDERVANE) => Some(CINDERVANE_FEEDING),
+        _ => None,
+    };
+    if let Some(key) = saved_key {
+        let mut feeding = SavedFeeding::load(mob, key);
         if !feeding.start(cooldown) {
             return false;
         }
         if cooldown > 0 {
-            feeding.save(mob);
+            feeding.save(mob, key);
             let now = tick_count();
             let all = fed.get_or_insert_default();
             all.retain(|_, (_, until)| *until > now);
