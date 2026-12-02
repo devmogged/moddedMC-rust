@@ -619,8 +619,7 @@ unsafe extern "C" fn commit_external(
         return false;
     }
     // SAFETY: the mod borrows its persistence context for this synchronous call.
-    transaction.committed = unsafe { persist(context) };
-    transaction.committed
+    transaction.persist_external(|| unsafe { persist(context) })
 }
 
 #[cfg(test)]

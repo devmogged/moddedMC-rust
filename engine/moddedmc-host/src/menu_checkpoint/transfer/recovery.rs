@@ -4,7 +4,11 @@ use std::path::Path;
 use pumpkin_core::server::Server;
 
 use super::{Edit, ReplayError, Storage, Target};
-use super::{block::BlockStorage, entity::EntityStorage, player::PlayerStorage};
+use super::{
+    block::{BlockStorage, CellStorage},
+    entity::EntityStorage,
+    player::PlayerStorage,
+};
 
 struct StartupStorage<'a> {
     server: &'a Server,
@@ -16,6 +20,11 @@ impl Storage for StartupStorage<'_> {
         match target {
             Target::Player(_) => PlayerStorage(&self.server.player_data_storage).read(target),
             Target::Block { .. } => BlockStorage {
+                server: self.server,
+                root: self.root,
+            }
+            .read(target),
+            Target::Cell { .. } => CellStorage {
                 server: self.server,
                 root: self.root,
             }
@@ -33,6 +42,11 @@ impl Storage for StartupStorage<'_> {
         match &edit.target {
             Target::Player(_) => PlayerStorage(&self.server.player_data_storage).apply(edit),
             Target::Block { .. } => BlockStorage {
+                server: self.server,
+                root: self.root,
+            }
+            .apply(edit),
+            Target::Cell { .. } => CellStorage {
                 server: self.server,
                 root: self.root,
             }
