@@ -861,7 +861,7 @@ pub fn tick_clip(
         && !ignivorus_busy
         && !atroxiia_busy
         && !raevyx_locked
-        && !(name == "raevyx" && matches!(clip, "sit_down" | "sit_up"))
+        && !(name == "raevyx" && crate::combat::sitting_transition(mob))
         && !vara_locked
         && !(name == "varasuchus"
             && matches!(clip, "sit_down" | "sit_up" | "sit_down2" | "sit_up2"))

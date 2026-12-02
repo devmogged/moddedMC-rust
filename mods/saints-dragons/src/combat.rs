@@ -158,6 +158,17 @@ struct SitTransition {
 
 impl SitTransition {
     fn tick(&mut self, now: u64, ordered: bool, mounted: bool, sleeping: bool) {
+        self.tick_with_durations(now, ordered, mounted, sleeping, [33, 17]);
+    }
+
+    fn tick_with_durations(
+        &mut self,
+        now: u64,
+        ordered: bool,
+        mounted: bool,
+        sleeping: bool,
+        [sit_down, sit_up]: [u64; 2],
+    ) {
         if mounted || sleeping {
             self.ordered = ordered && !mounted;
             self.transition = None;
@@ -166,9 +177,9 @@ impl SitTransition {
         if self.ordered != ordered {
             self.ordered = ordered;
             self.transition = Some(if ordered {
-                ("sit_down", now + 33)
+                ("sit_down", now + sit_down)
             } else {
-                ("sit_up", now + 17)
+                ("sit_up", now + sit_up)
             });
         }
         if self.transition.is_some_and(|(_, end)| now >= end) {
@@ -965,6 +976,22 @@ pub(crate) fn sit_clip(mob: Entity<'_>) -> Option<&'static str> {
     with_combat(mob, |c| c.sitting.clip())
 }
 
+pub(crate) fn raevyx_sit_tick(mob: Entity<'_>) -> Option<&'static str> {
+    let ordered = crate::taming::order_name(mob) == "stay";
+    let mounted = MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty());
+    let sleeping = crate::roost::sleep_clip(mob.id()).is_some();
+    with_combat(mob, |c| {
+        c.sitting.tick_with_durations(
+            moddedmc_api::tick_count(),
+            ordered,
+            mounted,
+            sleeping,
+            [29, 20],
+        );
+        c.sitting.clip()
+    })
+}
+
 pub(crate) fn sitting_transition(mob: Entity<'_>) -> bool {
     with_combat(mob, |c| c.sitting.transition.is_some())
 }
@@ -1178,6 +1205,22 @@ mod tests {
         sit.tick(62, true, false, false);
         sit.tick(63, false, true, false);
         assert_eq!(sit.clip(), None);
+    }
+
+    #[test]
+    fn raevyx_sits_for_29_ticks_and_stands_for_20() {
+        let mut sit = SitTransition::default();
+        for (now, ordered, expected) in [
+            (10, true, Some("sit_down")),
+            (38, true, Some("sit_down")),
+            (39, true, Some("sit")),
+            (40, false, Some("sit_up")),
+            (59, false, Some("sit_up")),
+            (60, false, None),
+        ] {
+            sit.tick_with_durations(now, ordered, false, false, [29, 20]);
+            assert_eq!(sit.clip(), expected);
+        }
     }
 
     #[test]
