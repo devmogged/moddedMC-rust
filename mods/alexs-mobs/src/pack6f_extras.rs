@@ -8,8 +8,8 @@ use moddedmc_api::{
 pub const GLOVE: &str = "alexsmobs:falconry_glove";
 pub const WORM: &str = "alexsmobs:mysterious_worm";
 pub const ENDOLOCATOR: &str = "alexsmobs:endolocator";
-const CARVER: &str = "alexsmobs:dimensional_carver";
-const SHATTERED: &str = "alexsmobs:shattered_dimensional_carver";
+pub(super) const CARVER: &str = "alexsmobs:dimensional_carver";
+pub(super) const SHATTERED: &str = "alexsmobs:shattered_dimensional_carver";
 const SHIELD: &str = "alexsmobs:shield_of_the_deep";
 
 fn shield_defaults() -> Result<Vec<u8>, RegistrationError> {
