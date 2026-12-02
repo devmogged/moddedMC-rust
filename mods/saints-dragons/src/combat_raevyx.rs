@@ -993,6 +993,106 @@ fn rend_bounds(
     )
 }
 
+fn dash_bounds(min: [f64; 3], max: [f64; 3], look: [f64; 3]) -> ([f64; 3], [f64; 3], [f64; 3]) {
+    let center =
+        std::array::from_fn(|i| (min[i] + max[i]) * 0.5 + look[i] * (max[0] - min[0]) * 0.75);
+    (
+        std::array::from_fn(|i| (min[i] - 1.5).min(center[i] - 2.0)),
+        std::array::from_fn(|i| (max[i] + 1.5).max(center[i] + 2.0)),
+        center,
+    )
+}
+
+fn dash_hit_ready(last_hit: Option<i32>, age: i32) -> bool {
+    last_hit.is_none_or(|last| age - last >= 5)
+}
+
+fn tick_dash_hits(world: World<'_>, mob: Entity<'_>, state: &mut State, view: EntityView) {
+    let (Some(entities), Some(body)) = (ENTITIES.get(), mob.body()) else {
+        return;
+    };
+    let (min, max, center) = dash_bounds(body.min, body.max, aim(view));
+    let hits = if state.rider.is_some() {
+        entities.entities_in(world, min, max, mob.id())
+    } else {
+        MOB_AI
+            .get()
+            .and_then(|ai| ai.target(mob))
+            .into_iter()
+            .collect()
+    };
+    // Old saved dashes only recorded IDs, without their hit ticks.
+    if state.hit_ids.len() != state.hit_ticks.len() {
+        state.hit_ids.clear();
+        state.hit_ticks.clear();
+    }
+    for hit in hits {
+        let previous = state.hit_ids.iter().position(|&old| old == hit);
+        if !dash_hit_ready(previous.map(|i| state.hit_ticks[i]), state.age) {
+            continue;
+        }
+        if entities.with_entity(world, hit, |target| {
+            if !enemy(world, mob, target) {
+                return false;
+            }
+            let Some(body) = target.body() else {
+                return false;
+            };
+            if !(0..3).all(|i| body.min[i] < max[i] && body.max[i] > min[i]) {
+                return false;
+            }
+            target.hurt_by(
+                mob.id(),
+                "minecraft:mob_attack",
+                crate::dragon_config::damage("raevyx", "dash", 10.0),
+            );
+            if let Some(view) = target.view() {
+                let outward = flight::offset(view.position, center);
+                if outward[0].hypot(outward[2]) > 0.0 {
+                    target.change(&EntityChange {
+                        mask: SET_MOTION,
+                        motion: knockback_motion(
+                            view.motion,
+                            outward,
+                            1.5,
+                            target
+                                .attribute_value("minecraft:knockback_resistance")
+                                .unwrap_or(0.0),
+                            view.on_ground,
+                        ),
+                        ..Default::default()
+                    });
+                }
+            }
+            true
+        }) == Some(true)
+        {
+            if let Some(index) = previous {
+                state.hit_ticks[index] = state.age;
+            } else {
+                state.hit_ids.push(hit);
+                state.hit_ticks.push(state.age);
+            }
+        }
+    }
+}
+
+#[test]
+fn dash_damage_box_and_repeat_interval_match_release() {
+    let (min, max, center) = dash_bounds([-2.0, 0.0, -2.0], [2.0, 2.0, 2.0], [0.0, 0.0, 1.0]);
+    for (actual, expected) in min
+        .into_iter()
+        .chain(max)
+        .chain(center)
+        .zip([-3.5, -1.5, -3.5, 3.5, 3.5, 5.0, 0.0, 1.0, 3.0])
+    {
+        assert!((actual - expected).abs() < 1e-9);
+    }
+    assert!(dash_hit_ready(None, 1));
+    assert!(!dash_hit_ready(Some(1), 5));
+    assert!(dash_hit_ready(Some(1), 6));
+}
+
 fn can_fight(mob: Entity<'_>) -> bool {
     !crate::eggs::is_juvenile(mob)
         && !crate::stun::raevyx_stunned(mob)
@@ -1247,6 +1347,10 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             };
             let mut state = State::load(mob);
             let now = moddedmc_api::tick_count();
+            if air::rider_dodging(mob) {
+                ai.stop(mob);
+                return false;
+            }
             let wet = crate::swim_route::wet(world, view.position);
             let occupied = MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty())
                 || mob.vehicle().is_some();
@@ -1800,11 +1904,7 @@ fn tick_attack(
             state.roar_next = age + 7 + random(6) as i32;
         }
         Attack::Dash => {
-            let speed = if state.rider.is_some() {
-                rider_dash_speed(age)
-            } else {
-                30.0 / 27.0
-            };
+            let speed = dash_speed(age, if state.rider.is_some() { 32.0 } else { 30.0 });
             if age % 4 == 0 {
                 crate::vfx::burst(
                     world,
@@ -1820,12 +1920,7 @@ fn tick_attack(
                 dir,
                 Some([dir[0] * speed, view.motion[1], dir[2] * speed]),
             );
-            for (hit, _, _) in nearby(world, mob, view.position, 2.5) {
-                if !state.hit_ids.contains(&hit) {
-                    state.hit_ids.push(hit);
-                    melee(world, mob, hit, 10.0, [dir[0], 0.2, dir[2]]);
-                }
-            }
+            tick_dash_hits(world, mob, state, view);
         }
         _ => {}
     }
@@ -2598,8 +2693,8 @@ fn ground_rend_rejects_rider_actions_until_it_ends() {
     assert!(supports_rider_action(&state));
 }
 
-fn rider_dash_speed(age: i32) -> f64 {
-    32.0 * 0.9_f64.powi(age - 1) / (0..27).map(|i| 0.9_f64.powi(i)).sum::<f64>()
+fn dash_speed(age: i32, distance: f64) -> f64 {
+    distance * 0.9_f64.powi(age - 1) / (0..27).map(|i| 0.9_f64.powi(i)).sum::<f64>()
 }
 
 fn rider_start(
@@ -3418,14 +3513,16 @@ pub fn reactive_air_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> boo
     else {
         return false;
     };
-    let state = State::load(mob);
+    let mut state = State::load(mob);
     if amount <= 0.0
-        || view.on_ground
         || !mobs.passengers(mob).is_empty()
         || mob.vehicle().is_some()
         || mob.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
-        || matches!(state.active, Some(Attack::Rend | Attack::Dash))
-        || state.storm_age.is_some()
+        || (if view.on_ground {
+            state.active == Some(Attack::Beam)
+        } else {
+            matches!(state.active, Some(Attack::Rend | Attack::Dash)) || state.beam_retreat > 0
+        })
         || state.ai_dodge_cooldown > 0
         || (!taming::is_tamed(mob)
             && mob
@@ -3456,10 +3553,27 @@ pub fn reactive_air_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> boo
     if attacker.is_some_and(|id| {
         entities.with_entity(world, id, |e| matches!(mobs.game_mode(e), Some(1 | 3))) == Some(true)
     }) || random(100) >= 35
-        || !air::start_dodge(world, mob, view)
     {
         return false;
     }
+    let dodged = if view.on_ground {
+        let distance_squared = attacker
+            .and_then(|id| entities.with_entity(world, id, |e| e.view()).flatten())
+            .map(|v| flight::length_squared(flight::offset(v.position, view.position)));
+        air::start_ground_dodge(world, mob, view, distance_squared)
+    } else {
+        air::start_dodge(world, mob, view)
+    };
+    if !dodged {
+        return false;
+    }
+    if view.on_ground && state.active == Some(Attack::Dash) {
+        state.active = None;
+        state.hit_ids.clear();
+        state.hit_ticks.clear();
+    }
+    state.ai_dodge_cooldown = 60;
+    state.save(mob);
     ai.stop(mob);
     if let Some(id) = attacker
         && entities.with_entity(world, id, |e| enemy(world, mob, e)) == Some(true)
@@ -3475,9 +3589,16 @@ mod tests {
 
     #[test]
     fn rider_dash_integrates_released_distance() {
-        let distance: f64 = (1..=27).map(rider_dash_speed).sum();
+        let distance: f64 = (1..=27).map(|age| dash_speed(age, 32.0)).sum();
         assert!((distance - 32.0).abs() < 1e-9);
-        assert!(rider_dash_speed(1) > rider_dash_speed(27));
+        assert!(dash_speed(1, 32.0) > dash_speed(27, 32.0));
+    }
+
+    #[test]
+    fn ai_dash_integrates_released_distance_with_drag() {
+        let distance: f64 = (1..=27).map(|age| dash_speed(age, 30.0)).sum();
+        assert!((distance - 30.0).abs() < 1e-9);
+        assert!((dash_speed(2, 30.0) / dash_speed(1, 30.0) - 0.9).abs() < 1e-9);
     }
 
     #[test]

@@ -1,9 +1,15 @@
 //! Alex's Mobs 1.22.9: savanna and desert species.
 mod alligator_snapping_turtle;
+mod anteater;
 mod bald_eagle;
+mod bison;
+mod bunfungus;
 mod cachalot_echo;
 mod cachalot_whale;
+mod comb_jelly;
 pub mod config;
+mod cosmaw;
+mod cosmic_cod;
 mod crocodile;
 mod crow;
 mod desert;
@@ -13,6 +19,7 @@ mod enderiophage;
 mod enderiophage_rocket;
 mod equipment;
 mod feeder;
+mod flutter;
 mod food;
 mod frilled_shark;
 mod froststalker;
@@ -22,6 +29,8 @@ mod guster;
 mod hemolymph;
 mod insects;
 mod jerboa;
+mod laviathan;
+mod maned_wolf;
 mod mantis_shrimp;
 mod mimic_octopus;
 mod mungus;
@@ -60,6 +69,7 @@ mod straddlite;
 mod stradpole;
 mod tasmanian_devil;
 mod tiger;
+mod toucan;
 mod tusklin;
 mod void_worm;
 mod warped_mosco;
@@ -196,6 +206,10 @@ fn hurt(
     absorbed: f32,
     final_damage: f32,
 ) {
+    if mobs::require().ok().and_then(|m| m.kind(mob)) == Some(cosmic_cod::KIND) {
+        cosmic_cod::hurt(mob);
+        return;
+    }
     if mobs::require().ok().and_then(|m| m.kind(mob)) == Some(shoebill::KIND) {
         shoebill::hurt(world, mob, damage, amount, absorbed, final_damage);
         return;
@@ -358,6 +372,24 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if anteater::owns(key) {
+        return anteater::goal(phase, key, world, mob);
+    }
+    if bunfungus::owns(key) {
+        return bunfungus::goal(phase, key, world, mob);
+    }
+    if matches!(key, cosmic_cod::IDLE | cosmic_cod::FOLLOW) {
+        return cosmic_cod::goal(phase, key, world, mob);
+    }
+    if maned_wolf::owns(key) {
+        return maned_wolf::goal(phase, key, world, mob);
+    }
+    if cosmaw::owns(key) {
+        return cosmaw::goal(phase, key, world, mob);
+    }
+    if flutter::owns(key) {
+        return flutter::goal(phase, key, world, mob);
+    }
     if enderiophage::owns(key) {
         return enderiophage::goal(phase, key, world, mob);
     }
@@ -377,14 +409,23 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if seagull::owns(key) {
         return seagull::goal(phase, key, world, mob);
     }
+    if toucan::owns(key) {
+        return toucan::goal(phase, key, world, mob);
+    }
     if frilled_shark::owns(key) {
         return frilled_shark::goal(phase, key, world, mob);
     }
     if tasmanian_devil::owns(key) {
         return tasmanian_devil::goal(phase, key, world, mob);
     }
+    if bison::owns(key) {
+        return bison::goal(phase, key, world, mob);
+    }
     if tusklin::owns(key) {
         return tusklin::goal(phase, key, world, mob);
+    }
+    if laviathan::owns(key) {
+        return laviathan::goal(phase, key, world, mob);
     }
     if dropbear::owns(key) {
         return dropbear::goal(phase, key, world, mob);
@@ -627,20 +668,44 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
+    if check.kind == bunfungus::KIND {
+        return bunfungus::spawn_rule(world, check);
+    }
     if check.kind == frilled_shark::KIND {
         return frilled_shark::spawn_rule(world, check);
+    }
+    if check.kind == comb_jelly::KIND {
+        return comb_jelly::spawn_rule(world, check);
     }
     if !config::spawn_allowed(check.kind) {
         return false;
     }
+    if check.kind == anteater::KIND {
+        return anteater::spawn_rule(world, check);
+    }
     if check.kind == bald_eagle::KIND {
         return bald_eagle::spawn_rule(world, check);
+    }
+    if check.kind == bison::KIND {
+        return bison::spawn_rule(world, check);
     }
     if check.kind == tusklin::KIND {
         return tusklin::spawn_rule(world, check);
     }
+    if check.kind == laviathan::KIND {
+        return laviathan::spawn_rule(world, check);
+    }
     if check.kind == seagull::KIND {
         return seagull::spawn_rule(world, check);
+    }
+    if check.kind == toucan::KIND {
+        return toucan::spawn_rule(world, check);
+    }
+    if check.kind == cosmaw::KIND {
+        return cosmaw::spawn_rule(world, check);
+    }
+    if check.kind == flutter::KIND {
+        return flutter::spawn_rule(world, check);
     }
     if check.kind == dropbear::KIND {
         return dropbear::spawn_rule(world, check);
@@ -718,14 +783,20 @@ struct AlexsMobs;
 fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
     let kind = mobs::require().ok().and_then(|m| m.kind(mob));
     match kind {
+        Some(anteater::KIND) => anteater::hurt_allowed(world),
         Some(cachalot_whale::KIND) => cachalot_whale::hurt_allowed(damage),
         Some(enderiophage::KIND) => enderiophage::hurt_allowed(world, mob, damage, amount),
         Some(dropbear::KIND) => dropbear::hurt_allowed(damage),
         Some(bald_eagle::KIND) => bald_eagle::hurt_allowed(damage),
         Some(seagull::KIND) => seagull::hurt(world, mob, damage, amount),
+        Some(toucan::KIND) => damage != "minecraft:fall",
+        Some(cosmaw::KIND) => cosmaw::hurt_allowed(damage),
+        Some(cosmic_cod::KIND) => cosmic_cod::hurt_allowed(damage),
+        Some(flutter::KIND) => flutter::hurt_allowed(damage),
         Some(void_worm::KIND) => void_worm::hurt_allowed(damage),
         Some(stradpole::KIND) => stradpole::hurt_allowed(damage),
         Some(straddler::KIND) => straddler::hurt_allowed(world, mob, damage),
+        Some(laviathan::KIND) => laviathan::hurt_allowed(damage),
         Some(warped_mosco::KIND) => warped_mosco::hurt_allowed(damage),
         Some(guster::KIND) => guster::hurt_allowed(world, mob, damage, amount),
         Some(mantis_shrimp::KIND) => mantis_shrimp::hurt_allowed(world, mob, damage, amount),
@@ -735,6 +806,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
         Some(snow_leopard::KIND) => !snow_leopard::immune(damage),
         Some(froststalker::KIND) => froststalker::hurt_allowed(mob, damage, amount),
         Some(tiger::KIND) => damage != "minecraft:fall",
+        Some(bunfungus::KIND) => damage != "minecraft:fall",
         Some("alexsmobs:gorilla") => {
             pack3::gorilla_hurt(world, mob, amount);
             true
@@ -813,7 +885,9 @@ impl Mod for AlexsMobs {
         spectre::require()?;
         snow_leopard::require()?;
         tiger::require()?;
+        bison::require()?;
         tusklin::require()?;
+        laviathan::require()?;
         froststalker::require()?;
         shoebill::require()?;
         alligator_snapping_turtle::require()?;
@@ -833,8 +907,16 @@ impl Mod for AlexsMobs {
         dropbear::require()?;
         enderiophage::require()?;
         bald_eagle::require()?;
+        bunfungus::require()?;
         seagull::require()?;
+        toucan::require()?;
+        anteater::require()?;
+        cosmaw::require()?;
+        cosmic_cod::require()?;
+        flutter::require()?;
+        maned_wolf::require()?;
         frilled_shark::require()?;
+        comb_jelly::require()?;
         void_worm::require()?;
         pack6f_blocks::require()?;
         Ok(())
@@ -907,7 +989,9 @@ impl Mod for AlexsMobs {
         spectre::register(reg)?;
         snow_leopard::register(reg)?;
         tiger::register(reg)?;
+        bison::register(reg)?;
         tusklin::register(reg)?;
+        laviathan::register(reg)?;
         froststalker::register(reg)?;
         shoebill::register(reg)?;
         alligator_snapping_turtle::register(reg)?;
@@ -927,8 +1011,16 @@ impl Mod for AlexsMobs {
         dropbear::register(reg)?;
         enderiophage::register(reg)?;
         bald_eagle::register(reg)?;
+        bunfungus::register(reg)?;
         seagull::register(reg)?;
+        toucan::register(reg)?;
+        anteater::register(reg)?;
+        cosmaw::register(reg)?;
+        cosmic_cod::register(reg)?;
+        flutter::register(reg)?;
+        maned_wolf::register(reg)?;
         frilled_shark::register(reg)?;
+        comb_jelly::register(reg)?;
         void_worm::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
@@ -969,6 +1061,7 @@ impl Mod for AlexsMobs {
             "alexsmobs:cockroach",
             pack6a::SUNBIRD,
             pack3_emu::KIND,
+            cosmic_cod::KIND,
         ] {
             entities::require()
                 .map_err(missing)?
@@ -1089,6 +1182,11 @@ mod tests {
         let keys = [
             PANIC,
             RUNNING,
+            bunfungus::TARGET,
+            bunfungus::MELEE,
+            bunfungus::BEG,
+            bunfungus::WANDER,
+            bunfungus::LEAP,
             desert::COMBAT,
             desert::FEATHERS,
             desert::CURL,
@@ -1149,8 +1247,15 @@ mod tests {
             dropbear::TARGET,
             enderiophage::TARGET,
             enderiophage::MOVE,
+            bison::TARGET,
+            bison::MELEE,
+            bison::SPAR,
             tusklin::TARGET,
             tusklin::MELEE,
+            laviathan::PANIC,
+            laviathan::TEMPT,
+            laviathan::FIND_LIQUID,
+            laviathan::SWIM,
             froststalker::TARGET,
             froststalker::MELEE,
             froststalker::FOLLOW,
@@ -1168,6 +1273,30 @@ mod tests {
             seagull::WANDER,
             seagull::ITEMS,
             seagull::STEAL,
+            toucan::ITEMS,
+            toucan::PLANT,
+            toucan::TEMPT,
+            toucan::WANDER,
+            anteater::TARGET,
+            anteater::MELEE,
+            anteater::ITEMS,
+            cosmaw::ATTACK,
+            cosmaw::SIT,
+            cosmaw::FOLLOW,
+            cosmaw::RESCUE,
+            cosmaw::TEMPT,
+            cosmaw::WANDER,
+            cosmaw::ITEMS,
+            cosmic_cod::IDLE,
+            cosmic_cod::FOLLOW,
+            flutter::ATTACK,
+            flutter::SIT,
+            flutter::TEMPT,
+            flutter::FOLLOW,
+            flutter::WANDER,
+            maned_wolf::TEMPT,
+            maned_wolf::ITEMS,
+            maned_wolf::WANDER,
             frilled_shark::WATER,
             frilled_shark::MELEE,
             frilled_shark::BOTTOM,

@@ -531,9 +531,13 @@ pub(crate) fn motion(
     let takeoff =
         (now < session.takeoff_until && (!requires_up || input.up)).then_some((boost, minimum));
     let key_pitch = input.key_pitch;
+    let flying = !input.grounded;
     session.diving = rider_diving(&input);
-    let velocity =
+    let mut velocity =
         velocity_with_pitch_mode(p, &mut session.throttle, current, input, takeoff, key_pitch);
+    if kind == "saintsdragons:raevyx" {
+        velocity = raevyx_flight_physics(velocity, flying, now < session.landing_blend_until);
+    }
     if kind == crate::CINDERVANE {
         session.water_flight = WaterFlight {
             previous: velocity,
@@ -542,6 +546,26 @@ pub(crate) fn motion(
         };
     }
     Some(velocity)
+}
+
+fn raevyx_flight_physics(mut velocity: [f64; 3], flying: bool, landing: bool) -> [f64; 3] {
+    if flying && !landing && velocity[1] < 0.0 {
+        velocity[1] *= 0.6;
+    }
+    velocity
+}
+
+#[test]
+fn raevyx_rider_descent_is_damped_only_outside_landing() {
+    let falling = [2.0, -3.0, 4.0];
+    let damped = raevyx_flight_physics(falling, true, false);
+    assert!((damped[1] + 1.8).abs() < 1e-9);
+    assert!((damped[0] - 2.0).abs() < 1e-9);
+    assert!((damped[2] - 4.0).abs() < 1e-9);
+    assert_eq!(raevyx_flight_physics(falling, true, true), falling);
+    assert_eq!(raevyx_flight_physics(falling, false, false), falling);
+    let rising = [2.0, 3.0, 4.0];
+    assert_eq!(raevyx_flight_physics(rising, true, false), rising);
 }
 
 fn ignivorus_swim(current: [f64; 3], input: &Input, breaching: bool) -> [f64; 3] {
