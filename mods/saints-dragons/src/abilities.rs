@@ -331,7 +331,13 @@ impl Abilities {
         self.fire_cooldown = self.fire_cooldown.max(tick_count() + 100);
     }
 
-    pub fn choose(&mut self, now: u64, target: i32, snapshot: CombatSnapshot) -> bool {
+    pub fn choose(
+        &mut self,
+        now: u64,
+        target: i32,
+        snapshot: CombatSnapshot,
+        grounded: bool,
+    ) -> bool {
         if !snapshot.facing || now < self.cadence {
             return false;
         }
@@ -344,7 +350,10 @@ impl Abilities {
         .into_iter()
         .filter_map(|kind| ATTACKS.iter().position(|&a| a == kind).map(|i| (i, kind)))
         .filter_map(|(i, kind)| {
-            if now < self.cooldown[i] || !configured_enabled(kind) {
+            if now < self.cooldown[i]
+                || !configured_enabled(kind)
+                || (kind == Attack::SlashGrab && !grounded)
+            {
                 return None;
             }
             let penalty = if self.last == Some(kind) {
@@ -592,7 +601,6 @@ impl Abilities {
             return;
         }
         if let Some(owner) = self.rider_fire {
-            let Some(view) = mob.view() else { return };
             if rider != Some(owner) || now >= self.fire_until {
                 self.stop_fire(now);
             } else {
@@ -724,14 +732,7 @@ impl Abilities {
 /// Fire Body cooking runs in the serial content tick, outside parallel mob AI islands.
 pub fn cook(world: World<'_>, mob: Entity<'_>, rider: i32) {
     let Some(view) = mob.view() else { return };
-    // shortcut: match the port's ridden ground mode (on ground and not ascending),
-    // until the controller tracks all of Java's flight transitions and support probe.
-    if !view.on_ground
-        || view.motion[1] > 0.0
-        || world
-            .fluid_id(crate::flight::cell(view.position))
-            .is_some_and(|fluid| fluid.ends_with("water") || fluid.ends_with("lava"))
-    {
+    if !grounded_for_action(world, mob, crate::combat::cindervane_combat_air(mob)) {
         return;
     }
     if terrain::cook(world, view.position)
@@ -741,6 +742,54 @@ pub fn cook(world: World<'_>, mob: Entity<'_>, rider: i32) {
             crate::advancements::award(player, "cook_with_fire_dragon", "cook_with_fire_dragon");
         });
     }
+}
+
+/// DragonMovementCapable.isGroundedForAction: ground locomotion and a shallow
+/// support probe permit grounded actions even just above a collision shape.
+pub(crate) fn grounded_for_action(world: World<'_>, mob: Entity<'_>, combat_air: bool) -> bool {
+    let Some(view) = mob.view() else { return false };
+    if combat_air
+        || crate::flight::active(mob.id())
+        || crate::rider_flight::airborne(mob.id(), tick_count())
+        || !fire_body_can_continue(world, mob)
+        || mob.water_contact().is_some_and(|(_, _, lava)| lava)
+        || world
+            .fluid_id(crate::flight::cell(view.position))
+            .is_some_and(|f| f.ends_with("lava"))
+    {
+        return false;
+    }
+    if view.on_ground {
+        return true;
+    }
+    let Some(body) = mob.body() else { return false };
+    let (min, max) = support_probe(body.min, body.max);
+    let from = crate::flight::cell(min);
+    let to = crate::flight::cell(max);
+    (from.x..=to.x).any(|x| {
+        (from.y..=to.y).any(|y| {
+            (from.z..=to.z).any(|z| {
+                world
+                    .collision_shape(moddedmc_api::Pos { x, y, z })
+                    .is_some_and(|shapes| {
+                        let block = [f64::from(x), f64::from(y), f64::from(z)];
+                        shapes.into_iter().any(|shape| {
+                            let lo = add(block, shape.min);
+                            let hi = add(block, shape.max);
+                            (0..3).all(|axis| lo[axis] < max[axis] && hi[axis] > min[axis])
+                        })
+                    })
+            })
+        })
+    })
+}
+
+fn support_probe(min: [f64; 3], max: [f64; 3]) -> ([f64; 3], [f64; 3]) {
+    let inset = ((max[0] - min[0]) * 0.08).clamp(0.05, 0.5);
+    (
+        add(min, [inset, -0.35, inset]),
+        [max[0] - inset, min[1] + 0.05, max[2] - inset],
+    )
 }
 
 pub(crate) fn fire_body_can_continue(world: World<'_>, mob: Entity<'_>) -> bool {
@@ -1656,14 +1705,29 @@ mod tests {
             (12.0, Attack::MagmaVolley),
         ] {
             let mut state = Abilities::default();
-            assert!(state.choose(0, 1, snapshot(gap)));
+            assert!(state.choose(0, 1, snapshot(gap), true));
             assert_eq!(state.last, Some(expected));
-            assert!(!state.choose(0, 1, snapshot(gap)));
+            assert!(!state.choose(0, 1, snapshot(gap), true));
         }
         let mut state = Abilities::default();
-        assert!(state.choose(0, 1, snapshot(1.0)));
-        assert!(state.choose(28, 1, snapshot(1.0)));
+        assert!(state.choose(0, 1, snapshot(1.0), true));
+        assert!(state.choose(28, 1, snapshot(1.0), true));
         assert_eq!(state.last, Some(Attack::Bite));
+        let mut airborne = Abilities::default();
+        airborne.choose(0, 1, snapshot(5.0), false);
+        assert_ne!(airborne.last, Some(Attack::SlashGrab));
+    }
+
+    #[test]
+    fn grounded_action_support_probe_is_inset_and_shallow() {
+        let (min, max) = support_probe([0.0, 10.0, 0.0], [2.5, 12.75, 2.5]);
+        for (actual, expected) in min
+            .into_iter()
+            .chain(max)
+            .zip([0.2, 9.65, 0.2, 2.3, 10.05, 2.3])
+        {
+            assert!((actual - expected).abs() < 1e-9);
+        }
     }
 
     #[test]
