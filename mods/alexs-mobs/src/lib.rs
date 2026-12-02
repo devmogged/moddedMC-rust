@@ -12,6 +12,7 @@ mod enderiophage;
 mod equipment;
 mod feeder;
 mod food;
+mod frilled_shark;
 mod grizzly;
 mod gust;
 mod guster;
@@ -351,6 +352,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if bald_eagle::owns(key) {
         return bald_eagle::goal(phase, key, world, mob);
     }
+    if frilled_shark::owns(key) {
+        return frilled_shark::goal(phase, key, world, mob);
+    }
     if tasmanian_devil::owns(key) {
         return tasmanian_devil::goal(phase, key, world, mob);
     }
@@ -592,6 +596,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
+    if check.kind == frilled_shark::KIND {
+        return frilled_shark::spawn_rule(world, check);
+    }
     if !config::spawn_allowed(check.kind) {
         return false;
     }
@@ -781,6 +788,7 @@ impl Mod for AlexsMobs {
         dropbear::require()?;
         enderiophage::require()?;
         bald_eagle::require()?;
+        frilled_shark::require()?;
         Ok(())
     }
 
@@ -869,6 +877,7 @@ impl Mod for AlexsMobs {
         dropbear::register(reg)?;
         enderiophage::register(reg)?;
         bald_eagle::register(reg)?;
+        frilled_shark::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
         pack6_food::register(reg)?;
@@ -1094,6 +1103,10 @@ mod tests {
             bald_eagle::TACKLE,
             bald_eagle::TEMPT,
             bald_eagle::WANDER,
+            frilled_shark::WATER,
+            frilled_shark::MELEE,
+            frilled_shark::BOTTOM,
+            frilled_shark::SWIM,
             mantis_shrimp::SIT,
             mantis_shrimp::FOLLOW,
             mantis_shrimp::MELEE,
