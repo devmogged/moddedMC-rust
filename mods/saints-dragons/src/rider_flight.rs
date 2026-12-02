@@ -290,11 +290,18 @@ pub(crate) fn motion(
     input: Input,
 ) -> Option<[f64; 3]> {
     let mut p = settings(kind)?;
-    if kind == "saintsdragons:ignivorus"
-        && let Some(speed) = input.flight_speed
-    {
-        p.base = speed * 3.95;
-        p.sprint = speed * 4.75;
+    if let Some(speed) = input.flight_speed {
+        match kind {
+            "saintsdragons:ignivorus" => {
+                p.base = speed * 3.95;
+                p.sprint = speed * 4.75;
+            }
+            "saintsdragons:raevyx" => {
+                p.base = speed * 4.0;
+                p.sprint = speed * 6.0;
+            }
+            _ => {}
+        }
     }
     let mut lock = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
     let sessions = lock.get_or_insert_with(HashMap::new);
@@ -512,6 +519,29 @@ pub(crate) fn biased_pitch(mouse: f64, forward: f64, up: bool, down: bool) -> f6
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn raevyx_uses_live_flight_speed() {
+        let input = Input {
+            strafe: 0.0,
+            forward: 1.0,
+            yaw: 0.0,
+            pitch: 0.0,
+            sprint: true,
+            up: false,
+            down: false,
+            grounded: false,
+            near_terrain: false,
+            terrain_altitude: f64::INFINITY,
+            raw_forward: 1.0,
+            raw_strafe: 0.0,
+            key_pitch: false,
+            flight_speed: Some(0.75),
+            wet: false,
+            launch_clear: false,
+        };
+        let v = motion("saintsdragons:raevyx", -981, -982, 1, [0.0; 3], input).unwrap();
+        assert!((v[2] - 4.5 * 0.45).abs() < 1e-6);
+    }
     #[test]
     fn roll_accumulates_smooths_and_aligns_near_landing() {
         let mut r = Roll::default();

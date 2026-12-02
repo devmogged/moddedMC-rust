@@ -1396,10 +1396,16 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
                 raw_forward: body.input[2],
                 raw_strafe: body.input[0],
                 key_pitch,
-                flight_speed: (kind == "saintsdragons:ignivorus").then(|| {
-                    mob.attribute_value("minecraft:flying_speed")
-                        .unwrap_or(0.35)
-                }),
+                flight_speed: match kind {
+                    "saintsdragons:ignivorus" => Some(
+                        mob.attribute_value("minecraft:flying_speed")
+                            .unwrap_or(0.35),
+                    ),
+                    "saintsdragons:raevyx" => {
+                        Some(mob.attribute_value("minecraft:flying_speed").unwrap_or(0.5))
+                    }
+                    _ => None,
+                },
                 wet: matches!(
                     world
                         .fluid_id(crate::flight::cell(view.position))
