@@ -648,11 +648,11 @@ impl Charge {
 #[derive(Default)]
 struct Fight {
     native_player_look: bool,
-    target: Option<i32>,
     last_hurt: Option<i32>,
     unseen_since: Option<u64>,
     retreat_requested: bool,
     action: Option<Action>,
+    swoop_hit: bool,
     melee_started: Option<u64>,
     attack_window: bool,
     charge_cooldown: u64,
@@ -1058,7 +1058,6 @@ fn retreat(
         now + 30,
     ));
     f.attack_window = false;
-    stop_action(f, now);
 }
 
 fn stop_action(f: &mut Fight, _now: u64) {
@@ -1066,6 +1065,7 @@ fn stop_action(f: &mut Fight, _now: u64) {
         f.charge_cooldown = 55;
     }
     f.action = None;
+    f.retreat_requested |= std::mem::take(&mut f.swoop_hit);
 }
 
 fn continue_melee(
@@ -1095,14 +1095,20 @@ fn charge_ready(f: &mut Fight, member: Member, attack_window: bool) -> bool {
 
 fn orbit(f: &mut Fight, member: Member, now: u64) {
     f.orbit_until = now
-        + if member == Member::Winged {
-            25 + random(25)
-        } else {
-            0
+        + match member {
+            Member::Latcher => 30 + random(30),
+            Member::Winged => 25 + random(25),
+            Member::Whettled => 35 + random(25),
         };
     f.orbit_point = None;
     f.orbit_refresh = now;
     f.attack_window = false;
+}
+
+fn approach(f: &mut Fight, now: u64) {
+    f.orbit_until = now;
+    f.retreat = None;
+    f.attack_window = true;
 }
 
 fn orbit_slot(world: World<'_>, mob: Entity<'_>, target: i32, body: EntityBody) -> f64 {
@@ -1289,7 +1295,6 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             ..EntityChange::default()
         });
         with_fight(mob.id(), |f| {
-            f.target = None;
             f.attack_window = false;
             f.retreat = None;
             f.pursuit_point = None;
@@ -1297,7 +1302,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         release(mob.id());
         return false;
     }
-    if phase != goal_phase::TICK {
+    if phase == goal_phase::CAN_START || phase == goal_phase::CONTINUE {
         return target.is_some() && matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
     }
     let Some((id, target)) = target else {
@@ -1307,17 +1312,30 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     let mut f = with_fight(mob.id(), std::mem::take);
-    if f.target != Some(id) {
-        crate::flight_route::forget(mob.id());
-        forget_executor(mob.id());
-        release(mob.id());
-        f.target = Some(id);
+    if phase == goal_phase::START {
         f.retreat = None;
         f.pursuit_point = None;
-        orbit(&mut f, member, now);
+        f.pursuit_refresh = 0;
+        if std::mem::take(&mut f.retreat_requested) && member != Member::Latcher {
+            retreat(&mut f, member, mob, view, target, now);
+            if let Some((at, _)) = f.retreat {
+                move_direct(world, mob, view, at, member.speed() * 1.1);
+            }
+        } else if member == Member::Winged {
+            orbit(&mut f, member, now);
+            f.orbit_until -= 1;
+        } else {
+            approach(&mut f, now);
+        }
+        restore_fight(mob.id(), f);
+        return false;
+    }
+    if phase != goal_phase::TICK {
+        restore_fight(mob.id(), f);
+        return false;
     }
     ai.look_at(mob, target.center);
-    if std::mem::take(&mut f.retreat_requested) {
+    if std::mem::take(&mut f.retreat_requested) && member != Member::Latcher {
         release(mob.id());
         retreat(&mut f, member, mob, view, target, now);
     }
@@ -1348,21 +1366,24 @@ fn tick_movement(
             move_direct(world, mob, view, at, member.speed() * 1.1);
             return;
         }
-        f.retreat = None;
-        orbit(f, member, now);
+        if member == Member::Winged {
+            f.retreat = None;
+            orbit(f, member, now);
+        } else {
+            approach(f, now);
+        }
+        return;
+    }
+    if !f.attack_window && now >= f.orbit_until {
+        approach(f, now);
+        return;
     }
     if now >= f.orbit_until
         && member != Member::Latcher
         && reserved_by_other(mob.id(), id, tick_count())
     {
-        f.orbit_until = now
-            + if member == Member::Winged {
-                25 + random(25)
-            } else {
-                35 + random(25)
-            };
-        f.orbit_refresh = now;
-        f.orbit_point = None;
+        orbit(f, member, now);
+        return;
     }
     f.attack_window = now >= f.orbit_until;
     if now < f.orbit_until {
@@ -1461,6 +1482,7 @@ pub fn swoop(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             with_fight(mob.id(), |f| {
                 f.attack_window = false;
                 f.action = action;
+                f.swoop_hit = false;
             });
             if member == Member::Whettled {
                 move_direct(world, mob, view, view.position, 0.0);
@@ -1468,7 +1490,9 @@ pub fn swoop(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             return false;
         }
         goal_phase::CONTINUE => {
-            return with_fight(mob.id(), |f| swoop_continues(f.action, now, center));
+            return with_fight(mob.id(), |f| {
+                !f.swoop_hit && swoop_continues(f.action, now, center)
+            });
         }
         goal_phase::TICK => {}
         _ => return false,
@@ -1578,9 +1602,7 @@ fn tick_swoop(
             f.action = Some(Action::Charge(start, Some(charge)));
             if let Some(v) = hit {
                 impulse(world, v, charge.direction, 0.2, 1.25, 0.16);
-                f.retreat_requested = true;
-                stop_action(f, now);
-                release(mob.id());
+                f.swoop_hit = true;
             }
         }
         Some(Action::Dive(
@@ -1687,11 +1709,7 @@ fn tick_swoop(
                 });
             if let Some(v) = hit {
                 impulse(world, v, unit(velocity), 0.25, 0.9, 0.12);
-                f.retreat_requested = true;
-            }
-            if hit.is_some() || elapsed + 1 == DIVE_TRACK_TICKS + DIVE_CURVE_TICKS {
-                f.action = None;
-                release(mob.id());
+                f.swoop_hit = true;
             }
         }
         None => {}
@@ -1984,6 +2002,37 @@ mod tests {
         stop_action(&mut fight, 15);
         assert!(fight.action.is_none());
         assert_eq!(fight.melee_started, Some(10));
+    }
+
+    #[test]
+    fn successful_swoop_requests_retreat_only_when_goal_stops() {
+        let mut fight = Fight {
+            action: Some(Action::Dive(10, None, 1.0, 1.0)),
+            swoop_hit: true,
+            ..Fight::default()
+        };
+        assert!(!fight.retreat_requested);
+        assert!(committed_swoop(fight.action));
+        stop_action(&mut fight, 15);
+        assert!(fight.retreat_requested);
+        assert!(!fight.swoop_hit);
+        assert!(fight.action.is_none());
+        fight.retreat_requested = false;
+        stop_action(&mut fight, 16);
+        assert!(!fight.retreat_requested);
+    }
+
+    #[test]
+    fn precise_whettled_resumes_approach_after_retreat() {
+        let mut fight = Fight::default();
+        orbit(&mut fight, Member::Whettled, 100);
+        assert!((135..160).contains(&fight.orbit_until));
+        assert!(!fight.attack_window);
+        fight.retreat = Some(([1.0; 3], 180));
+        approach(&mut fight, 170);
+        assert!(fight.attack_window);
+        assert_eq!(fight.orbit_until, 170);
+        assert!(fight.retreat.is_none());
     }
 
     #[test]
