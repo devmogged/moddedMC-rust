@@ -1362,6 +1362,9 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     let mut jump = ascend || keys & PLAYER_INPUT_JUMP != 0;
     let mut ground_speed = None;
     let mut key_pitch = false;
+    if mobs.kind(mob) == Some(crate::CINDERVANE) {
+        key_pitch = crate::rider_actions::cinder_key_pitch(mob, rider);
+    }
     if mobs.kind(mob) == Some("saintsdragons:raevyx") {
         key_pitch = crate::combat_raevyx::rider_key_pitch(mob);
         ground_speed = Some(raevyx_ground_speed(
