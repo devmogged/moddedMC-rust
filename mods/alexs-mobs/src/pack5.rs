@@ -1197,6 +1197,7 @@ pub(super) fn lifecycle_travel(
         super::pack2::OCTOPUS => super::mimic_octopus::travel(mob),
         super::snow_leopard::KIND => super::snow_leopard::travel(mob),
         super::tiger::KIND => super::tiger::travel(mob),
+        super::tusklin::KIND => super::tusklin::travel(world, mob),
         super::tasmanian_devil::KIND => super::tasmanian_devil::travel(mob),
         ANACONDA
             if mobs

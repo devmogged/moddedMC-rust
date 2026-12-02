@@ -5,9 +5,11 @@ use moddedmc_api::{
     content::{self, World, WorldExtension},
     effects,
     entities::{self, EntitiesExtension, Entity, EntityChange},
+    interaction::{self, UseMob, UseResult},
+    items::{self, Item},
     mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind as native},
     mobs::{self, Mob, MobsExtension, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
-    tags,
+    stacks, tags,
 };
 use serde::{Deserialize, Serialize};
 
@@ -16,6 +18,8 @@ pub const TARGET: u64 = 63781;
 pub const MELEE: u64 = 63782;
 const WIDTH: f64 = 2.2_f32 as f64;
 const FOOD: &str = "alexsmobs:tusklin_foodstuffs";
+const BREED: &str = "alexsmobs:tusklin_breedables";
+const SHOES: &str = "alexsmobs:pigshoes";
 const BIOMES: &str = "minecraft:ice_spikes|minecraft:snowy_plains|terralith:snowy_badlands|terralith:gravel_desert|biomesoplenty:snowblossom_grove";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -71,6 +75,7 @@ struct State {
     retaliation: bool,
     unseen: u8,
     riding: u16,
+    conversion: u16,
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
@@ -94,6 +99,12 @@ impl State {
                 self.start(Animation::None);
             }
         }
+    }
+    fn max_ride(&self) -> u16 {
+        if self.shoes { 160 } else { 60 }
+    }
+    fn launch_strength(&self) -> f64 {
+        if self.shoes { 0.4 } else { 0.9 }
     }
 }
 fn distance2(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -338,23 +349,332 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
         .raw_brightness(check.position, 0)
         .is_some_and(|l| l > 8)
         && (world.block_solid(below) == Some(true)
-            || block_is(world, below, "minecraft:snow_block"))
+            || block_name(world, below).is_some_and(|id| {
+                tags::require().is_ok_and(|t| t.contains("block", "alexsmobs:tusklin_spawns", &id))
+            }))
 }
-fn block_is(world: World<'_>, p: Pos, id: &str) -> bool {
+fn block_name(world: World<'_>, p: Pos) -> Option<String> {
     let mut state = [0];
-    world.read(&[p], &mut state)
-        && content::require()
-            .ok()
-            .and_then(|c| c.describe_state(state[0]))
-            .is_some_and(|s| s.split('[').next() == Some(id))
+    if !world.read(&[p], &mut state) {
+        return None;
+    }
+    let name = content::require().ok()?.describe_state(state[0])?;
+    Some(name.split('[').next()?.to_owned())
 }
-fn death(_: World<'_>, mob: Entity<'_>) {
+fn drop_equipment(world: World<'_>, mob: Entity<'_>, s: &mut State) {
+    let (Some(v), Ok(stacks)) = (mob.view(), stacks::require()) else {
+        return;
+    };
+    for (equipped, id) in [(s.saddled, "minecraft:saddle"), (s.shoes, SHOES)] {
+        if equipped {
+            let stack = super::MobNbt::from([
+                ("id".into(), fastnbt::Value::String(id.into())),
+                ("count".into(), fastnbt::Value::Int(1)),
+            ]);
+            if let Ok(bytes) = fastnbt::to_bytes(&stack) {
+                stacks.spawn(world, v.position, [0.; 3], &bytes);
+            }
+        }
+    }
+    s.saddled = false;
+    s.shoes = false;
+}
+fn death(world: World<'_>, mob: Entity<'_>) {
     if let Ok(loot) = mobs::require_loot() {
         loot.select_default(mob, "alexsmobs:entities/tusklin");
     }
+    let mut s = State::load(mob);
+    drop_equipment(world, mob, &mut s);
+    s.save(mob);
+}
+pub fn interact(click: &mut UseMob<'_>) -> UseResult {
+    let (Some(mob), Some(player), Ok(m)) = (click.mob, click.player, mobs::require()) else {
+        return UseResult::Pass;
+    };
+    let item = click
+        .stack
+        .read()
+        .as_deref()
+        .and_then(super::pack2_items::item)
+        .unwrap_or_default();
+    let mut s = State::load(mob);
+    let adult = !baby(mob);
+    if item == "minecraft:saddle" && !s.saddled && adult {
+        s.saddled = true;
+    } else if item == SHOES && !s.shoes && adult {
+        s.shoes = true;
+    } else if super::pack2_items::tagged(FOOD, &item)
+        && (s.passive == 0 || m.health(mob).is_some_and(|(hp, max)| hp < max))
+    {
+        s.passive = s.passive.saturating_add(1200);
+        if !s.save(mob) {
+            return UseResult::Fail;
+        }
+        m.heal(mob, 6.);
+        if !click.creative {
+            click.stack.shrink(1);
+        }
+        return UseResult::Success;
+    } else if super::pack2_items::tagged(BREED, &item) {
+        return if m.feed_breeding(mob, player, &mut click.stack) {
+            UseResult::Success
+        } else {
+            UseResult::Pass
+        };
+    } else if adult
+        && s.saddled
+        && !click.sneaking
+        && s.animation != Animation::Buck
+        && m.passengers(mob).is_empty()
+        && item != "minecraft:name_tag"
+    {
+        m.set_seat_offset(mob, 0, [0., 1.6, 0.4]);
+        return if player.start_riding(mob.id(), false) {
+            UseResult::Success
+        } else {
+            UseResult::Fail
+        };
+    } else {
+        return UseResult::Pass;
+    }
+    if !s.save(mob) {
+        return UseResult::Fail;
+    }
+    if !click.creative {
+        click.stack.shrink(1);
+    }
+    UseResult::Success
+}
+pub fn travel(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
+    let (m, es, ai) = (
+        mobs::require().ok()?,
+        entities::require().ok()?,
+        mob_ai::require().ok()?,
+    );
+    if !State::load(mob).saddled {
+        return None;
+    }
+    let rider = *m.passengers(mob).first()?;
+    es.with_entity(world, rider, |player| {
+        if player.type_id() != "minecraft:player" {
+            return None;
+        }
+        let view = player.view()?;
+        mob.change(&EntityChange {
+            mask: entities::SET_YAW | entities::SET_BODY_YAW | entities::SET_HEAD_YAW,
+            yaw: view.yaw,
+            body_yaw: view.yaw,
+            head_yaw: view.yaw,
+            ..Default::default()
+        });
+        mob.set_pitch(view.pitch * 0.25);
+        ai.stop(mob);
+        ai.set_target(world, mob, None);
+        Some([0., 0., 1.])
+    })
+    .flatten()
+}
+fn ridden_tick(world: World<'_>, mob: Entity<'_>, s: &mut State) {
+    let (Ok(m), Ok(es), Some(v)) = (mobs::require(), entities::require(), mob.view()) else {
+        return;
+    };
+    let passengers = m.passengers(mob);
+    if passengers.is_empty() {
+        s.riding = 0;
+        mob.set_step_height(1.1);
+        return;
+    }
+    s.riding = s.riding.saturating_add(1);
+    if s.riding >= s.max_ride() && s.animation != Animation::Buck {
+        s.start(Animation::Buck);
+    }
+    if s.animation == Animation::Buck && s.tick >= 6 {
+        for id in passengers {
+            es.with_entity(world, id, |e| {
+                e.stop_riding();
+                if e.type_id() != "minecraft:player" {
+                    return;
+                }
+                let resistance = e
+                    .attribute_value("minecraft:knockback_resistance")
+                    .unwrap_or(0.)
+                    .clamp(0., 1.);
+                let strength = s.launch_strength() * (1. - resistance);
+                let yaw = f64::from(v.yaw).to_radians();
+                e.set_position([
+                    v.position[0],
+                    v.position[1] + mob.eye_height().unwrap_or(1.615) + 1.,
+                    v.position[2],
+                ]);
+                if strength > 0. {
+                    e.change(&EntityChange {
+                        mask: entities::SET_MOTION,
+                        motion: [
+                            v.motion[0] - yaw.sin() * strength,
+                            strength,
+                            v.motion[2] + yaw.cos() * strength,
+                        ],
+                        ..Default::default()
+                    });
+                }
+            });
+        }
+        s.riding = 0;
+        return;
+    }
+    let moving = v.motion[0].powi(2) + v.motion[2].powi(2) > 0.1;
+    mob.set_step_height(if moving { 2. } else { 1.1 });
+    if moving && let Some(body) = mob.body() {
+        for id in es.entities_matching(
+            world,
+            body.min.map(|x| x - 1.),
+            body.max.map(|x| x + 1.),
+            mob.id(),
+            0,
+        ) {
+            if passengers.contains(&id) {
+                continue;
+            }
+            es.with_entity(world, id, |e| {
+                let Some(t) = e.view() else { return };
+                if t.kind & abi::ENTITY_LIVING == 0
+                    || m.kind(e) == Some(KIND)
+                    || e.vehicle() == Some(mob.id())
+                {
+                    return;
+                }
+                e.hurt_by(
+                    mob.id(),
+                    "minecraft:mob_attack",
+                    4. + random(1 << 24) as f32 / (1 << 24) as f32 * 3.,
+                );
+                if t.on_ground {
+                    let dx = t.position[0] - v.position[0];
+                    let dz = t.position[2] - v.position[2];
+                    let d = (dx * dx + dz * dz).max(0.001);
+                    e.change(&EntityChange {
+                        mask: entities::SET_MOTION,
+                        motion: [
+                            t.motion[0] + dx / d * 0.5,
+                            t.motion[1] + 0.5,
+                            t.motion[2] + dz / d * 0.5,
+                        ],
+                        ..Default::default()
+                    });
+                }
+            });
+        }
+    }
+}
+fn rut_tick(world: World<'_>, mob: Entity<'_>, s: &mut State) {
+    let (Ok(m), Ok(c), Some(v)) = (mobs::require(), content::require(), mob.view()) else {
+        return;
+    };
+    let p = Pos {
+        x: v.position[0].floor() as i32,
+        y: v.position[1].floor() as i32,
+        z: v.position[2].floor() as i32,
+    };
+    let below = Pos { y: p.y - 1, ..p };
+    if s.animation == Animation::Rut
+        && s.tick == 23
+        && random(3) == 0
+        && block_name(world, below).as_deref() == Some("minecraft:grass_block")
+    {
+        if baby(mob)
+            && random(3) == 0
+            && world
+                .block_movement_properties(p)
+                .is_some_and(|b| b.replaceable)
+            && let Some(state) = c.state("minecraft:brown_mushroom")
+        {
+            world.write(&[abi::BlockUpdate {
+                position: p,
+                state,
+                flags: abi::UPDATE_ALL,
+            }]);
+            if let Ok(fx) = effects::require() {
+                fx.emit_game_event(world, "minecraft:block_destroy", v.position, Some(mob.id()));
+                fx.play_sound(world, v.position, "minecraft:item.crop.plant", 0, 1., 1.);
+            }
+        }
+        if let Some(state) = c.state("minecraft:dirt") {
+            world.write(&[abi::BlockUpdate {
+                position: below,
+                state,
+                flags: abi::UPDATE_CLIENTS,
+            }]);
+            m.heal(mob, 5.);
+        }
+    }
+    if s.animation == Animation::None
+        && random(if baby(mob) { 140 } else { 70 }) == 0
+        && block_name(world, below).as_deref() == Some("minecraft:grass_block")
+        && random(3) == 0
+    {
+        let recent = mob_ai::require()
+            .ok()
+            .and_then(|ai| ai.last_hurt_by(mob))
+            .is_some_and(|(id, _)| {
+                entities::require().is_ok_and(|es| {
+                    es.with_entity(world, id, |e| {
+                        e.view()
+                            .is_some_and(|t| distance2(v.position, t.position) <= 900.)
+                    })
+                    .unwrap_or(false)
+                })
+            });
+        if !recent {
+            s.start(Animation::Rut);
+        }
+    }
+}
+fn convert(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
+    if world.dimension_id() != Some("minecraft:the_nether") {
+        return false;
+    }
+    if super::mob_nbt(mob)
+        .is_some_and(|nbt| matches!(nbt.get("NoAI"), Some(fastnbt::Value::Byte(1))))
+    {
+        return false;
+    }
+    s.conversion = s.conversion.saturating_add(1);
+    if s.conversion <= 300 {
+        return false;
+    }
+    let (Ok(m), Ok(es), Some(v)) = (mobs::require(), entities::require(), mob.view()) else {
+        return false;
+    };
+    let Some(id) = m.spawn(world, "minecraft:hoglin", v.position) else {
+        return false;
+    };
+    es.with_entity(world, id, |hoglin| {
+        if let Some(age) = m.age(mob) {
+            m.set_age(hoglin, age);
+        }
+        hoglin.add_effect("minecraft:nausea", 200, 0, false, true);
+    });
+    if mob.discard() {
+        drop_equipment(world, mob, s);
+        true
+    } else {
+        es.with_entity(world, id, |e| e.discard());
+        false
+    }
+}
+fn spawned(_: World<'_>, mob: Entity<'_>, _: u8, _: u64, claimed: bool) -> bool {
+    if !claimed {
+        return true;
+    }
+    if random(100) < 34
+        && let Ok(m) = mobs::require()
+    {
+        m.set_age(mob, -24000);
+    }
+    true
 }
 pub fn tick(world: World<'_>, mob: Entity<'_>) {
-    let (Ok(m), Ok(ai), Ok(es)) = (mobs::require(), mob_ai::require(), entities::require()) else {
+    let (Ok(ai), Ok(es)) = (mob_ai::require(), entities::require()) else {
         return;
     };
     if mob.age() == Some(1)
@@ -380,10 +700,15 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         g.remove(mob, native::ESCAPE_DANGER, Some(4));
     }
     let mut s = State::load(mob);
+    if convert(world, mob, &mut s) {
+        return;
+    }
     s.advance();
     if let (Some(id), Some((strength, angle))) = (ai.target(mob), s.animation.strike(s.tick)) {
         es.with_entity(world, id, |e| strike(world, mob, e, strength, angle));
     }
+    ridden_tick(world, mob, &mut s);
+    rut_tick(world, mob, &mut s);
     // The release persists PassiveTicks but never decrements it.
     s.save(mob);
 }
@@ -392,7 +717,9 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     for ext in [
         WorldExtension::RawBrightness,
         WorldExtension::DescribeState,
-        WorldExtension::Surface,
+        WorldExtension::BlockSolid,
+        WorldExtension::Dimension,
+        WorldExtension::MovementProperties,
         WorldExtension::Raycast,
     ] {
         c.require_extension(ext)?;
@@ -406,9 +733,19 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     ] {
         e.require_extension(ext)?;
     }
-    mobs::require()?.require_extension(MobsExtension::LogicalBreeding)?;
+    let m = mobs::require()?;
+    for ext in [
+        MobsExtension::LogicalBreeding,
+        MobsExtension::PetsSeats,
+        MobsExtension::SuccessfulSpawns,
+    ] {
+        m.require_extension(ext)?;
+    }
+    items::require_defaults()?;
     mobs::require_loot()?.require_select_default()?;
-    effects::require()?.require_mob_sounds()?;
+    let fx = effects::require()?;
+    fx.require_mob_sounds()?;
+    fx.require_game_events()?;
     tags::require()?;
     Ok(())
 }
@@ -432,7 +769,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     entities::require().map_err(missing)?.mob_geometry(
         reg,
         KIND,
-        [WIDTH, 1.9, 1.615],
+        [WIDTH as f32, 1.9, 1.615],
         false,
         "",
     )?;
@@ -467,7 +804,35 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         )?;
     }
     m.add_breeding_goal(reg, KIND, 5, 1.)?;
+    m.on_spawned(reg, KIND, spawned)?;
     m.on_death(reg, KIND, death)?;
+    interaction::require()
+        .map_err(missing)?
+        .on_use_mob(reg, KIND, super::pack2::use_mob)?;
+    let defaults = fastnbt::to_bytes(&super::MobNbt::from([
+        (
+            "id".into(),
+            fastnbt::Value::String("minecraft:paper".into()),
+        ),
+        (
+            "components".into(),
+            fastnbt::Value::Compound(super::MobNbt::from([(
+                "minecraft:max_stack_size".into(),
+                fastnbt::Value::Int(1),
+            )])),
+        ),
+    ]))
+    .map_err(|_| RegistrationError::InvalidDefinition)?;
+    items::require_defaults().map_err(missing)?.add_item(
+        reg,
+        &Item {
+            id: SHOES,
+            display_name: "Ancient Hogshoes",
+            carrier: "minecraft:paper",
+            model: "minecraft:item/leather_boots",
+        },
+        &defaults,
+    )?;
     effects::require().map_err(missing)?.mob_sounds(
         reg,
         KIND,
@@ -481,13 +846,31 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         KIND,
         0,
         Some(super::pack5::lifecycle_tick),
-        None,
+        Some(super::pack5::lifecycle_travel),
     )?;
     Ok(())
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn saddle_and_shoes_survive_state_roundtrip_and_change_bucking() {
+        let s = State {
+            passive: 1200,
+            saddled: true,
+            shoes: true,
+            ..Default::default()
+        };
+        let restored: State = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
+        assert!(restored.saddled && restored.shoes);
+        assert_eq!(restored.passive, 1200);
+        assert_eq!(
+            (restored.max_ride(), restored.launch_strength()),
+            (160, 0.4)
+        );
+        let bare = State::default();
+        assert_eq!((bare.max_ride(), bare.launch_strength()), (60, 0.9));
+    }
     #[test]
     fn source_attack_windows() {
         for (roll, duration, hit) in [
