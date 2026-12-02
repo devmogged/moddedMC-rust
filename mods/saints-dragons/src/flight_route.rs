@@ -580,6 +580,44 @@ impl Search {
     }
 }
 
+#[derive(Clone, Copy)]
+struct SwarmProgress {
+    last_position: Point,
+    last_sample: Option<u64>,
+    stuck_ticks: u8,
+}
+
+impl SwarmProgress {
+    fn new(position: Point) -> Self {
+        Self {
+            last_position: position,
+            last_sample: None,
+            stuck_ticks: 0,
+        }
+    }
+
+    // AsyncSwarmFlightController.isStuck samples every ten entity ticks,
+    // requiring three consecutive samples with less than 0.2 blocks moved.
+    fn sample(&mut self, age: u64, position: Point, calculating: bool) -> bool {
+        if calculating || !age.is_multiple_of(10) || self.last_sample == Some(age) {
+            return false;
+        }
+        self.last_sample = Some(age);
+        let moved = length_squared(offset(position, self.last_position));
+        self.last_position = position;
+        if moved < 0.04 {
+            self.stuck_ticks += 10;
+        } else {
+            self.stuck_ticks = 0;
+        }
+        if self.stuck_ticks >= 30 {
+            self.stuck_ticks = 0;
+            return true;
+        }
+        false
+    }
+}
+
 struct Request {
     dimension: &'static str,
     target: Point,
@@ -587,6 +625,7 @@ struct Request {
     submitted: u64,
     swarm: bool,
     swim: bool,
+    progress: Option<SwarmProgress>,
     search: Option<Search>,
     route: Option<Route>,
     cells: HashMap<Pos, Option<Box<[CollisionBox]>>>,
@@ -674,15 +713,23 @@ fn route_waypoint(
     let id = mob.id();
     let now = tick_count();
     let mut planner = PLANNER.lock().unwrap_or_else(PoisonError::into_inner);
-    let replace = planner.requests.get(&id).is_none_or(|r| {
+    let age = mob.age().map_or(now, |age| age as u64);
+    let replace = planner.requests.get_mut(&id).is_none_or(|r| {
+        let stuck = r.progress.as_mut().is_some_and(|progress| {
+            progress.sample(age, at, r.search.is_some() && r.route.is_none())
+        });
         r.dimension != dimension
             || r.swarm != swarm
             || r.swim != swim
-            || (r.search.is_none()
+            || stuck
+            || (swarm && distance(r.target, target) >= 1.0)
+            || (!swarm
+                && r.search.is_none()
                 && now.saturating_sub(r.submitted) >= 8
-                && distance(r.target, target) > if swarm { 1.0 } else { 4.0 })
+                && distance(r.target, target) > 4.0)
             || distance(r.target, target) > 24.0
-            || (r.search.is_none()
+            || (!swarm
+                && r.search.is_none()
                 && now.saturating_sub(r.submitted) >= 20
                 && r.route
                     .as_ref()
@@ -717,6 +764,14 @@ fn route_waypoint(
                     .then(|| r.route.take())
                     .flatten()
             });
+            let progress = swarm.then(|| {
+                planner
+                    .requests
+                    .get(&id)
+                    .filter(|r| r.dimension == dimension && r.swarm)
+                    .and_then(|r| r.progress)
+                    .unwrap_or_else(|| SwarmProgress::new(at))
+            });
             planner.requests.insert(
                 id,
                 Request {
@@ -726,6 +781,7 @@ fn route_waypoint(
                     submitted: now,
                     swarm,
                     swim,
+                    progress,
                     search: Some(Search::new(at, target, bounds, height)),
                     route: previous,
                     cells: HashMap::new(),
@@ -768,7 +824,11 @@ fn route_waypoint(
         .points
         .front()
         .copied()
-        .unwrap_or(if route.reached && !swim { target } else { at })
+        .unwrap_or(if (route.reached || swarm) && !swim {
+            target
+        } else {
+            at
+        })
 }
 
 /// Reject a stale result when the immediate movement is obstructed; leave a pending
@@ -776,6 +836,7 @@ fn route_waypoint(
 pub fn blocked(id: i32) {
     let mut planner = PLANNER.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(request) = planner.requests.get_mut(&id)
+        && !request.swarm
         && request.search.is_none()
     {
         request.route = None;
@@ -925,6 +986,9 @@ fn advance(
         if let Ok(Some(route)) = result {
             r.route = Some(route);
             r.search = None;
+            if r.swarm {
+                r.submitted = now;
+            }
             r.cells = HashMap::new();
             r.water = HashMap::new();
             r.sweeps = HashMap::new();
@@ -942,6 +1006,20 @@ fn advance(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn swarm_stuck_recovery_samples_entity_age_and_resets_after_motion() {
+        let mut progress = SwarmProgress::new([0.0; 3]);
+        assert!(!progress.sample(10, [0.0; 3], true));
+        assert!(!progress.sample(11, [0.0; 3], false));
+        assert!(!progress.sample(20, [0.0; 3], false));
+        assert!(!progress.sample(20, [0.0; 3], false));
+        assert!(!progress.sample(30, [0.0; 3], false));
+        assert!(!progress.sample(40, [0.21, 0.0, 0.0], false));
+        assert!(!progress.sample(50, [0.21, 0.0, 0.0], false));
+        assert!(!progress.sample(60, [0.21, 0.0, 0.0], false));
+        assert!(progress.sample(70, [0.21, 0.0, 0.0], false));
+        assert!(!progress.sample(80, [0.21, 0.0, 0.0], false));
+    }
     #[test]
     fn swarm_lookahead_advances_only_across_consecutive_clear_nodes() {
         let points = [
@@ -999,6 +1077,7 @@ mod tests {
                     submitted: 0,
                     swarm: false,
                     swim: false,
+                    progress: None,
                     search: Some(Search::new(origin, target, bounds, (-64, 320))),
                     route: None,
                     cells: HashMap::new(),
