@@ -412,6 +412,12 @@ pub(crate) fn motion(
         return Some([0.0, current[1].min(0.0), 0.0]);
     }
     if kind == "saintsdragons:ignivorus" && input.wet {
+        let mut input = input;
+        if !session.airborne {
+            input.strafe = input.raw_strafe * 0.5;
+            input.forward =
+                input.raw_forward * 0.9 * if input.raw_forward < 0.0 { 0.5 } else { 1.0 };
+        }
         // Water contact consumes the landing blend without firing the ground touchdown.
         session.landing_blend_until = 0;
         session.airborne_ticks = 0;
@@ -922,7 +928,14 @@ mod tests {
             flight_speed: None,
         };
         for tick in 1..=2 {
-            motion(kind, id, 1, tick, [0.0, -0.2, 0.0], input(false, false, true));
+            motion(
+                kind,
+                id,
+                1,
+                tick,
+                [0.0, -0.2, 0.0],
+                input(false, false, true),
+            );
         }
         assert_eq!(visual_clip(id, 2), Some("landing"));
         let swim = motion(kind, id, 1, 3, [0.0; 3], input(true, true, true)).unwrap();
@@ -930,6 +943,34 @@ mod tests {
         assert!(!landing_locked(id, 3));
         assert!(!airborne(id, 3));
         assert_eq!(visual_clip(id, 3), None);
+        forget(id);
+    }
+
+    #[test]
+    fn ignivorus_swimming_uses_ground_scaled_rider_input() {
+        let id = -8243;
+        let input = Input {
+            strafe: 0.4,
+            forward: -0.5,
+            yaw: 0.0,
+            pitch: 0.0,
+            sprint: false,
+            up: false,
+            down: false,
+            grounded: false,
+            launch_clear: false,
+            near_terrain: false,
+            terrain_altitude: f64::INFINITY,
+            raw_forward: -1.0,
+            raw_strafe: 1.0,
+            wet: true,
+            submerged: true,
+            key_pitch: false,
+            flight_speed: None,
+        };
+        let swim = motion("saintsdragons:ignivorus", id, 1, 1, [0.0; 3], input).unwrap();
+        assert!((swim[0] - 0.5 * 0.4 * 0.6 * 0.15 * 0.88).abs() < 1e-9);
+        assert!((swim[2] + 0.45 * 0.4 * 0.6 * 0.15 * 0.88).abs() < 1e-9);
         forget(id);
     }
 

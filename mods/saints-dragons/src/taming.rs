@@ -1419,7 +1419,6 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         crate::CINDERVANE | "saintsdragons:raevyx" | "saintsdragons:ignivorus"
     );
     if controlled_flight {
-        let (strafe, forward, yaw) = mounted_input(kind, true, body.input, view.yaw, look.yaw);
         let (wet, submerged) = if matches!(
             kind,
             crate::CINDERVANE | "saintsdragons:ignivorus" | "saintsdragons:raevyx"
@@ -1434,6 +1433,10 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         } else {
             (crate::swim_route::wet(world, view.position), false)
         };
+        let air_input = kind != "saintsdragons:ignivorus"
+            || !wet
+            || crate::rider_flight::airborne(mob.id(), tick_count());
+        let (strafe, forward, yaw) = mounted_input(kind, air_input, body.input, view.yaw, look.yaw);
         let altitude = if !view.on_ground
             && (descend
                 || look.pitch > 30.0
