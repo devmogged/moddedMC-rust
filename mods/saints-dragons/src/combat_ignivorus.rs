@@ -210,6 +210,15 @@ impl State {
         }
     }
 
+    fn clear_wild_phase_for_taming(&mut self) {
+        self.phase_two = false;
+        self.phase_ready = 0;
+        self.wild_phase_target = None;
+        self.skyfall_wait_landing = false;
+        self.skyfall_idle_until = None;
+        self.skyfall_transition = false;
+    }
+
     fn end_wild_phase(&mut self, tick: i64) {
         self.dismount_phase(tick);
         self.ultimate_used = false;
@@ -700,7 +709,7 @@ pub(crate) fn interrupt_for_stun(world: World<'_>, mob: Entity<'_>) {
     goal(goal_phase::STOP, world, mob);
     s = State::load(mob);
     finish_rider(world, mob, &mut s);
-    s.phase_two = false;
+    s.clear_wild_phase_for_taming();
     s.ultimate_used = ultimate_used;
     s.phase_ready = 0;
     s.phase_animation = None;
@@ -726,6 +735,7 @@ pub(crate) fn interrupt_for_stun(world: World<'_>, mob: Entity<'_>) {
 
 pub(crate) fn reset_after_failed_taming(mob: Entity<'_>) {
     let mut s = State::load(mob);
+    s.clear_wild_phase_for_taming();
     s.ultimate_used = false;
     s.ready = [0; 9];
     s.next_decision = 0;
@@ -992,6 +1002,7 @@ fn start_ability_sound(world: World<'_>, mob: Entity<'_>, at: [f64; 3], attack: 
         Attack::Roar | Attack::Fireball => {}
         Attack::Stomp => tracked_sound(world, mob, at, cue, 1.0, 1.0, 68),
         Attack::Wing => tracked_sound(world, mob, at, cue, 1.0, 1.0, 55),
+        Attack::Leap => tracked_sound(world, mob, at, cue, 1.0, 1.0, 58),
         Attack::Breath => {
             let pitch = breath_pitch();
             tracked_sound(world, mob, at, cue, 2.0, pitch, 1200);
@@ -1669,6 +1680,15 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         ],
                     )
                     .filter(|a| *a != Attack::Wing || view.on_ground)
+                    .filter(|a| {
+                        *a != Attack::Leap
+                            || (!taming::is_tamed(mob)
+                                && view.on_ground
+                                && !s.bulldoze
+                                && now() >= s.locked_until
+                                && now() >= s.leap.recovery_until
+                                && leap::horizontal_direction(delta).is_some())
+                    })
                 })
             } {
                 begin_ai_attack(
@@ -1710,7 +1730,19 @@ fn begin_ai_attack(
     s.age = 0;
     s.hit.clear();
     if attack == Attack::Leap {
-        leap::start(s, view.yaw);
+        let direction = target_at(world, mob, id)
+            .and_then(|(at, _)| leap::horizontal_direction(sub(at, view.position)))
+            .unwrap_or_else(|| forward(view.yaw));
+        let yaw = direction[2].atan2(direction[0]).to_degrees() as f32 - 90.0;
+        mob.change(&EntityChange {
+            mask: SET_YAW | SET_BODY_YAW | moddedmc_api::entities::SET_HEAD_YAW | SET_MOTION,
+            yaw,
+            body_yaw: yaw,
+            head_yaw: yaw,
+            motion: [0.0; 3],
+            ..Default::default()
+        });
+        leap::start(s, direction);
     }
     if attack == Attack::Breath {
         let ready_aim = s
@@ -2282,7 +2314,29 @@ fn rider_cooldown(a: Attack) -> i64 {
 }
 
 fn rider_ability_blocked(s: &State, a: Attack) -> bool {
-    (s.phase_two && a == Attack::Slam) || (s.bulldoze && matches!(a, Attack::Bite | Attack::Slam))
+    (s.phase_two && a == Attack::Slam)
+        || (s.bulldoze
+            && matches!(
+                a,
+                Attack::Bite | Attack::Slam | Attack::Wing | Attack::Stomp
+            ))
+}
+
+fn mounted_melee(phase_two: bool, secondary: bool, flying: bool) -> Attack {
+    match (phase_two, secondary, flying) {
+        (true, _, true) | (false, false, _) => Attack::Bite,
+        (false, true, _) => Attack::Slam,
+        (true, false, false) => Attack::Wing,
+        (true, true, false) => Attack::Stomp,
+    }
+}
+
+pub(crate) fn enforce_primary_melee_for_flight(mob: Entity<'_>) {
+    let mut s = State::load(mob);
+    if s.melee_mode {
+        s.melee_mode = false;
+        s.save(mob);
+    }
 }
 
 fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut State, a: Attack) -> bool {
@@ -2312,7 +2366,16 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut State, a: Attack) -> b
     s.attack = Some(a);
     s.age = 0;
     if a == Attack::Leap {
-        leap::start(s, v.yaw);
+        let direction = leap::initial_direction(rider_aim(world, s), v.yaw);
+        leap::start(s, direction);
+        if let Some(ai) = MOB_AI.get() {
+            ai.stop(mob);
+        }
+        mob.change(&EntityChange {
+            mask: SET_MOTION,
+            motion: [0.0; 3],
+            ..Default::default()
+        });
     }
     if a == Attack::Breath {
         s.reset_breath_trial();
@@ -2445,13 +2508,6 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
         "saintsdragons:descend" => s.descend = !released,
         "saintsdragons:accelerate" => {
             s.accelerate = !released;
-            if released && s.bulldoze {
-                s.bulldoze = false;
-                s.bulldoze_ready = now() + 40;
-                s.locked_until = now() + 20;
-                s.bulldoze_hits.clear();
-                sound(world, v.position, "bulldozer_exit");
-            }
         }
         "saintsdragons:ability_primary" => {
             if pressed && s.attack.is_none() && now() >= s.locked_until {
@@ -2568,23 +2624,14 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
             sound(world, v.position, "flex");
         }
         "moddedmc:mounted_attack" if pressed => {
-            let a = if !v.on_ground {
-                Attack::Bite
-            } else {
-                match (s.phase_two, s.melee_mode) {
-                    (false, false) => Attack::Bite,
-                    (false, true) => Attack::Slam,
-                    (true, false) => Attack::Wing,
-                    (true, true) => Attack::Stomp,
-                }
-            };
+            let a = mounted_melee(s.phase_two, s.melee_mode, !v.on_ground);
             begin_rider(world, mob, &mut s, a);
         }
         "moddedmc:double_tap/back"
             if pressed
                 && v.on_ground
                 && !s.bulldoze
-                && s.attack.is_none()
+                && s.attack != Some(Attack::Leap)
                 && now() >= s.locked_until
                 && now() >= s.phase_ready =>
         {
@@ -2594,14 +2641,18 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
             if !s.phase_two {
                 s.phase_ready = now() + 40;
             }
-            sound(
+            tracked_sound(
                 world,
+                mob,
                 v.position,
                 if s.phase_two {
                     "phase2_enter"
                 } else {
                     "phase2_exit"
                 },
+                1.0,
+                1.0,
+                if s.phase_two { 47 } else { 38 },
             );
         }
         "moddedmc:double_tap/forward" if pressed && v.on_ground && now() >= s.locked_until => {
@@ -2616,14 +2667,18 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
                     s.bulldoze_ready = now() + 40;
                     s.bulldoze_hits.clear();
                 }
-                sound(
+                tracked_sound(
                     world,
+                    mob,
                     v.position,
                     if s.bulldoze {
                         "bulldozer_enter"
                     } else {
                         "bulldozer_exit"
                     },
+                    1.0,
+                    1.0,
+                    if s.bulldoze { 80 } else { 45 },
                 );
             }
         }
@@ -3163,6 +3218,8 @@ mod tests {
         assert!(!rider_ability_blocked(&s, Attack::Bite));
         s.bulldoze = true;
         assert!(rider_ability_blocked(&s, Attack::Bite));
+        assert!(rider_ability_blocked(&s, Attack::Wing));
+        assert!(rider_ability_blocked(&s, Attack::Stomp));
         assert!(!rider_ability_blocked(&s, Attack::Roar));
         assert!(custom_action_blocked(&s, "saintsdragons:ascend"));
         assert!(!custom_action_blocked(&s, "saintsdragons:accelerate"));
@@ -3170,6 +3227,34 @@ mod tests {
         s.attack = Some(Attack::Leap);
         assert!(custom_action_blocked(&s, "saintsdragons:flex"));
         assert_eq!(rider_cooldown(Attack::Leap), 0);
+    }
+
+    #[test]
+    fn rider_melee_binding_matches_phase_and_flight() {
+        assert_eq!(mounted_melee(false, false, false), Attack::Bite);
+        assert_eq!(mounted_melee(false, true, true), Attack::Slam);
+        assert_eq!(mounted_melee(true, false, false), Attack::Wing);
+        assert_eq!(mounted_melee(true, true, false), Attack::Stomp);
+        assert_eq!(mounted_melee(true, true, true), Attack::Bite);
+    }
+
+    #[test]
+    fn taming_clears_pending_phase_without_consuming_ultimate_history() {
+        let mut s = State {
+            phase_two: true,
+            phase_ready: 55,
+            ultimate_used: true,
+            wild_phase_target: Some(4),
+            skyfall_wait_landing: true,
+            skyfall_idle_until: Some(100),
+            skyfall_transition: true,
+            ..Default::default()
+        };
+        s.clear_wild_phase_for_taming();
+        assert!(!s.phase_two && s.ultimate_used && !s.skyfall_transition);
+        assert!(!s.skyfall_wait_landing && s.skyfall_idle_until.is_none());
+        assert!(s.wild_phase_target.is_none());
+        assert_eq!(s.phase_ready, 0);
     }
 
     #[test]
