@@ -81,6 +81,7 @@ pub fn spawn_allowed(kind: &str) -> bool {
         s.spawn_rolls.get(kind).copied().unwrap_or(match kind {
             // Released AMConfig defaults; the other species in this slice use zero.
             "alexsmobs:roadrunner" => 1,
+            super::spectre::KIND => 5,
             _ => 0,
         })
     });
