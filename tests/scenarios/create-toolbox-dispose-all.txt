@@ -87,7 +87,7 @@ bot use 3000 100 3004 south
 wait 0.5
 bot input none
 bot click-label Deposit all matching items
-await 5 Matching items deposited
+await 5 ^\[bot\] did: click-label Deposit all matching items
 cmd item replace block 3000 101 3004 container.0 with minecraft:gold_ingot 3
 await-cmd 8 following block data: 3$ && data get block 3000 100 3004 Items[{Slot:4}].count
 wait 2
