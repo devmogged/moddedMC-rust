@@ -238,10 +238,27 @@ impl Stock {
             self.amount = self.amount.saturating_add(belt_inventory::count(stack));
         }
     }
+
+    fn owned_items(slots: usize, items: Vec<Value>, filter: &Filter) -> Option<Self> {
+        let empty = slots.checked_sub(items.len())?;
+        let mut stock = Self {
+            amount: 0,
+            capacity: i32::try_from(empty).ok()?.saturating_mul(64),
+        };
+        let stacks = STACKS.get()?;
+        for item in &items {
+            let max = stacks.info(&fastnbt::to_bytes(item).ok()?)?.max_count;
+            stock.item(Some(item), 64, max, filter);
+        }
+        Some(stock)
+    }
 }
 
 pub(crate) fn supports_stock(states: &StateIds, id: u32) -> bool {
     fluid_target(id)
+        || states.vaults.contains_key(&id)
+        || crate::toolbox::is_toolbox(id)
+        || crate::creative_crate::is_crate(states, id)
         || states.chutes.contains_key(&id)
         || matches!(states.kind(id), Some(crate::kinetics::Kind::Belt(_)))
         || states
@@ -279,6 +296,30 @@ fn sample(
     state: u32,
     filter: &Filter,
 ) -> Option<Stock> {
+    let states = crate::states()?;
+    // These native inventories expose physical slots through their owning module,
+    // independently of the host's limited automation output registration.
+    if states.vaults.contains_key(&state) {
+        let (slots, items) = crate::item_vault::visible_inventory(world, pos, states)?;
+        return Stock::owned_items(slots, items, filter);
+    }
+    if crate::toolbox::is_toolbox(state) {
+        return Stock::owned_items(
+            crate::toolbox::SLOTS,
+            crate::toolbox::visible_items(world, pos)?,
+            filter,
+        );
+    }
+    if crate::creative_crate::is_crate(states, state) {
+        // The release exposes two slots: a full sample and an always-empty sink.
+        return Stock::owned_items(
+            2,
+            crate::creative_crate::extract_batch(world, pos, i32::MAX, None)
+                .into_iter()
+                .collect(),
+            filter,
+        );
+    }
     if let Some(tank) = fluid_tank(world, pos, state) {
         return Some(Stock {
             amount: tank

@@ -1,0 +1,97 @@
+# Threshold Switch and Fill Level read the actual native storage inventory.
+mods target\mods\create.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3001.5 205 3005.5
+wait 3
+cmd fill 2995 197 2995 3010 210 3015 minecraft:air
+cmd fill 2995 199 2995 3010 199 3015 minecraft:stone
+cmd setblock 3001 200 3006 create:item_vault[axis=x]
+cmd setblock 3003 200 3006 create:item_vault[axis=x]
+cmd setblock 3001 201 3006 minecraft:hopper[facing=down]
+cmd setblock 3003 201 3006 minecraft:hopper[facing=down]
+cmd item replace block 3001 201 3006 container.0 with minecraft:iron_ingot 5
+cmd item replace block 3003 201 3006 container.0 with minecraft:iron_ingot 7
+cmd item replace block 3003 201 3006 container.1 with minecraft:copper_ingot 3
+await-cmd 8 following block data: 5$ && data get block 3001 200 3006 Inventory.Items[0].count
+await-cmd 8 following block data: 3$ && data get block 3003 200 3006 Inventory.Items[1].count
+cmd setblock 3002 200 3006 create:item_vault[axis=x]
+await-cmd 5 following block data: 3$ && data get block 3001 200 3006 Length
+cmd setblock 3000 200 3006 create:stockpile_switch[facing=east,level=0,powered=false,target=wall]
+await-cmd 5 following block data: 15$ && data get block 3000 200 3006 CurrentAmount
+await-cmd 5 following block data: 3840$ && data get block 3000 200 3006 CurrentMaxAmount
+cmd setblock 2997 200 3006 create:nixie_tube[double_face=floor,facing=north,waterlogged=false]
+cmd setblock 2997 200 3007 create:nixie_tube[double_face=floor,facing=north,waterlogged=false]
+cmd tp tester 2999.5 200 3004.5
+wait 2
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:display_link
+bot hotbar 0
+wait 0.5
+bot use 2997 200 3006 north
+wait 0.5
+bot use 3000 200 3006 north
+await-cmd 5 Test passed && execute if block 3000 200 3005 create:display_link[facing=north]
+bot hotbar 1
+wait 0.5
+bot use 3000 200 3005 north
+wait 0.5
+bot click-label Fill Level - Percent
+await-cmd 8 following block data: .*0%.* && data get block 2997 200 3006 RawCustomText
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot
+bot hotbar 0
+wait 0.5
+bot use 3000 200 3006 west main 0 0.5 0.5
+await-cmd 8 following block data: 12$ && data get block 3000 200 3006 CurrentAmount
+await-cmd 5 following block data: 3840$ && data get block 3000 200 3006 CurrentMaxAmount
+stop
+start
+botstart tester
+wait 4
+await-cmd 8 following block data: 12$ && data get block 3000 200 3006 CurrentAmount
+cmd setblock 3002 200 3006 minecraft:air
+await-cmd 8 following block data: 5$ && data get block 3000 200 3006 CurrentAmount
+await-cmd 5 following block data: 1280$ && data get block 3000 200 3006 CurrentMaxAmount
+cmd setblock 3001 200 3006 create:brown_toolbox
+cmd item replace block 3001 201 3006 container.0 with minecraft:iron_ingot 9
+await-cmd 8 following block data: 9$ && data get block 3000 200 3006 CurrentAmount
+await-cmd 5 following block data: 2048$ && data get block 3000 200 3006 CurrentMaxAmount
+cmd setblock 3001 201 3006 minecraft:air
+cmd setblock 3001 200 3006 create:creative_crate[facing=up]
+await-cmd 5 following block data: 128$ && data get block 3000 200 3006 CurrentMaxAmount
+cmd tp tester 3001.5 200 3005.5
+wait 0.5
+bot use 3001 200 3006 up main 0.5 0.875 0.5
+await-cmd 8 following block data: 64$ && data get block 3000 200 3006 CurrentAmount
+await-cmd 8 following block data: .*50%.* && data get block 2997 200 3006 RawCustomText
+await-cmd 8 following block data: .*50%.* && data get block 2997 200 3007 RawCustomText
+stop
+start
+botstart tester
+wait 4
+await-cmd 8 following block data: 64$ && data get block 3000 200 3006 CurrentAmount
+await-cmd 5 following block data: 128$ && data get block 3000 200 3006 CurrentMaxAmount
+await-cmd 8 following block data: .*50%.* && data get block 2997 200 3006 RawCustomText
+bot hotbar 1
+wait 0.5
+bot use 3001 200 3006 up main 0.5 0.875 0.5
+await-cmd 8 following block data: 0$ && data get block 3000 200 3006 CurrentAmount
+await-cmd 8 following block data: .*0%.* && data get block 2997 200 3006 RawCustomText
+# The supplied slot follows its item's stack limit, not a fixed 64.
+cmd item replace entity tester hotbar.0 with minecraft:shears[minecraft:damage=5]
+bot hotbar 0
+wait 0.5
+bot use 3001 200 3006 up main 0.5 0.875 0.5
+await-cmd 8 following block data: 65$ && data get block 3000 200 3006 CurrentMaxAmount
+await-cmd 5 following block data: 0$ && data get block 3000 200 3006 CurrentAmount
+# A 2x2x6 vault has 480 slots, beyond the host automation registration limit.
+cmd fill 3004 200 3010 3009 201 3011 create:item_vault[axis=x]
+await-cmd 8 following block data: 2$ && data get block 3004 200 3010 Size
+await-cmd 8 following block data: 6$ && data get block 3004 200 3010 Length
+cmd setblock 3010 200 3010 create:stockpile_switch[facing=west,level=0,powered=false,target=wall]
+await-cmd 8 following block data: 30720$ && data get block 3010 200 3010 CurrentMaxAmount
+await-cmd 5 following block data: 0$ && data get block 3010 200 3010 CurrentAmount
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop
