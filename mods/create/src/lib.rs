@@ -2797,6 +2797,9 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
     if let Some(result) = logistics_table::wrench_pickup(context) {
         return result;
     }
+    if let Some(result) = logistics_chain::wrench_pickup(context) {
+        return result;
+    }
     if let Some(result) = logistics_shop::discard_on(context) {
         return result;
     }
