@@ -3093,6 +3093,43 @@ pub struct BlockFireV1 {
     pub set: unsafe extern "C" fn(Reg, Str, u16, u16, bool, bool) -> i32,
 }
 
+pub const BLOCK_PLACEMENT: &str = "moddedmc:block_placement";
+
+/// Player placement context. The hit coordinates are local to the original clicked block.
+/// Replacement queries are only issued for the same native block item.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct PlacementContext {
+    pub world: WorldRef,
+    pub default_state: u32,
+    pub existing_state: u32,
+    pub position: Pos,
+    pub clicked_position: Pos,
+    pub hit: [f32; 3],
+    /// Original clicked face, down/up/north/south/west/east (0..=5).
+    pub clicked_face: u8,
+    pub sneak: bool,
+    pub yaw: f32,
+    pub pitch: f32,
+    pub replacing_same: bool,
+    pub water_source: bool,
+}
+
+/// Return a state of the placed block, or UNLOADED_STATE to reject without spending the item.
+pub type SelectPlacementFn = unsafe extern "C" fn(*const PlacementContext) -> u32;
+pub type CanReplaceFn = unsafe extern "C" fn(*const PlacementContext) -> bool;
+
+#[repr(C)]
+pub struct BlockPlacementV1 {
+    pub size: usize,
+    /// Install callbacks on a staged block; optionally schedule water ticks on wet neighbor updates.
+    pub set: unsafe extern "C" fn(Reg, Str, SelectPlacementFn, CanReplaceFn, bool) -> i32,
+    /// Six full-face support bits in direction order, then down/up center support bits.
+    pub set_face_support: unsafe extern "C" fn(Reg, Str, u8) -> i32,
+    /// Override whether a dry exact state can accept a water bucket.
+    pub set_water_fill: unsafe extern "C" fn(Reg, Str, bool) -> i32,
+}
+
 #[repr(C)]
 pub struct BlockPhysicsV1 {
     pub size: usize,

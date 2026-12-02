@@ -1,0 +1,729 @@
+//! Fabric CEI 2.5.4 Blaze Forger inventory calculations.
+use crate::{experience::get_experience_for_total_level, legacy_enchantments as legacy};
+use fastnbt::Value;
+use moddedmc_api::{
+    Menu, MenuButton, Player, Pos,
+    content::{self, ContentEvent, World},
+    interaction::{BlockUseResult, UseBlock},
+};
+use std::{
+    collections::HashMap,
+    sync::{
+        LazyLock, Mutex, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
+};
+
+type Tag = HashMap<String, Value>;
+const NORMAL: &str = "create_enchantment_industry:enchanting_template";
+const SUPER: &str = "create_enchantment_industry:super_enchanting_template";
+const BOOK: &str = "minecraft:book";
+const ENCHANTED_BOOK: &str = "minecraft:enchanted_book";
+const STORED: &str = "minecraft:stored_enchantments";
+const APPLIED: &str = "minecraft:enchantments";
+const SLOTS: [&str; 4] = ["Input0", "Input1", "Output0", "Output1"];
+const ACTIVE: &str = "ActiveForging";
+const TIME: &str = "ProcessingTime";
+const MODE: &str = "ForgingMode";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Mode {
+    Merge,
+    Apply,
+    Extract,
+}
+
+pub(super) struct Result {
+    pub primary: Tag,
+    pub secondary: Option<Tag>,
+    pub cost: i32,
+}
+
+fn id(stack: &Tag) -> Option<&str> {
+    match stack.get("id")? {
+        Value::String(id) => Some(id),
+        _ => None,
+    }
+}
+fn template(id: &str) -> bool {
+    matches!(id, NORMAL | SUPER)
+}
+fn key(id: &str) -> &str {
+    if template(id) || id == ENCHANTED_BOOK {
+        STORED
+    } else {
+        APPLIED
+    }
+}
+fn int(value: Option<&Value>) -> Option<i32> {
+    match value? {
+        Value::Int(n) => Some(*n),
+        _ => None,
+    }
+}
+fn components(stack: &Tag) -> Option<&Tag> {
+    match stack.get("components")? {
+        Value::Compound(c) => Some(c),
+        _ => None,
+    }
+}
+fn components_mut(stack: &mut Tag) -> Option<&mut Tag> {
+    match stack
+        .entry("components".into())
+        .or_insert_with(|| Value::Compound(Tag::new()))
+    {
+        Value::Compound(c) => Some(c),
+        _ => None,
+    }
+}
+fn enchants(stack: &Tag) -> Option<Tag> {
+    let Some(value) = components(stack).and_then(|c| c.get(key(id(stack).unwrap_or("")))) else {
+        return Some(Tag::new());
+    };
+    let Value::Compound(map) = value else {
+        return None;
+    };
+    // Reject unknown effective metadata instead of discarding its enchantments.
+    map.iter()
+        .all(|(id, value)| {
+            legacy::legacy_id(id).is_some()
+                && int(Some(value)).is_some_and(|n| (1..=255).contains(&n))
+        })
+        .then(|| map.clone())
+}
+fn set_enchants(stack: &mut Tag, map: Tag) -> Option<()> {
+    let item = id(stack)?.to_owned();
+    let c = components_mut(stack)?;
+    if map.is_empty() {
+        c.remove(key(&item));
+    } else {
+        c.insert(key(&item).into(), Value::Compound(map));
+    }
+    if template(&item) {
+        if c.contains_key(STORED) {
+            c.insert(
+                "minecraft:enchantment_glint_override".into(),
+                Value::Byte(1),
+            );
+        } else {
+            c.remove("minecraft:enchantment_glint_override");
+        }
+    }
+    Some(())
+}
+fn ordered(map: &Tag) -> Vec<&String> {
+    let mut ids: Vec<_> = map.keys().collect();
+    // Native component compounds do not preserve the Java map iteration order.
+    // Registry order is exact for extraction and deterministic for application.
+    ids.sort_by_key(|id| legacy::registry_order(id).unwrap_or(usize::MAX));
+    ids
+}
+fn level_cost(anvil: i32, level: i32) -> i32 {
+    (anvil / 2).max(1) * level.max(1)
+}
+fn conflict(a: &str, b: &str) -> bool {
+    a != b
+        && !legacy::compatible(
+            legacy::legacy_id(a).unwrap_or(a),
+            legacy::legacy_id(b).unwrap_or(b),
+        )
+}
+fn repair_penalty(primary: &mut Tag, secondary: Option<&Tag>) -> Option<()> {
+    let cost =
+        |s: &Tag| int(components(s).and_then(|c| c.get("minecraft:repair_cost"))).unwrap_or(0);
+    let penalty = cost(primary)
+        .max(secondary.map_or(0, cost))
+        .saturating_mul(2)
+        .saturating_add(1);
+    components_mut(primary)?.insert("minecraft:repair_cost".into(), Value::Int(penalty));
+    Some(())
+}
+
+/// Calculates one result from two immutable single-item inputs. `max_damage`
+/// comes from the effective stack component; zero means not damageable.
+pub(super) fn calculate(
+    first: &Tag,
+    second: &Tag,
+    mode: Mode,
+    special: bool,
+    cursed: bool,
+    max_damage: i32,
+) -> Option<Result> {
+    let a = id(first)?;
+    let b = id(second)?;
+    if [a, b]
+        .into_iter()
+        .any(|id| template(id) && (id == SUPER) != special)
+    {
+        return None;
+    }
+    let mut left = enchants(first)?;
+    let right = enchants(second)?;
+    let mut primary = first.clone();
+    let mut secondary = None;
+    let mut levels = 0i32;
+    match mode {
+        Mode::Extract => {
+            if !template(b) || !right.is_empty() {
+                return None;
+            }
+            let chosen = ordered(&left)
+                .into_iter()
+                .find(|id| {
+                    special
+                        || !matches!(
+                            id.as_str(),
+                            "minecraft:binding_curse" | "minecraft:vanishing_curse"
+                        )
+                })?
+                .clone();
+            let (cap, anvil) = legacy::forging_metadata(&chosen)?;
+            let level = int(left.remove(&chosen).as_ref())?;
+            let level = if special { level } else { level.min(cap) };
+            levels = level_cost(anvil, level);
+            if a == ENCHANTED_BOOK && left.is_empty() {
+                primary = HashMap::from([
+                    ("id".into(), Value::String(BOOK.into())),
+                    ("count".into(), Value::Int(1)),
+                ]);
+            } else {
+                set_enchants(&mut primary, left)?;
+            }
+            let mut output = second.clone();
+            set_enchants(&mut output, Tag::from([(chosen, Value::Int(level))]))?;
+            secondary = Some(output);
+        }
+        Mode::Merge | Mode::Apply => {
+            let book = mode == Mode::Apply && a == BOOK && template(b);
+            if mode == Mode::Merge {
+                if a != b || (template(a) && (left.is_empty() || right.is_empty())) {
+                    return None;
+                }
+                if max_damage > 0 {
+                    let damage = |s: &Tag| {
+                        int(components(s).and_then(|c| c.get("minecraft:damage"))).unwrap_or(0)
+                    };
+                    let before = damage(first);
+                    let repaired =
+                        (before - (max_damage - damage(second)) - max_damage * 12 / 100).max(0);
+                    if repaired < before {
+                        components_mut(&mut primary)?
+                            .insert("minecraft:damage".into(), Value::Int(repaired));
+                        levels += 2;
+                    }
+                }
+            } else if right.is_empty()
+                || template(a)
+                || (!template(b) && b != ENCHANTED_BOOK)
+                || (a == BOOK && !book)
+            {
+                return None;
+            }
+            if book {
+                primary = HashMap::from([
+                    ("id".into(), Value::String(ENCHANTED_BOOK.into())),
+                    ("count".into(), Value::Int(1)),
+                ]);
+                left.clear();
+            }
+            for enchant in ordered(&right) {
+                let (cap, anvil) = legacy::forging_metadata(enchant)?;
+                let incoming = int(right.get(enchant))?;
+                if !book && !template(a) && a != ENCHANTED_BOOK && !legacy::supports(a, enchant) {
+                    continue;
+                }
+                let conflicts = left.keys().filter(|other| conflict(enchant, other)).count() as i32;
+                if conflicts > 0 && !special {
+                    continue;
+                }
+                let old = int(left.get(enchant)).unwrap_or(0);
+                let extension = i32::from(
+                    special
+                        && !matches!(enchant.as_str(), "minecraft:infinity" | "minecraft:mending"),
+                );
+                let proposed = if book {
+                    incoming
+                } else {
+                    (if old == incoming {
+                        incoming + 1
+                    } else {
+                        old.max(incoming)
+                    })
+                    .min(cap + extension)
+                };
+                if proposed <= old {
+                    continue;
+                }
+                left.insert(enchant.clone(), Value::Int(proposed));
+                levels += conflicts + level_cost(anvil, proposed);
+            }
+            if levels == 0 {
+                return None;
+            }
+            set_enchants(&mut primary, left)?;
+        }
+    }
+    if cursed {
+        repair_penalty(&mut primary, secondary.as_ref())?;
+    }
+    let cost = get_experience_for_total_level(levels);
+    (cost > 0).then_some(Result {
+        primary,
+        secondary,
+        cost,
+    })
+}
+
+fn compound(value: Option<&Value>) -> Option<&Tag> {
+    match value? {
+        Value::Compound(tag) => Some(tag),
+        _ => None,
+    }
+}
+fn mode(data: &Tag) -> Mode {
+    match int(data.get(MODE)) {
+        Some(1) => Mode::Apply,
+        Some(2) => Mode::Extract,
+        _ => Mode::Merge,
+    }
+}
+fn cancel(data: &mut Tag) {
+    data.remove(ACTIVE);
+    data.insert(TIME.into(), Value::Int(-1));
+}
+fn inputs_ready(data: &Tag) -> bool {
+    SLOTS[..2]
+        .iter()
+        .all(|key| compound(data.get(*key)).is_some())
+        && SLOTS[2..].iter().all(|key| !data.contains_key(*key))
+}
+pub(super) fn needs_lightning_check(data: &Tag) -> bool {
+    inputs_ready(data) && !data.contains_key(ACTIVE)
+}
+
+fn effective_max_damage(stack: &Tag) -> i32 {
+    let value = (|| {
+        let bytes = fastnbt::to_bytes(stack).ok()?;
+        let data = moddedmc_api::stacks::require()
+            .ok()?
+            .component(&bytes, "minecraft:max_damage")?;
+        let value: Tag = fastnbt::from_bytes(&data).ok()?;
+        int(value.get("value"))
+    })();
+    value.unwrap_or(0).max(0)
+}
+
+pub(super) fn tick(
+    data: &mut Tag,
+    amounts: &mut [u32; 2],
+    heat: usize,
+    creative: bool,
+    blocked: bool,
+) -> bool {
+    if let Some(active) = compound(data.get(ACTIVE)).cloned() {
+        if !inputs_ready(data)
+            || SLOTS[..2]
+                .iter()
+                .any(|key| data.get(*key) != active.get(*key))
+        {
+            cancel(data);
+            return true;
+        }
+        let tank = match active.get("Special") {
+            Some(Value::Byte(0)) => 0,
+            Some(Value::Byte(1)) => 1,
+            _ => return false,
+        };
+        let Some(cost) = int(active.get("Cost"))
+            .and_then(|n| u32::try_from(n).ok())
+            .filter(|n| *n > 0)
+        else {
+            return false;
+        };
+        let unlimited = creative
+            && if tank == 1 {
+                heat == 3
+            } else {
+                heat == 2 || (heat == 3 && data.get("CreativeNormal") == Some(&Value::Byte(1)))
+            };
+        if !unlimited && amounts[tank] < cost {
+            return false;
+        }
+        let time = int(data.get(TIME)).unwrap_or(-1);
+        if time > 0 {
+            data.insert(TIME.into(), Value::Int(time - 1));
+            return true;
+        }
+        let Some(primary) = active
+            .get(SLOTS[2])
+            .cloned()
+            .filter(|v| matches!(v, Value::Compound(_)))
+        else {
+            return false;
+        };
+        if !unlimited {
+            amounts[tank] -= cost;
+        }
+        data.remove(SLOTS[0]);
+        data.remove(SLOTS[1]);
+        data.insert(SLOTS[2].into(), primary);
+        if let Some(secondary) = active.get(SLOTS[3]).cloned() {
+            data.insert(SLOTS[3].into(), secondary);
+        }
+        cancel(data);
+        return true;
+    }
+    if !inputs_ready(data) {
+        return false;
+    }
+    let special = heat == 3;
+    if special && !blocked {
+        return false;
+    }
+    let first = compound(data.get(SLOTS[0])).unwrap();
+    let second = compound(data.get(SLOTS[1])).unwrap();
+    let mode = mode(data);
+    let max_damage = if mode == Mode::Merge {
+        effective_max_damage(first)
+    } else {
+        0
+    };
+    let Some(result) = calculate(first, second, mode, special, special && blocked, max_damage)
+    else {
+        return false;
+    };
+    if !(creative && (heat == 2 || special)) && amounts[usize::from(special)] < result.cost as u32 {
+        return false;
+    }
+    let mut active = Tag::from([
+        (SLOTS[0].into(), Value::Compound(first.clone())),
+        (SLOTS[1].into(), Value::Compound(second.clone())),
+        (SLOTS[2].into(), Value::Compound(result.primary)),
+        ("Cost".into(), Value::Int(result.cost)),
+        ("Special".into(), Value::Byte(i8::from(special))),
+    ]);
+    if let Some(secondary) = result.secondary {
+        active.insert(SLOTS[3].into(), Value::Compound(secondary));
+    }
+    data.insert(ACTIVE.into(), Value::Compound(active));
+    data.insert(TIME.into(), Value::Int(200));
+    true
+}
+
+const PREFIX: &str = "create_enchantment_industry:forger_mode/";
+struct Session {
+    nonce: u64,
+    dimension: String,
+    pos: Pos,
+    incarnation: u64,
+    mode: Mode,
+    expires: u64,
+}
+static SESSIONS: LazyLock<Mutex<HashMap<String, Session>>> = LazyLock::new(Mutex::default);
+static NONCE: AtomicU64 = AtomicU64::new(1);
+
+pub(super) fn click(player: &Player<'_>, action: &str) {
+    let Some((nonce, value)) = action
+        .strip_prefix(PREFIX)
+        .and_then(|s| s.split_once('/'))
+        .and_then(|(n, v)| Some((n.parse::<u64>().ok()?, v.parse::<i32>().ok()?)))
+    else {
+        return;
+    };
+    if !(0..=2).contains(&value) {
+        return;
+    }
+    let session = {
+        let mut sessions = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
+        if !sessions
+            .get(player.name())
+            .is_some_and(|s| s.nonce == nonce && s.expires > moddedmc_api::tick_count())
+        {
+            return;
+        }
+        sessions.remove(player.name()).unwrap()
+    };
+    let _ = player.with_entity_context(|world, entity| {
+        if !entity.may_build() || world.dimension_id() != Some(session.dimension.as_str()) {
+            return false;
+        }
+        let p = player.position();
+        if (p.x - f64::from(session.pos.x) - 0.5).powi(2)
+            + (p.y - f64::from(session.pos.y) - 0.5).powi(2)
+            + (p.z - f64::from(session.pos.z) - 0.5).powi(2)
+            > 64.
+        {
+            return false;
+        }
+        let Some(old) = world.entity_snapshot(session.pos).filter(|s| {
+            s.incarnation == session.incarnation && crate::blaze_fuel::is_forger(s.state)
+        }) else {
+            return false;
+        };
+        let Ok(mut data) = fastnbt::from_bytes::<Tag>(&old.nbt) else {
+            return false;
+        };
+        if mode(&data) != session.mode {
+            return false;
+        }
+        if int(data.get(MODE)).unwrap_or(0) == value {
+            return true;
+        }
+        data.insert(MODE.into(), Value::Int(value));
+        cancel(&mut data);
+        fastnbt::to_bytes(&data).is_ok_and(|bytes| world.compare_entity(session.pos, &old, &bytes))
+    });
+}
+
+pub(super) fn interact(ctx: &mut UseBlock<'_>) -> BlockUseResult {
+    let Some(entity) = ctx.player.filter(|p| p.may_build()) else {
+        return BlockUseResult::Pass;
+    };
+    if !ctx.main_hand {
+        return BlockUseResult::Pass;
+    }
+    let Some(old) = ctx
+        .world
+        .entity_snapshot(ctx.position)
+        .filter(|s| s.state == ctx.state)
+    else {
+        return BlockUseResult::Fail;
+    };
+    let Ok(mut data) = fastnbt::from_bytes::<Tag>(&old.nbt) else {
+        return BlockUseResult::Fail;
+    };
+    if ctx.stack.count() == 0
+        && !ctx.sneaking
+        && crate::blaze_enchanting::plate_hit(ctx.face, ctx.hit)
+    {
+        let (Some(player), Some(dimension)) = (entity.as_player(), ctx.world.dimension_id()) else {
+            return BlockUseResult::Fail;
+        };
+        let nonce = NONCE.fetch_add(1, Ordering::Relaxed);
+        let session = Session {
+            nonce,
+            dimension: dimension.into(),
+            pos: ctx.position,
+            incarnation: old.incarnation,
+            mode: mode(&data),
+            expires: moddedmc_api::tick_count().saturating_add(1200),
+        };
+        {
+            let mut sessions = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
+            sessions.retain(|_, s| s.expires > moddedmc_api::tick_count());
+            sessions.insert(player.name().into(), session);
+        }
+        player.show_menu(&Menu {
+            title: "Blaze Forger".into(),
+            body: "Select the forging mode.".into(),
+            buttons: ["Merge", "Apply", "Extract"]
+                .into_iter()
+                .enumerate()
+                .map(|(i, label)| MenuButton {
+                    label: label.into(),
+                    tooltip: String::new(),
+                    action: format!("{PREFIX}{nonce}/{i}"),
+                })
+                .collect(),
+        });
+        return BlockUseResult::Success;
+    }
+    let Some(slot) = entity.player_selected_slot() else {
+        return BlockUseResult::Fail;
+    };
+    let before = match entity.player_inventory_stack(slot) {
+        Some(bytes) => bytes,
+        None if ctx.stack.count() == 0 => Vec::new(),
+        None => return BlockUseResult::Fail,
+    };
+    let after = if ctx.stack.count() == 0 {
+        if !before.is_empty()
+            && fastnbt::from_bytes::<Tag>(&before)
+                .ok()
+                .and_then(|s| int(s.get("count")))
+                .is_some_and(|n| n > 0)
+        {
+            return BlockUseResult::Fail;
+        }
+        let Some(key) = SLOTS.iter().rev().find(|key| data.contains_key(**key)) else {
+            return BlockUseResult::Pass;
+        };
+        let Some(Value::Compound(item)) = data.remove(*key) else {
+            return BlockUseResult::Fail;
+        };
+        if SLOTS[..2].contains(key) {
+            cancel(&mut data);
+        }
+        let Ok(bytes) = fastnbt::to_bytes(&item) else {
+            return BlockUseResult::Fail;
+        };
+        bytes
+    } else {
+        if SLOTS[2..].iter().any(|key| data.contains_key(*key)) {
+            return BlockUseResult::Pass;
+        }
+        let Ok(mut item) = fastnbt::from_bytes::<Tag>(&before) else {
+            return BlockUseResult::Pass;
+        };
+        if matches!(
+            id(&item),
+            Some("create:wrench" | "create:mechanical_arm" | "create:clipboard")
+        ) {
+            return BlockUseResult::Pass;
+        }
+        let Some(mut count) = int(item.get("count")).filter(|n| *n > 0) else {
+            return BlockUseResult::Pass;
+        };
+        let mut inserted = false;
+        for key in &SLOTS[..2] {
+            if count > 0 && !data.contains_key(*key) {
+                item.insert("count".into(), Value::Int(1));
+                data.insert((*key).into(), Value::Compound(item.clone()));
+                count -= 1;
+                inserted = true;
+            }
+        }
+        if !inserted {
+            return BlockUseResult::Pass;
+        }
+        cancel(&mut data);
+        if count == 0 {
+            Vec::new()
+        } else {
+            item.insert("count".into(), Value::Int(count));
+            let Ok(bytes) = fastnbt::to_bytes(&item) else {
+                return BlockUseResult::Fail;
+            };
+            bytes
+        }
+    };
+    if crate::blaze_enchanting::transfer(ctx, &old, &data, slot, &before, &after) {
+        BlockUseResult::Success
+    } else {
+        BlockUseResult::Fail
+    }
+}
+
+pub(super) fn replaced(world: World<'_>, event: &ContentEvent) {
+    if !crate::blaze_fuel::is_forger(event.previous)
+        || crate::blaze_fuel::is_forger(event.state)
+        || matches!(
+            event.reason,
+            content::UNLOADED | content::MOVED_STATE_CHANGED
+        )
+    {
+        return;
+    }
+    let Some(data) = world
+        .entity(event.position)
+        .and_then(|bytes| fastnbt::from_bytes::<Tag>(&bytes).ok())
+    else {
+        return;
+    };
+    for key in SLOTS {
+        if let Some(bytes) = compound(data.get(key))
+            .filter(|s| int(s.get("count")).is_some_and(|n| n > 0))
+            .and_then(|s| fastnbt::to_bytes(s).ok())
+        {
+            crate::drain_processing::queue_drop(world, event.position, bytes);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn stack(item: &str, values: &[(&str, i32)]) -> Tag {
+        let mut stack = Tag::from([
+            ("id".into(), Value::String(item.into())),
+            ("count".into(), Value::Int(1)),
+        ]);
+        set_enchants(
+            &mut stack,
+            values
+                .iter()
+                .map(|(k, v)| (format!("minecraft:{k}"), Value::Int(*v)))
+                .collect(),
+        )
+        .unwrap();
+        stack
+    }
+    #[test]
+    fn extraction_selects_registry_order_skips_curses_and_caps_ordinary() {
+        let input = stack(
+            "minecraft:diamond_pickaxe",
+            &[("vanishing_curse", 1), ("unbreaking", 3), ("efficiency", 6)],
+        );
+        let result =
+            calculate(&input, &stack(NORMAL, &[]), Mode::Extract, false, false, 0).unwrap();
+        assert_eq!(result.cost, 55);
+        assert_eq!(
+            enchants(&result.secondary.unwrap()).unwrap()["minecraft:efficiency"],
+            Value::Int(5)
+        );
+        assert!(
+            !enchants(&result.primary)
+                .unwrap()
+                .contains_key("minecraft:efficiency")
+        );
+        assert!(
+            calculate(
+                &stack(ENCHANTED_BOOK, &[("vanishing_curse", 1)]),
+                &stack(NORMAL, &[]),
+                Mode::Extract,
+                false,
+                false,
+                0
+            )
+            .is_none()
+        );
+    }
+    #[test]
+    fn apply_merges_equal_levels_and_rejects_conflicts() {
+        let input = stack(
+            "minecraft:diamond_pickaxe",
+            &[("efficiency", 4), ("silk_touch", 1)],
+        );
+        let result = calculate(
+            &input,
+            &stack(NORMAL, &[("efficiency", 4), ("fortune", 3)]),
+            Mode::Apply,
+            false,
+            false,
+            0,
+        )
+        .unwrap();
+        assert_eq!(result.cost, 55);
+        let result = enchants(&result.primary).unwrap();
+        assert_eq!(result["minecraft:efficiency"], Value::Int(5));
+        assert!(!result.contains_key("minecraft:fortune"));
+        assert!(
+            calculate(
+                &input,
+                &stack(SUPER, &[("efficiency", 4)]),
+                Mode::Apply,
+                false,
+                false,
+                0
+            )
+            .is_none()
+        );
+    }
+    #[test]
+    fn merge_repair_uses_twelve_percent_bonus_and_two_levels() {
+        let mut first = stack("minecraft:diamond_pickaxe", &[]);
+        let mut second = first.clone();
+        components_mut(&mut first)
+            .unwrap()
+            .insert("minecraft:damage".into(), Value::Int(900));
+        components_mut(&mut second)
+            .unwrap()
+            .insert("minecraft:damage".into(), Value::Int(900));
+        let result = calculate(&first, &second, Mode::Merge, false, false, 1000).unwrap();
+        assert_eq!(result.cost, 16);
+        assert_eq!(
+            components(&result.primary).unwrap()["minecraft:damage"],
+            Value::Int(680)
+        );
+    }
+}
