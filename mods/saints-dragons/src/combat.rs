@@ -57,7 +57,57 @@ struct Combat {
     slash_mode: bool,
     flex_until: u64,
     flex_cooldown: u64,
+    sitting: SitTransition,
     air: cinder_air::Course,
+}
+
+#[derive(Default)]
+struct SitTransition {
+    ordered: bool,
+    transition: Option<(&'static str, u64)>,
+}
+
+impl SitTransition {
+    fn tick(&mut self, now: u64, ordered: bool, mounted: bool, sleeping: bool) {
+        if mounted || sleeping {
+            self.ordered = ordered;
+            self.transition = None;
+            return;
+        }
+        if self.ordered != ordered {
+            self.ordered = ordered;
+            self.transition = Some(if ordered {
+                ("sit_down", now + 33)
+            } else {
+                ("sit_up", now + 17)
+            });
+        }
+        if self.transition.is_some_and(|(_, end)| now >= end) {
+            self.transition = None;
+        }
+    }
+
+    fn clip(&self) -> Option<&'static str> {
+        self.transition
+            .map(|(clip, _)| clip)
+            .or(self.ordered.then_some("sit"))
+    }
+}
+
+impl Combat {
+    fn start_flex(&mut self, now: u64, blocked: bool) -> bool {
+        if blocked
+            || self.sitting.transition.is_some()
+            || self.abilities.busy()
+            || self.abilities.fire_active_at(now)
+            || now < self.flex_cooldown
+        {
+            return false;
+        }
+        self.flex_until = now + 69;
+        self.flex_cooldown = now + 120;
+        true
+    }
 }
 
 static COMBAT: Mutex<Option<HashMap<i32, Combat>>> = Mutex::new(None);
@@ -743,6 +793,13 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
 
 pub fn ambient(world: World<'_>, mob: Entity<'_>) {
     let rider = controlling_rider(world, mob);
+    let ordered = crate::taming::order_name(mob) == "stay";
+    let mounted = MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty());
+    let sleeping = crate::roost::sleep_clip(mob.id()).is_some();
+    with_combat(mob, |c| {
+        c.sitting
+            .tick(moddedmc_api::tick_count(), ordered, mounted, sleeping)
+    });
     let mut abilities = with_combat(mob, |c| std::mem::take(&mut c.abilities));
     abilities.rider_tick(world, mob, rider);
     with_combat(mob, |c| {
@@ -757,6 +814,14 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) {
     }
     abilities::effects(world, mob, &mut shots, fire);
     with_combat(mob, |c| c.abilities.keep_shots(shots));
+}
+
+pub(crate) fn sit_clip(mob: Entity<'_>) -> Option<&'static str> {
+    with_combat(mob, |c| c.sitting.clip())
+}
+
+pub(crate) fn sitting_transition(mob: Entity<'_>) -> bool {
+    with_combat(mob, |c| c.sitting.transition.is_some())
 }
 
 fn controlling_rider(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
@@ -811,6 +876,7 @@ pub fn rider_action(
         if phase == ACTION_RELEASED {
             with_combat(mob, |c| c.abilities.stop_fire(now));
         } else if phase == ACTION_PRESSED
+            && !flexing(mob)
             && !world
                 .fluid_id(crate::flight::cell(view.position))
                 .is_some_and(|f| f.ends_with("water"))
@@ -838,20 +904,27 @@ pub fn rider_action(
         return;
     }
     if action == "saintsdragons:flex" {
-        if view.on_ground
-            && !world
+        let blocked = !view.on_ground
+            || mob.flags() & ENTITY_ALIVE == 0
+            || mob
+                .water_contact()
+                .is_some_and(|(water, _, lava)| water || lava)
+            || world
                 .fluid_id(crate::flight::cell(view.position))
-                .is_some_and(|f| f.ends_with("water"))
-            && crate::roost::sleep_clip(mob.id()).is_none()
-            && with_combat(mob, |c| {
-                if c.abilities.busy() || now < c.flex_cooldown {
-                    return false;
-                }
-                c.flex_until = now + 69;
-                c.flex_cooldown = now + 120;
-                true
-            })
-        {
+                .is_some_and(|f| f.ends_with("water") || f.ends_with("lava"))
+            || crate::taming::order_name(mob) == "stay"
+            || crate::roost::sleep_clip(mob.id()).is_some()
+            || crate::flight::active(mob.id())
+            || crate::rider_flight::airborne(mob.id(), now);
+        if with_combat(mob, |c| c.start_flex(now, blocked)) {
+            if let Some(ai) = MOB_AI.get() {
+                ai.stop(mob);
+            }
+            mob.change(&EntityChange {
+                mask: moddedmc_api::entities::SET_MOTION,
+                motion: [0.0; 3],
+                ..EntityChange::default()
+            });
             crate::audio::flex(world, mob);
         }
         return;
@@ -937,6 +1010,40 @@ fn wrap(degrees: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cindervane_sits_for_33_ticks_and_stands_for_17() {
+        let mut sit = SitTransition::default();
+        sit.tick(10, true, false, false);
+        assert_eq!(sit.clip(), Some("sit_down"));
+        sit.tick(42, true, false, false);
+        assert_eq!(sit.clip(), Some("sit_down"));
+        sit.tick(43, true, false, false);
+        assert_eq!(sit.clip(), Some("sit"));
+        sit.tick(44, false, false, false);
+        assert_eq!(sit.clip(), Some("sit_up"));
+        sit.tick(60, false, false, false);
+        assert_eq!(sit.clip(), Some("sit_up"));
+        sit.tick(61, false, false, false);
+        assert_eq!(sit.clip(), None);
+        sit.tick(62, true, false, false);
+        sit.tick(63, false, true, false);
+        assert_eq!(sit.clip(), None);
+    }
+
+    #[test]
+    fn flex_respects_action_state_and_source_timers() {
+        let mut c = Combat::default();
+        assert!(!c.start_flex(10, true));
+        assert!(c.abilities.start_fire(1, 1));
+        assert!(!c.start_flex(10, false));
+        c.abilities.stop_fire(10);
+        assert!(c.start_flex(10, false));
+        assert_eq!(c.flex_until, 79);
+        assert_eq!(c.flex_cooldown, 130);
+        assert!(!c.start_flex(129, false));
+        assert!(c.start_flex(130, false));
+    }
 
     #[test]
     fn sweep_releases_stale_combat_and_retains_active_state() {

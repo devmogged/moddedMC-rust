@@ -1278,6 +1278,7 @@ pub fn ride_or_sit(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     let standing_up = passengers.is_empty()
         && match mobs.kind(mob) {
+            Some(crate::CINDERVANE) => crate::combat::sitting_transition(mob),
             Some("saintsdragons:volitans") => crate::combat_volitans::sitting_transition(mob),
             Some(crate::wild::VARASUCHUS) => crate::combat_varasuchus::sitting_transition(mob),
             Some("saintsdragons:stegonaut") => crate::combat_stegonaut::sitting_transition(mob),
@@ -1362,6 +1363,9 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     let mut jump = ascend || keys & PLAYER_INPUT_JUMP != 0;
     let mut ground_speed = None;
     let mut key_pitch = false;
+    if mobs.kind(mob) == Some(crate::CINDERVANE) {
+        key_pitch = crate::rider_actions::cinder_key_pitch(mob, rider);
+    }
     if mobs.kind(mob) == Some("saintsdragons:raevyx") {
         key_pitch = crate::combat_raevyx::rider_key_pitch(mob);
         ground_speed = Some(raevyx_ground_speed(
@@ -1404,8 +1408,10 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     );
     if controlled_flight {
         let (strafe, forward, yaw) = mounted_input(kind, true, body.input, view.yaw, look.yaw);
-        let (wet, submerged) = if matches!(kind, "saintsdragons:ignivorus" | "saintsdragons:raevyx")
-        {
+        let (wet, submerged) = if matches!(
+            kind,
+            crate::CINDERVANE | "saintsdragons:ignivorus" | "saintsdragons:raevyx"
+        ) {
             mob.water_contact().map_or_else(
                 || {
                     let wet = crate::swim_route::wet(world, view.position);
@@ -1462,6 +1468,10 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
                     "saintsdragons:raevyx" => {
                         Some(mob.attribute_value("minecraft:flying_speed").unwrap_or(0.5))
                     }
+                    crate::CINDERVANE => Some(
+                        mob.attribute_value("minecraft:flying_speed")
+                            .unwrap_or(0.60),
+                    ),
                     _ => None,
                 },
                 wet,
@@ -1478,7 +1488,9 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
                                 if wet
                                     && matches!(
                                         kind,
-                                        "saintsdragons:ignivorus" | "saintsdragons:raevyx"
+                                        crate::CINDERVANE
+                                            | "saintsdragons:ignivorus"
+                                            | "saintsdragons:raevyx"
                                     )
                                 {
                                     1.0
