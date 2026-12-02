@@ -2406,6 +2406,15 @@ pub struct ItemInspectionV1Mending {
     pub mending_repair: unsafe extern "C" fn(Str, i32, Sink) -> i32,
 }
 
+#[test]
+fn item_inspection_mending_preserves_v1_prefix() {
+    assert_eq!(std::mem::offset_of!(ItemInspectionV1Mending, base), 0);
+    assert_eq!(
+        std::mem::offset_of!(ItemInspectionV1Mending, mending_repair),
+        std::mem::size_of::<ItemInspectionV1>()
+    );
+}
+
 #[repr(C)]
 pub struct ItemStacksV1Portable {
     pub base: ItemStacksV1Damage,
