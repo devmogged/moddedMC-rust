@@ -123,6 +123,8 @@ struct State {
     storm_cooldown: i32,
     supercharge: i32,
     precharge_max: f32,
+    rend_trail_left: Option<[f64; 3]>,
+    rend_trail_right: Option<[f64; 3]>,
     rider: Option<i32>,
     secondary_since: Option<u64>,
     secondary_triggered: bool,
@@ -204,6 +206,8 @@ impl Default for State {
             storm_cooldown: 0,
             supercharge: 0,
             precharge_max: 0.0,
+            rend_trail_left: None,
+            rend_trail_right: None,
             rider: None,
             secondary_since: None,
             secondary_triggered: false,
@@ -390,6 +394,8 @@ impl State {
         }
         self.hit_ids.clear();
         self.hit_ticks.clear();
+        self.rend_trail_left = None;
+        self.rend_trail_right = None;
     }
 
     fn start(&mut self, attack: Attack, target: i32, direction: [f64; 3]) {
@@ -402,6 +408,8 @@ impl State {
         self.direction = direction;
         self.hit_ids.clear();
         self.hit_ticks.clear();
+        self.rend_trail_left = None;
+        self.rend_trail_right = None;
         let (cadence, cooldown, major) = match attack {
             Attack::Bite => (20, 20, 0),
             Attack::Gore => (20, 22, 0),
@@ -1624,6 +1632,11 @@ fn tick_attack(
             }
             let dir = state.direction;
             let speed = rend_speed(age, state.rider.is_some());
+            if age < 40 {
+                let mut anchors = [state.rend_trail_left, state.rend_trail_right];
+                crate::particles::rend_trail(world, mob, view, dir, speed, &mut anchors);
+                [state.rend_trail_left, state.rend_trail_right] = anchors;
+            }
             turn(
                 mob,
                 dir,
@@ -3921,6 +3934,13 @@ mod tests {
         assert_eq!(restored.active, Some(Attack::Bite));
         assert_eq!(restored.target, 42);
         assert_eq!(restored.hit_ids, vec![42]);
+        state.start(Attack::Rend, 42, [1.0, 0.0, 0.0]);
+        state.rend_trail_left = Some([1.0, 2.0, 3.0]);
+        let restored: State = fastnbt::from_bytes(&fastnbt::to_bytes(&state).unwrap()).unwrap();
+        assert_eq!(restored.rend_trail_left, Some([1.0, 2.0, 3.0]));
+        assert_eq!(restored.rend_trail_right, None);
+        state.finish(false);
+        assert_eq!(state.rend_trail_left, None);
     }
 
     #[test]
