@@ -472,29 +472,9 @@ fn fire(world: World<'_>, mob: Entity<'_>, target: i32, variant: u8) {
         v.position[2] + offset * yaw.cos(),
     ];
     let velocity = aim(from, v.position, at).map(|x| x + gaussian() * f64::from(0.0075_f32) * 10.);
-    // shortcut: the controlled projectile ABI uses a snowball carrier; custom
-    // projectile geometry, presentation and saved state need native actor support.
-    let Some(id) =
-        m.spawn_controlled_projectile(world, "minecraft:snowball", mob.id(), from, velocity)
-    else {
+    if !spawn_shot(world, mob, shooter, from, velocity, variant) {
         return;
-    };
-    let Some(uuid) = es.with_entity(world, id, |e| m.uuid(e)).flatten() else {
-        return;
-    };
-    SHOTS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .entry(world.id())
-        .or_default()
-        .push(Shot {
-            id,
-            uuid,
-            shooter,
-            velocity,
-            variant,
-            left_owner: false,
-        });
+    }
     if let Ok(fx) = effects::require() {
         fx.emit_game_event(
             world,
@@ -511,6 +491,42 @@ fn fire(world: World<'_>, mob: Entity<'_>, target: i32, variant: u8) {
             (1. + (unit() - unit()) * 0.2) as f32,
         );
     }
+}
+pub(super) fn spawn_shot(
+    world: World<'_>,
+    owner: Entity<'_>,
+    shooter: [u8; 16],
+    from: [f64; 3],
+    velocity: [f64; 3],
+    variant: u8,
+) -> bool {
+    let (Ok(m), Ok(es)) = (mobs::require(), entities::require()) else {
+        return false;
+    };
+    // shortcut: custom projectile geometry, presentation and saved state need
+    // native actor support; the controlled projectile uses a snowball carrier.
+    let Some(id) =
+        m.spawn_controlled_projectile(world, "minecraft:snowball", owner.id(), from, velocity)
+    else {
+        return false;
+    };
+    let Some(uuid) = es.with_entity(world, id, |e| m.uuid(e)).flatten() else {
+        return false;
+    };
+    SHOTS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .entry(world.id())
+        .or_default()
+        .push(Shot {
+            id,
+            uuid,
+            shooter,
+            velocity,
+            variant,
+            left_owner: false,
+        });
+    true
 }
 fn drag(v: [f64; 3]) -> [f64; 3] {
     let mut v = v.map(|x| x * f64::from(0.99_f32));

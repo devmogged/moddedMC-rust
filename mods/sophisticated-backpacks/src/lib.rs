@@ -374,7 +374,7 @@ impl Bag {
         true
     }
 }
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 struct Store {
     next: u64,
     bags: BTreeMap<u64, Bag>,
@@ -4317,9 +4317,9 @@ fn carried_upgrades(world: World<'_>, host: &Host, cooking: bool, now: u64) {
             if !owner.matches(entity) || !has_bag(entity, id, tier) {
                 return;
             }
-            xp::exchange(world, entity, id, tier, None, None);
+            xp::tick(world, entity, id, tier);
             feeding::tick(world, entity, id, tier, now);
-            pump::tick(world, entity, id, tier);
+            pump::tick(world, entity, id, tier, now);
             tick_closed_containers(world, host, entity, id, tier, now);
             let xp = if cooking {
                 tick_cooking(world, host, owner, id, tier)
@@ -4440,6 +4440,8 @@ fn tick(world: World<'_>, now: u64, _: &[content::ContentEvent]) {
         if now.is_multiple_of(5) {
             carried_upgrades(world, host, now.is_multiple_of(20), now);
             feeding::tick_placed(world, now);
+            pump::tick_placed(world, now);
+            xp::tick_placed(world);
         }
         if now.is_multiple_of(20) {
             tick_placed_smelting(world);
@@ -4739,6 +4741,8 @@ impl Mod for Backpacks {
             transfers: player_transactions::require_archive_transfers()?,
         });
         tank::configure();
+        pump::configure();
+        xp::configure();
         Ok(())
     }
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
