@@ -236,6 +236,7 @@ impl ItemStacks {
             StacksExtension::Component => COMPONENT,
             StacksExtension::Fuel => FUEL,
             StacksExtension::Match => offset_of!(Table, in_tag),
+            StacksExtension::RegistryId => offset_of!(Table, registry_id),
         };
         if self.0.upto(field).is_some() {
             Ok(())
@@ -245,6 +246,7 @@ impl ItemStacks {
                     StacksExtension::Component => "moddedmc:item_stacks.component",
                     StacksExtension::Fuel => "moddedmc:item_stacks.fuel",
                     StacksExtension::Match => "moddedmc:item_stacks.match",
+                    StacksExtension::RegistryId => "moddedmc:item_stacks.registry_id",
                 },
                 version: 1,
             })
@@ -339,6 +341,16 @@ impl ItemStacks {
             _ => None,
         }
     }
+
+    /// The live numeric ID of a canonical namespaced item identifier, independent of its carrier.
+    /// Returns None for an unknown item or a host without the appended operation.
+    pub fn registry_id(self, item: &str) -> Option<u32> {
+        let table = self.0.upto(offset_of!(Table, registry_id))?;
+        // SAFETY: the field is size-checked and the item identifier is borrowed for the call.
+        let id =
+            unsafe { ((&raw const (*table).registry_id).read())(abi::Str::new(item.as_bytes())) };
+        u32::try_from(id).ok()
+    }
 }
 
 /// Item stack functions added after the first ABI 1 release.
@@ -347,6 +359,23 @@ pub enum StacksExtension {
     Component,
     Fuel,
     Match,
+    RegistryId,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn registry_id_requires_appended_field() {
+        let old = ItemStacks(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: offset_of!(Table, registry_id),
+        });
+        assert!(old.require_extension(StacksExtension::Match).is_ok());
+        assert!(old.require_extension(StacksExtension::RegistryId).is_err());
+        assert_eq!(old.registry_id("minecraft:paper"), None);
+    }
 }
 
 #[derive(Clone, Copy)]

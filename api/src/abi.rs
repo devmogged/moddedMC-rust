@@ -550,6 +550,10 @@ mod layout {
             size_of::<ItemStacksV1Portable>() + size_of::<usize>()
         );
         assert_eq!(
+            offset_of!(ItemStacksV1Match, registry_id),
+            offset_of!(ItemStacksV1Match, in_tag) + size_of::<usize>()
+        );
+        assert_eq!(
             offset_of!(MobStorageV1Transfer, transfer),
             size_of::<MobStorageV1>()
         );
@@ -2423,6 +2427,8 @@ pub struct ItemStacksV1Match {
     pub match_components: unsafe extern "C" fn(Str, Str, bool, bool) -> i32,
     /// Current item tag membership; -1 for an invalid stack.
     pub in_tag: unsafe extern "C" fn(Str, Str) -> i32,
+    /// Live numeric registry ID of a canonical namespaced item identifier; -1 if unknown.
+    pub registry_id: unsafe extern "C" fn(Str) -> i32,
 }
 
 #[repr(C)]
