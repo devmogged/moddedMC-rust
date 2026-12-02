@@ -6,13 +6,17 @@ use moddedmc_api::{
     effects,
     entities::{self, EntitiesExtension, Entity, EntityChange},
     interaction::{self, UseMob, UseResult},
-    mob_ai::{self, native_goal_kind as native},
+    mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind as native},
     mobs::{self, Mob, MobsExtension, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
     tags,
 };
 use serde::{Deserialize, Serialize};
 
 pub const KIND: &str = "alexsmobs:laviathan";
+pub const PANIC: u64 = 64681;
+pub const TEMPT: u64 = 64682;
+pub const FIND_LIQUID: u64 = 64683;
+pub const SWIM: u64 = 64684;
 const FOOD: &str = "alexsmobs:laviathan_foodstuffs";
 const BREED: &str = "alexsmobs:laviathan_breedables";
 const HEIGHT: f64 = 2.4_f32 as f64;
@@ -27,6 +31,9 @@ struct State {
     conversion: u16,
     revenge: u16,
     last_hit: Option<i32>,
+    attacker: Option<(i32, [u8; 16])>,
+    destinations: [Option<[f64; 3]>; 3],
+    tempt_cooldown: u8,
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
@@ -112,6 +119,205 @@ fn air(world: World<'_>, p: Pos) -> bool {
             })
 }
 
+fn center(p: Pos) -> [f64; 3] {
+    [
+        f64::from(p.x) + 0.5,
+        f64::from(p.y) + 0.5,
+        f64::from(p.z) + 0.5,
+    ]
+}
+
+fn offset(p: Pos, x: i32, y: i32, z: i32) -> Pos {
+    Pos {
+        x: p.x + x,
+        y: p.y + y,
+        z: p.z + z,
+    }
+}
+
+fn rand_offset(range: i32) -> i32 {
+    random((2 * range + 1) as u64) as i32 - range
+}
+
+fn find_liquid(world: World<'_>, p: Pos) -> Option<[f64; 3]> {
+    let mut target = None;
+    for _ in 0..15 {
+        let mut q = offset(p, rand_offset(7), 3, rand_offset(7));
+        while q.y > 1 && air(world, q) {
+            q.y -= 1;
+        }
+        if liquid(world, q) {
+            target = Some(center(q));
+        }
+    }
+    target
+}
+
+fn random_swim(world: World<'_>, p: Pos) -> Option<[f64; 3]> {
+    for _ in 0..11 {
+        let mut q = offset(p, rand_offset(16), rand_offset(5), rand_offset(16));
+        if !liquid(world, q) {
+            continue;
+        }
+        if random(3) == 0 {
+            for _ in 0..384 {
+                let up = offset(q, 0, 1, 0);
+                if !liquid(world, up) {
+                    break;
+                }
+                q = up;
+            }
+        }
+        return Some(center(q));
+    }
+    None
+}
+
+fn fleeing_destination(world: World<'_>, p: Pos, attacker: [f64; 3]) -> Option<[f64; 3]> {
+    let original = items::distance(center(p), attacker);
+    let mut best = None;
+    for _ in 0..10 {
+        let q = offset(p, rand_offset(32), rand_offset(16), rand_offset(32));
+        let distance = items::distance(center(q), attacker);
+        if distance <= original
+            || !(liquid(world, q)
+                || (air(world, q) && world.block_solid(offset(q, 0, -1, 0)) == Some(true)))
+        {
+            continue;
+        }
+        if best.is_none_or(|(_, d)| distance > d) {
+            best = Some((center(q), distance));
+        }
+    }
+    best.map(|(at, _)| at)
+}
+
+fn panic_source(world: World<'_>, s: &State) -> Option<[f64; 3]> {
+    if s.revenge == 0 {
+        return None;
+    }
+    let (id, uuid) = s.attacker?;
+    let m = mobs::require().ok()?;
+    entities::require()
+        .ok()?
+        .with_entity(world, id, |e| {
+            (m.uuid(e) == Some(uuid) && e.flags() & entities::ENTITY_ALIVE != 0)
+                .then(|| e.view().map(|v| v.position))
+                .flatten()
+        })
+        .flatten()
+}
+
+fn panic_herd(world: World<'_>, mob: Entity<'_>, s: &State, at: [f64; 3]) {
+    let (Ok(es), Ok(m)) = (entities::require(), mobs::require()) else {
+        return;
+    };
+    for id in es.entities_in(world, at.map(|v| v - 15.), at.map(|v| v + 15.), mob.id()) {
+        es.with_entity(world, id, |other| {
+            if m.kind(other) == Some(KIND) && other.flags() & entities::ENTITY_ALIVE != 0 {
+                let mut herd = State::load(other);
+                herd.attacker = s.attacker;
+                herd.revenge = s.revenge;
+                herd.chill = 0;
+                herd.save(other);
+            }
+        });
+    }
+}
+
+pub fn owns(key: u64) -> bool {
+    matches!(key, PANIC | TEMPT | FIND_LIQUID | SWIM)
+}
+
+pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Ok(ai), Ok(m), Some(v)) = (mob_ai::require(), mobs::require(), mob.view()) else {
+        return false;
+    };
+    let mut s = State::load(mob);
+    let p = pos(v.position);
+    let wet = liquid(world, p);
+    let ridden = !m.passengers(mob).is_empty();
+    if key == TEMPT {
+        if phase == goal_phase::STOP {
+            ai.stop(mob);
+            s.tempt_cooldown = 100;
+            s.save(mob);
+            return false;
+        }
+        if ridden || s.tempt_cooldown > 0 {
+            return false;
+        }
+        let nearest = items::nearest(world, mob, 10., |player| {
+            player.type_id() == "minecraft:player"
+                && m.game_mode(player) != Some(3)
+                && [player.player_selected_slot(), Some(40)]
+                    .into_iter()
+                    .flatten()
+                    .any(|slot| {
+                        player
+                            .player_inventory_item(slot)
+                            .is_some_and(|id| items::tagged(FOOD, &id) || items::tagged(BREED, &id))
+                    })
+        });
+        if phase == goal_phase::TICK
+            && let Some((_, at)) = nearest
+        {
+            ai.look_at(mob, at);
+            if items::distance(v.position, at) < 2.5 {
+                ai.stop(mob);
+            } else {
+                ai.walk_to(mob, at, 1.1);
+            }
+        }
+        return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) && nearest.is_some();
+    }
+    let index = match key {
+        PANIC => 0,
+        FIND_LIQUID => 1,
+        SWIM => 2,
+        _ => return false,
+    };
+    match phase {
+        goal_phase::CAN_START => {
+            let at = match key {
+                PANIC => {
+                    panic_source(world, &s).and_then(|from| fleeing_destination(world, p, from))
+                }
+                FIND_LIQUID if !ridden && v.on_ground && !wet && random(30) == 0 => {
+                    find_liquid(world, p)
+                }
+                SWIM if !ridden && random(if wet { 22 } else { 44 }) == 0 => random_swim(world, p),
+                _ => None,
+            };
+            if let Some(at) = at {
+                s.destinations[index] = Some(at);
+                s.save(mob);
+                return true;
+            }
+        }
+        goal_phase::CONTINUE => {
+            return (key == PANIC || !ridden)
+                && (key != FIND_LIQUID || !wet)
+                && s.destinations[index].is_some()
+                && ai.navigating(mob);
+        }
+        goal_phase::START | goal_phase::TICK => {
+            if (phase == goal_phase::START || key == FIND_LIQUID)
+                && let Some(at) = s.destinations[index]
+            {
+                ai.walk_to(mob, at, 1.);
+            }
+        }
+        goal_phase::STOP => {
+            s.destinations[index] = None;
+            s.save(mob);
+            ai.stop(mob);
+        }
+        _ => {}
+    }
+    false
+}
+
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     let mut p = check.position;
     if !lava(world, p) {
@@ -192,13 +398,23 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         g.add(mob, native::LOOK_AT_ENTITY, 7, 6., "minecraft:player");
     }
     mob.set_step_height(1.3);
-    if let Some((_, stamp)) = ai.last_hurt_by(mob)
+    if let Some((id, stamp)) = ai.last_hurt_by(mob)
         && s.last_hit != Some(stamp)
     {
         s.last_hit = Some(stamp);
         s.revenge = 100 + random(150) as u16;
         s.chill = 0;
+        s.attacker = entities::require().ok().and_then(|es| {
+            es.with_entity(world, id, |attacker| {
+                mobs::require().ok()?.uuid(attacker).map(|uuid| (id, uuid))
+            })
+            .flatten()
+        });
+        if s.attacker.is_some() {
+            panic_herd(world, mob, &s, v.position);
+        }
     }
+    s.tempt_cooldown = s.tempt_cooldown.saturating_sub(1);
     let (water, _, in_lava) = mob.water_contact().unwrap_or_default();
     s.wet_tick(water);
     if let Ok(h) = mobs::require_health() {
@@ -289,6 +505,22 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     )?;
     let ai = mob_ai::require().map_err(missing)?;
     ai.replace_goals(reg, KIND)?;
+    for (key, priority, controls) in [
+        (PANIC, 0, goal_control::MOVE),
+        (TEMPT, 3, goal_control::MOVE | goal_control::LOOK),
+        (FIND_LIQUID, 4, goal_control::MOVE | goal_control::LOOK),
+        (SWIM, 5, goal_control::MOVE),
+    ] {
+        ai.add_goal(
+            reg,
+            &Goal {
+                kind: KIND,
+                key,
+                priority,
+                controls,
+            },
+        )?;
+    }
     ai.on_hurt(reg, KIND, super::hurt_veto)?;
     m.add_breeding_goal(reg, KIND, 1, 1.)?;
     m.on_death(reg, KIND, death)?;

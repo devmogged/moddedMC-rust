@@ -387,6 +387,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if tusklin::owns(key) {
         return tusklin::goal(phase, key, world, mob);
     }
+    if laviathan::owns(key) {
+        return laviathan::goal(phase, key, world, mob);
+    }
     if dropbear::owns(key) {
         return dropbear::goal(phase, key, world, mob);
     }
@@ -1158,6 +1161,10 @@ mod tests {
             enderiophage::MOVE,
             tusklin::TARGET,
             tusklin::MELEE,
+            laviathan::PANIC,
+            laviathan::TEMPT,
+            laviathan::FIND_LIQUID,
+            laviathan::SWIM,
             froststalker::TARGET,
             froststalker::MELEE,
             froststalker::FOLLOW,
