@@ -1,0 +1,41 @@
+# The released Dragonlord login restore compensates for early health clamping.
+# Pumpkin reads saved living health and reapplies equipped attributes on player load.
+# Check that both logout/login and restart preserve the above-vanilla health value.
+mods target\mods\saints-dragons-roosts\saints-dragons.mmc
+start
+botstart tester
+await-cmd 30 has the following entity data: && data get entity tester Health
+cmd op tester
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+await-cmd 30 ^Test passed && execute if loaded 1025 105 1025
+cmd fill 1024 104 1024 1030 104 1030 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1024 105 1024 1030 108 1030 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd item replace entity tester armor.head with saintsdragons:dragonlord_helmet
+cmd item replace entity tester armor.chest with saintsdragons:dragonlord_chestplate
+cmd item replace entity tester armor.legs with saintsdragons:dragonlord_leggings
+cmd item replace entity tester armor.feet with saintsdragons:dragonlord_boots
+cmd gamemode survival tester
+await-cmd 30 is 30(\.0)?$ && attribute tester minecraft:max_health get
+cmd effect give tester minecraft:instant_health 1 10
+await-cmd 30 has the following entity data: 30(\.0)?f$ && data get entity tester Health
+cmd damage tester 4 minecraft:generic
+await-cmd 30 has the following entity data: 26(\.0)?f$ && data get entity tester Health
+bot quit
+botstart tester
+await-cmd 30 is 30(\.0)?$ && attribute tester minecraft:max_health get
+await-cmd 30 has the following entity data: 26(\.0)?f$ && data get entity tester Health
+bot quit
+stop
+start
+botstart tester
+await-cmd 30 is 30(\.0)?$ && attribute tester minecraft:max_health get
+await-cmd 30 has the following entity data: 26(\.0)?f$ && data get entity tester Health
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

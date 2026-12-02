@@ -22,6 +22,14 @@ pub(super) enum Direction {
     Output,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) enum VoidMode {
+    #[default]
+    Always,
+    SlotOverflow,
+    StorageOverflow,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(super) struct Filter {
     pub enabled: bool,
@@ -37,6 +45,18 @@ pub(super) struct Filter {
     // 0 = ANY, 1 = main hand, 2 = offhand, 3..=11 = hotbar 1..9.
     pub targets: Vec<u8>,
     pub block_pick: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub compact_non_reversible: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub compact_in_gui: bool,
+    #[serde(default)]
+    pub void_mode: VoidMode,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub void_in_gui: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -47,6 +67,8 @@ pub(super) enum Kind {
     Refill,
     Restock,
     Deposit,
+    Compacting,
+    Void,
 }
 
 pub(super) fn kind(raw: &[u8]) -> Option<(Kind, bool, usize)> {
@@ -60,6 +82,8 @@ pub(super) fn kind(raw: &[u8]) -> Option<(Kind, bool, usize)> {
         "refill_upgrade" => Kind::Refill,
         "restock_upgrade" => Kind::Restock,
         "deposit_upgrade" => Kind::Deposit,
+        "compacting_upgrade" => Kind::Compacting,
+        "void_upgrade" => Kind::Void,
         _ => return None,
     };
     let slots = match (kind, advanced) {
@@ -92,7 +116,7 @@ impl Filter {
             Some(_) => return None,
             None => Self {
                 enabled: true,
-                allow: kind == Kind::Refill,
+                allow: matches!(kind, Kind::Refill | Kind::Void),
                 storage: false,
                 primary: Primary::Item,
                 durability: false,
@@ -103,6 +127,10 @@ impl Filter {
                 templates: vec![],
                 targets: vec![],
                 block_pick: false,
+                compact_non_reversible: false,
+                compact_in_gui: false,
+                void_mode: VoidMode::Always,
+                void_in_gui: false,
             },
         };
         if settings.templates.len() > slots
@@ -126,6 +154,9 @@ impl Filter {
             settings.components = false;
             settings.targets.fill(0);
             settings.block_pick = false;
+        }
+        if matches!(kind, Kind::Compacting | Kind::Void) {
+            settings.storage = false;
         }
         Some(settings)
     }

@@ -27,10 +27,9 @@ pub const TARGETING: u64 = 15;
 pub const COMBAT: u64 = 16;
 pub const MEMBERS: [(&str, f64); 3] = [("latcher", 4.0), ("winged", 1.5), ("whettled", 4.0)];
 const WANDER_INTERVAL: u64 = 32;
-const ARRIVAL: f64 = 0.6;
 
 /// AsyncDragonPathfinder.calculateSwarmFlyingPathAsync ignores Pellucida.
-/// shortcut: native movement still collides; use an entity-context block filter when available.
+/// Native movement also ignores Pellucida via the registered swarm geometry.
 fn clear_body(world: World<'_>, body: EntityBody, offset: [f64; 3]) -> bool {
     let pellucida = CONTENT
         .get()
@@ -150,6 +149,13 @@ impl Member {
         if self == Self::Latcher { 1.75 } else { 1.5 }
     }
 
+    fn spawn_ticks(self) -> u64 {
+        match self {
+            Self::Latcher | Self::Winged => 20,
+            Self::Whettled => 15,
+        }
+    }
+
     fn speed(self) -> f64 {
         let (key, fallback) = match self {
             Self::Latcher => ("latcher_chase_speed", 0.8),
@@ -183,8 +189,8 @@ impl Member {
         }
     }
 
-    fn in_reach(self, distance_sq: f64, width: f64) -> bool {
-        distance_sq <= (self.width() * 0.5 + width * 0.5 + self.melee().0).powi(2)
+    fn in_reach(self, distance_sq: f64, width: f64, target_width: f64) -> bool {
+        distance_sq <= (width * 0.5 + target_width * 0.5 + self.melee().0).powi(2)
     }
 }
 
@@ -231,8 +237,25 @@ fn can_hit(mob: Entity<'_>, target: Entity<'_>) -> bool {
 #[derive(Clone, Copy)]
 struct Victim {
     view: EntityView,
+    body: EntityBody,
     width: f64,
     center: [f64; 3],
+    age: u64,
+}
+
+/// LatcherPursuitGoal uses half the target height; the other combat movement
+/// goals aim slightly higher and use a longer prediction for Winged.
+fn pursuit_point(member: Member, view: EntityView, height: f64) -> [f64; 3] {
+    let prediction = if member == Member::Winged { 3.0 } else { 2.0 };
+    let height_fraction = if member == Member::Latcher { 0.5 } else { 0.55 };
+    add(
+        view.position,
+        [
+            view.motion[0] * prediction,
+            height * height_fraction + view.motion[1],
+            view.motion[2] * prediction,
+        ],
+    )
 }
 
 fn victim(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<Victim> {
@@ -243,8 +266,10 @@ fn victim(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<Victim> {
         let body = target.body()?;
         Some(Victim {
             view: target.view()?,
+            body,
             width: body.max[0] - body.min[0],
             center: std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5),
+            age: target.age().map_or_else(tick_count, |age| age as u64),
         })
     })?
 }
@@ -369,8 +394,72 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[derive(Clone, Copy)]
 enum Action {
     Melee(u64),
-    Charge(u64, [f64; 3], [f64; 3]),
-    Dive(u64, [f64; 3], f64, f64),
+    Charge(u64, Option<Charge>),
+    Dive(u64, Option<[f64; 3]>, f64, f64),
+}
+
+const CHARGE_WARNING_TICKS: u64 = 12;
+const CHARGE_TRAVEL_TICKS: u64 = 24;
+const DIVE_TRACK_TICKS: u64 = 8;
+const DIVE_CURVE_TICKS: u64 = 21;
+
+fn dive_curve_frame(elapsed: u64) -> Option<f64> {
+    (DIVE_TRACK_TICKS..DIVE_TRACK_TICKS + DIVE_CURVE_TICKS)
+        .contains(&elapsed)
+        .then(|| (elapsed - DIVE_TRACK_TICKS) as f64 / DIVE_CURVE_TICKS as f64)
+}
+
+fn committed_swoop(action: Option<Action>) -> bool {
+    matches!(action, Some(Action::Charge(..) | Action::Dive(..)))
+}
+
+#[derive(Clone, Copy)]
+struct Charge {
+    direction: [f64; 3],
+    destination: [f64; 3],
+    animated: bool,
+}
+
+impl Charge {
+    fn commit(center: [f64; 3], target: [f64; 3], view: EntityView) -> Self {
+        let mut approach = offset(target, center);
+        if length_squared(approach) < 1.0e-4 {
+            let yaw = f64::from(view.yaw).to_radians();
+            let pitch = f64::from(view.pitch).to_radians();
+            approach = [
+                -yaw.sin() * pitch.cos(),
+                -pitch.sin(),
+                yaw.cos() * pitch.cos(),
+            ];
+        }
+        let direction = unit(approach);
+        Self {
+            direction,
+            destination: add(target, direction.map(|v| v * 7.0)),
+            animated: false,
+        }
+    }
+
+    fn should_animate(&mut self, motion: [f64; 3], hit: bool) -> bool {
+        let aligned_speed = (0..3).map(|i| motion[i] * self.direction[i]).sum::<f64>();
+        if !self.animated && (hit || aligned_speed >= 0.22) {
+            self.animated = true;
+            true
+        } else {
+            false
+        }
+    }
+
+    fn facing(self) -> EntityChange {
+        let yaw = self.direction[2].atan2(self.direction[0]).to_degrees() as f32 - 90.0;
+        EntityChange {
+            mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
+            yaw,
+            body_yaw: yaw,
+            head_yaw: yaw,
+            ..EntityChange::default()
+        }
+    }
 }
 
 #[derive(Default)]
@@ -382,10 +471,11 @@ struct Fight {
     action: Option<Action>,
     next_melee: u64,
     next_charge: u64,
-    pulls: u8,
     orbit_until: u64,
     orbit_point: Option<[f64; 3]>,
     orbit_refresh: u64,
+    pursuit_point: Option<[f64; 3]>,
+    pursuit_refresh: u64,
     retreat: Option<([f64; 3], u64)>,
     clip: Option<(&'static str, u64)>,
 }
@@ -393,6 +483,39 @@ struct Fight {
 // These are Java's transient goal fields, not saved mob attributes.
 static FIGHTS: Mutex<Option<HashMap<i32, Fight>>> = Mutex::new(None);
 static RESERVATIONS: Mutex<Option<HashMap<i32, (i32, u64)>>> = Mutex::new(None);
+
+const PULL_HITS: &str = "saintsdragons:winged_pull_hits";
+
+// Winged saves PullAttackHits independently of its transient attack goals.
+#[derive(Default, serde::Deserialize, serde::Serialize)]
+struct PullHits {
+    count: i32,
+}
+
+impl PullHits {
+    fn decode(bytes: &[u8]) -> Self {
+        let mut hits: Self = fastnbt::from_bytes(bytes).unwrap_or_default();
+        hits.count = hits.count.clamp(0, 2);
+        hits
+    }
+
+    fn load(mob: Entity<'_>) -> Self {
+        mob.data(PULL_HITS)
+            .map_or_else(Self::default, |bytes| Self::decode(&bytes))
+    }
+
+    fn save(&self, mob: Entity<'_>) -> bool {
+        fastnbt::to_bytes(self).is_ok_and(|bytes| mob.set_data(PULL_HITS, &bytes))
+    }
+
+    fn ready(&self) -> bool {
+        self.count >= 2
+    }
+
+    fn record(&mut self) {
+        self.count = (self.count + 1).min(2);
+    }
+}
 
 fn with_fight<T>(id: i32, f: impl FnOnce(&mut Fight) -> T) -> T {
     f(FIGHTS
@@ -467,28 +590,149 @@ fn unit(v: [f64; 3]) -> [f64; 3] {
     }
 }
 
+fn pull_direction(center: [f64; 3], target: [f64; 3]) -> Option<[f64; 3]> {
+    let delta = offset(center, target);
+    (length_squared(delta) >= 1.0e-4).then(|| unit(delta))
+}
+
+fn dive_horizontal(v: [f64; 3], view: EntityView, reverse: bool) -> [f64; 3] {
+    if length_squared(v) >= 1.0e-4 {
+        return v;
+    }
+    let yaw = f64::from(view.yaw).to_radians();
+    let pitch = f64::from(view.pitch).to_radians();
+    let sign = if reverse { -1.0 } else { 1.0 };
+    [
+        -yaw.sin() * pitch.cos() * sign,
+        0.0,
+        yaw.cos() * pitch.cos() * sign,
+    ]
+}
+
+fn dive_unit(v: [f64; 3]) -> [f64; 3] {
+    if length_squared(v) < 1.0e-8 {
+        [0.0; 3]
+    } else {
+        unit(v)
+    }
+}
+
 fn move_toward(world: World<'_>, mob: Entity<'_>, view: EntityView, at: [f64; 3], speed: f64) {
-    let at = if speed > 0.0 {
+    let waypoint = if speed > 0.0 {
         crate::flight_route::waypoint(world, mob, view.position, at, true)
     } else {
+        crate::flight_route::forget(mob.id());
         at
     };
-    move_direct(world, mob, view, at, speed);
+    move_waypoint(world, mob, view, waypoint, at, speed);
+}
+
+fn arrival_distance(width: f64) -> f64 {
+    (width * 0.8).max(1.0)
+}
+
+fn waypoint_idle(at: [f64; 3], waypoint: Option<[f64; 3]>, width: f64) -> bool {
+    waypoint
+        .is_none_or(|point| length_squared(offset(point, at)) <= arrival_distance(width).powi(2))
+}
+
+fn latcher_waypoint(
+    fight: &mut Fight,
+    at: [f64; 3],
+    width: f64,
+    in_reach: bool,
+    now: u64,
+    predicted: [f64; 3],
+) -> Option<[f64; 3]> {
+    let idle = waypoint_idle(at, fight.pursuit_point, width);
+    if in_reach && idle {
+        fight.pursuit_point = None;
+        fight.pursuit_refresh = 0;
+    } else if idle || now >= fight.pursuit_refresh {
+        fight.pursuit_point = Some(predicted);
+        fight.pursuit_refresh = now + 8;
+    }
+    fight.pursuit_point
+}
+
+fn waypoint_motion(
+    previous: [f64; 3],
+    delta: [f64; 3],
+    speed: f64,
+    final_distance: Option<f64>,
+    arrival: f64,
+) -> [f64; 3] {
+    let mut speed = speed.max(0.0);
+    if let Some(distance) = final_distance {
+        speed *= (distance / (arrival * 2.5)).clamp(0.25, 1.0);
+    }
+    let direction = unit(delta);
+    std::array::from_fn(|axis| {
+        let weight = if axis == 1 { 0.12 } else { 0.16 };
+        previous[axis] + weight * (direction[axis] * speed - previous[axis])
+    })
 }
 
 fn move_direct(world: World<'_>, mob: Entity<'_>, view: EntityView, at: [f64; 3], speed: f64) {
-    let delta = offset(at, view.position);
+    crate::flight_route::forget(mob.id());
+    move_waypoint(world, mob, view, at, at, speed);
+}
+
+fn local_lookahead(delta: [f64; 3]) -> [f64; 3] {
     let distance = length_squared(delta).sqrt();
-    let desired = unit(delta).map(|v| v * speed.min(distance));
-    let motion = if mob
-        .body()
-        .is_some_and(|body| clear_body(world, body, desired))
-    {
-        desired
+    if distance > 4.0 {
+        delta.map(|value| value * 4.0 / distance)
     } else {
-        crate::flight_route::blocked(mob.id());
+        delta
+    }
+}
+
+fn idle_motion(previous: [f64; 3]) -> [f64; 3] {
+    if length_squared(previous) <= 1.0e-4 {
         [0.0; 3]
-    };
+    } else {
+        previous.map(|value| value * 0.86)
+    }
+}
+
+/// AsyncSwarmFlightMovementExecutor: use a safe local segment and interpolate
+/// velocity instead of immediately applying the requested chase speed.
+fn move_waypoint(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+    waypoint: [f64; 3],
+    final_at: [f64; 3],
+    speed: f64,
+) {
+    let mut motion = [0.0; 3];
+    if speed > 0.0
+        && let Some(body) = mob.body()
+    {
+        let arrival = arrival_distance(body.max[0] - body.min[0]);
+        let final_distance = length_squared(offset(final_at, view.position)).sqrt();
+        let delta = local_lookahead(offset(waypoint, view.position));
+        let clear =
+            |step| crate::flight_route::swarm_motion_clear(world, mob, body, view.position, step);
+        motion = idle_motion(view.motion);
+        if final_distance > arrival && length_squared(delta) >= 0.01 {
+            if clear(delta) {
+                motion = waypoint_motion(
+                    view.motion,
+                    delta,
+                    speed,
+                    (waypoint == final_at).then_some(final_distance),
+                    arrival,
+                );
+            } else {
+                crate::flight_route::blocked(mob.id());
+            }
+        }
+        if !clear(motion) {
+            crate::flight_route::blocked(mob.id());
+            motion = [0.0; 3];
+        }
+    }
     mob.change(&EntityChange {
         mask: SET_MOTION,
         motion,
@@ -496,20 +740,17 @@ fn move_direct(world: World<'_>, mob: Entity<'_>, view: EntityView, at: [f64; 3]
     });
 }
 
-fn nearby(world: World<'_>, mob: Entity<'_>, member: Member, radius: f64) -> Vec<i32> {
-    let (Some(entities), Some(view)) = (ENTITIES.get(), mob.view()) else {
+fn attack_bounds(body: EntityBody, radius: f64) -> ([f64; 3], [f64; 3]) {
+    (body.min.map(|v| v - radius), body.max.map(|v| v + radius))
+}
+
+fn nearby(world: World<'_>, mob: Entity<'_>, body: EntityBody, radius: f64) -> Vec<i32> {
+    let Some(entities) = ENTITIES.get() else {
         return vec![];
     };
-    let center = add(view.position, [0.0, member.width() * 0.5, 0.0]);
-    let extent = member.width() * 0.5 + radius;
+    let (min, max) = attack_bounds(body, radius);
     entities
-        .entities_matching(
-            world,
-            center.map(|v| v - extent),
-            center.map(|v| v + extent),
-            mob.id(),
-            0,
-        )
+        .entities_matching(world, min, max, mob.id(), 0)
         .into_iter()
         .filter(|&id| victim(world, mob, id).is_some())
         .collect()
@@ -536,17 +777,54 @@ fn impulse(world: World<'_>, id: i32, direction: [f64; 3], retain: f64, strength
     }
 }
 
-fn retreat(f: &mut Fight, member: Member, view: EntityView, target: Victim, now: u64) {
+fn retreat_point(view: EntityView, center: [f64; 3], target: [f64; 3], distance: f64) -> [f64; 3] {
+    let mut away = offset(center, target);
+    if length_squared(away) < 1.0e-4 {
+        let yaw = f64::from(view.yaw).to_radians();
+        let pitch = f64::from(view.pitch).to_radians();
+        away = [
+            yaw.sin() * pitch.cos(),
+            pitch.sin(),
+            -yaw.cos() * pitch.cos(),
+        ];
+    }
+    add(
+        add(view.position, unit(away).map(|v| v * distance)),
+        [0.0, 1.5, 0.0],
+    )
+}
+
+fn retreat(
+    f: &mut Fight,
+    member: Member,
+    mob: Entity<'_>,
+    view: EntityView,
+    target: Victim,
+    now: u64,
+) {
     let distance = if member == Member::Winged { 9.0 } else { 7.0 };
-    let direction = unit(offset(view.position, target.view.position));
+    let center = mob.body().map_or(view.position, |body| {
+        std::array::from_fn(|axis| (body.min[axis] + body.max[axis]) * 0.5)
+    });
     f.retreat = Some((
-        add(
-            add(view.position, direction.map(|v| v * distance)),
-            [0.0, 1.5, 0.0],
-        ),
+        retreat_point(view, center, target.center, distance),
         now + 30,
     ));
+    stop_action(f, now);
+}
+
+fn stop_action(f: &mut Fight, now: u64) {
+    if matches!(f.action, Some(Action::Charge(..))) {
+        f.next_charge = now + 55;
+    }
+    if matches!(f.action, Some(Action::Melee(..))) {
+        f.next_melee = now;
+    }
     f.action = None;
+}
+
+fn melee_can_continue(member: Member, in_reach: bool) -> bool {
+    member == Member::Winged || in_reach
 }
 
 fn orbit(f: &mut Fight, member: Member, now: u64) {
@@ -560,18 +838,13 @@ fn orbit(f: &mut Fight, member: Member, now: u64) {
     f.orbit_refresh = now;
 }
 
-fn orbit_slot(world: World<'_>, mob: Entity<'_>, target: i32, center: [f64; 3]) -> f64 {
+fn orbit_slot(world: World<'_>, mob: Entity<'_>, target: i32, body: EntityBody) -> f64 {
     let (Some(entities), Some(ai)) = (ENTITIES.get(), MOB_AI.get()) else {
         return 0.0;
     };
-    let mut members: Vec<_> = entities
-        .entities_matching(
-            world,
-            center.map(|v| v - 40.0),
-            center.map(|v| v + 40.0),
-            mob.id(),
-            0,
-        )
+    let (min, max) = attack_bounds(body, 40.0);
+    let members: Vec<_> = entities
+        .entities_matching(world, min, max, -1, 0)
         .into_iter()
         .filter(|&id| {
             entities
@@ -583,10 +856,13 @@ fn orbit_slot(world: World<'_>, mob: Entity<'_>, target: i32, center: [f64; 3]) 
                 .unwrap_or(false)
         })
         .collect();
-    members.push(mob.id());
+    orbit_angle(members, mob.id())
+}
+
+fn orbit_angle(mut members: Vec<i32>, id: i32) -> f64 {
     members.sort_unstable();
-    let index = members.iter().position(|&id| id == mob.id()).unwrap_or(0);
-    index as f64 * std::f64::consts::TAU / members.len() as f64
+    let index = members.iter().position(|&member| member == id).unwrap_or(0);
+    index as f64 * std::f64::consts::TAU / members.len().max(1) as f64
 }
 
 pub fn clip(id: i32, now: u64) -> Option<&'static str> {
@@ -597,6 +873,15 @@ pub fn clip(id: i32, now: u64) -> Option<&'static str> {
         .get(&id)?
         .clip
         .and_then(|(clip, until)| (now < until).then_some(clip))
+}
+
+/// The Nucleus triggers the released spawn action on each successfully summoned member.
+pub fn play_spawn_animation(mob: Entity<'_>) {
+    if let Some(member) = Member::of(mob) {
+        with_fight(mob.id(), |fight| {
+            fight.clip = Some(("spawn", tick_count() + member.spawn_ticks()));
+        });
+    }
 }
 
 fn start_clip(
@@ -634,8 +919,9 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         crate::flight_route::forget(mob.id());
         with_fight(mob.id(), |f| {
             f.target = None;
-            f.action = None;
+            stop_action(f, tick_count());
             f.retreat = None;
+            f.pursuit_point = None;
         });
         release(mob.id());
         return false;
@@ -652,14 +938,19 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         crate::flight_route::forget(mob.id());
         release(mob.id());
         f.target = Some(id);
-        f.action = None;
+        stop_action(&mut f, now);
         f.retreat = None;
+        f.pursuit_point = None;
         orbit(&mut f, member, now);
     }
-    ai.look_at(mob, target.center);
-    if std::mem::take(&mut f.retreat_requested) {
+    if !matches!(f.action, Some(Action::Charge(_, Some(_)))) {
+        ai.look_at(mob, target.center);
+    }
+    // Swoop goals own MOVE/LOOK until their stop callback. Damage requests
+    // retreat but cannot interrupt their committed sequence.
+    if !committed_swoop(f.action) && std::mem::take(&mut f.retreat_requested) {
         release(mob.id());
-        retreat(&mut f, member, view, target, now);
+        retreat(&mut f, member, mob, view, target, now);
     }
     tick_fight(world, mob, member, view, id, target, now, &mut f);
     restore_fight(mob.id(), f);
@@ -677,13 +968,15 @@ fn tick_fight(
     now: u64,
     f: &mut Fight,
 ) {
-    let Some(ai) = MOB_AI.get() else { return };
+    let (Some(ai), Some(body)) = (MOB_AI.get(), mob.body()) else {
+        return;
+    };
     let distance_sq = length_squared(offset(target.view.position, view.position));
-    let in_reach = member.in_reach(distance_sq, target.width);
-    let center = add(view.position, [0.0, member.width() * 0.5, 0.0]);
+    let in_reach = member.in_reach(distance_sq, body.max[0] - body.min[0], target.width);
+    let center = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
     if let Some((at, until)) = f.retreat {
         if now < until && length_squared(offset(at, view.position)) >= 2.25 {
-            move_toward(world, mob, view, at, member.speed() * 1.1);
+            move_direct(world, mob, view, at, member.speed() * 1.1);
             return;
         }
         f.retreat = None;
@@ -703,15 +996,23 @@ fn tick_fight(
         f.orbit_refresh = now;
     }
     if f.action.is_none() && now >= f.orbit_until && claim(mob.id(), id, now) {
+        let pulls = if member == Member::Winged {
+            PullHits::load(mob)
+        } else {
+            PullHits::default()
+        };
         if member == Member::Whettled
             && now >= f.next_charge
             && (12.25..=225.0).contains(&distance_sq)
         {
-            f.action = Some(Action::Charge(now, [0.0; 3], [0.0; 3]));
-        } else if member == Member::Winged && f.pulls >= 2 && distance_sq <= 256.0 {
-            f.pulls = 0;
-            f.action = Some(Action::Dive(now, [0.0; 3], 1.0, 1.0));
-        } else if in_reach && now >= f.next_melee && !(member == Member::Winged && f.pulls >= 2) {
+            f.action = Some(Action::Charge(now, None));
+        } else if pulls.ready() && distance_sq <= 256.0 {
+            if PullHits::default().save(mob) {
+                f.action = Some(Action::Dive(now, None, 1.0, 1.0));
+            } else {
+                release(mob.id());
+            }
+        } else if in_reach && now >= f.next_melee && !pulls.ready() {
             f.action = Some(Action::Melee(now));
             f.next_melee = now + member.melee().2 + 1;
             let (clip, sound) = match member {
@@ -733,10 +1034,17 @@ fn tick_fight(
     }
     match f.action {
         Some(Action::Melee(start)) => {
+            // The claw and bite goals recheck reach before their attack tick.
+            // The pull goal alone may finish its animation out of range.
+            if !melee_can_continue(member, in_reach) {
+                stop_action(f, now);
+                release(mob.id());
+                return;
+            }
             let (_, impact, interval, damage) = member.melee();
             if now == start + impact {
                 let victims = if member == Member::Whettled {
-                    nearby(world, mob, member, 1.25)
+                    nearby(world, mob, body, 1.25)
                 } else if in_reach {
                     vec![id]
                 } else {
@@ -749,55 +1057,54 @@ fn tick_fight(
                     }
                 }
                 if hit && member == Member::Winged {
-                    f.pulls = (f.pulls + 1).min(2);
-                    impulse(
-                        world,
-                        id,
-                        unit(offset(center, target.center)),
-                        0.25,
-                        0.85,
-                        0.0,
-                    );
+                    let mut pulls = PullHits::load(mob);
+                    pulls.record();
+                    pulls.save(mob);
+                    if let Some(direction) = pull_direction(center, target.center) {
+                        impulse(world, id, direction, 0.25, 0.85, 0.0);
+                    }
                 }
                 if hit && member != Member::Latcher {
                     release(mob.id());
-                    retreat(f, member, view, target, now);
+                    retreat(f, member, mob, view, target, now);
                     return;
                 }
             }
-            if now >= start + interval || (!in_reach && member != Member::Winged) {
+            if now >= start + interval {
                 f.action = None;
                 release(mob.id());
             }
         }
-        Some(Action::Charge(start, mut direction, mut destination)) => {
+        Some(Action::Charge(start, committed)) => {
             let elapsed = now - start;
-            if elapsed < 12 {
+            if elapsed < CHARGE_WARNING_TICKS {
                 move_toward(world, mob, view, view.position, 0.0);
+                if elapsed + 1 == CHARGE_WARNING_TICKS {
+                    // Commit on the last warning tick; hit detection begins
+                    // on the following tick.
+                    let charge = Charge::commit(center, target.center, view);
+                    mob.change(&charge.facing());
+                    move_direct(world, mob, view, charge.destination, 1.5);
+                    f.action = Some(Action::Charge(start, Some(charge)));
+                }
                 return;
             }
-            if direction == [0.0; 3] {
-                direction = unit(offset(target.center, center));
-                destination = add(target.center, direction.map(|v| v * 7.0));
-                f.action = Some(Action::Charge(start, direction, destination));
-                start_clip(
-                    world,
-                    mob,
-                    f,
-                    "movehornattack",
-                    now + 24,
-                    Some("saintsdragons:whettled_strike2"),
-                );
-            }
-            let remaining = offset(destination, center);
-            if elapsed >= 36 || (0..3).map(|i| remaining[i] * direction[i]).sum::<f64>() <= 0.0 {
-                f.action = None;
-                f.next_charge = now + 55;
+            let mut charge =
+                committed.unwrap_or_else(|| Charge::commit(center, target.center, view));
+            mob.change(&charge.facing());
+            let remaining = offset(charge.destination, center);
+            if elapsed >= CHARGE_WARNING_TICKS + CHARGE_TRAVEL_TICKS
+                || (0..3)
+                    .map(|i| remaining[i] * charge.direction[i])
+                    .sum::<f64>()
+                    <= 0.0
+            {
+                stop_action(f, now);
                 release(mob.id());
                 return;
             }
-            move_direct(world, mob, view, add(view.position, remaining), 1.5);
-            let hits = nearby(world, mob, member, 0.85);
+            move_direct(world, mob, view, charge.destination, 1.5);
+            let hits = nearby(world, mob, body, 0.85);
             let hit = hits
                 .iter()
                 .find(|&&v| v == id)
@@ -815,31 +1122,42 @@ fn tick_fight(
                         ),
                     )
                 });
-            if let Some(v) = hit {
-                impulse(world, v, direction, 0.2, 1.25, 0.16);
-                retreat(f, member, view, target, now);
+            if charge.should_animate(view.motion, hit.is_some()) {
+                start_clip(
+                    world,
+                    mob,
+                    f,
+                    "movehornattack",
+                    now + 24,
+                    Some("saintsdragons:whettled_strike2"),
+                );
             }
-            if hit.is_some() || elapsed >= 36 {
-                f.action = None;
-                f.next_charge = now + 55;
+            f.action = Some(Action::Charge(start, Some(charge)));
+            if let Some(v) = hit {
+                impulse(world, v, charge.direction, 0.2, 1.25, 0.16);
+                retreat(f, member, mob, view, target, now);
                 release(mob.id());
             }
             return;
         }
         Some(Action::Dive(
             start,
-            mut direction,
+            committed,
             mut horizontal_correction,
             mut vertical_correction,
         )) => {
             let elapsed = now - start;
-            if elapsed <= 8 {
-                let away = unit([
-                    center[0] - target.center[0],
-                    0.0,
-                    center[2] - target.center[2],
-                ]);
-                move_toward(
+            if elapsed < DIVE_TRACK_TICKS {
+                let away = dive_unit(dive_horizontal(
+                    [
+                        center[0] - target.center[0],
+                        0.0,
+                        center[2] - target.center[2],
+                    ],
+                    view,
+                    true,
+                ));
+                move_direct(
                     world,
                     mob,
                     view,
@@ -848,17 +1166,26 @@ fn tick_fight(
                 );
                 return;
             }
-            // WingedDiveBombGoal: track for eight ticks, then follow the 21-tick arc.
-            let frame = ((elapsed - 9) as f64 / 21.0).clamp(0.0, 1.0);
+            // WingedDiveBombGoal: eight setup ticks and 21 curve ticks.
+            let Some(frame) = dive_curve_frame(elapsed) else {
+                f.action = None;
+                release(mob.id());
+                orbit(f, member, now);
+                return;
+            };
             let difference = offset(target.center, center);
             let horizontal = [difference[0], 0.0, difference[2]];
-            if direction == [0.0; 3] {
-                direction = unit(horizontal);
-                horizontal_correction = (0.1 * length_squared(horizontal).sqrt()).min(1.8);
+            let mut direction = if let Some(direction) = committed {
+                direction
+            } else {
+                let approach = dive_horizontal(horizontal, view, false);
+                horizontal_correction = (0.1 * length_squared(approach).sqrt()).min(1.8);
                 vertical_correction = (0.09 * difference[1].abs()).min(2.0);
                 start_clip(world, mob, f, "attack2", now + 21, None);
-            } else if frame < 0.55 && length_squared(horizontal) > 0.0001 {
-                direction = unit(add(
+                dive_unit(approach)
+            };
+            if frame < 0.55 && length_squared(horizontal) > 0.0001 {
+                direction = dive_unit(add(
                     direction.map(|v| v * 0.82),
                     unit(horizontal).map(|v| v * 0.18),
                 ));
@@ -867,7 +1194,7 @@ fn tick_fight(
             }
             f.action = Some(Action::Dive(
                 start,
-                direction,
+                Some(direction),
                 horizontal_correction,
                 vertical_correction,
             ));
@@ -887,14 +1214,17 @@ fn tick_fight(
                 vertical = 0.45;
             }
             let velocity = add(direction.map(|v| v * forward), [0.0, vertical, 0.0]);
-            move_direct(
-                world,
-                mob,
-                view,
-                add(view.position, velocity),
-                length_squared(velocity).sqrt(),
-            );
-            let hits = nearby(world, mob, member, 0.85);
+            let speed = length_squared(velocity).sqrt();
+            if speed >= 0.01 {
+                move_direct(
+                    world,
+                    mob,
+                    view,
+                    add(view.position, unit(velocity).map(|v| v * 8.0)),
+                    speed,
+                );
+            }
+            let hits = nearby(world, mob, body, 0.85);
             let hit = hits
                 .iter()
                 .find(|&&v| v == id)
@@ -910,20 +1240,25 @@ fn tick_fight(
                 });
             if let Some(v) = hit {
                 impulse(world, v, unit(velocity), 0.25, 0.9, 0.12);
-                retreat(f, member, view, target, now);
+                retreat(f, member, mob, view, target, now);
             }
-            if hit.is_some() || elapsed >= 29 {
+            if hit.is_some() || elapsed + 1 == DIVE_TRACK_TICKS + DIVE_CURVE_TICKS {
                 f.action = None;
                 release(mob.id());
+                if hit.is_none() {
+                    orbit(f, member, now);
+                }
             }
             return;
         }
         None => {}
     }
     if now < f.orbit_until {
-        if now >= f.orbit_refresh || f.orbit_point.is_none() {
-            let angle = now as f64 * 0.07 * if id & 1 == 0 { 1.0 } else { -1.0 }
-                + orbit_slot(world, mob, id, target.center);
+        if now >= f.orbit_refresh
+            || waypoint_idle(view.position, f.orbit_point, body.max[0] - body.min[0])
+        {
+            let angle = target.age as f64 * 0.07 * if id & 1 == 0 { 1.0 } else { -1.0 }
+                + orbit_slot(world, mob, id, target.body);
             let (radius, height) = if member == Member::Winged {
                 (8.0, 3.0)
             } else {
@@ -938,19 +1273,31 @@ fn tick_fight(
         if let Some(at) = f.orbit_point {
             move_toward(world, mob, view, at, member.speed() * 0.85);
         }
-    } else if in_reach {
-        move_toward(world, mob, view, view.position, 0.0);
     } else {
-        let prediction = if member == Member::Winged { 3.0 } else { 2.0 };
-        let at = add(
-            target.center,
-            [
-                target.view.motion[0] * prediction,
-                target.view.motion[1],
-                target.view.motion[2] * prediction,
-            ],
-        );
-        move_toward(world, mob, view, at, member.speed());
+        let at = pursuit_point(member, target.view, target.body.max[1] - target.body.min[1]);
+        if member == Member::Latcher {
+            if let Some(at) = latcher_waypoint(
+                f,
+                view.position,
+                body.max[0] - body.min[0],
+                in_reach,
+                now,
+                at,
+            ) {
+                move_toward(world, mob, view, at, member.speed());
+            } else {
+                crate::flight_route::forget(mob.id());
+                mob.change(&EntityChange {
+                    mask: SET_MOTION,
+                    motion: idle_motion(view.motion),
+                    ..EntityChange::default()
+                });
+            }
+        } else {
+            // DraconianSwarmCombatMovementGoal switches from a routed orbit to
+            // a direct waypoint and cancels any outstanding orbit route.
+            move_direct(world, mob, view, at, member.speed());
+        }
     }
 }
 
@@ -1004,17 +1351,20 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(course) = course else {
         return false;
     };
+    let width = mob
+        .body()
+        .map_or(member.width(), |body| body.max[0] - body.min[0]);
+    let arrival = arrival_distance(width);
     let distance = length_squared(offset(course.at, view.position)).sqrt();
     if phase == goal_phase::CONTINUE {
-        return course.until > now && distance > ARRIVAL && (leash.is_none() || course.returning);
+        return course.until > now && distance > arrival && (leash.is_none() || course.returning);
     }
-    if phase != goal_phase::TICK || distance <= ARRIVAL {
+    if phase != goal_phase::TICK || distance <= arrival {
         return false;
     }
     let waypoint = crate::flight_route::waypoint(world, mob, view.position, course.at, true);
     let delta = offset(waypoint, view.position);
-    let distance = length_squared(delta).sqrt();
-    if distance < 1.0e-5 {
+    if length_squared(delta) < 0.01 {
         mob.change(&EntityChange {
             mask: SET_MOTION,
             motion: [0.0; 3],
@@ -1030,15 +1380,17 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             Member::Winged => 0.43,
             Member::Whettled => 0.38,
         }
-    } * (distance / (ARRIVAL * 2.5)).clamp(0.25, 1.0);
-    let motion = std::array::from_fn(|axis| {
-        let weight = if axis == 1 { 0.12 } else { 0.16 };
-        view.motion[axis] + weight * (delta[axis] * speed / distance - view.motion[axis])
-    });
-    if !mob
-        .body()
-        .is_some_and(|body| clear_body(world, body, motion))
-    {
+    };
+    let motion = waypoint_motion(
+        view.motion,
+        delta,
+        speed,
+        (waypoint == course.at).then_some(distance),
+        arrival,
+    );
+    if !mob.body().is_some_and(|body| {
+        crate::flight_route::swarm_motion_clear(world, mob, body, view.position, motion)
+    }) {
         crate::flight_route::blocked(mob.id());
         mob.change(&EntityChange {
             mask: SET_MOTION,
@@ -1112,6 +1464,189 @@ mod tests {
     use super::*;
 
     #[test]
+    fn direct_swarm_lookahead_and_idle_drag_match_release() {
+        assert_eq!(local_lookahead([0.0, 0.0, 3.0]), [0.0, 0.0, 3.0]);
+        assert_eq!(local_lookahead([0.0, 0.0, 8.0]), [0.0, 0.0, 4.0]);
+        assert_eq!(idle_motion([0.005, 0.0, 0.0]), [0.0; 3]);
+        assert_eq!(idle_motion([1.0, 0.0, -1.0]), [0.86, 0.0, -0.86]);
+    }
+
+    #[test]
+    fn pursuit_uses_species_height_and_velocity_prediction() {
+        let target = EntityView {
+            position: [10.0, 20.0, 30.0],
+            motion: [0.5, -0.25, -1.0],
+            ..EntityView::default()
+        };
+        assert_eq!(
+            pursuit_point(Member::Latcher, target, 4.0),
+            [11.0, 21.75, 28.0]
+        );
+        assert_eq!(
+            pursuit_point(Member::Winged, target, 4.0),
+            [11.5, 21.95, 27.0]
+        );
+        assert_eq!(
+            pursuit_point(Member::Whettled, target, 4.0),
+            [11.0, 21.95, 28.0]
+        );
+    }
+
+    #[test]
+    fn latcher_keeps_its_active_waypoint_until_refresh_or_arrival() {
+        let mut fight = Fight::default();
+        let origin = [0.0; 3];
+        let first = [5.0, 0.0, 0.0];
+        let next = [6.0, 0.0, 0.0];
+        assert_eq!(
+            latcher_waypoint(&mut fight, origin, 1.75, false, 10, first),
+            Some(first)
+        );
+        assert_eq!(
+            latcher_waypoint(&mut fight, origin, 1.75, true, 17, next),
+            Some(first)
+        );
+        assert_eq!(
+            latcher_waypoint(&mut fight, origin, 1.75, true, 18, next),
+            Some(next)
+        );
+        assert_eq!(
+            latcher_waypoint(&mut fight, next, 1.75, true, 19, next),
+            None
+        );
+        assert_eq!(
+            latcher_waypoint(&mut fight, next, 1.75, false, 20, first),
+            Some(first)
+        );
+    }
+
+    #[test]
+    fn swarm_waypoint_arrival_and_final_only_slowdown_match_java() {
+        assert!((arrival_distance(1.75) - 1.4).abs() < 1e-9);
+        assert!((arrival_distance(1.5) - 1.2).abs() < 1e-9);
+        assert_eq!(arrival_distance(0.5), 1.0);
+        let motion = waypoint_motion([0.0; 3], [1.0, 0.0, 0.0], 1.0, None, 1.2);
+        assert_eq!(motion, [0.16, 0.0, 0.0]);
+        let slowed = waypoint_motion([0.0; 3], [1.0, 0.0, 0.0], 1.0, Some(1.5), 1.2);
+        assert_eq!(slowed, [0.08, 0.0, 0.0]);
+        assert_eq!(
+            waypoint_motion([0.0; 3], [0.0, 1.0, 0.0], 1.0, None, 1.2),
+            [0.0, 0.12, 0.0]
+        );
+    }
+
+    #[test]
+    fn summoned_swarm_spawn_clips_use_release_durations() {
+        for (id, member, expected) in [
+            (i32::MIN + 1, Member::Latcher, 20),
+            (i32::MIN + 2, Member::Winged, 20),
+            (i32::MIN + 3, Member::Whettled, 15),
+        ] {
+            assert_eq!(member.spawn_ticks(), expected);
+            with_fight(id, |fight| {
+                fight.clip = Some(("spawn", 100 + member.spawn_ticks()));
+            });
+            assert_eq!(clip(id, 100 + expected - 1), Some("spawn"));
+            assert_eq!(clip(id, 100 + expected), None);
+            forget(id);
+        }
+    }
+
+    #[test]
+    fn winged_pull_hits_survive_reload_and_clamp_like_java() {
+        let mut hits = PullHits::default();
+        hits.record();
+        let bytes = fastnbt::to_bytes(&hits).unwrap();
+        let mut reloaded = PullHits::decode(&bytes);
+        assert!(!reloaded.ready());
+        reloaded.record();
+        reloaded.record();
+        assert_eq!(reloaded.count, 2);
+        assert!(PullHits::decode(&fastnbt::to_bytes(&reloaded).unwrap()).ready());
+        assert!(!PullHits::decode(&fastnbt::to_bytes(&PullHits { count: -1 }).unwrap()).ready());
+        assert_eq!(
+            PullHits::decode(&fastnbt::to_bytes(&PullHits { count: 99 }).unwrap()).count,
+            2
+        );
+        assert!(!PullHits::decode(&fastnbt::to_bytes(&PullHits::default()).unwrap()).ready());
+    }
+
+    #[test]
+    fn melee_goal_cancels_before_impact_on_lost_reach_and_resets_cooldown() {
+        assert!(!melee_can_continue(Member::Whettled, false));
+        assert!(!melee_can_continue(Member::Latcher, false));
+        assert!(melee_can_continue(Member::Winged, false));
+        assert!(melee_can_continue(Member::Whettled, true));
+        let mut fight = Fight {
+            action: Some(Action::Melee(10)),
+            next_melee: 29,
+            ..Fight::default()
+        };
+        stop_action(&mut fight, 15);
+        assert!(fight.action.is_none());
+        assert_eq!(fight.next_melee, 15);
+    }
+
+    #[test]
+    fn dive_sequence_has_eight_setup_and_twenty_one_curve_ticks() {
+        assert_eq!(dive_curve_frame(0), None);
+        assert_eq!(dive_curve_frame(7), None);
+        assert_eq!(dive_curve_frame(8), Some(0.0));
+        assert_eq!(dive_curve_frame(28), Some(20.0 / 21.0));
+        assert_eq!(dive_curve_frame(29), None);
+        assert!(committed_swoop(Some(Action::Dive(0, None, 1.0, 1.0))));
+        assert!(committed_swoop(Some(Action::Charge(0, None))));
+        assert!(!committed_swoop(Some(Action::Melee(0))));
+    }
+
+    #[test]
+    fn winged_pull_preserves_motion_when_centers_nearly_overlap() {
+        assert_eq!(pull_direction([0.0; 3], [0.0; 3]), None);
+        assert_eq!(pull_direction([0.005, 0.0, 0.0], [0.0; 3]), None);
+        assert_eq!(
+            pull_direction([0.0, 3.0, 4.0], [0.0; 3]),
+            Some([0.0, 0.6, 0.8])
+        );
+    }
+
+    #[test]
+    fn dive_alignment_falls_back_to_look_in_each_phase() {
+        let view = EntityView {
+            yaw: 90.0,
+            pitch: 60.0,
+            ..EntityView::default()
+        };
+        let approach = dive_horizontal([0.0; 3], view, false);
+        let away = dive_horizontal([0.0; 3], view, true);
+        assert!((approach[0] + 0.5).abs() < 1.0e-10);
+        assert!((away[0] - 0.5).abs() < 1.0e-10);
+        assert!((dive_unit(approach)[0] + 1.0).abs() < 1.0e-10);
+        assert_eq!(
+            dive_horizontal([2.0, 0.0, 3.0], view, false),
+            [2.0, 0.0, 3.0]
+        );
+        assert_eq!(dive_unit([0.0; 3]), [0.0; 3]);
+    }
+
+    #[test]
+    fn retreat_uses_body_centers_and_reverses_look_if_overlapping() {
+        let view = EntityView {
+            position: [0.0, 10.0, 0.0],
+            yaw: 0.0,
+            pitch: 0.0,
+            ..EntityView::default()
+        };
+        assert_eq!(
+            retreat_point(view, [0.0, 11.0, 0.0], [0.0, 12.0, 0.0], 7.0),
+            [0.0, 4.5, 0.0]
+        );
+        assert_eq!(
+            retreat_point(view, [0.0, 11.0, 0.0], [0.0, 11.0, 0.0], 9.0),
+            [0.0, 11.5, -9.0]
+        );
+    }
+
+    #[test]
     fn swarm_clearance_ignores_only_pellucida_in_shifted_body() {
         let body = EntityBody {
             min: [0.25, 0.0, 0.25],
@@ -1162,10 +1697,64 @@ mod tests {
 
     #[test]
     fn released_melee_reach_and_timing() {
-        assert!(Member::Latcher.in_reach(2.425_f64.powi(2), 0.6));
-        assert!(!Member::Latcher.in_reach(2.426_f64.powi(2), 0.6));
+        assert!(Member::Latcher.in_reach(2.425_f64.powi(2), 1.75, 0.6));
+        assert!(!Member::Latcher.in_reach(2.426_f64.powi(2), 1.75, 0.6));
+        assert!(!Member::Latcher.in_reach(2.425_f64.powi(2), 1.0, 0.6));
         assert_eq!(Member::Winged.melee(), (1.75, 5, 16, 1.5));
         assert_eq!(Member::Whettled.melee(), (2.5, 5, 18, 4.0));
+    }
+
+    #[test]
+    fn horn_charge_locks_look_and_waits_for_forward_motion_or_hit() {
+        let view = EntityView {
+            yaw: 90.0,
+            pitch: 0.0,
+            ..EntityView::default()
+        };
+        let mut charge = Charge::commit([0.0; 3], [0.0; 3], view);
+        assert!((charge.direction[0] + 1.0).abs() < 1e-9);
+        assert!((charge.destination[0] + 7.0).abs() < 1e-9);
+        assert!((charge.facing().yaw - 90.0).abs() < 1e-5);
+        assert!(!charge.should_animate([0.0; 3], false));
+        assert!(!charge.should_animate([1.0, 0.0, 0.0], false));
+        assert!(!charge.should_animate([-0.21, 0.0, 0.0], false));
+        assert!(charge.should_animate([-0.22, 0.0, 0.0], false));
+        assert!(!charge.should_animate([-1.5, 0.0, 0.0], true));
+        let mut charge = Charge::commit([0.0; 3], [0.0, 0.0, 4.0], view);
+        assert!(charge.should_animate([0.0; 3], true));
+        let mut fight = Fight {
+            action: Some(Action::Charge(10, Some(charge))),
+            ..Fight::default()
+        };
+        stop_action(&mut fight, 15);
+        assert!(fight.action.is_none());
+        assert_eq!(fight.next_charge, 70);
+    }
+
+    #[test]
+    fn swarm_area_attacks_inflate_actual_non_cubic_body() {
+        let body = EntityBody {
+            min: [1.0, 5.0, 2.0],
+            max: [2.5, 7.5, 3.5],
+            ..EntityBody::default()
+        };
+        assert_eq!(
+            attack_bounds(body, 1.25),
+            ([-0.25, 3.75, 0.75], [3.75, 8.75, 4.75])
+        );
+        let (min, max) = attack_bounds(body, 0.85);
+        assert!((min[1] - 4.15).abs() < 1e-9);
+        assert!((max[1] - 8.35).abs() < 1e-9);
+    }
+
+    #[test]
+    fn orbit_slots_sort_members_and_do_not_count_absent_members() {
+        assert_eq!(
+            orbit_angle(vec![30, 10, 20], 20),
+            std::f64::consts::TAU / 3.0
+        );
+        assert_eq!(orbit_angle(vec![30, 10], 20), 0.0);
+        assert_eq!(orbit_angle(vec![], 20), 0.0);
     }
 
     #[test]
