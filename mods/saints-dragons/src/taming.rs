@@ -961,7 +961,7 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
                 && crate::combat_raevyx::flying_for_sit(mob)
             {
                 crate::flight::released(mob);
-                ai.set_target(world, mob, None);
+                ai.set_target(click.world, mob, None);
             } else if was_sitting && crate::flight::released_active(mob.id()) {
                 crate::combat_raevyx::clear_aerial_for_sit(mob);
             }
