@@ -1,5 +1,4 @@
-# The staged-hand host regression is independent of this settings/restart
-# scenario. Seed a cartridge to check exact ejection, ghost filters and mode.
+# Paid survival install, full input refusal, exact ejection, ghost filters and mode.
 mods target\mods\refinedstorage.mmc
 start
 expect moddedmc: loaded refinedstorage
@@ -16,14 +15,46 @@ await (Successfully filled|No blocks were filled)
 # Leave the interface disconnected while editing its static inventory.
 cmd setblock 1025 100 1026 refinedstorage:disk_interface
 await Changed the block
-cmd data merge block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b,disks:[{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{w8_disk:42}}},{},{},{},{},{}]}}
-await Modified block data
+cmd item replace entity tester hotbar.0 with refinedstorage:1k_storage_disk[minecraft:custom_data={w8_disk:42}] 1
+await Replaced a slot on tester
+bot hotbar 0
+bot use 1025 100 1026
+wait 1
+expect Disk Interface item installed
+bot expect slot 36 minecraft:air 0
+await-cmd 5 following block data: 42$ && data get block 1025 100 1026 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".w8_disk
+cmd item replace entity tester hotbar.0 with refinedstorage:1k_storage_disk 1
+await Replaced a slot on tester
+bot use 1025 100 1026
+wait 1
+bot expect slot 36 minecraft:air 0
+cmd item replace entity tester hotbar.0 with refinedstorage:1k_storage_disk 1
+await Replaced a slot on tester
+bot use 1025 100 1026
+wait 1
+bot expect slot 36 minecraft:air 0
+cmd item replace entity tester hotbar.0 with refinedstorage:1k_storage_disk 1
+await Replaced a slot on tester
+bot use 1025 100 1026
+wait 1
+expect Invalid item, full interface or inventory changed
+bot expect slot 36 minecraft:music_disc_13 1
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.0 with refinedstorage:speed_upgrade[minecraft:custom_data={w8_upgrade:13}] 1
+await Replaced a slot on tester
+bot use 1025 100 1026
+wait 1
+bot expect slot 36 minecraft:air 0
+await-cmd 5 following block data: 13$ && data get block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.upgrades[0].components."minecraft:custom_data".w8_upgrade
 cmd item replace entity tester hotbar.1 with minecraft:diamond_sword[minecraft:damage=3] 1
 await Replaced a slot on tester
 bot hotbar 8
 bot use 1025 100 1026
 wait 0.5
 bot expect slot 0 minecraft:music_disc_13 1
+bot expect slot 1 minecraft:music_disc_13 1
+bot expect slot 2 minecraft:music_disc_13 1
 bot inventory-click 82 left
 wait 1
 bot expect cursor minecraft:diamond_sword 1
@@ -50,11 +81,15 @@ bot hotbar 8
 bot use 1025 100 1026
 wait 0.5
 bot expect slot 0 minecraft:music_disc_13 1
+bot expect slot 1 minecraft:music_disc_13 1
+bot expect slot 2 minecraft:music_disc_13 1
 bot expect slot 16 minecraft:diamond_sword 1
 bot inventory-click 0 left
 wait 0.5
 bot expect slot 0 minecraft:air 0
 bot inventory-close
 await-cmd 5 following entity data: 42$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".w8_disk
+await-cmd 5 following block data: 13$ && data get block 1025 100 1026 refinedstorage_disk_interface.refinedstorage_port.upgrades[0].components."minecraft:custom_data".w8_upgrade
+reject (?i)panicked|\[bot\] error:
 bot quit
 stop

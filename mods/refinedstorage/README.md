@@ -381,8 +381,9 @@ settings without copying cartridges. A powered interface advances an already
 ready input into the first free output slot, retaining the exact cartridge
 and respecting redstone and filters. A pending transfer stays in its input
 slot. Automatic resource transfers require the atomic multi-block host
-operation in #541; survival held installation needs the #273 host regression
-fixed. The current completion path conservatively stops at the first input
+operation in #541. Survival held installation, full-input refusal, exact
+upgrade installation and cartridge retrieval pass with the host fix #614.
+The current completion path conservatively stops at the first input
 that needs an actual network transfer.
 Fluid Storage Disks and Blocks use the released 64B, 256B, 1024B, 4096B
 and creative tiers. The eight drive slots are shared with item disks, but
