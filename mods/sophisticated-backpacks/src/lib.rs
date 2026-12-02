@@ -271,6 +271,8 @@ struct Bag {
     #[serde(default)]
     pending_void: std::collections::BTreeMap<usize, Vec<u8>>,
     #[serde(default)]
+    pending_compact: std::collections::BTreeMap<usize, bool>,
+    #[serde(default)]
     cooking: processing::Cooking,
 }
 impl Bag {
@@ -283,6 +285,7 @@ impl Bag {
             settings: settings::Settings::default(),
             void_filter: None,
             pending_void: Default::default(),
+            pending_compact: Default::default(),
             cooking: processing::Cooking::default(),
         }
     }
@@ -354,6 +357,11 @@ impl Bag {
             if !processing::has_void(self) {
                 self.void_filter = None;
                 self.pending_void.clear();
+            }
+            if !self.upgrades.iter().flatten().any(|raw| {
+                filters::kind(raw).is_some_and(|(kind, _, _)| kind == filters::Kind::Compacting)
+            }) {
+                self.pending_compact.clear();
             }
         } else {
             let start = usize::from(page) * PAGE_SIZE;
@@ -1608,13 +1616,14 @@ fn changed(mut event: ManagedChange<'_>) {
         && let Some(host) = HOST.get()
     {
         processing::schedule_gui_void(bag, ctx.page, &before, &slots, &host.stacks);
+        processing::schedule_gui_compaction(world, bag, ctx.page, &before, &slots);
     }
     let snapshot = bag.clone();
     let mut trial = snapshot.clone();
     let auto = ctx.page != UPGRADES
         && ctx.link.is_none()
         && (processing::filtered_void(&mut trial)
-            | processing::automatic_compaction(world, &mut trial, true));
+            | processing::automatic_compaction(world, &mut trial));
     if let Ok(bytes) = serde_json::to_vec(&store)
         && event.change.commit(key, &bytes)
     {
@@ -1967,7 +1976,7 @@ fn open(
     }
     let compacted = link.is_none()
         && (page < UPGRADES || page == processing::PAGE)
-        && (processing::filtered_void(bag) | processing::automatic_compaction(world, bag, true));
+        && (processing::filtered_void(bag) | processing::automatic_compaction(world, bag));
     let bag = bag.clone();
     if (grew || initialized || compacted) && !write(world, &store) {
         drop(store_lock);
@@ -2664,6 +2673,16 @@ fn open(
     if result && pump_slot.is_some() {
         host.cursor.accept(&player, kind, ctx.menu, 0b1111 << 28);
     }
+    if result && compacted && storage_view && link.is_none() && !bag.pending_compact.is_empty() {
+        queue(
+            world,
+            owner,
+            OpenRequest::From {
+                context: ctx,
+                destination: Destination::Page(page),
+            },
+        );
+    }
     if !result
         && let Ok(mut active) = ACTIVE.lock()
         && active.get(&root_id).is_some_and(|view| view.context == ctx)
@@ -3130,6 +3149,20 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
             let Some(cursor) = cursor else {
                 return;
             };
+            if kind == Kind::Compacting
+                && !cursor.is_empty()
+                && !processing::can_compact(
+                    event.world,
+                    &cursor,
+                    advanced,
+                    filter.compact_non_reversible,
+                )
+            {
+                event
+                    .player
+                    .action_bar("This item has no eligible compacting recipe.");
+                return;
+            }
             if !filter.set_template(
                 (tag - GHOST) as usize,
                 (!cursor.is_empty()).then_some(cursor.as_slice()),
@@ -3486,7 +3519,9 @@ fn tick_closed_containers(
     let bag = store.bags.get_mut(&id)?;
     // Transfers stay within the same archive record, so no player inventory
     // or external world participant needs a separate commit.
-    let changed = battery::process_bag(bag) | (tanks && tank::process_bag(bag));
+    let changed = battery::process_bag(bag)
+        | (tanks && tank::process_bag(bag))
+        | processing::automatic_compaction(world, bag);
     Some(changed && write(world, &store))
 }
 
