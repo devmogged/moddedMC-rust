@@ -2365,6 +2365,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                     }
                 }
             };
+            let visual = &state.visual;
             if visual.beacon_color.is_some() && carrier == replacement {
                 return Err(io::Error::other("beacon color requires a reserved carrier"));
             }
