@@ -32,6 +32,7 @@ const KANGAROO_COMMAND: &str = "alexsmobs:kangaroo_command";
 const PARENT_TARGET: &str = "alexsmobs:pack3_parent";
 const KANGAROO_ATTACK: &str = "alexsmobs:kangaroo_attack";
 const KANGAROO_WATER: &str = "alexsmobs:kangaroo_water";
+const KANGAROO_IDLE: &str = "alexsmobs:kangaroo_idle";
 const ELEPHANT_ATTACK: &str = "alexsmobs:elephant_attack";
 const ELEPHANT_CHARGE: &str = "alexsmobs:elephant_charge";
 
@@ -585,6 +586,103 @@ fn next_kangaroo_command(command: u8) -> u8 {
     (command + 1) % 3
 }
 
+// Idle timers count loaded ticks, not elapsed world time.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct KangarooIdle {
+    pose: u8,
+    remaining: u16,
+}
+
+impl KangarooIdle {
+    fn decode(bytes: &[u8]) -> Self {
+        match bytes {
+            [pose @ 1..=2, lo, hi] => Self {
+                pose: *pose,
+                remaining: u16::from_le_bytes([*lo, *hi]),
+            },
+            _ => Self::default(),
+        }
+    }
+
+    fn load(mob: Entity<'_>) -> Self {
+        Self::decode(&mob.data(KANGAROO_IDLE).unwrap_or_default())
+    }
+
+    fn advance(self, command: u8, target: bool, animated: bool, roll: impl Fn(u64) -> u64) -> Self {
+        if command == 2 || (self.pose == 1 && target) {
+            return Self::default();
+        }
+        if self.remaining > 0 {
+            return Self {
+                remaining: self.remaining - 1,
+                ..self
+            };
+        }
+        if animated {
+            return Self::default();
+        }
+        if command != 1 && !target && roll(1500) == 0 {
+            return Self {
+                pose: 1,
+                remaining: 500 + roll(350) as u16,
+            };
+        }
+        if roll(1500) == 0 {
+            return Self {
+                pose: 2,
+                remaining: 75 + roll(50) as u16,
+            };
+        }
+        Self::default()
+    }
+
+    fn active(self) -> u8 {
+        if self.remaining == 0 { 0 } else { self.pose }
+    }
+}
+
+fn kangaroo_idle_tick(world: World<'_>, mob: Entity<'_>) {
+    let (Ok(ai), Some(now)) = (mob_ai::require(), world.game_time()) else {
+        return;
+    };
+    let old = KangarooIdle::load(mob);
+    let animated = !kangaroo_attack_pose(mob, now).is_empty();
+    let next = old.advance(
+        kangaroo_mode(mob),
+        ai.target(mob).is_some(),
+        animated,
+        super::random,
+    );
+    if next != old {
+        let [lo, hi] = next.remaining.to_le_bytes();
+        mob.set_data(KANGAROO_IDLE, &[next.pose, lo, hi]);
+    }
+    if next.active() == 1 {
+        ai.stop(mob);
+    }
+}
+
+fn kangaroo_attack_pose(mob: Entity<'_>, now: i64) -> &'static str {
+    let Some(state) = read_state(mob, KANGAROO_ATTACK) else {
+        return "";
+    };
+    let Some(Value::Long(start)) = state.get("Start") else {
+        return "";
+    };
+    let Some(Value::Int(attack)) = state.get("Attack") else {
+        return "";
+    };
+    if !(0..kangaroo_attack_window(*attack).1).contains(&now.saturating_sub(*start)) {
+        return "";
+    }
+    match attack {
+        0 => "kick",
+        1 => "punch_left",
+        2 => "punch_right",
+        _ => "",
+    }
+}
+
 pub(super) fn ordered_sit(mob: Entity<'_>) -> bool {
     match mobs::require().ok().and_then(|m| m.kind(mob)) {
         Some(GORILLA) => gorilla_sitting(mob),
@@ -598,7 +696,9 @@ pub(super) fn lifecycle_travel(mob: Entity<'_>) -> Option<[f64; 3]> {
     match mobs::require().ok()?.kind(mob)? {
         GORILLA if gorilla_sitting(mob) => Some([0.; 3]),
         CAPUCHIN if super::pack3_capuchin::sitting(mob) => Some([0.; 3]),
-        KANGAROO if kangaroo_mode(mob) == 2 => Some([0.; 3]),
+        KANGAROO if kangaroo_mode(mob) == 2 || KangarooIdle::load(mob).active() == 1 => {
+            Some([0.; 3])
+        }
         _ => None,
     }
 }
@@ -1021,6 +1121,9 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
     if matches!(kind, GORILLA | KANGAROO) {
         parent_ride_tick(world, mob, kind, baby);
     }
+    if kind == KANGAROO {
+        kangaroo_idle_tick(world, mob);
+    }
     if kind == EMU {
         super::pack3_emu::tick(world, mob);
     }
@@ -1097,6 +1200,15 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
             if !combat.is_empty() { combat } else if mob.vehicle().is_some() { "ride" } else if super::pack3_capuchin::sitting(mob) { "sit" } else { "" }
         } else if ordered_sit(mob) {
             "sit"
+        } else if kind == KANGAROO {
+            let attack = world.game_time().map_or("", |now| kangaroo_attack_pose(mob, now));
+            if !attack.is_empty() { attack } else {
+                match KangarooIdle::load(mob).active() {
+                    1 => "sit",
+                    2 => "stand",
+                    _ => "",
+                }
+            }
         } else if kind == GORILLA && read_state(mob, GORILLA_ATTACK).is_some_and(|s| {
             matches!(s.get("Start"), Some(Value::Long(start)) if world.game_time().is_some_and(|now| (0..20).contains(&now.saturating_sub(*start))))
         }) {
@@ -1673,6 +1785,7 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
                 if !mob.set_data(KANGAROO_COMMAND, &[command]) {
                     return UseResult::Fail;
                 }
+                mob.set_data(KANGAROO_IDLE, &[]);
                 if command == 2
                     && let Ok(ai) = mob_ai::require()
                 {
@@ -2523,6 +2636,35 @@ mod tests {
         }
         assert_eq!(kangaroo_command(&[3]), 0);
         assert_eq!(kangaroo_command(&[2, 1]), 0);
+    }
+
+    #[test]
+    fn kangaroo_idle_uses_release_ranges_and_interrupts_sitting_for_combat() {
+        let sit = KangarooIdle::default().advance(0, false, false, |_| 0);
+        assert_eq!(
+            sit,
+            KangarooIdle {
+                pose: 1,
+                remaining: 500
+            }
+        );
+        assert_eq!(sit.advance(0, false, false, |_| 0).remaining, 499);
+        assert_eq!(sit.advance(0, true, false, |_| 0), KangarooIdle::default());
+        assert_eq!(sit.advance(2, false, false, |_| 0), KangarooIdle::default());
+        let stand = KangarooIdle::default().advance(1, false, false, |_| 0);
+        assert_eq!(
+            stand,
+            KangarooIdle {
+                pose: 2,
+                remaining: 75
+            }
+        );
+        assert_eq!(
+            KangarooIdle::default().advance(0, false, true, |_| 0),
+            KangarooIdle::default()
+        );
+        assert_eq!(KangarooIdle::decode(&[1, 244, 1]), sit);
+        assert_eq!(KangarooIdle::decode(&[1, 0, 0]).active(), 0);
     }
 
     #[test]
