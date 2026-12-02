@@ -3494,17 +3494,51 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
     clip
 }
 
-pub fn immune(mob: Entity<'_>, damage_type: &str) -> bool {
+pub fn before_hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str) -> bool {
     let state = State::load(mob);
-    air::dodge_immune(mob)
-        || matches!(
-            damage_type,
-            "minecraft:fall" | "minecraft:lightning_bolt" | "saintsdragons:raevyx_lightning"
-        )
-        || state.active == Some(Attack::Rend)
-        || state
+    let lightning = matches!(
+        damage_type,
+        "minecraft:lightning_bolt" | "saintsdragons:raevyx_lightning"
+    ) || crate::combat::damage_tag(damage_type, "minecraft:is_lightning");
+    let (wake, proceed) = hurt_gate(
+        lightning,
+        air::dodge_immune(mob) || state.active == Some(Attack::Rend),
+        state
             .storm_age
             .is_some_and(|age| age < storm_timing(state.storm_air).1)
+            && !crate::combat::damage_tag(damage_type, "minecraft:bypasses_invulnerability")
+            && !creative_attacker(world),
+        damage_type == "minecraft:fall",
+    );
+    if wake && crate::roost::sleep_clip(mob.id()).is_some() {
+        crate::roost::wake(mob, true, 200);
+    }
+    proceed
+}
+
+fn creative_attacker(world: World<'_>) -> bool {
+    let (Some(ai), Some(entities), Some(mobs)) = (MOB_AI.get(), ENTITIES.get(), MOBS.get()) else {
+        return false;
+    };
+    ai.damage_source().is_some_and(|(causing, _)| {
+        causing >= 0
+            && entities.with_entity(world, causing, |source| mobs.game_mode(source))
+                == Some(Some(1))
+    })
+}
+
+fn hurt_gate(lightning: bool, evading: bool, invulnerable: bool, fall: bool) -> (bool, bool) {
+    let reaches_sleep = !lightning && !evading;
+    (reaches_sleep, reaches_sleep && !fall && !invulnerable)
+}
+
+#[test]
+fn damage_wakes_before_fall_and_temporary_invulnerability_checks() {
+    assert_eq!(hurt_gate(false, false, false, true), (true, false));
+    assert_eq!(hurt_gate(false, false, true, false), (true, false));
+    assert_eq!(hurt_gate(true, false, false, false), (false, false));
+    assert_eq!(hurt_gate(false, true, false, true), (false, false));
+    assert_eq!(hurt_gate(false, false, false, false), (true, true));
 }
 
 pub fn reactive_air_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> bool {
