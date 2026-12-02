@@ -527,6 +527,7 @@ struct AudioState {
     on_ground: Option<bool>,
     swarm_ambient: i32,
     investigating: bool,
+    varasuchus_sleep_until: u64,
 }
 static AUDIO: Mutex<Option<HashMap<i32, AudioState>>> = Mutex::new(None);
 fn forget(id: i32) {
@@ -586,6 +587,11 @@ pub fn tick_clip(
     let atroxiia_busy = name == "atroxiia"
         && (crate::combat_atroxiia::pauses_vocal(mob)
             || matches!(clip, "sit_down" | "sit_up" | "hurt"));
+    let (vara_locked, vara_ability) = if name == "varasuchus" {
+        crate::combat_varasuchus::ambient_blocks(mob)
+    } else {
+        (false, false)
+    };
     let tick_vocal = !pause_vocal
         && !sleeping
         && !riding
@@ -593,6 +599,9 @@ pub fn tick_clip(
         && !volitans_busy
         && !ignivorus_busy
         && !atroxiia_busy
+        && !vara_locked
+        && !(name == "varasuchus"
+            && matches!(clip, "sit_down" | "sit_up" | "sit_down2" | "sit_up2"))
         && clip != "die"
         && !(matches!(name, "cindervane" | "volitans")
             && matches!(clip, "takeoff" | "landing" | "landed"))
@@ -604,10 +613,13 @@ pub fn tick_clip(
             return;
         }
         let voice = profile.and_then(|p| {
+            if name == "varasuchus" && sleeping {
+                state.varasuchus_sleep_until = now + 10;
+            }
             if state.remaining == 0 {
                 state.remaining = p.delay(true);
             }
-            if !tick_vocal {
+            if !tick_vocal || now < state.varasuchus_sleep_until {
                 return None;
             }
             state.remaining -= 1;
@@ -615,7 +627,7 @@ pub fn tick_clip(
                 return None;
             }
             state.remaining = p.delay(false);
-            if mute_vocal || clip == "hurt" {
+            if mute_vocal || vara_ability || clip == "hurt" {
                 return None;
             }
             let i = p.voice(random_float());
