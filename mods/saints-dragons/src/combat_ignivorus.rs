@@ -14,6 +14,7 @@ use std::collections::HashSet;
 
 mod air;
 mod breath;
+mod skyfall;
 
 pub const TARGETING: u64 = 110;
 pub const COMBAT: u64 = 111;
@@ -55,7 +56,7 @@ impl Attack {
             Self::Breath => 249,
             Self::Roar => 60,
             Self::Fireball => charge + 15,
-            Self::Skyfall => 290,
+            Self::Skyfall => skyfall::DURATION,
             Self::Leap => 48,
         }
     }
@@ -64,7 +65,8 @@ impl Attack {
     }
     fn cooldown(self) -> i32 {
         match self {
-            Self::Bite | Self::Wing => 30,
+            Self::Bite => 30,
+            Self::Wing => 3,
             Self::Slam | Self::Stomp => 35,
             Self::Breath => 400,
             Self::Roar => 320,
@@ -90,6 +92,8 @@ struct State {
     next_decision: i64,
     charge: i32,
     right: bool,
+    wing_right: bool,
+    wing_next_left: bool,
     hit: Vec<i32>,
     rider: Option<i32>,
     primary_since: Option<i64>,
@@ -115,6 +119,10 @@ struct State {
     accelerate: bool,
     skyfall_offset: i32,
     skyfall_air: bool,
+    skyfall_nova: Option<skyfall::Nova>,
+    skyfall_transition: bool,
+    skyfall_wait_landing: bool,
+    skyfall_idle_until: Option<i64>,
     roar_cosmetic: bool,
     breath_opening_emitted: bool,
     breath_visual_direction: Option<[f64; 3]>,
@@ -808,6 +816,7 @@ fn start_ability_sound(world: World<'_>, mob: Entity<'_>, at: [f64; 3], attack: 
     match attack {
         Attack::Roar | Attack::Fireball => {}
         Attack::Stomp => tracked_sound(world, mob, at, cue, 1.0, 1.0, 68),
+        Attack::Wing => tracked_sound(world, mob, at, cue, 1.0, 1.0, 55),
         Attack::Breath => {
             let pitch = breath_pitch();
             tracked_sound(world, mob, at, cue, 2.0, pitch, 1200);
@@ -1097,10 +1106,9 @@ fn radial_melee_targets(
                     + std::f64::consts::PI)
                     .rem_euclid(std::f64::consts::TAU)
                     - std::f64::consts::PI;
-                if right && !(-2.356..=2.356).contains(&angle) {
+                if !wing_angle_matches(angle, right) {
                     return None;
                 }
-                // The released left-side predicate accepts this entire wrapped range.
             }
             Some(distance)
         }) {
@@ -1109,6 +1117,21 @@ fn radial_melee_targets(
     }
     targets.sort_by(|a, b| a.1.total_cmp(&b.1));
     targets.into_iter().map(|(id, _)| id).collect()
+}
+
+fn wing_angle_matches(angle: f64, right: bool) -> bool {
+    if right {
+        (-2.356..=2.356).contains(&angle)
+    } else {
+        angle >= -0.785 || angle <= 2.356
+    }
+}
+
+fn start_wing(s: &mut State, tick: i64) {
+    s.wing_right = !s.wing_next_left;
+    s.wing_next_left = !s.wing_next_left;
+    s.locked_until = tick + 25;
+    s.phase_animation = None;
 }
 
 pub fn clip(mob: Entity<'_>) -> Option<&'static str> {
@@ -1132,7 +1155,7 @@ pub fn clip(mob: Entity<'_>) -> Option<&'static str> {
         Attack::Skyfall if s.skyfall_offset != 0 => "skyfall_phase2",
         Attack::Fireball if s.age >= 50 => "fireball_level3_charge",
         Attack::Fireball if s.age >= 25 => "fireball_level2_charge",
-        Attack::Wing if !s.right => "wing_swipe_left",
+        Attack::Wing if !s.wing_right => "wing_swipe_left",
         Attack::Stomp if !s.right => "stomp_left",
         _ => a.clip(),
     })
@@ -1283,13 +1306,23 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         .and_then(|id| target_at(world, mob, id).map(|at| (id, at)));
     match phase {
         goal_phase::CAN_START | goal_phase::CONTINUE => {
-            return eligible(mob) && (target.is_some() || s.attack == Some(Attack::Skyfall));
+            return eligible(mob)
+                && (target.is_some()
+                    || s.attack == Some(Attack::Skyfall)
+                    || s.skyfall_wait_landing
+                    || s.skyfall_idle_until.is_some());
         }
         goal_phase::STOP => {
             air::reset(mob);
             if s.rider.is_some() {
                 return false;
             }
+            if s.attack == Some(Attack::Skyfall) {
+                skyfall::unlock(mob, &mut s);
+            }
+            s.skyfall_transition = false;
+            s.skyfall_wait_landing = false;
+            s.skyfall_idle_until = None;
             if s.attack == Some(Attack::Breath) {
                 finish_ai_breath(world, mob, &mut s, learning::Outcome::Cancelled);
             } else {
@@ -1307,6 +1340,10 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             ai.stop(mob);
         }
         goal_phase::TICK => {
+            if skyfall::advance_transition(world, mob, &mut s, view) {
+                s.save(mob);
+                return false;
+            }
             let observation = target
                 .and_then(|(id, _)| {
                     ENTITIES
@@ -1371,6 +1408,9 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 if matches!(air_tick, air::Tick::Ground) {
                     ai.stop(mob);
                 }
+                if attack == Attack::Skyfall {
+                    skyfall::freeze(mob, s.skyfall_air);
+                }
                 if attack != Attack::Fireball {
                     s.age += 1;
                 }
@@ -1383,6 +1423,9 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         learning::finish(mob, learning::Outcome::Cancelled);
                     }
                     if attack != Attack::Breath {
+                        if attack == Attack::Skyfall {
+                            skyfall::finish_ai(mob, &mut s);
+                        }
                         s.attack = None;
                         s.ready[attack.index()] = now() + i64::from(attack.cooldown());
                     }
@@ -1442,20 +1485,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 .and_then(|e| e.with_entity(world, id, |t| t.view().map(|v| length(v.motion))))
                 .flatten()
                 .unwrap_or(0.0);
-            let ultimate = !s.ultimate_used
-                && !taming::is_tamed(mob)
-                && MOBS
-                    .get()
-                    .and_then(|m| m.health(mob))
-                    .is_some_and(|(hp, max)| {
-                        hp <= max
-                            * crate::dragon_config::extra(
-                                "ignivorus",
-                                "ultimate_trigger_health_fraction",
-                                0.6,
-                            )
-                            .clamp(0.0, 1.0) as f32
-                    });
+            let ultimate = skyfall::wild_ready(mob, &s);
             let breath_shot = breath_ready && breath_shot_ready(world, mob, &mut s, id);
             if let Some(attack) = if ultimate {
                 Some(Attack::Skyfall)
@@ -1475,6 +1505,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                             learning::projectile_expectation(mob, !view.on_ground).weight(),
                         ],
                     )
+                    .filter(|a| *a != Attack::Wing || view.on_ground)
                 })
             } {
                 begin_ai_attack(
@@ -1544,7 +1575,9 @@ fn begin_ai_attack(
         s.locked_until = now() + 29;
         s.phase_animation = None;
     }
-    if matches!(attack, Attack::Wing | Attack::Stomp) {
+    if attack == Attack::Wing {
+        start_wing(s, now());
+    } else if attack == Attack::Stomp {
         s.right = !s.right;
     }
     s.charge = if gap >= 30.0 && speed < 0.22 {
@@ -1558,7 +1591,7 @@ fn begin_ai_attack(
         s.charge = 25 + crate::ai::random(21) as i32;
     }
     if attack == Attack::Skyfall {
-        s.ultimate_used = true;
+        skyfall::begin(world, mob, s, view);
     }
     let cue = match attack {
         Attack::Breath => "fire_breath_start",
@@ -1567,7 +1600,9 @@ fn begin_ai_attack(
         Attack::Stomp => "stomp",
         _ => attack.clip(),
     };
-    start_ability_sound(world, mob, view.position, attack, cue);
+    if attack != Attack::Skyfall {
+        start_ability_sound(world, mob, view.position, attack, cue);
+    }
     if attack == Attack::Roar {
         s.roar_cosmetic = !view.on_ground;
     }
@@ -1596,14 +1631,6 @@ fn tick_attack(
         lift,
         melee: true,
         learn: false,
-    };
-    let ranged = |damage, fire, push, lift| Hit {
-        damage,
-        fire,
-        push,
-        lift,
-        melee: false,
-        learn: a == Attack::Breath && s.rider.is_none(),
     };
     match a {
         Attack::Bite if age == 6 => {
@@ -1720,7 +1747,7 @@ fn tick_attack(
         Attack::Wing if age == 12 => {
             let height = mob.body().map_or(0.0, |b| b.max[1] - b.min[1]);
             let center = add(at, [0.0, height * 0.5, 0.0]);
-            for id in radial_melee_targets(world, mob, center, 22.0, Some((yaw, s.right))) {
+            for id in radial_melee_targets(world, mob, center, 22.0, Some((yaw, s.wing_right))) {
                 strike(
                     world,
                     mob,
@@ -1839,35 +1866,7 @@ fn tick_attack(
                 }
             }
         }
-        Attack::Skyfall if (125..145).contains(&age) => {
-            if age == 125
-                && let Some(effects) = EFFECTS.get()
-            {
-                effects.screen_shake(world, mob.id(), 30.0, 3.5, 0, 0.025);
-            }
-            let radius = 48.0 * f64::from(age - 124) / 20.0;
-            seen.extend(s.hit.iter().copied());
-            area(
-                world,
-                mob,
-                at,
-                radius,
-                radius,
-                ranged(
-                    crate::dragon_config::damage("ignivorus", "ultimate", 200.0),
-                    160,
-                    1.2,
-                    0.4,
-                ),
-                &mut seen,
-            );
-            s.hit = seen.into_iter().collect();
-            particles(world, at, radius, "minecraft:flame");
-        }
-        Attack::Skyfall if age == 290 && s.rider.is_none() => {
-            s.phase_two = true;
-            sound(world, at, "phase2_enter");
-        }
+        Attack::Skyfall => skyfall::tick(world, mob, s, at, yaw),
         // shortcut: ground movement during leap uses host motion rather than Java's scripted arc.
         Attack::Leap if age == 20 => {
             mob.change(&EntityChange {
@@ -2150,7 +2149,7 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut State, a: Attack) -> b
     if a == Attack::Roar && crate::eggs::is_juvenile(mob) {
         return false;
     }
-    if a == Attack::Stomp && (!s.phase_two || !v.on_ground) {
+    if matches!(a, Attack::Wing | Attack::Stomp) && (!s.phase_two || !v.on_ground) {
         return false;
     }
     if matches!(a, Attack::Slam | Attack::Stomp) {
@@ -2169,28 +2168,17 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut State, a: Attack) -> b
     s.charge = 0;
     s.releasing = false;
     s.target = -1;
-    if matches!(a, Attack::Wing | Attack::Stomp) {
+    if a == Attack::Wing {
+        start_wing(s, now());
+    } else if a == Attack::Stomp {
         s.right = !s.right;
     }
     s.hit.clear();
-    s.skyfall_air = !v.on_ground;
     if a == Attack::Roar {
         s.roar_cosmetic = !v.on_ground;
     }
-    s.skyfall_offset = 0;
     if a == Attack::Skyfall {
-        s.skyfall_offset = if s.phase_two && v.on_ground { 16 } else { 0 };
-        s.age = s.skyfall_offset;
-        if s.skyfall_air
-            && let Some(mobs) = MOBS.get()
-        {
-            mobs.set_no_gravity(mob, true);
-        }
-        mob.change(&EntityChange {
-            mask: SET_MOTION,
-            motion: [0.0; 3],
-            ..Default::default()
-        });
+        skyfall::begin(world, mob, s, v);
     }
     let cue = match a {
         Attack::Breath => "fire_breath_start",
@@ -2201,7 +2189,9 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut State, a: Attack) -> b
         Attack::Skyfall if s.skyfall_offset != 0 => "skyfall_phase2",
         _ => a.clip(),
     };
-    start_ability_sound(world, mob, v.position, a, cue);
+    if a != Attack::Skyfall {
+        start_ability_sound(world, mob, v.position, a, cue);
+    }
     if a == Attack::Roar
         && let Some(effects) = EFFECTS.get()
     {
@@ -2230,11 +2220,8 @@ fn finish_rider(world: World<'_>, mob: Entity<'_>, s: &mut State) {
                 40,
             );
         }
-        if a == Attack::Skyfall
-            && s.skyfall_air
-            && let Some(mobs) = MOBS.get()
-        {
-            mobs.set_no_gravity(mob, false);
+        if a == Attack::Skyfall {
+            skyfall::unlock(mob, s);
         }
     }
     s.releasing = false;
@@ -2527,14 +2514,7 @@ fn tick_rider(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
         }
         s.age += 1;
         tick_attack(world, mob, s, a, v.position, v.yaw);
-        if s.age
-            >= if a == Attack::Skyfall {
-                280
-            } else {
-                a.duration(s.charge)
-            }
-            || (a == Attack::Breath && s.breath_depleted)
-        {
+        if s.age >= a.duration(s.charge) || (a == Attack::Breath && s.breath_depleted) {
             finish_rider(world, mob, s);
         }
     }
@@ -2770,7 +2750,8 @@ pub(crate) fn shot_motion(velocity: [f64; 3], travelled: f64, multiplier: f32) -
 pub fn ambient(world: World<'_>, mob: Entity<'_>) {
     learning::expire(mob);
     let mut s = State::load(mob);
-    if tick_rider(world, mob, &mut s) {
+    let nova_changed = skyfall::advance_nova(world, mob, &mut s);
+    if tick_rider(world, mob, &mut s) || nova_changed {
         s.save(mob);
     }
     breath::tick(world, mob);
@@ -2779,6 +2760,23 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn wing_swipe_uses_its_own_alternation_and_source_arc() {
+        let mut s = State::default();
+        start_wing(&mut s, 100);
+        assert!(s.wing_right);
+        assert_eq!(s.locked_until, 125);
+        s.right = !s.right;
+        start_wing(&mut s, 130);
+        assert!(!s.wing_right);
+        assert!(s.right);
+        assert!(wing_angle_matches(2.356, true));
+        assert!(!wing_angle_matches(2.357, true));
+        assert!(wing_angle_matches(-3.0, false));
+        assert!(wing_angle_matches(3.0, false));
+        assert_eq!(Attack::Wing.cooldown(), 3);
+        assert_eq!(Attack::Wing.duration(0), 25);
+    }
     #[test]
     fn breath_energy_and_shot_grace_bound_ai_attacks() {
         let mut s = State {
