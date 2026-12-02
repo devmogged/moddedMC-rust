@@ -79,5 +79,19 @@ wait 0.5
 bot use 3001 200 3006 up main 0.5 0.875 0.5
 await-cmd 8 following block data: 0$ && data get block 3000 200 3006 CurrentAmount
 await-cmd 8 following block data: .*0%.* && data get block 2997 200 3006 RawCustomText
+# The supplied slot follows its item's stack limit, not a fixed 64.
+cmd item replace entity tester hotbar.0 with minecraft:shears[minecraft:damage=5]
+bot hotbar 0
+wait 0.5
+bot use 3001 200 3006 up main 0.5 0.875 0.5
+await-cmd 8 following block data: 65$ && data get block 3000 200 3006 CurrentMaxAmount
+await-cmd 5 following block data: 0$ && data get block 3000 200 3006 CurrentAmount
+# A 2x2x6 vault has 480 slots, beyond the host automation registration limit.
+cmd fill 3004 200 3010 3009 201 3011 create:item_vault[axis=x]
+await-cmd 8 following block data: 2$ && data get block 3004 200 3010 Size
+await-cmd 8 following block data: 6$ && data get block 3004 200 3010 Length
+cmd setblock 3010 200 3010 create:stockpile_switch[facing=west,level=0,powered=false,target=wall]
+await-cmd 8 following block data: 30720$ && data get block 3010 200 3010 CurrentMaxAmount
+await-cmd 5 following block data: 0$ && data get block 3010 200 3010 CurrentAmount
 reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
 stop
