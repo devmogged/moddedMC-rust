@@ -19,8 +19,115 @@ const DATA: &str = "saintsdragons:stegonaut_combat";
 pub const TARGET: u64 = 140;
 pub const FIGHT: u64 = 141;
 pub const AURA: u64 = 142;
+pub const PACK: u64 = 143;
+mod pack;
+pub(crate) use pack::follow as pack_follow;
 const FOLLOW: f64 = 32.0;
 const CADENCE: i32 = 26;
+const SIT_DATA: &str = "saintsdragons:stegonaut_sit";
+const SIT_TICKS: u8 = 38;
+
+#[derive(Clone, Copy, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+struct SitTransition {
+    progress: u8,
+    remaining: u8,
+    down: bool,
+}
+
+impl SitTransition {
+    fn load(mob: Entity<'_>) -> Self {
+        mob.data(SIT_DATA)
+            .and_then(|data| fastnbt::from_bytes(&data).ok())
+            .unwrap_or_default()
+    }
+
+    fn tick(&mut self, ordered: bool, mounted: bool, sleeping: Option<&str>) {
+        if mounted {
+            *self = Self::default();
+            return;
+        }
+        if let Some(clip) = sleeping {
+            // The sleep component owns its animations while the dragon is asleep.
+            match clip {
+                "sit_down" => self.progress = (self.progress + 1).min(SIT_TICKS),
+                "sit_up" => self.progress = self.progress.saturating_sub(1),
+                _ => self.progress = SIT_TICKS,
+            }
+            self.remaining = 0;
+            return;
+        }
+        self.remaining = self.remaining.saturating_sub(1);
+        if ordered {
+            if (self.progress == 0 || (self.remaining > 0 && !self.down))
+                && !(self.remaining > 0 && self.down)
+            {
+                self.down = true;
+                self.remaining = SIT_TICKS;
+            }
+            self.progress = (self.progress + 1).min(SIT_TICKS);
+        } else if self.progress > 0 {
+            if (self.progress == SIT_TICKS || (self.remaining > 0 && self.down))
+                && !(self.remaining > 0 && !self.down)
+            {
+                self.down = false;
+                self.remaining = SIT_TICKS;
+            }
+            self.progress -= 1;
+        }
+    }
+
+    fn clip(self, ordered: bool) -> Option<&'static str> {
+        if self.remaining > 0 {
+            Some(if self.down { "sit_down" } else { "sit_up" })
+        } else {
+            ordered.then_some("sit")
+        }
+    }
+}
+
+pub(crate) fn sitting_transition(mob: Entity<'_>) -> bool {
+    SitTransition::load(mob).remaining > 0
+}
+
+pub(crate) fn clear_sit(mob: Entity<'_>) {
+    if let Ok(bytes) = fastnbt::to_bytes(&SitTransition::default()) {
+        mob.set_data(SIT_DATA, &bytes);
+    }
+}
+
+pub(crate) fn sit_tick(mob: Entity<'_>) -> Option<&'static str> {
+    let mut sit = SitTransition::load(mob);
+    let before = sit;
+    let ordered = taming::order_name(mob) == "stay";
+    let mounted = MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty());
+    let sleeping = crate::roost::sleep_clip(mob.id());
+    sit.tick(ordered, mounted, sleeping);
+    if sit != before
+        && let Ok(bytes) = fastnbt::to_bytes(&sit)
+    {
+        mob.set_data(SIT_DATA, &bytes);
+    }
+    sit.clip(ordered)
+}
+
+#[test]
+fn stegonaut_sit_transition_reverses_and_clears_on_mount() {
+    let mut sit = SitTransition::default();
+    for _ in 0..38 {
+        sit.tick(true, false, None);
+        assert_eq!(sit.clip(true), Some("sit_down"));
+    }
+    sit.tick(true, false, None);
+    assert_eq!(sit.clip(true), Some("sit"));
+    sit.tick(false, false, None);
+    assert_eq!(sit.clip(false), Some("sit_up"));
+    sit.tick(true, false, None);
+    assert_eq!(sit.clip(true), Some("sit_down"));
+    sit.tick(false, true, None);
+    assert_eq!(sit.clip(false), None);
+    assert_eq!(sit.progress, 0);
+}
 
 fn female_death_table(kind: &str, female: bool) -> Option<&'static str> {
     (kind == KIND && female).then_some("saintsdragons:entities/stegonaut_female")
@@ -80,6 +187,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         (TARGET, 1, goal_control::TARGET),
         (FIGHT, 1, goal_control::MOVE | goal_control::LOOK),
         (AURA, 0, 0),
+        (PACK, 2, goal_control::MOVE | goal_control::LOOK),
     ] {
         ai.add_goal(
             registry,
@@ -105,7 +213,20 @@ fn enemy(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
 }
 
 fn can_fight(mob: Entity<'_>) -> bool {
-    crate::senses::free(mob)
+    crate::senses::free(mob) && !sitting_transition(mob)
+}
+
+fn player_target_allowed(tamed: bool, aggressive: bool, attacker: bool, current: bool) -> bool {
+    tamed || aggressive || attacker || current
+}
+
+#[test]
+fn peaceful_wild_stegonaut_only_targets_players_in_its_own_combat() {
+    assert!(!player_target_allowed(false, false, false, false));
+    assert!(player_target_allowed(false, false, true, false));
+    assert!(player_target_allowed(false, false, false, true));
+    assert!(player_target_allowed(false, true, false, false));
+    assert!(player_target_allowed(true, false, false, false));
 }
 
 fn follow_range(mob: Entity<'_>) -> f64 {
@@ -154,6 +275,18 @@ fn usable(world: World<'_>, mob: Entity<'_>, id: i32, range: f64) -> bool {
     entities
         .with_entity(world, id, |target| {
             enemy(world, mob, target)
+                && (!target
+                    .view()
+                    .is_some_and(|v| v.kind & moddedmc_api::entities::ENTITY_PLAYER != 0)
+                    || player_target_allowed(
+                        taming::is_tamed(mob),
+                        crate::dragon_config::aggressive_wild(KIND),
+                        MOB_AI
+                            .get()
+                            .and_then(|ai| ai.last_hurt_by(mob))
+                            .is_some_and(|(attacker, _)| attacker == id),
+                        MOB_AI.get().and_then(|ai| ai.target(mob)) == Some(id),
+                    ))
                 && target
                     .view()
                     .is_some_and(|v| distance(v.position, view.position) <= range)
@@ -257,12 +390,13 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if chosen.is_none() && state.poll <= 0 {
         state.poll = 20 + crate::ai::random(20) as i32;
-        if !taming::is_tamed(mob) {
-            for other_id in nearby(world, mob, 48.0) {
+        if pack::participates(mob) {
+            let leader = pack::leader(mob).and_then(|uuid| MOBS.get()?.by_uuid(world, &uuid));
+            let candidates = leader.into_iter().chain(nearby(world, mob, 48.0));
+            for other_id in candidates {
                 let threat = entities
                     .with_entity(world, other_id, |other| {
-                        if !stegonaut(other) || taming::is_tamed(other) || eggs::is_juvenile(other)
-                        {
+                        if !pack::participates(other) || other.id() == mob.id() {
                             return None;
                         }
                         ai.target(other)
@@ -270,7 +404,16 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     })
                     .flatten();
                 if let Some(id) = threat
-                    && usable(world, mob, id, 36.0)
+                    && usable(
+                        world,
+                        mob,
+                        id,
+                        if Some(other_id) == leader {
+                            f64::INFINITY
+                        } else {
+                            36.0
+                        },
+                    )
                 {
                     chosen = Some((id, 3, false));
                     break;
@@ -776,6 +919,7 @@ pub fn rider_action(
                     && !wet(world, mob)
                     && mob.view().is_some_and(|v| v.on_ground)
                     && crate::roost::sleep_clip(mob.id()).is_none()
+                    && !sitting_transition(mob)
                     && taming::order_name(mob) != "stay" =>
             {
                 s.begin(FLEX);
@@ -835,15 +979,12 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     };
     let f = look(yaw, 0.0);
     let right = [f[2], 0.0, -f[0]];
-    let forward = body.input[2] * 0.9 * if body.input[2] < 0.0 { 0.5 } else { 1.0 };
-    let mut motion = flight::add(
-        scale(f, forward * speed),
-        scale(right, body.input[0] * 0.5 * speed),
-    );
+    let [strafe, forward] = ground_input(body.input[0], body.input[2], locked);
+    let speed = speed * 2.15;
+    let mut motion = flight::add(scale(f, forward * speed), scale(right, strafe * speed));
     motion[1] = view.motion[1];
     if locked {
-        motion[0] = 0.0;
-        motion[2] = 0.0;
+        motion = [0.0; 3];
     } else if jumping
         && !s.jump_held
         && s.action == 0
@@ -867,9 +1008,31 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     });
     mob.reset_fall_distance();
     rider.reset_fall_distance();
+    if let Some(ai) = MOB_AI.get() {
+        ai.set_target(world, mob, None);
+    }
     if s != old {
         s.save(mob);
     }
+}
+
+fn ground_input(strafe: f64, forward: f64, locked: bool) -> [f64; 2] {
+    if locked {
+        return [0.0; 2];
+    }
+    let strafe = (strafe * 0.5).clamp(-1.0, 1.0);
+    let forward = (forward * if forward < 0.0 { 0.45 } else { 0.9 }).clamp(-1.0, 1.0);
+    let magnitude = strafe.hypot(forward).max(1.0);
+    [strafe / magnitude, forward / magnitude]
+}
+
+#[test]
+fn stegonaut_ground_input_normalizes_diagonals_and_halves_reverse() {
+    let [strafe, forward] = ground_input(1.0, 1.0, false);
+    assert!((strafe.hypot(forward) - 1.0).abs() < 1e-9);
+    assert!((ground_input(0.0, -1.0, false)[1] + 0.45).abs() < 1e-9);
+    assert!((ground_input(0.0, 1.0, false)[1] - 0.9).abs() < 1e-9);
+    assert_eq!(ground_input(1.0, 1.0, true), [0.0; 2]);
 }
 
 fn jump_motion(mut motion: [f64; 3], facing: [f64; 3], forward: f64) -> [f64; 3] {
@@ -1403,6 +1566,7 @@ pub fn aura(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     melee_tick(world, mob);
     rider_tick(world, mob);
+    pack::clear_tame_link(mob);
     if !crate::config::gameplay("stegonautBuffsEnabled")
         || !moddedmc_api::tick_count().is_multiple_of(20)
     {

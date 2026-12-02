@@ -553,6 +553,19 @@ fn ambient_gate(name: &str, juvenile: bool, sitting: bool, targeting: bool) -> (
     (pause, mute)
 }
 
+fn pauses_ambient_for_sleep(name: &str) -> bool {
+    matches!(
+        name,
+        "ignivorus" | "varasuchus" | "volitans" | "atroxiia" | "stegonaut" | "raevyx"
+    )
+}
+
+#[test]
+fn stegonaut_and_raevyx_pause_grumble_timers_during_sleep() {
+    assert!(pauses_ambient_for_sleep("stegonaut"));
+    assert!(pauses_ambient_for_sleep("raevyx"));
+}
+
 fn ambient_pitch(name: &str, base: f32, variance: f32, roll: f32) -> f32 {
     // NulljawSoundProfile alone centers its pitch variance around zero.
     base + if name == "nulljaw" { roll - 0.5 } else { roll } * variance
@@ -614,10 +627,7 @@ pub fn tick_clip(
     if profile.is_none() && !swarm && name != "mossback" {
         return;
     }
-    let sleeping = matches!(
-        name,
-        "ignivorus" | "varasuchus" | "volitans" | "atroxiia" | "raevyx"
-    ) && crate::roost::sleep_clip(mob.id()).is_some();
+    let sleeping = pauses_ambient_for_sleep(name) && crate::roost::sleep_clip(mob.id()).is_some();
     let riding = matches!(name, "cindervane" | "volitans" | "nulljaw")
         && MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty());
     let targeting =
