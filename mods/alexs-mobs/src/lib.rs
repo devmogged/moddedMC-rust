@@ -1,4 +1,5 @@
 //! Alex's Mobs 1.22.9: savanna and desert species.
+mod alligator_snapping_turtle;
 pub mod config;
 mod crocodile;
 mod crow;
@@ -317,6 +318,9 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if alligator_snapping_turtle::owns(key) {
+        return alligator_snapping_turtle::goal(phase, key, world, mob);
+    }
     if spectre::owns(key) {
         return spectre::goal(phase, key, world, mob);
     }
@@ -537,6 +541,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == spectre::KIND {
         return true;
     }
+    if check.kind == alligator_snapping_turtle::KIND {
+        return alligator_snapping_turtle::spawn_rule(world, check);
+    }
     if pack2::owns(check.kind) {
         return pack2::spawn_rule(world, check);
     }
@@ -655,6 +662,7 @@ impl Mod for AlexsMobs {
         spectre::require()?;
         snow_leopard::require()?;
         shoebill::require()?;
+        alligator_snapping_turtle::require()?;
         soul_vulture::require()?;
         Ok(())
     }
@@ -726,6 +734,7 @@ impl Mod for AlexsMobs {
         spectre::register(reg)?;
         snow_leopard::register(reg)?;
         shoebill::register(reg)?;
+        alligator_snapping_turtle::register(reg)?;
         soul_vulture::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
@@ -925,6 +934,10 @@ mod tests {
             shoebill::IDLE,
             shoebill::WADE,
             shoebill::LOOK,
+            alligator_snapping_turtle::MELEE,
+            alligator_snapping_turtle::WATER,
+            alligator_snapping_turtle::WANDER,
+            alligator_snapping_turtle::LOOK,
             pack5::ANACONDA_MELEE,
             pack5::ANACONDA_PREY,
             pack5::ANACONDA_RETALIATION,
