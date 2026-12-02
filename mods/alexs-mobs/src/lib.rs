@@ -40,6 +40,7 @@ mod pack6_food;
 mod pack6_ingredients;
 mod pack6_patterns;
 mod pack6_weapons;
+mod pack6f_extras;
 mod pack6a;
 mod pack6a_combat;
 mod platypus;
@@ -891,6 +892,7 @@ impl Mod for AlexsMobs {
         pack6_ingredients::register(reg)?;
         pack6_patterns::register(reg)?;
         pack6_weapons::register(reg)?;
+        pack6f_extras::register(reg)?;
         equipment::register(reg)?;
         ai.add_goal(
             reg,
