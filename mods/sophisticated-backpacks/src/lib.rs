@@ -890,6 +890,7 @@ enum Destination {
     Process(processing::Operation),
     RecipeChoice(usize),
     AnvilTake,
+    CraftTake,
 }
 enum OpenRequest {
     Root {
@@ -1318,6 +1319,7 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
         || tank::index(ctx.page).is_some()
         || battery::index(ctx.page).is_some()
         || processing::anvil_index(ctx.page).is_some()
+        || processing::craft_index(ctx.page).is_some()
         || processing::cooking_page_kind(ctx.page).is_some()
     {
         return true;
@@ -1352,6 +1354,12 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
         .unwrap_or(false)
 }
 fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
+    if processing::craft_index(ctx.page).is_some() {
+        return ctx.link.is_none()
+            && ctx.parent.is_none()
+            && processing::GRID_SLOTS.contains(&usize::from(slot))
+            && processing::safe_stack(stack);
+    }
     if ctx.selector_page().is_some()
         || processing::is_choice_page(ctx.page)
         || xp::index(ctx.page).is_some()
@@ -1400,6 +1408,12 @@ fn route(context: &[u8], stack: &[u8]) -> u64 {
     if ctx.slots > PAGE_SIZE {
         return 0;
     }
+    if processing::craft_index(ctx.page).is_some() {
+        return processing::GRID_SLOTS
+            .into_iter()
+            .filter(|&slot| accepts(context, slot as u8, stack))
+            .fold(0, |mask, slot| mask | (1 << slot));
+    }
     if let Some(kind) = processing::cooking_page_kind(ctx.page)
         && processing::safe_stack(stack)
     {
@@ -1435,9 +1449,14 @@ fn changed(mut event: ManagedChange<'_>) {
     if proposed.len() != SLOTS || event.change.overflow().len() != 0 {
         return;
     }
-    let slots: Vec<_> = proposed[..ctx.slots]
+    let indices: Vec<_> = if processing::craft_index(ctx.page).is_some() {
+        processing::GRID_SLOTS.to_vec()
+    } else {
+        (0..ctx.slots).collect()
+    };
+    let slots: Vec<_> = indices
         .iter()
-        .map(|s| s.map(<[u8]>::to_vec))
+        .map(|&i| proposed[i].map(<[u8]>::to_vec))
         .collect();
     let Ok(_lock) = STORE_LOCK.lock() else {
         return;
@@ -1455,9 +1474,10 @@ fn changed(mut event: ManagedChange<'_>) {
     if before.len() != SLOTS {
         return;
     }
-    let before: Vec<_> = before
-        .take(ctx.slots)
-        .map(|slot| slot.map(<[u8]>::to_vec))
+    let before: Vec<_> = before.collect();
+    let before: Vec<_> = indices
+        .iter()
+        .map(|&i| before[i].map(<[u8]>::to_vec))
         .collect();
     if let Some(kind) = processing::cooking_page_kind(ctx.page) {
         if ctx.link.is_some() || !store.valid_context(ctx) {
@@ -1505,6 +1525,43 @@ fn changed(mut event: ManagedChange<'_>) {
                         }
                     });
             }
+        }
+        return;
+    }
+    if let Some(index) = processing::craft_index(ctx.page) {
+        if ctx.parent.is_some() || ctx.link.is_some() || !store.valid_context(ctx) {
+            return;
+        }
+        let Some(raw) = store
+            .bags
+            .get_mut(&ctx.bag)
+            .and_then(|bag| bag.upgrades.get_mut(index))
+            .and_then(Option::as_mut)
+        else {
+            return;
+        };
+        let Some(mut state) = processing::CraftGrid::decode(raw) else {
+            return;
+        };
+        if !state.replace_inputs(&before, &slots) {
+            return;
+        }
+        let Some(replacement) = state.encode(raw) else {
+            return;
+        };
+        *raw = replacement;
+        if let Some(&key) = KEY.get()
+            && let Ok(bytes) = serde_json::to_vec(&store)
+            && event.change.commit(key, &bytes)
+        {
+            queue(
+                world,
+                ctx.owner,
+                OpenRequest::From {
+                    context: ctx,
+                    destination: Destination::Page(ctx.page),
+                },
+            );
         }
         return;
     }
@@ -1879,6 +1936,24 @@ fn open(
                         .bags
                         .get_mut(&context.bag)
                         .ok_or("Backpack is missing.")?;
+                    if op == processing::Operation::Craft {
+                        let index = bag
+                            .upgrades
+                            .iter()
+                            .position(|raw| {
+                                raw.as_deref()
+                                    .and_then(processing::CraftGrid::decode)
+                                    .is_some()
+                            })
+                            .ok_or("Install a crafting upgrade first.")?;
+                        return Ok((
+                            context.bag,
+                            context.tier,
+                            processing::CRAFT_FIRST_PAGE + index as u8,
+                            None,
+                            false,
+                        ));
+                    }
                     if op == processing::Operation::Anvil {
                         let index = bag
                             .upgrades
@@ -1903,6 +1978,33 @@ fn open(
                         .map_err(|_| "Backpack menu is unavailable.")?
                         .remove(&root_id);
                     Ok((context.bag, context.tier, processing::PAGE, None, true))
+                }
+                Destination::CraftTake => {
+                    let index = processing::craft_index(context.page)
+                        .filter(|_| context.parent.is_none() && context.link.is_none())
+                        .ok_or("Crafting menu is no longer active.")?;
+                    let (expected, preview) = ACTIVE
+                        .lock()
+                        .ok()
+                        .and_then(|views| {
+                            let view =
+                                views.get(&root_id).filter(|view| view.context == context)?;
+                            Some((
+                                view.selector.as_ref()?.first()?.clone(),
+                                view.choices.as_ref()?.first()?.clone(),
+                            ))
+                        })
+                        .ok_or("Crafting result is no longer available.")?;
+                    let bag = store
+                        .bags
+                        .get_mut(&context.bag)
+                        .ok_or("Backpack is missing.")?;
+                    processing::execute_grid(world, bag, index, &expected, &preview)?;
+                    ACTIVE
+                        .lock()
+                        .map_err(|_| "Backpack menu is unavailable.")?
+                        .remove(&root_id);
+                    Ok((context.bag, context.tier, context.page, None, true))
                 }
                 Destination::AnvilTake => {
                     let index = processing::anvil_index(context.page)
@@ -1973,6 +2075,7 @@ fn open(
     let selector = (SELECTOR..SELECTOR + UPGRADES).contains(&page);
     let choice_page = processing::is_choice_page(page);
     let anvil_slot = processing::anvil_index(page);
+    let craft_slot = processing::craft_index(page);
     let cooking_kind = processing::cooking_page_kind(page);
     let smelting_page = cooking_kind.is_some();
     let jukebox_index = jukebox_slot(page);
@@ -2001,6 +2104,7 @@ fn open(
         && page != processing::PAGE
         && !choice_page
         && anvil_slot.is_none()
+        && craft_slot.is_none()
         && !smelting_page
         && filter_slot.is_none()
         && jukebox_index.is_none()
@@ -2036,7 +2140,7 @@ fn open(
         player.action_bar("Install a supported processing upgrade first.");
         return false;
     }
-    if anvil_slot.is_some() && (parent.is_some() || link.is_some()) {
+    if (anvil_slot.is_some() || craft_slot.is_some()) && (parent.is_some() || link.is_some()) {
         return false;
     }
     if smelting_page
@@ -2061,6 +2165,7 @@ fn open(
             && xp_slot.is_none()
             && pump_slot.is_none()
             && anvil_slot.is_none()
+            && craft_slot.is_none()
             && !smelting_page
             && bag.count(storage_page) == 0)
     {
@@ -2082,6 +2187,9 @@ fn open(
     let anvil_state = anvil_slot
         .and_then(|index| processing::Anvil::decode(bag.upgrades.get(index)?.as_deref()?));
     let anvil_preview = anvil_state.as_ref().and_then(|state| state.preview(player));
+    let craft_state = craft_slot
+        .and_then(|index| processing::CraftGrid::decode(bag.upgrades.get(index)?.as_deref()?));
+    let craft_preview = craft_state.as_ref().and_then(|state| state.preview(world));
     let smelting_state = smelting_page
         .then(|| processing::Smelting::on_page(&bag, page))
         .flatten();
@@ -2103,6 +2211,11 @@ fn open(
     let contents = if xp_slot.is_some() || pump_slot.is_some() {
         &[][..]
     } else if let Some((_, state)) = &smelting_state {
+        state.slots.as_slice()
+    } else if craft_slot.is_some() {
+        let Some(state) = &craft_state else {
+            return false;
+        };
         state.slots.as_slice()
     } else if anvil_slot.is_some() {
         let Some(state) = &anvil_state else {
@@ -2220,6 +2333,14 @@ fn open(
                 tag: (if memory { MEMORY_TOGGLE } else { NOSORT_TOGGLE }) + slot as u64,
             });
         }
+    } else if craft_slot.is_some() {
+        for (i, slot) in processing::GRID_SLOTS.into_iter().enumerate() {
+            access[slot] = Access {
+                take: true,
+                insert: true,
+            };
+            stacks[slot] = contents[i].clone();
+        }
     } else if selector {
         for (slot, raw) in contents.iter().enumerate() {
             if let Some(id) = raw.as_deref().and_then(item_id)
@@ -2253,7 +2374,7 @@ fn open(
     };
     if choice_page {
         control(45, u64::from(processing::PAGE), "minecraft:arrow");
-    } else if anvil_slot.is_some() || smelting_page {
+    } else if anvil_slot.is_some() || craft_slot.is_some() || smelting_page {
         control(45, u64::from(UPGRADES), "minecraft:arrow");
     } else if let Some((_, settings, (kind, advanced, _))) = &filter {
         control(45, u64::from(UPGRADES), "minecraft:arrow");
@@ -2439,6 +2560,17 @@ fn open(
                         "minecraft:anvil",
                     );
                 } else if parent.is_none()
+                    && raw
+                        .as_deref()
+                        .and_then(processing::CraftGrid::decode)
+                        .is_some()
+                {
+                    control(
+                        9 + slot as u8,
+                        processing::CRAFT_OPEN + slot as u64,
+                        "minecraft:crafting_table",
+                    );
+                } else if parent.is_none()
                     && let Some(kind) = raw.as_deref().and_then(processing::slot_cooking_kind)
                     && raw
                         .as_deref()
@@ -2550,6 +2682,13 @@ fn open(
             controls.push(Control { slot, tag });
             stacks[usize::from(slot)] = processing::icon(item, &label);
         }
+    }
+    if let Some(preview) = &craft_preview {
+        stacks[13] = Some(preview.result.clone());
+        controls.push(Control {
+            slot: 13,
+            tag: processing::CRAFT_TAKE,
+        });
     }
     if let Some(state) = &anvil_state {
         if let Some(preview) = &anvil_preview {
@@ -2686,6 +2825,8 @@ fn open(
         } else {
             format!("{prefix}{title} - input | fuel | output")
         }
+    } else if craft_slot.is_some() {
+        format!("{prefix}Crafting - take result to backpack")
     } else if anvil_slot.is_some() {
         format!(
             "{prefix}Anvil - {}",
@@ -2739,7 +2880,7 @@ fn open(
                 context: ctx,
                 processing_slots: (page == processing::PAGE || choice_page)
                     .then(|| contents.to_vec()),
-                choices,
+                choices: choices.or_else(|| craft_preview.map(|preview| vec![preview])),
                 anvil_preview,
                 projection: stacks.clone(),
                 // Keep preimages only for displayed child markers.
@@ -2747,7 +2888,7 @@ fn open(
                     Some(vec![Some(raw.to_vec())])
                 } else if let Some(slot) = xp_slot.or(pump_slot) {
                     Some(vec![bag.upgrades[slot].clone()])
-                } else if let Some(slot) = anvil_slot {
+                } else if let Some(slot) = anvil_slot.or(craft_slot) {
                     Some(vec![bag.upgrades[slot].clone()])
                 } else {
                     selector.then(|| {
@@ -2807,6 +2948,7 @@ fn open(
         || xp_slot.is_some()
         || pump_slot.is_some()
         || anvil_slot.is_some()
+        || craft_slot.is_some()
         || smelting_page
     {
         host.menus
@@ -3110,6 +3252,12 @@ fn action(event: Action<'_>) {
         } else {
             return;
         }
+    } else if processing::craft_index(ctx.page).is_some() {
+        match event.tag {
+            processing::CRAFT_TAKE => Destination::CraftTake,
+            tag if tag == u64::from(UPGRADES) => Destination::Page(UPGRADES),
+            _ => return,
+        }
     } else if processing::anvil_index(ctx.page).is_some() {
         match event.tag {
             processing::ANVIL_TAKE => Destination::AnvilTake,
@@ -3150,6 +3298,11 @@ fn action(event: Action<'_>) {
         Destination::Page(processing::ANVIL_FIRST_PAGE + (event.tag - processing::ANVIL_OPEN) as u8)
     } else if ctx.page == UPGRADES
         && ctx.link.is_none()
+        && (processing::CRAFT_OPEN..processing::CRAFT_OPEN + 7).contains(&event.tag)
+    {
+        Destination::Page(processing::CRAFT_FIRST_PAGE + (event.tag - processing::CRAFT_OPEN) as u8)
+    } else if ctx.page == UPGRADES
+        && ctx.link.is_none()
         && (pump::OPEN..pump::OPEN + 7).contains(&event.tag)
     {
         Destination::Page(pump::FIRST_PAGE + (event.tag - pump::OPEN) as u8)
@@ -3185,7 +3338,6 @@ fn action(event: Action<'_>) {
         && let Some(op) = processing::Operation::from_tag(event.tag)
     {
         match op {
-            processing::Operation::Craft => Destination::Page(processing::CRAFT_CHOICES),
             processing::Operation::Stonecut => Destination::Page(processing::STONE_CHOICES),
             _ => Destination::Process(op),
         }

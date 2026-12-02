@@ -103,6 +103,7 @@ struct State {
     #[serde(skip_serializing_if = "Option::is_none")]
     combo_target: Option<[i8; 16]>,
     combo_until: i64,
+    nudge: StrikeNudge,
 }
 
 fn now() -> i64 {
@@ -163,6 +164,7 @@ impl State {
         }
         self.right = !self.right;
         self.yaw = yaw;
+        self.nudge = StrikeNudge::default();
     }
     fn clear_combo(&mut self) {
         self.combo_target = None;
@@ -468,18 +470,18 @@ fn sound(world: World<'_>, mob: Entity<'_>, attack: Attack, elapsed: i64) {
         } else {
             "minecraft:entity.ravager.attack".into()
         };
-        if attack == Attack::Sweep {
+        if let Some((volume, duration)) = attack_audio(attack, elapsed) {
             if !effects.start_entity_audio(
                 world,
                 mob.id(),
                 &cue,
                 SOUND_NEUTRAL,
-                1.4,
+                volume,
                 1.0,
-                40,
+                duration,
                 false,
             ) {
-                crate::audio::moving(world, mob, &cue, 1.4, 1.0);
+                crate::audio::moving(world, mob, &cue, volume, 1.0);
             }
             return;
         }
@@ -491,6 +493,16 @@ fn sound(world: World<'_>, mob: Entity<'_>, attack: Attack, elapsed: i64) {
             if attack == Attack::Quake { 1.5 } else { 1.0 },
             1.0,
         );
+    }
+}
+
+fn attack_audio(attack: Attack, elapsed: i64) -> Option<(f32, u32)> {
+    match attack {
+        Attack::Sweep => Some((1.4, 40)),
+        Attack::Gungnir => Some((1.0, 60)),
+        Attack::Precise => Some((1.0, 120)),
+        Attack::Quake => Some((1.5, if elapsed >= 22 { 70 } else { 90 })),
+        _ => None,
     }
 }
 
@@ -581,6 +593,7 @@ struct RiderState {
     ascend: bool,
     descend: bool,
     accelerate: bool,
+    nudge: StrikeNudge,
 }
 
 impl RiderState {
@@ -611,6 +624,7 @@ impl RiderState {
         self.chain_requested = false;
         self.chain_at = 0;
         self.contact.clear();
+        self.nudge = StrikeNudge::default();
         if matches!(ability, RiderAbility::Combat(Attack::Slam | Attack::Swipe)) {
             self.right = !self.right;
         }
@@ -625,6 +639,7 @@ impl RiderState {
             };
         }
         self.contact.clear();
+        self.nudge = StrikeNudge::default();
     }
     fn quake_chain(&self, elapsed: i64) -> bool {
         self.chain_at == 0 && elapsed >= 22 && (!self.released || self.chain_requested)
@@ -670,7 +685,10 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut RiderState, a: RiderAb
     let Some(v) = mob.view() else { return };
     let allowed = if a == RiderAbility::Combat(Attack::Bite) {
         wet(world, mob)
-    } else if a == RiderAbility::Combat(Attack::Sweep) {
+    } else if matches!(
+        a,
+        RiderAbility::Combat(Attack::Sweep | Attack::Gungnir | Attack::Precise | Attack::Quake)
+    ) {
         sweep_grounded(world, mob, v)
     } else {
         grounded(world, mob, v)
@@ -975,14 +993,17 @@ fn rider_tick(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
             if attack == Attack::Quake {
                 nudge(mob, v.yaw, 0.0);
                 if elapsed == 18 {
-                    execute(world, mob, attack, 18, None, v.yaw);
+                    execute(world, mob, attack, 18, None, v.yaw, &mut s.nudge);
                 }
                 if s.quake_chain(elapsed) {
                     s.chain_at = elapsed;
-                    execute(world, mob, attack, 22, None, v.yaw);
+                    execute(world, mob, attack, 22, None, v.yaw, &mut s.nudge);
+                }
+                if s.chain_at != 0 && elapsed == s.chain_at + 7 {
+                    execute(world, mob, attack, 29, None, v.yaw, &mut s.nudge);
                 }
                 if s.chain_at != 0 && elapsed == s.chain_at + 14 {
-                    execute(world, mob, attack, 36, None, v.yaw);
+                    execute(world, mob, attack, 36, None, v.yaw, &mut s.nudge);
                 }
                 if s.chain_at != 0 {
                     "helheim_quake2"
@@ -1008,7 +1029,7 @@ fn rider_tick(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
                         false,
                     );
                 } else {
-                    execute(world, mob, attack, elapsed, None, v.yaw);
+                    execute(world, mob, attack, elapsed, None, v.yaw, &mut s.nudge);
                 }
                 attack.clip(s.right, elapsed)
             }
@@ -1038,8 +1059,7 @@ fn turn(mob: Entity<'_>, view: EntityView, delta: [f64; 3], degrees: f32) -> f32
         return view.yaw;
     }
     let wanted = delta[2].atan2(delta[0]).to_degrees() as f32 - 90.0;
-    let yaw =
-        view.yaw + ((wanted - view.yaw + 180.0).rem_euclid(360.0) - 180.0).clamp(-degrees, degrees);
+    let yaw = approach_yaw(view.yaw, wanted, degrees);
     mob.change(&EntityChange {
         mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
         yaw,
@@ -1048,6 +1068,10 @@ fn turn(mob: Entity<'_>, view: EntityView, delta: [f64; 3], degrees: f32) -> f32
         ..Default::default()
     });
     yaw
+}
+
+fn approach_yaw(current: f32, wanted: f32, degrees: f32) -> f32 {
+    current + ((wanted - current + 180.0).rem_euclid(360.0) - 180.0).clamp(-degrees, degrees)
 }
 
 pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
@@ -1083,11 +1107,33 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         ai.stop(mob);
                     }
                     if a == Attack::Precise
+                        && elapsed > 0
+                        && elapsed <= 100
                         && let Some((_, (v, _, _))) = target
                     {
-                        turn(mob, view, sub(v.position, view.position), 10.0);
+                        let delta = sub(v.position, view.position);
+                        let yaw = turn(mob, view, delta, 10.0);
+                        let wanted = delta[2].atan2(delta[0]).to_degrees() as f32 - 90.0;
+                        if delta[0].hypot(delta[2]) >= 0.001 {
+                            mob.change(&EntityChange {
+                                mask: SET_HEAD_YAW,
+                                head_yaw: approach_yaw(view.head_yaw, wanted, 15.0),
+                                ..Default::default()
+                            });
+                            ai.look_at(mob, v.position);
+                            s.nudge.yaw = yaw;
+                        }
                     }
-                    execute(world, mob, a, elapsed, target.map(|(id, _)| id), s.yaw);
+                    execute(
+                        world,
+                        mob,
+                        a,
+                        elapsed,
+                        target.map(|(id, _)| id),
+                        s.yaw,
+                        &mut s.nudge,
+                    );
+                    s.save(mob);
                     return false;
                 }
             }
@@ -1166,7 +1212,13 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             if !swimming && visible && (4.0..=8.0).contains(&g) {
                 snapshot.clear_lane = clear_lane(mob, body, dir, g);
             }
-            let combo = s.combo_action(uuid, t, visible, view.on_ground, &snapshot);
+            let combo = s.combo_action(
+                uuid,
+                t,
+                visible,
+                sweep_grounded(world, mob, view),
+                &snapshot,
+            );
             let attack = if let Some(action) = combo {
                 action
             } else if !visible
@@ -1184,7 +1236,10 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 }
             };
             if let Some(a) = attack.filter(|a| {
-                if *a == Attack::Sweep {
+                if matches!(
+                    *a,
+                    Attack::Sweep | Attack::Gungnir | Attack::Precise | Attack::Quake
+                ) {
                     sweep_grounded(world, mob, view)
                 } else {
                     swimming || view.on_ground
@@ -1307,8 +1362,7 @@ fn forward_hit(
     close: f64,
     angle: f64,
 ) -> bool {
-    let nearest = std::array::from_fn(|i| origin[i].clamp(body.min[i], body.max[i]));
-    let delta = sub(nearest, origin);
+    let delta = nearest_delta(origin, body);
     let dist = length(delta);
     if dist > range + inflate {
         return false;
@@ -1318,6 +1372,16 @@ fn forward_hit(
     }
     let cosine = dot(delta, dir) / dist;
     cosine > 0.0 && (cosine >= angle.to_radians().cos() || dist < range * 0.35)
+}
+
+fn nearest_delta(origin: [f64; 3], body: EntityBody) -> [f64; 3] {
+    std::array::from_fn(|i| origin[i].clamp(body.min[i], body.max[i]) - origin[i])
+}
+
+fn look_direction(view: EntityView) -> [f64; 3] {
+    let (s, c) = f64::from(view.pitch).to_radians().sin_cos();
+    let f = forward(view.yaw);
+    [f[0] * c, -s, f[2] * c]
 }
 
 #[derive(Clone, Copy)]
@@ -1348,7 +1412,7 @@ fn hit(world: World<'_>, mob: Entity<'_>, attack: Attack, mut spec: Hit, pull: b
         return;
     };
     let radial = matches!(attack, Attack::Sweep | Attack::Quake);
-    let dir = if attack == Attack::Bite {
+    let dir = if matches!(attack, Attack::Bite | Attack::Precise) {
         let aim = MOBS
             .get()
             .and_then(|m| m.passengers(mob).first().copied())
@@ -1358,9 +1422,9 @@ fn hit(world: World<'_>, mob: Entity<'_>, attack: Attack, mut spec: Hit, pull: b
                     .flatten()
             })
             .unwrap_or(v);
-        let (s, c) = f64::from(aim.pitch).to_radians().sin_cos();
-        let f = forward(aim.yaw);
-        [f[0] * c, -s, f[2] * c]
+        look_direction(aim)
+    } else if attack == Attack::Gungnir {
+        forward(v.body_yaw)
     } else {
         forward(v.yaw)
     };
@@ -1400,15 +1464,31 @@ fn hit(world: World<'_>, mob: Entity<'_>, attack: Attack, mut spec: Hit, pull: b
             }),
         )
     };
-    for id in entities.entities_in(world, min, max, mob.id()) {
+    let mut candidates = entities.entities_in(world, min, max, mob.id());
+    if matches!(attack, Attack::Gungnir | Attack::Precise) {
+        let mut distances = std::collections::HashMap::new();
+        for &id in &candidates {
+            let distance = entities
+                .with_entity(world, id, |e| {
+                    e.body().map(|b| length(nearest_delta(origin, b)))
+                })
+                .flatten()
+                .unwrap_or(f64::INFINITY);
+            distances.insert(id, distance);
+        }
+        candidates.sort_by(|a, b| distances[a].total_cmp(&distances[b]));
+    }
+    for id in candidates {
         entities.with_entity(world, id, |target| {
             let (Some(at), Some(b)) = (target.view(), target.body()) else {
                 return;
             };
             if !hostile(world, mob, target)
-                || (attack == Attack::Sweep
-                    && (target.is_attackable() != Some(true)
-                        || MOBS.get().is_some_and(|m| m.allied(mob, target))))
+                || (matches!(
+                    attack,
+                    Attack::Sweep | Attack::Quake | Attack::Gungnir | Attack::Precise
+                ) && (target.is_attackable() != Some(true)
+                    || MOBS.get().is_some_and(|m| m.allied(mob, target))))
             {
                 return;
             }
@@ -1439,12 +1519,10 @@ fn hit(world: World<'_>, mob: Entity<'_>, attack: Attack, mut spec: Hit, pull: b
                 return;
             }
             if pull {
-                push(
-                    target,
-                    horizontal(sub(v.position, at.position), dir),
-                    1.0,
-                    0.12,
-                );
+                let toward = sub(v.position, at.position);
+                if toward[0].hypot(toward[2]) >= 0.001 {
+                    push(target, horizontal(toward, horizontal_dir), 1.0, 0.12);
+                }
                 return;
             }
             let damaged = if attack == Attack::Gungnir {
@@ -1463,13 +1541,19 @@ fn hit(world: World<'_>, mob: Entity<'_>, attack: Attack, mut spec: Hit, pull: b
             if matches!(attack, Attack::Quake | Attack::Gungnir | Attack::Precise) {
                 frost(world, target, spec.stun, attack != Attack::Quake);
             }
-            if spec.push != 0.0 {
+            if spec.push != 0.0 || spec.lift != 0.0 {
                 push(
                     target,
                     if attack == Attack::Sweep {
                         sweep_direction(delta, v.yaw)
-                    } else if radial {
-                        horizontal(delta, dir)
+                    } else if attack == Attack::Quake {
+                        if delta[0].hypot(delta[2]) < 0.01 {
+                            horizontal(look_direction(v), forward(v.yaw))
+                        } else {
+                            horizontal(delta, forward(v.yaw))
+                        }
+                    } else if attack == Attack::Precise {
+                        horizontal_dir
                     } else {
                         dir
                     },
@@ -1565,8 +1649,86 @@ fn nudge(mob: Entity<'_>, yaw: f32, speed: f64) {
     }
 }
 
+/// The Java nudge stores the initial integrated-distance speed and a fixed direction.
+#[derive(Default, Deserialize, Serialize)]
+struct StrikeNudge {
+    ticks: i32,
+    speed: f64,
+    yaw: f32,
+}
+
+fn strike_nudge_at(attack: Attack, age: i64) -> Option<(i32, f64)> {
+    match (attack, age) {
+        (Attack::Gungnir, 12) => Some((4, 2.0)),
+        (Attack::Gungnir, 17) => Some((7, 8.0)),
+        (Attack::Precise, 11 | 39 | 53) => Some((5, 5.0)),
+        _ => None,
+    }
+}
+
+impl StrikeNudge {
+    fn begin(&mut self, ticks: i32, distance: f64, yaw: f32) {
+        self.ticks = ticks;
+        self.speed = distance * (1.0 - 0.78) / (1.0 - 0.78_f64.powi(ticks));
+        self.yaw = yaw;
+    }
+
+    fn step(&mut self) -> Option<[f64; 3]> {
+        if self.ticks <= 0 {
+            return None;
+        }
+        self.ticks -= 1;
+        Some(forward(self.yaw).map(|d| d * self.speed))
+    }
+}
+
 /// Ability tracks from the seven Atroxiia ability classes. Slither is rider-only.
-fn execute(world: World<'_>, mob: Entity<'_>, a: Attack, t: i64, target: Option<i32>, yaw: f32) {
+fn execute(
+    world: World<'_>,
+    mob: Entity<'_>,
+    a: Attack,
+    t: i64,
+    target: Option<i32>,
+    yaw: f32,
+    strike: &mut StrikeNudge,
+) {
+    let mounted = MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty());
+    if a == Attack::Gungnir && !mounted {
+        mob.change(&EntityChange {
+            mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
+            yaw,
+            body_yaw: yaw,
+            head_yaw: yaw,
+            ..Default::default()
+        });
+    }
+    if let Some((ticks, distance)) = strike_nudge_at(a, t)
+        && let Some(v) = mob.view()
+        && (a == Attack::Gungnir || sweep_grounded(world, mob, v))
+    {
+        strike.begin(ticks, distance, v.yaw);
+        if mounted {
+            push(mob, forward(strike.yaw), strike.speed, 0.0);
+        }
+    }
+    execute_impact(world, mob, a, t, target);
+    if let Some(delta) = strike.step() {
+        mob.move_by(delta);
+        if let Some(v) = mob.view() {
+            mob.change(&EntityChange {
+                mask: SET_MOTION,
+                motion: if mounted {
+                    inflate(v.motion, delta)
+                } else {
+                    [0.0, v.motion[1], 0.0]
+                },
+                ..Default::default()
+            });
+        }
+    }
+}
+
+fn execute_impact(world: World<'_>, mob: Entity<'_>, a: Attack, t: i64, target: Option<i32>) {
     if let Some((intensity, hold)) = match (a, t) {
         (Attack::Quake, 18) => Some((0.55, 6)),
         (Attack::Quake, 36) => Some((1.1, 10)),
@@ -1578,6 +1740,11 @@ fn execute(world: World<'_>, mob: Entity<'_>, a: Attack, t: i64, target: Option<
     }
     if a == Attack::Quake {
         crate::particles::quake(world, mob, t);
+        if t == 29 {
+            // shortcut: the original client handles event 85 as an animated tail-tip
+            // flash; the companion still needs a renderer for this custom event.
+            mob.broadcast_event(85);
+        }
     }
     let spec = match (a, t) {
         (Attack::Slam, 10) => Hit {
@@ -1620,7 +1787,7 @@ fn execute(world: World<'_>, mob: Entity<'_>, a: Attack, t: i64, target: Option<
             horizontal: 10.5,
             vertical: 10.5,
             angle: 100.0,
-            damage: 9.0,
+            damage: 10.0,
             push: crate::dragon_config::ability_number(
                 "atroxiia",
                 "precise_strike",
@@ -1695,41 +1862,10 @@ fn execute(world: World<'_>, mob: Entity<'_>, a: Attack, t: i64, target: Option<
             sound(world, mob, a, 22);
             return;
         }
-        (Attack::Gungnir, 12..=15) => {
-            nudge(mob, yaw, 0.5);
-            return;
-        }
-        (Attack::Gungnir, 18..=23) => {
-            nudge(mob, yaw, 8.0 / 7.0);
-            return;
-        }
-        (Attack::Precise, 12..=15 | 39..=43 | 53..=57) => {
-            if let Some(v) = mob.view() {
-                nudge(mob, v.yaw, 1.0);
-            }
-            return;
-        }
         _ => return,
     };
     if a == Attack::Quake && t == 18 {
         freeze_water(world, mob, 10);
-    }
-    if a == Attack::Gungnir
-        && let Some(v) = mob.view()
-    {
-        mob.change(&EntityChange {
-            mask: SET_YAW | SET_BODY_YAW,
-            yaw,
-            body_yaw: yaw,
-            ..Default::default()
-        });
-        nudge(mob, v.yaw, 8.0 / 7.0);
-    }
-    if a == Attack::Precise
-        && t == 11
-        && let Some(v) = mob.view()
-    {
-        nudge(mob, v.yaw, 1.0);
     }
     hit(world, mob, a, spec, a == Attack::Precise && t == 25);
 }
@@ -1737,6 +1873,38 @@ fn execute(world: World<'_>, mob: Entity<'_>, a: Attack, t: i64, target: Option<
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn strike_nudge_tracks_release_speed_and_duration() {
+        for (attack, age, ticks, distance) in [
+            (Attack::Gungnir, 12, 4, 2.0),
+            (Attack::Gungnir, 17, 7, 8.0),
+            (Attack::Precise, 11, 5, 5.0),
+            (Attack::Precise, 39, 5, 5.0),
+            (Attack::Precise, 53, 5, 5.0),
+        ] {
+            assert_eq!(strike_nudge_at(attack, age), Some((ticks, distance)));
+            let mut nudge = StrikeNudge::default();
+            nudge.begin(ticks, distance, 90.0);
+            let mut integrated = 0.0;
+            for tick in 0..ticks {
+                let motion = nudge.step().unwrap();
+                assert!(motion[0] < 0.0 && motion[2].abs() < 1e-6);
+                integrated += length(motion) * 0.78_f64.powi(tick);
+            }
+            assert!((integrated - distance).abs() < 1e-9);
+            assert_eq!(nudge.step(), None);
+        }
+        assert_eq!(strike_nudge_at(Attack::Precise, 25), None);
+    }
+
+    #[test]
+    fn attack_sounds_follow_the_entity_for_the_release_lifetime() {
+        assert_eq!(attack_audio(Attack::Gungnir, 0), Some((1.0, 60)));
+        assert_eq!(attack_audio(Attack::Precise, 0), Some((1.0, 120)));
+        assert_eq!(attack_audio(Attack::Quake, 0), Some((1.5, 90)));
+        assert_eq!(attack_audio(Attack::Quake, 22), Some((1.5, 70)));
+        assert_eq!(approach_yaw(175.0, -165.0, 10.0), 185.0);
+    }
     #[test]
     fn rider_quake_release_chain_and_cooldown() {
         let mut s = RiderState::default();

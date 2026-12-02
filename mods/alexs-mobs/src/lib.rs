@@ -12,6 +12,7 @@ mod grizzly;
 mod insects;
 mod jerboa;
 mod mimic_octopus;
+mod mungus;
 mod pack2;
 mod pack2_items;
 mod pack3;
@@ -318,6 +319,9 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if mungus::owns(key) {
+        return mungus::goal(phase, key, world, mob);
+    }
     if alligator_snapping_turtle::owns(key) {
         return alligator_snapping_turtle::goal(phase, key, world, mob);
     }
@@ -541,6 +545,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == spectre::KIND {
         return true;
     }
+    if check.kind == mungus::KIND {
+        return mungus::spawn_rule(world, check);
+    }
     if check.kind == alligator_snapping_turtle::KIND {
         return alligator_snapping_turtle::spawn_rule(world, check);
     }
@@ -663,6 +670,7 @@ impl Mod for AlexsMobs {
         snow_leopard::require()?;
         shoebill::require()?;
         alligator_snapping_turtle::require()?;
+        mungus::require()?;
         soul_vulture::require()?;
         Ok(())
     }
@@ -735,6 +743,7 @@ impl Mod for AlexsMobs {
         snow_leopard::register(reg)?;
         shoebill::register(reg)?;
         alligator_snapping_turtle::register(reg)?;
+        mungus::register(reg)?;
         soul_vulture::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
@@ -938,6 +947,9 @@ mod tests {
             alligator_snapping_turtle::WATER,
             alligator_snapping_turtle::WANDER,
             alligator_snapping_turtle::LOOK,
+            mungus::TEMPT,
+            mungus::BEAM,
+            mungus::ITEMS,
             pack5::ANACONDA_MELEE,
             pack5::ANACONDA_PREY,
             pack5::ANACONDA_RETALIATION,

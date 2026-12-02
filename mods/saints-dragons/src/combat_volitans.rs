@@ -76,6 +76,9 @@ struct Saved {
     cadence: i64,
     energy: f32,
     energy_tick: i64,
+    poison_energy: f32,
+    poison_energy_tick: i64,
+    poison_depleted: bool,
     poison_last: bool,
     rider_ready: [i64; 9],
     rider_gore: bool,
@@ -90,6 +93,9 @@ impl Default for Saved {
             cadence: 0,
             energy: 1.0,
             energy_tick: 0,
+            poison_energy: 1.0,
+            poison_energy_tick: 0,
+            poison_depleted: false,
             poison_last: false,
             rider_ready: [0; 9],
             rider_gore: false,
@@ -110,10 +116,53 @@ fn save(mob: Entity<'_>, state: &Saved) {
 fn now(world: World<'_>) -> i64 {
     world.game_time().unwrap_or(tick_count() as i64)
 }
-fn energy(s: &Saved, time: i64) -> f32 {
+fn energy(s: &Saved, time: i64, poison: bool) -> f32 {
     let regen =
         crate::dragon_config::extra("volitans", "breath_regen_per_tick", 0.0025).max(0.0) as f32;
-    (s.energy + (time - s.energy_tick).max(0) as f32 * regen).min(1.0)
+    let (value, tick) = if poison {
+        (s.poison_energy, s.poison_energy_tick)
+    } else {
+        (s.energy, s.energy_tick)
+    };
+    (value + (time - tick).max(0) as f32 * regen).min(1.0)
+}
+
+fn refresh_breath(s: &mut Saved, time: i64, poison: bool) {
+    let value = energy(s, time, poison);
+    if poison {
+        s.poison_energy = value;
+        s.poison_energy_tick = time;
+        s.poison_depleted &= value < 0.20;
+    } else {
+        s.energy = value;
+        s.energy_tick = time;
+        s.depleted &= value < 0.20;
+    }
+}
+
+fn touch_breath(s: &mut Saved, time: i64, poison: bool) {
+    if poison {
+        s.poison_energy_tick = time;
+    } else {
+        s.energy_tick = time;
+    }
+}
+
+fn breath_available(s: &Saved, time: i64, poison_allowed: bool) -> f32 {
+    let water = energy(s, time, false);
+    if poison_allowed {
+        water.max(energy(s, time, true))
+    } else {
+        water
+    }
+}
+
+fn poison_allowed(world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
+    !venom_neutralized(mob)
+        && ENTITIES.get().is_some_and(|e| {
+            e.with_entity(world, id, |e| !poison_immune(e))
+                .unwrap_or(false)
+        })
 }
 
 const BREATH_STARTUP: u64 = 17;
@@ -142,16 +191,21 @@ fn breath_duration() -> u64 {
             .clamp(1, 1200)
 }
 
-fn drain_breath(s: &mut Saved, drain: f32) -> bool {
-    s.energy = (s.energy - drain.max(0.0)).clamp(0.0, 1.0);
-    if s.energy >= 0.20 {
-        s.depleted = false;
+fn drain_breath(s: &mut Saved, drain: f32, poison: bool) -> bool {
+    let (value, depleted) = if poison {
+        (&mut s.poison_energy, &mut s.poison_depleted)
+    } else {
+        (&mut s.energy, &mut s.depleted)
+    };
+    *value = (*value - drain.max(0.0)).clamp(0.0, 1.0);
+    if *value >= 0.20 {
+        *depleted = false;
     }
-    if s.energy <= 0.01 {
-        s.depleted = true;
+    if *value <= 0.01 {
+        *depleted = true;
         return false;
     }
-    true
+    !*depleted
 }
 
 fn breath_drain() -> f32 {
@@ -273,7 +327,8 @@ pub fn debug_snapshot(world: World<'_>, mob: Entity<'_>) -> serde_json::Value {
     serde_json::json!({
         "ability":action.map(|a| a.kind.name()),"age":action.map(|a| (time.max(0) as u64).saturating_sub(a.start)),
         "cooldowns":cooldowns,"cadence":(s.cadence-time).max(0),"major":(s.major-time).max(0),
-        "energy":energy(&s,time),"last":s.last,"depleted":s.depleted
+        "energy":energy(&s,time,false),"poison_energy":energy(&s,time,true),
+        "last":s.last,"depleted":s.depleted,"poison_depleted":s.poison_depleted
     })
 }
 // Java persists the remaining entity ticks, so unloading a dragon pauses the timer.
@@ -1016,6 +1071,7 @@ fn choose(
     prey: bool,
     retreat: bool,
     time: i64,
+    poison_allowed: bool,
 ) -> Option<Attack> {
     if time < s.cadence || !visible {
         return None;
@@ -1036,7 +1092,10 @@ fn choose(
     {
         return Some(Attack::Burrow);
     }
-    if (7.0..=37.0).contains(&gap) && ready(Attack::Breath) && energy(s, time) >= 0.25 {
+    if (7.0..=37.0).contains(&gap)
+        && ready(Attack::Breath)
+        && breath_available(s, time, poison_allowed) >= 0.25
+    {
         return Some(Attack::Breath);
     }
     if m == Medium::Ground
@@ -1110,16 +1169,11 @@ fn start(
         Attack::Ultimate | Attack::Flex => return,
     };
     let poison = kind == Attack::Breath
-        && !venom_neutralized(mob)
-        && !s.poison_last
-        && crate::ai::random(100) < 75
-        && ENTITIES.get().is_some_and(|e| {
-            e.with_entity(world, id, |e| !poison_immune(e))
-                .unwrap_or(false)
-        });
+        && poison_allowed(world, mob, id)
+        && energy(&s, time, true) >= 0.25
+        && (energy(&s, time, false) < 0.25 || (!s.poison_last && crate::ai::random(100) < 75));
     if kind == Attack::Breath {
-        s.energy = energy(&s, time);
-        s.energy_tick = time;
+        refresh_breath(&mut s, time, poison);
         s.poison_last = poison;
     }
     if kind == Attack::Roar {
@@ -1274,9 +1328,9 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     let mut s = saved(mob);
                     let time = now(world);
                     if tick_count().saturating_sub(action.start) < BREATH_STARTUP {
-                        s.energy = energy(&s, time);
+                        refresh_breath(&mut s, time, action.poison);
                     }
-                    s.energy_tick = time;
+                    touch_breath(&mut s, time, action.poison);
                     s.ready[Attack::Breath as usize] = time + 40 + crate::ai::random(21) as i64;
                     save(mob, &s);
                     sound(world, mob, "breath_end", 2.0);
@@ -1436,6 +1490,7 @@ fn tick_combat(
         .sum::<f64>()
         >= 0.07;
     let s = saved(mob);
+    let poison_allowed = poison_allowed(world, mob, id);
     let swim_target = (m == Medium::Water).then(|| {
         rt.water.destination(
             world,
@@ -1445,7 +1500,8 @@ fn tick_combat(
             visible,
             prey,
             false,
-            now(world) >= s.ready[Attack::Breath as usize] && energy(&s, now(world)) >= 0.25,
+            now(world) >= s.ready[Attack::Breath as usize]
+                && breath_available(&s, now(world), poison_allowed) >= 0.25,
             expectation.spacing(),
             tick_count(),
         )
@@ -1453,7 +1509,19 @@ fn tick_combat(
     let making_space =
         m == Medium::Water && gap <= 6.2 && rt.water.making_space(tick_count(), prey);
     if let Some(a) = (!making_space)
-        .then(|| choose(&s, rt, m, gap, visible, prey, retreat, now(world)))
+        .then(|| {
+            choose(
+                &s,
+                rt,
+                m,
+                gap,
+                visible,
+                prey,
+                retreat,
+                now(world),
+                poison_allowed,
+            )
+        })
         .flatten()
     {
         start(world, mob, rt, a, id, m, view);
@@ -1476,7 +1544,7 @@ fn tick_combat(
             && !prey
             && visible
             && now(world) >= s.ready[Attack::Breath as usize]
-            && energy(&s, now(world)) >= 0.25
+            && breath_available(&s, now(world), poison_allowed) >= 0.25
         {
             18.0 + expectation.spacing() * 0.5
         } else {
@@ -1595,9 +1663,9 @@ fn run_action(
                     let mut s = saved(mob);
                     s.ready[a.kind as usize] = now(world) + 40 + crate::ai::random(21) as i64;
                     if age < BREATH_STARTUP {
-                        s.energy = energy(&s, now(world));
+                        refresh_breath(&mut s, now(world), a.poison);
                     }
-                    s.energy_tick = now(world);
+                    touch_breath(&mut s, now(world), a.poison);
                     save(mob, &s);
                     rt.breath_end_until = tick_count() + 14;
                     sound(world, mob, "breath_end", 2.0);
@@ -1613,9 +1681,9 @@ fn run_action(
                     let mut s = saved(mob);
                     s.ready[a.kind as usize] = now(world) + 40 + crate::ai::random(21) as i64;
                     if age < BREATH_STARTUP {
-                        s.energy = energy(&s, now(world));
+                        refresh_breath(&mut s, now(world), a.poison);
                     }
-                    s.energy_tick = now(world);
+                    touch_breath(&mut s, now(world), a.poison);
                     save(mob, &s);
                     rt.breath_end_until = tick_count() + 14;
                     sound(world, mob, "breath_end", 2.0);
@@ -1626,7 +1694,7 @@ fn run_action(
                 let time = now(world);
                 let mut s = saved(mob);
                 if age == BREATH_STARTUP {
-                    s.energy = energy(&s, time);
+                    refresh_breath(&mut s, time, a.poison);
                     learning::release(mob);
                     sound(world, mob, "breathing", 2.0);
                 }
@@ -1638,7 +1706,7 @@ fn run_action(
                     && !a.breath_extended
                     && aim.is_some()
                     && gap >= 10.0
-                    && s.energy >= 0.4
+                    && (if a.poison { s.poison_energy } else { s.energy }) >= 0.4
                     && target.is_some_and(|(_, (tv, _, _, _))| length_squared(tv.motion) < 0.04)
                     && crate::ai::random(100) < 40
                 {
@@ -1646,7 +1714,7 @@ fn run_action(
                     a.breath_extended = true;
                 }
                 if age >= a.duration.min(breath_duration())
-                    || (aim.is_some() && !drain_breath(&mut s, breath_drain()))
+                    || (aim.is_some() && !drain_breath(&mut s, breath_drain(), a.poison))
                 {
                     a.learning_outcome = if a.learning_firing >= 10 {
                         learning::Outcome::Completed
@@ -1654,13 +1722,13 @@ fn run_action(
                         learning::Outcome::ResponseOnly
                     };
                     s.ready[a.kind as usize] = time + 40 + crate::ai::random(21) as i64;
-                    s.energy_tick = time;
+                    touch_breath(&mut s, time, a.poison);
                     save(mob, &s);
                     rt.breath_end_until = tick_count() + 14;
                     sound(world, mob, "breath_end", 2.0);
                     return false;
                 }
-                s.energy_tick = time;
+                touch_breath(&mut s, time, a.poison);
                 save(mob, &s);
                 if let Some(center) = aim {
                     a.learning_firing += 1;
@@ -2026,6 +2094,9 @@ pub fn rider_input(world: World<'_>, mob: Entity<'_>, player: Entity<'_>, action
                 .filter(|a| a.kind == Attack::Breath)
             {
                 a.poison = !a.poison;
+                let mut s = saved(mob);
+                refresh_breath(&mut s, now(world), a.poison);
+                save(mob, &s);
                 if let Some(m) = MOBS.get() {
                     m.message(
                         player,
@@ -2079,11 +2150,7 @@ fn start_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, kind: Attack
         return;
     }
     if kind == Attack::Breath {
-        s.energy = energy(&s, time);
-        s.energy_tick = time;
-        if s.energy >= 0.20 {
-            s.depleted = false;
-        }
+        refresh_breath(&mut s, time, false);
         if s.depleted || s.energy <= 0.01 {
             return;
         }
@@ -2093,6 +2160,15 @@ fn start_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, kind: Attack
             && mob
                 .water_contact()
                 .is_some_and(|(wet, eyes, _)| wet || eyes)
+        || kind == Attack::Flex
+            && (rt.rider.movement.aerial()
+                || rt.rider.dash.is_some()
+                || mob
+                    .water_contact()
+                    .is_some_and(|(wet, eyes, _)| wet || eyes)
+                || crate::taming::order_name(mob) == "stay"
+                || crate::roost::sleep_clip(mob.id()).is_some()
+                || mob.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0)
         || kind == Attack::Ultimate && m != Medium::Air
     {
         return;
@@ -2160,9 +2236,9 @@ fn finish_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime) {
         }
         if a.kind == Attack::Breath {
             if tick_count().saturating_sub(a.start) < 17 {
-                s.energy = energy(&s, now(world));
+                refresh_breath(&mut s, now(world), a.poison);
             }
-            s.energy_tick = now(world);
+            touch_breath(&mut s, now(world), a.poison);
             rt.breath_end_until = tick_count() + 14;
             sound(world, mob, "breath_end", 2.0);
         }
@@ -2233,9 +2309,26 @@ fn dash_speed(distance: f64, ticks: i32, drag: f64) -> f64 {
     distance / (0..ticks).map(|i| drag.powi(i)).sum::<f64>()
 }
 
+fn dash_direction(yaw: f32, direction: usize) -> [f64; 3] {
+    let angle = match direction {
+        0 => 0.0,
+        1 => 180.0,
+        2 => -90.0,
+        _ => 90.0,
+    };
+    look_dir(yaw + angle, 0.0)
+}
+
 fn start_dash(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, v: EntityView, i: usize) {
     let tick = tick_count();
     if medium(world, v) != Medium::Ground
+        || rt.rider.movement.aerial()
+        || mob
+            .water_contact()
+            .is_some_and(|(wet, eyes, _)| wet || eyes)
+        || mob.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
+        || crate::taming::order_name(mob) == "stay"
+        || (i != 0 && crate::stun::volitans_stunned(mob) && !crate::taming::is_tamed(mob))
         || tick < rt.rider.dash_ready
         || rt.rider.action.as_ref().is_some_and(|a| {
             a.kind == Attack::Burrow && tick.saturating_sub(a.start) >= 14 && a.exit.is_none()
@@ -2244,30 +2337,23 @@ fn start_dash(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, v: EntityView
     {
         return;
     }
-    let (angle, speed) = match i {
-        0 => (
-            0.0,
-            dash_speed(
-                FORWARD_DASH_DISTANCE,
-                FORWARD_DASH_TICKS as i32,
-                DASH_HORIZONTAL_DRAG,
-            ),
+    let speed = match i {
+        0 => dash_speed(
+            FORWARD_DASH_DISTANCE,
+            FORWARD_DASH_TICKS as i32,
+            DASH_HORIZONTAL_DRAG,
         ),
-        1 => (
-            180.0,
-            dash_speed(
-                BACK_DASH_DISTANCE,
-                BACK_DASH_TICKS as i32,
-                DASH_HORIZONTAL_DRAG,
-            ),
+        1 => dash_speed(
+            BACK_DASH_DISTANCE,
+            BACK_DASH_TICKS as i32,
+            DASH_HORIZONTAL_DRAG,
         ),
-        2 => (-90.0, SIDE_DODGE_DISTANCE / SIDE_DODGE_TICKS as f64),
-        _ => (90.0, SIDE_DODGE_DISTANCE / SIDE_DODGE_TICKS as f64),
+        _ => SIDE_DODGE_DISTANCE / SIDE_DODGE_TICKS as f64,
     };
     rt.rider.dash = Some(Dash {
         direction: i,
         start: tick,
-        velocity: look_dir(v.body_yaw + angle, 0.0).map(|x| x * speed),
+        velocity: dash_direction(if i == 1 { v.body_yaw } else { v.yaw }, i).map(|x| x * speed),
     });
     rt.rider.dash_ready = tick + DASH_COOLDOWN;
     sound(world, mob, if i < 2 { DASH_CLIPS[i] } else { "dodge" }, 1.6);
@@ -2419,11 +2505,11 @@ fn run_rider_action(
                 }
                 let mut s = saved(mob);
                 if age == BREATH_STARTUP {
-                    s.energy = energy(&s, now(world));
+                    refresh_breath(&mut s, now(world), a.poison);
                     sound(world, mob, "breathing", 2.0);
                 }
-                let can_continue = drain_breath(&mut s, breath_drain());
-                s.energy_tick = now(world);
+                let can_continue = drain_breath(&mut s, breath_drain(), a.poison);
+                touch_breath(&mut s, now(world), a.poison);
                 save(mob, &s);
                 if !can_continue {
                     return false;
@@ -2556,7 +2642,9 @@ pub fn ride(
         let takeoff_allowed =
             tick_count() >= rt.rider.takeoff_block && active.is_none_or(|a| a.kind == Attack::Orb);
         let up = takeoff_allowed && (rt.rider.ascend || keys & PLAYER_INPUT_JUMP != 0);
-        let down = !burrowing && tick_count() >= rt.rider.takeoff_block && rt.rider.descend;
+        let down = !burrowing
+            && (tick_count() >= rt.rider.takeoff_block || rt.rider.movement.aerial())
+            && rt.rider.descend;
         let sprint = !burrowing && (rt.rider.accelerate || keys & PLAYER_INPUT_SPRINT != 0);
         let yaw = ridden::yaw(v.yaw, look.yaw);
         let key_pitch = rt.rider.key_pitch;
@@ -3168,6 +3256,18 @@ mod tests {
             assert_eq!(dash_vertical_motion(direction, -1.0), -0.95);
             assert_eq!(dash_vertical_motion(direction, 1.0), 0.0);
         }
+        for (direction, expected) in [
+            [0.0, 0.0, 1.0],
+            [0.0, 0.0, -1.0],
+            [1.0, 0.0, 0.0],
+            [-1.0, 0.0, 0.0],
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let actual = dash_direction(0.0, direction);
+            assert!(length_squared(offset(actual, expected)) < 1e-12);
+        }
     }
 
     #[test]
@@ -3311,11 +3411,21 @@ mod tests {
             energy: 0.02,
             ..Saved::default()
         };
-        assert!(drain_breath(&mut state, 0.005));
-        assert!(!drain_breath(&mut state, 0.006));
+        assert!(drain_breath(&mut state, 0.005, false));
+        assert!(!drain_breath(&mut state, 0.006, false));
+        assert!(state.depleted);
+        assert!(!state.poison_depleted);
+        assert_eq!(state.poison_energy, 1.0);
+        assert!(drain_breath(&mut state, 0.25, true));
+        assert_eq!(state.poison_energy, 0.75);
+        assert_eq!(breath_available(&state, 0, true), 0.75);
+        assert!(breath_available(&state, 0, false) <= 0.01);
+        touch_breath(&mut state, 100, true);
+        refresh_breath(&mut state, 120, true);
+        assert!((state.poison_energy - 0.80).abs() < 1e-6);
         assert!(state.depleted);
         state.energy = 0.2;
-        assert!(drain_breath(&mut state, -1.0));
+        assert!(drain_breath(&mut state, -1.0, false));
         assert!(!state.depleted);
         assert_eq!(state.energy, 0.2);
         assert_eq!(breath_duration(), 257);
@@ -3401,8 +3511,9 @@ mod tests {
         };
         let decoded: Saved = fastnbt::from_bytes(&fastnbt::to_bytes(&state).unwrap()).unwrap();
         assert_eq!(decoded.ready, [0; 7]);
-        assert_eq!(energy(&decoded, 200), 0.75);
-        assert_eq!(energy(&decoded, 500), 1.0);
+        assert_eq!(energy(&decoded, 200, false), 0.75);
+        assert_eq!(energy(&decoded, 500, false), 1.0);
+        assert_eq!(energy(&decoded, 200, true), 1.0);
     }
 
     #[test]
