@@ -77,6 +77,18 @@ def add_heraldry(resources, known):
         "ingredients": [{"tag": "magistuarmory:native_heraldry_targets"}, {"tag": "minecraft:banners"}],
         "result": {"id": "magistuarmory:wood_heatershield", "count": 1},
     }
+    decoration_ids = {item for item in known if item.endswith("_decoration")}
+    armor_ids = {"magistuarmory:" + name for name in re.findall(r'id:\s*"([^"]+)",\s*slot:\s*"(?:head|chest)"', armor)}
+    armor_ids.update("minecraft:" + material + "_" + piece for material in
+                     ("leather", "chainmail", "copper", "iron", "golden", "diamond", "netherite")
+                     for piece in ("helmet", "chestplate"))
+    for name, values in (("native_decoration_items", decoration_ids), ("native_decoration_targets", armor_ids)):
+        resources[f"data/magistuarmory/tags/item/{name}.json"] = {"replace": False, "values": sorted(values)}
+    resources["data/epic-knights/recipe/armor_decoration_recipes.json"] = {
+        "type": "minecraft:crafting_shapeless",
+        "ingredients": [{"tag": "magistuarmory:native_decoration_targets"}, {"tag": "magistuarmory:native_decoration_items"}],
+        "result": {"id": "magistuarmory:stechhelm", "count": 1},
+    }
 
 
 def main(jar):

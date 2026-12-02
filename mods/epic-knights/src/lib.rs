@@ -600,7 +600,11 @@ impl Mod for EpicKnights {
         combat::register(reg)?;
         moddedmc_api::crafting::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
-            .finish_recipes(reg, &[heraldry::RECIPE], heraldry::finish)?;
+            .finish_recipes(
+                reg,
+                &[heraldry::RECIPE, heraldry::DECORATION_RECIPE],
+                heraldry::finish,
+            )?;
         moddedmc_api::container_loot::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .register_tables(reg, loot::tables)?;
@@ -666,13 +670,12 @@ impl Mod for EpicKnights {
             )?;
         }
         for path in catalog::DECORATIONS {
-            register_equipment(
-                reg,
-                path,
-                &label(path),
-                "paper",
-                HashMap::from([("minecraft:max_stack_size".into(), Value::Int(1))]),
-            )?;
+            let mut components =
+                HashMap::from([("minecraft:max_stack_size".into(), Value::Int(1))]);
+            if let Some(color) = heraldry::decoration_default_color(path) {
+                components.insert("minecraft:dyed_color".into(), Value::Int(color & 0xffffff));
+            }
+            register_equipment(reg, path, &label(path), "paper", components)?;
         }
         // Ranged charging/speed and automatic lance collision still need generic hooks.
         for &(path, carrier, durability, pull_ticks, speed) in RANGED_WEAPONS {

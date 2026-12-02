@@ -54,7 +54,7 @@ coordinator owns packaging and live scenario execution.
   and weight-dependent maximum use duration require host support.
   Dyeable armor retains its release default color component. Standalone
   decorations have their original IDs and one-item stack limits, with standard
-  crafting recipes imported when available. Attachment and rendering are pending.
+  crafting recipes imported when available. Decoration rendering is pending.
   Two-handed weapon penalties update the saved attribute component on player
   inventory weapon stacks when offhand occupancy changes. Guarded slot edits
   preserve unrelated stack components and reject a concurrent offhand swap.
@@ -86,7 +86,12 @@ coordinator owns packaging and live scenario execution.
   shields, chestplates and horse armor while retaining other saved components.
   The stock recipe-book entry uses a representative shield; live crafting
   and rendering still need coordinator verification. Decoration attachment
-  and removal remain pending; no custom blocks are added.
+  stores source slot-compatible entries, opaque tint and same-kind replacement
+  in namespaced custom data without discarding existing armor components.
+  Dyeable standalone decorations expose their release default tints, and the
+  first attachment adds a stock-client-visible decorated name without stacking
+  the prefix on subsequent attachments. Removal into a medieval bag and client
+  rendering remain pending; no custom blocks are added.
 - The eight source loot tables are appended to their matching vanilla chests
   through native nested evaluation (same seeded random stream, weighted
   alternatives and variable rolls). The local resource preparation above
