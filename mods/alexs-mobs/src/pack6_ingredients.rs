@@ -8,6 +8,11 @@ use moddedmc_api::{
 // until the original assets can be imported locally.
 const INGREDIENTS: &[(&str, &str, &str)] = &[
     (
+        "alexsmobs:straddlite",
+        "Straddlite",
+        "minecraft:item/nether_brick",
+    ),
+    (
         "alexsmobs:shark_tooth",
         "Shark Tooth",
         "minecraft:item/bone",

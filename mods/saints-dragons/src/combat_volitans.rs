@@ -443,7 +443,9 @@ pub(crate) fn visual_angles(world: World<'_>, mob: Entity<'_>, view: EntityView)
         } else {
             !view.on_ground && !wet
         };
-        let landing = crate::flight::landing(mob.id()) == Some(true) || rt.air.is_landing();
+        let landing = crate::flight::landing(mob.id()) == Some(true)
+            || rt.air.is_landing()
+            || rt.rider.movement.landing();
         let rider = passenger.map(|(pitch, input, keys)| {
             let up = rt.rider.ascend || keys & PLAYER_INPUT_JUMP != 0;
             let down = rt.rider.descend;
@@ -492,8 +494,8 @@ impl WaterPreference {
         }
     }
 
-    fn enter(self, injured_in_combat: bool, roll: u64) -> bool {
-        injured_in_combat || (self.dry_ticks > 1000 && roll < 8)
+    fn enter(self, burning: bool, injured_in_combat: bool, roll: u64) -> bool {
+        burning || injured_in_combat || (self.dry_ticks > 1000 && roll < 8)
     }
 
     fn leave(self, roll: u64) -> bool {
@@ -501,10 +503,10 @@ impl WaterPreference {
     }
 }
 
-pub(crate) fn prefers_water(mob: Entity<'_>, injured_in_combat: bool) -> bool {
+pub(crate) fn prefers_water(mob: Entity<'_>, burning: bool, injured_in_combat: bool) -> bool {
     with_runtime(mob, |rt| {
         rt.water_preference
-            .enter(injured_in_combat, crate::ai::random(100))
+            .enter(burning, injured_in_combat, crate::ai::random(100))
     })
 }
 
@@ -3724,11 +3726,12 @@ mod tests {
         for _ in 0..1000 {
             p.tick(false);
         }
-        assert!(!p.enter(false, 0));
+        assert!(!p.enter(false, false, 0));
+        assert!(p.enter(true, false, 99));
         p.tick(false);
-        assert!(p.enter(false, 7));
-        assert!(!p.enter(false, 8));
-        assert!(p.enter(true, 99));
+        assert!(p.enter(false, false, 7));
+        assert!(!p.enter(false, false, 8));
+        assert!(p.enter(false, true, 99));
         for _ in 0..1199 {
             p.tick(true);
         }

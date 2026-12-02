@@ -9,6 +9,8 @@ pub(super) struct Movement {
     lift_at: u64,
     takeoff_until: u64,
     landing_until: u64,
+    landing_blend: bool,
+    airborne_ticks: u32,
     water_ticks: u32,
     water_budget: f64,
     pub(super) clip: Option<&'static str>,
@@ -104,6 +106,10 @@ impl Movement {
         self.flying
     }
 
+    pub(super) fn landing(&self) -> bool {
+        self.landing_blend
+    }
+
     pub(super) fn locked(&self, now: u64) -> bool {
         now < self.lift_at || now < self.landing_until
     }
@@ -122,8 +128,9 @@ impl Movement {
             medium == Medium::Water || contact.is_some_and(|(wet, eyes, lava)| wet || eyes || lava);
         let grounded = medium == Medium::Ground && !wet;
         if self.flying && grounded && now >= self.takeoff_until {
+            let landed = touchdown(self.landing_blend, self.airborne_ticks, v.motion[1]);
             *self = Self {
-                landing_until: now + 20,
+                landing_until: if landed { now + 20 } else { 0 },
                 ..Self::default()
             };
         }
@@ -154,6 +161,7 @@ impl Movement {
             return [0.0; 3];
         }
         if self.flying && wet && now >= self.takeoff_until {
+            self.landing_blend = false;
             if self.water_ticks == 0 {
                 self.water_budget = super::length_squared(v.motion).sqrt();
             }
@@ -190,6 +198,16 @@ impl Movement {
         }
         if self.flying || medium == Medium::Air && !wet {
             self.flying = true;
+            if !grounded && !wet {
+                self.airborne_ticks = self.airborne_ticks.saturating_add(1);
+            }
+            if !wet && now >= self.takeoff_until && !self.landing_blend {
+                self.landing_blend = v.motion[1] < -0.02
+                    && landing_blend(
+                        v.motion[1],
+                        crate::multipart::volitans_landing_altitude(world, mob, v),
+                    );
+            }
             let (strafe, forward) = input(Medium::Air, c.input);
             let speed = crate::combat::air::flight_speed(mob, "volitans", 0.38);
             let mut current = v.motion;
@@ -225,8 +243,8 @@ impl Movement {
             }
             self.clip = Some(if now < self.takeoff_until {
                 "takeoff"
-            } else if next[1] < -0.02 && crate::multipart::landing_altitude(world, mob, v) <= 8.0 {
-                "fly_glide"
+            } else if self.landing_blend {
+                "landing"
             } else if c.sprint && forward > 0.01 {
                 "sprint_flap"
             } else if strafe.abs() <= 0.01 && forward.abs() <= 0.01 && !c.up && !c.down {
@@ -264,6 +282,14 @@ impl Movement {
     }
 }
 
+fn touchdown(blend: bool, airborne_ticks: u32, vertical: f64) -> bool {
+    blend || (airborne_ticks >= 2 && vertical <= 0.25)
+}
+
+fn landing_blend(vertical: f64, altitude: f64) -> bool {
+    vertical < -0.02 && altitude <= 8.0
+}
+
 fn swimming_moving(input: [f64; 3], motion: [f64; 3]) -> bool {
     input[0].abs() > 0.03
         || input[2].abs() > 0.03
@@ -277,6 +303,17 @@ fn takeoff_surface(grounded: bool, wet: bool, contact: Option<(bool, bool, bool)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn landing_blend_and_touchdown_match_volitans_thresholds() {
+        assert!(!landing_blend(-0.02, 8.0));
+        assert!(!landing_blend(-0.03, 8.01));
+        assert!(landing_blend(-0.03, 8.0));
+        assert!(!touchdown(false, 1, -0.5));
+        assert!(touchdown(false, 2, 0.25));
+        assert!(!touchdown(false, 2, 0.26));
+        assert!(touchdown(true, 1, 0.26));
+    }
 
     fn controls() -> Controls {
         Controls {

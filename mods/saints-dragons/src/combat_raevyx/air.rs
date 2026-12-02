@@ -452,6 +452,7 @@ fn tick_course(
     let ready_beam = state.active.is_none()
         && state.ready(Attack::Beam)
         && state.energy >= 0.6
+        && !state.depleted
         && state.mobility >= 0.25
         && now >= c.next_beam
         && !prey;

@@ -370,6 +370,7 @@ fn moving_duration(sound: &str) -> Option<u32> {
         ("cindervane", "fire_body_start") => 45,
         ("cindervane", "flex") => 100,
         ("raevyx", "lightning_beam_start") => 40,
+        ("raevyx", "bite") => 50,
         ("raevyx", "lightning_beam_stop") => 50,
         ("volitans", "breath_start") => 20,
         ("volitans", "bite") => 30,

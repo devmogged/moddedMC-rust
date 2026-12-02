@@ -1427,6 +1427,14 @@ pub(crate) fn landing_altitude(world: World<'_>, mob: Entity<'_>, view: EntityVi
     landing_altitude_with_depth(world, mob, view, 24)
 }
 
+pub(crate) fn volitans_landing_altitude(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+) -> f64 {
+    landing_altitude_with_depth(world, mob, view, 16)
+}
+
 pub(crate) fn ignivorus_landing_altitude(
     world: World<'_>,
     mob: Entity<'_>,
