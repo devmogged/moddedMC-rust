@@ -1942,7 +1942,12 @@ pub struct InteractionV1 {
     /// Before a player places or destroys one of this mod's native blocks.
     pub on_player_block_permission:
         unsafe extern "C" fn(reg: Reg, callback: PlayerBlockPermissionFn) -> i32,
+    /// Before bone meal growth on a vanilla block. True handles growth and spends one item.
+    pub on_bonemeal: unsafe extern "C" fn(reg: Reg, callback: BonemealFn) -> i32,
 }
+
+/// The actor is null for dispenser use. True skips vanilla growth.
+pub type BonemealFn = unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32) -> bool;
 
 /// Return false to veto the action. State is the intended placement or existing destruction
 /// state; the world and player are borrowed for this synchronous, read-only decision.
