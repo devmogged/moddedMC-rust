@@ -669,8 +669,19 @@ fn on_actor(event: Event<'_>) -> bool {
                     true
                 }
                 ActorData::Cart(mut cart) => {
-                    if !cart.validate() || cart.health <= 0.0 {
+                    if !cart.validate() {
                         event.actor.entity.discard();
+                        return true;
+                    }
+                    if cart.health <= 0.0 {
+                        vehicle_interactions::destroy_cart(
+                            runtime,
+                            event.world,
+                            event.actor.entity,
+                            event.actor.uuid,
+                            cart.kind,
+                            true,
+                        );
                         return true;
                     }
                     if event.phase == Phase::Loaded {
@@ -769,8 +780,8 @@ fn on_actor(event: Event<'_>) -> bool {
         }
         Phase::Removed => {
             vehicle_interactions::cancel_pending(event.actor.uuid);
-            // Keep the authoritative item archive if the cart is destroyed.
-            // Atomic archive-to-world drops need a separate host operation.
+            // Damage handles cart contents before removal. Other removal paths
+            // must not silently erase an authoritative archive.
             cart_inventory::unloaded(event.world, event.actor.uuid);
             clear_visuals(runtime, event.world, event.actor.uuid);
             let mut records = cache_snapshot();
@@ -1067,86 +1078,7 @@ fn use_siege_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     if ctx.item == BALLISTA_BOLT {
         return vehicle_interactions::load_mounted_bolt(ctx, runtime);
     }
-    if ctx.item != REPAIR_KIT {
-        return ItemUseResult::Pass;
-    }
-    let Some(player) = ctx.player else {
-        return ItemUseResult::Handled;
-    };
-    let Some(view) = player.view() else {
-        return ItemUseResult::Handled;
-    };
-    if ctx.stack.count() == 0 {
-        return ItemUseResult::Handled;
-    }
-    let dimension = ctx.world.dimension_id().unwrap_or("minecraft:overworld");
-    let mut records = cache_snapshot();
-    if records.is_empty() {
-        records = read_machines(runtime, ctx.world);
-        cache_replace(records.clone());
-    }
-    let nearby: Vec<_> = records
-        .iter()
-        .filter(|(_, record)| record.dimension == dimension)
-        .filter(|(_, record)| record.machine.health > 0.0)
-        .filter_map(|(key, record)| {
-            // The index also contains unloaded weapons. Resolve the carrier
-            // before spending ammunition and use its actual current position.
-            let cached_distance = squared_distance(record.position, view.position);
-            if cached_distance > 64.0 {
-                return None;
-            }
-            let uuid = u128::from_str_radix(key, 16).ok()?.to_be_bytes();
-            let id = runtime.apis.mobs.by_uuid(ctx.world, &uuid)?;
-            let position = runtime
-                .apis
-                .entities
-                .with_entity(ctx.world, id, |actor| {
-                    (actor.type_id() == "minecraft:interaction")
-                        .then(|| actor.view())
-                        .flatten()
-                        .map(|view| view.position)
-                })
-                .flatten()?;
-            let distance = squared_distance(position, view.position);
-            (distance <= 36.0).then_some((key.clone(), distance, position))
-        })
-        .collect();
-    if nearby.is_empty() {
-        ctx.action_bar("No siege weapon within six blocks.");
-        return ItemUseResult::Handled;
-    }
-    let nearest = nearby
-        .into_iter()
-        .filter(|(key, _, _)| {
-            let machine = &records[key].machine;
-            machine.health > 0.0 && machine.health < machine.max_health()
-        })
-        .min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
-    let Some((key, _, position)) = nearest else {
-        ctx.action_bar("This weapon cannot be repaired further.");
-        return ItemUseResult::Handled;
-    };
-    let Some(record) = records.get_mut(&key) else {
-        return ItemUseResult::Handled;
-    };
-    record.position = position;
-    let amount = (record.machine.max_health() * 0.05) as u32 + rand::random_range(0..5);
-    let changed = record.machine.repair(amount) > 0;
-    if !changed {
-        ctx.action_bar("This weapon cannot be repaired further.");
-        return ItemUseResult::Handled;
-    }
-    if !write_machines(runtime, ctx.world, &records) {
-        ctx.action_bar("Weapon state could not be saved; item was not consumed.");
-        return ItemUseResult::Handled;
-    }
-    cache_replace(records);
-    if !ctx.creative {
-        ctx.stack.shrink(1);
-    }
-    ctx.action_bar("Siege weapon repaired.");
-    ItemUseResult::Handled
+    ItemUseResult::Pass
 }
 
 fn squared_distance(a: [f64; 3], b: [f64; 3]) -> f64 {
