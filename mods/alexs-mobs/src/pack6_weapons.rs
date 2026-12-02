@@ -1,4 +1,4 @@
-//! Pocket Sand from Alex's Mobs 1.22.9.
+//! Pocket Sand and Hemolymph Blaster from Alex's Mobs 1.22.9.
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
@@ -18,12 +18,16 @@ use std::{
 
 const SAND: &str = "alexsmobs:pocket_sand";
 const SAND_DAMAGE: i32 = 220;
+const BLASTER: &str = "alexsmobs:hemolymph_blaster";
+const BLASTER_DAMAGE: i32 = 150;
+const SAC: &str = "alexsmobs:hemolymph_sac";
 type Nbt = HashMap<String, Value>;
 
 struct Request {
     owner: [u8; 16],
     slot: u32,
     main_hand: bool,
+    item: &'static str,
     stack: Vec<u8>,
 }
 static PENDING: LazyLock<Mutex<HashMap<usize, Vec<Request>>>> =
@@ -67,15 +71,27 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
         &defaults(SAND_DAMAGE)?,
     )?;
+    items::require_defaults().map_err(missing)?.add_item(
+        reg,
+        &Item {
+            id: BLASTER,
+            display_name: "Hemolymph Blaster",
+            carrier: "minecraft:paper",
+            model: "minecraft:item/crossbow",
+        },
+        &defaults(BLASTER_DAMAGE)?,
+    )?;
     interaction::require()
         .map_err(missing)?
         .on_item_use(reg, use_item)
 }
 
 fn use_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
-    if ctx.item != SAND {
-        return ItemUseResult::Pass;
-    }
+    let item = match ctx.item {
+        SAND => SAND,
+        BLASTER => BLASTER,
+        _ => return ItemUseResult::Pass,
+    };
     if ctx.phase != ItemUsePhase::Start {
         return ItemUseResult::Handled;
     }
@@ -94,6 +110,7 @@ fn use_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
             owner,
             slot,
             main_hand: ctx.main_hand,
+            item,
             stack,
         });
     }
@@ -158,11 +175,15 @@ fn launch(
     Some((from, velocity))
 }
 
-fn sand_ammo(player: Entity<'_>) -> Option<(u32, Vec<u8>, Vec<u8>)> {
+fn find_ammo(player: Entity<'_>, item: &str) -> Option<(u32, Vec<u8>, Vec<u8>)> {
     let tags = tags::require().ok()?;
     (0..=40).find_map(|slot| {
         let id = player.player_inventory_item(slot)?;
-        if !tags.contains("item", "minecraft:sand", &id) {
+        if !(if item == SAND {
+            tags.contains("item", "minecraft:sand", &id)
+        } else {
+            id == SAC
+        }) {
             return None;
         }
         let before = player.player_inventory_stack(slot)?;
@@ -171,33 +192,78 @@ fn sand_ammo(player: Entity<'_>) -> Option<(u32, Vec<u8>, Vec<u8>)> {
     })
 }
 
+fn damage(bytes: &[u8]) -> Option<i32> {
+    let nbt: Nbt = fastnbt::from_bytes(bytes).ok()?;
+    match nbt.get("components") {
+        Some(Value::Compound(components)) => match components.get("minecraft:damage") {
+            Some(Value::Int(n)) => Some(*n),
+            None => Some(0),
+            _ => None,
+        },
+        None => Some(0),
+        _ => None,
+    }
+}
+
+fn blaster_usable(damage: i32) -> bool {
+    (0..BLASTER_DAMAGE - 1).contains(&damage)
+}
+
+fn reload(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut nbt: Nbt = fastnbt::from_bytes(bytes).ok()?;
+    let Value::Compound(components) = nbt.get_mut("components")? else {
+        return None;
+    };
+    components.insert("minecraft:damage".into(), Value::Int(0));
+    fastnbt::to_bytes(&nbt).ok()
+}
+
 fn execute(world: World<'_>, player: Entity<'_>, req: &Request) {
     if hand_slot(player, req.main_hand) != Some(req.slot)
         || player.player_inventory_stack(req.slot).as_deref() != Some(&req.stack)
-        || !player.player_item_ready(SAND, 0)
+        || !player.player_item_ready(req.item, 0)
         || player.flags() & entities::ENTITY_ALIVE == 0
     {
         return;
     }
+    let sand = req.item == SAND;
     let (Ok(m), Ok(tx), Ok(stacks), Some((from, velocity))) = (
         mobs::require(),
         player_transactions::require(),
         stacks::require(),
-        launch(player, req.main_hand, 1.2_f32 as f64, 11.),
+        launch(
+            player,
+            req.main_hand,
+            if sand { 1.2_f32 as f64 } else { 1. },
+            if sand { 11. } else { 3. },
+        ),
     ) else {
         return;
     };
     let creative = m.game_mode(player) == Some(1);
+    let reload_needed = if sand {
+        false
+    } else {
+        let Some(damage) = damage(&req.stack) else {
+            return;
+        };
+        !blaster_usable(damage)
+    };
     let mut edits = Vec::new();
-    let ammo = if creative {
+    let ammo = if creative || (!sand && !reload_needed) {
         None
     } else {
-        let Some(ammo) = sand_ammo(player) else {
+        let Some(ammo) = find_ammo(player, req.item) else {
             return;
         };
         Some(ammo)
     };
-    let worn = if creative {
+    let worn = if reload_needed {
+        let Some(restored) = reload(&req.stack) else {
+            return;
+        };
+        restored
+    } else if creative {
         req.stack.clone()
     } else {
         let Some(worn) = stacks.damage(&req.stack, 1) else {
@@ -220,7 +286,16 @@ fn execute(world: World<'_>, player: Entity<'_>, req: &Request) {
     if !tx.compare_equipped(world, player, &edits, None) {
         return;
     }
-    if !super::guster::spawn_shot(world, player, req.owner, from, velocity, 0) {
+    if reload_needed {
+        player.player_item_ready(BLASTER, 20);
+        return;
+    }
+    let spawned = if sand {
+        super::guster::spawn_shot(world, player, req.owner, from, velocity, 0)
+    } else {
+        super::hemolymph::spawn(world, req.owner, from, velocity)
+    };
+    if !spawned {
         let undo: Vec<_> = edits
             .iter()
             .map(|e| SlotEdit {
@@ -232,7 +307,10 @@ fn execute(world: World<'_>, player: Entity<'_>, req: &Request) {
         tx.compare_equipped(world, player, &undo, None);
         return;
     }
-    player.player_item_ready(SAND, 2);
+    // shortcut: timed-use ABI only sends start/finish/release and compares
+    // the original held components on release. Until it exposes native use
+    // ticks, fire one shot per use rather than risking shots after release.
+    player.player_item_ready(req.item, 2);
     if let (Ok(fx), Some(v)) = (effects::require(), player.view()) {
         fx.emit_game_event(
             world,
@@ -243,10 +321,18 @@ fn execute(world: World<'_>, player: Entity<'_>, req: &Request) {
         fx.play_sound(
             world,
             v.position,
-            "minecraft:block.sand.break",
+            if sand {
+                "minecraft:block.sand.break"
+            } else {
+                "minecraft:block.lava.pop"
+            },
             effects::SOUND_PLAYERS,
-            0.5,
-            1.2 + super::random(10000) as f32 * 0.00004,
+            if sand { 0.5 } else { 1. },
+            if sand {
+                1.2 + super::random(10000) as f32 * 0.00004
+            } else {
+                0.5 + (super::random(10000) as f32 - super::random(10000) as f32) * 0.00002
+            },
         );
     }
 }
@@ -289,5 +375,24 @@ mod tests {
         };
         assert_eq!(components["minecraft:max_damage"], Value::Int(220));
         assert_eq!(aim(0., 0.), [0., 0., 1.]);
+    }
+    #[test]
+    fn hemolymph_blaster_reloads_before_breaking() {
+        assert!(blaster_usable(0));
+        assert!(blaster_usable(148));
+        assert!(!blaster_usable(149));
+        assert!(!blaster_usable(150));
+        let mut stack: Nbt = fastnbt::from_bytes(&defaults(BLASTER_DAMAGE).unwrap()).unwrap();
+        let Value::Compound(components) = stack.get_mut("components").unwrap() else {
+            panic!("missing components")
+        };
+        components.insert("minecraft:damage".into(), Value::Int(149));
+        let restored = reload(&fastnbt::to_bytes(&stack).unwrap()).unwrap();
+        assert_eq!(damage(&restored), Some(0));
+        let nbt: Nbt = fastnbt::from_bytes(&restored).unwrap();
+        let Value::Compound(components) = &nbt["components"] else {
+            panic!("missing components")
+        };
+        assert_eq!(components["minecraft:max_damage"], Value::Int(150));
     }
 }
