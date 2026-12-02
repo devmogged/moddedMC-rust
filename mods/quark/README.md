@@ -613,7 +613,7 @@ release jar byte-for-byte. The dye recipes use undyed framed glass, not an
 arbitrary stained color. The clear block belongs to the colorless glass tag.
 Display models follow the established Create glass precedent; this does not
 reproduce the clear cutout/stained translucent distinction or same-block
-face culling (#400). The 17 pane variants are deferred to #354.
+face culling (#400). All 17 pane variants are registered in the pane slice below.
 
 Fresh/restart `quark-framed-glass.txt` passed on base
 `da04d96774f01bd0966b256743109a4ee90076e9`, engine
@@ -643,6 +643,31 @@ scenario `11325D7B47268C1EEED213FA7E162ADAB2E68D8B451CFEB81BD105A9427A4AF4`,
 log `92F734B84450FEEF39838C7A65ACD4D239E98AB645E469C72E234974B6EE4F30`.
 The subsequent rebase onto `462356b5` did not change the Quark, API, engine
 or scenario inputs.
+## Framed and dirty glass panes
+
+All 18 pane block items register 32 states each (576 states), using the
+shared pane registration and display carrier from #354. The 34 recipes,
+18 loot tables and six block/item tag files are copied from 4.1-489.
+Framed panes drop themselves normally; dirty panes require Silk Touch.
+The generated resource pack contains 288 connection-mask composites and
+162 oriented model parts for these panes. Exact render semantics (#400)
+and silica-tag command lookup (#399) remain outstanding.
+
+Fresh/restart `quark-glass-panes.txt` passed on base `57fda879`, engine
+`8c271d42b`: 16 clear and dirty panes from six matching cubes, eight red
+panes from eight clear and one dye, ingredient conservation, survival
+placement, mixed reciprocal connections, isolated/full display masks,
+waterlogging, framed and dirty loot, persistence and neighbor removal.
+Earlier attempts exposed intermittent bot crafting-menu synchronization;
+reconnecting between the first two crafting sessions and allowing server
+processing time yielded a clean pass. Both the Quark and matching Java
+26.3 client jars were supplied to the asset loader; no missing-assets
+warning appeared in the final log. Actual client rendering remains manual.
+
+SHA-256: MMC `52DB06CA8B7C388FBA1159A625CC2ACC4F775820F5C0E21CD687DDEB870B1E89`,
+scenario `75B9A307C7D0C10B7F0BD977AB8731D1999FE80F64FFB970DE6ACD58FE03865B`,
+log `E43EB80BEB12B8B1834D7C0895BFB415FBDF7E0E88ECD31B7693CFB699A78CE9`.
+
 ## Glass shards and dirty glass cube
 
 `GlassShardModule` registers all eighteen released shard items (clear, dirty,
@@ -657,8 +682,9 @@ The mixed-shard exclusion recipe and all seventeen additive vanilla glass
 shard loot modifiers are enabled by #408. They retain the vanilla and other
 datapack pools, apply the released tool, Fortune and explosion conditions,
 and exclude all eighteen uniform recipes from mixed-shard matching.
-Dirty glass pane registration and its recipe remain outstanding, as do
-the brown beacon beam multiplier (#409) and exact glass rendering (#400).
+The dirty glass pane and its recipe are registered in the pane slice below.
+The brown beacon beam multiplier (#409) and exact glass rendering (#400)
+remain outstanding.
 
 `quark-glass-shards.txt` passed fresh/restart on base `5f30052b`, engine
 `ef6410af9d14ec0cbf1998b1d612147a59abdef0`: clear/red/dirty uniform recipes,
