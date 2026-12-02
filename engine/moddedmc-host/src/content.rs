@@ -234,8 +234,8 @@ unsafe extern "C" fn has_structure_piece_at(raw: WorldRef, pos: Pos) -> i32 {
 
 #[test]
 fn structure_piece_query_rejects_missing_world() {
-    // SAFETY: null is an invalid handle explicitly supported by the ABI.
     assert_eq!(
+        // SAFETY: null is an invalid handle explicitly supported by the ABI.
         unsafe { has_structure_piece_at(ptr::null(), Pos::default()) },
         -1
     );
