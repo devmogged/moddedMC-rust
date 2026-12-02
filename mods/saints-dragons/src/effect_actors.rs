@@ -213,6 +213,8 @@ pub(crate) struct Fireball {
     owner: [u8; 16],
     motion: [f64; 3],
     age: u16,
+    #[serde(default = "Fireball::default_damage")]
+    damage: f32,
 }
 
 static FIREBALL_DISPLAYS: LazyLock<Mutex<HashMap<[u8; 16], i32>>> =
@@ -231,11 +233,16 @@ pub fn fireball(world: World<'_>, mob: Entity<'_>, at: [f64; 3], motion: [f64; 3
             owner,
             motion,
             age: 0,
+            damage: Fireball::default_damage(),
         }),
     );
 }
 
 impl Fireball {
+    fn default_damage() -> f32 {
+        crate::dragon_config::damage("cindervane", "magma_volley", 20.0)
+    }
+
     fn eligible(&self, world: World<'_>, target: Entity<'_>, owner: Option<i32>) -> bool {
         let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get()) else {
             return false;
@@ -368,7 +375,7 @@ impl Fireball {
                         direct,
                         source,
                         "minecraft:player_explosion",
-                        crate::dragon_config::damage("cindervane", "magma_volley", 20.0),
+                        self.damage,
                     )
                 };
                 if owner
@@ -593,6 +600,23 @@ impl Fissure {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fireball_preserves_launch_damage_across_save_and_reload() {
+        let shot = Fireball {
+            owner: [1; 16],
+            motion: [0.55, -0.15, 0.0],
+            age: 19,
+            damage: 37.5,
+        };
+        let restored: Fireball = serde_json::from_slice(&serde_json::to_vec(&shot).unwrap()).unwrap();
+        assert!((restored.damage - 37.5).abs() < 1e-6);
+        assert_eq!(restored.age, 19);
+        let mut old = serde_json::to_value(&shot).unwrap();
+        old.as_object_mut().unwrap().remove("damage");
+        let restored: Fireball = serde_json::from_value(old).unwrap();
+        assert!((restored.damage - Fireball::default_damage()).abs() < 1e-6);
+    }
 
     #[test]
     fn fissure_contacts_nearest_box_edge_not_entity_center() {
