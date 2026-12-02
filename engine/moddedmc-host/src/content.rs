@@ -5024,6 +5024,7 @@ mod tests {
             random_tick: None,
             physics: None,
             fire: None,
+            landing_damage_multiplier: None,
             copper_stage: None,
             copper_ids: None,
         };
