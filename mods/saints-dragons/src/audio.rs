@@ -591,7 +591,13 @@ fn ambient_gate(name: &str, juvenile: bool, sitting: bool, targeting: bool) -> (
 fn pauses_ambient_for_sleep(name: &str) -> bool {
     matches!(
         name,
-        "cindervane" | "ignivorus" | "varasuchus" | "volitans" | "atroxiia" | "stegonaut" | "raevyx"
+        "cindervane"
+            | "ignivorus"
+            | "varasuchus"
+            | "volitans"
+            | "atroxiia"
+            | "stegonaut"
+            | "raevyx"
     )
 }
 
@@ -645,7 +651,11 @@ struct AudioState {
 }
 
 fn cindervane_pauses_vocal(clip: &str, locked: bool) -> bool {
-    locked || matches!(clip, "sit_down" | "sit_up" | "flex" | "takeoff" | "landing" | "landed")
+    locked
+        || matches!(
+            clip,
+            "sit_down" | "sit_up" | "flex" | "takeoff" | "landing" | "landed"
+        )
 }
 
 #[test]

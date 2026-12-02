@@ -438,7 +438,7 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         && current.is_some()
         && let Some(immediate) = cindervane_sleep_interrupt(ai.target(mob).is_some(), wet || lava)
     {
-        wake(mob, immediate, 200);
+        self::wake(mob, immediate, 200);
         if immediate {
             return;
         }
