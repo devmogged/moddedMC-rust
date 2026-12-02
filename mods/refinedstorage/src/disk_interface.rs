@@ -1,7 +1,9 @@
 //! Six disk slots, persistent settings and exact cartridge ownership.
 //! Network transfer commits will use the atomic multi-entity host capability.
 use crate::{
-    Runtime, decorated, disk, indicator,
+    Runtime, decorated, disk,
+    fluid_storage::{self, Resource},
+    indicator,
     network::Network,
     player_storage,
     settings::{self, Compound, Settings},
@@ -19,6 +21,7 @@ use moddedmc_api::{
 
 const KEY: &str = "refinedstorage_disk_interface";
 const MODE: u64 = 1860;
+const FILTER_RESOURCE: u64 = 1861;
 const INPUTS: usize = 3;
 const SLOTS: usize = 6;
 
@@ -35,6 +38,10 @@ pub struct Interface {
     pub disks: [Option<Stack>; SLOTS],
     pub policy: Port,
     pub extract: bool,
+    pub fluid_filters: [Option<Resource>; FILTER_SLOTS],
+    /// Vanilla menu actions do not expose the click button. A dedicated
+    /// selector replaces the release's alternate (right-click) factory.
+    pub(crate) fluid_edit: bool,
 }
 
 impl Default for Interface {
@@ -43,6 +50,8 @@ impl Default for Interface {
             disks: std::array::from_fn(|_| None),
             policy: Port::defaults(false),
             extract: false,
+            fluid_filters: std::array::from_fn(|_| None),
+            fluid_edit: false,
         }
     }
 }
@@ -80,6 +89,43 @@ impl Settings for Interface {
                 *slot = Some(stack);
             }
         }
+        if let Some(raw) = raw.get("fluid_edit") {
+            state.fluid_edit = match raw {
+                Value::Byte(0) => false,
+                Value::Byte(1) => true,
+                _ => return None,
+            };
+        }
+        if let Some(raw) = raw.get("fluid_filters") {
+            let Value::List(entries) = raw else {
+                return None;
+            };
+            if entries.len() != FILTER_SLOTS {
+                return None;
+            }
+            for ((slot, item_filter), entry) in state
+                .fluid_filters
+                .iter_mut()
+                .zip(state.policy.filters.iter())
+                .zip(entries)
+            {
+                let Value::Compound(fields) = entry else {
+                    return None;
+                };
+                if fields.is_empty() {
+                    continue;
+                }
+                if item_filter.is_some() {
+                    return None;
+                }
+                let mut records = fluid_storage::decode_records(&Value::List(vec![entry.clone()]))?;
+                let record = records.pop()?;
+                if record.amount != fluid_storage::BUCKET {
+                    return None;
+                }
+                *slot = Some(record.resource);
+            }
+        }
         Some(state)
     }
 
@@ -87,6 +133,28 @@ impl Settings for Interface {
         let mut raw = Compound::new();
         self.policy.encode(&mut raw)?;
         raw.insert("extract".into(), Value::Byte(i8::from(self.extract)));
+        raw.insert("fluid_edit".into(), Value::Byte(i8::from(self.fluid_edit)));
+        let mut fluids = Vec::with_capacity(FILTER_SLOTS);
+        for (fluid, item) in self.fluid_filters.iter().zip(self.policy.filters.iter()) {
+            let entry = if let Some(resource) = fluid {
+                if item.is_some() {
+                    return None;
+                }
+                let Value::List(mut records) =
+                    fluid_storage::encode_records(&[fluid_storage::Record {
+                        resource: resource.clone(),
+                        amount: fluid_storage::BUCKET,
+                    }])
+                else {
+                    return None;
+                };
+                records.pop()?
+            } else {
+                Value::Compound(Compound::new())
+            };
+            fluids.push(entry);
+        }
+        raw.insert("fluid_filters".into(), Value::List(fluids));
         let mut disks = Vec::with_capacity(SLOTS);
         for slot in &self.disks {
             let entry = if let Some(stack) = slot {
@@ -104,6 +172,33 @@ impl Settings for Interface {
 }
 
 impl Interface {
+    fn set_filter(&mut self, index: usize, item: Option<&Stack>) -> bool {
+        let Some(slot) = self.fluid_filters.get_mut(index) else {
+            return false;
+        };
+        if let Some(fluid) = item
+            .filter(|_| self.fluid_edit)
+            .and_then(fluid_storage::from_bucket)
+        {
+            let changed = slot.as_ref() != Some(&fluid);
+            *slot = Some(fluid);
+            return self.policy.filters.set(index, None) || changed;
+        }
+        let fluid_removed = slot.take().is_some();
+        self.policy.filters.set(index, item) || fluid_removed
+    }
+
+    fn allows_fluid(&self, resource: &Resource) -> bool {
+        let found = self.fluid_filters.iter().flatten().any(|filter| {
+            if self.policy.fuzzy {
+                filter.id == resource.id
+            } else {
+                filter == resource
+            }
+        });
+        found == self.policy.allowlist
+    }
+
     fn install(&mut self, item: &Stack) -> bool {
         if disk::load_cartridge(item).is_none() {
             return false;
@@ -120,7 +215,7 @@ impl Interface {
     /// known to fail may be skipped just as in the released doWork.
     fn complete_ready(
         &mut self,
-        mut classify: impl FnMut(&disk::Disk, &Port, bool) -> InputResult,
+        mut classify: impl FnMut(&disk::Disk, &Self) -> InputResult,
     ) -> bool {
         for input in 0..INPUTS {
             let Some(stack) = &self.disks[input] else {
@@ -129,7 +224,7 @@ impl Interface {
             let Some(disk) = disk::load_cartridge(stack) else {
                 return false;
             };
-            match classify(&disk, &self.policy, self.extract) {
+            match classify(&disk, self) {
                 InputResult::Blocked => continue,
                 InputResult::Pending => return false,
                 InputResult::Ready => {
@@ -145,13 +240,18 @@ impl Interface {
     }
 }
 
-fn cartridge_ready(disk: &disk::Disk, policy: &Port, extract: bool) -> bool {
-    if extract {
+fn cartridge_ready(disk: &disk::Disk, state: &Interface) -> bool {
+    if state.extract {
         !disk.tier.unlimited() && disk.remaining() == 0
     } else {
-        // Ghost slots currently contain item resources, not fluid keys.
-        !disk.items.iter().any(|entry| policy.allows(&entry.sample))
-            && (disk.fluids.is_empty() || policy.allowlist)
+        !disk
+            .items
+            .iter()
+            .any(|entry| state.policy.allows(&entry.sample))
+            && !disk
+                .fluids
+                .iter()
+                .any(|entry| state.allows_fluid(&entry.resource))
     }
 }
 
@@ -169,19 +269,19 @@ fn transfer_quota(disk: &disk::Disk, policy: &Port) -> u64 {
 fn classify(
     world: World<'_>,
     disk: &disk::Disk,
-    policy: &Port,
-    extract: bool,
+    state: &Interface,
     targets: &[Target],
     external: bool,
 ) -> Option<InputResult> {
-    if cartridge_ready(disk, policy, extract) {
+    if cartridge_ready(disk, state) {
         return Some(InputResult::Ready);
     }
     if external {
         return Some(InputResult::Pending);
     }
+    let policy = &state.policy;
     let quota = transfer_quota(disk, policy);
-    if extract {
+    if state.extract {
         let mut available = false;
         for target in targets {
             if target.policy.access == Access::Insert {
@@ -197,8 +297,8 @@ fn classify(
                     return Some(InputResult::Pending);
                 }
             }
-            if !policy.allowlist {
-                for entry in target.fluid_records(world)? {
+            for entry in target.fluid_records(world)? {
+                if state.allows_fluid(&entry.resource) {
                     available = true;
                     let mut candidate = disk.clone();
                     if crate::fluid_storage::change_disk(
@@ -231,8 +331,10 @@ fn classify(
         }
         // Partial fluid insertion is not yet exposed by Target. Treat any
         // compatible digital capacity as pending instead of moving past it.
-        if !policy.allowlist
-            && !disk.fluids.is_empty()
+        if disk
+            .fluids
+            .iter()
+            .any(|entry| state.allows_fluid(&entry.resource))
             && target.active(world)
             && target.policy.access != Access::Extract
             && target.fluid_capacity(world)? > 0
@@ -251,16 +353,9 @@ pub fn work(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
         let Some(targets) = storage_policy::targets(api, world, net, !state.extract) else {
             return false;
         };
-        state.complete_ready(|disk, policy, extract| {
-            classify(
-                world,
-                disk,
-                policy,
-                extract,
-                &targets,
-                !net.external.is_empty(),
-            )
-            .unwrap_or(InputResult::Pending)
+        state.complete_ready(|disk, state| {
+            classify(world, disk, state, &targets, !net.external.is_empty())
+                .unwrap_or(InputResult::Pending)
         })
     });
 }
@@ -314,7 +409,13 @@ pub fn render(
         }
     }
     for (index, filter) in state.policy.filters.iter().enumerate() {
-        slots[9 + index] = filter.as_ref().and_then(|item| item.with_count(1));
+        slots[9 + index] = if let Some(fluid) = &state.fluid_filters[index] {
+            let label = format!("Fluid: {}", fluid.id);
+            Stack::of(fluid_storage::bucket_item(fluid).unwrap_or("minecraft:bucket"))
+                .and_then(|item| decorated(&item, Some(&label), &[], false))
+        } else {
+            filter.as_ref().and_then(|item| item.with_count(1))
+        };
         controls.push(Control {
             slot: (9 + index) as u8,
             tag: crate::REMOVE_FILTER + index as u64,
@@ -340,6 +441,16 @@ pub fn render(
                 "Allowlist"
             } else {
                 "Blocklist"
+            },
+        ),
+        (
+            47,
+            FILTER_RESOURCE,
+            "minecraft:bucket",
+            if state.fluid_edit {
+                "Ghost input: fluid alternative"
+            } else {
+                "Ghost input: item"
             },
         ),
         (
@@ -384,19 +495,17 @@ pub fn menu_action(api: Runtime, ctx: &Action<'_>, site: Pos) -> bool {
             return false;
         };
         return settings::update::<Interface>(ctx.world, site, |state| {
-            state
-                .policy
-                .filters
-                .set((ctx.tag - crate::REMOVE_FILTER) as usize, item.as_ref())
+            state.set_filter((ctx.tag - crate::REMOVE_FILTER) as usize, item.as_ref())
         });
     }
     if matches!(
         ctx.tag,
-        MODE | crate::PORT_TOGGLE | crate::PORT_POWER | crate::PORT_FUZZY
+        MODE | FILTER_RESOURCE | crate::PORT_TOGGLE | crate::PORT_POWER | crate::PORT_FUZZY
     ) {
         return settings::update::<Interface>(ctx.world, site, |state| {
             match ctx.tag {
                 MODE => state.extract = !state.extract,
+                FILTER_RESOURCE => state.fluid_edit = !state.fluid_edit,
                 crate::PORT_TOGGLE => state.policy.allowlist = !state.policy.allowlist,
                 crate::PORT_POWER => state.policy.redstone = state.policy.redstone.next(),
                 _ => state.policy.fuzzy = !state.policy.fuzzy,
@@ -494,8 +603,8 @@ pub fn drop_contents(api: Runtime, ctx: &PlayerWillDestroy<'_>) {
 mod tests {
     use super::*;
 
-    fn readiness(disk: &disk::Disk, policy: &Port, extract: bool) -> InputResult {
-        if cartridge_ready(disk, policy, extract) {
+    fn readiness(disk: &disk::Disk, state: &Interface) -> InputResult {
+        if cartridge_ready(disk, state) {
             InputResult::Ready
         } else {
             InputResult::Pending
@@ -555,8 +664,8 @@ mod tests {
         let blank = Stack::of(disk::Tier::OneK.item()).unwrap();
         state.disks[0] = Some(filled.clone());
         state.disks[1] = Some(blank.clone());
-        assert!(state.complete_ready(|disk, policy, extract| {
-            if cartridge_ready(disk, policy, extract) {
+        assert!(state.complete_ready(|disk, state| {
+            if cartridge_ready(disk, state) {
                 InputResult::Ready
             } else {
                 InputResult::Blocked
@@ -577,6 +686,41 @@ mod tests {
         assert!(policy.install_item(&Stack::of(Upgrade::Stack.id()).unwrap()));
         assert_eq!(transfer_quota(&item, &policy), 64);
         assert_eq!(transfer_quota(&fluid, &policy), 16000);
+    }
+
+    #[test]
+    fn fluid_and_item_ghosts_are_distinct_and_round_trip() {
+        let mut state = Interface::default();
+        let bucket = Stack::of("minecraft:water_bucket").unwrap();
+        let water = Resource::vanilla("minecraft:water");
+        let lava = Resource::vanilla("minecraft:lava");
+        state.policy.allowlist = true;
+        assert!(state.set_filter(2, Some(&bucket)));
+        assert!(state.policy.allows(&bucket));
+        assert!(!state.allows_fluid(&water));
+        state.fluid_edit = true;
+        assert!(state.set_filter(7, Some(&bucket)));
+        assert!(state.allows_fluid(&water));
+        assert!(!state.allows_fluid(&lava));
+        let mut tagged = water.clone();
+        tagged
+            .components
+            .insert("example:marker".into(), Value::Int(7));
+        assert!(!state.allows_fluid(&tagged));
+        state.policy.fuzzy = true;
+        assert!(state.allows_fluid(&tagged));
+        let mut root = Compound::new();
+        state.encode(&mut root).unwrap();
+        let mut copy = Interface::decode(&root).unwrap();
+        assert!(copy.fluid_edit);
+        assert_eq!(copy.fluid_filters[7], Some(water.clone()));
+        assert!(copy.policy.allows(&bucket));
+        assert!(copy.allows_fluid(&tagged));
+        assert!(copy.set_filter(2, None));
+        assert!(!copy.policy.allows(&bucket));
+        assert!(copy.allows_fluid(&water));
+        assert!(copy.set_filter(7, None));
+        assert!(!copy.allows_fluid(&water));
     }
 
     #[test]

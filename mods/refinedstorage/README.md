@@ -375,7 +375,7 @@ full charging-machine integration, complete security enforcement,
 interdimensional network bridges, automatic Disk Interface transfers, the Constructor,
 Destructor fluid pickup, fuzzy ore normalization or multi-disk transactions.
 The Disk Interface draft uses three input and three output cartridge slots,
-with exact item components, paid upgrades, persistent item ghost filters,
+with exact item components, paid upgrades, persistent typed item/fluid ghost filters,
 redstone, fuzzy matching and direction settings. Configuration Cards copy
 settings without copying cartridges. A powered interface advances an already
 ready input into the first free output slot, retaining the exact cartridge
@@ -388,8 +388,13 @@ transfer from an input blocked by available capacity, filters or access.
 Blocked inputs do not starve later ready inputs; extract-mode cartridges
 also complete when the known digital network has no allowed resources.
 An input with a possible transfer or an unknown external inventory remains
-pending until the multi-owner operation exists. Fluid ghosts and partial
-fluid transfer preparation remain limited.
+pending until the multi-owner operation exists. The stock menu's resource
+selector at slot 47 substitutes for the release's right-click alternate
+resource factory (the host action does not expose the click button).
+Plain water/lava buckets can be configured as item ghosts or fluid ghosts
+without consuming the bucket; fuzzy matching ignores fluid components.
+Configuration Cards preserve the typed filters, not the editing selector.
+Other fluid selection UI and partial fluid transfer preparation remain limited.
 Fluid Storage Disks and Blocks use the released 64B, 256B, 1024B, 4096B
 and creative tiers. The eight drive slots are shared with item disks, but
 their quantities, capacities and resource identities are separate. Native

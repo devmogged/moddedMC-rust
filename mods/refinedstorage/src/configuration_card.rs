@@ -44,6 +44,7 @@ fn capture(kind: &str, role: Role, root: &Compound) -> Option<Card> {
             Interface {
                 policy: state.policy,
                 extract: state.extract,
+                fluid_filters: state.fluid_filters,
                 ..Default::default()
             }
             .encode(&mut config)?;
@@ -120,6 +121,7 @@ fn apply(
             }
             state.policy = policy;
             state.extract = copied.extract;
+            state.fluid_filters = copied.fluid_filters;
             state.encode(root)?;
         }
         Role::Detector => Detector::decode(config)?.encode(root)?,
@@ -422,6 +424,8 @@ mod tests {
         let mut source = Interface::default();
         source.disks[0] = Stack::of("refinedstorage:1k_storage_disk");
         source.extract = true;
+        source.fluid_filters[7] = Some(crate::fluid_storage::Resource::vanilla("minecraft:water"));
+        source.fluid_edit = true;
         let speed = Stack::of("refinedstorage:speed_upgrade").unwrap();
         assert!(source.policy.install_item(&speed));
         let mut root = Compound::new();
@@ -441,6 +445,8 @@ mod tests {
         apply(&card, kind, Role::DiskInterface, &mut root, |_, _| {}).unwrap();
         let state = Interface::decode(&root).unwrap();
         assert!(state.extract);
+        assert!(!state.fluid_edit);
+        assert_eq!(state.fluid_filters[7], source.fluid_filters[7]);
         assert!(state.disks[0].is_none());
         assert_eq!(
             state.disks[4].as_ref().unwrap().id,
