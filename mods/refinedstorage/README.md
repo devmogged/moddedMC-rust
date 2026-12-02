@@ -374,7 +374,7 @@ direct cursor-based Grid insertion gestures (the stock deposit selector is suppo
 full charging-machine integration, complete security enforcement,
 interdimensional network bridges, automatic Disk Interface transfers, the Constructor,
 Destructor fluid pickup, fuzzy ore normalization or multi-disk transactions.
-The Disk Interface draft uses three input and three output cartridge slots,
+The native Disk Interface uses three input and three output cartridge slots,
 with exact item components, paid upgrades, persistent typed item/fluid ghost filters,
 redstone, fuzzy matching and direction settings. Configuration Cards copy
 settings without copying cartridges. A powered interface advances an already
@@ -382,7 +382,7 @@ ready input into the first free output slot, retaining the exact cartridge
 and respecting redstone and filters. A pending transfer stays in its input
 slot. Automatic resource transfers require the atomic multi-block host
 operation in #541. Survival held installation, full-input refusal, exact
-upgrade installation and cartridge retrieval pass with the host fix #614.
+upgrade installation and cartridge retrieval pass with the host fix #614. Six protocol scenarios passed on engine tree e6d9a52e2b2c, including exact input/output cartridge and paid upgrade drops on survival mining and ordinary restart. Multi-owner transfer and crash-atomic destruction are not implemented.
 Read-only digital transfer preparation distinguishes an input that could
 transfer from an input blocked by available capacity, filters or access.
 Blocked inputs do not starve later ready inputs; extract-mode cartridges

@@ -5,13 +5,16 @@ expect moddedmc: loaded refinedstorage
 botstart tester
 wait 3
 cmd gamemode survival tester
-cmd tp tester 1025.5 101 1023.5
+cmd tp tester 1025.5 100 1023.5
 await Teleported tester
 wait 2
 cmd fill 1021 100 1021 1031 105 1030 minecraft:air
 await (Successfully filled|No blocks were filled)
 cmd fill 1021 99 1021 1031 99 1030 minecraft:stone
 await (Successfully filled|No blocks were filled)
+cmd tp tester 1025.5 100 1023.5
+await Teleported tester
+wait 0.5
 # Leave the interface disconnected while editing its static inventory.
 cmd setblock 1025 100 1026 refinedstorage:disk_interface
 await Changed the block
@@ -74,7 +77,7 @@ stop
 start
 botstart tester
 wait 3
-cmd tp tester 1025.5 101 1023.5
+cmd tp tester 1025.5 100 1023.5
 await Teleported tester
 wait 2
 bot hotbar 8
