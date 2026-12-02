@@ -116,7 +116,6 @@ pub fn execute_choice(
         .ok_or("Processing output or remainder does not fit.")?;
     Ok(())
 }
-pub const COMPACT: u64 = 90;
 pub const CRAFT: u64 = 91;
 pub const STONECUT: u64 = 92;
 pub const SMITH: u64 = 93;
@@ -234,7 +233,6 @@ pub fn valid_anvil_name(name: &str) -> bool {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Operation {
-    Compact,
     Craft,
     Stonecut,
     Smith,
@@ -246,7 +244,6 @@ pub enum Operation {
 impl Operation {
     pub fn from_tag(tag: u64) -> Option<Self> {
         Some(match tag {
-            COMPACT => Self::Compact,
             CRAFT => Self::Craft,
             STONECUT => Self::Stonecut,
             SMITH => Self::Smith,
@@ -265,10 +262,7 @@ impl Operation {
             let id = single_item_id(raw);
             matches!(
                 (self, id.as_deref().and_then(|id| id.strip_prefix(NS))),
-                (
-                    Self::Compact,
-                    Some("compacting_upgrade" | "advanced_compacting_upgrade")
-                ) | (Self::Craft, Some("crafting_upgrade"))
+                (Self::Craft, Some("crafting_upgrade"))
                     | (Self::Stonecut, Some("stonecutter_upgrade"))
                     | (Self::Smith, Some("smithing_upgrade"))
                     | (Self::Anvil, Some("anvil_upgrade"))
@@ -283,7 +277,6 @@ impl Operation {
 
 pub fn enabled(bag: &Bag) -> bool {
     [
-        Operation::Compact,
         Operation::Craft,
         Operation::Stonecut,
         Operation::Smith,
@@ -297,13 +290,6 @@ pub fn enabled(bag: &Bag) -> bool {
 
 pub fn controls(bag: &Bag) -> impl Iterator<Item = (u8, u64, &'static str, &'static str)> + '_ {
     [
-        (
-            Operation::Compact,
-            46,
-            COMPACT,
-            "minecraft:iron_block",
-            "Compact the item in slot 1",
-        ),
         (
             Operation::Craft,
             48,
@@ -620,38 +606,64 @@ fn ordinary_recipe(recipe: &crafting::RecipeMatch) -> bool {
     ) && safe_stack(&recipe.result)
 }
 
-fn compact_at(
-    items: &[Stack],
-    slot: usize,
-    side: u8,
+fn compacting_definition(
+    input: &[u8],
+    advanced: bool,
     allow_non_reversible: bool,
-    matches: impl Fn(u8, &[Vec<u8>]) -> Option<crafting::RecipeMatch>,
-    remainder: impl Fn(&[u8]) -> Option<Vec<u8>>,
-) -> Option<Plan> {
-    let input = items.get(slot)?.as_deref()?;
+    matches: &impl Fn(u8, &[Vec<u8>]) -> Vec<crafting::RecipeMatch>,
+) -> Option<(u32, crafting::RecipeMatch)> {
     if !safe_stack(input) {
         return None;
     }
     let one = with_amount(input, 1)?;
-    let count = u32::from(side) * u32::from(side);
-    let recipe = matches(side, &vec![one.clone(); count as usize])?;
-    if !ordinary_recipe(&recipe) || same_item(&recipe.result, input) {
-        return None;
+    // Java chooses a definition independently of available ingredients or space:
+    // advanced first tries full 3x3, then full 2x2, then the default hollow 3x3.
+    for (side, count) in [(3, 9), (2, 4), (3, 8)] {
+        if side == 3 && !advanced {
+            continue;
+        }
+        let mut grid = vec![one.clone(); usize::from(side * side)];
+        if count == 8 {
+            grid[4].clear();
+        }
+        let reversible = |recipe: &crafting::RecipeMatch| {
+            with_amount(&recipe.result, 1).is_some_and(|result| {
+                matches(1, &[result]).iter().any(|inverse| {
+                    ordinary_recipe(inverse)
+                        && same_item(&inverse.result, input)
+                        && amount(&inverse.result) == Some(count)
+                })
+            })
+        };
+        let mut recipes = matches(side, &grid).into_iter().filter(ordinary_recipe);
+        let Some(first) = recipes.next() else {
+            continue;
+        };
+        let recipe = if reversible(&first) {
+            first
+        } else {
+            recipes.find(reversible).unwrap_or(first)
+        };
+        if same_item(&recipe.result, input)
+            || (!reversible(&recipe) && (!allow_non_reversible || count == 8))
+            || (count != 8 && compacting_loop(input, with_amount(&recipe.result, 1)?, matches))
+        {
+            continue;
+        }
+        return Some((count, recipe));
     }
-    let result_one = with_amount(&recipe.result, 1)?;
-    let reversible = amount(&recipe.result)? == 1
-        && matches(1, std::slice::from_ref(&result_one)).is_some_and(|inverse| {
-            ordinary_recipe(&inverse)
-                && same_item(&inverse.result, input)
-                && amount(&inverse.result) == Some(count)
-        });
-    if !reversible && !allow_non_reversible {
-        return None;
-    }
-    // Opt-in non-reversible recipes must not introduce compacting loops.
-    if allow_non_reversible && compacting_loop(input, result_one, &matches) {
-        return None;
-    }
+    None
+}
+
+fn compact_plan(
+    items: &[Stack],
+    slot: usize,
+    count: u32,
+    recipe: crafting::RecipeMatch,
+    remainder: impl Fn(&[u8]) -> Option<Vec<u8>>,
+) -> Option<Plan> {
+    let input = items.get(slot)?.as_deref()?;
+    let one = with_amount(input, 1)?;
     let mut left = count;
     let mut debits = Vec::new();
     for (slot, stack) in items.iter().enumerate() {
@@ -677,7 +689,7 @@ fn compact_at(
 fn compacting_loop(
     input: &[u8],
     result: Vec<u8>,
-    matches: &impl Fn(u8, &[Vec<u8>]) -> Option<crafting::RecipeMatch>,
+    matches: &impl Fn(u8, &[Vec<u8>]) -> Vec<crafting::RecipeMatch>,
 ) -> bool {
     let mut pending = vec![result];
     let mut visited: Vec<Vec<u8>> = Vec::new();
@@ -693,7 +705,8 @@ fn compacting_loop(
         }
         for side in [2, 3] {
             if let Some(next) = matches(side, &vec![raw.clone(); usize::from(side * side)])
-                .filter(ordinary_recipe)
+                .into_iter()
+                .find(ordinary_recipe)
                 .and_then(|recipe| with_amount(&recipe.result, 1))
             {
                 pending.push(next);
@@ -724,7 +737,7 @@ fn compact_for_slot(
     slot: usize,
     policies: &[(bool, filters::Filter)],
     native: &impl filters::Native,
-    matches: impl Fn(u8, &[Vec<u8>]) -> Option<crafting::RecipeMatch>,
+    matches: impl Fn(u8, &[Vec<u8>]) -> Vec<crafting::RecipeMatch>,
     remainder: impl Fn(&[u8]) -> Option<Vec<u8>>,
 ) -> Option<Plan> {
     let input = bag.items.get(slot)?.as_deref()?;
@@ -732,42 +745,201 @@ fn compact_for_slot(
         if filter.matches(input, &bag.items, &bag.settings, native) != Some(true) {
             return None;
         }
-        let plan = |side| {
-            compact_at(
-                &bag.items,
-                slot,
-                side,
-                filter.compact_non_reversible,
-                &matches,
-                &remainder,
-            )
-        };
-        (if *advanced { plan(3) } else { None }).or_else(|| plan(2))
+        let (count, recipe) =
+            compacting_definition(input, *advanced, filter.compact_non_reversible, &matches)?;
+        compact_plan(&bag.items, slot, count, recipe, &remainder)
     })
 }
 
-/// Compact eligible storage contents in bounded batches. Each conversion
-/// must fit in its entirety, including every native crafting remainder.
-pub fn automatic_compaction(world: World<'_>, bag: &mut Bag, in_gui: bool) -> bool {
-    let policies = compacting_filters(bag, in_gui);
-    if policies.is_empty() {
+fn compacting_recipes(
+    craft: crafting::Crafting,
+    world: World<'_>,
+    side: u8,
+    grid: &[Vec<u8>],
+) -> Vec<crafting::RecipeMatch> {
+    craft
+        .enumerate_recipes(world, side, side, grid, crafting::MAX_CRAFTING_CHOICES)
+        .map(|choices| choices.matches)
+        .unwrap_or_else(|| {
+            craft
+                .match_recipe(world, side, side, grid)
+                .into_iter()
+                .collect()
+        })
+}
+
+pub(super) fn can_compact(
+    world: World<'_>,
+    raw: &[u8],
+    advanced: bool,
+    non_reversible: bool,
+) -> bool {
+    crafting::require().ok().is_some_and(|craft| {
+        compacting_definition(raw, advanced, non_reversible, &|side, grid| {
+            compacting_recipes(craft, world, side, grid)
+        })
+        .is_some()
+    })
+}
+
+fn queue_compact(bag: &mut Bag, slot: usize, gui: bool) {
+    bag.pending_compact
+        .entry(slot)
+        .and_modify(|old| *old &= gui)
+        .or_insert(gui);
+}
+
+fn grew(old: &Stack, new: &Stack) -> bool {
+    new.as_deref().is_some_and(|new| {
+        old.as_deref()
+            .is_none_or(|old| !same_item(old, new) || amount(new) > amount(old))
+    })
+}
+
+pub(super) fn schedule_insert_compaction(bag: &mut Bag, before: &[Stack]) {
+    if compacting_filters(bag, false).is_empty() {
+        return;
+    }
+    for i in 0..bag.items.len().min(before.len()) {
+        if grew(&before[i], &bag.items[i]) {
+            queue_compact(bag, i, false);
+        }
+    }
+}
+
+pub(super) fn schedule_gui_compaction(
+    world: World<'_>,
+    bag: &mut Bag,
+    page: u8,
+    before: &[Stack],
+    after: &[Stack],
+) {
+    if compacting_filters(bag, false).is_empty() {
+        return;
+    }
+    let start = usize::from(if page == PAGE { 0 } else { page }) * PAGE_SIZE;
+    if !compacting_filters(bag, true).is_empty() {
+        for (i, (old, new)) in before.iter().zip(after).enumerate() {
+            if !same_stack(old, new) {
+                queue_compact(bag, start + i, true);
+            }
+        }
+    }
+    let mut previous = bag.items.clone();
+    if let Some(slots) = previous.get_mut(start..start + before.len()) {
+        slots.clone_from_slice(before);
+        schedule_extraction_compaction(world, bag, &previous);
+    }
+}
+
+// A full source slot that could not insert its output is retried when that
+// output is extracted, even when ordinary GUI compaction is disabled.
+pub(super) fn schedule_extraction_compaction(world: World<'_>, bag: &mut Bag, before: &[Stack]) {
+    let policies = compacting_filters(bag, false);
+    if policies.is_empty()
+        || !before
+            .iter()
+            .zip(&bag.items)
+            .any(|(old, new)| grew(new, old))
+    {
+        return;
+    }
+    let (Ok(craft), Ok(native)) = (crafting::require(), stacks::require()) else {
+        return;
+    };
+    let lookup = |side, grid: &[Vec<u8>]| compacting_recipes(craft, world, side, grid);
+    let base = stack_effects::base_limit(&bag.upgrades);
+    let max = |raw: &[u8]| {
+        Some(stack_effects::limit(
+            &item_id(raw)?,
+            native.info(raw)?.max_count,
+            base,
+        ))
+    };
+    for slot in 0..bag.items.len() {
+        let Some(raw) = bag.items[slot].as_deref() else {
+            continue;
+        };
+        if amount(raw) < max(raw) || max(raw).is_none() {
+            continue;
+        }
+        let retry = policies.iter().any(|(advanced, filter)| {
+            if filter.matches(raw, &bag.items, &bag.settings, &native) != Some(true) {
+                return false;
+            }
+            compacting_definition(raw, *advanced, filter.compact_non_reversible, &lookup)
+                .is_some_and(|(count, recipe)| {
+                    before.iter().zip(&bag.items).any(|(old, new)| {
+                        grew(new, old)
+                            && old
+                                .as_deref()
+                                .is_some_and(|old| same_item(old, &recipe.result))
+                    }) && compact_plan(before, slot, count, recipe, |raw| craft.remainder(raw))
+                        .is_some_and(|plan| plan.apply(before, max).is_none())
+                })
+        });
+        if retry {
+            queue_compact(bag, slot, false);
+        }
+    }
+}
+
+/// Drain only slots queued by inventory changes, including new outputs.
+/// Unrelated pre-existing contents are never scanned for compaction on open.
+pub fn automatic_compaction(world: World<'_>, bag: &mut Bag) -> bool {
+    if bag.pending_compact.is_empty() {
         return false;
     }
     let (Ok(craft), Ok(stacks)) = (crafting::require(), stacks::require()) else {
         return false;
     };
-    let lookup = |side, grid: &[Vec<u8>]| craft.match_recipe(world, side, side, grid);
+    let lookup = |side, grid: &[Vec<u8>]| compacting_recipes(craft, world, side, grid);
     let remainder = |raw: &[u8]| craft.remainder(raw);
-    let max = |raw: &[u8]| stacks.info(raw).map(|i| i.max_count);
+    let base = stack_effects::base_limit(&bag.upgrades);
+    let max = |raw: &[u8]| {
+        Some(stack_effects::limit(
+            &item_id(raw)?,
+            stacks.info(raw)?.max_count,
+            base,
+        ))
+    };
     let mut changed = false;
     for _ in 0..64 {
-        let next = (0..bag.items.len()).find_map(|slot| {
-            compact_for_slot(bag, slot, &policies, &stacks, lookup, remainder)
-                .and_then(|plan| plan.apply(&bag.items, max))
-        });
-        let Some(next) = next else { break };
-        bag.items = next;
+        let Some((slot, gui)) = bag.pending_compact.pop_first() else {
+            break;
+        };
         changed = true;
+        if bag.infinity() != 0 {
+            continue;
+        }
+        let policies = compacting_filters(bag, gui);
+        let Some(next) = compact_for_slot(bag, slot, &policies, &stacks, lookup, remainder)
+            .and_then(|plan| plan.apply(&bag.items, max))
+        else {
+            continue;
+        };
+        let before = std::mem::replace(&mut bag.items, next);
+        schedule_insert_compaction(bag, &before);
+        // Repeat the original definition until there are insufficient items.
+        if bag
+            .items
+            .get(slot)
+            .and_then(Option::as_deref)
+            .is_some_and(|raw| {
+                before[slot]
+                    .as_deref()
+                    .is_some_and(|old| same_item(raw, old))
+            })
+        {
+            queue_compact(bag, slot, gui);
+        } else if let Some(raw) = before[slot].as_deref()
+            && let Some(other) = bag
+                .items
+                .iter()
+                .position(|item| item.as_deref().is_some_and(|item| same_item(item, raw)))
+        {
+            queue_compact(bag, other, gui);
+        }
     }
     changed
 }
@@ -1088,17 +1260,6 @@ pub fn execute(
     let max = |raw: &[u8]| stacks.info(raw).map(|i| i.max_count);
     let remainder = |raw: &[u8]| craft.remainder(raw);
     let plan = match op {
-        Operation::Compact => {
-            let lookup = |side, grid: &[Vec<u8>]| craft.match_recipe(world, side, side, grid);
-            compact_for_slot(
-                bag,
-                0,
-                &compacting_filters(bag, false),
-                &stacks,
-                lookup,
-                remainder,
-            )
-        }
         Operation::Craft => craft_plan(
             &bag.items,
             |grid| craft.match_recipe(world, 3, 3, grid),
@@ -1148,6 +1309,22 @@ mod tests {
     use super::*;
     fn stack(id: &str, count: u32) -> Vec<u8> {
         with_amount(marker(id).as_deref().unwrap(), count).unwrap()
+    }
+    fn compact_at(
+        items: &[Stack],
+        slot: usize,
+        side: u8,
+        allow_non_reversible: bool,
+        matches: impl Fn(u8, &[Vec<u8>]) -> Option<crafting::RecipeMatch>,
+        remainder: impl Fn(&[u8]) -> Option<Vec<u8>>,
+    ) -> Option<Plan> {
+        let (count, recipe) = compacting_definition(
+            items.get(slot)?.as_deref()?,
+            side == 3,
+            allow_non_reversible,
+            &|side, grid| matches(side, grid).into_iter().collect(),
+        )?;
+        compact_plan(items, slot, count, recipe, remainder)
     }
     #[test]
     fn anvil_inputs_and_name_are_persistent_on_the_upgrade() {
@@ -1367,11 +1544,11 @@ mod tests {
             false,
             |side, grid| {
                 assert_eq!(grid.len(), usize::from(side * side));
-                Some(if side == 3 {
-                    recipe("minecraft:gold_block", 1)
-                } else {
-                    recipe("minecraft:gold_ingot", 9)
-                })
+                match (side, item_id(&grid[0]).as_deref()) {
+                    (3, Some("minecraft:gold_ingot")) => Some(recipe("minecraft:gold_block", 1)),
+                    (1, Some("minecraft:gold_block")) => Some(recipe("minecraft:gold_ingot", 9)),
+                    _ => None,
+                }
             },
             |_| None,
         )
@@ -1459,10 +1636,99 @@ mod tests {
         let policies = compacting_filters(&bag, true);
         assert_eq!(policies.len(), 1);
         assert_eq!(policies[0].1, filter);
-        let lookup = |side, _: &[Vec<u8>]| (side == 2).then(|| recipe("minecraft:clay", 1));
+        let lookup = |side, _: &[Vec<u8>]| {
+            (side == 2)
+                .then(|| recipe("minecraft:clay", 1))
+                .into_iter()
+                .collect()
+        };
         assert!(compact_for_slot(&bag, 0, &policies, &Native, lookup, |_| None).is_some());
         bag.items[0] = Some(stack("minecraft:stone", 4));
         assert!(compact_for_slot(&bag, 0, &policies, &Native, lookup, |_| None).is_none());
+    }
+
+    #[test]
+    fn advanced_prefers_three_by_three_even_when_only_four_items_exist() {
+        let input = stack("minecraft:gold_ingot", 4);
+        let items = vec![Some(input.clone()), None];
+        let lookup = |side, grid: &[Vec<u8>]| match (side, item_id(&grid[0]).as_deref()) {
+            (3, Some("minecraft:gold_ingot")) => vec![recipe("minecraft:gold_block", 1)],
+            (2, Some("minecraft:gold_ingot")) => vec![recipe("minecraft:raw_gold_block", 1)],
+            (1, Some("minecraft:gold_block")) => vec![recipe("minecraft:gold_ingot", 9)],
+            (1, Some("minecraft:raw_gold_block")) => vec![recipe("minecraft:gold_ingot", 4)],
+            _ => vec![],
+        };
+        let (count, result) = compacting_definition(&input, true, false, &lookup).unwrap();
+        assert_eq!(count, 9);
+        assert!(compact_plan(&items, 0, count, result, |_| None).is_none());
+        assert_eq!(
+            compacting_definition(&input, false, false, &lookup)
+                .unwrap()
+                .0,
+            4
+        );
+    }
+
+    #[test]
+    fn hollow_shape_requires_advanced_and_exact_inverse_even_with_opt_in() {
+        let input = stack("minecraft:coal", 8);
+        let lookup = |side, grid: &[Vec<u8>]| match (side, item_id(&grid[0]).as_deref()) {
+            (3, Some("minecraft:coal")) if grid[4].is_empty() => {
+                vec![recipe("minecraft:coal_block", 1)]
+            }
+            (1, Some("minecraft:coal_block")) => vec![recipe("minecraft:coal", 8)],
+            _ => vec![],
+        };
+        assert_eq!(
+            compacting_definition(&input, true, false, &lookup)
+                .unwrap()
+                .0,
+            8
+        );
+        assert!(compacting_definition(&input, false, true, &lookup).is_none());
+        let no_inverse = |side, grid: &[Vec<u8>]| {
+            if side == 1 {
+                vec![]
+            } else {
+                lookup(side, grid)
+            }
+        };
+        assert!(compacting_definition(&input, true, true, &no_inverse).is_none());
+    }
+
+    #[test]
+    fn recipe_conflicts_prefer_reversible_result_and_any_matching_inverse() {
+        let input = stack("minecraft:iron_ingot", 9);
+        let lookup = |side, grid: &[Vec<u8>]| match (side, item_id(&grid[0]).as_deref()) {
+            (3, Some("minecraft:iron_ingot")) => vec![
+                recipe("minecraft:brick", 1),
+                recipe("minecraft:iron_block", 1),
+            ],
+            (1, Some("minecraft:iron_block")) => vec![
+                recipe("minecraft:iron_ingot", 1),
+                recipe("minecraft:iron_ingot", 9),
+            ],
+            _ => vec![],
+        };
+        let (_, result) = compacting_definition(&input, true, true, &lookup).unwrap();
+        assert_eq!(
+            item_id(&result.result).as_deref(),
+            Some("minecraft:iron_block")
+        );
+    }
+
+    #[test]
+    fn insertion_queues_only_growing_slots_not_unrelated_storage() {
+        let mut bag = Bag::new(0);
+        bag.upgrades[0] = Some(stack("sophisticatedbackpacks:compacting_upgrade", 1));
+        bag.items[0] = Some(stack("minecraft:gold_ingot", 9));
+        bag.items[1] = Some(stack("minecraft:iron_ingot", 3));
+        bag.items[2] = Some(stack("minecraft:coal", 9));
+        let before = bag.items.clone();
+        bag.items[1] = Some(stack("minecraft:iron_ingot", 9));
+        bag.items[2] = Some(stack("minecraft:coal", 8));
+        schedule_insert_compaction(&mut bag, &before);
+        assert_eq!(bag.pending_compact, [(1, false)].into_iter().collect());
     }
 
     #[test]
