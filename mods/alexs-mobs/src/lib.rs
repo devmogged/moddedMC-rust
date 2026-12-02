@@ -51,6 +51,7 @@ mod straddler;
 mod straddlite;
 mod stradpole;
 mod tasmanian_devil;
+mod tiger;
 mod warped_mosco;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
@@ -220,6 +221,10 @@ fn hurt(
         snow_leopard::wake(mob);
         return;
     }
+    if kind == tiger::KIND {
+        tiger::hurt(world, mob);
+        return;
+    }
     if kind == pack3_emu::KIND {
         pack3_emu::hurt(world, mob);
         return;
@@ -347,6 +352,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if dropbear::owns(key) {
         return dropbear::goal(phase, key, world, mob);
+    }
+    if matches!(key, tiger::TARGET | tiger::MELEE | tiger::FOOD) {
+        return tiger::goal(phase, key, world, mob);
     }
     if straddler::owns(key) {
         return straddler::goal(phase, key, world, mob);
@@ -586,6 +594,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == dropbear::KIND {
         return dropbear::spawn_rule(world, check);
     }
+    if check.kind == tiger::KIND {
+        return tiger::spawn_rule(world, check);
+    }
     if check.kind == spectre::KIND {
         return true;
     }
@@ -665,6 +676,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
         Some(soul_vulture::KIND) => !soul_vulture::immune(damage),
         Some(desert::ROADRUNNER) => !desert::roadrunner_immune(damage),
         Some(snow_leopard::KIND) => !snow_leopard::immune(damage),
+        Some(tiger::KIND) => damage != "minecraft:fall",
         Some("alexsmobs:gorilla") => {
             pack3::gorilla_hurt(world, mob, amount);
             true
@@ -742,6 +754,7 @@ impl Mod for AlexsMobs {
         pack6a::require()?;
         spectre::require()?;
         snow_leopard::require()?;
+        tiger::require()?;
         shoebill::require()?;
         alligator_snapping_turtle::require()?;
         mantis_shrimp::require()?;
@@ -828,6 +841,7 @@ impl Mod for AlexsMobs {
         pack6a_combat::register(reg)?;
         spectre::register(reg)?;
         snow_leopard::register(reg)?;
+        tiger::register(reg)?;
         shoebill::register(reg)?;
         alligator_snapping_turtle::register(reg)?;
         mantis_shrimp::register(reg)?;
@@ -1062,6 +1076,9 @@ mod tests {
             dropbear::TARGET,
             enderiophage::TARGET,
             enderiophage::MOVE,
+            tiger::TARGET,
+            tiger::MELEE,
+            tiger::FOOD,
             mantis_shrimp::SIT,
             mantis_shrimp::FOLLOW,
             mantis_shrimp::MELEE,
