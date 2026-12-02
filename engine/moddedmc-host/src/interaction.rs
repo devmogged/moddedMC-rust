@@ -65,6 +65,7 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     on_player_destroyed: crate::content::on_player_destroyed,
     on_use_actor: crate::native_entity::on_use_actor,
     on_player_block_permission: crate::content::on_player_block_permission,
+    on_bonemeal: crate::content::on_bonemeal,
 };
 
 static BREWED_POTION_CALLBACKS: Mutex<Vec<abi::BrewedPotionFn>> = Mutex::new(Vec::new());
