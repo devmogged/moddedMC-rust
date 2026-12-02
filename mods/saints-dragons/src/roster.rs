@@ -982,6 +982,19 @@ pub fn finalize_spawn(world: World<'_>, mob: Entity<'_>) {
     }
 }
 
+pub(crate) const RAEVYX_MAX_AIR: i32 = 20 * 60 * 3;
+
+fn raevyx_refill_air(air: i32) -> i32 {
+    air.saturating_add(50).min(RAEVYX_MAX_AIR)
+}
+
+#[test]
+fn raevyx_refills_fifty_air_per_tick_to_three_minutes() {
+    assert_eq!(raevyx_refill_air(300), 350);
+    assert_eq!(raevyx_refill_air(3590), 3600);
+    assert_eq!(raevyx_refill_air(3600), 3600);
+}
+
 pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase != goal_phase::TICK {
         return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
@@ -1005,10 +1018,13 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if name == "volitans" && crate::combat::air::water(world, view.position) {
         mob.set_air_supply(300);
     } else if name == "raevyx"
-        && !crate::combat::air::water(world, view.position)
-        && let Some(air) = mob.air_supply().filter(|&air| air < 3600)
+        && let Some(air) = mob.air_supply().filter(|&air| air < RAEVYX_MAX_AIR)
+        && !mob.water_contact().map_or_else(
+            || crate::combat::air::water(world, view.position),
+            |(_, submerged, _)| submerged,
+        )
     {
-        mob.set_air_supply(air.saturating_add(50).min(3600));
+        mob.set_air_supply(raevyx_refill_air(air));
     }
     crate::family::spawn_pending(world, mob, name);
     if name == "mossback" {
