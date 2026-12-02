@@ -27,7 +27,7 @@ static CONTROLLERS: LazyLock<Mutex<HashMap<String, HashSet<Pos>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// Keys and defaults from the released Fabric ConfigImpl and DefaultEnergyUsage.
-const COSTS: [(&str, &str, i64); 39] = [
+const COSTS: [(&str, &str, i64); 41] = [
     ("cable", "energyUsage", 0),
     ("importer", "energyUsage", 2),
     ("exporter", "energyUsage", 2),
@@ -67,6 +67,8 @@ const COSTS: [(&str, &str, i64); 39] = [
     ("networkReceiver", "energyUsage", 8),
     ("networkTransmitter", "energyUsage", 32),
     ("storageMonitor", "energyUsage", 4),
+    ("diskInterface", "energyUsage", 6),
+    ("diskInterface", "energyUsagePerDisk", 4),
 ];
 
 struct Usage {
@@ -123,6 +125,12 @@ impl Usage {
         })
     }
 
+    fn disk_interface_cost(&self, disks: i64, upgrades: &[Stack]) -> i64 {
+        self.costs[39]
+            .saturating_add(self.costs[40].saturating_mul(disks))
+            .saturating_add(self.upgrade_cost(upgrades))
+    }
+
     /// None means disabled by redstone or invalid persisted settings.
     fn node(&self, api: Runtime, world: World<'_>, pos: Pos, role: Role) -> Option<i64> {
         let c = &self.costs;
@@ -156,6 +164,14 @@ impl Usage {
                 }
                 let disks = disk::load(world, pos)?.disks.iter().flatten().count() as i64;
                 c[8].saturating_add(c[9].saturating_mul(disks))
+            }
+            Role::DiskInterface => {
+                let interface = settings::load::<crate::disk_interface::Interface>(world, pos)?;
+                if !interface.policy.enabled(world.has_neighbor_signal(pos)) {
+                    return None;
+                }
+                let disks = interface.disks.iter().flatten().count() as i64;
+                self.disk_interface_cost(disks, &interface.policy.upgrades)
             }
             Role::Destructor => {
                 let config = destructor::load(world, pos)?;
@@ -560,6 +576,17 @@ mod tests {
         assert_eq!(usage.costs[25], 12);
         assert!(Usage::parse("[grid]\nenergyUsage = -1").is_err());
         assert!(Usage::parse("requireEnergy = 0").is_err());
+    }
+
+    #[test]
+    fn disk_interface_cost_is_independent_of_network_bridge() {
+        let upgrade = Stack::of("refinedstorage:speed_upgrade").unwrap();
+        assert_eq!(
+            Usage::default().disk_interface_cost(2, std::slice::from_ref(&upgrade)),
+            18
+        );
+        let usage = Usage::parse("[networkReceiver]\nenergyUsage = 100\n[networkTransmitter]\nenergyUsage = 200\n[diskInterface]\nenergyUsage = 9\nenergyUsagePerDisk = 7").unwrap();
+        assert_eq!(usage.disk_interface_cost(2, &[upgrade]), 27);
     }
 
     #[test]

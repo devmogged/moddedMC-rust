@@ -37,7 +37,7 @@ impl Resource {
             components: Compound::new(),
         }
     }
-    fn valid(&self) -> bool {
+    pub(crate) fn valid(&self) -> bool {
         let Some((namespace, path)) = self.id.split_once(':') else {
             return false;
         };

@@ -687,6 +687,38 @@ pub fn cartridge_item(disk: &Disk) -> Option<Vec<u8>> {
     fastnbt::to_bytes(&data).ok()
 }
 
+/// Rewrite only the saved storage contents of an already-owned cartridge.
+/// All unrelated item components (including custom_data siblings) survive.
+/// This is not a tier upgrade and cannot change the cartridge's item identity.
+pub fn replace_cartridge_contents(item: &Stack, contents: &Disk) -> Option<Stack> {
+    if load_cartridge(item)?.tier != contents.tier {
+        return None;
+    }
+    let mut data = item.key.clone();
+    data.insert("count".into(), Value::Int(1));
+    let Value::Compound(components) = data
+        .entry("components".into())
+        .or_insert_with(|| Value::Compound(Compound::new()))
+    else {
+        return None;
+    };
+    let Value::Compound(custom) = components
+        .entry("minecraft:custom_data".into())
+        .or_insert_with(|| Value::Compound(Compound::new()))
+    else {
+        return None;
+    };
+    custom.insert(
+        "refinedstorage_disk".into(),
+        Value::Compound(contents.encode()?),
+    );
+    let bytes = fastnbt::to_bytes(&data).ok()?;
+    if bytes.len() > moddedmc_api::abi::MAX_STACK_BYTES {
+        return None;
+    }
+    Stack::parse(&bytes)
+}
+
 /// A Storage Block has one permanently mounted capacity tier. Source RS 2
 /// stores its cells through an external storage repository keyed by UUID;
 /// until the host exposes that repository, persist one bounded cell inside
