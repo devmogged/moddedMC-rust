@@ -73,6 +73,14 @@ Configured runtime scenario v1 (damage multiplier 2, speed multiplier 0.5)
 passed the same checks at 9.85 damage / 4 speed. Both used shared server
 `3c624f9697de` and package SHA-256
 `D3032301AE88B4371029C1176B734766FECB9432B172C467307E02F481E397A0`.
+The Somber Key uses the released `GOLDEN_HALBERD` tier (the older public
+Java source names `GOLD` instead). Its explicit durability is 350, rarity
+Epic, enchantability 15, repair ingredient Gold Block, and its shapeless
+recipe consumes one key ring and one key blade. Both mainhand modifiers
+target attack damage: +6.5 and -2.5, with separate source modifier IDs.
+`config/legendary-monsters/somber_key.txt` accepts the same independent
+0–1000 damage and speed multipliers as the Knight's Sword. The Somber
+Trapdoor's lock interaction is a separate remaining mechanic.
 `chorus_blade.rs`: source Chorus Blade 10-candidate short-range teleport,
 60-tick cooldown, Enderman sound and VOID-tier sword. It uses generic
 `InteractionExtension::ImmediateItemUse`, `EntitiesExtension::Player` and
