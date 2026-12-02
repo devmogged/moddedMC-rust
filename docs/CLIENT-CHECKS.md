@@ -889,6 +889,11 @@ The bot now also verifies the bucket-empty, blaze-shoot and heat-transition
 blaze-ambient packets for solid and liquid refueling, creative cake feedback
 and persistent seething. Compare volume, pitch, particles and local crackle
 against 1.7.2 with the real client.
+Apply the same Engineer's Goggles to two burners and restart; verify both
+decorated blaze heads, remove one with an empty hand and confirm the other
+remains decorated after restart. The bot verified the independent saved
+flags, nonconsumption and no removal drop; actual visuals remain unverified.
+[Scenario](../tests/scenarios/ws4-createaddition-liquid-goggles.txt)
 
 Portable energy interface: place opposed interfaces on a powered servo body
 and a stationary energy network, one block apart. Compare extension, docking,
