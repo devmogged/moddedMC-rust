@@ -907,6 +907,10 @@ enum OpenRequest {
         raw: Vec<u8>,
         tier: u8,
     },
+    TankCursor {
+        context: Context,
+        cursor: Vec<u8>,
+    },
     From {
         context: Context,
         destination: Destination,
@@ -1671,10 +1675,11 @@ fn changed(mut event: ManagedChange<'_>) {
                 .iter()
                 .zip(&state.slots)
                 .all(|(a, b)| same_stack(a, b))
-            || slots
-                .iter()
-                .enumerate()
-                .any(|(i, s)| s.as_deref().is_some_and(|raw| !tank::accepts(i, raw)))
+            || slots.iter().enumerate().any(|(i, s)| {
+                !same_stack(s, &state.slots[i])
+                    && s.as_deref()
+                        .is_some_and(|raw| !state.accepts_change(i, raw, state.slots[i].as_deref()))
+            })
         {
             return;
         }
@@ -1856,7 +1861,7 @@ fn open(
     let (root_id, root_tier) = match request {
         OpenRequest::Root { bag, tier } => (bag, tier),
         OpenRequest::From { context, .. } => context.root(),
-        OpenRequest::Fresh { .. } => return false,
+        OpenRequest::Fresh { .. } | OpenRequest::TankCursor { .. } => return false,
     };
     if let OpenRequest::From { context, .. } = request
         && context.owner != owner
@@ -1878,7 +1883,9 @@ fn open(
     };
     let selected = (|| match request {
         OpenRequest::Root { bag, tier } => Ok((bag, tier, 0, None, false)),
-        OpenRequest::Fresh { .. } => Err("Backpack carrier is not initialized."),
+        OpenRequest::Fresh { .. } | OpenRequest::TankCursor { .. } => {
+            Err("Backpack carrier is not initialized.")
+        }
         OpenRequest::From {
             context,
             destination,
@@ -2660,6 +2667,9 @@ fn open(
         || pump_slot.is_some()
     {
         control(45, u64::from(UPGRADES), "minecraft:arrow");
+        if tank_slot.is_some() {
+            control(13, tank::EXCHANGE, "minecraft:glass_bottle");
+        }
     } else if page == processing::PAGE || page == UPGRADES {
         control(45, 0, "minecraft:arrow");
         if page == UPGRADES && link.is_none() {
@@ -3162,6 +3172,9 @@ fn open(
     if result && pump_slot.is_some() {
         host.cursor.accept(&player, kind, ctx.menu, 0b1111 << 28);
     }
+    if result && tank_slot.is_some() {
+        host.cursor.accept(&player, kind, ctx.menu, 1 << 13);
+    }
     if result
         && smelting_state
             .as_ref()
@@ -3216,6 +3229,23 @@ fn action(event: Action<'_>) {
         })
         .unwrap_or(false);
     if !valid {
+        return;
+    }
+    if tank::index(ctx.page).is_some() && event.tag == tank::EXCHANGE {
+        let Some(&kind) = KIND.get() else { return };
+        let Some(cursor) = host.cursor.get(&event.player, kind, ctx.menu) else {
+            return;
+        };
+        if !cursor.is_empty() {
+            queue(
+                event.world,
+                ctx.owner,
+                OpenRequest::TankCursor {
+                    context: ctx,
+                    cursor,
+                },
+            );
+        }
         return;
     }
     if let Some(slot) = pump::index(ctx.page) {
@@ -4141,7 +4171,7 @@ fn carried_upgrades(world: World<'_>, host: &Host, cooking: bool, now: u64) {
             xp::exchange(world, entity, id, tier, None, None);
             feeding::tick(world, entity, id, tier, now);
             pump::tick(world, entity, id, tier);
-            tick_closed_containers(world, host, entity, id, tier, cooking);
+            tick_closed_containers(world, host, entity, id, tier, now);
             let xp = if cooking {
                 tick_cooking(world, host, owner, id, tier)
             } else {
@@ -4194,7 +4224,7 @@ fn tick_closed_containers(
     entity: Entity<'_>,
     id: u64,
     tier: u8,
-    tanks: bool,
+    now: u64,
 ) -> Option<bool> {
     if !closed_root(host, entity, id)? {
         return None;
@@ -4211,7 +4241,7 @@ fn tick_closed_containers(
     // Transfers stay within the same archive record, so no player inventory
     // or external world participant needs a separate commit.
     let changed = battery::process_bag(bag)
-        | (tanks && tank::process_bag(bag))
+        | tank::process_bag(bag, now)
         | processing::automatic_compaction(world, bag);
     Some(changed && write(world, &store))
 }
@@ -4221,9 +4251,7 @@ fn tick(world: World<'_>, now: u64, _: &[content::ContentEvent]) {
     restock::tick(world);
     jukebox::tick(world, now);
     battery::tick(world);
-    if now.is_multiple_of(20) {
-        tank::tick(world);
-    }
+    tank::tick(world, now);
     let jobs = if let Ok(mut pending) = PENDING.lock() {
         let keys: Vec<_> = pending
             .keys()
@@ -4251,6 +4279,9 @@ fn tick(world: World<'_>, now: u64, _: &[content::ContentEvent]) {
                             return false;
                         };
                         OpenRequest::Root { bag, tier }
+                    }
+                    OpenRequest::TankCursor { context, cursor } => {
+                        return tank::exchange_cursor(world, e, context, &cursor);
                     }
                     request => request,
                 };
@@ -4558,6 +4589,7 @@ impl Mod for Backpacks {
             saved: saved_data::require()?,
             transfers: player_transactions::require_archive_transfers()?,
         });
+        tank::configure();
         Ok(())
     }
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {

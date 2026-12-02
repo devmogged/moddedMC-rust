@@ -680,11 +680,13 @@ pub(super) fn goal(
         }
         goal_phase::START => {
             let cruise = state.pending.take();
+            let takeoff = species == "volitans" && view.on_ground && cruise.is_some();
             state.active = Some(Flight {
                 home: view.position,
                 heading: f64::from(view.yaw).to_radians(),
                 start: now,
                 landing: cruise.is_none(),
+                takeoff,
                 released: false,
                 cruise,
             });
@@ -736,6 +738,36 @@ pub(super) fn goal(
             let Some(cruise) = flight.cruise else {
                 return false;
             };
+            if flight.takeoff {
+                let age = now.saturating_sub(flight.start);
+                if let Some(motion) = volitans_takeoff_motion(age, view.on_ground) {
+                    if age >= 15
+                        && !mob
+                            .body()
+                            .is_some_and(|body| clear(world, body, [0.0; 3], [0.0, 1.5, 0.0]))
+                    {
+                        flight.landing = true;
+                        return false;
+                    }
+                    mob.change(&EntityChange {
+                        mask: SET_MOTION,
+                        motion,
+                        ..Default::default()
+                    });
+                    if age >= 15 {
+                        mobs.set_no_gravity(mob, true);
+                        mob.reset_fall_distance();
+                    }
+                    return false;
+                }
+                if age >= 31 {
+                    flight.takeoff = false;
+                    if view.on_ground {
+                        flight.landing = true;
+                        return false;
+                    }
+                }
+            }
             let distance = length_squared(offset(cruise.target, view.position));
             let exhausted = crate::flight_route::exhausted(mob.id(), cruise.target);
             let invalid = now.is_multiple_of(20)
@@ -786,9 +818,29 @@ pub(super) fn goal(
     }
 }
 
+// Volitans begins lifting after 15 ticks, with a 31-tick takeoff animation.
+fn volitans_takeoff_motion(age: u64, grounded: bool) -> Option<[f64; 3]> {
+    if age < 15 {
+        Some([0.0; 3])
+    } else if age < 31 && grounded {
+        Some([0.0, 0.12, 0.0])
+    } else {
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn volitans_autonomous_takeoff_delay_and_handoff() {
+        assert_eq!(volitans_takeoff_motion(14, true), Some([0.0; 3]));
+        assert_eq!(volitans_takeoff_motion(15, true), Some([0.0, 0.12, 0.0]));
+        assert_eq!(volitans_takeoff_motion(16, false), None);
+        assert_eq!(volitans_takeoff_motion(30, true), Some([0.0, 0.12, 0.0]));
+        assert_eq!(volitans_takeoff_motion(31, true), None);
+    }
 
     #[test]
     fn cindervane_night_and_weather_follow_release() {
