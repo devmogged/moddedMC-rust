@@ -1,0 +1,56 @@
+# Fabric 2.5.4: two independent experience tanks and source heat transitions.
+mods target\mods\create.mmc target\mods\create-enchantment-industry.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 4
+cmd tp tester 1029.5 100 1026.5 90 0
+wait 4
+cmd fill 1021 99 1021 1034 99 1032 minecraft:stone
+cmd fill 1021 100 1021 1034 106 1032 minecraft:air
+cmd gamemode survival tester
+cmd setblock 1031 100 1026 create_enchantment_industry:blaze_enchanter[blaze=smouldering,facing=west]
+cmd item replace entity tester hotbar.0 with create:experience_block 2
+wait 0.5
+bot use 1031 100 1026
+await-cmd 5 block data: 27$ && data get block 1031 100 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 Test passed && execute if block 1031 100 1026 create_enchantment_industry:blaze_enchanter[blaze=fading,facing=west]
+await-cmd 5 Found 1 matching item && clear tester create:experience_block 0
+cmd item replace entity tester hotbar.0 with create_enchantment_industry:experience_cake_slice 2
+wait 0.5
+bot use 1031 100 1026
+await-cmd 5 block data: 250$ && data get block 1031 100 1026 Tanks[1].TankContent.Fluid.amount
+await-cmd 5 block data: 27$ && data get block 1031 100 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 Test passed && execute if block 1031 100 1026 create_enchantment_industry:blaze_enchanter[blaze=seething,facing=west]
+await-cmd 5 Found 1 matching item && clear tester create_enchantment_industry:experience_cake_slice 0
+bot quit
+stop
+start
+botstart tester
+wait 4
+cmd tp tester 1029.5 100 1026.5
+wait 3
+await-cmd 5 block data: 27$ && data get block 1031 100 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 block data: 250$ && data get block 1031 100 1026 Tanks[1].TankContent.Fluid.amount
+await-cmd 5 Test passed && execute if block 1031 100 1026 create_enchantment_industry:blaze_enchanter[blaze=seething,facing=west]
+cmd data merge block 1031 100 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:3999}}},{TankContent:{}}]}
+await-cmd 5 Test passed && execute if block 1031 100 1026 create_enchantment_industry:blaze_enchanter[blaze=fading,facing=west]
+cmd item replace entity tester hotbar.0 with create:experience_nugget 2
+wait 0.5
+bot use 1031 100 1026
+await-cmd 5 block data: 4000$ && data get block 1031 100 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 Found 1 matching item && clear tester create:experience_nugget 0
+bot use 1031 100 1026
+wait 0.5
+await-cmd 5 Found 1 matching item && clear tester create:experience_nugget 0
+cmd item replace entity tester hotbar.0 with create:creative_blaze_cake 3
+wait 0.5
+bot use 1031 100 1026
+await-cmd 5 Test passed && execute if block 1031 100 1026 create_enchantment_industry:blaze_enchanter[blaze=kindled,facing=west]
+bot use 1031 100 1026
+await-cmd 5 Test passed && execute if block 1031 100 1026 create_enchantment_industry:blaze_enchanter[blaze=seething,facing=west]
+await-cmd 5 block data: 4000$ && data get block 1031 100 1026 Tanks[1].TankContent.Fluid.amount
+bot use 1031 100 1026
+await-cmd 5 Test passed && execute if block 1031 100 1026 create_enchantment_industry:blaze_enchanter[blaze=smouldering,facing=west]
+bot quit
+stop
