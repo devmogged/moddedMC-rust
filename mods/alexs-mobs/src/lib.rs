@@ -61,6 +61,7 @@ mod straddlite;
 mod stradpole;
 mod tasmanian_devil;
 mod tiger;
+mod tusklin;
 mod void_worm;
 mod warped_mosco;
 use moddedmc_api::{
@@ -386,6 +387,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if tasmanian_devil::owns(key) {
         return tasmanian_devil::goal(phase, key, world, mob);
     }
+    if tusklin::owns(key) {
+        return tusklin::goal(phase, key, world, mob);
+    }
     if dropbear::owns(key) {
         return dropbear::goal(phase, key, world, mob);
     }
@@ -636,6 +640,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == bald_eagle::KIND {
         return bald_eagle::spawn_rule(world, check);
     }
+    if check.kind == tusklin::KIND {
+        return tusklin::spawn_rule(world, check);
+    }
     if check.kind == seagull::KIND {
         return seagull::spawn_rule(world, check);
     }
@@ -814,6 +821,7 @@ impl Mod for AlexsMobs {
         spectre::require()?;
         snow_leopard::require()?;
         tiger::require()?;
+        tusklin::require()?;
         froststalker::require()?;
         shoebill::require()?;
         alligator_snapping_turtle::require()?;
@@ -908,6 +916,7 @@ impl Mod for AlexsMobs {
         spectre::register(reg)?;
         snow_leopard::register(reg)?;
         tiger::register(reg)?;
+        tusklin::register(reg)?;
         froststalker::register(reg)?;
         shoebill::register(reg)?;
         alligator_snapping_turtle::register(reg)?;
@@ -1150,6 +1159,8 @@ mod tests {
             dropbear::TARGET,
             enderiophage::TARGET,
             enderiophage::MOVE,
+            tusklin::TARGET,
+            tusklin::MELEE,
             froststalker::TARGET,
             froststalker::MELEE,
             froststalker::FOLLOW,

@@ -849,6 +849,7 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
     if !decide {
         return;
     }
+    let grounded = abilities::grounded_for_action(world, mob, cindervane_combat_air(mob));
     let started = with_combat(mob, |c| {
         c.abilities.choose(
             now,
@@ -866,6 +867,7 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
                 nearby_enemies,
                 health_ratio,
             },
+            grounded,
         )
     });
     if started {
@@ -992,9 +994,7 @@ pub fn rider_action(
             with_combat(mob, |c| c.abilities.stop_fire(now));
         } else if phase == ACTION_PRESSED
             && !flexing(mob)
-            && !world
-                .fluid_id(crate::flight::cell(view.position))
-                .is_some_and(|f| f.ends_with("water"))
+            && abilities::fire_body_can_continue(world, mob)
             && with_combat(mob, |c| c.abilities.start_fire(now, player.id()))
         {
             crate::audio::fire_body_start(world, mob);
@@ -1056,7 +1056,9 @@ pub fn rider_action(
         "saintsdragons:ability_secondary" => Attack::MagmaVolley,
         _ => return,
     };
-    if attack == Attack::SlashGrab && !view.on_ground {
+    if attack == Attack::SlashGrab
+        && !abilities::grounded_for_action(world, mob, cindervane_combat_air(mob))
+    {
         return;
     }
     if with_combat(mob, |c| c.abilities.start_rider(now, player.id(), attack)) {
@@ -1066,6 +1068,10 @@ pub fn rider_action(
 
 pub fn flexing(mob: Entity<'_>) -> bool {
     with_combat(mob, |c| moddedmc_api::tick_count() < c.flex_until)
+}
+
+pub(crate) fn cindervane_combat_air(mob: Entity<'_>) -> bool {
+    with_combat(mob, |c| c.air.active())
 }
 
 pub fn holding(mob: Entity<'_>, rider: i32) -> bool {

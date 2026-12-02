@@ -295,23 +295,28 @@ pub fn fire_body_start(world: World<'_>, dragon: Entity<'_>) {
 }
 
 pub fn flex(world: World<'_>, dragon: Entity<'_>) {
+    let Some(pitch) = cindervane_flex_pitch(crate::eggs::is_juvenile(dragon), random_float())
+    else {
+        return;
+    };
     moving(
         world,
         dragon,
         event("entity.ender_dragon.growl", "saintsdragons:cindervane_flex"),
         1.4,
-        cindervane_flex_pitch(random_float()),
+        pitch,
     );
 }
 
-fn cindervane_flex_pitch(roll: f32) -> f32 {
-    0.95 + roll * 0.05
+fn cindervane_flex_pitch(juvenile: bool, roll: f32) -> Option<f32> {
+    (!juvenile).then_some(0.95 + roll * 0.05)
 }
 
 #[test]
 fn cindervane_flex_pitch_matches_vocal_entry() {
     for (roll, expected) in [(0.0, 0.95), (0.5, 0.975), (1.0, 1.0)] {
-        assert!((cindervane_flex_pitch(roll) - expected).abs() < 1e-6);
+        assert!((cindervane_flex_pitch(false, roll).unwrap() - expected).abs() < 1e-6);
+        assert_eq!(cindervane_flex_pitch(true, roll), None);
     }
 }
 

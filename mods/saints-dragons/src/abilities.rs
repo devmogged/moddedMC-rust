@@ -331,7 +331,13 @@ impl Abilities {
         self.fire_cooldown = self.fire_cooldown.max(tick_count() + 100);
     }
 
-    pub fn choose(&mut self, now: u64, target: i32, snapshot: CombatSnapshot) -> bool {
+    pub fn choose(
+        &mut self,
+        now: u64,
+        target: i32,
+        snapshot: CombatSnapshot,
+        grounded: bool,
+    ) -> bool {
         if !snapshot.facing || now < self.cadence {
             return false;
         }
@@ -344,7 +350,10 @@ impl Abilities {
         .into_iter()
         .filter_map(|kind| ATTACKS.iter().position(|&a| a == kind).map(|i| (i, kind)))
         .filter_map(|(i, kind)| {
-            if now < self.cooldown[i] || !configured_enabled(kind) {
+            if now < self.cooldown[i]
+                || !configured_enabled(kind)
+                || (kind == Attack::SlashGrab && !grounded)
+            {
                 return None;
             }
             let penalty = if self.last == Some(kind) {
@@ -586,14 +595,13 @@ impl Abilities {
                 self.running = None;
             }
         }
+        if self.fire_active_at(now) && !fire_body_can_continue(world, mob) {
+            self.stop_fire(now);
+            self.end_ai_fire();
+            return;
+        }
         if let Some(owner) = self.rider_fire {
-            let Some(view) = mob.view() else { return };
-            if rider != Some(owner)
-                || now >= self.fire_until
-                || world
-                    .fluid_id(crate::flight::cell(view.position))
-                    .is_some_and(|f| f.ends_with("water"))
-            {
+            if rider != Some(owner) || now >= self.fire_until {
                 self.stop_fire(now);
             } else {
                 fire_aura(world, mob);
@@ -724,14 +732,7 @@ impl Abilities {
 /// Fire Body cooking runs in the serial content tick, outside parallel mob AI islands.
 pub fn cook(world: World<'_>, mob: Entity<'_>, rider: i32) {
     let Some(view) = mob.view() else { return };
-    // shortcut: match the port's ridden ground mode (on ground and not ascending),
-    // until the controller tracks all of Java's flight transitions and support probe.
-    if !view.on_ground
-        || view.motion[1] > 0.0
-        || world
-            .fluid_id(crate::flight::cell(view.position))
-            .is_some_and(|fluid| fluid.ends_with("water") || fluid.ends_with("lava"))
-    {
+    if !grounded_for_action(world, mob, crate::combat::cindervane_combat_air(mob)) {
         return;
     }
     if terrain::cook(world, view.position)
@@ -741,6 +742,70 @@ pub fn cook(world: World<'_>, mob: Entity<'_>, rider: i32) {
             crate::advancements::award(player, "cook_with_fire_dragon", "cook_with_fire_dragon");
         });
     }
+}
+
+/// DragonMovementCapable.isGroundedForAction: ground locomotion and a shallow
+/// support probe permit grounded actions even just above a collision shape.
+pub(crate) fn grounded_for_action(world: World<'_>, mob: Entity<'_>, combat_air: bool) -> bool {
+    let Some(view) = mob.view() else { return false };
+    if combat_air
+        || crate::flight::active(mob.id())
+        || crate::rider_flight::airborne(mob.id(), tick_count())
+        || !fire_body_can_continue(world, mob)
+        || mob.water_contact().is_some_and(|(_, _, lava)| lava)
+        || world
+            .fluid_id(crate::flight::cell(view.position))
+            .is_some_and(|f| f.ends_with("lava"))
+    {
+        return false;
+    }
+    if view.on_ground {
+        return true;
+    }
+    let Some(body) = mob.body() else { return false };
+    let (min, max) = support_probe(body.min, body.max);
+    let from = crate::flight::cell(min);
+    let to = crate::flight::cell(max);
+    (from.x..=to.x).any(|x| {
+        (from.y..=to.y).any(|y| {
+            (from.z..=to.z).any(|z| {
+                world
+                    .collision_shape(moddedmc_api::Pos { x, y, z })
+                    .is_some_and(|shapes| {
+                        let block = [f64::from(x), f64::from(y), f64::from(z)];
+                        shapes.into_iter().any(|shape| {
+                            let lo = add(block, shape.min);
+                            let hi = add(block, shape.max);
+                            (0..3).all(|axis| lo[axis] < max[axis] && hi[axis] > min[axis])
+                        })
+                    })
+            })
+        })
+    })
+}
+
+fn support_probe(min: [f64; 3], max: [f64; 3]) -> ([f64; 3], [f64; 3]) {
+    let inset = ((max[0] - min[0]) * 0.08).clamp(0.05, 0.5);
+    (
+        add(min, [inset, -0.35, inset]),
+        [max[0] - inset, min[1] + 0.05, max[2] - inset],
+    )
+}
+
+pub(crate) fn fire_body_can_continue(world: World<'_>, mob: Entity<'_>) -> bool {
+    let Some(view) = mob.view() else { return false };
+    fire_body_environment_allows(
+        mob.flags() & ENTITY_ALIVE != 0,
+        mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0
+            || mob.water_contact().is_some_and(|(water, _, _)| water),
+        world
+            .fluid_id(crate::flight::cell(view.position))
+            .as_deref(),
+    )
+}
+
+fn fire_body_environment_allows(alive: bool, touching_water: bool, fluid: Option<&str>) -> bool {
+    alive && !touching_water && !fluid.is_some_and(|f| f.ends_with("water"))
 }
 
 fn rider_timers(kind: Attack) -> (u64, u64) {
@@ -863,13 +928,29 @@ fn rider_bite(
     }
 }
 
+fn slash_point(
+    position: [f64; 3],
+    yaw: f32,
+    pitch: f32,
+    side: f64,
+    forward: f64,
+    up: f64,
+) -> [f64; 3] {
+    let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
+    let (sp, cp) = f64::from(pitch).to_radians().sin_cos();
+    add(
+        position,
+        [
+            -sin * cp * forward - cos * side,
+            up - sp * forward,
+            cos * cp * forward - sin * side,
+        ],
+    )
+}
+
 fn rider_grab_candidate(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
     let (entities, mobs, view) = (ENTITIES.get()?, MOBS.get()?, mob.view()?);
-    let (sin, cos) = f64::from(view.yaw).to_radians().sin_cos();
-    let center = add(
-        view.position,
-        [-sin * 5.25 - cos * 1.6, 1.15, cos * 5.25 - sin * 1.6],
-    );
+    let center = slash_point(view.position, view.yaw, view.pitch, 1.6, 5.25, 1.15);
     let width =
         crate::dragon_config::extra("cindervane", "slash_grab_max_target_width", 4.3).max(0.1);
     let height =
@@ -887,12 +968,10 @@ fn rider_grab_candidate(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
                 .with_entity(world, id, |target| {
                     let body = target.body()?;
                     let at = target.view()?;
-                    (enemy(world, mob, target)
-                        && target.vehicle().is_none()
+                    (slash_eligible(world, mob, target)
                         && mobs.passengers(target).is_empty()
-                        && !mobs
-                            .kind(target)
-                            .is_some_and(|k| k.starts_with("saintsdragons:"))
+                        && !crate::spawns::DRAGONS
+                            .contains(&mobs.kind(target).unwrap_or_else(|| target.type_id()))
                         && body.max[0] - body.min[0] <= width
                         && body.max[2] - body.min[2] <= width
                         && body.max[1] - body.min[1] <= height)
@@ -908,10 +987,9 @@ fn hold_rider_grab(world: World<'_>, mob: Entity<'_>, id: i32) {
     let (Some(entities), Some(view)) = (ENTITIES.get(), mob.view()) else {
         return;
     };
-    let (sin, cos) = f64::from(view.yaw).to_radians().sin_cos();
     // Java holdGrabbedTarget uses the controlling owner's animated locator, with this
     // neutral anchor when a fresh sample is unavailable.
-    let fallback = add(view.position, [-cos * 1.2 - sin, 1.0, -sin * 1.2 + cos]);
+    let fallback = slash_point(view.position, view.yaw, view.pitch, 1.2, 1.0, 1.0);
     let hold = grab_bone(mob).unwrap_or(fallback);
     entities.with_entity(world, id, |target| {
         if let Some(at) = target.view() {
@@ -948,11 +1026,11 @@ fn tick_slash(world: World<'_>, mob: Entity<'_>, action: &mut Running, age: u64)
     let (mount, hit, dismount) = slash_ticks();
     if action
         .strike_target
-        .is_none_or(|id| !strike_alive(world, mob, id))
+        .is_none_or(|id| !strike_alive(world, id))
     {
         action.strike_target = strike_candidate(world, mob);
     }
-    if action.held && !strike_alive(world, mob, action.target) {
+    if action.held && !strike_alive(world, action.target) {
         action.held = false;
     }
     if (mount..dismount).contains(&age) {
@@ -981,12 +1059,8 @@ fn tick_slash(world: World<'_>, mob: Entity<'_>, action: &mut Running, age: u64)
         action.slash_hits |= 1;
     }
     if age >= dismount && action.slash_hits & 2 == 0 {
-        rider_slash(
-            world,
-            mob,
-            primary,
-            configured_damage("slash_grab_hit2", 7.0),
-        );
+        let damage = configured_damage("slash_grab_hit2", 7.0);
+        slash_primary(world, mob, primary, damage);
         if action.held
             && let Some(entities) = ENTITIES.get()
         {
@@ -999,24 +1073,27 @@ fn tick_slash(world: World<'_>, mob: Entity<'_>, action: &mut Running, age: u64)
             });
         }
         action.held = false;
+        action.strike_target = None;
+        slash(world, mob, primary, damage);
         action.slash_hits |= 2;
     }
 }
 
 fn rider_slash(world: World<'_>, mob: Entity<'_>, primary: i32, damage: f32) {
-    if let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get()) {
+    slash_primary(world, mob, primary, damage);
+    slash(world, mob, primary, damage);
+}
+
+fn slash_primary(world: World<'_>, mob: Entity<'_>, primary: i32, damage: f32) {
+    if let Some(entities) = ENTITIES.get() {
         entities.with_entity(world, primary, |target| {
-            if enemy(world, mob, target) {
-                ai.attack(
-                    world,
-                    mob,
-                    primary,
-                    damage * crate::hunger::melee_multiplier(mob),
-                );
-            }
+            target.hurt_by(
+                mob.id(),
+                "minecraft:mob_attack",
+                damage * crate::hunger::melee_multiplier(mob),
+            );
         });
     }
-    slash(world, mob, primary, damage);
 }
 
 fn volley(mob: Entity<'_>) -> Vec<Shot> {
@@ -1076,7 +1153,7 @@ fn fire_aura(world: World<'_>, mob: Entity<'_>) {
     else {
         return;
     };
-    terrain::aura(world, view.position);
+    let center = add(view.position, [0.0, (body.max[1] - body.min[1]) * 0.5, 0.0]);
     let (min, max) = fire_aura_bounds(body.min, body.max, true);
     for id in entities.entities_in(world, min, max, mob.id()) {
         entities.with_entity(world, id, |target| {
@@ -1109,7 +1186,6 @@ fn fire_aura(world: World<'_>, mob: Entity<'_>) {
         });
     }
     let (min, max) = fire_aura_bounds(body.min, body.max, false);
-    let center = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
     for id in entities.entities_in(world, min, max, mob.id()) {
         entities.with_entity(world, id, |target| {
             if !enemy(world, mob, target)
@@ -1124,22 +1200,18 @@ fn fire_aura(world: World<'_>, mob: Entity<'_>) {
                 configured_damage("fire_body", 3.0),
             );
             mobs.set_on_fire(target, 80);
-            if let Some(at) = target.view() {
-                let delta = offset(at.position, center);
-                let length = length_squared(delta).sqrt();
-                if length > 0.01 {
-                    target.change(&EntityChange {
-                        mask: SET_MOTION,
-                        motion: add(
-                            at.motion,
-                            [delta[0] / length * 0.15, 0.05, delta[2] / length * 0.15],
-                        ),
-                        ..EntityChange::default()
-                    });
-                }
+            if let Some(at) = target.view()
+                && let Some(push) = fire_aura_push(offset(at.position, center))
+            {
+                target.change(&EntityChange {
+                    mask: SET_MOTION,
+                    motion: add(at.motion, push),
+                    ..EntityChange::default()
+                });
             }
         });
     }
+    terrain::aura(world, center);
     if tick_count().is_multiple_of(5)
         && let Some(effects) = EFFECTS.get()
     {
@@ -1152,6 +1224,14 @@ fn fire_aura(world: World<'_>, mob: Entity<'_>) {
             12,
         );
     }
+}
+
+fn fire_aura_push(delta: [f64; 3]) -> Option<[f64; 3]> {
+    let squared = length_squared(delta);
+    (squared > 1e-4).then(|| {
+        let length = squared.sqrt();
+        [delta[0] / length * 0.15, 0.05, delta[2] / length * 0.15]
+    })
 }
 
 fn fire_aura_bounds(min: [f64; 3], max: [f64; 3], allies: bool) -> ([f64; 3], [f64; 3]) {
@@ -1327,21 +1407,18 @@ fn ai_bite(
     });
 }
 
-fn strike_alive(world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
+fn strike_alive(world: World<'_>, id: i32) -> bool {
     ENTITIES.get().is_some_and(|entities| {
         entities.with_entity(world, id, |target| {
-            enemy(world, mob, target) && target.vehicle().is_none()
+            target.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
+                && target.flags() & ENTITY_ALIVE != 0
         }) == Some(true)
     })
 }
 
 fn strike_candidate(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
     let (entities, view) = (ENTITIES.get()?, mob.view()?);
-    let (sin, cos) = f64::from(view.yaw).to_radians().sin_cos();
-    let center = add(
-        view.position,
-        [-sin * 5.25 - cos * 1.6, 1.15, cos * 5.25 - sin * 1.6],
-    );
+    let center = slash_point(view.position, view.yaw, view.pitch, 1.6, 5.25, 1.15);
     entities
         .entities_in(
             world,
@@ -1354,7 +1431,7 @@ fn strike_candidate(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
             entities
                 .with_entity(world, id, |target| {
                     let at = target.view()?;
-                    (enemy(world, mob, target) && target.vehicle().is_none())
+                    slash_eligible(world, mob, target)
                         .then_some((id, length_squared(offset(at.position, center))))
                 })
                 .flatten()
@@ -1364,14 +1441,10 @@ fn strike_candidate(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
 }
 
 fn slash(world: World<'_>, mob: Entity<'_>, primary: i32, damage: f32) {
-    let (Some(ai), Some(entities), Some(view)) = (MOB_AI.get(), ENTITIES.get(), mob.view()) else {
+    let (Some(entities), Some(view)) = (ENTITIES.get(), mob.view()) else {
         return;
     };
-    let (sin, cos) = f64::from(view.yaw).to_radians().sin_cos();
-    let center = add(
-        view.position,
-        [-sin * 5.25 - cos * 1.6, 1.15, cos * 5.25 - sin * 1.6],
-    );
+    let center = slash_point(view.position, view.yaw, view.pitch, 1.6, 5.25, 1.15);
     for id in entities.entities_in(
         world,
         add(center, [-3.0; 3]),
@@ -1382,26 +1455,27 @@ fn slash(world: World<'_>, mob: Entity<'_>, primary: i32, damage: f32) {
             continue;
         }
         entities.with_entity(world, id, |target| {
-            if !enemy(world, mob, target) || target.vehicle().is_some() {
+            if !slash_eligible(world, mob, target) {
                 return;
             }
-            ai.attack(
-                world,
-                mob,
-                id,
+            target.hurt_by(
+                mob.id(),
+                "minecraft:mob_attack",
                 damage * crate::hunger::melee_multiplier(mob),
             );
         });
     }
 }
 
+fn slash_eligible(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
+    enemy(world, mob, target)
+        && !impact_ally(world, mob, target)
+        && target.is_attackable() == Some(true)
+        && target.vehicle().is_none()
+}
+
 pub fn effects(world: World<'_>, mob: Entity<'_>, shots: &mut Vec<Shot>, fire: bool) {
-    if fire
-        && let Some(view) = mob.view()
-        && !world
-            .fluid_id(crate::flight::cell(view.position))
-            .is_some_and(|fluid| fluid.ends_with("water"))
-    {
+    if fire && fire_body_can_continue(world, mob) {
         fire_aura(world, mob);
     }
     for shot in shots.drain(..) {
@@ -1412,6 +1486,48 @@ pub fn effects(world: World<'_>, mob: Entity<'_>, shots: &mut Vec<Shot>, fire: b
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fire_body_ends_on_death_or_water_contact_but_not_lava() {
+        assert!(fire_body_environment_allows(
+            true,
+            false,
+            Some("minecraft:lava")
+        ));
+        assert!(!fire_body_environment_allows(true, true, None));
+        assert!(!fire_body_environment_allows(
+            true,
+            false,
+            Some("minecraft:water")
+        ));
+        assert!(!fire_body_environment_allows(false, false, None));
+    }
+
+    #[test]
+    fn fire_body_push_normalizes_three_axes_and_ignores_coincident_targets() {
+        assert!(fire_aura_push([0.001, 0.0, 0.0]).is_none());
+        let push = fire_aura_push([3.0, 4.0, 0.0]).unwrap();
+        for (actual, expected) in push.into_iter().zip([0.09, 0.05, 0.0]) {
+            assert!((actual - expected).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn slash_search_and_fallback_follow_the_full_look_vector() {
+        let origin = [10.0, 20.0, 30.0];
+        let point = slash_point(origin, 90.0, 30.0, 1.6, 5.25, 1.15);
+        let expected = [10.0 - 5.25 * 3.0_f64.sqrt() / 2.0, 18.525, 28.4];
+        for (actual, expected) in point.into_iter().zip(expected) {
+            assert!((actual - expected).abs() < 1e-9);
+        }
+        let fallback = slash_point(origin, 0.0, -30.0, 1.2, 1.0, 1.0);
+        for (actual, expected) in fallback
+            .into_iter()
+            .zip([8.8, 21.5, 30.0 + 3.0_f64.sqrt() / 2.0])
+        {
+            assert!((actual - expected).abs() < 1e-9);
+        }
+    }
 
     #[test]
     fn fire_body_protects_the_controlling_rider_while_active() {
@@ -1589,14 +1705,29 @@ mod tests {
             (12.0, Attack::MagmaVolley),
         ] {
             let mut state = Abilities::default();
-            assert!(state.choose(0, 1, snapshot(gap)));
+            assert!(state.choose(0, 1, snapshot(gap), true));
             assert_eq!(state.last, Some(expected));
-            assert!(!state.choose(0, 1, snapshot(gap)));
+            assert!(!state.choose(0, 1, snapshot(gap), true));
         }
         let mut state = Abilities::default();
-        assert!(state.choose(0, 1, snapshot(1.0)));
-        assert!(state.choose(28, 1, snapshot(1.0)));
+        assert!(state.choose(0, 1, snapshot(1.0), true));
+        assert!(state.choose(28, 1, snapshot(1.0), true));
         assert_eq!(state.last, Some(Attack::Bite));
+        let mut airborne = Abilities::default();
+        airborne.choose(0, 1, snapshot(5.0), false);
+        assert_ne!(airborne.last, Some(Attack::SlashGrab));
+    }
+
+    #[test]
+    fn grounded_action_support_probe_is_inset_and_shallow() {
+        let (min, max) = support_probe([0.0, 10.0, 0.0], [2.5, 12.75, 2.5]);
+        for (actual, expected) in min
+            .into_iter()
+            .chain(max)
+            .zip([0.2, 9.65, 0.2, 2.3, 10.05, 2.3])
+        {
+            assert!((actual - expected).abs() < 1e-9);
+        }
     }
 
     #[test]

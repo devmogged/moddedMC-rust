@@ -430,6 +430,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     );
     draw(world, mob, "cindervane", view, &descriptions, |pose| {
         hurt_clip(mob.id(), now)
+            .or_else(|| crate::baby::cindervane_eating_clip(mob.id()))
             .or_else(|| crate::roost::sleep_clip(mob.id()))
             .or_else(|| crate::combat::sit_clip(mob))
             .unwrap_or_else(|| {
@@ -440,13 +441,32 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
                 } else {
                     let clip = pose.clip(view, now, landing, attack);
                     if attack.is_none() {
-                        crate::rider_flight::visual_clip(mob.id(), tick_count()).unwrap_or(clip)
+                        let aerial = crate::flight::released_active(mob.id())
+                            || crate::rider_flight::airborne(mob.id(), tick_count());
+                        let wet = mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0;
+                        cindervane_water_clip(
+                            wet,
+                            aerial,
+                            crate::rider_flight::visual_clip(mob.id(), tick_count())
+                                .unwrap_or(clip),
+                        )
                     } else {
                         clip
                     }
                 }
             })
     });
+}
+
+fn cindervane_water_clip(wet: bool, aerial: bool, clip: &'static str) -> &'static str {
+    if wet && !aerial { "swim" } else { clip }
+}
+
+#[test]
+fn cindervane_swims_only_outside_aerial_state() {
+    assert_eq!(cindervane_water_clip(true, false, "falling"), "swim");
+    assert_eq!(cindervane_water_clip(true, true, "takeoff"), "takeoff");
+    assert_eq!(cindervane_water_clip(false, false, "idle"), "idle");
 }
 
 /// Raevyx suppresses powered flight within 45 degrees of any inverted roll.
