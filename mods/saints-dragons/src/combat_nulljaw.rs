@@ -1167,12 +1167,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                             b.projectile_track = ProjectileTrack::default();
                             b.eat_until = now + 22;
                         });
-                        sound(
-                            world,
-                            mob,
-                            "saintsdragons:nulljaw_eat",
-                            "entity.generic.eat",
-                        );
+                        crate::audio::nulljaw_eat(world, mob);
                     } else {
                         let velocity = brain(mob.id(), |b| {
                             b.projectile_track.sample(id, center, v.motion)
