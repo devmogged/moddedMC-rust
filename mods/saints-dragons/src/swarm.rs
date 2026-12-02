@@ -827,6 +827,12 @@ fn melee_can_continue(member: Member, in_reach: bool) -> bool {
     member == Member::Winged || in_reach
 }
 
+fn continue_melee(member: Member, in_reach: bool, id: i32, target: i32, now: u64) -> bool {
+    // Bite and claw call canUse again, renewing their reservation while
+    // in reach. An already-running pull only checks that its target lives.
+    melee_can_continue(member, in_reach) && (member == Member::Winged || claim(id, target, now))
+}
+
 // WhettledHornChargeGoal only counts down while the attack window is open.
 fn charge_ready(f: &mut Fight, member: Member, attack_window: bool) -> bool {
     if member != Member::Whettled || !attack_window {
@@ -1009,21 +1015,28 @@ fn tick_fight(
     }
     let attack_window = now >= f.orbit_until && !committed_swoop(f.action);
     let can_charge = charge_ready(f, member, attack_window);
-    if f.action.is_none() && now >= f.orbit_until && claim(mob.id(), id, now) {
+    if f.action.is_none() && now >= f.orbit_until {
         let pulls = if member == Member::Winged {
             PullHits::load(mob)
         } else {
             PullHits::default()
         };
-        if can_charge && (12.25..=225.0).contains(&distance_sq) {
+        let charge = can_charge && (12.25..=225.0).contains(&distance_sq);
+        let dive = pulls.ready() && distance_sq <= 256.0;
+        let melee = in_reach && now >= f.next_melee && !pulls.ready();
+        if !(charge || dive || melee) {
+            release(mob.id());
+        } else if !claim(mob.id(), id, now) {
+            // Another member owns the attack window.
+        } else if charge {
             f.action = Some(Action::Charge(now, None));
-        } else if pulls.ready() && distance_sq <= 256.0 {
+        } else if dive {
             if PullHits::default().save(mob) {
                 f.action = Some(Action::Dive(now, None, 1.0, 1.0));
             } else {
                 release(mob.id());
             }
-        } else if in_reach && now >= f.next_melee && !pulls.ready() {
+        } else if melee {
             f.action = Some(Action::Melee(now));
             f.next_melee = now + member.melee().2 + 1;
             let (clip, sound) = match member {
@@ -1039,15 +1052,13 @@ fn tick_fight(
                 Member::Whettled => ("clawattack", Some("saintsdragons:whettled_strike")),
             };
             start_clip(world, mob, f, clip, now + member.melee().2, sound);
-        } else {
-            release(mob.id());
         }
     }
     match f.action {
         Some(Action::Melee(start)) => {
             // The claw and bite goals recheck reach before their attack tick.
             // The pull goal alone may finish its animation out of range.
-            if !melee_can_continue(member, in_reach) {
+            if !continue_melee(member, in_reach, mob.id(), id, now) {
                 stop_action(f, now);
                 release(mob.id());
                 return;
@@ -1083,7 +1094,8 @@ fn tick_fight(
             }
             if now >= start + interval {
                 f.action = None;
-                release(mob.id());
+                // Completing an attack animation does not stop the Java
+                // goal. Keep the claim until the next eligibility check.
             }
         }
         Some(Action::Charge(start, committed)) => {
@@ -1793,6 +1805,34 @@ mod tests {
         release(-103);
         assert!(claim(-101, -102, 81));
         release(-101);
+    }
+
+    #[test]
+    fn only_bite_and_claw_renew_the_active_attack_reservation() {
+        let attacker = -401;
+        let target = -402;
+        let other = -403;
+        assert!(claim(attacker, target, 0));
+        assert!(continue_melee(Member::Latcher, true, attacker, target, 12));
+        assert!(!claim(other, target, 80));
+        assert!(!continue_melee(
+            Member::Latcher,
+            false,
+            attacker,
+            target,
+            81
+        ));
+        assert!(continue_melee(Member::Winged, false, attacker, target, 90));
+        assert!(claim(other, target, 92));
+        assert!(!continue_melee(
+            Member::Whettled,
+            true,
+            attacker,
+            target,
+            93
+        ));
+        release(other);
+        release(attacker);
     }
 
     #[test]
