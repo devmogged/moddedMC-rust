@@ -454,6 +454,8 @@ pub fn tick_species(
     };
     let (pitch, bank, roll) = if species == "volitans" {
         crate::combat_volitans::visual_angles(world, mob, view)
+    } else if species == "varasuchus" {
+        crate::combat_varasuchus::visual_angles(world, mob, view)
     } else {
         (0.0, 0.0, crate::rider_flight::roll(mob.id(), tick_count()))
     };
