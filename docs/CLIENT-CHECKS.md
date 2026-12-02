@@ -33,7 +33,7 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 ## Quark vertical planks (issue #270; pending manual execution)
 
-- Craft three vertical planks from a column of three ordinary planks and revert one vertical plank to its ordinary counterpart. Repeat for all eleven vanilla wood types from Quark 4.1-489. Compare inventory and placed textures against the release, mine with an axe, and verify full-block collision and persistence after reconnect/restart. Check crimson and warped fire behavior separately; exact fire and fuel parity remains pending (#279). The ancient, azalea and blossom variants depend on unported woodsets.
+- Craft three vertical planks from a column of three ordinary planks and revert one vertical plank to its ordinary counterpart. Repeat for all eleven vanilla wood types from Quark 4.1-489. Compare inventory and placed textures against the release, mine with an axe, and verify full-block collision and persistence after reconnect/restart. Check crimson and warped fire behavior separately; automated checks confirm nine 300-tick fuels, both Nether fuel exclusions, lava ignition controls and persistence. The ancient, azalea and blossom variants depend on unported woodsets.
 
 ## Quark utility recipes (issue #270; pending manual execution)
 
