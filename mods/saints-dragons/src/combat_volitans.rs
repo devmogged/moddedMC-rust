@@ -3829,7 +3829,7 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
         rt.shots = shots;
         rt.breath_hits = hits;
     });
-    clip
+    clip.or_else(|| crate::flight::autonomous_takeoff(mob.id()).then_some("takeoff"))
 }
 #[cfg(test)]
 mod tests {
