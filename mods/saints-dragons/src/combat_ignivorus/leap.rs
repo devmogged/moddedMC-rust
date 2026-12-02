@@ -82,9 +82,20 @@ pub(super) fn cancel(mob: Entity<'_>, s: &mut super::State) {
     s.leap = State::default();
 }
 
-pub(super) fn start(s: &mut super::State, yaw: f32) {
+pub(super) fn horizontal_direction(direction: [f64; 3]) -> Option<[f64; 3]> {
+    let horizontal = [direction[0], 0.0, direction[2]];
+    (length(horizontal) >= 0.001).then(|| unit(horizontal))
+}
+
+pub(super) fn initial_direction(aim: Option<[f64; 3]>, yaw: f32) -> [f64; 3] {
+    aim.and_then(horizontal_direction)
+        .unwrap_or_else(|| forward(yaw))
+}
+
+pub(super) fn start(s: &mut super::State, direction: [f64; 3]) {
     s.leap = State {
-        direction: forward(yaw),
+        direction,
+        velocity: arc_step(direction, 1),
         ..Default::default()
     };
 }
@@ -125,11 +136,8 @@ pub(super) fn tick(
             {
                 s.leap.impact = true;
             }
-            if let Some(aim) = rider_aim(world, s) {
-                let horizontal = [aim[0], 0.0, aim[2]];
-                if length(horizontal) >= 0.001 {
-                    s.leap.direction = unit(horizontal);
-                }
+            if s.rider.is_some() {
+                s.leap.direction = forward(view.yaw);
             }
             s.leap.velocity = arc_step(s.leap.direction, s.age - WINDUP);
             mob.move_by(s.leap.velocity);
@@ -149,6 +157,18 @@ pub(super) fn tick(
             true
         }
     }
+}
+
+#[test]
+fn initial_leap_direction_uses_rider_look_and_vertical_fallback() {
+    let direction = initial_direction(Some([3.0, 4.0, 4.0]), 0.0);
+    assert!((direction[0] - 0.6).abs() < 1e-9);
+    assert!(direction[1].abs() < 1e-9);
+    assert!((direction[2] - 0.8).abs() < 1e-9);
+    let fallback = initial_direction(Some([0.0, 1.0, 0.0]), 90.0);
+    assert!((fallback[0] + 1.0).abs() < 1e-9);
+    assert!(fallback[2].abs() < 1e-9);
+    assert!(horizontal_direction([0.0001, 8.0, 0.0]).is_none());
 }
 
 fn slam_bounds(at: [f64; 3], height: f64) -> ([f64; 3], [f64; 3]) {
