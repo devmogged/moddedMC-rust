@@ -1153,6 +1153,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         Some(super::rocky_roller::KIND) => super::rocky_roller::tick(world, mob),
         Some(super::potoo::KIND) => super::potoo::tick(world, mob),
         Some(super::rhinoceros::KIND) => super::rhinoceros::tick(world, mob),
+        Some(super::farseer::KIND) => super::farseer::tick(world, mob),
         Some(super::underminer::KIND) => super::underminer::tick(world, mob),
         Some(super::cachalot_whale::KIND) => super::cachalot_whale::tick(world, mob),
         Some(super::tasmanian_devil::KIND) => super::tasmanian_devil::tick(world, mob),
@@ -1232,6 +1233,7 @@ pub(super) fn lifecycle_travel(
         super::sugar_glider::KIND => super::sugar_glider::travel(world, mob, _input),
         super::rain_frog::KIND => super::rain_frog::travel(mob),
         super::mudskipper::KIND => super::mudskipper::travel(mob),
+        super::farseer::KIND => super::farseer::travel(mob),
         super::tasmanian_devil::KIND => super::tasmanian_devil::travel(mob),
         super::maned_wolf::KIND => super::maned_wolf::travel(mob),
         ANACONDA
