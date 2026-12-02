@@ -727,7 +727,7 @@ pub fn recover_transfers(path: &Path, external: &mut impl Storage) -> Result<(),
     let Loaded::Ready(save) = get_or_load(&mut all, path) else {
         return Err(ReplayError::Unavailable);
     };
-    let mut targets = std::collections::HashSet::new();
+    let mut targets: Vec<Target> = Vec::new();
     let mut ids = Vec::new();
     for (key, bytes) in &save.values {
         let Some(id) = key.strip_prefix(TRANSFER_PREFIX) else {
@@ -736,9 +736,10 @@ pub fn recover_transfers(path: &Path, external: &mut impl Storage) -> Result<(),
         let id = Uuid::parse_str(id).map_err(|_| ReplayError::Stale)?;
         let transfer = Transfer::decode(id, bytes).ok_or(ReplayError::Stale)?;
         for edit in transfer.edits {
-            if !targets.insert(edit.target) {
+            if targets.iter().any(|target| target.overlaps(&edit.target)) {
                 return Err(ReplayError::Stale);
             }
+            targets.push(edit.target);
         }
         ids.push(id);
     }
@@ -1476,6 +1477,48 @@ mod tests {
                 std::fs::remove_dir_all(root)?;
             }
         }
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn startup_rejects_overlapping_cell_decisions_before_any_write() -> std::io::Result<()> {
+        let root =
+            std::env::temp_dir().join(format!("mmc-transfer-overlap-{}", uuid::Uuid::new_v4()));
+        let path = root.join("data.nbt");
+        let block = Target::Block {
+            dimension: "world".into(),
+            pos: [1, 64, 2],
+        };
+        let cell = Target::Cell {
+            dimension: "world".into(),
+            pos: [1, 64, 2],
+        };
+        let mut decisions = HashMap::new();
+        for target in [block.clone(), cell.clone()] {
+            let transfer = Transfer {
+                id: uuid::Uuid::new_v4(),
+                edits: vec![TransferEdit {
+                    target,
+                    before: Some(vec![1]),
+                    after: Some(vec![2]),
+                }],
+            };
+            decisions.insert(super::transfer_key(transfer.id), transfer.encode().unwrap());
+        }
+        persist(&path, &decisions)?;
+        let mut disk = DiskImages {
+            values: HashMap::from([(block, vec![1]), (cell, vec![1])]),
+            ..DiskImages::default()
+        };
+        assert_eq!(
+            super::recover_transfers(&path, &mut disk),
+            Err(ReplayError::Stale)
+        );
+        assert_eq!(disk.writes, 0);
+        assert_eq!(decode(&std::fs::read(&path)?).unwrap(), decisions);
+        saves().remove(&path);
+        std::fs::remove_dir_all(root)?;
         Ok(())
     }
 
