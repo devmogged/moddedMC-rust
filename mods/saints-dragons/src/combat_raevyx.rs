@@ -2845,7 +2845,7 @@ fn bindable(state: &State, alive: bool, sleeping: bool) -> bool {
 pub(crate) fn can_bind(mob: Entity<'_>) -> bool {
     bindable(
         &State::load(mob),
-        mob.flags() & ENTITY_ALIVE != 0,
+        mob.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0,
         crate::roost::sleep_clip(mob.id()) == Some("sleep"),
     )
 }
