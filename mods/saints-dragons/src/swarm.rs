@@ -666,6 +666,12 @@ const CHARGE_TRAVEL_TICKS: u64 = 24;
 const DIVE_TRACK_TICKS: u64 = 8;
 const DIVE_CURVE_TICKS: u64 = 21;
 
+// Winged's one-shot movement clips have their own world-tick lengths
+// (0.5 and 1 second), independent of the goal's attack sequence.
+fn winged_attack_clip_ticks(swoop: bool) -> u64 {
+    if swoop { 20 } else { 10 }
+}
+
 fn dive_curve_frame(elapsed: u64) -> Option<f64> {
     (DIVE_TRACK_TICKS..DIVE_TRACK_TICKS + DIVE_CURVE_TICKS)
         .contains(&elapsed)
@@ -733,6 +739,7 @@ struct Fight {
     retreat_requested: bool,
     action: Option<Action>,
     swoop_hit: bool,
+    winged_attack_direction: [f64; 3],
     melee_started: Option<u64>,
     attack_window: bool,
     charge_cooldown: u64,
@@ -907,6 +914,16 @@ fn dive_unit(v: [f64; 3]) -> [f64; 3] {
         [0.0; 3]
     } else {
         unit(v)
+    }
+}
+
+// WingedDiveBombGoal keeps its previous attackDirection when the desired
+// velocity is too small to issue a new waypoint.
+fn dive_attack_direction(previous: [f64; 3], velocity: [f64; 3]) -> [f64; 3] {
+    if length_squared(velocity) < 1.0e-4 {
+        previous
+    } else {
+        unit(velocity)
     }
 }
 
@@ -1364,14 +1381,12 @@ pub fn melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             Member::Winged => ("attack", None),
             Member::Whettled => ("clawattack", Some("saintsdragons:whettled_strike")),
         };
-        start_clip(
-            world,
-            mob,
-            &mut f,
-            clip,
-            real_now + member.melee_clip_ticks(interval),
-            sound,
-        );
+        let clip_ticks = if member == Member::Winged {
+            winged_attack_clip_ticks(false)
+        } else {
+            member.melee_clip_ticks(interval)
+        };
+        start_clip(world, mob, &mut f, clip, real_now + clip_ticks, sound);
     }
     restore_fight(mob.id(), f);
     false
@@ -1575,6 +1590,9 @@ pub fn swoop(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 f.attack_window = false;
                 f.action = action;
                 f.swoop_hit = false;
+                if member == Member::Winged {
+                    f.winged_attack_direction = [0.0; 3];
+                }
             });
             if member == Member::Whettled {
                 move_direct(world, mob, view, view.position, 0.0);
@@ -1742,7 +1760,14 @@ fn tick_swoop(
                 // executor and the entity's velocity before steering the arc.
                 move_direct(world, mob, view, view.position, 0.0);
                 view.motion = [0.0; 3];
-                start_clip(world, mob, f, "attack2", tick_count() + 21, None);
+                start_clip(
+                    world,
+                    mob,
+                    f,
+                    "attack2",
+                    tick_count() + winged_attack_clip_ticks(true),
+                    None,
+                );
                 dive_unit(approach)
             };
             if frame < 0.55 && length_squared(horizontal) > 0.0001 {
@@ -1776,12 +1801,13 @@ fn tick_swoop(
             }
             let velocity = add(direction.map(|v| v * forward), [0.0, vertical, 0.0]);
             let speed = length_squared(velocity).sqrt();
+            f.winged_attack_direction = dive_attack_direction(f.winged_attack_direction, velocity);
             if speed >= 0.01 {
                 move_direct(
                     world,
                     mob,
                     view,
-                    add(view.position, unit(velocity).map(|v| v * 8.0)),
+                    add(view.position, f.winged_attack_direction.map(|v| v * 8.0)),
                     speed,
                 );
             }
@@ -1800,7 +1826,7 @@ fn tick_swoop(
                     )
                 });
             if let Some(v) = hit {
-                impulse(world, v, unit(velocity), 0.25, 0.9, 0.12);
+                impulse(world, v, f.winged_attack_direction, 0.25, 0.9, 0.12);
                 f.swoop_hit = true;
             }
         }
@@ -2117,6 +2143,19 @@ mod tests {
     }
 
     #[test]
+    fn winged_one_shot_clips_expire_at_the_asset_lengths() {
+        let id = i32::MIN + 20;
+        for (name, swoop, expected_ticks) in [("attack", false, 10), ("attack2", true, 20)] {
+            with_fight(id, |fight| {
+                fight.clip = Some((name, 100 + winged_attack_clip_ticks(swoop)));
+            });
+            assert_eq!(clip(id, 100 + expected_ticks - 1), Some(name));
+            assert_eq!(clip(id, 100 + expected_ticks), None);
+        }
+        forget(id);
+    }
+
+    #[test]
     fn winged_pull_hits_survive_reload_and_clamp_like_java() {
         let mut hits = PullHits::default();
         hits.record();
@@ -2224,6 +2263,21 @@ mod tests {
             pull_direction([0.0, 3.0, 4.0], [0.0; 3]),
             Some([0.0, 0.6, 0.8])
         );
+    }
+
+    #[test]
+    fn winged_dive_hit_retains_last_direction_without_a_new_waypoint() {
+        let initial = [0.0; 3];
+        let stationary = [0.0; 3];
+        assert_eq!(dive_attack_direction(initial, stationary), initial);
+        let direction = dive_attack_direction(initial, [3.0, 4.0, 0.0]);
+        for (actual, expected) in direction.into_iter().zip([0.6, 0.8, 0.0]) {
+            assert!((actual - expected).abs() < 1.0e-9);
+        }
+        let retained = dive_attack_direction(direction, [0.001, 0.0, 0.0]);
+        for (actual, expected) in retained.into_iter().zip(direction) {
+            assert!((actual - expected).abs() < 1.0e-9);
+        }
     }
 
     #[test]
