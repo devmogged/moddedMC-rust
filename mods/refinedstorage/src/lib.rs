@@ -1395,12 +1395,16 @@ fn show_view(
                 slot: 0,
                 tag: REMOVE_FILTER,
             });
-            let amount = graph(api, world, site).ok().and_then(|net| {
-                config
-                    .filter
-                    .as_ref()
-                    .and_then(|item| network_amount(api, world, &net, item, config.fuzzy))
-            });
+            let amount = config
+                .enabled(world, site)
+                .then(|| graph(api, world, site).ok())
+                .flatten()
+                .and_then(|net| {
+                    config
+                        .filter
+                        .as_ref()
+                        .and_then(|item| network_amount(api, world, &net, item, config.fuzzy))
+                });
             for (slot, tag, icon, label) in [
                 (
                     45,

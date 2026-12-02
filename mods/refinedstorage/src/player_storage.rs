@@ -67,6 +67,14 @@ impl<'a> HeldDebit<'a> {
         })
     }
 
+    /// Some released devices consume the exact hand remainder even in
+    /// creative mode, rather than using the Grid's infinite-material policy.
+    pub(crate) fn new_consuming(ctx: &UseBlock<'a>, item: &Stack) -> Option<Self> {
+        let mut debit = Self::new(ctx, item)?;
+        debit.creative = false;
+        Some(debit)
+    }
+
     /// A menu deposit owns the displayed physical slot, independent of the
     /// player's current hotbar selection. Never debit the opening remote itself.
     pub(crate) fn from_slot(

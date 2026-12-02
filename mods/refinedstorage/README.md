@@ -319,6 +319,19 @@ client verification.
 
 ## Current boundaries
 
+The v3.2.1 Storage Monitor registers its released recipe and 4 FE/t
+default energy usage. Its exact item ghost, fuzzy display mode and
+redstone setting persist and can be copied by Configuration Cards.
+Held matching items are deposited into digital network storage; the
+stock menu provides single-item and full-stack withdrawal controls.
+Transfers preserve exact item components and use guarded player/storage
+edits. The menu title shows the amount at opening or refresh, not the
+released block-face rendering. Redstone is checked explicitly even on
+creative networks. The real front-face attack gesture (#332), timed
+empty-hand repeat insertion, fluid filters/transfers, external storage
+transfers, inventory-overflow drops and autocrafting fallback remain
+unimplemented; the stock menu is a provisional alternative.
+
 The host has no multi-stack container transaction, so an iteration is simulated one stack at a
 time. Chained Autocrafters route processing to their shared machine and its
 lock. Menus identify the head and members, use the head's machine name on

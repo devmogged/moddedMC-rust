@@ -1,7 +1,7 @@
 //! Released Storage Monitor settings and exact item transfers. The stock
 //! menu provides withdrawal controls until the host supports block attack.
 use crate::{
-    Runtime, graph, network_insert_held, player_storage,
+    Runtime, graph, network_insert_debit, player_storage,
     security_manager::{self, Permission},
     settings::{self, Compound, Settings},
     stack::Stack,
@@ -24,6 +24,10 @@ pub struct Monitor {
 }
 
 impl Monitor {
+    pub fn enabled(&self, world: World<'_>, site: Pos) -> bool {
+        self.redstone.active(world.has_neighbor_signal(site))
+    }
+
     pub fn set_filter(&mut self, item: Option<&Stack>) -> bool {
         let next = match item {
             Some(item) => match item.with_count(1).and_then(|raw| Stack::parse(&raw)) {
@@ -106,7 +110,8 @@ pub fn update(world: World<'_>, site: Pos, change: impl FnOnce(&mut Monitor) -> 
 }
 
 pub fn insert(api: Runtime, ctx: &UseBlock<'_>, player: &Player<'_>, item: &Stack) -> u32 {
-    if !load(ctx.world, ctx.position).is_some_and(|config| config.accepts(item))
+    if !load(ctx.world, ctx.position)
+        .is_some_and(|config| config.enabled(ctx.world, ctx.position) && config.accepts(item))
         || !security_manager::allowed(api, ctx.world, ctx.position, player, Permission::Insert)
     {
         return 0;
@@ -114,14 +119,22 @@ pub fn insert(api: Runtime, ctx: &UseBlock<'_>, player: &Player<'_>, item: &Stac
     let Ok(net) = graph(api, ctx.world, ctx.position) else {
         return 0;
     };
-    network_insert_held(api, ctx, &net, item, player.name()).0
+    // The released monitor replaces the hand with the insertion remainder
+    // even in creative mode, unlike creative Grid deposits.
+    let Some(mut held) = player_storage::HeldDebit::new_consuming(ctx, item) else {
+        return 0;
+    };
+    network_insert_debit(api, ctx.world, &net, item, player.name(), &mut held).0
 }
 
 pub fn extract(api: Runtime, world: World<'_>, site: Pos, player: &Player<'_>, full: bool) -> u32 {
     if !security_manager::allowed(api, world, site, player, Permission::Extract) {
         return 0;
     }
-    let Some(filter) = load(world, site).and_then(|config| config.filter) else {
+    let Some(filter) = load(world, site)
+        .filter(|config| config.enabled(world, site))
+        .and_then(|config| config.filter)
+    else {
         return 0;
     };
     let Ok(net) = graph(api, world, site) else {
