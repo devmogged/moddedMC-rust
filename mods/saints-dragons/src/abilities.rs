@@ -594,6 +594,23 @@ impl Abilities {
         }
         let Some(view) = mob.view() else { return };
         let active = self.fire_active_at(now);
+        if let (Some(rider), Some(entities), Some(effects)) = (
+            self.fire_protected_rider(now, rider),
+            ENTITIES.get(),
+            EFFECTS.get(),
+        ) {
+            entities.with_entity(world, rider, |target| {
+                effects.add_effect_with_flags(
+                    target,
+                    "minecraft:fire_resistance",
+                    10,
+                    0,
+                    true,
+                    false,
+                    false,
+                );
+            });
+        }
         let landed = self.crash.tick(active, view.on_ground, view.position[1]);
         let impact = if active && aerial && !view.on_ground {
             forward_crash(world, mob, view)
@@ -607,6 +624,10 @@ impl Abilities {
             self.end_ai_fire();
             self.running = None;
         }
+    }
+
+    fn fire_protected_rider(&self, now: u64, rider: Option<i32>) -> Option<i32> {
+        rider.filter(|_| self.fire_active_at(now))
     }
 
     pub fn tick_attack(&mut self, world: World<'_>, mob: Entity<'_>) {
@@ -1340,6 +1361,17 @@ pub fn effects(world: World<'_>, mob: Entity<'_>, shots: &mut Vec<Shot>, fire: b
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fire_body_protects_the_controlling_rider_while_active() {
+        let mut abilities = Abilities::default();
+        assert_eq!(abilities.fire_protected_rider(10, Some(7)), None);
+        assert!(abilities.ground_fire(10, 3.0, 1));
+        assert_eq!(abilities.fire_protected_rider(10, Some(7)), Some(7));
+        assert_eq!(abilities.fire_protected_rider(10, None), None);
+        abilities.end_ai_fire();
+        assert_eq!(abilities.fire_protected_rider(11, Some(7)), None);
+    }
 
     #[test]
     fn ai_fire_respects_medium_duration_and_committed_attack() {
