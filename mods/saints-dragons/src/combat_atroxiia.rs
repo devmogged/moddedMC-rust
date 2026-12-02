@@ -732,6 +732,22 @@ impl RiderState {
             self.descend = false;
         }
     }
+    fn dismount(&mut self, time: i64) -> bool {
+        let stop_slither = self.active == Some(RiderAbility::Slither);
+        self.end(time);
+        self.tertiary = None;
+        self.ascend = false;
+        self.descend = false;
+        self.accelerate = false;
+        self.key_pitch = false;
+        self.jump_held = false;
+        self.jump_started = None;
+        self.airborne_ticks = 0;
+        self.landed_until = 0;
+        self.last_forward = 0.0;
+        self.last_strafe = 0.0;
+        stop_slither
+    }
 }
 
 fn controlling(mob: Entity<'_>, player: Entity<'_>) -> bool {
@@ -1272,16 +1288,9 @@ pub fn rider_clip(mob: Entity<'_>) -> Option<&'static str> {
             || s.jump_started.is_some()
             || s.landed_until != 0
         {
-            s.end(now());
-            s.tertiary = None;
-            s.ascend = false;
-            s.descend = false;
-            s.accelerate = false;
-            s.key_pitch = false;
-            s.jump_held = false;
-            s.jump_started = None;
-            s.airborne_ticks = 0;
-            s.landed_until = 0;
+            if s.dismount(now()) && let Some(v) = mob.view() {
+                nudge(mob, v.yaw, 0.0);
+            }
             s.save(mob);
         }
         return None;
@@ -2413,6 +2422,20 @@ mod tests {
         r.end(75);
         assert!(!r.begin(RiderAbility::Slither, 104));
         assert!(r.begin(RiderAbility::Slither, 105));
+    }
+
+    #[test]
+    fn dismount_ends_slither_and_requests_horizontal_stop() {
+        let mut s = RiderState::default();
+        assert!(s.begin(RiderAbility::Slither, 10));
+        s.last_forward = 1.0;
+        assert!(s.dismount(30));
+        assert!(s.active.is_none());
+        assert!(s.last_forward.abs() < 1e-9);
+        assert!(!s.begin(RiderAbility::Slither, 59));
+        assert!(s.begin(RiderAbility::Slither, 60));
+        assert!(s.dismount(61));
+        assert!(!s.dismount(62));
     }
 
     #[test]
