@@ -5178,6 +5178,8 @@ mod tests {
                     luminance: None,
                     physical,
                     shape: Vec::new(),
+                    face_support: None,
+                    water_fill: None,
                     visual: crate::content_pack::StateAssets {
                         model: "test:block/glass".into(),
                         rotating_model: String::new(),
@@ -5204,6 +5206,7 @@ mod tests {
             physics: None,
             fire: None,
             landing_damage_multiplier: None,
+            native_placement: None,
             copper_stage: None,
             copper_ids: None,
         };
