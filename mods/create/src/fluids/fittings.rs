@@ -74,6 +74,12 @@ pub(crate) struct Mounted {
     display: ModelDisplay,
 }
 
+#[derive(Clone, Debug, Default)]
+pub(crate) struct MountedPipes {
+    pub(crate) visual_states: HashMap<usize, u32>,
+    pub(crate) parts: Vec<Mounted>,
+}
+
 impl Mounted {
     pub(super) fn new(local: [i32; 3], side: u8, fitting: Fitting) -> Self {
         Self {

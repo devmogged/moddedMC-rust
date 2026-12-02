@@ -670,7 +670,7 @@ All checks below are **pending owner real-client verification**. Native runtime 
 
 ## Create regular Fluid Pipe bodies (`98f8bde80`)
 
-- Build a straight run, elbow, tee and four-way junction from regular Fluid Pipes. Compare their center geometry with Create 6.0.10 and expect the casing to appear when three or more ports lie in one plane. Rotate the same assembly on a bearing and restart while it moves. Expect the pipe bodies to keep their geometry and orientation. Connector arms and rims are a separate check once that work lands.
+- Build a straight run, elbow, tee and four-way junction from regular Fluid Pipes. Compare their center geometry with Create 6.0.10 and expect the casing to appear when three or more ports lie in one plane. Rotate the same assembly on a bearing and restart while it moves. Expect the pipe bodies to keep their geometry and orientation.
 - Place matching attached and loose vanilla tripwires through the pipe area, then walk through an attached line. Expect the hooks to power and the string to retain its color, direction and height. All 32 visible vanilla tripwire combinations were compared to the Java 26.3 asset definitions. [Pipe scenario](../tests/scenarios/create-mounted-pipes.txt)
 
 ## Create Encased Fluid Pipe bodies (`1b2f78b44`)
@@ -682,9 +682,14 @@ All checks below are **pending owner real-client verification**. Native runtime 
 
 - Attach a Fluid Tank to an open face of an Encased Fluid Pipe. Expect the drain and its connector to appear at the tank. Glue both blocks onto a bearing and restart while it turns. Expect one fitting on the same face. Stop at a quarter turn and check the fitting on the new face, then break the tank and expect the fitting to disappear. [Scenario](../tests/scenarios/create-encased-pipe-drain.txt)
 
-## Create Mechanical Pump drains
+## Create Mechanical Pump drains (`3e1347ca1`)
 
 - Put a Fluid Tank against each end of a Mechanical Pump in turn. Expect a drain and its connector at the tank. Move the tank to a side perpendicular to the pump axis and expect no fitting there. Glue the pump and a tank to a horizontal bearing, start it, then restart the server. Expect one fitting to follow the pump beside the tank. Stop the bearing at a quarter turn, then break the tank. Expect the fitting to appear on the rotated end after landing and disappear when the tank breaks. [Scenario](../tests/scenarios/create-mechanical-pump-drains.txt)
+
+## Create regular Fluid Pipe fittings
+
+- Place an isolated straight Fluid Pipe, then extend it by one pipe. Expect the open ends to keep their rims and the touching ends to meet at plain connectors. Build an elbow and tee and expect detailed connector arms at their ports. Attach a Fluid Tank and expect a drain in place of the rim. Point a Mechanical Pump into a pipe and expect a detailed connector at the pump with no rim. Compare the textures to Create 6.0.10.
+- Glue a straight pipe and its tank to a horizontal bearing, leaving an adjacent pipe outside the glue. Start the bearing and restart while it turns. Expect a drain to follow the tank and a rim to appear on the disconnected moving end. Stop at a quarter turn and remove the tank. Expect a rim in place of the drain at the rotated opening. [Scenario](../tests/scenarios/create-regular-pipe-fittings.txt)
 
 ## Create straight fluid pipe fittings (`b7bdb47c`)
 

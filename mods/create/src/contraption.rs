@@ -1458,7 +1458,7 @@ pub struct ContraptionDisplays {
     pipe_filters: Option<Vec<smart_pipe::MountedFilter>>,
     link_frequencies: Option<Vec<crate::redstone_link::MountedFrequencies>>,
     crate_samples: Option<Vec<crate::creative_crate::MountedSample>>,
-    pipe_fittings: Option<Vec<fittings::Mounted>>,
+    pipe_fittings: Option<fittings::MountedPipes>,
     pump_cogs: Option<Vec<([i32; 3], u8, ModelDisplay)>>,
     fluid_valves: Option<Vec<valve::Mounted>>,
     encased_cogwheels: Option<
@@ -1828,7 +1828,7 @@ impl ContraptionDisplays {
             }
         }
         if let Some(fittings) = self.pipe_fittings.take() {
-            for fitting in fittings {
+            for fitting in fittings.parts {
                 fitting.clear(world);
             }
         }
@@ -2013,6 +2013,9 @@ impl ContraptionDisplays {
                 })
                 .collect()
         });
+        let pipe_fittings = self
+            .pipe_fittings
+            .get_or_insert_with(|| runtime::mounted_fittings(blocks));
         self.blocks.resize(blocks.block_list.len(), 0);
         self.clickable.retain(|&index| index < self.blocks.len());
         for (i, (block, id)) in blocks.block_list.iter().zip(&mut self.blocks).enumerate() {
@@ -2050,7 +2053,11 @@ impl ContraptionDisplays {
                     && let Some(state) = if sliding_door::is_door(&entry.name) {
                         sliding_door::display_state(entry)
                     } else {
-                        entry.state()
+                        pipe_fittings
+                            .visual_states
+                            .get(&i)
+                            .copied()
+                            .or_else(|| entry.state())
                     }
                 {
                     *id = displays.spawn(world, state, &shown).unwrap_or(0);
@@ -2126,9 +2133,10 @@ impl ContraptionDisplays {
         for sample in samples {
             sample.show(world, transform, translation, interpolation);
         }
-        for fitting in self
+        for fitting in &mut self
             .pipe_fittings
             .get_or_insert_with(|| runtime::mounted_fittings(blocks))
+            .parts
         {
             fitting.show(world, transform, translation, interpolation);
         }
