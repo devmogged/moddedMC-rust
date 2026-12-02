@@ -30,6 +30,7 @@ struct Flight {
     heading: f64,
     start: u64,
     landing: bool,
+    takeoff: bool,
     released: bool,
     cruise: Option<raevyx::Cruise>,
 }
@@ -78,6 +79,18 @@ pub fn autonomous_landing(id: i32) -> Option<bool> {
         .map(|flight| flight.landing)
 }
 
+pub(crate) fn autonomous_takeoff(id: i32) -> bool {
+    FLIGHTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|states| states.get(&id))
+        .and_then(|state| state.active.as_ref())
+        .is_some_and(|flight| {
+            flight.takeoff && !flight.landing && tick_count().saturating_sub(flight.start) < 31
+        })
+}
+
 pub fn released(mob: Entity<'_>) {
     if let Some(view) = mob.view() {
         FLIGHTS
@@ -91,6 +104,7 @@ pub fn released(mob: Entity<'_>) {
             heading: f64::from(view.yaw).to_radians(),
             start: tick_count(),
             landing: false,
+            takeoff: false,
             released: true,
             cruise: None,
         });
@@ -221,6 +235,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 heading: f64::from(view.yaw).to_radians(),
                 start: now,
                 landing: false,
+                takeoff: false,
                 released: false,
                 cruise: None,
             });
