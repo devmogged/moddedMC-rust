@@ -1654,7 +1654,7 @@ fn nudge_nulljaw_rider(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         for x in low.x..=high.x {
             for y in low.y..=high.y {
                 for z in low.z..=high.z {
-                    let pos = moddedmc_api::content::Pos { x, y, z };
+                    let pos = moddedmc_api::abi::Pos { x, y, z };
                     // shortcut: the host exposes solid blocks and shapes, not isSuffocating.
                     if world.block_solid(pos) != Some(true) {
                         continue;
