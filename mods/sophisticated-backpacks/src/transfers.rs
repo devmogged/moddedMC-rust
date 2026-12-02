@@ -115,6 +115,30 @@ fn insert_with_void(
     })
 }
 
+/// Debit one candidate and return the entire held stack without voiding it.
+pub(super) fn tool_swap_plan(
+    bag: &Bag,
+    slot: usize,
+    held: &[u8],
+    held_limit: u32,
+    native: &impl filters::Native,
+) -> Option<(Bag, Vec<u8>)> {
+    let mut trial = bag.clone();
+    let candidate = trial.items.get_mut(slot)?;
+    let raw = candidate.as_deref()?;
+    let count = amount(raw)?;
+    let selected = counted(raw, 1)?;
+    *candidate = if count == 1 {
+        None
+    } else {
+        Some(counted(raw, count - 1)?)
+    };
+    if insert_with_void(&mut trial, held, amount(held)?, held_limit, native, false)? != 0 {
+        return None;
+    }
+    Some((trial, selected))
+}
+
 pub(super) fn restock_plan(
     bag: &Bag,
     raw: &[u8],
@@ -134,6 +158,61 @@ pub(super) fn restock_plan(
     let mut trial = bag.clone();
     let remaining = insert_with_void(&mut trial, raw, count, limit, native, false)?;
     (remaining < count).then_some((trial, count - remaining))
+}
+
+pub(super) fn deposit_offer(
+    bag: &Bag,
+    slot: usize,
+    target: &[Stack],
+    limit: u32,
+    native: &impl filters::Native,
+) -> Option<Vec<u8>> {
+    let raw = bag.items.get(slot)?.as_deref()?;
+    if bag.infinity() != 0
+        || !ordinary(raw)
+        || !filters::io_allowed(&bag.upgrades, raw, false, &bag.items, &bag.settings, native)
+        || !bag.upgrades.iter().flatten().any(|upgrade| {
+            single_item_id(upgrade).as_deref() == Some("sophisticatedbackpacks:deposit_upgrade")
+                && filters::Filter::read(upgrade).is_some_and(|filter| {
+                    // Inventory mode matches the destination's initial contents,
+                    // never the backpack's memory slots.
+                    filter.enabled
+                        && filter.matches(raw, target, &settings::Settings::default(), native)
+                            == Some(true)
+                })
+        })
+    {
+        return None;
+    }
+    let count = amount(raw)?.min(limit);
+    (count > 0).then(|| counted(raw, count)).flatten()
+}
+
+pub(super) fn deposit_debit(bag: &Bag, slot: usize, moved: u32) -> Option<Bag> {
+    let raw = bag.items.get(slot)?.as_deref()?;
+    let remaining = amount(raw)?.checked_sub(moved)?;
+    let mut trial = bag.clone();
+    trial.items[slot] = if remaining == 0 {
+        None
+    } else {
+        Some(counted(raw, remaining)?)
+    };
+    Some(trial)
+}
+
+pub(super) fn deposit_accepted(
+    offered: &[u8],
+    remainder: &[u8],
+    native: &impl filters::Native,
+) -> Option<u32> {
+    let count = amount(offered)?;
+    if remainder.is_empty() {
+        return Some(count);
+    }
+    if !equal_resource(offered, remainder, native) {
+        return None;
+    }
+    count.checked_sub(amount(remainder)?)
 }
 
 fn insert_pickup(
@@ -794,6 +873,30 @@ mod tests {
         }
     }
     #[test]
+    fn tool_swap_preserves_components_and_rejects_partial_return() {
+        let held = marker("minecraft:iron_pickaxe").unwrap();
+        let tool = marker("minecraft:diamond_pickaxe").unwrap();
+        let mut fields = stack_fields(&tool).unwrap();
+        fields.insert(
+            "components".into(),
+            Value::Compound(HashMap::from([("minecraft:damage".into(), Value::Int(17))])),
+        );
+        let tool = fastnbt::to_bytes(&fields).unwrap();
+        let mut bag = Bag::new(0);
+        bag.items.fill(Some(marker("minecraft:stone").unwrap()));
+        bag.items[0] = Some(tool.clone());
+        let (swapped, selected) = tool_swap_plan(&bag, 0, &held, 1, &Exact).unwrap();
+        assert!(same_stack(&Some(selected), &Some(tool.clone())));
+        assert!(same_stack(&swapped.items[0], &Some(held.clone())));
+        assert!(same_stack(&bag.items[0], &Some(tool.clone())));
+        bag.items[0] = counted(&tool, 2);
+        assert!(tool_swap_plan(&bag, 0, &held, 1, &Exact).is_none());
+        assert_eq!(amount(bag.items[0].as_deref().unwrap()), Some(2));
+        bag.items[0] = Some(tool);
+        assert!(tool_swap_plan(&bag, 0, &counted(&held, 2).unwrap(), 1, &Exact).is_none());
+    }
+
+    #[test]
     fn void_modes_only_consume_matching_items_and_respect_overflow() {
         let stone = marker("minecraft:stone").unwrap();
         let diamond = marker("minecraft:diamond").unwrap();
@@ -924,6 +1027,52 @@ mod tests {
         filter.enabled = false;
         bag.upgrades[0] = filter.write(&upgrade);
         assert!(restock_plan(&bag, &source, 64, &Exact).is_none());
+    }
+
+    #[test]
+    fn deposit_matches_destination_and_debits_only_accepted_count() {
+        let stone = marker("minecraft:stone").unwrap();
+        let diamond = marker("minecraft:diamond").unwrap();
+        let upgrade = marker("sophisticatedbackpacks:deposit_upgrade").unwrap();
+        let mut bag = Bag::new(0);
+        bag.items[0] = counted(&stone, 130);
+        bag.items[1] = counted(&stone, 5);
+        bag.items[2] = counted(&diamond, 2);
+        let target = vec![Some(stone.clone()), None];
+        assert!(deposit_offer(&bag, 0, &target, 64, &Exact).is_none());
+        bag.upgrades[0] = marker("sophisticatedbackpacks:advanced_deposit_upgrade");
+        assert!(deposit_offer(&bag, 0, &target, 64, &Exact).is_none());
+        bag.upgrades[0] = Some(upgrade.clone());
+        let offered = deposit_offer(&bag, 0, &target, 64, &Exact).unwrap();
+        assert_eq!(amount(&offered), Some(64));
+        let remainder = counted(&stone, 61).unwrap();
+        let moved = deposit_accepted(&offered, &remainder, &Exact).unwrap();
+        assert_eq!(moved, 3);
+        let trial = deposit_debit(&bag, 0, moved).unwrap();
+        assert_eq!(amount(trial.items[0].as_deref().unwrap()), Some(127));
+        assert_eq!(trial.items[1], bag.items[1]);
+        assert_eq!(amount(bag.items[0].as_deref().unwrap()), Some(130));
+        assert_eq!(deposit_accepted(&offered, &offered, &Exact), Some(0));
+        assert_eq!(deposit_accepted(&offered, &[], &Exact), Some(64));
+        assert!(deposit_accepted(&offered, &diamond, &Exact).is_none());
+        assert!(deposit_accepted(&offered, &counted(&stone, 65).unwrap(), &Exact).is_none());
+        assert!(deposit_debit(&bag, 0, 131).is_none());
+        assert!(deposit_debit(&bag, 1, 5).unwrap().items[1].is_none());
+
+        let mut filter = filters::Filter::read(&upgrade).unwrap();
+        filter.allow = true;
+        assert!(filter.set_template(0, Some(&diamond)));
+        bag.upgrades[0] = filter.write(&upgrade);
+        assert!(deposit_offer(&bag, 0, &target, 64, &Exact).is_none());
+        assert!(deposit_offer(&bag, 2, &target, 64, &Exact).is_some());
+        filter.storage = true;
+        bag.upgrades[0] = filter.write(&upgrade);
+        assert!(deposit_offer(&bag, 0, &target, 64, &Exact).is_some());
+        assert!(deposit_offer(&bag, 2, &target, 64, &Exact).is_none());
+        assert!(deposit_offer(&bag, 0, &[], 64, &Exact).is_none());
+        filter.enabled = false;
+        bag.upgrades[0] = filter.write(&upgrade);
+        assert!(deposit_offer(&bag, 0, &target, 64, &Exact).is_none());
     }
 
     #[test]

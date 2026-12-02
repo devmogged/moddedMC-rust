@@ -1,6 +1,7 @@
 //! Independent implementation of the observable backpack item behavior.
 mod battery;
 pub mod dye;
+mod everlasting;
 mod feeding;
 mod filters;
 mod jukebox;
@@ -13,6 +14,7 @@ mod restock;
 mod settings;
 mod stack_effects;
 mod tank;
+pub mod tool_swapper;
 mod transfers;
 mod xp;
 use fastnbt::Value;
@@ -4215,6 +4217,7 @@ fn tick_closed_containers(
 }
 
 fn tick(world: World<'_>, now: u64, _: &[content::ContentEvent]) {
+    everlasting::tick(world, now);
     restock::tick(world);
     jukebox::tick(world, now);
     battery::tick(world);
@@ -4519,6 +4522,9 @@ impl Mod for Backpacks {
         entities.require_extension(EntitiesExtension::Player)?;
         entities.require_extension(EntitiesExtension::PlayerInventory)?;
         entities.require_extension(EntitiesExtension::ItemLoss)?;
+        entities.require_extension(EntitiesExtension::Carriers)?;
+        entities.require_extension(EntitiesExtension::Data)?;
+        entities.require_extension(EntitiesExtension::WaterContact)?;
         entities.require_extension(EntitiesExtension::Players)?;
         let mobs = mobs::require()?;
         let effects = effects::require()?;
