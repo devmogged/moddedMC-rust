@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["S S", "F F"],
+  "key": {
+    "S": {"item": "minecraft:string"},
+    "F": {"item": "alexsmobs:flying_fish"}
+  },
+  "result": {"id": "alexsmobs:flying_fish_boots", "count": 1}
+}

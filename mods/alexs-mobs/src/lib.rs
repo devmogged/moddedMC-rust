@@ -42,6 +42,7 @@ mod laviathan;
 mod maned_wolf;
 mod mantis_shrimp;
 mod mimic_octopus;
+mod mud_ball;
 mod mudskipper;
 mod mungus;
 mod murmur;
@@ -67,6 +68,7 @@ mod pack6a;
 mod pack6a_combat;
 mod pack6f_blocks;
 mod pack6f_extras;
+mod pack6k_items;
 mod platypus;
 mod potoo;
 mod raccoon;
@@ -1231,6 +1233,7 @@ impl Mod for AlexsMobs {
         pack6_patterns::register(reg)?;
         pack6_weapons::register(reg)?;
         pack6f_extras::register(reg)?;
+        pack6k_items::register(reg)?;
         pack6f_blocks::register(reg)?;
         equipment::register(reg)?;
         ai.add_goal(
