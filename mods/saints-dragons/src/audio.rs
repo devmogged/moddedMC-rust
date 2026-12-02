@@ -557,11 +557,13 @@ pub fn tick_clip(
         && (crate::combat_volitans::sleep_blocked(mob)
             || crate::combat_volitans::rescue_blocked(mob)
             || volitans_pauses_vocal(clip));
+    let ignivorus_busy = name == "ignivorus" && crate::combat_ignivorus::pauses_vocal(mob);
     let tick_vocal = !pause_vocal
         && !sleeping
         && !riding
         && !cindervane_attack
         && !volitans_busy
+        && !ignivorus_busy
         && clip != "die"
         && !(matches!(name, "cindervane" | "volitans")
             && matches!(clip, "takeoff" | "landing" | "landed"))
@@ -604,13 +606,20 @@ pub fn tick_clip(
         };
         state.on_ground = Some(view.on_ground);
         state.last = now;
-        let investigate = name == "volitans" && !juvenile && clip == "investigating";
+        let investigate =
+            matches!(name, "volitans" | "ignivorus") && !juvenile && clip == "investigating";
         let start_investigation = investigate && !state.investigating;
         state.investigating = investigate;
         (voice, transition, swarm_voice, start_investigation)
     };
     if investigate {
-        play(world, mob, "saintsdragons:volitans_investigating", 1.0, 1.0);
+        play(
+            world,
+            mob,
+            &format!("saintsdragons:{name}_investigating"),
+            1.0,
+            1.0,
+        );
     }
     if swarm_voice && let Some(effects) = EFFECTS.get() {
         // SoundSource.HOSTILE is ordinal 5.
@@ -687,6 +696,23 @@ fn volitans_pauses_vocal(clip: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ignivorus_vocals_match_release_profile() {
+        let p = ambient_profile("ignivorus").unwrap();
+        assert_eq!((p.min, p.max, p.seed), (180, 520, false));
+        assert_eq!([p.voice(0.33), p.voice(0.34), p.voice(0.67)], [0, 1, 2]);
+        assert_eq!(
+            p.voices,
+            [(1.1, 0.95, 0.08), (1.15, 1.0, 0.08), (1.2, 0.9, 0.08)]
+        );
+        for (i, duration) in [56, 61, 55].into_iter().enumerate() {
+            assert_eq!(
+                moving_duration(&format!("saintsdragons:ignivorus_grumble{}", i + 1)),
+                Some(duration)
+            );
+        }
+        assert!((ambient_pitch("ignivorus", 0.95, 0.08, 0.5) - 0.99).abs() < 0.0001);
+    }
     #[test]
     fn released_moving_durations() {
         assert_eq!(
