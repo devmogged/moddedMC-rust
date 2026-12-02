@@ -320,14 +320,7 @@ fn tick_flight(
     let breath_ready = s.ready[Attack::Breath.index()] <= now() && s.can_start_ai_breath();
     let fireball_ready = (s.phase_two || favor) && s.ready[Attack::Fireball.index()] <= now();
     let ranged = breath_ready || fireball_ready;
-    if s.attack.is_none()
-        && !s.ultimate_used
-        && !crate::taming::is_tamed(mob)
-        && MOBS
-            .get()
-            .and_then(|m| m.health(mob))
-            .is_some_and(|(hp, max)| hp <= max * 0.6)
-    {
+    if s.attack.is_none() && super::skyfall::wild_ready(mob, s) {
         super::begin_ai_attack(
             world,
             mob,
