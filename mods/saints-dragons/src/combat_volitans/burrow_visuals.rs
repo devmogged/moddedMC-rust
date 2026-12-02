@@ -23,8 +23,14 @@ struct Debris {
 
 enum Kind {
     Ground,
-    Mound { local_height: f32 },
-    Falling { velocity: [f64; 3], grounded: bool },
+    Mound {
+        local_height: f32,
+    },
+    Falling {
+        velocity: [f64; 3],
+        grounded: bool,
+        lifetime: u64,
+    },
 }
 
 const GROUND_HOLD: u64 = 18;
@@ -253,6 +259,16 @@ fn mound_pieces(mut emit: impl FnMut([f64; 3], f64)) {
 }
 
 pub(crate) fn falling(world: World<'_>, state: u32, position: [f64; 3], velocity: [f64; 3]) {
+    timed_falling(world, state, position, velocity, 48);
+}
+
+pub(crate) fn timed_falling(
+    world: World<'_>,
+    state: u32,
+    position: [f64; 3],
+    velocity: [f64; 3],
+    lifetime: u64,
+) {
     spawn(
         world,
         state,
@@ -261,6 +277,7 @@ pub(crate) fn falling(world: World<'_>, state: u32, position: [f64; 3], velocity
         Kind::Falling {
             velocity,
             grounded: false,
+            lifetime,
         },
     );
 }
@@ -321,8 +338,12 @@ pub(crate) fn tick(world: World<'_>) {
                     true
                 })
             }
-            Kind::Falling { velocity, grounded } => {
-                if age > 48 || (*grounded && age > 20) {
+            Kind::Falling {
+                velocity,
+                grounded,
+                lifetime,
+            } => {
+                if age > *lifetime || (*grounded && age > 20) {
                     false
                 } else {
                     if !*grounded {
