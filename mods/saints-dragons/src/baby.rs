@@ -101,7 +101,7 @@ fn wild_chance(kind: &str, item: &str) -> Option<(f64, u64)> {
                 "minecraft:chicken" => crate::dragon_config::food_chance(kind, "chicken", 33.3333),
                 _ => crate::dragon_config::food_chance(kind, "base", 25.0),
             },
-            61,
+            taming::CINDERVANE_FEED_COOLDOWN,
         )),
         "saintsdragons:stegonaut" => Some((
             crate::dragon_config::food_chance(kind, if hearty { "hearty" } else { "base" }, 100.0),
@@ -210,6 +210,8 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         NULLJAW_COOLDOWN
     } else if kind == crate::wild::VARASUCHUS {
         crate::wild::VARASUCHUS_FEED_COOLDOWN
+    } else if species == "cindervane" {
+        taming::CINDERVANE_FEED_COOLDOWN
     } else if species == "stegonaut" {
         44
     } else if species == "volitans" {
@@ -255,7 +257,13 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         || (tamed
             && matches!(
                 species,
-                "nulljaw" | "stegonaut" | "volitans" | "ignivorus" | "atroxiia" | "raevyx"
+                "nulljaw"
+                    | "stegonaut"
+                    | "volitans"
+                    | "ignivorus"
+                    | "atroxiia"
+                    | "raevyx"
+                    | "cindervane"
             )
             && mobs.game_mode(player) == Some(3))
         || (tamed && species == "stegonaut" && click.sneaking)
@@ -304,7 +312,11 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         click.stack.shrink(1);
     }
     crate::audio::eat(click.world, mob, item);
-    if hearty && !(matches!(species, "stegonaut" | "volitans" | "ignivorus" | "atroxiia") && tamed)
+    if hearty
+        && !(matches!(
+            species,
+            "stegonaut" | "volitans" | "ignivorus" | "atroxiia" | "cindervane"
+        ) && tamed)
     {
         mob.add_effect("minecraft:regeneration", 200, 1, false, true);
     }
@@ -338,7 +350,7 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
 }
 
 fn growth_particles(species: &str, growth: Option<bool>) -> bool {
-    growth.is_some() || !matches!(species, "nulljaw" | "atroxiia" | "stegonaut")
+    growth.is_some() || !matches!(species, "nulljaw" | "atroxiia" | "stegonaut" | "cindervane")
 }
 
 #[test]
@@ -371,6 +383,28 @@ mod tests {
     }
 
     #[test]
+    fn cindervane_feeding_and_breeding_share_cooldown() {
+        let (_, ticks) = wild_chance(crate::CINDERVANE, taming::HEARTY_MEAL).unwrap();
+        let mut fed = HashMap::new();
+        assert!(start_eating_at(&mut fed, 1, 100, ticks));
+        assert!(!start_eating_at(&mut fed, 1, 143, 61));
+        assert!(start_eating_at(&mut fed, 1, 144, 61));
+        assert!(!start_eating_at(
+            &mut fed,
+            1,
+            204,
+            taming::CINDERVANE_FEED_COOLDOWN
+        ));
+        assert!(start_eating_at(
+            &mut fed,
+            1,
+            205,
+            taming::CINDERVANE_FEED_COOLDOWN
+        ));
+        assert!(!growth_particles("cindervane", None));
+    }
+
+    #[test]
     fn raevyx_taming_healing_and_breeding_share_cooldown() {
         let (_, taming_ticks) = wild_chance("saintsdragons:raevyx", taming::HEARTY_MEAL).unwrap();
         assert_eq!(taming_ticks, 61);
@@ -387,7 +421,7 @@ mod tests {
         assert_eq!(display("raevyx"), "Raevyx");
         assert_eq!(
             wild_chance(crate::CINDERVANE, taming::HEARTY_MEAL),
-            Some((50.0, 61))
+            Some((50.0, 44))
         );
         assert_eq!(
             wild_chance("saintsdragons:varasuchus", "minecraft:tropical_fish"),
