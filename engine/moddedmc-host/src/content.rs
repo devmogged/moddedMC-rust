@@ -3044,7 +3044,7 @@ pub unsafe extern "C" fn on_player_block_permission(
     code::OK
 }
 
-pub(crate) fn player_block_permission(
+pub fn player_block_permission(
     world: &World,
     player: &Player,
     pos: BlockPos,
