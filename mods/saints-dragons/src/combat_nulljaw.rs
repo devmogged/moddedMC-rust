@@ -9,8 +9,8 @@ use moddedmc_api::{
     content::World,
     effects::SOUND_NEUTRAL,
     entities::{
-        ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, Entity, EntityChange, SET_BODY_YAW, SET_HEAD_YAW,
-        SET_MOTION, SET_YAW,
+        ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, Entity, EntityChange, SET_BODY_YAW,
+        SET_HEAD_YAW, SET_MOTION, SET_YAW,
     },
     mob_ai::goal_phase,
     tick_count,
@@ -960,7 +960,7 @@ fn start_bite(world: World<'_>, mob: Entity<'_>, now: u64) -> bool {
 }
 
 /// DragonMeleeGeometry.findBodySweepTargets: horizontal body facing, not rider pitch.
-fn bite_bounds(at: Point, yaw: f32, width: f64, height: f64) -> (Point, Point) {
+fn bite_bounds(at: Point, yaw: f32, width: f64, height: f64) -> (Point, Point, Point) {
     let dir = direction(yaw, 0.0);
     let start = flight::add(
         flight::add(at, [0.0, height * 0.52, 0.0]),
@@ -968,9 +968,15 @@ fn bite_bounds(at: Point, yaw: f32, width: f64, height: f64) -> (Point, Point) {
     );
     let end = flight::add(start, scale(dir, 2.75));
     (
+        start,
         std::array::from_fn(|i| start[i].min(end[i]) - 3.3),
         std::array::from_fn(|i| start[i].max(end[i]) + 3.3),
     )
+}
+
+fn sweep_distance_squared(origin: Point, min: Point, max: Point) -> f64 {
+    let closest = std::array::from_fn(|i| origin[i].clamp(min[i], max[i]));
+    distance2(origin, closest)
 }
 
 fn bite_tick(world: World<'_>, mob: Entity<'_>, now: u64) {
@@ -984,7 +990,7 @@ fn bite_tick(world: World<'_>, mob: Entity<'_>, now: u64) {
         let Some(own_body) = mob.body() else { return };
         let width = own_body.max[0] - own_body.min[0];
         let height = own_body.max[1] - own_body.min[1];
-        let (ids, direct) = match bite_victims(
+        let (ids, sweep_origin) = match bite_victims(
             MOBS.get()
                 .and_then(|m| m.passengers(mob).first().copied())
                 .is_some_and(|id| {
@@ -993,34 +999,50 @@ fn bite_tick(world: World<'_>, mob: Entity<'_>, now: u64) {
                 }),
             ai.target(mob),
         ) {
-            BiteVictims::Direct(id) => (vec![id], true),
+            BiteVictims::Direct(id) => (vec![id], None),
             BiteVictims::Sweep => {
-                let (min, max) = bite_bounds(view.position, view.body_yaw, width, height);
-                (entities.entities_in(world, min, max, mob.id()), false)
+                let (origin, min, max) = bite_bounds(view.position, view.body_yaw, width, height);
+                (
+                    entities.entities_in(world, min, max, mob.id()),
+                    Some(origin),
+                )
             }
             BiteVictims::None => return,
         };
-        for target in ids {
-            let valid = entities
-                .with_entity(world, target, |e| {
-                    let (Some(v), Some(body)) = (e.view(), e.body()) else {
-                        return false;
-                    };
-                    e.id() != mob.id()
-                        && v.kind & ENTITY_LIVING != 0
-                        && e.flags() & ENTITY_ALIVE != 0
-                        && bite_target_allowed(
-                            direct,
-                            e.is_attackable() == Some(true),
-                            abilities::impact_ally(world, mob, e),
-                            MOBS.get().and_then(|m| m.game_mode(e)),
-                        )
-                        && (!direct
-                            || distance2(v.position, view.position)
-                                <= reach(2.75, width, body.max[0] - body.min[0]).powi(2))
-                })
-                .unwrap_or(false);
-            if valid && ai.attack(world, mob, target, damage) {
+        let direct = sweep_origin.is_none();
+        let mut targets: Vec<_> = ids
+            .into_iter()
+            .filter_map(|target| {
+                entities
+                    .with_entity(world, target, |e| {
+                        let (v, body) = (e.view()?, e.body()?);
+                        (e.id() != mob.id()
+                            && v.kind & ENTITY_LIVING != 0
+                            && e.flags() & ENTITY_ALIVE != 0
+                            && bite_target_allowed(
+                                direct,
+                                e.is_attackable() == Some(true),
+                                abilities::impact_ally(world, mob, e),
+                                MOBS.get().and_then(|m| m.game_mode(e)),
+                            )
+                            && (!direct
+                                || distance2(v.position, view.position)
+                                    <= reach(2.75, width, body.max[0] - body.min[0]).powi(2)))
+                        .then(|| {
+                            (
+                                target,
+                                sweep_origin.map_or(0.0, |origin| {
+                                    sweep_distance_squared(origin, body.min, body.max)
+                                }),
+                            )
+                        })
+                    })
+                    .flatten()
+            })
+            .collect();
+        targets.sort_by(|a, b| a.1.total_cmp(&b.1));
+        for (target, _) in targets {
+            if ai.attack(world, mob, target, damage) {
                 entities.with_entity(world, target, |e| {
                     if let Some(v) = e.view() {
                         let push = scale(direction(view.yaw, view.pitch), 0.2);
@@ -1309,14 +1331,23 @@ mod tests {
 
     #[test]
     fn rider_bite_sweep_uses_body_forward_offset() {
-        let (min, max) = bite_bounds([0.0; 3], 0.0, 1.2, 1.15);
+        let (_, min, max) = bite_bounds([0.0; 3], 0.0, 1.2, 1.15);
         assert!((min[2] + 1.13).abs() < 1e-8);
         assert!((max[2] - 8.22).abs() < 1e-8);
         assert_eq!(min[0], -3.3);
         assert_eq!(max[0], 3.3);
-        let (scaled_min, scaled_max) = bite_bounds([0.0; 3], 0.0, 2.4, 2.3);
+        let (_, scaled_min, scaled_max) = bite_bounds([0.0; 3], 0.0, 2.4, 2.3);
         assert!((scaled_min[2] - min[2] - 0.42).abs() < 1e-8);
         assert!((scaled_max[1] - max[1] - 1.15 * 0.52).abs() < 1e-8);
+    }
+    #[test]
+    fn bite_sweep_ranks_nearest_box_surface_not_center() {
+        let (origin, _, _) = bite_bounds([0.0; 3], 0.0, 1.2, 1.15);
+        let large = sweep_distance_squared(origin, [-1.0, 0.0, 2.0], [1.0, 4.0, 8.0]);
+        let small = sweep_distance_squared(origin, [-0.2, 0.0, 3.0], [0.2, 1.0, 3.4]);
+        assert!(large.abs() < 1e-8);
+        assert!((small - 0.83_f64.powi(2)).abs() < 1e-8);
+        assert!(large < small);
     }
     #[test]
     fn bite_and_intercept_geometry() {
