@@ -69,6 +69,8 @@ mod pack6a_combat;
 mod pack6f_blocks;
 mod pack6f_extras;
 mod pack6k_items;
+mod pack6j_blocks;
+mod pack6j_items;
 mod platypus;
 mod potoo;
 mod raccoon;
@@ -84,6 +86,7 @@ mod skunk;
 mod snow_leopard;
 mod soul_vulture;
 mod spectre;
+mod squid_grapple;
 mod straddleboard;
 mod straddler;
 mod straddlite;
@@ -1103,6 +1106,7 @@ impl Mod for AlexsMobs {
         flying_fish::require()?;
         void_worm::require()?;
         pack6f_blocks::require()?;
+        pack6j_blocks::require()?;
         Ok(())
     }
 
@@ -1237,6 +1241,9 @@ impl Mod for AlexsMobs {
         pack6k_items::register(reg)?;
         pack6f_blocks::register(reg)?;
         rainbow_glass::register(reg)?;
+        pack6j_blocks::register(reg)?;
+        pack6j_items::register(reg)?;
+        squid_grapple::register(reg)?;
         equipment::register(reg)?;
         ai.add_goal(
             reg,
