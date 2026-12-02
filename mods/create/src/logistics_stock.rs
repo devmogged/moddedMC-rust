@@ -1,11 +1,12 @@
 //! Create stock frequencies, live inventory summaries and addressed requests.
-//! Links are loaded-world-local until the host offers cross-world container access.
+//! Links contribute from all loaded dimensions without forcing chunk loads.
 use crate::{
     CONTENT, DIRECTIONS, StateIds,
     belt_inventory::{count, with_count},
     belt_tunnel::{read, shift},
     directed_detector::orientation,
     filtering::{Compound, compound, same_item},
+    logistics_categories::{self as categories, Categories, UNSORTED},
     logistics_network as network, logistics_packager as packager,
     processing_recipes::item_id,
 };
@@ -33,7 +34,7 @@ pub(crate) const TICKER: &str = "create:stock_ticker";
 pub(crate) const REQUESTER: &str = "create:redstone_requester";
 const BLOCKS: [&str; 3] = [LINK, TICKER, REQUESTER];
 const PREFIX: &str = "create:stock/";
-use network::Frequency;
+use network::{Frequency, Location};
 type Loaded = HashMap<usize, HashSet<Pos>>;
 static LOADED: Mutex<Option<Loaded>> = Mutex::new(None);
 static STATES: OnceLock<HashMap<u32, StockState>> = OnceLock::new();
@@ -335,11 +336,11 @@ type StockSample = Vec<(Value, i32)>;
 type MonitorCache = HashMap<(usize, Frequency), std::sync::Arc<StockSample>>;
 static MONITOR_SUMMARIES: LazyLock<Mutex<MonitorCache>> = LazyLock::new(Mutex::default);
 
-fn invalidate_summaries(world: World<'_>) {
+fn invalidate_summaries() {
     MONITOR_SUMMARIES
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .retain(|(id, _), _| *id != world.id());
+        .clear();
 }
 struct Observation {
     items: StockSample,
@@ -375,7 +376,7 @@ pub(crate) fn sample_packager(world: World<'_>, pos: Pos) -> Option<StockSample>
             },
         );
     if old.as_ref().is_none_or(|o| o.items != items) {
-        invalidate_summaries(world);
+        invalidate_summaries();
     }
     if let Some(old) = old.filter(|o| o.items != items) {
         // Every adjacent packager sees the same underlying inventory. Credit
@@ -432,44 +433,73 @@ fn loaded_positions(world: World<'_>) -> Vec<Pos> {
         .unwrap_or_default()
 }
 pub(crate) fn unavailable_links(world: World<'_>, freq: Frequency) -> Option<usize> {
-    let loaded: Vec<_> = loaded_positions(world)
-        .into_iter()
-        .filter(|&pos| {
-            snapshot(world, pos)
-                .is_some_and(|(_, s, fields)| s.block == LINK && frequency(&fields) == Some(freq))
-        })
-        .collect();
-    network::unavailable_links(world, freq, &loaded)
+    Some(
+        network::links(world, freq)?
+            .into_iter()
+            .filter(|link| {
+                !link
+                    .visit(world, |world, pos| {
+                        snapshot(world, pos).is_some_and(|(_, s, fields)| {
+                            s.block == LINK && frequency(&fields) == Some(freq)
+                        })
+                    })
+                    .unwrap_or(false)
+            })
+            .count(),
+    )
 }
-pub(crate) fn sources(world: World<'_>, freq: Frequency) -> Vec<Pos> {
-    let positions = loaded_positions(world);
+pub(crate) fn sources(world: World<'_>, freq: Frequency) -> Vec<Location> {
+    // Include live local links before their first saved membership reconciliation.
+    let mut links: HashSet<_> = network::links(world, freq)
+        .unwrap_or_default()
+        .into_iter()
+        .collect();
+    links.extend(
+        loaded_positions(world)
+            .into_iter()
+            .filter_map(|pos| Location::local(world, pos)),
+    );
     let mut candidates = Vec::new();
-    for pos in positions {
-        let Some((_, s, fields)) = snapshot(world, pos) else {
-            continue;
-        };
-        if s.block != LINK || frequency(&fields) != Some(freq) {
-            continue;
-        }
-        let power = power(world, pos, s);
-        if power < 15 {
-            candidates.push((power, shift(pos, s.outward() ^ 1)));
+    for link in links {
+        if let Some(Some((power, pos, identity))) = link.visit(world, |world, pos| {
+            let (_, s, fields) = snapshot(world, pos)?;
+            if s.block != LINK || frequency(&fields) != Some(freq) {
+                return None;
+            }
+            let power = power(world, pos, s);
+            let target = shift(pos, s.outward() ^ 1);
+            (power < 15).then_some((power, target, packager::stock_identity(world, target)?))
+        }) {
+            candidates.push((power, link.at(pos), identity));
         }
     }
-    candidates.sort_unstable_by_key(|(power, pos)| (*power, pos.x, pos.y, pos.z));
+    candidates.sort_unstable_by(|(power_a, a, _), (power_b, b, _)| {
+        (power_a, &a.dimension, a.pos.x, a.pos.y, a.pos.z).cmp(&(
+            power_b,
+            &b.dimension,
+            b.pos.x,
+            b.pos.y,
+            b.pos.z,
+        ))
+    });
     let mut targets = HashSet::new();
     candidates
         .into_iter()
-        .filter_map(|(_, pos)| {
-            let target = packager::stock_identity(world, pos)?;
-            targets.insert(target).then_some(pos)
+        .filter_map(|(_, source, identity)| {
+            targets
+                .insert((source.dimension.clone(), identity))
+                .then_some(source)
         })
         .collect()
 }
 pub(crate) fn summary(world: World<'_>, freq: Frequency) -> Vec<(Value, i32)> {
     let mut totals: Vec<(Value, i32)> = Vec::new();
-    for pos in sources(world, freq) {
-        for (item, n) in sample_packager(world, pos).unwrap_or_default() {
+    for source in sources(world, freq) {
+        for (item, n) in source
+            .visit(world, sample_packager)
+            .flatten()
+            .unwrap_or_default()
+        {
             accumulate(&mut totals, &item, n);
         }
     }
@@ -610,7 +640,8 @@ fn bool_field(fields: &Compound, key: &str) -> bool {
     matches!(fields.get(key), Some(Value::Byte(1)))
 }
 pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
-    invalidate_summaries(world);
+    packager::retry_stock_refunds(world);
+    invalidate_summaries();
     if !events.is_empty() {
         OBSERVATIONS
             .lock()
@@ -878,6 +909,20 @@ pub(crate) fn replaced(world: World<'_>, event: &ContentEvent) {
         .and_then(|bytes| fastnbt::from_bytes::<Compound>(&bytes).ok())
     {
         crate::logistics_checkout::drop_payments(world, event.position, &fields);
+        if let (Some(stacks), Some(Value::List(filters))) =
+            (crate::STACKS.get(), fields.get("Categories"))
+        {
+            let pos =
+                [event.position.x, event.position.y, event.position.z].map(|v| f64::from(v) + 0.5);
+            for filter in filters
+                .iter()
+                .filter(|filter| categories::valid_filter(filter))
+            {
+                if let Ok(bytes) = fastnbt::to_bytes(filter) {
+                    let _ = stacks.spawn(world, pos, [0., 0.125, 0.], &bytes);
+                }
+            }
+        }
     }
 }
 static NONCE: AtomicU64 = AtomicU64::new(1);
@@ -908,6 +953,25 @@ struct Session {
     page: usize,
     selected: Option<usize>,
     lock: Option<bool>,
+    categories: Option<Categories>,
+    category_screen: CategoryScreen,
+    category_page: usize,
+    category_selection: Option<i32>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CategoryScreen {
+    Stock,
+    List,
+    Detail(i32),
+    Rename(i32),
+}
+impl Session {
+    fn visible_items(&self) -> Vec<usize> {
+        self.categories.as_ref().map_or_else(
+            || (0..self.items.len()).collect(),
+            |categories| categories.visible(&self.items, self.category_selection),
+        )
+    }
 }
 static SESSIONS: LazyLock<Mutex<HashMap<String, Session>>> = LazyLock::new(Mutex::default);
 const PAGE_SIZE: usize = 10;
@@ -960,102 +1024,209 @@ fn show(player: &Player<'_>, mut session: Session, address_editor: bool) {
     } else {
         "Stock Ticker"
     };
-    let body =
-        if address_editor {
-            let set = action("set_address");
-            let clear = action("clear_address");
-            let back = action("back");
-            buttons.push(button("Clear address".into(), "clear_address"));
-            buttons.push(button("Back".into(), "back"));
-            buttons.push(MenuButton {
-            label:String::new(),action:"moddedmc:pack_screen".into(),
-            tooltip:serde_json::json!({
+    let body = if let Some(categories) = session.categories.as_ref()
+        && session.category_screen != CategoryScreen::Stock
+    {
+        match session.category_screen {
+            CategoryScreen::List => {
+                let start = session.category_page.saturating_mul(PAGE_SIZE);
+                for index in (0..categories.filters.len()).skip(start).take(PAGE_SIZE) {
+                    let index = index as i32;
+                    let suffix = if categories.hidden.contains(&index) {
+                        " (hidden)"
+                    } else {
+                        ""
+                    };
+                    buttons.push(button(
+                        format!("Category {}: {}{suffix}", index + 1, categories.name(index)),
+                        &format!("category/{index}"),
+                    ));
+                }
+                if session.category_page > 0 {
+                    buttons.push(button("Previous categories".into(), "categories_previous"));
+                }
+                if start + PAGE_SIZE < categories.filters.len() {
+                    buttons.push(button("Next categories".into(), "categories_next"));
+                }
+                let suffix = if categories.hidden.contains(&UNSORTED) {
+                    " (hidden)"
+                } else {
+                    ""
+                };
+                buttons.push(button(format!("Unsorted{suffix}"), "category/-1"));
+                if categories.filters.len() < categories::MAX_CATEGORIES {
+                    buttons.push(button("Add held filter".into(), "category_add"));
+                }
+                buttons.push(button("All visible stock".into(), "categories_back"));
+                "Ordered stock categories. Hold a configured filter to install it.".into()
+            }
+            CategoryScreen::Detail(index) => {
+                let hidden = categories.hidden.contains(&index);
+                if !hidden {
+                    buttons.push(button("Browse category".into(), "category_browse"));
+                }
+                buttons.push(button(
+                    if hidden {
+                        "Show category".into()
+                    } else {
+                        "Hide category".into()
+                    },
+                    "category_toggle",
+                ));
+                if index != UNSORTED {
+                    if index > 0 {
+                        buttons.push(button("Move category up".into(), "category_move/-1"));
+                    }
+                    if (index as usize) + 1 < categories.filters.len() {
+                        buttons.push(button("Move category down".into(), "category_move/1"));
+                    }
+                    buttons.push(button(
+                        "Replace with held filter".into(),
+                        "category_replace",
+                    ));
+                    buttons.push(button("Rename category".into(), "category_rename"));
+                    buttons.push(button("Remove and return filter".into(), "category_remove"));
+                }
+                buttons.push(button("Back to categories".into(), "categories"));
+                format!(
+                    "{} | {}",
+                    categories.name(index),
+                    if hidden { "Hidden for you" } else { "Visible" }
+                )
+            }
+            CategoryScreen::Rename(index) => {
+                let set = action("category_name");
+                let reset = action("category_reset_name");
+                let back = action("category_name_back");
+                buttons.push(button("Reset category name".into(), "category_reset_name"));
+                buttons.push(button("Back".into(), "category_name_back"));
+                buttons.push(MenuButton {
+                        label: String::new(),
+                        action: "moddedmc:pack_screen".into(),
+                        tooltip: serde_json::json!({
+                            "id":"create:logistics_config",
+                            "state":{"title":"Stock category","current":categories.name(index),
+                                "rows":[{"label":"Save category name","action":reset,"typed":set,"close":true},
+                                    {"label":"Reset category name","action":reset,"close":true},
+                                    {"label":"Back","action":back,"close":true}]},
+                            "actions":{(set.clone()):true,(reset):false,(back):false},
+                            "free_text_actions":[set]
+                        }).to_string(),
+                    });
+                format!(
+                    "Category name: {}. Use a named filter for a stock-client custom name.",
+                    categories.name(index)
+                )
+            }
+            CategoryScreen::Stock => unreachable!(),
+        }
+    } else if address_editor {
+        let set = action("set_address");
+        let clear = action("clear_address");
+        let back = action("back");
+        buttons.push(button("Clear address".into(), "clear_address"));
+        buttons.push(button("Back".into(), "back"));
+        buttons.push(MenuButton {
+            label: String::new(),
+            action: "moddedmc:pack_screen".into(),
+            tooltip: serde_json::json!({
                 "id":"create:logistics_config",
                 "state":{"title":title,"current":format!("Address: {}",session.address),
                     "rows":[{"label":"Save typed address","action":clear,"typed":set,"close":true},
                             {"label":"Clear address","action":clear,"close":true},
                             {"label":"Back","action":back,"close":true}]},
                 "actions":{(set):true,(clear):false,(back):false}
-            }).to_string()
+            })
+            .to_string(),
         });
-            format!("Destination: {}", session.address)
-        } else if let Some(index) = session.selected {
-            let Some((item, available)) = session.items.get(index) else {
-                return;
-            };
-            let selected = request_count(&session.cart, item);
-            for delta in [-64, -16, -1, 1, 16, 64] {
-                buttons.push(button(format!("{delta:+}"), &format!("change/{delta}")));
-            }
-            buttons.push(button("Back to stock".into(), "back"));
-            format!(
-                "{} | Available: {available} | Requested: {selected}",
-                item_id(item).unwrap_or("?")
-            )
-        } else {
-            let start = session
-                .page
-                .saturating_mul(PAGE_SIZE)
-                .min(session.items.len());
-            for (index, (item, n)) in session.items.iter().enumerate().skip(start).take(PAGE_SIZE) {
-                let requested = request_count(&session.cart, item);
-                buttons.push(button(
-                    format!(
-                        "{} x {n} [request {requested}]",
-                        item_id(item).unwrap_or("?")
-                    ),
-                    &format!("select/{index}"),
-                ));
-            }
-            if session.page > 0 {
-                buttons.push(button("Previous page".into(), "previous"));
-            }
-            if start + PAGE_SIZE < session.items.len() {
-                buttons.push(button("Next page".into(), "next"));
-            }
-            buttons.push(button("Edit destination".into(), "address"));
-            buttons.push(button("Clear order".into(), "clear"));
-            if let Some(locked) = session.lock {
-                buttons.push(button(
-                    format!("Network: {}", if locked { "locked" } else { "open" }),
-                    "lock",
-                ));
-            }
-            if session.requester {
-                buttons.push(button(
-                    format!(
-                        "Partial requests: {}",
-                        if session.partial {
-                            "allowed"
-                        } else {
-                            "disabled"
-                        }
-                    ),
-                    "toggle",
-                ));
-            }
-            buttons.push(button(
-                if session.requester {
-                    "Save request".into()
-                } else if session.program.is_some() {
-                    "Program shop".into()
-                } else {
-                    "Send request".into()
-                },
-                "confirm",
-            ));
-            let total = session
-                .cart
-                .ordered_stacks
-                .entries
-                .iter()
-                .map(|e| i64::from(e.count))
-                .sum::<i64>();
-            format!(
-                "Destination: {} | {} items in order",
-                session.address, total
-            )
+        format!("Destination: {}", session.address)
+    } else if let Some(index) = session.selected {
+        let Some((item, available)) = session.items.get(index) else {
+            return;
         };
+        let selected = request_count(&session.cart, item);
+        for delta in [-64, -16, -1, 1, 16, 64] {
+            buttons.push(button(format!("{delta:+}"), &format!("change/{delta}")));
+        }
+        buttons.push(button("Back to stock".into(), "back"));
+        format!(
+            "{} | Available: {available} | Requested: {selected}",
+            item_id(item).unwrap_or("?")
+        )
+    } else {
+        let visible = session.visible_items();
+        let start = session.page.saturating_mul(PAGE_SIZE).min(visible.len());
+        for &index in visible.iter().skip(start).take(PAGE_SIZE) {
+            let (item, n) = &session.items[index];
+            let requested = request_count(&session.cart, item);
+            buttons.push(button(
+                format!(
+                    "{} x {n} [request {requested}]",
+                    item_id(item).unwrap_or("?")
+                ),
+                &format!("select/{index}"),
+            ));
+        }
+        if session.page > 0 {
+            buttons.push(button("Previous page".into(), "previous"));
+        }
+        if start + PAGE_SIZE < visible.len() {
+            buttons.push(button("Next page".into(), "next"));
+        }
+        buttons.push(button("Edit destination".into(), "address"));
+        buttons.push(button("Clear order".into(), "clear"));
+        if session.categories.is_some() {
+            buttons.push(button("Categories".into(), "categories"));
+        }
+        if let Some(locked) = session.lock {
+            buttons.push(button(
+                format!("Network: {}", if locked { "locked" } else { "open" }),
+                "lock",
+            ));
+        }
+        if session.requester {
+            buttons.push(button(
+                format!(
+                    "Partial requests: {}",
+                    if session.partial {
+                        "allowed"
+                    } else {
+                        "disabled"
+                    }
+                ),
+                "toggle",
+            ));
+        }
+        buttons.push(button(
+            if session.requester {
+                "Save request".into()
+            } else if session.program.is_some() {
+                "Program shop".into()
+            } else {
+                "Send request".into()
+            },
+            "confirm",
+        ));
+        let total = session
+            .cart
+            .ordered_stacks
+            .entries
+            .iter()
+            .map(|e| i64::from(e.count))
+            .sum::<i64>();
+        let scope = session.category_selection.and_then(|index| {
+            session
+                .categories
+                .as_ref()
+                .map(|categories| categories.name(index))
+        });
+        format!(
+            "Destination: {} | {} items in order{}",
+            session.address,
+            total,
+            scope.map_or_else(String::new, |name| format!(" | {name}"))
+        )
+    };
     let mut sessions = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
     let now = moddedmc_api::tick_count();
     sessions.retain(|_, s| s.expires > now);
@@ -1117,6 +1288,14 @@ fn open(
             partial,
         )
     });
+    let categories = if requester {
+        None
+    } else {
+        player
+            .with_entity_context(|_, entity| network::player_uuid(entity))
+            .flatten()
+            .and_then(|owner| Categories::load(fields, owner))
+    };
     show(
         player,
         Session {
@@ -1142,10 +1321,209 @@ fn open(
                     .with_entity_context(|world, entity| network::lock_state(world, freq, entity))
                     .flatten()
             },
+            categories,
+            category_screen: CategoryScreen::Stock,
+            category_page: 0,
+            category_selection: None,
         },
         false,
     );
 }
+
+fn held_category_filter(player: moddedmc_api::entities::Entity<'_>) -> Option<(u32, Value)> {
+    let slot = player.player_selected_slot().filter(|slot| *slot < 9)?;
+    let bytes = player.player_inventory_stack(slot)?;
+    let item: Value = fastnbt::from_bytes(&bytes).ok()?;
+    (count(&item) > 0 && categories::valid_filter(&with_count(&item, 1))).then_some((slot, item))
+}
+
+/// Operations apply only to the current screen and exact persisted category
+/// preimage; each successful click issues a new nonce.
+fn category_action(
+    session: &mut Session,
+    operation: &str,
+    world: World<'_>,
+    player: moddedmc_api::entities::Entity<'_>,
+    before: &EntitySnapshot,
+    fields: &mut Compound,
+) -> Option<bool> {
+    if operation != "categories"
+        && !operation.starts_with("category")
+        && !operation.starts_with("categories_")
+    {
+        return None;
+    }
+    let Some(owner) = network::player_uuid(player) else {
+        return Some(false);
+    };
+    let Some(mut categories) = Categories::load(fields, owner) else {
+        return Some(false);
+    };
+    if session.categories.as_ref() != Some(&categories) || session.requester {
+        return Some(false);
+    }
+    let screen = session.category_screen;
+    let mut take = None;
+    let mut give = None;
+    let mut changed = false;
+    match operation {
+        "categories" => {
+            session.category_screen = CategoryScreen::List;
+            session.selected = None;
+        }
+        "categories_back" if screen == CategoryScreen::List => {
+            session.category_screen = CategoryScreen::Stock;
+            session.category_selection = None;
+            session.page = 0;
+        }
+        "categories_next" if screen == CategoryScreen::List => {
+            session.category_page = (session.category_page + 1)
+                .min(categories.filters.len().saturating_sub(1) / PAGE_SIZE);
+        }
+        "categories_previous" if screen == CategoryScreen::List => {
+            session.category_page = session.category_page.saturating_sub(1);
+        }
+        "category_add"
+            if screen == CategoryScreen::List
+                && categories.filters.len() < categories::MAX_CATEGORIES =>
+        {
+            let Some((slot, item)) = held_category_filter(player) else {
+                return Some(false);
+            };
+            categories.filters.push(with_count(&item, 1));
+            take = Some((slot, item));
+            changed = true;
+            session.category_page = (categories.filters.len() - 1) / PAGE_SIZE;
+        }
+        _ if screen == CategoryScreen::List && operation.starts_with("category/") => {
+            let Some(index) = operation
+                .strip_prefix("category/")
+                .and_then(|s| s.parse::<i32>().ok())
+                .filter(|&i| categories.contains(i))
+            else {
+                return Some(false);
+            };
+            session.category_screen = CategoryScreen::Detail(index);
+        }
+        _ if matches!(screen, CategoryScreen::Rename(_)) => {
+            let CategoryScreen::Rename(index) = screen else {
+                return Some(false);
+            };
+            if index < 0 || !categories.contains(index) {
+                return Some(false);
+            }
+            if operation != "category_name_back" {
+                let name = if operation == "category_reset_name" {
+                    ""
+                } else if let Some(name) = operation.strip_prefix("category_name/") {
+                    name
+                } else {
+                    return Some(false);
+                };
+                if categories.rename(index, name).is_none() {
+                    return Some(false);
+                }
+                if !fastnbt::to_bytes(&categories.filters[index as usize])
+                    .ok()
+                    .is_some_and(|bytes| {
+                        crate::STACKS
+                            .get()
+                            .is_some_and(|stacks| stacks.info(&bytes).is_some())
+                    })
+                {
+                    return Some(false);
+                }
+                changed = true;
+            }
+            session.category_screen = CategoryScreen::Detail(index);
+        }
+        _ => {
+            let CategoryScreen::Detail(index) = screen else {
+                return Some(false);
+            };
+            if !categories.contains(index) {
+                return Some(false);
+            }
+            match operation {
+                "category_browse" if !categories.hidden.contains(&index) => {
+                    session.category_screen = CategoryScreen::Stock;
+                    session.category_selection = Some(index);
+                    session.page = 0;
+                }
+                "category_toggle" => {
+                    if !categories.hidden.remove(&index) {
+                        categories.hidden.insert(index);
+                    }
+                    if categories.write_hidden(fields, owner).is_none()
+                        || !save(world, session.pos, before, fields)
+                    {
+                        return Some(false);
+                    }
+                    if session.category_selection == Some(index) {
+                        session.category_selection = None;
+                    }
+                    session.page = 0;
+                }
+                "category_remove" if index != UNSORTED => {
+                    give = Some(categories.filters.remove(index as usize));
+                    changed = true;
+                    session.category_screen = CategoryScreen::List;
+                    session.category_page = session
+                        .category_page
+                        .min(categories.filters.len().saturating_sub(1) / PAGE_SIZE);
+                }
+                "category_replace" if index != UNSORTED => {
+                    let Some((slot, item)) = held_category_filter(player) else {
+                        return Some(false);
+                    };
+                    give = Some(std::mem::replace(
+                        &mut categories.filters[index as usize],
+                        with_count(&item, 1),
+                    ));
+                    take = Some((slot, item));
+                    changed = true;
+                }
+                "category_rename" if index != UNSORTED => {
+                    session.category_screen = CategoryScreen::Rename(index);
+                }
+                "category_move/-1" | "category_move/1" if index != UNSORTED => {
+                    let next = index + if operation.ends_with("/-1") { -1 } else { 1 };
+                    if next < 0 || !categories.contains(next) {
+                        return Some(false);
+                    }
+                    categories.filters.swap(index as usize, next as usize);
+                    session.category_screen = CategoryScreen::Detail(next);
+                    changed = true;
+                }
+                _ => return Some(false),
+            }
+        }
+    }
+    if changed {
+        categories.write_filters(fields);
+        let ok = if take.is_some() || give.is_some() {
+            crate::logistics_checkout::exchange_category(
+                world,
+                player,
+                session.pos,
+                before,
+                fields,
+                take.as_ref().map(|(slot, item)| (*slot, item)),
+                give.as_ref(),
+            )
+        } else {
+            save(world, session.pos, before, fields)
+        };
+        if !ok {
+            return Some(false);
+        }
+        session.category_selection = None;
+        session.page = 0;
+    }
+    session.categories = Some(categories);
+    Some(true)
+}
+
 pub(crate) fn click(player: &Player<'_>, action: &str) {
     let Some(action) = action.strip_prefix(PREFIX) else {
         return;
@@ -1194,6 +1572,25 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
                 || s.block != if session.requester { REQUESTER } else { TICKER }
                 || frequency(&fields) != Some(session.freq)
                 || !network::may_interact(world, session.freq, entity)
+            {
+                return false;
+            }
+            if let Some(ok) =
+                category_action(&mut session, operation, world, entity, &before, &mut fields)
+            {
+                if ok {
+                    show(player, session, false);
+                }
+                return ok;
+            }
+            if session.category_screen != CategoryScreen::Stock {
+                return false;
+            }
+            if let Some(categories) = session.categories.as_ref()
+                && network::player_uuid(entity)
+                    .and_then(|owner| Categories::load(&fields, owner))
+                    .as_ref()
+                    != Some(categories)
             {
                 return false;
             }
@@ -1287,14 +1684,14 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
                 "toggle" if session.requester => session.partial = !session.partial,
                 "previous" => session.page = session.page.saturating_sub(1),
                 "next" => {
-                    session.page =
-                        (session.page + 1).min(session.items.len().saturating_sub(1) / PAGE_SIZE)
+                    session.page = (session.page + 1)
+                        .min(session.visible_items().len().saturating_sub(1) / PAGE_SIZE)
                 }
                 _ if operation.starts_with("select/") => {
                     let Some(index) = operation
                         .strip_prefix("select/")
                         .and_then(|s| s.parse::<usize>().ok())
-                        .filter(|&i| i < session.items.len())
+                        .filter(|&i| session.visible_items().contains(&i))
                     else {
                         return false;
                     };

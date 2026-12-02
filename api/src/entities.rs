@@ -90,6 +90,7 @@ pub enum EntitiesExtension {
     PerceptionState,
     WaterContact,
     ItemLoss,
+    PlayerActivity,
 }
 
 /// Most entity ids `Entities::entities_in` returns.
@@ -544,6 +545,10 @@ impl Entities {
                 std::mem::offset_of!(abi::EntitiesV1, on_item_loss),
                 "moddedmc:entities.on_item_loss",
             ),
+            EntitiesExtension::PlayerActivity => (
+                std::mem::offset_of!(abi::EntitiesV1, player_activity),
+                "moddedmc:entities.player_activity",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -812,6 +817,18 @@ impl Entities {
 }
 
 impl Entity<'_> {
+    /// Read the player's native burning, sprinting and block destruction state.
+    /// Returns None for non-players or hosts without the extension.
+    pub fn player_activity(self) -> Option<abi::PlayerActivity> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, player_activity))?;
+        let mut state = abi::PlayerActivity::default();
+        // SAFETY: the appended field is size checked and the output is writable.
+        unsafe { ((&raw const (*api).player_activity).read())(self.raw, &mut state) }
+            .then_some(state)
+    }
+
     /// Read the native player's ordinary falling state.
     pub fn player_fall_state(self) -> Option<abi::PlayerFallState> {
         let api = self
@@ -1591,6 +1608,63 @@ impl Entities {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn player_activity_requires_the_appended_field_and_preserves_flags() {
+        unsafe extern "C" fn query(raw: abi::EntityRef, out: *mut abi::PlayerActivity) -> bool {
+            if raw.is_null() {
+                return false;
+            }
+            // SAFETY: the SDK supplies a writable output for the call.
+            unsafe {
+                out.write(abi::PlayerActivity {
+                    burning: true,
+                    sprinting: false,
+                    mining: true,
+                });
+            }
+            true
+        }
+        let mut table = std::mem::MaybeUninit::<abi::EntitiesV1>::uninit();
+        let offset = std::mem::offset_of!(abi::EntitiesV1, player_activity);
+        // SAFETY: only the initialized field is read by the SDK.
+        unsafe { (&raw mut (*table.as_mut_ptr()).player_activity).write(query) };
+        let raw = (&raw const offset).cast();
+        for size in [offset, size_of::<abi::EntitiesV1>()] {
+            let api = InterfacePrefix {
+                ptr: table.as_ptr(),
+                size,
+            };
+            let entity = Entity {
+                raw,
+                api,
+                scope: PhantomData,
+            };
+            let supported = size > offset;
+            assert_eq!(
+                Entities(api)
+                    .require_extension(EntitiesExtension::PlayerActivity)
+                    .is_ok(),
+                supported
+            );
+            assert_eq!(
+                entity.player_activity(),
+                supported.then_some(abi::PlayerActivity {
+                    burning: true,
+                    sprinting: false,
+                    mining: true,
+                })
+            );
+            assert_eq!(
+                Entity {
+                    raw: std::ptr::null(),
+                    ..entity
+                }
+                .player_activity(),
+                None
+            );
+        }
+    }
 
     #[test]
     fn entity_visitor_panic_resumes_only_after_host_returns() {

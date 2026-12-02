@@ -1408,7 +1408,23 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
             (false, false, false, false)
         };
     if locked {
-        crate::rider_flight::hold_locked_raevyx(mob.id(), rider.id(), tick_count());
+        if mobs.kind(mob) == Some("saintsdragons:raevyx") {
+            crate::rider_flight::hold_locked_raevyx(mob.id(), rider.id(), tick_count());
+            if let Some(ai) = MOB_AI.get() {
+                ai.stop(mob);
+                ai.set_target(world, mob, None);
+            }
+            let yaw = crate::combat_raevyx::locked_rider_yaw(view.yaw, look.yaw);
+            mob.change(&EntityChange {
+                mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
+                yaw,
+                body_yaw: yaw,
+                head_yaw: yaw,
+                ..EntityChange::default()
+            });
+            mob.reset_fall_distance();
+            rider.reset_fall_distance();
+        }
         return;
     }
     let mut sprint = accelerate || keys & PLAYER_INPUT_SPRINT != 0;
@@ -1498,11 +1514,12 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         } else {
             f64::INFINITY
         };
+        let now = tick_count();
         if let Some(motion) = crate::rider_flight::motion(
             kind,
             mob.id(),
             rider.id(),
-            tick_count(),
+            now,
             view.motion,
             crate::rider_flight::Input {
                 strafe,
@@ -1570,10 +1587,16 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
                     }),
             },
         ) {
-            if kind == "saintsdragons:ignivorus"
-                && crate::rider_flight::airborne(mob.id(), tick_count())
-            {
+            if kind == "saintsdragons:ignivorus" && crate::rider_flight::airborne(mob.id(), now) {
                 crate::combat_ignivorus::enforce_primary_melee_for_flight(mob);
+            }
+            if kind == "saintsdragons:raevyx"
+                && crate::rider_flight::landed_this_tick(mob.id(), now)
+            {
+                crate::roost::wake(mob, true, 60);
+                if cfg!(feature = "original-assets") {
+                    crate::audio::moving(world, mob, "saintsdragons:raevyx_landed", 1.0, 1.0);
+                }
             }
             mob.change(&EntityChange {
                 mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW | SET_MOTION,

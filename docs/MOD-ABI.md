@@ -1117,6 +1117,13 @@ projectile classification (including projectiles without a resolved owner),
 entity age in ticks and previous position. Require
 `EntitiesExtension::PerceptionState` before using it.
 
+`EntitiesV1::player_activity` (offset 616) reads a player's native burning,
+sprinting and active block destruction flags in one `PlayerActivity` snapshot.
+Mining uses the server's active mining flag, not a swing animation or a completed
+break event. The query returns false for non-players or null handles/outputs.
+Require `EntitiesExtension::PlayerActivity`; `Entity::player_activity()` returns
+`None` if the query is unavailable or the entity is not a player.
+
 A mod may register one legacy menu kind and one managed menu kind together.
 Their callbacks are independent. The v1 action registration attaches to the
 most recently registered kind; register each action immediately after its kind.
