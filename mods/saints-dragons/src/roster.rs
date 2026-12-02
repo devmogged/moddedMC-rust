@@ -1122,7 +1122,9 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     let clip = clip.or_else(|| {
         if name == "nulljaw" {
-            let mounted = MOBS.get().is_some_and(|mobs| !mobs.passengers(mob).is_empty());
+            let mounted = MOBS
+                .get()
+                .is_some_and(|mobs| !mobs.passengers(mob).is_empty());
             return Some(nulljaw_adult_clip(
                 crate::combat_nulljaw::clip(mob),
                 mounted,

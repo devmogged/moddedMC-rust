@@ -595,18 +595,19 @@ pub fn tick_species(
     };
     draw(world, mob, species, view, &[description], |_| {
         let now = display_tick(world);
-        let eat = if interaction_eat_ticks(species.strip_prefix("baby_").unwrap_or(species)).is_some() {
-            eat_clip(
-                INTERACTION_EAT
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .get(&mob.id())
-                    .copied(),
-                now,
-            )
-        } else {
-            None
-        };
+        let eat =
+            if interaction_eat_ticks(species.strip_prefix("baby_").unwrap_or(species)).is_some() {
+                eat_clip(
+                    INTERACTION_EAT
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .get(&mob.id())
+                        .copied(),
+                    now,
+                )
+            } else {
+                None
+            };
         hurt_clip(mob.id(), now).or(eat).unwrap_or(clip)
     });
 }

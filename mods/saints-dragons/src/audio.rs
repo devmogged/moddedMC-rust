@@ -865,13 +865,16 @@ pub fn tick_clip(
                 return None;
             }
             state.remaining = p.delay(false);
-            if mute_vocal || vara_ability || raevyx_ability || (clip == "hurt" && name != "nulljaw") {
+            if mute_vocal || vara_ability || raevyx_ability || (clip == "hurt" && name != "nulljaw")
+            {
                 return None;
             }
             let i = p.voice(random_float());
             Some((i, p.voices[i]))
         });
-        if name == "nulljaw" && let Some((index, _)) = voice {
+        if name == "nulljaw"
+            && let Some((index, _)) = voice
+        {
             state.nulljaw_grumble = Some(nulljaw_grumble_animation(index, now));
         }
         let transition = state
@@ -1017,7 +1020,10 @@ mod tests {
             ("hurt", 13),
             ("die", 44),
         ] {
-            assert_eq!(moving_duration(&format!("saintsdragons:nulljaw_{cue}")), Some(ticks));
+            assert_eq!(
+                moving_duration(&format!("saintsdragons:nulljaw_{cue}")),
+                Some(ticks)
+            );
         }
         assert!((ambient_pitch("nulljaw", 1.0, 0.08, 0.0) - 0.96).abs() < 1e-6);
         assert!((ambient_pitch("nulljaw", 1.0, 0.08, 1.0) - 1.04).abs() < 1e-6);
