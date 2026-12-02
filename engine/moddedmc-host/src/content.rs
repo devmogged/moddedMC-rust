@@ -888,6 +888,7 @@ struct Pending {
 }
 static PENDING: Mutex<Pending> = Mutex::new(Pending {
     blocks: Vec::new(),
+    protected_breaks: BTreeMap::new(),
     items: Vec::new(),
     ticks: BTreeMap::new(),
     replaced: BTreeMap::new(),
