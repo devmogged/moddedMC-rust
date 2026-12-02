@@ -1065,6 +1065,16 @@ unsafe fn read_shape(
     Some(shape)
 }
 
+fn block_id_exists(staging: &crate::Staging<'_>, id: &str) -> bool {
+    let pending = lock(&PENDING);
+    staging.blocks.iter().any(|b| b.id == id)
+        || staging.registry.block(id).is_some()
+        || staging.content.iter().any(|b| b.id == id)
+        || staging.content_items.iter().any(|i| i.id == id)
+        || pending.blocks.iter().any(|(_, b)| b.id == id)
+        || pending.items.iter().any(|(_, i)| i.id == id)
+}
+
 unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition) -> i32 {
     // SAFETY: the host owns staging and the definition is borrowed by the registration call.
     let (staging, Some(def)) = (unsafe { (native::staging(reg), def.as_ref()) }) else {
@@ -1092,13 +1102,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
     {
         return code::INVALID_DEFINITION;
     }
-    if staging.blocks.iter().any(|b| b.id == id)
-        || staging.registry.block(id).is_some()
-        || staging.content.iter().any(|b| b.id == id)
-        || staging.content_items.iter().any(|i| i.id == id)
-        || lock(&PENDING).blocks.iter().any(|(_, b)| b.id == id)
-        || lock(&PENDING).items.iter().any(|(_, i)| i.id == id)
-    {
+    if block_id_exists(staging, id) {
         return code::DUPLICATE_ID;
     }
     let mut registered: Vec<RegisteredState> = Vec::with_capacity(states.len());
