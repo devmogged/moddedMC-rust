@@ -891,6 +891,32 @@ log `FC89B74155AEF9ADC4371BA85CC0B688A8862F963A9529E2C82C91B1A5946CE9`.
 Official-client appearance, actual mining duration and blast resistance
 comparison remain manual checks.
 
+## Permafrost building family
+
+`PermafrostModule` supplies raw permafrost and permafrost bricks, both with
+slabs, stairs and walls (eight block items, 822 native states). The release
+uses stone sound, light-blue map color, hardness 1.5, resistance 10 and
+pickaxe mining. Seventeen crafting/stonecutting recipes, eight loot tables
+and the common stone tags are copied from 4.1-489. The vertical slabs still
+require #293. Natural frozen-peaks cavity decoration (packed-ice walls,
+permafrost floors/ceilings and pillars) remains pending #302; registering the
+building content does not generate deposits in survival worlds.
+
+Fresh `quark-permafrost.txt` passed on Pumpkin `2489070e1`: four raw blocks
+to four bricks, three raw blocks to six slabs, ingredient conservation,
+stonecutter recipe unlock, survival placement, merged-slab loot, waterlogged
+top stair, reciprocal vanilla wall connections, stone/mining/shape tags,
+raw and brick loot and restart. The first two runs returned all three slab
+ingredients without crafting; a longer grid synchronization wait resolved
+the bot interaction on the third run. Twelve focused unit tests passed.
+Manual client appearance, sound, mining duration, blast resistance and
+stonecutter interaction remain unchecked.
+
+SHA-256: DLL `0E67275F358923480CEC5506E35F0D0B2A12360592FA97068AEAD49AD13B42A9`,
+MMC `839491DE28360A5ECC5A2E36D1C75E62F30A4BE4EA55F4185A6FC0C2449186DD`,
+scenario `7CAB0C927A7BDCDA2FEA35ADD3F91576659DA7660F8895EC05B51BA0138D9578`,
+log `2392EBDD0A1ED3B17A58F264383BF702720AFEC0FED83C3348DC2FDF87106441`.
+
 ## Assets and license
 
 Use the original release jar via `MODDEDMC_ASSET_JARS` (or the host's local asset lookup). Do not

@@ -127,6 +127,10 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 - Craft four thatch from four wheat and reverse them, craft slabs and stairs, place and merge slabs and recover two, waterlog upside-down stairs and restart. Compare the release textures, UV orientation, grass sound, yellow map color, hardness and hoe mining. Compare landing damage on a full block (default 0.5 multiplier) versus its slab and stair variants when #396 is implemented; check tool-tag isolation (#317). Bot verified recipes, conservation, survival placement, drops, waterlogging, fire, lava ignition controls, full-block composting versus rejected shapes and restart. Check flame rendering, composter UI and actual client appearance/sound.
 
+## Quark permafrost (issue #270; pending manual execution)
+
+- Compare raw permafrost, bricks and both slab/stair/wall families against Quark 4.1-489. Craft four bricks from four raw blocks, six slabs from three raw blocks, stairs and walls; use the stonecutter and compare every recipe. Place and merge slabs, waterlog top stairs, connect walls to vanilla walls and solid blocks, mine with wooden pickaxes and bare hands, and compare light-blue map color, models, stone sound, hardness 1.5 and resistance 10. Restart and repeat. Headless scenario verifies representative crafting, loot, placement, tags, connections and persistence. Natural frozen-peaks generation is not implemented (#302); vertical slabs need #293.
+
 ## Create logistics (issue #70; pending)
 
 - Place each package style on a floor, wall and underside. Check the release
@@ -961,6 +965,7 @@ value-box appearance and feedback sounds remain client checks.
 
 ## Legendary Monsters 2.2.4 (#35; pending graphical client)
 
+- Compare the Indestructible Block's full-cube appearance, black map color, stone sound and finite mining duration against 2.2.4. Protocol scenario v2 confirms survival placement, no mining tags or loot, piston push/pull refusal, restart persistence and ordinary TNT resistance; no claim of graphical verification.
 - Apply weakness and slowness while carrying Annihilator boots, then equip them and verify both effect icons disappear while unrelated effects remain. Reconnect wearing the boots and repeat. The protocol scenario verified attribute recovery, the carried/unworn controls and restart behavior; icon and tooltip presentation remain unverified.
 - Upgrade each Netherite armor piece with the Annihilator template and a Portal Shard. Check all four original item and worn models, Epic rarity, enchantment and trim presentation, fire resistance and lack of wear. Equip the set and reconnect; compare the displayed armor attributes with the source. The protocol scenario verifies the four smithing recipes, consumed inputs and equipped identities/attributes across restart. Special abilities and original wearable geometry remain open.
 - Craft eight Bottles of Annihilation from one eye of ender and one glass bottle, then craft the Annihilator upgrade template using one bottle, four Enderitium ingots and four end stone. Compare original item models, rarity and template lore styles; the bot verified both recipes and restart persistence, not the armor upgrades or projectile effects.
