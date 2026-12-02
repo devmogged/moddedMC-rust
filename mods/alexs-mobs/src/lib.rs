@@ -77,6 +77,7 @@ mod skelewag;
 mod snow_leopard;
 mod soul_vulture;
 mod spectre;
+mod squid_grapple;
 mod straddleboard;
 mod straddler;
 mod straddlite;
@@ -1172,6 +1173,7 @@ impl Mod for AlexsMobs {
         pack6f_blocks::register(reg)?;
         pack6j_blocks::register(reg)?;
         pack6j_items::register(reg)?;
+        squid_grapple::register(reg)?;
         equipment::register(reg)?;
         ai.add_goal(
             reg,

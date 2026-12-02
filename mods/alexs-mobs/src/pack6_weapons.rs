@@ -99,6 +99,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn use_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
+    if ctx.item == super::squid_grapple::ITEM {
+        return super::squid_grapple::item_use(ctx);
+    }
     if ctx.item == super::straddleboard::ITEM {
         return super::straddleboard::item_use(ctx);
     }
