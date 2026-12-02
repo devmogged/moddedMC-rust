@@ -157,6 +157,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         crate::swarm::TARGETING => crate::swarm::targeting(phase, world, mob),
         crate::swarm::COMBAT => crate::swarm::combat(phase, world, mob),
         crate::swarm::MELEE => crate::swarm::melee(phase, world, mob),
+        crate::swarm::SWOOP => crate::swarm::swoop(phase, world, mob),
         crate::roster::AMBIENT => crate::roster::ambient(phase, world, mob),
         crate::stun::GOAL => crate::stun::goal(phase, world, mob),
         crate::breed::GOAL => crate::breed::goal(phase, world, mob),

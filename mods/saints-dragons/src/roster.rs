@@ -546,7 +546,13 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                         (swarm::TARGETING, 1, goal_control::TARGET),
                         (swarm::MELEE, 2, 0),
                         (swarm::COMBAT, 3, goal_control::MOVE | goal_control::LOOK),
-                    ] {
+                    ]
+                    .into_iter()
+                    .chain((species.name != "latcher").then_some((
+                        swarm::SWOOP,
+                        1,
+                        goal_control::MOVE | goal_control::LOOK,
+                    ))) {
                         ai.add_goal(
                             registry,
                             &Goal {
