@@ -349,7 +349,7 @@ pub fn action(api: Runtime, ctx: &Action<'_>) -> bool {
             ) {
                 return None;
             }
-            Some(Stack::parse(&bytes)?)
+            Stack::parse(&bytes)
         })
         .flatten();
     if let Some(expected) = result {
