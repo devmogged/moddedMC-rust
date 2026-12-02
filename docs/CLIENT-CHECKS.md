@@ -1058,6 +1058,10 @@ value-box appearance and feedback sounds remain client checks.
 
 - Fuel the Blaze Enchanter with special XP and put a solid roof above it. Select level 60, insert a blank pickaxe, and compare the seething appearance, curse indication, animation, sound and over-level enchantment tooltip with Fabric 2.5.4. Headless seed 7 yields Efficiency VI, Unbreaking IV and Curse of Vanishing with a 2157 mB special debit, ordinary tank untouched, and persisted result and retrieval. Check the super template's presentation separately; uncovered lightning behavior remains #883.
 
+## CEI Blaze Forger (issue #69; pending manual execution)
+
+- Face the Forger west, choose Merge, insert two Efficiency IV diamond pickaxes and supply 100 mB ordinary XP. Observe the 200-tick operation, the Efficiency V output and 45 mB remaining. Retrieve it, choose Apply on the settings plate and repeat with an Efficiency IV pickaxe and filled Efficiency IV template. Choose Extract, insert an Efficiency VI pickaxe and blank ordinary template; expect the unenchanted pickaxe and a filled Efficiency V template, retrieved separately. Compare the settings plate, item display, operation animation, sounds, tooltip and glint with Fabric 2.5.4. The headless single-enchantment scenario passes these modes, pause/restart, component preservation, exact debit and output persistence. Multi-enchantment hand insertion is blocked by #913; automation, piping, special behavior and real client checks remain pending. [Scenario](../tests/scenarios/cei-blaze-forger.txt)
+
 ## Generic food, block-item defaults and stuck movement (#266)
 
 - [ ] Load the host-food-defaults-stuck fixture in a test world and join Java 26.3. Place its fuel block, right-click with full hunger, and expect no change. Deplete hunger and right-click once with an empty hand; expect three food points, 1.8 saturation points (clamped to the new food level), a single cake-slice statistic, and the health/hunger HUD to update immediately. Reconnect and check the saved values. The fixture intentionally does not advance a block's bites; the consuming mod owns that logic.
