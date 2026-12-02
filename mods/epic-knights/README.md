@@ -54,7 +54,7 @@ coordinator owns packaging and live scenario execution.
   and weight-dependent maximum use duration require host support.
   Dyeable armor retains its release default color component. Standalone
   decorations have their original IDs and one-item stack limits, with standard
-  crafting recipes imported when available. Attachment and rendering are pending.
+  crafting recipes imported when available. Decoration rendering is pending.
   Two-handed weapon penalties update the saved attribute component on player
   inventory weapon stacks when offhand occupancy changes. Guarded slot edits
   preserve unrelated stack components and reject a concurrent offhand swap.
@@ -83,10 +83,24 @@ coordinator owns packaging and live scenario execution.
   Pumpkin's dynamic recipe loader. Dye recipes accept one target and multiple dyes, preserving saved components.
   The local importer also generates a native-module-scoped heraldry recipe:
   a crafting finisher transfers the banner base color and layers onto eligible
-  shields, chestplates and horse armor while retaining other saved components.
+  paintable shields, chest equipment and body-slot equipment while retaining
+  other saved components. Plain banners can be replaced; patterned equipment
+  must be stripped first. The default release configuration is used, and
+  surcoat/caparison names use English suffixes on stock clients.
   The stock recipe-book entry uses a representative shield; live crafting
   and rendering still need coordinator verification. Decoration attachment
-  and removal remain pending; no custom blocks are added.
+  stores source slot-compatible entries, opaque tint and same-kind replacement
+  in namespaced custom data without discarding existing armor components.
+  Dyeable standalone decorations expose their release default tints, and the
+  first attachment adds a stock-client-visible decorated name without stacking
+  the prefix on subsequent attachments. Crafting a decorated item alone
+  returns a one-use medieval bag containing the original equipment, recovered
+  banner and decorations; using the bag returns contents to the player or
+  drops overflow. All 18 release pattern items and their local recipes,
+  pattern definitions and tags are prepared; the host's static banner pattern
+  registry/loom lookup still needs support for custom patterns. Custom armor,
+  shield and decoration rendering, pavise block heraldry, configuration
+  overrides, and live verification remain pending; no custom blocks are added.
 - The eight source loot tables are appended to their matching vanilla chests
   through native nested evaluation (same seeded random stream, weighted
   alternatives and variable rolls). The local resource preparation above
