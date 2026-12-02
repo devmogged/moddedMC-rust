@@ -134,6 +134,7 @@ struct State {
     accelerate: bool,
     key_pitch: bool,
     pitch_seen: u64,
+    dash_left: bool,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -209,6 +210,7 @@ impl Default for State {
             accelerate: false,
             key_pitch: false,
             pitch_seen: 0,
+            dash_left: false,
         }
     }
 }
@@ -353,6 +355,7 @@ impl State {
             self.beam_firing = 0;
         }
         if attack == Attack::Dash {
+            self.dash_left = !self.dash_left;
             self.mobility = (self.mobility - 0.62).max(0.0);
         }
     }
@@ -1665,7 +1668,11 @@ fn tick_attack(
             state.roar_next = age + 7 + random(6) as i32;
         }
         Attack::Dash => {
-            let speed = 30.0 / 27.0;
+            let speed = if state.rider.is_some() {
+                rider_dash_speed(age)
+            } else {
+                30.0 / 27.0
+            };
             if age % 4 == 0 {
                 crate::vfx::burst(
                     world,
@@ -1702,6 +1709,7 @@ fn tick_attack(
                 Attack::Bite | Attack::Gore => 3,
                 Attack::Rend => 32,
                 Attack::Roar => 30,
+                Attack::Dash => state.rider_cooldowns[Attack::Dash.index()],
                 _ => 0,
             };
             state.active = None;
@@ -2253,6 +2261,10 @@ fn rider_ready(state: &State) -> bool {
     state.active.is_none() && state.storm_age.is_none() && state.flex_ticks == 0
 }
 
+fn rider_dash_speed(age: i32) -> f64 {
+    32.0 * 0.9_f64.powi(age - 1) / (0..27).map(|i| 0.9_f64.powi(i)).sum::<f64>()
+}
+
 fn rider_start(
     world: World<'_>,
     mob: Entity<'_>,
@@ -2279,6 +2291,13 @@ fn rider_start(
     if attack == Attack::Rend {
         state.accelerate = false;
         state.key_pitch = false;
+    }
+    if attack == Attack::Dash {
+        state.rider_cooldowns[attack.index()] = 30;
+        if cfg!(feature = "original-assets") {
+            crate::audio::moving(world, mob, "saintsdragons:raevyx_dash", 1.6, 1.0);
+        }
+        return;
     }
     if attack == Attack::Beam {
         state.burst = 400;
@@ -2340,8 +2359,31 @@ pub fn rider_action(
         state.ascend = false;
         state.descend = false;
         state.accelerate = false;
+        state.key_pitch = false;
     }
     match action {
+        "moddedmc:double_tap/forward"
+            if phase == ACTION_PRESSED
+                && view.on_ground
+                && !crate::swim_route::wet(world, view.position)
+                && !air::rider_dodging(mob) =>
+        {
+            rider_start(world, mob, view, &mut state, Attack::Dash);
+        }
+        "moddedmc:double_tap/left" | "moddedmc:double_tap/right" | "moddedmc:double_tap/back"
+            if phase == ACTION_PRESSED
+                && (rider_ready(&state) || state.active == Some(Attack::Dash)) =>
+        {
+            if air::start_rider_dodge(
+                world,
+                mob,
+                view,
+                action.trim_start_matches("moddedmc:double_tap/"),
+            ) && state.active == Some(Attack::Dash)
+            {
+                state.finish(!view.on_ground);
+            }
+        }
         "saintsdragons:ability_tertiary" => match phase {
             ACTION_PRESSED => {
                 rider_start(world, mob, view, &mut state, Attack::Beam);
@@ -2434,7 +2476,8 @@ pub fn rider_movement(mob: Entity<'_>) -> (bool, bool, bool, bool) {
         state.ascend,
         state.descend,
         state.accelerate,
-        state.active == Some(Attack::Rend)
+        matches!(state.active, Some(Attack::Rend | Attack::Dash))
+            || air::rider_dodging(mob)
             || state.flex_ticks > 0
             || state
                 .storm_age
@@ -2807,7 +2850,15 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
     state.dive_rider = rider;
     let clip = dodge_clip
         .or(storm_clip)
-        .or_else(|| state.active.map(|attack| attack.clip(state.age)))
+        .or_else(|| {
+            state.active.map(|attack| {
+                if attack == Attack::Dash && !state.dash_left {
+                    "dash_forward_right"
+                } else {
+                    attack.clip(state.age)
+                }
+            })
+        })
         .or_else(|| (state.beam_stop_ticks > 0).then_some("lightning_beam_stop"))
         .or_else(|| (state.flex_ticks > 0).then_some("flex"))
         .or_else(|| recovering.then_some("landed"));
@@ -2887,6 +2938,13 @@ pub fn reactive_air_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> boo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rider_dash_integrates_released_distance() {
+        let distance: f64 = (1..=27).map(rider_dash_speed).sum();
+        assert!((distance - 32.0).abs() < 1e-9);
+        assert!(rider_dash_speed(1) > rider_dash_speed(27));
+    }
 
     #[test]
     fn roar_targets_prioritize_chasers_then_recent_aggro_and_cap_at_six() {

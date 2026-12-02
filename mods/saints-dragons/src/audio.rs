@@ -351,6 +351,7 @@ fn moving_duration(sound: &str) -> Option<u32> {
         ("raevyx", "takeoff") => 56,
         ("raevyx", "landed") => 72,
         ("raevyx", "dodge") => 35,
+        ("raevyx", "dash") => 56,
         ("ignivorus", "takeoff") => 69,
         ("ignivorus", "landed") => 42,
         ("ignivorus", "phase2_landed") => 40,

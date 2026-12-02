@@ -1039,7 +1039,10 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 "dance"
             } else if moving && name == "nulljaw" {
                 "hover"
-            } else if matches!(name, "varasuchus" | "volitans" | "ignivorus" | "atroxiia" | "raevyx") {
+            } else if matches!(
+                name,
+                "varasuchus" | "volitans" | "ignivorus" | "atroxiia" | "raevyx"
+            ) {
                 crate::baby::eating_clip(mob.id()).unwrap_or(if moving { "walk" } else { "idle" })
             } else if moving {
                 "walk"

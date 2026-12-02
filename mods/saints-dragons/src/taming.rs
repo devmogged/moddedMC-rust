@@ -768,7 +768,12 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     // These Java handlers route crouch-feeding through breeding even for tame babies.
     if matches!(
         mobs.kind(mob),
-        Some("saintsdragons:volitans" | "saintsdragons:nulljaw" | "saintsdragons:ignivorus" | "saintsdragons:raevyx")
+        Some(
+            "saintsdragons:volitans"
+                | "saintsdragons:nulljaw"
+                | "saintsdragons:ignivorus"
+                | "saintsdragons:raevyx"
+        )
     ) && let Some(result) = crate::breed::feed(click, item)
     {
         return result;
@@ -877,18 +882,19 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
         return UseResult::Pass;
     }
     // Food clicks never cycle commands for these handlers, including refused feeds.
-    if matches!(kind, "saintsdragons:ignivorus" | "saintsdragons:atroxiia" | "saintsdragons:raevyx")
-        && TAGS.get().is_some_and(|tags| {
-            tags.contains(
-                "item",
-                &format!(
-                    "saintsdragons:foods/{}",
-                    kind.trim_start_matches("saintsdragons:")
-                ),
-                item,
-            )
-        })
-    {
+    if matches!(
+        kind,
+        "saintsdragons:ignivorus" | "saintsdragons:atroxiia" | "saintsdragons:raevyx"
+    ) && TAGS.get().is_some_and(|tags| {
+        tags.contains(
+            "item",
+            &format!(
+                "saintsdragons:foods/{}",
+                kind.trim_start_matches("saintsdragons:")
+            ),
+            item,
+        )
+    }) {
         return UseResult::Pass;
     }
     if click.sneaking {
@@ -1476,7 +1482,7 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         }
     }
     let air = air && !controlled_flight;
-    if kind == "saintsdragons:ignivorus" {
+    if matches!(kind, "saintsdragons:ignivorus" | "saintsdragons:raevyx") {
         mob.set_pitch(0.0);
     }
     let (strafe, forward, yaw) = mounted_input(kind, air, body.input, view.yaw, look.yaw);
@@ -1643,7 +1649,10 @@ mod tests {
     fn raevyx_ground_speed_requires_motion_and_scales_with_happiness() {
         assert_eq!(super::raevyx_ground_speed(true, [0.0, 1.0, 0.0], 100), 0.20);
         assert_eq!(super::raevyx_ground_speed(true, [0.1, 0.0, 0.0], 100), 0.35);
-        assert_eq!(super::raevyx_ground_speed(false, [0.1, 0.0, 0.0], 100), 0.20);
+        assert_eq!(
+            super::raevyx_ground_speed(false, [0.1, 0.0, 0.0], 100),
+            0.20
+        );
         assert_eq!(
             super::raevyx_ground_speed(true, [0.1, 0.0, 0.0], 30),
             0.35 * crate::hunger::speed_multiplier(30)
