@@ -374,7 +374,7 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             })
         })
         == Some(true);
-    let owner_bed = tamed && is_night && owner_asleep;
+    let owner_bed = tamed && owner_asleep && (is_night || name == "ignivorus");
     let reentry_blocked = SUPPRESSED
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -399,7 +399,10 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         && (!wet || name == "volitans")
         && (name != "volitans"
             || (pressure.age >= VOLITANS_SLEEP_GRACE && (!wet || deep_water(world, mob))))
-        && (!matches!(name, "atroxiia" | "stegonaut" | "ignivorus") || is_night)
+        && (!matches!(name, "atroxiia" | "stegonaut" | "ignivorus")
+            || is_night
+            || (name == "ignivorus" && owner_bed))
+        && (name != "ignivorus" || !crate::stun::ignivorus_stunned(mob))
         && !lava
         && (current.is_some()
             || view.on_ground

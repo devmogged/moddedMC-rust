@@ -163,7 +163,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         return None;
     }
     let (health, max) = mobs.health(mob)?;
-    if !crate::baby::start_eating(mob.id(), VARASUCHUS_FEED_COOLDOWN) {
+    if !crate::baby::start_eating(mob, VARASUCHUS_FEED_COOLDOWN) {
         mobs.message(player, "Varasuchus is still eating...", true);
         return Some(UseResult::Consume);
     }
@@ -201,7 +201,7 @@ fn feed_ground_pet(click: &mut UseMob<'_>, item: &str, kind: &str) -> Option<Use
     let (health, max) = mobs.health(mob)?;
     let name = crate::binders::saved_name(mob)
         .unwrap_or_else(|| crate::roster::display(species).to_owned());
-    if kind == NULLJAW && !crate::baby::start_eating(mob.id(), 24) {
+    if kind == NULLJAW && !crate::baby::start_eating(mob, 24) {
         mobs.message(player, &format!("{name} is still eating..."), true);
         return Some(UseResult::Consume);
     }
@@ -286,10 +286,7 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         let legacy = crate::dragon_config::legacy_taming(kind);
         let (health, max) = mobs.health(mob)?;
         if TAGS.get()?.contains("item", VARASUCHUS_FOODS, item) && (legacy || health < max) {
-            if !crate::baby::start_eating(
-                mob.id(),
-                if legacy { 40 } else { VARASUCHUS_FEED_COOLDOWN },
-            ) {
+            if !crate::baby::start_eating(mob, if legacy { 40 } else { VARASUCHUS_FEED_COOLDOWN }) {
                 mobs.message(player, "Varasuchus is still eating...", true);
                 return Some(UseResult::Consume);
             }

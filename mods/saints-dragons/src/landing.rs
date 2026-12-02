@@ -83,6 +83,9 @@ pub fn recovery(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         goal_phase::CAN_START => {
             if state.until == 0 && now.saturating_sub(state.descent_at) <= 5 {
                 state.until = now + recovery_duration(mob);
+                if mobs.kind(mob) == Some("saintsdragons:volitans") {
+                    crate::roost::wake(mob, true, 60);
+                }
             }
             state.until > now
         }

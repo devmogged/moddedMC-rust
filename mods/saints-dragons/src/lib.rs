@@ -212,6 +212,7 @@ impl Mod for SaintsDragons {
             let _ = STRUCTURE_MOBS.set(mobs::require_structure_mobs()?);
         }
         let health = mobs::require_health()?;
+        mobs::require_loot()?.require_select_default()?;
         health.require_attributes()?;
         health.require_death_animation()?;
         let _ = MOB_HEALTH.set(health);
