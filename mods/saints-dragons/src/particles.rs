@@ -159,36 +159,138 @@ pub fn rend(world: World<'_>, mob: Entity<'_>, view: EntityView, age: i32, direc
         62 => Some((42, 1.15, 0.34)),
         _ => None,
     };
-    if let Some((count, radius_scale, speed)) = burst {
-        let radius = (width * radius_scale).max(1.4);
-        effects.particles(
+    if age == 1 {
+        // shortcut: the expanding/fading impact ring is approximated by a flat display.
+        crate::vfx::burst(
             world,
-            "minecraft:cloud",
-            [x, y, z],
-            [radius * 0.5, 0.08, radius * 0.5],
-            speed,
-            count,
+            [x, body.min[1] + 0.12, z],
+            1.61,
+            "shared/rings/impact_ring/impact_ring",
+            4,
+            true,
         );
     }
-    if view.on_ground && (20..55).contains(&age) {
-        let at = [
-            x - direction[0] * width * 0.42,
-            y,
-            z - direction[2] * width * 0.42,
-        ];
-        effects.particles(
-            world,
-            "minecraft:cloud",
-            at,
-            [width * 0.26, 0.02, width * 0.26],
-            0.1,
-            5,
-        );
+    if let Some((count, radius_scale, speed)) = burst
+        && !matches!(
+            world.fluid_id(flight::cell(view.position)).as_deref(),
+            Some(
+                "minecraft:water"
+                    | "minecraft:flowing_water"
+                    | "minecraft:lava"
+                    | "minecraft:flowing_lava"
+            )
+        )
+    {
+        let radius = (width * radius_scale).max(1.4);
+        for _ in 0..count {
+            let (sin, cos) = (unit_random() * std::f64::consts::TAU).sin_cos();
+            let distance = radius * (0.2 + unit_random() * 0.9);
+            effects.particles(
+                world,
+                "minecraft:cloud",
+                [x + cos * distance, y, z + sin * distance],
+                [
+                    direction[0] * (0.12 + unit_random() * speed)
+                        + cos * (0.05 + unit_random() * 0.08),
+                    0.06 + unit_random() * 0.12,
+                    direction[2] * (0.12 + unit_random() * speed)
+                        + sin * (0.05 + unit_random() * 0.08),
+                ],
+                1.0,
+                0,
+            );
+        }
+    }
+    let right = [-direction[2], 0.0, direction[0]];
+    if age == 23 {
+        let radius = (width * 0.55).max(1.15);
+        for _ in 0..7 {
+            let forward = (unit_random() * 1.35 - 0.25) * radius;
+            let lateral = (unit_random() - 0.5) * radius * 1.4;
+            let offset = flight::add(direction.map(|d| d * forward), right.map(|d| d * lateral));
+            let start = flight::cell([x + offset[0], body.min[1] + 0.5, z + offset[2]]);
+            for dy in 0..=5 {
+                let pos = Pos {
+                    y: start.y - dy,
+                    ..start
+                };
+                if world.block_solid(pos) != Some(true) {
+                    continue;
+                }
+                let mut state = [moddedmc_api::content::UNLOADED_STATE];
+                if !world.read(&[pos], &mut state)
+                    || state[0] == moddedmc_api::content::UNLOADED_STATE
+                {
+                    break;
+                }
+                if crate::CONTENT
+                    .get()
+                    .and_then(|c| c.describe_state(state[0]))
+                    .as_deref()
+                    == Some("minecraft:bedrock")
+                {
+                    break;
+                }
+                let norm = flight::length_squared(offset).sqrt();
+                let outward = if norm < 0.01 {
+                    direction
+                } else {
+                    offset.map(|v| v / norm)
+                };
+                let side = 0.08 + unit_random() * 0.16;
+                crate::combat_volitans::timed_slam_debris(
+                    world,
+                    state[0],
+                    [
+                        f64::from(pos.x) + 0.5,
+                        f64::from(pos.y) + 0.55,
+                        f64::from(pos.z) + 0.5,
+                    ],
+                    [
+                        outward[0] * side,
+                        0.42 + unit_random() * 0.28,
+                        outward[2] * side,
+                    ],
+                    34,
+                );
+                break;
+            }
+        }
+    }
+    if view.on_ground && (20..40).contains(&age) {
+        // shortcut: block-state particles aren't supported by EffectsV1.
+        for i in 0..5 {
+            let lateral = f64::from(i - 2) * width * 0.26 * 0.6 + (unit_random() - 0.5) * 0.14;
+            let at = [
+                x - direction[0] * width * 0.42 + right[0] * lateral,
+                body.min[1] - 0.2,
+                z - direction[2] * width * 0.42 + right[2] * lateral,
+            ];
+            let mut pos = flight::cell(at);
+            if world.block_solid(pos) != Some(true) {
+                pos.y -= 1;
+            }
+            if world.block_solid(pos) == Some(true) {
+                effects.particles(
+                    world,
+                    "minecraft:cloud",
+                    [at[0], f64::from(pos.y) + 1.02, at[2]],
+                    [
+                        -direction[0] * 0.12 + (unit_random() - 0.5) * 0.08,
+                        0.08 + unit_random() * 0.10,
+                        -direction[2] * 0.12 + (unit_random() - 0.5) * 0.08,
+                    ],
+                    1.0,
+                    0,
+                );
+            }
+        }
     }
 }
 
 /// RaevyxDiveImpactAbility.spawnGroundDust: radial dust with released speed/count.
-pub fn dive_impact(world: World<'_>, at: [f64; 3], power: f64) {
+pub fn dive_impact(world: World<'_>, at: [f64; 3], power: f64, yaw: f32) {
+    crate::vfx::ground_crack(world, at, yaw);
     crate::vfx::burst(
         world,
         [at[0], at[1] + 0.08, at[2]],

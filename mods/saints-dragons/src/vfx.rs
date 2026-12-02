@@ -324,7 +324,7 @@ pub fn fissure_decal(world: World<'_>, at: [f64; 3], yaw: f32, radius: f32, dura
     );
 }
 
-pub fn volitans_impact_ground(world: World<'_>, at: [f64; 3], yaw: f32) {
+pub fn ground_crack(world: World<'_>, at: [f64; 3], yaw: f32) {
     ground_decal(
         world,
         [at[0], at[1] + 0.002, at[2]],
@@ -333,6 +333,10 @@ pub fn volitans_impact_ground(world: World<'_>, at: [f64; 3], yaw: f32) {
         34,
         "saintsdragons:textures/particle/shared/ground/ground_crack.png",
     );
+}
+
+pub fn volitans_impact_ground(world: World<'_>, at: [f64; 3], yaw: f32) {
+    ground_crack(world, at, yaw);
     // shortcut: existing animated flat ribbon displays the impact sprite; exact expanding
     // scale and opacity require a dedicated companion impact-ring renderer.
     burst(
