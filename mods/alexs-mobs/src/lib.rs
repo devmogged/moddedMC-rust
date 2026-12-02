@@ -38,6 +38,7 @@ mod laviathan;
 mod maned_wolf;
 mod mantis_shrimp;
 mod mimic_octopus;
+mod mudskipper;
 mod mungus;
 mod pack2;
 mod pack2_items;
@@ -392,6 +393,9 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if mudskipper::owns(key) {
+        return mudskipper::goal(phase, key, world, mob);
+    }
     if devils_hole_pupfish::owns(key) {
         return devils_hole_pupfish::goal(phase, key, world, mob);
     }
@@ -742,6 +746,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if !config::spawn_allowed(check.kind) {
         return false;
     }
+    if check.kind == mudskipper::KIND {
+        return mudskipper::spawn_rule(world, check);
+    }
     if check.kind == catfish::KIND {
         return catfish::spawn_rule(world, check);
     }
@@ -987,6 +994,7 @@ impl Mod for AlexsMobs {
         shoebill::require()?;
         alligator_snapping_turtle::require()?;
         mantis_shrimp::require()?;
+        mudskipper::require()?;
         guster::require()?;
         gust::require()?;
         straddleboard::require()?;
@@ -1103,6 +1111,7 @@ impl Mod for AlexsMobs {
         shoebill::register(reg)?;
         alligator_snapping_turtle::register(reg)?;
         mantis_shrimp::register(reg)?;
+        mudskipper::register(reg)?;
         guster::register(reg)?;
         gust::register(reg)?;
         straddleboard::register(reg)?;
@@ -1475,6 +1484,13 @@ mod tests {
             mantis_shrimp::WANDER,
             mantis_shrimp::BREAK,
             mantis_shrimp::FRY,
+            mudskipper::SIT,
+            mudskipper::FOLLOW,
+            mudskipper::ATTACK,
+            mudskipper::WATER,
+            mudskipper::TEMPT,
+            mudskipper::DISPLAY,
+            mudskipper::WANDER,
             mungus::TEMPT,
             mungus::BEAM,
             mungus::ITEMS,
