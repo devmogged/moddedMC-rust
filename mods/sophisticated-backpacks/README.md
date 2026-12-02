@@ -140,8 +140,12 @@ bundle = nested first). The selection travels with the upgrade. The optional
 `upgradesInContainedBackpacksAreFunctional` (both default to true).
 Pickup, refill, feeding and alchemy on the parent can use nested inventories;
 nested feeding, alchemy, pumps, tanks, batteries and processing tick with the
-root carrier while its menu is closed. The aggregate external energy capability
-requires a world-aware transactional host provider.
+root carrier while its menu is closed. Placed backpacks expose their battery FE
+on all six faces through the optional Create stationary energy service, including
+Inception's configured order. External item FE for carried backpacks still needs
+a world-aware transactional provider; the pure item API cannot edit the archive.
+Cross-owner energy transfers are not crash-atomic, and the battery menu's display
+may need reopening after an external transfer.
 
 Other upgrade effects
 (pickup/filter/magnet, feeding,
