@@ -34,10 +34,10 @@ impl Attack {
 
     pub fn timers(self) -> (u64, u64, u64) {
         match self {
-            Self::Bite => (12, 20, 24),
-            Self::DoubleBite => (16, 28, 80),
+            Self::Bite => (12, 20, 27),
+            Self::DoubleBite => (20, 28, 80),
             Self::SlashGrab => (40, 40, 140),
-            Self::MagmaVolley => (29, 55, magma_cooldown()),
+            Self::MagmaVolley => (29, 55, 29 + magma_cooldown()),
         }
     }
 }
@@ -54,8 +54,15 @@ fn configured_damage(key: &str, fallback: f32) -> f32 {
 }
 
 fn magma_cooldown() -> u64 {
-    (crate::dragon_config::extra("cindervane", "magma_volley_cooldown_seconds", 20.0).max(0.0)
-        * 20.0) as u64
+    magma_cooldown_ticks(crate::dragon_config::extra(
+        "cindervane",
+        "magma_volley_cooldown_seconds",
+        20.0,
+    ))
+}
+
+fn magma_cooldown_ticks(seconds: f64) -> u64 {
+    (seconds * 20.0).round().clamp(0.0, f64::from(i32::MAX)) as u64
 }
 
 fn configured_enabled(attack: Attack) -> bool {
@@ -1305,6 +1312,16 @@ mod tests {
             clamp_grab_bone(origin, [26.0, 20.0, 30.0]),
             [18.0, 20.0, 30.0]
         );
+    }
+
+    #[test]
+    fn ai_attacks_allow_the_full_recovery_and_ability_cooldown() {
+        assert_eq!(Attack::Bite.timers(), (12, 20, 27));
+        assert_eq!(Attack::DoubleBite.timers(), (20, 28, 80));
+        assert_eq!(Attack::MagmaVolley.timers(), (29, 55, 429));
+        assert_eq!(magma_cooldown_ticks(1.03), 21);
+        assert_eq!(magma_cooldown_ticks(-1.0), 0);
+        assert_eq!(magma_cooldown_ticks(f64::MAX), i32::MAX as u64);
     }
 
     #[test]
