@@ -584,17 +584,27 @@ fn compare_impl(
     ) else {
         return false;
     };
-    if !std::ptr::eq(world, player.world().as_ref())
-        || crate::interaction::has_staged_hand_use(player)
-    {
+    if !std::ptr::eq(world, player.world().as_ref()) {
         return false;
     }
+    let Ok(staged) = crate::interaction::transaction_hand(player) else {
+        return false;
+    };
     // SAFETY: the caller borrows count entries for this call.
     let Some(edits) = parse_edits(unsafe { std::slice::from_raw_parts(slots, count) }, armor)
     else {
         return false;
     };
-    let prepare_player = || prepare(player.inventory(), &edits);
+    let prepare_player = || {
+        let prepared = prepare(player.inventory(), &edits)?;
+        if edits
+            .iter()
+            .any(|edit| !staged.matches(player, edit.slot, &edit.expected))
+        {
+            return None;
+        }
+        Some(prepared)
+    };
     // SAFETY: a non-null optional participant is borrowed for this call.
     let prepared = unsafe { entity.as_ref() }.map_or_else(prepare_player, |entity| {
         compare_block(world, entity, prepare_player)
@@ -603,7 +613,13 @@ fn compare_impl(
         return false;
     };
     prepared.commit(&edits);
-    // Both participants are now committed; release inventory locks before client updates.
+    // Both participants are now committed. Mirror any changed staged slot
+    // before notifying the client; the outer callback suppresses its writeback.
+    for edit in &edits {
+        if !same(&edit.expected, &edit.replacement) {
+            staged.mirror(edit.slot, &edit.replacement);
+        }
+    }
     for edit in edits {
         if !same(&edit.expected, &edit.replacement) {
             player.sync_hand_slot(edit.slot, edit.replacement);

@@ -404,6 +404,60 @@ impl WireGraph {
         self.vertices.get(&pos)
     }
 
+    pub(crate) fn positions(&self) -> impl Iterator<Item = BlockPos> + '_ {
+        self.vertices.keys().copied()
+    }
+
+    pub(crate) fn stats(&self) -> (usize, usize, usize, usize) {
+        (
+            self.vertices.len(),
+            self.vertices.values().filter(|v| v.loaded).count(),
+            self.vertices.values().filter(|v| v.verified).count(),
+            self.networks.len(),
+        )
+    }
+
+    /// Retry all saved, unverified vertices, including those already queued.
+    pub(crate) fn verify_all(&mut self) -> usize {
+        let unverified = self
+            .vertices
+            .iter()
+            .filter(|(_, v)| !v.verified)
+            .map(|(p, _)| *p);
+        let count = unverified.clone().count();
+        self.verification.extend(unverified);
+        self.verification_cursor = None;
+        count
+    }
+
+    /// Reconstruct components from authoritative live vertices and preserve
+    /// the released per-network anchor buffer restoration semantics.
+    pub(crate) fn rebuild_loaded(&mut self, vertices: Vec<(BlockPos, Vertex)>) -> bool {
+        self.rebuild();
+        let mut next = Self::default();
+        for (p, vertex) in vertices {
+            next.observe(p, vertex, true);
+        }
+        next.rebuild();
+        // Fail closed if rebuilding from the available observations would
+        // discard an existing buffer or require an unloaded disk observation.
+        if !next.verification.is_empty() {
+            return false;
+        }
+        for (&anchor, network) in &self.networks {
+            if network.stored() == (0, 0) {
+                continue;
+            }
+            let Some(target) = next.network(anchor) else {
+                return false;
+            };
+            target.restore(network.input, network.output);
+        }
+        next.persistent_dirty = true;
+        *self = next;
+        true
+    }
+
     /// Supply an authoritative world observation. Disk observations should use
     /// loaded=false; later live data replaces them. Saved graph entries are
     /// trusted for connectivity but not for proving a partner absent.
@@ -1132,6 +1186,26 @@ mod tests {
         assert_ne!(g.network_key(port(0)), g.network_key(port(1)));
         assert_eq!(g.prune_dangling().len(), 1);
         assert_eq!(g.vertex(p(0)).unwrap().slots.len(), 1); // adapter must commit removal
+    }
+
+    #[test]
+    fn admin_rebuild_preserves_buffers_and_refuses_unknown_partners() {
+        let mut g = graph(&[0, 1]);
+        g.connect(p(0), 0, p(1), 0, WireType::Copper).unwrap();
+        g.network(port(0)).unwrap().restore(37, 63);
+        let first = g.vertex(p(0)).unwrap().clone();
+        let second = g.vertex(p(1)).unwrap().clone();
+        assert!(!g.rebuild_loaded(vec![(p(0), first.clone())]));
+        assert_eq!(g.network(port(0)).unwrap().stored(), (37, 63));
+        assert!(g.rebuild_loaded(vec![(p(0), first), (p(1), second)]));
+        assert_eq!(g.stats(), (2, 2, 2, 1));
+        assert_eq!(g.network(port(1)).unwrap().stored(), (37, 63));
+        let bytes = g.save().unwrap();
+        let mut restored = WireGraph::load(&bytes).unwrap();
+        assert_eq!(restored.stats(), (2, 0, 0, 1));
+        assert_eq!(restored.verify_all(), 2);
+        assert_eq!(restored.unresolved(), BTreeSet::from([p(0), p(1)]));
+        assert_eq!(restored.network(port(1)).unwrap().stored(), (37, 63));
     }
 
     #[test]

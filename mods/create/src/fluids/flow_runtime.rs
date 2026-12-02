@@ -33,6 +33,7 @@ pub(super) enum EndpointKind {
     CeiDrain(u8),
     CeiLantern(u8),
     CeiPrinter,
+    CeiBlaze(u8),
     Spout,
     Hose(u8),
     Basin,
@@ -47,6 +48,7 @@ impl EndpointKind {
             Self::CeiDrain(facing) => super::cei_drain::accessible(facing, face),
             Self::CeiLantern(facing) => face == (facing ^ 1),
             Self::Spout | Self::CeiPrinter => face != 0,
+            Self::CeiBlaze(_) => face == 0,
             Self::Hose(facing) => face == hose_pulley::pipe_side(facing),
             Self::Addon(state) => {
                 addon_tanks::spec(state).is_some_and(|spec| spec.accessible(face))
@@ -61,6 +63,7 @@ impl EndpointKind {
             Self::CeiDrain(_) => super::cei_drain::load(world, pos),
             Self::CeiLantern(_) => super::cei_lantern::load(world, pos),
             Self::CeiPrinter => super::cei_printer::load(world, pos),
+            Self::CeiBlaze(_) => super::cei_blaze::load(world, pos),
             Self::Spout => spout::load_tank(world, pos),
             Self::Hose(_) => hose_pulley::load_tank(world, pos),
             Self::Basin => BasinTransfer::describe(world, pos),
@@ -78,7 +81,7 @@ impl EndpointKind {
             | Self::CeiDrain(_)
             | Self::CeiLantern(_)
             | Self::CeiPrinter => smart_tank::save(world, pos, tank),
-            Self::Hose(_) | Self::Basin | Self::Addon(_) => false,
+            Self::Hose(_) | Self::Basin | Self::Addon(_) | Self::CeiBlaze(_) => false,
         }
     }
 }
@@ -353,6 +356,7 @@ impl NetworkTopology for Topology<'_> {
 enum Storage {
     Tank(Pos, EndpointKind),
     Addon(Pos, EndpointKind, addon_tanks::Snapshot),
+    CeiBlaze(Pos, EndpointKind, Box<super::cei_blaze::Transfer>),
     Boiler(Pos),
     Open(OpenEnd),
     Hose(HoseTransfer),
@@ -370,6 +374,7 @@ impl Storage {
         match self {
             Self::Tank(pos, kind) => kind.save(world, *pos, tank),
             Self::Addon(_, _, snapshot) => snapshot.save(world, tank),
+            Self::CeiBlaze(_, _, transfer) => transfer.save(world, tank),
             Self::Boiler(pos) => boilers.receive(*pos, tank.amount()),
             Self::Open(end) => end.save(world, tank),
             Self::Hose(hose) => hose.save(world, tank, pulleys),
@@ -381,6 +386,7 @@ impl Storage {
         match self {
             Self::Tank(pos, kind) => kind.save(world, *pos, tank),
             Self::Addon(_, _, snapshot) => snapshot.save(world, tank),
+            Self::CeiBlaze(_, _, transfer) => transfer.save(world, tank),
             Self::Boiler(_) => false,
             Self::Open(end) => end.refund(world, tank),
             Self::Hose(hose) => hose.refund(world, tank),
@@ -392,6 +398,11 @@ impl Storage {
         match self {
             Self::Tank(pos, kind) | Self::Addon(pos, kind, _) => {
                 tanks.insert(pos, (kind, tank));
+            }
+            Self::CeiBlaze(pos, kind, transfer) => {
+                if let Some(cached) = transfer.cached() {
+                    tanks.insert(pos, (kind, cached));
+                }
             }
             _ => {}
         }
@@ -430,6 +441,14 @@ fn move_fluid(
                     return;
                 };
                 (Storage::Basin(basin), tank)
+            }
+            EndpointKind::CeiBlaze(heat) => {
+                let Some((transfer, tank)) =
+                    super::cei_blaze::Transfer::source(world, owner, *heat, fluid)
+                else {
+                    return;
+                };
+                (Storage::CeiBlaze(owner, *kind, Box::new(transfer)), tank)
             }
             EndpointKind::Addon(state) => {
                 let Some((snapshot, tank)) = addon_tanks::Snapshot::load(world, owner, *state)
@@ -485,6 +504,11 @@ fn move_fluid(
                     EndpointKind::Basin => {
                         let (basin, tank) = BasinTransfer::target(world, owner, fluid)?;
                         (Storage::Basin(basin), tank)
+                    }
+                    EndpointKind::CeiBlaze(heat) => {
+                        let (transfer, tank) =
+                            super::cei_blaze::Transfer::target(world, owner, *heat, fluid)?;
+                        (Storage::CeiBlaze(owner, *kind, Box::new(transfer)), tank)
                     }
                     EndpointKind::Addon(state) => {
                         let (snapshot, tank) = addon_tanks::Snapshot::load(world, owner, *state)?;

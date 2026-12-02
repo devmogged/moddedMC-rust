@@ -770,3 +770,106 @@ Create SHA-256 `0a1888456d4dbbd41ec00ff1e05fb720b289ae3030e0266741d782b03690811d
 Additions SHA-256 `a0d99a7b6aa6112a94d81ff0d70486997bbe1b11ab3dde9f4c017ef1942d874e`.
 Log `run/ca-recipe-advancements-rebased-v2/scenario.log`. Full rebased
 workspace gate passed; no runtime state changes.
+
+Food and wire movement: #589's native food, block-item defaults and
+stuck-movement interfaces enable both flavored cakes (seven states each),
+the released 57,600-tick biomass pellet block fuel and barbed wire's
+0.25/0.05/0.25 movement multiplier. Both cakes grant three food points
+with a 0.3 saturation modifier, award the cake-slice statistic, reject
+full hunger, and retain inherited candle and comparator behavior.
+Fresh/restart scenarios verify all seven chocolate bites, a honey bite,
+14/12/2 comparator outputs, full-hunger refusal, red candle conversion,
+support removal, and fuel persistence. Both flavored filling recipes reject
+499 mB and consume 500 of 501 mB after restart (seeded spout tanks);
+the honey fluid tag is copied from the required Create 6.0.10 release.
+Milk filling and biomass pellet/smoker regressions passed. Barbed movement
+v2 shows a falling item slowed versus a control both fresh and restarted,
+and a moving pig loses two health points. The first movement fixture used
+a stationary NoAI pig; the revised fixture supplies motion.
+Base ac9a35da, server 3c624f9697de, seed 20261126, port 25610.
+Create SHA-256 BC7536DB0BCDDBB9320699B22BC976F6394B6C6D945DC88209678AD3FCC28C75;
+Additions SHA-256 9E5E4BB55027F2D19AA080AE1E8FC50BBFFBBD8A02641F797A57B74C8DF9A568.
+Logs `run/ca-food-*-rebased-v1/scenario.log` and
+`run/ca-barbed-movement-v2/scenario.log`. 89 focused tests and the
+full gated workspace check passed. 378/400 states. Synchronous survival
+rejection and exact support geometry require #389; potato cannon and
+real-client behavior remain separate acceptance requirements.
+
+Support loss: loaded air (including cave/void air) now removes unsupported
+connectors when face checks are enabled, and removes unsupported relays even
+when connector checks are disabled. Disconnect before destroying the old block
+entity, preserving one connector and four copper wires on a linked support
+break. Fresh/restart support-loss v2 and default-ignore v1 passed (server
+3c624f9697de, port 25610, seed 20261126); v1 exposed the missing wire refund.
+Additions SHA-256 964A6DC6588B5AD7DDC9422408AA0D99BEDF766F496C3A61B4C49866BDF9B2E3.
+Exact partial-block support geometry and synchronous survival remain #389.
+The wrench regression v3 preserves and verifies an empty spool in a separate
+slot before pickup, but both filled-spool exchanges fail: host transactions
+reject staged hand use (#273). Raw-wire, creative, shears and graph-cleanup
+assertions pass. The failure is recorded, not counted as acceptance.
+
+Conditional electrum: restored the exact 1.7.2 heated gold/silver mixing
+recipe and the original buckets and upright-on-belt tags. The generic
+mixer excludes recipes with an empty ingredient tag, so the published
+nonempty-silver condition is effective without an unconditional recipe.
+The test-only silver provider uses an iron ingot as a tagged surrogate;
+the production pack does not tag iron as silver. Fresh/restart v1 tests
+verify cold refusal, two electrum ingots after heating, exact input
+consumption and saved output; without a provider, both inputs remain
+unchanged even under heat and across restart. Logs:
+`run/ca-electrum-tag-v1/scenario.log` and
+`run/ca-electrum-no-silver-v1/scenario.log`.
+Create SHA-256 01FE88D2DCA5B850A92248D914A5304CAF72735F1581B9B20ED4D5B6D1892872;
+Additions SHA-256 9BA42CE5F7C9627D71708C7FF750EA8E8736C7C185E0C41161883F1CD7D70B98.
+The two bucket IDs still await #406; generic belt orientation was requested
+on #70. Optional external-mod recipes remain excluded until their providers
+exist. No additional runtime states.
+
+Accumulator Display Board: the external source selects the released wide pixel
+layout for progress and numeric layout for percentages. A powered 2x2 board
+shows 25%, a six-glyph progress bar, and the editable FE label; after restart
+the labeled bar retains its layout and fills exactly three glyphs at 8 MFE.
+The same scenario verifies 100% and 8.0Mfe output. The fresh/restart wire
+wrench regression on the #614 host also passes both formerly rejected disjoint
+slot spool exchanges (connector and relay), the four-raw-wire fallback,
+creative removal, shears, mode cycling and graph cleanup.
+Source 780e99c0 on b021d1d7; shared server 59a1a266d0fb (Pumpkin 2e828612),
+SHA-256 B57319E5CE9DC7EAC3DD1E7C90D06D398D67F54E5982A7CEA6BCD5A2FD4F61C6.
+Create SHA-256 DC2ADED92A09C33F46BC697FE4CF84E68543805B8AF3E06F78A5CB00A5678326;
+Additions SHA-256 24EFF5099C2DA81DCF4EF7A0F75EE9095262952E2286AF9322C074F1CC3E9FBA.
+Logs `run/ca-board-main-v1/scenario.log` and
+`run/ca-wrench-host273-v1/scenario.log`, port 25610, seed 20261126.
+Actual flap rendering and spool pickup presentation remain client checks.
+
+Wire administration: the release's level-2 `/cca_wires stats`, `verify` and
+`rebuild` commands are registered. The loaded graph is rebuilt from live
+block entities and preserves the original network-anchor buffers; an unreadable
+node or missing buffer anchor refuses the rebuild. The restart scenario reports
+two saved unverified nodes before their chunk loads, queues both, rejects the
+rebuild without losing either node, and rebuilds their single network after
+the player rejoins. The finite passive transfer regression still delivers
+exactly 5000 FE with empty source and buffers, including restart. The unit
+regression preserves both 37/63 FE buffers and rejects an unknown partner.
+The released asynchronous no-ticket saved-chunk verifier and rebuild of
+unloaded nodes require #626; the commands report that limit explicitly.
+Source tree 9262795c7494db56f716dc1b023a933c95c54727 on 4513ea8b, server
+9ed3306abfcb (SHA-256 A3E24787896EB9FBEF381A216CF64178797857A40CB3BA0270BB4D4D0B7F2A27).
+Create SHA-256 07EC3AF13F2E670674431FFD81E15655048C09441A9FAAD567EC0CBC41216B62;
+Additions SHA-256 7A13AA261300092322A2959D7C3C6AAE7ED9C450E568C65CB6BE1CDC3F925ADA.
+Logs `run/ca-wire-admin-v2/scenario.log` and
+`run/ca-wire-admin-passive-v1/scenario.log`, port 25610, seed 20261126.
+90 focused tests and strict Clippy passed. No added states.
+
+Liquid burner fueling audio: match the release's bucket-empty, blaze-shoot
+and heat-transition blaze-ambient events, with source volume/pitch ranges.
+Successful solid, liquid and creative refuel commits emit feedback; rejected
+operations do not. Refueling heat is tracked before the ordinary expiry step.
+Fresh/restart `ws4-createaddition-liquid-burner.txt` verifies both coal sounds,
+creative cake shoot and nonconsumption, bucket-empty followed by both refuel
+sounds, saved creative seething and 400 mB lava retained at kindled heat.
+Base 24d2e773, shared server 9ed3306abfcb, port 25610, seed 20261126.
+Create SHA-256 07EC3AF13F2E670674431FFD81E15655048C09441A9FAAD567EC0CBC41216B62;
+Additions SHA-256 C5FF59C546A007FD4F468B1EAB9F0533D91F51A7709BF480AE2651064085F57F.
+Log `run/ca-burner-audio-v1/scenario.log`. The 90 focused tests and strict
+Clippy passed. Client ambience, particles and exact playback remain checks;
+mechanical arm and train schedule providers are tracked by #629 and #630.
