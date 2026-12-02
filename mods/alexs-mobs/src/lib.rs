@@ -7,6 +7,7 @@ mod crow;
 mod desert;
 mod dropbear;
 mod eggs;
+mod enderiophage;
 mod equipment;
 mod feeder;
 mod food;
@@ -338,6 +339,9 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if enderiophage::owns(key) {
+        return enderiophage::goal(phase, key, world, mob);
+    }
     if tasmanian_devil::owns(key) {
         return tasmanian_devil::goal(phase, key, world, mob);
     }
@@ -650,6 +654,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
     let kind = mobs::require().ok().and_then(|m| m.kind(mob));
     match kind {
         Some(cachalot_whale::KIND) => cachalot_whale::hurt_allowed(damage),
+        Some(enderiophage::KIND) => enderiophage::hurt_allowed(world, mob, damage, amount),
         Some(dropbear::KIND) => dropbear::hurt_allowed(damage),
         Some(stradpole::KIND) => stradpole::hurt_allowed(damage),
         Some(straddler::KIND) => straddler::hurt_allowed(world, mob, damage),
@@ -753,6 +758,7 @@ impl Mod for AlexsMobs {
         mungus::require()?;
         soul_vulture::require()?;
         dropbear::require()?;
+        enderiophage::require()?;
         Ok(())
     }
 
@@ -838,6 +844,7 @@ impl Mod for AlexsMobs {
         mungus::register(reg)?;
         soul_vulture::register(reg)?;
         dropbear::register(reg)?;
+        enderiophage::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
         pack6_food::register(reg)?;
@@ -1053,6 +1060,8 @@ mod tests {
             dropbear::MELEE,
             dropbear::WANDER,
             dropbear::TARGET,
+            enderiophage::TARGET,
+            enderiophage::MOVE,
             mantis_shrimp::SIT,
             mantis_shrimp::FOLLOW,
             mantis_shrimp::MELEE,
