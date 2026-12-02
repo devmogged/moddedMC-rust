@@ -215,7 +215,7 @@ impl Interface {
     /// known to fail may be skipped just as in the released doWork.
     fn complete_ready(
         &mut self,
-        mut classify: impl FnMut(&disk::Disk, &Self) -> InputResult,
+        mut classify: impl FnMut(&Stack, &disk::Disk, &Self) -> InputResult,
     ) -> bool {
         for input in 0..INPUTS {
             let Some(stack) = &self.disks[input] else {
@@ -224,7 +224,7 @@ impl Interface {
             let Some(disk) = disk::load_cartridge(stack) else {
                 return false;
             };
-            match classify(&disk, self) {
+            match classify(stack, &disk, self) {
                 InputResult::Blocked => continue,
                 InputResult::Pending => return false,
                 InputResult::Ready => {
@@ -263,11 +263,101 @@ fn transfer_quota(disk: &disk::Disk, policy: &Port) -> u64 {
     }
 }
 
+/// Stage both sides of one resource transfer without writing either owner.
+/// A target may accept less than the simulated cartridge quota. Rebuild the
+/// cartridge from the original contents for that exact accepted amount.
+/// The caller must eventually commit both complete preimages together (#541).
+fn prepare_pair<T>(
+    stack: &Stack,
+    disk: &disk::Disk,
+    extract: bool,
+    wanted: u64,
+    mut change: impl FnMut(&mut disk::Disk, u64, bool) -> u64,
+    prepare_target: impl FnOnce(u64) -> Option<(T, u64)>,
+) -> Option<(Stack, T, u64)> {
+    let mut candidate = disk.clone();
+    let possible = change(&mut candidate, wanted, extract);
+    if possible == 0 || possible > wanted {
+        return None;
+    }
+    let (edit, accepted) = prepare_target(possible)?;
+    if accepted == 0 || accepted > possible {
+        return None;
+    }
+    if accepted != possible {
+        candidate = disk.clone();
+        if change(&mut candidate, accepted, extract) != accepted {
+            return None;
+        }
+    }
+    Some((
+        disk::replace_cartridge_contents(stack, &candidate)?,
+        edit,
+        accepted,
+    ))
+}
+
+type PreparedPair = (Stack, (moddedmc_api::content::EntitySnapshot, Vec<u8>), u64);
+
+fn prepare_item_pair(
+    world: World<'_>,
+    stack: &Stack,
+    disk: &disk::Disk,
+    extract: bool,
+    item: &Stack,
+    wanted: u64,
+    target: &Target,
+) -> Option<PreparedPair> {
+    prepare_pair(
+        stack,
+        disk,
+        extract,
+        wanted,
+        |cell, amount, insert| {
+            let amount = u32::try_from(amount).unwrap_or(u32::MAX);
+            u64::from(if insert {
+                cell.insert(item, amount)
+            } else {
+                cell.withdraw(item, amount)
+            })
+        },
+        |amount| {
+            let (before, bytes, moved) =
+                target.prepare_move(world, item, u32::try_from(amount).ok()?, !extract)?;
+            Some(((before, bytes), u64::from(moved.accepted)))
+        },
+    )
+}
+
+fn prepare_fluid_pair(
+    world: World<'_>,
+    stack: &Stack,
+    disk: &disk::Disk,
+    extract: bool,
+    resource: &Resource,
+    wanted: u64,
+    target: &Target,
+) -> Option<PreparedPair> {
+    prepare_pair(
+        stack,
+        disk,
+        extract,
+        wanted,
+        |cell, amount, insert| fluid_storage::change_disk(cell, resource, amount, insert),
+        |amount| {
+            let (before, bytes, (accepted, _)) =
+                target.prepare_fluid_move(world, resource, amount, !extract)?;
+            Some(((before, bytes), accepted))
+        },
+    )
+}
+
 /// Read-only transfer preparation. A rejected capacity/filter check does not
 /// edit either owner. Unknown external sources are deliberately not treated
 /// as empty. A positive plan awaits the multi-owner commit API in #541.
 fn classify(
     world: World<'_>,
+    stack: &Stack,
     disk: &disk::Disk,
     state: &Interface,
     targets: &[Target],
@@ -292,21 +382,33 @@ fn classify(
                     continue;
                 }
                 available = true;
-                let mut candidate = disk.clone();
-                if candidate.insert(&entry.sample, entry.count.min(quota) as u32) > 0 {
+                if prepare_item_pair(
+                    world,
+                    stack,
+                    disk,
+                    true,
+                    &entry.sample,
+                    entry.count.min(quota),
+                    target,
+                )
+                .is_some()
+                {
                     return Some(InputResult::Pending);
                 }
             }
             for entry in target.fluid_records(world)? {
                 if state.allows_fluid(&entry.resource) {
                     available = true;
-                    let mut candidate = disk.clone();
-                    if crate::fluid_storage::change_disk(
-                        &mut candidate,
+                    if prepare_fluid_pair(
+                        world,
+                        stack,
+                        disk,
+                        true,
                         &entry.resource,
                         entry.amount.min(quota),
-                        true,
-                    ) > 0
+                        target,
+                    )
+                    .is_some()
                     {
                         return Some(InputResult::Pending);
                     }
@@ -322,24 +424,35 @@ fn classify(
     for target in targets {
         for entry in &disk.items {
             if policy.allows(&entry.sample)
-                && target
-                    .prepare_move(world, &entry.sample, entry.count.min(quota) as u32, true)
-                    .is_some()
+                && prepare_item_pair(
+                    world,
+                    stack,
+                    disk,
+                    false,
+                    &entry.sample,
+                    entry.count.min(quota),
+                    target,
+                )
+                .is_some()
             {
                 return Some(InputResult::Pending);
             }
         }
-        // Partial fluid insertion is not yet exposed by Target. Treat any
-        // compatible digital capacity as pending instead of moving past it.
-        if disk
-            .fluids
-            .iter()
-            .any(|entry| state.allows_fluid(&entry.resource))
-            && target.active(world)
-            && target.policy.access != Access::Extract
-            && target.fluid_capacity(world)? > 0
-        {
-            return Some(InputResult::Pending);
+        for entry in &disk.fluids {
+            if state.allows_fluid(&entry.resource)
+                && prepare_fluid_pair(
+                    world,
+                    stack,
+                    disk,
+                    false,
+                    &entry.resource,
+                    entry.amount.min(quota),
+                    target,
+                )
+                .is_some()
+            {
+                return Some(InputResult::Pending);
+            }
         }
     }
     Some(InputResult::Blocked)
@@ -353,9 +466,16 @@ pub fn work(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
         let Some(targets) = storage_policy::targets(api, world, net, !state.extract) else {
             return false;
         };
-        state.complete_ready(|disk, state| {
-            classify(world, disk, state, &targets, !net.external.is_empty())
-                .unwrap_or(InputResult::Pending)
+        state.complete_ready(|stack, disk, state| {
+            classify(
+                world,
+                stack,
+                disk,
+                state,
+                &targets,
+                !net.external.is_empty(),
+            )
+            .unwrap_or(InputResult::Pending)
         })
     });
 }
@@ -603,7 +723,7 @@ pub fn drop_contents(api: Runtime, ctx: &PlayerWillDestroy<'_>) {
 mod tests {
     use super::*;
 
-    fn readiness(disk: &disk::Disk, state: &Interface) -> InputResult {
+    fn readiness(_: &Stack, disk: &disk::Disk, state: &Interface) -> InputResult {
         if cartridge_ready(disk, state) {
             InputResult::Ready
         } else {
@@ -664,7 +784,7 @@ mod tests {
         let blank = Stack::of(disk::Tier::OneK.item()).unwrap();
         state.disks[0] = Some(filled.clone());
         state.disks[1] = Some(blank.clone());
-        assert!(state.complete_ready(|disk, state| {
+        assert!(state.complete_ready(|_, disk, state| {
             if cartridge_ready(disk, state) {
                 InputResult::Ready
             } else {
@@ -686,6 +806,91 @@ mod tests {
         assert!(policy.install_item(&Stack::of(Upgrade::Stack.id()).unwrap()));
         assert_eq!(transfer_quota(&item, &policy), 64);
         assert_eq!(transfer_quota(&fluid, &policy), 16000);
+    }
+
+    #[test]
+    fn staged_pair_uses_exact_accepted_quantity_and_preserves_cartridge_metadata() {
+        let item = Stack::of("minecraft:diamond").unwrap();
+        let mut cell = disk::Disk::empty(disk::Tier::OneK);
+        cell.insert(&item, 80);
+        let mut raw =
+            fastnbt::from_bytes::<Compound>(&disk::cartridge_item(&cell).unwrap()).unwrap();
+        let Value::Compound(components) = raw.get_mut("components").unwrap() else {
+            panic!()
+        };
+        components.insert(
+            "minecraft:custom_name".into(),
+            Value::String("Named disk".into()),
+        );
+        let Value::Compound(custom) = components.get_mut("minecraft:custom_data").unwrap() else {
+            panic!()
+        };
+        custom.insert("marker".into(), Value::Int(42));
+        let original = Stack::parse(&fastnbt::to_bytes(&raw).unwrap()).unwrap();
+        let (replacement, edit, accepted) = prepare_pair(
+            &original,
+            &cell,
+            false,
+            64,
+            |disk, amount, insert| {
+                assert!(!insert);
+                u64::from(disk.withdraw(&item, amount as u32))
+            },
+            |amount| {
+                assert_eq!(amount, 64);
+                Some(("target preimage", 9))
+            },
+        )
+        .unwrap();
+        assert_eq!(edit, "target preimage");
+        assert_eq!(accepted, 9);
+        assert_eq!(disk::load_cartridge(&original).unwrap().used(), 80);
+        assert_eq!(disk::load_cartridge(&replacement).unwrap().used(), 71);
+        let Value::Compound(components) = replacement.key.get("components").unwrap() else {
+            panic!()
+        };
+        assert_eq!(
+            components.get("minecraft:custom_name"),
+            Some(&Value::String("Named disk".into()))
+        );
+        let Value::Compound(custom) = components.get("minecraft:custom_data").unwrap() else {
+            panic!()
+        };
+        assert_eq!(custom.get("marker"), Some(&Value::Int(42)));
+        assert!(
+            prepare_pair(
+                &original,
+                &cell,
+                false,
+                1,
+                |disk, amount, _| u64::from(disk.withdraw(&item, amount as u32)),
+                |_| Some(((), 2)),
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn staged_fluid_pair_limits_extraction_to_capacity_and_actual_source_quantity() {
+        let resource = Resource::vanilla("minecraft:water");
+        let mut cell = disk::Disk::empty(disk::Tier::Fluid64);
+        fluid_storage::change_disk(&mut cell, &resource, 63_500, true);
+        let original = Stack::parse(&disk::cartridge_item(&cell).unwrap()).unwrap();
+        let (replacement, (), accepted) = prepare_pair(
+            &original,
+            &cell,
+            true,
+            1000,
+            |disk, amount, insert| fluid_storage::change_disk(disk, &resource, amount, insert),
+            |amount| {
+                assert_eq!(amount, 500);
+                Some(((), 200))
+            },
+        )
+        .unwrap();
+        assert_eq!(accepted, 200);
+        assert_eq!(disk::load_cartridge(&replacement).unwrap().used(), 63_700);
+        assert_eq!(disk::load_cartridge(&original).unwrap().used(), 63_500);
     }
 
     #[test]

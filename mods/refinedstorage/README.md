@@ -394,7 +394,12 @@ resource factory (the host action does not expose the click button).
 Plain water/lava buckets can be configured as item ghosts or fluid ghosts
 without consuming the bucket; fuzzy matching ignores fluid components.
 Configuration Cards preserve the typed filters, not the editing selector.
-Other fluid selection UI and partial fluid transfer preparation remain limited.
+Other fluid selection UI remains limited. Paired item and fluid preparation
+now stages a lossless cartridge replacement and the target's guarded NBT
+edit for the accepted partial amount, without writing either participant.
+The bucket exchange continues to require the full bucket amount. A zero
+capacity target permits a later ready input to proceed; a target that can
+accept even a partial quota leaves that input pending until #541.
 Fluid Storage Disks and Blocks use the released 64B, 256B, 1024B, 4096B
 and creative tiers. The eight drive slots are shared with item disks, but
 their quantities, capacities and resource identities are separate. Native
