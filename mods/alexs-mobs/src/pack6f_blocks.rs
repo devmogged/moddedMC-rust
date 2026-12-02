@@ -14,6 +14,7 @@ use std::{collections::{HashMap, HashSet}, sync::{LazyLock, Mutex}};
 pub const CAPSID: &str = "alexsmobs:capsid";
 pub const BEAK: &str = "alexsmobs:void_worm_beak";
 pub const EFFIGY: &str = "alexsmobs:void_worm_effigy";
+pub const RESIDUE: &str = "alexsmobs:ender_residue";
 const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 const HORIZONTAL: [&str; 4] = ["north", "south", "west", "east"];
 
@@ -76,7 +77,99 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     item_input::require().map_err(missing)?.register(reg, &[CAPSID], receive)?;
     register_beak(reg)?;
     register_effigy(reg)?;
+    register_residue(reg)?;
     Ok(())
+}
+
+fn residue_selector(age: u8, slow: bool) -> String {
+    format!("{RESIDUE}[age={age},slow_decay={slow}]")
+}
+
+fn register_residue(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let c = content::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let props: Vec<_> = (0..=3).flat_map(|age| [false, true].map(|slow| format!("age={age},slow_decay={slow}"))).collect();
+    let states: Vec<_> = props.iter().map(|properties| State {
+        properties, physical: "minecraft:light_blue_stained_glass",
+        model: "minecraft:block/light_blue_stained_glass", rotating_model: "",
+        x: 0, y: 0, orientation: [0.,0.,0.,1.], shape: &[],
+    }).collect();
+    c.add_block(reg, &Block {
+        id: RESIDUE, display_name: "Ender Residue", entity: "",
+        item_model: "minecraft:block/light_blue_stained_glass", states: &states,
+    }, None)?;
+    c.set_block_material(reg, RESIDUE, &BlockMaterial {
+        template: "minecraft:amethyst_block", hardness: Some(0.2), map_color: Some("color_light_blue"),
+    })?;
+    c.on_random_tick(reg, &[super::platypus::EGG, RESIDUE], random_tick)
+}
+
+fn residue_props(c: content::Content, state: u32) -> Option<(u8, bool)> {
+    let name = c.describe_state(state)?;
+    let props = name.strip_prefix(RESIDUE)?.strip_prefix('[')?.strip_suffix(']')?;
+    let age = props.split(',').find_map(|p| p.strip_prefix("age="))?.parse().ok()?;
+    Some((age, props.split(',').any(|p| p == "slow_decay=true")))
+}
+
+fn advance_age(age: u8) -> Option<u8> {
+    (age < 3).then(|| age + 1)
+}
+
+fn increment(world: World<'_>, c: content::Content, pos: Pos, state: u32, age: u8, slow: bool) -> bool {
+    let next = advance_age(age);
+    let selector = next.map_or_else(|| "minecraft:air".into(), |age| residue_selector(age, slow));
+    c.state(&selector).is_some_and(|id| world.compare_state(pos, state, id)) && next.is_some()
+}
+
+static DECAY: LazyLock<Mutex<HashMap<usize, HashMap<Pos, i64>>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn schedule_decay(world: World<'_>, pos: Pos) {
+    if let Some(now) = world.game_time() {
+        DECAY.lock().unwrap_or_else(|e| e.into_inner()).entry(world.id()).or_default()
+            .entry(pos).or_insert(now + 20 + super::random(21) as i64);
+    }
+}
+
+fn random_tick(world: World<'_>, pos: Pos, state: u32) {
+    let Ok(c) = content::require() else { return };
+    if !is_block(c, state, RESIDUE) {
+        super::platypus::hatch(world, pos, state);
+        return;
+    }
+    decay(world, pos, state, c);
+}
+
+fn decay(world: World<'_>, pos: Pos, state: u32, c: content::Content) {
+    let Some((age, slow)) = residue_props(c, state) else { return };
+    if super::random(if slow {15} else {5}) != 0 {
+        schedule_decay(world, pos);
+        return;
+    }
+    for [x,y,z] in [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]] {
+        let neighbor = Pos { x: pos.x+x, y: pos.y+y, z: pos.z+z };
+        let mut other = [0];
+        if world.read(&[neighbor], &mut other)
+            && let Some((age, slow)) = residue_props(c, other[0])
+            && increment(world, c, neighbor, other[0], age, slow)
+        {
+            schedule_decay(world, neighbor);
+        }
+    }
+    increment(world, c, pos, state, age, slow);
+}
+
+fn tick_decay(world: World<'_>, c: content::Content) {
+    let Some(now) = world.game_time() else { return };
+    let due = {
+        let mut scheduled = DECAY.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(positions) = scheduled.get_mut(&world.id()) else { return };
+        let due: Vec<_> = positions.iter().filter_map(|(&pos, &tick)| (tick <= now).then_some(pos)).collect();
+        for pos in &due { positions.remove(pos); }
+        due
+    };
+    for pos in due {
+        let mut state = [0];
+        if world.read(&[pos], &mut state) { decay(world, pos, state[0], c); }
+    }
 }
 
 const fn box_at(min: [i16; 3], max: [i16; 3]) -> ShapeBox { ShapeBox { min, max } }
@@ -264,6 +357,7 @@ static LOADED: LazyLock<Mutex<HashMap<usize, HashSet<Pos>>>> = LazyLock::new(|| 
 pub fn tick(world: World<'_>, events: &[ContentEvent]) {
     let Ok(c) = content::require() else { return };
     tick_beaks(world, events, c);
+    tick_decay(world, c);
     let mut positions = LOADED.lock().unwrap_or_else(|e| e.into_inner()).remove(&world.id()).unwrap_or_default();
     for event in events {
         if event.reason != content::UNLOADED && is_block(c, event.state, CAPSID) {
@@ -306,6 +400,11 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn residue_ages_three_times_then_disappears() {
+        assert_eq!((0..=3).map(advance_age).collect::<Vec<_>>(), vec![Some(1), Some(2), Some(3), None]);
+        assert_eq!(residue_selector(2, true), "alexsmobs:ender_residue[age=2,slow_decay=true]");
+    }
     #[test]
     fn beak_requires_five_powered_ticks_and_bites_every_five_ticks() {
         let mut beak = Beak::default();
