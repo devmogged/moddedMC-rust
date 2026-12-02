@@ -17,8 +17,12 @@ use std::{
 
 const SCALE: f32 = 1.2;
 const RADIUS: f64 = 3.2;
+const LIFETIME: u32 = 80;
 static BLOCKS: OnceLock<BlockDisplays> = OnceLock::new();
 static DISPLAYS: LazyLock<Mutex<HashMap<[u8; 16], i32>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+// Java keeps the owner only in memory, not in the projectile's NBT.
+static OWNERS: LazyLock<Mutex<HashMap<[u8; 16], [u8; 16]>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub(super) fn require() -> Result<(), InterfaceUnavailable> {
@@ -28,11 +32,18 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct GroundChunk {
-    owner: [u8; 16],
     state: u32,
     damage: f32,
     motion: [f64; 3],
     age: u32,
+}
+
+fn is_air(state: u32) -> bool {
+    CONTENT.get().is_some_and(|content| {
+        ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"]
+            .iter()
+            .any(|id| content.state(id) == Some(state))
+    })
 }
 
 fn ground_state(world: World<'_>, position: [f64; 3]) -> Option<u32> {
@@ -40,11 +51,7 @@ fn ground_state(world: World<'_>, position: [f64; 3]) -> Option<u32> {
     let mut below = flight::cell(position);
     below.y -= 1;
     let mut state = [0];
-    if world.read(&[below], &mut state)
-        && !["minecraft:air", "minecraft:cave_air", "minecraft:void_air"]
-            .iter()
-            .any(|id| content.state(id) == Some(state[0]))
-    {
+    if world.read(&[below], &mut state) && !is_air(state[0]) {
         return Some(state[0]);
     }
     content.state("minecraft:dirt")
@@ -58,23 +65,41 @@ pub(crate) fn launch(world: World<'_>, dragon: Entity<'_>, origin: [f64; 3], aim
         return;
     };
     let position = flight::add(origin, aim.map(|v| v * 1.2));
-    super::spawn(
+    let uuid = super::uuid();
+    OWNERS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(uuid, owner);
+    if !super::spawn_with_uuid(
         world,
+        uuid,
         position,
         0.98 * SCALE,
         0.98 * SCALE,
         super::Effect::GroundChunk(GroundChunk {
-            owner,
             state,
             damage: crate::dragon_config::damage("stegonaut", "ground_eating", 10.0),
             motion: aim.map(|v| v * 2.5),
             age: 0,
         }),
-    );
+    ) {
+        OWNERS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&uuid);
+    }
 }
 
 fn step_motion(motion: [f64; 3]) -> [f64; 3] {
     [motion[0], motion[1] - 0.05, motion[2]]
+}
+
+fn expired(age: u32) -> bool {
+    age > LIFETIME
+}
+
+fn impact_sound_position(point: [f64; 3]) -> [f64; 3] {
+    point.map(|coordinate| coordinate.floor() + 0.5)
 }
 
 fn impulse(point: [f64; 3], target: [f64; 3]) -> [f64; 3] {
@@ -96,6 +121,7 @@ fn eligible(world: World<'_>, owner: Option<i32>, target: Entity<'_>) -> bool {
             .and_then(|id| {
                 ENTITIES.get()?.with_entity(world, id, |dragon| {
                     abilities::impact_ally(world, dragon, target)
+                        || MOBS.get().is_some_and(|mobs| mobs.allied(dragon, target))
                 })
             })
             .unwrap_or(false)
@@ -113,6 +139,10 @@ impl GroundChunk {
             .unwrap_or_else(|e| e.into_inner())
             .remove(&uuid);
         if matches!(event.phase, Phase::Removed | Phase::Unloaded) {
+            OWNERS
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&uuid);
             if let Some(id) = display {
                 blocks.remove(world, id);
             }
@@ -131,10 +161,34 @@ impl GroundChunk {
             return false;
         };
         let mut position = view.position;
+        if event.phase == Phase::Loaded && is_air(self.state) {
+            if let Some(dirt) = CONTENT
+                .get()
+                .and_then(|content| content.state("minecraft:dirt"))
+            {
+                self.state = dirt;
+            }
+        }
         if event.phase == Phase::Tick {
+            if is_air(self.state) {
+                if let Some(id) = display {
+                    blocks.remove(world, id);
+                }
+                OWNERS
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .remove(&uuid);
+                event.actor.entity.discard();
+                return false;
+            }
             self.age += 1;
             self.motion = step_motion(self.motion);
-            let owner = mobs.by_uuid(world, &self.owner);
+            let owner_uuid = OWNERS
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .get(&uuid)
+                .copied();
+            let owner = owner_uuid.and_then(|owner| mobs.by_uuid(world, &owner));
             match mobs.step_effect_projectile(
                 event.actor.entity,
                 self.motion,
@@ -142,7 +196,7 @@ impl GroundChunk {
                 false,
                 |target| eligible(world, owner, target),
             ) {
-                Some(ProjectileStep::Miss(at)) if self.age <= 80 => {
+                Some(ProjectileStep::Miss(at)) if !expired(self.age) => {
                     position = at;
                     self.motion = self.motion.map(|v| v * 0.99);
                 }
@@ -158,6 +212,10 @@ impl GroundChunk {
                     if let Some(id) = display {
                         blocks.remove(world, id);
                     }
+                    OWNERS
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .remove(&uuid);
                     event.actor.entity.discard();
                     return false;
                 }
@@ -196,7 +254,7 @@ impl GroundChunk {
             );
             effects.play_sound(
                 world,
-                point,
+                impact_sound_position(point),
                 "minecraft:block.stone.break",
                 SOUND_NEUTRAL,
                 1.2,
@@ -241,4 +299,21 @@ fn chunk_gravity_drag_and_impact_impulse() {
     assert!((kick[0] - 0.396).abs() < 1e-6);
     assert_eq!(kick[1], 0.16);
     assert_eq!(impulse([0.0; 3], [0.0; 3]), [0.0, 0.16, 0.0]);
+}
+
+#[test]
+fn chunk_lifetime_sound_position_and_saved_owner_match_release() {
+    assert!(!expired(80));
+    assert!(expired(81));
+    assert_eq!(impact_sound_position([-0.2, 64.9, 3.0]), [-0.5, 64.5, 3.5]);
+    // Old saves with an owner still load, but Java's projectile never restores it.
+    let chunk: GroundChunk = serde_json::from_value(serde_json::json!({
+        "owner": vec![1; 16], "state": 12, "damage": 10.0,
+        "motion": [2.5, 0.0, 0.0], "age": 7
+    }))
+    .unwrap();
+    let saved = serde_json::to_value(chunk).unwrap();
+    assert!(saved.get("owner").is_none());
+    assert_eq!(saved["age"], 7);
+    assert_eq!(saved["state"], 12);
 }
