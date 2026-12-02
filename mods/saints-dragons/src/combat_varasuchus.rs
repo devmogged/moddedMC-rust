@@ -213,6 +213,7 @@ struct State {
     left_claw: bool,
     left_tail: bool,
     committed: bool,
+    baby_protection_target: Option<[u8; 16]>,
     rider: Option<i32>,
     guard: Option<Guard>,
     guard_ready: u64,
@@ -1084,9 +1085,67 @@ fn enemy(world: World<'_>, mob: Entity<'_>, other: Entity<'_>) -> bool {
 fn eligible(mob: Entity<'_>) -> bool {
     crate::senses::free(mob)
 }
+pub(crate) fn wild_aggression(mob: Entity<'_>) -> bool {
+    !taming::is_tamed(mob)
+        && !crate::eggs::is_juvenile(mob)
+        && crate::dragon_config::aggressive_wild(KIND)
+}
+
+pub(crate) fn clear_baby_protection(mob: Entity<'_>) {
+    state(mob, |s| s.baby_protection_target = None);
+}
+
+fn has_nearby_wild_baby(world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Some(entities), Some(mobs), Some(body)) = (ENTITIES.get(), MOBS.get(), mob.body()) else {
+        return false;
+    };
+    entities
+        .entities_in(
+            world,
+            body.min.map(|v| v - 16.0),
+            body.max.map(|v| v + 16.0),
+            mob.id(),
+        )
+        .into_iter()
+        .any(|id| {
+            entities
+                .with_entity(world, id, |baby| {
+                    mobs.kind(baby) == Some(KIND)
+                        && mobs.health(baby).is_some_and(|(hp, _)| hp > 0.0)
+                        && crate::eggs::is_juvenile(baby)
+                        && !taming::is_tamed(baby)
+                })
+                .unwrap_or(false)
+        })
+}
+
+fn baby_protection_valid(
+    marked: Option<[u8; 16]>,
+    target: Option<[u8; 16]>,
+    nearby: impl FnOnce() -> bool,
+) -> bool {
+    marked.is_none() || marked != target || nearby()
+}
+
+#[test]
+fn baby_protection_requires_a_live_nearby_wild_baby_only_for_marked_player() {
+    let marked = Some([1; 16]);
+    assert!(!baby_protection_valid(marked, marked, || false));
+    assert!(baby_protection_valid(marked, marked, || true));
+    assert!(baby_protection_valid(marked, Some([2; 16]), || false));
+    assert!(baby_protection_valid(None, marked, || false));
+}
+
 fn target_at(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<([f64; 3], f64, bool)> {
     ENTITIES.get()?.with_entity(world, id, |other| {
         if !enemy(world, mob, other) {
+            return None;
+        }
+        if !baby_protection_valid(
+            snapshot(mob).baby_protection_target,
+            MOBS.get().and_then(|m| m.uuid(other)),
+            || has_nearby_wild_baby(world, mob),
+        ) {
             return None;
         }
         let position = other.view()?.position;
@@ -1175,6 +1234,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     if !eligible(mob) {
         ai.set_target(world, mob, None);
+        clear_baby_protection(mob);
         if mobs.passengers(mob).is_empty() {
             end_ride(mob);
         }
@@ -1188,6 +1248,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             .is_some_and(|(p, _, _)| retained(world, mob, id, view.position, p))
     {
         ai.set_target(world, mob, None);
+        clear_baby_protection(mob);
     }
     let mut found = None;
     let defending_roost = crate::roost::suspends_wandering(world, mob);
@@ -1201,8 +1262,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let mut protecting = false;
     if found.is_none()
         && !defending_roost
-        && !taming::is_tamed(mob)
-        && crate::dragon_config::aggressive_wild(KIND)
+        && wild_aggression(mob)
         && let Some(threat) = crate::family::defend(world, mob)
     {
         protecting = true;
@@ -1226,31 +1286,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         && !protecting
         && (tick_count() + mob.id() as u64).is_multiple_of(10)
     {
-        if !taming::is_tamed(mob)
-            && crate::dragon_config::aggressive_wild(KIND)
-            && ENTITIES.get().is_some_and(|entities| {
-                mob.body().is_some_and(|body| {
-                    entities
-                        .entities_in(
-                            world,
-                            body.min.map(|v| v - 16.0),
-                            body.max.map(|v| v + 16.0),
-                            mob.id(),
-                        )
-                        .into_iter()
-                        .any(|id| {
-                            entities
-                                .with_entity(world, id, |baby| {
-                                    mobs.kind(baby) == Some(KIND)
-                                        && mobs.health(baby).is_some_and(|(hp, _)| hp > 0.0)
-                                        && crate::eggs::is_juvenile(baby)
-                                        && !taming::is_tamed(baby)
-                                })
-                                .unwrap_or(false)
-                        })
-                })
-            })
-        {
+        if wild_aggression(mob) && has_nearby_wild_baby(world, mob) {
             found = crate::senses::recognized_player(world, mob, usable).map(|id| (id, 5, false));
         }
         if found.is_none() {
@@ -1266,10 +1302,24 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             immediate,
             s.active.is_some(),
         ) {
-            state(mob, |s| s.committed = true);
+            let marked = if crate::senses::ground_target_priority(mob) == 5 {
+                ENTITIES
+                    .get()
+                    .and_then(|entities| {
+                        entities.with_entity(world, id, |target| mobs.uuid(target))
+                    })
+                    .flatten()
+            } else {
+                None
+            };
+            state(mob, |s| {
+                s.committed = true;
+                s.baby_protection_target = marked;
+            });
         }
     } else if protecting {
         ai.set_target(world, mob, None);
+        clear_baby_protection(mob);
     } else if !defending_roost
         && !protecting
         && ai.target(mob).is_none()
@@ -1281,7 +1331,10 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             && let Some(id) = nearest(world, mob, at, 32.0, is_prey)
             && crate::senses::choose_ground_target(world, mob, id, 7, false, s.active.is_some())
         {
-            state(mob, |s| s.committed = false);
+            state(mob, |s| {
+                s.committed = false;
+                s.baby_protection_target = None;
+            });
         }
     }
     false
