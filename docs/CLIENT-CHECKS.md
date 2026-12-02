@@ -29,7 +29,7 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 - Use the Java 26.3 client with the matching companion and the local Quark 4.1-489 asset jar. Compare all 19 compressed block and inventory models against that release, particularly charcoal, glowberry sacks, blaze lantern and bonded leather.
 - Craft one charcoal block from nine charcoal, then uncompress it. Expect the same nine charcoal and no extra item. Place sugar cane, cactus, chorus fruit and stick blocks against top, east and north faces. Expect the three axis textures, full cube collision, wood sound and orientation to persist across restart.
-- Mine charcoal with a pickaxe and compare block drops, tool requirement and break sound. Check the fruit crates, sacks, bonded leather and rabbit hide with their release mining tools. Bot verified representative crafting, placement, loot and restart. Fuel values, fire behavior, composting, exact glowberry light level, module configuration and manual appearance checks remain pending.
+- Mine charcoal with a pickaxe and compare block drops, tool requirement and break sound. Check the fruit crates, sacks, bonded leather and rabbit hide with their release mining tools. Bot verified representative crafting, placement, loot and restart. The live properties scenario also verifies all three fuel times, guaranteed composting and rejected items, persistent fire, lava ignition, and adjacent propagated light. Check the furnace/composter UI, actual flame rendering, glowberry/blaze appearance and sounds on the official client. Per-block module configuration remains pending.
 
 ## Quark vertical planks (issue #270; pending manual execution)
 
@@ -81,7 +81,7 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 ## Quark Midori (issue #270; pending manual execution)
 
-- Smelt moss into moss paste (200 ticks, one XP per item), including restart mid-cook. Craft four blocks from four paste, then slabs, stairs and pillars; compare stonecutter results, map color, mining, note-block instrument and models with Quark 4.1-489. Place pillars on three axes, merge slabs and recover two, waterlog stairs and restart. Bot verified furnace output and extraction, representative crafting, placement, loot and persistence; official-client visuals, XP and stonecutter UI remain pending. Composting chance 0.5 needs #279; vertical slabs need #293.
+- Smelt moss into moss paste (200 ticks, one XP per item), including restart mid-cook. Craft four blocks from four paste, then slabs, stairs and pillars; compare stonecutter results, map color, mining, note-block instrument and models with Quark 4.1-489. Place pillars on three axes, merge slabs and recover two, waterlog stairs and restart. Bot verified furnace output and extraction, representative crafting, placement, loot, moss-paste composting versus retained Midori blocks, and persistence. Official-client visuals, XP, compost feedback and stonecutter UI remain pending; vertical slabs need #293.
 
 ## Quark paper lanterns (issue #270; pending manual execution)
 
@@ -125,7 +125,7 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 ## Quark thatch (issue #270; pending manual execution)
 
-- Craft four thatch from four wheat and reverse them, craft slabs and stairs, place and merge slabs and recover two, waterlog upside-down stairs and restart. Compare the release textures, UV orientation, grass sound, yellow map color, hardness and hoe mining. Compare landing damage on a full block (default 0.5 multiplier) versus its slab and stair variants, fire behavior and composting when #396/#279 are implemented; check tool-tag isolation (#317). Bot verified recipes, conservation, survival placement, drops, waterlogging and restart; actual client and these host gaps remain pending.
+- Craft four thatch from four wheat and reverse them, craft slabs and stairs, place and merge slabs and recover two, waterlog upside-down stairs and restart. Compare the release textures, UV orientation, grass sound, yellow map color, hardness and hoe mining. Compare landing damage on a full block (default 0.5 multiplier) versus its slab and stair variants when #396 is implemented; check tool-tag isolation (#317). Bot verified recipes, conservation, survival placement, drops, waterlogging, fire, lava ignition controls, full-block composting versus rejected shapes and restart. Check flame rendering, composter UI and actual client appearance/sound.
 
 ## Create logistics (issue #70; pending)
 
@@ -658,7 +658,7 @@ All checks below are **pending owner real-client verification**. Native runtime 
 - Place a Fluid Valve on a vertical pipe. Drive its shaft slowly in the positive direction and expect the pointer to turn a quarter turn on the valve face. Expect the housing and fluid flow to switch when it reaches the open position. Reverse the shaft and expect the pointer to return before flow stops.
 - Repeat with the valve facing up and down on a horizontal pipe. Check that the pointer lies against both faces of the housing and lines up with the pipe in the open position. Stop the shaft with the valve open and restart. Expect one pointer in the same position. Break the valve and expect the pointer to disappear. [Scenario](../tests/scenarios/create-fluid-valve.txt)
 
-## Create mounted Fluid Valves
+## Create mounted Fluid Valves (`067c0eb78`)
 
 - Open a waterlogged Fluid Valve and assemble it on a horizontal Mechanical Bearing facing along the valve handle. Expect the source water to stay in place and the housing, idle shaft and open pointer to tip together. Restart while it turns and expect each part to return once, in the same orientation relative to the valve.
 - Stop the bearing at a quarter turn. Expect the valve to take on the destination water and the shaft to line up with the rotated pipe body. Connect reverse power to the new shaft axis and expect the pointer to close the valve. [Scenario](../tests/scenarios/create-mounted-fluid-valve.txt)
@@ -668,10 +668,19 @@ All checks below are **pending owner real-client verification**. Native runtime 
 
 - Glue a line of regular, glass and encased pipes to an upward Mechanical Bearing. Apply a bracket to the regular pipe and waterlog it. Start the bearing and expect the bracket to move with the pipe while the source water stays behind. Restart while it turns. Expect the glass window and bracket to return with the assembly. Check for stray bracket drops.
 
-## Create regular Fluid Pipe bodies
+## Create regular Fluid Pipe bodies (`98f8bde80`)
 
 - Build a straight run, elbow, tee and four-way junction from regular Fluid Pipes. Compare their center geometry with Create 6.0.10 and expect the casing to appear when three or more ports lie in one plane. Rotate the same assembly on a bearing and restart while it moves. Expect the pipe bodies to keep their geometry and orientation. Connector arms and rims are a separate check once that work lands.
 - Place matching attached and loose vanilla tripwires through the pipe area, then walk through an attached line. Expect the hooks to power and the string to retain its color, direction and height. All 32 visible vanilla tripwire combinations were compared to the Java 26.3 asset definitions. [Pipe scenario](../tests/scenarios/create-mounted-pipes.txt)
+
+## Create Encased Fluid Pipe bodies (`1b2f78b44`)
+
+- Apply Copper Casing to a straight run, elbow and junction of Fluid Pipes. Expect a recessed port on each connected face and a flat copper panel on the other faces. Rotate the assembly across a horizontal bearing, restart while it moves, and land it. Expect the same panels to follow each connection. [Pipe scenario](../tests/scenarios/create-mounted-pipes.txt)
+- Trigger an ordinary sculk sensor, let it cool, and compare its tendrils and waterlogging with the official 26.3 server. Toggle a daylight detector between both modes and expect its model, signal and inversion to match.
+
+## Create Encased Fluid Pipe drains
+
+- Attach a Fluid Tank to an open face of an Encased Fluid Pipe. Expect the drain and its connector to appear at the tank. Glue both blocks onto a bearing and restart while it turns. Expect one fitting on the same face. Stop at a quarter turn and check the fitting on the new face, then break the tank and expect the fitting to disappear. [Scenario](../tests/scenarios/create-encased-pipe-drain.txt)
 
 ## Create straight fluid pipe fittings (`b7bdb47c`)
 
@@ -998,7 +1007,7 @@ value-box appearance and feedback sounds remain client checks.
 - Refined Storage clear-to-inventory: put seven diamonds in a Crafting Grid cell, fill the inventory, and click the chest in slot 35. Nothing should move while inventory is full. Free four spaces in an existing diamond stack, click again, and expect three diamonds to remain in the cell. Restart, free another slot, and click to receive the final three. Protocol checks cover the exact counts and restart; check menu synchronization and tooltip in a real client.
 - Refined Storage last-modified sorting: deposit emeralds into a drive, then diamonds into a Storage Block. Cycle the sorting type to the clock and check that ascending shows emeralds first; withdraw part of the emeralds and check that their timestamp moves them last. Reverse sorting, eject and reinstall the disk, then restart and verify the order and preference. The bot verifies order, player tracking NBT and restart. Check the clock tooltip in the stock client.
 
-- Refined Storage security cards and manager: as Alice, place a Security Manager and install a bound card for Alice, then a fallback card. As Bob, open the Grid, then have Alice install a Bob card denying insertion and extraction. Verify that Bob's old menu cannot withdraw and that a held emerald stack cannot deposit. Restart, remove Bob's card and verify the fallback permits withdrawal again. Check the manager's slot labels, card editor permission icons, binding names, redstone switch and feedback on an official client. The two-player protocol scenarios verify card edits, paid installation, live policy enforcement and restart. Physical BUILD veto and operator override remain host dependencies (#540, #43).
+- Refined Storage security cards and manager: as Alice, place a Security Manager and install a bound card for Alice, then a fallback card. As Bob, open the Grid, then have Alice install a Bob card denying insertion and extraction. Verify that Bob's old menu cannot withdraw and that a held emerald stack cannot deposit. Restart, remove Bob's card and verify the fallback permits withdrawal again. Check the manager's slot labels, card editor permission icons, binding names, redstone switch and feedback on an official client. The two-player protocol scenarios verify card edits, paid installation, live policy enforcement and restart. BUILD integration uses the #540 host hook: test denied placement adjacent to a Grid's nonconnecting face, denied destruction, placer override at the manager only, and survival hand resync; [scenario](../tests/scenarios/refinedstorage-security-build.txt) passed fresh and through restart on engine eb9e79095841, including all 13 distinct world-state assertions and held-item conservation. Official-client presentation remains unchecked. Operator override remains dependent on #43.
 - Refined Storage fluid storage: install an item disk and a fluid disk in one Drive, deposit diamonds and a water bucket using a wired Grid, then deposit lava into a Fluid Storage Block. Check the Drive's separate item and mB totals, the fluid page button in Grid slot 48, fluid names and exact mB labels, and bucket exchanges without item duplication. Restart, eject the fluid disk and confirm the stored water leaves with it while lava remains in the Storage Block. Upgrade a filled 64B cartridge to 256B and verify the old part returns. Protocol scenarios cover inventory, quantities and restart; stock-client models and tooltip appearance remain unchecked. [Storage scenario](../tests/scenarios/refinedstorage-fluid-storage.txt), [upgrade scenario](../tests/scenarios/refinedstorage-fluid-disk-upgrade.txt).
 
 - Refined Storage Network Transmitter: bind a Network Card to a Receiver, install it in a Transmitter connected to a Controller and open a Grid in the separated receiver network. Check the card's coordinates and dimension, transmitter status, redstone mode icons and inventory synchronization on install/eject. Disconnect with redstone and remove/replace the Receiver; reconnect after restart. The seeded-card topology scenario passed both directions, redstone, restart and receiver replacement. The survival scenario passed paid installation, exact ejection, remote Grid insertion and restart with host fix #614. Interdimensional links and original transmitter status rendering are not implemented. [Topology scenario](../tests/scenarios/refinedstorage-network-bridge-topology.txt), [survival scenario](../tests/scenarios/refinedstorage-network-bridge.txt).

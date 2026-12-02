@@ -583,13 +583,15 @@ pub(crate) fn event(world: World<'_>, kinetics: &mut Kinetics, event: &ContentEv
         pointer.clear(world);
     }
     let fittings = &mut kinetics.pipe_fittings;
-    let has_axis_pipe =
-        current.and_then(axis_pipe).is_some() || previous.and_then(axis_pipe).is_some();
+    let has_fittings = [current, previous]
+        .into_iter()
+        .flatten()
+        .any(|pipe| matches!(pipe, Kind::Encased(_)) || axis_pipe(pipe).is_some());
     if event.reason == content::UNLOADED {
-        if has_axis_pipe {
+        if has_fittings {
             fittings.clear(world, pos);
         }
-    } else if has_axis_pipe {
+    } else if has_fittings {
         refresh_fittings(world, ids, fittings, pos);
     }
     if event.reason != content::NEIGHBOR_CHANGED
@@ -613,6 +615,12 @@ fn axis_pipe(pipe: Kind) -> Option<u8> {
     }
 }
 
+fn drain_endpoint(endpoint: Option<EndpointKind>, side: u8) -> bool {
+    endpoint.is_some_and(|endpoint| {
+        !matches!(endpoint, EndpointKind::Hose(_)) && endpoint.accessible(side ^ 1)
+    })
+}
+
 /// StraightPipeFluidTransportBehaviour adds fittings to the base pipe-body model.
 fn straight_fitting(
     pipe: Kind,
@@ -624,10 +632,7 @@ fn straight_fitting(
     if matches!(neighbor, Some(Kind::Pump { facing, .. }) if facing == side ^ 1) {
         return None;
     }
-    let drain = endpoint.is_some_and(|endpoint| {
-        !matches!(endpoint, EndpointKind::Hose(_)) && endpoint.accessible(side ^ 1)
-    });
-    if drain {
+    if drain_endpoint(endpoint, side) {
         return (neighbor.and_then(axis_pipe) != Some(axis)).then_some(Fitting::Drain);
     }
     if matches!(pipe, Kind::Valve(_)) || matches!(neighbor, Some(Kind::Normal(_))) {
@@ -665,6 +670,12 @@ fn fittings_for(
     pipe: Kind,
     mut neighbor: impl FnMut(usize) -> (Option<Kind>, Option<EndpointKind>),
 ) -> [Option<Fitting>; 6] {
+    if let Kind::Encased(openings) = pipe {
+        return std::array::from_fn(|side| {
+            (openings[side] && drain_endpoint(neighbor(side).1, side as u8))
+                .then_some(Fitting::DrainWithConnector)
+        });
+    }
     let Some(axis) = axis_pipe(pipe) else {
         return [None; 6];
     };
@@ -684,7 +695,7 @@ pub(crate) fn mounted_fittings(blocks: &Blocks) -> Vec<fittings::Mounted> {
     if !blocks.palette.iter().any(|entry| {
         matches!(
             entry.name.as_str(),
-            super::blocks::GLASS_PIPE | smart_pipe::ID | valve::ID
+            super::blocks::GLASS_PIPE | super::blocks::ENCASED_PIPE | smart_pipe::ID | valve::ID
         )
     }) {
         return Vec::new();

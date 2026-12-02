@@ -8,6 +8,7 @@ use std::sync::OnceLock;
 
 mod bamboo_mats;
 mod bookshelves;
+mod compressed_properties;
 mod framed_glass;
 mod glass_shards;
 mod map_washing;
@@ -237,7 +238,7 @@ const BLOCKS: [BlockSpec; 19] = [
     BlockSpec {
         path: "glowberry_sack",
         display_name: "Glowberry Sack",
-        // Shroomlight supplies a full-cube, burnable light carrier (15; Quark emits 14).
+        // Full-cube light carrier; the native light interface sets the release's 14.
         physical: "minecraft:shroomlight",
         material_template: "minecraft:glass",
         sound_from: "minecraft:white_wool",
@@ -262,7 +263,7 @@ const BLOCKS: [BlockSpec; 19] = [
     BlockSpec {
         path: "bonded_leather",
         display_name: "Bonded Leather",
-        // Full-cube carrier; exact lava ignition still requires a host interface.
+        // Full-cube carrier; native fire properties provide lava ignition.
         physical: "minecraft:stone",
         material_template: "minecraft:glass",
         sound_from: "minecraft:white_wool",
@@ -319,9 +320,12 @@ impl Mod for Quark {
         content.require_extension(content::WorldExtension::Destroy)?;
         let physics = block_physics::require()?;
         let items = items::require()?;
+        moddedmc_api::block_fire::require()?;
+        moddedmc_api::items::require_compostability()?;
         let _ = CONTENT.set(content);
         let _ = PHYSICS.set(physics);
         let _ = ITEMS.set(items);
+        compressed_properties::require()?;
         map_washing::require()?;
         renewable_spore_blossoms::require()?;
         Ok(())
@@ -349,6 +353,10 @@ impl Mod for Quark {
                     model: "quark:item/moss_paste",
                 },
             )?;
+        // MidoriModule.loadComplete registers moss paste (not its block variants).
+        items::require_compostability()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .register(registry, "quark:moss_paste", 0.5)?;
 
         for spec in &BLOCKS {
             if spec.pillar {
@@ -357,6 +365,7 @@ impl Mod for Quark {
                 register_solid(content, physics, registry, spec)?;
             }
         }
+        compressed_properties::register(registry)?;
         vertical_planks::register(content, registry)?;
         stone_palette::register(content, physics, registry)?;
         paper_decor::register(content, physics, registry)?;

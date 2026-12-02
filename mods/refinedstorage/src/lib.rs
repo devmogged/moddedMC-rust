@@ -331,6 +331,7 @@ impl Mod for RefinedStorage {
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::PlayerWillDestroy)?;
         interaction.require_extension(InteractionExtension::PlayerPlaced)?;
+        interaction.require_extension(InteractionExtension::PlayerBlockPermission)?;
         interaction.require_extension(InteractionExtension::ItemUse)?;
         interaction.require_extension(InteractionExtension::ImmediateItemUse)?;
         interaction.require_extension(InteractionExtension::PreBlockUse)?;
@@ -639,6 +640,9 @@ impl Mod for RefinedStorage {
         early.interaction.on_pre_use_on_block(reg, use_pre_block)?;
         early.interaction.on_use_item(reg, use_immediate_item)?;
         early.interaction.on_player_will_destroy(reg, destroyed)?;
+        early
+            .interaction
+            .on_player_block_permission(reg, security_manager::block_permission)?;
         early
             .interaction
             .on_player_placed(reg, security_manager::placed)?;

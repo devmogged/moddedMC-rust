@@ -2,9 +2,10 @@
 //! Zeta's variants copy the brick's properties and inherit vanilla shape behavior.
 
 use moddedmc_api::{
-    RegistrationError, Registry,
+    RegistrationError, Registry, block_fire,
     block_physics::BlockPhysics,
     content::{Block, Content, State},
+    items,
 };
 
 use crate::{BlockSpec, IDENTITY, configure_block, place_block, register_pillar, register_solid};
@@ -800,6 +801,16 @@ pub(crate) fn register(
     };
     register_slab(content, physics, registry, &shape)?;
     register_stairs(content, physics, registry, &shape)?;
+    // ThatchBlock overrides Zeta burn odds to 300; OldMaterials.grass() and
+    // GRASS sound supply neither lava ignition nor spread odds. Zeta's slab
+    // and stair overrides delegate burn odds to the parent.
+    let fire = block_fire::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    for id in ["quark:thatch", "quark:thatch_slab", "quark:thatch_stairs"] {
+        fire.set(registry, id, 0, 300, false, false)?;
+    }
+    items::require_compostability()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .register(registry, "quark:thatch", 0.65)?;
     register_solid(content, physics, registry, &STURDY_STONE)?;
     Ok(())
 }
