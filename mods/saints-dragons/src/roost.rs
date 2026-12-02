@@ -503,7 +503,7 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             ordered,
             match name {
                 "varasuchus" => crate::combat_varasuchus::seated(mob),
-                "cindervane" => crate::combat::sit_clip(mob) == Some("sit"),
+                "cindervane" | "raevyx" => crate::combat::sit_clip(mob) == Some("sit"),
                 _ => false,
             },
             sit_down,
