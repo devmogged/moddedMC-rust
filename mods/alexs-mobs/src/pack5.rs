@@ -1134,7 +1134,9 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         Some(super::pack2::BEAR) => super::grizzly::tick(world, mob),
         Some(super::pack2::RACCOON) => super::raccoon::tick(world, mob),
         Some(super::pack2::CROW) => super::crow::tick(world, mob),
+        Some(super::soul_vulture::KIND) => super::soul_vulture::tick(world, mob),
         Some(super::pack2::OCTOPUS) => super::mimic_octopus::tick(world, mob),
+        Some(super::shoebill::KIND) => super::shoebill::tick(world, mob),
         Some(KOMODO) => {
             if mob.age() == Some(1)
                 && let Ok(goals) = mob_ai::require_goal_control()
@@ -1153,21 +1155,23 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
             spit_tick(world, mob);
         }
         Some(TOAD) => mob.set_step_height(1.),
-        _ => {}
+        _ => super::pack3::lifecycle_tick(world, mob),
     }
 }
 
 pub(super) fn lifecycle_travel(
-    _world: World<'_>,
+    world: World<'_>,
     mob: Entity<'_>,
     _input: [f64; 3],
 ) -> Option<[f64; 3]> {
     let mobs = mobs::require().ok()?;
     match mobs.kind(mob)? {
+        super::pack3_elephant::KIND => super::pack3_elephant::travel(world, mob),
         super::pack2::CROCODILE => super::crocodile::travel(mob),
         super::pack2::BEAR => super::grizzly::travel(mob),
         super::pack2::RACCOON => super::raccoon::travel(mob),
         super::pack2::CROW => super::crow::travel(mob),
+        super::soul_vulture::KIND => Some([0.; 3]),
         super::pack2::OCTOPUS => super::mimic_octopus::travel(mob),
         ANACONDA
             if mobs
@@ -1181,7 +1185,7 @@ pub(super) fn lifecycle_travel(
         {
             Some([0.; 3])
         }
-        _ => None,
+        _ => super::pack3::lifecycle_travel(mob),
     }
 }
 

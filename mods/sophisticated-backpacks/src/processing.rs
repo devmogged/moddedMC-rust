@@ -319,14 +319,82 @@ pub fn has_void(bag: &Bag) -> bool {
     Operation::VoidFilter.enabled(bag)
 }
 
+/// A disabled or empty allowlist never destroys items. Identity-bearing and
+/// container stacks remain outside all destructive processing.
+pub(super) fn void_matches(
+    bag: &Bag,
+    raw: &[u8],
+    mode: filters::VoidMode,
+    in_gui: bool,
+    native: &impl filters::Native,
+) -> bool {
+    safe_stack(raw)
+        && bag.upgrades.iter().flatten().any(|upgrade| {
+            filters::kind(upgrade).is_some_and(|(kind, _, _)| kind == filters::Kind::Void)
+                && filters::Filter::read(upgrade).is_some_and(|filter| {
+                    filter.enabled
+                        && filter.void_mode == mode
+                        && (!in_gui || filter.void_in_gui)
+                        && filter.matches(raw, &bag.items, &bag.settings, native) == Some(true)
+                })
+        })
+}
+
+/// Record exact post-click preimages. A later click, filter change or upgrade
+/// removal cannot cause an unrelated stack to be destroyed.
+pub(super) fn schedule_gui_void(
+    bag: &mut Bag,
+    page: u8,
+    before: &[Stack],
+    after: &[Stack],
+    native: &impl filters::Native,
+) {
+    if bag.infinity() != 0 {
+        return;
+    }
+    let start = usize::from(if page == PAGE { 0 } else { page }) * PAGE_SIZE;
+    for (i, (old, new)) in before.iter().zip(after).enumerate() {
+        if same_stack(old, new) {
+            continue;
+        }
+        let index = start + i;
+        bag.pending_void.remove(&index);
+        if let Some(raw) = new
+            && void_matches(bag, raw, filters::VoidMode::Always, true, native)
+        {
+            bag.pending_void.insert(index, raw.clone());
+        }
+    }
+}
+
+fn drain_gui_void(bag: &mut Bag, native: &impl filters::Native) -> bool {
+    let pending = std::mem::take(&mut bag.pending_void);
+    let changed = !pending.is_empty();
+    for (index, raw) in pending {
+        if bag.infinity() == 0
+            && bag
+                .items
+                .get(index)
+                .is_some_and(|slot| same_stack(slot, &Some(raw.clone())))
+            && void_matches(bag, &raw, filters::VoidMode::Always, true, native)
+        {
+            bag.items[index] = None;
+        }
+    }
+    changed
+}
+
 /// A missing filter is deliberately inert. Never void custom carrier identities
 /// or container stacks. Matching includes the complete native components.
 pub fn filtered_void(bag: &mut Bag) -> bool {
+    let pending = stacks::require()
+        .ok()
+        .is_some_and(|native| drain_gui_void(bag, &native));
     if !has_void(bag) {
-        return false;
+        return pending;
     }
     let Some(filter) = bag.void_filter.as_deref().filter(|raw| safe_stack(raw)) else {
-        return false;
+        return pending;
     };
     let mut changed = false;
     for slot in &mut bag.items {
@@ -338,7 +406,7 @@ pub fn filtered_void(bag: &mut Bag) -> bool {
             changed = true;
         }
     }
-    changed
+    changed | pending
 }
 
 fn debit(slot: &mut Stack, count: u32) -> Option<()> {
@@ -417,19 +485,11 @@ fn ordinary_recipe(recipe: &crafting::RecipeMatch) -> bool {
     ) && safe_stack(&recipe.result)
 }
 
-fn compact_plan(
-    items: &[Stack],
-    side: u8,
-    matches: impl Fn(u8, &[Vec<u8>]) -> Option<crafting::RecipeMatch>,
-    remainder: impl Fn(&[u8]) -> Option<Vec<u8>>,
-) -> Option<Plan> {
-    compact_at(items, 0, side, matches, remainder)
-}
-
 fn compact_at(
     items: &[Stack],
     slot: usize,
     side: u8,
+    allow_non_reversible: bool,
     matches: impl Fn(u8, &[Vec<u8>]) -> Option<crafting::RecipeMatch>,
     remainder: impl Fn(&[u8]) -> Option<Vec<u8>>,
 ) -> Option<Plan> {
@@ -440,16 +500,21 @@ fn compact_at(
     let one = with_amount(input, 1)?;
     let count = u32::from(side) * u32::from(side);
     let recipe = matches(side, &vec![one.clone(); count as usize])?;
-    if !ordinary_recipe(&recipe) || same_item(&recipe.result, input) || amount(&recipe.result)? != 1
-    {
+    if !ordinary_recipe(&recipe) || same_item(&recipe.result, input) {
         return None;
     }
-    // Default release setting: only reversible compression is admitted.
-    let inverse = matches(1, std::slice::from_ref(&recipe.result))?;
-    if !ordinary_recipe(&inverse)
-        || !same_item(&inverse.result, input)
-        || amount(&inverse.result)? != count
-    {
+    let result_one = with_amount(&recipe.result, 1)?;
+    let reversible = amount(&recipe.result)? == 1
+        && matches(1, std::slice::from_ref(&result_one)).is_some_and(|inverse| {
+            ordinary_recipe(&inverse)
+                && same_item(&inverse.result, input)
+                && amount(&inverse.result) == Some(count)
+        });
+    if !reversible && !allow_non_reversible {
+        return None;
+    }
+    // Opt-in non-reversible recipes must not introduce compacting loops.
+    if allow_non_reversible && compacting_loop(input, result_one, &matches) {
         return None;
     }
     let mut left = count;
@@ -474,29 +539,96 @@ fn compact_at(
     Some(Plan { debits, outputs })
 }
 
+fn compacting_loop(
+    input: &[u8],
+    result: Vec<u8>,
+    matches: &impl Fn(u8, &[Vec<u8>]) -> Option<crafting::RecipeMatch>,
+) -> bool {
+    let mut pending = vec![result];
+    let mut visited: Vec<Vec<u8>> = Vec::new();
+    while let Some(raw) = pending.pop() {
+        if same_item(&raw, input) {
+            return true;
+        }
+        if visited.iter().any(|old| same_item(old, &raw)) {
+            continue;
+        }
+        if visited.len() >= 30 {
+            return true;
+        }
+        for side in [2, 3] {
+            if let Some(next) = matches(side, &vec![raw.clone(); usize::from(side * side)])
+                .filter(ordinary_recipe)
+                .and_then(|recipe| with_amount(&recipe.result, 1))
+            {
+                pending.push(next);
+            }
+        }
+        visited.push(raw);
+    }
+    false
+}
+
+fn compacting_filters(bag: &Bag, in_gui: bool) -> Vec<(bool, filters::Filter)> {
+    bag.upgrades
+        .iter()
+        .flatten()
+        .filter_map(|raw| {
+            let (kind, advanced, _) = filters::kind(raw)?;
+            if kind != filters::Kind::Compacting {
+                return None;
+            }
+            let filter = filters::Filter::read(raw)?;
+            (filter.enabled && (!in_gui || filter.compact_in_gui)).then_some((advanced, filter))
+        })
+        .collect()
+}
+
+fn compact_for_slot(
+    bag: &Bag,
+    slot: usize,
+    policies: &[(bool, filters::Filter)],
+    native: &impl filters::Native,
+    matches: impl Fn(u8, &[Vec<u8>]) -> Option<crafting::RecipeMatch>,
+    remainder: impl Fn(&[u8]) -> Option<Vec<u8>>,
+) -> Option<Plan> {
+    let input = bag.items.get(slot)?.as_deref()?;
+    policies.iter().find_map(|(advanced, filter)| {
+        if filter.matches(input, &bag.items, &bag.settings, native) != Some(true) {
+            return None;
+        }
+        let plan = |side| {
+            compact_at(
+                &bag.items,
+                slot,
+                side,
+                filter.compact_non_reversible,
+                &matches,
+                &remainder,
+            )
+        };
+        (if *advanced { plan(3) } else { None }).or_else(|| plan(2))
+    })
+}
+
 /// Compact eligible storage contents in bounded batches. Each conversion
 /// must fit in its entirety, including every native crafting remainder.
-pub fn automatic_compaction(world: World<'_>, bag: &mut Bag) -> bool {
-    if !Operation::Compact.enabled(bag) {
+pub fn automatic_compaction(world: World<'_>, bag: &mut Bag, in_gui: bool) -> bool {
+    let policies = compacting_filters(bag, in_gui);
+    if policies.is_empty() {
         return false;
     }
     let (Ok(craft), Ok(stacks)) = (crafting::require(), stacks::require()) else {
         return false;
     };
-    let advanced = bag.upgrades.iter().flatten().any(|raw| {
-        single_item_id(raw).as_deref() == Some("sophisticatedbackpacks:advanced_compacting_upgrade")
-    });
     let lookup = |side, grid: &[Vec<u8>]| craft.match_recipe(world, side, side, grid);
     let remainder = |raw: &[u8]| craft.remainder(raw);
     let max = |raw: &[u8]| stacks.info(raw).map(|i| i.max_count);
     let mut changed = false;
     for _ in 0..64 {
         let next = (0..bag.items.len()).find_map(|slot| {
-            let apply = |side| {
-                compact_at(&bag.items, slot, side, lookup, remainder)
-                    .and_then(|plan| plan.apply(&bag.items, max))
-            };
-            (if advanced { apply(3) } else { None }).or_else(|| apply(2))
+            compact_for_slot(bag, slot, &policies, &stacks, lookup, remainder)
+                .and_then(|plan| plan.apply(&bag.items, max))
         });
         let Some(next) = next else { break };
         bag.items = next;
@@ -815,17 +947,15 @@ pub fn execute(
     let remainder = |raw: &[u8]| craft.remainder(raw);
     let plan = match op {
         Operation::Compact => {
-            let advanced = bag.upgrades.iter().flatten().any(|raw| {
-                single_item_id(raw).as_deref()
-                    == Some("sophisticatedbackpacks:advanced_compacting_upgrade")
-            });
             let lookup = |side, grid: &[Vec<u8>]| craft.match_recipe(world, side, side, grid);
-            if advanced {
-                compact_plan(&bag.items, 3, lookup, remainder)
-            } else {
-                None
-            }
-            .or_else(|| compact_plan(&bag.items, 2, lookup, remainder))
+            compact_for_slot(
+                bag,
+                0,
+                &compacting_filters(bag, false),
+                &stacks,
+                lookup,
+                remainder,
+            )
         }
         Operation::Craft => craft_plan(
             &bag.items,
@@ -999,9 +1129,11 @@ mod tests {
             Some(stack("minecraft:gold_ingot", 7)),
             None,
         ];
-        let plan = compact_plan(
+        let plan = compact_at(
             &items,
+            0,
             3,
+            false,
             |side, grid| {
                 assert_eq!(grid.len(), usize::from(side * side));
                 Some(if side == 3 {
@@ -1030,15 +1162,78 @@ mod tests {
                 .any(|s| item_id(s).as_deref() == Some("minecraft:gold_block"))
         );
         assert!(
-            compact_plan(
+            compact_at(
                 &items,
+                0,
                 3,
+                false,
                 |_, _| Some(recipe("minecraft:gold_block", 1)),
                 |_| None
             )
             .is_none()
         );
     }
+    #[test]
+    fn non_reversible_compaction_requires_opt_in_and_rejects_recipe_loops() {
+        let items = vec![Some(stack("minecraft:clay_ball", 5)), None];
+        let lookup = |side, grid: &[Vec<u8>]| {
+            (side == 2 && item_id(&grid[0]).as_deref() == Some("minecraft:clay_ball"))
+                .then(|| recipe("minecraft:clay", 1))
+        };
+        assert!(compact_at(&items, 0, 2, false, lookup, |_| None).is_none());
+        let plan = compact_at(&items, 0, 2, true, lookup, |_| None).unwrap();
+        let result = plan.apply(&items, |_| Some(64)).unwrap();
+        assert_eq!(amount(result[0].as_deref().unwrap()), Some(1));
+        assert_eq!(
+            item_id(result[1].as_deref().unwrap()).as_deref(),
+            Some("minecraft:clay")
+        );
+        let cycle = |side, grid: &[Vec<u8>]| {
+            if side != 2 {
+                return None;
+            }
+            match item_id(&grid[0]).as_deref() {
+                Some("minecraft:clay_ball") => Some(recipe("minecraft:clay", 1)),
+                Some("minecraft:clay") => Some(recipe("minecraft:clay_ball", 4)),
+                _ => None,
+            }
+        };
+        assert!(compact_at(&items, 0, 2, true, cycle, |_| None).is_none());
+    }
+
+    #[test]
+    fn compaction_settings_gate_gui_and_match_persisted_filter() {
+        struct Native;
+        impl filters::Native for Native {
+            fn components(&self, _: &[u8], _: &[u8], _: bool, _: bool) -> Option<bool> {
+                Some(false)
+            }
+            fn tag(&self, _: &[u8], _: &str) -> Option<bool> {
+                Some(false)
+            }
+        }
+        let mut bag = Bag::new(0);
+        let upgrade = stack("sophisticatedbackpacks:compacting_upgrade", 1);
+        bag.upgrades[0] = Some(upgrade.clone());
+        bag.items[0] = Some(stack("minecraft:clay_ball", 4));
+        assert!(compacting_filters(&bag, true).is_empty());
+        let mut filter = filters::Filter::read(&upgrade).unwrap();
+        assert!(!filter.compact_non_reversible);
+        assert!(!filter.compact_in_gui);
+        filter.compact_non_reversible = true;
+        filter.compact_in_gui = true;
+        filter.allow = true;
+        assert!(filter.set_template(0, Some(&stack("minecraft:clay_ball", 1))));
+        bag.upgrades[0] = filter.write(&upgrade);
+        let policies = compacting_filters(&bag, true);
+        assert_eq!(policies.len(), 1);
+        assert_eq!(policies[0].1, filter);
+        let lookup = |side, _: &[Vec<u8>]| (side == 2).then(|| recipe("minecraft:clay", 1));
+        assert!(compact_for_slot(&bag, 0, &policies, &Native, lookup, |_| None).is_some());
+        bag.items[0] = Some(stack("minecraft:stone", 4));
+        assert!(compact_for_slot(&bag, 0, &policies, &Native, lookup, |_| None).is_none());
+    }
+
     #[test]
     fn no_space_for_all_outputs_rolls_back_entire_recipe() {
         let items = vec![

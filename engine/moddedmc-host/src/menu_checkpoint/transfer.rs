@@ -26,12 +26,45 @@ const VERSION: i32 = 1;
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum Target {
     Player(Uuid),
-    Block { dimension: String, pos: [i32; 3] },
+    Block {
+        dimension: String,
+        pos: [i32; 3],
+    },
+    /// A complete block state and optional block entity at this cell.
+    Cell {
+        dimension: String,
+        pos: [i32; 3],
+    },
     Entity(Uuid),
     Archive(String),
 }
 
 impl Target {
+    /// Legacy block-entity edits and complete cell edits share a participant.
+    pub fn overlaps(&self, other: &Self) -> bool {
+        match (self, other) {
+            (
+                Self::Block {
+                    dimension: a,
+                    pos: x,
+                }
+                | Self::Cell {
+                    dimension: a,
+                    pos: x,
+                },
+                Self::Block {
+                    dimension: b,
+                    pos: y,
+                }
+                | Self::Cell {
+                    dimension: b,
+                    pos: y,
+                },
+            ) => a == b && x == y,
+            _ => self == other,
+        }
+    }
+
     fn encode(&self) -> Option<NbtCompound> {
         let mut tag = NbtCompound::new();
         match self {
@@ -46,11 +79,19 @@ impl Target {
                 );
                 tag.put_uuid("id", *id);
             }
-            Self::Block { dimension, pos } => {
+            Self::Block { dimension, pos } | Self::Cell { dimension, pos } => {
                 if !valid_dimension(dimension) {
                     return None;
                 }
-                tag.put_string("kind", "block".to_owned());
+                tag.put_string(
+                    "kind",
+                    if matches!(self, Self::Cell { .. }) {
+                        "cell"
+                    } else {
+                        "block"
+                    }
+                    .to_owned(),
+                );
                 tag.put_string("dimension", dimension.clone());
                 for (axis, value) in ["x", "y", "z"].into_iter().zip(pos) {
                     tag.put_int(axis, *value);
@@ -72,6 +113,10 @@ impl Target {
             "player" if tag.child_tags.len() == 2 => Self::Player(tag.get_uuid("id")?),
             "entity" if tag.child_tags.len() == 2 => Self::Entity(tag.get_uuid("id")?),
             "block" if tag.child_tags.len() == 5 => Self::Block {
+                dimension: tag.get_string("dimension")?.to_owned(),
+                pos: [tag.get_int("x")?, tag.get_int("y")?, tag.get_int("z")?],
+            },
+            "cell" if tag.child_tags.len() == 5 => Self::Cell {
                 dimension: tag.get_string("dimension")?.to_owned(),
                 pos: [tag.get_int("x")?, tag.get_int("y")?, tag.get_int("z")?],
             },
@@ -124,14 +169,21 @@ pub enum ReplayError {
 
 impl Transfer {
     pub fn encode(&self) -> Option<Vec<u8>> {
-        if !(2..=MAX_PARTICIPANTS).contains(&self.edits.len()) {
+        if !(1..=MAX_PARTICIPANTS).contains(&self.edits.len()) {
             return None;
         }
         let mut seen = HashSet::new();
         let mut list = Vec::with_capacity(self.edits.len());
         let mut image_bytes = 0usize;
         for edit in &self.edits {
-            if !seen.insert(&edit.target) || edit.before == edit.after {
+            if seen
+                .iter()
+                .any(|target: &&Target| target.overlaps(&edit.target))
+                || !seen.insert(&edit.target)
+                || edit.before == edit.after
+                || (matches!(edit.target, Target::Cell { .. })
+                    && (edit.before.is_none() || edit.after.is_none()))
+            {
                 return None;
             }
             let mut tag = NbtCompound::new();
@@ -178,7 +230,7 @@ impl Transfer {
             return None;
         }
         let list = tag.get_list("edits")?;
-        if !(2..=MAX_PARTICIPANTS).contains(&list.len()) {
+        if !(1..=MAX_PARTICIPANTS).contains(&list.len()) {
             return None;
         }
         let edits = list
@@ -242,5 +294,48 @@ impl Transfer {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_block_and_cell_cannot_share_one_decision() {
+        let dimension = "DIM-1".to_owned();
+        let pos = [1, 2, 3];
+        let block = Target::Block {
+            dimension: dimension.clone(),
+            pos,
+        };
+        let cell = Target::Cell { dimension, pos };
+        let transfer = Transfer {
+            id: Uuid::new_v4(),
+            edits: vec![
+                Edit {
+                    target: block.clone(),
+                    before: Some(vec![1]),
+                    after: Some(vec![2]),
+                },
+                Edit {
+                    target: cell.clone(),
+                    before: Some(vec![3]),
+                    after: Some(vec![4]),
+                },
+            ],
+        };
+        assert!(block.overlaps(&cell));
+        assert!(transfer.encode().is_none());
+        let mut transfer = transfer;
+        transfer.edits.remove(0);
+        assert!(
+            transfer
+                .encode()
+                .and_then(|bytes| Transfer::decode(transfer.id, &bytes))
+                .is_some()
+        );
+        transfer.edits[0].after = None;
+        assert!(transfer.encode().is_none());
     }
 }

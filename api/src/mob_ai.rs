@@ -63,7 +63,7 @@ pub fn require_goal_control() -> Result<GoalControl, InterfaceUnavailable> {
 
 impl GoalControl {
     /// Add the native class at the specified priority. Speed is used for movement goals;
-    /// target_type is used for ACTIVE_TARGET.
+    /// target_type is used for ACTIVE_TARGET and LOOK_AT_ENTITY (where speed is the look range).
     pub fn add(
         self,
         mob: Entity<'_>,

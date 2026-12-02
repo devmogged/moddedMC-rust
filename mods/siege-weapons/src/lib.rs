@@ -7,6 +7,7 @@ mod cart_inventory;
 mod config;
 mod physics;
 mod vehicle_interactions;
+pub mod siege_table;
 
 use std::{
     collections::BTreeMap,
@@ -120,6 +121,7 @@ impl Mod for SiegeWeapons {
         content.require_block_material()?;
         for extension in [
             WorldExtension::CollisionShape,
+            WorldExtension::ContentEntityTransaction,
             WorldExtension::DescribeState,
             WorldExtension::Dimension,
             WorldExtension::FaceSturdy,
@@ -210,7 +212,7 @@ impl Mod for SiegeWeapons {
             &Block {
                 id: SIEGE_TABLE,
                 display_name: "Siege Table",
-                entity: "",
+                entity: SIEGE_TABLE,
                 item_model: "minecraft:item/barrel",
                 states: &states,
             },
@@ -299,6 +301,8 @@ impl Mod for SiegeWeapons {
             )?;
         }
 
+        apis.interaction.on_use_block(registry, siege_table::used)?;
+        apis.content.on_tick(registry, siege_table::tick)?;
         apis.interaction.on_use_on_block(registry, place_weapon)?;
         apis.interaction.on_item_use(registry, use_siege_item)?;
         let _ = RUNTIME.set(Runtime {

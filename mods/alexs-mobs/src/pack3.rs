@@ -18,10 +18,737 @@ const FOOD_TARGET: &str = "alexsmobs:pack3_food_target";
 const VARIANT_STATE: &str = "alexsmobs:pack3_variant";
 const ELEPHANT: &str = "alexsmobs:elephant";
 const GORILLA: &str = "alexsmobs:gorilla";
+const KANGAROO: &str = "alexsmobs:kangaroo";
 const EMU: &str = "alexsmobs:emu";
 const CAPUCHIN: &str = "alexsmobs:capuchin_monkey";
 pub const EAT: u64 = 17;
 pub const PICK_UP_FOOD: u64 = 18;
+pub const GORILLA_MELEE: u64 = 3001;
+pub const ELEPHANT_MELEE: u64 = 3002;
+pub const KANGAROO_MELEE: u64 = 3003;
+pub const RIDE_PARENT: u64 = 3009;
+pub const KANGAROO_FOLLOW: u64 = 3010;
+const KANGAROO_COMMAND: &str = "alexsmobs:kangaroo_command";
+const PARENT_TARGET: &str = "alexsmobs:pack3_parent";
+const KANGAROO_ATTACK: &str = "alexsmobs:kangaroo_attack";
+const KANGAROO_WATER: &str = "alexsmobs:kangaroo_water";
+const ELEPHANT_ATTACK: &str = "alexsmobs:elephant_attack";
+const ELEPHANT_CHARGE: &str = "alexsmobs:elephant_charge";
+
+// EntityKangaroo's kick lasts 15 ticks; both punches last 13.
+fn kangaroo_attack_window(attack: i32) -> (i64, i64, f64, f32) {
+    match attack {
+        1 => (6, 13, 0.85, 90.),
+        2 => (6, 13, 0.85, -90.),
+        _ => (8, 15, 1.3, 0.),
+    }
+}
+
+pub(super) fn kangaroo_knockback(
+    motion: [f64; 3],
+    yaw: f32,
+    strength: f64,
+    resistance: f64,
+    grounded: bool,
+) -> [f64; 3] {
+    let force = strength * (1. - resistance.clamp(0., 1.));
+    if force <= 0. {
+        return motion;
+    }
+    let yaw = f64::from(yaw).to_radians();
+    [
+        motion[0] * 0.5 - yaw.sin() * force,
+        if grounded {
+            (motion[1] * 0.5 + force).min(0.4)
+        } else {
+            motion[1]
+        },
+        motion[2] * 0.5 + yaw.cos() * force,
+    ]
+}
+
+// The source samples fifteen columns and retains the last water surface found.
+fn kangaroo_water_surface(
+    mut pos: Pos,
+    mut is_air: impl FnMut(Pos) -> Option<bool>,
+    mut is_water: impl FnMut(Pos) -> bool,
+) -> Option<Pos> {
+    while pos.y > 1 && is_air(pos)? {
+        pos.y -= 1;
+    }
+    is_water(pos).then_some(pos)
+}
+
+fn kangaroo_water_speed(distance_squared: f64) -> f64 {
+    (distance_squared * 0.5).clamp(1., 2.3)
+}
+
+fn kangaroo_drowning_contact(distance: f64, width: f64, in_water: bool) -> bool {
+    in_water && distance < (width + 1.).powi(2)
+}
+
+fn kangaroo_water_lure(
+    world: World<'_>,
+    mob: Entity<'_>,
+    origin: [f64; 3],
+    in_water: bool,
+) -> Option<([f64; 3], f64)> {
+    let content = content::require().ok()?;
+    let is_water = |pos| {
+        matches!(
+            world.fluid_id(pos).as_deref(),
+            Some("minecraft:water" | "minecraft:flowing_water")
+        )
+    };
+    let mut state = read_state(mob, KANGAROO_WATER).unwrap_or_default();
+    let timeout = match state.get("Ticks") {
+        Some(Value::Int(ticks)) => *ticks,
+        _ => 0,
+    };
+    let pos = match state.get("Position") {
+        Some(Value::IntArray(coords)) if coords.len() == 3 => Some(Pos {
+            x: coords[0],
+            y: coords[1],
+            z: coords[2],
+        }),
+        _ => None,
+    };
+    if let Some(pos) = pos.filter(|pos| is_water(*pos)) {
+        let ticks = timeout.saturating_add(i32::from(in_water));
+        if ticks != timeout {
+            state.insert("Ticks".into(), Value::Int(ticks));
+            write_state(mob, KANGAROO_WATER, &state);
+        }
+        let target = [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)];
+        return (ticks < 1400).then_some((
+            target,
+            kangaroo_water_speed(distance_squared(origin, target)),
+        ));
+    }
+    let [x, y, z] = origin.map(|v| v.floor() as i32);
+    let mut selected = None;
+    for _ in 0..15 {
+        let pos = Pos {
+            x: x + super::random(15) as i32 - 7,
+            y: y + 3,
+            z: z + super::random(15) as i32 - 7,
+        };
+        if let Some(surface) = kangaroo_water_surface(
+            pos,
+            |at| {
+                let mut states = [content::UNLOADED_STATE];
+                if !world.read(&[at], &mut states) || states[0] == content::UNLOADED_STATE {
+                    return None;
+                }
+                content.describe_state(states[0]).map(|name| {
+                    matches!(
+                        name.as_str(),
+                        "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+                    )
+                })
+            },
+            is_water,
+        ) {
+            selected = Some(surface);
+        }
+    }
+    if let Some(pos) = selected {
+        state.insert(
+            "Position".into(),
+            Value::IntArray(fastnbt::IntArray::new(vec![pos.x, pos.y, pos.z])),
+        );
+        write_state(mob, KANGAROO_WATER, &state);
+    }
+    None
+}
+
+fn kangaroo_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (
+        Ok(ai),
+        Ok(entities),
+        Ok(mobs),
+        Ok(lifecycle),
+        Ok(goals),
+        Some(now),
+        Some(view),
+        Some(body),
+    ) = (
+        mob_ai::require(),
+        entities::require(),
+        mobs::require(),
+        mobs::require_lifecycle(),
+        mob_ai::require_goal_control(),
+        world.game_time(),
+        mob.view(),
+        mob.body(),
+    )
+    else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        mob.set_data(KANGAROO_ATTACK, &[]);
+        mob.set_data(KANGAROO_WATER, &[]);
+        ai.stop(mob);
+        return false;
+    }
+    if lifecycle.age(mob).is_none_or(|age| age < 0) || ordered_sit(mob) {
+        ai.set_target(world, mob, None);
+        return false;
+    }
+    let Some(target) = ai.target(mob) else {
+        return false;
+    };
+    let Some((uuid, position, width)) = entities
+        .with_entity(world, target, |other| {
+            if mobs.health(other).is_none_or(|(health, _)| health <= 0.) {
+                return None;
+            }
+            let body = other.body()?;
+            Some((
+                mobs.uuid(other)?,
+                other.view()?.position,
+                body.max[0] - body.min[0],
+            ))
+        })
+        .flatten()
+    else {
+        return false;
+    };
+    if owner(mob) == Some(uuid) {
+        ai.set_target(world, mob, None);
+        return false;
+    }
+    if phase != goal_phase::TICK {
+        return true;
+    }
+    ai.look_at(mob, position);
+    let own_width = body.max[0] - body.min[0];
+    let distance = distance_squared(view.position, position);
+    let mut water_lure = None;
+    if mobs
+        .last_hurt_by_mob(mob)
+        .is_some_and(|(attacker, _)| attacker == target)
+    {
+        entities.with_entity(world, target, |other| {
+            if mobs.uuid(other) == Some(uuid)
+                && kangaroo_drowning_contact(
+                    distance,
+                    own_width,
+                    other.water_contact().is_some_and(|(wet, _, _)| wet),
+                )
+                && let Some(other_view) = other.view()
+            {
+                let mut motion = other_view.motion;
+                motion[1] -= 0.09;
+                other.change(&entities::EntityChange {
+                    mask: entities::SET_MOTION,
+                    motion,
+                    ..Default::default()
+                });
+                if let Some(air) = other.air_supply() {
+                    other.set_air_supply(air.saturating_sub(30));
+                }
+            }
+        });
+        water_lure = kangaroo_water_lure(
+            world,
+            mob,
+            view.position,
+            mob.water_contact().is_some_and(|(wet, _, _)| wet),
+        );
+    }
+    let visible =
+        goals.target_predicates(mob, target) & mob_ai::native_target_predicate::LINE_OF_SIGHT != 0;
+    let state = read_state(mob, KANGAROO_ATTACK).unwrap_or_default();
+    let attack = match state.get("Attack") {
+        Some(Value::Int(kind)) => *kind,
+        _ => 0,
+    };
+    let (strike, duration, strength, angle) = kangaroo_attack_window(attack);
+    let elapsed = match state.get("Start") {
+        Some(Value::Long(start)) if read_uuid(&state, "Target") == Some(uuid) => {
+            now.checked_sub(*start)
+        }
+        _ => None,
+    };
+    if let Some(elapsed) = elapsed.filter(|tick| (0..duration).contains(tick)) {
+        if elapsed == strike
+            && visible
+            && distance < (width + own_width + 1.).powi(2)
+            && state.get("Hit") != Some(&Value::Byte(1))
+        {
+            let mut state = state;
+            state.insert("Hit".into(), Value::Byte(1));
+            if write_state(mob, KANGAROO_ATTACK, &state) {
+                entities.with_entity(world, target, |other| {
+                    if mobs.uuid(other) != Some(uuid) {
+                        return;
+                    }
+                    if let Some(other_view) = other.view() {
+                        let resistance = other
+                            .attribute_value("minecraft:knockback_resistance")
+                            .unwrap_or(0.);
+                        other.change(&entities::EntityChange {
+                            mask: entities::SET_MOTION,
+                            motion: kangaroo_knockback(
+                                other_view.motion,
+                                view.yaw + angle,
+                                strength,
+                                resistance,
+                                other_view.on_ground,
+                            ),
+                            ..Default::default()
+                        });
+                    }
+                });
+                let damage = mob.attribute_value("minecraft:attack_damage").unwrap_or(4.) as f32;
+                ai.attack(world, mob, target, damage);
+            }
+        }
+    } else if visible && distance <= (2. * own_width).powi(2) + width + 5. {
+        // Half kick, one quarter for each punch when no weapon is equipped.
+        let attack = match super::random(4) {
+            0 | 1 => 0,
+            2 => 1,
+            _ => 2,
+        };
+        write_state(
+            mob,
+            KANGAROO_ATTACK,
+            &HashMap::from([
+                ("Start".into(), Value::Long(now)),
+                ("Attack".into(), Value::Int(attack)),
+                ("Target".into(), uuid_value(uuid)),
+            ]),
+        );
+    }
+    if let Some((water, speed)) = water_lure {
+        ai.walk_to(mob, water, speed);
+    } else if distance > (width + own_width + 1.).powi(2) {
+        ai.walk_to(mob, position, 1.2);
+    } else {
+        ai.stop(mob);
+    }
+    true
+}
+
+fn launch_motion(
+    current: [f64; 3],
+    origin: [f64; 3],
+    target: [f64; 3],
+    force: f64,
+    lift: f64,
+) -> [f64; 3] {
+    let x = target[0] - origin[0];
+    let z = target[2] - origin[2];
+    let length = x.hypot(z);
+    if length <= f64::EPSILON {
+        return [current[0], current[1] + lift, current[2]];
+    }
+    [
+        current[0] * 0.5 + x / length * force,
+        current[1] + lift,
+        current[2] * 0.5 + z / length * force,
+    ]
+}
+
+fn launch_target(world: World<'_>, mob: Entity<'_>, target: i32, force: f64, lift: f64) {
+    let (Ok(entities), Some(origin)) = (entities::require(), mob.view()) else {
+        return;
+    };
+    entities.with_entity(world, target, |other| {
+        if let Some(view) = other.view() {
+            other.change(&entities::EntityChange {
+                mask: entities::SET_MOTION,
+                motion: launch_motion(view.motion, origin.position, view.position, force, lift),
+                ..Default::default()
+            });
+        }
+    });
+}
+
+fn charge_hit(distance: f64) -> bool {
+    distance < 2.1
+}
+
+fn elephant_charge(
+    world: World<'_>,
+    mob: Entity<'_>,
+    target: i32,
+    position: [f64; 3],
+    distance: f64,
+    now: i64,
+    attacking: bool,
+) -> bool {
+    let (Ok(ai), Ok(mobs), Ok(lifecycle)) = (
+        mob_ai::require(),
+        mobs::require(),
+        mobs::require_lifecycle(),
+    ) else {
+        return false;
+    };
+    let mut state = read_state(mob, ELEPHANT_CHARGE).unwrap_or_default();
+    let timestamp = |key: &str| match state.get(key) {
+        Some(Value::Long(t)) => *t,
+        _ => i64::MIN,
+    };
+    let start = timestamp("Prepare");
+    let cooldown = timestamp("Cooldown");
+    if !mobs.passengers(mob).is_empty() || variant(mob, "Tusked") == 0 {
+        if start != i64::MIN {
+            mob.set_data(ELEPHANT_CHARGE, &[]);
+        }
+        return false;
+    }
+    if start != i64::MIN {
+        let elapsed = now.saturating_sub(start);
+        if !(0..120).contains(&elapsed) {
+            state.remove("Prepare");
+            state.insert("Cooldown".into(), Value::Long(now.saturating_add(400)));
+            write_state(mob, ELEPHANT_CHARGE, &state);
+            return false;
+        }
+        ai.look_at(mob, position);
+        if elapsed < 20 {
+            ai.stop(mob);
+        } else if charge_hit(distance) {
+            state.remove("Prepare");
+            state.insert("Cooldown".into(), Value::Long(now.saturating_add(400)));
+            if write_state(mob, ELEPHANT_CHARGE, &state) {
+                launch_target(world, mob, target, 1., 0.7);
+                let damage = lifecycle
+                    .attribute_base(mob, "minecraft:attack_damage")
+                    .unwrap_or(15.) as f32;
+                ai.attack(world, mob, target, 2.4 * damage);
+            }
+            ai.stop(mob);
+        } else {
+            ai.walk_to(mob, position, 2.);
+        }
+        return true;
+    }
+    let reach = mob
+        .body()
+        .map_or(2.05, |body| (body.max[0] - body.min[0]) * 0.5 + 0.5);
+    if !attacking
+        && now >= cooldown
+        && distance > reach
+        && mob_ai::require_goal_control().is_ok_and(|goals| {
+            goals.target_predicates(mob, target) & mob_ai::native_target_predicate::LINE_OF_SIGHT
+                != 0
+        })
+    {
+        state.insert("Prepare".into(), Value::Long(now));
+        if write_state(mob, ELEPHANT_CHARGE, &state) {
+            ai.stop(mob);
+            return true;
+        }
+    }
+    false
+}
+
+fn elephant_attack_window(fling: bool) -> (i64, i64) {
+    if fling { (15, 25) } else { (17, 20) }
+}
+
+fn elephant_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Ok(ai), Ok(entities), Ok(mobs), Some(now), Some(view)) = (
+        mob_ai::require(),
+        entities::require(),
+        mobs::require(),
+        world.game_time(),
+        mob.view(),
+    ) else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        mob.set_data(ELEPHANT_ATTACK, &[]);
+        if let Some(mut charge) = read_state(mob, ELEPHANT_CHARGE) {
+            charge.remove("Prepare");
+            write_state(mob, ELEPHANT_CHARGE, &charge);
+        }
+        ai.stop(mob);
+        return false;
+    }
+    let Some(target) = ai.target(mob) else {
+        return false;
+    };
+    let Some(position) = entities
+        .with_entity(world, target, |other| {
+            if mobs.health(other).is_none_or(|(h, _)| h <= 0.)
+                || owner(mob).is_some_and(|uuid| mobs.uuid(other) == Some(uuid))
+            {
+                return None;
+            }
+            Some(other.view()?.position)
+        })
+        .flatten()
+    else {
+        return false;
+    };
+    if phase != goal_phase::TICK {
+        return true;
+    }
+    let distance = view
+        .position
+        .into_iter()
+        .zip(position)
+        .map(|(a, b)| (a - b).powi(2))
+        .sum::<f64>()
+        .sqrt();
+    ai.look_at(mob, position);
+    let mut state = read_state(mob, ELEPHANT_ATTACK).unwrap_or_default();
+    let fling = state.get("Fling") == Some(&Value::Byte(1));
+    let (strike, duration) = elephant_attack_window(fling);
+    let elapsed = match state.get("Start") {
+        Some(Value::Long(start)) => now.checked_sub(*start),
+        _ => None,
+    };
+    if elephant_charge(
+        world,
+        mob,
+        target,
+        position,
+        distance,
+        now,
+        elapsed.is_some_and(|t| (0..duration).contains(&t)),
+    ) {
+        return true;
+    }
+    if let Some(elapsed) = elapsed.filter(|t| (0..duration).contains(t)) {
+        if elapsed == strike && state.get("Hit") != Some(&Value::Byte(1)) {
+            state.insert("Hit".into(), Value::Byte(1));
+            if write_state(mob, ELEPHANT_ATTACK, &state) && distance < 4.5 {
+                launch_target(
+                    world,
+                    mob,
+                    target,
+                    if fling { 1. } else { 0.3 },
+                    if fling { 0.3 } else { 0. },
+                );
+                let damage = mobs::require_lifecycle()
+                    .ok()
+                    .and_then(|l| l.attribute_base(mob, "minecraft:attack_damage"))
+                    .unwrap_or(10.) as f32;
+                ai.attack(world, mob, target, damage);
+            }
+        }
+    } else if distance < 4.5
+        && mob_ai::require_goal_control().is_ok_and(|goals| {
+            goals.target_predicates(mob, target) & mob_ai::native_target_predicate::LINE_OF_SIGHT
+                != 0
+        })
+    {
+        ai.stop(mob);
+        write_state(
+            mob,
+            ELEPHANT_ATTACK,
+            &HashMap::from([
+                ("Start".into(), Value::Long(now)),
+                ("Fling".into(), Value::Byte((super::random(2) == 0) as i8)),
+            ]),
+        );
+    } else {
+        ai.walk_to(mob, position, 1.);
+    }
+    true
+}
+const GORILLA_ATTACK: &str = "alexsmobs:gorilla_attack";
+const GORILLA_SIT: &str = "alexsmobs:gorilla_sit";
+
+fn gorilla_sitting(mob: Entity<'_>) -> bool {
+    read_state(mob, GORILLA_SIT).is_some_and(|s| s.get("Sitting") == Some(&Value::Byte(1)))
+}
+
+pub(super) fn clear_gorilla_sit(mob: Entity<'_>) {
+    if gorilla_sitting(mob) {
+        mob.set_data(GORILLA_SIT, &[]);
+    }
+}
+
+pub(super) fn gorilla_attacking(mob: Entity<'_>, now: i64) -> bool {
+    read_state(mob, GORILLA_ATTACK).is_some_and(|s| matches!(s.get("Start"), Some(Value::Long(start)) if (0..20).contains(&now.saturating_sub(*start))))
+}
+
+fn kangaroo_command(bytes: &[u8]) -> u8 {
+    match bytes {
+        [command @ 0..=2] => *command,
+        _ => 0,
+    }
+}
+
+fn kangaroo_mode(mob: Entity<'_>) -> u8 {
+    kangaroo_command(&mob.data(KANGAROO_COMMAND).unwrap_or_default())
+}
+
+fn next_kangaroo_command(command: u8) -> u8 {
+    (command + 1) % 3
+}
+
+pub(super) fn ordered_sit(mob: Entity<'_>) -> bool {
+    match mobs::require().ok().and_then(|m| m.kind(mob)) {
+        Some(GORILLA) => gorilla_sitting(mob),
+        Some(CAPUCHIN) => super::pack3_capuchin::sitting(mob),
+        Some(KANGAROO) => kangaroo_mode(mob) == 2,
+        _ => false,
+    }
+}
+
+pub(super) fn lifecycle_travel(mob: Entity<'_>) -> Option<[f64; 3]> {
+    match mobs::require().ok()?.kind(mob)? {
+        GORILLA if gorilla_sitting(mob) => Some([0.; 3]),
+        CAPUCHIN if super::pack3_capuchin::sitting(mob) => Some([0.; 3]),
+        KANGAROO if kangaroo_mode(mob) == 2 => Some([0.; 3]),
+        _ => None,
+    }
+}
+
+fn gorilla_hit_tick(elapsed: i64) -> bool {
+    elapsed == 10
+}
+
+pub(super) fn gorilla_lunge(motion: [f64; 3], yaw: f32) -> [f64; 3] {
+    let yaw = f64::from(yaw).to_radians();
+    [
+        motion[0] - yaw.sin() * 0.3,
+        motion[1],
+        motion[2] + yaw.cos() * 0.3,
+    ]
+}
+
+pub(super) fn gorilla_knockback(
+    motion: [f64; 3],
+    origin: [f64; 3],
+    target: [f64; 3],
+    resistance: f64,
+    grounded: bool,
+) -> [f64; 3] {
+    let x = target[0] - origin[0];
+    let z = target[2] - origin[2];
+    if x.hypot(z) <= f64::EPSILON {
+        return motion;
+    }
+    // The release supplies target minus attacker to vanilla knockback, which subtracts it.
+    let yaw = x.atan2(-z).to_degrees() as f32;
+    kangaroo_knockback(motion, yaw, 1., resistance, grounded)
+}
+
+fn gorilla_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Ok(ai), Ok(entities), Ok(mobs), Some(now), Some(view)) = (
+        mob_ai::require(),
+        entities::require(),
+        mobs::require(),
+        world.game_time(),
+        mob.view(),
+    ) else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        ai.stop(mob);
+        mob.set_data(GORILLA_ATTACK, &[]);
+        return false;
+    }
+    if gorilla_sitting(mob) {
+        return false;
+    }
+    let Some(target) = ai.target(mob) else {
+        return false;
+    };
+    let Some((uuid, position)) = entities
+        .with_entity(world, target, |other| {
+            if mobs.health(other).is_none_or(|(health, _)| health <= 0.) {
+                return None;
+            }
+            Some((mobs.uuid(other)?, other.view()?.position))
+        })
+        .flatten()
+    else {
+        return false;
+    };
+    if owner(mob).is_some_and(|id| id == uuid) {
+        return false;
+    }
+    let distance = view
+        .position
+        .into_iter()
+        .zip(position)
+        .map(|(a, b)| (a - b).powi(2))
+        .sum::<f64>();
+    match phase {
+        goal_phase::CAN_START | goal_phase::CONTINUE => true,
+        goal_phase::TICK => {
+            ai.look_at(mob, position);
+            let state = read_state(mob, GORILLA_ATTACK).unwrap_or_default();
+            let started = match state.get("Start") {
+                Some(Value::Long(t)) if read_uuid(&state, "Target") == Some(uuid) => Some(*t),
+                _ => None,
+            };
+            if let Some(start) = started.filter(|t| (0..20).contains(&now.saturating_sub(*t))) {
+                if gorilla_hit_tick(now.saturating_sub(start))
+                    && state.get("Hit") != Some(&Value::Byte(1))
+                {
+                    let mut hit = state;
+                    hit.insert("Hit".into(), Value::Byte(1));
+                    if !write_state(mob, GORILLA_ATTACK, &hit) {
+                        return false;
+                    }
+                    mob.change(&entities::EntityChange {
+                        mask: entities::SET_MOTION,
+                        motion: gorilla_lunge(view.motion, view.yaw),
+                        ..Default::default()
+                    });
+                    entities.with_entity(world, target, |other| {
+                        if mobs.uuid(other) != Some(uuid) {
+                            return;
+                        }
+                        if let Some(v) = other.view() {
+                            let resistance = other
+                                .attribute_value("minecraft:knockback_resistance")
+                                .unwrap_or(0.);
+                            other.change(&entities::EntityChange {
+                                mask: entities::SET_MOTION,
+                                motion: gorilla_knockback(
+                                    v.motion,
+                                    view.position,
+                                    v.position,
+                                    resistance,
+                                    v.on_ground,
+                                ),
+                                ..Default::default()
+                            });
+                        }
+                    });
+                    let damage = mobs::require_lifecycle()
+                        .ok()
+                        .and_then(|l| l.attribute_base(mob, "minecraft:attack_damage"))
+                        .unwrap_or(7.) as f32;
+                    ai.attack(world, mob, target, damage);
+                }
+            } else if distance <= 2.5_f64.powi(2)
+                && !super::pack3_looker::pose(world, mob)
+                && mob_ai::require_goal_control().is_ok_and(|goals| {
+                    goals.target_predicates(mob, target)
+                        & mob_ai::native_target_predicate::LINE_OF_SIGHT
+                        != 0
+                })
+            {
+                ai.stop(mob);
+                write_state(
+                    mob,
+                    GORILLA_ATTACK,
+                    &HashMap::from([
+                        ("Start".into(), Value::Long(now)),
+                        ("Target".into(), uuid_value(uuid)),
+                    ]),
+                );
+            } else {
+                ai.walk_to(mob, position, 1.2);
+            }
+            true
+        }
+        _ => true,
+    }
+}
 
 #[derive(Default)]
 struct Taming {
@@ -73,6 +800,39 @@ pub fn owner(mob: Entity<'_>) -> Option<[u8; 16]> {
     Taming::load(mob).owner
 }
 
+// EntityGorilla.hurt adjusts the incoming amount before armor and other
+// mitigation. The Java check is against the causing entity, not the direct
+// projectile; a player's arrows therefore keep their original damage.
+pub fn gorilla_hurt(world: World<'_>, mob: Entity<'_>, amount: f32) {
+    mob.set_data(GORILLA_SIT, &[]);
+    if owner(mob).is_none() {
+        return;
+    }
+    let (Ok(ai), Ok(entities)) = (mob_ai::require(), entities::require()) else {
+        return;
+    };
+    let Some((causing, _)) = ai.damage_source() else {
+        return;
+    };
+    if causing < 0 {
+        return;
+    }
+    let reduce = entities
+        .with_entity(world, causing, |source| {
+            !matches!(
+                source.type_id(),
+                "minecraft:player"
+                    | "minecraft:arrow"
+                    | "minecraft:spectral_arrow"
+                    | "minecraft:trident"
+            )
+        })
+        .unwrap_or(false);
+    if reduce {
+        mob.set_incoming_damage((amount + 1.0) / 2.0);
+    }
+}
+
 fn food_tag(kind: &str) -> Option<&'static str> {
     match kind {
         ELEPHANT => Some("alexsmobs:elephant_foodstuffs"),
@@ -85,7 +845,22 @@ fn tame_tag(kind: &str) -> Option<&'static str> {
     match kind {
         ELEPHANT => Some("alexsmobs:elephant_tameables"),
         GORILLA => Some("alexsmobs:gorilla_tameables"),
+        CAPUCHIN => Some("alexsmobs:capuchin_monkey_tameables"),
         _ => None,
+    }
+}
+
+fn dropped_food(kind: &str, item: &str, contains: impl Fn(&str, &str) -> bool) -> bool {
+    if kind == CAPUCHIN {
+        [
+            "alexsmobs:capuchin_monkey_foodstuffs",
+            "alexsmobs:capuchin_monkey_breedables",
+            "alexsmobs:capuchin_monkey_tameables",
+        ]
+        .iter()
+        .any(|tag| contains(tag, item))
+    } else {
+        food_tag(kind).is_some_and(|tag| contains(tag, item))
     }
 }
 
@@ -113,16 +888,28 @@ fn variant(mob: Entity<'_>, key: &str) -> i32 {
     }
 }
 
+pub(super) fn silverback(mob: Entity<'_>) -> bool {
+    variant(mob, "Silverback") != 0
+}
+
 fn set_variant(mob: Entity<'_>, key: &str, value: Value) {
-    write_state(mob, VARIANT_STATE, &HashMap::from([(key.into(), value)]));
+    let mut state = read_state(mob, VARIANT_STATE).unwrap_or_default();
+    state.insert(key.into(), value);
+    write_state(mob, VARIANT_STATE, &state);
 }
 
 fn set_tusked(mob: Entity<'_>, tusked: bool) {
     set_variant(mob, "Tusked", Value::Byte(i8::from(tusked)));
-    if tusked && let Ok(health) = mobs::require_health() {
-        health.set_attribute(mob, "minecraft:max_health", 110.0);
-        health.set_attribute(mob, "minecraft:attack_damage", 15.0);
-        health.set(mob, 110.0);
+    if let Ok(health) = mobs::require_health() {
+        health.set_attribute(mob, "minecraft:max_health", if tusked { 110. } else { 85. });
+        health.set_attribute(
+            mob,
+            "minecraft:attack_damage",
+            if tusked { 15. } else { 10. },
+        );
+        if tusked {
+            health.set(mob, 110.0);
+        }
     }
 }
 
@@ -186,11 +973,6 @@ fn spawned(_world: World<'_>, mob: Entity<'_>, _reason: u8, group: u64, claimed:
         Some(GORILLA) => {
             let silverback = !claimed && super::random(2) == 0;
             set_variant(mob, "Silverback", Value::Byte(i8::from(silverback)));
-            if silverback && let Ok(health) = mobs::require_health() {
-                health.set_attribute(mob, "minecraft:max_health", 50.0);
-                health.set_attribute(mob, "minecraft:attack_damage", 10.0);
-                health.set(mob, 50.0);
-            }
         }
         Some(EMU) => set_variant(
             mob,
@@ -211,6 +993,135 @@ fn spawned(_world: World<'_>, mob: Entity<'_>, _reason: u8, group: u64, claimed:
     true
 }
 
+// Natural and bred entities already have explicit saved state. Spawn eggs,
+// commands and older saves without that state receive a standalone roll once.
+pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
+    let (Ok(mobs), Ok(lifecycle)) = (mobs::require(), mobs::require_lifecycle()) else {
+        return;
+    };
+    let Some(kind) = mobs.kind(mob) else { return };
+    if kind != KANGAROO && read_state(mob, VARIANT_STATE).is_none() {
+        match kind {
+            ELEPHANT => set_tusked(mob, super::random(2) == 0),
+            GORILLA => set_variant(
+                mob,
+                "Silverback",
+                Value::Byte((super::random(2) == 0) as i8),
+            ),
+            EMU => set_variant(
+                mob,
+                "Variant",
+                Value::Int(emu_variant(super::random(200), super::random(3))),
+            ),
+            CAPUCHIN => set_variant(mob, "Variant", Value::Int(super::random(4) as i32)),
+            _ => return,
+        }
+    }
+    let baby = lifecycle.age(mob).is_some_and(|age| age < 0);
+    if matches!(kind, GORILLA | KANGAROO) {
+        parent_ride_tick(world, mob, kind, baby);
+    }
+    if kind == EMU {
+        super::pack3_emu::tick(world, mob);
+    }
+    if kind == CAPUCHIN {
+        super::pack3_capuchin::ride_tick(world, mob);
+    }
+    if kind == GORILLA {
+        super::pack3_looker::tick(world, mob);
+    }
+    if matches!(kind, GORILLA | ELEPHANT | KANGAROO | CAPUCHIN)
+        && mob.age() == Some(1)
+        && let Ok(goals) = mob_ai::require_goal_control()
+    {
+        use mob_ai::native_goal_kind as native;
+        for goal in [
+            native::MELEE_ATTACK,
+            native::LEAP_AT_TARGET,
+            native::ACTIVE_TARGET,
+        ] {
+            goals.remove(mob, goal, None);
+        }
+        goals.remove(mob, native::REVENGE, None);
+        if kind == KANGAROO {
+            goals.remove(mob, native::ESCAPE_DANGER, None);
+        }
+        goals.add(
+            mob,
+            native::REVENGE,
+            if kind == CAPUCHIN {
+                4
+            } else if kind == KANGAROO {
+                3
+            } else {
+                1
+            },
+            1.,
+            "",
+        );
+    }
+    if kind == GORILLA && !baby {
+        let silverback = variant(mob, "Silverback") != 0;
+        let applied = variant(mob, "SilverbackAttributes") != 0;
+        if silverback != applied
+            && let Ok(health) = mobs::require_health()
+        {
+            health.set_attribute(
+                mob,
+                "minecraft:max_health",
+                if silverback { 50. } else { 30. },
+            );
+            health.set_attribute(
+                mob,
+                "minecraft:attack_damage",
+                if silverback { 10. } else { 8. },
+            );
+            mobs.heal(mob, if silverback { 50. } else { 30. });
+            set_variant(mob, "SilverbackAttributes", Value::Byte(silverback as i8));
+        }
+    }
+    if let Ok(presentation) = mobs::require_presentation() {
+        let name = match kind {
+            ELEPHANT if variant(mob, "Tusked") != 0 => "tusked",
+            GORILLA if variant(mob, "Silverback") != 0 && !baby => "silverback",
+            EMU | CAPUCHIN => match variant(mob, "Variant") {
+                1 => "1",
+                2 => "2",
+                3 => "3",
+                _ => "0",
+            },
+            _ => "",
+        };
+        let pose = if kind == CAPUCHIN {
+            let combat = super::pack3_capuchin_combat::pose(world, mob);
+            if !combat.is_empty() { combat } else if mob.vehicle().is_some() { "ride" } else if super::pack3_capuchin::sitting(mob) { "sit" } else { "" }
+        } else if ordered_sit(mob) {
+            "sit"
+        } else if kind == GORILLA && read_state(mob, GORILLA_ATTACK).is_some_and(|s| {
+            matches!(s.get("Start"), Some(Value::Long(start)) if world.game_time().is_some_and(|now| (0..20).contains(&now.saturating_sub(*start))))
+        }) {
+            "attack"
+        } else if kind == GORILLA && super::pack3_looker::pose(world, mob) {
+            "pound_chest"
+        } else if kind == ELEPHANT && read_state(mob, ELEPHANT_CHARGE).is_some_and(|s| matches!(s.get("Prepare"), Some(Value::Long(_)))) {
+            "charge"
+        } else if kind == ELEPHANT {
+            read_state(mob, ELEPHANT_ATTACK).and_then(|s| {
+                let fling = s.get("Fling") == Some(&Value::Byte(1));
+                match s.get("Start") {
+                    Some(Value::Long(start)) if world.game_time().is_some_and(|now| (0..elephant_attack_window(fling).1).contains(&now.saturating_sub(*start))) => Some(if fling { "fling" } else { "stomp" }),
+                    _ => None,
+                }
+            }).unwrap_or("")
+        } else if kind == EMU {
+            super::pack3_emu::pose(world, mob)
+        } else {
+            ""
+        };
+        presentation.set(world, mob, pose, name);
+    }
+}
+
 fn uuid_value(uuid: [u8; 16]) -> Value {
     Value::ByteArray(fastnbt::ByteArray::new(uuid.map(|b| b as i8).to_vec()))
 }
@@ -225,6 +1136,10 @@ fn read_uuid(state: &super::MobNbt, key: &str) -> Option<[u8; 16]> {
 
 fn meal(mob: Entity<'_>) -> Option<super::MobNbt> {
     read_state(mob, MEAL_STATE).filter(|state| state.contains_key("Food"))
+}
+
+pub(super) fn has_meal(mob: Entity<'_>) -> bool {
+    meal(mob).is_some()
 }
 
 fn eat_delay(kind: &str) -> i64 {
@@ -295,6 +1210,196 @@ fn distance_squared(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
 }
 
+fn parent_distance(distance_squared: f64, starting: bool) -> bool {
+    distance_squared >= 2. && (starting || distance_squared <= 256.)
+}
+
+fn parent_seat(kind: &str, height: f64, silverback: bool) -> f64 {
+    if kind == KANGAROO {
+        height * 0.35_f32 as f64
+    } else {
+        height
+            * 0.65_f32 as f64
+            * if silverback {
+                1.3_f32 as f64 * 0.75
+            } else {
+                1.
+            }
+    }
+}
+
+fn ride_parent(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Ok(mobs), Ok(ai), Ok(entities), Ok(lifecycle), Some(body), Some(view)) = (
+        mobs::require(),
+        mob_ai::require(),
+        entities::require(),
+        mobs::require_lifecycle(),
+        mob.body(),
+        mob.view(),
+    ) else {
+        return false;
+    };
+    let Some(kind) = mobs.kind(mob) else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        mob.set_data(PARENT_TARGET, &[]);
+        ai.stop(mob);
+        return false;
+    }
+    if lifecycle.age(mob).is_none_or(|age| age >= 0) || mob.vehicle().is_some() || ordered_sit(mob)
+    {
+        return false;
+    }
+    let valid_parent = |parent: Entity<'_>| {
+        mobs.kind(parent) == Some(kind)
+            && lifecycle.age(parent).is_some_and(|age| age >= 0)
+            && parent.flags() & entities::ENTITY_ALIVE != 0
+            && mobs.passengers(parent).is_empty()
+    };
+    if phase == goal_phase::CAN_START {
+        let nearest = entities
+            .entities_in(
+                world,
+                [body.min[0] - 8., body.min[1] - 4., body.min[2] - 8.],
+                [body.max[0] + 8., body.max[1] + 4., body.max[2] + 8.],
+                mob.id(),
+            )
+            .into_iter()
+            .filter_map(|id| {
+                entities
+                    .with_entity(world, id, |parent| {
+                        if !valid_parent(parent) {
+                            return None;
+                        }
+                        Some((
+                            id,
+                            mobs.uuid(parent)?,
+                            distance_squared(view.position, parent.view()?.position),
+                        ))
+                    })
+                    .flatten()
+            })
+            .min_by(|a, b| a.2.total_cmp(&b.2));
+        return nearest.is_some_and(|(id, uuid, distance)| {
+            parent_distance(distance, true)
+                && write_state(
+                    mob,
+                    PARENT_TARGET,
+                    &HashMap::from([
+                        ("Id".into(), Value::Int(id)),
+                        ("Uuid".into(), uuid_value(uuid)),
+                    ]),
+                )
+        });
+    }
+    let Some(state) = read_state(mob, PARENT_TARGET) else {
+        return false;
+    };
+    let (Some(Value::Int(id)), Some(uuid)) = (state.get("Id"), read_uuid(&state, "Uuid")) else {
+        return false;
+    };
+    entities
+        .with_entity(world, *id, |parent| {
+            if mobs.uuid(parent) != Some(uuid) || !valid_parent(parent) {
+                return false;
+            }
+            let Some(parent_view) = parent.view() else {
+                return false;
+            };
+            let distance = distance_squared(view.position, parent_view.position);
+            if phase == goal_phase::CONTINUE {
+                return parent_distance(distance, false);
+            }
+            if phase == goal_phase::START || phase == goal_phase::TICK {
+                if distance < 4. {
+                    if let Some(parent_body) = parent.body() {
+                        let height = parent_body.max[1] - parent_body.min[1];
+                        mobs.set_seat_offset(
+                            parent,
+                            0,
+                            [
+                                0.,
+                                parent_seat(kind, height, variant(parent, "Silverback") != 0),
+                                0.,
+                            ],
+                        );
+                        if mob.start_riding(parent.id(), false) {
+                            ai.stop(mob);
+                            mob.set_data(PARENT_TARGET, &[]);
+                            return false;
+                        }
+                    }
+                } else if phase == goal_phase::START
+                    || world.game_time().is_some_and(|now| now % 10 == 0)
+                {
+                    ai.walk_to(mob, parent_view.position, 1.25);
+                }
+            }
+            true
+        })
+        .unwrap_or(false)
+}
+
+fn parent_ride_tick(world: World<'_>, mob: Entity<'_>, kind: &str, baby: bool) {
+    let (Some(vehicle), Ok(mobs), Ok(entities)) =
+        (mob.vehicle(), mobs::require(), entities::require())
+    else {
+        return;
+    };
+    entities.with_entity(world, vehicle, |parent| {
+        if mobs.kind(parent) != Some(kind) {
+            return;
+        }
+        if !baby {
+            mob.stop_riding();
+        } else if let Some(view) = parent.view() {
+            mob.change(&entities::EntityChange {
+                mask: entities::SET_YAW | entities::SET_BODY_YAW | entities::SET_HEAD_YAW,
+                yaw: view.body_yaw,
+                body_yaw: view.body_yaw,
+                head_yaw: view.body_yaw,
+                ..Default::default()
+            });
+        }
+    });
+}
+
+fn capuchin_eats(world: World<'_>, mob: Entity<'_>, item: &str, thrower: Option<[u8; 16]>) {
+    let (Ok(mobs), Ok(tags), Ok(stacks)) = (mobs::require(), tags::require(), stacks::require())
+    else {
+        return;
+    };
+    mobs.heal(mob, 5.);
+    if tags.contains("item", "alexsmobs:bananas", item)
+        && super::random(4) == 0
+        && let Some(view) = mob.view()
+    {
+        let peel = super::MobNbt::from([
+            ("id".into(), Value::String(super::pack3_peel::ID.into())),
+            ("count".into(), Value::Int(1)),
+        ]);
+        if let Ok(bytes) = fastnbt::to_bytes(&peel) {
+            stacks.spawn(world, view.position, [0.; 3], &bytes);
+        }
+    }
+    let mut taming = Taming::load(mob);
+    if taming.owner.is_none()
+        && tame_tag(CAPUCHIN).is_some_and(|tag| tags.contains("item", tag, item))
+        && let Some(thrower) = thrower
+    {
+        if super::random(5) == 0 {
+            taming.owner = Some(thrower);
+            if taming.save(mob) {
+                mobs.make_persistent(mob);
+                mobs.tame_effect(world, mob, true);
+            }
+        } else {
+            mobs.tame_effect(world, mob, false);
+        }
+    }
+}
+
 fn find_food(world: World<'_>, mob: Entity<'_>, kind: &str) -> Option<super::MobNbt> {
     let (entities, mobs, stacks, tags) = (
         entities::require().ok()?,
@@ -303,7 +1408,6 @@ fn find_food(world: World<'_>, mob: Entity<'_>, kind: &str) -> Option<super::Mob
         tags::require().ok()?,
     );
     let origin = mob.view()?.position;
-    let tag = food_tag(kind)?;
     let (id, uuid, _) = entities
         .entities_in(
             world,
@@ -316,7 +1420,7 @@ fn find_food(world: World<'_>, mob: Entity<'_>, kind: &str) -> Option<super::Mob
             entities
                 .with_entity(world, id, |entity| {
                     let item = stack_id(&stacks.entity_stack(entity)?)?;
-                    if !tags.contains("item", tag, &item) {
+                    if !dropped_food(kind, &item, |tag, item| tags.contains("item", tag, item)) {
                         return None;
                     }
                     Some((
@@ -335,6 +1439,28 @@ fn find_food(world: World<'_>, mob: Entity<'_>, kind: &str) -> Option<super::Mob
 }
 
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if key == KANGAROO_FOLLOW {
+        return super::pack3_capuchin::follow_owner(
+            phase,
+            world,
+            mob,
+            kangaroo_mode(mob) == 1,
+            25.,
+            1.2,
+        );
+    }
+    if key == RIDE_PARENT {
+        return ride_parent(phase, world, mob);
+    }
+    if key == KANGAROO_MELEE {
+        return kangaroo_melee(phase, world, mob);
+    }
+    if key == GORILLA_MELEE {
+        return gorilla_melee(phase, world, mob);
+    }
+    if key == ELEPHANT_MELEE {
+        return elephant_melee(phase, world, mob);
+    }
     let (Ok(mobs), Ok(ai), Ok(entities), Ok(stacks), Ok(tags), Some(now)) = (
         mobs::require(),
         mob_ai::require(),
@@ -362,7 +1488,11 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         write_state(mob, FOOD_TARGET, &HashMap::new());
         return false;
     }
-    if meal(mob).is_some() || !mobs.passengers(mob).is_empty() {
+    if meal(mob).is_some()
+        || !mobs.passengers(mob).is_empty()
+        || mob.vehicle().is_some()
+        || (kind == CAPUCHIN && super::pack3_capuchin::sitting(mob))
+    {
         return false;
     }
     if phase == goal_phase::CAN_START {
@@ -373,12 +1503,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(state) = read_state(mob, FOOD_TARGET) else {
         return false;
     };
-    let (Some(Value::Int(id)), Some(uuid), Some(view), Some(tag)) = (
-        state.get("Id"),
-        read_uuid(&state, "Uuid"),
-        mob.view(),
-        food_tag(kind),
-    ) else {
+    let (Some(Value::Int(id)), Some(uuid), Some(view)) =
+        (state.get("Id"), read_uuid(&state, "Uuid"), mob.view())
+    else {
         return false;
     };
     entities
@@ -392,7 +1519,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             let Some(item) = stack_id(&bytes) else {
                 return false;
             };
-            if !tags.contains("item", tag, &item) {
+            if !dropped_food(kind, &item, |tag, item| tags.contains("item", tag, item)) {
                 return false;
             }
             if phase == goal_phase::TICK || phase == goal_phase::START {
@@ -406,7 +1533,10 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 if distance_squared(view.position, target.position) < reach_squared {
                     let thrower = stacks.thrower(entity);
                     if let Some(single) = stacks.take_one(entity, &bytes) {
-                        if !begin_meal(mob, kind, item, thrower, now) {
+                        if kind == CAPUCHIN {
+                            capuchin_eats(world, mob, &item, thrower);
+                            write_state(mob, FOOD_TARGET, &HashMap::new());
+                        } else if !begin_meal(mob, kind, item, thrower, now) {
                             stacks.spawn(world, target.position, [0.; 3], &single);
                         }
                         ai.stop(mob);
@@ -421,17 +1551,35 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    items::require_compostability()?;
+    moddedmc_api::wandering_trades::require()?;
+    super::pack3_peel::require()?;
+    super::pack3_pouch::require()?;
+    content::require()?.require_extension(content::WorldExtension::Survival)?;
+    content::require()?.require_extension(content::WorldExtension::DescribeState)?;
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::MobUse)?;
     interaction.require_extension(InteractionExtension::BlockUse)?;
     entities::require()?.require_extension(EntitiesExtension::Data)?;
     entities::require()?.require_extension(EntitiesExtension::Movement)?;
+    entities::require()?.require_extension(EntitiesExtension::IncomingDamage)?;
+    entities::require()?.require_extension(EntitiesExtension::CombatEffects)?;
+    entities::require()?.require_extension(EntitiesExtension::NativeMotion)?;
+    entities::require()?.require_extension(EntitiesExtension::WaterContact)?;
     stacks::require()?.require_pickup()?;
+    stacks::require()?.require_damage()?;
     mobs::require()?.require_extension(mobs::MobsExtension::AgeAndBreeding)?;
     mobs::require()?.require_extension(mobs::MobsExtension::LogicalBreeding)?;
     mobs::require()?.require_extension(mobs::MobsExtension::EggLaying)?;
     mobs::require()?.require_extension(mobs::MobsExtension::SuccessfulSpawns)?;
     mobs::require()?.require_extension(mobs::MobsExtension::OffspringInitialization)?;
+    mobs::require()?.require_extension(mobs::MobsExtension::ProjectileImpacts)?;
+    mobs::require()?.require_extension(mobs::MobsExtension::MovementCollision)?;
+    mobs::require()?.require_extension(mobs::MobsExtension::CombatHistory)?;
+    mobs::require()?.require_extension(mobs::MobsExtension::ControlledProjectiles)?;
+    mobs::require()?.require_extension(mobs::MobsExtension::ControlledProjectileHit)?;
+    mobs::require_lifecycle()?;
+    mobs::require_presentation()?;
     Ok(())
 }
 
@@ -444,7 +1592,7 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
     let Some(kind) = mobs.kind(mob) else {
         return UseResult::Pass;
     };
-    let Some(item) = click
+    let item = click
         .stack
         .read()
         .and_then(|bytes| fastnbt::from_bytes::<HashMap<String, Value>>(&bytes).ok())
@@ -452,9 +1600,7 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
             Some(Value::String(id)) => Some(id),
             _ => None,
         })
-    else {
-        return UseResult::Pass;
-    };
+        .unwrap_or_default();
     let tag = match kind {
         "alexsmobs:kangaroo" => Some("alexsmobs:kangaroo_tameables"),
         "alexsmobs:capuchin_monkey" => Some("alexsmobs:capuchin_monkey_tameables"),
@@ -462,6 +1608,27 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
     };
     let mut state = Taming::load(mob);
     let tamed = state.owner.is_some();
+    if kind == ELEPHANT && click.sneaking {
+        let result = super::pack3_pouch::elephant_use(click, &item);
+        if !matches!(result, UseResult::Pass) {
+            return result;
+        }
+    }
+    if kind == CAPUCHIN
+        && tamed
+        && tags.contains("item", "alexsmobs:capuchin_monkey_tameables", &item)
+        && !tags.contains("item", "alexsmobs:capuchin_monkey_breedables", &item)
+        && mobs.health(mob).is_some_and(|(health, max)| health < max)
+    {
+        if click.stack.count() == 0 {
+            return UseResult::Fail;
+        }
+        if !click.creative {
+            click.stack.shrink(1);
+        }
+        mobs.heal(mob, 5.);
+        return UseResult::Success;
+    }
     if kind == GORILLA
         && tamed
         && tame_tag(kind).is_some_and(|tag| tags.contains("item", tag, &item))
@@ -497,11 +1664,75 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
                 UseResult::Fail
             };
         }
+        if kind == KANGAROO
+            && item != "minecraft:name_tag"
+            && state.owner.is_some_and(|id| mobs.uuid(player) == Some(id))
+        {
+            if !click.sneaking {
+                let command = next_kangaroo_command(kangaroo_mode(mob));
+                if !mob.set_data(KANGAROO_COMMAND, &[command]) {
+                    return UseResult::Fail;
+                }
+                if command == 2
+                    && let Ok(ai) = mob_ai::require()
+                {
+                    ai.stop(mob);
+                    ai.set_target(click.world, mob, None);
+                }
+                mobs.message(
+                    player,
+                    ["Kangaroo: wander", "Kangaroo: follow", "Kangaroo: stay"]
+                        [usize::from(command)],
+                    true,
+                );
+                return UseResult::Success;
+            }
+            if mobs::require_lifecycle()
+                .ok()
+                .and_then(|l| l.age(mob))
+                .is_some_and(|age| age < 0)
+            {
+                return UseResult::Success;
+            }
+            return if super::pack3_pouch::open(click.world, mob, player) {
+                UseResult::Success
+            } else {
+                UseResult::Fail
+            };
+        }
         // Don't let the vanilla carrier accept its own unrelated breeding foods.
         if mobs.is_breeding_food(mob, &item)
             || (kind == "alexsmobs:capuchin_monkey" && item == "minecraft:bone")
         {
             return UseResult::Fail;
+        }
+        if kind == GORILLA
+            && item != "minecraft:name_tag"
+            && owner(mob).is_some_and(|id| mobs.uuid(player) == Some(id))
+        {
+            let sitting = !gorilla_sitting(mob);
+            if !write_state(
+                mob,
+                GORILLA_SIT,
+                &HashMap::from([("Sitting".into(), Value::Byte(sitting as i8))]),
+            ) {
+                return UseResult::Fail;
+            }
+            if sitting && let Ok(ai) = mob_ai::require() {
+                ai.stop(mob);
+                ai.set_target(click.world, mob, None);
+            }
+            return UseResult::Success;
+        }
+        if kind == CAPUCHIN {
+            return super::pack3_capuchin::owner_use(click, &item);
+        }
+        if kind == ELEPHANT {
+            let result = super::pack3_pouch::elephant_use(click, &item);
+            if !matches!(result, UseResult::Pass) {
+                return result;
+            }
+            return super::pack3_elephant::mount(click, &item);
         }
         return UseResult::Pass;
     }
@@ -675,6 +1906,8 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
 }
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    super::pack3_peel::register(reg)?;
+    super::pack3_pouch::register(reg)?;
     let missing = |_| RegistrationError::InvalidDefinition;
     let mobs = mobs::require().map_err(missing)?;
     // shortcut: carrier models and native goals are temporary; exact geometry,
@@ -691,6 +1924,130 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     }
     let interaction = interaction::require().map_err(missing)?;
     let ai = mob_ai::require().map_err(missing)?;
+    super::pack3_emu::register(reg)?;
+    mobs.on_death(reg, CAPUCHIN, super::pack3_capuchin::death)?;
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: CAPUCHIN,
+            key: super::pack3_capuchin_combat::MELEE,
+            priority: 3,
+            controls: goal_control::MOVE | goal_control::LOOK,
+        },
+    )?;
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: CAPUCHIN,
+            key: super::pack3_capuchin::FOLLOW,
+            priority: 6,
+            controls: goal_control::MOVE | goal_control::LOOK,
+        },
+    )?;
+    ai.on_hurt(reg, GORILLA, super::hurt_veto)?;
+    for kind in [GORILLA, CAPUCHIN, KANGAROO] {
+        for (key, priority) in [
+            (
+                super::pack3_defense::DEFEND,
+                if kind == CAPUCHIN { 2 } else { 1 },
+            ),
+            (
+                super::pack3_defense::ASSIST,
+                if kind == CAPUCHIN { 3 } else { 2 },
+            ),
+        ] {
+            ai.add_goal(
+                reg,
+                &Goal {
+                    kind,
+                    key,
+                    priority,
+                    controls: goal_control::TARGET,
+                },
+            )?;
+        }
+    }
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: KANGAROO,
+            key: KANGAROO_MELEE,
+            priority: 1,
+            controls: goal_control::MOVE | goal_control::LOOK,
+        },
+    )?;
+    mobs::require_lifecycle().map_err(missing)?.configure(
+        reg,
+        KANGAROO,
+        0,
+        Some(super::pack5::lifecycle_tick),
+        Some(super::pack5::lifecycle_travel),
+    )?;
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: KANGAROO,
+            key: KANGAROO_FOLLOW,
+            priority: 2,
+            controls: goal_control::MOVE | goal_control::LOOK,
+        },
+    )?;
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: ELEPHANT,
+            key: ELEPHANT_MELEE,
+            priority: 2,
+            controls: goal_control::MOVE | goal_control::LOOK,
+        },
+    )?;
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: GORILLA,
+            key: GORILLA_MELEE,
+            priority: 2,
+            controls: goal_control::MOVE | goal_control::LOOK,
+        },
+    )?;
+    for kind in [GORILLA, KANGAROO] {
+        ai.add_goal(
+            reg,
+            &Goal {
+                kind,
+                key: RIDE_PARENT,
+                priority: 4,
+                controls: goal_control::MOVE,
+            },
+        )?;
+    }
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: GORILLA,
+            key: super::pack3_caravan::FOLLOW,
+            priority: 2,
+            controls: goal_control::MOVE,
+        },
+    )?;
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: GORILLA,
+            key: super::pack3_looker::CHARGE,
+            priority: 3,
+            controls: goal_control::MOVE | goal_control::LOOK,
+        },
+    )?;
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: GORILLA,
+            key: super::pack3_forage::FORAGE,
+            priority: 5,
+            controls: goal_control::MOVE | goal_control::LOOK,
+        },
+    )?;
     for (kind, priority) in [(ELEPHANT, 4), (GORILLA, 1)] {
         ai.add_goal(
             reg,
@@ -711,6 +2068,15 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: CAPUCHIN,
+            key: PICK_UP_FOOD,
+            priority: 1,
+            controls: goal_control::MOVE,
+        },
+    )?;
     for (kind, priority) in [
         ("alexsmobs:elephant", 3),
         ("alexsmobs:gorilla", 5),
@@ -725,6 +2091,21 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     for kind in [ELEPHANT, GORILLA, EMU, CAPUCHIN] {
         mobs.on_spawned(reg, kind, spawned)?;
         mobs.on_bred(reg, kind, bred)?;
+        mobs::require_lifecycle().map_err(missing)?.configure(
+            reg,
+            kind,
+            if kind == EMU {
+                mobs::carrier_behavior::FLUTTER
+            } else {
+                0
+            },
+            Some(super::pack5::lifecycle_tick),
+            if matches!(kind, GORILLA | CAPUCHIN | ELEPHANT) {
+                Some(super::pack5::lifecycle_travel)
+            } else {
+                None
+            },
+        )?;
     }
     for (kind, weight, min_count, max_count, base, extra, carrier_rules) in [
         (
@@ -878,6 +2259,24 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             &bytes,
         )?;
     }
+    let compost = items::require_compostability().map_err(missing)?;
+    compost.register(reg, "alexsmobs:banana", 0.65)?;
+    compost.register(reg, super::pack3_peel::ID, 1.)?;
+    moddedmc_api::wandering_trades::require()
+        .map_err(missing)?
+        .register(
+            reg,
+            &moddedmc_api::wandering_trades::Trade {
+                pool: moddedmc_api::wandering_trades::Pool::Uncommon,
+                cost: "minecraft:emerald",
+                cost_count: 1,
+                result: super::pack3_peel::ID,
+                result_count: 2,
+                max_uses: 1,
+                xp: 1,
+                price_multiplier: 0.05,
+            },
+        )?;
     for (id, name, model, count) in [
         ("ancient_dart", "Ancient Dart", "arrow", 1),
         ("emu_egg", "Emu Egg", "egg", 8),
@@ -962,12 +2361,127 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
         &bytes,
     )?;
+    moddedmc_api::equipment::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .on_worn_hurt(reg, "alexsmobs:emu_leggings", super::equipment::worn_hurt)?;
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn juvenile_parent_goal_uses_source_distances_and_seat_height() {
+        assert!(!parent_distance(1.99, true));
+        assert!(parent_distance(2., true));
+        assert!(parent_distance(256., false));
+        assert!(!parent_distance(256.01, false));
+        assert!((parent_seat(KANGAROO, 2., false) - 0.7).abs() < 1e-6);
+        assert!((parent_seat(GORILLA, 2., true) - 1.2675).abs() < 1e-6);
+    }
+
+    #[test]
+    fn capuchin_dropped_food_accepts_all_three_source_tags() {
+        for tag in [
+            "alexsmobs:capuchin_monkey_foodstuffs",
+            "alexsmobs:capuchin_monkey_breedables",
+            "alexsmobs:capuchin_monkey_tameables",
+        ] {
+            assert!(dropped_food(CAPUCHIN, "example:food", |candidate, item| {
+                candidate == tag && item == "example:food"
+            }));
+            assert!(!dropped_food(
+                GORILLA,
+                "example:food",
+                |candidate, _| candidate == tag
+            ));
+        }
+        assert!(!dropped_food(CAPUCHIN, "minecraft:stone", |_, _| false));
+    }
+
+    #[test]
+    fn kangaroo_kick_and_punch_windows_and_knockback() {
+        assert_eq!(kangaroo_attack_window(0), (8, 15, 1.3, 0.));
+        assert_eq!(kangaroo_attack_window(1), (6, 13, 0.85, 90.));
+        assert_eq!(kangaroo_attack_window(2), (6, 13, 0.85, -90.));
+        assert_eq!(
+            kangaroo_knockback([0.; 3], 0., 1.3, 0., true),
+            [0., 0.4, 1.3]
+        );
+        assert_eq!(
+            kangaroo_knockback([0.2, 0.1, 0.4], 0., 1.3, 1., true),
+            [0.2, 0.1, 0.4]
+        );
+        let punch = kangaroo_knockback([0.; 3], 90., 0.85, 0.5, false);
+        assert!((punch[0] + 0.425).abs() < 1e-12);
+        assert_eq!(punch[1], 0.);
+        assert!(punch[2].abs() < 1e-12);
+    }
+
+    #[test]
+    fn kangaroo_water_lure_uses_source_surface_speed_and_contact() {
+        let start = Pos { x: 4, y: 8, z: -2 };
+        let water = Pos { y: 5, ..start };
+        assert_eq!(
+            kangaroo_water_surface(start, |p| Some(p.y > 5), |p| p == water),
+            Some(water)
+        );
+        assert_eq!(kangaroo_water_surface(start, |_| None, |_| true), None);
+        assert_eq!(
+            kangaroo_water_surface(start, |p| Some(p.y > 6), |p| p == water),
+            None
+        );
+        assert_eq!(kangaroo_water_speed(0.), 1.);
+        assert_eq!(kangaroo_water_speed(4.), 2.);
+        assert_eq!(kangaroo_water_speed(20.), 2.3);
+        assert!(kangaroo_drowning_contact(3.99, 1., true));
+        assert!(!kangaroo_drowning_contact(4., 1., true));
+        assert!(!kangaroo_drowning_contact(1., 1., false));
+    }
+
+    #[test]
+    fn elephant_charge_contact_and_launch() {
+        assert!(charge_hit(2.09));
+        assert!(!charge_hit(2.1));
+        assert_eq!(
+            launch_motion([0.; 3], [0.; 3], [3., 0., 4.], 1., 0.7),
+            [0.6, 0.7, 0.8]
+        );
+        assert_eq!(
+            launch_motion([0.; 3], [0.; 3], [0.; 3], 1., 0.7),
+            [0., 0.7, 0.]
+        );
+    }
+
+    #[test]
+    fn elephant_attack_windows_match_release() {
+        assert_eq!(elephant_attack_window(true), (15, 25));
+        assert_eq!(elephant_attack_window(false), (17, 20));
+    }
+
+    #[test]
+    fn gorilla_strike_occurs_only_on_animation_tick_ten() {
+        assert_eq!(
+            (0..20)
+                .filter(|tick| gorilla_hit_tick(*tick))
+                .collect::<Vec<_>>(),
+            vec![10]
+        );
+    }
+
+    #[test]
+    fn gorilla_lunge_and_release_knockback() {
+        assert_eq!(gorilla_lunge([0.1, 0.2, 0.], 0.), [0.1, 0.2, 0.3]);
+        let v = gorilla_knockback([0.; 3], [0.; 3], [3., 0., 4.], 0.5, true);
+        assert!((v[0] + 0.3).abs() < 1e-6);
+        assert!((v[2] + 0.4).abs() < 1e-6);
+        assert_eq!(v[1], 0.4);
+        assert_eq!(
+            gorilla_knockback([1.; 3], [0.; 3], [1., 0., 0.], 1., true),
+            [1.; 3]
+        );
+    }
 
     #[test]
     fn emu_natural_variant_rare_roll_takes_precedence() {
@@ -998,6 +2512,17 @@ mod tests {
         assert!(kangaroo_tame(11, true));
         assert!(!kangaroo_tame(15, false));
         assert!(kangaroo_tame(16, false));
+    }
+
+    #[test]
+    fn kangaroo_commands_cycle_and_invalid_saved_values_default_to_wander() {
+        let mut command = kangaroo_command(&[]);
+        for expected in [1, 2, 0] {
+            command = next_kangaroo_command(command);
+            assert_eq!(kangaroo_command(&[command]), expected);
+        }
+        assert_eq!(kangaroo_command(&[3]), 0);
+        assert_eq!(kangaroo_command(&[2, 1]), 0);
     }
 
     #[test]
