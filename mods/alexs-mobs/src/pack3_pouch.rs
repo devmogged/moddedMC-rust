@@ -18,6 +18,7 @@ const KIND: &str = "alexsmobs:kangaroo";
 const KEY: &str = "alexsmobs:kangaroo_pouch";
 const EAT_COOLDOWN: &str = "alexsmobs:kangaroo_eat_cooldown";
 const EQUIPMENT_MODIFIERS: &str = "alexsmobs:kangaroo_pouch_modifiers";
+const POUCH_TICK: &str = "alexsmobs:kangaroo_pouch_tick";
 const SLOTS: usize = 9;
 const ELEPHANT: &str = "alexsmobs:elephant";
 const CHEST: &str = "alexsmobs:elephant_chest";
@@ -613,6 +614,68 @@ fn inventory(mob: Entity<'_>) -> u64 {
     u64::from(mob.id() as u32)
 }
 
+fn pouch_timer(mob: Entity<'_>) -> i8 {
+    match mob.data(POUCH_TICK).as_deref() {
+        Some([255]) => -1,
+        Some([n @ 0..=10]) => *n as i8,
+        _ => 0,
+    }
+}
+
+fn next_pouch_timer(previous: i8, viewing: bool, carrying: bool) -> i8 {
+    if viewing {
+        -1
+    } else if carrying || previous == -1 {
+        10
+    } else {
+        previous.saturating_sub(1).max(0)
+    }
+}
+
+pub(super) fn pouch_open(mob: Entity<'_>) -> bool {
+    pouch_timer(mob) != 0
+}
+
+/// The stock menu does not expose a close callback. Query the actual current
+/// managed view instead of extending the opening by an arbitrary duration.
+pub(super) fn pouch_tick(world: World<'_>, mob: Entity<'_>) {
+    let (Ok(mobs), Ok(entities), Ok(cursor), Some(menu)) = (
+        mobs::require(),
+        entities::require(),
+        inventory_menu::require_cursor(),
+        MENU.get(),
+    ) else {
+        return;
+    };
+    let previous = pouch_timer(mob);
+    let viewing = previous == -1
+        && pack3::owner(mob)
+            .and_then(|owner| mobs.by_uuid(world, &owner))
+            .is_some_and(|id| {
+                entities.with_entity(world, id, |player| {
+                    player
+                        .as_player()
+                        .is_some_and(|player| cursor.get(&player, *menu, inventory(mob)).is_some())
+                }) == Some(true)
+            });
+    let next = next_pouch_timer(previous, viewing, !mobs.passengers(mob).is_empty());
+    if next != previous && mob.set_data(POUCH_TICK, &[next as u8]) && previous == -1 && !viewing {
+        refresh_equipment(mob);
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn pouch_open_tracks_view_and_ten_tick_close_delay() {
+    assert_eq!(next_pouch_timer(0, true, false), -1);
+    assert_eq!(next_pouch_timer(-1, true, false), -1);
+    assert_eq!(next_pouch_timer(-1, false, false), 10);
+    assert_eq!(next_pouch_timer(1, false, false), 0);
+    assert_eq!(next_pouch_timer(0, false, false), 0);
+    assert_eq!(next_pouch_timer(0, false, true), 10);
+    assert_eq!(next_pouch_timer(10, false, false), 9);
+}
+
 fn accessible(mob: Entity<'_>, player: Entity<'_>, uuid: [u8; 16], chest: bool) -> bool {
     let (Ok(mobs), Ok(lifecycle)) = (mobs::require(), mobs::require_lifecycle()) else {
         return false;
@@ -639,6 +702,7 @@ fn accessible(mob: Entity<'_>, player: Entity<'_>, uuid: [u8; 16], chest: bool) 
 
 pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     inventory_menu::require_managed()?;
+    inventory_menu::require_cursor()?;
     inventory_menu::require_before_slots()?;
     entities::require()?.require_extension(EntitiesExtension::Player)?;
     entities::require()?.require_extension(EntitiesExtension::Carriers)?;
@@ -782,6 +846,7 @@ pub(super) fn open(world: World<'_>, mob: Entity<'_>, player: Entity<'_>) -> boo
         || menu_slots(&load(mob, chest)?),
     );
     if opened && !chest {
+        mob.set_data(POUCH_TICK, &[255]);
         for passenger in mobs.passengers(mob) {
             entities.with_entity(world, passenger, |rider| rider.stop_riding());
         }

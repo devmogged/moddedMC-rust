@@ -1265,6 +1265,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         parent_ride_tick(world, mob, kind, baby);
     }
     if kind == KANGAROO {
+        super::pack3_pouch::pouch_tick(world, mob);
         kangaroo_idle_tick(world, mob);
         super::pack3_pouch::feed_tick(world, mob);
         if mob.age().is_some_and(|age| age == 1 || age % 20 == 0) {
@@ -1353,7 +1354,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
             "sit"
         } else if kind == KANGAROO {
             let attack = world.game_time().map_or("", |now| kangaroo_attack_pose(mob, now));
-            if !attack.is_empty() { attack } else if kangaroo_grazing(mob) { "eat_grass" } else {
+            if !attack.is_empty() { attack } else if kangaroo_grazing(mob) { "eat_grass" } else if super::pack3_pouch::pouch_open(mob) { "pouch_open" } else {
                 match KangarooIdle::load(mob).active() {
                     1 => "sit",
                     2 => "stand",
@@ -1521,6 +1522,7 @@ fn ride_parent(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             && lifecycle.age(parent).is_some_and(|age| age >= 0)
             && parent.flags() & entities::ENTITY_ALIVE != 0
             && mobs.passengers(parent).is_empty()
+            && (kind != KANGAROO || !super::pack3_pouch::pouch_open(parent))
     };
     if phase == goal_phase::CAN_START {
         let nearest = entities
