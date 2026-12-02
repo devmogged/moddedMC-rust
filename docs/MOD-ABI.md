@@ -444,6 +444,34 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 
 Require the tables from `Mod::start` and register definitions in `Mod::register`. Requesting `moddedmc:content` or `moddedmc:items` during startup moves that mod's registration before world load. Legacy mods continue to register on the first tick. State numbers are runtime handles. Store names and properties in mod-owned data. Mods with a placement hook can choose one of the placing block's states from the clicked face, look direction, sneak state and loaded neighbors.
 
+For precise player placement, require `moddedmc_api::content::placement::require()` (interface
+`moddedmc:block_placement` v1). After staging a block with no legacy placement
+callback, register one selector and one replacement predicate. The context
+includes the original clicked block, original clicked face, local hit XYZ
+relative to that block, candidate position, existing and default state IDs,
+player yaw/pitch/sneak, same-block replacement and source-water flags. The
+replacement predicate runs only for the same native block item, first on the
+clicked block and then on the adjacent candidate when appropriate. Compare
+`position` and `clicked_position` to distinguish the two queries; do not infer
+the original face from the engine's opposite-facing placement direction.
+Callbacks must not mutate the world or debit items. The selector returns an
+owned state ID, or `None` to reject the placement before collision, world mutation
+or item consumption. Invalid IDs and callback panics reject rather than falling
+back to the default state. Existing legacy placement callbacks are unchanged.
+
+Optional exact-state face support flags are down, up, north, south, west, east
+in bits 0–5 and down/up center support in bits 6–7. They affect native pane/wall
+connections and sturdy-face queries independently of the collision/outline boxes
+registered in `State`. For waterloggable shapes, stage corresponding dry/wet
+states with matching physical fluid flags, set water-fill eligibility for each
+state, and opt into water ticks on wet neighbor-shape updates. A dry state
+without a wet counterpart cannot accept water even when its override allows it.
+The mod chooses the result of a same-block merge (including whether it remains
+wet). These native server properties do not establish stock-client collision or
+render-model parity; validate those separately. Custom copper families preserve
+exact raw property maps on matching state transitions, including non-vanilla
+enum values.
+
 The Rust SDK exposes them through `moddedmc_api::content`, `moddedmc_api::items`, `moddedmc_api::stacks`, `moddedmc_api::interaction`, `moddedmc_api::effects`, `moddedmc_api::mobs` and `moddedmc_api::mob_ai`. See `mods/create` for registration, placement, loading saved NBT and processing batches, and `mods/saints-dragons` for mob types.
 
 Native carrier goal control is an optional append-only ABI 1 suffix at

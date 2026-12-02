@@ -13,10 +13,10 @@ use moddedmc_api::abi::{self, BlockUpdate, ContentEvent, Pos, Reg, Sink, Str, Wo
 use pumpkin_config::AdvancedConfiguration;
 use pumpkin_core::{
     block::{
-        BlockBehaviour, BlockHitResult, BrokenArgs, CanPlaceAtArgs, CanUpdateAtArgs,
-        EmitsRedstonePowerArgs, ExplodeArgs, GetComparatorOutputArgs, GetRedstonePowerArgs,
-        GetStateForNeighborUpdateArgs, ItemInputArgs, ItemOutputArgs, NormalUseArgs,
-        OnEntityCollisionArgs, OnLandedUponArgs, OnNeighborUpdateArgs, OnPlaceArgs,
+        BlockBehaviour, BlockHitResult, BlockIsReplacing, BrokenArgs, CanPlaceAtArgs,
+        CanUpdateAtArgs, EmitsRedstonePowerArgs, ExplodeArgs, GetComparatorOutputArgs,
+        GetRedstonePowerArgs, GetStateForNeighborUpdateArgs, ItemInputArgs, ItemOutputArgs,
+        NormalUseArgs, OnEntityCollisionArgs, OnLandedUponArgs, OnNeighborUpdateArgs, OnPlaceArgs,
         OnScheduledTickArgs, PathComputationType, PlacedArgs, PlayerPlacedArgs,
         PlayerWillDestroyArgs, RandomTickArgs, UseWithItemArgs,
         blocks::{
@@ -65,11 +65,12 @@ use pumpkin_data::{
     tag,
 };
 use pumpkin_nbt::{Nbt, compound::NbtCompound};
+use pumpkin_protocol::java::server::play::SUseItemOn;
 use pumpkin_util::{
     Hand,
     math::{position::BlockPos, vector3::Vector3},
 };
-use pumpkin_world::world::BlockFlags;
+use pumpkin_world::{tick::TickPriority, world::BlockFlags};
 use uuid::Uuid;
 
 use crate::{
@@ -801,6 +802,7 @@ pub struct Registration {
     states: Vec<RegisteredState>,
     material: Option<BlockMaterial>,
     placement: Option<abi::ContentPlacement>,
+    native_placement: Option<NativePlacement>,
     item_input: Option<abi::ItemInputFn>,
     item_output: Option<(u32, abi::ItemOutputFn)>,
     random_tick: Option<abi::ContentRandomTick>,
@@ -836,6 +838,8 @@ pub struct RegisteredState {
     pub properties: BTreeMap<String, String>,
     comparator_output: Option<u8>,
     luminance: Option<u8>,
+    face_support: Option<u8>,
+    water_fill: Option<bool>,
     pub physical: &'static BlockState,
     pub(crate) shape: Vec<pumpkin_util::math::boundingbox::BoundingBox>,
     pub(crate) visual: content_pack::StateAssets,
@@ -853,10 +857,18 @@ struct RuntimeBlock {
     sliding_door: bool,
     weathering: bool,
     placement: Option<abi::ContentPlacement>,
+    native_placement: Option<NativePlacement>,
     random_tick: Option<abi::ContentRandomTick>,
     item_input: Option<abi::ItemInputFn>,
     item_output: Option<(u32, abi::ItemOutputFn)>,
     landing_damage_multiplier: Option<f32>,
+}
+
+#[derive(Clone, Copy)]
+struct NativePlacement {
+    select: abi::SelectPlacementFn,
+    replace: abi::CanReplaceFn,
+    schedule_water: bool,
 }
 
 struct Runtime {
@@ -1134,6 +1146,8 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
             properties,
             comparator_output: None,
             luminance: None,
+            face_support: None,
+            water_fill: None,
             physical,
             shape,
             visual: content_pack::StateAssets {
@@ -1163,6 +1177,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         states: registered,
         material: None,
         placement: def.on_place,
+        native_placement: None,
         random_tick: None,
         item_input: None,
         item_output: None,
@@ -1351,6 +1366,81 @@ pub static BLOCK_FIRE: abi::BlockFireV1 = abi::BlockFireV1 {
     size: size_of::<abi::BlockFireV1>(),
     set: set_block_fire,
 };
+
+pub static BLOCK_PLACEMENT: abi::BlockPlacementV1 = abi::BlockPlacementV1 {
+    size: size_of::<abi::BlockPlacementV1>(),
+    set: set_native_placement,
+    set_face_support,
+    set_water_fill,
+};
+
+unsafe extern "C" fn set_native_placement(
+    reg: Reg,
+    id: Str,
+    select: abi::SelectPlacementFn,
+    replace: abi::CanReplaceFn,
+    schedule_water: bool,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and identifier are borrowed for the call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.placement.is_some() || block.native_placement.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    block.native_placement = Some(NativePlacement {
+        select,
+        replace,
+        schedule_water,
+    });
+    code::OK
+}
+
+unsafe extern "C" fn set_face_support(reg: Reg, id: Str, mask: u8) -> i32 {
+    // SAFETY: registration and identifier are borrowed for the call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(state) = staged_exact_state(&mut staging.content, id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if state.face_support.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    state.face_support = Some(mask);
+    code::OK
+}
+
+unsafe extern "C" fn set_water_fill(reg: Reg, id: Str, allowed: bool) -> i32 {
+    // SAFETY: registration and identifier are borrowed for the call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(state) = staged_exact_state(&mut staging.content, id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if state.water_fill.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    state.water_fill = Some(allowed);
+    code::OK
+}
+
+fn staged_exact_state<'a>(
+    blocks: &'a mut [Registration],
+    id: &str,
+) -> Option<&'a mut RegisteredState> {
+    if RUNTIME.get().is_some() {
+        return None;
+    }
+    let (name, props) = selector(id)?;
+    blocks
+        .iter_mut()
+        .find(|block| block.id == name)?
+        .states
+        .iter_mut()
+        .find(|state| state.properties == props)
+}
 
 unsafe extern "C" fn set_block_fire(
     reg: Reg,
@@ -2352,6 +2442,8 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 properties: state.properties.clone(),
                 physical: state.physical,
                 luminance: state.luminance,
+                face_support: state.face_support,
+                water_fill: state.water_fill,
                 random_ticks: block.random_tick.is_some()
                     || matches!(block.copper_stage, Some(0..=2)),
                 carrier,
@@ -2556,6 +2648,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 wall: content_walls::has_wall_shape(&block.states),
                 pane: content_panes::has_pane_shape(&block.states),
                 placement: block.placement,
+                native_placement: block.native_placement,
                 random_tick: block.random_tick,
                 item_input: block.item_input,
                 item_output: block.item_output,
@@ -2699,6 +2792,43 @@ fn on_entity_added(_world: &World, entity: &Arc<dyn EntityBase>) {
 }
 
 struct Behaviour;
+
+#[allow(clippy::too_many_arguments)]
+fn placement_context(
+    world: &World,
+    block: &Block,
+    existing: BlockStateId,
+    position: BlockPos,
+    player: &Player,
+    packet: &SUseItemOn,
+    replacing_same: bool,
+    water_source: bool,
+) -> Option<abi::PlacementContext> {
+    let hit = [
+        packet.cursor_pos.x,
+        packet.cursor_pos.y,
+        packet.cursor_pos.z,
+    ];
+    if hit.iter().any(|value| !value.is_finite()) {
+        return None;
+    }
+    let face = BlockDirection::try_from(packet.face.0).ok()?;
+    let entity = player.get_entity();
+    Some(abi::PlacementContext {
+        world: ptr::from_ref(world).cast(),
+        default_state: block.default_state.id.as_u32(),
+        existing_state: existing.as_u32(),
+        position: abi_pos(position),
+        clicked_position: abi_pos(packet.position),
+        hit,
+        clicked_face: face.to_index(),
+        sneak: entity.is_sneaking(),
+        yaw: entity.yaw.load(),
+        pitch: entity.pitch.load(),
+        replacing_same,
+        water_source,
+    })
+}
 
 fn item_input(block: &Block) -> Option<abi::ItemInputFn> {
     RUNTIME.get()?.blocks.get(&block.id.as_u16())?.item_input
@@ -2874,6 +3004,24 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn can_update_at(&self, args: CanUpdateAtArgs<'_>) -> bool {
+        if let Some(placement) =
+            runtime_block(args.block.id).and_then(|block| block.native_placement)
+        {
+            let Some(context) = placement_context(
+                args.world,
+                args.block,
+                args.state_id,
+                *args.position,
+                args.player,
+                args.use_item_on,
+                true,
+                false,
+            ) else {
+                return false;
+            };
+            // SAFETY: the context is live and the registered library remains loaded.
+            return unsafe { (placement.replace)(&raw const context) };
+        }
         runtime_block(args.block.id)
             .and_then(|block| block.slab)
             .is_some_and(|slab| crate::content_slab::can_update_at(&args, slab))
@@ -2886,6 +3034,18 @@ impl BlockBehaviour for Behaviour {
         let Some(block) = runtime_block(args.block.id) else {
             return args.state_id;
         };
+        if block
+            .native_placement
+            .is_some_and(|placement| placement.schedule_water)
+            && args.state_id.is_waterlogged()
+        {
+            args.world.schedule_fluid_tick(
+                &Fluid::WATER,
+                *args.position,
+                Fluid::WATER.flow.tick_delay,
+                TickPriority::Normal,
+            );
+        }
         if block.stairs {
             return StairBlock.get_state_for_neighbor_update(args);
         }
@@ -2920,6 +3080,25 @@ impl BlockBehaviour for Behaviour {
         else {
             return default;
         };
+        if let Some(placement) = block.native_placement {
+            let Some(context) = placement_context(
+                args.world,
+                args.block,
+                args.world.get_block_state_id(args.position),
+                *args.position,
+                args.player,
+                args.use_item_on,
+                matches!(args.replacing, BlockIsReplacing::Itself(_)),
+                args.replacing.water_source(),
+            ) else {
+                return BlockStateId::AIR;
+            };
+            // SAFETY: the context is live and the registered library remains loaded.
+            let selected = unsafe { (placement.select)(&raw const context) };
+            return BlockStateId::from_runtime_id(selected)
+                .filter(|id| id.to_block().id == args.block.id)
+                .unwrap_or(BlockStateId::AIR);
+        }
         if block.sliding_door {
             return content_doors::on_place(&args);
         }
@@ -5066,6 +5245,8 @@ mod tests {
                     properties: std::collections::BTreeMap::new(),
                     comparator_output: None,
                     luminance: None,
+                    face_support: None,
+                    water_fill: None,
                     physical: Block::STONE.default_state,
                     shape: Vec::new(),
                     visual: crate::content_pack::StateAssets {
@@ -5094,6 +5275,7 @@ mod tests {
                     states: vec![state],
                     material: None,
                     placement: None,
+                    native_placement: None,
                     item_input: None,
                     item_output: None,
                     random_tick: None,
