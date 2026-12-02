@@ -664,7 +664,6 @@ struct Fight {
     orbit_until: u64,
     orbit_point: Option<[f64; 3]>,
     orbit_refresh: u64,
-    pursuit_point: Option<[f64; 3]>,
     pursuit_refresh: u64,
     retreat: Option<([f64; 3], u64)>,
     clip: Option<(&'static str, u64)>,
@@ -870,21 +869,18 @@ fn waypoint_idle(at: [f64; 3], waypoint: Option<[f64; 3]>, width: f64) -> bool {
 
 fn latcher_waypoint(
     fight: &mut Fight,
-    at: [f64; 3],
-    width: f64,
+    idle: bool,
     in_reach: bool,
     now: u64,
     predicted: [f64; 3],
 ) -> Option<[f64; 3]> {
-    let idle = waypoint_idle(at, fight.pursuit_point, width);
     if in_reach && idle {
-        fight.pursuit_point = None;
         fight.pursuit_refresh = 0;
     } else if idle || now >= fight.pursuit_refresh {
-        fight.pursuit_point = Some(predicted);
         fight.pursuit_refresh = now + 8;
+        return Some(predicted);
     }
-    fight.pursuit_point
+    None
 }
 
 fn waypoint_motion(
@@ -1325,7 +1321,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         with_fight(mob.id(), |f| {
             f.attack_window = false;
             f.retreat = None;
-            f.pursuit_point = None;
+            f.pursuit_refresh = 0;
         });
         release(mob.id());
         return false;
@@ -1342,7 +1338,6 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let mut f = with_fight(mob.id(), std::mem::take);
     if phase == goal_phase::START {
         f.retreat = None;
-        f.pursuit_point = None;
         f.pursuit_refresh = 0;
         if std::mem::take(&mut f.retreat_requested) && member != Member::Latcher {
             retreat(&mut f, member, mob, view, target, now);
@@ -1437,18 +1432,9 @@ fn tick_movement(
     } else {
         let at = pursuit_point(member, target.view, target.body.max[1] - target.body.min[1]);
         if member == Member::Latcher {
-            if let Some(at) = latcher_waypoint(
-                f,
-                view.position,
-                body.max[0] - body.min[0],
-                in_reach,
-                now,
-                at,
-            ) {
+            let idle = with_executor(mob.id(), |executor| executor.waypoint.is_none());
+            if let Some(at) = latcher_waypoint(f, idle, in_reach, now, at) {
                 move_toward(world, mob, view, at, member.speed());
-            } else {
-                crate::flight_route::forget(mob.id());
-                with_executor(mob.id(), |executor| executor.waypoint = None);
             }
         } else {
             move_direct(world, mob, view, at, member.speed());
@@ -1944,28 +1930,26 @@ mod tests {
     #[test]
     fn latcher_keeps_its_active_waypoint_until_refresh_or_arrival() {
         let mut fight = Fight::default();
-        let origin = [0.0; 3];
         let first = [5.0, 0.0, 0.0];
         let next = [6.0, 0.0, 0.0];
         assert_eq!(
-            latcher_waypoint(&mut fight, origin, 1.75, false, 10, first),
+            latcher_waypoint(&mut fight, true, false, 10, first),
             Some(first)
         );
+        assert_eq!(latcher_waypoint(&mut fight, false, true, 17, next), None);
         assert_eq!(
-            latcher_waypoint(&mut fight, origin, 1.75, true, 17, next),
-            Some(first)
-        );
-        assert_eq!(
-            latcher_waypoint(&mut fight, origin, 1.75, true, 18, next),
+            latcher_waypoint(&mut fight, false, true, 18, next),
             Some(next)
         );
+        assert_eq!(latcher_waypoint(&mut fight, true, true, 19, next), None);
         assert_eq!(
-            latcher_waypoint(&mut fight, next, 1.75, true, 19, next),
-            None
-        );
-        assert_eq!(
-            latcher_waypoint(&mut fight, next, 1.75, false, 20, first),
+            latcher_waypoint(&mut fight, true, false, 20, first),
             Some(first)
+        );
+        // The controller may have cleared its waypoint while the goal was off tick.
+        assert_eq!(
+            latcher_waypoint(&mut fight, true, false, 21, next),
+            Some(next)
         );
     }
 
