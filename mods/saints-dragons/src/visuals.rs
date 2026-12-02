@@ -574,6 +574,12 @@ pub fn tick_species(
         crate::combat_varasuchus::visual_angles(world, mob, view)
     } else if species == "atroxiia" {
         crate::combat_atroxiia::visual_angles(world, mob, view)
+    } else if species == "raevyx" {
+        (
+            0.0,
+            crate::combat::raevyx_visual_bank(mob, view),
+            crate::rider_flight::roll(mob.id(), tick_count()),
+        )
     } else {
         (0.0, 0.0, crate::rider_flight::roll(mob.id(), tick_count()))
     };

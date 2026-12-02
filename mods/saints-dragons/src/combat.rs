@@ -122,6 +122,35 @@ pub(crate) fn visual_bank(mob: Entity<'_>, view: moddedmc_api::entities::EntityV
     })
 }
 
+fn raevyx_bank_active(grounded: bool, flying: bool, landing: bool, hovering: bool) -> bool {
+    !grounded && flying && !landing && !hovering
+}
+
+pub(crate) fn raevyx_visual_bank(mob: Entity<'_>, view: moddedmc_api::entities::EntityView) -> f64 {
+    let now = moddedmc_api::tick_count();
+    let rider_clip = crate::rider_flight::visual_clip(mob.id(), now);
+    let rider_flying = crate::rider_flight::airborne(mob.id(), now);
+    let flight = crate::flight::landing(mob.id());
+    let flying = rider_flying
+        || flight.is_some()
+        || crate::combat_raevyx::visual_combat_flight(mob, now);
+    let landing = flight == Some(true) || rider_clip == Some("landing");
+    let hovering = rider_clip == Some("fly_idle")
+        || (!rider_flying && view.motion[0].hypot(view.motion[2]) <= 0.035);
+    let collided = MOBS
+        .get()
+        .and_then(|m| m.movement_collided(mob))
+        .unwrap_or(false);
+    with_combat(mob, |c| {
+        c.bank.tick(
+            raevyx_bank_active(view.on_ground, flying, landing, hovering),
+            collided,
+            view.yaw,
+        );
+        c.bank.angle.to_radians()
+    })
+}
+
 #[derive(Default)]
 struct SitTransition {
     ordered: bool,
@@ -1176,6 +1205,23 @@ mod tests {
         assert!(bank.tail_angles()[1] > 0.0);
         bank.tick(false, false, -170.0);
         assert!(bank.angle.abs() < 1e-6);
+    }
+
+    #[test]
+    fn raevyx_banks_only_in_active_non_hovering_flight() {
+        let mut bank = FlightBank::default();
+        bank.tick(raevyx_bank_active(false, true, false, false), false, 170.0);
+        bank.tick(raevyx_bank_active(false, true, false, false), false, -170.0);
+        assert!((bank.angle - 10.56).abs() < 1e-6);
+        for (grounded, flying, landing, hovering) in [
+            (true, true, false, false),
+            (false, false, false, false),
+            (false, true, true, false),
+            (false, true, false, true),
+        ] {
+            bank.tick(raevyx_bank_active(grounded, flying, landing, hovering), false, 0.0);
+            assert_eq!(bank.angle, 0.0);
+        }
     }
 
     #[test]

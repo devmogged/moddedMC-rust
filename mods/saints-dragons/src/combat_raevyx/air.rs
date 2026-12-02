@@ -178,13 +178,17 @@ pub(super) fn dodge_immune(mob: Entity<'_>) -> bool {
     dodge_active(mob, 8)
 }
 
-pub(super) fn start_dodge(world: World<'_>, mob: Entity<'_>, view: EntityView) -> bool {
-    let course_landing = COURSES
+pub(super) fn course_landing(mob: Entity<'_>) -> Option<bool> {
+    COURSES
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
         .and_then(|c| c.get(&mob.id()))
-        .map(|c| c.tactic.is_landing());
+        .map(|c| c.tactic.is_landing())
+}
+
+pub(super) fn start_dodge(world: World<'_>, mob: Entity<'_>, view: EntityView) -> bool {
+    let course_landing = course_landing(mob);
     if view.on_ground
         || mob
             .water_contact()

@@ -3609,6 +3609,13 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
     clip
 }
 
+pub(crate) fn visual_combat_flight(mob: Entity<'_>, now: u64) -> bool {
+    State::load(mob)
+        .ai_airborne_tick
+        .is_some_and(|last| now >= last && now - last <= 1)
+        && air::course_landing(mob) != Some(true)
+}
+
 pub fn immune(mob: Entity<'_>, damage_type: &str) -> bool {
     let state = State::load(mob);
     air::dodge_immune(mob)
