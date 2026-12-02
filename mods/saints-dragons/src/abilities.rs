@@ -126,7 +126,8 @@ pub struct Abilities {
     fire_cooldown: u64,
     ai_fire_started: Option<u64>,
     rider_fire: Option<i32>,
-    crash_height: Option<f64>,
+    crash: FireCrash,
+    dive_ring: DiveRing,
     shots: Vec<Shot>,
     pub last: Option<Attack>,
     previous: Option<Attack>,
@@ -141,6 +142,121 @@ struct Running {
     slash_hits: u8,
     rider: Option<i32>,
     first_hits: Vec<i32>,
+}
+
+#[derive(Default)]
+struct DiveRing {
+    previous: Option<[f64; 3]>,
+    cooldown: u8,
+}
+
+#[derive(Default)]
+struct FireCrash {
+    height: Option<f64>,
+}
+
+impl FireCrash {
+    fn tick(&mut self, active: bool, grounded: bool, y: f64) -> bool {
+        if active && !grounded {
+            self.height = Some(self.height.map_or(y, |h| h.max(y)));
+        }
+        if grounded {
+            return self.height.take().is_some_and(|h| active && h - y >= 7.0);
+        }
+        false
+    }
+}
+
+fn crash_probe(motion: [f64; 3], yaw: f32, pitch: f32, width: f64) -> Option<([f64; 3], f64)> {
+    let speed = motion[0].hypot(motion[2]);
+    let direction = if speed >= 0.01 {
+        [motion[0] / speed, 0.0, motion[2] / speed]
+    } else {
+        let horizontal = f64::from(pitch).to_radians().cos();
+        if horizontal.abs() < 0.01 {
+            return None;
+        }
+        let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
+        [-sin, 0.0, cos]
+    };
+    Some((
+        direction,
+        (width * 0.75 + speed * 2.0 + 0.75).clamp(1.5, 4.0),
+    ))
+}
+
+fn forward_crash(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: moddedmc_api::entities::EntityView,
+) -> Option<[f64; 3]> {
+    let body = mob.body()?;
+    let width = body.max[0] - body.min[0];
+    let (direction, reach) = crash_probe(view.motion, view.yaw, view.pitch, width)?;
+    let origin = add(
+        view.position,
+        [0.0, (body.max[1] - body.min[1]) * 0.55, 0.0],
+    );
+    let shift = direction.map(|v| v * reach);
+    if let Some(t) = crate::combat_volitans::collider_entry(world, origin, shift) {
+        return Some(add(origin, shift.map(|v| v * t)));
+    }
+    let min = add(add(body.min, shift), [-0.08; 3]);
+    let max = add(add(body.max, shift), [0.08; 3]);
+    // The host reports combined horizontal/vertical collision, so use the
+    // forward box probe rather than treating a ceiling collision as a crash.
+    (mob.collision_box_clear(add(view.position, shift), min, max) == Some(false))
+        .then(|| add(view.position, direction.map(|v| v * (width * 0.5 + 0.75))))
+}
+
+#[test]
+fn fire_body_crash_tracks_peak_and_checks_actual_probe_dimensions() {
+    let mut crash = FireCrash::default();
+    assert!(!crash.tick(true, false, 10.0));
+    assert!(!crash.tick(true, false, 15.0));
+    assert!(!crash.tick(false, false, 12.0));
+    assert!(crash.tick(true, true, 8.0));
+    assert!(!crash.tick(true, true, 0.0));
+    let (direction, reach) = crash_probe([0.03, -2.0, 0.04], 0.0, 0.0, 2.0).unwrap();
+    assert!((direction[0] - 0.6).abs() < 1.0e-10);
+    assert!((direction[2] - 0.8).abs() < 1.0e-10);
+    assert!((reach - 2.35).abs() < 1.0e-10);
+    assert!(crash_probe([0.0; 3], 0.0, 90.0, 2.0).is_none());
+}
+
+impl DiveRing {
+    fn tick(&mut self, position: [f64; 3], active: bool) -> Option<[f64; 3]> {
+        let movement = self
+            .previous
+            .replace(position)
+            .map_or([0.0; 3], |p| offset(position, p));
+        let length_sq = length_squared(movement);
+        if !active || movement[1] >= 0.0 || length_sq < 1.0e-4 {
+            self.cooldown = 0;
+            return None;
+        }
+        if self.cooldown > 0 {
+            self.cooldown -= 1;
+            return None;
+        }
+        self.cooldown = 3;
+        Some(movement.map(|v| v / length_sq.sqrt()))
+    }
+}
+
+#[test]
+fn fire_body_dive_ring_tracks_actual_movement_and_resets_cooldown() {
+    let mut ring = DiveRing::default();
+    assert!(ring.tick([0.0, 10.0, 0.0], true).is_none());
+    let direction = ring.tick([3.0, 6.0, 0.0], true).unwrap();
+    assert!((direction[0] - 0.6).abs() < 1.0e-10);
+    assert!((direction[1] + 0.8).abs() < 1.0e-10);
+    for y in [5.0, 4.0, 3.0] {
+        assert!(ring.tick([3.0, y, 0.0], true).is_none());
+    }
+    assert!(ring.tick([3.0, 2.0, 0.0], true).is_some());
+    assert!(ring.tick([3.0, 2.0, 0.0], false).is_none());
+    assert!(ring.tick([3.0, 1.0, 0.0], true).is_some());
 }
 
 pub struct Shot {
@@ -204,7 +320,7 @@ impl Abilities {
         self.fire_until = 0;
         self.ai_fire_started = None;
         self.rider_fire = None;
-        self.crash_height = None;
+        self.crash.height = None;
         self.fire_cooldown = self.fire_cooldown.max(tick_count() + 100);
     }
 
@@ -430,12 +546,32 @@ impl Abilities {
         if self.rider_fire.take().is_some() {
             self.fire_until = 0;
             self.fire_cooldown = now + 40;
-            self.crash_height = None;
         }
     }
 
-    pub fn rider_tick(&mut self, world: World<'_>, mob: Entity<'_>, rider: Option<i32>) {
+    pub fn rider_tick(
+        &mut self,
+        world: World<'_>,
+        mob: Entity<'_>,
+        rider: Option<i32>,
+        aerial: bool,
+    ) {
         let now = tick_count();
+        if let Some(view) = mob.view() {
+            let wet = mob.water_contact().is_some_and(|(water, _, _)| water)
+                || world
+                    .fluid_id(crate::flight::cell(view.position))
+                    .is_some_and(|f| f.ends_with("water"));
+            let active = self.fire_active_at(now)
+                && mob.flags() & ENTITY_ALIVE != 0
+                && !wet
+                && !view.on_ground
+                && rider.is_some()
+                && crate::rider_flight::diving(mob.id(), now);
+            if let Some(direction) = self.dive_ring.tick(view.position, active) {
+                crate::particles::dive_sonic_ring(world, mob, view, direction);
+            }
+        }
         if self.rider_attack() {
             if self.running.as_ref().and_then(|a| a.rider) == rider {
                 self.tick_attack(world, mob);
@@ -452,59 +588,46 @@ impl Abilities {
                     .is_some_and(|f| f.ends_with("water"))
             {
                 self.stop_fire(now);
-                return;
-            }
-            fire_aura(world, mob);
-            let forward_crash = if !view.on_ground {
-                let horizontal = view.motion[0].hypot(view.motion[2]);
-                let (sin, cos) = f64::from(view.yaw).to_radians().sin_cos();
-                let direction = if horizontal > 0.01 {
-                    [
-                        view.motion[0] / horizontal,
-                        0.0,
-                        view.motion[2] / horizontal,
-                    ]
-                } else {
-                    [-sin, 0.0, cos]
-                };
-                let origin = add(view.position, [0.0, 1.375, 0.0]);
-                let reach = (2.5 * 0.75 + horizontal * 2.0 + 0.75).clamp(1.5, 4.0);
-                world
-                    .raycast(
-                        origin,
-                        add(origin, direction.map(|v| v * reach)),
-                        Some(mob.id()),
-                    )
-                    .and_then(|(block, _)| block)
-                    .map(|b| {
-                        [
-                            f64::from(b.x) + 0.5,
-                            f64::from(b.y) + 0.5,
-                            f64::from(b.z) + 0.5,
-                        ]
-                    })
             } else {
-                None
-            };
-            if let Some(impact) = forward_crash {
-                fire_crash(world, mob, impact);
-                self.stop_fire(now);
-                self.running = None;
-            } else if !view.on_ground {
-                self.crash_height = Some(
-                    self.crash_height
-                        .map_or(view.position[1], |h| h.max(view.position[1])),
-                );
-            } else if self
-                .crash_height
-                .take()
-                .is_some_and(|h| h - view.position[1] >= 7.0)
-            {
-                fire_crash(world, mob, view.position);
-                self.stop_fire(now);
-                self.running = None;
+                fire_aura(world, mob);
             }
         }
+        let Some(view) = mob.view() else { return };
+        let active = self.fire_active_at(now);
+        if let (Some(rider), Some(entities), Some(effects)) = (
+            self.fire_protected_rider(now, rider),
+            ENTITIES.get(),
+            EFFECTS.get(),
+        ) {
+            entities.with_entity(world, rider, |target| {
+                effects.add_effect_with_flags(
+                    target,
+                    "minecraft:fire_resistance",
+                    10,
+                    0,
+                    true,
+                    false,
+                    false,
+                );
+            });
+        }
+        let landed = self.crash.tick(active, view.on_ground, view.position[1]);
+        let impact = if active && aerial && !view.on_ground {
+            forward_crash(world, mob, view)
+        } else {
+            None
+        };
+        if let Some(impact) = impact.or_else(|| landed.then_some(view.position)) {
+            fire_crash(world, mob, impact);
+            self.crash.height = None;
+            self.stop_fire(now);
+            self.end_ai_fire();
+            self.running = None;
+        }
+    }
+
+    fn fire_protected_rider(&self, now: u64, rider: Option<i32>) -> Option<i32> {
+        rider.filter(|_| self.fire_active_at(now))
     }
 
     pub fn tick_attack(&mut self, world: World<'_>, mob: Entity<'_>) {
@@ -1238,6 +1361,17 @@ pub fn effects(world: World<'_>, mob: Entity<'_>, shots: &mut Vec<Shot>, fire: b
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fire_body_protects_the_controlling_rider_while_active() {
+        let mut abilities = Abilities::default();
+        assert_eq!(abilities.fire_protected_rider(10, Some(7)), None);
+        assert!(abilities.ground_fire(10, 3.0, 1));
+        assert_eq!(abilities.fire_protected_rider(10, Some(7)), Some(7));
+        assert_eq!(abilities.fire_protected_rider(10, None), None);
+        abilities.end_ai_fire();
+        assert_eq!(abilities.fire_protected_rider(11, Some(7)), None);
+    }
 
     #[test]
     fn ai_fire_respects_medium_duration_and_committed_attack() {
