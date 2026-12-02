@@ -1135,6 +1135,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         Some(super::pack2::RACCOON) => super::raccoon::tick(world, mob),
         Some(super::pack2::CROW) => super::crow::tick(world, mob),
         Some(super::pack2::OCTOPUS) => super::mimic_octopus::tick(world, mob),
+        Some(super::snow_leopard::KIND) => super::snow_leopard::tick(world, mob),
         Some(KOMODO) => {
             if mob.age() == Some(1)
                 && let Ok(goals) = mob_ai::require_goal_control()
@@ -1170,6 +1171,7 @@ pub(super) fn lifecycle_travel(
         super::pack2::RACCOON => super::raccoon::travel(mob),
         super::pack2::CROW => super::crow::travel(mob),
         super::pack2::OCTOPUS => super::mimic_octopus::travel(mob),
+        super::snow_leopard::KIND => super::snow_leopard::travel(mob),
         ANACONDA
             if mobs
                 .state(mob)

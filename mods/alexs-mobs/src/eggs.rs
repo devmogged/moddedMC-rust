@@ -9,6 +9,12 @@ use moddedmc_api::{
 
 const EGGS: &[(&str, &str, &str, &str)] = &[
     (
+        "alexsmobs:spawn_egg_snow_leopard",
+        super::snow_leopard::KIND,
+        "Snow Leopard Spawn Egg",
+        "minecraft:item/cat_spawn_egg",
+    ),
+    (
         "alexsmobs:spawn_egg_elephant",
         "alexsmobs:elephant",
         "Elephant Spawn Egg",
@@ -196,7 +202,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let items = items::require().map_err(missing)?;
     let native = mobs::require_spawn_eggs().map_err(missing)?;
     for &(id, kind, display_name, model) in EGGS {
-        let carrier = if super::pack2::owns(kind) {
+        let carrier = if super::pack2::owns(kind) || kind == super::snow_leopard::KIND {
             model
                 .strip_prefix("minecraft:item/")
                 .map(|path| format!("minecraft:{path}"))
@@ -213,7 +219,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 model,
             },
         )?;
-        if super::pack2::owns(kind) {
+        if super::pack2::owns(kind) || kind == super::snow_leopard::KIND {
             native.bind(reg, id, kind)?;
         }
     }
@@ -226,7 +232,7 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
     let Some(&(_, kind, _, _)) = EGGS.iter().find(|egg| egg.0 == context.item) else {
         return UseResult::Pass;
     };
-    if super::pack2::owns(kind) {
+    if super::pack2::owns(kind) || kind == super::snow_leopard::KIND {
         return UseResult::Pass;
     }
     if context.stack.count() == 0 {
