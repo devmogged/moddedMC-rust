@@ -785,6 +785,30 @@ MMC `9C213C0228867C2E4B96355504063450528CAC0503E1C6AF8A33E5D25405C9A9`,
 scenario `726A95AA77AA9B5498075652EA1DE8220AE92E5FAC39EB5DBA36D6075C7E0DAF`,
 log `2F6F6FF43210821EB8490C0D5CC1990AD33DF3EF9BC03A3EFD5832B011468632`.
 
+## Sturdy stone
+
+`SturdyStoneBlock` uses stone sound, hardness 4, resistance 10, correct-tool
+loot and a blocking piston reaction. The native block inherits the full cube
+collision and immovable reaction from lodestone, with stone material and the
+release's own mining tag. Its two crafting recipes compress nine cobblestone
+and reverse the conversion; its original loot table is included. The generic
+generator fix (#351) maps all 99 extracted `IMMOVEABLE` states to `Block`
+instead of `Ignore`; no Quark-specific piston exception is needed.
+
+Fresh `quark-sturdy-stone.txt` passed on root `d9f85c2c`, base `3410ac52`,
+Pumpkin `8c271d42b`: compression and ingredient conservation, survival
+placement, wooden-pickaxe loot, ordinary stone push and sticky pull controls,
+blocked push/pull for sturdy stone, lodestone and obsidian, restart, renewed
+piston power, and reverse crafting. Root gate printed `check: passed` and
+the focused generated-state regression passed. SHA-256:
+server `A27963987C9074CC5E58E855A3AB9C15EA1F33740FBF75A87A0BF939F7CBFDE2`,
+bot `7D16D3ADDD4A9CFDD9B4D0E5DF694F378946B26CA0ECB037D7B7BBC64F1EB611`,
+MMC `AB8907FF1B01417BCC81ADB33AD9474C82F8383B59802F62D2BE16AA96B8DE9F`,
+scenario `EA96C23E89C0139CCEE298A124C4B35709C5E033C09CFC710B62B5494385ED0F`,
+log `FC89B74155AEF9ADC4371BA85CC0B688A8862F963A9529E2C82C91B1A5946CE9`.
+Official-client appearance, actual mining duration and blast resistance
+comparison remain manual checks.
+
 ## Assets and license
 
 Use the original release jar via `MODDEDMC_ASSET_JARS` (or the host's local asset lookup). Do not
