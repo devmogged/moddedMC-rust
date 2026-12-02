@@ -115,6 +115,8 @@ struct State {
     accelerate: bool,
     skyfall_offset: i32,
     skyfall_air: bool,
+    roar_cosmetic: bool,
+    breath_opening_emitted: bool,
     breath_visual_direction: Option<[f64; 3]>,
     breath_visual_tick: i64,
     breath_aim_target: Option<i32>,
@@ -166,6 +168,7 @@ impl State {
         self.breath_blocked_ticks = 0;
         self.breath_visual_direction = None;
         self.breath_aim_target = None;
+        self.breath_opening_emitted = false;
     }
 
     fn breath_grace(&mut self, aligned: bool, blocked: bool) -> bool {
@@ -376,7 +379,15 @@ fn finish_ai_breath(world: World<'_>, mob: Entity<'_>, s: &mut State, outcome: l
     s.hit.clear();
     crate::multipart::breath_trigger(world, mob, "fire_breath_stop");
     if let Some(view) = mob.view() {
-        sound(world, view.position, "fire_breath_end");
+        tracked_sound(
+            world,
+            mob,
+            view.position,
+            "fire_breath_end",
+            2.0,
+            breath_pitch(),
+            40,
+        );
     }
 }
 
@@ -755,6 +766,57 @@ fn ability_sound(world: World<'_>, mob: Entity<'_>, at: [f64; 3], clip: &str) {
     }
 }
 
+fn breath_pitch() -> f32 {
+    0.92 + crate::ai::random(1 << 24) as f32 / (1 << 24) as f32 * 0.15
+}
+
+fn tracked_sound(
+    world: World<'_>,
+    mob: Entity<'_>,
+    at: [f64; 3],
+    clip: &str,
+    volume: f32,
+    pitch: f32,
+    duration: u32,
+) {
+    if let Some(effects) = EFFECTS.get() {
+        if cfg!(feature = "original-assets") {
+            effects.start_entity_audio(
+                world,
+                mob.id(),
+                &format!("saintsdragons:ignivorus_{clip}"),
+                SOUND_NEUTRAL,
+                volume,
+                pitch,
+                duration,
+                false,
+            );
+        } else {
+            effects.play_sound(
+                world,
+                at,
+                "minecraft:entity.ender_dragon.growl",
+                SOUND_NEUTRAL,
+                volume,
+                pitch,
+            );
+        }
+    }
+}
+
+fn start_ability_sound(world: World<'_>, mob: Entity<'_>, at: [f64; 3], attack: Attack, cue: &str) {
+    match attack {
+        Attack::Roar | Attack::Fireball => {}
+        Attack::Stomp => tracked_sound(world, mob, at, cue, 1.0, 1.0, 68),
+        Attack::Breath => {
+            let pitch = breath_pitch();
+            tracked_sound(world, mob, at, cue, 2.0, pitch, 1200);
+            dovahkiin_sound(world, mob, at, "yol", pitch);
+        }
+        _ => ability_sound(world, mob, at, cue),
+    }
+}
+
 fn slam_rings(radius: f64) -> [(i32, i32, u32, u32); 3] {
     let outer = radius.ceil() as i32;
     let middle = outer * 2 / 3;
@@ -772,6 +834,26 @@ fn slam_rings(radius: f64) -> [(i32, i32, u32, u32); 3] {
 }
 
 fn slam_terrain(world: World<'_>, at: [f64; 3], radius: f64) {
+    let rings = slam_rings(radius);
+    terrain(
+        world,
+        at,
+        rings.map(|(lo, hi, blocks, _)| (lo, hi, blocks)),
+        rings.map(|(lo, hi, _, bursts)| (lo, hi, bursts)),
+        false,
+    );
+}
+
+const STOMP_BLOCK_RINGS: [(i32, i32, u32); 3] = [(12, 16, 20), (8, 11, 15), (4, 7, 10)];
+const STOMP_PARTICLE_RINGS: [(i32, i32, u32); 3] = [(4, 8, 30), (8, 12, 50), (12, 18, 70)];
+
+fn terrain(
+    world: World<'_>,
+    at: [f64; 3],
+    block_rings: [(i32, i32, u32); 3],
+    particle_rings: [(i32, i32, u32); 3],
+    stomp: bool,
+) {
     use moddedmc_api::{Pos, effects::ParticleOption};
     let (Some(content), Some(effects)) = (crate::CONTENT.get(), EFFECTS.get()) else {
         return;
@@ -803,19 +885,19 @@ fn slam_terrain(world: World<'_>, at: [f64; 3], radius: f64) {
         }
         None
     };
-    for (lo, hi, blocks, bursts) in slam_rings(radius) {
-        let offset = || {
-            let angle = random() * std::f64::consts::TAU;
-            let distance = f64::from(lo) + random() * f64::from(hi - lo);
-            [angle.cos() * distance, angle.sin() * distance]
-        };
+    let offset = |lo, hi| {
+        let angle = random() * std::f64::consts::TAU;
+        let distance = f64::from(lo) + random() * f64::from(hi - lo);
+        [angle.cos() * distance, angle.sin() * distance]
+    };
+    for (lo, hi, blocks) in block_rings {
         for _ in 0..blocks {
-            let [x, z] = offset();
+            let [x, z] = offset(lo, hi);
             if let Some((pos, state)) =
                 ground(center.x + x.round() as i32, center.z + z.round() as i32)
                 && Some(state) != bedrock
             {
-                crate::combat_volitans::slam_debris(
+                crate::combat_volitans::timed_slam_debris(
                     world,
                     state,
                     [
@@ -823,23 +905,38 @@ fn slam_terrain(world: World<'_>, at: [f64; 3], radius: f64) {
                         f64::from(pos.y) + 0.5,
                         f64::from(pos.z) + 0.5,
                     ],
-                    [0.0, 0.4 + random() * 0.6, 0.0],
+                    [
+                        0.0,
+                        if stomp {
+                            0.5 + random() * 0.7
+                        } else {
+                            0.4 + random() * 0.6
+                        },
+                        0.0,
+                    ],
+                    if stomp { 200 } else { 48 },
                 );
             }
         }
+    }
+    for (lo, hi, bursts) in particle_rings {
         for _ in 0..bursts {
-            let [x, z] = offset();
+            let [x, z] = offset(lo, hi);
             let (x, z) = (at[0] + x, at[2] + z);
             if let Some((pos, _)) = ground(x as i32, z as i32) {
-                for _ in 0..5 {
+                for _ in 0..if stomp { 6 } else { 5 } {
                     effects.particles_with_options(
                         world,
                         "minecraft:block",
                         [x, f64::from(pos.y) + 1.02, z],
                         [
-                            (random() - 0.5) * 0.8,
-                            0.2 + random() * 0.7,
-                            (random() - 0.5) * 0.8,
+                            (random() - 0.5) * if stomp { 0.9 } else { 0.8 },
+                            if stomp {
+                                0.25 + random() * 0.85
+                            } else {
+                                0.2 + random() * 0.7
+                            },
+                            (random() - 0.5) * if stomp { 0.9 } else { 0.8 },
                         ],
                         1.0,
                         0,
@@ -851,19 +948,11 @@ fn slam_terrain(world: World<'_>, at: [f64; 3], radius: f64) {
         }
     }
 }
-fn dovahkiin_sound(world: World<'_>, at: [f64; 3], clip: &str) {
+fn dovahkiin_sound(world: World<'_>, mob: Entity<'_>, at: [f64; 3], clip: &str, pitch: f32) {
     if cfg!(feature = "original-assets")
         && crate::dragon_config::extra_bool("ignivorus", "dovahkiin_ignivorus", false)
-        && let Some(effects) = EFFECTS.get()
     {
-        effects.play_sound(
-            world,
-            at,
-            &format!("saintsdragons:ignivorus_{clip}"),
-            SOUND_NEUTRAL,
-            2.0,
-            1.0,
-        );
+        tracked_sound(world, mob, at, clip, 2.0, pitch, 1200);
     }
 }
 fn particles(world: World<'_>, at: [f64; 3], radius: f64, kind: &str) {
@@ -1451,7 +1540,7 @@ fn begin_ai_attack(
         s.fireball_lost_ticks = 0;
         s.fireball_air = !view.on_ground;
         s.fireball_direction = None;
-    } else if attack == Attack::Slam {
+    } else if matches!(attack, Attack::Slam | Attack::Stomp) {
         s.locked_until = now() + 29;
         s.phase_animation = None;
     }
@@ -1478,11 +1567,9 @@ fn begin_ai_attack(
         Attack::Stomp => "stomp",
         _ => attack.clip(),
     };
-    if attack != Attack::Fireball {
-        ability_sound(world, mob, view.position, cue);
-    }
-    if attack == Attack::Breath {
-        dovahkiin_sound(world, view.position, "yol");
+    start_ability_sound(world, mob, view.position, attack, cue);
+    if attack == Attack::Roar {
+        s.roar_cosmetic = !view.on_ground;
     }
     if attack == Attack::Roar
         && let Some(effects) = EFFECTS.get()
@@ -1628,6 +1715,7 @@ fn tick_attack(
                     ),
                 );
             }
+            terrain(world, at, STOMP_BLOCK_RINGS, STOMP_PARTICLE_RINGS, true);
         }
         Attack::Wing if age == 12 => {
             let height = mob.body().map_or(0.0, |b| b.max[1] - b.min[1]);
@@ -1647,12 +1735,12 @@ fn tick_attack(
                 );
             }
         }
-        Attack::Breath if age >= 9 => {
+        Attack::Breath if (9..249).contains(&age) => {
             if age == 9 {
                 crate::multipart::breath_trigger(world, mob, "fire_breathing");
             }
             if age == 9 {
-                dovahkiin_sound(world, at, "toor_shul");
+                dovahkiin_sound(world, mob, at, "toor_shul", 1.0);
             }
             if age == 9 && s.rider.is_none() {
                 learning::release(mob);
@@ -1676,6 +1764,10 @@ fn tick_attack(
                 };
                 breath::emit(world, mob, origin, dir, token, age >= 129);
                 s.breath_firing_ticks += 1;
+                if !s.breath_opening_emitted {
+                    s.breath_opening_emitted = true;
+                    particles(world, origin, 0.5, "minecraft:flame");
+                }
                 // Particle fallback for the stock client; collision is advanced
                 // independently by the traveling sections in ambient().
                 let mut end = origin;
@@ -1698,7 +1790,11 @@ fn tick_attack(
                 s.breath_visual_direction = Some(unit(dir));
             }
         }
-        Attack::Roar if matches!(age, 10 | 16 | 22) && !(s.rider.is_some() && s.skyfall_air) => {
+        Attack::Roar if age == 4 => {
+            let pitch = 0.94 + crate::ai::random(1 << 24) as f32 / (1 << 24) as f32 * 0.12;
+            tracked_sound(world, mob, at, "roar", 1.8, pitch, 89);
+        }
+        Attack::Roar if matches!(age, 10 | 16 | 22) && !s.roar_cosmetic => {
             crate::pillars::magma_wave(world, mob, at, f, ((age - 10) / 6) as u32);
         }
         Attack::Fireball if s.releasing && age == s.charge + 15 => {
@@ -2051,7 +2147,13 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut State, a: Attack) -> b
     let Some(v) = mob.view() else {
         return false;
     };
-    if a == Attack::Slam {
+    if a == Attack::Roar && crate::eggs::is_juvenile(mob) {
+        return false;
+    }
+    if a == Attack::Stomp && (!s.phase_two || !v.on_ground) {
+        return false;
+    }
+    if matches!(a, Attack::Slam | Attack::Stomp) {
         if !v.on_ground {
             return false;
         }
@@ -2072,6 +2174,9 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut State, a: Attack) -> b
     }
     s.hit.clear();
     s.skyfall_air = !v.on_ground;
+    if a == Attack::Roar {
+        s.roar_cosmetic = !v.on_ground;
+    }
     s.skyfall_offset = 0;
     if a == Attack::Skyfall {
         s.skyfall_offset = if s.phase_two && v.on_ground { 16 } else { 0 };
@@ -2096,12 +2201,7 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut State, a: Attack) -> b
         Attack::Skyfall if s.skyfall_offset != 0 => "skyfall_phase2",
         _ => a.clip(),
     };
-    if a != Attack::Fireball {
-        ability_sound(world, mob, v.position, cue);
-    }
-    if a == Attack::Breath {
-        dovahkiin_sound(world, v.position, "yol");
-    }
+    start_ability_sound(world, mob, v.position, a, cue);
     if a == Attack::Roar
         && let Some(effects) = EFFECTS.get()
     {
@@ -2120,7 +2220,15 @@ fn finish_rider(world: World<'_>, mob: Entity<'_>, s: &mut State) {
         if a == Attack::Breath
             && let Some(v) = mob.view()
         {
-            sound(world, v.position, "fire_breath_end");
+            tracked_sound(
+                world,
+                mob,
+                v.position,
+                "fire_breath_end",
+                2.0,
+                breath_pitch(),
+                40,
+            );
         }
         if a == Attack::Skyfall
             && s.skyfall_air
@@ -2825,5 +2933,19 @@ mod tests {
         assert_eq!(rings, [(5, 7, 10, 30), (6, 12, 15, 40), (12, 16, 20, 50)]);
         assert_eq!(rings.iter().map(|r| r.2).sum::<u32>(), 45);
         assert_eq!(rings.iter().map(|r| r.3 * 5).sum::<u32>(), 600);
+    }
+
+    #[test]
+    fn stomp_terrain_ring_counts_match_source() {
+        assert_eq!(STOMP_BLOCK_RINGS, [(12, 16, 20), (8, 11, 15), (4, 7, 10)]);
+        assert_eq!(
+            STOMP_PARTICLE_RINGS,
+            [(4, 8, 30), (8, 12, 50), (12, 18, 70)]
+        );
+        assert_eq!(STOMP_BLOCK_RINGS.iter().map(|r| r.2).sum::<u32>(), 45);
+        assert_eq!(
+            STOMP_PARTICLE_RINGS.iter().map(|r| r.2 * 6).sum::<u32>(),
+            900
+        );
     }
 }
