@@ -253,7 +253,7 @@ impl Species {
         if let Some(speed) = flying {
             attributes.push(("minecraft:flying_speed", speed));
         }
-        if self.name == "varasuchus" {
+        if matches!(self.name, "varasuchus" | "stegonaut") {
             attributes.push(("minecraft:step_height", 1.25));
         }
         // DragonEntity.causeFallDamage returns false, including on ground dragons.
@@ -1233,6 +1233,21 @@ mod tests {
                 assert!(attributes.contains(&(key, value)), "{name}: {key}");
             }
         }
+    }
+
+    #[test]
+    fn stegonaut_steps_up_one_and_a_quarter_blocks() {
+        let attributes = SPECIES
+            .iter()
+            .find(|s| s.name == "stegonaut")
+            .unwrap()
+            .attributes();
+        let height = attributes
+            .iter()
+            .find(|(key, _)| *key == "minecraft:step_height")
+            .unwrap()
+            .1;
+        assert!((height - 1.25).abs() < 1e-6);
     }
 
     #[test]
