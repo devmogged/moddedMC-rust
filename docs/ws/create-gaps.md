@@ -28,7 +28,8 @@ their rotated openings and captured brackets after restart. Regular and glass pi
 source water behind and take on water at the destination. The restored line passed a
 tank-to-tank transfer. Regular pipes use the released body for each connection mask, including
 the casing around crowded junctions. Encased Fluid Pipes draw the released open and flat panels
-on the matching faces. Regular and encased pipe fittings remain. Stationary Glass and Smart Fluid Pipes draw
+on the matching faces and carry the drain and connector when mounted beside a tank. Regular pipe
+fittings remain. Stationary Glass and Smart Fluid Pipes draw
 open rims and tank drains. Fluid Valves draw their tank drains and the pointer that turns as the
 valve opens and closes. Mounted Fluid Valves retain their pointer angle and carry their housing,
 idle shaft and fittings through restart. Glass and Smart Fluid Pipe fittings follow mounted pipes

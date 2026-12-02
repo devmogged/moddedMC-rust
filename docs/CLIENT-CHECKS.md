@@ -658,7 +658,7 @@ All checks below are **pending owner real-client verification**. Native runtime 
 - Place a Fluid Valve on a vertical pipe. Drive its shaft slowly in the positive direction and expect the pointer to turn a quarter turn on the valve face. Expect the housing and fluid flow to switch when it reaches the open position. Reverse the shaft and expect the pointer to return before flow stops.
 - Repeat with the valve facing up and down on a horizontal pipe. Check that the pointer lies against both faces of the housing and lines up with the pipe in the open position. Stop the shaft with the valve open and restart. Expect one pointer in the same position. Break the valve and expect the pointer to disappear. [Scenario](../tests/scenarios/create-fluid-valve.txt)
 
-## Create mounted Fluid Valves
+## Create mounted Fluid Valves (`067c0eb78`)
 
 - Open a waterlogged Fluid Valve and assemble it on a horizontal Mechanical Bearing facing along the valve handle. Expect the source water to stay in place and the housing, idle shaft and open pointer to tip together. Restart while it turns and expect each part to return once, in the same orientation relative to the valve.
 - Stop the bearing at a quarter turn. Expect the valve to take on the destination water and the shaft to line up with the rotated pipe body. Connect reverse power to the new shaft axis and expect the pointer to close the valve. [Scenario](../tests/scenarios/create-mounted-fluid-valve.txt)
@@ -668,15 +668,19 @@ All checks below are **pending owner real-client verification**. Native runtime 
 
 - Glue a line of regular, glass and encased pipes to an upward Mechanical Bearing. Apply a bracket to the regular pipe and waterlog it. Start the bearing and expect the bracket to move with the pipe while the source water stays behind. Restart while it turns. Expect the glass window and bracket to return with the assembly. Check for stray bracket drops.
 
-## Create regular Fluid Pipe bodies
+## Create regular Fluid Pipe bodies (`98f8bde80`)
 
 - Build a straight run, elbow, tee and four-way junction from regular Fluid Pipes. Compare their center geometry with Create 6.0.10 and expect the casing to appear when three or more ports lie in one plane. Rotate the same assembly on a bearing and restart while it moves. Expect the pipe bodies to keep their geometry and orientation. Connector arms and rims are a separate check once that work lands.
 - Place matching attached and loose vanilla tripwires through the pipe area, then walk through an attached line. Expect the hooks to power and the string to retain its color, direction and height. All 32 visible vanilla tripwire combinations were compared to the Java 26.3 asset definitions. [Pipe scenario](../tests/scenarios/create-mounted-pipes.txt)
 
-## Create Encased Fluid Pipe bodies
+## Create Encased Fluid Pipe bodies (`1b2f78b44`)
 
 - Apply Copper Casing to a straight run, elbow and junction of Fluid Pipes. Expect a recessed port on each connected face and a flat copper panel on the other faces. Rotate the assembly across a horizontal bearing, restart while it moves, and land it. Expect the same panels to follow each connection. [Pipe scenario](../tests/scenarios/create-mounted-pipes.txt)
 - Trigger an ordinary sculk sensor, let it cool, and compare its tendrils and waterlogging with the official 26.3 server. Toggle a daylight detector between both modes and expect its model, signal and inversion to match.
+
+## Create Encased Fluid Pipe drains
+
+- Attach a Fluid Tank to an open face of an Encased Fluid Pipe. Expect the drain and its connector to appear at the tank. Glue both blocks onto a bearing and restart while it turns. Expect one fitting on the same face. Stop at a quarter turn and check the fitting on the new face, then break the tank and expect the fitting to disappear. [Scenario](../tests/scenarios/create-encased-pipe-drain.txt)
 
 ## Create straight fluid pipe fittings (`b7bdb47c`)
 
