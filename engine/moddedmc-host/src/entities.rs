@@ -1969,8 +1969,8 @@ mod tests {
                 position,
                 123
             ));
-            assert!(emit(raw, Str::from("minecraft:block_change"), position, -1));
-        }
+            assert!(emit(raw, Str::from("minecraft:block_change"), position, -1))
+        };
         let events = EVENTS
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
