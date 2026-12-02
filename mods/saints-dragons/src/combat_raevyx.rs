@@ -468,6 +468,7 @@ fn sound_parameters(name: &str, volume: f32, roll: f32) -> (f32, f32) {
         "lightning_beam_stop" => (1.6, 0.95 + roll * 0.15),
         "dive_impact" => (2.0, 0.9 + roll * 0.15),
         "ground_rend" => (1.4, 1.0),
+        "horngore" => (1.3, 0.9 + roll * 0.2),
         _ => (volume, 1.0),
     }
 }
@@ -1219,28 +1220,40 @@ fn tick_attack(
                 );
             }
         }
-        Attack::Gore if age == 3 => {
-            debug_melee_box(world, mob, view, 4.0, 4.0, 4.0, 0xFFCC33);
+        Attack::Gore if gore_active(age) => {
             let mult = state.damage_multiplier();
             let damage = crate::dragon_config::damage("raevyx", "horn_gore", 15.0)
                 * mult
                 * crate::hunger::melee_multiplier(mob);
-            armor_hit(
-                world,
-                mob,
-                id,
-                |armor, toughness| gore_raw(damage, armor, toughness, 2.0 * mult),
-                |_, view| {
-                    flight::add(
-                        view.motion,
-                        [
-                            dir[0] * 1.4 * f64::from(mult),
-                            0.35 * f64::from(mult),
-                            dir[2] * 1.4 * f64::from(mult),
-                        ],
-                    )
-                },
-            );
+            let (penetration, strength, lift) = gore_parameters(state.supercharge > 0);
+            let look = aim(view);
+            for hit in gore_targets(world, mob, view, state.rider.is_some(), age == 3) {
+                if state.hit_ids.contains(&hit) {
+                    continue;
+                }
+                if armor_hit(
+                    world,
+                    mob,
+                    hit,
+                    |armor, toughness| gore_raw(damage, armor, toughness, penetration),
+                    |target, view| {
+                        let mut motion = knockback_motion(
+                            view.motion,
+                            look,
+                            strength,
+                            target
+                                .attribute_value("minecraft:knockback_resistance")
+                                .unwrap_or(0.0),
+                            view.on_ground,
+                        );
+                        motion[1] = motion[1].max(lift);
+                        motion
+                    },
+                ) {
+                    state.hit_ids.push(hit);
+                    state.note_aggro(hit, moddedmc_api::tick_count());
+                }
+            }
         }
         Attack::Rend => {
             if (state.rider.is_none() && flight::active(mob.id()))
@@ -1584,7 +1597,7 @@ fn tick_attack(
         }
         if state.rider.is_some() {
             state.rider_cooldowns[attack.index()] = match attack {
-                Attack::Bite => 3,
+                Attack::Bite | Attack::Gore => 3,
                 Attack::Rend => 32,
                 Attack::Roar => 30,
                 _ => 0,
@@ -1777,28 +1790,69 @@ fn bite_target(world: World<'_>, mob: Entity<'_>, view: EntityView, ridden: bool
         .map(|(id, _)| id)
 }
 
-fn debug_melee_box(
+fn gore_active(age: i32) -> bool {
+    (3..5).contains(&age)
+}
+
+fn gore_parameters(supercharged: bool) -> (f32, f64, f64) {
+    if supercharged {
+        (4.0, 2.8, 0.7)
+    } else {
+        (2.0, 1.4, 0.35)
+    }
+}
+
+fn gore_targets(
     world: World<'_>,
     mob: Entity<'_>,
     view: EntityView,
-    range: f64,
-    horizontal: f64,
-    vertical: f64,
-    color: u32,
-) {
-    let Some(body) = mob.body() else { return };
+    ridden: bool,
+    debug: bool,
+) -> Vec<i32> {
+    let (Some(body), Some(entities)) = (mob.body(), ENTITIES.get()) else {
+        return Vec::new();
+    };
     let width = body.max[0] - body.min[0];
     let height = body.max[1] - body.min[1];
-    let (_, min, max) = melee_sweep(
-        view.position,
-        view.body_yaw,
-        width,
-        height,
-        range,
-        horizontal,
-        vertical,
-    );
-    crate::debug::ability_box(world, mob, min, max, color);
+    let (origin, min, max) =
+        melee_sweep(view.position, view.body_yaw, width, height, 4.0, 4.0, 4.0);
+    if debug {
+        crate::debug::ability_box(world, mob, min, max, 0xFFCC33);
+    }
+    if !ridden {
+        return MOB_AI
+            .get()
+            .and_then(|ai| ai.target(mob))
+            .filter(|id| {
+                entities.with_entity(world, *id, |target| {
+                    enemy(world, mob, target) && target.is_attackable().unwrap_or(true)
+                }) == Some(true)
+            })
+            .into_iter()
+            .collect();
+    }
+    let mut hits: Vec<_> = entities
+        .entities_in(world, min, max, mob.id())
+        .into_iter()
+        .filter_map(|id| {
+            entities
+                .with_entity(world, id, |target| {
+                    if !enemy(world, mob, target) || !target.is_attackable().unwrap_or(true) {
+                        return None;
+                    }
+                    let body = target.body()?;
+                    let distance = flight::length_squared(std::array::from_fn(|i| {
+                        (body.min[i] - origin[i])
+                            .max(origin[i] - body.max[i])
+                            .max(0.0)
+                    }));
+                    Some((id, distance))
+                })
+                .flatten()
+        })
+        .collect();
+    hits.sort_by(|a, b| a.1.total_cmp(&b.1));
+    hits.into_iter().map(|(id, _)| id).collect()
 }
 
 fn segment_entry(from: [f64; 3], to: [f64; 3], min: [f64; 3], max: [f64; 3]) -> Option<[f64; 3]> {
@@ -2176,6 +2230,7 @@ fn rider_start(
         match attack {
             Attack::Beam => "lightning_beam_start",
             Attack::Bite => "bite",
+            Attack::Gore => "horngore",
             Attack::Roar => "roar",
             Attack::Rend => "ground_rend",
             _ => return,
@@ -2239,8 +2294,13 @@ pub fn rider_action(
         "saintsdragons:ability_primary" if phase == ACTION_PRESSED => {
             rider_start(world, mob, view, &mut state, Attack::Roar)
         }
-        "moddedmc:mounted_attack" if phase == ACTION_PRESSED && !state.melee_mode => {
-            rider_start(world, mob, view, &mut state, Attack::Bite)
+        "moddedmc:mounted_attack" if phase == ACTION_PRESSED => {
+            let attack = if state.melee_mode {
+                Attack::Gore
+            } else {
+                Attack::Bite
+            };
+            rider_start(world, mob, view, &mut state, attack)
         }
         "saintsdragons:ability_secondary" => match phase {
             ACTION_PRESSED => {
@@ -2945,6 +3005,29 @@ mod tests {
         );
         let raw = rend_raw(5.0, 20.0, 8.0);
         assert!((damage_after_armor(raw, 20.0, 8.0) - 5.0).abs() < 0.005);
+    }
+
+    #[test]
+    fn horn_gore_active_window_and_supercharged_knockback_match_release() {
+        assert!(!gore_active(2));
+        assert!(gore_active(3));
+        assert!(gore_active(4));
+        assert!(!gore_active(5));
+        let (pen, strength, lift) = gore_parameters(true);
+        assert!((pen - 4.0).abs() < 1.0e-6);
+        assert!((strength - 2.8).abs() < 1.0e-6);
+        assert!((lift - 0.7).abs() < 1.0e-6);
+        let mut motion = knockback_motion([0.4, 0.9, 0.0], [0.0, 0.8, 0.6], strength, 0.5, false);
+        motion[1] = motion[1].max(lift);
+        assert!(
+            motion
+                .into_iter()
+                .zip([0.2, 0.9, 1.4])
+                .all(|(a, b)| (a - b).abs() < 1.0e-6)
+        );
+        let (volume, pitch) = sound_parameters("horngore", 1.0, 0.5);
+        assert!((volume - 1.3).abs() < 1.0e-6);
+        assert!((pitch - 1.0).abs() < 1.0e-6);
     }
 
     #[test]
