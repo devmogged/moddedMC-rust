@@ -230,7 +230,11 @@ impl Mod for EpicKnights {
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         moddedmc_api::crafting::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
-            .finish_recipes(reg, &[heraldry::RECIPE], heraldry::finish)?;
+            .finish_recipes(
+                reg,
+                &[heraldry::RECIPE, heraldry::DECORATION_RECIPE],
+                heraldry::finish,
+            )?;
         moddedmc_api::container_loot::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .register_tables(reg, loot::tables)?;

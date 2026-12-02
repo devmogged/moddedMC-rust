@@ -6,6 +6,9 @@ use std::collections::HashMap;
 
 // Finishers are scoped to the native module id, not the original item namespace.
 pub const RECIPE: &str = "epic-knights:heraldry_recipes";
+pub const DECORATION_RECIPE: &str = "epic-knights:armor_decoration_recipes";
+const CUSTOM_DATA: &str = "minecraft:custom_data";
+const DECORATIONS: &str = "magistuarmory:armor_decoration";
 const PATTERNS: &str = "minecraft:banner_patterns";
 const BASE: &str = "minecraft:base_color";
 const COLORS: &[&str] = &[
@@ -190,12 +193,160 @@ fn apply(grid: &[&[u8]]) -> Option<Vec<u8>> {
     fastnbt::to_bytes(&result).ok()
 }
 
-pub fn finish(input: &Finish<'_>) -> Option<Finished> {
-    if input.recipe != RECIPE {
+fn wearable_decoration(path: &str) -> bool {
+    matches!(
+        path,
+        "crown_decoration" | "flowercrown_decoration" | "minicrown_decoration"
+    )
+}
+
+fn decoration_slot(path: &str) -> Option<&'static str> {
+    if !catalog::DECORATIONS.contains(&path) && !wearable_decoration(path) {
         return None;
     }
+    Some(
+        if matches!(
+            path,
+            "hood_decoration" | "ecranche_decoration" | "rondel_decoration"
+        ) {
+            "chest"
+        } else {
+            "head"
+        },
+    )
+}
+
+fn armor_slot(item: &str) -> Option<&'static str> {
+    if let Some(path) = item.strip_prefix("magistuarmory:") {
+        return catalog::ARMOR
+            .iter()
+            .find(|armor| armor.id == path)
+            .map(|armor| armor.slot);
+    }
+    let (material, piece) = item.strip_prefix("minecraft:")?.rsplit_once('_')?;
+    if !matches!(
+        material,
+        "leather" | "chainmail" | "copper" | "iron" | "golden" | "diamond" | "netherite"
+    ) {
+        return None;
+    }
+    match piece {
+        "helmet" => Some("head"),
+        "chestplate" => Some("chest"),
+        _ => None,
+    }
+}
+
+// Source defaults use map colors (not dye RGB values), and the stored
+// decoration tint is opaque ARGB. A plain minicrown has its own sentinel.
+fn decoration_color(path: &str, stack: &Tag) -> Option<(bool, i32)> {
+    let default = match path {
+        "gazelle_horns_decoration"
+        | "duck_decoration"
+        | "bullhorns_decoration"
+        | "antlers_decoration"
+        | "demon_horns_decoration"
+        | "rondel_decoration"
+        | "cat_ears_decoration" => return Some((false, 1)),
+        "minicrown_decoration" => return Some((true, 1)),
+        "horse_decoration" => 10441252,
+        "dragon_decoration" => 5000268,
+        "bear_decoration" => 6704179,
+        "lily_decoration" => 16445005,
+        "lion_decoration" | "griffin_decoration" => 0xfbc237,
+        "big_plume_decoration" => -10092544,
+        "ecranche_decoration" => 0xdfdfdf,
+        "crown_decoration" => 5013401,
+        _ => 0xffffff,
+    };
+    let color = match components(stack)?.and_then(|data| data.get("minecraft:dyed_color")) {
+        Some(Value::Int(color)) => *color,
+        None => default,
+        _ => return None,
+    };
+    Some((true, color | 0xff000000u32 as i32))
+}
+
+fn apply_decoration(grid: &[&[u8]]) -> Option<Vec<u8>> {
+    let mut armor = None;
+    let mut decoration = None;
+    let mut wearable = None;
+    for bytes in grid.iter().filter(|bytes| !bytes.is_empty()) {
+        let stack: Tag = fastnbt::from_bytes(bytes).ok()?;
+        let item = id(&stack)?;
+        let path = item.strip_prefix("magistuarmory:").unwrap_or("");
+        let target = if wearable_decoration(path) {
+            &mut wearable
+        } else if decoration_slot(path).is_some() {
+            &mut decoration
+        } else if armor_slot(item).is_some() {
+            &mut armor
+        } else {
+            return None;
+        };
+        if target.replace(stack).is_some() {
+            return None;
+        }
+    }
+    if let Some(wearable) = wearable {
+        match (&armor, &decoration) {
+            (None, Some(_)) => armor = Some(wearable),
+            (Some(_), None) => decoration = Some(wearable),
+            _ => return None,
+        }
+    }
+    let mut armor = armor?;
+    let decoration = decoration?;
+    let path = id(&decoration)?.strip_prefix("magistuarmory:")?;
+    if armor_slot(id(&armor)?) != decoration_slot(path) {
+        return None;
+    }
+    let name = format!("magistuarmory:{}", path.strip_suffix("_decoration")?);
+    let (dyeable, color) = decoration_color(path, &decoration)?;
+    let entry = crate::map([
+        ("name", crate::text(&name)),
+        ("dyeable", Value::Byte(i8::from(dyeable))),
+        ("color", Value::Int(color)),
+    ]);
+    armor.insert("count".into(), Value::Int(1));
+    let data = components_mut(&mut armor)?;
+    data.remove("!minecraft:custom_data");
+    let Value::Compound(custom) = data
+        .entry(CUSTOM_DATA.into())
+        .or_insert_with(|| Value::Compound(Tag::new()))
+    else {
+        return None;
+    };
+    let Value::Compound(decorations) = custom
+        .entry(DECORATIONS.into())
+        .or_insert_with(|| Value::Compound(Tag::new()))
+    else {
+        return None;
+    };
+    let Value::List(items) = decorations
+        .entry("Items".into())
+        .or_insert_with(|| Value::List(Vec::new()))
+    else {
+        return None;
+    };
+    if items.len() >= 8 || items.iter().any(|item| !matches!(item, Value::Compound(fields) if matches!(fields.get("name"), Some(Value::String(_))))) {
+        return None;
+    }
+    if let Some(previous) = items.iter_mut().find(|item| matches!(item, Value::Compound(fields) if fields.get("name") == Some(&crate::text(&name)))) {
+        *previous = entry;
+    } else {
+        items.push(entry);
+    }
+    fastnbt::to_bytes(&armor).ok()
+}
+
+pub fn finish(input: &Finish<'_>) -> Option<Finished> {
     Some(Finished {
-        result: apply(&input.grid)?,
+        result: match input.recipe {
+            RECIPE => apply(&input.grid)?,
+            DECORATION_RECIPE => apply_decoration(&input.grid)?,
+            _ => return None,
+        },
         remainders: Vec::new(),
     })
 }
@@ -260,5 +411,69 @@ mod tests {
             components(&tag).unwrap().unwrap()[BASE],
             crate::text("blue")
         );
+    }
+
+    #[test]
+    fn decoration_replaces_tint_without_losing_armor_data() {
+        let armor = stack(
+            "magistuarmory:stechhelm",
+            Tag::from([
+                ("minecraft:damage".into(), Value::Int(17)),
+                (CUSTOM_DATA.into(), crate::map([("other", Value::Int(42))])),
+            ]),
+        );
+        let plume = stack("magistuarmory:big_plume_decoration", Tag::new());
+        let attached = apply_decoration(&[&armor, &plume]).unwrap();
+        let recolored = stack(
+            "magistuarmory:big_plume_decoration",
+            Tag::from([("minecraft:dyed_color".into(), Value::Int(0x123456))]),
+        );
+        let result: Tag =
+            fastnbt::from_bytes(&apply_decoration(&[&recolored, &attached]).unwrap()).unwrap();
+        let data = components(&result).unwrap().unwrap();
+        assert_eq!(data["minecraft:damage"], Value::Int(17));
+        let Value::Compound(custom) = &data[CUSTOM_DATA] else {
+            panic!("custom data")
+        };
+        assert_eq!(custom["other"], Value::Int(42));
+        assert_eq!(
+            custom[DECORATIONS],
+            crate::map([(
+                "Items",
+                Value::List(vec![crate::map([
+                    ("name", crate::text("magistuarmory:big_plume")),
+                    ("dyeable", Value::Byte(1)),
+                    ("color", Value::Int(0xff123456u32 as i32)),
+                ])])
+            )])
+        );
+    }
+
+    #[test]
+    fn decoration_slot_wearable_and_capacity_rules() {
+        let helmet = stack("minecraft:iron_helmet", Tag::new());
+        let chest = stack("minecraft:iron_chestplate", Tag::new());
+        let hood = stack("magistuarmory:hood_decoration", Tag::new());
+        let crown = stack("magistuarmory:crown_decoration", Tag::new());
+        let duck = stack("magistuarmory:duck_decoration", Tag::new());
+        assert!(apply_decoration(&[&helmet, &hood]).is_none());
+        assert!(apply_decoration(&[&chest, &hood]).is_some());
+        assert!(apply_decoration(&[&helmet, &crown]).is_some());
+        assert!(apply_decoration(&[&crown, &duck]).is_some());
+        assert!(apply_decoration(&[&crown, &crown]).is_none());
+        assert!(apply_decoration(&[&helmet, &crown, &duck]).is_none());
+        let mut result = helmet;
+        for path in catalog::DECORATIONS
+            .iter()
+            .filter(|path| decoration_slot(path) == Some("head"))
+            .take(8)
+        {
+            result = apply_decoration(&[
+                &result,
+                &stack(&format!("magistuarmory:{path}"), Tag::new()),
+            ])
+            .unwrap();
+        }
+        assert!(apply_decoration(&[&result, &duck]).is_none());
     }
 }

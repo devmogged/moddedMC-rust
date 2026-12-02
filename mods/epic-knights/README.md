@@ -32,7 +32,7 @@ coordinator owns packaging and live scenario execution.
   to the source weight threshold; equipped jousting pieces refresh Slowness II.
   Dyeable armor retains its release default color component. Standalone
   decorations have their original IDs and one-item stack limits, with standard
-  crafting recipes imported when available. Attachment and rendering are pending.
+  crafting recipes imported when available. Decoration rendering is pending.
   Custom shield damage overflow, sword blocking, dynamic two-handed
   penalties, armor piercing, silver undead damage, flame laceration, halberd
   dismount, lance charge and ranged draw/velocity behavior require additional
@@ -45,7 +45,10 @@ coordinator owns packaging and live scenario execution.
   shields, chestplates and horse armor while retaining other saved components.
   The stock recipe-book entry uses a representative shield; live crafting
   and rendering still need coordinator verification. Decoration attachment
-  and removal remain pending; no custom blocks are added.
+  stores source slot-compatible entries, opaque tint and same-kind replacement
+  in namespaced custom data without discarding existing armor components.
+  Removal into a medieval bag, the decorated name and client rendering remain
+  pending; no custom blocks are added.
 - The eight source loot tables are appended to their matching vanilla chests
   through native nested evaluation (same seeded random stream, weighted
   alternatives and variable rolls). The local resource preparation above
