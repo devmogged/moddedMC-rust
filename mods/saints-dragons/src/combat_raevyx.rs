@@ -1502,14 +1502,15 @@ fn tick_attack(
             };
             let from = beam_fallback(view);
             let aerial = !view.on_ground;
+            let half_width_sum = (mob.body().map_or(2.5, |b| b.max[0] - b.min[0])
+                + entities
+                    .with_entity(world, id, |t| t.body())
+                    .flatten()
+                    .map_or(0.6, |b| b.max[0] - b.min[0]))
+                * 0.5;
             let horizontal_gap = (target.position[0] - view.position[0])
                 .hypot(target.position[2] - view.position[2])
-                - (mob.body().map_or(2.5, |b| b.max[0] - b.min[0])
-                    + entities
-                        .with_entity(world, id, |t| t.body())
-                        .flatten()
-                        .map_or(0.6, |b| b.max[0] - b.min[0]))
-                    * 0.5;
+                - half_width_sum;
             let wet = world
                 .fluid_id(flight::cell(view.position))
                 .as_deref()
@@ -1527,6 +1528,30 @@ fn tick_attack(
                 learning::finish(mob, outcome);
                 beam_stop_effects(world, mob, state);
                 state.finish(!view.on_ground);
+                return;
+            }
+            if aerial
+                && age >= 20
+                && let Some(predicted) = learning::predict(mob, 4.0, 6.0)
+                && flight_pass_overextended(
+                    center(mob).unwrap_or(view.position),
+                    to,
+                    predicted,
+                    view.motion,
+                    crate::combat::air::forward(view.body_yaw),
+                    half_width_sum + 3.0,
+                )
+            {
+                learning::finish(
+                    mob,
+                    if state.beam_firing >= 8 {
+                        learning::Outcome::Completed
+                    } else {
+                        learning::Outcome::ResponseOnly
+                    },
+                );
+                beam_stop_effects(world, mob, state);
+                state.finish(aerial);
                 return;
             }
             let visible = clear_line(world, mob, from, to);
@@ -1625,9 +1650,8 @@ fn tick_attack(
                 if age == 20 {
                     learning::release(mob);
                     sound(world, mob, "lightning_beaming", 1.3);
-                } else {
-                    state.beam_firing += 1;
                 }
+                state.beam_firing += 1;
                 let impact = clipped_beam(world, mob, from, state.direction);
                 beam_wires(world, mob, from, impact, 0.75);
                 let damage = crate::dragon_config::damage("raevyx", "lightning_beam", 20.0)
@@ -2117,6 +2141,38 @@ fn aim(view: EntityView) -> [f64; 3] {
         -pitch.sin(),
         yaw.cos() * pitch.cos(),
     ]
+}
+
+/// DragonCombatAim.flightPassOverextended: stop firing when the target has
+/// passed behind the dragon or its predicted approach crosses the firing lane.
+fn flight_pass_overextended(
+    origin: [f64; 3],
+    target: [f64; 3],
+    predicted: [f64; 3],
+    motion: [f64; 3],
+    forward: [f64; 3],
+    clearance: f64,
+) -> bool {
+    let offset = flight::offset(target, origin);
+    let horizontal = [offset[0], 0.0, offset[2]];
+    if flight::length_squared(horizontal) > 1.0
+        && dot(unit(horizontal), forward) < 110f64.to_radians().cos()
+    {
+        return true;
+    }
+    let motion = [motion[0], 0.0, motion[2]];
+    if flight::length_squared(motion) < 0.01 {
+        return false;
+    }
+    let course = unit(motion);
+    let ahead = dot(horizontal, course);
+    if ahead < -2.0 {
+        return true;
+    }
+    let future = flight::offset(predicted, flight::add(origin, motion.map(|v| v * 4.0)));
+    let future_ahead = dot(future, course);
+    let lateral = (future[0] * course[2] - future[2] * course[0]).abs();
+    ahead > 0.0 && future_ahead < ahead - 0.2 && future_ahead < clearance && lateral < clearance
 }
 
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -3153,6 +3209,53 @@ mod tests {
         s.beam_firing = 1;
         s.finish(true);
         assert!((300..=400).contains(&s.cooldowns[Attack::Beam.index()]));
+    }
+
+    #[test]
+    fn beam_pass_cancels_after_overshoot_but_not_on_parallel_course() {
+        let origin = [0.0; 3];
+        let forward = [0.0, 0.0, 1.0];
+        let motion = [0.0, 0.0, 2.0];
+        assert!(flight_pass_overextended(
+            origin,
+            [0.0, 0.0, -3.0],
+            [0.0, 0.0, -3.0],
+            [0.0; 3],
+            forward,
+            5.0
+        ));
+        assert!(flight_pass_overextended(
+            origin,
+            [0.0, 0.0, -3.0],
+            [0.0, 0.0, -3.0],
+            motion,
+            [0.0, 0.0, -1.0],
+            5.0
+        ));
+        assert!(flight_pass_overextended(
+            origin,
+            [0.0, 0.0, 9.0],
+            [0.0, 0.0, 9.0],
+            motion,
+            forward,
+            5.0
+        ));
+        assert!(!flight_pass_overextended(
+            origin,
+            [0.0, 0.0, 9.0],
+            [0.0, 0.0, 17.0],
+            motion,
+            forward,
+            5.0
+        ));
+        assert!(!flight_pass_overextended(
+            origin,
+            [8.0, 0.0, 9.0],
+            [8.0, 0.0, 9.0],
+            motion,
+            forward,
+            5.0
+        ));
     }
 
     #[test]
