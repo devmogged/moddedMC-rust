@@ -217,6 +217,12 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
     if rejects_dying_damage(kind, mob.flags()) {
         return false;
     }
+    if kind == Some(crate::CINDERVANE) && cindervane_fire_immune(damage_type) {
+        if let Some(mobs) = MOBS.get() {
+            mobs.set_on_fire(mob, 0);
+        }
+        return false;
+    }
     if kind == Some("saintsdragons:ignivorus") && crate::combat_ignivorus::immune(mob, damage_type)
     {
         if crate::combat_ignivorus::fire_immune(damage_type)
@@ -307,13 +313,25 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
                 .strip_prefix("saintsdragons:")
                 .and_then(crate::swarm::damage)
                 .is_some());
-    if immune
-        && damage_type != "minecraft:fall"
-        && let Some(mobs) = MOBS.get()
-    {
-        mobs.set_on_fire(mob, 0);
-    }
     !immune
+}
+
+fn cindervane_fire_immune(damage_type: &str) -> bool {
+    damage_type != "minecraft:fall" && IMMUNE.contains(&damage_type)
+}
+
+#[test]
+fn cindervane_fire_immunity_distinguishes_fire_from_falling() {
+    for kind in [
+        "minecraft:in_fire",
+        "minecraft:on_fire",
+        "minecraft:lava",
+        "minecraft:hot_floor",
+    ] {
+        assert!(cindervane_fire_immune(kind));
+    }
+    assert!(!cindervane_fire_immune("minecraft:fall"));
+    assert!(!cindervane_fire_immune("minecraft:player_explosion"));
 }
 
 fn rejects_dying_damage(kind: Option<&str>, flags: u32) -> bool {
