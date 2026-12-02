@@ -3255,7 +3255,7 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
                             && player.view().is_some_and(|v| {
                                 crate::rider_flight::biased_pitch(
                                     f64::from(v.pitch),
-                                    f64::from(forward),
+                                    forward,
                                     state.ascend,
                                     state.descend,
                                 ) > 30.0
