@@ -277,6 +277,7 @@ pub(crate) struct Input {
     pub raw_forward: f64,
     pub raw_strafe: f64,
     pub wet: bool,
+    pub submerged: bool,
     pub key_pitch: bool,
     pub flight_speed: Option<f64>,
 }
@@ -340,6 +341,24 @@ pub(crate) fn motion(
     if now < session.landing_lock_until {
         return Some([0.0, current[1].min(0.0), 0.0]);
     }
+    if kind == "saintsdragons:ignivorus" && input.wet {
+        let preserving =
+            session.airborne && (now < session.takeoff_until || (input.up && !input.submerged));
+        if !preserving {
+            session.airborne = false;
+            session.airborne_ticks = 0;
+            session.takeoff_until = 0;
+            session.landing_blend_until = 0;
+            session.throttle = Throttle::default();
+            session.roll = Roll::default();
+        }
+        if !session.airborne && input.up && !input.submerged && input.launch_clear {
+            session.airborne = true;
+            session.takeoff_until = now + duration;
+            current[1] = current[1].max(0.45);
+        }
+        return Some(ignivorus_swim(current, &input, session.airborne));
+    }
     if !session.airborne {
         if input.up
             && input.launch_clear
@@ -387,6 +406,29 @@ pub(crate) fn motion(
         takeoff,
         key_pitch,
     ))
+}
+
+fn ignivorus_swim(current: [f64; 3], input: &Input, breaching: bool) -> [f64; 3] {
+    let speed = 0.4 * if input.sprint { 1.3 } else { 1.0 };
+    let (sin, cos) = input.yaw.to_radians().sin_cos();
+    let desired = [
+        (input.strafe * cos - input.forward * sin) * speed * 0.6,
+        0.0,
+        (input.forward * cos + input.strafe * sin) * speed * 0.6,
+    ];
+    let mut next = std::array::from_fn(|i| {
+        (current[i] + (desired[i] - current[i]) * 0.15) * if i == 1 { 0.92 } else { 0.88 }
+    });
+    next[1] = if input.up && breaching {
+        current[1].max(next[1] + 0.08)
+    } else if input.up {
+        (next[1] + 0.08).min(speed * 0.6)
+    } else if input.down {
+        (next[1] - 0.12).max(-speed * 0.8)
+    } else {
+        next[1] - 0.03
+    };
+    next
 }
 
 pub(crate) fn landing_locked(id: i32, now: u64) -> bool {
@@ -513,6 +555,43 @@ pub(crate) fn biased_pitch(mouse: f64, forward: f64, up: bool, down: bool) -> f6
 mod tests {
     use super::*;
     #[test]
+    fn ignivorus_swims_until_surface_and_breaches_with_clearance() {
+        let kind = "saintsdragons:ignivorus";
+        let id = -8241;
+        let input = |submerged, launch_clear, wet| Input {
+            strafe: 0.0,
+            forward: 0.0,
+            yaw: 0.0,
+            pitch: 0.0,
+            sprint: false,
+            up: true,
+            down: false,
+            grounded: false,
+            launch_clear,
+            near_terrain: false,
+            terrain_altitude: f64::INFINITY,
+            raw_forward: 0.0,
+            raw_strafe: 0.0,
+            wet,
+            submerged,
+            key_pitch: false,
+            flight_speed: None,
+        };
+        let swim = motion(kind, id, 1, 1, [0.0; 3], input(true, true, true)).unwrap();
+        assert_eq!(swim[1], 0.08);
+        assert_eq!(visual_clip(id, 1), None);
+        let blocked = motion(kind, id, 1, 2, swim, input(false, false, true)).unwrap();
+        assert!(blocked[1] <= 0.24);
+        assert_eq!(visual_clip(id, 2), None);
+        let lift = motion(kind, id, 1, 3, blocked, input(false, true, true)).unwrap();
+        assert!(lift[1] >= 0.45);
+        assert_eq!(visual_clip(id, 3), Some("takeoff"));
+        let flight = motion(kind, id, 1, 4, lift, input(false, true, false)).unwrap();
+        assert!(flight[1] > 0.0);
+        assert_eq!(visual_clip(id, 4), Some("takeoff"));
+        forget(id);
+    }
+    #[test]
     fn roll_accumulates_smooths_and_aligns_near_landing() {
         let mut r = Roll::default();
         let mut input = Input {
@@ -530,6 +609,7 @@ mod tests {
             raw_forward: 1.0,
             raw_strafe: 1.0,
             wet: false,
+            submerged: false,
             key_pitch: false,
             flight_speed: None,
         };
@@ -568,6 +648,7 @@ mod tests {
                     raw_forward: 0.0,
                     raw_strafe: 0.0,
                     wet: false,
+                    submerged: false,
                     key_pitch: false,
                     flight_speed: None,
                 },
@@ -614,6 +695,7 @@ mod tests {
                         raw_forward: 0.0,
                         raw_strafe: 0.0,
                         wet: false,
+                        submerged: false,
                         key_pitch: false,
                         flight_speed: None,
                     },
@@ -647,6 +729,7 @@ mod tests {
             raw_forward: 1.0,
             raw_strafe: 0.0,
             wet: false,
+            submerged: false,
             key_pitch: true,
             flight_speed: Some(0.5),
         };

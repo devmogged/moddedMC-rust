@@ -91,6 +91,7 @@ struct State {
     ai_airborne_tick: Option<u64>,
     landed_recovery_until: u64,
     roar_next: i32,
+    roar_strikes: i32,
     roar_targets: Vec<i32>,
     roar_cursor: usize,
     hit_ids: Vec<i32>,
@@ -163,6 +164,7 @@ impl Default for State {
             ai_airborne_tick: None,
             landed_recovery_until: 0,
             roar_next: 6,
+            roar_strikes: 0,
             roar_targets: Vec::new(),
             roar_cursor: 0,
             hit_ids: Vec::new(),
@@ -433,19 +435,6 @@ fn nearby(
     found
 }
 
-fn spark(world: World<'_>, at: [f64; 3], count: u32) {
-    if let Some(effects) = EFFECTS.get() {
-        effects.particles(
-            world,
-            "minecraft:electric_spark",
-            at,
-            [0.15; 3],
-            0.02,
-            count,
-        );
-    }
-}
-
 /// Vanilla sparks stand in for the custom LightningVisualEntity mesh.
 fn arc(world: World<'_>, from: [f64; 3], to: [f64; 3]) {
     crate::vfx::arc(world, from, to, false, 5, 1.0);
@@ -469,6 +458,7 @@ fn sound_parameters(name: &str, volume: f32, roll: f32) -> (f32, f32) {
         "dive_impact" => (2.0, 0.9 + roll * 0.15),
         "ground_rend" => (1.4, 1.0),
         "horngore" => (1.3, 0.9 + roll * 0.2),
+        "roar" => (1.4, 0.9 + roll * 0.15),
         _ => (volume, 1.0),
     }
 }
@@ -515,6 +505,131 @@ fn dragon(target: Entity<'_>) -> bool {
     MOBS.get()
         .and_then(|m| m.kind(target))
         .is_some_and(|kind| crate::spawns::DRAGONS.contains(&kind))
+}
+
+fn roar_strike_count(count: usize, roll: u64, charged: bool) -> i32 {
+    let strikes = if count > 1 {
+        (count * 2).clamp(3, 6) as i32
+    } else {
+        2 + roll as i32
+    };
+    strikes * if charged { 2 } else { 1 }
+}
+
+fn roar_target_order(
+    mut chasers: Vec<(i32, f64)>,
+    mut aggro: Vec<(i32, f64)>,
+    current: Option<i32>,
+) -> Vec<i32> {
+    chasers.sort_by(|a, b| a.1.total_cmp(&b.1));
+    aggro.sort_by(|a, b| a.1.total_cmp(&b.1));
+    let mut ids = Vec::new();
+    for id in chasers
+        .into_iter()
+        .chain(aggro)
+        .map(|(id, _)| id)
+        .chain(current)
+    {
+        if !ids.contains(&id) {
+            ids.push(id);
+            if ids.len() == 6 {
+                break;
+            }
+        }
+    }
+    ids
+}
+
+fn start_roar(
+    world: World<'_>,
+    mob: Entity<'_>,
+    state: &mut State,
+    view: EntityView,
+    current: Option<i32>,
+) {
+    use moddedmc_api::entities::{ENTITY_ALIVE, ENTITY_LIVING};
+    let (Some(entities), Some(ai)) = (ENTITIES.get(), MOB_AI.get()) else {
+        return;
+    };
+    let alive_distance = |id| {
+        entities
+            .with_entity(world, id, |t| {
+                let v = t.view()?;
+                (v.kind & ENTITY_LIVING != 0 && t.flags() & ENTITY_ALIVE != 0).then_some((
+                    id,
+                    flight::length_squared(flight::offset(v.position, view.position)),
+                ))
+            })
+            .flatten()
+    };
+    let chasers = mob
+        .body()
+        .map(|body| {
+            entities
+                .entities_in(
+                    world,
+                    body.min.map(|v| v - 24.0),
+                    body.max.map(|v| v + 24.0),
+                    mob.id(),
+                )
+                .into_iter()
+                .filter(|id| {
+                    entities
+                        .with_entity(world, *id, |t| {
+                            ai.target(t)
+                                .is_some_and(|id| id == mob.id() || Some(id) == state.rider)
+                        })
+                        .unwrap_or(false)
+                })
+                .filter_map(alive_distance)
+                .collect()
+        })
+        .unwrap_or_default();
+    let aggro = state
+        .recent_aggro
+        .iter()
+        .filter(|entry| entry.expires >= moddedmc_api::tick_count())
+        .filter_map(|entry| alive_distance(entry.id))
+        .collect();
+    let current = current.filter(|id| alive_distance(*id).is_some());
+    state.roar_targets = roar_target_order(chasers, aggro, current);
+    state.roar_strikes =
+        roar_strike_count(state.roar_targets.len(), random(2), state.supercharge > 0);
+    state.roar_cursor = 0;
+    state.roar_next = 6;
+}
+
+fn roar_unit() -> f64 {
+    random(1 << 24) as f64 / (1 << 24) as f64
+}
+
+fn roar_arc_endpoint(center: [f64; 3], radius: f64, u: f64, v: f64, scale: f64) -> [f64; 3] {
+    let theta = std::f64::consts::TAU * u;
+    let y = 2.0 * v - 1.0;
+    let r = (1.0 - y * y).sqrt();
+    let length = radius * (0.4 + scale * 0.6);
+    let direction = [r * theta.cos(), y, r * theta.sin()];
+    std::array::from_fn(|i| center[i] + direction[i] * length)
+}
+
+fn roar_electrocute(world: World<'_>, target: Entity<'_>) {
+    let (Some(body), Some(at), Some(effects)) = (target.body(), center(target), EFFECTS.get())
+    else {
+        return;
+    };
+    let radius = (body.max[0] - body.min[0]).max(body.max[2] - body.min[2]) * 0.6;
+    for _ in 0..6 + random(5) {
+        let from = roar_arc_endpoint(at, radius, roar_unit(), roar_unit(), roar_unit());
+        let to = roar_arc_endpoint(at, radius, roar_unit(), roar_unit(), roar_unit());
+        let steps = ((distance(from, to) * 4.0) as u32).max(2);
+        // The host has vanilla particles, but no custom RaevyxLightningStormData payload.
+        for i in 0..=steps {
+            let pos = std::array::from_fn(|axis| {
+                from[axis] + (to[axis] - from[axis]) * f64::from(i) / f64::from(steps)
+            });
+            effects.particles(world, "minecraft:electric_spark", pos, [0.0; 3], 0.0, 1);
+        }
+    }
 }
 
 fn electricity_immune(target: Entity<'_>) -> bool {
@@ -1108,25 +1223,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     };
                 }
                 if attack == Attack::Roar {
-                    state.roar_targets = nearby(world, mob, view.position, 24.0)
-                        .into_iter()
-                        .filter(|(candidate, _, _)| {
-                            *candidate == id
-                                || ENTITIES.get().is_some_and(|e| {
-                                    e.with_entity(world, *candidate, |t| {
-                                        ai.target(t) == Some(mob.id())
-                                    })
-                                    .unwrap_or(false)
-                                })
-                        })
-                        .map(|(id, _, _)| id)
-                        .take(6)
-                        .collect();
-                    if !state.roar_targets.contains(&id) {
-                        state.roar_targets.push(id);
-                    }
-                    state.roar_cursor = 0;
-                    state.roar_next = 6;
+                    start_roar(world, mob, &mut state, view, Some(id));
                 }
                 sound(
                     world,
@@ -1539,7 +1636,9 @@ fn tick_attack(
                 }
             }
         }
-        Attack::Roar if (6..18).contains(&age) && age >= state.roar_next => {
+        Attack::Roar
+            if (6..18).contains(&age) && age >= state.roar_next && state.roar_strikes > 0 =>
+        {
             if let Some(entities) = ENTITIES.get() {
                 let count = state.roar_targets.len();
                 for _ in 0..count {
@@ -1553,13 +1652,12 @@ fn tick_attack(
                         t.add_effect("minecraft:slowness", 30, 5, false, true);
                         t.add_effect("minecraft:weakness", 30, 0, false, true);
                         t.add_effect("minecraft:blindness", 20, 0, false, true);
-                        if let Some(at) = center(t) {
-                            spark(world, at, 12);
-                        }
+                        roar_electrocute(world, t);
                     });
                     break;
                 }
             }
+            state.roar_strikes -= 1;
             state.roar_next = age + 7 + random(6) as i32;
         }
         Attack::Dash => {
@@ -2181,48 +2279,8 @@ fn rider_start(
         state.burst = 400;
     }
     if attack == Attack::Roar {
-        let recent_attacker = MOB_AI
-            .get()
-            .and_then(|ai| ai.last_hurt_by(mob))
-            .map(|(id, _)| id);
-        let rider_attacker = state
-            .rider
-            .and_then(|id| {
-                ENTITIES
-                    .get()?
-                    .with_entity(world, id, |r| MOB_AI.get()?.last_hurt_by(r))
-                    .flatten()
-            })
-            .map(|(id, _)| id);
         let current_target = MOB_AI.get().and_then(|ai| ai.target(mob));
-        state.roar_targets = nearby(world, mob, view.position, 24.0)
-            .into_iter()
-            .filter(|(id, _, _)| {
-                if [recent_attacker, rider_attacker, current_target].contains(&Some(*id)) {
-                    return true;
-                }
-                if state
-                    .recent_aggro
-                    .iter()
-                    .any(|entry| entry.id == *id && entry.expires >= moddedmc_api::tick_count())
-                {
-                    return true;
-                }
-                ENTITIES.get().is_some_and(|e| {
-                    e.with_entity(world, *id, |target| {
-                        MOB_AI
-                            .get()
-                            .and_then(|ai| ai.target(target))
-                            .is_some_and(|id| id == mob.id() || Some(id) == state.rider)
-                    })
-                    .unwrap_or(false)
-                })
-            })
-            .map(|(id, _, _)| id)
-            .take(6)
-            .collect();
-        state.roar_next = 6;
-        state.roar_cursor = 0;
+        start_roar(world, mob, state, view, current_target);
     }
     sound(
         world,
@@ -2436,6 +2494,9 @@ fn start_storm(world: World<'_>, mob: Entity<'_>) -> bool {
     }
     state.storm_age = Some(0);
     state.storm_air = !view.on_ground;
+    state.ascend = false;
+    state.descend = false;
+    state.accelerate = false;
     state.save(mob);
     sound(
         world,
@@ -2453,6 +2514,11 @@ fn start_storm(world: World<'_>, mob: Entity<'_>) -> bool {
 /// RaevyxSummonStormAbility commits the buff mid-cast and weather at the end of startup.
 fn storm_timing(air: bool) -> (i32, i32) {
     if air { (47, 110) } else { (60, 125) }
+}
+
+fn storm_config_ticks(value: f64) -> i32 {
+    // Java Math.round before the twenty-tick minimum.
+    ((value + 0.5).floor() as i32).max(20)
 }
 
 pub(crate) fn storm_casting(mob: Entity<'_>) -> bool {
@@ -2499,31 +2565,30 @@ fn tick_storm(world: World<'_>, mob: Entity<'_>, state: &mut State) -> Option<&'
             health.set_attribute(mob, "minecraft:max_health", f64::from(max) * 2.0);
             health.set(mob, max * 2.0);
         }
-        state.supercharge = state.supercharge.max(
-            crate::dragon_config::extra(
+        state.supercharge = state
+            .supercharge
+            .max(storm_config_ticks(crate::dragon_config::extra(
                 "raevyx",
                 "summon_storm_supercharge_ticks",
                 f64::from(STORM_DURATION),
-            )
-            .max(0.0) as i32,
-        );
+            )));
     }
     if age == cast {
         crate::raevyx_weather::summon(
             world,
-            crate::dragon_config::extra(
+            storm_config_ticks(crate::dragon_config::extra(
                 "raevyx",
                 "summon_storm_duration_ticks",
                 f64::from(STORM_DURATION),
-            )
-            .max(0.0) as i32,
+            )),
         );
-        if let Some(effects) = EFFECTS.get() {
-            effects.play_entity_sound(
+        if let (Some(effects), Some(view)) = (EFFECTS.get(), mob.view()) {
+            // Vanilla sound source ordinal 3 is WEATHER.
+            effects.play_sound(
                 world,
-                mob.id(),
+                view.position.map(|coordinate| coordinate.floor()),
                 "minecraft:entity.lightning_bolt.thunder",
-                SOUND_NEUTRAL,
+                3,
                 6.0,
                 0.9,
             );
@@ -2531,12 +2596,11 @@ fn tick_storm(world: World<'_>, mob: Entity<'_>, state: &mut State) -> Option<&'
     }
     if age >= cast + 20 {
         state.storm_age = None;
-        state.storm_cooldown = crate::dragon_config::extra(
+        state.storm_cooldown = storm_config_ticks(crate::dragon_config::extra(
             "raevyx",
             "summon_storm_cooldown_ticks",
             f64::from(STORM_COOLDOWN),
-        )
-        .max(0.0) as i32;
+        ));
     }
     (age < cast).then_some(if state.storm_air {
         "summon_storm_air"
@@ -2808,6 +2872,38 @@ mod tests {
     use super::*;
 
     #[test]
+    fn roar_targets_prioritize_chasers_then_recent_aggro_and_cap_at_six() {
+        assert_eq!(
+            roar_target_order(vec![(2, 9.0), (1, 4.0)], vec![(3, 1.0), (1, 0.0)], Some(4)),
+            vec![1, 2, 3, 4]
+        );
+        assert_eq!(
+            roar_target_order(
+                vec![(1, 1.0), (2, 2.0), (3, 3.0), (4, 4.0), (5, 5.0), (6, 6.0)],
+                vec![],
+                Some(7)
+            ),
+            vec![1, 2, 3, 4, 5, 6]
+        );
+        assert_eq!(roar_strike_count(1, 0, false), 2);
+        assert_eq!(roar_strike_count(0, 1, true), 6);
+        assert_eq!(roar_strike_count(2, 0, true), 8);
+        assert_eq!(roar_strike_count(6, 0, true), 12);
+    }
+
+    #[test]
+    fn roar_arc_and_sound_match_release() {
+        let at = [1.0, 2.0, 3.0];
+        let from = roar_arc_endpoint(at, 2.0, 0.0, 0.5, 0.0);
+        let to = roar_arc_endpoint(at, 2.0, 0.5, 0.5, 1.0);
+        assert!((distance(from, at) - 0.8).abs() < 1e-9);
+        assert!((distance(to, at) - 2.0).abs() < 1e-9);
+        let (volume, pitch) = sound_parameters("roar", 1.3, 0.5);
+        assert!((volume - 1.4).abs() < 1e-6);
+        assert!((pitch - 0.975).abs() < 1e-6);
+    }
+
+    #[test]
     fn beam_energy_depletes_at_one_percent_and_latches() {
         let mut s = State {
             energy: 0.025,
@@ -3066,5 +3162,20 @@ mod tests {
         assert_eq!(state.damage_multiplier(), 1.0);
         state.supercharge = STORM_DURATION;
         assert_eq!(state.damage_multiplier(), 2.0);
+    }
+
+    #[test]
+    fn storm_config_rounds_and_enforces_twenty_tick_minimum() {
+        for (value, expected) in [
+            (-4.0, 20),
+            (0.0, 20),
+            (19.49, 20),
+            (20.49, 20),
+            (20.5, 21),
+            (1200.5, 1201),
+            (4800.0, 4800),
+        ] {
+            assert_eq!(storm_config_ticks(value), expected);
+        }
     }
 }

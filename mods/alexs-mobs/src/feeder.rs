@@ -176,7 +176,8 @@ fn full_state(content: content::Content, id: u32) -> Option<Feeder> {
         .find(|s| s.id(content) == Some(id))
 }
 
-fn track_feeders(world: World<'_>, _: u64, events: &[ContentEvent]) {
+fn track_feeders(world: World<'_>, now: u64, events: &[ContentEvent]) {
+    super::gust::tick_makers(world, now, events);
     super::equipment::tick_shells(world);
     super::pack3_capuchin_combat::tick_flights(world);
     super::guster::tick_shots(world);

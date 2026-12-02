@@ -253,6 +253,9 @@ impl Species {
         if let Some(speed) = flying {
             attributes.push(("minecraft:flying_speed", speed));
         }
+        if self.name == "varasuchus" {
+            attributes.push(("minecraft:step_height", 1.25));
+        }
         // DragonEntity.causeFallDamage returns false, including on ground dragons.
         // Keep direct fall-tagged damage (e.g. /damage) on the normal hurt path.
         if matches!(
@@ -608,6 +611,11 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 (
                     crate::combat_ignivorus::COMBAT,
                     1,
+                    goal_control::MOVE | goal_control::LOOK,
+                ),
+                (
+                    crate::cindervane_wild::DRINK,
+                    2,
                     goal_control::MOVE | goal_control::LOOK,
                 ),
             ] {
@@ -977,8 +985,7 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(species) = SPECIES.iter().find(|species| species.name == name) else {
         return false;
     };
-    if matches!(name, "volitans" | "varasuchus") && crate::combat::air::water(world, view.position)
-    {
+    if name == "volitans" && crate::combat::air::water(world, view.position) {
         mob.set_air_supply(300);
     } else if name == "raevyx"
         && !crate::combat::air::water(world, view.position)
@@ -1044,11 +1051,15 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     crate::hunt::tick(world, mob, name);
     crate::senses::tick(world, mob, name);
     crate::roost::owner_tick(world, mob, name);
-    let wet = species.swim.is_some()
-        && matches!(
-            world.fluid_id(flight::cell(view.position)).as_deref(),
-            Some("minecraft:water" | "minecraft:flowing_water")
-        );
+    let wet = if name == "varasuchus" {
+        crate::combat_varasuchus::wet(world, mob, view.position)
+    } else {
+        species.swim.is_some()
+            && matches!(
+                world.fluid_id(flight::cell(view.position)).as_deref(),
+                Some("minecraft:water" | "minecraft:flowing_water")
+            )
+    };
     if swarm::damage(name).is_some() {
         if crate::nucleus::clean_up(world, mob) {
             swarm::forget(mob.id());
@@ -1090,7 +1101,9 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         crate::combat_ignivorus::clip(mob)
             .or_else(|| crate::baby::eating_clip(mob.id()))
             .or_else(|| crate::stun::ignivorus_stunned(mob).then_some("stunned"))
+            .or_else(|| crate::cindervane_wild::drinking(mob.id()).then_some("drinking"))
             .or(clip)
+            .or_else(|| crate::combat_ignivorus::sit_clip(mob))
     } else {
         clip
     };
@@ -1172,6 +1185,21 @@ mod tests {
         assert_eq!(melee_base("ignivorus", true), Some(0.0));
         assert_eq!(melee_base("cindervane", false), None);
         assert_eq!(melee_base("mossback", false), None);
+    }
+
+    #[test]
+    fn varasuchus_step_height_matches_constructor() {
+        let attributes = SPECIES
+            .iter()
+            .find(|s| s.name == "varasuchus")
+            .unwrap()
+            .attributes();
+        let step = attributes
+            .iter()
+            .find(|(key, _)| *key == "minecraft:step_height")
+            .unwrap()
+            .1;
+        assert!((step - 1.25).abs() < 1e-9);
     }
 
     #[test]

@@ -352,6 +352,7 @@ fn moving_duration(sound: &str) -> Option<u32> {
         ("raevyx", "landed") => 72,
         ("ignivorus", "takeoff") => 69,
         ("ignivorus", "landed") => 42,
+        ("ignivorus", "phase2_landed") => 40,
         ("ignivorus", "bite") => 60,
         ("ignivorus", "body_slam") => 53,
         ("ignivorus", "level1_charge") => 54,
@@ -373,6 +374,9 @@ fn moving_duration(sound: &str) -> Option<u32> {
         ("raevyx", "lightning_beam_stop") => 50,
         ("raevyx", "ground_rend") => 100,
         ("raevyx", "horngore") => 19,
+        ("raevyx", "roar") => 112,
+        ("raevyx", "summon_storm") => 140,
+        ("raevyx", "summon_storm_air") => 115,
         ("volitans", "breath_start") => 20,
         ("volitans", "bite") => 30,
         ("volitans", "claws") => 26,
@@ -523,6 +527,7 @@ struct AudioState {
     on_ground: Option<bool>,
     swarm_ambient: i32,
     investigating: bool,
+    varasuchus_sleep_until: u64,
 }
 static AUDIO: Mutex<Option<HashMap<i32, AudioState>>> = Mutex::new(None);
 fn forget(id: i32) {
@@ -582,6 +587,11 @@ pub fn tick_clip(
     let atroxiia_busy = name == "atroxiia"
         && (crate::combat_atroxiia::pauses_vocal(mob)
             || matches!(clip, "sit_down" | "sit_up" | "hurt"));
+    let (vara_locked, vara_ability) = if name == "varasuchus" {
+        crate::combat_varasuchus::ambient_blocks(mob)
+    } else {
+        (false, false)
+    };
     let tick_vocal = !pause_vocal
         && !sleeping
         && !riding
@@ -589,6 +599,9 @@ pub fn tick_clip(
         && !volitans_busy
         && !ignivorus_busy
         && !atroxiia_busy
+        && !vara_locked
+        && !(name == "varasuchus"
+            && matches!(clip, "sit_down" | "sit_up" | "sit_down2" | "sit_up2"))
         && clip != "die"
         && !(matches!(name, "cindervane" | "volitans")
             && matches!(clip, "takeoff" | "landing" | "landed"))
@@ -600,10 +613,13 @@ pub fn tick_clip(
             return;
         }
         let voice = profile.and_then(|p| {
+            if name == "varasuchus" && sleeping {
+                state.varasuchus_sleep_until = now + 10;
+            }
             if state.remaining == 0 {
                 state.remaining = p.delay(true);
             }
-            if !tick_vocal {
+            if !tick_vocal || now < state.varasuchus_sleep_until {
                 return None;
             }
             state.remaining -= 1;
@@ -611,7 +627,7 @@ pub fn tick_clip(
                 return None;
             }
             state.remaining = p.delay(false);
-            if mute_vocal || clip == "hurt" {
+            if mute_vocal || vara_ability || clip == "hurt" {
                 return None;
             }
             let i = p.voice(random_float());
@@ -680,7 +696,11 @@ pub fn tick_clip(
         if let Some((volume, pitch)) = params
             && !juvenile
         {
-            let suffix = if landed { "landed" } else { "takeoff" };
+            let suffix = if landed {
+                landing_cue(name == "ignivorus" && crate::combat_ignivorus::phase_two(mob))
+            } else {
+                "takeoff"
+            };
             moving(
                 world,
                 mob,
@@ -690,6 +710,22 @@ pub fn tick_clip(
             );
         }
     }
+}
+
+fn landing_cue(phase_two: bool) -> &'static str {
+    if phase_two { "phase2_landed" } else { "landed" }
+}
+
+#[test]
+fn ignivorus_phase_two_landing_sound() {
+    assert_eq!(
+        moving_duration(&format!("saintsdragons:ignivorus_{}", landing_cue(true))),
+        Some(40)
+    );
+    assert_eq!(
+        moving_duration(&format!("saintsdragons:ignivorus_{}", landing_cue(false))),
+        Some(42)
+    );
 }
 
 fn volitans_pauses_vocal(clip: &str) -> bool {
@@ -766,6 +802,15 @@ mod tests {
             Some(161)
         );
         assert_eq!(moving_duration("saintsdragons:raevyx_grumble_2"), Some(72));
+        assert_eq!(moving_duration("saintsdragons:raevyx_roar"), Some(112));
+        assert_eq!(
+            moving_duration("saintsdragons:raevyx_summon_storm"),
+            Some(140)
+        );
+        assert_eq!(
+            moving_duration("saintsdragons:raevyx_summon_storm_air"),
+            Some(115)
+        );
         assert_eq!(
             moving_duration("saintsdragons:cindervane_magma_volley"),
             Some(66)
