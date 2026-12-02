@@ -89,9 +89,11 @@ wait 0.5
 bot input sneak
 wait 0.5
 bot use 3002 100 3006 north
-wait 0.5
+wait 0.25
 bot input none
 expect \[bot\] sound: entity.item_frame.remove_item
+cmd tp tester 3002.5 100 3003.5
 await-cmd 5 Test passed && execute if block 3002 100 3006 minecraft:lectern[has_book=false,facing=north]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3002.5,y=101,z=3006.25,distance=..2,nbt={Item:{id:"create:linked_controller",count:1,components:{"minecraft:custom_data":{Marker:22}}}}]
 reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
 stop
