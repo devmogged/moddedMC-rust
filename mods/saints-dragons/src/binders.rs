@@ -278,6 +278,7 @@ pub fn capture(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     }
     Some(taming::with_attachment_lock(|| {
         if !binder.allows_age(crate::eggs::is_juvenile(mob))
+            || (binder.dragon == "saintsdragons:nulljaw" && !crate::combat_nulljaw::can_bind(mob))
             || (binder.dragon == crate::CINDERVANE
                 && !cindervane_bindable(
                     mob.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0,
