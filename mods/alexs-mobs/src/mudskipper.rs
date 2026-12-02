@@ -54,6 +54,7 @@ struct State {
     initialized: bool,
     from_bucket: bool,
     bucket_health: Option<f32>,
+    bucket_age: Option<i32>,
 }
 impl Default for State {
     fn default() -> Self {
@@ -77,6 +78,7 @@ impl Default for State {
             initialized: false,
             from_bucket: false,
             bucket_health: None,
+            bucket_age: None,
         }
     }
 }
@@ -85,7 +87,8 @@ impl State {
         mobs::require()
             .ok()
             .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
+            .and_then(|b| serde_json::from_slice::<Self>(&b).ok())
+            .filter(|s| s.command < 3)
             .unwrap_or_default()
     }
     fn save(&self, mob: Entity<'_>) -> bool {
@@ -500,6 +503,7 @@ fn display(world: World<'_>, mob: Entity<'_>, s: &mut State, phase: u32) -> bool
         let Some(uuid) = m.uuid(mob) else {
             return false;
         };
+        s.direction = random(2) == 0;
         s.partner = es
             .with_entity(world, id, |e| {
                 let mut p = State::load(e);
@@ -510,11 +514,13 @@ fn display(world: World<'_>, mob: Entity<'_>, s: &mut State, phase: u32) -> bool
             .flatten();
     }
     let Some(id) = s.partner.and_then(|u| m.by_uuid(world, &u)) else {
+        s.clear_display();
         return false;
     };
     es.with_entity(world, id, |e| {
         let mut p = State::load(e);
         if !living(e) || p.cooldown != 0 || p.partner != m.uuid(mob) {
+            s.clear_display();
             return false;
         }
         if phase == goal_phase::START {
@@ -808,7 +814,9 @@ fn bucket_state(b: &[u8]) -> Option<State> {
     let Value::String(s) = d.get("MudskipperData")? else {
         return None;
     };
-    serde_json::from_str(s).ok()
+    serde_json::from_str::<State>(s)
+        .ok()
+        .filter(|s| s.command < 3)
 }
 pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     let (Some(mob), Some(player), Ok(m)) = (click.mob, click.player, mobs::require()) else {
@@ -828,6 +836,7 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
             initialized: true,
             from_bucket: true,
             bucket_health: m.health(mob).map(|(h, _)| h),
+            bucket_age: m.age(mob),
             ..Default::default()
         };
         saved.clear_display();
@@ -947,6 +956,9 @@ pub fn empty_bucket(click: &mut UseOnBlock<'_>) -> UseResult {
     let restored = es
         .with_entity(click.world, id, |e| {
             m.make_persistent(e);
+            if let Some(age) = s.bucket_age.take() {
+                m.set_age(e, age);
+            }
             if let Some(h) = s.bucket_health.take()
                 && let Ok(health) = mobs::require_health()
             {
@@ -1033,6 +1045,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require_presentation()?;
     mob_ai::require_goal_control()?;
     effects::require()?.require_mob_sounds()?;
+    effects::require()?.require_effect_flags()?;
     effects::require()?.require_game_events()?;
     Ok(())
 }
@@ -1164,6 +1177,7 @@ mod tests {
             cooldown: 237,
             from_bucket: true,
             bucket_health: Some(8.),
+            bucket_age: Some(-1200),
             ..Default::default()
         };
         let restored = bucket_state(&bucket_bytes(&s).unwrap()).unwrap();
@@ -1171,6 +1185,7 @@ mod tests {
         assert_eq!(restored.command, 2);
         assert_eq!(restored.cooldown, 237);
         assert_eq!(restored.bucket_health, Some(8.));
+        assert_eq!(restored.bucket_age, Some(-1200));
     }
     #[test]
     fn display_angle_reverses_at_limits() {
