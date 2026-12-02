@@ -3,6 +3,7 @@ mod alligator_snapping_turtle;
 mod bald_eagle;
 mod cachalot_echo;
 mod cachalot_whale;
+mod comb_jelly;
 pub mod config;
 mod cosmaw;
 mod crocodile;
@@ -634,6 +635,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == frilled_shark::KIND {
         return frilled_shark::spawn_rule(world, check);
     }
+    if check.kind == comb_jelly::KIND {
+        return comb_jelly::spawn_rule(world, check);
+    }
     if !config::spawn_allowed(check.kind) {
         return false;
     }
@@ -844,6 +848,7 @@ impl Mod for AlexsMobs {
         seagull::require()?;
         cosmaw::require()?;
         frilled_shark::require()?;
+        comb_jelly::require()?;
         void_worm::require()?;
         pack6f_blocks::require()?;
         Ok(())
@@ -939,6 +944,7 @@ impl Mod for AlexsMobs {
         seagull::register(reg)?;
         cosmaw::register(reg)?;
         frilled_shark::register(reg)?;
+        comb_jelly::register(reg)?;
         void_worm::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
