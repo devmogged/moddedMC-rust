@@ -591,7 +591,7 @@ fn ambient_gate(name: &str, juvenile: bool, sitting: bool, targeting: bool) -> (
 fn pauses_ambient_for_sleep(name: &str) -> bool {
     matches!(
         name,
-        "ignivorus" | "varasuchus" | "volitans" | "atroxiia" | "stegonaut" | "raevyx"
+        "cindervane" | "ignivorus" | "varasuchus" | "volitans" | "atroxiia" | "stegonaut" | "raevyx"
     )
 }
 
@@ -643,6 +643,21 @@ struct AudioState {
     varasuchus_sleep_until: u64,
     hurt_until: u64,
 }
+
+fn cindervane_pauses_vocal(clip: &str, locked: bool) -> bool {
+    locked || matches!(clip, "sit_down" | "sit_up" | "flex" | "takeoff" | "landing" | "landed")
+}
+
+#[test]
+fn cindervane_ambient_timer_pauses_during_sleep_and_transitions() {
+    assert!(pauses_ambient_for_sleep("cindervane"));
+    for clip in ["sit_down", "sit_up", "flex", "takeoff", "landing", "landed"] {
+        assert!(cindervane_pauses_vocal(clip, false));
+    }
+    assert!(cindervane_pauses_vocal("idle", true));
+    assert!(!cindervane_pauses_vocal("sit", false));
+    assert!(!cindervane_pauses_vocal("glide", false));
+}
 static AUDIO: Mutex<Option<HashMap<i32, AudioState>>> = Mutex::new(None);
 fn forget(id: i32) {
     if let Some(all) = AUDIO
@@ -692,6 +707,13 @@ pub fn tick_clip(
     let (pause_vocal, mute_vocal) = ambient_gate(name, juvenile, sitting, targeting);
     let cindervane_attack = name == "cindervane"
         && (crate::combat::active_attack(mob).is_some() || crate::combat::fire_active(mob));
+    let cindervane_busy = name == "cindervane"
+        && cindervane_pauses_vocal(
+            clip,
+            crate::combat::flexing(mob)
+                || crate::combat::sitting_transition(mob)
+                || crate::rider_flight::landing_locked(mob.id(), now),
+        );
     let volitans_busy = name == "volitans"
         && (crate::combat_volitans::sleep_blocked(mob)
             || crate::combat_volitans::rescue_blocked(mob)
@@ -714,6 +736,7 @@ pub fn tick_clip(
         && !sleeping
         && !riding
         && !cindervane_attack
+        && !cindervane_busy
         && !volitans_busy
         && !ignivorus_busy
         && !atroxiia_busy
@@ -733,7 +756,7 @@ pub fn tick_clip(
             return;
         }
         let voice = profile.and_then(|p| {
-            if matches!(name, "varasuchus" | "raevyx") && sleeping {
+            if matches!(name, "cindervane" | "varasuchus" | "raevyx") && sleeping {
                 state.varasuchus_sleep_until = now + 10;
             }
             if state.remaining == 0 {
