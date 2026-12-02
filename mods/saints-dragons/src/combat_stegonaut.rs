@@ -717,6 +717,7 @@ pub fn rider_action(
     use moddedmc_api::player_actions::{ACTION_HELD, ACTION_PRESSED, ACTION_RELEASED};
     if !taming::is_owner(mob, player)
         || eggs::is_juvenile(mob)
+        || mob.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
         || !MOBS
             .get()
             .is_some_and(|m| m.passengers(mob).first() == Some(&player.id()))
@@ -774,11 +775,20 @@ pub fn rider_action(
                 if s.flex_cd == 0
                     && !wet(world, mob)
                     && mob.view().is_some_and(|v| v.on_ground)
+                    && crate::roost::sleep_clip(mob.id()).is_none()
                     && taming::order_name(mob) != "stay" =>
             {
                 s.begin(FLEX);
                 s.flex_cd = 160;
-                rider_sound(world, mob, "flex", 1.4);
+                if let Some(ai) = MOB_AI.get() {
+                    ai.stop(mob);
+                }
+                mob.change(&EntityChange {
+                    mask: SET_MOTION,
+                    motion: [0.0; 3],
+                    ..EntityChange::default()
+                });
+                crate::audio::stegonaut_flex(world, mob);
             }
             _ => {}
         }

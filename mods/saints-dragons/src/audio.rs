@@ -30,7 +30,7 @@ fn vocal(kind: &str, death: bool) -> Option<(&'static str, f32, f32)> {
         "saintsdragons:stegonaut" => (
             "saintsdragons:stegonaut_hurt",
             "saintsdragons:stegonaut_die",
-            1.2,
+            1.0,
             1.2,
             1.0,
         ),
@@ -318,6 +318,7 @@ fn moving_duration(sound: &str) -> Option<u32> {
         ("stegonaut", "grumble1") => 54,
         ("stegonaut", "grumble2") => 83,
         ("stegonaut", "grumble3") => 60,
+        ("stegonaut", "flex") => 140,
         ("varasuchus", "grumble1") => 161,
         ("varasuchus", "grumble2") => 136,
         ("varasuchus", "grumble3") => 135,
@@ -414,6 +415,15 @@ pub(crate) fn atroxiia_flex(world: World<'_>, mob: Entity<'_>) {
     if cfg!(feature = "original-assets") {
         let (volume, pitch) = atroxiia_flex_voice(random_float());
         moving(world, mob, "saintsdragons:atroxiia_flex", volume, pitch);
+    } else {
+        play(world, mob, "minecraft:entity.ravager.roar", 1.4, 1.0);
+    }
+}
+
+pub(crate) fn stegonaut_flex(world: World<'_>, mob: Entity<'_>) {
+    if cfg!(feature = "original-assets") {
+        let (volume, pitch) = atroxiia_flex_voice(random_float());
+        moving(world, mob, "saintsdragons:stegonaut_flex", volume, pitch);
     } else {
         play(world, mob, "minecraft:entity.ravager.roar", 1.4, 1.0);
     }
@@ -720,6 +730,15 @@ fn volitans_pauses_vocal(clip: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn stegonaut_vocal_profile_matches_release() {
+        let (_, volume, _) = vocal("saintsdragons:stegonaut", false).unwrap();
+        assert!((volume - 1.0).abs() < 1e-6);
+        assert_eq!(moving_duration("saintsdragons:stegonaut_flex"), Some(140));
+        let (volume, pitch) = atroxiia_flex_voice(0.5);
+        assert!((volume - 1.4).abs() < 1e-6);
+        assert!((pitch - 0.975).abs() < 1e-6);
+    }
     #[test]
     fn atroxiia_vocal_windows_and_flex_pitch_match_profile() {
         let p = ambient_profile("atroxiia").unwrap();
