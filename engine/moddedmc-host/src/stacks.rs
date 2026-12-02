@@ -642,9 +642,15 @@ mod tests {
         assert!(first >= i32::from(Item::VANILLA_COUNT));
         assert!(second >= i32::from(Item::VANILLA_COUNT));
         assert_ne!(first, second);
-        for (name, expected) in [("registry_test:first", "minecraft:glass_bottle"), ("registry_test:second", "registry_test:first")] {
-            let item = Item::from_registry_key(name).ok_or_else(|| std::io::Error::other("missing ingredient"))?;
-            let remainder = pumpkin_data::item_stack::ItemStack::new(1, item).crafting_remainder().ok_or_else(|| std::io::Error::other("missing remainder"))?;
+        for (name, expected) in [
+            ("registry_test:first", "minecraft:glass_bottle"),
+            ("registry_test:second", "registry_test:first"),
+        ] {
+            let item = Item::from_registry_key(name)
+                .ok_or_else(|| std::io::Error::other("missing ingredient"))?;
+            let remainder = pumpkin_data::item_stack::ItemStack::new(1, item)
+                .crafting_remainder()
+                .ok_or_else(|| std::io::Error::other("missing remainder"))?;
             assert_eq!(remainder.item.identifier(), expected);
             assert_eq!(remainder.item_count, 1);
         }
