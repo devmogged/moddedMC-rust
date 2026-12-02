@@ -9,6 +9,7 @@ mod inception;
 mod jukebox;
 mod linked;
 mod loot;
+mod mob_catcher;
 pub mod player_upgrades;
 mod processing;
 mod pump;
@@ -68,6 +69,8 @@ const COMPACT_NON_REVERSIBLE: u64 = 130;
 const COMPACT_IN_GUI: u64 = 131;
 const VOID_MODE: u64 = 132;
 const VOID_IN_GUI: u64 = 133;
+const FEEDING_HUNGER: u64 = 134;
+const FEEDING_HURT: u64 = 135;
 const FILTER_TARGET: u64 = 140;
 const MEMORY_PAGE: u8 = 24;
 const NOSORT_PAGE: u8 = 27;
@@ -280,6 +283,8 @@ struct Bag {
     pending_compact: std::collections::BTreeMap<usize, bool>,
     #[serde(default)]
     cooking: processing::Cooking,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    captured_mobs: Vec<mob_catcher::Captured>,
 }
 impl Bag {
     fn new(tier: u8) -> Self {
@@ -293,12 +298,14 @@ impl Bag {
             pending_void: Default::default(),
             pending_compact: Default::default(),
             cooking: processing::Cooking::default(),
+            captured_mobs: Vec::new(),
         }
     }
     fn valid(&self) -> bool {
         TIERS
             .get(usize::from(self.tier))
             .is_some_and(|t| self.items.len() == t.2 && self.upgrades.len() == t.3)
+            && mob_catcher::valid(self)
     }
     fn grow(&mut self, tier: u8) -> bool {
         if !self.valid() || tier < self.tier {
@@ -307,6 +314,10 @@ impl Bag {
         let Some((_, _, slots, upgrades)) = TIERS.get(usize::from(tier)) else {
             return false;
         };
+        // A change of column count needs to preserve the occupied rectangle.
+        if !self.captured_mobs.is_empty() && self.items.len() <= 81 && *slots > 81 {
+            return false;
+        }
         self.items.resize(*slots, None);
         self.upgrades.resize(*upgrades, None);
         self.tier = tier;
@@ -359,6 +370,9 @@ impl Bag {
             return false;
         }
         if page == UPGRADES {
+            if !self.captured_mobs.is_empty() && !mob_catcher::installed(slots) {
+                return false;
+            }
             self.upgrades.clone_from_slice(slots);
             if !processing::has_void(self) {
                 self.void_filter = None;
@@ -371,6 +385,13 @@ impl Bag {
             }
         } else {
             let start = usize::from(page) * PAGE_SIZE;
+            if slots
+                .iter()
+                .enumerate()
+                .any(|(i, slot)| slot.is_some() && mob_catcher::blocked(self, start + i))
+            {
+                return false;
+            }
             self.items[start..start + slots.len()].clone_from_slice(slots);
         }
         true
@@ -409,9 +430,19 @@ enum HorizontalFacing {
 }
 
 impl Store {
+    fn encode(&self) -> Option<Vec<u8>> {
+        self.bags
+            .values()
+            .all(mob_catcher::valid)
+            .then(|| serde_json::to_vec(self).ok())
+            .flatten()
+    }
     fn decode(bytes: &[u8]) -> Option<Self> {
         let mut store: Self = serde_json::from_slice(bytes).ok()?;
-        if !store.placements_valid() || !store.valid_groups() {
+        if !store.placements_valid()
+            || !store.valid_groups()
+            || !store.bags.values().all(mob_catcher::valid)
+        {
             return None;
         }
         for bag in store.bags.values_mut() {
@@ -677,6 +708,7 @@ impl Store {
                 return false;
             }
             return valid_upgrades(previous, slots)
+                && (bag.captured_mobs.is_empty() || mob_catcher::installed(slots))
                 && (!bag.has_inception()
                     || slots.iter().flatten().any(|s| is_inception(s))
                     || !bag.has_children());
@@ -1238,7 +1270,7 @@ fn write(world: World<'_>, store: &Store) -> bool {
     let Some(&key) = KEY.get() else {
         return false;
     };
-    serde_json::to_vec(store).is_ok_and(|bytes| {
+    store.encode().is_some_and(|bytes| {
         host.saved
             .commit(&world, key, &bytes)
             .unwrap_or_else(|| host.saved.write(&world, key, &bytes))
@@ -1371,7 +1403,10 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
             }
             let bag = view.bag.as_ref()?;
             Some(
-                bag.settings.accepts(
+                !mob_catcher::blocked(
+                    bag,
+                    usize::from(ctx.storage_page()) * PAGE_SIZE + usize::from(slot),
+                ) && bag.settings.accepts(
                     usize::from(ctx.storage_page()) * PAGE_SIZE + usize::from(slot),
                     stack,
                     &host.stacks,
@@ -1548,7 +1583,7 @@ fn changed(mut event: ManagedChange<'_>) {
         bag.upgrades[index] = Some(raw);
         let snapshot = bag.clone();
         if let Some(&key) = KEY.get()
-            && let Ok(bytes) = serde_json::to_vec(&store)
+            && let Some(bytes) = store.encode()
             && event.change.commit(key, &bytes)
         {
             if let Ok(mut views) = ACTIVE.lock()
@@ -1598,7 +1633,7 @@ fn changed(mut event: ManagedChange<'_>) {
         };
         *raw = replacement;
         if let Some(&key) = KEY.get()
-            && let Ok(bytes) = serde_json::to_vec(&store)
+            && let Some(bytes) = store.encode()
             && event.change.commit(key, &bytes)
         {
             queue(
@@ -1635,7 +1670,7 @@ fn changed(mut event: ManagedChange<'_>) {
         };
         *raw = replacement;
         if let Some(&key) = KEY.get()
-            && let Ok(bytes) = serde_json::to_vec(&store)
+            && let Some(bytes) = store.encode()
             && event.change.commit(key, &bytes)
         {
             queue(
@@ -1672,7 +1707,7 @@ fn changed(mut event: ManagedChange<'_>) {
         };
         *raw = replacement;
         if let Some(&key) = KEY.get()
-            && let Ok(bytes) = serde_json::to_vec(&store)
+            && let Some(bytes) = store.encode()
             && event.change.commit(key, &bytes)
         {
             queue(
@@ -1709,7 +1744,7 @@ fn changed(mut event: ManagedChange<'_>) {
         };
         *raw = replacement;
         if let Some(&key) = KEY.get()
-            && let Ok(bytes) = serde_json::to_vec(&store)
+            && let Some(bytes) = store.encode()
             && event.change.commit(key, &bytes)
         {
             queue(
@@ -1756,7 +1791,7 @@ fn changed(mut event: ManagedChange<'_>) {
         };
         *raw = replacement;
         if let Some(&key) = KEY.get()
-            && let Ok(bytes) = serde_json::to_vec(&store)
+            && let Some(bytes) = store.encode()
         {
             event.change.commit(key, &bytes);
         }
@@ -1793,7 +1828,7 @@ fn changed(mut event: ManagedChange<'_>) {
         };
         *raw = replacement;
         if let Some(&key) = KEY.get()
-            && let Ok(bytes) = serde_json::to_vec(&store)
+            && let Some(bytes) = store.encode()
         {
             event.change.commit(key, &bytes);
         }
@@ -1826,7 +1861,7 @@ fn changed(mut event: ManagedChange<'_>) {
         };
         *raw = replacement;
         if let Some(&key) = KEY.get()
-            && let Ok(bytes) = serde_json::to_vec(&store)
+            && let Some(bytes) = store.encode()
         {
             event.change.commit(key, &bytes);
         }
@@ -1886,7 +1921,7 @@ fn changed(mut event: ManagedChange<'_>) {
         && ctx.link.is_none()
         && (processing::filtered_void(&mut trial)
             | processing::automatic_compaction(world, &mut trial));
-    if let Ok(bytes) = serde_json::to_vec(&store)
+    if let Some(bytes) = store.encode()
         && event.change.commit(key, &bytes)
     {
         if auto || (ctx.page == UPGRADES && ctx.infinity != snapshot.infinity()) {
@@ -2709,6 +2744,26 @@ fn open(
                 VOID_IN_GUI,
                 if settings.void_in_gui {
                     "minecraft:lime_dye"
+                } else {
+                    "minecraft:gray_dye"
+                },
+            );
+        }
+        if *kind == filters::Kind::Feeding && *advanced {
+            control(
+                48,
+                FEEDING_HUNGER,
+                match settings.feeding.level {
+                    player_upgrades::HungerLevel::Any => "minecraft:apple",
+                    player_upgrades::HungerLevel::Half => "minecraft:bread",
+                    player_upgrades::HungerLevel::Full => "minecraft:cooked_beef",
+                },
+            );
+            control(
+                52,
+                FEEDING_HURT,
+                if settings.feeding.immediate_when_hurt {
+                    "minecraft:golden_apple"
                 } else {
                     "minecraft:gray_dye"
                 },
@@ -3792,7 +3847,11 @@ fn edit_settings(event: &Action<'_>, ctx: Context, memory: bool, page: u8) {
             if bag.infinity() != 0 {
                 return;
             }
-            let Some(sorted) = bag.settings.sort_count(&bag.items, &host.stacks, |raw| {
+            let mut settings = bag.settings.clone();
+            settings
+                .no_sort
+                .extend((0..bag.items.len()).filter(|&i| mob_catcher::blocked(bag, i)));
+            let Some(sorted) = settings.sort_count(&bag.items, &host.stacks, |raw| {
                 host.stacks.info(raw).map(|i| i.max_count)
             }) else {
                 event.player.action_bar(
@@ -4027,6 +4086,17 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
                     .action_bar("This item has no eligible compacting recipe.");
                 return;
             }
+            if kind == Kind::Feeding
+                && !cursor.is_empty()
+                && !filters::ghost(&cursor).is_some_and(|one| {
+                    moddedmc_api::stacks::require_inspection().is_ok_and(|inspect| {
+                        inspect.food(&one).is_some_and(|food| food.nutrition >= 1)
+                    })
+                })
+            {
+                event.player.action_bar("Select an edible food item.");
+                return;
+            }
             if !filter.set_template(
                 (tag - GHOST) as usize,
                 (!cursor.is_empty()).then_some(cursor.as_slice()),
@@ -4036,7 +4106,7 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
         }
         FILTER_ENABLED => filter.enabled = !filter.enabled,
         FILTER_MODE if kind != Kind::Refill => {
-            if matches!(kind, Kind::Compacting | Kind::Void) {
+            if matches!(kind, Kind::Compacting | Kind::Void | Kind::Feeding) {
                 filter.allow = !filter.allow;
             } else if filter.storage {
                 filter.storage = false;
@@ -4090,6 +4160,29 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
             } else {
                 "Do not void items placed in the storage screen"
             });
+        }
+        FEEDING_HUNGER if kind == Kind::Feeding && advanced => {
+            use player_upgrades::HungerLevel;
+            filter.feeding.level = match filter.feeding.level {
+                HungerLevel::Any => HungerLevel::Half,
+                HungerLevel::Half => HungerLevel::Full,
+                HungerLevel::Full => HungerLevel::Any,
+            };
+            event.player.action_bar(match filter.feeding.level {
+                HungerLevel::Any => "Feed whenever hungry",
+                HungerLevel::Half => "Feed when half the food nutrition is missing",
+                HungerLevel::Full => "Feed when the full food nutrition is missing",
+            });
+        }
+        FEEDING_HURT if kind == Kind::Feeding && advanced => {
+            filter.feeding.immediate_when_hurt = !filter.feeding.immediate_when_hurt;
+            event
+                .player
+                .action_bar(if filter.feeding.immediate_when_hurt {
+                    "Feed immediately when hurt and hungry"
+                } else {
+                    "Ignore health when feeding"
+                });
         }
         FILTER_PRIMARY if advanced && kind != Kind::Refill => {
             filter.primary = match filter.primary {
@@ -4783,6 +4876,7 @@ impl Mod for Backpacks {
         interaction::require()?.require_extension(InteractionExtension::ImmediateItemUse)?;
         interaction::require()?.require_extension(InteractionExtension::BlockUse)?;
         interaction::require()?.require_extension(InteractionExtension::PreBlockUse)?;
+        mob_catcher::configure()?;
         moddedmc_api::containers::require()?;
         items::require_defaults()?;
         player_actions::require()?;
@@ -4969,7 +5063,20 @@ impl Mod for Backpacks {
             .on_use_item(reg, use_item)?;
         interaction::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
-            .on_pre_use_on_block(reg, restock::use_on_block)?;
+            .on_pre_use_on_block(reg, |event| match mob_catcher::release(event) {
+                UseResult::Pass => restock::use_on_block(event),
+                result => result,
+            })?;
+        player_actions::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .add(
+                reg,
+                "sophisticatedbackpacks:capture_mob",
+                "key.sophisticatedbackpacks.capture_mob",
+                "key.keyboard.c",
+                player_actions::ACTION_PRESSED,
+                mob_catcher::capture_key,
+            )?;
         player_actions::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .add(
