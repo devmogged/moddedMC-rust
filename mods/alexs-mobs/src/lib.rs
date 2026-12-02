@@ -60,6 +60,7 @@ mod straddlite;
 mod stradpole;
 mod tasmanian_devil;
 mod tiger;
+mod toucan;
 mod tusklin;
 mod void_worm;
 mod warped_mosco;
@@ -642,6 +643,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == seagull::KIND {
         return seagull::spawn_rule(world, check);
     }
+    if check.kind == toucan::KIND {
+        return toucan::spawn_rule(world, check);
+    }
     if check.kind == dropbear::KIND {
         return dropbear::spawn_rule(world, check);
     }
@@ -723,6 +727,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
         Some(dropbear::KIND) => dropbear::hurt_allowed(damage),
         Some(bald_eagle::KIND) => bald_eagle::hurt_allowed(damage),
         Some(seagull::KIND) => seagull::hurt(world, mob, damage, amount),
+        Some(toucan::KIND) => damage != "minecraft:fall",
         Some(void_worm::KIND) => void_worm::hurt_allowed(damage),
         Some(stradpole::KIND) => stradpole::hurt_allowed(damage),
         Some(straddler::KIND) => straddler::hurt_allowed(world, mob, damage),
@@ -834,6 +839,7 @@ impl Mod for AlexsMobs {
         enderiophage::require()?;
         bald_eagle::require()?;
         seagull::require()?;
+        toucan::require()?;
         frilled_shark::require()?;
         void_worm::require()?;
         pack6f_blocks::require()?;
@@ -928,6 +934,7 @@ impl Mod for AlexsMobs {
         enderiophage::register(reg)?;
         bald_eagle::register(reg)?;
         seagull::register(reg)?;
+        toucan::register(reg)?;
         frilled_shark::register(reg)?;
         void_worm::register(reg)?;
         eggs::register(reg)?;
