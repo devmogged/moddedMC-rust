@@ -1,4 +1,6 @@
 //! Transient input entries for Create's Linked Controller.
+#[path = "linked_controller_editor.rs"]
+pub(crate) mod editor;
 use fastnbt::Value;
 use moddedmc_api::interaction::{self, PlayerStackData, UseOnBlock, UseResult};
 use moddedmc_api::{
@@ -72,6 +74,7 @@ const ACTIONS: [(&str, &str); 6] = [
 
 pub(crate) fn require() -> Result<(), moddedmc_api::InterfaceUnavailable> {
     let _ = STACK_DATA.set(interaction::require_player_stack_data()?);
+    editor::require()?;
     let mobs = mobs::require()?;
     mobs.require_extension(MobsExtension::Taming)?;
     let _ = MOBS.set(mobs);
@@ -79,6 +82,7 @@ pub(crate) fn require() -> Result<(), moddedmc_api::InterfaceUnavailable> {
 }
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    editor::register(registry)?;
     crate::ITEMS
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?
@@ -299,7 +303,14 @@ pub(crate) fn use_item(
     let Some(player) = context.player else {
         return ItemUseResult::Handled;
     };
-    if !can_control(player) || player.flags() & moddedmc_api::entities::ENTITY_SNEAKING != 0 {
+    if !can_control(player) {
+        return ItemUseResult::Handled;
+    }
+    if player.flags() & moddedmc_api::entities::ENTITY_SNEAKING != 0 {
+        if context.main_hand && player.may_build() {
+            with_inputs(context.world, |inputs| inputs.disable(player.id()));
+            editor::request(context.world, player, context.stack.read());
+        }
         return ItemUseResult::Handled;
     }
     let enabled = with_inputs(context.world, |inputs| {

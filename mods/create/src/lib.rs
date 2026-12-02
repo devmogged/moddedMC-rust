@@ -2195,6 +2195,7 @@ impl Level for WorldLevel<'_> {
 
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     let Some(states) = states() else { return };
+    linked_controller::editor::tick(world);
     toolbox::tick(world);
     logistics_stock::tick(world, time, events);
     logistics_factory::tick(world, events);
