@@ -39,6 +39,9 @@ fn capture(kind: &str, role: Role, root: &Compound) -> Option<Card> {
         Role::External => External::decode(root)?.encode(&mut config)?,
         Role::Drive | Role::Storage => Policy::decode(root)?.encode(&mut config)?,
         Role::Detector => Detector::decode(root)?.encode(&mut config)?,
+        Role::StorageMonitor => {
+            crate::storage_monitor::Monitor::decode(root)?.encode(&mut config)?
+        }
         Role::Destructor => Destructor::decode(root)?.encode(&mut config)?,
         Role::Wireless => Transmitter::decode(root)?.encode(&mut config)?,
         Role::NetworkTransmitter => {
@@ -96,6 +99,7 @@ fn apply(
         Role::External => External::decode(config)?.encode(root)?,
         Role::Drive | Role::Storage => Policy::decode(config)?.encode(root)?,
         Role::Detector => Detector::decode(config)?.encode(root)?,
+        Role::StorageMonitor => crate::storage_monitor::Monitor::decode(config)?.encode(root)?,
         Role::Destructor => {
             let mut state = Destructor::decode(config)?;
             let desired = std::mem::take(&mut state.upgrades);

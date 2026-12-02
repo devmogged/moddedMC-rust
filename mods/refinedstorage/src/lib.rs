@@ -24,6 +24,7 @@ mod security_manager;
 mod settings;
 mod special;
 mod stack;
+mod storage_monitor;
 mod storage_policy;
 
 mod task;
@@ -1383,6 +1384,69 @@ fn show_view(
             }
             format!("Wireless Transmitter - {} blocks", transmitter.range())
         }
+        Role::StorageMonitor => {
+            let Some(config) = storage_monitor::load(world, site) else {
+                return false;
+            };
+            if let Some(filter) = &config.filter {
+                slots[0] = filter.with_count(1);
+            }
+            controls.push(Control {
+                slot: 0,
+                tag: REMOVE_FILTER,
+            });
+            let amount = graph(api, world, site).ok().and_then(|net| {
+                config
+                    .filter
+                    .as_ref()
+                    .and_then(|item| network_amount(api, world, &net, item, config.fuzzy))
+            });
+            for (slot, tag, icon, label) in [
+                (
+                    45,
+                    storage_monitor::WITHDRAW_STACK,
+                    "minecraft:chest",
+                    "Withdraw a stack",
+                ),
+                (
+                    46,
+                    storage_monitor::WITHDRAW_ONE,
+                    "minecraft:hopper",
+                    "Withdraw one",
+                ),
+                (
+                    49,
+                    storage_monitor::REDSTONE,
+                    config.redstone.icon(),
+                    config.redstone.name(),
+                ),
+                (
+                    51,
+                    storage_monitor::FUZZY,
+                    if config.fuzzy {
+                        "minecraft:lime_dye"
+                    } else {
+                        "minecraft:gray_dye"
+                    },
+                    if config.fuzzy {
+                        "Fuzzy display: On"
+                    } else {
+                        "Fuzzy display: Off"
+                    },
+                ),
+            ] {
+                slots[slot] =
+                    Stack::of(icon).and_then(|icon| decorated(&icon, Some(label), &[], false));
+                controls.push(Control {
+                    slot: slot as u8,
+                    tag,
+                });
+            }
+            format!(
+                "Storage Monitor - {}",
+                amount.map_or_else(|| "No count".to_owned(), |count| count.to_string())
+            )
+        }
         Role::Detector => {
             let Some(config) = detector::load(world, site) else {
                 return false;
@@ -2172,6 +2236,7 @@ fn show_view(
                         | Role::Exporter
                         | Role::External
                         | Role::Detector
+                        | Role::StorageMonitor
                 ) && (REMOVE_FILTER..REMOVE_FILTER + transfer::FILTER_SLOTS as u64)
                     .contains(&control.tag))
         })
@@ -2546,6 +2611,20 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             }
             if ctx.with_item {
                 return BlockUseResult::TryEmptyHand;
+            }
+            let _ = show(&player, ctx.world, ctx.position, 0, Opened::AtBlock);
+            BlockUseResult::Success
+        }
+        Role::StorageMonitor => {
+            if let Some(item) = held {
+                if ctx.sneaking {
+                    return BlockUseResult::TryEmptyHand;
+                }
+                let moved = storage_monitor::insert(api, ctx, &player, &item);
+                if moved > 0 {
+                    ctx.action_bar(&format!("Inserted {moved} items"));
+                }
+                return BlockUseResult::Success;
             }
             let _ = show(&player, ctx.world, ctx.position, 0, Opened::AtBlock);
             BlockUseResult::Success
@@ -3971,6 +4050,44 @@ fn action(ctx: Action<'_>) {
                         })
                     })
                 }
+                _ => false,
+            };
+            if changed {
+                let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
+            }
+        }
+        Role::StorageMonitor => {
+            let changed = match ctx.tag {
+                storage_monitor::WITHDRAW_STACK | storage_monitor::WITHDRAW_ONE => {
+                    let moved = storage_monitor::extract(
+                        api,
+                        ctx.world,
+                        session.site,
+                        &ctx.player,
+                        ctx.tag == storage_monitor::WITHDRAW_STACK,
+                    );
+                    if moved > 0 {
+                        ctx.player.action_bar(&format!("Extracted {moved} items"));
+                    }
+                    moved > 0
+                }
+                storage_monitor::REDSTONE => {
+                    storage_monitor::update(ctx.world, session.site, |config| {
+                        config.redstone = config.redstone.next();
+                        true
+                    })
+                }
+                storage_monitor::FUZZY => {
+                    storage_monitor::update(ctx.world, session.site, |config| {
+                        config.fuzzy = !config.fuzzy;
+                        true
+                    })
+                }
+                REMOVE_FILTER => cursor_ghost(&api, &ctx).is_some_and(|held| {
+                    storage_monitor::update(ctx.world, session.site, |config| {
+                        config.set_filter(held.as_ref())
+                    })
+                }),
                 _ => false,
             };
             if changed {

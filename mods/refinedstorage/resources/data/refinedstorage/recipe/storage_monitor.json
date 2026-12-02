@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "P": "refinedstorage:basic_processor",
+    "C": "refinedstorage:construction_core",
+    "D": "refinedstorage:destruction_core",
+    "E": "refinedstorage:quartz_enriched_iron",
+    "G": "#c:glass_blocks",
+    "M": "refinedstorage:machine_casing"
+  },
+  "pattern": ["PCG", "EMG", "PDG"],
+  "result": {"id": "refinedstorage:storage_monitor"}
+}
