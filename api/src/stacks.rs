@@ -22,6 +22,38 @@ pub struct PotionEffect {
 #[derive(Clone, Copy)]
 pub struct ItemInspection(&'static abi::ItemInspectionV1);
 
+#[derive(Clone, Copy)]
+pub struct Mending(&'static abi::ItemInspectionV1Mending);
+
+pub fn require_mending() -> Result<Mending, InterfaceUnavailable> {
+    // SAFETY: requiring the complete appended table leaves older hosts usable
+    // by consumers of the original inspection prefix.
+    unsafe { require_interface(abi::ITEM_INSPECTION, 1) }.map(Mending)
+}
+
+impl Mending {
+    /// Returns a native repair proposal without touching the live inventory.
+    /// The caller must commit the original stack and its repair cost together.
+    pub fn repair(self, stack: &[u8], max_damage: i32) -> Option<(u32, Vec<u8>)> {
+        if !(1..=1024).contains(&max_damage) || stack.is_empty() || stack.len() > MAX_STACK_BYTES {
+            return None;
+        }
+        let mut after = Vec::new();
+        // SAFETY: the input bytes and output sink remain live for the call.
+        let restored = unsafe {
+            (self.0.mending_repair)(
+                abi::Str::new(stack),
+                max_damage,
+                crate::content::sink(&mut after),
+            )
+        };
+        ((1..=max_damage).contains(&restored)
+            && !after.is_empty()
+            && after.len() <= MAX_STACK_BYTES)
+            .then_some((restored as u32, after))
+    }
+}
+
 pub fn require_inspection() -> Result<ItemInspection, InterfaceUnavailable> {
     // SAFETY: this is the complete published inspection table.
     unsafe { require_interface(abi::ITEM_INSPECTION, 1) }.map(ItemInspection)

@@ -92,6 +92,23 @@ impl Battery {
         }
         changed
     }
+
+    fn process_ticks(
+        &mut self,
+        cap: u32,
+        rate: u32,
+        ticks: u8,
+        transfer: impl Fn(&[u8], u32, bool) -> Option<(u32, Vec<u8>)>,
+    ) -> bool {
+        let mut changed = false;
+        for _ in 0..ticks {
+            if !self.process(cap, rate, &transfer) {
+                break;
+            }
+            changed = true;
+        }
+        changed
+    }
 }
 
 pub(super) fn accepts(raw: &[u8]) -> bool {
@@ -138,7 +155,10 @@ pub(super) fn process_bag(bag: &mut Bag) -> bool {
         let Some(mut state) = Battery::decode(raw) else {
             continue;
         };
-        if state.process(cap, max_rate, transfer)
+        // Closed bags are visited once per five ticks. Replay the individual
+        // pure proposals so item-specific per-call limits still apply and the
+        // input/output order remains the same as the open battery screen.
+        if state.process_ticks(cap, max_rate, 5, transfer)
             && let Some(next) = state.encode(raw)
         {
             *raw = next;
@@ -309,6 +329,26 @@ mod tests {
         assert!(!battery.process(100, 20, |_, limit, _| Some((limit + 1, item(0)))));
         assert!(!battery.process(100, 20, |_, _, _| Some((1, marker("test:other").unwrap()))));
         assert_eq!(battery, before);
+    }
+
+    #[test]
+    fn closed_processing_preserves_each_ticks_provider_limit() {
+        let mut battery = Battery {
+            stored: 0,
+            slots: [Some(item(100)), Some(item(0))],
+        };
+        let limited = |raw: &[u8], limit: u32, receive: bool| proposal(raw, limit.min(3), receive);
+        let mut open = battery.clone();
+        for _ in 0..5 {
+            assert!(open.process(100, 20, limited));
+        }
+        assert!(battery.process_ticks(100, 20, 5, limited));
+        assert_eq!(battery.stored, open.stored);
+        for (actual, expected) in battery.slots.iter().zip(&open.slots) {
+            assert!(same_stack(actual, expected));
+        }
+        assert_eq!(amount(battery.slots[0].as_deref().unwrap()), 85);
+        assert_eq!(amount(battery.slots[1].as_deref().unwrap()), 15);
     }
 
     #[test]

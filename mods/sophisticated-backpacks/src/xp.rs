@@ -164,14 +164,17 @@ impl Pump {
     }
 }
 
-fn points(level: u32) -> i32 {
+fn exact_points(level: u32) -> i64 {
     let l = i64::from(level.min(100_000));
-    let xp = match l {
+    match l {
         0..=15 => l * l + 6 * l,
         16..=30 => (5 * l * l - 81 * l + 720) / 2,
         _ => (9 * l * l - 325 * l + 4440) / 2,
-    };
-    xp.min(i64::from(i32::MAX)) as i32
+    }
+}
+
+fn points(level: u32) -> i32 {
+    exact_points(level).min(i64::from(i32::MAX)) as i32
 }
 
 fn level_for(balance: i32) -> u32 {
@@ -179,7 +182,7 @@ fn level_for(balance: i32) -> u32 {
     let (mut low, mut high) = (0u32, 100_000u32);
     while low < high {
         let mid = (low + high).div_ceil(2);
-        if points(mid) <= balance {
+        if exact_points(mid) <= i64::from(balance) {
             low = mid;
         } else {
             high = mid - 1;
@@ -486,46 +489,6 @@ fn mend_amount(bag: &mut Bag, damage: u32, max_points: u32) -> u32 {
     repaired
 }
 
-fn component(stacks: moddedmc_api::stacks::ItemStacks, raw: &[u8], id: &str) -> Option<Value> {
-    let bytes = stacks.component(raw, id)?;
-    let mut values: HashMap<String, Value> = fastnbt::from_bytes(&bytes).ok()?;
-    values.remove("value")
-}
-
-fn mending_damage(stacks: moddedmc_api::stacks::ItemStacks, raw: &[u8]) -> Option<u32> {
-    // shortcut: needs host enchantment REPAIR_WITH_XP effect/repair-ratio
-    // query for custom enchantments and data-driven changes to vanilla Mending.
-    let Value::Compound(enchantments) = component(stacks, raw, "minecraft:enchantments")? else {
-        return None;
-    };
-    if !matches!(enchantments.get("minecraft:mending"), Some(Value::Int(n)) if *n > 0) {
-        return None;
-    }
-    let Value::Int(damage) = component(stacks, raw, "minecraft:damage")? else {
-        return None;
-    };
-    let Value::Int(max_damage) = component(stacks, raw, "minecraft:max_damage")? else {
-        return None;
-    };
-    (damage > 0 && damage <= max_damage).then_some(damage as u32)
-}
-
-fn repaired_stack(raw: &[u8], damage: u32) -> Stack {
-    let mut fields = stack_fields(raw)?;
-    let Value::Compound(components) = fields
-        .entry("components".into())
-        .or_insert_with(|| Value::Compound(HashMap::new()))
-    else {
-        return None;
-    };
-    components.remove("!minecraft:damage");
-    components.insert(
-        "minecraft:damage".into(),
-        Value::Int(i32::try_from(damage).ok()?),
-    );
-    fastnbt::to_bytes(&fields).ok()
-}
-
 fn mend(
     world: World<'_>,
     entity: Entity<'_>,
@@ -540,6 +503,7 @@ fn mend(
     }
     let host = HOST.get()?;
     let key = *super::KEY.get()?;
+    let repair = moddedmc_api::stacks::require_mending().ok()?;
     let _lock = STORE_LOCK.try_lock().ok()?;
     if ACTIVE.lock().ok()?.contains_key(&id) {
         return None;
@@ -560,7 +524,8 @@ fn mend(
         .into_iter()
         .filter_map(|slot| {
             let raw = snapshot.slots.get(slot)?;
-            Some((slot, mending_damage(host.stacks, raw)?))
+            let (damage, _) = repair.repair(raw, (config.max_xp_points_per_mending * 2) as i32)?;
+            Some((slot, damage))
         })
         .collect();
     if candidates.is_empty() {
@@ -608,7 +573,14 @@ fn mend(
         return None;
     }
     let mut replacement = snapshot.slots.clone();
-    replacement[slot] = repaired_stack(&replacement[slot], damage - repaired)?;
+    let (actual, after) = repair.repair(&replacement[slot], repaired as i32)?;
+    if actual != repaired
+        || single_item_id(&replacement[slot])
+            .is_none_or(|id| single_item_id(&after).as_deref() != Some(id.as_str()))
+    {
+        return None;
+    }
+    replacement[slot] = after;
     transfers::commit(
         world,
         entity,
@@ -771,32 +743,21 @@ mod tests {
     }
 
     #[test]
-    fn repair_changes_only_damage_and_preserves_components() {
-        let raw = fastnbt::to_bytes(&HashMap::from([
-            ("id", Value::String("minecraft:diamond_pickaxe".into())),
-            ("count", Value::Int(1)),
-            (
-                "components",
-                Value::Compound(HashMap::from([
-                    ("minecraft:damage".into(), Value::Int(3)),
-                    (
-                        "minecraft:enchantments".into(),
-                        Value::Compound(HashMap::from([
-                            ("minecraft:mending".into(), Value::Int(1)),
-                            ("minecraft:efficiency".into(), Value::Int(5)),
-                        ])),
-                    ),
-                ])),
-            ),
-        ]))
-        .unwrap();
-        let after = repaired_stack(&raw, 0).unwrap();
-        let mut expected = stack_fields(&raw).unwrap();
-        let Value::Compound(components) = expected.get_mut("components").unwrap() else {
-            panic!("missing components");
-        };
-        components.insert("minecraft:damage".into(), Value::Int(0));
-        assert_eq!(stack_fields(&after), Some(expected));
+    fn maximum_xp_balance_does_not_saturate_level_search() {
+        let max_level = level_for(i32::MAX);
+        assert!(exact_points(max_level) <= i64::from(i32::MAX));
+        assert!(exact_points(max_level + 1) > i64::from(i32::MAX));
+        assert!(Pump::default().requested(i32::MAX, Some(STORE_LEVEL)) < 0);
+    }
+
+    #[test]
+    fn automatic_transfer_rate_is_independent_of_saturated_capacity() {
+        let mut bag = Bag::new(2);
+        bag.upgrades[0] = marker(tank::ID);
+        bag.upgrades[1] = marker("sophisticatedbackpacks:stack_upgrade_omega_tier");
+        assert_eq!(tank::capacity(&bag, &bag.upgrades), i32::MAX as u32);
+        assert!(tank::max_in_out(&bag) > i32::MAX as u32 / 200);
+        assert_eq!(plan(&mut bag, -1_000_000, true), -1_000_000);
     }
 
     #[test]
