@@ -23,6 +23,7 @@ mod flutter;
 mod food;
 mod frilled_shark;
 mod froststalker;
+mod giant_squid;
 mod grizzly;
 mod gust;
 mod guster;
@@ -412,6 +413,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if toucan::owns(key) {
         return toucan::goal(phase, key, world, mob);
     }
+    if giant_squid::owns(key) {
+        return giant_squid::goal(phase, key, world, mob);
+    }
     if frilled_shark::owns(key) {
         return frilled_shark::goal(phase, key, world, mob);
     }
@@ -680,6 +684,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if !config::spawn_allowed(check.kind) {
         return false;
     }
+    if check.kind == giant_squid::KIND {
+        return giant_squid::spawn_rule(world, check);
+    }
     if check.kind == anteater::KIND {
         return anteater::spawn_rule(world, check);
     }
@@ -785,6 +792,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
     match kind {
         Some(anteater::KIND) => anteater::hurt_allowed(world),
         Some(cachalot_whale::KIND) => cachalot_whale::hurt_allowed(damage),
+        Some(giant_squid::KIND) => damage != "minecraft:in_wall",
         Some(enderiophage::KIND) => enderiophage::hurt_allowed(world, mob, damage, amount),
         Some(dropbear::KIND) => dropbear::hurt_allowed(damage),
         Some(bald_eagle::KIND) => bald_eagle::hurt_allowed(damage),
@@ -916,6 +924,7 @@ impl Mod for AlexsMobs {
         flutter::require()?;
         maned_wolf::require()?;
         frilled_shark::require()?;
+        giant_squid::require()?;
         comb_jelly::require()?;
         void_worm::require()?;
         pack6f_blocks::require()?;
@@ -1020,6 +1029,7 @@ impl Mod for AlexsMobs {
         flutter::register(reg)?;
         maned_wolf::register(reg)?;
         frilled_shark::register(reg)?;
+        giant_squid::register(reg)?;
         comb_jelly::register(reg)?;
         void_worm::register(reg)?;
         eggs::register(reg)?;
@@ -1301,6 +1311,10 @@ mod tests {
             frilled_shark::MELEE,
             frilled_shark::BOTTOM,
             frilled_shark::SWIM,
+            giant_squid::WATER,
+            giant_squid::AVOID,
+            giant_squid::MELEE,
+            giant_squid::DEEP,
             void_worm::ATTACK,
             void_worm::IDLE,
             void_worm::TARGET,
