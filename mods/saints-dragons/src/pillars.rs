@@ -22,8 +22,16 @@ enum Kind {
 impl Kind {
     fn rig(self, subsiding: bool) -> (&'static str, &'static str, f32) {
         match (self, subsiding) {
-            (Self::Magma(_), false) => (vfx::MAGMA, "animation.ignivorus_magma_pillar.emerge", 1.0),
-            (Self::Magma(_), true) => (vfx::MAGMA, "animation.ignivorus_magma_pillar.subside", 1.0),
+            (Self::Magma(stage), false) => (
+                vfx::MAGMA,
+                "animation.ignivorus_magma_pillar.emerge",
+                1.0 + stage as f32 * 0.2,
+            ),
+            (Self::Magma(stage), true) => (
+                vfx::MAGMA,
+                "animation.ignivorus_magma_pillar.subside",
+                1.0 + stage as f32 * 0.2,
+            ),
             (Self::Amethyst, false) => (vfx::AMETHYST, "animation.amethyst_pillar_emerge", 2.0),
             (Self::Amethyst, true) => (vfx::AMETHYST, "animation.amethyst_pillar_subside", 2.0),
         }
@@ -248,7 +256,13 @@ fn push(kind: Kind, origin: [f64; 3], target: [f64; 3], strength: f64) -> [f64; 
     [x * strength, kind.lift(), z * strength]
 }
 
-fn eligible(world: World<'_>, owner: Option<i32>, player_owned: bool, target: Entity<'_>) -> bool {
+fn eligible(
+    world: World<'_>,
+    kind: Kind,
+    owner: Option<i32>,
+    player_owned: bool,
+    target: Entity<'_>,
+) -> bool {
     let (Some(mobs), Some(view)) = (MOBS.get(), target.view()) else {
         return false;
     };
@@ -256,7 +270,7 @@ fn eligible(world: World<'_>, owner: Option<i32>, player_owned: bool, target: En
         || target.flags() & ENTITY_ALIVE == 0
         || target.is_attackable() != Some(true)
         || mobs.game_mode(target) == Some(3)
-        || (!player_owned && mobs.game_mode(target) == Some(1))
+        || (matches!(kind, Kind::Amethyst) && !player_owned && mobs.game_mode(target) == Some(1))
         || owner == Some(target.id())
     {
         return false;
@@ -306,7 +320,9 @@ impl Pillar {
                 let Some(uuid) = mobs.uuid(target) else {
                     return;
                 };
-                if self.hits.contains(&uuid) || !eligible(world, owner, self.player_owned, target) {
+                if self.hits.contains(&uuid)
+                    || !eligible(world, self.kind, owner, self.player_owned, target)
+                {
                     return;
                 }
                 self.hits.insert(uuid);
@@ -399,15 +415,20 @@ impl Pillar {
             let (model, clip, _) = self.kind.rig(true);
             vfx::pillar_clip(world, id, model, clip);
         }
-        // Supplement the model with the release's sparse amethyst particles
-        // and an approximation of the magma impact emitter.
+        // The magma impact sprites are emitted on the first active tick.
+        if age == 1
+            && let Kind::Magma(stage) = self.kind
+        {
+            vfx::magma_pillar_impact(world, self.position, 1.0 + stage as f32 * 0.2);
+        }
+        // Supplement the model with the release's sparse amethyst particles.
         if let Some(effects) = EFFECTS.get() {
             let [x, y, z] = self.position;
             if age == 1 && matches!(self.kind, Kind::Magma(_)) {
                 effects.particles(
                     world,
                     "minecraft:lava",
-                    [x, y + 0.02, z],
+                    [x, y + 0.75, z],
                     [0.35, 0.22, 0.35],
                     0.0,
                     64,
@@ -453,6 +474,8 @@ mod tests {
             "animation.ignivorus_magma_pillar.subside"
         );
         assert_eq!(Kind::Amethyst.rig(false).2, 2.0);
+        assert_eq!(Kind::Magma(2).rig(false).2, 1.4);
+        assert_eq!(Kind::Magma(2).rig(true).2, 1.4);
         assert_eq!(
             Kind::Amethyst.rig(true).1,
             "animation.amethyst_pillar_subside"

@@ -116,6 +116,8 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         crate::wild::VARASUCHUS_FEED_COOLDOWN
     } else if species == "stegonaut" {
         44
+    } else if species == "volitans" {
+        24
     } else {
         TAMED_COOLDOWN
     };
@@ -151,7 +153,7 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
             .contains("item", &format!("saintsdragons:foods/{species}"), item);
     if !food
         || (tamed
-            && matches!(species, "nulljaw" | "stegonaut")
+            && matches!(species, "nulljaw" | "stegonaut" | "volitans")
             && mobs.game_mode(player) == Some(3))
         || (tamed && species == "stegonaut" && click.sneaking)
         || (kind == crate::wild::VARASUCHUS
@@ -199,10 +201,12 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         click.stack.shrink(1);
     }
     crate::audio::eat(click.world, mob, item);
-    if hearty && !(species == "stegonaut" && tamed) {
+    if hearty && !(matches!(species, "stegonaut" | "volitans") && tamed) {
         mob.add_effect("minecraft:regeneration", 200, 1, false, true);
     }
-    crate::hunger::feed(mob, hearty);
+    if !(species == "volitans" && tamed) {
+        crate::hunger::feed(mob, hearty);
+    }
     if let Some((chance, _)) = wild {
         // `handleBabyFoodTaming`.
         let roll = random(1_000_000) as f64 / 10_000.0;

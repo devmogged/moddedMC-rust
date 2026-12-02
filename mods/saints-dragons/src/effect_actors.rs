@@ -25,6 +25,7 @@ pub(crate) enum Effect {
     Pillar(pillars::Pillar),
     Fireball(Fireball),
     Charged(charged::Charged),
+    IgnivorusFlame(IgnivorusFlame),
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
@@ -109,6 +110,12 @@ fn event(event: Event<'_>) -> bool {
                 return false;
             }
         }
+        Effect::IgnivorusFlame(flame) => {
+            if event.phase == Phase::Tick && !flame.tick(&event) {
+                event.actor.entity.discard();
+                return false;
+            }
+        }
     }
     if event.phase == Phase::Tick
         && let Ok(data) = serde_json::to_vec(&effect)
@@ -116,6 +123,66 @@ fn event(event: Event<'_>) -> bool {
         event.actor.set_data(&data);
     }
     false
+}
+
+/// Legacy flames remain loadable but no longer spawn from the breath ability
+/// in 0.9.88. They never damage entities; only the swept breath stream does.
+#[derive(Serialize, Deserialize)]
+pub(crate) struct IgnivorusFlame {
+    origin: Option<[f64; 3]>,
+    motion: [f64; 3],
+    age: u32,
+    lifetime: u32,
+    hit_block: bool,
+}
+
+impl IgnivorusFlame {
+    fn impact_radius(origin: [f64; 3], impact: [f64; 3]) -> f64 {
+        let distance = crate::flight::length_squared(crate::flight::offset(impact, origin)).sqrt();
+        (1.2 + distance * 0.16).clamp(1.2, 3.2)
+    }
+
+    fn tick(&mut self, event: &Event<'_>) -> bool {
+        self.age += 1;
+        if self.age >= self.lifetime {
+            return false;
+        }
+        let (Some(mobs), Some(view)) = (MOBS.get(), event.actor.entity.view()) else {
+            return false;
+        };
+        let origin = *self.origin.get_or_insert(view.position);
+        if !self.hit_block {
+            match mobs.step_effect_projectile(event.actor.entity, self.motion, 0.0, true, |_| false)
+            {
+                Some(ProjectileStep::Block(at)) => {
+                    crate::abilities::terrain::legacy_flame_impact(
+                        event.world,
+                        at,
+                        Self::impact_radius(origin, at),
+                    );
+                    self.hit_block = true;
+                    self.motion = [0.0; 3];
+                }
+                Some(ProjectileStep::Miss(_)) => {}
+                _ => return false,
+            }
+        }
+        self.motion = self.motion.map(|v| v * 0.995);
+        true
+    }
+}
+
+#[test]
+fn legacy_flame_radius_grows_with_travel_and_caps_at_three_point_two() {
+    assert_eq!(IgnivorusFlame::impact_radius([0.0; 3], [0.0; 3]), 1.2);
+    assert_eq!(
+        IgnivorusFlame::impact_radius([0.0; 3], [3.0, 4.0, 0.0]),
+        2.0
+    );
+    assert_eq!(
+        IgnivorusFlame::impact_radius([0.0; 3], [20.0, 0.0, 0.0]),
+        3.2
+    );
 }
 
 #[derive(Serialize, Deserialize)]
