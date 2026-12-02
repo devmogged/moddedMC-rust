@@ -24,6 +24,21 @@ const FOLLOW: f64 = 32.0;
 const FREEZE_THRESHOLD: i32 = 140;
 const COMBO_WINDOW: i64 = 100;
 const RIDER_DATA: &str = "saintsdragons:atroxiia_rider";
+const BITE_RANGE: f64 = 5.0;
+const BITE_CLOSE_RANGE: f64 = 2.5;
+const BITE_STARTUP: i64 = 9;
+const BITE_ACTIVE: i64 = 2;
+const BITE_DURATION: i64 = BITE_STARTUP + BITE_ACTIVE + 8;
+const BITE_COOLDOWN: i64 = 12;
+
+fn bite_hit_due(elapsed: i64, applied: &mut bool) -> bool {
+    if !*applied && (BITE_STARTUP..BITE_STARTUP + BITE_ACTIVE).contains(&elapsed) {
+        *applied = true;
+        true
+    } else {
+        false
+    }
+}
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[repr(usize)]
@@ -44,7 +59,8 @@ impl Attack {
             Self::Sweep => 18,
             Self::Quake => 50,
             Self::Gungnir | Self::Precise => 30,
-            Self::Slam | Self::Bite => 12,
+            Self::Slam => 12,
+            Self::Bite => BITE_COOLDOWN,
             Self::Swipe => 8,
         }
     }
@@ -57,7 +73,7 @@ impl Attack {
             Self::Precise => (109, 110, 360, 180),
             Self::Slam => (25, 28, 37, 0),
             Self::Swipe => (20, 22, 28, 0),
-            Self::Bite => (19, 24, 24, 0),
+            Self::Bite => (BITE_DURATION, 24, BITE_DURATION + BITE_COOLDOWN, 0),
         }
     }
     fn clip(self, right: bool, elapsed: i64) -> &'static str {
@@ -104,6 +120,7 @@ struct State {
     combo_target: Option<[i8; 16]>,
     combo_until: i64,
     nudge: StrikeNudge,
+    bite_hit: bool,
 }
 
 fn now() -> i64 {
@@ -167,6 +184,7 @@ impl State {
         }
         self.yaw = yaw;
         self.nudge = StrikeNudge::default();
+        self.bite_hit = false;
     }
     fn clear_combo(&mut self) {
         self.combo_target = None;
@@ -505,7 +523,7 @@ fn attack_audio(attack: Attack, elapsed: i64) -> Option<(f32, u32)> {
         Attack::Precise => Some((1.0, 120)),
         Attack::Quake => Some((1.5, if elapsed >= 22 { 70 } else { 90 })),
         Attack::Slam | Attack::Swipe => Some((1.0, 30)),
-        _ => None,
+        Attack::Bite => Some((1.0, 20)),
     }
 }
 
@@ -597,6 +615,7 @@ struct RiderState {
     descend: bool,
     accelerate: bool,
     nudge: StrikeNudge,
+    bite_hit: bool,
 }
 
 impl RiderState {
@@ -628,6 +647,7 @@ impl RiderState {
         self.chain_at = 0;
         self.contact.clear();
         self.nudge = StrikeNudge::default();
+        self.bite_hit = false;
         if matches!(ability, RiderAbility::Combat(Attack::Slam | Attack::Swipe)) {
             self.right = !self.right;
         }
@@ -1095,7 +1115,7 @@ fn rider_tick(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
         a.duration()
     };
     if !mounted
-        || wet(world, mob) != (a == RiderAbility::Combat(Attack::Bite))
+        || (a != RiderAbility::Combat(Attack::Bite) && wet(world, mob))
         || elapsed >= duration
         || (a == RiderAbility::Slither
             && (crate::stun::goal(goal_phase::CAN_START, world, mob)
@@ -1114,17 +1134,17 @@ fn rider_tick(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
             if attack == Attack::Quake {
                 nudge(mob, v.yaw, 0.0);
                 if elapsed == 18 {
-                    execute(world, mob, attack, 18, None, v.yaw, &mut s.nudge);
+                    execute(world, mob, attack, 18, v.yaw, &mut s.nudge);
                 }
                 if s.quake_chain(elapsed) {
                     s.chain_at = elapsed;
-                    execute(world, mob, attack, 22, None, v.yaw, &mut s.nudge);
+                    execute(world, mob, attack, 22, v.yaw, &mut s.nudge);
                 }
                 if s.chain_at != 0 && elapsed == s.chain_at + 7 {
-                    execute(world, mob, attack, 29, None, v.yaw, &mut s.nudge);
+                    execute(world, mob, attack, 29, v.yaw, &mut s.nudge);
                 }
                 if s.chain_at != 0 && elapsed == s.chain_at + 14 {
-                    execute(world, mob, attack, 36, None, v.yaw, &mut s.nudge);
+                    execute(world, mob, attack, 36, v.yaw, &mut s.nudge);
                 }
                 if s.chain_at != 0 {
                     "helheim_quake2"
@@ -1132,25 +1152,12 @@ fn rider_tick(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
                     "helheim_quake1"
                 }
             } else {
-                if attack == Attack::Bite && elapsed == 9 {
-                    hit(
-                        world,
-                        mob,
-                        attack,
-                        Hit {
-                            range: 5.0,
-                            horizontal: 3.0,
-                            vertical: 2.75,
-                            angle: 95.0,
-                            damage: 10.0,
-                            push: 0.2,
-                            lift: 0.05,
-                            stun: 0,
-                        },
-                        false,
-                    );
+                if attack == Attack::Bite {
+                    if bite_hit_due(elapsed, &mut s.bite_hit) {
+                        hit(world, mob, attack, bite_spec(), false);
+                    }
                 } else {
-                    execute(world, mob, attack, elapsed, None, v.yaw, &mut s.nudge);
+                    execute(world, mob, attack, elapsed, v.yaw, &mut s.nudge);
                 }
                 attack.clip(s.right, elapsed)
             }
@@ -1204,6 +1211,9 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             eligible(mob) && (target.is_some() || s.active.is_some())
         }
         goal_phase::STOP => {
+            if s.active == Some(Attack::Bite) {
+                s.cooldown[Attack::Bite as usize] = now() + BITE_COOLDOWN;
+            }
             s.active = None;
             s.kite = 0;
             s.clear_combo();
@@ -1216,7 +1226,10 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let swimming = wet(world, mob);
             if let Some(a) = s.active {
                 let elapsed = t - s.started;
-                if elapsed >= a.pacing().0 || swimming != (a == Attack::Bite) {
+                if elapsed >= a.pacing().0 || (a != Attack::Bite && swimming) {
+                    if a == Attack::Bite {
+                        s.cooldown[Attack::Bite as usize] = t + BITE_COOLDOWN;
+                    }
                     s.active = None;
                     s.save(mob);
                 } else {
@@ -1241,15 +1254,13 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                             s.nudge.yaw = yaw;
                         }
                     }
-                    execute(
-                        world,
-                        mob,
-                        a,
-                        elapsed,
-                        target.map(|(id, _)| id),
-                        s.yaw,
-                        &mut s.nudge,
-                    );
+                    if a == Attack::Bite {
+                        if bite_hit_due(elapsed, &mut s.bite_hit) {
+                            direct_bite(world, mob, target.map(|(id, _)| id));
+                        }
+                    } else {
+                        execute(world, mob, a, elapsed, s.yaw, &mut s.nudge);
+                    }
                     s.save(mob);
                     return false;
                 }
@@ -1346,7 +1357,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             } else {
                 s.decision = t + 6;
                 if swimming {
-                    (g <= 5.0 && s.ready(Attack::Bite, t)).then_some(Attack::Bite)
+                    (g <= BITE_RANGE && s.ready(Attack::Bite, t)).then_some(Attack::Bite)
                 } else {
                     snapshot.enemies = engaged(world, mob, id, body);
                     choose(&s, t, &snapshot)
@@ -1517,6 +1528,48 @@ struct Hit {
     lift: f64,
     stun: i32,
 }
+fn bite_spec() -> Hit {
+    Hit {
+        range: BITE_RANGE,
+        horizontal: 3.0,
+        vertical: 2.75,
+        angle: 95.0,
+        damage: 10.0,
+        push: 0.2,
+        lift: 0.05,
+        stun: 0,
+    }
+}
+
+fn direct_bite(world: World<'_>, mob: Entity<'_>, target: Option<i32>) {
+    let (Some(id), Some(ai), Some(v), Some(b), Some(entities)) =
+        (target, MOB_AI.get(), mob.view(), mob.body(), ENTITIES.get())
+    else {
+        return;
+    };
+    entities.with_entity(world, id, |e| {
+        if !hostile(world, mob, e)
+            || e.is_attackable() != Some(true)
+            || MOBS.get().is_some_and(|m| m.allied(mob, e))
+        {
+            return;
+        }
+        let (Some(at), Some(body)) = (e.view(), e.body()) else {
+            return;
+        };
+        let spec = bite_spec();
+        if gap(v, at, width(b), width(body)) <= spec.range {
+            ai.attack(
+                world,
+                mob,
+                id,
+                crate::dragon_config::damage("atroxiia", "underwater_bite", spec.damage)
+                    * crate::hunger::melee_multiplier(mob),
+            );
+            push(e, look_direction(v), spec.push, spec.lift);
+        }
+    });
+}
 fn hit(world: World<'_>, mob: Entity<'_>, attack: Attack, mut spec: Hit, pull: bool) {
     let key = match attack {
         Attack::Sweep => "devastating_sweep",
@@ -1592,7 +1645,7 @@ fn hit(world: World<'_>, mob: Entity<'_>, attack: Attack, mut spec: Hit, pull: b
     let mut candidates = entities.entities_in(world, min, max, mob.id());
     if matches!(
         attack,
-        Attack::Gungnir | Attack::Precise | Attack::Slam | Attack::Swipe
+        Attack::Gungnir | Attack::Precise | Attack::Slam | Attack::Swipe | Attack::Bite
     ) {
         let mut distances = std::collections::HashMap::new();
         for &id in &candidates {
@@ -1620,6 +1673,7 @@ fn hit(world: World<'_>, mob: Entity<'_>, attack: Attack, mut spec: Hit, pull: b
                         | Attack::Precise
                         | Attack::Slam
                         | Attack::Swipe
+                        | Attack::Bite
                 ) && (target.is_attackable() != Some(true)
                     || MOBS.get().is_some_and(|m| m.allied(mob, target))))
             {
@@ -1641,7 +1695,7 @@ fn hit(world: World<'_>, mob: Entity<'_>, attack: Attack, mut spec: Hit, pull: b
                     spec.range,
                     spec.horizontal,
                     if attack == Attack::Bite {
-                        2.5
+                        BITE_CLOSE_RANGE
                     } else {
                         spec.range * 0.45
                     },
@@ -1821,7 +1875,6 @@ fn execute(
     mob: Entity<'_>,
     a: Attack,
     t: i64,
-    target: Option<i32>,
     yaw: f32,
     strike: &mut StrikeNudge,
 ) {
@@ -1844,7 +1897,7 @@ fn execute(
             push(mob, forward(strike.yaw), strike.speed, 0.0);
         }
     }
-    execute_impact(world, mob, a, t, target);
+    execute_impact(world, mob, a, t);
     if let Some(delta) = strike.step() {
         mob.move_by(delta);
         if let Some(v) = mob.view() {
@@ -1861,7 +1914,7 @@ fn execute(
     }
 }
 
-fn execute_impact(world: World<'_>, mob: Entity<'_>, a: Attack, t: i64, target: Option<i32>) {
+fn execute_impact(world: World<'_>, mob: Entity<'_>, a: Attack, t: i64) {
     if let Some((intensity, hold)) = match (a, t) {
         (Attack::Quake, 18) => Some((0.55, 6)),
         (Attack::Quake, 36) => Some((1.1, 10)),
@@ -1969,28 +2022,6 @@ fn execute_impact(world: World<'_>, mob: Entity<'_>, a: Attack, t: i64, target: 
                 100.0,
             ) as i32,
         },
-        (Attack::Bite, 9) => {
-            if let (Some(id), Some(ai), Some(v), Some(b)) =
-                (target, MOB_AI.get(), mob.view(), mob.body())
-                && locate(world, mob, id)
-                    .is_some_and(|(at, body, _)| gap(v, at, width(b), width(body)) <= 5.0)
-            {
-                ai.attack(
-                    world,
-                    mob,
-                    id,
-                    crate::dragon_config::damage("atroxiia", "underwater_bite", 10.0)
-                        * crate::hunger::melee_multiplier(mob),
-                );
-                if let Some(entities) = ENTITIES.get() {
-                    let (s, c) = f64::from(v.pitch).to_radians().sin_cos();
-                    let f = forward(v.yaw);
-                    entities
-                        .with_entity(world, id, |e| push(e, [f[0] * c, -s, f[2] * c], 0.2, 0.05));
-                }
-            }
-            return;
-        }
         (Attack::Quake, 22) => {
             sound(world, mob, a, 22);
             return;
@@ -2006,6 +2037,58 @@ fn execute_impact(world: World<'_>, mob: Entity<'_>, a: Attack, t: i64, target: 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn underwater_bite_hits_once_in_either_active_tick_and_recovers() {
+        let mut ai = State::default();
+        ai.begin(Attack::Bite, 100, 0.0);
+        assert!(!bite_hit_due(8, &mut ai.bite_hit));
+        assert!(bite_hit_due(9, &mut ai.bite_hit));
+        assert!(!bite_hit_due(9, &mut ai.bite_hit));
+        assert!(!bite_hit_due(10, &mut ai.bite_hit));
+        assert!(!ai.ready(Attack::Bite, 130));
+        assert!(ai.ready(Attack::Bite, 131));
+        ai.begin(Attack::Bite, 131, 0.0);
+        assert!(bite_hit_due(10, &mut ai.bite_hit));
+
+        let mut rider = RiderState::default();
+        let bite = RiderAbility::Combat(Attack::Bite);
+        assert_eq!(bite.duration(), 19);
+        assert!(rider.begin(bite, 100));
+        assert!(bite_hit_due(10, &mut rider.bite_hit));
+        assert!(!bite_hit_due(10, &mut rider.bite_hit));
+        rider.end(119);
+        assert!(!rider.begin(bite, 130));
+        assert!(rider.begin(bite, 131));
+        assert!(!bite_hit_due(11, &mut rider.bite_hit));
+        assert!(!rider.bite_hit);
+        assert_eq!(attack_audio(Attack::Bite, 0), Some((1.0, 20)));
+        assert_eq!(Attack::Bite.clip(false, 0), "underwater_bite");
+    }
+
+    #[test]
+    fn underwater_bite_forward_geometry_matches_source() {
+        let spec = bite_spec();
+        let point = |z| EntityBody {
+            min: [0.0, 0.0, z],
+            max: [0.0, 0.0, z],
+            ..Default::default()
+        };
+        let hit = |z| {
+            forward_hit(
+                [0.0; 3],
+                [0.0, 0.0, 1.0],
+                point(z),
+                spec.range,
+                spec.horizontal,
+                BITE_CLOSE_RANGE,
+                spec.angle,
+            )
+        };
+        assert!(hit(-2.5));
+        assert!(!hit(-2.51));
+        assert!(hit(8.0));
+        assert!(!hit(8.01));
+    }
     #[test]
     fn strike_nudge_tracks_release_speed_and_duration() {
         for (attack, age, ticks, distance) in [
