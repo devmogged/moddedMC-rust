@@ -363,6 +363,8 @@ fn moving_duration(sound: &str) -> Option<u32> {
         ("raevyx", "lightning_beam_stop") => 50,
         ("volitans", "breath_start") => 20,
         ("volitans", "bite") => 30,
+        ("volitans", "claws") => 26,
+        ("volitans", "horn_gore") => 30,
         ("volitans", "breath_end") => 50,
         ("volitans", "enter_burrow") => 60,
         ("volitans", "burrow_exit") => 100,
@@ -663,6 +665,11 @@ mod tests {
         assert_eq!(
             moving_duration("saintsdragons:volitans_poison_ball_ready"),
             Some(25)
+        );
+        assert_eq!(moving_duration("saintsdragons:volitans_claws"), Some(26));
+        assert_eq!(
+            moving_duration("saintsdragons:volitans_horn_gore"),
+            Some(30)
         );
         assert_eq!(
             moving_duration("saintsdragons:volitans_poison_ball_shoot"),

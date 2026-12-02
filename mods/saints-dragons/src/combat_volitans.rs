@@ -168,6 +168,7 @@ struct Action {
     burrow_particle_pos: Option<[f64; 3]>,
     burrow_chunk_pos: Option<[f64; 3]>,
     rider: bool,
+    left_claw: bool,
     released: bool,
     learning_firing: u32,
     learning_blocked: u32,
@@ -646,12 +647,12 @@ fn sound(world: World<'_>, mob: Entity<'_>, event: &str, volume: f32) {
                     crate::audio::moving(world, mob, &id, volume, pitch);
                     return;
                 }
-                "breath_start" | "enter_burrow" | "burrow_exit" => {
+                "breath_start" | "enter_burrow" | "burrow_exit" | "claws" => {
                     let pitch = 0.96 + crate::ai::random(1 << 24) as f32 / (1 << 24) as f32 * 0.08;
                     crate::audio::moving(world, mob, &id, volume, pitch);
                     return;
                 }
-                "bite" | "poison_ball_ready" | "poison_ball_shoot" => {
+                "bite" | "horn_gore" | "poison_ball_ready" | "poison_ball_shoot" => {
                     crate::audio::moving(world, mob, &id, volume, 1.0);
                     return;
                 }
@@ -1060,6 +1061,7 @@ fn start(
         burrow_particle_pos: None,
         burrow_chunk_pos: None,
         rider: false,
+        left_claw: kind == Attack::Claw && crate::ai::random(2) == 0,
         released: false,
         learning_firing: 0,
         learning_blocked: 0,
@@ -1432,68 +1434,70 @@ fn run_action(
         ai.stop(mob);
     }
     if a.kind.melee()
-        && age == if a.kind == Attack::Claw { 3 } else { 5 }
+        && melee_active(a.kind, age)
         && let Some(e) = ENTITIES.get()
     {
-        let target_id = if a.kind == Attack::Bite {
+        if age == melee_first(a.kind) {
             let (width, height) = mob
                 .body()
                 .map_or((2.0, 2.0), |b| (b.max[0] - b.min[0], b.max[1] - b.min[1]));
-            let (min, max) = melee_sweep(v, width, height, 4.5);
-            crate::debug::ability_box(world, mob, min, max, 0x33D1FF);
-            MOB_AI.get().and_then(|ai| ai.target(mob))
-        } else {
-            Some(a.target)
-        };
+            let (range, color) = melee_geometry(a.kind);
+            let (min, max) = melee_sweep(v, width, height, range);
+            crate::debug::ability_box(world, mob, min, max, color);
+        }
+        let target_id = MOB_AI.get().and_then(|ai| ai.target(mob));
         if let Some(target_id) = target_id {
             e.with_entity(world, target_id, |t| {
                 if !enemy(world, mob, t)
-                    || (a.kind == Attack::Bite && t.is_attackable() != Some(true))
+                    || t.is_attackable() != Some(true)
+                    || !a.hit.insert(target_id)
                 {
                     return;
                 }
-                let damage = match a.kind {
-                    Attack::Bite => crate::dragon_config::damage("volitans", "bite", 12.0),
-                    Attack::Claw => 11.0,
-                    _ => 15.0,
-                };
-                hit(world, mob, t, damage * crate::hunger::melee_multiplier(mob));
-                if a.kind != Attack::Claw
-                    && let Some(tv) = t.view()
-                {
-                    if a.kind == Attack::Bite {
-                        motion(t, bite_push(mob.view().unwrap_or(v), tv.motion));
-                        return;
-                    }
-                    let dir = unit(offset(tv.position, v.position));
-                    let push = if a.kind == Attack::Gore { 1.4 } else { 0.3 };
-                    motion(
-                        t,
-                        add(
-                            tv.motion,
-                            [
-                                dir[0] * push,
-                                if a.kind == Attack::Gore { 0.35 } else { 0.1 },
-                                dir[2] * push,
-                            ],
-                        ),
-                    );
-                }
+                apply_melee(world, mob, t, a.kind, mob.view().unwrap_or(v));
             });
         }
     }
     match a.kind {
         Attack::Orb => {
+            let release = target.is_none_or(|(_, (_, _, center, _))| {
+                let in_range = if m == Medium::Air {
+                    (8.0..=36.0).contains(&distance(v.position, center))
+                } else {
+                    (5.0..=28.0).contains(&gap)
+                };
+                !in_range || !clear_line(world, aim(mob, v), center)
+            });
+            if release && !a.released && age + 8 <= a.duration {
+                a.duration = a.duration.min(orb_release_end(age));
+            }
+            if !a.released && (release || age + 8 >= a.duration) {
+                a.released = true;
+                block_orb_takeoff(&mut rt.rider, tick_count(), 24);
+            }
             if age + 8 == a.duration {
                 sound(world, mob, "poison_ball_shoot", 2.0);
             }
-            if age == a.duration
-                && let Some((_, (tv, _, center, _))) = target
-            {
+            if age == a.duration {
                 let origin = breath_origin(mob, v, v.head_yaw, v.pitch);
-                let lead = add(center, tv.motion.map(|x| x * 0.6));
-                let velocity = unit(offset(lead, origin)).map(|x| x * 3.5);
+                let aim = MOB_AI.get().and_then(|ai| ai.target(mob)).and_then(|id| {
+                    ENTITIES
+                        .get()?
+                        .with_entity(world, id, |t| {
+                            let tv = t.view()?;
+                            if t.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0 {
+                                return None;
+                            }
+                            Some((
+                                add(tv.position, [0.0, t.eye_height().unwrap_or(0.0), 0.0]),
+                                tv.motion,
+                            ))
+                        })
+                        .flatten()
+                });
+                let velocity = orb_velocity(origin, look_dir(v.yaw, v.pitch), aim);
                 crate::effect_actors::charged::volitans(world, mob, origin, velocity);
+                block_orb_takeoff(&mut rt.rider, tick_count(), 16);
             }
         }
         Attack::Breath => {
@@ -1749,6 +1753,69 @@ fn hit(world: World<'_>, mob: Entity<'_>, t: Entity<'_>, damage: f32) {
         ai.attack(world, mob, t.id(), damage);
     }
 }
+fn melee_first(kind: Attack) -> u64 {
+    if kind == Attack::Claw { 3 } else { 5 }
+}
+
+fn melee_active(kind: Attack, age: u64) -> bool {
+    age == melee_first(kind) || (kind == Attack::Gore && age == 6)
+}
+
+fn melee_geometry(kind: Attack) -> (f64, u32) {
+    match kind {
+        Attack::Claw => (3.5, 0x66FFAA),
+        Attack::Gore => (4.5, 0xFFCC33),
+        _ => (4.5, 0x33D1FF),
+    }
+}
+
+/// Java LivingEntity.knockback normalizes the horizontal look and halves
+/// horizontal velocity, then the ability enforces its minimum lift.
+fn gore_motion(mut motion: [f64; 3], yaw: f32, grounded: bool, resistance: f64) -> [f64; 3] {
+    let strength = 1.4 * (1.0 - resistance);
+    if strength > 0.0 {
+        let f = look_dir(yaw, 0.0);
+        motion[0] = motion[0] * 0.5 + f[0] * strength;
+        motion[2] = motion[2] * 0.5 + f[2] * strength;
+        if grounded {
+            motion[1] = (motion[1] * 0.5 + strength).min(0.4);
+        }
+    }
+    motion[1] = motion[1].max(0.35);
+    motion
+}
+
+fn apply_melee(world: World<'_>, mob: Entity<'_>, t: Entity<'_>, kind: Attack, v: EntityView) {
+    let base = match kind {
+        Attack::Bite => 12.0,
+        Attack::Claw => 11.0,
+        _ => 15.0,
+    };
+    hit(
+        world,
+        mob,
+        t,
+        crate::dragon_config::damage("volitans", kind.name(), base)
+            * crate::hunger::melee_multiplier(mob),
+    );
+    if let Some(tv) = t.view() {
+        match kind {
+            Attack::Bite => motion(t, bite_push(v, tv.motion)),
+            Attack::Gore => motion(
+                t,
+                gore_motion(
+                    tv.motion,
+                    v.yaw,
+                    tv.on_ground,
+                    t.attribute_value("minecraft:knockback_resistance")
+                        .unwrap_or(0.0),
+                ),
+            ),
+            _ => {}
+        }
+    }
+}
+
 fn rider_cooldown(kind: Attack) -> i64 {
     match kind {
         Attack::Bite => 10,
@@ -1825,9 +1892,7 @@ pub fn rider_input(world: World<'_>, mob: Entity<'_>, player: Entity<'_>, action
         }
         "saintsdragons:ability_primary" if released => {
             if active == Some(Attack::Orb) {
-                if let Some(a) = rt.rider.action.as_mut() {
-                    a.released = true;
-                }
+                release_orb(&mut rt.rider, tick_count());
             } else if let Some(press) = rt.rider.primary.take() {
                 let held = primary_held(press, Instant::now());
                 start_rider(
@@ -1837,9 +1902,8 @@ pub fn rider_input(world: World<'_>, mob: Entity<'_>, player: Entity<'_>, action
                     if held { Attack::Orb } else { Attack::Roar },
                     view,
                 );
-                if held && let Some(a) = rt.rider.action.as_mut().filter(|a| a.kind == Attack::Orb)
-                {
-                    a.released = true;
+                if held {
+                    release_orb(&mut rt.rider, tick_count());
                 }
             }
             rt.rider.primary = None;
@@ -1990,6 +2054,7 @@ fn start_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, kind: Attack
         burrow_particle_pos: None,
         burrow_chunk_pos: None,
         rider: true,
+        left_claw: kind == Attack::Claw && crate::ai::random(2) == 0,
         released: false,
         learning_firing: 0,
         learning_blocked: 0,
@@ -2014,7 +2079,11 @@ fn finish_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime) {
             sound(world, mob, "breath_end", 2.0);
         }
         let block = match a.kind {
-            Attack::Orb => 16,
+            Attack::Orb => {
+                rt.rider.ascend = false;
+                rt.rider.descend = false;
+                16
+            }
             Attack::Roar if a.medium == Medium::Ground => 10,
             Attack::Burrow if a.exit.is_none() => 8 + BURROW_TAKEOFF_BUFFER,
             Attack::Ultimate => 8,
@@ -2023,6 +2092,39 @@ fn finish_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime) {
         rt.rider.takeoff_block = rt.rider.takeoff_block.max(tick_count() + block);
         save(mob, &s);
     }
+}
+
+fn release_orb(rider: &mut RiderRuntime, tick: u64) {
+    if let Some(a) = rider
+        .action
+        .as_mut()
+        .filter(|a| a.kind == Attack::Orb && !a.released)
+    {
+        a.released = true;
+        block_orb_takeoff(rider, tick, 24);
+    }
+}
+
+fn block_orb_takeoff(rider: &mut RiderRuntime, tick: u64, duration: u64) {
+    rider.takeoff_block = rider.takeoff_block.max(tick + duration);
+    rider.ascend = false;
+    rider.descend = false;
+}
+
+fn orb_release_end(age: u64) -> u64 {
+    age.max(13) + 8
+}
+
+fn orb_velocity(
+    origin: [f64; 3],
+    fallback: [f64; 3],
+    target: Option<([f64; 3], [f64; 3])>,
+) -> [f64; 3] {
+    let direction = target
+        .map(|(eye, motion)| offset(add(eye, motion.map(|x| x * 0.6)), origin))
+        .filter(|d| length_squared(*d) > 1.0e-6)
+        .map_or(fallback, unit);
+    direction.map(|x| x * 3.5)
 }
 
 fn look_dir(yaw: f32, pitch: f32) -> [f64; 3] {
@@ -2124,63 +2226,26 @@ fn melee_sweep(v: EntityView, width: f64, height: f64, range: f64) -> ([f64; 3],
 }
 
 fn rider_melee(world: World<'_>, mob: Entity<'_>, a: &mut Action, v: EntityView, age: u64) {
-    let first = if a.kind == Attack::Claw { 3 } else { 5 };
-    if age != first && !(a.kind == Attack::Gore && age == first + 1) {
+    if !melee_active(a.kind, age) {
         return;
     }
     let (width, height) = mob
         .body()
         .map_or((2.0, 2.0), |b| (b.max[0] - b.min[0], b.max[1] - b.min[1]));
-    let range = if a.kind == Attack::Claw { 3.5 } else { 4.5 };
+    let (range, color) = melee_geometry(a.kind);
     let (min, max) = melee_sweep(v, width, height, range);
-    crate::debug::ability_box(
-        world,
-        mob,
-        min,
-        max,
-        match a.kind {
-            Attack::Claw => 0x66FFAA,
-            Attack::Gore => 0xFFCC33,
-            _ => 0x33D1FF,
-        },
-    );
+    if age == melee_first(a.kind) {
+        crate::debug::ability_box(world, mob, min, max, color);
+    }
     let Some(entities) = ENTITIES.get() else {
         return;
     };
     for id in entities.entities_in(world, min, max, mob.id()) {
         entities.with_entity(world, id, |t| {
-            if !enemy(world, mob, t)
-                || (a.kind == Attack::Bite && t.is_attackable() != Some(true))
-                || !a.hit.insert(id)
-            {
+            if !enemy(world, mob, t) || t.is_attackable() != Some(true) || !a.hit.insert(id) {
                 return;
             }
-            let damage = match a.kind {
-                Attack::Bite => crate::dragon_config::damage("volitans", "bite", 12.0),
-                Attack::Claw => 11.0,
-                _ => 15.0,
-            };
-            hit(world, mob, t, damage * crate::hunger::melee_multiplier(mob));
-            if let Some(tv) = t.view().filter(|_| a.kind != Attack::Claw) {
-                if a.kind == Attack::Bite {
-                    motion(t, bite_push(v, tv.motion));
-                    return;
-                }
-                let f = look_dir(v.yaw, v.pitch);
-                let push = if a.kind == Attack::Gore { 1.4 } else { 0.3 };
-                motion(
-                    t,
-                    [
-                        tv.motion[0] + f[0] * push,
-                        if a.kind == Attack::Gore {
-                            tv.motion[1].max(0.35)
-                        } else {
-                            tv.motion[1] + 0.1
-                        },
-                        tv.motion[2] + f[2] * push,
-                    ],
-                );
-            }
+            apply_melee(world, mob, t, a.kind, v);
         });
     }
 }
@@ -2199,7 +2264,7 @@ fn run_rider_action(
         Attack::Bite | Attack::Claw | Attack::Gore => rider_melee(world, mob, a, v, age),
         Attack::Orb => {
             if a.released && age >= 13 && a.duration == u64::MAX {
-                a.duration = age + 8;
+                a.duration = orb_release_end(age);
                 sound(world, mob, "poison_ball_shoot", 2.0);
             }
             if age >= a.duration {
@@ -2358,7 +2423,7 @@ pub fn ride(
         let takeoff_allowed =
             tick_count() >= rt.rider.takeoff_block && active.is_none_or(|a| a.kind == Attack::Orb);
         let up = takeoff_allowed && (rt.rider.ascend || keys & PLAYER_INPUT_JUMP != 0);
-        let down = !burrowing && rt.rider.descend;
+        let down = !burrowing && tick_count() >= rt.rider.takeoff_block && rt.rider.descend;
         let sprint = !burrowing && (rt.rider.accelerate || keys & PLAYER_INPUT_SPRINT != 0);
         let yaw = f64::from(look.yaw).to_radians();
         let (sin, cos) = yaw.sin_cos();
@@ -2679,7 +2744,13 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
             .or(rt.action.as_ref())
             .map(|a| match a.kind {
                 Attack::Bite => "bite",
-                Attack::Claw => "swipe_left",
+                Attack::Claw => {
+                    if a.left_claw {
+                        "swipe_left"
+                    } else {
+                        "swipe_right"
+                    }
+                }
                 Attack::Gore => "horn_gore",
                 Attack::Breath => {
                     if tick_count() - a.start < 17 {
@@ -2746,6 +2817,61 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn claw_and_gore_active_ticks_and_knockback() {
+        assert!(!melee_active(Attack::Claw, 2));
+        assert!(melee_active(Attack::Claw, 3));
+        assert!(!melee_active(Attack::Claw, 4));
+        assert!(melee_active(Attack::Gore, 5));
+        assert!(melee_active(Attack::Gore, 6));
+        assert!(!melee_active(Attack::Gore, 7));
+        let actual = gore_motion([0.4, -0.2, 0.2], 0.0, true, 0.5);
+        assert!(
+            actual
+                .iter()
+                .zip([0.2, 0.4, 0.8])
+                .all(|(a, b)| (a - b).abs() < 1e-9)
+        );
+        assert_eq!(
+            gore_motion([0.4, 0.8, 0.2], 0.0, false, 1.0),
+            [0.4, 0.8, 0.2]
+        );
+    }
+
+    #[test]
+    fn poison_orb_leads_eyes_and_falls_back_to_look() {
+        assert_eq!(
+            orb_velocity([0.0; 3], [0.0, 0.0, 1.0], None),
+            [0.0, 0.0, 3.5]
+        );
+        let v = orb_velocity(
+            [0.0; 3],
+            [0.0, 0.0, 1.0],
+            Some(([0.0, 3.0, 0.0], [5.0, 0.0, 0.0])),
+        );
+        assert!((v[0] - v[1]).abs() < 1e-9);
+        assert!((length_squared(v).sqrt() - 3.5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn poison_orb_early_release_waits_for_ready_and_blocks_takeoff() {
+        assert_eq!(orb_release_end(0), 21);
+        assert_eq!(orb_release_end(12), 21);
+        assert_eq!(orb_release_end(13), 21);
+        assert_eq!(orb_release_end(30), 38);
+        let mut rider = RiderRuntime {
+            ascend: true,
+            descend: true,
+            ..Default::default()
+        };
+        block_orb_takeoff(&mut rider, 100, 24);
+        assert!(!rider.ascend && !rider.descend);
+        assert_eq!(rider.takeoff_block, 124);
+        block_orb_takeoff(&mut rider, 108, 16);
+        assert_eq!(rider.takeoff_block, 124);
+        block_orb_takeoff(&mut rider, 121, 16);
+        assert_eq!(rider.takeoff_block, 137);
+    }
     #[test]
     fn bite_knockback_uses_dragon_look_not_target_position() {
         let push = bite_push_direction(90.0, 60.0, [1.0, -0.2, 0.0]);
