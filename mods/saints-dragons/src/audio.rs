@@ -155,7 +155,12 @@ pub fn hurt(world: World<'_>, dragon: Entity<'_>, kind: &str) {
                 .and_then(ambient_profile)
                 .is_some()
         {
-            moving(world, dragon, sound, volume, pitch);
+            if kind == "saintsdragons:nulljaw" {
+                // HurtAbility uses a direct sound lease, not the vocal profile.
+                moving_for(world, dragon, sound, volume, pitch, 44);
+            } else {
+                moving(world, dragon, sound, volume, pitch);
+            }
         } else {
             play(world, dragon, sound, volume, pitch);
         }
@@ -222,7 +227,8 @@ pub fn eat(world: World<'_>, dragon: Entity<'_>, food: &str) {
 pub(crate) fn nulljaw_eat(world: World<'_>, dragon: Entity<'_>) {
     crate::visuals::interaction_eat(world, dragon, "nulljaw");
     if cfg!(feature = "original-assets") {
-        moving(world, dragon, "saintsdragons:nulljaw_eat", 1.0, 1.0);
+        // Nulljaw.playEatMovingSound uses 22 ticks, not the vocal profile's 51.
+        moving_for(world, dragon, "saintsdragons:nulljaw_eat", 1.0, 1.0, 22);
     } else {
         play(world, dragon, "entity.generic.eat", 0.9, 0.8);
     }
@@ -434,11 +440,13 @@ fn moving_duration(sound: &str) -> Option<u32> {
         ("raevyx" | "ignivorus", "hurt") => 40,
         ("varasuchus", "hurt") => 34,
         ("stegonaut" | "volitans", "hurt") => 30,
-        ("nulljaw", "hurt") => 44,
+        ("nulljaw", "hurt") => 13,
+        ("nulljaw", "die") => 44,
         ("atroxiia", "hurt") => 20,
         ("cindervane", "eat") => 33,
         ("raevyx", "eat") => 56,
-        ("stegonaut" | "nulljaw", "eat") => 22,
+        ("stegonaut", "eat") => 22,
+        ("nulljaw", "eat") => 51,
         ("varasuchus", "eat") => 59,
         ("ignivorus", "eat") => 75,
         ("volitans", "eat") => 34,
@@ -492,21 +500,34 @@ fn moving_duration(sound: &str) -> Option<u32> {
 
 /// DragonSoundSpec.moving: companion tracks the emitter for its released lifetime.
 pub(crate) fn moving(world: World<'_>, mob: Entity<'_>, sound: &str, volume: f32, pitch: f32) {
+    if let Some(duration) = moving_duration(sound) {
+        moving_for(world, mob, sound, volume, pitch, duration);
+    } else if let Some(effects) = EFFECTS.get()
+        && !effects.play_entity_sound(world, mob.id(), sound, SOUND_NEUTRAL, volume, pitch)
+    {
+        play(world, mob, sound, volume, pitch);
+    }
+}
+
+fn moving_for(
+    world: World<'_>,
+    mob: Entity<'_>,
+    sound: &str,
+    volume: f32,
+    pitch: f32,
+    duration: u32,
+) {
     if let Some(effects) = EFFECTS.get() {
-        if let Some(duration) = moving_duration(sound) {
-            effects.start_entity_audio(
-                world,
-                mob.id(),
-                sound,
-                SOUND_NEUTRAL,
-                volume,
-                pitch,
-                duration,
-                false,
-            );
-        } else if !effects.play_entity_sound(world, mob.id(), sound, SOUND_NEUTRAL, volume, pitch) {
-            play(world, mob, sound, volume, pitch);
-        }
+        effects.start_entity_audio(
+            world,
+            mob.id(),
+            sound,
+            SOUND_NEUTRAL,
+            volume,
+            pitch,
+            duration,
+            false,
+        );
     }
 }
 
@@ -952,6 +973,21 @@ fn volitans_pauses_vocal(clip: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn nulljaw_vocal_profile_durations_and_centered_pitch() {
+        for (cue, ticks) in [
+            ("grumble1", 81),
+            ("grumble2", 73),
+            ("grumble3", 35),
+            ("eat", 51),
+            ("hurt", 13),
+            ("die", 44),
+        ] {
+            assert_eq!(moving_duration(&format!("saintsdragons:nulljaw_{cue}")), Some(ticks));
+        }
+        assert!((ambient_pitch("nulljaw", 1.0, 0.08, 0.0) - 0.96).abs() < 1e-6);
+        assert!((ambient_pitch("nulljaw", 1.0, 0.08, 1.0) - 1.04).abs() < 1e-6);
+    }
     #[test]
     fn raevyx_investigation_is_adult_only() {
         assert!(investigation_vocal("raevyx", false, "investigating"));
