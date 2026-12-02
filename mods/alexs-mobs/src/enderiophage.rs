@@ -40,6 +40,7 @@ struct State {
     flight_target: bool,
     angry: Option<[u8; 16]>,
     last_hit: Option<i32>,
+    retaliation: bool,
 }
 impl Default for State {
     fn default() -> Self {
@@ -59,6 +60,7 @@ impl Default for State {
             flight_target: false,
             angry: None,
             last_hit: None,
+            retaliation: false,
         }
     }
 }
@@ -89,10 +91,14 @@ fn pos(p: [f64; 3]) -> Pos {
         z: p[2].floor() as i32,
     }
 }
-fn ground(world: World<'_>, mut p: Pos) -> Pos {
-    while p.y > -63 && !world.face_sturdy(p, 1) {
+fn raw_ground(world: World<'_>, mut p: Pos) -> Pos {
+    while p.y > -63 && world.block_solid(p) == Some(false) {
         p.y -= 1;
     }
+    p
+}
+fn ground(world: World<'_>, p: Pos) -> Pos {
+    let mut p = raw_ground(world, p);
     if p.y < -62 {
         p.y += 120 + random(5) as i32;
     }
@@ -199,6 +205,7 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
         return;
     };
     if s.flee > 0 || mob.vehicle().is_some() {
+        s.retaliation = false;
         ai.set_target(world, mob, None);
         return;
     }
@@ -210,21 +217,21 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
             .with_entity(world, id, |e| valid(world, mob, e, s, true))
             .unwrap_or(false)
         {
+            s.retaliation = true;
             ai.set_target(world, mob, Some(id));
             return;
         }
     }
     if let Some(id) = ai.target(mob) {
         if es
-            .with_entity(world, id, |e| {
-                valid(world, mob, e, s, false) || valid(world, mob, e, s, true)
-            })
+            .with_entity(world, id, |e| valid(world, mob, e, s, s.retaliation))
             .unwrap_or(false)
         {
             return;
         }
         ai.set_target(world, mob, None);
     }
+    s.retaliation = false;
     if random(15) != 0 {
         return;
     }
@@ -405,14 +412,20 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if s.destination.is_none_or(|to| dist2(v.position, to) <= 2.) {
         s.destination = None;
         if s.flying || s.flee > 0 || random(30) == 0 {
-            s.flight_target = s.flee > 0
+            let below = raw_ground(world, pos(v.position));
+            let over_water_or_void = below.y <= -63
+                || world
+                    .fluid_id(below)
+                    .is_some_and(|id| id != "minecraft:empty");
+            s.flight_target = over_water_or_void
+                || s.flee > 0
                 || if v.on_ground {
                     random(12) == 0
                 } else {
                     random(5) > 0 && s.time_flying < 100
                 };
             if s.flight_target {
-                s.destination = if s.time_flying < 50 || s.flee > 0 {
+                s.destination = if s.time_flying < 50 || s.flee > 0 || over_water_or_void {
                     away(world, mob, v.position, 0., s.time_flying, s.flee)
                 } else {
                     let p = ground(world, pos(v.position));
@@ -505,6 +518,9 @@ fn ride(world: World<'_>, mob: Entity<'_>, s: &mut State, id: i32) {
                     s.flying = true;
                     s.angry = m.uuid(e);
                     sound(world, mob, "minecraft:entity.ender_eye.death", 1.);
+                    if let Some(v) = mob.view() {
+                        fx.emit_game_event(world, "minecraft:eat", v.position, Some(mob.id()));
+                    }
                 } else if random(3) == 0 {
                     if !s.missing_eye {
                         let old = fx.effect_instance(e, FLU);
@@ -516,6 +532,14 @@ fn ride(world: World<'_>, mob: Entity<'_>, s: &mut State, id: i32) {
                         m.heal(mob, 5.);
                         s.missing_eye = true;
                         sound(world, mob, "minecraft:entity.item.break", 1.);
+                        if let Some(v) = mob.view() {
+                            fx.emit_game_event(
+                                world,
+                                "minecraft:entity_roar",
+                                v.position,
+                                Some(mob.id()),
+                            );
+                        }
                     }
                     ai.set_target(world, mob, None);
                 }
@@ -546,6 +570,10 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     s.dismount = s.dismount.saturating_sub(1);
     s.squish = s.squish.saturating_sub(1);
     s.flee = s.flee.saturating_sub(1);
+    if s.flee == 0 {
+        s.angry = None;
+    }
+    mob.reset_fall_distance();
     if let Some(id) = mob.vehicle() {
         ride(world, mob, &mut s, id);
         s.save(mob);
@@ -638,6 +666,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require_loot()?.require_select_default()?;
     let fx = effects::require()?;
     fx.require_mob_sounds()?;
+    fx.require_game_events()?;
     fx.require_custom_effects()?;
     Ok(())
 }
