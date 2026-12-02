@@ -440,11 +440,12 @@ fn start_dash(world: World<'_>, mob: Entity<'_>, phase_two: bool, in_water: bool
     {
         return;
     }
-    let duration = if phase_two { 33 } else { 47 };
-    let speed = 26.0 * (1.0 - 0.92) / (1.0 - 0.92_f64.powi(duration as i32));
+    let (duration, cooldown, speed) = dash_parameters(phase_two);
     let (sin, cos) = f64::from(view.yaw).to_radians().sin_cos();
     state(mob, |s| {
-        s.right_dash = !s.right_dash;
+        if phase_two {
+            s.right_dash = !s.right_dash;
+        }
         s.dash = Some(Dash {
             start: now,
             end: now + duration,
@@ -459,7 +460,7 @@ fn start_dash(world: World<'_>, mob: Entity<'_>, phase_two: bool, in_water: bool
                 "phase2_dash_left"
             },
         });
-        s.dash_ready = now + duration + if phase_two { 38 } else { 60 };
+        s.dash_ready = now + cooldown;
     });
     sound(
         world,
@@ -471,6 +472,11 @@ fn start_dash(world: World<'_>, mob: Entity<'_>, phase_two: bool, in_water: bool
         },
         1.0,
     );
+}
+fn dash_parameters(phase_two: bool) -> (u64, u64, f64) {
+    let (duration, cooldown) = if phase_two { (33, 38) } else { (47, 60) };
+    let speed = 26.0 * (1.0 - 0.92) / (1.0 - 0.92_f64.powi(duration as i32));
+    (duration, cooldown, speed)
 }
 fn dash_hit(world: World<'_>, mob: Entity<'_>, phase_two: bool) {
     let (Some(ai), Some(entities), Some(view), Some(body)) =
@@ -1620,6 +1626,15 @@ fn ridden_targets(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn dash_cooldown_overlaps_movement_and_distance_is_integrated() {
+        for (phase_two, expected_duration, expected_cooldown) in [(false, 47, 60), (true, 33, 38)] {
+            let (duration, cooldown, speed) = dash_parameters(phase_two);
+            assert_eq!((duration, cooldown), (expected_duration, expected_cooldown));
+            let distance: f64 = (0..duration).map(|tick| speed * 0.92_f64.powi(tick as i32)).sum();
+            assert!((distance - 26.0).abs() < 1e-9);
+        }
+    }
     #[test]
     fn tailguard_startup_hold_release_and_cooldown_tracks() {
         let guard = Guard::Startup(17);
