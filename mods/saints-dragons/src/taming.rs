@@ -143,8 +143,8 @@ impl Tamed {
             happiness,
             plucked,
             order,
-            saddle: *saddle == 1,
-            chest: chest && *saddle == 1,
+            saddle: *saddle == 1 || chest,
+            chest,
         })
     }
 
@@ -1040,6 +1040,9 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
         if kind == crate::CINDERVANE {
             crate::rider_actions::clear_cinder_movement(mob);
         }
+        if kind == "saintsdragons:stegonaut" {
+            crate::combat_stegonaut::clear_sit(mob);
+        }
         if state.order == Order::Sit {
             state.order = Order::Follow;
             mobs.set_state(mob, &state.encode());
@@ -1047,10 +1050,10 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
         crate::roost::wake(
             mob,
             true,
-            if kind == crate::wild::VARASUCHUS {
-                200
-            } else {
-                100
+            match kind {
+                crate::wild::VARASUCHUS => 200,
+                "saintsdragons:stegonaut" => 0,
+                _ => 100,
             },
         );
         ai.stop(mob);
@@ -1259,9 +1262,12 @@ pub fn ride_or_sit(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if passengers.is_empty() && mobs.kind(mob) == Some(crate::CINDERVANE) {
         crate::rider_actions::clear_cinder_movement(mob);
     }
-    let standing_up = mobs.kind(mob) == Some("saintsdragons:volitans")
-        && passengers.is_empty()
-        && crate::combat_volitans::sitting_transition(mob);
+    let standing_up = passengers.is_empty()
+        && match mobs.kind(mob) {
+            Some("saintsdragons:volitans") => crate::combat_volitans::sitting_transition(mob),
+            Some("saintsdragons:stegonaut") => crate::combat_stegonaut::sitting_transition(mob),
+            _ => false,
+        };
     let active = ((state.order == Order::Sit || standing_up)
         && !released_in_flight(mob)
         && !crate::breed::wants_mate(world, mob))
