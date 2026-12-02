@@ -585,6 +585,38 @@ pub fn cindervane_crash(world: World<'_>, at: [f64; 3], source: i32) {
     }
 }
 
+pub(crate) fn magma_pillar_impact(world: World<'_>, at: [f64; 3], scale: f32) {
+    // shortcut: impact displays preserve release frames, timings and placement,
+    // but use the companion's common size/fade curve instead of each Java provider.
+    impact_layer(
+        world,
+        above(at, 0.02),
+        GROUND_IMPACT,
+        8.0,
+        6,
+        0.85,
+        (true, false),
+    );
+    impact_layer(
+        world,
+        above(at, 0.04),
+        GROUND_IMPACT,
+        8.0,
+        6,
+        0.5,
+        (true, true),
+    );
+    impact_layer(
+        world,
+        above(at, 2.0 + f64::from(scale) * 0.35),
+        "shared/explosions/toon_explosion/toon_explosion",
+        9.0,
+        8,
+        0.5,
+        (false, true),
+    );
+}
+
 pub fn ignivorus_impact(world: World<'_>, at: [f64; 3], scale: f32, source: i32) {
     if scale >= 8.0 {
         if let Some(ground) = impact_ground(world, at, 0.5, 12.0, source) {

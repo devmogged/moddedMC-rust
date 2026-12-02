@@ -274,6 +274,66 @@ pub(crate) fn ignivorus_ignite(world: World<'_>, position: [f64; 3], scale: f32)
     }
 }
 
+/// Legacy IgnivorusFlameEntity only applies ignition and furnace acceleration.
+pub(crate) fn legacy_flame_impact(world: World<'_>, point: [f64; 3], radius: f64) {
+    let center = cell(point);
+    let r = radius.ceil() as i32;
+    let fire = CONTENT
+        .get()
+        .and_then(|content| content.state("minecraft:fire"));
+    let ignition = griefing(world) && crate::config::gameplay("fireDragonBlockIgnitionEnabled");
+    for x in -r..=r {
+        for y in -r..=r {
+            for z in -r..=r {
+                let pos = offset(center, x, y, z);
+                let distance_sq: f64 = [pos.x, pos.y, pos.z]
+                    .into_iter()
+                    .zip(point)
+                    .map(|(coordinate, impact)| (f64::from(coordinate) + 0.5 - impact).powi(2))
+                    .sum();
+                if distance_sq > radius * radius {
+                    continue;
+                }
+                if ignition
+                    && unit_random() <= 0.6
+                    && let Some(fire) = fire
+                    && let Some(state) = block(world, pos)
+                {
+                    let candidate = if is_air(state) {
+                        Some(pos)
+                    } else if unit_random() < 0.35 {
+                        Some(offset(pos, 0, 1, 0))
+                    } else {
+                        None
+                    };
+                    if let Some(candidate) = candidate
+                        && block(world, candidate).is_some_and(is_air)
+                        && world.can_survive(candidate, fire) == Some(true)
+                    {
+                        world.write(&[BlockUpdate {
+                            position: candidate,
+                            state: fire,
+                            flags: UPDATE_ALL | UPDATE_KNOWN_SHAPE,
+                        }]);
+                    }
+                }
+                // Cooking is independent of mob griefing.
+                if let Some(containers) = crate::CONTAINERS.get()
+                    && let Some(state) = containers.furnace_heat(world, pos, 0, 0)
+                    && state.total > 0
+                {
+                    let boost = match state.kind {
+                        1 => 10,
+                        2 | 3 => 20,
+                        _ => continue,
+                    };
+                    containers.furnace_heat(world, pos, boost, 40);
+                }
+            }
+        }
+    }
+}
+
 fn imprint_depth(dx: i32, dz: i32) -> Option<i32> {
     let radius = f64::from(IMPRINT_RADIUS);
     let distance_sq = f64::from(dx * dx + dz * dz);
