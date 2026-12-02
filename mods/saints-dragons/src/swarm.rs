@@ -653,6 +653,7 @@ struct Fight {
     retreat_requested: bool,
     action: Option<Action>,
     swoop_hit: bool,
+    winged_attack_direction: [f64; 3],
     melee_started: Option<u64>,
     attack_window: bool,
     charge_cooldown: u64,
@@ -828,6 +829,16 @@ fn dive_unit(v: [f64; 3]) -> [f64; 3] {
         [0.0; 3]
     } else {
         unit(v)
+    }
+}
+
+// WingedDiveBombGoal keeps its previous attackDirection when the desired
+// velocity is too small to issue a new waypoint.
+fn dive_attack_direction(previous: [f64; 3], velocity: [f64; 3]) -> [f64; 3] {
+    if length_squared(velocity) < 1.0e-4 {
+        previous
+    } else {
+        unit(velocity)
     }
 }
 
@@ -1483,6 +1494,9 @@ pub fn swoop(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 f.attack_window = false;
                 f.action = action;
                 f.swoop_hit = false;
+                if member == Member::Winged {
+                    f.winged_attack_direction = [0.0; 3];
+                }
             });
             if member == Member::Whettled {
                 move_direct(world, mob, view, view.position, 0.0);
@@ -1684,12 +1698,13 @@ fn tick_swoop(
             }
             let velocity = add(direction.map(|v| v * forward), [0.0, vertical, 0.0]);
             let speed = length_squared(velocity).sqrt();
+            f.winged_attack_direction = dive_attack_direction(f.winged_attack_direction, velocity);
             if speed >= 0.01 {
                 move_direct(
                     world,
                     mob,
                     view,
-                    add(view.position, unit(velocity).map(|v| v * 8.0)),
+                    add(view.position, f.winged_attack_direction.map(|v| v * 8.0)),
                     speed,
                 );
             }
@@ -1708,7 +1723,7 @@ fn tick_swoop(
                     )
                 });
             if let Some(v) = hit {
-                impulse(world, v, unit(velocity), 0.25, 0.9, 0.12);
+                impulse(world, v, f.winged_attack_direction, 0.25, 0.9, 0.12);
                 f.swoop_hit = true;
             }
         }
@@ -2081,6 +2096,21 @@ mod tests {
             pull_direction([0.0, 3.0, 4.0], [0.0; 3]),
             Some([0.0, 0.6, 0.8])
         );
+    }
+
+    #[test]
+    fn winged_dive_hit_retains_last_direction_without_a_new_waypoint() {
+        let initial = [0.0; 3];
+        let stationary = [0.0; 3];
+        assert_eq!(dive_attack_direction(initial, stationary), initial);
+        let direction = dive_attack_direction(initial, [3.0, 4.0, 0.0]);
+        for (actual, expected) in direction.into_iter().zip([0.6, 0.8, 0.0]) {
+            assert!((actual - expected).abs() < 1.0e-9);
+        }
+        let retained = dive_attack_direction(direction, [0.001, 0.0, 0.0]);
+        for (actual, expected) in retained.into_iter().zip(direction) {
+            assert!((actual - expected).abs() < 1.0e-9);
+        }
     }
 
     #[test]
