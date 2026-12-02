@@ -233,6 +233,7 @@ struct State {
     dash_ready: u64,
     right_dash: bool,
     swim_visual: SwimVisual,
+    swimming: bool,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -408,6 +409,20 @@ impl GroundJump {
     }
 }
 impl State {
+    fn swim_transition(&mut self, swimming: bool, yaw: f32) -> bool {
+        if self.swimming == swimming {
+            return false;
+        }
+        self.swimming = swimming;
+        if !swimming {
+            self.swim_visual = SwimVisual {
+                yaw: Some(yaw),
+                ..SwimVisual::default()
+            };
+        }
+        true
+    }
+
     fn ambient_blocks(&self, now: u64, wild_ride: bool) -> (bool, bool) {
         (
             self.controls_locked(now) || wild_ride,
@@ -1094,6 +1109,44 @@ fn swim_visual_target(key_mode: bool, up: bool, down: bool, mouse: f32, moving: 
     } else {
         0.0
     }
+}
+
+fn swimming_moving(mounted: bool, input: [f64; 2], motion: [f64; 3], navigating: bool) -> bool {
+    navigating
+        || (mounted && input.iter().any(|v| v.abs() > 0.03))
+        || motion[0].powi(2) + motion[2].powi(2) > 0.0025
+}
+
+pub(crate) fn swimming_clip(mob: Entity<'_>, view: EntityView) -> &'static str {
+    let s = snapshot(mob);
+    let mounted = MOBS
+        .get()
+        .is_some_and(|mobs| !mobs.passengers(mob).is_empty());
+    let input = [s.last_forward, s.last_strafe];
+    let speed_squared = flight::length_squared(view.motion);
+    let moving = if mounted {
+        input.iter().any(|v| v.abs() > 0.05) || speed_squared > 0.004
+    } else {
+        let navigating = MOB_AI.get().is_some_and(|ai| ai.navigating(mob))
+            || crate::flight_route::swim_moving(mob.id(), tick_count());
+        swimming_moving(false, input, view.motion, navigating) || speed_squared > 0.002
+    };
+    if moving { "swim_move" } else { "swim_idle" }
+}
+
+#[test]
+fn swim_movement_and_exit_clear_stale_orientation() {
+    assert!(swimming_moving(false, [0.0; 2], [0.0; 3], true));
+    assert!(swimming_moving(true, [0.031, 0.0], [0.0; 3], false));
+    assert!(!swimming_moving(true, [0.03, 0.0], [0.0, 1.0, 0.0], false));
+    assert!(swimming_moving(false, [0.0; 2], [0.051, 0.0, 0.0], false));
+    let mut state = State::default();
+    assert!(state.swim_transition(true, 0.0));
+    state.swim_visual.pitch = 0.5;
+    assert!(!state.swim_transition(true, 0.0));
+    assert!(state.swim_transition(false, 90.0));
+    assert!(state.swim_visual.pitch.abs() < 1e-6);
+    assert!((state.swim_visual.yaw.unwrap() - 90.0).abs() < 1e-6);
 }
 
 pub(crate) fn visual_angles(
@@ -1861,7 +1914,24 @@ fn tick_phase_linger(world: World<'_>, mob: Entity<'_>) {
 pub fn ability_tick(world: World<'_>, mob: Entity<'_>) {
     if let Some(view) = mob.view() {
         let in_water = wet(world, mob, view.position);
-        state(mob, |s| s.water_history.tick(in_water));
+        let mut changed = false;
+        state(mob, |s| {
+            s.water_history.tick(in_water);
+            changed = s.swim_transition(in_water, view.yaw);
+        });
+        if changed {
+            if let Some(ai) = MOB_AI.get() {
+                ai.stop(mob);
+            }
+            crate::swim_route::forget(mob.id());
+            if !in_water {
+                mob.change(&EntityChange {
+                    mask: SET_MOTION,
+                    motion: [view.motion[0], 0.0, view.motion[2]],
+                    ..EntityChange::default()
+                });
+            }
+        }
         if in_water {
             mob.set_air_supply(300);
         }
