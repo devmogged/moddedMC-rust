@@ -98,6 +98,7 @@ impl Attack {
         match self {
             Self::Bite | Self::Bite2 | Self::Horn => Some(24),
             Self::Claw => Some(30),
+            Self::Barrage => Some(140),
             _ => None,
         }
     }
@@ -228,6 +229,7 @@ struct State {
     active: Option<Running>,
     claw: Option<Running>,
     horn_hits: Vec<i32>,
+    barrage_hits_applied: usize,
     bite_recovery_until: u64,
     next: u64,
     ready: [u64; 7],
@@ -430,6 +432,18 @@ impl GroundJump {
     }
 }
 impl State {
+    fn take_barrage_hits(&mut self, age: u64) -> usize {
+        let due = BARRAGE_HITS.partition_point(|&tick| tick <= age);
+        let count = due.saturating_sub(self.barrage_hits_applied);
+        self.barrage_hits_applied += count;
+        count
+    }
+
+    fn barrage_active(&self, now: u64) -> bool {
+        self.active
+            .is_some_and(|r| r.attack == Attack::Barrage && now < r.end)
+    }
+
     fn take_horn_hit(&mut self, id: i32) -> bool {
         if self.horn_hits.contains(&id) {
             return false;
@@ -450,7 +464,8 @@ impl State {
         } else {
             self.active
         };
-        slot.is_none_or(|r| now >= r.end)
+        !self.barrage_active(now)
+            && slot.is_none_or(|r| now >= r.end)
             && now >= self.ready[attack as usize]
             && (self.active.is_some_and(|r| now < r.end) || now >= self.bite_recovery_until)
     }
@@ -1711,7 +1726,7 @@ fn choose(
 fn start(world: World<'_>, mob: Entity<'_>, attack: Attack, phase_two: bool, wet: bool) {
     let now = tick_count();
     let end = now + attack.duration(wet);
-    if matches!(attack, Attack::Bite2 | Attack::Claw) && !phase_two {
+    if matches!(attack, Attack::Bite2 | Attack::Claw | Attack::Barrage) && !phase_two {
         return;
     }
     let ai_running = MOB_AI.get().is_some_and(|ai| ai.target(mob).is_some());
@@ -1743,6 +1758,10 @@ fn start(world: World<'_>, mob: Entity<'_>, attack: Attack, phase_two: bool, wet
         } else {
             s.active = running;
             s.horn_hits.clear();
+        }
+        if attack == Attack::Barrage {
+            s.barrage_hits_applied = 0;
+            s.accelerate = false;
         }
         if matches!(attack, Attack::Bite | Attack::Bite2) {
             s.bite_recovery_until = end + 10;
@@ -1828,7 +1847,8 @@ fn ground_animation(phase_two: bool, moving: bool, running: bool) -> &'static st
 pub(crate) fn ground_clip(mob: Entity<'_>, view: EntityView) -> &'static str {
     let s = snapshot(mob);
     let moving = view.motion[0].hypot(view.motion[2]) > 0.035;
-    let running = s.accelerate || MOB_AI.get().is_some_and(|ai| ai.target(mob).is_some());
+    let running = !s.barrage_active(tick_count())
+        && (s.accelerate || MOB_AI.get().is_some_and(|ai| ai.target(mob).is_some()));
     ground_animation(Saved::load(mob).phase_two, moving, running)
 }
 
@@ -2134,17 +2154,27 @@ fn hit_running(world: World<'_>, mob: Entity<'_>, r: Running) {
         });
         return;
     }
-    if !r.attack.hit(now.saturating_sub(r.start)) {
+    let age = now.saturating_sub(r.start);
+    let mut hits = usize::from(r.attack.hit(age));
+    if r.attack == Attack::Barrage {
+        state(mob, |s| {
+            s.accelerate = false;
+            hits = s.take_barrage_hits(age);
+        });
+    }
+    if hits == 0 {
         return;
     }
     let phase_two = Saved::load(mob).phase_two;
     let in_water = wet(world, mob, view.position);
-    if let Some(id) = passenger {
-        entities.with_entity(world, id, |rider| {
-            hit(world, mob, None, r.attack, phase_two, in_water, Some(rider));
-        });
-    } else {
-        hit(world, mob, target, r.attack, phase_two, in_water, None);
+    for _ in 0..hits {
+        if let Some(id) = passenger {
+            entities.with_entity(world, id, |rider| {
+                hit(world, mob, None, r.attack, phase_two, in_water, Some(rider));
+            });
+        } else {
+            hit(world, mob, target, r.attack, phase_two, in_water, None);
+        }
     }
 }
 /// The direct AI bite, gore, claw and barrage use the committed target; tail sweeps a cone.
@@ -2203,7 +2233,9 @@ fn hit(
                 return;
             }
             let Some(other) = e.view() else { return };
-            if attack == Attack::Horn && !e.is_attackable().unwrap_or(true) {
+            if matches!(attack, Attack::Horn | Attack::Barrage)
+                && !e.is_attackable().unwrap_or(true)
+            {
                 return;
             }
             if matches!(attack, Attack::Bite | Attack::Bite2 | Attack::Claw)
@@ -2414,7 +2446,8 @@ fn ridden_targets(
             entities
                 .with_entity(world, id, |e| {
                     if !enemy(world, mob, e)
-                        || (attack == Attack::Horn && !e.is_attackable().unwrap_or(true))
+                        || (matches!(attack, Attack::Horn | Attack::Barrage)
+                            && !e.is_attackable().unwrap_or(true))
                         || (matches!(attack, Attack::Bite | Attack::Bite2 | Attack::Claw)
                             && (!e.is_attackable().unwrap_or(true)
                                 || abilities::impact_ally(world, mob, e)))
@@ -2445,6 +2478,27 @@ fn ridden_targets(
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn barrage_catches_up_each_hit_once_and_locks_other_abilities() {
+        use super::*;
+        let mut state = State {
+            active: Some(Running {
+                attack: Attack::Barrage,
+                start: 100,
+                end: 193,
+                clip: "slash_barrage",
+            }),
+            ..State::default()
+        };
+        assert_eq!(state.take_barrage_hits(1), 0);
+        assert_eq!(state.take_barrage_hits(8), 2);
+        assert_eq!(state.take_barrage_hits(8), 0);
+        assert_eq!(state.take_barrage_hits(82), 12);
+        assert_eq!(state.take_barrage_hits(92), 0);
+        assert!(!state.can_start_attack(Attack::Claw, 192));
+        assert!(state.can_start_attack(Attack::Claw, 193));
+        assert_eq!(Attack::Barrage.moving_sound_ticks(), Some(140));
+    }
     #[test]
     fn phase_shift_uses_release_support_probe_and_moving_audio() {
         use super::*;
