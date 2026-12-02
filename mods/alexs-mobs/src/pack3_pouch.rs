@@ -15,6 +15,7 @@ use std::sync::{Mutex, OnceLock};
 
 const KIND: &str = "alexsmobs:kangaroo";
 const KEY: &str = "alexsmobs:kangaroo_pouch";
+const EAT_COOLDOWN: &str = "alexsmobs:kangaroo_eat_cooldown";
 const SLOTS: usize = 9;
 const ELEPHANT: &str = "alexsmobs:elephant";
 const CHEST: &str = "alexsmobs:elephant_chest";
@@ -167,6 +168,133 @@ fn shrink_one(stack: &mut MobNbt) {
         }
         _ => stack.clear(),
     }
+}
+
+// FoodProperties.isMeat was removed from modern native food components.
+// Preserve the legacy vanilla and Alex's Mobs flags by logical item ID.
+fn legacy_meat(id: &str) -> bool {
+    matches!(
+        id,
+        "minecraft:beef"
+            | "minecraft:cooked_beef"
+            | "minecraft:porkchop"
+            | "minecraft:cooked_porkchop"
+            | "minecraft:chicken"
+            | "minecraft:cooked_chicken"
+            | "minecraft:mutton"
+            | "minecraft:cooked_mutton"
+            | "minecraft:rabbit"
+            | "minecraft:cooked_rabbit"
+            | "minecraft:rotten_flesh"
+            | "alexsmobs:lobster_tail"
+            | "alexsmobs:cooked_lobster_tail"
+            | "alexsmobs:sopa_de_macaco"
+            | "alexsmobs:moose_ribs"
+            | "alexsmobs:cooked_moose_ribs"
+            | "alexsmobs:blobfish"
+            | "alexsmobs:boiled_emu_egg"
+            | "alexsmobs:kangaroo_meat"
+            | "alexsmobs:cooked_kangaroo_meat"
+            | "alexsmobs:kangaroo_burger"
+            | "alexsmobs:raw_catfish"
+            | "alexsmobs:cooked_catfish"
+            | "alexsmobs:flying_fish"
+    )
+}
+
+pub(super) fn food_nutrition(bytes: &[u8]) -> Option<i32> {
+    let stack: MobNbt = fastnbt::from_bytes(bytes).ok()?;
+    let Value::String(id) = stack.get("id")? else {
+        return None;
+    };
+    if legacy_meat(id)
+        || tags::require()
+            .ok()
+            .is_some_and(|tags| tags.contains("item", "alexsmobs:kangaroo_meat_foods", id))
+    {
+        return None;
+    }
+    let food = stacks::require_inspection().ok()?.food(bytes)?;
+    (food.nutrition > 0).then_some(food.nutrition)
+}
+
+pub(super) fn feed_sound(world: World<'_>, mob: Entity<'_>, sound: &str) {
+    if let (Ok(effects), Some(view)) = (moddedmc_api::effects::require(), mob.view()) {
+        effects.emit_game_event(world, "minecraft:eat", view.position, Some(mob.id()));
+        effects.play_sound(
+            world,
+            view.position,
+            sound,
+            moddedmc_api::effects::SOUND_NEUTRAL,
+            1.,
+            1.,
+        );
+    }
+}
+
+fn last_food<T>(slots: &[T], nutrition: impl Fn(&T) -> Option<i32>) -> Option<(usize, i32)> {
+    slots
+        .iter()
+        .enumerate()
+        .rev()
+        .find_map(|(i, slot)| nutrition(slot).map(|n| (i, n)))
+}
+
+pub(super) fn feed_tick(world: World<'_>, mob: Entity<'_>) {
+    let Ok(mobs) = mobs::require() else { return };
+    let cooldown = match mob.data(EAT_COOLDOWN).as_deref() {
+        Some([n @ 1..=59]) => n - 1,
+        _ => 0,
+    };
+    if cooldown > 0 {
+        mob.set_data(EAT_COOLDOWN, &[cooldown]);
+        return;
+    }
+    if pack3::owner(mob).is_none() || !mobs.health(mob).is_some_and(|(hp, max)| hp < max) {
+        if mob
+            .data(EAT_COOLDOWN)
+            .is_some_and(|bytes| !bytes.is_empty())
+        {
+            mob.set_data(EAT_COOLDOWN, &[]);
+        }
+        return;
+    }
+    if !mob.set_data(EAT_COOLDOWN, &[20 + super::random(40) as u8]) {
+        return;
+    }
+    let nutrition = {
+        let _lock = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(mut slots) = load(mob, false) else {
+            return;
+        };
+        let Some((index, nutrition)) = last_food(&slots, |stack| {
+            food_nutrition(&fastnbt::to_bytes(stack).ok()?)
+        }) else {
+            return;
+        };
+        shrink_one(&mut slots[index]);
+        if !encode(&slots, SLOTS).is_some_and(|bytes| mob.set_data(KEY, &bytes)) {
+            return;
+        }
+        nutrition
+    };
+    mobs.heal(mob, nutrition as f32 * 2.);
+    feed_sound(world, mob, "minecraft:entity.generic.eat");
+    refresh_equipment(mob);
+}
+
+#[cfg(test)]
+#[test]
+fn kangaroo_food_uses_legacy_meat_flags_and_last_eligible_slot() {
+    assert!(legacy_meat("alexsmobs:sopa_de_macaco"));
+    assert!(legacy_meat("minecraft:rotten_flesh"));
+    assert!(!legacy_meat("alexsmobs:banana"));
+    assert!(!legacy_meat("minecraft:carrot"));
+    assert_eq!(
+        last_food(&[Some(4), None, Some(2), None], |n| *n),
+        Some((2, 2))
+    );
+    assert_eq!(last_food(&[None], |n| *n), None);
 }
 
 fn wear_stack(stack: &mut MobNbt) -> Option<()> {
@@ -368,6 +496,7 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     equipment::require()?.require_stack_slot()?;
     stacks::require()?.require_extension(stacks::StacksExtension::Component)?;
     mobs::require_attribute_modifiers()?;
+    stacks::require_inspection()?;
     Ok(())
 }
 

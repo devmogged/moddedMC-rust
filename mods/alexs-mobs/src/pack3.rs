@@ -1225,6 +1225,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
     }
     if kind == KANGAROO {
         kangaroo_idle_tick(world, mob);
+        super::pack3_pouch::feed_tick(world, mob);
         if mob.age().is_some_and(|age| age == 1 || age % 20 == 0) {
             super::pack3_pouch::refresh_equipment(mob);
         }
@@ -1827,6 +1828,24 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
     };
     let mut state = Taming::load(mob);
     let tamed = state.owner.is_some();
+    if kind == KANGAROO
+        && tamed
+        && mobs.health(mob).is_some_and(|(health, max)| health < max)
+        && let Some(nutrition) = click
+            .stack
+            .read()
+            .and_then(|bytes| super::pack3_pouch::food_nutrition(&bytes))
+    {
+        if click.stack.count() == 0 {
+            return UseResult::Fail;
+        }
+        if !click.creative {
+            click.stack.shrink(1);
+        }
+        mobs.heal(mob, nutrition as f32);
+        super::pack3_pouch::feed_sound(click.world, mob, "minecraft:entity.horse.eat");
+        return UseResult::Success;
+    }
     if kind == ELEPHANT && click.sneaking {
         let result = super::pack3_pouch::elephant_use(click, &item);
         if !matches!(result, UseResult::Pass) {
