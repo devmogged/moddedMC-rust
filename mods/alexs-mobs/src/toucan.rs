@@ -13,10 +13,10 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 pub const KIND: &str = "alexsmobs:toucan";
-pub const TEMPT: u64 = 64801;
-pub const WANDER: u64 = 64802;
-pub const ITEMS: u64 = 64803;
-pub const PLANT: u64 = 64804;
+pub const TEMPT: u64 = 0x544F_5501;
+pub const WANDER: u64 = 0x544F_5502;
+pub const ITEMS: u64 = 0x544F_5503;
+pub const PLANT: u64 = 0x544F_5504;
 const BREED: &str = "alexsmobs:toucan_breedables";
 const GOLD: &str = "alexsmobs:toucan_golden_foods";
 const ENCHANTED: &str = "alexsmobs:toucan_enchanted_golden_foods";
