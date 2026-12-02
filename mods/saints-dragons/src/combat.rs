@@ -352,7 +352,7 @@ pub(crate) fn damage_tag(damage_type: &str, tag: &str) -> bool {
             ))
 }
 
-fn is_dragon(kind: &str) -> bool {
+pub(crate) fn is_dragon(kind: &str) -> bool {
     matches!(
         kind,
         "saintsdragons:cindervane"

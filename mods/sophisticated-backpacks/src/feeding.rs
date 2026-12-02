@@ -1,16 +1,16 @@
-//! Basic feeding: use the release's default hunger policy and retry intervals.
+//! Feeding upgrades: persistent food filters, hunger policy and retry intervals.
 use super::*;
 use moddedmc_api::stacks::{FoodInfo, StacksExtension};
 
-const ID: &str = "sophisticatedbackpacks:feeding_upgrade";
-static NEXT: LazyLock<Mutex<HashMap<(usize, u64), u64>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+type Schedule = HashMap<(usize, u64, usize), u64>;
+static NEXT: LazyLock<Mutex<Schedule>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 fn candidate(
     items: &[Stack],
     hunger: u8,
     health: f32,
     max_health: f32,
+    policy: player_upgrades::Feeding,
     inspect: impl Fn(&[u8]) -> Option<FoodInfo>,
 ) -> Option<(usize, FoodInfo, Stack)> {
     items.iter().enumerate().find_map(|(slot, stack)| {
@@ -27,7 +27,7 @@ fn candidate(
         if !(1..=255).contains(&food.nutrition)
             || !food.saturation.is_finite()
             || food.saturation < 0.0
-            || !player_upgrades::Feeding::default().admits(&id, food, hunger, health, max_health)
+            || !policy.admits(&id, food, hunger, health, max_health)
         {
             return None;
         }
@@ -68,19 +68,28 @@ fn plain_consumable(stacks: moddedmc_api::stacks::ItemStacks, raw: &[u8]) -> boo
     ) && !matches!(component.get("on_consume_effects"), Some(Value::List(effects)) if !effects.is_empty())
 }
 
-fn installed(bag: &Bag) -> bool {
-    bag.infinity() == 0
-        && bag
-            .upgrades
-            .iter()
-            .flatten()
-            .any(|raw| single_item_id(raw).as_deref() == Some(ID))
+fn installed(bag: &Bag) -> Vec<(usize, filters::Filter)> {
+    if bag.infinity() != 0 {
+        return Vec::new();
+    }
+    bag.upgrades
+        .iter()
+        .enumerate()
+        .filter_map(|(slot, raw)| {
+            let raw = raw.as_deref()?;
+            if filters::kind(raw)?.0 != filters::Kind::Feeding {
+                return None;
+            }
+            let filter = filters::Filter::read(raw)?;
+            filter.enabled.then_some((slot, filter))
+        })
+        .collect()
 }
 
 pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now: u64) {
     let Some(host) = HOST.get() else { return };
     let Ok(mut next) = NEXT.lock() else { return };
-    next.retain(|(w, _), due| *w != world.id() || *due > now);
+    next.retain(|(w, _, _), due| *w != world.id() || *due > now);
     if closed_root(host, entity, id) != Some(true) {
         return;
     }
@@ -107,19 +116,31 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
     }
     let members = inception::held_members(&store, id, &snapshot);
     for upgrade in inception::upgrade_bags(&members) {
-        let key = (world.id(), upgrade);
-        if next.contains_key(&key) || !store.bags.get(&upgrade).is_some_and(installed) {
+        let Some(bag) = store.bags.get(&upgrade) else {
             continue;
-        }
+        };
+        let settings = installed(bag);
         let sources =
             inception::ordered(&store, upgrade, &members, inception::inventories_enabled());
-        let hungry = feed(world, entity, &sources, &mut store);
-        next.insert(key, now.saturating_add(if hungry { 10 } else { 100 }));
+        for (slot, filter) in settings {
+            let key = (world.id(), upgrade, slot);
+            if next.contains_key(&key) {
+                continue;
+            }
+            let hungry = feed(world, entity, &sources, &mut store, &filter);
+            next.insert(key, now.saturating_add(if hungry { 10 } else { 100 }));
+        }
     }
 }
 
 // Caller owns STORE_LOCK and has validated the carrier and archive.
-fn feed(world: World<'_>, entity: Entity<'_>, sources: &[u64], store: &mut Store) -> bool {
+fn feed(
+    world: World<'_>,
+    entity: Entity<'_>,
+    sources: &[u64],
+    store: &mut Store,
+    filter: &filters::Filter,
+) -> bool {
     let Some(host) = HOST.get() else { return false };
     let (Ok(inspection), Ok(eat)) = (
         moddedmc_api::stacks::require_inspection(),
@@ -148,11 +169,20 @@ fn feed(world: World<'_>, entity: Entity<'_>, sources: &[u64], store: &mut Store
             if bag.infinity() != 0 {
                 return None;
             }
-            candidate(&bag.items, hunger.food, health, max_health, |raw| {
-                plain_consumable(host.stacks, raw)
+            candidate(
+                &bag.items,
+                hunger.food,
+                health,
+                max_health,
+                filter.feeding,
+                |raw| {
+                    (plain_consumable(host.stacks, raw)
+                        && filter.matches(raw, &bag.items, &bag.settings, &host.stacks)
+                            == Some(true))
                     .then(|| inspection.food(raw))
                     .flatten()
-            })
+                },
+            )
             .map(|candidate| (id, candidate))
         })
     {
@@ -200,7 +230,7 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
         return;
     };
     let Ok(mut next) = NEXT.lock() else { return };
-    next.retain(|(w, _), due| *w != world.id() || *due > now);
+    next.retain(|(w, _, _), due| *w != world.id() || *due > now);
     let Ok(_lock) = STORE_LOCK.try_lock() else {
         return;
     };
@@ -231,26 +261,32 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
         }
         let members = inception::members(&store, id);
         for upgrade in inception::upgrade_bags(&members) {
-            let key = (world.id(), upgrade);
-            if next.contains_key(&key) || !store.bags.get(&upgrade).is_some_and(installed) {
+            let Some(bag) = store.bags.get(&upgrade) else {
                 continue;
-            }
+            };
+            let settings = installed(bag);
             let sources =
                 inception::ordered(&store, upgrade, &members, inception::inventories_enabled());
-            let mut hungry = false;
-            for &player in &players {
-                if host.entities.with_entity(world, player, |entity| {
-                    entity
-                        .as_player()
-                        .is_some_and(|p| in_range(p.position(), position))
-                        && feed(world, entity, &sources, &mut store)
-                }) == Some(true)
-                {
-                    hungry = true;
-                    break;
+            for (slot, filter) in settings {
+                let key = (world.id(), upgrade, slot);
+                if next.contains_key(&key) {
+                    continue;
                 }
+                let mut hungry = false;
+                for &player in &players {
+                    if host.entities.with_entity(world, player, |entity| {
+                        entity
+                            .as_player()
+                            .is_some_and(|p| in_range(p.position(), position))
+                            && feed(world, entity, &sources, &mut store, &filter)
+                    }) == Some(true)
+                    {
+                        hungry = true;
+                        break;
+                    }
+                }
+                next.insert(key, now.saturating_add(if hungry { 10 } else { 100 }));
             }
-            next.insert(key, now.saturating_add(if hungry { 10 } else { 100 }));
         }
     }
 }
@@ -289,8 +325,9 @@ mod tests {
                 always_edible: false,
             })
         };
-        assert!(candidate(&items, 19, 20., 20., inspect).is_none());
-        let (slot, _, remaining) = candidate(&items, 18, 20., 20., inspect).unwrap();
+        assert!(candidate(&items, 19, 20., 20., Default::default(), inspect).is_none());
+        let (slot, _, remaining) =
+            candidate(&items, 18, 20., 20., Default::default(), inspect).unwrap();
         assert_eq!(slot, 1);
         assert_eq!(
             stack_fields(remaining.as_deref().unwrap()),
@@ -298,7 +335,7 @@ mod tests {
         );
         assert_eq!(stack_count(items[1].as_deref().unwrap()), Some(3));
         assert!(
-            candidate(&items[2..], 18, 20., 20., inspect)
+            candidate(&items[2..], 18, 20., 20., Default::default(), inspect)
                 .unwrap()
                 .2
                 .is_none()
@@ -306,13 +343,83 @@ mod tests {
     }
 
     #[test]
-    fn basic_only() {
-        let mut bag = Bag::new(0);
-        assert!(!installed(&bag));
-        bag.upgrades[0] = stack("sophisticatedbackpacks:advanced_feeding_upgrade", 1);
-        assert!(!installed(&bag));
-        bag.upgrades[0] = stack(ID, 1);
-        assert!(installed(&bag));
+    fn both_tiers_have_independent_settings() {
+        let mut bag = Bag::new(2);
+        assert!(installed(&bag).is_empty());
+        bag.upgrades[0] = stack("sophisticatedbackpacks:feeding_upgrade", 1);
+        let advanced = stack("sophisticatedbackpacks:advanced_feeding_upgrade", 1).unwrap();
+        let mut filter = filters::Filter::read(&advanced).unwrap();
+        filter.feeding.level = player_upgrades::HungerLevel::Full;
+        bag.upgrades[1] = filter.write(&advanced);
+        let settings = installed(&bag);
+        assert_eq!(settings.len(), 2);
+        assert_eq!(settings[0].1.templates.len(), 9);
+        assert_eq!(settings[0].1.feeding, Default::default());
+        assert_eq!(settings[1].1.templates.len(), 16);
+        assert_eq!(settings[1].1.feeding, filter.feeding);
+    }
+
+    struct Native;
+    impl filters::Native for Native {
+        fn components(&self, _: &[u8], _: &[u8], _: bool, _: bool) -> Option<bool> {
+            Some(true)
+        }
+        fn tag(&self, _: &[u8], _: &str) -> Option<bool> {
+            Some(false)
+        }
+    }
+
+    #[test]
+    fn advanced_food_allow_and_deny_lists_survive_save() {
+        let upgrade = stack("sophisticatedbackpacks:advanced_feeding_upgrade", 1).unwrap();
+        let bread = stack("minecraft:bread", 3).unwrap();
+        let apple = stack("minecraft:apple", 1).unwrap();
+        let mut filter = filters::Filter::read(&upgrade).unwrap();
+        assert!(filter.set_template(15, Some(&bread)));
+        for allow in [true, false] {
+            filter.allow = allow;
+            let saved = filters::Filter::read(&filter.write(&upgrade).unwrap()).unwrap();
+            let matches =
+                |raw: &[u8]| saved.matches(raw, &[], &settings::Settings::default(), &Native);
+            assert_eq!(matches(&bread), Some(allow));
+            assert_eq!(matches(&apple), Some(!allow));
+        }
+    }
+
+    #[test]
+    fn advanced_hunger_modes_and_health_override_drive_candidate_selection() {
+        use player_upgrades::HungerLevel;
+        let upgrade = stack("sophisticatedbackpacks:advanced_feeding_upgrade", 1).unwrap();
+        let items = [stack("minecraft:bread", 2)];
+        let inspect = |_: &[u8]| {
+            Some(FoodInfo {
+                nutrition: 5,
+                saturation: 6.0,
+                always_edible: false,
+            })
+        };
+        let mut filter = filters::Filter::read(&upgrade).unwrap();
+        for (level, minimum) in [
+            (HungerLevel::Any, 1),
+            (HungerLevel::Half, 2),
+            (HungerLevel::Full, 5),
+        ] {
+            filter.feeding.level = level;
+            filter.feeding.immediate_when_hurt = false;
+            let saved = filters::Filter::read(&filter.write(&upgrade).unwrap()).unwrap();
+            assert!(candidate(&items, 20 - minimum, 20., 20., saved.feeding, inspect).is_some());
+            assert!(candidate(&items, 21 - minimum, 20., 20., saved.feeding, inspect).is_none());
+        }
+        for immediate in [false, true] {
+            filter.feeding.immediate_when_hurt = immediate;
+            let saved = filters::Filter::read(&filter.write(&upgrade).unwrap()).unwrap();
+            assert_eq!(
+                candidate(&items, 19, 19.8, 20., saved.feeding, inspect).is_some(),
+                immediate
+            );
+            assert!(candidate(&items, 19, 19.95, 20., saved.feeding, inspect).is_none());
+            assert!(candidate(&items, 20, 1., 20., saved.feeding, inspect).is_none());
+        }
     }
 
     #[test]

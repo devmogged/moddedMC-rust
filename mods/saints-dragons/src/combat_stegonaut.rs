@@ -353,8 +353,6 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     let mut state = State::load(mob);
     let old = state;
-    state.bite_cooldown = (state.bite_cooldown - 1).max(0);
-    state.chin_cooldown = (state.chin_cooldown - 1).max(0);
     if !can_fight(mob) {
         ai.set_target(world, mob, None);
         if state != old {
@@ -546,7 +544,12 @@ fn play(world: World<'_>, mob: Entity<'_>, attack: i32) {
         } else {
             "minecraft:entity.ravager.attack"
         };
-        effects.play_sound(world, view.position, sound, SOUND_NEUTRAL, 1.0, 1.0);
+        let pitch = if eggs::is_juvenile(mob) { 1.6 } else { 1.0 };
+        if cfg!(feature = "original-assets") {
+            crate::audio::moving(world, mob, sound, 1.0, pitch);
+        } else {
+            effects.play_sound(world, view.position, sound, SOUND_NEUTRAL, 1.0, pitch);
+        }
     }
 }
 
@@ -559,25 +562,31 @@ pub fn clip(mob: Entity<'_>) -> Option<&'static str> {
 }
 
 /// Both Java AI abilities hit their current valid target at tick 13, with no second range check.
-fn hit(world: World<'_>, mob: Entity<'_>, id: i32, attack: i32) {
+fn melee_target(world: World<'_>, mob: Entity<'_>, target: Entity<'_>, mounted: bool) -> bool {
+    use moddedmc_api::entities::{ENTITY_ALIVE, ENTITY_LIVING};
+    target.id() != mob.id()
+        && target.flags() & ENTITY_ALIVE != 0
+        && target.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
+        && target.is_attackable().unwrap_or(true)
+        && !abilities::impact_ally(world, mob, target)
+        && MOBS.get().and_then(|mobs| mobs.kind(target)) != Some(crate::ivy::KIND)
+        && (mounted || (!eggs::is_juvenile(mob) && enemy(world, mob, target)))
+}
+
+fn hit(world: World<'_>, mob: Entity<'_>, id: i32, attack: i32, mounted: bool) {
     let (Some(ai), Some(entities), Some(view)) = (MOB_AI.get(), ENTITIES.get(), mob.view()) else {
         return;
     };
     entities.with_entity(world, id, |target| {
-        if !enemy(world, mob, target) {
+        if !melee_target(world, mob, target, mounted) {
             return;
         }
         let (_, damage, push, lift, _) = attack_spec(attack);
         let damage = damage * hunger::melee_multiplier(mob);
-        if attack == 2 {
-            // Java adds four points to the configured eight, then uses mobAttack.
-            if target
-                .hurt_by(mob.id(), "minecraft:mob_attack", damage)
-                .is_none()
-            {
-                ai.attack(world, mob, id, damage);
-            }
-        } else {
+        if target
+            .hurt_by(mob.id(), "minecraft:mob_attack", damage)
+            .is_none()
+        {
             ai.attack(world, mob, id, damage);
         }
         if let Some(target_view) = target.view() {
@@ -1045,16 +1054,43 @@ fn jump_motion(mut motion: [f64; 3], facing: [f64; 3], forward: f64) -> [f64; 3]
 
 /// DragonMeleeGeometry's mounted sweep uses the rider's view, dragon dimensions
 /// and closest point of each target box rather than the autonomous AI target.
+fn sweep_spec(attack: i32) -> (f64, f64, f64, f64) {
+    if attack == 1 {
+        (4.0, 4.0, 80.0, 4.0 * 0.35)
+    } else {
+        (5.0, 4.5, 95.0, 5.0 * 0.4)
+    }
+}
+
+fn sweep_horizontal(aim: [f64; 3], yaw: f32) -> [f64; 3] {
+    let horizontal = [aim[0], 0.0, aim[2]];
+    if flight::length_squared(horizontal) < 1e-6 {
+        look(yaw, 0.0)
+    } else {
+        normalized(horizontal, look(yaw, 0.0))
+    }
+}
+
+fn sweep_distance(attack: i32, aim: [f64; 3], delta: [f64; 3]) -> Option<f64> {
+    let (range, inflate, angle, close) = sweep_spec(attack);
+    let dist = flight::length_squared(delta).sqrt();
+    let dot: f64 = normalized(delta, aim)
+        .iter()
+        .zip(aim)
+        .map(|(a, b)| a * b)
+        .sum();
+    (dist <= range + inflate
+        && (dist <= close
+            || (dot > 0.0 && (dot >= angle.to_radians().cos() || dist < range * 0.35))))
+        .then_some(dist)
+}
+
 fn rider_melee(world: World<'_>, mob: Entity<'_>, aim: [f64; 3], attack: i32) {
     let (Some(entities), Some(v), Some(b)) = (ENTITIES.get(), mob.view(), mob.body()) else {
         return;
     };
-    let (range, inflate, angle, close): (f64, f64, f64, f64) = if attack == 1 {
-        (4.0, 4.0, 80.0, 1.4)
-    } else {
-        (5.0, 4.5, 95.0, 2.0)
-    };
-    let horizontal = normalized([aim[0], 0.0, aim[2]], look(v.yaw, 0.0));
+    let (range, inflate, _, _) = sweep_spec(attack);
+    let horizontal = sweep_horizontal(aim, v.yaw);
     let origin = flight::add(
         [
             v.position[0],
@@ -1066,28 +1102,25 @@ fn rider_melee(world: World<'_>, mob: Entity<'_>, aim: [f64; 3], attack: i32) {
     let end = flight::add(origin, scale(aim, range));
     let min = std::array::from_fn(|i| origin[i].min(end[i]) - inflate);
     let max = std::array::from_fn(|i| origin[i].max(end[i]) + inflate);
+    let mut targets = Vec::new();
     for id in entities.entities_in(world, min, max, mob.id()) {
-        let eligible = entities
+        let dist = entities
             .with_entity(world, id, |target| {
-                let Some(tb) = target.body() else {
-                    return false;
-                };
+                if !melee_target(world, mob, target, true) {
+                    return None;
+                }
+                let tb = target.body()?;
                 let nearest = std::array::from_fn(|i| origin[i].clamp(tb.min[i], tb.max[i]));
-                let delta = flight::offset(nearest, origin);
-                let dist = flight::length_squared(delta).sqrt();
-                let dot: f64 = normalized(delta, aim)
-                    .iter()
-                    .zip(aim)
-                    .map(|(a, b)| a * b)
-                    .sum();
-                dist <= range + inflate
-                    && (dist <= close
-                        || (dot > 0.0 && (dot >= angle.to_radians().cos() || dist < range * 0.35)))
+                sweep_distance(attack, aim, flight::offset(nearest, origin))
             })
-            .unwrap_or(false);
-        if eligible {
-            hit(world, mob, id, attack);
+            .flatten();
+        if let Some(dist) = dist {
+            targets.push((dist, id));
         }
+    }
+    targets.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for (_, id) in targets {
+        hit(world, mob, id, attack, true);
     }
 }
 
@@ -1294,10 +1327,11 @@ fn rider_tick(world: World<'_>, mob: Entity<'_>) {
                 .flatten()
         });
     if let Some(aim) = rider_aim {
+        let previous_age = s.age;
         s.age += i32::from(s.action != 0);
         match s.action {
             1 | 2 => {
-                if s.age == 13 {
+                if melee_hit_tick(previous_age) {
                     rider_melee(world, mob, aim, s.action);
                 }
                 if s.age >= attack_spec(s.action).0 {
@@ -1359,13 +1393,22 @@ fn rider_tick(world: World<'_>, mob: Entity<'_>) {
 }
 
 /// The inherited combat manager advances melee even when its movement goal stops.
+fn melee_hit_tick(age: i32) -> bool {
+    age == 13
+}
+
 fn melee_tick(world: World<'_>, mob: Entity<'_>) {
     let mut state = State::load(mob);
+    let old = state;
+    state.bite_cooldown = (state.bite_cooldown - 1).max(0);
+    state.chin_cooldown = (state.chin_cooldown - 1).max(0);
     if state.attack == 0 {
+        if state != old {
+            state.save(mob);
+        }
         return;
     }
-    state.age += 1;
-    if state.age == 13 {
+    if melee_hit_tick(state.age) {
         let aim = MOBS
             .get()
             .and_then(|mobs| mobs.passengers(mob).first().copied())
@@ -1378,9 +1421,10 @@ fn melee_tick(world: World<'_>, mob: Entity<'_>) {
         if let Some(aim) = aim {
             rider_melee(world, mob, aim, state.attack);
         } else if let Some(id) = MOB_AI.get().and_then(|ai| ai.target(mob)) {
-            hit(world, mob, id, state.attack);
+            hit(world, mob, id, state.attack, false);
         }
     }
+    state.age += 1;
     if state.age >= attack_spec(state.attack).0 {
         finish_attack(&mut state);
     }
@@ -1389,7 +1433,28 @@ fn melee_tick(world: World<'_>, mob: Entity<'_>) {
 
 type Uuid = [u8; 16];
 type AuraKey = (&'static str, Uuid);
-type AuraTargets = HashMap<AuraKey, HashSet<Uuid>>;
+const BUFF_RANGE: f64 = 8.0;
+const BUFF_INTERVAL: u8 = 20;
+const BUFF_DURATION: i32 = 40;
+
+#[derive(Default)]
+struct AuraState {
+    ticks: u8,
+    targets: HashSet<Uuid>,
+}
+
+impl AuraState {
+    fn tick(&mut self) -> bool {
+        self.ticks += 1;
+        if self.ticks < BUFF_INTERVAL {
+            return false;
+        }
+        self.ticks = 0;
+        true
+    }
+}
+
+type AuraTargets = HashMap<AuraKey, AuraState>;
 static AURA_TARGETS: std::sync::LazyLock<Mutex<AuraTargets>> =
     std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
 static PORTABLE_TARGETS: std::sync::LazyLock<Mutex<HashMap<&'static str, HashSet<Uuid>>>> =
@@ -1397,12 +1462,19 @@ static PORTABLE_TARGETS: std::sync::LazyLock<Mutex<HashMap<&'static str, HashSet
 
 fn replace_targets(key: AuraKey, current: HashSet<Uuid>) -> Vec<Uuid> {
     let mut tracked = AURA_TARGETS.lock().unwrap_or_else(PoisonError::into_inner);
-    let previous = tracked.remove(&key).unwrap_or_default();
-    let missing = previous.difference(&current).copied().collect();
-    if !current.is_empty() {
-        tracked.insert(key, current);
+    let state = tracked.entry(key).or_default();
+    let previous = std::mem::replace(&mut state.targets, current);
+    previous.difference(&state.targets).copied().collect()
+}
+
+fn clear_aura(world: World<'_>, key: AuraKey) {
+    let previous = AURA_TARGETS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&key);
+    if let Some(state) = previous {
+        remove_buffs(world, state.targets);
     }
-    missing
 }
 
 fn clear_missing(world: World<'_>, key: AuraKey, current: HashSet<Uuid>) {
@@ -1453,11 +1525,102 @@ fn has_bound_binder(player: Entity<'_>) -> bool {
     })
 }
 
+fn player_loaded(world: World<'_>, uuid: Uuid) -> bool {
+    use moddedmc_api::entities::ENTITY_PLAYER;
+    MOBS.get()
+        .and_then(|mobs| mobs.by_uuid(world, &uuid))
+        .is_some_and(|id| {
+            ENTITIES.get().is_some_and(|entities| {
+                entities
+                    .with_entity(world, id, |entity| {
+                        entity.view().is_some_and(|v| v.kind & ENTITY_PLAYER != 0)
+                    })
+                    .unwrap_or(false)
+            })
+        })
+}
+
+#[derive(Clone, Copy)]
+enum AuraTarget {
+    Player,
+    Dragon,
+    Stegonaut,
+    Ownable,
+}
+
+fn eligible_buff(
+    kind: AuraTarget,
+    portable: bool,
+    same_owner: bool,
+    owner_trusts_target: bool,
+    target_trusts_owner: bool,
+) -> bool {
+    match kind {
+        AuraTarget::Player => portable || same_owner || owner_trusts_target,
+        AuraTarget::Dragon => same_owner,
+        AuraTarget::Stegonaut => same_owner || target_trusts_owner,
+        AuraTarget::Ownable => same_owner || (!portable && owner_trusts_target),
+    }
+}
+
+fn buff_target(world: World<'_>, target: Entity<'_>, owner: Uuid, portable: bool) -> bool {
+    use moddedmc_api::entities::{ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER};
+    let (Some(mobs), Some(view)) = (MOBS.get(), target.view()) else {
+        return false;
+    };
+    if target.flags() & ENTITY_ALIVE == 0 || view.kind & (ENTITY_LIVING | ENTITY_PLAYER) == 0 {
+        return false;
+    }
+    if view.kind & ENTITY_PLAYER != 0 {
+        return mobs.uuid(target).is_some_and(|uuid| {
+            eligible_buff(
+                AuraTarget::Player,
+                portable,
+                owner == uuid,
+                crate::allies::trusts_uuid(world, owner, uuid),
+                false,
+            )
+        });
+    }
+    let kind = mobs.kind(target);
+    let (category, other) = match kind {
+        Some(KIND) => (AuraTarget::Stegonaut, taming::owner(target)),
+        Some(kind) if crate::combat::is_dragon(kind) => (AuraTarget::Dragon, taming::owner(target)),
+        Some(crate::ivy::KIND) => (AuraTarget::Ownable, taming::owner(target)),
+        _ => (AuraTarget::Ownable, mobs.pet_owner(target)),
+    };
+    other.is_some_and(|other| {
+        eligible_buff(
+            category,
+            portable,
+            other == owner,
+            crate::allies::trusts_uuid(world, owner, other),
+            crate::allies::trusts_uuid(world, other, owner),
+        ) && (!matches!(category, AuraTarget::Ownable) || player_loaded(world, other))
+    })
+}
+
+fn apply_buffs(target: Entity<'_>, show_icon: bool) {
+    if let Some(effects) = EFFECTS.get() {
+        for effect in ["minecraft:resistance", "minecraft:absorption"] {
+            effects.add_effect_with_flags(
+                target,
+                effect,
+                BUFF_DURATION,
+                0,
+                false,
+                false,
+                show_icon,
+            );
+        }
+    }
+}
+
 /// StegonautBuffAbility.updateAllPortableBuffs: players and recruited Ivy with a bound binder
 /// share one target set per dimension. Refresh every 20 ticks and remove lost targets.
 pub fn portable_aura(world: World<'_>, time: u64) {
-    use moddedmc_api::entities::{ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER};
-    if !crate::config::gameplay("stegonautBuffsEnabled") || !time.is_multiple_of(20) {
+    use moddedmc_api::entities::ENTITY_ALIVE;
+    if !time.is_multiple_of(u64::from(BUFF_INTERVAL)) {
         return;
     }
     let (Some(dimension), Some(mobs), Some(entities)) =
@@ -1465,6 +1628,15 @@ pub fn portable_aura(world: World<'_>, time: u64) {
     else {
         return;
     };
+    if !crate::config::gameplay("stegonautBuffsEnabled") {
+        let previous = PORTABLE_TARGETS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(dimension)
+            .unwrap_or_default();
+        remove_buffs(world, previous);
+        return;
+    }
     let mut current = HashSet::new();
     for id in entities.players(world) {
         entities.with_entity(world, id, |player| {
@@ -1472,32 +1644,20 @@ pub fn portable_aura(world: World<'_>, time: u64) {
                 return;
             };
             let mut apply = |target: Entity<'_>| {
-                let Some(view) = target.view() else { return };
-                if target.flags() & ENTITY_ALIVE == 0
-                    || view.kind & (ENTITY_LIVING | ENTITY_PLAYER) == 0
-                {
-                    return;
-                }
-                if (view.kind & ENTITY_PLAYER != 0
-                    || taming::companion_owner(target).is_some_and(|other| {
-                        other == owner
-                            || (stegonaut(target)
-                                && crate::allies::trusts_uuid(world, other, owner))
-                    }))
+                if buff_target(world, target, owner, true)
                     && let Some(uuid) = mobs.uuid(target)
                 {
-                    target.add_effect("minecraft:resistance", 40, 0, false, false);
-                    target.add_effect("minecraft:absorption", 40, 0, false, false);
+                    apply_buffs(target, false);
                     current.insert(uuid);
                 }
             };
             if player.flags() & ENTITY_ALIVE != 0 && has_bound_binder(player) {
                 apply(player);
-                for target in nearby(world, player, 8.0) {
+                for target in nearby(world, player, BUFF_RANGE) {
                     entities.with_entity(world, target, &mut apply);
                 }
             }
-            for id in nearby(world, player, 16.0) {
+            for id in nearby(world, player, BUFF_RANGE * 2.0) {
                 entities.with_entity(world, id, |ivy| {
                     if ivy.flags() & ENTITY_ALIVE != 0
                         && mobs.kind(ivy) == Some(crate::ivy::KIND)
@@ -1505,7 +1665,7 @@ pub fn portable_aura(world: World<'_>, time: u64) {
                         && crate::ivy::has_bound_binder(world, ivy)
                     {
                         apply(ivy);
-                        for target in nearby(world, ivy, 8.0) {
+                        for target in nearby(world, ivy, BUFF_RANGE) {
                             entities.with_entity(world, target, &mut apply);
                         }
                     }
@@ -1552,8 +1712,8 @@ pub fn sweep_aura(world: World<'_>) {
                 })
                 .unwrap_or(false)
         });
-        if !active {
-            clear_missing(world, key, HashSet::new());
+        if !active || !crate::config::gameplay("stegonautBuffsEnabled") {
+            clear_aura(world, key);
         }
     }
 }
@@ -1567,48 +1727,45 @@ pub fn aura(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     melee_tick(world, mob);
     rider_tick(world, mob);
     pack::clear_tame_link(mob);
-    if !crate::config::gameplay("stegonautBuffsEnabled")
-        || !moddedmc_api::tick_count().is_multiple_of(20)
-    {
-        return false;
-    }
-    let (Some(owner), Some(mobs), Some(entities), Some(dimension)) = (
-        taming::owner(mob),
-        MOBS.get(),
-        ENTITIES.get(),
-        world.dimension_id(),
-    ) else {
+    let (Some(mobs), Some(entities), Some(dimension)) =
+        (MOBS.get(), ENTITIES.get(), world.dimension_id())
+    else {
         return false;
     };
     let Some(uuid) = mobs.uuid(mob) else {
         return false;
     };
-    let mut current = HashSet::new();
-    for id in nearby(world, mob, 8.0) {
-        entities.with_entity(world, id, |target| {
-            if target.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0
-                && let Some(target_uuid) = mobs.uuid(target)
-                && (target_uuid == owner
-                    || (target
-                        .view()
-                        .is_some_and(|v| v.kind & moddedmc_api::entities::ENTITY_PLAYER != 0)
-                        && (crate::allies::trusts_uuid(world, owner, target_uuid)
-                            || mobs.allied(mob, target)))
-                    || taming::companion_owner(target).is_some_and(|other| {
-                        other == owner
-                            || (stegonaut(target)
-                                && crate::allies::trusts_uuid(world, other, owner))
-                            || (mobs.kind(target) == Some(crate::ivy::KIND)
-                                && crate::allies::trusts_uuid(world, owner, other))
-                    }))
-            {
-                target.add_effect("minecraft:resistance", 40, 0, false, false);
-                target.add_effect("minecraft:absorption", 40, 0, false, false);
-                current.insert(target_uuid);
-            }
-        });
+    let key = (dimension, uuid);
+    let Some(owner) = taming::owner(mob).filter(|_| {
+        crate::config::gameplay("stegonautBuffsEnabled")
+            && mob.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0
+    }) else {
+        clear_aura(world, key);
+        return false;
+    };
+    let refresh = AURA_TARGETS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .entry(key)
+        .or_default()
+        .tick();
+    if !refresh {
+        return false;
     }
-    clear_missing(world, (dimension, uuid), current);
+    let mut current = HashSet::new();
+    if player_loaded(world, owner) {
+        for id in nearby(world, mob, BUFF_RANGE) {
+            entities.with_entity(world, id, |target| {
+                if buff_target(world, target, owner, false)
+                    && let Some(target_uuid) = mobs.uuid(target)
+                {
+                    apply_buffs(target, true);
+                    current.insert(target_uuid);
+                }
+            });
+        }
+    }
+    clear_missing(world, key, current);
     false
 }
 
@@ -1747,6 +1904,34 @@ mod tests {
     }
 
     #[test]
+    fn aura_refreshes_per_source_every_twenty_ticks() {
+        let mut first = AuraState::default();
+        let mut second = AuraState::default();
+        for _ in 0..19 {
+            assert!(!first.tick());
+        }
+        assert!(first.tick());
+        assert!(!second.tick());
+        assert!(!first.tick());
+        assert_eq!(BUFF_DURATION, 40);
+    }
+
+    #[test]
+    fn aura_uses_directional_alliance_and_portable_owner_rules() {
+        use AuraTarget::*;
+        assert!(eligible_buff(Player, true, false, false, false));
+        assert!(!eligible_buff(Player, false, false, false, true));
+        assert!(eligible_buff(Player, false, false, true, false));
+        assert!(eligible_buff(Stegonaut, false, false, false, true));
+        assert!(eligible_buff(Stegonaut, true, false, false, true));
+        assert!(!eligible_buff(Stegonaut, false, false, true, false));
+        assert!(!eligible_buff(Dragon, false, false, true, true));
+        assert!(eligible_buff(Ownable, false, false, true, false));
+        assert!(!eligible_buff(Ownable, true, false, true, false));
+        assert!(eligible_buff(Ownable, true, true, false, false));
+    }
+
+    #[test]
     fn combat_nbt_preserves_cooldowns_and_parent() {
         let state = State {
             attack: 2,
@@ -1768,6 +1953,34 @@ mod tests {
         assert_eq!(attack_range(false), 3.4);
         assert_eq!(attack_range(true), 6.0);
         assert!(CADENCE > attack_spec(1).0);
+    }
+
+    #[test]
+    fn melee_hits_at_java_age_before_advancing_the_track() {
+        assert_eq!(
+            (0..attack_spec(1).0)
+                .filter(|&age| melee_hit_tick(age))
+                .collect::<Vec<_>>(),
+            vec![13]
+        );
+        assert_eq!(
+            (0..attack_spec(2).0)
+                .filter(|&age| melee_hit_tick(age))
+                .collect::<Vec<_>>(),
+            vec![13]
+        );
+    }
+
+    #[test]
+    fn mounted_melee_matches_chin_slam_and_bite_sweeps() {
+        let forward = [0.0, 0.0, 1.0];
+        assert_eq!(sweep_distance(2, forward, [0.0, 0.0, -2.0]), Some(2.0));
+        assert_eq!(sweep_distance(1, forward, [0.0, 0.0, -2.0]), None);
+        assert_eq!(sweep_distance(2, forward, [0.0, 0.0, -2.01]), None);
+        assert_eq!(sweep_distance(2, forward, [0.0, 0.0, 9.5]), Some(9.5));
+        assert_eq!(sweep_distance(2, forward, [0.0, 0.0, 9.51]), None);
+        assert_eq!(sweep_horizontal([0.0005, 1.0, 0.0], 0.0), forward);
+        assert_eq!(sweep_horizontal([0.002, 1.0, 0.0], 0.0), [1.0, 0.0, 0.0]);
     }
 
     #[test]
