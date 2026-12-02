@@ -320,6 +320,8 @@ impl Mod for Quark {
         content.require_extension(content::WorldExtension::Destroy)?;
         let physics = block_physics::require()?;
         let items = items::require()?;
+        moddedmc_api::block_fire::require()?;
+        moddedmc_api::items::require_compostability()?;
         let _ = CONTENT.set(content);
         let _ = PHYSICS.set(physics);
         let _ = ITEMS.set(items);
@@ -351,6 +353,10 @@ impl Mod for Quark {
                     model: "quark:item/moss_paste",
                 },
             )?;
+        // MidoriModule.loadComplete registers moss paste (not its block variants).
+        items::require_compostability()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .register(registry, "quark:moss_paste", 0.5)?;
 
         for spec in &BLOCKS {
             if spec.pillar {

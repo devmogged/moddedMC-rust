@@ -357,8 +357,16 @@ Fresh/restart `quark-midori.txt` passed with mod base
 four paste recovered from the furnace, four blocks crafted from four paste,
 six slabs crafted from three blocks, recipe unlocks, three pillar axes,
 slab merging and double loot, wet upside-down stairs and restart persistence.
-Composting chance 0.5 needs #279, vertical slabs need #293, and module
-configuration, furnace XP and official-client appearance remain pending.
+Moss paste now registers the released compost chance 0.5 through #279;
+the Midori block itself is not compostable. The expanded fresh/restart
+scenario passed all prior checks, hopper composting, and retention of the
+non-compostable Midori block after restart. The probability is source-derived.
+MMC SHA-256 `BD1BCB6CB128922E8EC2F0F660F06DD6CF9FE5349D8C24E77E940C2C41B93DFA`,
+scenario `0F330F0C6FB85513B37035E28A57CE231E5A260B13FC7BE358039F457DBD1FF2`,
+log `28CBEBCF53FCA21AD7D1C830BAD010F1C02206E30398BF53F8B844355893FB05`
+(server engine `eb9e79095841`, run `quark-midori-compost-01`). Vertical slabs
+need #293; module configuration, furnace XP and official-client appearance
+remain pending.
 
 SHA-256: DLL `250A60F6C765D45895F87E26BE15616A5EE8246728FA773F7CE7FB8B420F90D0`,
 MMC `7827179387D7C8A617E84FD8A7E10BED740691B5CF297EFCD779E1BD37E5816B`,
@@ -810,9 +818,10 @@ full-cube moss template avoids borrowing vanilla hay's fall reduction.
 Four release crafting recipes (including reversible wheat conversion)
 and three loot tables are copied byte-for-byte. The source's full-block
 fall-damage multiplier (default 0.5) needs #396; the slab and stair
-classes inherit flammability but not the fall override. Fire behavior
-(flammability 300), compost chance 0.65 and module settings remain
-pending (#279), vertical slabs require #293, and the stone slab/stair
+classes inherit flammability but not the fall override. Native fire and
+compost registration now preserve Zeta's burn odds 300, spread odds 0,
+no lava ignition, and full-block compost chance 0.65. Module settings
+remain pending, vertical slabs require #293, and the stone slab/stair
 carrier's inherited pickaxe tag is tracked by #317.
 
 Fresh `quark-thatch.txt` passed on base `a9b1c435`, engine
@@ -825,6 +834,15 @@ SHA-256: DLL `75656A5AC1765BC640ED4C5A3BEBED62B23F5DF6FD6757606A54D42883859052`,
 MMC `9C213C0228867C2E4B96355504063450528CAC0503E1C6AF8A33E5D25405C9A9`,
 scenario `726A95AA77AA9B5498075652EA1DE8220AE92E5FAC39EB5DBA36D6075C7E0DAF`,
 log `2F6F6FF43210821EB8490C0D5CC1990AD33DF3EF9BC03A3EFD5832B011468632`.
+
+`quark-thatch-properties.txt` passed on engine tree `eb9e7909584152e2d29cb42741859b304e6d5fca`:
+dry block/slab/stair combustion, wet slab/stair survival, full-block
+composting with both shape items retained, lava ignition negative with
+oak positive control, and restart. The exact 0.65 chance follows the
+source; the scenario verifies the gameplay path, not a statistical fit.
+SHA-256: MMC `9E89BC2BE5330D6EE22CC601F000E2A3032D1677CCD43FA77588277CF154C0DA`,
+scenario `33871115B8A32D34FB75E1BD1D1A16AAFED09251FC75C28ACD7FCCA15722EB81`,
+log `F803181C6A6543566B7C8D47F4C1F7BA3A67A0B6D1352796EE3A41AB0F99A0E1`.
 
 ## Sturdy stone
 

@@ -447,6 +447,25 @@ fn stock_carrier_model(block: &Block, state: pumpkin_data::BlockStateId, variant
         let attached = if properties.attached { "attached_" } else { "" };
         return json!({"model": format!("minecraft:block/tripwire_{attached}{part}"), "y": y});
     }
+    if block == &Block::SCULK_SENSOR {
+        use pumpkin_data::block_properties::{SculkSensorPhase, SculkSensorProperties};
+        let properties = SculkSensorProperties::from_state_id(state);
+        let model = if properties.sculk_sensor_phase == SculkSensorPhase::Inactive {
+            "minecraft:block/sculk_sensor_inactive"
+        } else {
+            "minecraft:block/sculk_sensor_active"
+        };
+        return json!({"model": model});
+    }
+    if block == &Block::DAYLIGHT_DETECTOR {
+        use pumpkin_data::block_properties::DaylightDetectorProperties;
+        let model = if DaylightDetectorProperties::from_state_id(state).inverted {
+            "minecraft:block/daylight_detector_inverted"
+        } else {
+            "minecraft:block/daylight_detector"
+        };
+        return json!({"model": model});
+    }
     if block == &Block::BEEHIVE || block == &Block::BEE_NEST {
         let mut honey = false;
         let mut rotation = 0;
@@ -476,6 +495,67 @@ struct Pack {
 }
 
 type CarrierVariants = BTreeMap<&'static str, BTreeMap<String, Value>>;
+
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum MergePart {
+    Model(String),
+    Face { model: String, face: ModelFace },
+}
+
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum ModelFace {
+    Down,
+    Up,
+    North,
+    South,
+    West,
+    East,
+}
+
+impl ModelFace {
+    fn orient(self, element: &mut Value) -> Option<()> {
+        let rotate = |[x, y, z]: [f64; 3]| match self {
+            Self::Down => [x, 16.0 - z, y],
+            Self::Up => [x, z, 16.0 - y],
+            Self::North => [16.0 - x, y, 16.0 - z],
+            Self::South => [x, y, z],
+            Self::West => [16.0 - z, y, x],
+            Self::East => [z, y, 16.0 - x],
+        };
+        let name = match self {
+            Self::Down => "down",
+            Self::Up => "up",
+            Self::North => "north",
+            Self::South => "south",
+            Self::West => "west",
+            Self::East => "east",
+        };
+        let corner = |key| serde_json::from_value::<[f64; 3]>(element.get(key)?.clone()).ok();
+        let a = rotate(corner("from")?);
+        let b = rotate(corner("to")?);
+        if element.get("rotation").is_some() {
+            return None;
+        }
+        let faces = element.get_mut("faces")?.as_object_mut()?;
+        // A south-facing panel keeps its UV order in these six orientations.
+        if faces.len() != 1 {
+            return None;
+        }
+        let mut face = faces.remove("south")?;
+        if let Some(cull) = face.get_mut("cullface") {
+            if cull.as_str()? != "south" {
+                return None;
+            }
+            *cull = json!(name);
+        }
+        faces.insert(name.to_owned(), face);
+        element["from"] = json!(std::array::from_fn::<_, 3, _>(|i| a[i].min(b[i])));
+        element["to"] = json!(std::array::from_fn::<_, 3, _>(|i| a[i].max(b[i])));
+        Some(())
+    }
+}
 
 fn record_carrier_model(
     variants: &mut CarrierVariants,
@@ -1213,7 +1293,7 @@ impl Pack {
         let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file)) else {
             return Ok(());
         };
-        let Ok(merges) = serde_json::from_slice::<BTreeMap<String, Vec<String>>>(&bytes) else {
+        let Ok(merges) = serde_json::from_slice::<BTreeMap<String, Vec<MergePart>>>(&bytes) else {
             self.missing = true;
             return Ok(());
         };
@@ -1234,7 +1314,7 @@ impl Pack {
         Ok(())
     }
 
-    fn merge_model_elements(&mut self, parts: &[String]) -> Option<Value> {
+    fn merge_model_elements(&mut self, parts: &[MergePart]) -> Option<Value> {
         const MAX_PARTS: usize = 16;
         if parts.len() > MAX_PARTS {
             return None;
@@ -1242,7 +1322,10 @@ impl Pack {
         let mut elements = Vec::new();
         let mut textures = serde_json::Map::new();
         for (index, part) in parts.iter().enumerate() {
-            let id = part.as_str();
+            let (id, orientation) = match part {
+                MergePart::Model(model) => (model.as_str(), None),
+                MergePart::Face { model, face } => (model.as_str(), Some(*face)),
+            };
             if self.model(id) != id {
                 return None;
             }
@@ -1280,6 +1363,9 @@ impl Pack {
                 textures.insert(format!("{prefix}{name}"), value);
             }
             for mut element in geometry? {
+                if let Some(face) = orientation {
+                    face.orient(&mut element)?;
+                }
                 for face in element.get_mut("faces")?.as_object_mut()?.values_mut() {
                     if let Some(alias) = face.get("texture")?.as_str()?.strip_prefix('#') {
                         face["texture"] = json!(format!("#{prefix}{alias}"));
@@ -1760,7 +1846,23 @@ mod pane_model_tests {
 
 #[cfg(test)]
 mod model_merge_tests {
-    use super::{Pack, json};
+    use super::{ModelFace, Pack, json};
+
+    #[test]
+    fn south_panel_turns_up_with_the_released_face_uv_order() {
+        let mut panel = json!({
+            "from": [0, 0, 15], "to": [16, 16, 16],
+            "faces": {"south": {"texture": "#face", "uv": [1, 2, 3, 4], "cullface": "south"}}
+        });
+        assert_eq!(ModelFace::Up.orient(&mut panel), Some(()));
+        assert_eq!(
+            panel,
+            json!({
+                "from": [0.0, 15.0, 0.0], "to": [16.0, 16.0, 16.0],
+                "faces": {"up": {"texture": "#face", "uv": [1, 2, 3, 4], "cullface": "up"}}
+            })
+        );
+    }
 
     #[test]
     fn merged_elements_keep_their_own_inherited_textures() -> std::io::Result<()> {
@@ -1789,8 +1891,9 @@ mod model_merge_tests {
             pack.json(&path, &model)?;
             pack.visited.insert(path);
         }
-        let model =
-            pack.merge_model_elements(&["test:block/first".into(), "test:block/second".into()]);
+        let parts =
+            serde_json::from_value::<Vec<_>>(json!(["test:block/first", "test:block/second"]))?;
+        let model = pack.merge_model_elements(&parts);
         assert_eq!(
             model,
             Some(json!({

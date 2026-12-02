@@ -15,7 +15,9 @@ use moddedmc_api::{
     Player, Pos,
     content::World,
     entities::Entity,
-    interaction::{BlockUseResult, PlayerWillDestroy, UseBlock},
+    interaction::{
+        BlockUseResult, PlayerBlockAction, PlayerBlockPermission, PlayerWillDestroy, UseBlock,
+    },
     inventory_menu::{Action, Control},
 };
 
@@ -32,6 +34,7 @@ pub enum Permission {
     Extract,
     Autocrafting,
     Open,
+    Build,
     Security,
 }
 impl Permission {
@@ -41,6 +44,7 @@ impl Permission {
             Self::Extract => 1,
             Self::Autocrafting => 2,
             Self::Open => 3,
+            Self::Build => 4,
             Self::Security => 5,
         }
     }
@@ -316,6 +320,67 @@ pub fn can_open(
             || allowed_uuid(api, world, site, uuid.as_deref(), Permission::Security))
 }
 
+/// Source NetworkNodeContainerProvider.canBuild checks BUILD against the
+/// live network. Only a Security Manager's own provider grants its placer
+/// an override; owning a manager does not bypass other providers.
+fn provider_can_build(api: Runtime, world: World<'_>, site: Pos, role: Role, uuid: &str) -> bool {
+    if role == Role::SecurityManager
+        && settings::load::<Manager>(world, site)
+            .is_some_and(|manager| manager.owner.as_deref() == Some(uuid))
+    {
+        return true;
+    }
+    allowed_uuid(api, world, site, Some(uuid), Permission::Build)
+}
+
+/// The generic host calls this before any player placement/debit or break/
+/// drop. The Fabric provider lookup is direction-independent: on placement
+/// consult all six adjacent providers, even when their network faces would
+/// not connect to the new node. Do not discover from the not-yet-placed block.
+pub fn block_permission(ctx: &PlayerBlockPermission<'_>) -> bool {
+    let Some(api) = crate::RUNTIME.get().copied() else {
+        return false;
+    };
+    let Some(node) = blocks::node(api.content, ctx.state) else {
+        return false;
+    };
+    let Some(actor) = security_card::actor(ctx.player) else {
+        return false;
+    };
+    // This is a read-only decision. Never block a world callback waiting for
+    // another mod operation that may itself need the same world.
+    let Ok(_guard) = crate::OPERATIONS.try_lock() else {
+        return false;
+    };
+    match ctx.action {
+        PlayerBlockAction::Destroy => {
+            let mut state = [moddedmc_api::content::UNLOADED_STATE];
+            ctx.world.read(&[ctx.position], &mut state)
+                && state[0] == ctx.state
+                && provider_can_build(api, ctx.world, ctx.position, node.role, &actor.uuid)
+        }
+        PlayerBlockAction::Place => {
+            for face in 0..6 {
+                let Some(site) = network::neighbor(ctx.position, face) else {
+                    return false;
+                };
+                let mut state = [moddedmc_api::content::UNLOADED_STATE];
+                if !ctx.world.read(&[site], &mut state)
+                    || state[0] == moddedmc_api::content::UNLOADED_STATE
+                {
+                    return false;
+                }
+                if let Some(adjacent) = blocks::node(api.content, state[0])
+                    && !provider_can_build(api, ctx.world, site, adjacent.role, &actor.uuid)
+                {
+                    return false;
+                }
+            }
+            true
+        }
+    }
+}
+
 pub fn placed(world: World<'_>, player: Entity<'_>, site: Pos, state: u32) {
     let Some(api) = crate::RUNTIME.get().copied() else {
         return;
@@ -477,10 +542,14 @@ pub fn drop_cards(api: Runtime, ctx: &PlayerWillDestroy<'_>) {
 mod tests {
     use super::*;
     fn card(id: &str, uuid: Option<&str>, decision: bool) -> Stack {
+        card_for(id, uuid, "insert", decision)
+    }
+
+    fn card_for(id: &str, uuid: Option<&str>, permission: &str, decision: bool) -> Stack {
         let mut data = Compound::from([(
             "permissions".into(),
             Value::Compound(Compound::from([(
-                "insert".into(),
+                permission.into(),
                 Value::Byte(i8::from(decision)),
             )])),
         )]);
@@ -539,5 +608,21 @@ mod tests {
         assert_eq!(loaded.installed(), (2, true));
         assert!(!decide(&[loaded], Some(&alice), Permission::Insert));
         assert!(!a.install(&Stack::of(security_card::CARD).unwrap()));
+    }
+
+    #[test]
+    fn build_permission_is_independent_and_actor_override_persists() {
+        let alice = "a".repeat(32);
+        let bob = "b".repeat(32);
+        let mut manager = Manager::default();
+        assert!(manager.install(&card_for(security_card::FALLBACK, None, "build", false)));
+        assert!(manager.install(&card_for(security_card::CARD, Some(&alice), "build", true)));
+        let mut root = Compound::new();
+        manager.encode(&mut root).unwrap();
+        let managers = [Manager::decode(&root).unwrap()];
+        assert!(decide(&managers, Some(&alice), Permission::Build));
+        assert!(!decide(&managers, Some(&bob), Permission::Build));
+        assert!(decide(&managers, Some(&bob), Permission::Open));
+        assert!(decide(&managers, Some(&bob), Permission::Insert));
     }
 }
