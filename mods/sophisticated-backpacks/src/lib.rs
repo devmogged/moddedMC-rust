@@ -2135,7 +2135,10 @@ fn open(
         OpenRequest::Root { bag, tier } => (bag, tier),
         OpenRequest::Placed { bag, tier, .. } => (bag, tier),
         OpenRequest::From { context, .. } => context.root(),
-        OpenRequest::Fresh { .. } | OpenRequest::Place { .. } | OpenRequest::Pickup { .. } | OpenRequest::TankCursor { .. } => {
+        OpenRequest::Fresh { .. }
+        | OpenRequest::Place { .. }
+        | OpenRequest::Pickup { .. }
+        | OpenRequest::TankCursor { .. } => {
             return false;
         }
     };
@@ -2183,9 +2186,10 @@ fn open(
     let selected = (|| match request {
         OpenRequest::Root { bag, tier } => Ok((bag, tier, 0, None, false)),
         OpenRequest::Placed { bag, tier, .. } => Ok((bag, tier, 0, None, false)),
-        OpenRequest::Fresh { .. } | OpenRequest::Place { .. } | OpenRequest::Pickup { .. } | OpenRequest::TankCursor { .. } => {
-            Err("Backpack carrier is not initialized.")
-        }
+        OpenRequest::Fresh { .. }
+        | OpenRequest::Place { .. }
+        | OpenRequest::Pickup { .. }
+        | OpenRequest::TankCursor { .. } => Err("Backpack carrier is not initialized."),
         OpenRequest::From {
             context,
             destination,
@@ -5283,9 +5287,16 @@ impl Mod for Backpacks {
             .on_use_item(reg, use_item)?;
         interaction::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
-            .on_pre_use_on_block(reg, |event| match mob_catcher::release(event) {
-                UseResult::Pass => restock::use_on_block(event),
-                result => result,
+            .on_pre_use_on_block(reg, |event| {
+                // The SDK permits only one pre-use callback per mod. Preserve
+                // container and mob interactions before falling back to placement.
+                match mob_catcher::release(event) {
+                    UseResult::Pass => match restock::use_on_block(event) {
+                        UseResult::Pass => placed_transfer::placement_click(event),
+                        result => result,
+                    },
+                    result => result,
+                }
             })?;
         player_actions::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
@@ -5944,6 +5955,8 @@ mod tests {
         let mut bag = Bag::new(0);
         let contents = marker("minecraft:diamond");
         bag.items[0] = contents.clone();
+        bag.upgrades[0] = marker("sophisticatedbackpacks:pickup_upgrade");
+        let original_bag = serde_json::to_value(&bag).unwrap();
         store.bags.insert(7, bag);
         let stack = identified("sophisticatedbackpacks:backpack", 7);
         let placement = PlacedCarrier {
@@ -5976,6 +5989,8 @@ mod tests {
         assert_eq!(id, 7);
         assert!(empty_hand[2].is_empty());
         let mut store = Store::decode(&serde_json::to_vec(&store).unwrap()).unwrap();
+        assert_eq!(serde_json::to_value(&store.bags[&7]).unwrap(), original_bag);
+        assert_eq!(store.placed[&7].stack, stack);
         assert!(!store.accessible(7, 0, None));
         let mut stale = placement.clone();
         stale.facing = HorizontalFacing::West;
@@ -6009,11 +6024,48 @@ mod tests {
         assert_eq!(restored_slots, slots);
         assert!(store.accessible(7, 0, None));
         assert_eq!(store.bags[&7].items[0], contents);
+        assert_eq!(
+            store.bags[&7].upgrades[0],
+            marker("sophisticatedbackpacks:infinity_upgrade")
+        );
         assert!(
             store
                 .plan_pickup(&placement, &empty_hand, 2, &[], true)
                 .is_none()
         );
+    }
+
+    #[test]
+    fn placed_backpack_break_preserves_all_storage_and_upgrade_bytes() {
+        let mut store = Store::default();
+        let mut bag = Bag::new(3);
+        bag.items[0] = marker("minecraft:diamond");
+        *bag.items.last_mut().unwrap() = marker("minecraft:gold_ingot");
+        bag.upgrades[0] = marker("sophisticatedbackpacks:pickup_upgrade");
+        bag.upgrades[1] = marker("sophisticatedbackpacks:smelting_upgrade");
+        let original = serde_json::to_value(&bag).unwrap();
+        store.bags.insert(7, bag);
+        let stack = identified("sophisticatedbackpacks:gold_backpack", 7);
+        let placement = PlacedCarrier {
+            dimension: "minecraft:overworld".into(),
+            position: [1, 64, 2],
+            facing: HorizontalFacing::South,
+            waterlogged: false,
+            stack: stack.clone(),
+        };
+        let mut slots = vec![Vec::new(); 41];
+        slots[40] = stack.clone();
+        let (id, after) = store
+            .plan_placement(placement.clone(), &slots, 40, &[])
+            .unwrap();
+        assert_eq!(id, 7);
+        assert!(after[40].is_empty());
+        let mut store = Store::decode(&serde_json::to_vec(&store).unwrap()).unwrap();
+        assert_eq!(serde_json::to_value(&store.bags[&id]).unwrap(), original);
+        assert_eq!(store.plan_break(&placement), Some(stack));
+        assert_eq!(store.plan_break(&placement), None);
+        assert_eq!(serde_json::to_value(&store.bags[&id]).unwrap(), original);
+        assert!(store.accessible(id, 3, None));
     }
 
     #[test]
@@ -6570,6 +6622,7 @@ mod tests {
                 admin: false,
                 parent: None,
                 link: None,
+                placed: None,
             };
             let mut upgrades = bag.upgrades.clone();
             upgrades[0] = marker(upgrade);

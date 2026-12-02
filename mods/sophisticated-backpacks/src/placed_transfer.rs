@@ -176,7 +176,6 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         )?;
     }
     let interaction = interaction::require().map_err(invalid)?;
-    interaction.on_pre_use_on_block(reg, placement_click)?;
     interaction.on_use_block(reg, block_click)
 }
 
@@ -195,9 +194,14 @@ fn within_reach(player: Entity<'_>, pos: Pos) -> bool {
     })
 }
 
-fn placement_click(event: &mut interaction::UseOnBlock<'_>) -> UseResult {
+pub(super) fn placement_click(event: &mut interaction::UseOnBlock<'_>) -> UseResult {
     if tier(event.item).is_none() || !event.sneaking {
         return UseResult::Pass;
+    }
+    // Creative placement needs an independently cloned storage identity (and
+    // nested/linked identities), rather than consuming the original carrier.
+    if event.creative {
+        return UseResult::Fail;
     }
     let Some(player) = event.player else {
         return UseResult::Fail;

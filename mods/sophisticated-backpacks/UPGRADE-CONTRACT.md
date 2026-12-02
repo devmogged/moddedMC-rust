@@ -115,13 +115,13 @@ also enter carried/nested views. The placed-transfer adapter prepares a
 single archive/player/cell journal decision, including the exact carrier
 component bytes, state/facing/waterlogging, all physical slots, cursor and
 selection. It rejects active canonical storage views, stale entities and
-occupied destinations. It is deliberately not registered as a player
-action until native break/replacement protection and the block registry
-are integrated: otherwise explosions, ordinary mining or piston/command
-replacement could remove the only physical carrier outside the journal.
-The adapter handles empty-hand pickup, not arbitrary dropped-item creation;
-the latter requires a durable spawn participant. Rotation, placed menus,
-automation, global carrier uniqueness and runtime crash checks remain open.
+occupied destinations. Physical placement and empty-hand pickup are registered
+through the journal, ordinary break queues durable item output, and placed
+storage pages use the same inventory identity. Installed upgrades and their
+saved state are retained. Creative placement is rejected until it can clone
+independent storage identities safely. Linked placed menus, upgrade controls,
+rotation, automation and runtime crash checks remain open. General replaceable
+blocks and obstruction checks within the atomic cell transfer need host support.
 
 ### Filter controls and matching
 
