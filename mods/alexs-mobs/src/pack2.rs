@@ -215,6 +215,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
 pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
     match click.mob.and_then(|mob| mobs::require().ok()?.kind(mob)) {
         Some(super::bald_eagle::KIND) => super::bald_eagle::interact(click),
+        Some(super::cachalot_whale::KIND) => super::cachalot_whale::interact(click),
         Some(CROCODILE) => super::crocodile::interact(click),
         Some(CROW) => super::crow::interact(click),
         Some(super::stradpole::KIND) => super::stradpole::interact(click),
@@ -610,6 +611,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 pub fn use_item(context: &mut UseItem<'_>) -> UseResult {
+    if context.item == super::cachalot_echo::ITEM {
+        return super::cachalot_echo::use_item(context);
+    }
     if context.item != DUST {
         return UseResult::Pass;
     }

@@ -8,6 +8,7 @@ use moddedmc_api::{
 };
 
 const ENTITY_ID: &str = "sophisticatedbackpacks:placed_backpack";
+const PICKUP_COOLDOWN: u32 = 5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Session {
@@ -206,6 +207,9 @@ pub(super) fn placement_click(event: &mut interaction::UseOnBlock<'_>) -> UseRes
     let Some(player) = event.player else {
         return UseResult::Fail;
     };
+    if !player.player_item_ready(event.item, 0) {
+        return UseResult::Fail;
+    }
     let (Some(owner), Some(raw), Some(view)) =
         (Owner::capture(player), event.stack.read(), player.view())
     else {
@@ -306,7 +310,20 @@ fn block_click(event: &mut interaction::UseBlock<'_>) -> interaction::BlockUseRe
         return BlockUseResult::Fail;
     };
     if event.sneaking {
+        if event.with_item && event.stack.count() != 0 {
+            return BlockUseResult::Pass;
+        }
         if !player.may_build() {
+            return BlockUseResult::Fail;
+        }
+        let Some(selected) = player
+            .player_selected_slot()
+            .and_then(|slot| u8::try_from(slot).ok())
+            .filter(|&slot| slot < 9)
+        else {
+            return BlockUseResult::Fail;
+        };
+        if observed.incarnation == 0 || observed.state != event.state {
             return BlockUseResult::Fail;
         }
         queue(
@@ -316,6 +333,7 @@ fn block_click(event: &mut interaction::UseBlock<'_>) -> interaction::BlockUseRe
                 position: event.position,
                 state: observed.state,
                 incarnation: observed.incarnation,
+                selected,
             },
         );
         BlockUseResult::Success
@@ -348,6 +366,7 @@ pub(super) fn pickup_observed(
     pos: Pos,
     state: u32,
     incarnation: u64,
+    selected: u8,
 ) -> bool {
     if !within_reach(player, pos) || !player.may_build() {
         return false;
@@ -362,7 +381,13 @@ pub(super) fn pickup_observed(
         .get()
         .zip(player.as_player())
         .is_some_and(|(h, p)| h.menus.gamemaster(&p));
-    take(world, player, pos, &observed, admin) == Some(true)
+    take(world, player, pos, &observed, selected, admin) == Some(true)
+}
+
+fn pickup_hand(snapshot: &InventorySnapshot, clicked_slot: u8) -> Option<usize> {
+    let selected = usize::from(snapshot.selected);
+    (snapshot.selected == clicked_slot && selected < 9 && snapshot.slots.get(selected)?.is_empty())
+        .then_some(selected)
 }
 
 fn protected_break(world: World<'_>, pos: Pos, state: u32) -> bool {
@@ -589,10 +614,11 @@ pub(super) fn take(
     player: Entity<'_>,
     position: Pos,
     observed: &EntitySnapshot,
+    clicked_slot: u8,
     admin: bool,
 ) -> Option<bool> {
     let _lock = STORE_LOCK.try_lock().ok()?;
-    let mut views = ACTIVE.try_lock().ok()?;
+    let views = ACTIVE.try_lock().ok()?;
     let host = HOST.get()?;
     let key = *KEY.get()?;
     let before = host.transfers.read(world, key)??;
@@ -615,19 +641,22 @@ pub(super) fn take(
         return None;
     }
     let snapshot = host.transfers.snapshot(player)?;
-    let after = store.plan_pickup(
-        &placed,
-        &snapshot.slots,
-        usize::from(snapshot.selected),
-        &snapshot.cursor,
-        admin,
-    )?;
+    let selected = pickup_hand(&snapshot, clicked_slot)?;
+    if store.bags.get(&store.canonical(id))?.infinity() == 2 && !admin {
+        if let Some(player) = player.as_player() {
+            player.action_bar(
+                "Only administrators can pick up backpacks with an admin infinity upgrade.",
+            );
+        }
+        return None;
+    }
+    let after = store.plan_pickup(&placed, &snapshot.slots, selected, &snapshot.cursor, admin)?;
     if !no_foreign_carrier(world, Some(player.id()), id) {
         return None;
     }
-    views.retain(|_, view| view.context.bag != id || view.context.placed.is_none());
+    let item = item_id(&placed.stack)?;
     drop(views);
-    commit(
+    let committed = commit(
         world,
         player,
         key,
@@ -643,12 +672,50 @@ pub(super) fn take(
             replacement_state: empty_state(content, placed.waterlogged)?,
             replacement: None,
         },
-    )
+    )?;
+    if committed {
+        if let Ok(mut views) = ACTIVE.try_lock() {
+            views.retain(|_, view| view.context.bag != id || view.context.placed.is_none());
+        }
+        player.player_item_ready(&item, PICKUP_COOLDOWN);
+        host.effects.play_sound(
+            world,
+            [
+                f64::from(position.x) + 0.5,
+                f64::from(position.y) + 0.5,
+                f64::from(position.z) + 0.5,
+            ],
+            "minecraft:block.wool.break",
+            moddedmc_api::effects::SOUND_BLOCKS,
+            1.0,
+            0.8,
+        );
+    }
+    Some(committed)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pickup_requires_the_same_empty_selected_slot() {
+        let mut snapshot = InventorySnapshot {
+            slots: vec![Vec::new(); 41],
+            selected: 2,
+            cursor: Vec::new(),
+        };
+        assert_eq!(pickup_hand(&snapshot, 2), Some(2));
+        snapshot.slots[40] = marker("minecraft:torch").unwrap();
+        assert_eq!(pickup_hand(&snapshot, 2), Some(2));
+        snapshot.selected = 3;
+        assert_eq!(pickup_hand(&snapshot, 2), None);
+        snapshot.selected = 2;
+        snapshot.slots[2] = marker("minecraft:stone").unwrap();
+        assert_eq!(pickup_hand(&snapshot, 2), None);
+        snapshot.selected = 40;
+        assert_eq!(pickup_hand(&snapshot, 40), None);
+    }
 
     #[test]
     fn placed_session_rejects_stale_incarnation_dimension_and_carrier_after_restart() {

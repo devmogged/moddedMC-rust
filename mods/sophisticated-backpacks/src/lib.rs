@@ -1088,6 +1088,7 @@ enum OpenRequest {
         position: moddedmc_api::Pos,
         state: u32,
         incarnation: u64,
+        selected: u8,
     },
     Root {
         bag: u64,
@@ -4795,8 +4796,8 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
                     OpenRequest::Place { position, raw, facing, waterlogged } => {
                         return placed_transfer::place_held(world, e, position, &raw, facing, waterlogged);
                     }
-                    OpenRequest::Pickup { position, state, incarnation } => {
-                        return placed_transfer::pickup_observed(world, e, position, state, incarnation);
+                    OpenRequest::Pickup { position, state, incarnation, selected } => {
+                        return placed_transfer::pickup_observed(world, e, position, state, incarnation, selected);
                     }
                     OpenRequest::Fresh { raw, tier } => {
                         let Some(bag) = transfers::initialize_held(world, e, &raw, tier) else {
@@ -4836,6 +4837,9 @@ fn use_item(event: &mut UseItem<'_>) -> UseResult {
     let Some(entity) = event.player else {
         return UseResult::Fail;
     };
+    if !entity.player_item_ready(event.item, 0) {
+        return UseResult::Fail;
+    }
     let Some(owner) = Owner::capture(entity) else {
         return UseResult::Fail;
     };
@@ -6028,6 +6032,53 @@ mod tests {
         assert!(
             store
                 .plan_pickup(&placement, &empty_hand, 2, &[], true)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn pickup_returns_exact_carrier_and_latest_placed_storage() {
+        let mut store = Store::default();
+        store.bags.insert(7, Bag::new(3));
+        let stack = identified("sophisticatedbackpacks:gold_backpack", 7);
+        let placement = PlacedCarrier {
+            dimension: "minecraft:overworld".into(),
+            position: [3, 64, -8],
+            facing: HorizontalFacing::East,
+            waterlogged: true,
+            stack: stack.clone(),
+        };
+        let mut slots = vec![Vec::new(); 41];
+        slots[40] = stack.clone();
+        let (_, mut slots) = store
+            .plan_placement(placement.clone(), &slots, 40, &[])
+            .unwrap();
+        let bag = store.bags.get_mut(&7).unwrap();
+        bag.items[0] = marker("minecraft:diamond");
+        *bag.items.last_mut().unwrap() = marker("minecraft:gold_ingot");
+        bag.upgrades[0] = marker("sophisticatedbackpacks:survival_infinity_upgrade");
+        let original = serde_json::to_value(bag).unwrap();
+        let mut store = Store::decode(&serde_json::to_vec(&store).unwrap()).unwrap();
+        slots[40] = marker("minecraft:torch").unwrap();
+        slots[0] = marker("minecraft:stone").unwrap();
+        let cursor = marker("minecraft:apple").unwrap();
+        let before = serde_json::to_vec(&store).unwrap();
+        assert!(
+            store
+                .plan_pickup(&placement, &slots, 0, &cursor, false)
+                .is_none()
+        );
+        assert_eq!(serde_json::to_vec(&store).unwrap(), before);
+        let after = store
+            .plan_pickup(&placement, &slots, 2, &cursor, false)
+            .unwrap();
+        slots[2] = stack;
+        assert_eq!(after, slots);
+        assert_eq!(serde_json::to_value(&store.bags[&7]).unwrap(), original);
+        assert!(store.accessible(7, 3, None));
+        assert!(
+            store
+                .plan_pickup(&placement, &after, 3, &cursor, false)
                 .is_none()
         );
     }
