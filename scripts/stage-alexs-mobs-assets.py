@@ -28,6 +28,8 @@ DESERT_EVENTS = (
     "rattlesnake_loop",
     "rattlesnake_hurt",
     "rattlesnake_attack",
+    "bison_idle",
+    "bison_hurt",
 )
 DESERT_MODELS = {
     "gazelle": ("Gazelle", ("gazelle",)),
