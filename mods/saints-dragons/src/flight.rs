@@ -45,6 +45,32 @@ struct FlightState {
     space: raevyx::FlightSpace,
 }
 
+impl FlightState {
+    fn clear_for_water(&mut self) -> bool {
+        self.pending = None;
+        self.active.take().is_some()
+    }
+}
+
+#[test]
+fn ignivorus_water_handoff_clears_autonomous_flight() {
+    let mut state = FlightState {
+        active: Some(Flight {
+            home: [0.0; 3],
+            heading: 0.0,
+            start: 0,
+            landing: true,
+            takeoff: false,
+            released: true,
+            cruise: None,
+        }),
+        ..Default::default()
+    };
+    assert!(state.clear_for_water());
+    assert!(state.active.is_none());
+    assert!(!state.clear_for_water());
+}
+
 static FLIGHTS: Mutex<Option<HashMap<i32, FlightState>>> = Mutex::new(None);
 
 pub fn forget(id: i32) {
@@ -156,6 +182,24 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Some(ai), Some(mobs), Some(view)) = (MOB_AI.get(), MOBS.get(), mob.view()) else {
         return false;
     };
+    if mobs.kind(mob) == Some("saintsdragons:ignivorus") && crate::combat_ignivorus::wet(world, mob)
+    {
+        let was_flying = FLIGHTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_mut()
+            .and_then(|states| states.get_mut(&mob.id()))
+            .is_some_and(FlightState::clear_for_water);
+        if was_flying {
+            crate::flight_route::forget(mob.id());
+            crate::landing::forget(mob.id());
+            if mobs.passengers(mob).is_empty() {
+                ai.stop(mob);
+                mobs.set_no_gravity(mob, false);
+            }
+        }
+        return false;
+    }
     if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
         && crate::stun::raevyx_stunned(mob)
     {
