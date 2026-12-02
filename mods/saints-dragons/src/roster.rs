@@ -439,11 +439,13 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                         goal_control::MOVE | goal_control::LOOK,
                     )),
             )
-            .chain((species.name == "volitans").then_some((
-                crate::swim_route::ENTER_WATER,
-                0,
-                goal_control::MOVE | goal_control::LOOK,
-            )))
+            .chain(
+                matches!(species.name, "volitans" | "varasuchus").then_some((
+                    crate::swim_route::ENTER_WATER,
+                    0,
+                    goal_control::MOVE | goal_control::LOOK,
+                )),
+            )
             .chain(
                 matches!(species.name, "varasuchus" | "volitans").then_some((
                     crate::swim_route::SWIM_IDLE,
@@ -1182,7 +1184,11 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         .or_else(|| crate::rider_flight::visual_clip(mob.id(), moddedmc_api::tick_count()))
         .or_else(|| {
             (name == "varasuchus").then(|| {
-                if wet {
+                if crate::wild::active(mob) {
+                    crate::wild::ride_clip(wet)
+                } else if let Some(clip) = crate::combat_varasuchus::sit_clip(mob) {
+                    clip
+                } else if wet {
                     crate::combat_varasuchus::swimming_clip(mob, view)
                 } else {
                     crate::combat_varasuchus::ground_clip(mob, view)

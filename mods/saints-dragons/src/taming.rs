@@ -1279,6 +1279,7 @@ pub fn ride_or_sit(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let standing_up = passengers.is_empty()
         && match mobs.kind(mob) {
             Some("saintsdragons:volitans") => crate::combat_volitans::sitting_transition(mob),
+            Some(crate::wild::VARASUCHUS) => crate::combat_varasuchus::sitting_transition(mob),
             Some("saintsdragons:stegonaut") => crate::combat_stegonaut::sitting_transition(mob),
             _ => false,
         };

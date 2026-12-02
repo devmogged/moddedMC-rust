@@ -21,7 +21,7 @@ const NULLJAW: &str = "saintsdragons:nulljaw";
 const NULLJAW_COOLDOWN: u64 = 24;
 const NULLJAW_TAME_DENOMINATOR: u64 = 5;
 
-// `setFeedingCooldown` per juvenile and Varasuchus, kept off disk like the adult cooldowns.
+// Transient eating animation and feeding cooldowns for species without saved counters.
 static FED: Mutex<Option<HashMap<i32, (u64, u64)>>> = Mutex::new(None);
 
 fn display(species: &str) -> String {
@@ -73,6 +73,18 @@ pub(crate) fn start_eating(mob: moddedmc_api::entities::Entity<'_>, cooldown: u6
     let mut fed = FED.lock().unwrap_or_else(PoisonError::into_inner);
     if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:volitans") {
         return crate::combat_volitans::start_eating(mob, cooldown);
+    }
+    if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some(crate::wild::VARASUCHUS) {
+        if !crate::combat_varasuchus::start_eating(mob, cooldown) {
+            return false;
+        }
+        if cooldown > 0 {
+            let now = tick_count();
+            let all = fed.get_or_insert_default();
+            all.retain(|_, (_, until)| *until > now);
+            all.insert(mob.id(), (now, now + 40));
+        }
+        return true;
     }
     start_eating_at(
         fed.get_or_insert_default(),
