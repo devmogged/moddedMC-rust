@@ -11,8 +11,8 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 pub const KIND: &str = "alexsmobs:enderiophage";
-pub const TARGET: u64 = 63091;
-pub const MOVE: u64 = 63092;
+pub const TARGET: u64 = 0x454e_5001;
+pub const MOVE: u64 = 0x454e_5002;
 const FLU: &str = "alexsmobs:ender_flu";
 const ENDERMAN: &str = "minecraft:enderman";
 const ATTRIBUTES: &[(&str, f64)] = &[
