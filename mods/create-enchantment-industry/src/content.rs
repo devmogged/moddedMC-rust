@@ -108,6 +108,7 @@ impl Mod for EnchantmentIndustry {
         crate::experience_hatch::require(content)?;
         crate::experience_lantern::require(content)?;
         crate::printer::require(content)?;
+        crate::blaze_fuel::require(content)?;
         let _ = CONTENT.set(content);
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::ItemUse)?;
@@ -179,6 +180,10 @@ impl Mod for EnchantmentIndustry {
             *CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?,
             registry,
         )?;
+        crate::blaze_fuel::register(
+            *CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?,
+            registry,
+        )?;
         INTERACTION
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?
@@ -200,6 +205,10 @@ impl Mod for EnchantmentIndustry {
 }
 
 fn use_block(context: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResult {
+    let result = crate::blaze_fuel::use_block(context);
+    if !matches!(result, interaction::BlockUseResult::Pass) {
+        return result;
+    }
     let result = crate::printer::use_block(context);
     if !matches!(result, interaction::BlockUseResult::Pass) {
         return result;
