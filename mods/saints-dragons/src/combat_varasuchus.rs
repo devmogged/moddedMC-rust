@@ -220,9 +220,34 @@ struct State {
     ascend: bool,
     descend: bool,
     accelerate: bool,
+    key_pitch: bool,
     dash: Option<Dash>,
     dash_ready: u64,
     right_dash: bool,
+}
+impl State {
+    fn controls_locked(&self, now: u64) -> bool {
+        self.guard.is_some()
+            || now < self.flex_end
+            || self
+                .active
+                .is_some_and(|r| now < r.end && matches!(r.attack, Attack::Tail | Attack::Shift))
+    }
+
+    fn clear_movement_input(&mut self) {
+        self.ascend = false;
+        self.descend = false;
+        self.accelerate = false;
+    }
+
+    fn vertical_input(&mut self, action: &str, down: bool, wet: bool, now: u64) {
+        let enabled = down && wet && !self.controls_locked(now);
+        match action {
+            "ascend" => self.ascend = enabled,
+            "descend" => self.descend = enabled,
+            _ => {}
+        }
+    }
 }
 #[derive(Clone, Copy)]
 struct Dash {
@@ -276,6 +301,7 @@ fn begin_ride(mob: Entity<'_>, rider: Entity<'_>) {
             s.ascend = false;
             s.descend = false;
             s.accelerate = false;
+            s.key_pitch = false;
             s.dash = None;
             s.flex_end = 0;
         }
@@ -344,13 +370,18 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
     let now = tick_count();
     let saved = Saved::load(mob);
     let in_water = wet(world, mob, view.position);
+    if action == "moddedmc:mounted_use" {
+        state(mob, |s| s.key_pitch = phase == ACTION_PRESSED);
+        return;
+    }
     if matches!(action, "ascend" | "descend" | "accelerate") {
         let down = phase != ACTION_RELEASED;
-        state(mob, |s| match action {
-            "ascend" => s.ascend = down,
-            "descend" => s.descend = down,
-            "accelerate" => s.accelerate = down,
-            _ => {}
+        state(mob, |s| {
+            if action == "accelerate" {
+                s.accelerate = down && !s.controls_locked(now);
+            } else {
+                s.vertical_input(action, down, in_water, now);
+            }
         });
         return;
     }
@@ -381,12 +412,28 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
             state(mob, |s| s.guard = Some(Guard::Startup(now + 17)));
             sound(world, mob, "saintsdragons:varasuchus_guarding", 1.2);
         }
-        "flex" if view.on_ground && !in_water && now >= s.flex_ready => {
+        "flex"
+            if view.on_ground
+                && !in_water
+                && now >= s.flex_ready
+                && taming::order_name(mob) != "stay"
+                && crate::roost::sleep_clip(mob.id()).is_none() =>
+        {
             let end = now + if saved.phase_two { 140 } else { 70 };
             state(mob, |s| {
                 s.flex_end = end;
                 s.flex_ready = now + 60;
+                s.clear_movement_input();
             });
+            mob.change(&EntityChange {
+                mask: SET_MOTION,
+                motion: [0.0; 3],
+                ..EntityChange::default()
+            });
+            if let Some(ai) = MOB_AI.get() {
+                ai.stop(mob);
+                ai.set_target(world, mob, None);
+            }
             sound(
                 world,
                 mob,
@@ -440,11 +487,12 @@ fn start_dash(world: World<'_>, mob: Entity<'_>, phase_two: bool, in_water: bool
     {
         return;
     }
-    let duration = if phase_two { 33 } else { 47 };
-    let speed = 26.0 * (1.0 - 0.92) / (1.0 - 0.92_f64.powi(duration as i32));
+    let (duration, cooldown, speed) = dash_parameters(phase_two);
     let (sin, cos) = f64::from(view.yaw).to_radians().sin_cos();
     state(mob, |s| {
-        s.right_dash = !s.right_dash;
+        if phase_two {
+            s.right_dash = !s.right_dash;
+        }
         s.dash = Some(Dash {
             start: now,
             end: now + duration,
@@ -459,18 +507,36 @@ fn start_dash(world: World<'_>, mob: Entity<'_>, phase_two: bool, in_water: bool
                 "phase2_dash_left"
             },
         });
-        s.dash_ready = now + duration + if phase_two { 38 } else { 60 };
+        s.dash_ready = now + cooldown;
     });
-    sound(
-        world,
-        mob,
-        if phase_two {
-            "saintsdragons:varasuchus_phase2_dash"
-        } else {
-            "saintsdragons:varasuchus_tail_swipe"
-        },
-        1.0,
-    );
+    if phase_two && cfg!(feature = "original-assets") {
+        if let Some(effects) = EFFECTS.get() {
+            effects.start_entity_audio(
+                world,
+                mob.id(),
+                "saintsdragons:varasuchus_phase2_dash",
+                SOUND_NEUTRAL,
+                1.0,
+                1.0,
+                duration as u32,
+                false,
+            );
+        }
+    } else {
+        sound(world, mob, "saintsdragons:varasuchus_tail_swipe", 1.0);
+    }
+}
+fn dash_parameters(phase_two: bool) -> (u64, u64, f64) {
+    let (duration, cooldown) = if phase_two { (33, 38) } else { (47, 60) };
+    let speed = 26.0 * (1.0 - 0.92) / (1.0 - 0.92_f64.powi(duration as i32));
+    (duration, cooldown, speed)
+}
+fn dash_damage_profile(phase_two: bool) -> (&'static str, f32) {
+    if phase_two {
+        ("dash_claw", 16.0)
+    } else {
+        ("dash_tail_swipe", 14.0)
+    }
 }
 fn dash_hit(world: World<'_>, mob: Entity<'_>, phase_two: bool) {
     let (Some(ai), Some(entities), Some(view), Some(body)) =
@@ -489,15 +555,12 @@ fn dash_hit(world: World<'_>, mob: Entity<'_>, phase_two: bool) {
             if !enemy(world, mob, e) {
                 return;
             }
+            let (key, fallback) = dash_damage_profile(phase_two);
             ai.attack(
                 world,
                 mob,
                 id,
-                if phase_two {
-                    crate::dragon_config::damage("varasuchus", "dash_claw", 15.0)
-                } else {
-                    crate::dragon_config::damage("varasuchus", "dash_tail_swipe", 10.0)
-                },
+                crate::dragon_config::damage("varasuchus", key, fallback),
             );
             if !phase_two && let Some(other) = e.view() {
                 let d = flight::offset(other.position, view.position);
@@ -613,10 +676,17 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         });
     }
     s = snapshot(mob);
-    let locked = s.guard.is_some()
-        || now < s.flex_end
-        || s.active
-            .is_some_and(|r| matches!(r.attack, Attack::Tail | Attack::Shift));
+    let locked = s.controls_locked(now);
+    if locked || !in_water {
+        state(mob, |s| {
+            if locked {
+                s.clear_movement_input();
+            } else {
+                s.ascend = false;
+                s.descend = false;
+            }
+        });
+    }
     let yaw = f64::from(look.yaw).to_radians();
     let forward = input.input[2];
     let strafe = input.input[0];
@@ -657,7 +727,13 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     } else if in_water {
         let speed = crate::dragon_config::extra("varasuchus", "swim_speed", 1.45).max(0.0)
             * if accelerating { 1.6 } else { 1.0 };
-        let pitch = f64::from(look.pitch).to_radians();
+        let pitch = f64::from(rider_swim_pitch(
+            s.key_pitch,
+            s.ascend,
+            s.descend,
+            look.pitch,
+        ))
+        .to_radians();
         let f = forward * if forward < 0.0 { 0.5 } else { 1.0 };
         let desired = [
             -yaw.sin() * pitch.cos() * f + yaw.cos() * strafe * 0.3,
@@ -682,8 +758,8 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         result
     } else {
         let speed = if accelerating { 0.30 } else { 0.15 } * multiplier;
-        let jump = (s.ascend || mobs.player_input(rider).unwrap_or(0) & PLAYER_INPUT_JUMP != 0)
-            && view.on_ground;
+        let jump =
+            (mobs.player_input(rider).unwrap_or(0) & PLAYER_INPUT_JUMP != 0) && view.on_ground;
         let f = forward * if forward < 0.0 { 0.5 } else { 1.0 };
         [
             (strafe * 0.5 * yaw.cos() - f * yaw.sin()) * speed
@@ -722,6 +798,17 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         ..EntityChange::default()
     });
     rider.reset_fall_distance();
+}
+fn rider_swim_pitch(key_mode: bool, up: bool, down: bool, mouse: f32) -> f32 {
+    if !key_mode {
+        mouse
+    } else if up {
+        -25.0
+    } else if down {
+        25.0
+    } else {
+        0.0
+    }
 }
 pub fn forget(id: i32) {
     if let Some(states) = STATES
@@ -1620,6 +1707,40 @@ fn ridden_targets(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn dash_damage_uses_released_entity_fallbacks() {
+        let (key, damage) = dash_damage_profile(false);
+        assert_eq!(key, "dash_tail_swipe");
+        assert!((damage - 14.0).abs() < 1e-6);
+        let (key, damage) = dash_damage_profile(true);
+        assert_eq!(key, "dash_claw");
+        assert!((damage - 16.0).abs() < 1e-6);
+    }
+    #[test]
+    fn rider_vertical_input_and_pitch_respect_water_and_locks() {
+        let mut s = State::default();
+        s.vertical_input("ascend", true, false, 0);
+        assert!(!s.ascend);
+        s.vertical_input("ascend", true, true, 0);
+        assert!(s.ascend);
+        assert!((rider_swim_pitch(true, s.ascend, false, 60.0) + 25.0).abs() < 1e-6);
+        assert!((rider_swim_pitch(false, true, false, 60.0) - 60.0).abs() < 1e-6);
+        s.flex_end = 70;
+        s.clear_movement_input();
+        s.vertical_input("descend", true, true, 1);
+        assert!(!s.ascend && !s.descend && !s.accelerate);
+    }
+    #[test]
+    fn dash_cooldown_overlaps_movement_and_distance_is_integrated() {
+        for (phase_two, expected_duration, expected_cooldown) in [(false, 47, 60), (true, 33, 38)] {
+            let (duration, cooldown, speed) = dash_parameters(phase_two);
+            assert_eq!((duration, cooldown), (expected_duration, expected_cooldown));
+            let distance: f64 = (0..duration)
+                .map(|tick| speed * 0.92_f64.powi(tick as i32))
+                .sum();
+            assert!((distance - 26.0).abs() < 1e-9);
+        }
+    }
     #[test]
     fn tailguard_startup_hold_release_and_cooldown_tracks() {
         let guard = Guard::Startup(17);
