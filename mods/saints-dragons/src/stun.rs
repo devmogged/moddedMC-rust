@@ -404,7 +404,8 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     let now = tick_count();
     let tamed = taming::is_tamed(mob);
     let volitans = profile.kind == "saintsdragons:volitans";
-    if volitans && tamed && (click.sneaking || mobs.game_mode(player) == Some(3)) {
+    let shared_cooldown = volitans || profile.kind == "saintsdragons:ignivorus";
+    if shared_cooldown && tamed && (click.sneaking || mobs.game_mode(player) == Some(3)) {
         return None;
     }
     let legacy = crate::dragon_config::legacy_taming(profile.kind);
@@ -417,7 +418,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         state.fed.retain(|_, until| *until > now);
         state.fed.contains_key(&mob.id())
     });
-    if busy || (volitans && !crate::baby::start_eating(mob.id(), 0)) {
+    if busy || (shared_cooldown && !crate::baby::start_eating(mob.id(), 0)) {
         mobs.message(player, &text(profile.still_eating, profile.display), true);
         return Some(UseResult::Consume);
     }
@@ -436,7 +437,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     } else {
         profile.cooldowns.0
     };
-    if volitans && !crate::baby::start_eating(mob.id(), cooldown) {
+    if shared_cooldown && !crate::baby::start_eating(mob.id(), cooldown) {
         return Some(UseResult::Consume);
     }
     with(|state| state.fed.insert(mob.id(), now + cooldown));
