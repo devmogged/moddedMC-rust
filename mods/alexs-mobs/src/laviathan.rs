@@ -8,7 +8,7 @@ use moddedmc_api::{
     interaction::{self, UseMob, UseResult},
     mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind as native},
     mobs::{self, Mob, MobsExtension, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
-    tags,
+    stacks, tags,
 };
 use serde::{Deserialize, Serialize};
 
@@ -22,11 +22,15 @@ const BREED: &str = "alexsmobs:laviathan_breedables";
 const HEIGHT: f64 = 2.4_f32 as f64;
 const NORMAL_LOOT: &str = "alexsmobs:entities/laviathan";
 const OBSIDIAN_LOOT: &str = "alexsmobs:entities/laviathan_obsidian";
+const TACK: &str = "alexsmobs:straddle_helmet";
+const SADDLE: &str = "alexsmobs:straddle_saddle";
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 struct State {
     obsidian: bool,
+    head_gear: bool,
+    body_gear: bool,
     chill: u16,
     conversion: u16,
     revenge: u16,
@@ -44,10 +48,33 @@ impl State {
             .unwrap_or_default()
     }
 
-    fn save(&self, mob: Entity<'_>) {
-        if let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self)) {
-            m.set_state(mob, &b);
+    fn save(&self, mob: Entity<'_>) -> bool {
+        let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self)) else {
+            return false;
+        };
+        m.set_state(mob, &b)
+    }
+
+    fn equip(&mut self, item: &str, adult: bool) -> bool {
+        if !adult {
+            return false;
         }
+        let slot = match item {
+            TACK => &mut self.head_gear,
+            SADDLE => &mut self.body_gear,
+            _ => return false,
+        };
+        !std::mem::replace(slot, true)
+    }
+
+    fn steerable(&self) -> bool {
+        self.head_gear && self.body_gear
+    }
+
+    fn gear(&self) -> impl Iterator<Item = &'static str> {
+        [(self.head_gear, TACK), (self.body_gear, SADDLE)]
+            .into_iter()
+            .filter_map(|(equipped, item)| equipped.then_some(item))
     }
 
     fn wet_tick(&mut self, water: bool) {
@@ -280,13 +307,19 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     match phase {
         goal_phase::CAN_START => {
             let at = match key {
-                PANIC => {
+                PANIC if !s.head_gear => {
                     panic_source(world, &s).and_then(|from| fleeing_destination(world, p, from))
                 }
                 FIND_LIQUID if !ridden && v.on_ground && !wet && random(30) == 0 => {
                     find_liquid(world, p)
                 }
-                SWIM if !ridden && random(if wet { 22 } else { 44 }) == 0 => random_swim(world, p),
+                SWIM if !ridden
+                    && !s.head_gear
+                    && !s.body_gear
+                    && random(if wet { 22 } else { 44 }) == 0 =>
+                {
+                    random_swim(world, p)
+                }
                 _ => None,
             };
             if let Some(at) = at {
@@ -297,6 +330,8 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         goal_phase::CONTINUE => {
             return (key == PANIC || !ridden)
+                && (key != PANIC || !s.head_gear)
+                && (key != SWIM || (!s.head_gear && !s.body_gear))
                 && (key != FIND_LIQUID || !wet)
                 && s.destinations[index].is_some()
                 && ai.navigating(mob);
@@ -345,10 +380,25 @@ pub fn hurt_allowed(damage: &str) -> bool {
     )
 }
 
-fn death(_: World<'_>, mob: Entity<'_>) {
+fn death(world: World<'_>, mob: Entity<'_>) {
+    let mut s = State::load(mob);
     if let Ok(loot) = mobs::require_loot() {
-        loot.select_default(mob, State::load(mob).loot());
+        loot.select_default(mob, s.loot());
     }
+    if let (Some(v), Ok(stacks)) = (mob.view(), stacks::require()) {
+        for item in s.gear() {
+            let stack = super::MobNbt::from([
+                ("id".into(), fastnbt::Value::String(item.into())),
+                ("count".into(), fastnbt::Value::Int(1)),
+            ]);
+            if let Ok(bytes) = fastnbt::to_bytes(&stack) {
+                stacks.spawn(world, v.position, [0.; 3], &bytes);
+            }
+        }
+    }
+    s.head_gear = false;
+    s.body_gear = false;
+    s.save(mob);
 }
 
 pub fn interact(click: &mut UseMob<'_>) -> UseResult {
@@ -370,10 +420,145 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
         }
         return UseResult::Success;
     }
-    if items::tagged(BREED, &item) && m.feed_breeding(mob, player, &mut click.stack) {
+    let mut s = State::load(mob);
+    let adult = !m.age(mob).is_some_and(|a| a < 0);
+    if s.equip(&item, adult) {
+        if !s.save(mob) {
+            return UseResult::Fail;
+        }
+        if !click.creative {
+            click.stack.shrink(1);
+        }
         return UseResult::Success;
     }
+    if items::tagged(BREED, &item) {
+        return if m.feed_breeding(mob, player, &mut click.stack) {
+            UseResult::Success
+        } else {
+            UseResult::Pass
+        };
+    }
+    if adult && s.body_gear && item != "minecraft:name_tag" {
+        let riders = m.passengers(mob);
+        if click.sneaking {
+            if let Ok(es) = entities::require() {
+                for id in riders {
+                    es.with_entity(click.world, id, |e| e.stop_riding());
+                }
+            }
+            return UseResult::Success;
+        }
+        let Some(v) = mob.view() else {
+            return UseResult::Pass;
+        };
+        let eye = mob.eye_height().unwrap_or(2.04);
+        if riders.len() < 4
+            && !liquid(
+                click.world,
+                pos([v.position[0], v.position[1] + eye, v.position[2]]),
+            )
+        {
+            configure_seats(mob);
+            // The native mob carrier normally admits only one rider. Enforce the
+            // release's four-passenger cap here before using forced admission.
+            return if player.start_riding(mob.id(), true) {
+                UseResult::Success
+            } else {
+                UseResult::Fail
+            };
+        }
+    }
     UseResult::Pass
+}
+
+fn configure_seats(mob: Entity<'_>) {
+    if let Ok(m) = mobs::require() {
+        for (index, (angle, radius)) in [(145_f64, 0.75), (-145., 0.75), (35., 0.95), (-35., 0.95)]
+            .into_iter()
+            .enumerate()
+        {
+            let angle = angle.to_radians();
+            m.set_seat_offset(
+                mob,
+                index,
+                [-angle.sin() * radius, 2., angle.cos() * radius],
+            );
+        }
+    }
+}
+
+fn ridden_input(input: [f64; 3], pitch: f32, swimming: bool, depth: f64, height: f64) -> [f64; 3] {
+    if input[2] == 0. {
+        return [0.; 3];
+    }
+    let difference = depth - height * 0.5;
+    let y = if difference == 0. {
+        -f64::from(pitch).to_radians().sin() * 0.1
+    } else {
+        difference.clamp(-0.15, 0.15)
+    };
+    let reverse = if input[2] < 0. { 0.5 } else { 1. };
+    [
+        input[0] * 0.25,
+        y,
+        input[2] * if swimming { 0.75 } else { 0.25 } * reverse,
+    ]
+}
+
+fn fluid_depth(world: World<'_>, position: [f64; 3]) -> f64 {
+    let p = pos(position);
+    let mut top = p.y;
+    while top < p.y + 4 && liquid(world, Pos { y: top, ..p }) {
+        top += 1;
+    }
+    (f64::from(top) - position[1]).max(0.)
+}
+
+pub fn travel(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
+    if !State::load(mob).steerable() {
+        return None;
+    }
+    let (m, es, ai) = (
+        mobs::require().ok()?,
+        entities::require().ok()?,
+        mob_ai::require().ok()?,
+    );
+    let v = mob.view()?;
+    let (water, _, lava) = mob.water_contact().unwrap_or_default();
+    let swimming = water || lava || liquid(world, pos(v.position));
+    let height = mob.body().map_or(HEIGHT, |b| b.max[1] - b.min[1]);
+    for rider in m.passengers(mob) {
+        if let Some(input) = es
+            .with_entity(world, rider, |player| {
+                if player.type_id() != "minecraft:player" {
+                    return None;
+                }
+                let pv = player.view()?;
+                let input = player.body()?.input;
+                mob.change(&EntityChange {
+                    mask: entities::SET_YAW | entities::SET_BODY_YAW | entities::SET_HEAD_YAW,
+                    yaw: pv.yaw,
+                    body_yaw: pv.yaw,
+                    head_yaw: pv.head_yaw,
+                    ..Default::default()
+                });
+                mob.set_pitch(pv.pitch * 0.5);
+                ai.stop(mob);
+                ai.set_target(world, mob, None);
+                Some(ridden_input(
+                    input,
+                    pv.pitch,
+                    swimming,
+                    fluid_depth(world, v.position),
+                    height,
+                ))
+            })
+            .flatten()
+        {
+            return Some(input);
+        }
+    }
+    None
 }
 
 fn float_speed(depth: f64, height: f64) -> f64 {
@@ -422,18 +607,18 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     }
     let p = pos(v.position);
     let swimming = water || in_lava || liquid(world, p);
+    let ridden = mobs::require().is_ok_and(|m| !m.passengers(mob).is_empty());
+    if s.body_gear && ridden {
+        configure_seats(mob);
+    }
     s.chill_tick(swimming, random(2000), random(500));
     if swimming {
         // shortcut: the ABI exposes fluid cells, not the actual fluid surface height.
         // Approximate depth using the contiguous column until a height query is available.
-        let mut top = p.y;
-        while top < p.y + 4 && liquid(world, Pos { y: top, ..p }) {
-            top += 1;
-        }
-        let depth = (f64::from(top) - v.position[1]).max(0.);
+        let depth = fluid_depth(world, v.position);
         let height = mob.body().map_or(HEIGHT, |b| b.max[1] - b.min[1]);
         let mut motion = v.motion.map(|d| d * 0.9);
-        if s.chill > 0 {
+        if s.chill > 0 || (s.head_gear && !(s.steerable() && ridden)) {
             motion[1] = float_speed(depth, height);
         } else {
             motion[1] -= 0.01;
@@ -460,6 +645,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(WorldExtension::DescribeState)?;
     entities::require()?.require_extension(EntitiesExtension::WaterContact)?;
     mobs::require()?.require_extension(MobsExtension::LogicalBreeding)?;
+    mobs::require()?.require_extension(MobsExtension::PetsSeats)?;
+    stacks::require()?;
     mobs::require_health()?.require_attributes()?;
     mobs::require_loot()?.require_select_default()?;
     mobs::require_presentation()?;
@@ -540,7 +727,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         KIND,
         0,
         Some(super::pack5::lifecycle_tick),
-        None,
+        Some(super::pack5::lifecycle_travel),
     )?;
     Ok(())
 }
@@ -548,6 +735,29 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn gear_requires_adults_and_both_pieces_to_steer() {
+        let mut s = State::default();
+        assert!(!s.equip(TACK, false));
+        assert!(s.equip(SADDLE, true));
+        assert!(!s.steerable());
+        assert!(!s.equip(SADDLE, true));
+        assert!(s.equip(TACK, true));
+        assert!(s.steerable());
+        let restored: State = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
+        assert_eq!(restored.gear().collect::<Vec<_>>(), vec![TACK, SADDLE]);
+        assert!(restored.steerable());
+        assert!(!serde_json::from_str::<State>("{}").unwrap().steerable());
+        assert_eq!(ridden_input([1., 0., 0.], 0., true, 1., 2.), [0.; 3]);
+        assert_eq!(
+            ridden_input([1., 0., -1.], 0., true, 2., 2.),
+            [0.25, 0.15, -0.375]
+        );
+        assert_eq!(
+            ridden_input([0., 0., 1.], 0., false, 0., 2.),
+            [0., -0.15, 0.25]
+        );
+    }
     #[test]
     fn obsidian_conversion_accumulates_water_exposure_and_persists() {
         let mut state = State::default();

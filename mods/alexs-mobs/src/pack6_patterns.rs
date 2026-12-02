@@ -1,4 +1,4 @@
-//! Australian banner pattern items from Alex's Mobs 1.22.9.
+//! Banner pattern items from Alex's Mobs 1.22.9.
 use super::MobNbt;
 use fastnbt::Value;
 use moddedmc_api::{
@@ -16,6 +16,11 @@ const PATTERNS: &[(&str, &str, &str)] = &[
         "alexsmobs:banner_pattern_australia_1",
         "Banner Pattern (Union Jack Ensign)",
         "#alexsmobs:pattern_for_australia_1",
+    ),
+    (
+        "alexsmobs:banner_pattern_brazil",
+        "Banner Pattern (Brazil)",
+        "#alexsmobs:pattern_for_brazil",
     ),
 ];
 
@@ -59,7 +64,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn australian_pattern_items_match_release_data() {
+    fn pattern_items_match_release_data() {
         let cases = [
             (
                 "alexsmobs:kangaroo_hide",
@@ -78,6 +83,15 @@ mod tests {
                     "../resources/data/alexsmobs/tags/banner_pattern/pattern_for_australia_1.json"
                 ),
                 include_str!("../resources/data/alexsmobs/banner_pattern/australia_1.json"),
+            ),
+            (
+                "alexsmobs:shed_snake_skin",
+                "alexsmobs:brazil",
+                include_str!("../resources/data/alexsmobs/recipe/banner_pattern_brazil.json"),
+                include_str!(
+                    "../resources/data/alexsmobs/tags/banner_pattern/pattern_for_brazil.json"
+                ),
+                include_str!("../resources/data/alexsmobs/banner_pattern/brazil.json"),
             ),
         ];
         assert_eq!(PATTERNS.len(), cases.len());

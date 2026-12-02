@@ -214,6 +214,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
 // The SDK installs one interaction callback per library, not per species.
 pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
     match click.mob.and_then(|mob| mobs::require().ok()?.kind(mob)) {
+        Some(super::jerboa::JERBOA) => super::jerboa::interact(click),
         Some(super::bald_eagle::KIND) => super::bald_eagle::interact(click),
         Some(super::seagull::KIND) => super::seagull::interact(click),
         Some(super::banana_slug::KIND) => super::banana_slug::interact(click),
@@ -399,6 +400,19 @@ const ARMOR: &[Armor] = &[
         enchantability: 21,
         repair: "alexsmobs:raccoon_tail",
         sound: "minecraft:item.armor.equip_leather",
+    },
+    Armor {
+        id: "alexsmobs:rocky_chestplate",
+        name: "Rocky Chestplate",
+        carrier: "minecraft:iron_chestplate",
+        model: "minecraft:item/iron_chestplate",
+        slot: "chest",
+        durability: 320,
+        defense: 7.,
+        toughness: 0.5,
+        enchantability: 10,
+        repair: "alexsmobs:rocky_shell",
+        sound: "minecraft:item.armor.equip_turtle",
     },
 ];
 fn armor_components(a: &Armor) -> Value {
@@ -692,8 +706,11 @@ mod tests {
     }
     #[test]
     fn released_armor_defense_toughness_and_durability() {
-        for (a, damage, defense, toughness) in [(&ARMOR[0], 352, 7., 1.), (&ARMOR[1], 187, 3., 2.5)]
-        {
+        for (a, damage, defense, toughness) in [
+            (&ARMOR[0], 352, 7., 1.),
+            (&ARMOR[1], 187, 3., 2.5),
+            (&ARMOR[2], 320, 7., 0.5),
+        ] {
             let Value::Compound(c) = armor_components(a) else {
                 panic!("components")
             };
