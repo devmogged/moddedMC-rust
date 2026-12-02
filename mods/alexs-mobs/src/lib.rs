@@ -73,6 +73,7 @@ mod pack6h_pollen;
 mod pack6j_blocks;
 mod pack6j_items;
 mod pack6k_items;
+mod pack6n_discs;
 mod platypus;
 mod potoo;
 mod raccoon;
@@ -1265,6 +1266,7 @@ impl Mod for AlexsMobs {
         pack6_food::register(reg)?;
         pack6_ingredients::register(reg)?;
         pack6_patterns::register(reg)?;
+        pack6n_discs::register(reg)?;
         pack6_weapons::register(reg)?;
         pack6f_extras::register(reg)?;
         pack6k_items::register(reg)?;
