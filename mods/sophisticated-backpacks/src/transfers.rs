@@ -113,11 +113,26 @@ fn insert_pickup(
 }
 
 fn extract(bag: &mut Bag, raw: &[u8], limit: u32, native: &impl filters::Native) -> Option<u32> {
-    if bag.infinity() != 0
-        || !ordinary(raw)
+    if !ordinary(raw)
         || !filters::io_allowed(&bag.upgrades, raw, false, &bag.items, &bag.settings, native)
     {
         return Some(0);
+    }
+    if bag.infinity() != 0 {
+        // Extraction is unrestricted by actor, but must match an existing
+        // seed exactly. Never consume or replace the saved physical stack.
+        return Some(
+            if bag
+                .items
+                .iter()
+                .flatten()
+                .any(|seed| processing::safe_stack(seed) && equal_resource(seed, raw, native))
+            {
+                limit
+            } else {
+                0
+            },
+        );
     }
     let mut moved = 0;
     for slot in &mut bag.items {
@@ -857,6 +872,26 @@ mod tests {
         assert!(bag.items[1].is_none());
         assert_eq!(extract(&mut bag, &raw, 3, &Exact), Some(3));
         assert_eq!(amount(bag.items[0].as_deref().unwrap()), Some(61));
+    }
+    #[test]
+    fn infinity_external_extraction_retains_seed_and_rejects_playerless_insertion() {
+        let raw = marker("minecraft:stone").unwrap();
+        let other = marker("minecraft:diamond").unwrap();
+        for upgrade in ["infinity_upgrade", "survival_infinity_upgrade"] {
+            let mut bag = Bag::new(0);
+            bag.upgrades[0] = marker(&format!("{NS}{upgrade}"));
+            bag.items[0] = Some(counted(&raw, 3).unwrap());
+            let before = bag.items.clone();
+            assert_eq!(extract(&mut bag, &raw, 64, &Exact), Some(64));
+            assert_eq!(
+                extract(&mut bag, &raw, i32::MAX as u32, &Exact),
+                Some(i32::MAX as u32)
+            );
+            assert_eq!(extract(&mut bag, &other, 64, &Exact), Some(0));
+            assert_eq!(insert(&mut bag, &raw, 8, 64, &Exact), Some(8));
+            assert_eq!(insert(&mut bag, &other, 8, 64, &Exact), Some(8));
+            assert_eq!(bag.items, before);
+        }
     }
     #[test]
     fn capacity_downgrade_and_components_are_respected() {
