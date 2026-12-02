@@ -265,6 +265,16 @@ fn horizontal(v: [f64; 3], fallback: [f64; 3]) -> [f64; 3] {
 fn width(b: EntityBody) -> f64 {
     b.max[0] - b.min[0]
 }
+fn sweep_delta(dragon: EntityBody, target: EntityBody) -> [f64; 3] {
+    std::array::from_fn(|i| (target.min[i] + target.max[i] - dragon.min[i] - dragon.max[i]) * 0.5)
+}
+fn sweep_direction(delta: [f64; 3], yaw: f32) -> [f64; 3] {
+    if delta[0] * delta[0] + delta[2] * delta[2] < 1e-6 {
+        forward(yaw)
+    } else {
+        horizontal(delta, forward(yaw))
+    }
+}
 fn gap(a: EntityView, b: EntityView, aw: f64, bw: f64) -> f64 {
     (length(sub(a.position, b.position)) - (aw + bw) * 0.5).max(0.0)
 }
@@ -458,6 +468,21 @@ fn sound(world: World<'_>, mob: Entity<'_>, attack: Attack, elapsed: i64) {
         } else {
             "minecraft:entity.ravager.attack".into()
         };
+        if attack == Attack::Sweep {
+            if !effects.start_entity_audio(
+                world,
+                mob.id(),
+                &cue,
+                SOUND_NEUTRAL,
+                1.4,
+                1.0,
+                40,
+                false,
+            ) {
+                crate::audio::moving(world, mob, &cue, 1.4, 1.0);
+            }
+            return;
+        }
         effects.play_sound(
             world,
             view.position,
@@ -623,10 +648,30 @@ fn grounded(world: World<'_>, mob: Entity<'_>, v: EntityView) -> bool {
                 .is_some_and(|b| !crate::flight::clear_body(world, b, [0.0, -0.12, 0.0])))
 }
 
+/// The sweep's Java ground-action check probes only the space beneath the feet.
+fn sweep_grounded(world: World<'_>, mob: Entity<'_>, v: EntityView) -> bool {
+    if wet(world, mob)
+        || mob.water_contact().is_some_and(|(_, _, lava)| lava)
+        || crate::eggs::is_juvenile(mob)
+        || crate::stun::goal(goal_phase::CAN_START, world, mob)
+    {
+        return false;
+    }
+    v.on_ground
+        || mob.body().is_some_and(|b| {
+            let inset = (width(b) * 0.08).clamp(0.05, 0.5);
+            let min = [b.min[0] + inset, b.min[1] - 0.35, b.min[2] + inset];
+            let max = [b.max[0] - inset, b.min[1] + 0.05, b.max[2] - inset];
+            mob.collision_box_clear(v.position, min, max) == Some(false)
+        })
+}
+
 fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut RiderState, a: RiderAbility) {
     let Some(v) = mob.view() else { return };
     let allowed = if a == RiderAbility::Combat(Attack::Bite) {
         wet(world, mob)
+    } else if a == RiderAbility::Combat(Attack::Sweep) {
+        sweep_grounded(world, mob, v)
     } else {
         grounded(world, mob, v)
     };
@@ -1124,7 +1169,10 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let combo = s.combo_action(uuid, t, visible, view.on_ground, &snapshot);
             let attack = if let Some(action) = combo {
                 action
-            } else if !visible || t < s.decision || (!swimming && !view.on_ground) {
+            } else if !visible
+                || t < s.decision
+                || (!swimming && !view.on_ground && !sweep_grounded(world, mob, view))
+            {
                 None
             } else {
                 s.decision = t + 6;
@@ -1135,7 +1183,13 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     choose(&s, t, &snapshot)
                 }
             };
-            if let Some(a) = attack {
+            if let Some(a) = attack.filter(|a| {
+                if *a == Attack::Sweep {
+                    sweep_grounded(world, mob, view)
+                } else {
+                    swimming || view.on_ground
+                }
+            }) {
                 s.begin(a, t, yaw);
                 if a == Attack::Quake {
                     s.reserve_combo(uuid);
@@ -1197,7 +1251,21 @@ fn push(target: Entity<'_>, direction: [f64; 3], strength: f64, lift: f64) {
 }
 
 fn frost_ticks(current: i32, duration: i32) -> i32 {
-    current.max(FREEZE_THRESHOLD + duration.max(1) * 2)
+    current.max(FREEZE_THRESHOLD.saturating_add(duration.max(1).saturating_mul(2)))
+}
+
+fn snow_particle(at: [f64; 3], body: EntityBody, random: [f64; 4]) -> ([f64; 3], [f64; 3], f32) {
+    let angle = random[0] * std::f64::consts::TAU;
+    let vertical = random[1] * std::f64::consts::FRAC_PI_4;
+    let direction = [angle.cos(), vertical, angle.sin()];
+    let direction = direction.map(|v| v / length(direction));
+    let radius = (width(body) * 0.3).max(0.25);
+    let position = [
+        at[0] + direction[0] * radius,
+        at[1] + (body.max[1] - body.min[1]) * (0.25 + random[3] * 0.5),
+        at[2] + direction[2] * radius,
+    ];
+    (position, direction, (0.12 + random[2] * 0.28) as f32)
 }
 
 /// AtroxiiaFrostImpact.apply.
@@ -1213,23 +1281,17 @@ fn frost(world: World<'_>, target: Entity<'_>, ticks: i32, particles: bool) {
     {
         target.set_ticks_frozen(frost_ticks(current, ticks));
     }
-    if particles && let (Some(e), Some(v)) = (EFFECTS.get(), target.view()) {
-        crate::vfx::burst(
-            world,
-            inflate(v.position, [0.0, 1.0, 0.0]),
-            1.0,
-            "shared/ice/ice_burst/ice_burst",
-            14,
-            false,
-        );
-        e.particles(
-            world,
-            "minecraft:snowflake",
-            inflate(v.position, [0.0, 1.0, 0.0]),
-            [0.4; 3],
-            0.2,
-            28,
-        );
+    if particles
+        && let (Some(e), Some(v), Some(body)) = (EFFECTS.get(), target.view(), target.body())
+    {
+        for _ in 0..28 {
+            let (position, direction, speed) = snow_particle(
+                v.position,
+                body,
+                std::array::from_fn(|_| crate::ai::random(1_000_000) as f64 / 1_000_000.0),
+            );
+            e.particles(world, "minecraft:snowflake", position, direction, speed, 0);
+        }
     }
     if MOBS.get().and_then(|m| m.kind(target)) == Some(crate::CINDERVANE) {
         crate::combat::suppress_fire(target);
@@ -1343,10 +1405,18 @@ fn hit(world: World<'_>, mob: Entity<'_>, attack: Attack, mut spec: Hit, pull: b
             let (Some(at), Some(b)) = (target.view(), target.body()) else {
                 return;
             };
-            if !hostile(world, mob, target) {
+            if !hostile(world, mob, target)
+                || (attack == Attack::Sweep
+                    && (target.is_attackable() != Some(true)
+                        || MOBS.get().is_some_and(|m| m.allied(mob, target))))
+            {
                 return;
             }
-            let delta = sub(at.position, v.position);
+            let delta = if attack == Attack::Sweep {
+                sweep_delta(body, b)
+            } else {
+                sub(at.position, v.position)
+            };
             let valid = match attack {
                 Attack::Sweep => delta[0].hypot(delta[2]) <= spec.range,
                 Attack::Quake => length(delta) <= spec.range,
@@ -1390,13 +1460,19 @@ fn hit(world: World<'_>, mob: Entity<'_>, attack: Attack, mut spec: Hit, pull: b
             if attack == Attack::Quake && !damaged {
                 return;
             }
-            if spec.stun > 0 {
+            if matches!(attack, Attack::Quake | Attack::Gungnir | Attack::Precise) {
                 frost(world, target, spec.stun, attack != Attack::Quake);
             }
             if spec.push != 0.0 {
                 push(
                     target,
-                    if radial { horizontal(delta, dir) } else { dir },
+                    if attack == Attack::Sweep {
+                        sweep_direction(delta, v.yaw)
+                    } else if radial {
+                        horizontal(delta, dir)
+                    } else {
+                        dir
+                    },
                     spec.push,
                     spec.lift,
                 );
@@ -1405,22 +1481,18 @@ fn hit(world: World<'_>, mob: Entity<'_>, attack: Attack, mut spec: Hit, pull: b
     }
 }
 
-/// AtroxiiaFrostWalker.freezeNearbyWater: source water exposed to air within radius 12,
-/// scanning from the dragon's feet up to ten blocks down.
-fn freeze_water(world: World<'_>, at: [f64; 3]) {
-    let Some(content) = CONTENT.get() else { return };
-    let (Some(water), Some(air), Some(ice)) = (
-        content.state("minecraft:water[level=0]"),
-        content.state("minecraft:air"),
-        content.state("minecraft:ice"),
-    ) else {
-        return;
-    };
-    let c = crate::flight::cell(at);
+const FROST_COLUMN: usize = 12; // feet - 10 through feet + 1
+const FROST_BATCH: usize = FROST_COLUMN * 256; // below the host's 4096-block limit
+
+fn frost_radius(level: i32) -> i32 {
+    2_i32.saturating_add(level.max(0)).min(84)
+}
+
+fn frost_positions(c: Pos, radius: i32) -> Vec<Pos> {
     let mut positions = Vec::new();
-    for x in -12..=12 {
-        for z in -12..=12 {
-            if x * x + z * z > 144 {
+    for x in -radius..=radius {
+        for z in -radius..=radius {
+            if x * x + z * z > radius * radius {
                 continue;
             }
             for y in -10..=1 {
@@ -1432,26 +1504,54 @@ fn freeze_water(world: World<'_>, at: [f64; 3]) {
             }
         }
     }
-    let mut states = vec![0; positions.len()];
-    if !world.read(&positions, &mut states) {
+    positions
+}
+
+fn frost_surface(states: &[u32; FROST_COLUMN], water: u32, air: &[u32]) -> Option<usize> {
+    (0..FROST_COLUMN - 1)
+        .rev()
+        .find(|&i| states[i] == water && air.contains(&states[i + 1]))
+}
+
+/// AtroxiiaFrostWalker: freeze the uppermost exposed source per column.
+fn freeze_water(world: World<'_>, mob: Entity<'_>, level: i32) {
+    let Some(content) = CONTENT.get() else { return };
+    let (Some(water), Some(ice), Some(v), Some(body)) = (
+        content.state("minecraft:water[level=0]"),
+        content.state("minecraft:ice"),
+        mob.view(),
+        mob.body(),
+    ) else {
         return;
-    }
-    let mut updates = Vec::new();
-    for (ps, ss) in positions
-        .as_chunks::<12>()
-        .0
-        .iter()
-        .zip(states.as_chunks::<12>().0)
-    {
-        if let Some(i) = (0..11).rev().find(|&i| ss[i] == water && ss[i + 1] == air) {
-            updates.push(BlockUpdate {
-                position: ps[i],
-                state: ice,
-                flags: UPDATE_ALL,
-            });
+    };
+    let air: Vec<_> = ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"]
+        .into_iter()
+        .filter_map(|name| content.state(name))
+        .collect();
+    let c = crate::flight::cell([v.position[0], body.min[1], v.position[2]]);
+    let positions = frost_positions(c, frost_radius(level));
+    for batch in positions.chunks(FROST_BATCH) {
+        let mut states = vec![0; batch.len()];
+        if !world.read(batch, &mut states) {
+            continue;
         }
+        let mut updates = Vec::new();
+        for (ps, ss) in batch
+            .as_chunks::<FROST_COLUMN>()
+            .0
+            .iter()
+            .zip(states.as_chunks::<FROST_COLUMN>().0)
+        {
+            if let Some(i) = frost_surface(ss, water, &air) {
+                updates.push(BlockUpdate {
+                    position: ps[i],
+                    state: ice,
+                    flags: UPDATE_ALL,
+                });
+            }
+        }
+        world.write(&updates);
     }
-    world.write(&updates);
 }
 
 fn nudge(mob: Entity<'_>, yaw: f32, speed: f64) {
@@ -1611,11 +1711,8 @@ fn execute(world: World<'_>, mob: Entity<'_>, a: Attack, t: i64, target: Option<
         }
         _ => return,
     };
-    if a == Attack::Quake
-        && t == 18
-        && let Some(v) = mob.view()
-    {
-        freeze_water(world, v.position);
+    if a == Attack::Quake && t == 18 {
+        freeze_water(world, mob, 10);
     }
     if a == Attack::Gungnir
         && let Some(v) = mob.view()
@@ -1710,6 +1807,75 @@ mod tests {
         assert_eq!(frost_ticks(400, 100), 400);
         assert_eq!(frost_ticks(0, 60), 260);
         assert_eq!(frost_ticks(0, 0), 142);
+    }
+    #[test]
+    fn sweep_uses_box_centers_and_yaw_for_nearly_overlapping_targets() {
+        let dragon = EntityBody {
+            min: [-3.0, 0.0, -2.0],
+            max: [3.0, 8.0, 2.0],
+            ..Default::default()
+        };
+        let target = EntityBody {
+            min: [11.0, 5.0, -1.0],
+            max: [13.0, 7.0, 1.0],
+            ..Default::default()
+        };
+        let delta = sweep_delta(dragon, target);
+        assert_eq!(delta, [12.0, 2.0, 0.0]);
+        assert_eq!(sweep_direction(delta, 0.0), [1.0, 0.0, 0.0]);
+        assert_eq!(sweep_direction([0.0005, 9.0, 0.0], 0.0), [0.0, 0.0, 1.0]);
+        assert_eq!(sweep_direction([0.002, 9.0, 0.0], 0.0), [1.0, 0.0, 0.0]);
+    }
+    #[test]
+    fn frost_walker_covers_entire_circle_in_host_sized_batches() {
+        assert_eq!(frost_radius(-1), 2);
+        assert_eq!(frost_radius(10), 12);
+        assert_eq!(frost_radius(100), 84);
+        let center = Pos { x: -3, y: 20, z: 8 };
+        let positions = frost_positions(center, frost_radius(10));
+        assert_eq!(positions.len(), 441 * FROST_COLUMN);
+        assert!(
+            positions
+                .chunks(FROST_BATCH)
+                .all(|b| b.len() <= 4096 && b.len() % FROST_COLUMN == 0)
+        );
+        assert!(positions.iter().any(|p| p.x == 9 && p.y == 10 && p.z == 8));
+        assert!(!positions.iter().any(|p| p.x == 9 && p.z == 9));
+        assert!(!positions.iter().any(|p| p.y < 10 || p.y > 21));
+    }
+    #[test]
+    fn frost_walker_freezes_only_highest_exposed_source() {
+        let mut states = [9; FROST_COLUMN];
+        states[0] = 1;
+        states[1] = 2;
+        states[7] = 1;
+        states[8] = 3;
+        states[10] = 1;
+        assert_eq!(frost_surface(&states, 1, &[2, 3]), Some(7));
+        states[8] = 9;
+        assert_eq!(frost_surface(&states, 1, &[2, 3]), Some(0));
+        states[1] = u32::MAX;
+        assert_eq!(frost_surface(&states, 1, &[2, 3]), None);
+        states[11] = 2;
+        assert_eq!(frost_surface(&states, 1, &[2, 3]), Some(10));
+    }
+    #[test]
+    fn frost_snowflakes_start_on_target_surface_and_move_outward() {
+        let body = EntityBody {
+            min: [-2.0, 10.0, -2.0],
+            max: [2.0, 18.0, 2.0],
+            ..Default::default()
+        };
+        let (pos, dir, speed) = snow_particle([0.0, 10.0, 0.0], body, [0.0, 0.0, 0.0, 0.0]);
+        assert!((pos[0] - 1.2).abs() < 1e-9);
+        assert_eq!(pos[1], 12.0);
+        assert_eq!(dir, [1.0, 0.0, 0.0]);
+        assert_eq!(speed, 0.12);
+        let (pos, dir, speed) = snow_particle([0.0, 10.0, 0.0], body, [0.25, 0.5, 0.5, 0.5]);
+        assert_eq!(pos[1], 14.0);
+        assert!(dir[1] > 0.0 && dir[2] > 0.0);
+        assert!((length(dir) - 1.0).abs() < 1e-9);
+        assert!((speed - 0.26).abs() < 1e-6);
     }
     #[test]
     fn quake_combo_waits_for_cadence_and_bypasses_only_major_cooldown() {
