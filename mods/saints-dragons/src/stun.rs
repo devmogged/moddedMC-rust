@@ -220,7 +220,10 @@ fn wild(mob: Entity<'_>) -> Option<(&'static Profile, f32, f32)> {
 }
 
 fn threshold(profile: &Profile, max: f32) -> f32 {
-    let fallback = if profile.kind == "saintsdragons:ignivorus" {
+    let fallback = if matches!(
+        profile.kind,
+        "saintsdragons:ignivorus" | "saintsdragons:raevyx"
+    ) {
         max / 3.0
     } else {
         profile.stun_health
@@ -286,6 +289,9 @@ fn hold(world: World<'_>, mob: Entity<'_>) {
     if atroxiia_stunned(mob) {
         crate::combat_atroxiia::interrupt_for_stun(world, mob);
     }
+    if raevyx_stunned(mob) {
+        crate::combat_raevyx::interrupt_for_stun(world, mob);
+    }
     lock(world, mob);
     if let (Some(effects), Some(view)) = (EFFECTS.get(), mob.view()) {
         effects.play_sound(
@@ -337,6 +343,10 @@ pub fn update(world: World<'_>, mob: Entity<'_>) {
     if profile.kind == "saintsdragons:atroxiia" {
         lock(world, mob);
         crate::combat_atroxiia::ground_for_stun(world, mob);
+    }
+    if profile.kind == "saintsdragons:raevyx" {
+        lock(world, mob);
+        crate::combat_raevyx::ground_for_stun(world, mob);
     }
     stun.remaining = stun.remaining.saturating_sub(1).max(0);
     if stun.awaiting {
@@ -556,6 +566,10 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         crate::combat_atroxiia::interrupt_for_stun(click.world, mob);
         lock(click.world, mob);
     }
+    if raevyx {
+        crate::combat_raevyx::interrupt_for_stun(click.world, mob);
+        lock(click.world, mob);
+    }
     let owner = mobs.uuid(player)?;
     let roll = random(1_000_000) as f64 / 10_000.0;
     if roll < chance(profile, item) && taming::tame(click.world, mob, owner) {
@@ -606,6 +620,39 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn raevyx_taming_threshold_and_foods_match_release() {
+        let p = profile("saintsdragons:raevyx").unwrap();
+        assert_eq!(threshold(p, 180.0), 60.0);
+        assert_eq!(threshold(p, 360.0), 120.0);
+        assert_eq!(p.cooldowns, (61, 22));
+        assert_eq!(p.heals, (10.0, 28.0, 10.0));
+        let foods: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/saintsdragons/tags/item/foods/raevyx.json"
+        ))
+        .unwrap();
+        assert_eq!(foods["values"].as_array().unwrap().len(), 5);
+        for food in [
+            "minecraft:cod",
+            "minecraft:salmon",
+            "minecraft:mutton",
+            "minecraft:porkchop",
+        ] {
+            assert!(
+                foods["values"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|v| v.as_str() == Some(food))
+            );
+            assert_eq!(taming_chance(p.kind, food), Some((20.0, 61)));
+        }
+        assert_eq!(
+            taming_chance(p.kind, taming::HEARTY_MEAL),
+            Some((33.3333, 61))
+        );
+    }
 
     #[test]
     fn volitans_failures_survive_save_independently_of_recovery() {

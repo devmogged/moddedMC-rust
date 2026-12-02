@@ -156,6 +156,11 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Some(ai), Some(mobs), Some(view)) = (MOB_AI.get(), MOBS.get(), mob.view()) else {
         return false;
     };
+    if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
+        && crate::stun::raevyx_stunned(mob)
+    {
+        return false;
+    }
     // AutonomousFlightBehaviour.canUse/ContinueAutonomousFlight. Check before
     // acquiring the flight state lock: sleep goals also consult flight state.
     if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)

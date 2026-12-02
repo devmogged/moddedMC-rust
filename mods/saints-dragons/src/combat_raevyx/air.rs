@@ -368,6 +368,17 @@ pub(super) fn reset(mob: Entity<'_>) {
     }
 }
 
+pub(super) fn cancel_for_stun(mob: Entity<'_>) {
+    reset(mob);
+    if let Some(dodges) = DODGES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_mut()
+    {
+        dodges.remove(&mob.id());
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn tick(
     world: World<'_>,
