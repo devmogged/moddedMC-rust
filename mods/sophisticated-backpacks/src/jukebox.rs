@@ -31,7 +31,7 @@ pub(super) enum RepeatMode {
     One,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Control {
     Play,
     Stop,
@@ -45,12 +45,12 @@ pub(super) enum Control {
 impl Control {
     pub fn from_tag(tag: u64) -> Option<Self> {
         Some(match tag {
-            80 => Self::Play,
-            81 => Self::Stop,
-            82 => Self::Next,
-            83 => Self::Previous,
-            84 => Self::Shuffle,
-            85 => Self::Repeat,
+            super::JUKEBOX_PLAY => Self::Play,
+            super::JUKEBOX_STOP => Self::Stop,
+            super::JUKEBOX_NEXT => Self::Next,
+            super::JUKEBOX_PREVIOUS => Self::Previous,
+            super::JUKEBOX_SHUFFLE => Self::Shuffle,
+            super::JUKEBOX_REPEAT => Self::Repeat,
             _ => return None,
         })
     }
@@ -733,6 +733,28 @@ pub(super) fn tick(world: World<'_>, now: u64) {
 mod tests {
     use super::*;
     use crate::marker;
+
+    #[test]
+    fn menu_buttons_dispatch_their_own_controls() {
+        for (tag, control) in [
+            (crate::JUKEBOX_PLAY, Control::Play),
+            (crate::JUKEBOX_STOP, Control::Stop),
+            (crate::JUKEBOX_NEXT, Control::Next),
+            (crate::JUKEBOX_PREVIOUS, Control::Previous),
+            (crate::JUKEBOX_SHUFFLE, Control::Shuffle),
+            (crate::JUKEBOX_REPEAT, Control::Repeat),
+        ] {
+            assert_eq!(Control::from_tag(tag), Some(control));
+        }
+        for tag in [
+            crate::linked::LINK,
+            crate::linked::UNLINK,
+            crate::linked::CLEAR,
+            85,
+        ] {
+            assert_eq!(Control::from_tag(tag), None);
+        }
+    }
 
     #[test]
     fn start_selects_first_playable_disc_and_stop_clears_selection() {

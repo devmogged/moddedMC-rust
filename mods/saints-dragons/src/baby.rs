@@ -247,7 +247,7 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         mobs.message(player, &format!("{name} will stay small forever"), true);
         return Some(UseResult::Success);
     }
-    let food = (!nulljaw && item == taming::HEARTY_MEAL)
+    let food = (!nulljaw && species != "stegonaut" && item == taming::HEARTY_MEAL)
         || TAGS
             .get()?
             .contains("item", &format!("saintsdragons:foods/{species}"), item);
@@ -330,11 +330,22 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         }
         Some(false) => format!("{name} grows a bit stronger!"),
     };
-    if (!nulljaw && species != "atroxiia") || growth.is_some() {
+    if growth_particles(species, growth) {
         taming::feed_particles(click.world, mob, true);
     }
     mobs.message(player, &message, true);
     Some(UseResult::Success)
+}
+
+fn growth_particles(species: &str, growth: Option<bool>) -> bool {
+    growth.is_some() || !matches!(species, "nulljaw" | "atroxiia" | "stegonaut")
+}
+
+#[test]
+fn stegonaut_stunted_baby_feeds_without_growth_particles() {
+    assert!(!growth_particles("stegonaut", None));
+    assert!(growth_particles("stegonaut", Some(false)));
+    assert!(growth_particles("stegonaut", Some(true)));
 }
 
 pub fn forget(id: i32) {

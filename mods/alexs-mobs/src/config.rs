@@ -83,6 +83,7 @@ pub fn spawn_allowed(kind: &str) -> bool {
             "alexsmobs:roadrunner" => 1,
             super::spectre::KIND => 5,
             super::stradpole::KIND => 3,
+            super::dropbear::KIND => 1,
             _ => 0,
         })
     });
