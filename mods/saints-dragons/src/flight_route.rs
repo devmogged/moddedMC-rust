@@ -46,6 +46,31 @@ fn center(p: Key) -> Point {
 fn distance(a: Point, b: Point) -> f64 {
     length_squared(offset(a, b)).sqrt()
 }
+
+/// Swarm flight follows the furthest consecutive visible node within four
+/// blocks, advancing past intermediate nodes reached within 1.25 blocks.
+fn swarm_lookahead(
+    points: &mut VecDeque<Point>,
+    at: Point,
+    mut clear: impl FnMut(Point) -> bool,
+) -> Option<Point> {
+    while points.len() > 1 && points.front().is_some_and(|&p| distance(at, p) < 1.25) {
+        points.pop_front();
+    }
+    let first = *points.front()?;
+    if !clear(first) {
+        return None;
+    }
+    let mut selected = 0;
+    for (index, &point) in points.iter().enumerate().skip(1) {
+        if distance(at, point) > 4.0 || !clear(point) {
+            break;
+        }
+        selected = index;
+    }
+    points.drain(..selected);
+    points.front().copied()
+}
 fn scale(p: Point, n: f64) -> Point {
     p.map(|v| v * n)
 }
@@ -160,6 +185,22 @@ fn block_collision(pos: Pos, b: Bounds, movement: Point, shapes: Option<&[Collis
     }
 }
 
+fn swept_blocks_clear(
+    bounds: Bounds,
+    movement: Point,
+    mut shapes: impl FnMut(Pos) -> Option<Vec<CollisionBox>>,
+    mut ignore: impl FnMut(Pos) -> bool,
+) -> bool {
+    sweep(bounds, movement, |pos, b, movement| {
+        let shapes = shapes(pos);
+        if shapes.as_ref().is_some_and(|shapes| !shapes.is_empty()) && ignore(pos) {
+            return Ok(false);
+        }
+        Ok(block_collision(pos, b, movement, shapes.as_deref()))
+    })
+    .unwrap_or(false)
+}
+
 /// Native box clearance, with the block-only fallback for an older host.
 pub(crate) fn box_clear(
     world: World<'_>,
@@ -185,19 +226,49 @@ pub(crate) fn motion_clear(
     at: Point,
     movement: Point,
 ) -> bool {
+    motion_clear_filtered(world, mob, body, at, movement, false)
+}
+
+pub(crate) fn swarm_motion_clear(
+    world: World<'_>,
+    mob: Entity<'_>,
+    body: moddedmc_api::entities::EntityBody,
+    at: Point,
+    movement: Point,
+) -> bool {
+    motion_clear_filtered(world, mob, body, at, movement, true)
+}
+
+fn motion_clear_filtered(
+    world: World<'_>,
+    mob: Entity<'_>,
+    body: moddedmc_api::entities::EntityBody,
+    at: Point,
+    movement: Point,
+    swarm: bool,
+) -> bool {
     let bounds = Bounds {
         min: body.min.map(|v| v + 1.0e-4),
         max: body.max.map(|v| v - 1.0e-4),
     };
-    let blocks_clear = sweep(bounds, movement, |pos, b, movement| {
-        Ok(block_collision(
-            pos,
-            b,
-            movement,
-            world.collision_shape(pos).as_deref(),
-        ))
-    })
-    .unwrap_or(false);
+    let pellucida = swarm
+        .then(|| {
+            crate::CONTENT
+                .get()?
+                .state("saintsdragons:draconian_pellucida")
+        })
+        .flatten();
+    let blocks_clear = swept_blocks_clear(
+        bounds,
+        movement,
+        |pos| world.collision_shape(pos),
+        |pos| {
+            pellucida.is_some_and(|id| {
+                let mut state = [moddedmc_api::content::UNLOADED_STATE];
+                world.read(&[pos], &mut state) && state[0] == id
+            })
+        },
+    );
     if !blocks_clear {
         return false;
     }
@@ -509,6 +580,44 @@ impl Search {
     }
 }
 
+#[derive(Clone, Copy)]
+struct SwarmProgress {
+    last_position: Point,
+    last_sample: Option<u64>,
+    stuck_ticks: u8,
+}
+
+impl SwarmProgress {
+    fn new(position: Point) -> Self {
+        Self {
+            last_position: position,
+            last_sample: None,
+            stuck_ticks: 0,
+        }
+    }
+
+    // AsyncSwarmFlightController.isStuck samples every ten entity ticks,
+    // requiring three consecutive samples with less than 0.2 blocks moved.
+    fn sample(&mut self, age: u64, position: Point, calculating: bool) -> bool {
+        if calculating || !age.is_multiple_of(10) || self.last_sample == Some(age) {
+            return false;
+        }
+        self.last_sample = Some(age);
+        let moved = length_squared(offset(position, self.last_position));
+        self.last_position = position;
+        if moved < 0.04 {
+            self.stuck_ticks += 10;
+        } else {
+            self.stuck_ticks = 0;
+        }
+        if self.stuck_ticks >= 30 {
+            self.stuck_ticks = 0;
+            return true;
+        }
+        false
+    }
+}
+
 struct Request {
     dimension: &'static str,
     target: Point,
@@ -516,6 +625,7 @@ struct Request {
     submitted: u64,
     swarm: bool,
     swim: bool,
+    progress: Option<SwarmProgress>,
     search: Option<Search>,
     route: Option<Route>,
     cells: HashMap<Pos, Option<Box<[CollisionBox]>>>,
@@ -603,20 +713,29 @@ fn route_waypoint(
     let id = mob.id();
     let now = tick_count();
     let mut planner = PLANNER.lock().unwrap_or_else(PoisonError::into_inner);
-    let replace = planner.requests.get(&id).is_none_or(|r| {
+    let age = mob.age().map_or(now, |age| age as u64);
+    let replace = planner.requests.get_mut(&id).is_none_or(|r| {
+        let stuck = r.progress.as_mut().is_some_and(|progress| {
+            progress.sample(age, at, r.search.is_some() && r.route.is_none())
+        });
         r.dimension != dimension
             || r.swarm != swarm
             || r.swim != swim
-            || (r.search.is_none()
+            || stuck
+            || (swarm && distance(r.target, target) >= 1.0)
+            || (!swarm
+                && r.search.is_none()
                 && now.saturating_sub(r.submitted) >= 8
-                && distance(r.target, target) > if swarm { 1.0 } else { 4.0 })
+                && distance(r.target, target) > 4.0)
             || distance(r.target, target) > 24.0
-            || (r.search.is_none()
+            || (!swarm
+                && r.search.is_none()
                 && now.saturating_sub(r.submitted) >= 20
                 && r.route
                     .as_ref()
                     .is_none_or(|p| p.points.is_empty() && !p.reached))
-            || (r.search.is_none() && now.saturating_sub(r.submitted) >= 100)
+            || (r.search.is_none()
+                && now.saturating_sub(r.submitted) >= if swarm { 35 } else { 100 })
     });
     if replace {
         let pending = planner
@@ -638,6 +757,21 @@ fn route_waypoint(
                 .ok()
                 .and_then(|lookup| lookup.height_bounds(world))
                 .unwrap_or((-64, 320));
+            // Keep a previously usable swarm path while its replacement is
+            // being calculated, as AsyncSwarmFlightController does.
+            let previous = planner.requests.get_mut(&id).and_then(|r| {
+                (swarm && r.swarm && r.dimension == dimension && !r.swim)
+                    .then(|| r.route.take())
+                    .flatten()
+            });
+            let progress = swarm.then(|| {
+                planner
+                    .requests
+                    .get(&id)
+                    .filter(|r| r.dimension == dimension && r.swarm)
+                    .and_then(|r| r.progress)
+                    .unwrap_or_else(|| SwarmProgress::new(at))
+            });
             planner.requests.insert(
                 id,
                 Request {
@@ -647,8 +781,9 @@ fn route_waypoint(
                     submitted: now,
                     swarm,
                     swim,
+                    progress,
                     search: Some(Search::new(at, target, bounds, height)),
-                    route: None,
+                    route: previous,
                     cells: HashMap::new(),
                     water: HashMap::new(),
                     sweeps: HashMap::new(),
@@ -671,7 +806,13 @@ fn route_waypoint(
     if route.direct && route.reached && !swim {
         return target;
     }
-    let arrival = if swarm { 0.6 } else { 0.8 };
+    if swarm && !route.points.is_empty() {
+        return swarm_lookahead(&mut route.points, at, |point| {
+            swarm_motion_clear(world, mob, body, at, offset(point, at))
+        })
+        .unwrap_or(at);
+    }
+    let arrival = 0.8;
     while route
         .points
         .front()
@@ -683,7 +824,11 @@ fn route_waypoint(
         .points
         .front()
         .copied()
-        .unwrap_or(if route.reached && !swim { target } else { at })
+        .unwrap_or(if (route.reached || swarm) && !swim {
+            target
+        } else {
+            at
+        })
 }
 
 /// Reject a stale result when the immediate movement is obstructed; leave a pending
@@ -691,6 +836,7 @@ fn route_waypoint(
 pub fn blocked(id: i32) {
     let mut planner = PLANNER.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(request) = planner.requests.get_mut(&id)
+        && !request.swarm
         && request.search.is_none()
     {
         request.route = None;
@@ -840,6 +986,9 @@ fn advance(
         if let Ok(Some(route)) = result {
             r.route = Some(route);
             r.search = None;
+            if r.swarm {
+                r.submitted = now;
+            }
             r.cells = HashMap::new();
             r.water = HashMap::new();
             r.sweeps = HashMap::new();
@@ -857,6 +1006,45 @@ fn advance(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn swarm_stuck_recovery_samples_entity_age_and_resets_after_motion() {
+        let mut progress = SwarmProgress::new([0.0; 3]);
+        assert!(!progress.sample(10, [0.0; 3], true));
+        assert!(!progress.sample(11, [0.0; 3], false));
+        assert!(!progress.sample(20, [0.0; 3], false));
+        assert!(!progress.sample(20, [0.0; 3], false));
+        assert!(!progress.sample(30, [0.0; 3], false));
+        assert!(!progress.sample(40, [0.21, 0.0, 0.0], false));
+        assert!(!progress.sample(50, [0.21, 0.0, 0.0], false));
+        assert!(!progress.sample(60, [0.21, 0.0, 0.0], false));
+        assert!(progress.sample(70, [0.21, 0.0, 0.0], false));
+        assert!(!progress.sample(80, [0.21, 0.0, 0.0], false));
+    }
+    #[test]
+    fn swarm_lookahead_advances_only_across_consecutive_clear_nodes() {
+        let points = [
+            [1.0, 0.0, 0.0],
+            [2.0, 0.0, 0.0],
+            [3.0, 0.0, 0.0],
+            [5.0, 0.0, 0.0],
+        ];
+        let mut route = VecDeque::from(points);
+        assert_eq!(
+            swarm_lookahead(&mut route, [0.0; 3], |p| p[0] != 3.0),
+            Some(points[1])
+        );
+        assert_eq!(route.front(), Some(&points[1]));
+        assert_eq!(
+            swarm_lookahead(&mut route, [0.0; 3], |_| true),
+            Some(points[2])
+        );
+        assert_eq!(swarm_lookahead(&mut route, [0.0; 3], |_| false), None);
+        let mut last = VecDeque::from([[1.0, 0.0, 0.0]]);
+        assert_eq!(
+            swarm_lookahead(&mut last, [0.0; 3], |_| true),
+            Some(points[0])
+        );
+    }
     use super::*;
 
     #[test]
@@ -889,6 +1077,7 @@ mod tests {
                     submitted: 0,
                     swarm: false,
                     swim: false,
+                    progress: None,
                     search: Some(Search::new(origin, target, bounds, (-64, 320))),
                     route: None,
                     cells: HashMap::new(),
@@ -996,6 +1185,34 @@ mod tests {
         assert!(!route.reached);
         assert_eq!(route.points.back(), Some(&[128.5, 0.5, 0.5]));
         assert_eq!(search.visited, 0);
+    }
+
+    #[test]
+    fn swept_swarm_clearance_passes_ignored_block_but_not_thin_obstacles() {
+        let body = Bounds {
+            min: [0.0; 3],
+            max: [0.5; 3],
+        };
+        let movement = [4.0, 0.0, 0.0];
+        let pane = Pos { x: 2, y: 0, z: 0 };
+        let shapes = |pos| {
+            Some(if pos == pane {
+                vec![CollisionBox {
+                    min: [0.45, 0.0, 0.0],
+                    max: [0.55, 1.0, 1.0],
+                }]
+            } else {
+                Vec::new()
+            })
+        };
+        assert!(!swept_blocks_clear(body, movement, shapes, |_| false));
+        assert!(swept_blocks_clear(body, movement, shapes, |pos| pos == pane));
+        assert!(!swept_blocks_clear(
+            body,
+            movement,
+            |pos| { if pos == pane { None } else { shapes(pos) } },
+            |pos| pos == pane
+        ));
     }
 
     #[test]

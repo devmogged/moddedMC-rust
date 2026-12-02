@@ -168,10 +168,10 @@ use pumpkin_core::entity::ai::{
     goal::{
         active_target::ActiveTargetGoal, escape_danger::EscapeDangerGoal,
         follow_parent::FollowParentGoal, leap_at_target::LeapAtTargetGoal,
-        look_around::RandomLookAroundGoal, melee_attack::MeleeAttackGoal,
-        move_towards_restriction::MoveTowardsRestrictionGoal, random_swimming::RandomSwimmingGoal,
-        revenge::RevengeGoal, swim::SwimGoal, wander_around::WanderAroundGoal,
-        zombie_attack::ZombieAttackGoal,
+        look_around::RandomLookAroundGoal, look_at_entity::LookAtEntityGoal,
+        melee_attack::MeleeAttackGoal, move_towards_restriction::MoveTowardsRestrictionGoal,
+        random_swimming::RandomSwimmingGoal, revenge::RevengeGoal, swim::SwimGoal,
+        wander_around::WanderAroundGoal, zombie_attack::ZombieAttackGoal,
     },
     target_match::TargetMatch,
 };
@@ -194,6 +194,33 @@ unsafe extern "C" fn add_native_goal(
     match kind {
         native_goal::SWIM => me.add_goal(priority, SwimGoal::default()),
         native_goal::LOOK_AROUND => me.add_goal(priority, RandomLookAroundGoal::default()),
+        native_goal::LOOK_AT_ENTITY => {
+            if !speed.is_finite() || speed <= 0.0 || speed > f64::from(f32::MAX) {
+                return false;
+            }
+            // SAFETY: the target type string is borrowed for the call.
+            let name = unsafe { target_type.str() };
+            let Some(kind) = pumpkin_data::entity::EntityType::from_name(
+                name.strip_prefix("minecraft:").unwrap_or(name),
+            ) else {
+                return false;
+            };
+            let native = mob.get_entity();
+            let world = native.world.load();
+            let Some(entity) = world.get_entity_by_id(native.entity_id) else {
+                return false;
+            };
+            me.add_goal(
+                priority,
+                LookAtEntityGoal::matching_entity(
+                    Arc::downgrade(&entity),
+                    TargetMatch::Type(kind),
+                    speed as f32,
+                    0.02,
+                    false,
+                ),
+            );
+        }
         native_goal::MELEE_ATTACK
         | native_goal::WANDER
         | native_goal::LEAP_AT_TARGET
@@ -280,6 +307,9 @@ unsafe extern "C" fn remove_native_goal(raw: EntityRef, kind: u32, priority: i32
         native_goal::LOOK_AROUND => me
             .goals_selector
             .remove_native_goal::<RandomLookAroundGoal>(mob, priority),
+        native_goal::LOOK_AT_ENTITY => me
+            .goals_selector
+            .remove_native_goal::<LookAtEntityGoal>(mob, priority),
         native_goal::LEAP_AT_TARGET => me
             .goals_selector
             .remove_native_goal::<LeapAtTargetGoal>(mob, priority),

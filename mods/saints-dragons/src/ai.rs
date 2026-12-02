@@ -156,6 +156,8 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         crate::swarm::WANDER => crate::swarm::wander(phase, world, mob),
         crate::swarm::TARGETING => crate::swarm::targeting(phase, world, mob),
         crate::swarm::COMBAT => crate::swarm::combat(phase, world, mob),
+        crate::swarm::MELEE => crate::swarm::melee(phase, world, mob),
+        crate::swarm::SWOOP => crate::swarm::swoop(phase, world, mob),
         crate::roster::AMBIENT => crate::roster::ambient(phase, world, mob),
         crate::stun::GOAL => crate::stun::goal(phase, world, mob),
         crate::breed::GOAL => crate::breed::goal(phase, world, mob),
@@ -169,10 +171,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         crate::cindervane_wild::SOCIAL => crate::cindervane_wild::social(phase, world, mob),
         crate::cindervane_wild::DRINK => crate::cindervane_wild::drink(phase, world, mob),
 
-        crate::mossback::FLOAT
-        | crate::mossback::PANIC
-        | crate::mossback::BREED
-        | crate::mossback::WANDER => crate::mossback::goal(phase, key, world, mob),
+        crate::mossback::FLOAT | crate::mossback::PANIC | crate::mossback::WANDER => {
+            crate::mossback::goal(phase, key, world, mob)
+        }
         crate::moop::SWIM | crate::moop::PANIC => crate::moop::goal(phase, key, world, mob),
         AMBIENT => match phase {
             goal_phase::CAN_START | goal_phase::CONTINUE => true,
@@ -216,6 +217,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 fn idle_look(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    if crate::swarm::uses_native_player_look(mob.id()) {
+        return false;
+    }
     let kind = crate::MOBS.get().and_then(|mobs| mobs.kind(mob));
     let range = match kind {
         Some(crate::mossback::KIND) => 6.0,

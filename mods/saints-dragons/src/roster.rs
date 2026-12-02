@@ -23,7 +23,13 @@ fn ordinary_idle_goals(name: &str, is_swarm: bool) -> impl Iterator<Item = (u64,
     // float wander and pack follow goals, which also own LOOK.
     [(
         ai::IDLE_LOOK,
-        if name == "nulljaw" { 6 } else { 3 },
+        if is_swarm {
+            8
+        } else if name == "nulljaw" {
+            6
+        } else {
+            3
+        },
         goal_control::LOOK,
     )]
     .into_iter()
@@ -516,14 +522,11 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                     .get()
                     .ok_or(missing)?
                     .on_use_mob(registry, &kind, taming::interact)?;
+                mobs.add_breeding_goal(registry, &kind, 2, 1.0)?;
+                mobs.on_bred(registry, &kind, crate::mossback::bred)?;
                 for (key, priority, controls) in [
                     (crate::mossback::FLOAT, 0, goal_control::JUMP),
                     (crate::mossback::PANIC, 1, goal_control::MOVE),
-                    (
-                        crate::mossback::BREED,
-                        2,
-                        goal_control::MOVE | goal_control::LOOK,
-                    ),
                     (crate::mossback::WANDER, 4, goal_control::MOVE),
                     (ai::IDLE_LOOK, 5, goal_control::LOOK),
                 ] {
@@ -541,8 +544,16 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 if swarm_damage.is_some() {
                     for (key, priority, controls) in [
                         (swarm::TARGETING, 1, goal_control::TARGET),
-                        (swarm::COMBAT, 2, goal_control::MOVE | goal_control::LOOK),
-                    ] {
+                        (swarm::COMBAT, 3, goal_control::MOVE | goal_control::LOOK),
+                    ]
+                    .into_iter()
+                    .chain((species.name != "latcher").then_some((
+                        swarm::SWOOP,
+                        1,
+                        goal_control::MOVE | goal_control::LOOK,
+                    )))
+                    .chain([(swarm::MELEE, 2, 0)])
+                    {
                         ai.add_goal(
                             registry,
                             &Goal {
@@ -901,6 +912,13 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
 /// an appearance.
 pub fn finalize_spawn(world: World<'_>, mob: Entity<'_>) {
     let kind = MOBS.get().and_then(|mobs| mobs.kind(mob));
+    if kind
+        .and_then(|kind| kind.strip_prefix("saintsdragons:"))
+        .and_then(swarm::damage)
+        .is_some()
+    {
+        swarm::attach_idle_goals(mob);
+    }
     // Dragons are `TamableAnimal`s, which never despawn far from players; their ravager and
     // spider carriers would.
     if let (Some(mobs), Some(kind)) = (MOBS.get(), kind)
@@ -1025,7 +1043,7 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             swarm::forget(mob.id());
             return false;
         }
-        swarm::hover(mob, view.motion);
+        swarm::hover(world, mob, view);
     }
     let clip = if cfg!(feature = "original-assets") {
         crate::roost::sleep_clip(mob.id()).or_else(|| crate::senses::assessment_clip(mob, name))
@@ -1102,7 +1120,7 @@ mod tests {
         assert_eq!(
             ordinary_idle_goals("winged", true).collect::<Vec<_>>(),
             [
-                (ai::IDLE_LOOK, 3, goal_control::LOOK),
+                (ai::IDLE_LOOK, 8, goal_control::LOOK),
                 (swarm::WANDER, 7, goal_control::MOVE),
             ]
         );

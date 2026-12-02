@@ -58,6 +58,27 @@ def normalize_recipe_tags(recipe):
             recipe[key] = ingredient(recipe[key])
 
 
+def add_heraldry(resources, known):
+    """A native shapeless match followed by our stack-preserving finisher."""
+    paintable = {"heatershield", "tartsche", "ellipticalshield", "roundshield", "pavese", "kiteshield"}
+    armor = (ROOT / "src/armor_catalog.rs").read_text(encoding="utf-8")
+    targets = {"magistuarmory:" + name for name in re.findall(r'id:\s*"([^"]+)",\s*slot:\s*"chest"', armor)}
+    targets.update(item for item in known if item.split(":", 1)[1].split("_", 1)[-1] in paintable)
+    targets.update({"magistuarmory:barding", "magistuarmory:chainmail_horse_armor"})
+    targets.update("minecraft:" + material + "_chestplate" for material in
+                   ("leather", "chainmail", "copper", "iron", "golden", "diamond", "netherite"))
+    targets.update("minecraft:" + material + "_horse_armor" for material in
+                   ("leather", "iron", "golden", "diamond"))
+    resources["data/magistuarmory/tags/item/native_heraldry_targets.json"] = {
+        "replace": False, "values": sorted(targets)
+    }
+    resources["data/epic-knights/recipe/heraldry_recipes.json"] = {
+        "type": "minecraft:crafting_shapeless",
+        "ingredients": [{"tag": "magistuarmory:native_heraldry_targets"}, {"tag": "minecraft:banners"}],
+        "result": {"id": "magistuarmory:wood_heatershield", "count": 1},
+    }
+
+
 def main(jar):
     if hashlib.sha1(jar.read_bytes()).hexdigest() != SHA1:
         raise SystemExit("Expected the exact NeoForge 26.3 Epic Knights 10.18 jar")
@@ -85,6 +106,7 @@ def main(jar):
             elif any(s.startswith("magistuarmory:") and s not in known for s in strings(data)):
                 continue
             resources[entry] = data
+    add_heraldry(resources, known)
     # Forge conventional aliases are absent from a standalone vanilla-compatible server.
     for tag, item in {
         "ingots/iron": "iron_ingot", "ingots/gold": "gold_ingot",

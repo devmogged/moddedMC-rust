@@ -362,6 +362,7 @@ fn moving_duration(sound: &str) -> Option<u32> {
         ("raevyx", "lightning_beam_start") => 40,
         ("raevyx", "lightning_beam_stop") => 50,
         ("volitans", "breath_start") => 20,
+        ("volitans", "bite") => 30,
         ("volitans", "breath_end") => 50,
         ("volitans", "enter_burrow") => 60,
         ("volitans", "burrow_exit") => 100,

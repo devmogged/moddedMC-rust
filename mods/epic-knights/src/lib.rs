@@ -1,5 +1,6 @@
 //! Independent implementation of the equipment stat rules in release 10.18.
 mod catalog;
+mod heraldry;
 mod loot;
 
 use fastnbt::Value;
@@ -463,6 +464,9 @@ impl Mod for EpicKnights {
         Ok(())
     }
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        moddedmc_api::crafting::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .finish_recipes(reg, &[heraldry::RECIPE], heraldry::finish)?;
         moddedmc_api::container_loot::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .register_tables(reg, loot::tables)?;
