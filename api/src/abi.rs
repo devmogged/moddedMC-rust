@@ -3432,6 +3432,8 @@ pub struct MobsV1 {
         bool,
         *mut ControlledProjectileContact,
     ) -> i32,
+    /// Register a callback observing the native death animation counter before removal.
+    pub on_death_tick: unsafe extern "C" fn(Reg, Str, MobDeathTickFn) -> i32,
 }
 
 #[repr(C)]
@@ -3472,6 +3474,7 @@ pub type MerchantCloseFn =
 
 /// A mod mob dying; the entity is still in the world.
 pub type MobDeathFn = unsafe extern "C" fn(world: WorldRef, mob: EntityRef);
+pub type MobDeathTickFn = unsafe extern "C" fn(world: WorldRef, mob: EntityRef, tick: u8);
 
 /// `SpawnDefinition.location`: vanilla `SpawnPlacementTypes`.
 pub mod spawn_location {
@@ -3797,8 +3800,12 @@ mod mobs_layout {
             offset_of!(MobsV1, on_bred) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, on_death_tick),
             offset_of!(MobsV1, step_controlled_projectile_contact) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, on_death_tick) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);

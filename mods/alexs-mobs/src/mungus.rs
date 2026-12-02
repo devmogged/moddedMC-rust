@@ -325,12 +325,14 @@ pub(super) fn disable_explosion(mob: Entity<'_>) {
     s.save(mob);
 }
 
-fn death(world: World<'_>, mob: Entity<'_>) {
+fn death_tick(world: World<'_>, mob: Entity<'_>, tick: u8) {
     let s = State::load(mob);
-    // The death callback precedes removal; the SDK does not expose death tick 19.
-    if !s.explosion_disabled && s.count >= 5 && adult(mob) {
+    if death_spread_due(&s, adult(mob), tick) {
         spread(world, mob, &s, false);
     }
+}
+fn death_spread_due(s: &State, adult: bool, tick: u8) -> bool {
+    tick == 19 && !s.explosion_disabled && s.count >= 5 && adult
 }
 fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, final_damage: f32) {
     if final_damage <= 0. {
@@ -615,6 +617,7 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     world.block_solid(offset(check.position, 0, -1, 0)) == Some(true)
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    mobs::require()?.require_extension(mobs::MobsExtension::DeathTicks)?;
     effects::require()?.require_mob_sounds()?;
     effects::require()?.require_game_events()?;
     stacks::require()?.require_damage()?;
@@ -697,7 +700,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     entities::require()
         .map_err(missing)?
         .on_damage_accepted(reg, KIND, hurt)?;
-    m.on_death(reg, KIND, death)?;
+    m.on_death_tick(reg, KIND, death_tick)?;
     Ok(())
 }
 #[cfg(test)]
@@ -738,6 +741,25 @@ mod tests {
         s.finish_beam();
         assert_eq!((s.beam, s.count), (-1200, 0));
         assert!((24000..48000).contains(&egg_time()));
+    }
+    #[test]
+    fn spread_occurs_only_on_death_tick_nineteen() {
+        let mut s = State {
+            count: 5,
+            ..Default::default()
+        };
+        assert_eq!(
+            (0..=20)
+                .filter(|&tick| death_spread_due(&s, true, tick))
+                .collect::<Vec<_>>(),
+            vec![19]
+        );
+        assert!(!death_spread_due(&s, false, 19));
+        s.explosion_disabled = true;
+        assert!(!death_spread_due(&s, true, 19));
+        s.explosion_disabled = false;
+        s.count = 4;
+        assert!(!death_spread_due(&s, true, 19));
     }
     #[test]
     fn fungus_mapping_matches_release() {

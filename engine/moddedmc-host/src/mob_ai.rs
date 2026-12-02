@@ -596,6 +596,7 @@ pub struct TypeAi {
     target_changed: Option<abi::TargetChangedCallback>,
     use_mob: Option<abi::UseMobFn>,
     death: Option<abi::MobDeathFn>,
+    death_tick: Option<abi::MobDeathTickFn>,
     merchant_close: Option<abi::MerchantCloseFn>,
 }
 
@@ -802,6 +803,31 @@ pub unsafe extern "C" fn on_death(reg: Reg, kind: Str, callback: abi::MobDeathFn
     code::OK
 }
 
+pub unsafe extern "C" fn on_death_tick(reg: Reg, kind: Str, callback: abi::MobDeathTickFn) -> i32 {
+    // SAFETY: registration is live for the call.
+    let Some(ai) = (unsafe { staged(reg, kind) }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if ai.death_tick.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    ai.death_tick = Some(callback);
+    code::OK
+}
+
+pub fn death_tick(base: &dyn EntityBase, tick: u8) {
+    let Some(callback) = mobs::registered_kind(base)
+        .and_then(|kind| types().get(kind).and_then(|ai| ai.death_tick))
+    else {
+        return;
+    };
+    let world = base.get_entity().world.load_full();
+    // SAFETY: world and entity remain alive for the synchronous callback.
+    unsafe {
+        callback(ptr::from_ref(world.as_ref()).cast(), ptr::from_ref(&base).cast(), tick);
+    }
+}
+
 pub unsafe extern "C" fn on_merchant_close(
     reg: Reg,
     kind: Str,
@@ -940,6 +966,7 @@ pub fn register(staged: BTreeMap<String, TypeAi>) {
         entry.target_changed = entry.target_changed.or(ai.target_changed);
         entry.use_mob = entry.use_mob.or(ai.use_mob);
         entry.death = entry.death.or(ai.death);
+        entry.death_tick = entry.death_tick.or(ai.death_tick);
         entry.merchant_close = entry.merchant_close.or(ai.merchant_close);
     }
 }

@@ -107,6 +107,7 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     set_egg_lay_table,
     on_bred,
     step_controlled_projectile_contact: crate::entities::step_controlled_projectile_contact,
+    on_death_tick: crate::mob_ai::on_death_tick,
 };
 
 unsafe extern "C" fn set_egg_lay_table(reg: Reg, kind: Str, table: Str) -> i32 {
