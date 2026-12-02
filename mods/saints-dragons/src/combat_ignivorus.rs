@@ -119,7 +119,6 @@ struct State {
     accelerate: bool,
     skyfall_offset: i32,
     skyfall_air: bool,
-    skyfall_nova: Option<skyfall::Nova>,
     skyfall_transition: bool,
     skyfall_wait_landing: bool,
     skyfall_idle_until: Option<i64>,
@@ -2750,8 +2749,7 @@ pub(crate) fn shot_motion(velocity: [f64; 3], travelled: f64, multiplier: f32) -
 pub fn ambient(world: World<'_>, mob: Entity<'_>) {
     learning::expire(mob);
     let mut s = State::load(mob);
-    let nova_changed = skyfall::advance_nova(world, mob, &mut s);
-    if tick_rider(world, mob, &mut s) || nova_changed {
+    if tick_rider(world, mob, &mut s) {
         s.save(mob);
     }
     breath::tick(world, mob);
