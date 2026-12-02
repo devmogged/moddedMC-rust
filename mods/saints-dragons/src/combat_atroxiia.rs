@@ -736,15 +736,6 @@ fn controlling(mob: Entity<'_>, player: Entity<'_>) -> bool {
             .is_some_and(|m| m.passengers(mob).first() == Some(&player.id()))
 }
 
-fn grounded(world: World<'_>, mob: Entity<'_>, v: EntityView) -> bool {
-    !wet(world, mob)
-        && v.motion[1] <= 0.08
-        && (v.on_ground
-            || mob
-                .body()
-                .is_some_and(|b| !crate::flight::clear_body(world, b, [0.0, -0.12, 0.0])))
-}
-
 /// The sweep's Java ground-action check probes only the space beneath the feet.
 fn sweep_grounded(world: World<'_>, mob: Entity<'_>, v: EntityView) -> bool {
     if wet(world, mob)
@@ -761,6 +752,10 @@ fn sweep_grounded(world: World<'_>, mob: Entity<'_>, v: EntityView) -> bool {
             let max = [b.max[0] - inset, b.min[1] + 0.05, b.max[2] - inset];
             mob.collision_box_clear(v.position, min, max) == Some(false)
         })
+}
+
+fn flex_allowed(grounded: bool, alive: bool, seated: bool, resting: bool, active: bool) -> bool {
+    grounded && alive && !seated && !resting && !active
 }
 
 fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut RiderState, a: RiderAbility) {
@@ -780,7 +775,13 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut RiderState, a: RiderAb
     ) {
         sweep_grounded(world, mob, v)
     } else {
-        grounded(world, mob, v)
+        flex_allowed(
+            sweep_grounded(world, mob, v),
+            mob.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0,
+            taming::order_name(mob) == "stay",
+            crate::roost::sleep_clip(mob.id()).is_some(),
+            State::load(mob).active.is_some() || s.active.is_some(),
+        )
     };
     let melee = matches!(a, RiderAbility::Combat(Attack::Slam | Attack::Swipe));
     let mut combat = melee.then(|| State::load(mob));
@@ -2404,6 +2405,16 @@ mod tests {
         let decoded: RiderState = fastnbt::from_bytes(&encoded).unwrap();
         assert_eq!(decoded.active, Some(quake));
     }
+    #[test]
+    fn flex_requires_grounded_awake_idle_dragon() {
+        assert!(flex_allowed(true, true, false, false, false));
+        assert!(!flex_allowed(false, true, false, false, false));
+        assert!(!flex_allowed(true, false, false, false, false));
+        assert!(!flex_allowed(true, true, true, false, false));
+        assert!(!flex_allowed(true, true, false, true, false));
+        assert!(!flex_allowed(true, true, false, false, true));
+    }
+
     #[test]
     fn rider_flex_cooldown_begins_on_activation() {
         let mut s = RiderState::default();
