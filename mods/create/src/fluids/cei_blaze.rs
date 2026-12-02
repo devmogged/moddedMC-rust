@@ -1,4 +1,4 @@
-//! Fabric CEI 2.5.4 enchanter: bottom/unsided combined storage.
+//! Fabric CEI 2.5.4 enchanter and forger: bottom/unsided combined storage.
 //! Ordinary insertion only; both segments permit extraction (CDP Fabric 1.11.9).
 use std::collections::HashMap;
 
@@ -13,24 +13,29 @@ use super::{
     tank::TankInventory,
 };
 
-const ID: &str = "create_enchantment_industry:blaze_enchanter";
+const IDS: [&str; 2] = [
+    "create_enchantment_industry:blaze_enchanter",
+    "create_enchantment_industry:blaze_forger",
+];
 const XP: &str = "create_enchantment_industry:experience";
 const CAPACITY: u32 = 4000;
 type Tag = HashMap<String, Value>;
 
 pub(super) fn states(content: Content) -> impl Iterator<Item = (u32, EndpointKind)> {
-    ["north", "east", "south", "west"]
-        .into_iter()
-        .flat_map(move |face| {
-            ["smouldering", "fading", "kindled", "seething"]
-                .into_iter()
-                .enumerate()
-                .filter_map(move |(heat, name)| {
-                    content
-                        .state(&format!("{ID}[blaze={name},facing={face}]"))
-                        .map(|id| (id, EndpointKind::CeiBlaze(heat as u8)))
-                })
-        })
+    IDS.into_iter().flat_map(move |block| {
+        ["north", "east", "south", "west"]
+            .into_iter()
+            .flat_map(move |face| {
+                ["smouldering", "fading", "kindled", "seething"]
+                    .into_iter()
+                    .enumerate()
+                    .filter_map(move |(heat, name)| {
+                        content
+                            .state(&format!("{block}[blaze={name},facing={face}]"))
+                            .map(|id| (id, EndpointKind::CeiBlaze(heat as u8)))
+                    })
+            })
+    })
 }
 
 fn read(data: &Tag) -> Option<[TankInventory; 2]> {
