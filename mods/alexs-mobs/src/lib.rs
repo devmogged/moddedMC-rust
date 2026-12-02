@@ -18,6 +18,7 @@ mod pack3_capuchin;
 mod pack3_capuchin_combat;
 mod pack3_caravan;
 mod pack3_defense;
+mod pack3_egg;
 mod pack3_elephant;
 mod pack3_emu;
 mod pack3_forage;

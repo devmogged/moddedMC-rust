@@ -144,6 +144,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn use_maraca(context: &mut UseItem<'_>) -> UseResult {
+    if context.item == super::pack3_egg::ITEM {
+        return super::pack3_egg::use_egg(context);
+    }
     if context.item != MARACA {
         return super::pack2::use_item(context);
     }

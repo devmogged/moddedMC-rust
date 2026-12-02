@@ -175,7 +175,7 @@ fn fire(world: World<'_>, mob: Entity<'_>, target: i32, dart: bool) {
         });
 }
 
-fn segment_loaded(world: World<'_>, from: [f64; 3], velocity: [f64; 3]) -> bool {
+pub(super) fn segment_loaded(world: World<'_>, from: [f64; 3], velocity: [f64; 3]) -> bool {
     let steps = ((velocity.iter().map(|v| v * v).sum::<f64>().sqrt() * 4.).ceil() as usize).max(1);
     (0..=steps).all(|i| {
         let [x, y, z] = std::array::from_fn(|axis| {

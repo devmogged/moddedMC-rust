@@ -554,7 +554,7 @@ unsafe fn spawn_projectile_inner(
         .flatten()
         .filter(|item| custom_arrow_ammo(item).is_some());
     let name = name.strip_prefix("minecraft:").unwrap_or(name);
-    if controlled && !matches!(name, "fireball" | "snowball" | "arrow") {
+    if controlled && !matches!(name, "fireball" | "snowball" | "arrow" | "egg") {
         return -1;
     }
     if ammo.is_none()

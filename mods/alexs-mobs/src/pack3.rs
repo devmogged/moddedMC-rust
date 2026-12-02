@@ -992,7 +992,7 @@ pub(super) fn silverback(mob: Entity<'_>) -> bool {
     variant(mob, "Silverback") != 0
 }
 
-fn set_variant(mob: Entity<'_>, key: &str, value: Value) {
+pub(super) fn set_variant(mob: Entity<'_>, key: &str, value: Value) {
     let mut state = read_state(mob, VARIANT_STATE).unwrap_or_default();
     state.insert(key.into(), value);
     write_state(mob, VARIANT_STATE, &state);
@@ -1667,6 +1667,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     moddedmc_api::wandering_trades::require()?;
     super::pack3_peel::require()?;
     super::pack3_pouch::require()?;
+    super::pack3_egg::require()?;
     content::require()?.require_extension(content::WorldExtension::Survival)?;
     content::require()?.require_extension(content::WorldExtension::DescribeState)?;
     let interaction = interaction::require()?;
