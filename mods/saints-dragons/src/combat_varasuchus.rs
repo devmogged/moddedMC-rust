@@ -9,8 +9,8 @@ use moddedmc_api::{
     content::World,
     effects::SOUND_NEUTRAL,
     entities::{
-        ENTITY_PLAYER, Entity, EntityChange, EntityView, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION,
-        SET_YAW,
+        ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, Entity, EntityChange, EntityView, SET_BODY_YAW,
+        SET_HEAD_YAW, SET_MOTION, SET_YAW,
     },
     mob_ai::goal_phase,
     mobs::PLAYER_INPUT_JUMP,
@@ -202,6 +202,16 @@ enum Guard {
     Parry(u64),
 }
 impl Guard {
+    fn can_parry(self, now: u64) -> bool {
+        matches!(self, Self::Hold(end) if now < end)
+    }
+    fn cooldown(self) -> u64 {
+        if matches!(self, Self::Parry(_)) {
+            300
+        } else {
+            40
+        }
+    }
     fn release(self, now: u64) -> Self {
         match self {
             Self::Startup(_) | Self::Hold(_) => Self::Cancel(now + 8),
@@ -434,6 +444,22 @@ impl GroundJump {
     }
 }
 impl State {
+    fn try_parry(&mut self, now: u64) -> bool {
+        if self.guard.is_some_and(|g| g.can_parry(now)) {
+            self.guard = Some(Guard::Parry(now + 17));
+            self.clear_movement_input();
+            true
+        } else {
+            false
+        }
+    }
+
+    fn finish_guard(&mut self, now: u64) {
+        if let Some(guard) = self.guard.take() {
+            self.guard_ready = now + guard.cooldown();
+        }
+    }
+
     fn take_tail_hit(&mut self, age: u64) -> bool {
         if (12..14).contains(&age) && !self.tail_hit_applied {
             self.tail_hit_applied = true;
@@ -638,8 +664,8 @@ fn can_phase_shift(mob: Entity<'_>, view: EntityView, wet: bool) -> bool {
 fn begin_ride(mob: Entity<'_>, rider: Entity<'_>) {
     state(mob, |s| {
         if s.rider != Some(rider.id()) {
+            s.finish_guard(tick_count());
             s.rider = Some(rider.id());
-            s.guard = None;
             s.clear_movement_input();
             s.key_pitch = false;
             s.dash = None;
@@ -652,14 +678,7 @@ fn end_ride(mob: Entity<'_>) {
     let now = tick_count();
     state(mob, |s| {
         if s.rider.take().is_some() {
-            if let Some(guard) = s.guard.take() {
-                s.guard_ready = now
-                    + if matches!(guard, Guard::Parry(_)) {
-                        300
-                    } else {
-                        40
-                    };
-            }
+            s.finish_guard(now);
             s.dash = None;
             s.flex_end = 0;
             s.clear_movement_input();
@@ -734,7 +753,17 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
         return;
     }
     if action == "ability_primary" && phase == ACTION_RELEASED {
-        state(mob, |s| s.guard = s.guard.map(|g| g.release(now)));
+        let mut released = false;
+        state(mob, |s| {
+            if let Some(guard) = s.guard {
+                let next = guard.release(now);
+                released = next != guard;
+                s.guard = Some(next);
+            }
+        });
+        if released {
+            lock_guard_motion(world, mob);
+        }
         return;
     }
     if phase != ACTION_PRESSED {
@@ -759,6 +788,7 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
         }
         "ability_primary" if !saved.phase_two && now >= s.guard_ready => {
             state(mob, |s| s.guard = Some(Guard::Startup(now + 17)));
+            lock_guard_motion(world, mob);
             sound(world, mob, "saintsdragons:varasuchus_guarding", 1.2);
         }
         "flex"
@@ -915,17 +945,46 @@ fn dash_hit(world: World<'_>, mob: Entity<'_>, phase_two: bool) {
         });
     }
 }
+fn lock_guard_motion(world: World<'_>, mob: Entity<'_>) {
+    state(mob, State::clear_movement_input);
+    mob.change(&EntityChange {
+        mask: SET_MOTION,
+        motion: [0.0; 3],
+        ..EntityChange::default()
+    });
+    if let Some(ai) = MOB_AI.get() {
+        ai.stop(mob);
+        ai.set_target(world, mob, None);
+    }
+}
+
+fn parry_in_range(from: [f64; 3], to: [f64; 3]) -> bool {
+    flight::length_squared(flight::offset(from, to)) <= 64.0
+}
+
+fn parry_motion(motion: [f64; 3], mut delta: [f64; 3], yaw: f32, pitch: f32) -> [f64; 3] {
+    if flight::length_squared(delta) < 0.0001 {
+        let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
+        let (ps, pc) = f64::from(pitch).to_radians().sin_cos();
+        delta = [-sin * pc, -ps, cos * pc];
+    }
+    let n = flight::length_squared(delta).sqrt();
+    [
+        motion[0] + delta[0] / n * 1.5,
+        motion[1] + 0.35,
+        motion[2] + delta[2] / n * 1.5,
+    ]
+}
+
 /// VarasuchusTailguardAbility.tryParry: the causing living entity must be within
 /// eight blocks. Change the state before retaliating, since attack callbacks may reenter.
 pub fn parry(world: World<'_>, mob: Entity<'_>) -> bool {
-    let (Some(ai), Some(entities), Some(view), Some(body)) =
-        (MOB_AI.get(), ENTITIES.get(), mob.view(), mob.body())
-    else {
+    let (Some(ai), Some(entities), Some(view)) = (MOB_AI.get(), ENTITIES.get(), mob.view()) else {
         return false;
     };
     let now = tick_count();
     let s = snapshot(mob);
-    if !matches!(s.guard, Some(Guard::Hold(end)) if now < end) {
+    if !s.guard.is_some_and(|g| g.can_parry(now)) {
         return false;
     }
     let Some((attacker, _)) = ai.damage_source() else {
@@ -933,17 +992,32 @@ pub fn parry(world: World<'_>, mob: Entity<'_>) -> bool {
     };
     if !entities
         .with_entity(world, attacker, |e| {
-            enemy(world, mob, e)
-                && e.view()
-                    .is_some_and(|v| dist(v.position, view.position) <= 8.0)
+            e.id() != mob.id()
+                && !abilities::impact_ally(world, mob, e)
+                && e.view().is_some_and(|v| {
+                    v.kind & ENTITY_LIVING != 0 && parry_in_range(v.position, view.position)
+                })
         })
         .unwrap_or(false)
     {
         return false;
     }
-    state(mob, |s| s.guard = Some(Guard::Parry(now + 17)));
+    let mut parried = false;
+    state(mob, |s| parried = s.try_parry(now));
+    if !parried {
+        return false;
+    }
+    lock_guard_motion(world, mob);
     sound(world, mob, "saintsdragons:varasuchus_parry", 1.4);
-    let ids = if s.rider.is_some() {
+    let rider = MOBS.get().and_then(|mobs| {
+        mobs.passengers(mob).first().copied().filter(|&id| {
+            entities
+                .with_entity(world, id, |e| taming::is_owner(mob, e))
+                .unwrap_or(false)
+        })
+    });
+    let ids = if rider.is_some() {
+        let Some(body) = mob.body() else { return true };
         entities.entities_in(
             world,
             [body.min[0] - 6.5, body.min[1] - 3.0, body.min[2] - 6.5],
@@ -955,12 +1029,19 @@ pub fn parry(world: World<'_>, mob: Entity<'_>) -> bool {
     };
     for id in ids {
         entities.with_entity(world, id, |e| {
-            if !enemy(world, mob, e) {
-                return;
-            }
             let Some(other) = e.view() else {
                 return;
             };
+            if other.kind & ENTITY_LIVING == 0
+                || e.flags() & ENTITY_ALIVE == 0
+                || (rider.is_some()
+                    && (id == mob.id()
+                        || Some(id) == rider
+                        || !e.is_attackable().unwrap_or(true)
+                        || abilities::impact_ally(world, mob, e)))
+            {
+                return;
+            }
             ai.attack(
                 world,
                 mob,
@@ -968,20 +1049,15 @@ pub fn parry(world: World<'_>, mob: Entity<'_>) -> bool {
                 crate::dragon_config::damage("varasuchus", "tailguard_parry", 10.0)
                     * hunger::melee_multiplier(mob),
             );
-            let mut delta = flight::offset(other.position, view.position);
-            if flight::length_squared(delta) < 0.0001 {
-                let (sin, cos) = f64::from(view.yaw).to_radians().sin_cos();
-                delta = [-sin, 0.0, cos];
-            }
-            let n = flight::length_squared(delta).sqrt().max(0.0001);
             let current = e.view().unwrap_or(other);
             e.change(&EntityChange {
                 mask: SET_MOTION,
-                motion: [
-                    current.motion[0] + delta[0] / n * 1.5,
-                    current.motion[1] + 0.35,
-                    current.motion[2] + delta[2] / n * 1.5,
-                ],
+                motion: parry_motion(
+                    current.motion,
+                    flight::offset(current.position, view.position),
+                    view.yaw,
+                    view.pitch,
+                ),
                 ..EntityChange::default()
             });
         });
@@ -1006,14 +1082,10 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     let mut s = snapshot(mob);
     if let Some(g) = s.guard {
         state(mob, |s| {
-            s.guard = g.advance(now);
-            if s.guard.is_none() {
-                s.guard_ready = now
-                    + if matches!(g, Guard::Parry(_)) {
-                        300
-                    } else {
-                        40
-                    };
+            if let Some(next) = g.advance(now) {
+                s.guard = Some(next);
+            } else {
+                s.finish_guard(now);
             }
         });
     }
@@ -2780,6 +2852,29 @@ mod tests {
         assert_eq!(Guard::Hold(400).advance(400), Some(Guard::Cancel(408)));
         assert_eq!(Guard::Cancel(408).advance(408), None);
         assert_eq!(Guard::Parry(100).release(90), Guard::Parry(100));
+    }
+    #[test]
+    fn tailguard_parries_only_once_in_hold_and_keeps_parry_cooldown() {
+        let mut s = State {
+            guard: Some(Guard::Startup(17)),
+            ..State::default()
+        };
+        assert!(!s.try_parry(16));
+        s.guard = Some(Guard::Hold(400));
+        assert!(!s.try_parry(400));
+        assert!(s.try_parry(17));
+        assert!(!s.try_parry(18));
+        assert_eq!(s.guard, Some(Guard::Parry(34)));
+        s.finish_guard(34);
+        assert_eq!(s.guard_ready, 334);
+        assert!(parry_in_range([0.0; 3], [0.0, 8.0, 0.0]));
+        assert!(!parry_in_range([0.0; 3], [0.0, 8.01, 0.0]));
+    }
+    #[test]
+    fn parry_at_same_position_uses_full_look_direction() {
+        let motion = parry_motion([0.0; 3], [0.0; 3], 0.0, 60.0);
+        assert!((motion[2] - 0.75).abs() < 1e-9);
+        assert_eq!(motion[1], 0.35);
     }
     #[test]
     fn phase_specific_rider_bindings() {
