@@ -977,15 +977,12 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     };
     let f = look(yaw, 0.0);
     let right = [f[2], 0.0, -f[0]];
-    let forward = body.input[2] * 0.9 * if body.input[2] < 0.0 { 0.5 } else { 1.0 };
-    let mut motion = flight::add(
-        scale(f, forward * speed),
-        scale(right, body.input[0] * 0.5 * speed),
-    );
+    let [strafe, forward] = ground_input(body.input[0], body.input[2], locked);
+    let speed = speed * 2.15;
+    let mut motion = flight::add(scale(f, forward * speed), scale(right, strafe * speed));
     motion[1] = view.motion[1];
     if locked {
-        motion[0] = 0.0;
-        motion[2] = 0.0;
+        motion = [0.0; 3];
     } else if jumping
         && !s.jump_held
         && s.action == 0
@@ -1009,9 +1006,31 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     });
     mob.reset_fall_distance();
     rider.reset_fall_distance();
+    if let Some(ai) = MOB_AI.get() {
+        ai.set_target(world, mob, None);
+    }
     if s != old {
         s.save(mob);
     }
+}
+
+fn ground_input(strafe: f64, forward: f64, locked: bool) -> [f64; 2] {
+    if locked {
+        return [0.0; 2];
+    }
+    let strafe = (strafe * 0.5).clamp(-1.0, 1.0);
+    let forward = (forward * if forward < 0.0 { 0.45 } else { 0.9 }).clamp(-1.0, 1.0);
+    let magnitude = strafe.hypot(forward).max(1.0);
+    [strafe / magnitude, forward / magnitude]
+}
+
+#[test]
+fn stegonaut_ground_input_normalizes_diagonals_and_halves_reverse() {
+    let [strafe, forward] = ground_input(1.0, 1.0, false);
+    assert!((strafe.hypot(forward) - 1.0).abs() < 1e-9);
+    assert!((ground_input(0.0, -1.0, false)[1] + 0.45).abs() < 1e-9);
+    assert!((ground_input(0.0, 1.0, false)[1] - 0.9).abs() < 1e-9);
+    assert_eq!(ground_input(1.0, 1.0, true), [0.0; 2]);
 }
 
 fn jump_motion(mut motion: [f64; 3], facing: [f64; 3], forward: f64) -> [f64; 3] {
