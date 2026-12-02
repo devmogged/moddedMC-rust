@@ -3,6 +3,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     Pos, Registry, RegistrationError, InterfaceUnavailable,
     content::{self, Block, BlockMaterial, ContentEvent, Placement, State, World, WorldExtension},
+    entities::{self, ENTITY_LIVING},
     interaction::{BlockUseResult, UseBlock},
     item_input::{self, Offer},
     stacks,
@@ -11,12 +12,16 @@ use serde::{Deserialize, Serialize};
 use std::{collections::{HashMap, HashSet}, sync::{LazyLock, Mutex}};
 
 pub const CAPSID: &str = "alexsmobs:capsid";
+pub const BEAK: &str = "alexsmobs:void_worm_beak";
+const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 const HORIZONTAL: [&str; 4] = ["north", "south", "west", "east"];
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let c = content::require()?;
     c.require_replaced()?;
-    c.require_extension(WorldExtension::BlockEntity)?;
+    c.require_extension(WorldExtension::BlockEntities)?;
+    c.require_extension(WorldExtension::NeighborSignal)?;
+    c.require_extension(WorldExtension::DescribeState)?;
     item_input::require()?;
     Ok(())
 }
@@ -27,6 +32,10 @@ fn is_block(c: content::Content, state: u32, id: &str) -> bool {
 
 pub fn place(p: Placement<'_>) -> Option<u32> {
     let c = content::require().ok()?;
+    if is_block(c, p.state, BEAK) {
+        let facing = FACES.get(usize::from(p.face))?;
+        return c.state(&format!("{BEAK}[facing={facing},powered={}]", p.world.has_neighbor_signal(p.position)));
+    }
     let index = ((p.yaw / 90.).round() as i32).rem_euclid(4) as usize;
     let facing = ["south", "west", "north", "east"][index];
     c.state(&format!("{CAPSID}[facing={facing}]"))
@@ -60,7 +69,81 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     })?;
     c.on_replaced(reg, replaced)?;
     item_input::require().map_err(missing)?.register(reg, &[CAPSID], receive)?;
+    register_beak(reg)?;
     Ok(())
+}
+
+fn register_beak(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let c = content::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let props: Vec<_> = FACES.iter().flat_map(|face| [false, true].map(|on| format!("facing={face},powered={on}"))).collect();
+    let states: Vec<_> = props.iter().map(|properties| State {
+        properties,
+        physical: "minecraft:structure_void",
+        model: "minecraft:block/purpur_block",
+        rotating_model: "",
+        x: 0,
+        y: 0,
+        orientation: [0., 0., 0., 1.],
+        shape: &[],
+    }).collect();
+    c.add_block(reg, &Block {
+        id: BEAK, display_name: "Void Worm Beak", entity: "",
+        item_model: "minecraft:block/purpur_block", states: &states,
+    }, Some(super::feeder::place))?;
+    c.set_block_material(reg, BEAK, &BlockMaterial {
+        template: "minecraft:ancient_debris", hardness: Some(1.), map_color: Some("color_purple"),
+    })
+}
+
+#[derive(Default)]
+struct Beak {
+    progress: u8,
+    ticks: u8,
+}
+impl Beak {
+    fn step(&mut self, powered: bool) -> bool {
+        self.progress = if powered { (self.progress + 1).min(5) } else { self.progress.saturating_sub(1) };
+        let bite = self.progress == 5 && self.ticks == 0;
+        self.ticks = (self.ticks + 1) % 5;
+        bite
+    }
+}
+static BEAKS: LazyLock<Mutex<HashMap<usize, HashMap<Pos, Beak>>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn tick_beaks(world: World<'_>, events: &[ContentEvent], c: content::Content) {
+    let mut beaks = BEAKS.lock().unwrap_or_else(|e| e.into_inner()).remove(&world.id()).unwrap_or_default();
+    for event in events {
+        if event.reason != content::UNLOADED && is_block(c, event.state, BEAK) {
+            beaks.entry(event.position).or_default();
+        } else {
+            beaks.remove(&event.position);
+        }
+    }
+    beaks.retain(|&pos, beak| {
+        let mut state = [0];
+        if !world.read(&[pos], &mut state) { return false; }
+        let Some(name) = c.describe_state(state[0]) else { return false };
+        let Some(props) = name.strip_prefix(BEAK).and_then(|s| s.strip_prefix('[')).and_then(|s| s.strip_suffix(']')) else { return false };
+        let Some(facing) = props.split(',').find_map(|p| p.strip_prefix("facing=")) else { return false };
+        let powered = world.has_neighbor_signal(pos);
+        if let Some(next) = c.state(&format!("{BEAK}[facing={facing},powered={powered}]"))
+            && next != state[0]
+        {
+            world.compare_state(pos, state[0], next);
+        }
+        if beak.step(powered) && let Ok(es) = entities::require() {
+            let min = [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)];
+            for id in es.entities_in(world, min, min.map(|v| v + 1.), 0) {
+                es.with_entity(world, id, |entity| {
+                    if entity.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0) {
+                        entity.hurt("minecraft:generic", 5.);
+                    }
+                });
+            }
+        }
+        true
+    });
+    BEAKS.lock().unwrap_or_else(|e| e.into_inner()).insert(world.id(), beaks);
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -147,6 +230,7 @@ static LOADED: LazyLock<Mutex<HashMap<usize, HashSet<Pos>>>> = LazyLock::new(|| 
 
 pub fn tick(world: World<'_>, events: &[ContentEvent]) {
     let Ok(c) = content::require() else { return };
+    tick_beaks(world, events, c);
     let mut positions = LOADED.lock().unwrap_or_else(|e| e.into_inner()).remove(&world.id()).unwrap_or_default();
     for event in events {
         if event.reason != content::UNLOADED && is_block(c, event.state, CAPSID) {
@@ -189,6 +273,16 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn beak_requires_five_powered_ticks_and_bites_every_five_ticks() {
+        let mut beak = Beak::default();
+        for _ in 0..5 { assert!(!beak.step(true)); }
+        assert!(beak.step(true));
+        for _ in 0..4 { assert!(!beak.step(true)); }
+        assert!(beak.step(true));
+        assert!(!beak.step(false));
+        assert_eq!(beak.progress, 4);
+    }
     #[test]
     fn capsid_inserts_one_and_respects_strict_release_stack_limit() {
         let item = super::super::MobNbt::from([("id".into(), Value::String("minecraft:stone".into())), ("count".into(), Value::Int(64))]);
