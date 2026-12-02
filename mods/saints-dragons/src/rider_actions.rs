@@ -21,10 +21,15 @@ static CINDER_INPUT: LazyLock<Mutex<HashMap<i32, (i32, Movement)>>> =
 #[derive(Default)]
 struct Movement {
     until: [Option<u64>; 3],
+    pitch_until: Option<u64>,
 }
 
 impl Movement {
     fn update(&mut self, action: &str, phase: u8, now: u64) -> bool {
+        if action == player_actions::MOUNTED_USE {
+            self.pitch_until = (phase != ACTION_RELEASED).then_some(now + MOVEMENT_LEASE);
+            return true;
+        }
         let index = match action {
             "saintsdragons:ascend" => 0,
             "saintsdragons:descend" => 1,
@@ -38,6 +43,10 @@ impl Movement {
     fn active(&self, now: u64) -> [bool; 3] {
         self.until
             .map(|until| until.is_some_and(|until| now < until))
+    }
+
+    fn key_pitch(&self, now: u64) -> bool {
+        self.pitch_until.is_some_and(|until| now < until)
     }
 }
 
@@ -55,6 +64,16 @@ pub(crate) fn clear_cinder_movement(mount: Entity<'_>) {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&mount.id());
+}
+
+pub(crate) fn cinder_key_pitch(mount: Entity<'_>, rider: Entity<'_>) -> bool {
+    CINDER_INPUT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&mount.id())
+        .is_some_and(|(id, movement)| {
+            *id == rider.id() && movement.key_pitch(moddedmc_api::tick_count())
+        })
 }
 const ALL: u8 = ACTION_PRESSED | ACTION_HELD | ACTION_RELEASED;
 const KEYS: &[(&str, &str, u8)] = &[
@@ -197,13 +216,16 @@ fn rider_action(world: World<'_>, player: Entity<'_>, action: &str, phase: u8) {
                 && !crate::eggs::is_juvenile(dragon)
                 && matches!(
                     action,
-                    "saintsdragons:ascend" | "saintsdragons:descend" | "saintsdragons:accelerate"
+                    "saintsdragons:ascend"
+                        | "saintsdragons:descend"
+                        | "saintsdragons:accelerate"
+                        | player_actions::MOUNTED_USE
                 )
             {
                 let mut input = CINDER_INPUT.lock().unwrap_or_else(PoisonError::into_inner);
                 let now = moddedmc_api::tick_count();
                 input.retain(|_, (_, movement)| {
-                    movement.active(now).into_iter().any(|active| active)
+                    movement.key_pitch(now) || movement.active(now).into_iter().any(|active| active)
                 });
                 let (id, movement) = input.entry(dragon.id()).or_default();
                 if *id != player.id() {
@@ -231,6 +253,19 @@ fn rider_action(world: World<'_>, player: Entity<'_>, action: &str, phase: u8) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cindervane_pitch_lock_tracks_held_use_independently() {
+        let mut input = Movement::default();
+        assert!(input.update(player_actions::MOUNTED_USE, ACTION_PRESSED, 10));
+        assert!(input.key_pitch(10));
+        assert_eq!(input.active(10), [false; 3]);
+        assert!(input.update(player_actions::MOUNTED_USE, ACTION_HELD, 20));
+        assert!(input.key_pitch(30));
+        assert!(!input.key_pitch(32));
+        input.update(player_actions::MOUNTED_USE, ACTION_RELEASED, 31);
+        assert!(!input.key_pitch(31));
+    }
 
     #[test]
     fn movement_phases_are_independent_and_lost_releases_expire() {

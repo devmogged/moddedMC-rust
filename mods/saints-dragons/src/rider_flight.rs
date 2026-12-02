@@ -301,6 +301,10 @@ pub(crate) fn motion(
                 p.base = speed * 4.0;
                 p.sprint = speed * 6.0;
             }
+            crate::CINDERVANE => {
+                p.base = speed * 3.0;
+                p.sprint = speed * 4.0;
+            }
             _ => {}
         }
     }
@@ -366,7 +370,7 @@ pub(crate) fn motion(
         }
         return Some(ignivorus_swim(current, &input, session.airborne));
     }
-    if kind == "saintsdragons:raevyx" && input.wet {
+    if matches!(kind, "saintsdragons:raevyx" | crate::CINDERVANE) && input.wet {
         let preserving =
             session.airborne && (now < session.takeoff_until || (input.up && !input.submerged));
         if !preserving {
@@ -465,6 +469,15 @@ pub(crate) fn landing_locked(id: i32, now: u64) -> bool {
         .as_ref()
         .and_then(|sessions| sessions.get(&id))
         .is_some_and(|s| now.saturating_sub(s.tick) <= 1 && now < s.landing_lock_until)
+}
+
+pub(crate) fn airborne(id: i32, now: u64) -> bool {
+    SESSIONS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|sessions| sessions.get(&id))
+        .is_some_and(|s| now.saturating_sub(s.tick) <= 1 && s.airborne)
 }
 
 /// Volitans uses the same throttle and dive controller without a flight boost.
@@ -581,6 +594,81 @@ pub(crate) fn biased_pitch(mouse: f64, forward: f64, up: bool, down: bool) -> f6
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cindervane_uses_configured_flight_speed() {
+        let id = -8243;
+        let v = motion(
+            crate::CINDERVANE,
+            id,
+            1,
+            1,
+            [0.0; 3],
+            Input {
+                strafe: 0.0,
+                forward: 1.0,
+                yaw: 0.0,
+                pitch: 0.0,
+                sprint: true,
+                up: false,
+                down: false,
+                grounded: false,
+                launch_clear: false,
+                near_terrain: false,
+                terrain_altitude: f64::INFINITY,
+                raw_forward: 1.0,
+                raw_strafe: 0.0,
+                wet: false,
+                submerged: false,
+                key_pitch: false,
+                flight_speed: Some(0.8),
+            },
+        )
+        .unwrap();
+        assert!((v[2] - 0.8 * 4.0 * 0.35).abs() < 1e-9);
+        forget(id);
+    }
+    #[test]
+    fn cindervane_breaches_only_at_clear_surface_for_23_ticks() {
+        let id = -8242;
+        let tick = |now, submerged, launch_clear, wet, up| {
+            motion(
+                crate::CINDERVANE,
+                id,
+                1,
+                now,
+                [0.0; 3],
+                Input {
+                    strafe: 0.0,
+                    forward: 0.0,
+                    yaw: 0.0,
+                    pitch: 0.0,
+                    sprint: false,
+                    up,
+                    down: false,
+                    grounded: false,
+                    launch_clear,
+                    near_terrain: false,
+                    terrain_altitude: f64::INFINITY,
+                    raw_forward: 0.0,
+                    raw_strafe: 0.0,
+                    wet,
+                    submerged,
+                    key_pitch: false,
+                    flight_speed: None,
+                },
+            )
+        };
+        assert!(tick(1, true, true, true, true).is_none());
+        assert!(tick(2, false, false, true, true).is_none());
+        assert!(tick(3, false, true, true, true).unwrap()[1] >= 0.45);
+        for now in 4..26 {
+            tick(now, false, false, false, false);
+            assert_eq!(visual_clip(id, now), Some("takeoff"));
+        }
+        tick(26, false, false, false, false);
+        assert_eq!(visual_clip(id, 26), Some("fly_idle"));
+        forget(id);
+    }
     #[test]
     fn raevyx_uses_live_flight_speed() {
         let input = Input {

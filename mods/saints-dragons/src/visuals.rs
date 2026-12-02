@@ -422,6 +422,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     draw(world, mob, "cindervane", view, &descriptions, |pose| {
         hurt_clip(mob.id(), now)
             .or_else(|| crate::roost::sleep_clip(mob.id()))
+            .or_else(|| crate::combat::sit_clip(mob))
             .unwrap_or_else(|| {
                 if crate::combat::flexing(mob) {
                     "flex"

@@ -1,6 +1,7 @@
 //! Persistent jukebox state; behavior is based on the pinned Sophisticated Backpacks and Core release.
 use super::{
-    Context, HOST, STORE_LOCK, Stack, Store, has_bag, read, single_item_id, stack_fields, write,
+    Context, HOST, Owner, STORE_LOCK, Stack, Store, has_bag, inception, read, single_item_id,
+    stack_fields, write,
 };
 use fastnbt::{ByteArray, Value};
 use moddedmc_api::{
@@ -424,9 +425,43 @@ impl Jukebox {
     }
 }
 
+/// The physical carrier of a playing upgrade, independent of the menu and
+/// the inventory slot from which it was opened.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct CarriedAnchor {
+    owner: Owner,
+    root: (u64, u8),
+}
+
+impl CarriedAnchor {
+    fn from_context(context: Context) -> Self {
+        Self {
+            owner: context.owner,
+            root: context.root(),
+        }
+    }
+
+    fn storage_present(self, store: &Store, bag: u64) -> bool {
+        let (root, tier) = self.root;
+        store.root_lockout(root, tier).is_none()
+            && store.bags.get(&root).is_some_and(|b| b.tier == tier)
+            && store.group_view(root, tier).is_none()
+            && (root == bag
+                || inception::upgrade_bags(&inception::members(store, root)).any(|id| id == bag))
+    }
+
+    fn carrier_present(self, entity: Entity<'_>) -> bool {
+        let Some(host) = HOST.get() else { return false };
+        self.owner.matches(entity)
+            && entity.flags() & ENTITY_ALIVE != 0
+            && host.mobs.game_mode(entity) != Some(3)
+            && has_bag(entity, self.root.0, self.root.1)
+    }
+}
+
 #[derive(Clone)]
 struct Session {
-    context: Context,
+    anchor: CarriedAnchor,
     song: Song,
     index: usize,
     until: u64,
@@ -451,8 +486,8 @@ impl Session {
     fn owner_present(&self, world: World<'_>) -> bool {
         let Some(host) = HOST.get() else { return false };
         host.entities
-            .with_entity(world, self.context.owner.entity, |entity| {
-                carried_anchor(entity, self.context)
+            .with_entity(world, self.anchor.owner.entity, |entity| {
+                self.anchor.carrier_present(entity)
             })
             .unwrap_or(false)
     }
@@ -460,8 +495,8 @@ impl Session {
     fn silence(&self, world: World<'_>) {
         if let Some(host) = HOST.get() {
             host.entities
-                .with_entity(world, self.context.owner.entity, |entity| {
-                    if self.context.owner.matches(entity) {
+                .with_entity(world, self.anchor.owner.entity, |entity| {
+                    if self.anchor.owner.matches(entity) {
                         host.effects
                             .stop_entity_audio(world, entity.id(), &self.song.sound);
                     }
@@ -472,13 +507,13 @@ impl Session {
     fn note(&self, world: World<'_>) {
         if let Some(host) = HOST.get() {
             host.entities
-                .with_entity(world, self.context.owner.entity, |entity| {
-                    if !self.context.owner.matches(entity)
+                .with_entity(world, self.anchor.owner.entity, |entity| {
+                    if !self.anchor.owner.matches(entity)
                         || entity
                             .player_inventory_stack(38)
                             .as_deref()
                             .and_then(super::single_bag)
-                            != Some(self.context.root())
+                            != Some(self.anchor.root)
                     {
                         return;
                     }
@@ -505,22 +540,12 @@ fn note_position(mut position: [f64; 3], yaw: f32) -> [f64; 3] {
     position
 }
 
-// The source ticks inventory backpacks (including the chest slot) by default.
-// A nested backpack uses the containing player's root carrier as its emitter.
-fn carried_anchor(entity: Entity<'_>, context: Context) -> bool {
-    let Some(host) = HOST.get() else { return false };
-    context.owner.matches(entity)
-        && entity.flags() & ENTITY_ALIVE != 0
-        && host.mobs.game_mode(entity) != Some(3)
-        && has_bag(entity, context.root().0, context.root().1)
-}
-
-fn upgrade(store: &mut Store, context: Context) -> Option<&mut Vec<u8>> {
+fn upgrade(store: &mut Store, key: SessionKey) -> Option<&mut Vec<u8>> {
     store
         .bags
-        .get_mut(&context.bag)?
+        .get_mut(&key.1)?
         .upgrades
-        .get_mut(context.jukebox_slot()?)?
+        .get_mut(key.2)?
         .as_mut()
 }
 
@@ -536,8 +561,15 @@ pub(super) fn transport(
     let (Some(slot), Ok(mut sessions)) = (context.jukebox_slot(), SESSIONS.lock()) else {
         return false;
     };
+    // shortcut: placed playback needs a placed menu and a stoppable,
+    // position-anchored record sound in the host. Do not substitute a sound
+    // following the player who happens to open the block.
     let key = (world.id(), context.bag, slot);
-    if !store.valid_context(context) || !carried_anchor(entity, context) {
+    let anchor = CarriedAnchor::from_context(context);
+    if !store.valid_context(context)
+        || !anchor.storage_present(store, context.bag)
+        || !anchor.carrier_present(entity)
+    {
         return false;
     }
     // Saved data is shared across dimensions. The old world's tick must
@@ -548,12 +580,12 @@ pub(super) fn transport(
     {
         return false;
     }
-    transition(world, context, store, control, now, key, &mut sessions)
+    transition(world, anchor, store, control, now, key, &mut sessions)
 }
 
 fn transition(
     world: World<'_>,
-    context: Context,
+    anchor: CarriedAnchor,
     store: &mut Store,
     control: Control,
     now: u64,
@@ -562,13 +594,10 @@ fn transition(
 ) -> bool {
     let Some(host) = HOST.get() else { return false };
     let current = sessions.get(&key).cloned();
-    if current
-        .as_ref()
-        .is_some_and(|s| s.context.owner != context.owner)
-    {
+    if current.as_ref().is_some_and(|s| s.anchor != anchor) {
         return false;
     }
-    let Some(raw) = upgrade(store, context) else {
+    let Some(raw) = upgrade(store, key) else {
         return false;
     };
     let previous = raw.clone();
@@ -576,7 +605,7 @@ fn transition(
         return false;
     };
     let live = current.as_ref().is_some_and(|s| s.matches(&state));
-    let seed = RandomState::new().hash_one((context.bag, now));
+    let seed = RandomState::new().hash_one((key.1, now));
     let (new_song, stop) = match control {
         Control::Play if live => return true,
         Control::Play => {
@@ -627,7 +656,7 @@ fn transition(
         sessions.iter().any(|(other, s)| {
             *other != key
                 && other.0 == world.id()
-                && s.context.owner == context.owner
+                && s.anchor.owner == anchor.owner
                 && s.song.sound == song.sound
         })
     }) {
@@ -638,7 +667,7 @@ fn transition(
     };
     *raw = replacement;
     if !write(world, store) {
-        if let Some(raw) = upgrade(store, context) {
+        if let Some(raw) = upgrade(store, key) {
             *raw = previous;
         }
         return false;
@@ -646,7 +675,7 @@ fn transition(
     if let Some(song) = new_song {
         if !host.effects.start_entity_audio(
             world,
-            context.owner.entity,
+            anchor.owner.entity,
             &song.sound,
             SOUND_RECORDS,
             2.0,
@@ -654,7 +683,7 @@ fn transition(
             song.ticks,
             false,
         ) {
-            if let Some(raw) = upgrade(store, context) {
+            if let Some(raw) = upgrade(store, key) {
                 *raw = previous;
             }
             write(world, store);
@@ -668,7 +697,7 @@ fn transition(
         sessions.insert(
             key,
             Session {
-                context,
+                anchor,
                 index: state.active.expect("start selects a disc"),
                 until: now.saturating_add(u64::from(song.ticks)),
                 song,
@@ -710,8 +739,8 @@ pub(super) fn tick(world: World<'_>, now: u64) {
         let Some(session) = sessions.get(&key).cloned() else {
             continue;
         };
-        let valid = store.valid_context(session.context) && session.owner_present(world);
-        let state = upgrade(&mut store, session.context).and_then(|raw| Jukebox::load(raw));
+        let valid = session.anchor.storage_present(&store, key.1) && session.owner_present(world);
+        let state = upgrade(&mut store, key).and_then(|raw| Jukebox::load(raw));
         let matches = state.as_ref().is_some_and(|state| session.matches(state));
         if valid && matches && now < session.until {
             session.note(world);
@@ -721,7 +750,7 @@ pub(super) fn tick(world: World<'_>, now: u64) {
             && matches
             && transition(
                 world,
-                session.context,
+                session.anchor,
                 &mut store,
                 Control::Finished,
                 now,
@@ -735,7 +764,7 @@ pub(super) fn tick(world: World<'_>, now: u64) {
         sessions.remove(&key);
         if matches
             && let Some(mut state) = state
-            && let Some(raw) = upgrade(&mut store, session.context)
+            && let Some(raw) = upgrade(&mut store, key)
         {
             state.stop();
             if let Some(replacement) = state.save(raw) {
@@ -749,7 +778,70 @@ pub(super) fn tick(world: World<'_>, now: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::marker;
+    use crate::{Bag, HorizontalFacing, INCEPTION, PlacedCarrier, marker, with_new_identity};
+
+    fn carrier(id: u64) -> Vec<u8> {
+        with_new_identity(&marker("sophisticatedbackpacks:backpack").unwrap(), id).unwrap()
+    }
+
+    fn anchor(root: u64, tier: u8) -> CarriedAnchor {
+        CarriedAnchor {
+            owner: Owner {
+                entity: 11,
+                uuid: [1; 16],
+            },
+            root: (root, tier),
+        }
+    }
+
+    #[test]
+    fn nested_playback_tracks_the_carrier_instead_of_its_old_menu_slot() {
+        let mut store = Store::default();
+        let mut root = Bag::new(2);
+        root.upgrades[0] = marker(INCEPTION);
+        root.items[2] = Some(carrier(2));
+        store.bags.insert(1, root);
+        store.bags.insert(2, Bag::new(0));
+        let anchor = anchor(1, 2);
+        assert!(anchor.storage_present(&store, 2));
+
+        store.bags.get_mut(&1).unwrap().items.swap(2, 5);
+        assert!(anchor.storage_present(&store, 2));
+
+        store.bags.get_mut(&1).unwrap().items[6] = Some(carrier(2));
+        assert!(!anchor.storage_present(&store, 2));
+        store.bags.get_mut(&1).unwrap().items[6] = None;
+        assert!(anchor.storage_present(&store, 2));
+
+        store.bags.get_mut(&1).unwrap().upgrades[0] = None;
+        assert!(!anchor.storage_present(&store, 2));
+        store.bags.get_mut(&1).unwrap().upgrades[0] = marker(INCEPTION);
+        store.bags.get_mut(&1).unwrap().items[5] = None;
+        assert!(!anchor.storage_present(&store, 2));
+    }
+
+    #[test]
+    fn placing_a_carrier_invalidates_its_entity_playback_anchor() {
+        let mut store = Store::default();
+        store.bags.insert(7, Bag::new(0));
+        let anchor = anchor(7, 0);
+        assert!(anchor.storage_present(&store, 7));
+        store.placed.insert(
+            7,
+            PlacedCarrier {
+                dimension: "minecraft:overworld".into(),
+                position: [10, 64, 20],
+                facing: HorizontalFacing::South,
+                waterlogged: false,
+                stack: carrier(7),
+            },
+        );
+        assert!(!anchor.storage_present(&store, 7));
+        store.placed.remove(&7);
+        assert!(anchor.storage_present(&store, 7));
+        store.bags.remove(&7);
+        assert!(!anchor.storage_present(&store, 7));
+    }
 
     #[test]
     fn menu_buttons_dispatch_their_own_controls() {
@@ -863,22 +955,12 @@ mod tests {
         let (_, mut state) = playlist();
         let track = state.start(0).unwrap();
         let session = Session {
-            context: Context {
-                bag: 7,
-                owner: super::super::Owner {
+            anchor: CarriedAnchor {
+                owner: Owner {
                     entity: 11,
                     uuid: [1; 16],
                 },
-                tier: 0,
-                page: super::super::JUKEBOX_PAGE,
-                menu: 1,
-                slots: 12,
-                inception: false,
-                infinity: 0,
-                admin: false,
-                parent: None,
-                link: None,
-                placed: None,
+                root: (7, 0),
             },
             song: track,
             index: 0,
