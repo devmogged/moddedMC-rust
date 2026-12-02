@@ -454,6 +454,7 @@ fn forward_teleport(world: World<'_>, mob: Entity<'_>, player: Entity<'_>) {
     // dedicated mounted-teleport tracking packet.
     mob.set_position(destination);
     if let Some(effects) = EFFECTS.get() {
+        effects.emit_game_event(world, "minecraft:teleport", view.position, Some(mob.id()));
         // MessageMountedTeleport draws 128 portal particles along the actual traversed path.
         // The host broadcasts the same cue until the dedicated tracking packet is available.
         let (width, height) = mob.body().map_or((WIDTH, 1.15), |body| {
