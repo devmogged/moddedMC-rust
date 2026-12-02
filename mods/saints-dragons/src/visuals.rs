@@ -148,6 +148,7 @@ pub(crate) static DISPLAYS: OnceLock<Displays> = OnceLock::new();
 // A mob changing dimension can briefly have an expiring rig in its previous world.
 static RIGS: LazyLock<Mutex<HashMap<i32, Vec<Rig>>>> = LazyLock::new(Mutex::default);
 static HURT: LazyLock<Mutex<HashMap<i32, u64>>> = LazyLock::new(Mutex::default);
+static STEGONAUT_EAT: LazyLock<Mutex<HashMap<i32, u64>>> = LazyLock::new(Mutex::default);
 // Dead carriers stop running visual goals; retain their rigs until the host removes them.
 static DYING: LazyLock<Mutex<HashMap<(usize, i32), DyingRig>>> = LazyLock::new(Mutex::default);
 
@@ -188,6 +189,25 @@ fn hurt_clip(id: i32, now: u64) -> Option<&'static str> {
         .get(&id)
         .filter(|until| now < **until)
         .map(|_| "hurt")
+}
+
+pub(crate) fn stegonaut_eat(world: World<'_>, mob: Entity<'_>) {
+    STEGONAUT_EAT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(mob.id(), display_tick(world) + 21);
+}
+
+fn eat_clip(until: Option<u64>, now: u64) -> Option<&'static str> {
+    until.filter(|&until| now < until).map(|_| "eat")
+}
+
+#[test]
+fn stegonaut_eating_clip_expires_after_21_ticks() {
+    assert_eq!(eat_clip(Some(121), 100), Some("eat"));
+    assert_eq!(eat_clip(Some(121), 120), Some("eat"));
+    assert_eq!(eat_clip(Some(121), 121), None);
+    assert_eq!(eat_clip(None, 100), None);
 }
 static STACKS: LazyLock<[Vec<u8>; PARTS]> = LazyLock::new(|| {
     MODELS.map(|(id, _, _)| {
@@ -471,7 +491,20 @@ pub fn tick_species(
         interpolation: 2,
     };
     draw(world, mob, species, view, &[description], |_| {
-        hurt_clip(mob.id(), display_tick(world)).unwrap_or(clip)
+        let now = display_tick(world);
+        let eat = if matches!(species, "stegonaut" | "baby_stegonaut") {
+            eat_clip(
+                STEGONAUT_EAT
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .get(&mob.id())
+                    .copied(),
+                now,
+            )
+        } else {
+            None
+        };
+        hurt_clip(mob.id(), now).or(eat).unwrap_or(clip)
     });
 }
 
@@ -644,6 +677,10 @@ pub fn sweep(world: World<'_>, time: u64, _events: &[ContentEvent]) {
     HURT.lock()
         .unwrap_or_else(PoisonError::into_inner)
         .retain(|_, until| *until > now);
+    STEGONAUT_EAT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .retain(|_, until| *until > now);
     RIGS.lock()
         .unwrap_or_else(PoisonError::into_inner)
         .retain(|_, rigs| {
@@ -688,6 +725,10 @@ fn death_animation(species: &str, recruited: bool) -> (&'static str, u8) {
 }
 
 pub fn death(world: World<'_>, mob: Entity<'_>) {
+    STEGONAUT_EAT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&mob.id());
     HURT.lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&mob.id());
@@ -821,6 +862,10 @@ fn sweep_dying(world: World<'_>, displays: &Displays, entities: &moddedmc_api::e
 
 /// A captured/discarded mob has no death animation.
 pub fn discard(world: World<'_>, mob: Entity<'_>) {
+    STEGONAUT_EAT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&mob.id());
     HURT.lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&mob.id());

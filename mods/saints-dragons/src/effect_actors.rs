@@ -15,6 +15,7 @@ use std::{
 };
 
 pub(crate) mod charged;
+pub(crate) mod ground_chunk;
 pub(crate) mod skyfall;
 
 static ACTORS: OnceLock<Actors> = OnceLock::new();
@@ -29,10 +30,12 @@ pub(crate) enum Effect {
     IgnivorusFlame(IgnivorusFlame),
     Skyfall(skyfall::Nova),
     SkyfallRing(skyfall::Ring),
+    GroundChunk(ground_chunk::GroundChunk),
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = ACTORS.set(native_entity::require()?);
+    ground_chunk::require()?;
     Ok(())
 }
 
@@ -129,8 +132,15 @@ fn event(event: Event<'_>) -> bool {
                 return false;
             }
         }
+        Effect::GroundChunk(chunk) => {
+            if !chunk.event(&event) {
+                return false;
+            }
+        }
     }
-    if event.phase == Phase::Tick
+    if (event.phase == Phase::Tick
+        || (event.phase == Phase::Loaded
+            && matches!(effect, Effect::Pillar(_) | Effect::GroundChunk(_))))
         && let Ok(data) = serde_json::to_vec(&effect)
     {
         event.actor.set_data(&data);

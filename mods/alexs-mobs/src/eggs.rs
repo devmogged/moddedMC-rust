@@ -9,6 +9,18 @@ use moddedmc_api::{
 
 const EGGS: &[(&str, &str, &str, &str)] = &[
     (
+        "alexsmobs:spawn_egg_dropbear",
+        super::dropbear::KIND,
+        "Dropbear Spawn Egg",
+        "minecraft:item/husk_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_platypus",
+        super::platypus::KIND,
+        "Platypus Spawn Egg",
+        "minecraft:item/axolotl_spawn_egg",
+    ),
+    (
         "alexsmobs:spawn_egg_stradpole",
         super::stradpole::KIND,
         "Stradpole Spawn Egg",
@@ -293,6 +305,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
+    if context.item == super::platypus::BUCKET {
+        return super::platypus::empty_bucket(context);
+    }
     if context.item == super::stradpole::BUCKET {
         return super::stradpole::empty_bucket(context);
     }
