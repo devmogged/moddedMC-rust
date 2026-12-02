@@ -9,11 +9,17 @@ pub const GLOVE: &str = "alexsmobs:falconry_glove";
 pub const WORM: &str = "alexsmobs:mysterious_worm";
 pub const ENDOLOCATOR: &str = "alexsmobs:endolocator";
 
-fn defaults(components: impl IntoIterator<Item = (String, Value)>) -> Result<Vec<u8>, RegistrationError> {
+fn defaults(
+    components: impl IntoIterator<Item = (String, Value)>,
+) -> Result<Vec<u8>, RegistrationError> {
     fastnbt::to_bytes(&super::MobNbt::from([
         ("id".into(), Value::String("minecraft:paper".into())),
-        ("components".into(), Value::Compound(components.into_iter().collect())),
-    ])).map_err(|_| RegistrationError::InvalidDefinition)
+        (
+            "components".into(),
+            Value::Compound(components.into_iter().collect()),
+        ),
+    ]))
+    .map_err(|_| RegistrationError::InvalidDefinition)
 }
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -30,13 +36,19 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     )?;
     // shortcut: the original hand/inventory models and creative-tab exclusion
     // need client asset and creative tab support.
-    for id in ["alexsmobs:falconry_glove_inventory", "alexsmobs:falconry_glove_hand"] {
-        items::require().map_err(missing)?.add_item(reg, &Item {
-            id,
-            display_name: "This is not a Falconry Glove",
-            carrier: "minecraft:paper",
-            model: "minecraft:item/leather",
-        })?;
+    for id in [
+        "alexsmobs:falconry_glove_inventory",
+        "alexsmobs:falconry_glove_hand",
+    ] {
+        items::require().map_err(missing)?.add_item(
+            reg,
+            &Item {
+                id,
+                display_name: "This is not a Falconry Glove",
+                carrier: "minecraft:paper",
+                model: "minecraft:item/leather",
+            },
+        )?;
     }
     // shortcut: summoning requires an item-entity tick hook before void removal.
     items::require_defaults().map_err(missing)?.add_item(
@@ -66,22 +78,33 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     Ok(())
 }
 
-pub fn use_endolocator(ctx: &mut moddedmc_api::interaction::UseItem<'_>) -> moddedmc_api::interaction::UseResult {
-    use moddedmc_api::{effects, interaction::UseResult, stacks, worldgen_lookup::{self, Lookup}};
+pub fn use_endolocator(
+    ctx: &mut moddedmc_api::interaction::UseItem<'_>,
+) -> moddedmc_api::interaction::UseResult {
+    use moddedmc_api::{
+        effects,
+        interaction::UseResult,
+        stacks,
+        worldgen_lookup::{self, Lookup},
+    };
     ctx.cooldown(5);
     let (Some(view), Ok(structures), Ok(fx), Ok(stacks)) = (
         ctx.player.and_then(|p| p.view()),
         worldgen_lookup::require_structures(),
         effects::require(),
         stacks::require(),
-    ) else { return UseResult::Success };
+    ) else {
+        return UseResult::Success;
+    };
     let [x, _, z] = view.position;
     let cx = (x.floor() as i32).div_euclid(16);
     let cz = (z.floor() as i32).div_euclid(16);
     let mut candidates = Vec::new();
     let target = "minecraft:stronghold";
     for (placement, spacing) in structures.placements(ctx.world, target).unwrap_or_default() {
-        if spacing != 0 { continue; }
+        if spacing != 0 {
+            continue;
+        }
         if let Lookup::Found(chunks) = structures.ring_chunks(ctx.world, placement) {
             for chunk in chunks {
                 let dx = i64::from(chunk.x) - i64::from(cx);
@@ -98,19 +121,32 @@ pub fn use_endolocator(ctx: &mut moddedmc_api::interaction::UseItem<'_>) -> modd
     for (_, placement, chunk) in candidates {
         match structures.structure_start(ctx.world, placement, target, chunk.x, chunk.z) {
             Lookup::Found(pos) => {
-                let delta = [f64::from(pos.x) + 0.5 - x, f64::from(pos.y) + 0.5 - view.position[1], f64::from(pos.z) + 0.5 - z];
+                let delta = [
+                    f64::from(pos.x) + 0.5 - x,
+                    f64::from(pos.y) + 0.5 - view.position[1],
+                    f64::from(pos.z) + 0.5 - z,
+                ];
                 let len = delta.iter().map(|v| v * v).sum::<f64>().sqrt();
                 if len > 0. {
                     for step in 1..=8 {
-                        let at = std::array::from_fn(|i| view.position[i] + delta[i] / len * f64::from(step));
+                        let at = std::array::from_fn(|i| {
+                            view.position[i] + delta[i] / len * f64::from(step)
+                        });
                         fx.particles(ctx.world, "minecraft:portal", at, [0.; 3], 0., 1);
                     }
                 }
-                fx.play_sound(ctx.world, view.position, "alexsmobs:cachalot_whale_click", effects::SOUND_PLAYERS, 1., 1.);
-                if let Some(raw) = ctx.stack.read() {
-                    if let Some(damaged) = stacks.damage(&raw, 1) {
-                        ctx.stack.write(&damaged);
-                    }
+                fx.play_sound(
+                    ctx.world,
+                    view.position,
+                    "alexsmobs:cachalot_whale_click",
+                    effects::SOUND_PLAYERS,
+                    1.,
+                    1.,
+                );
+                if let Some(raw) = ctx.stack.read()
+                    && let Some(damaged) = stacks.damage(&raw, 1)
+                {
+                    ctx.stack.write(&damaged);
                 }
                 break;
             }
@@ -127,7 +163,8 @@ mod tests {
     fn glove_recipe_matches_release() {
         let recipe: serde_json::Value = serde_json::from_str(include_str!(
             "../resources/data/alexsmobs/recipe/falconry_glove.json"
-        )).unwrap();
+        ))
+        .unwrap();
         assert_eq!(recipe["result"]["id"], super::GLOVE);
         assert_eq!(recipe["key"]["H"]["item"], "alexsmobs:bear_fur");
         assert_eq!(recipe["key"]["L"]["item"], "minecraft:leather");

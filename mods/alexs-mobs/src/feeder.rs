@@ -588,7 +588,10 @@ pub fn goal(key: u64, phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 pub(crate) fn place(placement: Placement<'_>) -> Option<u32> {
     let content = content::require().ok()?;
     let name = content.describe_state(placement.state)?;
-    if name.starts_with(super::pack6f_blocks::CAPSID) || name.starts_with(super::pack6f_blocks::BEAK) || name.starts_with(super::pack6f_blocks::EFFIGY) {
+    if name.starts_with(super::pack6f_blocks::CAPSID)
+        || name.starts_with(super::pack6f_blocks::BEAK)
+        || name.starts_with(super::pack6f_blocks::EFFIGY)
+    {
         return super::pack6f_blocks::place(placement);
     }
     if name.starts_with("alexsmobs:gustmaker") {
@@ -641,7 +644,10 @@ fn use_feeder(click: &mut UseBlock<'_>) -> BlockUseResult {
     let Ok(content) = content::require() else {
         return BlockUseResult::Pass;
     };
-    if content.describe_state(click.state).is_some_and(|name| name.starts_with(super::pack6f_blocks::CAPSID)) {
+    if content
+        .describe_state(click.state)
+        .is_some_and(|name| name.starts_with(super::pack6f_blocks::CAPSID))
+    {
         return super::pack6f_blocks::use_capsid(click);
     }
     let Some(state) = Feeder::all().find(|state| state.id(content) == Some(click.state)) else {
