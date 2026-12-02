@@ -256,7 +256,7 @@ impl Species {
         if matches!(self.name, "varasuchus" | "stegonaut" | "raevyx") {
             attributes.push(("minecraft:step_height", 1.25));
         }
-        // DragonEntity.causeFallDamage returns false, including on ground dragons.
+        // DragonEntity and AbstractDraconianSwarmEntity.causeFallDamage return false.
         // Keep direct fall-tagged damage (e.g. /damage) on the normal hurt path.
         if matches!(
             self.name,
@@ -267,6 +267,9 @@ impl Species {
                 | "stegonaut"
                 | "varasuchus"
                 | "atroxiia"
+                | "latcher"
+                | "winged"
+                | "whettled"
         ) {
             attributes.push(("minecraft:fall_damage_multiplier", 0.0));
         }
@@ -1367,6 +1370,9 @@ mod tests {
                     | "stegonaut"
                     | "varasuchus"
                     | "atroxiia"
+                    | "latcher"
+                    | "winged"
+                    | "whettled"
             );
             assert_eq!(
                 species
