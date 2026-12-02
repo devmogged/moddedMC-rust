@@ -328,6 +328,8 @@ pub struct Machine {
     #[serde(default)]
     pub unmanned_ticks: u8,
     #[serde(default)]
+    trigger_check_phase: u8,
+    #[serde(default)]
     pub last_operator: Option<[u8; 16]>,
     #[serde(default)]
     pub custom_name: Option<String>,
@@ -386,6 +388,7 @@ impl Machine {
             cooldown: 0,
             triggering: false,
             unmanned_ticks: 0,
+            trigger_check_phase: 0,
             last_operator: None,
             custom_name: None,
         })
@@ -425,6 +428,7 @@ impl Machine {
             || !self.speed.is_finite()
             || self.speed.abs() > self.max_speed()
             || self.unmanned_ticks > 20
+            || self.trigger_check_phase >= 20
             || !valid_custom_name(self.custom_name.as_deref())
             || self
                 .last_operator
@@ -556,7 +560,7 @@ impl Machine {
         self.tick_with_input(Some(trigger), origin, shooter)
     }
 
-    /// Keep the source vehicle's trigger latched for 20 ticks after its driver leaves.
+    /// Clear an abandoned trigger on the next twenty-tick vehicle check.
     pub fn tick_with_input(
         &mut self,
         trigger: Option<bool>,
@@ -598,13 +602,14 @@ impl Machine {
         if !self.validate() || self.health <= 0.0 || !origin.iter().all(|v| v.is_finite()) {
             return Vec::new();
         }
+        self.trigger_check_phase = (self.trigger_check_phase + 1) % 20;
         if let Some(trigger) = trigger.filter(|_| shooter != [0; 16]) {
             self.triggering = trigger;
             self.unmanned_ticks = 0;
             self.last_operator = Some(shooter);
         } else {
             self.unmanned_ticks = self.unmanned_ticks.saturating_add(1).min(20);
-            if self.unmanned_ticks >= 20 {
+            if self.trigger_check_phase == 0 {
                 self.triggering = false;
             }
         }
@@ -627,21 +632,25 @@ impl Machine {
             return Vec::new();
         };
         self.cooldown = self.cooldown.saturating_sub(1);
+        // The arm moves independently of the cooldown. Only eligible SHOT
+        // ticks advance the draw sound counter; LOADING is the legacy state
+        // which moves even without a trigger.
+        if let Weapon::Catapult {
+            phase,
+            angle,
+            range,
+            ..
+        } = &mut self.weapon
+        {
+            let delta = match *phase {
+                CatapultPhase::Shot if trigger => -0.005,
+                CatapultPhase::Loading => -0.005,
+                CatapultPhase::Shooting => 0.3 + 0.01 * *range,
+                _ => 0.0,
+            };
+            *angle = (*angle + delta).clamp(-0.65, 0.65);
+        }
         if self.cooldown > 0 {
-            // CatapultEntity updates the arm before the firing cooldown gate.
-            // The gate delays state transitions, not the physical redraw.
-            if trigger
-                && let Weapon::Catapult {
-                    phase,
-                    angle,
-                    loading_ticks,
-                    ..
-                } = &mut self.weapon
-                && matches!(*phase, CatapultPhase::Shot | CatapultPhase::Loading)
-            {
-                *angle = (*angle - 0.005).max(-0.65);
-                *loading_ticks = loading_ticks.saturating_add(1);
-            }
             return Vec::new();
         }
         match &mut self.weapon {
@@ -652,55 +661,39 @@ impl Machine {
                 ammunition,
                 loading_ticks,
             } => {
-                if *phase == CatapultPhase::Shot && trigger {
-                    *phase = CatapultPhase::Loading;
-                    *loading_ticks = loading_ticks.saturating_add(1);
-                    *angle = (*angle - 0.005).max(-0.65);
-                    self.revision = self.revision.saturating_add(1);
-                    if *angle <= -0.65 {
+                if trigger && matches!(*phase, CatapultPhase::Shot | CatapultPhase::Loading) {
+                    if *phase == CatapultPhase::Shot {
+                        *loading_ticks = loading_ticks.saturating_add(1);
+                    }
+                    if *angle == -0.65 {
                         *phase = CatapultPhase::Loaded;
                         *loading_ticks = 0;
-                        self.revision = self.revision.saturating_add(1);
-                    }
-                } else if *phase == CatapultPhase::Loading {
-                    if trigger {
-                        *loading_ticks = loading_ticks.saturating_add(1);
-                        *angle = (*angle - 0.005).max(-0.65);
-                        self.revision = self.revision.saturating_add(1);
-                        if *angle <= -0.65 {
-                            *phase = CatapultPhase::Loaded;
-                            *loading_ticks = 0;
-                            self.revision = self.revision.saturating_add(1);
-                        }
-                    } else {
-                        *phase = CatapultPhase::Shot;
                     }
                 } else if trigger && *phase == CatapultPhase::ProjectileLoaded {
                     *phase = CatapultPhase::Shooting;
                     self.revision = self.revision.saturating_add(1);
-                } else if *phase == CatapultPhase::Shooting {
-                    *angle = (*angle + 0.3 + 0.01 * *range).min(0.65);
-                    if *angle >= 0.65 {
-                        let ammo = ammunition.take();
-                        *phase = CatapultPhase::Shot;
-                        *loading_ticks = 0;
-                        self.revision = self.revision.saturating_add(1);
-                        self.cooldown = 30;
-                        return ammo.map_or_else(Vec::new, |ammo| {
-                            make_shots(
-                                ammo,
-                                shooter,
-                                self.owner,
-                                origin,
-                                self.yaw,
-                                self.pitch,
-                                CATAPULT_MIN_SPEED
-                                    + (CATAPULT_MAX_SPEED - CATAPULT_MIN_SPEED)
-                                        * f64::from(*range)
+                } else if *phase == CatapultPhase::Shooting && *angle >= 0.65 {
+                    let ammo = ammunition.take();
+                    *phase = CatapultPhase::Shot;
+                    *loading_ticks = 0;
+                    self.revision = self.revision.saturating_add(1);
+                    self.cooldown = 30;
+                    return ammo.map_or_else(Vec::new, |ammo| {
+                        make_shots(
+                            ammo,
+                            shooter,
+                            self.owner,
+                            origin,
+                            self.yaw,
+                            self.pitch,
+                            f64::from(
+                                CATAPULT_MIN_SPEED as f32
+                                    + (CATAPULT_MAX_SPEED - CATAPULT_MIN_SPEED) as f32
+                                        * *range
                                         * 0.01,
-                            )
-                        });
-                    }
+                            ),
+                        )
+                    });
                 }
             }
             Weapon::Ballista {
@@ -1788,20 +1781,58 @@ mod tests {
     }
 
     #[test]
-    fn trigger_stays_latched_for_twenty_unmanned_ticks_and_keeps_last_operator() {
+    fn trigger_clears_on_next_periodic_vehicle_check_and_keeps_last_operator() {
         let mut machine = Machine::new(WeaponKind::Ballista, OWNER, 0.0).unwrap();
         let operator = [5; 16];
         machine.tick_with_input(Some(true), [0.0; 3], operator);
-        for _ in 0..19 {
+        for _ in 0..18 {
             machine.tick_with_input(None, [0.0; 3], [0; 16]);
         }
         assert!(machine.triggering);
-        assert_eq!(machine.unmanned_ticks, 19);
+        assert_eq!(machine.unmanned_ticks, 18);
         // A trigger sample with a missing identity cannot renew the latch.
         machine.tick_with_input(Some(true), [0.0; 3], [0; 16]);
         assert!(!machine.triggering);
         assert_eq!(machine.last_operator, Some(operator));
         assert!(machine.validate());
+    }
+
+    #[test]
+    fn catapult_draw_counter_excludes_cooldown_and_legacy_loading_moves_untriggered() {
+        let mut machine = Machine::new(WeaponKind::Catapult, OWNER, 0.0).unwrap();
+        assert!(machine.load_ammunition(Ammunition::Cobble));
+        assert!(machine.tick(true, [0.0; 3], OWNER).is_empty());
+        assert_eq!(machine.tick(false, [0.0; 3], OWNER).len(), 1);
+        for _ in 0..29 {
+            machine.tick(true, [0.0; 3], OWNER);
+        }
+        assert!(matches!(
+            machine.weapon,
+            Weapon::Catapult {
+                phase: CatapultPhase::Shot,
+                loading_ticks: 0,
+                ..
+            }
+        ));
+        machine.tick(true, [0.0; 3], OWNER);
+        assert!(matches!(
+            machine.weapon,
+            Weapon::Catapult {
+                phase: CatapultPhase::Shot,
+                loading_ticks: 1,
+                ..
+            }
+        ));
+        if let Weapon::Catapult { phase, .. } = &mut machine.weapon {
+            *phase = CatapultPhase::Loading;
+        }
+        let Weapon::Catapult { angle: before, .. } = machine.weapon else {
+            unreachable!()
+        };
+        machine.tick(false, [0.0; 3], OWNER);
+        assert!(matches!(machine.weapon, Weapon::Catapult {
+            phase: CatapultPhase::Loading, angle, loading_ticks: 1, ..
+        } if angle < before));
     }
 
     #[test]
