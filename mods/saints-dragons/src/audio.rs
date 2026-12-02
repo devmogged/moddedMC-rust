@@ -239,7 +239,7 @@ pub fn death(world: World<'_>, dragon: Entity<'_>) {
             let pitch = if kind == "saintsdragons:raevyx" {
                 raevyx_death_pitch(random_float())
             } else if kind == "saintsdragons:varasuchus" {
-                pitch + random_float() * 0.05
+                varasuchus_death_pitch(pitch, random_float())
             } else {
                 pitch
             };
@@ -353,6 +353,20 @@ fn raevyx_hurt_cooldown(mounted: bool) -> u64 {
 
 fn raevyx_death_pitch(roll: f32) -> f32 {
     0.95 + (roll - 0.5) * 0.2
+}
+
+fn varasuchus_death_pitch(base: f32, roll: f32) -> f32 {
+    // DieAbility centers the vocal entry's variance around its base pitch.
+    base + (roll - 0.5) * 0.05 * 2.0
+}
+
+#[test]
+fn varasuchus_death_pitch_matches_die_ability() {
+    let (_, volume, base) = vocal("saintsdragons:varasuchus", true).unwrap();
+    assert!((volume - 1.35).abs() < 1e-6);
+    for (roll, expected) in [(0.0, 0.85), (0.5, 0.9), (1.0, 0.95)] {
+        assert!((varasuchus_death_pitch(base, roll) - expected).abs() < 1e-6);
+    }
 }
 
 /// Released SoundProfile and ability playback lifetimes, in ticks.
