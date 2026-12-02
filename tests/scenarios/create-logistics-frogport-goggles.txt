@@ -1,0 +1,41 @@
+# Apply the reusable Engineer's Goggles and preserve decoration across restart.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3094.5 105 3094.5
+wait 4
+cmd fill 3088 99 3088 3100 99 3100 minecraft:stone
+cmd setblock 3090 100 3092 create:package_frogport
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3090.5,y=100.5,z=3092.5,distance=..0.3,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/frogport/head"}}}]
+cmd tp tester 3090.5 100 3094.5 180 0
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:goggles
+bot hotbar 0
+wait 1
+bot use 3090 100 3092 south main 0.5 0.4 1
+await-cmd 8 block data: 1b && data get block 3090 100 3092 Goggles
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3090.5,y=100.5,z=3092.5,distance=..0.3,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/frogport/head_goggles"}}}]
+cmd clear tester create:goggles 0
+wait 0.5
+expect Found 1 matching item
+cmd tp tester 3094.5 100 3094.5 0 0
+wait 1
+bot use-item main
+await-cmd 8 following entity data:.*create:goggles && data get entity tester equipment.head
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3090.5 100 3094.5
+await-cmd 12 block data: 1b && data get block 3090 100 3092 Goggles
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3090.5,y=100.5,z=3092.5,distance=..0.3,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/frogport/head_goggles"}}}]
+await-cmd 8 following entity data:.*create:goggles && data get entity tester equipment.head
+cmd setblock 3090 100 3092 minecraft:air
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3090.5,y=100.5,z=3092.5,distance=..1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/frogport/head_goggles"}}}]
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

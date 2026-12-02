@@ -193,7 +193,11 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   approach anticipation, catch/deposit sounds and particle effects against
   Create 6.0.10. The server-side display identities, delivery, restart
   reconstruction and break cleanup are scenario-verified; the graphical
-  client check is pending. Manual opening and goggles application remain.
+  client check is pending. Apply Engineer's Goggles to a Frogport, observe
+  the decorated head and gold equip sound without consuming the goggles,
+  then equip the item and restart. The server-side scenario verifies the
+  decoration, retained item, head-slot equip and display cleanup. Manual
+  opening, actual worn goggles model and hover overlay remain pending.
   Verify wheel model, orientation and selection feedback. Compare looping
   and travelling package bodies, rigging, rotation and sway with the release;
   ensure stopping/restart restores them and delivery removes the displays.

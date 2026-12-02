@@ -1095,6 +1095,34 @@ fn changed(mut event: ManagedChange<'_>) {
 }
 pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     let s = state(ctx.state)?;
+    if s.block == FROG
+        && let Some(player) = ctx.player
+        && player
+            .player_selected_slot()
+            .and_then(|slot| player.player_inventory_item(slot))
+            .as_deref()
+            == Some(crate::goggles::ID)
+        && let Some((before, mut port)) = snapshot(ctx.world, ctx.position)
+        && !port.goggles
+    {
+        port.goggles = true;
+        if !mutate(ctx.world, ctx.position, &before, &port) {
+            return Some(BlockUseResult::Fail);
+        }
+        frog_visual::notify(ctx.world, ctx.position);
+        if let Some(effects) = crate::EFFECTS.get() {
+            effects.play_sound(
+                ctx.world,
+                [ctx.position.x, ctx.position.y, ctx.position.z].map(|v| f64::from(v) + 0.5),
+                "minecraft:item.armor.equip_gold",
+                moddedmc_api::effects::SOUND_BLOCKS,
+                0.5,
+                1.,
+            );
+        }
+        // Source deliberately leaves the held goggles in the player's hand.
+        return Some(BlockUseResult::Success);
+    }
     if ctx.main_hand && ctx.sneaking && ctx.stack.count() == 0 {
         if let Some(entity) = ctx.player
             && entity.may_build()
