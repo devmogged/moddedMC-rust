@@ -1358,6 +1358,17 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     );
     if controlled_flight {
         let (strafe, forward, yaw) = mounted_input(kind, true, body.input, view.yaw, look.yaw);
+        let (wet, submerged) = if kind == "saintsdragons:ignivorus" {
+            mob.water_contact().map_or_else(
+                || {
+                    let wet = crate::swim_route::wet(world, view.position);
+                    (wet, wet)
+                },
+                |(water, submerged, lava)| (water || lava, submerged),
+            )
+        } else {
+            (crate::swim_route::wet(world, view.position), false)
+        };
         let altitude = if !view.on_ground
             && (descend
                 || look.pitch > 30.0
@@ -1406,12 +1417,8 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
                     }
                     _ => None,
                 },
-                wet: matches!(
-                    world
-                        .fluid_id(crate::flight::cell(view.position))
-                        .as_deref(),
-                    Some("minecraft:water" | "minecraft:flowing_water")
-                ),
+                wet,
+                submerged,
                 launch_clear: jump
                     && mob.body().is_some_and(|body| {
                         crate::flight_route::motion_clear(
@@ -1419,7 +1426,15 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
                             mob,
                             body,
                             view.position,
-                            [0.0, 3.0, 0.0],
+                            [
+                                0.0,
+                                if wet && kind == "saintsdragons:ignivorus" {
+                                    1.0
+                                } else {
+                                    3.0
+                                },
+                                0.0,
+                            ],
                         )
                     }),
             },

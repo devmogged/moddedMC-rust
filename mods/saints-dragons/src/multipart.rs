@@ -1384,6 +1384,10 @@ pub(crate) fn breath_trigger(world: World<'_>, mob: Entity<'_>, clip: &'static s
 
 /// Evaluate the animated mouth using current time, transform and pending breath trigger.
 pub(crate) fn fire_origin(world: World<'_>, mob: Entity<'_>) -> Option<Vec3> {
+    bone_origin(world, mob, "fireBone")
+}
+
+pub(crate) fn bone_origin(world: World<'_>, mob: Entity<'_>, bone: &str) -> Option<Vec3> {
     let view = mob.view()?;
     let now = crate::visuals::display_tick(world);
     let mounted = !crate::MOBS.get()?.passengers(mob).is_empty();
@@ -1412,7 +1416,7 @@ pub(crate) fn fire_origin(world: World<'_>, mob: Entity<'_>) -> Option<Vec3> {
         mounted,
         wet,
     )?;
-    let &i = rig.indices.get("fireBone")?;
+    let &i = rig.indices.get(bone)?;
     let mouth = transforms[i].point(rig.bones[i].pivot);
     Some(std::array::from_fn(|i| view.position[i] + mouth[i]))
 }
