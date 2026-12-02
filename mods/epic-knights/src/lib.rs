@@ -218,16 +218,56 @@ fn shield(
     tier: catalog::Tier,
     profile: catalog::Shield,
 ) -> Result<(), RegistrationError> {
-    // Stock shield blocking is retained; source-specific overflow and durability-on-block
-    // need host combat callbacks with the blocked damage and held stack.
+    register_equipment(reg, path, name, "shield", shield_components(profile, tier))
+}
+
+fn shield_components(profile: catalog::Shield, tier: catalog::Tier) -> HashMap<String, Value> {
     let mut components = equipment_components(profile.durability(tier), 1, tier.repair, Vec::new());
+    // The release blocks normally, then deals a separate hit for damage above
+    // its limit. The native component instead leaves that excess in the original hit.
+    // shortcut: exact additional damage and attacker-dependent wear need a block callback.
+    components.insert(
+        "minecraft:blocks_attacks".into(),
+        map([
+            ("block_delay_seconds", Value::Float(0.25)),
+            ("disable_cooldown_scale", Value::Float(1.0)),
+            (
+                "damage_reductions",
+                Value::List(vec![map([
+                    ("horizontal_blocking_angle", Value::Float(90.0)),
+                    ("base", Value::Float(profile.max_block_damage(tier))),
+                    ("factor", Value::Float(0.0)),
+                ])]),
+            ),
+            (
+                "item_damage",
+                map([
+                    ("threshold", Value::Float(3.0)),
+                    ("base", Value::Float(1.0)),
+                    ("factor", Value::Float(1.0)),
+                ]),
+            ),
+            ("bypassed_by", text("#minecraft:bypasses_shield")),
+            ("block_sound", text("minecraft:item.shield.block")),
+            ("disabled_sound", text("minecraft:item.shield.break")),
+        ]),
+    );
+    components.insert(
+        "minecraft:break_sound".into(),
+        text("minecraft:item.shield.break"),
+    );
+    if tier.id == "netherite" {
+        components.insert(
+            "minecraft:damage_resistant".into(),
+            map([("types", text("#minecraft:is_fire"))]),
+        );
+    }
     components.insert("minecraft:lore".into(), shield_lore(profile, tier));
-    register_equipment(reg, path, name, "shield", components)
+    components
 }
 fn shield_lore(profile: catalog::Shield, tier: catalog::Tier) -> Value {
     let mut lines = vec![
         text(format!("Weight: {} kg", profile.weight(tier))),
-        // The limit belongs to the release; the live overflow hook is pending.
         text(format!(
             "Release block limit: {}",
             profile.max_block_damage(tier)
@@ -652,6 +692,8 @@ moddedmc_api::export_mod!(EpicKnights);
 
 #[cfg(test)]
 mod armor_release_tests;
+#[cfg(test)]
+mod shield_release_tests;
 #[cfg(test)]
 mod weapon_release_tests;
 
