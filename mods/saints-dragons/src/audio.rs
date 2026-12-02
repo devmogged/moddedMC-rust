@@ -353,6 +353,8 @@ fn moving_duration(sound: &str) -> Option<u32> {
         ("cindervane", "landed") => 59,
         ("raevyx", "takeoff") => 56,
         ("raevyx", "landed") => 72,
+        ("raevyx", "dodge") => 35,
+        ("raevyx", "dash") => 56,
         ("ignivorus", "takeoff") => 69,
         ("ignivorus", "landed") => 42,
         ("ignivorus", "phase2_landed") => 40,
@@ -779,6 +781,11 @@ fn volitans_pauses_vocal(clip: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn raevyx_dodge_sound_follows_entity_for_release_duration() {
+        assert_eq!(moving_duration("saintsdragons:raevyx_dodge"), Some(35));
+        assert_eq!(moving_duration("saintsdragons:raevyx_dash"), Some(56));
+    }
     #[test]
     fn stegonaut_vocal_profile_matches_release() {
         let (_, volume, _) = vocal("saintsdragons:stegonaut", false).unwrap();
