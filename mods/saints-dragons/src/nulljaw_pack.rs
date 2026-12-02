@@ -650,7 +650,9 @@ fn wander_allowed(world: World<'_>, mob: Entity<'_>, at: Point) -> bool {
         || crate::taming::order_name(mob) == "stay"
         || !mobs.passengers(mob).is_empty()
         || mob.vehicle().is_some()
-        || ai.target(mob).is_some()
+        || live_wander_target(ai.target(mob).and_then(|id| {
+            entities.with_entity(world, id, |e| e.flags())
+        }))
         || crate::breed::in_love(mob)
         || (tick_count().is_multiple_of(4) && tempting_player(world, mob).is_some())
     {
@@ -681,6 +683,11 @@ fn wander_allowed(world: World<'_>, mob: Entity<'_>, at: Point) -> bool {
                     .is_some_and(|v| length_squared(offset(v.position, at)) > 81.0)
             }) == Some(true)
         })
+}
+
+// Nulljaw.canFloatWander checks a live target, not an expired target reference.
+fn live_wander_target(flags: Option<u32>) -> bool {
+    flags.is_some_and(|flags| flags & ENTITY_ALIVE != 0)
 }
 
 fn wander_target(world: World<'_>, mob: Entity<'_>, at: Point, yaw: f32) -> Option<Point> {
@@ -795,6 +802,12 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_live_targets_prevent_floating_wander() {
+        assert!(!live_wander_target(None));
+        assert!(!live_wander_target(Some(0)));
+        assert!(live_wander_target(Some(ENTITY_ALIVE)));
+    }
     #[test]
     fn ground_clearance_respects_body_fluid_at_dry_feet() {
         assert!(clearance_dry(Some((false, false, false)), || false));
