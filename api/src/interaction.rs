@@ -1344,7 +1344,9 @@ impl Interaction {
     ) -> Result<(), RegistrationError> {
         self.require_extension(InteractionExtension::PreActions)
             .map_err(|_| RegistrationError::InvalidDefinition)?;
-        PRE_MINE.set(callback).map_err(|_| RegistrationError::DuplicateId)?;
+        PRE_MINE
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
         // SAFETY: the table size was checked and the trampoline is static.
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).on_pre_mine).read())(reg.reg, pre_mine)
@@ -1359,7 +1361,9 @@ impl Interaction {
     ) -> Result<(), RegistrationError> {
         self.require_extension(InteractionExtension::PreActions)
             .map_err(|_| RegistrationError::InvalidDefinition)?;
-        PRE_ATTACK.set(callback).map_err(|_| RegistrationError::DuplicateId)?;
+        PRE_ATTACK
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
         // SAFETY: the table size was checked and the trampoline is static.
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).on_pre_attack).read())(reg.reg, pre_attack)

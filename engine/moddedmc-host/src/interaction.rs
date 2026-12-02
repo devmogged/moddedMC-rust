@@ -117,11 +117,13 @@ pub fn register_pre_actions(actions: PreActions) {
 }
 
 pub fn attach_pre_mine(server: &Arc<Server>) {
-    server.plugin_manager.register_blocking::<BlockDamageEvent, _>(
-        Arc::new(PreMineHandler),
-        EventPriority::Lowest,
-        None,
-    );
+    server
+        .plugin_manager
+        .register_blocking::<BlockDamageEvent, _>(
+            Arc::new(PreMineHandler),
+            EventPriority::Lowest,
+            None,
+        );
 }
 
 struct PreMineHandler;
