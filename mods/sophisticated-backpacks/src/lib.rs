@@ -6011,8 +6011,8 @@ mod tests {
                 .is_none()
         );
         assert_eq!(serde_json::to_vec(&store).unwrap(), before);
-        store.bags.get_mut(&7).unwrap().upgrades[0] =
-            marker("sophisticatedbackpacks:infinity_upgrade");
+        let infinity = marker("sophisticatedbackpacks:infinity_upgrade");
+        store.bags.get_mut(&7).unwrap().upgrades[0] = infinity.clone();
         assert!(
             store
                 .plan_pickup(&placement, &empty_hand, 2, &[], false)
@@ -6024,10 +6024,7 @@ mod tests {
         assert_eq!(restored_slots, slots);
         assert!(store.accessible(7, 0, None));
         assert_eq!(store.bags[&7].items[0], contents);
-        assert_eq!(
-            store.bags[&7].upgrades[0],
-            marker("sophisticatedbackpacks:infinity_upgrade")
-        );
+        assert_eq!(store.bags[&7].upgrades[0], infinity);
         assert!(
             store
                 .plan_pickup(&placement, &empty_hand, 2, &[], true)
