@@ -43,6 +43,7 @@ mod soul_vulture;
 mod spectre;
 mod straddleboard;
 mod straddler;
+mod straddlite;
 mod warped_mosco;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
@@ -710,6 +711,7 @@ impl Mod for AlexsMobs {
         straddleboard::require()?;
         warped_mosco::require()?;
         straddler::require()?;
+        straddlite::require()?;
         mungus::require()?;
         soul_vulture::require()?;
         Ok(())
@@ -789,6 +791,7 @@ impl Mod for AlexsMobs {
         straddleboard::register(reg)?;
         warped_mosco::register(reg)?;
         straddler::register(reg)?;
+        straddlite::register(reg)?;
         mungus::register(reg)?;
         soul_vulture::register(reg)?;
         eggs::register(reg)?;
