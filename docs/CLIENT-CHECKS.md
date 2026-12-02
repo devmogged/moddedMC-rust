@@ -894,6 +894,14 @@ decorated blaze heads, remove one with an empty hand and confirm the other
 remains decorated after restart. The bot verified the independent saved
 flags, nonconsumption and no removal drop; actual visuals remain unverified.
 [Scenario](../tests/scenarios/ws4-createaddition-liquid-goggles.txt)
+The stationary head, liquid hat and small/normal goggles now have released
+model parts. Compare their facing, pivot, scale, heat variant and alignment
+with the actual 1.7.2 client, including basin and fluid tank above the burner.
+The bot verified exact part identities, two independent burners, no duplicate
+displays after restart, and complete cleanup. The generated pack contains all
+eight models and required textures. Viewer-local tracking, bobbing, rods,
+flame and original OBJ cage still need implementation/visual acceptance.
+[Scenario](../tests/scenarios/ws4-createaddition-liquid-burner-visuals.txt)
 
 Portable energy interface: place opposed interfaces on a powered servo body
 and a stationary energy network, one block apart. Compare extension, docking,
