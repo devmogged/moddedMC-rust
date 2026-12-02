@@ -673,6 +673,11 @@ All checks below are **pending owner real-client verification**. Native runtime 
 - Build a straight run, elbow, tee and four-way junction from regular Fluid Pipes. Compare their center geometry with Create 6.0.10 and expect the casing to appear when three or more ports lie in one plane. Rotate the same assembly on a bearing and restart while it moves. Expect the pipe bodies to keep their geometry and orientation. Connector arms and rims are a separate check once that work lands.
 - Place matching attached and loose vanilla tripwires through the pipe area, then walk through an attached line. Expect the hooks to power and the string to retain its color, direction and height. All 32 visible vanilla tripwire combinations were compared to the Java 26.3 asset definitions. [Pipe scenario](../tests/scenarios/create-mounted-pipes.txt)
 
+## Create Encased Fluid Pipe bodies
+
+- Apply Copper Casing to a straight run, elbow and junction of Fluid Pipes. Expect a recessed port on each connected face and a flat copper panel on the other faces. Rotate the assembly across a horizontal bearing, restart while it moves, and land it. Expect the same panels to follow each connection. [Pipe scenario](../tests/scenarios/create-mounted-pipes.txt)
+- Trigger an ordinary sculk sensor, let it cool, and compare its tendrils and waterlogging with the official 26.3 server. Toggle a daylight detector between both modes and expect its model, signal and inversion to match.
+
 ## Create straight fluid pipe fittings (`b7bdb47c`)
 
 - Place a Glass Fluid Pipe with both ends open and expect a copper rim at each end. Attach a Fluid Tank to one end and point the front of a Mechanical Pump at the other. Expect a drain fitting beside the tank and a flush connection at the pump. Remove the tank and expect the open-end rim to return.

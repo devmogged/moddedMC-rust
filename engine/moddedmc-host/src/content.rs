@@ -2133,6 +2133,26 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
         properties.powered = false;
         Some((state.id, properties.to_state_id(&Block::TRIPWIRE)))
     });
+    // Inactive and cooling sculk sensors render by phase, with no signal to convey.
+    let sculk = Block::SCULK_SENSOR.states.iter().filter_map(|state| {
+        use pumpkin_data::block_properties::{SculkSensorPhase, SculkSensorProperties};
+        let mut properties = SculkSensorProperties::from_state_id(state.id);
+        if properties.sculk_sensor_phase == SculkSensorPhase::Active || properties.power == 0 {
+            return None;
+        }
+        properties.power = 0;
+        Some((state.id, properties.to_state_id(&Block::SCULK_SENSOR)))
+    });
+    // A daylight detector renders the same model at every signal strength.
+    let daylight = Block::DAYLIGHT_DETECTOR.states.iter().filter_map(|state| {
+        use pumpkin_data::block_properties::DaylightDetectorProperties;
+        let mut properties = DaylightDetectorProperties::from_state_id(state.id);
+        if properties.power == 0 {
+            return None;
+        }
+        properties.power = 0;
+        Some((state.id, properties.to_state_id(&Block::DAYLIGHT_DETECTOR)))
+    });
     let mut carriers: Vec<_> = notes
         .chain(targets)
         .chain(hives)
@@ -2144,7 +2164,11 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
     let overflow = carriers
         .pop()
         .ok_or_else(|| io::Error::other("no stock block carriers"))?;
-    let mut carriers = carriers.into_iter().chain(tripwire);
+    let mut carriers = carriers
+        .into_iter()
+        .chain(tripwire)
+        .chain(sculk)
+        .chain(daylight);
     let mut overflowed = 0usize;
     let mut dry_leaves = reserve_dry_leaves();
     let mut pane_carriers = content_panes::CARRIERS.into_iter();

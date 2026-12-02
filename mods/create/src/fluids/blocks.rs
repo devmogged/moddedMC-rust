@@ -156,7 +156,7 @@ fn encased_rows() -> Vec<RegisteredState> {
         .map(|mask| RegisteredState {
             properties: PipeState::from_mask(mask, false).properties(false),
             physical: "minecraft:copper_block".into(),
-            model: "create:block/fluid_pipe/casing".into(),
+            model: format!("create:block/encased_fluid_pipe/body/{mask:02x}"),
             x: 0,
             y: 0,
             orientation: IDENTITY,

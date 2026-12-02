@@ -42,7 +42,7 @@ Content slabs use the six combinations of `type` and `waterlogged` from one vani
 
 Mods can list transient item display parts in `assets/<namespace>/moddedmc/display_parts.json`. Each key becomes `<namespace>:moddedmc/parts/<key>`. A string refers to a block or item model that the host adds to the pack. An object with a `model` field supplies a complete Java item definition. Its references can use vanilla assets or files included elsewhere in the resource pack.
 
-Mods can list merged models in `assets/<namespace>/moddedmc/model_merges.json`. Each key is a model path in the mod's namespace and its value lists up to 16 block model identifiers. The host copies their cuboid elements into one generated model and keeps each part's texture aliases independent. Parts come from the mod's assets or its local release jar. The generated model can be used for a carrier block or an item display.
+Mods can list merged models in `assets/<namespace>/moddedmc/model_merges.json`. Each key is a model path in the mod's namespace and its value lists up to 16 block models. Use a model identifier for an unchanged part or an object with `model` and `face` to orient unrotated cuboids that have only a south face. The host copies their cuboid elements into one generated model and keeps each part's texture aliases independent. Parts come from the mod's assets or its local release jar. The generated model can be used for a carrier block or an item display.
 
 The [companion handshake](COMPANION.md) is required when mods are loaded and currently negotiates hashed asset delivery. It loads the same resource definitions from its cache while these vanilla-view mappings remain in use.
 
